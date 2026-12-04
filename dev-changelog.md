@@ -3500,6 +3500,22 @@ true, or is too small for one.
   `ERR_PNPM_LOCKFILE_CONFIG_MISMATCH`. package.json keeps its lists too, because pnpm 10 with
   `--ignore-workspace` (how CI installs `worker/`) reads only package.json.
   `pnpmOverridesInSync.test.ts` fails when the two lists drift, at the root or in `worker/`.
+- The second batch of Dependabot updates, as one owner PR: `worker/` takes hono 4.13.23 and
+  @cloudflare/workers-types 5.20261127.1 (#714); the frontend takes chart.js 4.6.2 (#716), jsdom
+  31.0.1 (#718) and the nine dev-tooling bumps of #715 (vitest and @vitest/coverage-v8 5.1.2,
+  typescript-eslint 8.74.0, vite 8.4.0, eslint-plugin-solid 0.20.1, @types/node 26.6.11,
+  typescript-plugin-css-modules 5.3.1). Every one of these Dependabot lockfiles installed under
+  CI's frozen pnpm 10, which is the proof that listing the overrides in `pnpm-workspace.yaml`
+  works. typescript-eslint 8.74.0's `no-deprecated` now checks each member of a union-typed
+  argument, which found a zod refine passing `message` (now `error`) and an E2E helper passing
+  `isVisible()` a timeout it ignores; the helper now waits for the leave prompt with `waitFor`.
+- Dependabot alert #70 (glob, GHSA-qxr8-q827-836c) covered the glob 14.0.2 that the previous
+  override pinned. The override is now `"glob@>=9.0.0 <14.0.6": "14.0.6"`, in package.json and
+  `pnpm-workspace.yaml`; the service worker builds byte-identical with 14.0.2 and 14.0.6, 146
+  precache entries.
+- solid-js stays on 1.9. `.github/dependabot.yml` ignores its major updates, so #717 (2.0.4) is not
+  taken and no 2.x PR comes back each week: a trial of 2.0.3 on 2026-11-19 failed 855 unit tests
+  and was not faster, so the move to 2 comes later, in stages.
 
 ### Lines for CHANGELOG.md when the benchmarks gate opens
 
