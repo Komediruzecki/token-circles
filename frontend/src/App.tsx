@@ -189,14 +189,19 @@ export function App() {
    * nothing about which profiles exist. It used to empty the list, which blanked the sidebar and
    * the header ("Not Logged In") until the next good read, and the repair below then dropped every
    * selected profile as gone.
+   *
+   * `closed` says whether the App that asked has closed since (a test that ends, a remount). Its
+   * answer is then dropped: the shared list and the saved selection belong to the App that is
+   * open, and once a test file ends there is no jsdom localStorage left to read or write.
    */
-  const loadProfiles = async (autoSelect = false) => {
+  const loadProfiles = async (autoSelect = false, closed: () => boolean = () => false) => {
     let data: Profile[]
     try {
       data = await api.getProfiles()
     } catch {
       return
     }
+    if (closed()) return
     // Deduplicate profiles by ID (can happen after clear + reseed with stale state)
     const seen = new Set<number>()
     const unique = data.filter((p) => {
@@ -440,7 +445,8 @@ export function App() {
 
     // An App closed before its start-up answers (a test that ends, a remount) must leave the
     // shared stores to the App that is open: past each await below, a closed one stops. Its late
-    // answer once signed the next App's user back in after they had signed out.
+    // answer once signed the next App's user back in after they had signed out. loadProfiles waits
+    // on the network too, so it is handed the same check.
     let disposed = false
     onCleanup(() => {
       disposed = true
@@ -471,12 +477,12 @@ export function App() {
       }
     }
     if (loggedIn) {
-      await loadProfiles(true)
+      await loadProfiles(true, () => disposed)
       if (disposed) return
       void loadBillingPlan()
     } else if (!serverMode) {
       // Client-only (serverless) mode: no login required — load local/demo profiles.
-      await loadProfiles(false)
+      await loadProfiles(false, () => disposed)
       if (disposed) return
       if (profiles().length > 0) {
         setCurrentProfile({ ...profiles()[0] })
