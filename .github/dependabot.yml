@@ -45,6 +45,12 @@ updates:
       # typescript-eslint ships TS 7 support.
       - dependency-name: typescript
         update-types: [version-update:semver-major]
+      # Solid 2 is a migration, not a bump. A trial of 2.0.3 on 2026-11-19 built and booted after a
+      # codemod, but 855 unit tests failed and it was not faster for this app. The decision is to
+      # stay on 1.9 and move later, in stages (#717, 1.9.17 -> 2.0.4, was left unmerged for this).
+      # Minor and patch updates of 1.x still come through. Lift this when that move starts.
+      - dependency-name: solid-js
+        update-types: [version-update:semver-major]
 
   # worker/ installs on its own with --ignore-workspace, so it needs its own entry — the root
   # ecosystem does not reach it. This is the one that was completely unpinned.

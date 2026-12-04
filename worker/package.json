@@ -26,7 +26,7 @@
   },
   "dependencies": {
     "@simplewebauthn/server": "^14.1.0",
-    "hono": "^4.13.19",
+    "hono": "^4.13.23",
     "pdf-lib": "^1.17.1",
     "postal-mime": "^4.2.1",
     "xlsx": "file:../vendor/xlsx-0.20.3.tgz",
@@ -34,7 +34,7 @@
   },
   "devDependencies": {
     "@cloudflare/vitest-pool-workers": "0.23.0",
-    "@cloudflare/workers-types": "^5.20261120.1",
+    "@cloudflare/workers-types": "^5.20261127.1",
     "typescript": "^5.7.2",
     "vitest": "4.1.12",
     "wrangler": "4.126.0"
