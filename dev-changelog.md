@@ -5205,9 +5205,9 @@ true, or is too small for one.
   argument, which found a zod refine passing `message` (now `error`) and an E2E helper passing
   `isVisible()` a timeout it ignores; the helper now waits for the leave prompt with `waitFor`.
   jsdom 31 resolves `var()` in computed styles (an undefined one falls back to jsdom's default
-  face) and can take more than one task to report a history traversal, so two tests that came with
-  the pre-tag polish now name both fonts they compare and wait for the login dialog to close on
-  Escape.
+  face), so the InfoTip test that came with the pre-tag polish now names both fonts it compares.
+  The login dialog's Escape test also failed under jsdom 31; it raced the history traversal under
+  jsdom 30 too, and #719 made it wait for the traversal on both.
 - Dependabot alert #70 (glob, GHSA-qxr8-q827-836c) covered the glob 14.0.2 that the previous
   override pinned. The override is now `"glob@>=9.0.0 <14.0.6": "14.0.6"`, in package.json and
   `pnpm-workspace.yaml`; the service worker builds byte-identical with 14.0.2 and 14.0.6, 146
