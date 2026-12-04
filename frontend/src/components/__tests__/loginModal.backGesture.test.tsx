@@ -350,6 +350,9 @@ describe('focus', () => {
     expect(document.activeElement).toBe(host.querySelector('#login-modal-email'))
 
     await escape()
+    // Escape closes by stepping history back, and the dialog goes when that traversal lands, which
+    // jsdom 31 can take more than one task to report. Wait for it, a few tasks at most.
+    for (let i = 0; i < 20 && isOpen() !== null; i += 1) await settle()
     expect(isOpen()).toBeNull()
     expect(document.activeElement).toBe(opener)
     opener.remove()

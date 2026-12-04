@@ -305,6 +305,11 @@ describe('InfoTip, rendered where nothing can move it', () => {
     const heading = document.createElement('h1')
     heading.dataset.scope = ''
     const pageStyle = document.body.getAttribute('style')
+    // jsdom 31 resolves var() in computed styles, and an undefined one falls back to its default
+    // face. Name both faces, so the panel's own family is told apart from the heading's.
+    const root = document.documentElement.style
+    root.setProperty('--font-inter', 'BodyFace')
+    root.setProperty('--font-display', 'DisplayFace')
     try {
       for (const el of [heading, document.body]) {
         el.style.fontFamily = 'var(--font-display)'
@@ -314,11 +319,13 @@ describe('InfoTip, rendered where nothing can move it', () => {
       mountIn(heading).click()
       const type = window.getComputedStyle(panel()!)
       expect({ family: type.fontFamily, weight: type.fontWeight, style: type.fontStyle }).toEqual({
-        family: 'var(--font-inter)',
+        family: 'BodyFace',
         weight: '400',
         style: 'normal',
       })
     } finally {
+      root.removeProperty('--font-inter')
+      root.removeProperty('--font-display')
       if (pageStyle === null) document.body.removeAttribute('style')
       else document.body.setAttribute('style', pageStyle)
     }
