@@ -25,13 +25,6 @@ declare const self: ServiceWorkerGlobalScope & {
 }
 
 /**
- * Paths that are their own HTML document, not the app shell. The export templates are opened in
- * their own window and carry their own scripts; substituting the shell for one of them would
- * silently render the app in place of the export the user asked to print.
- */
-const STANDALONE_DOCUMENTS = ['/export.html', '/export-monthly.html']
-
-/**
  * Small, stable files the installed app needs that index.html does not name as a script.
  * theme-init.js is NOT here — index.html loads it with a <script src>, so it is part of the
  * first-paint set read straight out of the shipped HTML.
@@ -56,7 +49,6 @@ const runtime = createServiceWorkerRuntime({
   buildId: typeof __GIT_SHA__ !== 'undefined' ? __GIT_SHA__ : UNKNOWN_BUILD_ID,
   baseUrl: self.location.href,
   cachePrefix: 'tokencircles-assets-',
-  standaloneDocumentPaths: STANDALONE_DOCUMENTS,
   stableShellAssets: STABLE_SHELL_ASSETS,
   env: {
     caches: self.caches,

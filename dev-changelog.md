@@ -5215,6 +5215,19 @@ true, or is too small for one.
 - solid-js stays on 1.9. `.github/dependabot.yml` ignores its major updates, so #717 (2.0.4) is not
   taken and no 2.x PR comes back each week: a trial of 2.0.3 on 2026-11-19 failed 855 unit tests
   and was not faster, so the move to 2 comes later, in stages.
+- `frontend/chart.umd.min.js`, a committed copy of Chart.js 4.5.1, is gone, with the two pages that
+  loaded it, `frontend/export.html` and `frontend/export-monthly.html`. Dependabot never saw the
+  copy, so it stayed on 4.5.1 while the chart.js package moved to 4.6.2. The pages were templates
+  for the Express backend's PDF route, which opened them in Puppeteer and filled in
+  `window.__DATA__`. The route went with the backend in #428 (24 August), and nothing has linked to
+  the pages or fed them data since: prod and dev still served all three, and a page opened directly
+  showed only "Error: No data provided." The app draws its PDFs itself, with jsPDF and the chart.js
+  package (`core/storage/clientPdfReports.ts`). The build no longer copies the three into its
+  output (`standaloneFilesPlugin` is gone from `buildOutputFiles.ts`), the service worker no longer
+  stays out of navigations to them (`STANDALONE_DOCUMENTS` in `sw.ts`), and the copy's
+  `.prettierignore` and ESLint ignore entries went with it. pwa-kit keeps its
+  `standaloneDocumentPaths` option; its test now uses neutral paths. `buildOutDir.test.ts` builds
+  the app and fails if any of the three ships, or if any file the build writes names one.
 
 ### Lines for CHANGELOG.md when the benchmarks gate opens
 
