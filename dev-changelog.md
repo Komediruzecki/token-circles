@@ -5215,6 +5215,20 @@ true, or is too small for one.
 - solid-js stays on 1.9. `.github/dependabot.yml` ignores its major updates, so #717 (2.0.4) is not
   taken and no 2.x PR comes back each week: a trial of 2.0.3 on 2026-11-19 failed 855 unit tests
   and was not faster, so the move to 2 comes later, in stages.
+- The third batch of Dependabot updates and five alerts, as one owner PR. The frontend and pwa-kit
+  take solid-js 1.9.20 (#721; bug fixes only, among them `lazy()` rendering an already-loaded
+  component synchronously on remount and `createRoot`'s dispose no longer holding on to `fn`),
+  `worker/` takes @cloudflare/workers-types 5.20261129.1 (#722), and the root and frontend take
+  eslint 10.16.0 (#724, with @eslint/config-array 0.23.7), which reports no errors. cross-spawn
+  7.1.2 (#723) closes alerts #71 (GHSA-ghv9-86vm-4v8m) and #75 (GHSA-m6qr-m48x-3xhh); both are
+  Windows-only and cross-spawn comes only through eslint. dompurify enters only as an optional dependency of jspdf 4.2.1 (`^3.3.1`),
+  which loads it only for `html()`, a method the app never calls; the override is now
+  `"dompurify@<3.5.1": "3.5.1"`, closing alerts #73 (GHSA-qm7q-q8h9-jg8q) and #74
+  (GHSA-hrxw-jjj6-2g2j). terser has no direct dependency (it comes through @rollup/plugin-terser
+  under workbox-build, and as vite's optional peer), so a new override,
+  `"terser@>=5.0.0 <5.51.4": "5.51.4"`, closes alert #72 (GHSA-6jpm-p5cq-9q44). Both overrides are
+  in package.json and `pnpm-workspace.yaml`. Both lockfiles install frozen under pnpm 10, and the
+  root one moved only these packages.
 - `frontend/chart.umd.min.js`, a committed copy of Chart.js 4.5.1, is gone, with the two pages that
   loaded it, `frontend/export.html` and `frontend/export-monthly.html`. Dependabot never saw the
   copy, so it stayed on 4.5.1 while the chart.js package moved to 4.6.2. The pages were templates
