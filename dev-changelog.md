@@ -3075,6 +3075,17 @@ check')` first, as the cushion and debt cases do.
 
 ### Fixed
 
+- **The sign-in dialog's focus test waits for its history entry to be taken back.**
+  `loginModal.backGesture.test.tsx` ("starts in the email field, and goes back to the button that
+  opened it on Escape", from #711) pressed Escape and checked one `settle()` later that the dialog
+  had shut. The dialog shuts only once `afterHistoryStep` has taken its entry back, on purpose (a
+  captcha token that arrives meanwhile must not send), and jsdom pops on a later task that one
+  `settle()` does not always outlast. A diagnostic run showed it: in the failing runs Escape had
+  reached the dialog and the pop came, just after the check. The test failed 11 times in 80 local
+  runs (40 plain, 40 pinned to one busy core) and once in main's CI on 8f54a6fe. It now waits with
+  `nextPop()`, as the file's other Escape tests do: 0 failures in the same 80 runs. Test only; the
+  dialog was right.
+
 - **The dialog specs click a calendar day, not the shut catalog's 1Password row.**
   `dialog-focus.spec.ts` and `dialog-tab-trap.spec.ts` (Bills) took the first
   `[role="button"][tabindex="0"]` on the page whose text starts with a digit. The shut
