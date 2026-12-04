@@ -349,10 +349,12 @@ describe('focus', () => {
     await mount()
     expect(document.activeElement).toBe(host.querySelector('#login-modal-email'))
 
+    // The dialog shuts once its history entry has been taken back, and jsdom takes it back on a
+    // later task: one settle() does not always outlast it.
+    const popped = nextPop()
     await escape()
-    // Escape closes by stepping history back, and the dialog goes when that traversal lands, which
-    // jsdom 31 can take more than one task to report. Wait for it, a few tasks at most.
-    for (let i = 0; i < 20 && isOpen() !== null; i += 1) await settle()
+    expect(await popped).toBe(true)
+    await settle()
     expect(isOpen()).toBeNull()
     expect(document.activeElement).toBe(opener)
     opener.remove()
