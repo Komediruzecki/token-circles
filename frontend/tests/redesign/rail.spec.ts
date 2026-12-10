@@ -987,9 +987,9 @@ test.describe('the Orbit rail at 1280 x 720', () => {
 })
 
 /**
- * How the rail is drawn: the page on screen lit, revealed and hidden by a circle wipe so that no
- * pixel passes through a middle tone; flyouts, rows and the household on shared edges; every glyph
- * at one weight; and the gate's link switch.
+ * How the rail is drawn: the page on screen lit, revealed and hidden by a circle wipe so that it
+ * never fades; flyouts, rows and the household on shared edges; every glyph at one weight; and the
+ * gate's link switch.
  */
 test.describe('the drawn rail at 1280 x 720', () => {
   test.use({ viewport: { width: 1280, height: 720 } })

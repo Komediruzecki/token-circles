@@ -187,9 +187,9 @@
 
 /* The page on screen is lit: its disc filled with the accent, its glyph in the rail's ground (and a
    group's, while the page is one of its own). The lit layer lies over the resting one, and a circle
-   wipe from the moon's side of the ring reveals or hides it, so every pixel is in one state or the
-   other: the token never passes through a middle tone. It goes out as the moon leaves (the first
-   120 ms of the moon's 320) and comes in as the moon lands (the 200 ms after). */
+   wipe from the moon's side of the ring reveals or hides it, so the token never fades: away from
+   the circle's edge, each pixel shows one state or the other. It goes out as the moon leaves (the
+   first 120 ms of the moon's 320) and comes in as the moon lands (the 200 ms after). */
 .lit {
   position: absolute;
   inset: 0;
