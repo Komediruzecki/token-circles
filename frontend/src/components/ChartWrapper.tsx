@@ -5,6 +5,7 @@
 import { createEffect, createMemo, createSignal, ErrorBoundary, onCleanup } from 'solid-js'
 import ChartContainer from './ChartContainer.module.css'
 import { paintTooltipsAsFloating } from './chartFloatingTooltip'
+import { setChartFontForGate } from './chartFontDefaults'
 import ExportChartButton from './ExportChartButton'
 import type * as ChartJS from 'chart.js/auto'
 
@@ -54,6 +55,7 @@ export default function ChartWrapper(props: ChartWrapperProps) {
       .then(({ default: ChartJS }) => {
         if (cancelled) return
         paintTooltipsAsFloating(ChartJS)
+        setChartFontForGate(ChartJS)
 
         // Destroy existing chart
         const existingChart = chartInstance()

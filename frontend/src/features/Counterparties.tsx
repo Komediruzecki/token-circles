@@ -5,6 +5,7 @@
 import { createMemo, createSignal, For } from 'solid-js'
 import CounterpartyMeridian from '../components/CounterpartyMeridian'
 import OrbitalDivider from '../components/OrbitalDivider'
+import PageTitle from '../components/PageTitle'
 import { formatCurrency } from '../core/api'
 import { apiHouseholdGet } from '../core/api'
 import { useAppState } from '../core/appStore'
@@ -108,7 +109,7 @@ export default function Counterparties() {
     <div class={`${styles.page} page page-counterparties page-enter`}>
       <div class={styles.pageHeader}>
         <div>
-          <h2 data-tour="counterparties-header">Counterparties</h2>
+          <PageTitle data-tour="counterparties-header">Counterparties</PageTitle>
           <p>Aggregated view of who you pay and who pays you</p>
         </div>
       </div>

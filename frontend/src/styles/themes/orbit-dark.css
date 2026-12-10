@@ -43,6 +43,21 @@
   --color: #eaf0ff;
   --sidebar-text: #9fb0d6;
   --sidebar-active-text: #eaf0ff;
+  /* The Orbit rail (the redesign's sidebar, behind core/redesignGate.ts). The sidebar is navy in
+     both themes, so these differ only in the raised surface, which follows --sidebar-bg. Measured
+     on --sidebar-bg: --sidebar-text 9.04:1 and --sidebar-mute 6.66:1; a --sidebar-line-strong
+     ring on a --sidebar-token disc 2.29:1, and the bare line 2.07:1; --sidebar-accent 7.30:1,
+     and 6.68:1 on --sidebar-raise. A pill or flyout opens over the page, so its edge, laid over
+     --sidebar-raise, reads 3.30:1 on the lightest dark ground, --surface (floatingEdges.test.ts). */
+  --sidebar-raise: #0d1530;
+  --sidebar-edge: rgba(110, 155, 255, 0.65);
+  --sidebar-line: rgba(159, 176, 214, 0.17);
+  --sidebar-line-strong: rgba(110, 155, 255, 0.4);
+  --sidebar-token: rgba(110, 155, 255, 0.07);
+  --sidebar-hover: rgba(110, 155, 255, 0.11);
+  --sidebar-mute: #8696bd;
+  --sidebar-focus: #eaf0ff;
+  --sidebar-accent: #6e9bff;
   --chart-legend-text: #eaf0ff;
 
   /* Borders */

@@ -1,0 +1,858 @@
+/*
+ * The Orbit rail (brand redesign, phase one; behind core/redesignGate.ts). One column of tokens
+ * down the left edge, in three layouts set on the root as data-layout:
+ *   rail       76 px, 40 px tokens, a label pill on hover or focus, groups open as flyouts
+ *   captioned  88 px, 44 px tokens over a 12 px caption, no hover, a tap opens a group
+ *   open       248 px, pinned, labels beside 34 px tokens, groups unfold in place
+ * Its width is the shell's --rail-offset (Layout.module.css), the number main is offset by, so
+ * the two never disagree. Every colour is a rail token (styles/themes). A ring is drawn on its
+ * disc; only satellites and the moon sit outside one, each at least 3 px clear of it.
+ *
+ * Motion is transform, opacity and clip-path from the motion tokens, never width, and one moving
+ * thing at a time. Under reduced motion every transition is 0 ms but the opacity fades, which
+ * stay at --motion-fast.
+ */
+
+.rail {
+  --tok: 40px;
+  --inset: 18px;
+  --gap: 4px;
+  /* A token's glyph: 20 px, its 1.6 stroke 1.33 px on screen; 22 px on the captioned rail. */
+  --glyph: 20px;
+  /* Where a satellite's centre sits: 8.5 px off the disc, so a 5 px satellite clears the disc by
+     6 px and the focus ring (2 px wide, 2 px out) by 2 px, and stays 7 px inside the rail. The
+     half pixel over 1.5 px survives layout rounding, which costs up to 0.02 px at an angle. */
+  --sat-r: calc(var(--tok) / 2 + 8.5px);
+
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  width: var(--rail-offset, 76px);
+  padding: calc(env(safe-area-inset-top, 0px) + 12px) 0
+    calc(env(safe-area-inset-bottom, 0px) + 12px);
+  border-right: 1px solid var(--sidebar-line);
+  background: var(--sidebar-bg);
+  color: var(--sidebar-text);
+}
+
+.rail[data-layout='captioned'] {
+  --tok: 44px;
+  --inset: 22px;
+  --gap: 6px;
+  --glyph: 22px;
+}
+
+.rail[data-layout='open'] {
+  --tok: 34px;
+  --inset: 14px;
+  --gap: 2px;
+}
+
+/* --- Head: the logo mark, and the wordmark beside it when open --- */
+
+/* The logo is centred on the token column, so the wordmark starts on the labels' line: half a
+   token and the token's 12 px gap from the column's centre, less the logo's 14 px half. */
+.head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: calc(var(--tok) / 2 + 12px - 14px);
+  height: 36px;
+  margin-bottom: 8px;
+  padding-left: calc(var(--inset) + (var(--tok) - 28px) / 2);
+}
+
+.wordmark {
+  display: none;
+  font-family: var(--font-display);
+  font-size: 17px;
+  word-spacing: var(--font-display-word-spacing);
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--sidebar-active-text);
+}
+
+.rail[data-layout='open'] .wordmark {
+  display: block;
+}
+
+/* --- The list of tokens: it scrolls when the window is too short for it --- */
+
+.nav {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.scroll {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+.set {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.set + .set:not(.foot) {
+  margin-top: 10px;
+}
+
+/* Settings and Tours stay at the list's foot, over whatever scrolls under them, with the household
+   right below: the list scrolls, they never do. While more of the list waits below, its last rows
+   fade into the rail's ground above them. A fade drawn in the ground, not a mask: a mask on the list
+   would also hide every pill and flyout that opens out of it. */
+.foot {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  margin-top: auto;
+  padding-top: 10px;
+  background: var(--sidebar-bg);
+}
+
+.foot::before {
+  content: '';
+  position: absolute;
+  right: 0;
+  bottom: 100%;
+  left: 0;
+  height: 44px;
+  background: linear-gradient(to bottom, transparent, var(--sidebar-bg));
+  pointer-events: none;
+  opacity: 0;
+}
+
+.scroll[data-more] .foot::before {
+  opacity: 1;
+}
+
+/* --- A token: a disc and its label, as a link or a button --- */
+
+.token {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  height: var(--tok);
+  padding: 0 0 0 var(--inset);
+  border: 0;
+  background: none;
+  color: var(--sidebar-text);
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.token:focus-visible {
+  outline: none;
+}
+
+.disc {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--tok);
+  height: var(--tok);
+  border-radius: 50%;
+  background: var(--sidebar-token);
+  box-shadow: inset 0 0 0 1px var(--sidebar-line-strong);
+}
+
+.disc > svg,
+.lit > svg {
+  width: var(--glyph);
+  height: var(--glyph);
+}
+
+/* The page on screen is lit: its disc filled with the accent, its glyph in the rail's ground (and a
+   group's, while the page is one of its own). The lit layer lies over the resting one, and a circle
+   wipe from the moon's side of the ring reveals or hides it, so the token never fades: away from
+   the circle's edge, each pixel shows one state or the other. It goes out as the moon leaves (the
+   first 120 ms of the moon's 320) and comes in as the moon lands (the 200 ms after). */
+.lit {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--sidebar-accent);
+  color: var(--sidebar-bg);
+  clip-path: circle(0 at 84% 16%);
+  transition: clip-path var(--motion-fast) var(--ease-exit);
+}
+
+.token[aria-current='page'],
+.token[data-current] {
+  color: var(--sidebar-active-text);
+}
+
+/* The label takes the light; the resting glyph under the lit layer keeps the colour it had, so the
+   wipe is the one change a token shows as its page comes on screen or leaves it. */
+.token[aria-current='page'] .disc,
+.token[data-current] .disc {
+  color: var(--sidebar-text);
+}
+
+.token[aria-current='page'] .lit,
+.token[data-current] .lit {
+  clip-path: circle(100% at 84% 16%);
+  transition: clip-path var(--motion-base) var(--ease-standard) var(--motion-fast);
+}
+
+/* With flyouts, an open group wears a ring, which cannot pass for the page on screen: that one is
+   lit. In the open layout the chevron and the node line say a group is open. */
+.rail:not([data-layout='open']) .token[aria-expanded='true'] .disc {
+  box-shadow: inset 0 0 0 1.5px var(--sidebar-accent);
+}
+
+.token:focus-visible .disc {
+  outline: 2px solid var(--sidebar-focus);
+  outline-offset: 2px;
+}
+
+@media (hover: hover) {
+  .token:hover,
+  .token[aria-current='page']:hover .disc,
+  .token[data-current]:hover .disc {
+    color: var(--sidebar-active-text);
+  }
+
+  .token:hover .disc {
+    background: var(--sidebar-hover);
+  }
+}
+
+.initial {
+  position: relative;
+  font-size: calc(var(--tok) * 0.38);
+  font-weight: 600;
+  color: var(--sidebar-active-text);
+}
+
+/* A group's satellites, one per page, fanned out on the disc's right. */
+.sat {
+  position: absolute;
+  top: calc(50% + sin(var(--a)) * var(--sat-r));
+  left: calc(50% + cos(var(--a)) * var(--sat-r));
+  width: 5px;
+  height: 5px;
+  margin: -2.5px 0 0 -2.5px;
+  border-radius: 50%;
+  background: var(--sidebar-mute);
+}
+
+/* --- The label: a pill over the page on the rail --- */
+
+.pill {
+  position: fixed;
+  top: var(--pill-y, 0px);
+  left: calc(var(--inset) - 4px);
+  z-index: -1;
+  display: flex;
+  align-items: center;
+  height: calc(var(--tok) + 8px);
+  padding: 0 18px 0 calc(var(--tok) + 18px);
+  border: 1px solid var(--sidebar-edge);
+  border-radius: 999px;
+  background: var(--sidebar-raise);
+  color: var(--sidebar-active-text);
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  clip-path: inset(0 calc(100% - var(--tok) - 8px) 0 0 round 999px);
+  transition:
+    clip-path var(--motion-base) var(--ease-exit),
+    opacity var(--motion-fast) var(--ease-exit);
+}
+
+/* A rest of 120 ms before a pill opens, none once the rail is warm or for the keyboard. */
+@media (hover: hover) {
+  .rail[data-layout='rail'] .token:not(.group > .token, [aria-expanded='true']):hover .pill {
+    opacity: 1;
+    clip-path: inset(0 round 999px);
+    transition:
+      clip-path var(--motion-base) var(--ease-standard) var(--motion-fast),
+      opacity var(--motion-fast) var(--ease-standard) var(--motion-fast);
+  }
+
+  .rail[data-layout='rail'][data-warm] .token:hover .pill {
+    transition-delay: 0ms;
+  }
+}
+
+.rail[data-layout='rail'] .token:focus-visible:not([aria-expanded='true']) .pill {
+  opacity: 1;
+  clip-path: inset(0 round 999px);
+  transition:
+    clip-path var(--motion-base) var(--ease-standard),
+    opacity var(--motion-fast) var(--ease-standard);
+}
+
+/* Captions under the tokens on a tablet. */
+.rail[data-layout='captioned'] .token {
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 3px;
+  height: auto;
+  padding: 0 4px;
+}
+
+.rail[data-layout='captioned'] .pill {
+  position: static;
+  z-index: auto;
+  display: block;
+  max-width: 100%;
+  height: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--sidebar-mute);
+  font-size: 12px;
+  line-height: 15px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  opacity: 1;
+  clip-path: none;
+  transition: none;
+}
+
+.rail[data-layout='captioned'] .token[aria-current='page'] .pill,
+.rail[data-layout='captioned'] .token[data-current] .pill {
+  color: var(--sidebar-active-text);
+}
+
+/* Labels beside the tokens when open. Pinning fades them in; the column changes width at once.
+   Every row is as wide as the column less its insets, a button as much as a link, so hover grounds
+   and chevrons line up. */
+.rail[data-layout='open'] .token {
+  width: calc(100% - 16px);
+  height: 40px;
+  margin: 0 8px;
+  padding: 0 10px 0 calc(var(--inset) - 8px);
+  border-radius: 12px;
+}
+
+@media (hover: hover) {
+  .rail[data-layout='open'] .token:hover {
+    background: var(--sidebar-hover);
+  }
+}
+
+.rail[data-layout='open'] .pill {
+  position: static;
+  z-index: auto;
+  display: block;
+  min-width: 0;
+  height: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: inherit;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  opacity: 1;
+  clip-path: none;
+  transition: opacity var(--motion-fast) var(--ease-standard);
+}
+
+/* --- Groups --- */
+
+.group {
+  position: relative;
+}
+
+.chev {
+  display: none;
+  margin-left: auto;
+  transition: transform var(--motion-base) var(--ease-standard);
+}
+
+.rail[data-layout='open'] .chev {
+  display: grid;
+}
+
+.rail[data-layout='open'] .token[aria-expanded='true'] .chev {
+  transform: rotate(90deg);
+}
+
+/* No satellites in the open layout: its rows name the pages, and an unfolded group's nodes mark
+   where each sits. While the page on screen is in a folded group, the moon sits on the group's
+   ring instead. */
+.rail[data-layout='open'] .sat {
+  display: none;
+}
+
+/* The flyout: the pages along an arc centred on the group's token, revealed from the token. */
+.orbit {
+  position: fixed;
+  top: var(--fly-y);
+  left: var(--fly-x);
+  z-index: 2;
+  max-width: 400px;
+  width: max-content;
+  height: var(--fly-h);
+  padding: 36px 18px 12px 0;
+  border: 1px solid var(--sidebar-edge);
+  border-radius: 22px;
+  background: var(--sidebar-raise);
+  box-shadow: var(--shadow-lg);
+  color: var(--sidebar-text);
+  visibility: hidden;
+  opacity: 0;
+  clip-path: circle(46px at var(--ox) var(--oy));
+  transition:
+    opacity var(--motion-fast) var(--ease-exit),
+    clip-path 280ms var(--ease-exit),
+    visibility 0s linear 280ms;
+}
+
+.orbit[data-open] {
+  visibility: visible;
+  opacity: 1;
+  clip-path: circle(var(--reveal) at var(--ox) var(--oy));
+  transition:
+    opacity var(--motion-fast) var(--ease-standard),
+    clip-path 280ms var(--ease-standard),
+    visibility 0s;
+}
+
+/* Clipped to the flyout's inner rounded edge (its 22 px corner less the 1 px border), which the arc
+   runs past at both ends: it passes under the border the same way at the top and the bottom. */
+.arc {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  clip-path: inset(0 round 21px);
+  pointer-events: none;
+  fill: none;
+  stroke: var(--sidebar-accent);
+  stroke-width: 1.5;
+}
+
+.caption {
+  position: absolute;
+  top: 11px;
+  left: var(--cap-x);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  line-height: 15px;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--sidebar-mute);
+}
+
+.subs,
+.inline {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* A page in a group: its node, then its label 14 px right of the node's centre. */
+.sub {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: max-content;
+  height: var(--row-h, 40px);
+  margin-left: calc(var(--nx, 30px) - 4px);
+  padding-right: 6px;
+  border-radius: 999px;
+  color: var(--sidebar-text);
+  font-size: 14px;
+  white-space: nowrap;
+  text-decoration: none;
+}
+
+.sub[aria-current='page'] {
+  color: var(--sidebar-active-text);
+  font-weight: 500;
+}
+
+.sub:focus-visible {
+  outline: 2px solid var(--sidebar-focus);
+  outline-offset: 2px;
+}
+
+.node {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border: 1.5px solid var(--sidebar-accent);
+  border-radius: 50%;
+  background: var(--sidebar-raise);
+}
+
+.sub[aria-current='page'] .node {
+  background: var(--sidebar-accent);
+}
+
+@media (hover: hover) {
+  .sub:hover {
+    color: var(--sidebar-active-text);
+  }
+
+  .sub:hover .node {
+    background: var(--sidebar-accent);
+  }
+}
+
+/* Unfolded in place on the open rail: the nodes on a line down from the group's token. */
+.inline {
+  position: relative;
+  margin: 2px 0 4px;
+}
+
+.inline[hidden] {
+  display: none;
+}
+
+.inline::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 17px;
+  left: calc(var(--inset) + var(--tok) / 2 - 0.5px);
+  width: 1px;
+  background: var(--sidebar-accent);
+}
+
+.inline .sub {
+  height: 34px;
+  margin-left: calc(var(--inset) + var(--tok) / 2 - 4px);
+}
+
+.inline .node {
+  position: relative;
+  background: var(--sidebar-bg);
+}
+
+/* --- The moon: the current page, on its token's ring or on its satellite or node --- */
+
+.moon {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 1;
+  width: 6px;
+  height: 6px;
+  margin: -3px 0 0 -3px;
+  border-radius: 50%;
+  background: var(--sidebar-active-text);
+  box-shadow: 0 0 0 2px var(--sidebar-bg);
+  pointer-events: none;
+  transform: translate(var(--moon-x), var(--moon-y));
+  transition: transform var(--motion-slow) var(--ease-standard);
+}
+
+.moon[data-still] {
+  transition: none;
+}
+
+.moon[hidden] {
+  display: none;
+}
+
+/* --- The pin, on the rail's edge --- */
+
+/* On the logo's centre line: the head's 36 px row starts 12 px down, so its centre is at 30 px. */
+.pin {
+  position: absolute;
+  top: calc(env(safe-area-inset-top, 0px) + 18px);
+  left: calc(100% - 12px);
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--sidebar-raise);
+  box-shadow: inset 0 0 0 1px var(--sidebar-edge);
+  color: var(--sidebar-text);
+  cursor: pointer;
+}
+
+.pin > svg {
+  transition: transform var(--motion-base) var(--ease-standard);
+}
+
+.pin[data-pinned] > svg {
+  transform: rotate(180deg);
+}
+
+.pin:focus-visible {
+  outline: 2px solid var(--sidebar-focus);
+  outline-offset: 2px;
+}
+
+@media (hover: hover) {
+  .pin:hover {
+    color: var(--sidebar-active-text);
+  }
+}
+
+/* --- The household, under Settings and Tours, one gap below them --- */
+
+.household {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--gap);
+  margin-top: var(--gap);
+}
+
+/* The chip: the profiles in view, where a token has its disc. Several are linked circles, each
+   with its initials; the primary one, where new entries go, sits on top, ringed in the accent and
+   cut from its neighbours by a ring of the rail's ground. No circle is filled with the accent: that
+   fill marks the page on screen. */
+.chip {
+  justify-content: center;
+  padding: 0;
+}
+
+.circles {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--tok);
+  height: var(--tok);
+  padding: 0 4px;
+  border-radius: 999px;
+}
+
+.circle {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--sidebar-bg);
+  box-shadow: inset 0 0 0 1.5px var(--sidebar-line-strong);
+  color: var(--sidebar-text);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.circle + .circle {
+  margin-left: -8px;
+}
+
+.circle[data-kind='primary'] {
+  position: relative;
+  z-index: 1;
+  box-shadow:
+    inset 0 0 0 1.5px var(--sidebar-accent),
+    0 0 0 2px var(--sidebar-bg);
+  color: var(--sidebar-active-text);
+}
+
+.circle[data-kind='more'] {
+  letter-spacing: -0.02em;
+}
+
+/* One profile alone is drawn like a token: a disc of the token's size, its ring and its resting
+   fill, the initials where a glyph would be. */
+.circles[data-single] {
+  padding: 0;
+}
+
+.circles[data-single] > .circle {
+  width: var(--tok);
+  height: var(--tok);
+  background: var(--sidebar-token);
+  box-shadow: inset 0 0 0 1px var(--sidebar-line-strong);
+  color: inherit;
+  font-size: calc(var(--tok) * 0.35);
+}
+
+.circle[data-kind='none'] {
+  border: 1.5px dashed var(--sidebar-mute);
+  background: none;
+  box-shadow: none;
+  color: var(--sidebar-mute);
+}
+
+.chip-chev {
+  display: none;
+  flex: none;
+  margin-left: auto;
+  color: var(--sidebar-text);
+}
+
+@media (hover: hover) {
+  .chip:hover .circles {
+    background: var(--sidebar-hover);
+  }
+
+  .chip:hover .circles[data-single] {
+    background: none;
+  }
+
+  .chip:hover .circles[data-single] > .circle {
+    background: var(--sidebar-hover);
+  }
+}
+
+.chip:focus-visible .circles {
+  outline: 2px solid var(--sidebar-focus);
+  outline-offset: 2px;
+}
+
+/* While the popover is open the chip's pill stays shut, at once: nothing shows from under it. */
+.rail[data-layout='rail'] .chip[aria-expanded='true'] .pill {
+  opacity: 0;
+  transition: none;
+}
+
+/* On the captioned rail, a caption that fits its column; the full names stay the chip's name. */
+.rail[data-layout='captioned'] .chip .pill {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.rail[data-layout='captioned'] .chip::after {
+  content: attr(data-caption);
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--sidebar-mute);
+  font-size: 12px;
+  line-height: 15px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rail[data-layout='captioned'] .chip[aria-expanded='true']::after {
+  color: var(--sidebar-active-text);
+}
+
+/* Open, the chip is a row like the others: its mark in the token column, the names on the labels'
+   line, the chevron at the row's end. A long name gives way with an ellipsis. */
+.rail[data-layout='open'] .chip {
+  justify-content: flex-start;
+  min-width: 0;
+  height: auto;
+  min-height: 44px;
+  border-radius: 999px;
+  box-shadow: inset 0 0 0 1px var(--sidebar-line);
+}
+
+.rail[data-layout='open'] .chip .circles {
+  min-width: 0;
+  height: auto;
+  padding: 0;
+}
+
+.rail[data-layout='open'] .chip .pill {
+  flex: 1 1 auto;
+  font-weight: 600;
+}
+
+.rail[data-layout='open'] .chip-chev {
+  display: block;
+}
+
+.rail[data-layout='open'] .chip[aria-expanded='true'] {
+  box-shadow: inset 0 0 0 1px var(--sidebar-line-strong);
+}
+
+.rail[data-layout='open'] .chip:focus-visible {
+  outline: 2px solid var(--sidebar-focus);
+  outline-offset: 2px;
+}
+
+.rail[data-layout='open'] .chip:focus-visible .circles {
+  outline: none;
+}
+
+@media (hover: hover) {
+  .rail[data-layout='open'] .chip:hover .circles {
+    background: none;
+  }
+}
+
+/* --- Reduced motion: nothing travels or grows; fades stay, at --motion-fast --- */
+
+@media (prefers-reduced-motion: reduce) {
+  .pill,
+  .rail[data-layout='rail'] .token:focus-visible:not([aria-expanded='true']) .pill {
+    clip-path: none;
+    transition: opacity var(--motion-fast) linear;
+  }
+
+  .orbit,
+  .orbit[data-open] {
+    clip-path: none;
+    transition:
+      opacity var(--motion-fast) linear,
+      visibility 0s linear var(--motion-fast);
+  }
+
+  .orbit[data-open] {
+    transition:
+      opacity var(--motion-fast) linear,
+      visibility 0s;
+  }
+
+  .moon,
+  .chev,
+  .pin > svg {
+    transition: none;
+  }
+
+  /* The lit page swaps at once. */
+  .lit,
+  .token[aria-current='page'] .lit,
+  .token[data-current] .lit {
+    transition: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) and (hover: hover) {
+  .rail[data-layout='rail'] .token:not(.group > .token, [aria-expanded='true']):hover .pill {
+    clip-path: none;
+    transition: opacity var(--motion-fast) linear var(--motion-fast);
+  }
+
+  .rail[data-layout='rail'][data-warm] .token:hover .pill {
+    transition-delay: 0ms;
+  }
+}

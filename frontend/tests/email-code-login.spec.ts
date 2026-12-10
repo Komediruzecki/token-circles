@@ -19,6 +19,7 @@ import { E2E_BASE } from './e2e-constants'
 import { accountMade, sql, sqlRows } from './db'
 import { getByTestId } from './test-helpers'
 import { SIGN_IN_MESSAGES } from '../../shared/signInSchema'
+import { expectSignedIn } from './signed-in'
 
 /** One account per boot, so the two runs of the case never share a code. */
 const emailFor = (boot: string) =>
@@ -88,7 +89,7 @@ for (const boot of BOOTS) {
     await getByTestId(page, 'emailcode-verify').click()
     // Positive proof of the signed-in app: #login-email is hidden during the code step too, so
     // its absence proves nothing (and lets the next action race the Set-Cookie + reload).
-    await expect(page.getByRole('button', { name: 'Logout' })).toBeVisible({ timeout: 15_000 })
+    await expectSignedIn(page, 15_000)
   })
 
   test(`a code sign-in that confirms the address says what confirming it removed (${boot}) @smoke`, async ({
@@ -112,7 +113,7 @@ for (const boot of BOOTS) {
       await plantKnownCode(email)
       await getByTestId(page, 'emailcode-code').fill(KNOWN_CODE)
       await getByTestId(page, 'emailcode-verify').click()
-      await expect(page.getByRole('button', { name: 'Logout' })).toBeVisible({ timeout: 15_000 })
+      await expectSignedIn(page, 15_000)
 
       // The password it signed up with went when the code confirmed the address, and the app,
       // after its reload, says so.

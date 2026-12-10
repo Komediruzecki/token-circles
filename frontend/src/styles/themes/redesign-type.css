@@ -1,0 +1,21 @@
+/**
+ * Type v2 (brand redesign, phase one), shown only while the redesign gate is open
+ * (core/redesignGate.ts marks <html> with data-redesign before the app mounts).
+ *
+ * IBM Plex Sans takes the text and Jost 600 the display face (page titles, headings, the wordmark,
+ * card totals); JetBrains Mono stays, so --font-mono is not redeclared. The token names are the
+ * shared ones from dawn-light.css's :root block, so every stylesheet that reads them follows.
+ *
+ * This block lives in its own file rather than beside the defaults: the theme guards read every
+ * token in dawn-light.css and refuse one declared twice. index.css imports it after the themes;
+ * `:root[data-redesign]` also outranks `:root, [data-theme='light']` on specificity, and no other
+ * rule declares a font token (src/__tests__/typeV2.test.ts).
+ */
+
+:root[data-redesign] {
+  --font-inter: 'IBM Plex Sans', system-ui, -apple-system, sans-serif;
+  --font-display: 'Jost', 'IBM Plex Sans', system-ui, sans-serif;
+  /* Fraunces needed 0.08em more between words to match Inter's space. Jost's own space, 0.300em,
+     is already wider than Plex's 0.236em, so the extra goes to zero. */
+  --font-display-word-spacing: 0em;
+}

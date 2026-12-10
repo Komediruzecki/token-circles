@@ -5154,6 +5154,16 @@ true, or is too small for one.
   `categoryResetPlan.test.ts` covers the plan; preferring the lowest id whatever its type fails
   its first case, and folding in whatever the type fails the contract scenario.
 
+### Design documentation
+
+- **`PRODUCT.md` and `DESIGN.md` at the repository root.** `PRODUCT.md` says who the app is for,
+  what each page is for, the brand line and the copy voice; `DESIGN.md` holds the visual rules
+  (type, colour, the orbit motif, shape, icons, navigation, motion, charts, states and what never
+  to do) and marks each one as true today, behind the redesign gate, or a target with the phase
+  that brings it. The design tools and agents that make visual decisions read both before they
+  draw; token-level rules stay in `frontend/src/styles/themes/README.md`. The counts in
+  `DESIGN.md` come from a census of `frontend/src` taken on 10 Dec 2026. No app code changes.
+
 ### Dependencies
 
 - hono 4.13.18 in `worker/` (from 4.13.14). It fixes the five advisories in the GitHub Advisory
@@ -5229,6 +5239,239 @@ true, or is too small for one.
   `"terser@>=5.0.0 <5.51.4": "5.51.4"`, closes alert #72 (GHSA-6jpm-p5cq-9q44). Both overrides are
   in package.json and `pnpm-workspace.yaml`. Both lockfiles install frozen under pnpm 10, and the
   root one moved only these packages.
+
+### The redesign gate, its tokens and the rail's icons (brand redesign, phase one, foundation)
+
+Nothing here changes what production shows: its gate stays closed. Production does download the
+rail's code and styles without running them, until a follow-up loads the rail on demand: its entry
+files are about 10 KB of JS and 3 KB of CSS (gzip) larger than main's, most of that the rail. Type
+v2 is the first rule that keys on the gate's mark on `<html>`, so the deployed dev build and PR
+previews show it.
+
+- **One gate for the Orbit rail and type v2** (`frontend/src/core/redesignGate.ts`,
+  `redesignShown()`), read once per load. A production build opens it only with
+  `VITE_ENABLE_REDESIGN=true` and reads nothing else, so it folds to a constant there (the
+  production bundle holds no `tc_redesign`). Any other build takes `localStorage.tc_redesign` `'1'`
+  or `'0'` first, then `VITE_ENABLE_REDESIGN` `true` or `false`, then opens in mode `dev` (the
+  deployed dev build and PR previews) and stays closed in `development` (`pnpm dev`, the E2E server)
+  and `test` (vitest). `index.tsx` sets `data-redesign` on `<html>` before render when it is open.
+  `VITE_ENABLE_REDESIGN` is typed in `src/types/global.d.ts`. Tests:
+  `src/core/__tests__/redesignGate.test.ts` (all four rules with `vi.stubEnv`, blocked storage, the
+  answer kept until a reload, the attribute, the call before render, and a source check that keeps
+  the production build folded).
+- **Motion tokens**, declared once on `:root` in `dawn-light.css`: `--motion-fast` 120ms,
+  `--motion-base` 200ms, `--motion-slow` 320ms, `--ease-standard` `cubic-bezier(0.2, 0, 0, 1)`,
+  `--ease-exit` `cubic-bezier(0.3, 0, 1, 1)`. `--ease`, used with a fallback in four places and
+  never defined, is left as it is.
+- **The rail's sidebar tokens** in both themes, beside `--sidebar-*`, from the mockup's `--sb-*`
+  values: `--sidebar-raise` (`#0d1530` dark, `#101a38` light), `--sidebar-edge`, `--sidebar-line`,
+  `--sidebar-line-strong`, `--sidebar-token`, `--sidebar-hover`, `--sidebar-mute` (`#8696bd`) and
+  `--sidebar-focus` (`#eaf0ff`). `src/__tests__/redesignTokens.test.ts` measures them on
+  `--sidebar-bg` and `--sidebar-raise`: labels and captions 4.5:1 or more (`--sidebar-mute` 5.80:1
+  at worst), the focus ring 3:1 or more, and a `--sidebar-line-strong` ring on a `--sidebar-token`
+  disc 2.29:1 against the dark rail (the bare line 2.07:1 there; the rail entry below raised both). The
+  themes README lists both sets.
+- **The rail's icon set** (`frontend/src/components/OrbitRail/icons.tsx`): the mockup's glyphs on a
+  24 px grid with a 1.6 stroke and round caps, as `PAGE_ICONS` (the 20 router pages but the 404),
+  `GROUP_ICONS` (Planning, Calculators, Reports, Tools) and `CONTROL_ICONS`, drawn by `RailIcon`.
+  Reports (a sheet with a rising line) and Tools (a spanner) are new. `navItems` keeps its own paths
+  for the old sidebar. `OrbitRail/__tests__/icons.test.tsx` checks every page and group has a glyph,
+  no two pages share one, no group borrows a page's, and every glyph keeps the frame.
+- **Type v2, only with the gate open**: IBM Plex Sans for text (400, 500, 600) and Jost 600 for the
+  display face (page titles, headings, the wordmark, card totals); JetBrains Mono stays. New
+  dependencies `@fontsource/ibm-plex-sans` and `@fontsource/jost` (^5.3.1). `styles/index.css`
+  imports their latin and latin-ext files beside Inter's; the new
+  `styles/themes/redesign-type.css`, imported after the themes, sets `--font-inter`,
+  `--font-display` and `--font-display-word-spacing` (0em: Jost's own word space is wider than
+  Plex's, so the 0.08em Fraunces needs goes) under `:root[data-redesign]`. The token names and the
+  default `:root` values do not change. The block has its own file because the theme guards refuse a
+  token declared twice in `dawn-light.css`. Cost: eight woff2 files, 137,220 bytes (Plex 119,908 for
+  three weights in two subsets, Jost 17,312), fetched only while the gate is open; none is in the
+  service worker's precache. With the gate closed, Dashboard and Transactions render pixel for pixel
+  as before and no Plex or Jost file is requested.
+- **Type v2 draws basic Latin from the latin file.** fontsource's subset stylesheets carry no
+  `unicode-range`, and of two rules for one family and weight the last one defined is the first
+  asked for a character. With latin-ext imported last, Plex's latin-ext files, which also map "a"
+  and "b", drew those two letters in every word. Where text is fitted to the pixel grid (FreeType's
+  light hinting, the Linux default) they sat one pixel low beside their neighbours: measured in
+  Chrome in the rail's names (14 px, weight 500), and at 16 px in 500 and 14 px in 600.
+  `styles/index.css` now imports latin-ext before latin for Plex and Jost, so latin is asked first
+  and a latin-ext file is fetched only for a character latin lacks. Inter, Fraunces and JetBrains
+  Mono keep their order: they are what the closed gate shows. Test: `typeV2.test.ts` pins the order
+  for each family and weight.
+- **Charts on pages follow the gate; PDF reports do not.** Main-thread Chart.js charts
+  (`Chart.tsx`, `ChartWrapper.tsx`) set `Chart.defaults.font.family` to the Plex text stack only
+  with the gate open (`components/chartFontDefaults.ts`, which imports nothing but the gate, so a
+  chart page loads no extra chunk); closed, Chart.js keeps its own default. PDF reports, text and
+  charts, stay in Inter and Fraunces until the gate opens for everyone: a report embeds its own
+  TTFs and changes type as a whole. The chart worker and `clientPdfReports.ts` are as before and do
+  not ask the gate. Tests: `src/__tests__/typeV2.test.ts` (main's default font tokens byte for
+  byte, the gated block and nothing else declaring a font token, the imports) and
+  `src/components/__tests__/chartFontDefaults.test.ts` (both gate states, the family against
+  `--font-inter` under the gate, the chart components' imports reaching no font file, and the
+  worker and the report builder leaving the gate alone). `displayWordSpacing.test.ts` now expects
+  the 0em under the gate beside the 0.08em default.
+
+### The Orbit rail on desktop and tablet (brand redesign, phase one)
+
+With the gate open and a window wider than 768 px, App draws the Orbit rail
+(`frontend/src/components/OrbitRail/`) where the sidebar was. With the gate closed, and on a phone
+for now, the sidebar block draws as before: App wraps it in a `<Show>` and leaves it byte for
+byte.
+
+- **Three layouts by width, and a pin** (`railState.ts`). Open from 1440 px: 248 px, labels beside
+  34 px tokens, groups unfolded in place. Rail from 1024 px: 76 px, 40 px tokens. Captioned from
+  769 px: 88 px, 44 px tokens with a caption under each, no hover and no pin. At 768 px and below,
+  today's drawer. `localStorage.sidebarPinned` (`'1'` or `'0'`) overrides the width on desktop and
+  wide windows only; with no key the width decides. matchMedia listeners follow the width and a
+  `storage` event follows the pin from another tab.
+- **Pages and groups** (`railModel.ts`): Dashboard, Transactions, Categories, Accounts, Bills and
+  Progress as tokens; Planning, Calculators, Reports and Tools as groups; Settings and Tours in the
+  foot. The open layout keeps unfolded groups in `sidebarGroupsOpen`, in its existing shape, by
+  group label; a group never touched starts folded.
+- **Tokens, pills and flyouts** (`RailToken.tsx`, `RailGroup.tsx`, `orbitGeometry.ts`,
+  `OrbitRail.module.css`). On the 76 px rail a label opens as a pill over the page after a 120 ms
+  dwell (none once the rail is warm, or on keyboard focus), revealed by `clip-path` in 200 ms. A
+  group opens a fixed flyout beside the rail, inside the window, revealed by `clip-path: circle()`
+  from its token in 280 ms; its arc is a circle centred on the token with every page's node on it
+  and the caption at the first label's left edge. A flyout opened by hover closes 250 ms after the
+  pointer leaves, with a safe triangle toward it; a closed flyout is inert. `main` never moves: it
+  has one left offset per layout.
+- **The moon**: 6 px in `--sidebar-active-text`, on the ring of the current page's token at -45
+  degrees, on its group's satellite when the group is folded, on its inline node when unfolded; on
+  navigation it travels in one 320 ms move.
+- **Keyboard**: groups are disclosure buttons. Enter, Space or Right open one and move focus to its
+  first page; Up, Down, Home and End move inside; Escape or Left close it and return focus to the
+  token, and so does choosing a page from the keyboard. App's period keys skip targets inside the
+  Main nav (`core/domFocus.ts`, `isInMainNav`).
+- **Household placeholder** (`RailHousehold.tsx`): the chip (`profile-dropdown-btn`) opens today's
+  profile menu in a plain popover beside the rail, with Manage Account and Logout, and Login shows
+  in its place when signed out. The next entry replaces it.
+- **App and layout**: `App.tsx` renders `<OrbitRail>` as the `<Show>` fallback and sets `data-rail`
+  on the shell; `Layout.module.css` gives `main` `margin-left: var(--rail-offset)` (76, 88 or
+  248 px). The sidebar's 240 px is used only by the old `.sidebar` and `.main` rules; the phone
+  toggle's offset belongs to the old drawer, and no toast, bar or modal depends on it.
+- **Tokens** (`orbit-dark.css`, `dawn-light.css`, themes README): `--sidebar-line-strong` is now
+  `rgba(110, 155, 255, 0.4)` (bare line 2.07:1, ring on a disc 2.29:1, dark rail); a ninth token,
+  `--sidebar-accent` `#6e9bff` (7.30:1 on the dark rail, 6.68:1 on its raise), strokes the arc, the
+  nodes and the current page's ring; `--sidebar-edge` goes from 0.34 to 0.65 alpha so the edge of a
+  pill or flyout reaches 3:1 on every page ground (3.30:1 dark, 4.42:1 light).
+- **Tests**: `OrbitRail/__tests__/` (`railModel`, `railState`, `orbitGeometry`, `OrbitRail` for
+  render, keyboard, pin, household and the inert flyout, and `railCopy`, which reads the folder's
+  strings for em dashes and retired words), `domFocus.test.ts` (`isInMainNav`),
+  `redesignTokens.test.ts` (the bare line at 2:1, the accent at 3:1 on the rail and the raise) and
+  `floatingEdges.test.ts` (the pill and the flyout on the rail's raise, the popover on the floating
+  pair). `tests/redesign/rail.spec.ts` opens the gate through localStorage: 12 cases, 6 of them
+  `@smoke`, covering mouse, keyboard and touch, the pin, the period keys, the moon, rings,
+  satellites, flyouts, group names, reduced motion and 200 % zoom.
+
+### The household chip, the profile popover and the rail's foot (brand redesign, phase one)
+
+With the gate open, the Orbit rail's foot holds Settings, Tours and the household chip, and the
+chip opens the profile popover in place of the placeholder. With the gate closed none of
+this renders: the old sidebar block is unchanged, and the three pages below keep their `h2`.
+
+- **The chip** (`RailHousehold.tsx`, `OrbitRail.module.css`): the profiles in view (the selection
+  and the primary) as 26 px linked circles with initials, the primary first and filled in
+  `--sidebar-accent`; past three, two circles and `+N`. Open, the names follow, as the old header
+  writes them, and a long line of names ends in an ellipsis at the row's width. On the captioned rail its caption is an `::after` from `data-caption`
+  (`chipCaption`): the name when it has 11 characters or fewer, else its first word, or
+  `N profiles`. The full names stay in `aria-label`, after the count when several are in view, and
+  the name span keeps the old header's text. The chip's pill stays shut while the popover is open.
+  With no profile at all a Login token takes the chip's place; otherwise the chip stays, and with
+  nobody signed in its popover offers Sign In.
+- **The popover** (`#rail-household`, `role="dialog"`, `aria-label="Profiles"`): 292 px, fixed
+  8 px right of the rail with its foot level with the chip's, rendered only while open. Focus moves
+  to its first checkbox; Escape closes it and focuses the chip; a click outside (App's handler,
+  through the `profileDropdown` class) or focus leaving it for another control closes it. A rail
+  surface: `--sidebar-raise`, `--sidebar-edge` and the rail's text tokens. Rows keep the profile
+  menu's behaviour and ids: `[data-profile-id]` with a checkbox (`aria-label="Include <name>"`, a
+  44 px cell, its ring on `label:has(input:focus-visible)` only), then the name in a button that
+  makes that profile the primary (the row's first `span`, as before); the `primary` marker in
+  `--sidebar-accent`; Create Profile
+  (`profile-create-item`, which closes the popover before the dialog opens), Manage Account and
+  Logout, or Sign In. A refused untick of the last profile puts the tick back. Escape, a click
+  outside and focus leaving apply the ticks, as closing the old menu does; Logout closes the
+  popover without applying them, so nothing refetches for a session that is ending. It
+  rises 6 px in 120 ms, and appears in place under reduced motion.
+- **The foot**: Settings and Tours sit in a sticky foot at the bottom of the rail's list, on the
+  rail's ground, with the chip one `--gap` below them (4, 6 or 2 px by layout; it was 10). While
+  more of the list waits below (`data-more` on the scroll box), a 28 px gradient into
+  `--sidebar-bg` fades the list's last rows. Not a CSS mask: a mask on the list also hides the fixed
+  pills and flyouts that open out of it. The moon follows Settings while the list scrolls under it.
+- **Groups on the open rail**: a group with no stored choice in `sidebarGroupsOpen` unfolds when
+  it holds the page on screen; a stored choice wins, and only the user's toggles are stored. In
+  every layout the token of the group that holds the page carries `data-current`, as before.
+- **The pin's name** says what a press does next, "Keep the sidebar open" or "Collapse the
+  sidebar", in `aria-label` and `title`. `aria-pressed` is gone; the chevron turns on
+  `data-pinned`.
+- **Page titles** (`components/PageTitle.tsx`): Dashboard, Counterparties and Tags title themselves
+  with an `h1` when the gate is open, where the old sidebar's brand `h1` is not drawn, and with
+  today's `h2` when it is closed. Their stylesheets style both tags alike: 0 differing pixels in the title's box, in
+  both themes at 1x and 2x. `tests/page-animations.spec.ts` reads the visible `h1` inside `main`
+  with the gate open.
+- **Tests**: `OrbitRail.test.tsx` (circles, captions, focus, Escape, focus leaving, ticks, the
+  primary, Create Profile's order, signed in and out, Login with no profile, open groups, the pin's
+  name), `pageTitle.test.tsx`, `floatingEdges.test.ts` (the popover is a rail surface; its text and
+  rings read on the raise in every theme), `tests/redesign/rail.spec.ts` (20 cases: the popover,
+  check 6's focus ring, contrast in both themes, the foot and its fade, open groups, the captioned
+  caption, local-first after Logout, the open chip with every profile in view), `tests/signed-in.ts` (`expectSignedIn`, `expectNoLogout`,
+  `clickLogout`, so the sign-in specs prove a session the same way with either navigation) and
+  `release-helpers.ts` (`profileMenuIsOpen` reads the page without waiting for an item).
+
+### The rail's look: the lit page, rows that line up, one stroke weight (brand redesign, phase one)
+
+With the gate open, the page on screen now stands out from the rest of the rail, the open layout's
+rows line up, and the household chip sits in the rail as a row. With the gate closed nothing renders
+differently.
+
+- **The lit page** (`RailToken.tsx`, `RailGroup.tsx`, `OrbitRail.module.css`): every page token
+  holds a second copy of its glyph in a `.lit` layer, filled with `--sidebar-accent` and drawn in
+  `--sidebar-bg`, and closed to `clip-path: circle(0 at 84% 16%)`. The page on screen opens it to
+  `circle(100%)`: the token reads 6.8:1 against a resting one in dark and 6.6:1 in light (it was
+  1.2:1), and its glyph 7.3:1 on the fill. The wipe starts in the moon's corner and keeps time with
+  the moon: the old page's layer closes in 120 ms, the new one opens over the next 200 ms, and under
+  reduced motion it swaps at once. The resting glyph under it keeps its colour, so the wipe is the
+  one change a token shows. A group's token is lit while the page is one of its own. With
+  flyouts an open group wears a 1.5 px accent ring; in the open layout it has none. Hover leaves a
+  lit disc as it is, and the moon keeps its 2 px ring of the rail's ground.
+- **The flyout's arc** (`orbitGeometry.ts`): `arcPath` finds where the orbit crosses the card's
+  inner edge, by bisection on a rounded-rectangle distance, and runs 2 px past it at both ends. The
+  arc's `svg` clips at that edge (`inset(0 round 21px)`), so neither end shows inside the card.
+- **The open layout**: group rows span the column like page rows (231 px), their chevrons end on
+  one line (x 229), and no satellites show, since the rows name the pages. While the page is in a
+  folded group, the moon sits on that group's ring.
+- **Satellites** sit 8.5 px off the disc (it was 6): 2 px clear of the focus ring and 7 px inside
+  the rail.
+- **One stroke weight** (`icons.tsx`): a token's glyph is 20 px (22 px captioned, `--glyph`), and
+  `strokeFor(size)` thickens a smaller glyph's stroke, so every glyph in the rail and the popover
+  renders at 1.33 px, and a captioned token's 22 px glyph at 1.47 px. The open layout's 17 px
+  glyphs were 1.13 px, the 14 px chevrons 0.93 px and the popover's icons 1.2 px. No glyph path
+  changed.
+- **Alignments**: every flyout keeps 24 px between its longest label and its edge (Reports had 57),
+  the pin sits on the logo's centre line, and the wordmark starts on the labels' x (60).
+- **The link switch** (`redesignGate.ts`): outside production, `?redesign=1` opens the gate and
+  `?redesign=0` closes it, stored in `localStorage.tc_redesign` so later loads keep the choice. The
+  production bundle still folds the gate to a constant and carries neither the key nor the read.
+- **The household** (`RailHousehold.tsx`, `RailHousehold.module.css`): Manage Account and Sign In
+  close the popover before the dialog opens. In the open layout the chip and Tours span the row,
+  the chip's mark sits on the token column (x 31), the name on the labels' x (60) and the chevron
+  at the row's end. Initials are two letters (`initialsOf`): the first letters of the first two
+  words, or a single word's first two. A letter is a grapheme where the browser has
+  `Intl.Segmenter`, made on first use rather than at load, and a code point where it has none
+  (Firefox before 125, Safari before 14.1). Made at load, it stopped the app from starting there,
+  gate open or closed. One profile alone is drawn like a token. With several, the
+  primary is ringed in the accent, with a ring of the rail's ground, and drawn on top; the others
+  are ringed in `--sidebar-line-strong`, and no circle is filled with the accent. The popover's
+  marks share one centre line (x 115) and its text one edge (x 141). A focused checkbox shows the
+  rail's ring, by keyboard and by mouse, and never the browser's outline. The fade above the foot
+  is 44 px (it was 28).
+- **Tests**: unit tests for the lit layer, the initials, the single disc, close before the dialog,
+  the arc's ends, the stroke rule and the link switch, and `segmenterFallback.test.ts`, which loads
+  the household module with `Intl.Segmenter` deleted. `tests/redesign/rail.spec.ts` adds 16 cases:
+  the lit page in both themes, the wipe read at a tenth of the speed, strokes, satellites, rows,
+  flyout padding, the link switch and the household. Three of the redesign's cases stay in the
+  `@smoke` set; the rest run with the full suite.
 
 ### Lines for CHANGELOG.md when the benchmarks gate opens
 

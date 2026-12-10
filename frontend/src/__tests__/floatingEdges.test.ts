@@ -43,6 +43,30 @@ const FLOATING: ReadonlyArray<readonly [file: string, selector: string, what: st
 ]
 
 /**
+ * The Orbit rail's own floating surfaces (the redesign, behind core/redesignGate.ts): a token's
+ * label pill, a group's flyout and the profile popover. They open from the navy rail over the page,
+ * so they are painted
+ * from the rail's pair, `--sidebar-raise` and `--sidebar-edge`, which each theme sets beside its
+ * other rail tokens. The edge, laid over the raise, meets UI-28's numbers on every page ground,
+ * and the text on them reads 4.5:1 on the raise. The rail itself is the app's frame.
+ */
+const RAIL_FLOATING: ReadonlyArray<readonly [file: string, selector: string, what: string]> = [
+  ['components/OrbitRail/OrbitRail.module.css', '.pill', "a rail token's label, opened as a pill"],
+  ['components/OrbitRail/OrbitRail.module.css', '.orbit', "a rail group's flyout"],
+  [
+    'components/OrbitRail/RailHousehold.module.css',
+    '.popover',
+    "the profile popover beside the rail's chip",
+  ],
+]
+
+/** Where the text on the rail's floating surfaces is styled. */
+const TEXT_ON_RAIL_FLOATING: ReadonlyArray<readonly [file: string, inside: RegExp]> = [
+  ['components/OrbitRail/OrbitRail.module.css', /^\.(?:pill|orbit|caption|sub)\b/],
+  ['components/OrbitRail/RailHousehold.module.css', /^\.pop/],
+]
+
+/**
  * Positioned, stacked and painted, yet not a surface floating over content. Backdrops are not
  * listed: a rule pinned to all four edges of the screen is a backdrop or a screen, not a surface.
  */
@@ -63,6 +87,11 @@ const NOT_FLOATING: Record<string, string> = {
   'components/onboarding/Onboarding.module.css .doneSatellite::after': "a finished step's dot",
   'features/NotFound.module.css .dot': "the dot on the not-found page's orbit",
   'features/loans/Loans.module.css .card-handle': "the pull on a loan card's bottom edge",
+  'components/OrbitRail/OrbitRail.module.css .rail':
+    'the Orbit rail, the app frame the content sits beside',
+  'components/OrbitRail/OrbitRail.module.css .moon':
+    'the dot on the rail that marks the page on screen',
+  'components/OrbitRail/OrbitRail.module.css .pin': "a button on the rail's edge",
 }
 
 /**
@@ -240,7 +269,9 @@ const find = (file: string, selector: string) =>
 
 describe('every floating surface draws its own edge', () => {
   it('finds no floating surface that is not on the list', () => {
-    const listed = new Set(FLOATING.map(([file, selector]) => `${file} ${selector}`))
+    const listed = new Set(
+      [...FLOATING, ...RAIL_FLOATING].map(([file, selector]) => `${file} ${selector}`)
+    )
     const unlisted = all
       .filter((r) => /^(?:absolute|fixed)$/.test(r.decls.get('position') ?? ''))
       // Set apart from what is under it: stacked over it, shadowed, or edged.
@@ -562,3 +593,67 @@ function ringColour(rule: Rule): string | undefined {
   if (outline === undefined) return undefined
   return /var\(--[\w-]+\)|#[\da-f]{3,8}\b|(?:rgb|hsl)a?\([^)]*\)/i.exec(outline)?.[0]
 }
+
+describe("the Orbit rail's floating surfaces meet the same numbers, painted from the rail's pair", () => {
+  it.each(RAIL_FLOATING)(
+    "%s %s, %s, paints the rail's raised surface and draws its edge",
+    (file, selector) => {
+      const rule = find(file, selector)
+      expect(rule, `${file} has no ${selector}`).toBeDefined()
+      expect(background(rule!)).toMatch(/var\(--sidebar-raise\)/)
+      const border = rule!.decls.get('border')
+      expect(isVisible(border)).toBe(true)
+      expect(border).toMatch(/var\(--sidebar-edge\)/)
+    }
+  )
+
+  it.each(cases)("%s: the rail's edge, over its raise, meets UI-28's numbers", (selector, id) => {
+    const theme = THEMES.find((t) => t.id === id)
+    expect(theme, `${selector} names no theme in THEMES`).toBeDefined()
+    const props = tokensOf(selector, id)
+    const raise = paint('var(--sidebar-raise)', props)
+    const edge = paint('var(--sidebar-edge)', props)
+    expect(raise?.[3]).toBe(1)
+    expect(edge).toBeDefined()
+    const drawn = over(edge!, raise!)
+    const weak = GROUNDS.map((ground) => [ground, paint(`var(${ground})`, props)] as const)
+      .filter((pair): pair is readonly [string, Rgba] => pair[1] !== undefined)
+      .map(([ground, under]) => [ground, Math.round(ratio(drawn, under) * 100) / 100] as const)
+      .filter(([, value]) => value < MIN_EDGE[theme!.scheme])
+    expect(weak).toEqual([])
+  })
+
+  it.each(cases)('%s: text and focus rings on them read on the raise', (selector, id) => {
+    const props = tokensOf(selector, id)
+    const raise = paint('var(--sidebar-raise)', props)!
+    const scope = all.filter((r) =>
+      TEXT_ON_RAIL_FLOATING.some(([file, inside]) => r.file === file && inside.test(r.selector))
+    )
+    const weak: string[] = []
+    let inks = 0
+    let rings = 0
+    for (const rule of scope) {
+      const ink = rule.decls.get('color')
+      if (ink !== undefined && !/^(?:inherit|currentColor)$/i.test(ink)) {
+        inks += 1
+        const colour = paint(ink, props)
+        if (colour === undefined) weak.push(`${rule.selector}: cannot read ${ink}`)
+        else if (ratio(colour, raise) < MIN_TEXT) {
+          weak.push(`${rule.selector}: ${ink} at ${ratio(colour, raise).toFixed(2)}:1`)
+        }
+      }
+      const ring = ringColour(rule)
+      if (ring !== undefined) {
+        rings += 1
+        const colour = paint(ring, props)
+        if (colour === undefined) weak.push(`${rule.selector}: cannot read ${ring}`)
+        else if (ratio(colour, raise) < MIN_RING) {
+          weak.push(`${rule.selector}: ring ${ring} at ${ratio(colour, raise).toFixed(2)}:1`)
+        }
+      }
+    }
+    expect(inks, 'no text found on the rail surfaces').toBeGreaterThan(0)
+    expect(rings, 'no focus ring found on the rail surfaces').toBeGreaterThan(0)
+    expect(weak).toEqual([])
+  })
+})

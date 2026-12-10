@@ -37,6 +37,9 @@ interface ImportMetaEnv {
   readonly VITE_CORS_ORIGINS?: string
   /** "true" shows the benchmarks in a production build (core/guidanceGate.ts). */
   readonly VITE_ENABLE_BENCHMARKS?: string
+  /** "true" opens the redesign gate in a production build; in any other build "true" or "false"
+   * decide when localStorage.tc_redesign does not (core/redesignGate.ts). */
+  readonly VITE_ENABLE_REDESIGN?: string
   /** The about site the app links to (core/aboutSite.ts); production's when unset. */
   readonly VITE_ABOUT_ORIGIN?: string
 }
