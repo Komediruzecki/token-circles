@@ -5154,6 +5154,16 @@ true, or is too small for one.
   `categoryResetPlan.test.ts` covers the plan; preferring the lowest id whatever its type fails
   its first case, and folding in whatever the type fails the contract scenario.
 
+### Design documentation
+
+- **`PRODUCT.md` and `DESIGN.md` at the repository root.** `PRODUCT.md` says who the app is for,
+  what each page is for, the brand line and the copy voice; `DESIGN.md` holds the visual rules
+  (type, colour, the orbit motif, shape, icons, navigation, motion, charts, states and what never
+  to do) and marks each one as true today, behind the redesign gate, or a target with the phase
+  that brings it. The design tools and agents that make visual decisions read both before they
+  draw; token-level rules stay in `frontend/src/styles/themes/README.md`. The counts in
+  `DESIGN.md` come from a census of `frontend/src` taken on 10 Dec 2026. No app code changes.
+
 ### Dependencies
 
 - hono 4.13.18 in `worker/` (from 4.13.14). It fixes the five advisories in the GitHub Advisory
