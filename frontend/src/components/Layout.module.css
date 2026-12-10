@@ -583,3 +583,22 @@
 .shell[inert] {
   visibility: hidden;
 }
+
+/* The Orbit rail (brand redesign, behind core/redesignGate.ts) in place of the sidebar: App sets
+   data-rail on the shell to the rail's layout, and main moves over by the rail's width, the same
+   --rail-offset the rail draws itself at. A phone keeps the old drawer and sets no data-rail. */
+.shell[data-rail='rail'] {
+  --rail-offset: 76px;
+}
+
+.shell[data-rail='captioned'] {
+  --rail-offset: 88px;
+}
+
+.shell[data-rail='open'] {
+  --rail-offset: 248px;
+}
+
+.shell[data-rail] .main {
+  margin-left: var(--rail-offset);
+}
