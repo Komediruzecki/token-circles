@@ -114,7 +114,7 @@ export function RailGroupItem(props: {
         </span>
         <span class={styles.pill}>{group.label}</span>
         <span class={styles.chev} aria-hidden="true">
-          <RailIcon glyph={CONTROL_ICONS.chevRight} size={14} />
+          <RailIcon glyph={CONTROL_ICONS.chevRight} size={16} />
         </span>
       </button>
       <Show

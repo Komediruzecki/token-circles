@@ -17,6 +17,8 @@
   --tok: 40px;
   --inset: 18px;
   --gap: 4px;
+  /* A token's glyph: 20 px, its 1.6 stroke 1.33 px on screen; 22 px on the captioned rail. */
+  --glyph: 20px;
   /* Where a satellite's centre sits: 6 px off the disc, so a 5 px satellite clears it by 3.5 px. */
   --sat-r: calc(var(--tok) / 2 + 6px);
 
@@ -39,6 +41,7 @@
   --tok: 44px;
   --inset: 22px;
   --gap: 6px;
+  --glyph: 22px;
 }
 
 .rail[data-layout='open'] {
@@ -174,8 +177,8 @@
 
 .disc > svg,
 .lit > svg {
-  width: calc(var(--tok) / 2);
-  height: calc(var(--tok) / 2);
+  width: var(--glyph);
+  height: var(--glyph);
 }
 
 /* The page on screen is lit: its disc filled with the accent, its glyph in the rail's ground (and a

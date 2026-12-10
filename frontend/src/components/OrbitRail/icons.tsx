@@ -274,6 +274,13 @@ export const CONTROL_ICONS: Record<RailControlGlyph, Glyph> = {
 }
 
 /** One glyph in the set's frame. Sized by `size` (px) or by the class; 20 px by default. */
+/**
+ * The stroke for a glyph drawn at `size` px: the set's 1.6, which is 1.33 px at the rail's 20 px
+ * (1.47 px at the captioned rail's 22), and thicker below 20 px so that a small control glyph keeps
+ * the same 1.33 px on screen instead of thinning out.
+ */
+export const strokeFor = (size: number) => Math.max(1.6, Math.round((32 / size) * 1000) / 1000)
+
 export function RailIcon(props: { glyph: Glyph; size?: number; class?: string }) {
   return (
     <svg
@@ -283,7 +290,7 @@ export function RailIcon(props: { glyph: Glyph; size?: number; class?: string })
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      stroke-width="1.6"
+      stroke-width={strokeFor(props.size ?? 20)}
       stroke-linecap="round"
       stroke-linejoin="round"
       aria-hidden="true"

@@ -20,7 +20,7 @@ export function RailPin(props: { readonly pinned: boolean; readonly onToggle: ()
         props.onToggle()
       }}
     >
-      <RailIcon glyph={CONTROL_ICONS.chevRight} size={14} />
+      <RailIcon glyph={CONTROL_ICONS.chevRight} size={16} />
     </button>
   )
 }
