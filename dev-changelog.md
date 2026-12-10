@@ -5242,7 +5242,9 @@ true, or is too small for one.
 
 ### The redesign gate, its tokens and the rail's icons (brand redesign, phase one, foundation)
 
-Nothing here changes what production shows: its gate stays closed. Type v2 is the first rule that
+Nothing here changes what production shows: its gate stays closed. Production does download the
+rail's code and styles without running them, about 10 KB of JS and 3 KB of CSS (gzip) more than
+main's entry files, until a follow-up loads the rail on demand. Type v2 is the first rule that
 keys on the gate's mark on `<html>`, so the deployed dev build and PR previews show it.
 
 - **One gate for the Orbit rail and type v2** (`frontend/src/core/redesignGate.ts`,
@@ -5444,14 +5446,18 @@ differently.
   close the popover before the dialog opens. In the open layout the chip and Tours span the row,
   the chip's mark sits on the token column (x 31), the name on the labels' x (60) and the chevron
   at the row's end. Initials are two letters (`initialsOf`): the first letters of the first two
-  words, or a single word's first two. One profile alone is drawn like a token. With several, the
+  words, or a single word's first two. A letter is a grapheme where the browser has
+  `Intl.Segmenter`, made on first use rather than at load, and a code point where it has none
+  (Firefox before 125, Safari before 14.1). Made at load, it stopped the app from starting there,
+  gate open or closed. One profile alone is drawn like a token. With several, the
   primary is ringed in the accent, with a ring of the rail's ground, and drawn on top; the others
   are ringed in `--sidebar-line-strong`, and no circle is filled with the accent. The popover's
   marks share one centre line (x 115) and its text one edge (x 141). A focused checkbox shows the
   rail's ring, by keyboard and by mouse, and never the browser's outline. The fade above the foot
   is 44 px (it was 28).
 - **Tests**: unit tests for the lit layer, the initials, the single disc, close before the dialog,
-  the arc's ends, the stroke rule and the link switch. `tests/redesign/rail.spec.ts` adds 16 cases:
+  the arc's ends, the stroke rule and the link switch, and `segmenterFallback.test.ts`, which loads
+  the household module with `Intl.Segmenter` deleted. `tests/redesign/rail.spec.ts` adds 16 cases:
   the lit page in both themes, the wipe read at a tenth of the speed, strokes, satellites, rows,
   flyout padding, the link switch and the household. Three of the redesign's cases stay in the
   `@smoke` set; the rest run with the full suite.
