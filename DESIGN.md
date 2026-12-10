@@ -17,7 +17,8 @@ Every rule below is marked one of three ways:
   10 Dec 2026 (115 CSS files and the inline styles of 343 TSX files).
 - **Behind the redesign gate**: settled for phase one of the redesign and built behind one gate.
   Once merged it shows on the dev build and PR previews; production does not get it until a later
-  release opens the gate. This covers the Orbit rail and type v2.
+  release opens the gate. This covers the Orbit rail and type v2. Outside production, a link
+  carrying `?redesign=1` opens it and `?redesign=0` closes it, and the choice stays for later loads.
 - **Target**: the code does not follow it yet. The phase that brings it is named. Phase one is the
   rail, type v2 and motion tokens; phase two is the page-by-page audit and restyle, the loan
   comparison and the films.
@@ -222,7 +223,9 @@ Open questions, settled in the phase two audit (each gets a meaning or goes):
 - Category icons come from `components/CategoryIcon.tsx`: a 24 px grid, 2 px stroke, round caps and
   joins.
 - **Behind the redesign gate:** the rail has its own set in one module, on a 24 px grid with a
-  1.6 px stroke and round caps. Every page and group has its own glyph, and no two share one.
+  1.6 px stroke and round caps. Every page and group has its own glyph, and no two share one. A
+  token's glyph is 20 px (22 px on the captioned rail); a glyph drawn smaller thickens its stroke,
+  so every glyph in the rail renders between 1.33 and 1.47 px.
 - **Target, phase two:** one stroke width across the rail and the category icons, in one shared
   module.
 
@@ -251,13 +254,23 @@ floating `Toggle sidebar` button.
   (Housing, Counterparties, Import). No group is named after one of its pages. Page labels do not
   change.
 - **Foot:** Settings, Tours, then the household chip (or Login when signed out).
-- **The moon:** a 6 px dot in starlight (`--sidebar-active-text`) on the active token's ring.
+- **The page on screen is lit:** its token's disc is filled with the accent (`--sidebar-accent`)
+  and its glyph drawn in the rail's ground, and so is a group's token while the page is one of its
+  own. With flyouts, an open group wears a 1.5 px accent ring; in the open layout it has none.
+- **The moon:** a 6 px dot in starlight (`--sidebar-active-text`) on the active token's ring, with a
+  2 px ring of the rail's ground that keeps it visible on the lit disc. In the open layout, while
+  the page is in a folded group, it sits on that group's ring.
+- **The open layout** sets every row, the chip and Tours included, 8 px in from each side of the
+  column, and draws no satellites: the rows name the pages.
 - **The pin** is remembered across reloads. The page never moves on hover: pills, flyouts and the
   popover lie over it.
-- **The household chip** shows the selected profiles as linked circles with initials (up to three,
-  then `+2`). It opens a 292 px popover beside the rail: switch the current profile, tick profiles
-  into the household view, see where new entries go, create a profile, manage the account, log
-  out. Escape closes it and returns focus to the chip.
+- **The household chip** shows the selected profiles as linked circles, two letters each (the
+  first letters of the first two words, or a single word's first two), up to three, then `+2`.
+  The primary one, where new entries go, is ringed in the accent and drawn on top; no circle is
+  filled with the accent. One profile alone is drawn like a token. It opens a 292 px popover beside
+  the rail: switch the current profile, tick profiles into the household view, see where new
+  entries go, create a profile, manage the account, log out. Escape closes it and returns focus to
+  the chip.
 - **Phone:** the drawer is the open layout at 304 px. Its toggle sits in a 44 px top strip of its
   own (plus the safe area), so page content never scrolls under it.
 - **Keyboard:** Tab moves through tokens. On a group, Enter, Space or Right Arrow opens it; Up and
@@ -309,6 +322,7 @@ four places with a fallback and never defined.
 | Rail token    | after a 120 ms dwell a pill is revealed by `clip-path` in 200 ms                   | shows what the token is before you commit |
 | Orbit flyout  | opens from its token by `clip-path: circle()`, 280 ms; closes after a 250 ms grace | the group reads as one set                |
 | The moon      | travels to the new page's token in one 320 ms move                                 | tells you where you went                  |
+| Lit token     | `clip-path: circle()` from the moon's side: out in 120 ms, in over the next 200 ms | the token never fades or blinks           |
 | Pin and unpin | labels fade; the column changes width in one step                                  | no per-frame layout                       |
 
 Phase two adds: a comparison's figures cross-fade when a template changes (shows which numbers
@@ -390,4 +404,5 @@ The list every agent, tool and film reads before drawing anything:
 | 2026-12-10 | Group names "Reports" and "Tools"                                                                            | No group is named after one of its pages                                                                                     |
 | 2026-12-10 | The moon is starlight, not azure                                                                             | It stays visible beside an azure active token                                                                                |
 | 2026-12-10 | The phone's drawer toggle gets a 44 px top strip                                                             | The floating toggle covered page content as it scrolled                                                                      |
+| 2026-12-10 | The page on screen is lit with the accent, revealed by a circle wipe                                         | A ringed disc read 1.2:1 beside the rest; mid-move a cross-fade leaves 99% of changing pixels between states, a wipe 1%      |
 | 2026-12-10 | Type v2: IBM Plex Sans for text, Jost for display, JetBrains Mono kept                                       | Plex is the one finalist whose `I` reads as different from `l` at 13 px, with the best figures; Jost's circles echo the mark |

@@ -5406,6 +5406,56 @@ this renders: the old sidebar block is unchanged, and the three pages below keep
   `clickLogout`, so the sign-in specs prove a session the same way with either navigation) and
   `release-helpers.ts` (`profileMenuIsOpen` reads the page without waiting for an item).
 
+### The rail's look: the lit page, rows that line up, one stroke weight (brand redesign, phase one)
+
+With the gate open, the page on screen now stands out from the rest of the rail, the open layout's
+rows line up, and the household chip sits in the rail as a row. With the gate closed nothing renders
+differently.
+
+- **The lit page** (`RailToken.tsx`, `RailGroup.tsx`, `OrbitRail.module.css`): every page token
+  holds a second copy of its glyph in a `.lit` layer, filled with `--sidebar-accent` and drawn in
+  `--sidebar-bg`, and closed to `clip-path: circle(0 at 84% 16%)`. The page on screen opens it to
+  `circle(100%)`: the token reads 6.8:1 against a resting one in dark and 6.6:1 in light (it was
+  1.2:1), and its glyph 7.3:1 on the fill. The wipe starts in the moon's corner and keeps time with
+  the moon: the old page's layer closes in 120 ms, the new one opens over the next 200 ms, and under
+  reduced motion it swaps at once. The resting glyph under it keeps its colour, so the wipe is the
+  one change a token shows. A group's token is lit while the page is one of its own. With
+  flyouts an open group wears a 1.5 px accent ring; in the open layout it has none. Hover leaves a
+  lit disc as it is, and the moon keeps its 2 px ring of the rail's ground.
+- **The flyout's arc** (`orbitGeometry.ts`): `arcPath` finds where the orbit crosses the card's
+  inner edge, by bisection on a rounded-rectangle distance, and runs 2 px past it at both ends. The
+  arc's `svg` clips at that edge (`inset(0 round 21px)`), so neither end shows inside the card.
+- **The open layout**: group rows span the column like page rows (231 px), their chevrons end on
+  one line (x 229), and no satellites show, since the rows name the pages. While the page is in a
+  folded group, the moon sits on that group's ring.
+- **Satellites** sit 8.5 px off the disc (it was 6): 2 px clear of the focus ring and 7 px inside
+  the rail.
+- **One stroke weight** (`icons.tsx`): a token's glyph is 20 px (22 px captioned, `--glyph`), and
+  `strokeFor(size)` thickens a smaller glyph's stroke, so every glyph in the rail and the popover
+  renders at 1.33 px, and a captioned token's 22 px glyph at 1.47 px. The open layout's 17 px
+  glyphs were 1.13 px, the 14 px chevrons 0.93 px and the popover's icons 1.2 px. No glyph path
+  changed.
+- **Alignments**: every flyout keeps 24 px between its longest label and its edge (Reports had 57),
+  the pin sits on the logo's centre line, and the wordmark starts on the labels' x (60).
+- **The link switch** (`redesignGate.ts`): outside production, `?redesign=1` opens the gate and
+  `?redesign=0` closes it, stored in `localStorage.tc_redesign` so later loads keep the choice. The
+  production bundle still folds the gate to a constant and carries neither the key nor the read.
+- **The household** (`RailHousehold.tsx`, `RailHousehold.module.css`): Manage Account and Sign In
+  close the popover before the dialog opens. In the open layout the chip and Tours span the row,
+  the chip's mark sits on the token column (x 31), the name on the labels' x (60) and the chevron
+  at the row's end. Initials are two letters (`initialsOf`): the first letters of the first two
+  words, or a single word's first two. One profile alone is drawn like a token. With several, the
+  primary is ringed in the accent, with a ring of the rail's ground, and drawn on top; the others
+  are ringed in `--sidebar-line-strong`, and no circle is filled with the accent. The popover's
+  marks share one centre line (x 115) and its text one edge (x 141). A focused checkbox shows the
+  rail's ring, by keyboard and by mouse, and never the browser's outline. The fade above the foot
+  is 44 px (it was 28).
+- **Tests**: unit tests for the lit layer, the initials, the single disc, close before the dialog,
+  the arc's ends, the stroke rule and the link switch. `tests/redesign/rail.spec.ts` adds 16 cases:
+  the lit page in both themes, the wipe read at a tenth of the speed, strokes, satellites, rows,
+  flyout padding, the link switch and the household. Three of the redesign's cases stay in the
+  `@smoke` set; the rest run with the full suite.
+
 ### Lines for CHANGELOG.md when the benchmarks gate opens
 
 The production build holds back the benchmarks and the questions that choose their figures
