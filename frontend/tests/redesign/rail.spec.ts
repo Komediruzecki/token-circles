@@ -904,6 +904,40 @@ test.describe('the household in local-first mode', () => {
     await expect(popover(page).getByRole('button', { name: 'Sign In' })).toBeVisible()
     await expect(popover(page).getByRole('button', { name: 'Logout' })).toHaveCount(0)
   })
+
+  test('keeps the chip inside the open rail with every profile in view, its names ending in an ellipsis', async ({
+    page,
+  }) => {
+    await openRail(page, { store: { finance_storage_mode: 'serverless', sidebarPinned: '1' } })
+    await expect(shell(page)).toHaveAttribute('data-rail', 'open')
+    // Tick every profile, then close from outside, which applies the ticks.
+    await chipOf(page).click()
+    const unticked = popover(page).locator('[data-profile-id] input:not(:checked)')
+    while ((await unticked.count()) > 0) await unticked.first().click()
+    await page.mouse.click(900, 30)
+    await expect(popover(page)).toHaveCount(0)
+    await expect(chipOf(page)).toHaveAttribute('aria-label', /^3 profiles: /)
+    const read = await page.evaluate(() => {
+      const rail = document.querySelector('[data-layout]') as HTMLElement
+      const chip = rail.querySelector('[data-test-id="profile-dropdown-btn"]') as HTMLElement
+      const pill = chip.querySelector('[class*="_pill_"]') as HTMLElement
+      const r = rail.getBoundingClientRect()
+      const c = chip.getBoundingClientRect()
+      return {
+        rail: [r.left, r.right],
+        chip: [c.left, c.right],
+        pillRight: pill.getBoundingClientRect().right,
+        cut: pill.scrollWidth > pill.clientWidth,
+        overflow: window.getComputedStyle(pill).textOverflow,
+      }
+    })
+    // One row's inset (8 px) from each side of the rail, like every other row.
+    expect(read.chip[0]).toBeGreaterThanOrEqual(read.rail[0] + 8)
+    expect(read.chip[1]).toBeLessThanOrEqual(read.rail[1] - 8)
+    expect(read.pillRight).toBeLessThanOrEqual(read.chip[1])
+    expect(read.cut).toBe(true)
+    expect(read.overflow).toBe('ellipsis')
+  })
 })
 
 test.describe('200 % zoom of a 1280 px window', () => {

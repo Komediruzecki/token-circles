@@ -712,10 +712,14 @@
   color: var(--sidebar-active-text);
 }
 
-/* Open, the chip names them beside the circles, in a row of its own. */
+/* Open, the chip names them beside the circles, in a row of its own. A button sizes to its
+   content, so the row's width caps it: a long name gives way with an ellipsis instead of pushing
+   the chip out of the rail. */
 .rail[data-layout='open'] .chip {
   justify-content: flex-start;
   gap: 10px;
+  min-width: 0;
+  max-width: calc(100% - 16px);
   height: auto;
   min-height: 44px;
   padding: 5px 10px 5px 5px;
