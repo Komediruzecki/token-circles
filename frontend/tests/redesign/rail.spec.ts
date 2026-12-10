@@ -242,7 +242,7 @@ test.describe('the Orbit rail at 1280 x 720', () => {
     await expectCurrent(page, 'settings')
   })
 
-  test('opens every page from the keyboard alone, and arrows in the rail leave the period alone @smoke', async ({
+  test('opens every page from the keyboard alone, and arrows in the rail leave the period alone', async ({
     page,
   }) => {
     await openRail(page)
@@ -316,9 +316,7 @@ test.describe('the Orbit rail at 1280 x 720', () => {
     await expectCurrent(page, 'settings')
   })
 
-  test('keeps the pin across a reload, and lets the width decide without it @smoke', async ({
-    page,
-  }) => {
+  test('keeps the pin across a reload, and lets the width decide without it', async ({ page }) => {
     await openRail(page)
     // The pin's name says what a press does next.
     const pin = page.getByRole('button', { name: 'Keep the sidebar open' })
@@ -360,7 +358,7 @@ test.describe('the Orbit rail at 1280 x 720', () => {
     await expect(page.getByRole('button', { name: 'Toggle sidebar' })).toBeVisible()
   })
 
-  test('opens the profile popover from the chip: beside the rail, focus inside, Escape back to the chip @smoke', async ({
+  test('opens the profile popover from the chip: beside the rail, focus inside, Escape back to the chip', async ({
     page,
   }) => {
     await openRail(page)
@@ -406,7 +404,7 @@ test.describe('the Orbit rail at 1280 x 720', () => {
     await expect(menu).toHaveCount(0)
   })
 
-  test('shows no focus ring after a mouse click on a profile checkbox, and one after Tab @smoke', async ({
+  test('shows no focus ring after a mouse click on a profile checkbox, and one after Tab', async ({
     page,
   }) => {
     await openRail(page)
@@ -822,7 +820,7 @@ test.describe('the Orbit rail at 1280 x 720', () => {
 test.describe('the captioned rail on a tablet', () => {
   test.use({ viewport: { width: 820, height: 1180 }, hasTouch: true, isMobile: true })
 
-  test('opens a group on a tap and reaches every page by touch @smoke', async ({ page }) => {
+  test('opens a group on a tap and reaches every page by touch', async ({ page }) => {
     await openRail(page)
     await expect(shell(page)).toHaveAttribute('data-rail', 'captioned')
     await expect(page.locator('main')).toHaveCSS('margin-left', '88px')
