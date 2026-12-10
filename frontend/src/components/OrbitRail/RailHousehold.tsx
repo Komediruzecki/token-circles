@@ -1,19 +1,26 @@
 /**
- * The Orbit rail's household area, as a placeholder until slice R2 replaces it: a chip with the
- * current profile's initial that opens today's profile menu in a plain popover beside the rail,
- * and a Login token while no one is signed in. The menu is the old sidebar's: the profiles to
- * include, the primary one, Create Profile, Manage Account or Sign In, and Logout, which the old
- * sidebar kept in a strip under the menu.
+ * The household at the Orbit rail's foot: a chip showing the profiles in view as linked circles,
+ * the filled one the profile new entries go to, which opens the profile popover beside the rail.
+ * With no profile at all there is nothing to show, and a Login token takes the chip's place.
+ *
+ * The chip names the profiles in every layout: on its pill ('rail'), beside the circles ('open'),
+ * and, on the narrow captioned rail, with a caption short enough for the column (the first name,
+ * or how many profiles are in view). Its accessible name always carries the full names.
+ *
+ * The popover is rendered only while open, takes focus when it opens, and closes on Escape (focus
+ * back on the chip), on a click outside it, or when focus leaves it. Its rows keep the old profile
+ * menu's behaviour: a checkbox to include a profile in the household view, its name to make it the
+ * only one and the primary, the primary marker, Create Profile, Manage Account and Logout, or Sign In.
  *
  * App owns the state (showDropdown and the profile selection) and its click-outside handler finds
  * the chip and the popover by the old menu's `profileDropdown` class, which the wrapper wears.
  */
-import { For, onMount, Show } from 'solid-js'
+import { createMemo, For, onCleanup, onMount, Show } from 'solid-js'
 import profileStyles from '../Profile.module.css'
 import { CONTROL_ICONS, RailIcon } from './icons'
 import styles from './OrbitRail.module.css'
 import own from './RailHousehold.module.css'
-import { placePill, RailToken } from './RailToken'
+import { RailToken } from './RailToken'
 
 export interface HouseholdProfile {
   readonly id: number
@@ -29,9 +36,8 @@ export interface RailHouseholdProps {
   readonly profiles: () => readonly HouseholdProfile[]
   readonly selectedIds: () => readonly number[]
   readonly currentId: () => number | undefined
-  /** The chip's name: the household's names, or the current profile's. */
+  /** The names of the profiles in view, as the old header shows them. */
   readonly chipLabel: () => string
-  readonly initial: () => string
   /** Signed in to an account with a profile: Manage Account and Logout instead of Sign In. */
   readonly signedIn: () => boolean
   readonly onToggleProfile: (id: number) => void
@@ -44,177 +50,260 @@ export interface RailHouseholdProps {
 }
 
 const POPOVER_ID = 'rail-household'
+/** The chip draws up to three circles; past three, two and a count of the rest. */
+const MAX_CIRCLES = 3
+/** A name this long or shorter fits the captioned rail's 80 px column at 12 px. */
+const CAPTION_CHARS = 11
+
+/** A name's first letter, whole even when it is an emoji or a letter with marks. */
+const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' })
+const initialOf = (name: string) => {
+  const first = graphemes.segment(name.trim())[Symbol.iterator]().next()
+  return first.done ? '?' : first.value.segment.toUpperCase()
+}
+
+/** The caption under the chip on the captioned rail: short enough for its column. */
+export function chipCaption(names: readonly string[]): string {
+  if (names.length > 1) return `${names.length} profiles`
+  const name = names[0]?.trim() ?? ''
+  if (name.length <= CAPTION_CHARS) return name
+  return name.split(/\s+/)[0]
+}
+
+interface Circle {
+  readonly key: string
+  readonly text: string
+  readonly kind: 'first' | 'other' | 'more' | 'none'
+}
 
 export function RailHousehold(props: RailHouseholdProps) {
-  let chip!: HTMLButtonElement
-  const dismiss = (e: KeyboardEvent) => {
-    if (e.key !== 'Escape' || !props.open()) return
-    e.preventDefault()
-    props.onDismiss()
-    chip.focus()
+  let chip: HTMLButtonElement | undefined
+  let circlesEl: HTMLSpanElement | undefined
+  let wrapper: HTMLDivElement | undefined
+
+  /** The profiles in view, the primary first. */
+  const shown = createMemo(() => {
+    const ids = props.selectedIds()
+    const current = props.currentId()
+    const inView = props.profiles().filter((p) => ids.includes(p.id) || p.id === current)
+    const first = inView.find((p) => p.id === current)
+    return first ? [first, ...inView.filter((p) => p !== first)] : inView
+  })
+  const circles = createMemo((): Circle[] => {
+    const list = shown()
+    if (list.length === 0) return [{ key: 'none', text: '?', kind: 'none' }]
+    const drawn = list.length > MAX_CIRCLES ? list.slice(0, MAX_CIRCLES - 1) : list
+    const out: Circle[] = drawn.map((p, i) => ({
+      key: String(p.id),
+      text: initialOf(p.name),
+      kind: i === 0 && p.id === props.currentId() ? 'first' : 'other',
+    }))
+    if (list.length > drawn.length) {
+      out.push({ key: 'more', text: `+${list.length - drawn.length}`, kind: 'more' })
+    }
+    return out
+  })
+  const names = () => shown().map((p) => p.name)
+  const accessibleName = () =>
+    names().length > 1 ? `${names().length} profiles: ${props.chipLabel()}` : props.chipLabel()
+
+  // The pill sits where the circles are, as a token's sits where its disc is.
+  const placePill = () => {
+    if (!chip || !circlesEl) return
+    chip.style.setProperty('--pill-y', `${circlesEl.getBoundingClientRect().top - 4}px`)
   }
+
+  const close = (refocus: boolean) => {
+    props.onDismiss()
+    if (refocus) chip?.focus()
+  }
+
   return (
     <div class={styles.household}>
-      <Show when={!props.signedIn()}>
-        <RailToken
-          glyph={CONTROL_ICONS.login}
-          label="Login"
-          onClick={() => {
-            props.onLogin()
+      <Show
+        when={props.profiles().length > 0}
+        fallback={
+          <RailToken
+            glyph={CONTROL_ICONS.login}
+            label="Login"
+            onClick={() => {
+              props.onLogin()
+            }}
+          />
+        }
+      >
+        <div
+          ref={wrapper}
+          class={profileStyles.profileDropdown}
+          onKeyDown={(e) => {
+            if (e.key !== 'Escape' || !props.open()) return
+            e.preventDefault()
+            e.stopPropagation()
+            close(true)
           }}
-        />
-      </Show>
-      <div class={profileStyles.profileDropdown} onKeyDown={dismiss}>
-        <button
-          ref={(el) => {
-            chip = el
-            props.chipRef(el)
-          }}
-          type="button"
-          class={styles.token}
-          data-test-id="profile-dropdown-btn"
-          aria-expanded={props.open()}
-          aria-controls={POPOVER_ID}
-          onPointerEnter={() => {
-            placePill(chip)
-          }}
-          onFocus={() => {
-            placePill(chip)
-          }}
-          onClick={() => {
-            props.onToggle()
+          onFocusOut={(e) => {
+            // Tabbing or clicking away to another control closes it, as a click outside does.
+            const next = e.relatedTarget as Node | null
+            if (props.open() && next !== null && !wrapper?.contains(next)) close(false)
           }}
         >
-          <span class={styles.disc}>
-            <span class={styles.initial} aria-hidden="true">
-              {props.initial()}
+          <button
+            ref={(el) => {
+              chip = el
+              props.chipRef(el)
+            }}
+            type="button"
+            class={`${styles.token} ${styles.chip}`}
+            data-test-id="profile-dropdown-btn"
+            data-caption={chipCaption(names())}
+            aria-label={accessibleName()}
+            aria-haspopup="dialog"
+            aria-expanded={props.open()}
+            aria-controls={props.open() ? POPOVER_ID : undefined}
+            onPointerEnter={placePill}
+            onFocus={placePill}
+            onClick={() => {
+              props.onToggle()
+            }}
+          >
+            <span ref={circlesEl} class={styles.circles} aria-hidden="true">
+              <For each={circles()}>
+                {(circle) => (
+                  <span class={styles.circle} data-kind={circle.kind}>
+                    {circle.text}
+                  </span>
+                )}
+              </For>
             </span>
-          </span>
-          <span class={styles.pill}>{props.chipLabel()}</span>
-        </button>
-        <Show when={props.open()}>
-          <Popover {...props} chip={() => chip} />
-        </Show>
-      </div>
+            <span class={styles.pill}>{props.chipLabel()}</span>
+            <RailIcon glyph={CONTROL_ICONS.chevDown} size={16} class={styles.chipChev} />
+          </button>
+          <Show when={props.open()}>
+            <Popover {...props} chip={() => chip} close={close} />
+          </Show>
+        </div>
+      </Show>
     </div>
   )
 }
 
-function Popover(props: RailHouseholdProps & { readonly chip: () => HTMLButtonElement }) {
+function Popover(
+  props: RailHouseholdProps & {
+    readonly chip: () => HTMLButtonElement | undefined
+    readonly close: (refocus: boolean) => void
+  }
+) {
   let el!: HTMLDivElement
   // Beside the rail, its foot level with the chip's, inside the window.
+  const place = () => {
+    const chip = props.chip()
+    if (!chip) return
+    const box = chip.getBoundingClientRect()
+    const rail = chip.closest('[data-layout]')?.getBoundingClientRect()
+    el.style.setProperty('--pop-x', `${(rail?.right ?? box.right) + 8}px`)
+    el.style.setProperty('--pop-bottom', `${Math.max(8, window.innerHeight - box.bottom)}px`)
+  }
   onMount(() => {
-    const chip = props.chip().getBoundingClientRect()
-    const rail = props.chip().closest('[data-layout]')?.getBoundingClientRect()
-    el.style.setProperty('--pop-x', `${(rail?.right ?? chip.right) + 8}px`)
-    el.style.setProperty('--pop-bottom', `${Math.max(8, window.innerHeight - chip.bottom)}px`)
+    place()
+    window.addEventListener('resize', place)
+    onCleanup(() => {
+      window.removeEventListener('resize', place)
+    })
+    el.querySelector<HTMLElement>('input, button')?.focus()
   })
-  const header = () =>
-    props.profiles().length === 0
-      ? 'No profiles'
-      : `Profiles (${props.selectedIds().length} of ${props.profiles().length} selected)`
+  const count = () => `${props.selectedIds().length} of ${props.profiles().length} selected`
   return (
-    <div ref={el} id={POPOVER_ID} class={own.popover}>
-      <div class={profileStyles.profileDropdownHeader}>{header()}</div>
-      <Show
-        when={props.profiles().length > 0}
-        fallback={
-          <button
-            type="button"
-            class={`${profileStyles.profileDropdownItem} ${own.row}`}
-            onClick={() => {
-              props.onLogin()
-            }}
-          >
-            Sign In
-          </button>
-        }
-      >
-        <For each={props.profiles()}>
-          {(profile) => (
-            <div
-              data-profile-id={profile.id}
-              class={`${profileStyles.profileDropdownItem} ${
-                props.currentId() === profile.id ? profileStyles.active : ''
-              }`}
-            >
+    <div ref={el} id={POPOVER_ID} class={own.popover} role="dialog" aria-label="Profiles">
+      <div class={own.popHead}>
+        <span class={own.popTitle}>Profiles</span>
+        <span class={own.popCount}>{props.profiles().length > 0 ? count() : 'No profiles'}</span>
+      </div>
+      <For each={props.profiles()}>
+        {(profile) => (
+          <div class={own.popRow} data-profile-id={profile.id}>
+            <label class={own.popCheck}>
               <input
                 type="checkbox"
-                class={own.check}
                 aria-label={`Include ${profile.name}`}
                 checked={props.selectedIds().includes(profile.id)}
-                onClick={(e) => {
-                  e.stopPropagation()
-                }}
-                onChange={() => {
+                onChange={(e) => {
                   props.onToggleProfile(profile.id)
+                  // The last profile in view stays in view: put the tick back when App refused.
+                  e.currentTarget.checked = props.selectedIds().includes(profile.id)
                 }}
               />
-              <span
-                class={own.name}
-                title="Set as primary profile"
-                onClick={() => {
-                  props.onSelectProfile(profile.id)
-                }}
-              >
-                {profile.name}
-              </span>
+              <i aria-hidden="true" />
+            </label>
+            <button
+              type="button"
+              class={own.popPick}
+              title="Set as primary profile"
+              onClick={() => {
+                props.onSelectProfile(profile.id)
+                props.chip()?.focus()
+              }}
+            >
+              <span class={own.popName}>{profile.name}</span>
               <Show when={props.currentId() === profile.id}>
-                <span class={own.tag}>primary</span>
+                <span class={own.popTag}>primary</span>
               </Show>
-            </div>
-          )}
-        </For>
-      </Show>
-      <button
-        type="button"
-        class={`${profileStyles.profileDropdownItem} ${own.row}`}
-        data-test-id="profile-create-item"
-        onClick={() => {
-          props.onCreateProfile()
-        }}
-      >
-        <RailIcon glyph={CONTROL_ICONS.plus} size={14} class={own.icon} />
-        Create Profile
-      </button>
-      <div class={profileStyles.profileDropdownDivider} />
-      <Show
-        when={props.signedIn()}
-        fallback={
+            </button>
+          </div>
+        )}
+      </For>
+      <div class={own.popSep} />
+      <div class={own.popActions}>
+        <button
+          type="button"
+          class={own.popAct}
+          data-test-id="profile-create-item"
+          onClick={() => {
+            // The popover closes before the dialog opens; the dialog hands focus to the chip.
+            props.close(false)
+            props.onCreateProfile()
+          }}
+        >
+          <RailIcon glyph={CONTROL_ICONS.plus} size={18} class={own.popIcon} />
+          Create Profile
+        </button>
+        <Show
+          when={props.signedIn()}
+          fallback={
+            <button
+              type="button"
+              class={own.popAct}
+              onClick={() => {
+                props.onLogin()
+              }}
+            >
+              <RailIcon glyph={CONTROL_ICONS.login} size={18} class={own.popIcon} />
+              Sign In
+            </button>
+          }
+        >
           <button
             type="button"
-            class={`${profileStyles.profileDropdownItem} ${own.row}`}
+            class={own.popAct}
             onClick={() => {
               props.onLogin()
             }}
           >
-            <RailIcon glyph={CONTROL_ICONS.login} size={14} class={own.icon} />
-            Sign In
+            <RailIcon glyph={CONTROL_ICONS.user} size={18} class={own.popIcon} />
+            Manage Account
           </button>
-        }
-      >
-        <button
-          type="button"
-          class={`${profileStyles.profileDropdownItem} ${own.row} ${own.muted}`}
-          onClick={() => {
-            props.onLogin()
-          }}
-        >
-          <RailIcon glyph={CONTROL_ICONS.user} size={14} class={own.icon} />
-          Manage Account
-        </button>
-        <button
-          type="button"
-          class={`${profileStyles.profileDropdownItem} ${own.row}`}
-          title="Logout"
-          onClick={() => {
-            props.onLogout()
-          }}
-        >
-          <RailIcon glyph={CONTROL_ICONS.logout} size={14} class={own.icon} />
-          Logout
-        </button>
-      </Show>
+          <button
+            type="button"
+            class={own.popAct}
+            title="Logout"
+            onClick={() => {
+              props.onLogout()
+            }}
+          >
+            <RailIcon glyph={CONTROL_ICONS.logout} size={18} class={own.popIcon} />
+            Logout
+          </button>
+        </Show>
+      </div>
     </div>
   )
 }

@@ -1,67 +1,201 @@
 /*
- * The household popover beside the Orbit rail (a placeholder until slice R2): a floating surface
- * like every menu, painted from the floating pair. Its rows wear the old profile menu's classes
- * (Profile.module.css); these only make the buttons among them look like its rows.
+ * The profile popover beside the Orbit rail. It opens from the navy rail, so it is one of the
+ * rail's floating surfaces, painted like a pill or a flyout: the rail's raise, its edge and its
+ * text tokens, in both themes. The chip that opens it is a rail token (OrbitRail.module.css).
  */
 .popover {
   position: fixed;
   left: var(--pop-x, 84px);
   bottom: var(--pop-bottom, 12px);
   z-index: 4;
-  width: 264px;
-  max-height: min(420px, calc(100vh - 16px));
+  width: 292px;
+  max-height: calc(100vh - 16px);
   overflow-y: auto;
-  padding: 4px 0;
-  border: 1px solid var(--border-floating);
-  border-radius: 12px;
-  background: var(--surface-floating);
+  padding: 8px;
+  border: 1px solid var(--sidebar-edge);
+  border-radius: 18px;
+  background: var(--sidebar-raise);
   box-shadow: var(--shadow-lg);
-  color: var(--text-primary);
+  color: var(--sidebar-text);
+  font-size: 14px;
+  animation: pop-in var(--motion-fast) var(--ease-standard);
 }
 
-.row {
-  width: 100%;
-  border: 0;
-  background: none;
-  font: inherit;
-  text-align: left;
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
 }
 
-.row:focus-visible,
-.check:focus-visible {
-  outline: 2px solid var(--text-primary);
-  outline-offset: -2px;
+.pop-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 10px 4px;
 }
 
-.muted {
-  color: var(--text-secondary);
+.pop-title {
+  font-weight: 600;
+  color: var(--sidebar-active-text);
 }
 
-.icon {
+.pop-count {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--sidebar-text);
+}
+
+/* A profile: its checkbox, then its name, which makes it the primary one. */
+.pop-row {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  border-radius: 12px;
+}
+
+@media (hover: hover) {
+  .pop-row:hover {
+    background: var(--sidebar-hover);
+  }
+}
+
+/* The checkbox fills its 44 px cell, unseen, over the box drawn for it. */
+.pop-check {
+  position: relative;
+  display: grid;
   flex: none;
-  margin-right: 8px;
-}
-
-.check {
-  width: 16px;
-  height: 16px;
-  margin: 0 10px 0 0;
-  flex-shrink: 0;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
   cursor: pointer;
-  accent-color: var(--primary);
 }
 
-.name {
-  flex: 1;
+.pop-check > input {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.pop-check > i {
+  position: relative;
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  box-shadow: inset 0 0 0 1.5px var(--sidebar-text);
+}
+
+.pop-check > input:checked + i {
+  background: var(--sidebar-accent);
+  box-shadow: none;
+}
+
+.pop-check > input:checked + i::after {
+  content: '';
+  position: absolute;
+  top: 2.5px;
+  left: 6px;
+  width: 5px;
+  height: 9px;
+  border: solid var(--sidebar-bg);
+  border-width: 0 2px 2px 0;
+  transform: rotate(42deg);
+}
+
+.pop-check:has(> input:focus-visible) {
+  outline: 2px solid var(--sidebar-focus);
+  outline-offset: 2px;
+}
+
+.pop-pick {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 10px 0 4px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--sidebar-active-text);
+  font: inherit;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+}
+
+.pop-name {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* The marker for where new entries go. */
+.pop-tag {
+  flex: none;
+  margin-left: auto;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--sidebar-accent);
+}
+
+.pop-sep {
+  height: 1px;
+  margin: 6px;
+  background: var(--sidebar-line);
+}
+
+.pop-actions {
+  display: flex;
+  flex-direction: column;
+}
+
+.pop-act {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: var(--sidebar-active-text);
+  font: inherit;
+  font-weight: 500;
+  text-align: left;
   cursor: pointer;
 }
 
-.tag {
-  margin-left: 8px;
-  font-size: 11px;
-  color: var(--text-secondary);
+@media (hover: hover) {
+  .pop-act:hover {
+    background: var(--sidebar-hover);
+  }
+}
+
+.pop-icon {
+  flex: none;
+  color: var(--sidebar-text);
+}
+
+.pop-pick:focus-visible,
+.pop-act:focus-visible {
+  outline: 2px solid var(--sidebar-focus);
+  outline-offset: 2px;
+}
+
+/* Reduced motion: it appears where it is, without the rise. */
+@media (prefers-reduced-motion: reduce) {
+  .popover {
+    animation: none;
+  }
 }

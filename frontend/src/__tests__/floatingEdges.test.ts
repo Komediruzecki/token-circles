@@ -40,16 +40,12 @@ const FLOATING: ReadonlyArray<readonly [file: string, selector: string, what: st
   ['components/SectionRail.module.css', '.rail', 'the section rail down the right edge'],
   ['components/SectionRail.module.css', '.tip', "the section rail's labels"],
   ['components/PasskeyNudge.module.css', '.nudge', 'the passkey offer after a sign-in'],
-  [
-    'components/OrbitRail/RailHousehold.module.css',
-    '.popover',
-    "the household menu beside the redesign's Orbit rail",
-  ],
 ]
 
 /**
  * The Orbit rail's own floating surfaces (the redesign, behind core/redesignGate.ts): a token's
- * label pill and a group's flyout. They open from the navy rail over the page, so they are painted
+ * label pill, a group's flyout and the profile popover. They open from the navy rail over the page,
+ * so they are painted
  * from the rail's pair, `--sidebar-raise` and `--sidebar-edge`, which each theme sets beside its
  * other rail tokens. The edge, laid over the raise, meets UI-28's numbers on every page ground,
  * and the text on them reads 4.5:1 on the raise. The rail itself is the app's frame.
@@ -57,13 +53,18 @@ const FLOATING: ReadonlyArray<readonly [file: string, selector: string, what: st
 const RAIL_FLOATING: ReadonlyArray<readonly [file: string, selector: string, what: string]> = [
   ['components/OrbitRail/OrbitRail.module.css', '.pill', "a rail token's label, opened as a pill"],
   ['components/OrbitRail/OrbitRail.module.css', '.orbit', "a rail group's flyout"],
+  [
+    'components/OrbitRail/RailHousehold.module.css',
+    '.popover',
+    "the profile popover beside the rail's chip",
+  ],
 ]
 
 /** Where the text on the rail's floating surfaces is styled. */
-const TEXT_ON_RAIL_FLOATING = [
-  'components/OrbitRail/OrbitRail.module.css',
-  /^\.(?:pill|orbit|caption|sub)\b/,
-] as const
+const TEXT_ON_RAIL_FLOATING: ReadonlyArray<readonly [file: string, inside: RegExp]> = [
+  ['components/OrbitRail/OrbitRail.module.css', /^\.(?:pill|orbit|caption|sub)\b/],
+  ['components/OrbitRail/RailHousehold.module.css', /^\.pop/],
+]
 
 /**
  * Positioned, stacked and painted, yet not a surface floating over content. Backdrops are not
@@ -183,7 +184,6 @@ const TEXT_ON_FLOATING: ReadonlyArray<readonly [file: string, inside: RegExp]> =
   ['components/Toast.module.css', /^\.(?!toastContainer\b)/],
   ['components/SectionRail.module.css', /\.tip\b/],
   ['components/PasskeyNudge.module.css', /^\./],
-  ['components/OrbitRail/RailHousehold.module.css', /^\./],
 ]
 
 /** Text needs 4.5:1 on whatever it is painted on (WCAG 1.4.3). */
@@ -626,8 +626,9 @@ describe("the Orbit rail's floating surfaces meet the same numbers, painted from
   it.each(cases)('%s: text and focus rings on them read on the raise', (selector, id) => {
     const props = tokensOf(selector, id)
     const raise = paint('var(--sidebar-raise)', props)!
-    const [file, inside] = TEXT_ON_RAIL_FLOATING
-    const scope = all.filter((r) => r.file === file && inside.test(r.selector))
+    const scope = all.filter((r) =>
+      TEXT_ON_RAIL_FLOATING.some(([file, inside]) => r.file === file && inside.test(r.selector))
+    )
     const weak: string[] = []
     let inks = 0
     let rings = 0

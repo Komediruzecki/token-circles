@@ -93,13 +93,24 @@ export function OrbitRail(props: OrbitRailProps) {
   }
 
   // --- Groups: unfolded in place on the open rail (kept), a flyout otherwise (one at a time) ---
+  // A group the user has folded or unfolded keeps that choice (sidebarGroupsOpen). One with no
+  // choice stored starts folded, unless it holds the page on screen while the rail is open: that
+  // one unfolds, so the page's own row shows. Only the user's choices are stored.
   const [groupsOpen, setGroupsOpen] = createSignal(readGroupsOpen())
-  const unfolded = (group: RailGroup) => groupsOpen()[group.label] === true
+  const [autoOpen, setAutoOpen] = createSignal<ReadonlySet<string>>(new Set())
+  const unfolded = (group: RailGroup) => groupsOpen()[group.label] ?? autoOpen().has(group.label)
   const setUnfolded = (group: RailGroup, open: boolean) => {
     const next = { ...groupsOpen(), [group.label]: open }
     setGroupsOpen(next)
     writeGroupsOpen(next)
   }
+  createEffect(
+    on([layout, () => props.activePage()], ([now, page]) => {
+      const group = groupOf(page)
+      if (now !== 'open' || !group || group.label in groupsOpen()) return
+      if (!autoOpen().has(group.label)) setAutoOpen(new Set([...autoOpen(), group.label]))
+    })
+  )
 
   const [openId, setOpenId] = createSignal<RailGroupId | null>(null)
   let openHow: OpenHow | null = null
@@ -327,9 +338,10 @@ export function OrbitRail(props: OrbitRailProps) {
   )
   createEffect(
     on(
-      [layout, groupsOpen],
+      [layout, groupsOpen, autoOpen],
       () => {
         placeMoon(true)
+        updateMore()
       },
       { defer: true }
     )
@@ -345,20 +357,33 @@ export function OrbitRail(props: OrbitRailProps) {
     )
   )
 
+  // More of the list waits below the foot: its last rows fade into the ground.
+  const [more, setMore] = createSignal(false)
+  const updateMore = () => {
+    setMore(scrollEl.scrollHeight - scrollEl.scrollTop - scrollEl.clientHeight > 1)
+  }
+
   const onScroll = () => {
     for (const hot of scrollEl.querySelectorAll<HTMLElement>(':hover, :focus-visible')) {
       if (hot.classList.contains(styles.token)) placePill(hot)
     }
     remeasure()
+    updateMore()
+    // Settings stays put in the foot while the list moves under it: so does its moon.
+    if (!groupOf(props.activePage())) placeMoon(true)
   }
 
   onMount(() => {
     const resize = () => {
       placeMoon(true)
       remeasure()
+      updateMore()
     }
     const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(resize) : undefined
     observer?.observe(scrollEl)
+    // The lists grow when a group unfolds in place, which the scrolling box alone does not report.
+    for (const list of scrollEl.querySelectorAll('ul')) observer?.observe(list)
+    updateMore()
     window.addEventListener('resize', resize)
     window.addEventListener('pointermove', onPointerMove)
     document.addEventListener('pointerdown', onPointerDown)
@@ -406,7 +431,12 @@ export function OrbitRail(props: OrbitRailProps) {
         />
       </Show>
       <nav class={styles.nav} aria-label="Main">
-        <div ref={scrollEl} class={styles.scroll} onScroll={onScroll}>
+        <div
+          ref={scrollEl}
+          class={styles.scroll}
+          data-more={more() ? '' : undefined}
+          onScroll={onScroll}
+        >
           <ul class={styles.set}>
             <For each={EVERYDAY_PAGES}>
               {(page) => (
@@ -429,6 +459,13 @@ export function OrbitRail(props: OrbitRailProps) {
               {(group) => <RailGroupItem group={group} control={control} />}
             </For>
           </ul>
+          <span
+            class={styles.moon}
+            aria-hidden="true"
+            hidden={moon() === null}
+            data-still={moon()?.still ? '' : undefined}
+            style={{ '--moon-x': `${moon()?.x ?? 0}px`, '--moon-y': `${moon()?.y ?? 0}px` }}
+          />
           <ul class={`${styles.set} ${styles.foot}`}>
             <For each={FOOT_PAGES}>
               {(page) => (
@@ -456,13 +493,6 @@ export function OrbitRail(props: OrbitRailProps) {
               />
             </li>
           </ul>
-          <span
-            class={styles.moon}
-            aria-hidden="true"
-            hidden={moon() === null}
-            data-still={moon()?.still ? '' : undefined}
-            style={{ '--moon-x': `${moon()?.x ?? 0}px`, '--moon-y': `${moon()?.y ?? 0}px` }}
-          />
         </div>
       </nav>
       <RailHousehold {...props.household} />

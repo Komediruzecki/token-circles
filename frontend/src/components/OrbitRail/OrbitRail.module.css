@@ -106,9 +106,33 @@
   margin-top: 10px;
 }
 
+/* Settings and Tours stay at the list's foot, over whatever scrolls under them, with the household
+   right below: the list scrolls, they never do. While more of the list waits below, its last rows
+   fade into the rail's ground above them. A fade drawn in the ground, not a mask: a mask on the list
+   would also hide every pill and flyout that opens out of it. */
 .foot {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
   margin-top: auto;
   padding-top: 10px;
+  background: var(--sidebar-bg);
+}
+
+.foot::before {
+  content: '';
+  position: absolute;
+  right: 0;
+  bottom: 100%;
+  left: 0;
+  height: 28px;
+  background: linear-gradient(to bottom, transparent, var(--sidebar-bg));
+  pointer-events: none;
+  opacity: 0;
+}
+
+.scroll[data-more] .foot::before {
+  opacity: 1;
 }
 
 /* --- A token: a disc and its label, as a link or a button --- */
@@ -245,7 +269,7 @@
 
 /* A rest of 120 ms before a pill opens, none once the rail is warm or for the keyboard. */
 @media (hover: hover) {
-  .rail[data-layout='rail'] .token:not(.group > .token):hover .pill {
+  .rail[data-layout='rail'] .token:not(.group > .token, [aria-expanded='true']):hover .pill {
     opacity: 1;
     clip-path: inset(0 round 999px);
     transition:
@@ -555,7 +579,7 @@
   transition: transform var(--motion-base) var(--ease-standard);
 }
 
-.pin[aria-pressed='true'] > svg {
+.pin[data-pinned] > svg {
   transform: rotate(180deg);
 }
 
@@ -570,14 +594,167 @@
   }
 }
 
-/* --- The household area, under the list --- */
+/* --- The household, under Settings and Tours, one gap below them --- */
 
 .household {
   display: flex;
   flex: none;
   flex-direction: column;
   gap: var(--gap);
-  margin-top: 10px;
+  margin-top: var(--gap);
+}
+
+/* The chip: the profiles in view as linked circles where a token has its disc. The filled one is
+   the profile new entries go to. */
+.chip {
+  justify-content: center;
+  padding: 0;
+}
+
+.circles {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--tok);
+  height: var(--tok);
+  padding: 0 4px;
+  border-radius: 999px;
+}
+
+.circle {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--sidebar-bg);
+  box-shadow: inset 0 0 0 1.5px var(--sidebar-accent);
+  color: var(--sidebar-active-text);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.circle + .circle {
+  margin-left: -8px;
+}
+
+.circle[data-kind='first'] {
+  position: relative;
+  z-index: 1;
+  background: var(--sidebar-accent);
+  box-shadow: 0 0 0 2px var(--sidebar-bg);
+  color: var(--sidebar-bg);
+}
+
+.circle[data-kind='more'] {
+  box-shadow: inset 0 0 0 1.5px var(--sidebar-line-strong);
+  color: var(--sidebar-text);
+  letter-spacing: -0.02em;
+}
+
+.circle[data-kind='none'] {
+  border: 1.5px dashed var(--sidebar-mute);
+  background: none;
+  box-shadow: none;
+  color: var(--sidebar-mute);
+}
+
+.chip-chev {
+  display: none;
+  flex: none;
+  margin-left: auto;
+  color: var(--sidebar-text);
+}
+
+@media (hover: hover) {
+  .chip:hover .circles {
+    background: var(--sidebar-hover);
+  }
+}
+
+.chip:focus-visible .circles {
+  outline: 2px solid var(--sidebar-focus);
+  outline-offset: 2px;
+}
+
+/* While the popover is open the chip's pill stays shut, at once: nothing shows from under it. */
+.rail[data-layout='rail'] .chip[aria-expanded='true'] .pill {
+  opacity: 0;
+  transition: none;
+}
+
+/* On the captioned rail, a caption that fits its column; the full names stay the chip's name. */
+.rail[data-layout='captioned'] .chip .pill {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.rail[data-layout='captioned'] .chip::after {
+  content: attr(data-caption);
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--sidebar-mute);
+  font-size: 12px;
+  line-height: 15px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rail[data-layout='captioned'] .chip[aria-expanded='true']::after {
+  color: var(--sidebar-active-text);
+}
+
+/* Open, the chip names them beside the circles, in a row of its own. */
+.rail[data-layout='open'] .chip {
+  justify-content: flex-start;
+  gap: 10px;
+  height: auto;
+  min-height: 44px;
+  padding: 5px 10px 5px 5px;
+  border-radius: 999px;
+  box-shadow: inset 0 0 0 1px var(--sidebar-line);
+}
+
+.rail[data-layout='open'] .chip .circles {
+  min-width: 0;
+  height: auto;
+  padding: 0;
+}
+
+.rail[data-layout='open'] .chip .pill {
+  flex: 1 1 auto;
+  font-weight: 600;
+}
+
+.rail[data-layout='open'] .chip-chev {
+  display: block;
+}
+
+.rail[data-layout='open'] .chip[aria-expanded='true'] {
+  box-shadow: inset 0 0 0 1px var(--sidebar-line-strong);
+}
+
+.rail[data-layout='open'] .chip:focus-visible {
+  outline: 2px solid var(--sidebar-focus);
+  outline-offset: 2px;
+}
+
+.rail[data-layout='open'] .chip:focus-visible .circles {
+  outline: none;
+}
+
+@media (hover: hover) {
+  .rail[data-layout='open'] .chip:hover .circles {
+    background: none;
+  }
 }
 
 /* --- Reduced motion: nothing travels or grows; fades stay, at --motion-fast --- */
@@ -611,7 +788,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) and (hover: hover) {
-  .rail[data-layout='rail'] .token:not(.group > .token):hover .pill {
+  .rail[data-layout='rail'] .token:not(.group > .token, [aria-expanded='true']):hover .pill {
     clip-path: none;
     transition: opacity var(--motion-fast) linear var(--motion-fast);
   }

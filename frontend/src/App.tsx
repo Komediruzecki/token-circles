@@ -913,7 +913,6 @@ export function App() {
                 .map((p) => p.name)
                 .join(' & ')
             : currentProfile()?.name || 'Not Logged In',
-        initial: () => currentProfile()?.name.charAt(0).toUpperCase() || '?',
         signedIn: () => Boolean(isAuthenticated() && currentProfile()),
         onToggleProfile: toggleProfileSelection,
         onSelectProfile: selectProfile,
@@ -921,7 +920,13 @@ export function App() {
           setIsProfileModalOpen(true)
         },
         onLogin: handleLogin,
-        onLogout: () => void handleLogout(),
+        // Logout is a row in the popover: it closes first, without writing ticks that never
+        // applied, so nothing refetches for a session that is ending.
+        onLogout: () => {
+          setShowDropdown(false)
+          setSelectedProfileIds(getSelectedProfileIds())
+          void handleLogout()
+        },
         chipRef: (el) => (profileButton = el),
       }}
     />

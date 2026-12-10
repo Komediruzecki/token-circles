@@ -10,6 +10,7 @@ import { createSignal } from 'solid-js'
 import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { OrbitRail } from '../OrbitRail'
+import { chipCaption } from '../RailHousehold'
 import { RAIL_GROUPS, RAIL_PAGES } from '../railModel'
 import { PIN_KEY, resetRailStateForTests } from '../railState'
 
@@ -50,10 +51,43 @@ afterEach(() => {
   resetRailStateForTests()
 })
 
-function mount(options: { page?: string; signedIn?: boolean } = {}) {
+type Profile = { id: number; name: string }
+
+function mount(
+  options: {
+    page?: string
+    signedIn?: boolean
+    profiles?: Profile[]
+    selected?: number[]
+    current?: number
+  } = {}
+) {
   const [page, setPage] = createSignal(options.page ?? 'dashboard')
   const [open, setOpen] = createSignal(false)
-  const calls = { navigate: [] as string[], tours: 0, dismiss: 0, login: 0, logout: 0, create: 0 }
+  const profiles = options.profiles ?? [
+    { id: 1, name: 'Mara' },
+    { id: 2, name: 'Ivo' },
+  ]
+  const [selected, setSelected] = createSignal<number[]>(options.selected ?? [1])
+  const current = () => options.current ?? selected()[0]
+  const label = () =>
+    selected().length > 1
+      ? profiles
+          .filter((p) => selected().includes(p.id))
+          .map((p) => p.name)
+          .join(' & ')
+      : (profiles.find((p) => p.id === current())?.name ?? 'Not Logged In')
+  const calls = {
+    navigate: [] as string[],
+    tours: 0,
+    dismiss: 0,
+    login: 0,
+    logout: 0,
+    create: 0,
+    picked: [] as number[],
+    /** The household calls, in order. */
+    order: [] as string[],
+  }
   const host = document.createElement('div')
   document.body.append(host)
   disposers.push(
@@ -72,20 +106,29 @@ function mount(options: { page?: string; signedIn?: boolean } = {}) {
             onToggle: () => setOpen(!open()),
             onDismiss: () => {
               calls.dismiss += 1
+              calls.order.push('dismiss')
               setOpen(false)
             },
-            profiles: () => [
-              { id: 1, name: 'Mara' },
-              { id: 2, name: 'Ivo' },
-            ],
-            selectedIds: () => [1],
-            currentId: () => 1,
-            chipLabel: () => 'Mara',
-            initial: () => 'M',
+            profiles: () => profiles,
+            selectedIds: selected,
+            currentId: current,
+            chipLabel: label,
             signedIn: () => options.signedIn ?? true,
-            onToggleProfile: () => {},
-            onSelectProfile: () => {},
-            onCreateProfile: () => (calls.create += 1),
+            // As App does: the last profile in view stays in view.
+            onToggleProfile: (id) => {
+              const now = selected()
+              if (!now.includes(id)) setSelected([...now, id])
+              else if (now.length > 1) setSelected(now.filter((x) => x !== id))
+            },
+            onSelectProfile: (id) => {
+              calls.picked.push(id)
+              setSelected([id])
+              setOpen(false)
+            },
+            onCreateProfile: () => {
+              calls.create += 1
+              calls.order.push('create')
+            },
             onLogin: () => (calls.login += 1),
             onLogout: () => (calls.logout += 1),
             chipRef: () => {},
@@ -240,13 +283,15 @@ describe('the Orbit rail', () => {
     const { host, q } = mount()
     const rail = q('[data-layout]')
     expect(rail.dataset.layout).toBe('rail')
-    const pin = q('button[aria-pressed]')
-    expect(pin.getAttribute('aria-label')).toBe('Keep the sidebar open')
-    expect(pin.getAttribute('aria-pressed')).toBe('false')
+    // The pin's name says what a press does next.
+    const pin = q('button[aria-label="Keep the sidebar open"]')
+    expect(pin.title).toBe('Keep the sidebar open')
+    expect(pin.hasAttribute('aria-pressed')).toBe(false)
     click(pin, 1)
     expect(localStorage.getItem(PIN_KEY)).toBe('1')
     expect(rail.dataset.layout).toBe('open')
-    expect(q('button[aria-pressed]').getAttribute('aria-pressed')).toBe('true')
+    expect(pin.getAttribute('aria-label')).toBe('Collapse the sidebar')
+    expect(pin.title).toBe('Collapse the sidebar')
     const planning = groupButton(host, 'Planning')
     expect(planning.getAttribute('aria-expanded')).toBe('false')
     click(planning, 1)
@@ -254,6 +299,43 @@ describe('the Orbit rail', () => {
     expect(JSON.parse(localStorage.getItem('sidebarGroupsOpen')!)).toEqual({ Planning: true })
     const list = document.getElementById(planning.getAttribute('aria-controls')!)!
     expect(list.hidden).toBe(false)
+  })
+
+  it('opens, on the open rail, the group that holds the page on screen, and stores nothing', () => {
+    localStorage.setItem(PIN_KEY, '1')
+    const { host, setPage } = mount({ page: 'tags' })
+    expect(groupButton(host, 'Reports').getAttribute('aria-expanded')).toBe('true')
+    for (const other of ['Planning', 'Calculators', 'Tools']) {
+      expect(groupButton(host, other).getAttribute('aria-expanded')).toBe('false')
+    }
+    expect(localStorage.getItem('sidebarGroupsOpen')).toBeNull()
+    // Every layout marks the group the page is in.
+    expect(groupButton(host, 'Reports').hasAttribute('data-current')).toBe(true)
+    // A page in another group opens that group too; the first stays as it was.
+    setPage('housing')
+    expect(groupButton(host, 'Tools').getAttribute('aria-expanded')).toBe('true')
+    expect(groupButton(host, 'Reports').getAttribute('aria-expanded')).toBe('true')
+    expect(groupButton(host, 'Tools').hasAttribute('data-current')).toBe(true)
+    expect(groupButton(host, 'Reports').hasAttribute('data-current')).toBe(false)
+  })
+
+  it("keeps a group's stored choice over the page on screen", () => {
+    localStorage.setItem(PIN_KEY, '1')
+    localStorage.setItem('sidebarGroupsOpen', JSON.stringify({ Reports: false }))
+    const { host, setPage } = mount({ page: 'tags' })
+    const reports = groupButton(host, 'Reports')
+    expect(reports.getAttribute('aria-expanded')).toBe('false')
+    expect(reports.hasAttribute('data-current')).toBe(true)
+    setPage('analytics')
+    expect(reports.getAttribute('aria-expanded')).toBe('false')
+  })
+
+  it('leaves every group folded on the narrow rail, marking the one the page is in', () => {
+    const { host } = mount({ page: 'tags' })
+    for (const group of RAIL_GROUPS) {
+      expect(groupButton(host, group.label).getAttribute('aria-expanded')).toBe('false')
+    }
+    expect(groupButton(host, 'Reports').hasAttribute('data-current')).toBe(true)
   })
 
   it('opens the tour menu from Tours', () => {
@@ -265,40 +347,153 @@ describe('the Orbit rail', () => {
   })
 })
 
-describe("the rail's household placeholder", () => {
-  it("opens today's profile menu from the chip, and Escape closes it onto the chip", () => {
+const FIVE: Profile[] = [
+  { id: 1, name: 'Mara Horvat' },
+  { id: 2, name: 'Ivo' },
+  { id: 3, name: 'Lena' },
+  { id: 4, name: 'Toma' },
+  { id: 5, name: 'Nika' },
+]
+
+describe("the rail's household", () => {
+  const circles = (host: HTMLElement) =>
+    [
+      ...host.querySelectorAll<HTMLElement>('[data-test-id="profile-dropdown-btn"] [data-kind]'),
+    ].map((c) => `${c.dataset.kind}:${c.textContent}`)
+
+  it('shows the profiles in view as circles, the primary first and filled', () => {
+    const { host, q } = mount({ profiles: FIVE.slice(0, 3), selected: [1, 2, 3], current: 2 })
+    expect(circles(host)).toEqual(['first:I', 'other:M', 'other:L'])
+    const chip = q('[data-test-id="profile-dropdown-btn"]')
+    expect(chip.getAttribute('aria-label')).toBe('3 profiles: Mara Horvat & Ivo & Lena')
+    expect(chip.dataset.caption).toBe('3 profiles')
+    expect(chip.getAttribute('aria-haspopup')).toBe('dialog')
+  })
+
+  it('draws two circles and a count past three', () => {
+    const { host } = mount({ profiles: FIVE, selected: [1, 2, 3, 4, 5], current: 1 })
+    expect(circles(host)).toEqual(['first:M', 'other:I', 'more:+3'])
+  })
+
+  it('names one profile in full, with a caption that fits the captioned rail', () => {
+    const { host, q } = mount({ profiles: FIVE, selected: [1], current: 1 })
+    expect(circles(host)).toEqual(['first:M'])
+    const chip = q('[data-test-id="profile-dropdown-btn"]')
+    expect(chip.getAttribute('aria-label')).toBe('Mara Horvat')
+    expect(chip.textContent).toContain('Mara Horvat')
+    expect(chip.dataset.caption).toBe('Mara Horvat')
+  })
+
+  it('shortens a long name to its first word for the caption', () => {
+    expect(chipCaption(['Example Mid Income'])).toBe('Example')
+    expect(chipCaption(['Our flat'])).toBe('Our flat')
+    expect(chipCaption(['Ana', 'Ivo'])).toBe('2 profiles')
+  })
+
+  it('renders the popover only while open, moves focus into it, and Escape closes it onto the chip', () => {
     const { host, calls, q } = mount()
     const chip = q('[data-test-id="profile-dropdown-btn"]')
     expect(chip.getAttribute('aria-expanded')).toBe('false')
-    expect(host.querySelector('[data-profile-id]')).toBeNull()
+    expect(chip.hasAttribute('aria-controls')).toBe(false)
+    expect(host.querySelector('#rail-household')).toBeNull()
     click(chip, 1)
-    expect(chip.getAttribute('aria-expanded')).toBe('true')
+    const pop = q('#rail-household')
+    expect(pop.getAttribute('role')).toBe('dialog')
+    expect(pop.getAttribute('aria-label')).toBe('Profiles')
+    expect(chip.getAttribute('aria-controls')).toBe('rail-household')
+    expect(document.activeElement).toBe(q('[data-profile-id="1"] input'))
     expect(host.querySelectorAll('[data-profile-id]')).toHaveLength(2)
-    expect(q('[data-test-id="profile-create-item"]').textContent?.trim()).toBe('Create Profile')
-    const names = [...host.querySelectorAll('#rail-household button')].map((b) =>
-      b.textContent?.trim()
-    )
-    expect(names).toEqual(['Create Profile', 'Manage Account', 'Logout'])
-    expect(host.querySelector('[title="Logout"]')).not.toBeNull()
-    click(q('[data-test-id="profile-create-item"]'), 1)
-    expect(calls.create).toBe(1)
-    key(q('#rail-household'), 'Escape')
+    key(document.activeElement!, 'Escape')
     expect(calls.dismiss).toBe(1)
+    expect(host.querySelector('#rail-household')).toBeNull()
     expect(document.activeElement).toBe(chip)
   })
 
-  it('offers Login on the rail and Sign In in the menu while no one is signed in', () => {
+  it('closes when focus moves to a control outside it', () => {
+    const { calls, q } = mount()
+    click(q('[data-test-id="profile-dropdown-btn"]'), 1)
+    const outside = q('[data-test-id="whats-new-btn"]')
+    q('[data-profile-id="1"] input').dispatchEvent(
+      new FocusEvent('focusout', { bubbles: true, relatedTarget: outside })
+    )
+    expect(calls.dismiss).toBe(1)
+  })
+
+  it('ticks a profile in, and keeps the last one ticked as App does', () => {
+    const { q } = mount()
+    click(q('[data-test-id="profile-dropdown-btn"]'), 1)
+    const mara = q('[data-profile-id="1"] input') as HTMLInputElement
+    const ivo = q('[data-profile-id="2"] input') as HTMLInputElement
+    expect(mara.getAttribute('aria-label')).toBe('Include Mara')
+    expect([mara.checked, ivo.checked]).toEqual([true, false])
+    ivo.click()
+    expect(ivo.checked).toBe(true)
+    ivo.click()
+    expect(ivo.checked).toBe(false)
+    mara.click()
+    expect(mara.checked).toBe(true)
+  })
+
+  it('makes a profile the primary from its name, then hands focus to the chip', () => {
+    const { host, calls, q } = mount()
+    const chip = q('[data-test-id="profile-dropdown-btn"]')
+    click(chip, 1)
+    expect(q('[data-profile-id="1"]').textContent).toContain('primary')
+    expect(q('[data-profile-id="2"]').textContent).not.toContain('primary')
+    const name = q('[data-profile-id="2"] span')
+    expect(name.textContent).toBe('Ivo')
+    expect(name.closest('button')?.title).toBe('Set as primary profile')
+    click(name, 1)
+    expect(calls.picked).toEqual([2])
+    expect(host.querySelector('#rail-household')).toBeNull()
+    expect(document.activeElement).toBe(chip)
+  })
+
+  it('closes before Create Profile opens its dialog', () => {
+    const { host, calls, q } = mount()
+    click(q('[data-test-id="profile-dropdown-btn"]'), 1)
+    click(q('[data-test-id="profile-create-item"]'), 1)
+    expect(calls.order).toEqual(['dismiss', 'create'])
+    expect(host.querySelector('#rail-household')).toBeNull()
+  })
+
+  const actions = (host: HTMLElement) =>
+    [...host.querySelectorAll('#rail-household button:not([title="Set as primary profile"])')].map(
+      (b) => b.textContent?.trim()
+    )
+
+  it('offers Manage Account and Logout while signed in', () => {
+    const { host, calls, q } = mount()
+    click(q('[data-test-id="profile-dropdown-btn"]'), 1)
+    expect(actions(host)).toEqual(['Create Profile', 'Manage Account', 'Logout'])
+    const logout = q('#rail-household [title="Logout"]')
+    click(logout, 1)
+    expect(calls.logout).toBe(1)
+  })
+
+  it('keeps the chip while no one is signed in, with Sign In in the popover, and no Login token', () => {
     const { host, calls, q } = mount({ signedIn: false })
+    const buttons = () => [...host.querySelectorAll('button')].map((b) => b.textContent?.trim())
+    expect(buttons()).not.toContain('Login')
+    click(q('[data-test-id="profile-dropdown-btn"]'), 1)
+    expect(actions(host)).toEqual(['Create Profile', 'Sign In'])
+    click(
+      [...host.querySelectorAll<HTMLElement>('#rail-household button')].find(
+        (b) => b.textContent?.trim() === 'Sign In'
+      )!,
+      1
+    )
+    expect(calls.login).toBe(1)
+  })
+
+  it('shows Login in place of the chip when there is no profile at all', () => {
+    const { host, calls } = mount({ profiles: [], selected: [], signedIn: false })
+    expect(host.querySelector('[data-test-id="profile-dropdown-btn"]')).toBeNull()
     const login = [...host.querySelectorAll('button')].find(
       (b) => b.textContent?.trim() === 'Login'
     )
     expect(login).toBeDefined()
     click(login!, 1)
     expect(calls.login).toBe(1)
-    click(q('[data-test-id="profile-dropdown-btn"]'), 1)
-    const names = [...host.querySelectorAll('#rail-household button')].map((b) =>
-      b.textContent?.trim()
-    )
-    expect(names).toEqual(['Create Profile', 'Sign In'])
   })
 })
