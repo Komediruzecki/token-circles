@@ -5342,6 +5342,60 @@ byte.
   `@smoke`, covering mouse, keyboard and touch, the pin, the period keys, the moon, rings,
   satellites, flyouts, group names, reduced motion and 200 % zoom.
 
+### The household chip, the profile popover and the rail's foot (brand redesign, phase one, slice R2)
+
+With the gate open, the Orbit rail's foot holds Settings, Tours and the household chip, and the
+chip opens the profile popover in place of slice R1's placeholder. With the gate closed none of
+this renders: the old sidebar block is unchanged, and the three pages below keep their `h2`.
+
+- **The chip** (`RailHousehold.tsx`, `OrbitRail.module.css`): the profiles in view (the selection
+  and the primary) as 26 px linked circles with initials, the primary first and filled in
+  `--sidebar-accent`; past three, two circles and `+N`. Open, the names follow, as the old header
+  writes them. On the captioned rail its caption is an `::after` from `data-caption`
+  (`chipCaption`): the name when it has 11 characters or fewer, else its first word, or
+  `N profiles`. The full names stay in `aria-label`, after the count when several are in view, and
+  the name span keeps the old header's text. The chip's pill stays shut while the popover is open.
+  With no profile at all a Login token takes the chip's place; otherwise the chip stays, and with
+  nobody signed in its popover offers Sign In.
+- **The popover** (`#rail-household`, `role="dialog"`, `aria-label="Profiles"`): 292 px, fixed
+  8 px right of the rail with its foot level with the chip's, rendered only while open. Focus moves
+  to its first checkbox; Escape closes it and focuses the chip; a click outside (App's handler,
+  through the `profileDropdown` class) or focus leaving it for another control closes it. A rail
+  surface: `--sidebar-raise`, `--sidebar-edge` and the rail's text tokens. Rows keep the profile
+  menu's behaviour and ids: `[data-profile-id]` with a checkbox (`aria-label="Include <name>"`, a
+  44 px cell, its ring on `label:has(input:focus-visible)` only), then the name in a button that
+  makes that profile the primary (the row's first `span`, as before); the `primary` marker in
+  `--sidebar-accent`; Create Profile
+  (`profile-create-item`, which closes the popover before the dialog opens), Manage Account and
+  Logout, or Sign In. A refused untick of the last profile puts the tick back. Escape, a click
+  outside and focus leaving apply the ticks, as closing the old menu does; Logout closes the
+  popover without applying them, so nothing refetches for a session that is ending. It
+  rises 6 px in 120 ms, and appears in place under reduced motion.
+- **The foot**: Settings and Tours sit in a sticky foot at the bottom of the rail's list, on the
+  rail's ground, with the chip one `--gap` below them (4, 6 or 2 px by layout; it was 10). While
+  more of the list waits below (`data-more` on the scroll box), a 28 px gradient into
+  `--sidebar-bg` fades the list's last rows. Not a CSS mask: a mask on the list also hides the fixed
+  pills and flyouts that open out of it. The moon follows Settings while the list scrolls under it.
+- **Groups on the open rail**: a group with no stored choice in `sidebarGroupsOpen` unfolds when
+  it holds the page on screen; a stored choice wins, and only the user's toggles are stored. In
+  every layout the token of the group that holds the page carries `data-current`, as in R1.
+- **The pin's name** says what a press does next, "Keep the sidebar open" or "Collapse the
+  sidebar", in `aria-label` and `title`. `aria-pressed` is gone; the chevron turns on
+  `data-pinned`.
+- **Page titles** (`components/PageTitle.tsx`): Dashboard, Counterparties and Tags title themselves
+  with an `h1` when the gate is open, where the old sidebar's brand `h1` is not drawn, and with
+  today's `h2` when it is closed. Their stylesheets style both tags alike: 0 differing pixels in the title's box, in
+  both themes at 1x and 2x. `tests/page-animations.spec.ts` reads the visible `h1` inside `main`
+  with the gate open.
+- **Tests**: `OrbitRail.test.tsx` (circles, captions, focus, Escape, focus leaving, ticks, the
+  primary, Create Profile's order, signed in and out, Login with no profile, open groups, the pin's
+  name), `pageTitle.test.tsx`, `floatingEdges.test.ts` (the popover is a rail surface; its text and
+  rings read on the raise in every theme), `tests/redesign/rail.spec.ts` (19 cases: the popover,
+  check 6's focus ring, contrast in both themes, the foot and its fade, open groups, the captioned
+  caption, local-first after Logout), `tests/signed-in.ts` (`expectSignedIn`, `expectNoLogout`,
+  `clickLogout`, so the sign-in specs prove a session the same way with either navigation) and
+  `release-helpers.ts` (`profileMenuIsOpen` reads the page without waiting for an item).
+
 ### Lines for CHANGELOG.md when the benchmarks gate opens
 
 The production build holds back the benchmarks and the questions that choose their figures
