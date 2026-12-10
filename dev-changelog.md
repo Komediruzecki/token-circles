@@ -5256,14 +5256,67 @@ yet.
   `--sidebar-focus` (`#eaf0ff`). `src/__tests__/redesignTokens.test.ts` measures them on
   `--sidebar-bg` and `--sidebar-raise`: labels and captions 4.5:1 or more (`--sidebar-mute` 5.80:1
   at worst), the focus ring 3:1 or more, and a `--sidebar-line-strong` ring on a `--sidebar-token`
-  disc 2.19:1 against the dark rail (the bare line is 1.98:1 there, so a ring is drawn on its disc).
-  The themes README lists both sets.
+  disc 2.29:1 against the dark rail (the bare line 2.07:1 there; slice R1 below raised both). The
+  themes README lists both sets.
 - **The rail's icon set** (`frontend/src/components/OrbitRail/icons.tsx`): the mockup's glyphs on a
   24 px grid with a 1.6 stroke and round caps, as `PAGE_ICONS` (the 20 router pages but the 404),
   `GROUP_ICONS` (Planning, Calculators, Reports, Tools) and `CONTROL_ICONS`, drawn by `RailIcon`.
   Reports (a sheet with a rising line) and Tools (a spanner) are new. `navItems` keeps its own paths
   for the old sidebar. `OrbitRail/__tests__/icons.test.tsx` checks every page and group has a glyph,
   no two pages share one, no group borrows a page's, and every glyph keeps the frame.
+
+### The Orbit rail on desktop and tablet (brand redesign, phase one, slice R1)
+
+With the gate open and a window wider than 768 px, App draws the Orbit rail
+(`frontend/src/components/OrbitRail/`) where the sidebar was. With the gate closed, and on a phone
+until slice R3, the sidebar block draws as before: App wraps it in a `<Show>` and leaves it byte for
+byte.
+
+- **Three layouts by width, and a pin** (`railState.ts`). Open from 1440 px: 248 px, labels beside
+  34 px tokens, groups unfolded in place. Rail from 1024 px: 76 px, 40 px tokens. Captioned from
+  769 px: 88 px, 44 px tokens with a caption under each, no hover and no pin. At 768 px and below,
+  today's drawer. `localStorage.sidebarPinned` (`'1'` or `'0'`) overrides the width on desktop and
+  wide windows only; with no key the width decides. matchMedia listeners follow the width and a
+  `storage` event follows the pin from another tab.
+- **Pages and groups** (`railModel.ts`): Dashboard, Transactions, Categories, Accounts, Bills and
+  Progress as tokens; Planning, Calculators, Reports and Tools as groups; Settings and Tours in the
+  foot. The open layout keeps unfolded groups in `sidebarGroupsOpen`, in its existing shape, by
+  group label; a group never touched starts folded.
+- **Tokens, pills and flyouts** (`RailToken.tsx`, `RailGroup.tsx`, `orbitGeometry.ts`,
+  `OrbitRail.module.css`). On the 76 px rail a label opens as a pill over the page after a 120 ms
+  dwell (none once the rail is warm, or on keyboard focus), revealed by `clip-path` in 200 ms. A
+  group opens a fixed flyout beside the rail, inside the window, revealed by `clip-path: circle()`
+  from its token in 280 ms; its arc is a circle centred on the token with every page's node on it
+  and the caption at the first label's left edge. A flyout opened by hover closes 250 ms after the
+  pointer leaves, with a safe triangle toward it; a closed flyout is inert. `main` never moves: it
+  has one left offset per layout.
+- **The moon**: 6 px in `--sidebar-active-text`, on the ring of the current page's token at -45
+  degrees, on its group's satellite when the group is folded, on its inline node when unfolded; on
+  navigation it travels in one 320 ms move.
+- **Keyboard**: groups are disclosure buttons. Enter, Space or Right open one and move focus to its
+  first page; Up, Down, Home and End move inside; Escape or Left close it and return focus to the
+  token, and so does choosing a page from the keyboard. App's period keys skip targets inside the
+  Main nav (`core/domFocus.ts`, `isInMainNav`).
+- **Household placeholder** (`RailHousehold.tsx`): the chip (`profile-dropdown-btn`) opens today's
+  profile menu in a plain popover beside the rail, with Manage Account and Logout, and Login shows
+  in its place when signed out. Slice R2 replaces it.
+- **App and layout**: `App.tsx` renders `<OrbitRail>` as the `<Show>` fallback and sets `data-rail`
+  on the shell; `Layout.module.css` gives `main` `margin-left: var(--rail-offset)` (76, 88 or
+  248 px). The sidebar's 240 px is used only by the old `.sidebar` and `.main` rules; the phone
+  toggle's offset belongs to the old drawer, and no toast, bar or modal depends on it.
+- **Tokens** (`orbit-dark.css`, `dawn-light.css`, themes README): `--sidebar-line-strong` is now
+  `rgba(110, 155, 255, 0.4)` (bare line 2.07:1, ring on a disc 2.29:1, dark rail); a ninth token,
+  `--sidebar-accent` `#6e9bff` (7.30:1 on the dark rail, 6.68:1 on its raise), strokes the arc, the
+  nodes and the current page's ring; `--sidebar-edge` goes from 0.34 to 0.65 alpha so the edge of a
+  pill or flyout reaches 3:1 on every page ground (3.30:1 dark, 4.42:1 light).
+- **Tests**: `OrbitRail/__tests__/` (`railModel`, `railState`, `orbitGeometry`, `OrbitRail` for
+  render, keyboard, pin, household and the inert flyout, and `railCopy`, which reads the folder's
+  strings for em dashes and retired words), `domFocus.test.ts` (`isInMainNav`),
+  `redesignTokens.test.ts` (the bare line at 2:1, the accent at 3:1 on the rail and the raise) and
+  `floatingEdges.test.ts` (the pill and the flyout on the rail's raise, the popover on the floating
+  pair). `tests/redesign/rail.spec.ts` opens the gate through localStorage: 12 cases, 6 of them
+  `@smoke`, covering mouse, keyboard and touch, the pin, the period keys, the moon, rings,
+  satellites, flyouts, group names, reduced motion and 200 % zoom.
 
 ### Lines for CHANGELOG.md when the benchmarks gate opens
 
