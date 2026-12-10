@@ -308,6 +308,10 @@ export function OrbitRail(props: OrbitRailProps) {
       onRing = true
     } else if (layout() === 'open' && unfolded(group)) {
       anchor = scrollEl.querySelector(`[data-node="${page}"]`)
+    } else if (layout() === 'open') {
+      // Folded in the open layout, which draws no satellites: on the group's own ring.
+      anchor = scrollEl.querySelector(`[data-group-disc="${group.id}"]`)
+      onRing = true
     } else {
       anchor = scrollEl.querySelector(`[data-sat="${page}"]`)
     }

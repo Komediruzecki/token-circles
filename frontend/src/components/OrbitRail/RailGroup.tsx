@@ -96,7 +96,7 @@ export function RailGroupItem(props: {
           c.tokenKey(group, e)
         }}
       >
-        <span class={styles.disc}>
+        <span class={styles.disc} data-group-disc={group.id}>
           <RailIcon glyph={GROUP_ICONS[group.id]} />
           {/* Lit while the page on screen is one of the group's. */}
           <span class={styles.lit} aria-hidden="true">

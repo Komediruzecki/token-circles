@@ -384,8 +384,10 @@
   transform: rotate(90deg);
 }
 
-/* Unfolded in place, the node of each page marks where it sits. */
-.rail[data-layout='open'] .token[aria-expanded='true'] .sat {
+/* No satellites in the open layout: its rows name the pages, and an unfolded group's nodes mark
+   where each sits. While the page on screen is in a folded group, the moon sits on the group's
+   ring instead. */
+.rail[data-layout='open'] .sat {
   display: none;
 }
 
