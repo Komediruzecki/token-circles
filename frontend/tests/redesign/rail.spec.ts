@@ -3,7 +3,7 @@ import { E2E_BASE } from '../test-helpers'
 import type { Locator, Page } from '@playwright/test'
 
 /**
- * The Orbit rail of the redesign (slice R1), with the gate open.
+ * The Orbit rail of the redesign (slices R1 and R2), with the gate open.
  *
  * Every case opens the gate through `localStorage.tc_redesign = '1'` before the first load. Rule 2
  * of src/core/redesignGate.ts honours it in mode development, which is what the E2E server runs,
@@ -24,7 +24,10 @@ const GROUPS = [
   { id: 'tools', label: 'Tools', pages: ['housing', 'counterparties', 'import'] },
 ]
 
-async function openRail(page: Page, opts: { theme?: Theme; store?: Record<string, string> } = {}) {
+async function openRail(
+  page: Page,
+  opts: { theme?: Theme; store?: Record<string, string>; hash?: string } = {}
+) {
   await page.addInitScript(
     ({ theme, store }) => {
       try {
@@ -42,11 +45,46 @@ async function openRail(page: Page, opts: { theme?: Theme; store?: Record<string
     },
     { theme: opts.theme ?? null, store: opts.store ?? {} }
   )
-  await page.goto(`${E2E_BASE}/#dashboard`, { waitUntil: 'domcontentloaded' })
+  await page.goto(`${E2E_BASE}/#${opts.hash ?? 'dashboard'}`, { waitUntil: 'domcontentloaded' })
   await expect(page.getByTestId('profile-dropdown-btn')).toBeVisible({ timeout: 20000 })
 }
 
 const shell = (page: Page) => page.getByTestId('app-shell')
+const chipOf = (page: Page) => page.getByTestId('profile-dropdown-btn')
+const popover = (page: Page) => page.locator('#rail-household')
+const ALL_GROUPS_OPEN = JSON.stringify({
+  Planning: true,
+  Calculators: true,
+  Reports: true,
+  Tools: true,
+})
+
+/**
+ * The foot: Settings, Tours and the chip, where each sits and whether a click there reaches it; and
+ * whether the list above them scrolls and fades.
+ */
+const footOf = (page: Page) =>
+  page.evaluate(() => {
+    const rail = document.querySelector('[data-layout]') as HTMLElement
+    const scroll = rail.querySelector('nav[aria-label="Main"] > div') as HTMLElement
+    const foot = [...scroll.children].filter((e) => e.tagName === 'UL')[2]
+    const rows = ['nav-link-settings', 'whats-new-btn', 'profile-dropdown-btn'].map(
+      (id) => rail.querySelector(`[data-test-id="${id}"]`) as HTMLElement
+    )
+    const boxes = rows.map((el) => el.getBoundingClientRect())
+    const reached = rows.every((el, i) => {
+      const b = boxes[i]
+      return el.contains(document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2))
+    })
+    return {
+      overflows: scroll.scrollHeight > scroll.clientHeight,
+      more: scroll.hasAttribute('data-more'),
+      fade: window.getComputedStyle(foot, '::before').opacity,
+      gaps: [boxes[1].top - boxes[0].bottom, boxes[2].top - boxes[1].bottom],
+      onScreen: boxes.every((b) => b.top >= 0 && b.bottom <= window.innerHeight),
+      reached,
+    }
+  })
 const railBox = (page: Page) => page.locator('[data-test-id="app-shell"] > [data-layout]')
 const mainNav = (page: Page) => page.getByRole('navigation', { name: 'Main' })
 const groupToken = (page: Page, id: string) =>
@@ -148,6 +186,11 @@ test.describe('the Orbit rail at 1280 x 720', () => {
     expect(fit.lowest).toBeLessThanOrEqual(720)
     // Room for one more 40 px token and its gap.
     expect(fit.spare).toBeGreaterThanOrEqual(44)
+    // Settings, Tours and the chip one gap apart; nothing to fade when nothing scrolls.
+    const foot = await footOf(page)
+    expect(foot.gaps).toEqual([4, 4])
+    expect(foot.more).toBe(false)
+    expect(foot.fade).toBe('0')
 
     // Where main starts and how wide it is, which is what the rail could move. Its height follows
     // the page's own content, which arrives in stages: Compound Interest grows from 720 to 1643 px
@@ -277,17 +320,21 @@ test.describe('the Orbit rail at 1280 x 720', () => {
     page,
   }) => {
     await openRail(page)
+    // The pin's name says what a press does next.
     const pin = page.getByRole('button', { name: 'Keep the sidebar open' })
+    const unpin = page.getByRole('button', { name: 'Collapse the sidebar' })
     await expect(shell(page)).toHaveAttribute('data-rail', 'rail')
     await expect(page.locator('main')).toHaveCSS('margin-left', '76px')
+    await expect(unpin).toHaveCount(0)
     await pin.click()
-    await expect(pin).toHaveAttribute('aria-pressed', 'true')
+    await expect(unpin).toHaveAttribute('title', 'Collapse the sidebar')
+    await expect(pin).toHaveCount(0)
     await expect(shell(page)).toHaveAttribute('data-rail', 'open')
     await expect(page.locator('main')).toHaveCSS('margin-left', '248px')
     await page.reload()
     await expect(shell(page)).toHaveAttribute('data-rail', 'open')
     expect(await page.evaluate(() => localStorage.getItem('sidebarPinned'))).toBe('1')
-    await pin.click()
+    await unpin.click()
     await expect(shell(page)).toHaveAttribute('data-rail', 'rail')
     await page.reload()
     await expect(shell(page)).toHaveAttribute('data-rail', 'rail')
@@ -313,28 +360,188 @@ test.describe('the Orbit rail at 1280 x 720', () => {
     await expect(page.getByRole('button', { name: 'Toggle sidebar' })).toBeVisible()
   })
 
-  test("opens today's profile menu from the household chip, and Escape hands focus back @smoke", async ({
+  test('opens the profile popover from the chip: beside the rail, focus inside, Escape back to the chip @smoke', async ({
     page,
   }) => {
     await openRail(page)
-    const chip = page.getByTestId('profile-dropdown-btn')
+    const chip = chipOf(page)
+    const menu = popover(page)
+    // Rendered only while open.
+    await expect(menu).toHaveCount(0)
+    await expect(chip).toHaveAttribute('aria-haspopup', 'dialog')
     await chip.click()
-    const menu = page.locator('#rail-household')
     await expect(menu).toBeVisible()
+    await expect(menu).toHaveAttribute('role', 'dialog')
+    await expect(menu).toHaveAttribute('aria-label', 'Profiles')
     await expect(chip).toHaveAttribute('aria-expanded', 'true')
+    // Focus moves in, onto the first checkbox; a mouse opened it, so no ring shows.
+    await expect(menu.locator('[data-profile-id] input').first()).toBeFocused()
+    expect(await menu.locator(':focus-visible').count()).toBe(0)
     expect(await menu.locator('[data-profile-id]').count()).toBeGreaterThan(0)
     await expect(menu.getByTestId('profile-create-item')).toBeVisible()
     await expect(menu.getByRole('button', { name: 'Manage Account' })).toBeVisible()
     await expect(menu.getByRole('button', { name: 'Logout' })).toBeVisible()
+    // 292 px wide, 8 px off the rail, inside the window, its foot level with the chip's, once it
+    // has finished rising into place.
+    await settled(menu)
     const box = await menu.boundingBox()
+    const chipBox = await chip.boundingBox()
     expect(box).not.toBeNull()
-    if (box) {
-      expect(box.x).toBeGreaterThanOrEqual(76)
-      expect(box.y + box.height).toBeLessThanOrEqual(720)
+    if (box && chipBox) {
+      expect(box.width).toBe(292)
+      expect(box.x).toBe(84)
+      expect(box.y).toBeGreaterThanOrEqual(0)
+      expect(Math.abs(box.y + box.height - (chipBox.y + chipBox.height))).toBeLessThanOrEqual(1)
     }
+    // The chip's own pill stays shut while the popover is open: nothing shows from under it.
+    await chip.hover()
+    await expect(chip.locator('[class*="_pill_"]')).toHaveCSS('opacity', '0')
     await page.keyboard.press('Escape')
-    await expect(menu).toBeHidden()
+    await expect(menu).toHaveCount(0)
     await expect(chip).toBeFocused()
+    // A click outside closes it too.
+    await chip.click()
+    await expect(menu).toBeVisible()
+    await page.mouse.click(900, 30)
+    await expect(menu).toHaveCount(0)
+  })
+
+  test('shows no focus ring after a mouse click on a profile checkbox, and one after Tab @smoke', async ({
+    page,
+  }) => {
+    await openRail(page)
+    await chipOf(page).click()
+    const boxes = popover(page).locator('[data-profile-id] input')
+    const ringed = popover(page).locator('label:has(input:focus-visible)')
+    await boxes.first().click()
+    await expect(boxes.first()).toBeFocused()
+    await expect(ringed).toHaveCount(0)
+    expect(await popover(page).locator(':focus-visible').count()).toBe(0)
+    // Put the tick back, then walk to the next checkbox from the keyboard: its name, then it.
+    await boxes.first().click()
+    if ((await boxes.count()) > 1) {
+      await page.keyboard.press('Tab')
+      await page.keyboard.press('Tab')
+      await expect(boxes.nth(1)).toBeFocused()
+    } else {
+      await page.keyboard.press('Shift+Tab')
+      await page.keyboard.press('Tab')
+    }
+    await expect(ringed).toHaveCount(1)
+    await expect(ringed).toHaveCSS('outline-style', 'solid')
+    await expect(ringed).toHaveCSS('outline-width', '2px')
+  })
+
+  for (const theme of ['dark', 'light'] as const) {
+    test(`${theme}: the popover is a rail surface, and its words, boxes and marker read on it`, async ({
+      page,
+    }) => {
+      await openRail(page, { theme })
+      await chipOf(page).click()
+      const menu = popover(page)
+      await expect(menu).toBeVisible()
+      const raise = await resolveVar(page, '--sidebar-raise')
+      const edge = await resolveVar(page, '--sidebar-edge')
+      const hover = await resolveVar(page, '--sidebar-hover')
+      const read = await menu.evaluate((pop) => {
+        const cs = (el: Element, pseudo?: string) => window.getComputedStyle(el, pseudo)
+        const one = (sel: string) => pop.querySelector(sel) as Element
+        const ring = (el: Element | null) =>
+          el ? (/rgba?\([^)]+\)/.exec(cs(el).boxShadow)?.[0] ?? null) : null
+        const checked = pop.querySelector('[data-profile-id] input:checked + i')
+        return {
+          ground: cs(pop).backgroundColor,
+          border: cs(pop).borderTopColor,
+          title: cs(one('[class*="_pop-title_"]')).color,
+          count: cs(one('[class*="_pop-count_"]')).color,
+          name: cs(one('[data-profile-id] button')).color,
+          marker: cs(one('[class*="_pop-tag_"]')).color,
+          action: cs(one('[data-test-id="profile-create-item"]')).color,
+          box: ring(pop.querySelector('[data-profile-id] input:not(:checked) + i')),
+          fill: checked ? cs(checked).backgroundColor : null,
+          tick: checked ? cs(checked, '::after').borderRightColor : null,
+        }
+      })
+      expect(read.ground).toBe(raise)
+      expect(read.border).toBe(edge)
+      const ground = parseColour(read.ground)
+      const hovered = over(parseColour(hover), ground)
+      const on = (ink: string, under: Rgba = ground) =>
+        contrast(over(parseColour(ink), under), under)
+      for (const [what, ink] of [
+        ['title', read.title],
+        ['count', read.count],
+        ['name', read.name],
+        ['primary marker', read.marker],
+        ['action', read.action],
+      ] as const) {
+        expect(on(ink), `${what} on the raise`).toBeGreaterThanOrEqual(4.5)
+        expect(on(ink, hovered), `${what} on a hovered row`).toBeGreaterThanOrEqual(4.5)
+      }
+      if (read.box) expect(on(read.box), 'an empty checkbox').toBeGreaterThanOrEqual(3)
+      if (read.fill && read.tick) {
+        expect(on(read.fill), 'a ticked checkbox').toBeGreaterThanOrEqual(3)
+        expect(
+          contrast(parseColour(read.tick), parseColour(read.fill)),
+          'its tick'
+        ).toBeGreaterThanOrEqual(3)
+      }
+    })
+  }
+
+  test('keeps Settings, Tours and the chip in reach while the list scrolls, and fades the list only then', async ({
+    page,
+  }) => {
+    // Pinned open at 1280 x 720 with every group unfolded: the list is taller than its box.
+    await openRail(page, { store: { sidebarPinned: '1', sidebarGroupsOpen: ALL_GROUPS_OPEN } })
+    await expect(shell(page)).toHaveAttribute('data-rail', 'open')
+    const top = await footOf(page)
+    expect(top.overflows).toBe(true)
+    expect(top.more).toBe(true)
+    expect(top.fade).toBe('1')
+    expect(top.onScreen).toBe(true)
+    expect(top.reached).toBe(true)
+    expect(top.gaps).toEqual([2, 2])
+    await page.evaluate(() => {
+      const list = document.querySelector('nav[aria-label="Main"] > div') as HTMLElement
+      list.scrollTop = list.scrollHeight
+    })
+    await expect.poll(async () => (await footOf(page)).more).toBe(false)
+    const end = await footOf(page)
+    expect(end.fade).toBe('0')
+    expect(end.onScreen).toBe(true)
+    expect(end.reached).toBe(true)
+    // The keyboard still meets the list first, then the foot.
+    await page.getByTestId('nav-link-import').focus()
+    await page.keyboard.press('Tab')
+    await expect(page.getByTestId('nav-link-settings')).toBeFocused()
+    await page.keyboard.press('Tab')
+    await expect(page.getByTestId('whats-new-btn')).toBeFocused()
+    await page.keyboard.press('Tab')
+    await expect(chipOf(page)).toBeFocused()
+  })
+
+  test('unfolds, on the open rail, the group that holds the page, unless a choice is stored', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await openRail(page, { hash: 'tags' })
+    await expect(shell(page)).toHaveAttribute('data-rail', 'open')
+    await expect(groupToken(page, 'reports')).toHaveAttribute('aria-expanded', 'true')
+    for (const id of ['planning', 'calculators', 'tools']) {
+      await expect(groupToken(page, id)).toHaveAttribute('aria-expanded', 'false')
+    }
+    expect(await page.evaluate(() => localStorage.getItem('sidebarGroupsOpen'))).toBeNull()
+    // Folded by the user, it stays folded on the next visit, and still shows the page is in it.
+    await groupToken(page, 'reports').click()
+    await expect(groupToken(page, 'reports')).toHaveAttribute('aria-expanded', 'false')
+    await page.reload()
+    await expect(groupToken(page, 'reports')).toHaveAttribute('aria-expanded', 'false')
+    await expect(groupToken(page, 'reports')).toHaveAttribute('data-current', '')
+    await expect(groupToken(page, 'reports').locator('[class*="_disc_"]')).toHaveCSS(
+      'box-shadow',
+      /1\.5px inset/
+    )
   })
 
   for (const theme of ['dark', 'light'] as const) {
@@ -433,13 +640,38 @@ test.describe('the Orbit rail at 1280 x 720', () => {
             bg: window.getComputedStyle(d).backgroundColor,
           }))
         )
-      expect(rings.length).toBe(13)
+      // Six everyday pages, four groups, Settings and Tours; the chip draws circles instead.
+      expect(rings.length).toBe(12)
       for (const { ring, bg } of rings) {
         const colour = /rgba?\([^)]+\)/.exec(ring)
         expect(colour, ring).not.toBeNull()
         if (!colour) continue
         const disc = over(parseColour(bg), railBg)
         expect(contrast(over(parseColour(colour[0]), disc), railBg)).toBeGreaterThanOrEqual(2)
+      }
+      // The chip's circles: the primary one filled, the others ringed, each 2:1 on the rail.
+      const circles = await page
+        .getByTestId('profile-dropdown-btn')
+        .locator('[data-kind]')
+        .evaluateAll((all) =>
+          all.map((c) => {
+            const cs = window.getComputedStyle(c)
+            return {
+              kind: (c as HTMLElement).dataset.kind,
+              fill: cs.backgroundColor,
+              ring: cs.borderTopStyle === 'none' ? cs.boxShadow : cs.borderTopColor,
+            }
+          })
+        )
+      expect(circles.length).toBeGreaterThan(0)
+      for (const { kind, fill, ring } of circles) {
+        const edge = kind === 'first' ? fill : /rgba?\([^)]+\)/.exec(ring)?.[0]
+        expect(edge, `${kind} circle`).toBeDefined()
+        if (!edge) continue
+        expect(
+          contrast(over(parseColour(edge), railBg), railBg),
+          `${kind} circle`
+        ).toBeGreaterThanOrEqual(2)
       }
 
       // Check 5: satellites 3 px or more clear of their disc; Tools with a glyph of its own.
@@ -577,6 +809,10 @@ test.describe('the Orbit rail at 1280 x 720', () => {
     await expect(groupToken(page, 'reports')).toHaveAttribute('aria-expanded', 'true')
     expect(await longer()).toEqual([])
     await page.keyboard.press('Escape')
+    await chipOf(page).click()
+    await expect(popover(page)).toBeVisible()
+    expect(await longer()).toEqual([])
+    await page.keyboard.press('Escape')
     await page.getByRole('button', { name: 'Keep the sidebar open' }).click()
     await expect(shell(page)).toHaveAttribute('data-rail', 'open')
     expect(await longer()).toEqual([])
@@ -609,6 +845,64 @@ test.describe('the captioned rail on a tablet', () => {
     }
     await page.getByTestId('nav-link-settings').tap()
     await expectCurrent(page, 'settings')
+  })
+
+  test('captions the chip within its column, and cuts no caption mid-letter', async ({ page }) => {
+    await openRail(page)
+    const read = await page.evaluate(() => {
+      const rail = document.querySelector('[data-layout]') as HTMLElement
+      const chip = rail.querySelector('[data-test-id="profile-dropdown-btn"]') as HTMLElement
+      const after = window.getComputedStyle(chip, '::after')
+      // The caption as laid out with nothing to stop it: the same words in the same font.
+      const probe = document.createElement('span')
+      probe.textContent = chip.dataset.caption ?? ''
+      probe.style.cssText = `position:absolute;visibility:hidden;white-space:nowrap;font:${after.font}`
+      document.body.append(probe)
+      const width = probe.getBoundingClientRect().width
+      probe.remove()
+      const style = window.getComputedStyle(chip)
+      const column =
+        chip.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
+      const cut = [...rail.querySelectorAll('[class*="_pill_"]')]
+        .filter((p) => !chip.contains(p))
+        .filter((p) => p.scrollWidth > p.clientWidth + 0.5)
+        .map((p) => p.textContent)
+      return { caption: chip.dataset.caption, shown: after.content, width, column, cut }
+    })
+    expect(read.caption).toBeTruthy()
+    expect(read.shown).toBe(`"${read.caption}"`)
+    expect(read.width).toBeLessThanOrEqual(read.column)
+    expect(read.column).toBeLessThanOrEqual(80)
+    expect(read.cut).toEqual([])
+    // The full names stay the chip's name.
+    const name = await chipOf(page).getAttribute('aria-label')
+    expect(name).toContain(read.caption!.split(' ')[0])
+  })
+})
+
+/**
+ * The household without a server account: local-first mode, signed in as its local user. The chip
+ * stays when someone signs out, offering Sign In. (The Login token takes its place only when there
+ * is no profile at all, which local-first never shows: it makes a profile before the first page.)
+ */
+test.describe('the household in local-first mode', () => {
+  test.use({ viewport: { width: 1280, height: 720 }, storageState: { cookies: [], origins: [] } })
+
+  test('shows the chip, never Login beside it, signed in and after Logout @smoke', async ({
+    page,
+  }) => {
+    await openRail(page, { store: { finance_storage_mode: 'serverless' } })
+    const login = railBox(page).getByRole('button', { name: 'Login', exact: true })
+    await expect(login).toHaveCount(0)
+    await chipOf(page).click()
+    await expect(popover(page).getByRole('button', { name: 'Manage Account' })).toBeVisible()
+    await popover(page).getByRole('button', { name: 'Logout' }).click()
+    await expect(popover(page)).toHaveCount(0)
+    await expect(chipOf(page)).toBeVisible()
+    await expect(login).toHaveCount(0)
+    await chipOf(page).click()
+    await expect(popover(page).getByRole('button', { name: 'Sign In' })).toBeVisible()
+    await expect(popover(page).getByRole('button', { name: 'Logout' })).toHaveCount(0)
   })
 })
 
