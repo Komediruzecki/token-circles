@@ -4,6 +4,7 @@
  */
 import { createEffect, ErrorBoundary, onCleanup } from 'solid-js'
 import { paintTooltipsAsFloating } from './chartFloatingTooltip'
+import { setChartFontForGate } from './chartFontDefaults'
 import type * as ChartJS from 'chart.js/auto'
 
 export interface ChartProps {
@@ -45,6 +46,7 @@ export default function Chart(props: ChartProps) {
       .then(({ default: ChartJSCtor }) => {
         if (cancelled || canvasRef === null) return
         paintTooltipsAsFloating(ChartJSCtor)
+        setChartFontForGate(ChartJSCtor)
 
         const mergedOptions = {
           responsive: true,
