@@ -26,7 +26,9 @@ applyDemoModeFromUrl()
 applyPlanIntentFromUrl()
 
 // The redesign gate (core/redesignGate.ts) is read once, here, so `<html data-redesign>` is in
-// place before the app's first paint and the redesign's CSS never swaps in under the user.
+// place before the app's first paint and the redesign's CSS never swaps in under the user. A
+// script in the page head (src/redesignHead.ts) has already set it by the same rules, before the
+// stylesheet applied; this decides again and stores a `?redesign=` link's choice.
 applyRedesignGate()
 
 // `beforeinstallprompt` fires early and is never replayed, and the event itself is the only

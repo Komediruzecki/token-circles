@@ -5,6 +5,7 @@ import bundleAnalyzer from 'vite-bundle-analyzer'
 import { VitePWA } from 'vite-plugin-pwa'
 import { pwaManifest } from './src/pwaManifest'
 import { crawlerPolicyPlugin } from './src/crawlerPolicy'
+import { redesignHeadPlugin } from './src/redesignHead'
 import { standaloneFilesPlugin, versionJsonPlugin } from './src/buildOutputFiles'
 import solidPlugin from 'vite-plugin-solid'
 import { devtoolsPlugin as devtools } from 'solid-devtools/vite'
@@ -94,6 +95,10 @@ export default defineConfig(({ command, mode }) => {
       // Only the production build is indexable. Everything else — the dev deploy above all —
       // says noindex three ways (meta, robots.txt, header); see src/crawlerPolicy.ts.
       crawlerPolicyPlugin(mode),
+      // `<html data-redesign>` from the page head, before the stylesheet applies, by the same
+      // rules as core/redesignGate.ts; nothing at all in a production build whose gate is closed.
+      // See src/redesignHead.ts.
+      redesignHeadPlugin(),
       ANALYZE_BUNDLE ? bundleAnalyzer() : undefined,
       ...(process.env.NODE_ENV !== 'production' ? [devtools({ targetOrigin: 'auto' })] : []),
       {

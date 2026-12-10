@@ -14,9 +14,12 @@
  * 4. Then open in mode `dev` (`vite build --mode dev`), closed in every other mode.
  *
  * Read once at boot: a change needs a reload. When open, `<html>` carries `data-redesign` before
- * the app mounts, which is what the redesign's CSS keys on.
+ * the app mounts, which is what the redesign's CSS keys on. A script in the page head
+ * (src/redesignHead.ts) sets it first, by these rules, before the stylesheet applies; the app
+ * still asks only here, and src/__tests__/redesignHead.test.ts holds the two to the same answer.
  *
- * Opening the gate for everyone is one commit: it removes this module and its callers.
+ * Opening the gate for everyone is one commit: it removes this module, its callers and the head
+ * script.
  */
 
 export const REDESIGN_STORAGE_KEY = 'tc_redesign'
