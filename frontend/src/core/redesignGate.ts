@@ -7,7 +7,9 @@
  *
  * 1. Production build (`MODE === 'production'`): open only when VITE_ENABLE_REDESIGN is 'true'.
  *    Nothing else is read, so prod cannot be switched from the browser.
- * 2. Any other build: localStorage.tc_redesign '1' opens it and '0' closes it.
+ * 2. Any other build: localStorage.tc_redesign '1' opens it and '0' closes it. A link carrying
+ *    ?redesign=1 or ?redesign=0 sets that choice first, and it stays for later loads; any other
+ *    value is ignored.
  * 3. Then VITE_ENABLE_REDESIGN 'true' or 'false'.
  * 4. Then open in mode `dev` (`vite build --mode dev`), closed in every other mode.
  *
@@ -29,6 +31,18 @@ function storedChoice(): string | null {
   }
 }
 
+/** A link's ?redesign=1 or ?redesign=0, stored so that later loads keep it. Anything else: null. */
+function linkChoice(): string | null {
+  const value = new URLSearchParams(window.location.search).get('redesign')
+  if (value !== '1' && value !== '0') return null
+  try {
+    localStorage.setItem(REDESIGN_STORAGE_KEY, value)
+  } catch {
+    // Storage can be blocked: the link still decides this load.
+  }
+  return value
+}
+
 /** The four rules, read now. Exported for the tests; the app calls `redesignShown()`. */
 export function decideRedesign(): boolean {
   // Each read is spelled out as `import.meta.env.X`, so Vite replaces it with the build's value
@@ -36,7 +50,7 @@ export function decideRedesign(): boolean {
   // `import.meta.env` into a variable instead inlines the whole env object and keeps the
   // localStorage read in the production bundle, unreachable but shipped.
   if (import.meta.env.MODE === 'production') return import.meta.env.VITE_ENABLE_REDESIGN === 'true'
-  const stored = storedChoice()
+  const stored = linkChoice() ?? storedChoice()
   if (stored === '1') return true
   if (stored === '0') return false
   if (import.meta.env.VITE_ENABLE_REDESIGN === 'true') return true
