@@ -273,7 +273,7 @@ async function expectSatellitesClear(page: Page) {
     expect(m.sats.length, id).toBeGreaterThan(0)
     for (const s of m.sats) {
       expect(s.clear, `${id}: a satellite's distance from the focus ring`).toBeGreaterThanOrEqual(
-        1.5 - 1 / 32
+        1.5
       )
       expect(s.inside, `${id}: a satellite's distance from the rail's edge`).toBeGreaterThanOrEqual(
         4
