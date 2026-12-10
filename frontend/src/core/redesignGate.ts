@@ -14,7 +14,7 @@
  * Read once at boot: a change needs a reload. When open, `<html>` carries `data-redesign` before
  * the app mounts, which is what the redesign's CSS keys on.
  *
- * Opening the gate for everyone is one commit (brief 03): it removes this module and its callers.
+ * Opening the gate for everyone is one commit: it removes this module and its callers.
  */
 
 export const REDESIGN_STORAGE_KEY = 'tc_redesign'

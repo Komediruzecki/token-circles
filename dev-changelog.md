@@ -5266,7 +5266,7 @@ keys on the gate's mark on `<html>`, so the deployed dev build and PR previews s
   `--sidebar-focus` (`#eaf0ff`). `src/__tests__/redesignTokens.test.ts` measures them on
   `--sidebar-bg` and `--sidebar-raise`: labels and captions 4.5:1 or more (`--sidebar-mute` 5.80:1
   at worst), the focus ring 3:1 or more, and a `--sidebar-line-strong` ring on a `--sidebar-token`
-  disc 2.29:1 against the dark rail (the bare line 2.07:1 there; slice R1 below raised both). The
+  disc 2.29:1 against the dark rail (the bare line 2.07:1 there; the rail entry below raised both). The
   themes README lists both sets.
 - **The rail's icon set** (`frontend/src/components/OrbitRail/icons.tsx`): the mockup's glyphs on a
   24 px grid with a 1.6 stroke and round caps, as `PAGE_ICONS` (the 20 router pages but the 404),
@@ -5299,11 +5299,11 @@ keys on the gate's mark on `<html>`, so the deployed dev build and PR previews s
   worker and the report builder leaving the gate alone). `displayWordSpacing.test.ts` now expects
   the 0em under the gate beside the 0.08em default.
 
-### The Orbit rail on desktop and tablet (brand redesign, phase one, slice R1)
+### The Orbit rail on desktop and tablet (brand redesign, phase one)
 
 With the gate open and a window wider than 768 px, App draws the Orbit rail
 (`frontend/src/components/OrbitRail/`) where the sidebar was. With the gate closed, and on a phone
-until slice R3, the sidebar block draws as before: App wraps it in a `<Show>` and leaves it byte for
+for now, the sidebar block draws as before: App wraps it in a `<Show>` and leaves it byte for
 byte.
 
 - **Three layouts by width, and a pin** (`railState.ts`). Open from 1440 px: 248 px, labels beside
@@ -5333,7 +5333,7 @@ byte.
   Main nav (`core/domFocus.ts`, `isInMainNav`).
 - **Household placeholder** (`RailHousehold.tsx`): the chip (`profile-dropdown-btn`) opens today's
   profile menu in a plain popover beside the rail, with Manage Account and Logout, and Login shows
-  in its place when signed out. Slice R2 replaces it.
+  in its place when signed out. The next entry replaces it.
 - **App and layout**: `App.tsx` renders `<OrbitRail>` as the `<Show>` fallback and sets `data-rail`
   on the shell; `Layout.module.css` gives `main` `margin-left: var(--rail-offset)` (76, 88 or
   248 px). The sidebar's 240 px is used only by the old `.sidebar` and `.main` rules; the phone
@@ -5352,10 +5352,10 @@ byte.
   `@smoke`, covering mouse, keyboard and touch, the pin, the period keys, the moon, rings,
   satellites, flyouts, group names, reduced motion and 200 % zoom.
 
-### The household chip, the profile popover and the rail's foot (brand redesign, phase one, slice R2)
+### The household chip, the profile popover and the rail's foot (brand redesign, phase one)
 
 With the gate open, the Orbit rail's foot holds Settings, Tours and the household chip, and the
-chip opens the profile popover in place of slice R1's placeholder. With the gate closed none of
+chip opens the profile popover in place of the placeholder. With the gate closed none of
 this renders: the old sidebar block is unchanged, and the three pages below keep their `h2`.
 
 - **The chip** (`RailHousehold.tsx`, `OrbitRail.module.css`): the profiles in view (the selection
@@ -5388,7 +5388,7 @@ this renders: the old sidebar block is unchanged, and the three pages below keep
   pills and flyouts that open out of it. The moon follows Settings while the list scrolls under it.
 - **Groups on the open rail**: a group with no stored choice in `sidebarGroupsOpen` unfolds when
   it holds the page on screen; a stored choice wins, and only the user's toggles are stored. In
-  every layout the token of the group that holds the page carries `data-current`, as in R1.
+  every layout the token of the group that holds the page carries `data-current`, as before.
 - **The pin's name** says what a press does next, "Keep the sidebar open" or "Collapse the
   sidebar", in `aria-label` and `title`. `aria-pressed` is gone; the chevron turns on
   `data-pinned`.

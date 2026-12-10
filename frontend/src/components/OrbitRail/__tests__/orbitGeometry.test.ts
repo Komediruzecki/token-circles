@@ -1,8 +1,8 @@
 /**
  * Where a group's flyout opens and how its arc runs (components/OrbitRail/orbitGeometry.ts). The
  * arc is a circle centred on the group token. Every page's node sits on it, at least 18 px inside
- * the flyout; the caption starts where the first label starts (the mockup's ragged caption,
- * must-change 3); the flyout stays inside the window; the reveal starts at the token.
+ * the flyout; the caption starts where the first label starts (the design review
+ * found the mockup's caption ragged); the flyout stays inside the window; the reveal starts at the token.
  */
 import { describe, expect, it } from 'vitest'
 import { layoutOrbit, ORBIT } from '../orbitGeometry'

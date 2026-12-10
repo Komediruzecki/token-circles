@@ -1,7 +1,7 @@
 /**
  * What the Orbit rail lists (components/OrbitRail/railModel.ts): every page the router knows but
  * the 404, each exactly once; four groups, the fourth named Tools; and no group named after one of
- * its own pages, which reads as that page (must-change 10 of the mockup review).
+ * its own pages, which reads as that page (a finding of the design review).
  */
 import { describe, expect, it } from 'vitest'
 import { pages } from '../../../router'

@@ -5,7 +5,7 @@
  * The rail is navy in both themes, so its labels, captions, focus ring and token rings are
  * measured on --sidebar-bg and on --sidebar-raise (the pill, flyout and popover surface) of each
  * theme. A ring is a --sidebar-line-strong hairline on a --sidebar-token disc, measured against the
- * rail around it (must-change 4 of the mockup review: 2:1 or more in both themes), and the same
+ * rail around it (the design review asked for 2:1 or more in both themes), and the same
  * hairline drawn bare on the rail meets that number too. --sidebar-accent strokes the arc of a
  * group's flyout, its nodes and the active token's ring, so it reads at 3:1 on the rail and on the
  * flyout's surface.

@@ -6,8 +6,8 @@
  * node sits on that circle, at the height of its row, and its label starts a fixed step to the
  * right of the node. The radius is the larger of two: the nearest node a set reach from the
  * token, and the farthest row's node still at least `minNodeX` inside the flyout. The caption
- * starts where the first label starts, not past the arc's widest point (the mockup's ragged
- * caption, must-change 3 of the review).
+ * starts where the first label starts, not past the arc's widest point (the design review found the
+ * mockup's caption ragged).
  *
  * The arc, its nodes and the caption are drawn inside the flyout's 1 px border, so their numbers
  * are in the flyout's own pixels from the inside of that border. The reveal is a clip-path, which

@@ -3,14 +3,14 @@ import { E2E_BASE } from '../test-helpers'
 import type { Locator, Page } from '@playwright/test'
 
 /**
- * The Orbit rail of the redesign (slices R1 and R2), with the gate open.
+ * The Orbit rail of the redesign, with the gate open.
  *
  * Every case opens the gate through `localStorage.tc_redesign = '1'` before the first load. Rule 2
  * of src/core/redesignGate.ts honours it in mode development, which is what the E2E server runs,
  * so these specs share the server the closed-gate specs use. They run signed in as the fixture
  * account (the saved storageState).
  *
- * The page lists below are the design (brief section 4), written out rather than imported, so the
+ * The page lists below are the design, written out rather than imported, so the
  * rail is checked against the design and not against itself.
  */
 
