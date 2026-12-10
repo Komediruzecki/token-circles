@@ -53,11 +53,13 @@
 
 /* --- Head: the logo mark, and the wordmark beside it when open --- */
 
+/* The logo is centred on the token column, so the wordmark starts on the labels' line: half a
+   token and the token's 12 px gap from the column's centre, less the logo's 14 px half. */
 .head {
   display: flex;
   flex: none;
   align-items: center;
-  gap: 10px;
+  gap: calc(var(--tok) / 2 + 12px - 14px);
   height: 36px;
   margin-bottom: 8px;
   padding-left: calc(var(--inset) + (var(--tok) - 28px) / 2);
@@ -401,7 +403,6 @@
   top: var(--fly-y);
   left: var(--fly-x);
   z-index: 2;
-  min-width: 180px;
   max-width: 400px;
   width: max-content;
   height: var(--fly-h);
@@ -573,9 +574,10 @@
 
 /* --- The pin, on the rail's edge --- */
 
+/* On the logo's centre line: the head's 36 px row starts 12 px down, so its centre is at 30 px. */
 .pin {
   position: absolute;
-  top: calc(env(safe-area-inset-top, 0px) + 20px);
+  top: calc(env(safe-area-inset-top, 0px) + 18px);
   left: calc(100% - 12px);
   z-index: 3;
   display: grid;
