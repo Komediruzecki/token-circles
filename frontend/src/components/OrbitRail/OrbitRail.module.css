@@ -207,6 +207,13 @@
   color: var(--sidebar-active-text);
 }
 
+/* The label takes the light; the resting glyph under the lit layer keeps the colour it had, so the
+   wipe is the one change a token shows as its page comes on screen or leaves it. */
+.token[aria-current='page'] .disc,
+.token[data-current] .disc {
+  color: var(--sidebar-text);
+}
+
 .token[aria-current='page'] .lit,
 .token[data-current] .lit {
   clip-path: circle(100% at 84% 16%);
@@ -225,7 +232,9 @@
 }
 
 @media (hover: hover) {
-  .token:hover {
+  .token:hover,
+  .token[aria-current='page']:hover .disc,
+  .token[data-current]:hover .disc {
     color: var(--sidebar-active-text);
   }
 

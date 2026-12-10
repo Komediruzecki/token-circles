@@ -1105,11 +1105,18 @@ test.describe('the drawn rail at 1280 x 720', () => {
     expect(arriving.property).toBe('clip-path')
     expect(arriving.end).toBe(moonMs)
 
-    // Every frame of one move at a tenth of the speed: only the wipe's circle changes on a disc.
+    // Every frame of one move at a tenth of the speed: only the wipe's circle changes on a disc, and
+    // the resting glyph under it keeps its colour, so the wipe is the one change a token shows.
     const cdp = await page.context().newCDPSession(page)
     await cdp.send('Animation.enable')
     await cdp.send('Animation.setPlaybackRate', { playbackRate: 0.1 })
-    type Frames = { seen: string[]; between: number; count: number }
+    type Frames = {
+      seen: string[]
+      between: number
+      count: number
+      inkFrom: string[]
+      inkTo: string[]
+    }
     let frames: Frames
     try {
       // Read in the page on every animation frame, from the hash change until the discs are still.
@@ -1117,12 +1124,22 @@ test.describe('the drawn rail at 1280 x 720', () => {
         () =>
           new Promise<Frames>((resolve) => {
             const rail = document.querySelector('[data-layout]') as HTMLElement
+            const restingInk = (id: string) =>
+              window.getComputedStyle(
+                rail.querySelector(
+                  `[data-test-id=nav-link-${id}] [class*="_disc_"] > svg`
+                ) as Element
+              ).color
+            const inkFrom = new Set([restingInk('categories')])
+            const inkTo = new Set([restingInk('transactions')])
             const seen = new Set<string>()
             let between = 0
             let count = 0
             const t0 = window.performance.now()
             const step = () => {
               count++
+              inkFrom.add(restingInk('categories'))
+              inkTo.add(restingInk('transactions'))
               const props = document
                 .getAnimations()
                 .filter((a) => {
@@ -1146,7 +1163,13 @@ test.describe('the drawn rail at 1280 x 720', () => {
               )
               if (clips.some((c) => !/^circle\((0px|100%) at /.test(c))) between++
               if ((props.length === 0 && between > 0) || window.performance.now() - t0 > 8000) {
-                resolve({ seen: [...seen], between, count })
+                resolve({
+                  seen: [...seen],
+                  between,
+                  count,
+                  inkFrom: [...inkFrom],
+                  inkTo: [...inkTo],
+                })
               } else {
                 requestAnimationFrame(step)
               }
@@ -1161,6 +1184,8 @@ test.describe('the drawn rail at 1280 x 720', () => {
     }
     expect(frames.seen).toEqual(['clip-path'])
     expect(frames.between).toBeGreaterThan(10)
+    expect(frames.inkFrom, "the page going out: its resting glyph's colours").toHaveLength(1)
+    expect(frames.inkTo, "the page coming in: its resting glyph's colours").toHaveLength(1)
     await expectCurrent(page, 'transactions')
     await expect.poll(() => isLit(to)).toBe(true)
     expect(await isLit(from)).toBe(false)
