@@ -1,0 +1,621 @@
+/*
+ * The Orbit rail (brand redesign, phase one; behind core/redesignGate.ts). One column of tokens
+ * down the left edge, in three layouts set on the root as data-layout:
+ *   rail       76 px, 40 px tokens, a label pill on hover or focus, groups open as flyouts
+ *   captioned  88 px, 44 px tokens over a 12 px caption, no hover, a tap opens a group
+ *   open       248 px, pinned, labels beside 34 px tokens, groups unfold in place
+ * Its width is the shell's --rail-offset (Layout.module.css), the number main is offset by, so
+ * the two never disagree. Every colour is a rail token (styles/themes). A ring is drawn on its
+ * disc; only satellites and the moon sit outside one, each at least 3 px clear of it.
+ *
+ * Motion is transform, opacity and clip-path from the motion tokens, never width, and one moving
+ * thing at a time. Under reduced motion every transition is 0 ms but the opacity fades, which
+ * stay at --motion-fast.
+ */
+
+.rail {
+  --tok: 40px;
+  --inset: 18px;
+  --gap: 4px;
+  /* Where a satellite's centre sits: 6 px off the disc, so a 5 px satellite clears it by 3.5 px. */
+  --sat-r: calc(var(--tok) / 2 + 6px);
+
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  width: var(--rail-offset, 76px);
+  padding: calc(env(safe-area-inset-top, 0px) + 12px) 0
+    calc(env(safe-area-inset-bottom, 0px) + 12px);
+  border-right: 1px solid var(--sidebar-line);
+  background: var(--sidebar-bg);
+  color: var(--sidebar-text);
+}
+
+.rail[data-layout='captioned'] {
+  --tok: 44px;
+  --inset: 22px;
+  --gap: 6px;
+}
+
+.rail[data-layout='open'] {
+  --tok: 34px;
+  --inset: 14px;
+  --gap: 2px;
+}
+
+/* --- Head: the logo mark, and the wordmark beside it when open --- */
+
+.head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  height: 36px;
+  margin-bottom: 8px;
+  padding-left: calc(var(--inset) + (var(--tok) - 28px) / 2);
+}
+
+.wordmark {
+  display: none;
+  font-family: var(--font-display);
+  font-size: 17px;
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--sidebar-active-text);
+}
+
+.rail[data-layout='open'] .wordmark {
+  display: block;
+}
+
+/* --- The list of tokens: it scrolls when the window is too short for it --- */
+
+.nav {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.scroll {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+.set {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.set + .set:not(.foot) {
+  margin-top: 10px;
+}
+
+.foot {
+  margin-top: auto;
+  padding-top: 10px;
+}
+
+/* --- A token: a disc and its label, as a link or a button --- */
+
+.token {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  height: var(--tok);
+  padding: 0 0 0 var(--inset);
+  border: 0;
+  background: none;
+  color: var(--sidebar-text);
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.token:focus-visible {
+  outline: none;
+}
+
+.disc {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--tok);
+  height: var(--tok);
+  border-radius: 50%;
+  background: var(--sidebar-token);
+  box-shadow: inset 0 0 0 1px var(--sidebar-line-strong);
+}
+
+.disc > svg {
+  position: relative;
+  width: calc(var(--tok) / 2);
+  height: calc(var(--tok) / 2);
+}
+
+/* The current page's fill, faded in and out under the glyph: both states keep the glyph light on
+   navy, so the token leaving never blinks dark. */
+.disc::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: var(--sidebar-active-bg);
+  opacity: 0;
+  transition: opacity var(--motion-fast) var(--ease-standard);
+}
+
+.token[aria-current='page'],
+.token[data-current] {
+  color: var(--sidebar-active-text);
+}
+
+.token[aria-current='page'] .disc::before,
+.token[data-current] .disc::before {
+  opacity: 1;
+}
+
+/* The ring of the current page's token, and of a group whose flyout is open. */
+.token[aria-current='page'] .disc,
+.token[data-current] .disc,
+.token[aria-expanded='true'] .disc {
+  box-shadow: inset 0 0 0 1.5px var(--sidebar-accent);
+}
+
+.token:focus-visible .disc {
+  outline: 2px solid var(--sidebar-focus);
+  outline-offset: 2px;
+}
+
+@media (hover: hover) {
+  .token:hover {
+    color: var(--sidebar-active-text);
+  }
+
+  .token:hover .disc {
+    background: var(--sidebar-hover);
+  }
+}
+
+.initial {
+  position: relative;
+  font-size: calc(var(--tok) * 0.38);
+  font-weight: 600;
+  color: var(--sidebar-active-text);
+}
+
+/* A group's satellites, one per page, fanned out on the disc's right. */
+.sat {
+  position: absolute;
+  top: calc(50% + sin(var(--a)) * var(--sat-r));
+  left: calc(50% + cos(var(--a)) * var(--sat-r));
+  width: 5px;
+  height: 5px;
+  margin: -2.5px 0 0 -2.5px;
+  border-radius: 50%;
+  background: var(--sidebar-mute);
+}
+
+/* --- The label: a pill over the page on the rail --- */
+
+.pill {
+  position: fixed;
+  top: var(--pill-y, 0px);
+  left: calc(var(--inset) - 4px);
+  z-index: -1;
+  display: flex;
+  align-items: center;
+  height: calc(var(--tok) + 8px);
+  padding: 0 18px 0 calc(var(--tok) + 18px);
+  border: 1px solid var(--sidebar-edge);
+  border-radius: 999px;
+  background: var(--sidebar-raise);
+  color: var(--sidebar-active-text);
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  clip-path: inset(0 calc(100% - var(--tok) - 8px) 0 0 round 999px);
+  transition:
+    clip-path var(--motion-base) var(--ease-exit),
+    opacity var(--motion-fast) var(--ease-exit);
+}
+
+/* A rest of 120 ms before a pill opens, none once the rail is warm or for the keyboard. */
+@media (hover: hover) {
+  .rail[data-layout='rail'] .token:not(.group > .token):hover .pill {
+    opacity: 1;
+    clip-path: inset(0 round 999px);
+    transition:
+      clip-path var(--motion-base) var(--ease-standard) var(--motion-fast),
+      opacity var(--motion-fast) var(--ease-standard) var(--motion-fast);
+  }
+
+  .rail[data-layout='rail'][data-warm] .token:hover .pill {
+    transition-delay: 0ms;
+  }
+}
+
+.rail[data-layout='rail'] .token:focus-visible:not([aria-expanded='true']) .pill {
+  opacity: 1;
+  clip-path: inset(0 round 999px);
+  transition:
+    clip-path var(--motion-base) var(--ease-standard),
+    opacity var(--motion-fast) var(--ease-standard);
+}
+
+/* Captions under the tokens on a tablet. */
+.rail[data-layout='captioned'] .token {
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 3px;
+  height: auto;
+  padding: 0 4px;
+}
+
+.rail[data-layout='captioned'] .pill {
+  position: static;
+  z-index: auto;
+  display: block;
+  max-width: 100%;
+  height: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--sidebar-mute);
+  font-size: 12px;
+  line-height: 15px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  opacity: 1;
+  clip-path: none;
+  transition: none;
+}
+
+.rail[data-layout='captioned'] .token[aria-current='page'] .pill,
+.rail[data-layout='captioned'] .token[data-current] .pill {
+  color: var(--sidebar-active-text);
+}
+
+/* Labels beside the tokens when open. Pinning fades them in; the column changes width at once. */
+.rail[data-layout='open'] .token {
+  width: auto;
+  height: 40px;
+  margin: 0 8px;
+  padding: 0 10px 0 calc(var(--inset) - 8px);
+  border-radius: 12px;
+}
+
+@media (hover: hover) {
+  .rail[data-layout='open'] .token:hover {
+    background: var(--sidebar-hover);
+  }
+}
+
+.rail[data-layout='open'] .pill {
+  position: static;
+  z-index: auto;
+  display: block;
+  min-width: 0;
+  height: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: inherit;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  opacity: 1;
+  clip-path: none;
+  transition: opacity var(--motion-fast) var(--ease-standard);
+}
+
+/* --- Groups --- */
+
+.group {
+  position: relative;
+}
+
+.chev {
+  display: none;
+  margin-left: auto;
+  transition: transform var(--motion-base) var(--ease-standard);
+}
+
+.rail[data-layout='open'] .chev {
+  display: grid;
+}
+
+.rail[data-layout='open'] .token[aria-expanded='true'] .chev {
+  transform: rotate(90deg);
+}
+
+/* Unfolded in place, the node of each page marks where it sits. */
+.rail[data-layout='open'] .token[aria-expanded='true'] .sat {
+  display: none;
+}
+
+/* The flyout: the pages along an arc centred on the group's token, revealed from the token. */
+.orbit {
+  position: fixed;
+  top: var(--fly-y);
+  left: var(--fly-x);
+  z-index: 2;
+  min-width: 180px;
+  max-width: 400px;
+  width: max-content;
+  height: var(--fly-h);
+  padding: 36px 18px 12px 0;
+  border: 1px solid var(--sidebar-edge);
+  border-radius: 22px;
+  background: var(--sidebar-raise);
+  box-shadow: var(--shadow-lg);
+  color: var(--sidebar-text);
+  visibility: hidden;
+  opacity: 0;
+  clip-path: circle(46px at var(--ox) var(--oy));
+  transition:
+    opacity var(--motion-fast) var(--ease-exit),
+    clip-path 280ms var(--ease-exit),
+    visibility 0s linear 280ms;
+}
+
+.orbit[data-open] {
+  visibility: visible;
+  opacity: 1;
+  clip-path: circle(var(--reveal) at var(--ox) var(--oy));
+  transition:
+    opacity var(--motion-fast) var(--ease-standard),
+    clip-path 280ms var(--ease-standard),
+    visibility 0s;
+}
+
+.arc {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  pointer-events: none;
+  fill: none;
+  stroke: var(--sidebar-accent);
+  stroke-width: 1.5;
+}
+
+.caption {
+  position: absolute;
+  top: 11px;
+  left: var(--cap-x);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  line-height: 15px;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--sidebar-mute);
+}
+
+.subs,
+.inline {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* A page in a group: its node, then its label 14 px right of the node's centre. */
+.sub {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: max-content;
+  height: var(--row-h, 40px);
+  margin-left: calc(var(--nx, 30px) - 4px);
+  padding-right: 6px;
+  border-radius: 999px;
+  color: var(--sidebar-text);
+  font-size: 14px;
+  white-space: nowrap;
+  text-decoration: none;
+}
+
+.sub[aria-current='page'] {
+  color: var(--sidebar-active-text);
+  font-weight: 500;
+}
+
+.sub:focus-visible {
+  outline: 2px solid var(--sidebar-focus);
+  outline-offset: 2px;
+}
+
+.node {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border: 1.5px solid var(--sidebar-accent);
+  border-radius: 50%;
+  background: var(--sidebar-raise);
+}
+
+.sub[aria-current='page'] .node {
+  background: var(--sidebar-accent);
+}
+
+@media (hover: hover) {
+  .sub:hover {
+    color: var(--sidebar-active-text);
+  }
+
+  .sub:hover .node {
+    background: var(--sidebar-accent);
+  }
+}
+
+/* Unfolded in place on the open rail: the nodes on a line down from the group's token. */
+.inline {
+  position: relative;
+  margin: 2px 0 4px;
+}
+
+.inline[hidden] {
+  display: none;
+}
+
+.inline::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 17px;
+  left: calc(var(--inset) + var(--tok) / 2 - 0.5px);
+  width: 1px;
+  background: var(--sidebar-accent);
+}
+
+.inline .sub {
+  height: 34px;
+  margin-left: calc(var(--inset) + var(--tok) / 2 - 4px);
+}
+
+.inline .node {
+  position: relative;
+  background: var(--sidebar-bg);
+}
+
+/* --- The moon: the current page, on its token's ring or on its satellite or node --- */
+
+.moon {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 1;
+  width: 6px;
+  height: 6px;
+  margin: -3px 0 0 -3px;
+  border-radius: 50%;
+  background: var(--sidebar-active-text);
+  box-shadow: 0 0 0 2px var(--sidebar-bg);
+  pointer-events: none;
+  transform: translate(var(--moon-x), var(--moon-y));
+  transition: transform var(--motion-slow) var(--ease-standard);
+}
+
+.moon[data-still] {
+  transition: none;
+}
+
+.moon[hidden] {
+  display: none;
+}
+
+/* --- The pin, on the rail's edge --- */
+
+.pin {
+  position: absolute;
+  top: calc(env(safe-area-inset-top, 0px) + 20px);
+  left: calc(100% - 12px);
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--sidebar-raise);
+  box-shadow: inset 0 0 0 1px var(--sidebar-edge);
+  color: var(--sidebar-text);
+  cursor: pointer;
+}
+
+.pin > svg {
+  transition: transform var(--motion-base) var(--ease-standard);
+}
+
+.pin[aria-pressed='true'] > svg {
+  transform: rotate(180deg);
+}
+
+.pin:focus-visible {
+  outline: 2px solid var(--sidebar-focus);
+  outline-offset: 2px;
+}
+
+@media (hover: hover) {
+  .pin:hover {
+    color: var(--sidebar-active-text);
+  }
+}
+
+/* --- The household area, under the list --- */
+
+.household {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--gap);
+  margin-top: 10px;
+}
+
+/* --- Reduced motion: nothing travels or grows; fades stay, at --motion-fast --- */
+
+@media (prefers-reduced-motion: reduce) {
+  .pill,
+  .rail[data-layout='rail'] .token:focus-visible:not([aria-expanded='true']) .pill {
+    clip-path: none;
+    transition: opacity var(--motion-fast) linear;
+  }
+
+  .orbit,
+  .orbit[data-open] {
+    clip-path: none;
+    transition:
+      opacity var(--motion-fast) linear,
+      visibility 0s linear var(--motion-fast);
+  }
+
+  .orbit[data-open] {
+    transition:
+      opacity var(--motion-fast) linear,
+      visibility 0s;
+  }
+
+  .moon,
+  .chev,
+  .pin > svg {
+    transition: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) and (hover: hover) {
+  .rail[data-layout='rail'] .token:not(.group > .token):hover .pill {
+    clip-path: none;
+    transition: opacity var(--motion-fast) linear var(--motion-fast);
+  }
+
+  .rail[data-layout='rail'][data-warm] .token:hover .pill {
+    transition-delay: 0ms;
+  }
+}
