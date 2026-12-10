@@ -42,10 +42,14 @@ Sidebar: the sidebar is navy in both themes. Beside `--sidebar-bg
 --sidebar-active-bg --sidebar-text --sidebar-active-text`, each theme sets the
 Orbit rail's (the redesign's navigation, behind `src/core/redesignGate.ts`):
 `--sidebar-raise` (pills, flyouts and the popover over the rail),
-`--sidebar-edge` (their edge), `--sidebar-line --sidebar-line-strong`
-(hairlines and token rings), `--sidebar-token` (a token's resting disc),
-`--sidebar-hover`, `--sidebar-mute` (captions) and `--sidebar-focus` (the 2 px
-focus ring). The warm accent appears on the rail only in the logo's satellite.
+`--sidebar-edge` (their edge, 3:1 on a dark theme's page grounds and 2:1 on a
+light one's, as every floating edge), `--sidebar-line --sidebar-line-strong`
+(hairlines and token rings, 2:1 on the rail bare or on a disc),
+`--sidebar-token` (a token's resting disc), `--sidebar-hover`, `--sidebar-mute`
+(captions), `--sidebar-focus` (the 2 px focus ring) and `--sidebar-accent` (the
+arc of a group's flyout, its nodes and the active token's ring, 3:1 on the rail
+and on `--sidebar-raise`; the rail never strokes in `--primary`). The warm
+accent appears on the rail only in the logo's satellite.
 Motion, shared and declared once on `:root` in `dawn-light.css`: `--motion-fast`
 (120ms, a reveal or a fade), `--motion-base` (200ms, a surface that opens),
 `--motion-slow` (320ms, one thing travelling across the view),
