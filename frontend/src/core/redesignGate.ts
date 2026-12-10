@@ -31,14 +31,17 @@ function storedChoice(): string | null {
 
 /** The four rules, read now. Exported for the tests; the app calls `redesignShown()`. */
 export function decideRedesign(): boolean {
-  const env = import.meta.env
-  if (env.MODE === 'production') return env.VITE_ENABLE_REDESIGN === 'true'
+  // Each read is spelled out as `import.meta.env.X`, so Vite replaces it with the build's value
+  // and the production build folds rule 1 to a constant and drops the rest. Taking
+  // `import.meta.env` into a variable instead inlines the whole env object and keeps the
+  // localStorage read in the production bundle, unreachable but shipped.
+  if (import.meta.env.MODE === 'production') return import.meta.env.VITE_ENABLE_REDESIGN === 'true'
   const stored = storedChoice()
   if (stored === '1') return true
   if (stored === '0') return false
-  if (env.VITE_ENABLE_REDESIGN === 'true') return true
-  if (env.VITE_ENABLE_REDESIGN === 'false') return false
-  return env.MODE === 'dev'
+  if (import.meta.env.VITE_ENABLE_REDESIGN === 'true') return true
+  if (import.meta.env.VITE_ENABLE_REDESIGN === 'false') return false
+  return import.meta.env.MODE === 'dev'
 }
 
 let decided: boolean | undefined

@@ -144,6 +144,14 @@ describe('read once at boot', () => {
     expect(document.documentElement.hasAttribute(REDESIGN_ATTRIBUTE)).toBe(false)
   })
 
+  it('reads each variable as import.meta.env.X, so the production build folds the gate', () => {
+    // `const env = import.meta.env` makes Vite inline the whole env object and keeps the
+    // localStorage read in the production bundle (measured on the 10 Dec build).
+    const source = readFileSync(resolve(import.meta.dirname, '../redesignGate.ts'), 'utf8')
+    const code = source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')
+    expect(code).not.toMatch(/import\.meta\.env(?!\.[A-Z_]+)/)
+  })
+
   it('is applied in index.tsx before the app renders', () => {
     const source = readFileSync(resolve(import.meta.dirname, '../../index.tsx'), 'utf8')
     const apply = source.indexOf('applyRedesignGate()')
