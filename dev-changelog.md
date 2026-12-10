@@ -5351,7 +5351,7 @@ this renders: the old sidebar block is unchanged, and the three pages below keep
 - **The chip** (`RailHousehold.tsx`, `OrbitRail.module.css`): the profiles in view (the selection
   and the primary) as 26 px linked circles with initials, the primary first and filled in
   `--sidebar-accent`; past three, two circles and `+N`. Open, the names follow, as the old header
-  writes them. On the captioned rail its caption is an `::after` from `data-caption`
+  writes them, and a long line of names ends in an ellipsis at the row's width. On the captioned rail its caption is an `::after` from `data-caption`
   (`chipCaption`): the name when it has 11 characters or fewer, else its first word, or
   `N profiles`. The full names stay in `aria-label`, after the count when several are in view, and
   the name span keeps the old header's text. The chip's pill stays shut while the popover is open.
@@ -5390,9 +5390,9 @@ this renders: the old sidebar block is unchanged, and the three pages below keep
 - **Tests**: `OrbitRail.test.tsx` (circles, captions, focus, Escape, focus leaving, ticks, the
   primary, Create Profile's order, signed in and out, Login with no profile, open groups, the pin's
   name), `pageTitle.test.tsx`, `floatingEdges.test.ts` (the popover is a rail surface; its text and
-  rings read on the raise in every theme), `tests/redesign/rail.spec.ts` (19 cases: the popover,
+  rings read on the raise in every theme), `tests/redesign/rail.spec.ts` (20 cases: the popover,
   check 6's focus ring, contrast in both themes, the foot and its fade, open groups, the captioned
-  caption, local-first after Logout), `tests/signed-in.ts` (`expectSignedIn`, `expectNoLogout`,
+  caption, local-first after Logout, the open chip with every profile in view), `tests/signed-in.ts` (`expectSignedIn`, `expectNoLogout`,
   `clickLogout`, so the sign-in specs prove a session the same way with either navigation) and
   `release-helpers.ts` (`profileMenuIsOpen` reads the page without waiting for an item).
 
