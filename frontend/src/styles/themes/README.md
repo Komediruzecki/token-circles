@@ -38,6 +38,22 @@ theme sets them where it sets its grounds and the deck sets its own
 `--border-dialog`. The edge measures at least 3:1 in a dark theme and 2:1 in a
 light one against the page a dialog's backdrop dims, and at least 2:1 and 1.2:1
 on the dialog's own surface (`src/__tests__/dialogEdges.test.ts`).
+Sidebar: the sidebar is navy in both themes. Beside `--sidebar-bg
+--sidebar-active-bg --sidebar-text --sidebar-active-text`, each theme sets the
+Orbit rail's (the redesign's navigation, behind `src/core/redesignGate.ts`):
+`--sidebar-raise` (pills, flyouts and the popover over the rail),
+`--sidebar-edge` (their edge), `--sidebar-line --sidebar-line-strong`
+(hairlines and token rings), `--sidebar-token` (a token's resting disc),
+`--sidebar-hover`, `--sidebar-mute` (captions) and `--sidebar-focus` (the 2 px
+focus ring). The warm accent appears on the rail only in the logo's satellite.
+Motion, shared and declared once on `:root` in `dawn-light.css`: `--motion-fast`
+(120ms, a reveal or a fade), `--motion-base` (200ms, a surface that opens),
+`--motion-slow` (320ms, one thing travelling across the view),
+`--ease-standard` (in and settle) and `--ease-exit` (away). Animate transform,
+opacity and clip-path, never width. Under `prefers-reduced-motion: reduce` a
+component drops its transitions to 0ms and keeps only opacity fades of
+`--motion-fast` or less. Both sets are guarded by
+`src/__tests__/redesignTokens.test.ts`.
 
 The legacy component-specific tokens (`--loan-stat-bg`, `--amort-th-bg`, …)
 remain part of the contract until their call sites are migrated to the

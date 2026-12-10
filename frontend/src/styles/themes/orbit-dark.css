@@ -43,6 +43,18 @@
   --color: #eaf0ff;
   --sidebar-text: #9fb0d6;
   --sidebar-active-text: #eaf0ff;
+  /* The Orbit rail (the redesign's sidebar, behind core/redesignGate.ts). The sidebar is navy in
+     both themes, so these differ only in the raised surface, which follows --sidebar-bg. Measured
+     on --sidebar-bg: --sidebar-text 9.04:1 and --sidebar-mute 6.66:1; a --sidebar-line-strong
+     ring on a --sidebar-token disc 2.19:1 (the bare line on the rail is 1.98:1). */
+  --sidebar-raise: #0d1530;
+  --sidebar-edge: rgba(110, 155, 255, 0.34);
+  --sidebar-line: rgba(159, 176, 214, 0.17);
+  --sidebar-line-strong: rgba(110, 155, 255, 0.38);
+  --sidebar-token: rgba(110, 155, 255, 0.07);
+  --sidebar-hover: rgba(110, 155, 255, 0.11);
+  --sidebar-mute: #8696bd;
+  --sidebar-focus: #eaf0ff;
   --chart-legend-text: #eaf0ff;
 
   /* Borders */

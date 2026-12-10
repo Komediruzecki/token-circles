@@ -44,6 +44,18 @@
   --color: #101830;
   --sidebar-text: #9fb0d6;
   --sidebar-active-text: #eaf0ff;
+  /* The Orbit rail (the redesign's sidebar, behind core/redesignGate.ts). The sidebar is navy in
+     both themes, so these differ only in the raised surface, which follows --sidebar-bg. Measured
+     on --sidebar-bg: --sidebar-text 8.84:1 and --sidebar-mute 6.51:1; a --sidebar-line-strong
+     ring on a --sidebar-token disc 2.21:1 (the bare line on the rail is 2.00:1). */
+  --sidebar-raise: #101a38;
+  --sidebar-edge: rgba(110, 155, 255, 0.34);
+  --sidebar-line: rgba(159, 176, 214, 0.17);
+  --sidebar-line-strong: rgba(110, 155, 255, 0.38);
+  --sidebar-token: rgba(110, 155, 255, 0.07);
+  --sidebar-hover: rgba(110, 155, 255, 0.11);
+  --sidebar-mute: #8696bd;
+  --sidebar-focus: #eaf0ff;
   --chart-legend-text: #101830;
 
   /* Borders */
@@ -161,6 +173,17 @@
      space in an amount like "1.234,00 €" would widen too. */
   --font-display-word-spacing: 0.08em;
   --font-mono: 'JetBrains Mono', 'Fira Code', ui-monospace, monospace;
+
+  /* Motion (shared across themes). Durations: --motion-fast for a reveal or a fade, --motion-base
+     for a surface that grows or opens, --motion-slow for one thing travelling across the view.
+     --ease-standard brings a thing in and settles it; --ease-exit takes it away. Animate transform,
+     opacity and clip-path, never width; under prefers-reduced-motion: reduce a component drops its
+     transitions to 0ms and keeps only opacity fades of --motion-fast or less. */
+  --motion-fast: 120ms;
+  --motion-base: 200ms;
+  --motion-slow: 320ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-exit: cubic-bezier(0.3, 0, 1, 1);
 
   /* Misc */
   --radius: 14px;
