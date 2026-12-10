@@ -5232,8 +5232,8 @@ true, or is too small for one.
 
 ### The redesign gate, its tokens and the rail's icons (brand redesign, phase one, foundation)
 
-Nothing here changes what any build shows: the gate marks `<html>`, and no rule keys on the mark
-yet.
+Nothing here changes what production shows: its gate stays closed. Type v2 is the first rule that
+keys on the gate's mark on `<html>`, so the deployed dev build and PR previews show it.
 
 - **One gate for the Orbit rail and type v2** (`frontend/src/core/redesignGate.ts`,
   `redesignShown()`), read once per load. A production build opens it only with
@@ -5264,6 +5264,30 @@ yet.
   Reports (a sheet with a rising line) and Tools (a spanner) are new. `navItems` keeps its own paths
   for the old sidebar. `OrbitRail/__tests__/icons.test.tsx` checks every page and group has a glyph,
   no two pages share one, no group borrows a page's, and every glyph keeps the frame.
+- **Type v2, only with the gate open**: IBM Plex Sans for text (400, 500, 600) and Jost 600 for the
+  display face (page titles, headings, the wordmark, card totals); JetBrains Mono stays. New
+  dependencies `@fontsource/ibm-plex-sans` and `@fontsource/jost` (^5.3.1). `styles/index.css`
+  imports their latin and latin-ext files beside Inter's; the new
+  `styles/themes/redesign-type.css`, imported after the themes, sets `--font-inter`,
+  `--font-display` and `--font-display-word-spacing` (0em: Jost's own word space is wider than
+  Plex's, so the 0.08em Fraunces needs goes) under `:root[data-redesign]`. The token names and the
+  default `:root` values do not change. The block has its own file because the theme guards refuse a
+  token declared twice in `dawn-light.css`. Cost: eight woff2 files, 137,220 bytes (Plex 119,908 for
+  three weights in two subsets, Jost 17,312), fetched only while the gate is open; none is in the
+  service worker's precache. With the gate closed, Dashboard and Transactions render pixel for pixel
+  as before and no Plex or Jost file is requested.
+- **Charts on pages follow the gate; PDF reports do not.** Main-thread Chart.js charts
+  (`Chart.tsx`, `ChartWrapper.tsx`) set `Chart.defaults.font.family` to the Plex text stack only
+  with the gate open (`components/chartFontDefaults.ts`, which imports nothing but the gate, so a
+  chart page loads no extra chunk); closed, Chart.js keeps its own default. PDF reports, text and
+  charts, stay in Inter and Fraunces until the gate opens for everyone: a report embeds its own
+  TTFs and changes type as a whole. The chart worker and `clientPdfReports.ts` are as before and do
+  not ask the gate. Tests: `src/__tests__/typeV2.test.ts` (main's default font tokens byte for
+  byte, the gated block and nothing else declaring a font token, the imports) and
+  `src/components/__tests__/chartFontDefaults.test.ts` (both gate states, the family against
+  `--font-inter` under the gate, the chart components' imports reaching no font file, and the
+  worker and the report builder leaving the gate alone). `displayWordSpacing.test.ts` now expects
+  the 0em under the gate beside the 0.08em default.
 
 ### The Orbit rail on desktop and tablet (brand redesign, phase one, slice R1)
 
