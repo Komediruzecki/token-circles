@@ -98,6 +98,10 @@ export function RailGroupItem(props: {
       >
         <span class={styles.disc}>
           <RailIcon glyph={GROUP_ICONS[group.id]} />
+          {/* Lit while the page on screen is one of the group's. */}
+          <span class={styles.lit} aria-hidden="true">
+            <RailIcon glyph={GROUP_ICONS[group.id]} />
+          </span>
           <For each={group.pages}>
             {(page, i) => (
               <span

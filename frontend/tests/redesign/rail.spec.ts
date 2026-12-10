@@ -1053,20 +1053,30 @@ test.describe('the drawn rail at 1280 x 720', () => {
     if ((await reports.getAttribute('aria-expanded')) !== 'true') await reports.click()
     await expect(reports).toHaveAttribute('aria-expanded', 'true')
     expect(await ringOf('reports')).not.toContain(accent)
-    // The page's own row: its token lit, and no ground of its own under the row.
-    const tags = page.getByTestId('nav-link-tags')
-    await expect.poll(() => isLit(tags)).toBe(true)
+    await expect.poll(() => isLit(reports)).toBe(true)
+    // A page's own row: its token lit, and no ground of its own under the row.
+    await page.evaluate(() => {
+      window.location.hash = '#bills'
+    })
+    const bills = page.getByTestId('nav-link-bills')
+    await expect.poll(() => isLit(bills)).toBe(true)
     await page.mouse.move(900, 400)
-    await expect(tags).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+    await expect(bills).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
   })
 
   test('wipes the light from page to page in step with the moon, never fading it', async ({
     page,
   }) => {
+    // One move first, so the moon is travelling rather than placed.
     await openRail(page, { hash: 'dashboard' })
-    const from = page.getByTestId('nav-link-dashboard')
+    await page.evaluate(() => {
+      window.location.hash = '#categories'
+    })
+    await expectCurrent(page, 'categories')
+    const from = page.getByTestId('nav-link-categories')
     const to = page.getByTestId('nav-link-transactions')
     await expect.poll(() => isLit(from)).toBe(true)
+    await settled(railBox(page))
     const timing = (token: Locator) =>
       lit(token).evaluate((el) => {
         const cs = window.getComputedStyle(el)

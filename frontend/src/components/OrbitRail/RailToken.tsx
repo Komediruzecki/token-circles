@@ -43,6 +43,12 @@ export function RailToken(props: RailTokenProps) {
     <>
       <span class={styles.disc} data-disc={props.page}>
         <RailIcon glyph={props.glyph} />
+        {/* A page's lit state, revealed over the resting one while the page is on screen. */}
+        <Show when={props.href}>
+          <span class={styles.lit} aria-hidden="true">
+            <RailIcon glyph={props.glyph} />
+          </span>
+        </Show>
       </span>
       <span class={styles.pill}>{props.label}</span>
     </>
