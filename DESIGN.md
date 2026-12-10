@@ -302,7 +302,8 @@ Target, phase two: the page audit checks every chart against these.
 - Direct labels instead of legends wherever there is room.
 - A comparison uses two series only: scenario A in the accent, B in strong neutral ink.
 - Money colours only for money in and out.
-- Axes in the person's locale and currency; tabular figures in tooltips and labels.
+- Axes use the same amount and date formats as the rest of the app; tabular figures in tooltips
+  and labels.
 - Every chart has one sentence above it that says what it shows.
 - Charts use the app's type tokens. Target, phase two: today the worker's charts name Inter and
   the main thread's charts use Chart.js's default family.
