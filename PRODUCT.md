@@ -17,8 +17,9 @@ People who run a household's money. Often that is two people with a profile each
 own figures one day and at the household's the next: the app selects several profiles at once and
 marks the one new entries go to.
 
-They live with EU formats: the euro is the default currency, amounts look like `1.234,00 €`, dates
-put the day first, and names carry letters such as č, ć, ž, š and đ.
+The euro is the default currency, and names carry letters such as č, ć, ž, š and đ. Amounts and
+dates are written in English formats in most places today (`€1,234.00`, `Dec 28, 2026`); a few
+dates follow the browser's language.
 
 They choose where their data lives:
 
@@ -132,5 +133,5 @@ yet.
 - Touch targets are at least 44 px on phones and tablets.
 - `prefers-reduced-motion` is honoured: nothing needed to understand a screen depends on motion.
 - Every page works by keyboard; every orbit drawing has a text equivalent.
-- Copy is in English with EU number, date and currency formats. Names with diacritics must render
-  in every face the app uses.
+- Copy is in English, and so are most number and date formats today. Names with diacritics must
+  render in every face the app uses.
