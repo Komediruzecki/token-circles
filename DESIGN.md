@@ -82,6 +82,9 @@ were Hanken Grotesk for text and Outfit for display.
   sets `--font-display-word-spacing` to zero (Jost's word space needs no help).
 - A font file is fetched only when its family is used, and no font is in the service worker's
   precache. With the gate closed no Plex or Jost file is fetched.
+- PDF reports do not follow the gate. They embed Inter and Fraunces as TTF files for their own
+  text, and the worker that draws their charts loads the same Inter, so a report stays one
+  document. Target: reports change type in the release that opens the gate.
 - Plex draws weight 500 heavier than Inter does. Target, phase two: the page audit decides which
   of the 151 uses of 500 become 400.
 - Codes a person may retype (an IBAN, a reference number, card digits) are set in the mono face,
@@ -326,9 +329,9 @@ Target, phase two: the page audit checks every chart against these.
 - Axes use the same amount and date formats as the rest of the app; tabular figures in tooltips
   and labels.
 - Every chart has one sentence above it that says what it shows.
-- Charts are set in the app's text face. Behind the redesign gate they are, in the worker and on
-  the main thread. Target, phase two: with the gate closed the worker's charts still name Inter
-  and the main thread's charts still use Chart.js's default family.
+- Charts are set in the app's text face. Today the charts on pages use Chart.js's default family;
+  behind the redesign gate they use the text face. The charts inside PDF reports follow the
+  report's own fonts (section 2).
 
 ## 10. States
 
