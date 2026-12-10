@@ -60,21 +60,42 @@ What the census found:
 - Charts do not follow the tokens: the chart worker names Inter literally, and charts drawn on the
   main thread fall back to Chart.js's default family because nothing sets
   `Chart.defaults.font.family`.
+- Each weight in use fetches two files, Latin and Latin Extended, whether or not the page shows an
+  extended letter: the per-subset `@font-face` rules carry no `unicode-range`. Target, phase two:
+  ranged rules, so a page without č ć ž š đ fetches one file per weight.
 
-**Behind the redesign gate (type v2).** The families for type v2 are recorded in the next revision
-of this file, once the type round's verdict is written. Until then the requirements stand, in
-order: tabular lining figures, clearly different `1 l I` and `0 O`, full Latin Extended (č ć ž š
-đ), an OFL licence with an `@fontsource` package, and ideally one family for display, text and
-mono. Fraunces, Inter, Instrument Serif, Space Grotesk, DM Sans, Bricolage Grotesque and Geist are
-not candidates: they are the current defaults of generated UIs.
+**Behind the redesign gate (type v2).**
+
+| Role    | Family         | Weights       | Why                                                                                                                                 |
+| ------- | -------------- | ------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| Text    | IBM Plex Sans  | 400, 500, 600 | `I`, `l` and `1` are three different shapes at 13 px; its figures are tabular by default; the firmest small text on the navy ground |
+| Display | Jost           | 600           | its bowls are drawn on a circle, so the wordmark sits beside the ringed mark as a relative and the zeros of a total read as rings   |
+| Mono    | JetBrains Mono | 400, 500      | unchanged                                                                                                                           |
+
+Chosen on 10 Dec 2026 from 15 text faces and 8 display faces. Each was measured from the files that
+would ship, rendered in the app in both themes, and ranked by reviewers who saw letters, not
+names. The requirements, in order: tabular lining figures; clearly different `1 l I` and `0 O`;
+full Latin Extended (č ć ž š đ); an OFL licence with an `@fontsource` package. The runners-up
+were Hanken Grotesk for text and Outfit for display.
+
+- Token names do not change. The gate swaps the values of `--font-inter` and `--font-display`, and
+  sets `--font-display-word-spacing` to zero (Jost's word space needs no help).
+- A font file is fetched only when its family is used, and no font is in the service worker's
+  precache. With the gate closed no Plex or Jost file is fetched.
+- Plex draws weight 500 heavier than Inter does. Target, phase two: the page audit decides which
+  of the 151 uses of 500 become 400.
+- Codes a person may retype (an IBAN, a reference number, card digits) are set in the mono face,
+  whose zero is marked and whose `1`, `l` and `I` differ. No text face in the round marks its zero
+  without hurting amounts. Target, phase two.
 
 **Target (type v2, phase one behind the gate; phase two for every page):**
 
 - The ramp is 12, 14, 16, 20, 24, 32 and 40 px. Nothing smaller than 12 px.
 - Weights 400, 500 and 600 only.
-- Every money figure sets `font-variant-numeric: tabular-nums`, in tables, cards, tooltips and
-  chart labels.
-- Headings stop being a serif moment: hierarchy comes from size, weight and space.
+- Figures in columns set `font-variant-numeric: tabular-nums`: tables, lists, tooltips and chart
+  labels. A lone total in the display face keeps that face's own figures.
+- Headings stop being a serif moment: the display face is a geometric sans, and hierarchy comes
+  from size, weight and space.
 - Inputs stay at 16 px on touch screens, so focusing one never zooms the page (Today).
 
 ## 3. Colour
@@ -305,8 +326,9 @@ Target, phase two: the page audit checks every chart against these.
 - Axes use the same amount and date formats as the rest of the app; tabular figures in tooltips
   and labels.
 - Every chart has one sentence above it that says what it shows.
-- Charts use the app's type tokens. Target, phase two: today the worker's charts name Inter and
-  the main thread's charts use Chart.js's default family.
+- Charts are set in the app's text face. Behind the redesign gate they are, in the worker and on
+  the main thread. Target, phase two: with the gate closed the worker's charts still name Inter
+  and the main thread's charts still use Chart.js's default family.
 
 ## 10. States
 
@@ -350,18 +372,19 @@ The list every agent, tool and film reads before drawing anything:
 
 ## 13. Decisions
 
-| Date       | Decision                                                                                                     | Reason                                                                                                           |
-| ---------- | ------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------- |
-| 2026-10-30 | Text on a primary fill takes `--on-primary` in every theme                                                   | White on the dark theme's azure measured 2.69:1, under 4.5:1                                                     |
-| 2026-11-04 | Status badges stay solid, with darker fills and `--on-fill` text                                             | Chosen over light tints; the darker fills let the text pass AA                                                   |
-| 2026-11-04 | Sign-in screens stay dark whatever the system theme                                                          | Chosen over following the system theme before sign-in                                                            |
-| 2026-11-04 | The button that opens the tour menu is labelled "Tours"                                                      | The label names what it opens                                                                                    |
-| 2026-11-04 | Phone toasts at the bottom at rest, at the top while quick add or a dialog is open                           | At the top they covered header controls on 14 of 18 pages; at the bottom alone they covered the quick add keypad |
-| 2026-11-18 | The about site's lesson figures use liquid light                                                             | Picked from eight mockups                                                                                        |
-| 2026-11-19 | The sidebar becomes the Orbit rail                                                                           | Ranked first of four directions by the builder and an independent reviewer; confirmed 10 Dec                     |
-| 2026-12-10 | Phase one is the rail, type v2 and this document, behind one gate on the dev build                           | One switch to compare old and new; the loan comparison follows in phase two                                      |
-| 2026-12-10 | The rail is pinned open from 1440 px and a rail from 1024 to 1439 px; the user can pin; phones keep a drawer | Defaults from the 7 Oct plan, kept when phase one was set                                                        |
-| 2026-12-10 | From 769 to 1023 px the rail is 88 px wide with captions                                                     | Touch has no hover, so the tablet rail carries its labels                                                        |
-| 2026-12-10 | Group names "Reports" and "Tools"                                                                            | No group is named after one of its pages                                                                         |
-| 2026-12-10 | The moon is starlight, not azure                                                                             | It stays visible beside an azure active token                                                                    |
-| 2026-12-10 | The phone's drawer toggle gets a 44 px top strip                                                             | The floating toggle covered page content as it scrolled                                                          |
+| Date       | Decision                                                                                                     | Reason                                                                                                                       |
+| ---------- | ------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------- |
+| 2026-10-30 | Text on a primary fill takes `--on-primary` in every theme                                                   | White on the dark theme's azure measured 2.69:1, under 4.5:1                                                                 |
+| 2026-11-04 | Status badges stay solid, with darker fills and `--on-fill` text                                             | Chosen over light tints; the darker fills let the text pass AA                                                               |
+| 2026-11-04 | Sign-in screens stay dark whatever the system theme                                                          | Chosen over following the system theme before sign-in                                                                        |
+| 2026-11-04 | The button that opens the tour menu is labelled "Tours"                                                      | The label names what it opens                                                                                                |
+| 2026-11-04 | Phone toasts at the bottom at rest, at the top while quick add or a dialog is open                           | At the top they covered header controls on 14 of 18 pages; at the bottom alone they covered the quick add keypad             |
+| 2026-11-18 | The about site's lesson figures use liquid light                                                             | Picked from eight mockups                                                                                                    |
+| 2026-11-19 | The sidebar becomes the Orbit rail                                                                           | Ranked first of four directions by the builder and an independent reviewer; confirmed 10 Dec                                 |
+| 2026-12-10 | Phase one is the rail, type v2 and this document, behind one gate on the dev build                           | One switch to compare old and new; the loan comparison follows in phase two                                                  |
+| 2026-12-10 | The rail is pinned open from 1440 px and a rail from 1024 to 1439 px; the user can pin; phones keep a drawer | Defaults from the 7 Oct plan, kept when phase one was set                                                                    |
+| 2026-12-10 | From 769 to 1023 px the rail is 88 px wide with captions                                                     | Touch has no hover, so the tablet rail carries its labels                                                                    |
+| 2026-12-10 | Group names "Reports" and "Tools"                                                                            | No group is named after one of its pages                                                                                     |
+| 2026-12-10 | The moon is starlight, not azure                                                                             | It stays visible beside an azure active token                                                                                |
+| 2026-12-10 | The phone's drawer toggle gets a 44 px top strip                                                             | The floating toggle covered page content as it scrolled                                                                      |
+| 2026-12-10 | Type v2: IBM Plex Sans for text, Jost for display, JetBrains Mono kept                                       | Plex is the one finalist whose `I` reads as different from `l` at 13 px, with the best figures; Jost's circles echo the mark |
