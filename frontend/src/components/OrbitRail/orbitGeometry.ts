@@ -33,6 +33,10 @@ export const ORBIT = {
   maxWidth: 400,
   /** The flyout's border. */
   border: 1,
+  /** The flyout's corner radius; inside the border, where the arc is clipped, it is one less. */
+  radius: 22,
+  /** How far past the flyout's inner edge the arc runs at each end, under the border. */
+  overrun: 2,
 } as const
 
 export interface OrbitInput {
@@ -62,7 +66,7 @@ export interface OrbitLayout {
   readonly nodes: readonly { readonly x: number; readonly y: number }[]
   /** The caption's left edge: the first label's. */
   readonly captionX: number
-  /** The arc, as an svg path through the flyout from top to bottom. */
+  /** The arc, as an svg path through the flyout from top to bottom, past its inner edge at both ends. */
   readonly path: string
   /** The reveal grows from the token to a circle that covers the whole flyout (border box). */
   readonly originX: number
@@ -71,6 +75,42 @@ export interface OrbitLayout {
 }
 
 const round = (n: number) => Math.round(n * 100) / 100
+
+/**
+ * The arc from above the first row to below the last. Each end runs out of the flyout, across its
+ * top or bottom edge or in at its left edge as if from behind the rail, whichever it meets first,
+ * and on `overrun` px past it: the svg is clipped to the flyout's inner rounded edge, so both ends
+ * pass under the border the same way, corners included. Only the left corners can meet the arc, so
+ * the flyout's width is taken as the widest it gets.
+ */
+function arcPath(cx: number, cy: number, r: number, firstRow: number, lastRow: number, h: number) {
+  const w = ORBIT.maxWidth
+  const corner = ORBIT.radius - ORBIT.border + ORBIT.overrun
+  // How far a point on the circle lies outside the inner box grown by the overrun (negative inside).
+  const outside = (t: number) => {
+    const x = cx + r * Math.cos(t)
+    const y = cy + r * Math.sin(t)
+    const qx = Math.abs(x - w / 2) - (w / 2 + ORBIT.overrun - corner)
+    const qy = Math.abs(y - h / 2) - (h / 2 + ORBIT.overrun - corner)
+    return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - corner
+  }
+  // From a row's node, inside, toward the circle's top or bottom, which lies left of the flyout
+  // (the token's centre is on the rail): halve the step until it meets the grown edge.
+  const edge = (inside: number, beyond: number) => {
+    let [a, b] = [inside, beyond]
+    for (let i = 0; i < 40; i++) {
+      const m = (a + b) / 2
+      if (outside(m) < 0) a = m
+      else b = m
+    }
+    return b
+  }
+  const angleOf = (y: number) => Math.asin(Math.max(-1, Math.min(1, (y - cy) / r)))
+  const at = (t: number) => `${round(cx + r * Math.cos(t))} ${round(cy + r * Math.sin(t))}`
+  const t0 = edge(angleOf(firstRow), -Math.PI / 2)
+  const t1 = edge(angleOf(lastRow), Math.PI / 2)
+  return `M ${at(t0)} A ${round(r)} ${round(r)} 0 0 1 ${at(t1)}`
+}
 
 export function layoutOrbit(input: OrbitInput): OrbitLayout {
   const { count, rowHeight } = input
@@ -87,12 +127,7 @@ export function layoutOrbit(input: OrbitInput): OrbitLayout {
   const r = Math.max(reach - cx, Math.hypot(farthest, ORBIT.minNodeX - cx))
   const xAt = (y: number) => cx + Math.sqrt(Math.max(0, r * r - (y - cy) ** 2))
   const nodes = rows.map((y) => ({ x: xAt(y), y }))
-  // The arc enters at the flyout's left edge, as if from behind the rail, and leaves the same way;
-  // where the circle reaches past the top or bottom edge, it runs to just inside it instead.
-  const span = Math.sqrt(r * r - cx * cx)
-  const y0 = Math.max(4, cy - span)
-  const y1 = Math.min(height - 2 * ORBIT.border - 4, cy + span)
-  const path = `M ${round(xAt(y0))} ${round(y0)} A ${round(r)} ${round(r)} 0 0 1 ${round(xAt(y1))} ${round(y1)}`
+  const path = arcPath(cx, cy, r, rows[0], rows[rows.length - 1], height - 2 * ORBIT.border)
   const originX = cx + ORBIT.border
   const originY = cy + ORBIT.border
   const revealRadius = Math.ceil(
