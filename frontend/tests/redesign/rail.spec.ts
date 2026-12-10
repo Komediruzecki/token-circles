@@ -68,23 +68,6 @@ async function settled(locator: Locator) {
     .toBe(0)
 }
 
-async function settledBox(locator: Locator) {
-  // Data arriving can still grow the page: wait until two readings in a row agree.
-  let last = ''
-  await expect
-    .poll(
-      async () => {
-        const now = JSON.stringify(await locator.boundingBox())
-        const same = now === last
-        last = now
-        return same
-      },
-      { intervals: [150] }
-    )
-    .toBe(true)
-  return last
-}
-
 // --- Colour: WCAG contrast of computed CSS colours, with alpha composited ---
 
 type Rgba = { r: number; g: number; b: number; a: number }
@@ -166,20 +149,32 @@ test.describe('the Orbit rail at 1280 x 720', () => {
     // Room for one more 40 px token and its gap.
     expect(fit.spare).toBeGreaterThanOrEqual(44)
 
+    // Where main starts and how wide it is, which is what the rail could move. Its height follows
+    // the page's own content, which arrives in stages: Compound Interest grows from 720 to 1643 px
+    // about 400 ms after its heading shows, and later still on a slow runner, so it is left out.
     const main = page.locator('main')
-    await page.waitForLoadState('networkidle').catch(() => {})
-    const before = await settledBox(main)
+    const frame = async () => {
+      const box = await main.boundingBox()
+      return box && { x: box.x, y: box.y, width: box.width }
+    }
+    const before = await frame()
+    expect(before).toEqual({ x: 76, y: 0, width: 1204 })
     await page.getByTestId('nav-link-transactions').hover()
     // The pill, fully revealed after its 120 ms dwell and 200 ms reveal.
     await expect(page.getByTestId('nav-link-transactions').locator('[class*="_pill_"]')).toHaveCSS(
       'clip-path',
       'inset(0px round 999px)'
     )
-    expect(JSON.stringify(await main.boundingBox())).toBe(before)
+    expect(await frame()).toEqual(before)
     await groupToken(page, 'planning').hover()
     await expect(groupToken(page, 'planning')).toHaveAttribute('aria-expanded', 'true')
     await settled(page.locator('#rail-group-planning'))
-    expect(JSON.stringify(await main.boundingBox())).toBe(before)
+    expect(await frame()).toEqual(before)
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= document.documentElement.clientWidth
+      )
+    ).toBe(true)
   })
 
   test('opens every page by mouse, the grouped ones from their flyouts @smoke', async ({
