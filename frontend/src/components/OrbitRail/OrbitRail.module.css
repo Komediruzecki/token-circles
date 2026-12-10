@@ -63,6 +63,7 @@
   display: none;
   font-family: var(--font-display);
   font-size: 17px;
+  word-spacing: var(--font-display-word-spacing);
   font-weight: 600;
   white-space: nowrap;
   color: var(--sidebar-active-text);
