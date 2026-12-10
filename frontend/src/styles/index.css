@@ -8,10 +8,13 @@
  */
 
 /* Self-hosted brand fonts — replaces the render-blocking, CSP-tripping Google Fonts <link>.
-   Latin + Latin-Ext subsets (English + European diacritics like čćžšđ); the browser
-   lazy-loads each subset by its unicode-range. Weights match the prior Google request:
-   Inter 400/500/600, Fraunces 600 (display), JetBrains Mono 400/500 (mono). Family names
-   ('Inter', 'Fraunces', 'JetBrains Mono') match the --font-* theme tokens. */
+   Latin + Latin-Ext subsets (English + European diacritics like čćžšđ). The browser fetches
+   a font file only when text on the page is set in its family. Weights match the prior Google
+   request: Inter 400/500/600, Fraunces 600 (display), JetBrains Mono 400/500 (mono). Family
+   names ('Inter', 'Fraunces', 'JetBrains Mono') match the --font-* theme tokens.
+   Type v2, behind the redesign gate (themes/redesign-type.css): IBM Plex Sans 400/500/600 for
+   text and Jost 600 for display. Their @font-face rules ship to everyone, but nothing names
+   those families while the gate is closed, so no Plex or Jost file is fetched then. */
 @import '@fontsource/inter/latin-400.css';
 @import '@fontsource/inter/latin-500.css';
 @import '@fontsource/inter/latin-600.css';
@@ -24,11 +27,20 @@
 @import '@fontsource/jetbrains-mono/latin-500.css';
 @import '@fontsource/jetbrains-mono/latin-ext-400.css';
 @import '@fontsource/jetbrains-mono/latin-ext-500.css';
+@import '@fontsource/ibm-plex-sans/latin-400.css';
+@import '@fontsource/ibm-plex-sans/latin-500.css';
+@import '@fontsource/ibm-plex-sans/latin-600.css';
+@import '@fontsource/ibm-plex-sans/latin-ext-400.css';
+@import '@fontsource/ibm-plex-sans/latin-ext-500.css';
+@import '@fontsource/ibm-plex-sans/latin-ext-600.css';
+@import '@fontsource/jost/latin-600.css';
+@import '@fontsource/jost/latin-ext-600.css';
 
 @import './preflight.css';
 @import './themes/dawn-light.css';
 @import './themes/orbit-dark.css';
 @import './themes/instrument-deck.css';
+@import './themes/redesign-type.css';
 
 /* Primary-button skin, defined once. Every page's own .btn-primary rule consumes these;
    before this the recipe was pasted into thirteen stylesheets and, in twelve of them,

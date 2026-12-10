@@ -17,6 +17,10 @@ so adding a theme means adding one file here, importing it from
 (`.instrument-deck` on a page container, dark theme only) that re-grounds
 analytics/portfolio surfaces in graphite terminal colors.
 
+`redesign-type.css` is **not a theme** either: it holds type v2, the three font
+tokens under `:root[data-redesign]`, shown only while the redesign gate is open
+(`src/core/redesignGate.ts`). It is imported after the themes.
+
 ## Token contract
 
 Grounds: `--bg --bg-secondary --surface --surface-hover --card-bg --stat-bg
@@ -25,7 +29,15 @@ Ink: `--text --text-primary --text-secondary` … Action: `--primary
 --primary-hover --primary-bg` … Semantic money (never decorative):
 `--income --expense --transfer --text-positive --text-negative` …
 Brand: `--accent-warm` (the one warm touch per view), `--font-display`
-(headings), `--glow-primary` (button/focus glow). Floating: `--surface-floating
+(headings), `--glow-primary` (button/focus glow). Type, shared and declared once
+on `:root` in `dawn-light.css`: `--font-inter` (text, Inter), `--font-display`
+(headings, titles, the wordmark and card totals, Fraunces 600),
+`--font-display-word-spacing` (0.08em, which Fraunces needs to space words like
+Inter) and `--font-mono` (JetBrains Mono). With the redesign gate open,
+`redesign-type.css` sets `--font-inter` to IBM Plex Sans, `--font-display` to
+Jost 600 (Plex behind it) and `--font-display-word-spacing` to 0em, since Jost's
+own space is already wider than Plex's; `--font-mono` is unchanged. The names
+stay the same with the gate open (`src/__tests__/typeV2.test.ts`). Floating: `--surface-floating
 --border-floating`, painted by every menu, dropdown, popover, tooltip and toast; a
 theme sets them where it sets its grounds, with an edge of 2:1 against them in a
 light theme and 3:1 in a dark one (`src/__tests__/floatingEdges.test.ts`). Text on a
