@@ -1,7 +1,9 @@
 /**
- * The household at the Orbit rail's foot: a chip showing the profiles in view as linked circles,
- * the filled one the profile new entries go to, which opens the profile popover beside the rail.
- * With no profile at all there is nothing to show, and a Login token takes the chip's place.
+ * The household at the Orbit rail's foot: a chip showing the profiles in view, which opens the
+ * profile popover beside the rail. One profile alone is drawn like a token, its disc carrying the
+ * profile's initials; several are linked circles, the primary one (where new entries go) on top
+ * and ringed in the accent. With no profile at all there is nothing to show, and a Login token
+ * takes the chip's place.
  *
  * The chip names the profiles in every layout: on its pill ('rail'), beside the circles ('open'),
  * and, on the narrow captioned rail, with a caption short enough for the column (the first name,
@@ -55,11 +57,19 @@ const MAX_CIRCLES = 3
 /** A name this long or shorter fits the captioned rail's 80 px column at 12 px. */
 const CAPTION_CHARS = 11
 
-/** A name's first letter, whole even when it is an emoji or a letter with marks. */
+/**
+ * Two letters for a profile: the first letters of its first two words, or the first two letters of
+ * a single word ("Example Mid Income" EM, "Lena" Le), so profiles that share a first word still
+ * read apart. Letters stay whole even when they are an emoji or carry marks.
+ */
 const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' })
-const initialOf = (name: string) => {
-  const first = graphemes.segment(name.trim())[Symbol.iterator]().next()
-  return first.done ? '?' : first.value.segment.toUpperCase()
+const lettersOf = (word: string) => [...graphemes.segment(word)].map((g) => g.segment)
+export function initialsOf(name: string): string {
+  const words = name.trim().split(/\s+/).filter(Boolean)
+  if (words.length === 0) return '?'
+  if (words.length > 1) return `${lettersOf(words[0])[0]}${lettersOf(words[1])[0]}`.toUpperCase()
+  const [first, second = ''] = lettersOf(words[0])
+  return first.toUpperCase() + second
 }
 
 /** The caption under the chip on the captioned rail: short enough for its column. */
@@ -73,7 +83,7 @@ export function chipCaption(names: readonly string[]): string {
 interface Circle {
   readonly key: string
   readonly text: string
-  readonly kind: 'first' | 'other' | 'more' | 'none'
+  readonly kind: 'primary' | 'other' | 'more' | 'none'
 }
 
 export function RailHousehold(props: RailHouseholdProps) {
@@ -95,8 +105,8 @@ export function RailHousehold(props: RailHouseholdProps) {
     const drawn = list.length > MAX_CIRCLES ? list.slice(0, MAX_CIRCLES - 1) : list
     const out: Circle[] = drawn.map((p, i) => ({
       key: String(p.id),
-      text: initialOf(p.name),
-      kind: i === 0 && p.id === props.currentId() ? 'first' : 'other',
+      text: initialsOf(p.name),
+      kind: i === 0 && p.id === props.currentId() ? 'primary' : 'other',
     }))
     if (list.length > drawn.length) {
       out.push({ key: 'more', text: `+${list.length - drawn.length}`, kind: 'more' })
@@ -166,7 +176,12 @@ export function RailHousehold(props: RailHouseholdProps) {
               props.onToggle()
             }}
           >
-            <span ref={circlesEl} class={styles.circles} aria-hidden="true">
+            <span
+              ref={circlesEl}
+              class={styles.circles}
+              data-single={shown().length === 1 ? '' : undefined}
+              aria-hidden="true"
+            >
               <For each={circles()}>
                 {(circle) => (
                   <span class={styles.circle} data-kind={circle.kind}>
@@ -273,6 +288,8 @@ function Popover(
               type="button"
               class={own.popAct}
               onClick={() => {
+                // Closed first, as for Create Profile: nothing of it stays over what opens next.
+                props.close(false)
                 props.onLogin()
               }}
             >
@@ -285,6 +302,7 @@ function Popover(
             type="button"
             class={own.popAct}
             onClick={() => {
+              props.close(false)
               props.onLogin()
             }}
           >
