@@ -133,6 +133,24 @@ describe('type v2 font files', () => {
     expect(imports).toContain(`@fontsource/${family}/latin-ext-${weight}.css`)
   })
 
+  // fontsource's subset stylesheets carry no unicode-range, and of two rules for one family and
+  // weight the last one defined is the first one asked for a character (CSS Fonts 4, "Using
+  // character ranges to define composite fonts"). So latin has to come after latin-ext. Plex's
+  // latin-ext files also map "a" and "b"; asked first, they drew those two letters in every
+  // word, a pixel low beside their neighbours wherever text is fitted to the pixel grid
+  // (FreeType's light hinting on Linux), and the file was fetched by every visitor.
+  it.each([
+    ['ibm-plex-sans', '400'],
+    ['ibm-plex-sans', '500'],
+    ['ibm-plex-sans', '600'],
+    ['jost', '600'],
+  ])('index.css imports %s %s latin after latin-ext, so latin is asked first', (family, weight) => {
+    const order = [...imports]
+    expect(order.indexOf(`@fontsource/${family}/latin-${weight}.css`)).toBeGreaterThan(
+      order.indexOf(`@fontsource/${family}/latin-ext-${weight}.css`)
+    )
+  })
+
   it('imports no other Plex or Jost weight or subset', () => {
     const extra = [...imports].filter(
       (path) =>
