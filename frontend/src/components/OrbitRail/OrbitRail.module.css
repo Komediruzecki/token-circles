@@ -19,8 +19,9 @@
   --gap: 4px;
   /* A token's glyph: 20 px, its 1.6 stroke 1.33 px on screen; 22 px on the captioned rail. */
   --glyph: 20px;
-  /* Where a satellite's centre sits: 6 px off the disc, so a 5 px satellite clears it by 3.5 px. */
-  --sat-r: calc(var(--tok) / 2 + 6px);
+  /* Where a satellite's centre sits: 8 px off the disc, so a 5 px satellite clears the disc by
+     5.5 px and the focus ring (2 px wide, 2 px out) by 1.5 px, and stays 7 px inside the rail. */
+  --sat-r: calc(var(--tok) / 2 + 8px);
 
   position: fixed;
   top: 0;
