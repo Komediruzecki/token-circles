@@ -62,8 +62,12 @@ What the census found:
   main thread fall back to Chart.js's default family because nothing sets
   `Chart.defaults.font.family`.
 - Each weight in use fetches two files, Latin and Latin Extended, whether or not the page shows an
-  extended letter: the per-subset `@font-face` rules carry no `unicode-range`. Target, phase two:
-  ranged rules, so a page without č ć ž š đ fetches one file per weight.
+  extended letter: the per-subset `@font-face` rules carry no `unicode-range`, and of two rules for
+  one family and weight the one imported last is asked first. That is Latin Extended today, so it
+  is fetched every time and draws the few basic letters it also maps. Behind the gate the Latin
+  file is imported last: it is asked first, and Latin Extended is fetched only for a character
+  Latin lacks. Target, phase two: the same order for today's faces, so a page without č ć ž š đ
+  fetches one file per weight.
 - The arrow → is in neither Latin subset, so a system face draws it, today and behind the gate:
   23 lines of the app's source show it, "View all →" among them. Target, phase two: an icon from
   the app's set.

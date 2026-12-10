@@ -5289,6 +5289,16 @@ previews show it.
   three weights in two subsets, Jost 17,312), fetched only while the gate is open; none is in the
   service worker's precache. With the gate closed, Dashboard and Transactions render pixel for pixel
   as before and no Plex or Jost file is requested.
+- **Type v2 draws basic Latin from the latin file.** fontsource's subset stylesheets carry no
+  `unicode-range`, and of two rules for one family and weight the last one defined is the first
+  asked for a character. With latin-ext imported last, Plex's latin-ext files, which also map "a"
+  and "b", drew those two letters in every word. Where text is fitted to the pixel grid (FreeType's
+  light hinting, the Linux default) they sat one pixel low beside their neighbours: measured in
+  Chrome in the rail's names (14 px, weight 500), and at 16 px in 500 and 14 px in 600.
+  `styles/index.css` now imports latin-ext before latin for Plex and Jost, so latin is asked first
+  and a latin-ext file is fetched only for a character latin lacks. Inter, Fraunces and JetBrains
+  Mono keep their order: they are what the closed gate shows. Test: `typeV2.test.ts` pins the order
+  for each family and weight.
 - **Charts on pages follow the gate; PDF reports do not.** Main-thread Chart.js charts
   (`Chart.tsx`, `ChartWrapper.tsx`) set `Chart.defaults.font.family` to the Plex text stack only
   with the gate open (`components/chartFontDefaults.ts`, which imports nothing but the gate, so a
