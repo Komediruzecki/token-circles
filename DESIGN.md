@@ -365,8 +365,8 @@ against the list:
 
 ## 11. Beyond the app
 
-Not built yet: lesson figures for the about site, drawn as light held in glass cells, a look that
-stays off the app's own pages, which stay flat and keep the rules above. Anything drawn for the
+The about site's lessons are not built yet; their figures are to be light held in glass cells, a
+look kept off the app's own pages, which stay flat and keep the rules above. Anything drawn for the
 site keeps the orbit rules: a ring means a cycle, progress, membership or a place, never
 decoration, and at most one thing moves.
 
@@ -387,21 +387,21 @@ None of these appear in the app, on the about site or in a film:
 
 ## 13. Decisions
 
-| Date       | Decision                                                                                                     | Reason                                                                                                                  |
-| ---------- | ------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
-| 2026-10-30 | Text on a primary fill takes `--on-primary` in every theme                                                   | White on the dark theme's azure measured 2.69:1, under 4.5:1                                                            |
-| 2026-11-04 | Status badges stay solid, with darker fills and `--on-fill` text                                             | The darker fills let the text pass AA                                                                                   |
-| 2026-11-04 | Sign-in screens stay dark whatever the system theme                                                          | Chosen over following the system theme before sign-in                                                                   |
-| 2026-11-04 | The button that opens the tour menu is labelled "Tours"                                                      | The label names what it opens                                                                                           |
-| 2026-11-04 | Phone toasts at the bottom at rest, at the top while quick add or a dialog is open                           | At the top they covered header controls on 14 of 18 pages; at the bottom alone they covered the quick add keypad        |
-| 2026-11-19 | The sidebar becomes the Orbit rail                                                                           | From 769 to 1439 px the page gains 152 to 164 px, and pages and groups take the brand's tokens and orbits               |
-| 2026-12-10 | Phase one is the rail, type v2 and this document, behind one gate on the dev build                           | One switch to compare old and new; the loan comparison follows in phase two                                             |
-| 2026-12-10 | The rail is pinned open from 1440 px and a rail from 1024 to 1439 px; the user can pin; phones keep a drawer | From 1440 px the labels fit beside the page; below it the page keeps its width; a phone needs all of it                 |
-| 2026-12-10 | From 769 to 1023 px the rail is 88 px wide with captions                                                     | Touch has no hover, so the tablet rail carries its labels                                                               |
-| 2026-12-10 | Group names "Reports" and "Tools"                                                                            | No group is named after one of its pages                                                                                |
-| 2026-12-10 | The moon is starlight, not azure                                                                             | It stays visible beside an azure active token                                                                           |
-| 2026-12-10 | The phone's drawer toggle gets a 44 px top strip                                                             | The floating toggle covered page content as it scrolled                                                                 |
-| 2026-12-10 | The page on screen is lit with the accent, revealed by a circle wipe                                         | A ringed disc read 1.2:1 beside the rest; mid-move a cross-fade leaves 99% of changing pixels between states, a wipe 1% |
-| 2026-12-10 | Type v2: IBM Plex Sans for text, Jost for display, JetBrains Mono kept                                       | Plex's `I` reads as different from `l` at 13 px and its figures are tabular by default; Jost's circles echo the mark    |
-| 2026-12-10 | The household chip shows two letters a profile; one profile alone is a disc the size of a token              | Profiles that share a first letter read apart; one profile reads as one more token in the foot                          |
-| 2026-12-10 | The household panel stays navy on the light theme                                                            | It opens from the rail as part of it, and the rail is navy in both themes                                               |
+| Date       | Decision                                                                                                     | Reason                                                                                                                                          |
+| ---------- | ------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-10-30 | Text on a primary fill takes `--on-primary` in every theme                                                   | White on the dark theme's azure measured 2.69:1, under 4.5:1                                                                                    |
+| 2026-11-04 | Status badges stay solid, with darker fills and `--on-fill` text                                             | The darker fills let the text pass AA                                                                                                           |
+| 2026-11-04 | Sign-in screens stay dark whatever the system theme                                                          | Chosen over following the system theme before sign-in                                                                                           |
+| 2026-11-04 | The button that opens the tour menu is labelled "Tours"                                                      | The label names what it opens                                                                                                                   |
+| 2026-11-04 | Phone toasts at the bottom at rest, at the top while quick add or a dialog is open                           | At the top they covered header controls on 14 of 18 pages; at the bottom alone they covered the quick add keypad                                |
+| 2026-11-19 | The sidebar becomes the Orbit rail                                                                           | From 769 to 1439 px the page gains 152 to 164 px over the 240 px sidebar, and pages and groups take the brand's tokens and orbits               |
+| 2026-12-10 | Phase one is the rail, type v2 and this document, behind one gate on the dev build                           | One switch to compare old and new; the loan comparison follows in phase two                                                                     |
+| 2026-12-10 | The rail is pinned open from 1440 px and a rail from 1024 to 1439 px; the user can pin; phones keep a drawer | At 1440 px the 248 px open rail still leaves the page 1192 px; below that a 76 px rail gives the page the width; a phone needs all of its width |
+| 2026-12-10 | From 769 to 1023 px the rail is 88 px wide with captions                                                     | Touch has no hover, so the tablet rail carries its labels                                                                                       |
+| 2026-12-10 | Group names "Reports" and "Tools"                                                                            | No group is named after one of its pages                                                                                                        |
+| 2026-12-10 | The moon is starlight, not azure                                                                             | It stays visible beside an azure active token                                                                                                   |
+| 2026-12-10 | The phone's drawer toggle gets a 44 px top strip                                                             | The floating toggle covered page content as it scrolled                                                                                         |
+| 2026-12-10 | The page on screen is lit with the accent, revealed by a circle wipe                                         | A ringed disc read 1.2:1 beside the rest; mid-move a cross-fade leaves 99% of changing pixels between states, a wipe 1%                         |
+| 2026-12-10 | Type v2: IBM Plex Sans for text, Jost for display, JetBrains Mono kept                                       | Plex's `I` reads as different from `l` at 13 px and its figures are tabular by default; Jost's circles echo the mark                            |
+| 2026-12-10 | The household chip shows two letters a profile; one profile alone is a disc the size of a token              | Profiles that share a first letter read apart; one profile reads as one more token in the foot                                                  |
+| 2026-12-10 | The household panel stays navy on the light theme                                                            | It opens from the rail as part of it, and the rail is navy in both themes                                                                       |

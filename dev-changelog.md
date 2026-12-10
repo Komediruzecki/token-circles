@@ -5243,9 +5243,10 @@ true, or is too small for one.
 ### The redesign gate, its tokens and the rail's icons (brand redesign, phase one, foundation)
 
 Nothing here changes what production shows: its gate stays closed. Production does download the
-rail's code and styles without running them, about 10 KB of JS and 3 KB of CSS (gzip) more than
-main's entry files, until a follow-up loads the rail on demand. Type v2 is the first rule that
-keys on the gate's mark on `<html>`, so the deployed dev build and PR previews show it.
+rail's code and styles without running them, until a follow-up loads the rail on demand: its entry
+files are about 10 KB of JS and 3 KB of CSS (gzip) larger than main's, most of that the rail. Type
+v2 is the first rule that keys on the gate's mark on `<html>`, so the deployed dev build and PR
+previews show it.
 
 - **One gate for the Orbit rail and type v2** (`frontend/src/core/redesignGate.ts`,
   `redesignShown()`), read once per load. A production build opens it only with
