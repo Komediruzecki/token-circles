@@ -91,6 +91,16 @@ describe('the rail icon set', () => {
     }
   })
 
+  it('draws no filled dot under 2 px across at the rail size of 20 px', () => {
+    // 2 px at 20 px is 2.4 grid units across, so a radius of 1.2 or more. Smaller dots blur at 1x.
+    const all = [...Object.entries(PAGE_ICONS), ...Object.entries(GROUP_ICONS)]
+    for (const [name, glyph] of all) {
+      for (const dot of draw(glyph).querySelectorAll('circle[fill="currentColor"]')) {
+        expect(Number(dot.getAttribute('r')), name).toBeGreaterThanOrEqual(1.2)
+      }
+    }
+  })
+
   it('stays inside the 24 px grid', () => {
     const all = [
       ...Object.entries(PAGE_ICONS),

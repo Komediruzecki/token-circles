@@ -4,7 +4,8 @@
  * caps and joins, built from circles, arcs and straight lines, with a filled dot where a glyph
  * needs a point of weight. Taken from the sidebar mockup of 19 Nov 2026; Reports and Tools are
  * drawn for the rail's group names (the mockup's "Analytics" reused the page's chart, and its
- * "More" was three dots).
+ * "More" was three dots). Progress, Planning, Calculators and Reports were redrawn for 20 px: two
+ * parallel strokes sit 4 grid units or more apart, so every gap stays 2 px or wider at that size.
  *
  * The old sidebar keeps its own inline paths in `navItems` (App.tsx) until the gate opens.
  * Every glyph is decorative: the label beside it, or the token's accessible name, carries the
@@ -79,10 +80,12 @@ export const PAGE_ICONS: Record<RailPage, Glyph> = {
       <path d="M9.5 11.5h5" />
     </>
   ),
+  /** A medal on two ribbon tails: the badges the page awards. */
   progress: () => (
     <>
-      <path d="M12 4a8 8 0 1 1-8 8" />
-      <Dot cx={4} cy={12} r={1.9} />
+      <circle cx="12" cy="9.25" r="5.75" />
+      <path d="M8.75 14 7.5 20.5l4.5-2.25 4.5 2.25-1.25-6.5" />
+      <Dot cx={12} cy={9.25} r={1.75} />
     </>
   ),
   budgets: () => (
@@ -191,32 +194,30 @@ export const PAGE_ICONS: Record<RailPage, Glyph> = {
 }
 
 export const GROUP_ICONS: Record<RailGroupId, Glyph> = {
-  /** A route from here to a goal: the plan. */
+  /** A folded map in three panels: the way ahead, worked out before the trip. */
   planning: () => (
     <>
-      <circle cx="6" cy="18" r="2" />
-      <path d="M8 18h6.5a3.5 3.5 0 0 0 0-7h-5a3.5 3.5 0 0 1 0-7H14" />
-      <Dot cx={16.25} cy={4} r={2} />
+      <path d="M3.5 6.5 9 4.5l6 2 5.5-2v13l-5.5 2-6-2-5.5 2z" />
+      <path d="M9 4.5v13" />
+      <path d="M15 6.5v13" />
     </>
   ),
+  /** Plus, minus, times and equals in a square: the sums the calculators do for you. */
   calculators: () => (
     <>
-      <rect x="5.5" y="3.5" width="13" height="17" rx="2.6" />
-      <path d="M8.75 7.75h6.5" />
-      <Dot cx={9} cy={12.25} r={1.1} />
-      <Dot cx={12} cy={12.25} r={1.1} />
-      <Dot cx={15} cy={12.25} r={1.1} />
-      <Dot cx={9} cy={16.25} r={1.1} />
-      <Dot cx={12} cy={16.25} r={1.1} />
-      <Dot cx={15} cy={16.25} r={1.1} />
+      <path d="M7.25 4.75v5.5M4.5 7.5h5.5" />
+      <path d="M14 7.5h5.75" />
+      <path d="M5.5 14.5l3.75 3.75M9.25 14.5l-3.75 3.75" />
+      <path d="M14.25 14.5h5M14.25 18.5h5" />
     </>
   ),
-  /** A folded sheet with a line rising across it: the views that read your figures back. */
+  /** Three columns in a frame: the views that read your figures back. */
   reports: () => (
     <>
-      <path d="M6.5 3.5h7.5l4.5 4.5v12.5h-12z" />
-      <path d="M14 3.5V8h4.5" />
-      <path d="M9 17l2.5-3 2 1.5 2.5-3.5" />
+      <rect x="3.5" y="4" width="17" height="16" rx="2.6" />
+      <path d="M8 16v-4" />
+      <path d="M12 16V8" />
+      <path d="M16 16v-5.5" />
     </>
   ),
   /** An open-ended spanner: one outline, the jaw turned up and right, the handle down and left. */
