@@ -5230,6 +5230,41 @@ true, or is too small for one.
   in package.json and `pnpm-workspace.yaml`. Both lockfiles install frozen under pnpm 10, and the
   root one moved only these packages.
 
+### The redesign gate, its tokens and the rail's icons (brand redesign, phase one, foundation)
+
+Nothing here changes what any build shows: the gate marks `<html>`, and no rule keys on the mark
+yet.
+
+- **One gate for the Orbit rail and type v2** (`frontend/src/core/redesignGate.ts`,
+  `redesignShown()`), read once per load. A production build opens it only with
+  `VITE_ENABLE_REDESIGN=true` and reads nothing else, so it folds to a constant there (the
+  production bundle holds no `tc_redesign`). Any other build takes `localStorage.tc_redesign` `'1'`
+  or `'0'` first, then `VITE_ENABLE_REDESIGN` `true` or `false`, then opens in mode `dev` (the
+  deployed dev build and PR previews) and stays closed in `development` (`pnpm dev`, the E2E server)
+  and `test` (vitest). `index.tsx` sets `data-redesign` on `<html>` before render when it is open.
+  `VITE_ENABLE_REDESIGN` is typed in `src/types/global.d.ts`. Tests:
+  `src/core/__tests__/redesignGate.test.ts` (all four rules with `vi.stubEnv`, blocked storage, the
+  answer kept until a reload, the attribute, the call before render, and a source check that keeps
+  the production build folded).
+- **Motion tokens**, declared once on `:root` in `dawn-light.css`: `--motion-fast` 120ms,
+  `--motion-base` 200ms, `--motion-slow` 320ms, `--ease-standard` `cubic-bezier(0.2, 0, 0, 1)`,
+  `--ease-exit` `cubic-bezier(0.3, 0, 1, 1)`. `--ease`, used with a fallback in four places and
+  never defined, is left as it is.
+- **The rail's sidebar tokens** in both themes, beside `--sidebar-*`, from the mockup's `--sb-*`
+  values: `--sidebar-raise` (`#0d1530` dark, `#101a38` light), `--sidebar-edge`, `--sidebar-line`,
+  `--sidebar-line-strong`, `--sidebar-token`, `--sidebar-hover`, `--sidebar-mute` (`#8696bd`) and
+  `--sidebar-focus` (`#eaf0ff`). `src/__tests__/redesignTokens.test.ts` measures them on
+  `--sidebar-bg` and `--sidebar-raise`: labels and captions 4.5:1 or more (`--sidebar-mute` 5.80:1
+  at worst), the focus ring 3:1 or more, and a `--sidebar-line-strong` ring on a `--sidebar-token`
+  disc 2.19:1 against the dark rail (the bare line is 1.98:1 there, so a ring is drawn on its disc).
+  The themes README lists both sets.
+- **The rail's icon set** (`frontend/src/components/OrbitRail/icons.tsx`): the mockup's glyphs on a
+  24 px grid with a 1.6 stroke and round caps, as `PAGE_ICONS` (the 20 router pages but the 404),
+  `GROUP_ICONS` (Planning, Calculators, Reports, Tools) and `CONTROL_ICONS`, drawn by `RailIcon`.
+  Reports (a sheet with a rising line) and Tools (a spanner) are new. `navItems` keeps its own paths
+  for the old sidebar. `OrbitRail/__tests__/icons.test.tsx` checks every page and group has a glyph,
+  no two pages share one, no group borrows a page's, and every glyph keeps the frame.
+
 ### Lines for CHANGELOG.md when the benchmarks gate opens
 
 The production build holds back the benchmarks and the questions that choose their figures
