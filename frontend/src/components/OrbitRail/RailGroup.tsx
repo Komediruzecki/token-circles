@@ -123,6 +123,8 @@ export function RailGroupItem(props: {
             }}
             class={styles.orbit}
             data-open={c.expanded(group) ? '' : undefined}
+            // Out of the tab order the moment it closes, while it still fades out.
+            inert={!c.expanded(group)}
             style={{
               '--fly-x': `${c.orbit(group).left}px`,
               '--fly-y': `${c.orbit(group).top}px`,

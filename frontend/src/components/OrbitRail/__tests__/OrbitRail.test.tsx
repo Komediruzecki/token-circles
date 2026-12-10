@@ -214,6 +214,22 @@ describe('the Orbit rail', () => {
     expect(q('[data-test-id="nav-link-tags"]').getAttribute('aria-current')).toBe('page')
   })
 
+  it('takes a closed flyout out of the tab order at once, while it is still fading out', () => {
+    const { host } = mount()
+    const reports = groupButton(host, 'Reports')
+    // Solid sets inert as a property, which jsdom keeps as a plain one and does not reflect.
+    const inert = () => {
+      const el = host.querySelector<HTMLElement>('#rail-group-reports')
+      return el !== null && (el.inert || el.hasAttribute('inert'))
+    }
+    expect(inert()).toBe(true)
+    click(reports, 1)
+    expect(inert()).toBe(false)
+    click(reports, 1)
+    expect(reports.getAttribute('aria-expanded')).toBe('false')
+    expect(inert()).toBe(true)
+  })
+
   it('navigates from an everyday token', () => {
     const { calls, q } = mount()
     click(q('[data-test-id="nav-link-bills"]'), 1)
