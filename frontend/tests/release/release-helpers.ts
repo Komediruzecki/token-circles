@@ -53,14 +53,17 @@ export function profileRow(page: Page, id: number): Locator {
 }
 
 /**
- * Is the menu open? Not `isVisible()` on an item: the closed menu clips its rows with
+ * Is the menu open? Not `isVisible()` on an item: the old sidebar's closed menu clips its rows with
  * `max-height: 0; overflow: hidden`, and Playwright still calls a clipped row visible. The menu
- * box itself is what has no height when closed.
+ * box itself is what has no height when closed. The redesign's household popover is not in the
+ * page at all while closed, so this reads the page as it is, without waiting for an item.
  */
 export async function profileMenuIsOpen(page: Page): Promise<boolean> {
   return page
-    .getByTestId('profile-create-item')
-    .evaluate((el) => (el.parentElement?.getBoundingClientRect().height ?? 0) > 20)
+    .evaluate(() => {
+      const item = document.querySelector('[data-test-id="profile-create-item"]')
+      return (item?.parentElement?.getBoundingClientRect().height ?? 0) > 20
+    })
     .catch(() => false)
 }
 

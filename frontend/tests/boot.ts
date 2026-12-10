@@ -14,6 +14,7 @@
 import { expect } from '@playwright/test'
 import { sqlRows } from './db'
 import { onboardingDecided } from './onboarding-decided'
+import { expectSignedIn } from './signed-in'
 import type { BrowserContext, Page } from '@playwright/test'
 
 export type Boot = 'server' | 'prod'
@@ -93,5 +94,5 @@ export async function signInWithPassword(page: Page, email: string, password: st
   await page.locator('#login-email').fill(email)
   await page.locator('#login-password').fill(password)
   await page.locator('button[type="submit"]').click()
-  await expect(page.getByRole('button', { name: 'Logout' })).toBeVisible({ timeout: 30_000 })
+  await expectSignedIn(page, 30_000)
 }

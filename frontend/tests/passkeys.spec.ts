@@ -21,6 +21,7 @@ import { BOOTS, bootApp, openSignIn, signInWithPassword } from './boot'
 import { E2E_BASE } from './e2e-constants'
 import { confirmAccount, sql } from './db'
 import { getByTestId } from './test-helpers'
+import { expectSignedIn } from './signed-in'
 
 const LOCALHOST_BASE = E2E_BASE.replace('127.0.0.1', 'localhost')
 /** One account per boot, so the two runs never share a passkey. */
@@ -97,6 +98,6 @@ for (const boot of BOOTS) {
     await expect(page.locator('#login-email')).toBeVisible()
     await getByTestId(page, 'passkey-signin').click()
     // Positive signed-in proof — hidden-ness of #login-email also holds mid-ceremony.
-    await expect(page.getByRole('button', { name: 'Logout' })).toBeVisible({ timeout: 15_000 })
+    await expectSignedIn(page, 15_000)
   })
 }

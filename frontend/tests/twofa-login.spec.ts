@@ -18,6 +18,7 @@ import { E2E_BASE } from './e2e-constants'
 import { confirmAccount, sql } from './db'
 import { getByTestId } from './test-helpers'
 import { SIGN_IN_MESSAGES } from '../../shared/signInSchema'
+import { expectSignedIn } from './signed-in'
 
 /** One account per boot, so the two runs never share a second factor. */
 const emailFor = (boot: string) =>
@@ -140,7 +141,7 @@ for (const boot of BOOTS) {
     // #login-email is already hidden while the challenge is showing, so asserting hidden-ness
     // passes instantly and the next clearCookies races the verify response's Set-Cookie —
     // which then re-authenticates the browser (exactly what CI's slower runners hit).
-    await expect(page.getByRole('button', { name: 'Logout' })).toBeVisible({ timeout: 15_000 })
+    await expectSignedIn(page, 15_000)
 
     // ── "Create account" with this existing 2FA-protected email signs in to nothing: it says to
     // check the inbox, as it does for a new address ───────────────────────────────────────────
@@ -162,7 +163,7 @@ for (const boot of BOOTS) {
     await getByTestId(page, 'twofa-use-recovery').click()
     await getByTestId(page, 'twofa-code').fill(recoveryCodes[0])
     await getByTestId(page, 'twofa-submit').click()
-    await expect(page.getByRole('button', { name: 'Logout' })).toBeVisible({ timeout: 15_000 })
+    await expectSignedIn(page, 15_000)
 
     // ── Disable demands a factor; a recovery code counts (a fresh TOTP step may not exist yet —
     // the challenge sign-in above just consumed one inside the same 30s window) ─────────────────
@@ -176,6 +177,6 @@ for (const boot of BOOTS) {
     // Password sign-in is challenge-free again.
     await context.clearCookies()
     await uiLogin(page, EMAIL)
-    await expect(page.getByRole('button', { name: 'Logout' })).toBeVisible({ timeout: 15_000 })
+    await expectSignedIn(page, 15_000)
   })
 }
