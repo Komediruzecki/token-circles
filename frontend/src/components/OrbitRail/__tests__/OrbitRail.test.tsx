@@ -10,7 +10,8 @@ import { createSignal } from 'solid-js'
 import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { OrbitRail } from '../OrbitRail'
-import { chipCaption } from '../RailHousehold'
+import styles from '../OrbitRail.module.css'
+import { chipCaption, initialsOf } from '../RailHousehold'
 import { RAIL_GROUPS, RAIL_PAGES } from '../railModel'
 import { PIN_KEY, resetRailStateForTests } from '../railState'
 
@@ -129,7 +130,10 @@ function mount(
               calls.create += 1
               calls.order.push('create')
             },
-            onLogin: () => (calls.login += 1),
+            onLogin: () => {
+              calls.login += 1
+              calls.order.push('login')
+            },
             onLogout: () => (calls.logout += 1),
             chipRef: () => {},
           }}
@@ -184,6 +188,29 @@ describe('the Orbit rail', () => {
     for (const link of host.querySelectorAll('nav a, nav button')) {
       expect(link.closest('[aria-hidden="true"]')).toBeNull()
       expect(link.textContent?.trim()).not.toBe('')
+    }
+  })
+
+  it('lays a lit copy of the glyph over each page and group disc, and none on Tours or the chip', () => {
+    const { host } = mount()
+    const tokens = [
+      ...host.querySelectorAll<HTMLElement>('a[data-test-id^="nav-link-"]'),
+      ...host.querySelectorAll<HTMLElement>('button[aria-controls^="rail-group-"]'),
+    ].filter((t) => t.querySelector(`.${styles.disc}`))
+    // Six everyday pages, Settings and four groups: the pages inside groups draw nodes.
+    expect(tokens).toHaveLength(11)
+    for (const token of tokens) {
+      const disc = token.querySelector(`.${styles.disc}`)!
+      const lit = disc.querySelector(`:scope > .${styles.lit}`)
+      expect(lit, token.textContent ?? '').not.toBeNull()
+      expect(lit!.getAttribute('aria-hidden')).toBe('true')
+      // The same glyph, drawn again on the lit disc.
+      expect(lit!.querySelector('svg')?.innerHTML).toBe(
+        disc.querySelector(':scope > svg')?.innerHTML
+      )
+    }
+    for (const id of ['whats-new-btn', 'profile-dropdown-btn']) {
+      expect(host.querySelector(`[data-test-id="${id}"] .${styles.lit}`), id).toBeNull()
     }
   })
 
@@ -361,27 +388,55 @@ describe("the rail's household", () => {
       ...host.querySelectorAll<HTMLElement>('[data-test-id="profile-dropdown-btn"] [data-kind]'),
     ].map((c) => `${c.dataset.kind}:${c.textContent}`)
 
-  it('shows the profiles in view as circles, the primary first and filled', () => {
+  const single = (host: HTMLElement) =>
+    host.querySelector('[data-test-id="profile-dropdown-btn"] [data-single]') !== null
+
+  it('shows the profiles in view as linked circles, the primary first, two letters each', () => {
     const { host, q } = mount({ profiles: FIVE.slice(0, 3), selected: [1, 2, 3], current: 2 })
-    expect(circles(host)).toEqual(['first:I', 'other:M', 'other:L'])
+    expect(circles(host)).toEqual(['primary:Iv', 'other:MH', 'other:Le'])
+    expect(single(host)).toBe(false)
     const chip = q('[data-test-id="profile-dropdown-btn"]')
     expect(chip.getAttribute('aria-label')).toBe('3 profiles: Mara Horvat & Ivo & Lena')
     expect(chip.dataset.caption).toBe('3 profiles')
     expect(chip.getAttribute('aria-haspopup')).toBe('dialog')
   })
 
-  it('draws two circles and a count past three', () => {
-    const { host } = mount({ profiles: FIVE, selected: [1, 2, 3, 4, 5], current: 1 })
-    expect(circles(host)).toEqual(['first:M', 'other:I', 'more:+3'])
+  it('tells the demo profiles apart, which share a first word', () => {
+    const demo: Profile[] = [
+      { id: 1, name: 'Example Low Income' },
+      { id: 2, name: 'Example Mid Income' },
+      { id: 3, name: 'Example High Income' },
+    ]
+    const { host } = mount({ profiles: demo, selected: [1, 2, 3], current: 2 })
+    expect(circles(host)).toEqual(['primary:EM', 'other:EL', 'other:EH'])
   })
 
-  it('names one profile in full, with a caption that fits the captioned rail', () => {
+  it('draws two circles and a count past three', () => {
+    const { host } = mount({ profiles: FIVE, selected: [1, 2, 3, 4, 5], current: 1 })
+    expect(circles(host)).toEqual(['primary:MH', 'other:Iv', 'more:+3'])
+  })
+
+  it('draws one profile alone as a single disc, and names it in full', () => {
     const { host, q } = mount({ profiles: FIVE, selected: [1], current: 1 })
-    expect(circles(host)).toEqual(['first:M'])
+    expect(circles(host)).toEqual(['primary:MH'])
+    expect(single(host)).toBe(true)
     const chip = q('[data-test-id="profile-dropdown-btn"]')
     expect(chip.getAttribute('aria-label')).toBe('Mara Horvat')
     expect(chip.textContent).toContain('Mara Horvat')
     expect(chip.dataset.caption).toBe('Mara Horvat')
+  })
+
+  it('takes the first letters of the first two words, or the first two of one word', () => {
+    expect(initialsOf('Example Mid Income')).toBe('EM')
+    expect(initialsOf('Personal Profile')).toBe('PP')
+    expect(initialsOf('Lena')).toBe('Le')
+    expect(initialsOf('  lena  ')).toBe('Le')
+    expect(initialsOf('ana   marija horvat')).toBe('AM')
+    expect(initialsOf('E2E Fixture')).toBe('EF')
+    expect(initialsOf('Ž')).toBe('Ž')
+    // A letter and its combining accent stay one letter.
+    expect(initialsOf('émile')).toBe('Ém')
+    expect(initialsOf('   ')).toBe('?')
   })
 
   it('shortens a long name to its first word for the caption', () => {
@@ -455,6 +510,25 @@ describe("the rail's household", () => {
     click(q('[data-test-id="profile-create-item"]'), 1)
     expect(calls.order).toEqual(['dismiss', 'create'])
     expect(host.querySelector('#rail-household')).toBeNull()
+  })
+
+  it('closes before Manage Account or Sign In opens its dialog', () => {
+    for (const [signedIn, name] of [
+      [true, 'Manage Account'],
+      [false, 'Sign In'],
+    ] as const) {
+      const { host, calls, q } = mount({ signedIn })
+      click(q('[data-test-id="profile-dropdown-btn"]'), 1)
+      const action = [...host.querySelectorAll<HTMLElement>('#rail-household button')].find(
+        (b) => b.textContent?.trim() === name
+      )
+      expect(action, name).toBeDefined()
+      click(action!, 1)
+      expect(calls.order, name).toEqual(['dismiss', 'login'])
+      expect(host.querySelector('#rail-household'), name).toBeNull()
+      while (disposers.length) disposers.pop()?.()
+      document.body.innerHTML = ''
+    }
   })
 
   const actions = (host: HTMLElement) =>

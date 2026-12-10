@@ -2,7 +2,8 @@
  * The redesign gate (core/redesignGate.ts): one switch for the Orbit rail and type v2.
  *
  * 1. Production build: open only with VITE_ENABLE_REDESIGN=true. Nothing in the browser counts.
- * 2. Any other build: localStorage.tc_redesign '1' opens it and '0' closes it.
+ * 2. Any other build: localStorage.tc_redesign '1' opens it and '0' closes it. A link carrying
+ *    ?redesign=1 or ?redesign=0 sets that choice first, and it stays for later loads.
  * 3. Then VITE_ENABLE_REDESIGN 'true' or 'false'.
  * 4. Then open in mode `dev` (the deployed dev build, PR previews), closed elsewhere
  *    (`pnpm dev` and the E2E server run `development`, vitest runs `test`).
@@ -81,6 +82,77 @@ describe('rule 2: localStorage.tc_redesign in any other build', () => {
     } finally {
       getItem.mockRestore()
     }
+  })
+})
+
+describe('rule 2: the link switch, ?redesign=1 or ?redesign=0', () => {
+  const visit = (search: string) => {
+    window.history.replaceState(null, '', `/${search}#dashboard`)
+  }
+
+  afterEach(() => {
+    window.history.replaceState(null, '', '/')
+  })
+
+  it('opens with ?redesign=1 and keeps the choice for later loads without it', () => {
+    for (const mode of ['dev', 'development', 'test']) {
+      localStorage.clear()
+      vi.stubEnv('MODE', mode)
+      vi.stubEnv('VITE_ENABLE_REDESIGN', 'false')
+      visit('?redesign=1')
+      expect(decideRedesign(), mode).toBe(true)
+      expect(localStorage.getItem(REDESIGN_STORAGE_KEY), mode).toBe('1')
+      visit('')
+      expect(decideRedesign(), mode).toBe(true)
+    }
+  })
+
+  it('closes with ?redesign=0 over a stored 1, and keeps that too', () => {
+    vi.stubEnv('MODE', 'dev')
+    localStorage.setItem(REDESIGN_STORAGE_KEY, '1')
+    visit('?demo=mid&redesign=0')
+    expect(decideRedesign()).toBe(false)
+    expect(localStorage.getItem(REDESIGN_STORAGE_KEY)).toBe('0')
+    visit('')
+    expect(decideRedesign()).toBe(false)
+  })
+
+  it('ignores any other value, leaving the stored choice as it was', () => {
+    vi.stubEnv('MODE', 'development')
+    for (const value of ['true', 'yes', '', '2', ' 1', 'open']) {
+      localStorage.setItem(REDESIGN_STORAGE_KEY, '1')
+      visit(`?redesign=${encodeURIComponent(value)}`)
+      expect(decideRedesign(), JSON.stringify(value)).toBe(true)
+      expect(localStorage.getItem(REDESIGN_STORAGE_KEY), JSON.stringify(value)).toBe('1')
+    }
+    localStorage.clear()
+    visit('?redesign=on')
+    expect(decideRedesign()).toBe(false)
+    expect(localStorage.getItem(REDESIGN_STORAGE_KEY)).toBeNull()
+  })
+
+  it('still decides when storage cannot be written', () => {
+    vi.stubEnv('MODE', 'development')
+    const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('full', 'QuotaExceededError')
+    })
+    try {
+      visit('?redesign=1')
+      expect(decideRedesign()).toBe(true)
+    } finally {
+      setItem.mockRestore()
+    }
+  })
+
+  it('is not read by a production build, which stores nothing', () => {
+    vi.stubEnv('MODE', 'production')
+    visit('?redesign=1')
+    expect(decideRedesign()).toBe(false)
+    expect(localStorage.getItem(REDESIGN_STORAGE_KEY)).toBeNull()
+    vi.stubEnv('VITE_ENABLE_REDESIGN', 'true')
+    visit('?redesign=0')
+    expect(decideRedesign()).toBe(true)
+    expect(localStorage.getItem(REDESIGN_STORAGE_KEY)).toBeNull()
   })
 })
 

@@ -80,6 +80,7 @@ const footOf = (page: Page) =>
       overflows: scroll.scrollHeight > scroll.clientHeight,
       more: scroll.hasAttribute('data-more'),
       fade: window.getComputedStyle(foot, '::before').opacity,
+      fadeHeight: window.getComputedStyle(foot, '::before').height,
       gaps: [boxes[1].top - boxes[0].bottom, boxes[2].top - boxes[1].bottom],
       onScreen: boxes.every((b) => b.top >= 0 && b.bottom <= window.innerHeight),
       reached,
@@ -147,6 +148,147 @@ const resolveVar = (page: Page, name: string) =>
     probe.remove()
     return colour
   }, name)
+
+/**
+ * The commonest colour inside a disc as it is drawn on screen, clear of its edge: what a person
+ * sees as the disc's fill, whatever layers paint it. The screenshot is decoded in a blank page of
+ * its own, so the app's page is not touched.
+ */
+async function screenFill(page: Page, disc: Locator): Promise<Rgba> {
+  const box = await disc.boundingBox()
+  if (!box) throw new Error('the disc is not on screen')
+  const png = await page.screenshot({ clip: box, animations: 'disabled', scale: 'css' })
+  const decoder = await page.context().newPage()
+  try {
+    return await decoder.evaluate(async (b64) => {
+      const img = new Image()
+      img.src = `data:image/png;base64,${b64}`
+      await img.decode()
+      const canvas = new OffscreenCanvas(img.width, img.height)
+      const g = canvas.getContext('2d') as OffscreenCanvasRenderingContext2D
+      g.drawImage(img, 0, 0)
+      const { data, width, height } = g.getImageData(0, 0, img.width, img.height)
+      const counts = new Map<string, number>()
+      const reach = width / 2 - 3
+      for (let y = 0; y < height; y++) {
+        for (let x = 0; x < width; x++) {
+          if (Math.hypot(x + 0.5 - width / 2, y + 0.5 - height / 2) > reach) continue
+          const k = (y * width + x) * 4
+          const key = `${data[k]},${data[k + 1]},${data[k + 2]}`
+          counts.set(key, (counts.get(key) ?? 0) + 1)
+        }
+      }
+      const top = [...counts.entries()].sort((p, q) => q[1] - p[1])[0][0]
+      const [r, gr, b] = top.split(',').map(Number)
+      return { r, g: gr, b, a: 1 }
+    }, png.toString('base64'))
+  } finally {
+    await decoder.close()
+  }
+}
+
+const lit = (token: Locator) => token.locator('[class*="_lit_"]')
+
+/** Whether a token's lit layer is drawn: its circle clip reveals the whole disc. */
+const isLit = (token: Locator) =>
+  lit(token).evaluate((el) => /^circle\(100% at /.test(window.getComputedStyle(el).clipPath))
+
+/**
+ * The rendered stroke of every glyph of the rail's set on screen (a 24 unit frame), with where it
+ * is: the set draws a 1.6 stroke, so the stroke on screen follows the size it is drawn at.
+ */
+const glyphStrokes = (page: Page) =>
+  page.evaluate(() =>
+    [
+      ...document.querySelectorAll<SVGSVGElement>(
+        '[data-layout] svg[viewBox="0 0 24 24"], #rail-household svg[viewBox="0 0 24 24"]'
+      ),
+    ]
+      .filter((svg) => {
+        const box = svg.getBoundingClientRect()
+        return box.width > 0 && svg.checkVisibility({ visibilityProperty: true })
+      })
+      .map((svg) => {
+        const owner = svg.closest('a, button')
+        const where =
+          owner?.getAttribute('data-test-id') ??
+          owner?.getAttribute('aria-controls') ??
+          owner?.getAttribute('aria-label') ??
+          owner?.textContent?.trim() ??
+          '?'
+        const px =
+          (Number(svg.getAttribute('stroke-width')) * svg.getBoundingClientRect().width) / 24
+        return { where, px: Math.round(px * 100) / 100 }
+      })
+  )
+
+/** Two lengths on screen that should be one, within half a pixel. */
+function near(got: number, want: number, what: string, within = 0.5) {
+  expect(Math.abs(got - want), `${what}: ${got} against ${want}`).toBeLessThanOrEqual(within)
+}
+
+/** Where the first letter of an element's text sits on screen, whatever box holds it. */
+const textStart = (el: Locator) =>
+  el.evaluate((node) => {
+    const r = document.createRange()
+    r.selectNodeContents(node)
+    return r.getBoundingClientRect().left
+  })
+
+const discOf = (token: Locator) => token.locator('[class*="_disc_"]')
+const firstColour = (css: string) => /rgba?\([^)]+\)/.exec(css)?.[0]
+
+/**
+ * Each group's satellites: clear of the focus ring the token shows (its disc's radius, the
+ * outline's offset and its width) and inside the rail. Layout rounds to 1/64 px.
+ */
+async function expectSatellitesClear(page: Page) {
+  // A key press first, so a focused token shows the ring a keyboard user sees.
+  await page.keyboard.press('Tab')
+  for (const { id } of GROUPS) {
+    const token = groupToken(page, id)
+    await token.focus()
+    const m = await token.evaluate((el) => {
+      const d = el.querySelector('[class*="_disc_"]') as HTMLElement
+      const cs = window.getComputedStyle(d)
+      const db = d.getBoundingClientRect()
+      const reach = db.width / 2 + parseFloat(cs.outlineOffset) + parseFloat(cs.outlineWidth)
+      const rail = (el.closest('[data-layout]') as HTMLElement).getBoundingClientRect()
+      return {
+        ring: cs.outlineStyle,
+        sats: [...el.querySelectorAll('[data-sat]')].map((s) => {
+          const b = s.getBoundingClientRect()
+          const off = Math.hypot(
+            b.x + b.width / 2 - (db.x + db.width / 2),
+            b.y + b.height / 2 - (db.y + db.height / 2)
+          )
+          return {
+            clear: off - b.width / 2 - reach,
+            inside: Math.min(rail.right - b.right, b.left - rail.left),
+          }
+        }),
+      }
+    })
+    expect(m.ring, id).toBe('solid')
+    expect(m.sats.length, id).toBeGreaterThan(0)
+    for (const s of m.sats) {
+      expect(s.clear, `${id}: a satellite's distance from the focus ring`).toBeGreaterThanOrEqual(
+        1.5 - 1 / 32
+      )
+      expect(s.inside, `${id}: a satellite's distance from the rail's edge`).toBeGreaterThanOrEqual(
+        4
+      )
+    }
+  }
+}
+
+/** Two letters per profile: the first two words' first letters, or a single word's first two. */
+function initialsFor(name: string) {
+  const words = name.trim().split(/\s+/)
+  return words.length > 1
+    ? (words[0][0] + words[1][0]).toUpperCase()
+    : words[0][0].toUpperCase() + (words[0][1] ?? '')
+}
 
 test.describe('the Orbit rail at 1280 x 720', () => {
   test.use({ viewport: { width: 1280, height: 720 } })
@@ -497,6 +639,8 @@ test.describe('the Orbit rail at 1280 x 720', () => {
     expect(top.overflows).toBe(true)
     expect(top.more).toBe(true)
     expect(top.fade).toBe('1')
+    // One row tall, so it dims the last row as a whole rather than cutting through it.
+    expect(top.fadeHeight).toBe('44px')
     expect(top.onScreen).toBe(true)
     expect(top.reached).toBe(true)
     expect(top.gaps).toEqual([2, 2])
@@ -530,16 +674,34 @@ test.describe('the Orbit rail at 1280 x 720', () => {
       await expect(groupToken(page, id)).toHaveAttribute('aria-expanded', 'false')
     }
     expect(await page.evaluate(() => localStorage.getItem('sidebarGroupsOpen'))).toBeNull()
-    // Folded by the user, it stays folded on the next visit, and still shows the page is in it.
+    // Folded by the user, it stays folded on the next visit, and still shows the page is in it:
+    // its token is lit, and the moon sits on its ring, as on a page's own token.
     await groupToken(page, 'reports').click()
     await expect(groupToken(page, 'reports')).toHaveAttribute('aria-expanded', 'false')
     await page.reload()
     await expect(groupToken(page, 'reports')).toHaveAttribute('aria-expanded', 'false')
     await expect(groupToken(page, 'reports')).toHaveAttribute('data-current', '')
-    await expect(groupToken(page, 'reports').locator('[class*="_disc_"]')).toHaveCSS(
-      'box-shadow',
-      /1\.5px inset/
-    )
+    await expect.poll(() => isLit(groupToken(page, 'reports'))).toBe(true)
+    const moon = mainNav(page).locator('[class*="_moon_"]')
+    await settled(moon)
+    const onRing = await page.evaluate(() => {
+      const m = document
+        .querySelector('nav[aria-label="Main"] [class*="_moon_"]')
+        ?.getBoundingClientRect()
+      const d = document
+        .querySelector('button[aria-controls="rail-group-reports"] [class*="_disc_"]')
+        ?.getBoundingClientRect()
+      if (!m || !d) return null
+      const dx = m.x + m.width / 2 - (d.x + d.width / 2)
+      const dy = m.y + m.height / 2 - (d.y + d.height / 2)
+      return {
+        off: Math.hypot(dx, dy) - (d.width / 2 - 0.75),
+        angle: (Math.atan2(dy, dx) * 180) / Math.PI,
+      }
+    })
+    expect(onRing).not.toBeNull()
+    expect(Math.abs(onRing!.off)).toBeLessThanOrEqual(1)
+    expect(Math.abs(onRing!.angle + 45)).toBeLessThanOrEqual(2)
   })
 
   for (const theme of ['dark', 'light'] as const) {
@@ -647,7 +809,9 @@ test.describe('the Orbit rail at 1280 x 720', () => {
         const disc = over(parseColour(bg), railBg)
         expect(contrast(over(parseColour(colour[0]), disc), railBg)).toBeGreaterThanOrEqual(2)
       }
-      // The chip's circles: the primary one filled, the others ringed, each 2:1 on the rail.
+      // The chip's circles: each ringed, 2:1 on the rail, on a resting fill. None is filled in
+      // the accent, which now marks the page on screen.
+      const accent = await resolveVar(page, '--sidebar-accent')
       const circles = await page
         .getByTestId('profile-dropdown-btn')
         .locator('[data-kind]')
@@ -663,13 +827,18 @@ test.describe('the Orbit rail at 1280 x 720', () => {
         )
       expect(circles.length).toBeGreaterThan(0)
       for (const { kind, fill, ring } of circles) {
-        const edge = kind === 'first' ? fill : /rgba?\([^)]+\)/.exec(ring)?.[0]
+        const edge = /rgba?\([^)]+\)/.exec(ring)?.[0]
         expect(edge, `${kind} circle`).toBeDefined()
         if (!edge) continue
         expect(
           contrast(over(parseColour(edge), railBg), railBg),
           `${kind} circle`
         ).toBeGreaterThanOrEqual(2)
+        expect(fill, `${kind} circle`).not.toBe(accent)
+        expect(
+          contrast(over(parseColour(fill), railBg), railBg),
+          `${kind} circle's fill`
+        ).toBeLessThan(1.5)
       }
 
       // Check 5: satellites 3 px or more clear of their disc; Tools with a glyph of its own.
@@ -817,6 +986,451 @@ test.describe('the Orbit rail at 1280 x 720', () => {
   })
 })
 
+/**
+ * How the rail is drawn: the page on screen lit, revealed and hidden by a circle wipe so that no
+ * pixel passes through a middle tone; flyouts, rows and the household on shared edges; every glyph
+ * at one weight; and the gate's link switch.
+ */
+test.describe('the drawn rail at 1280 x 720', () => {
+  test.use({ viewport: { width: 1280, height: 720 } })
+
+  for (const theme of ['dark', 'light'] as const) {
+    test(`${theme}: lights the page on screen, an accent disc 3:1 on a resting one, its glyph 4.5:1 on it`, async ({
+      page,
+    }) => {
+      await openRail(page, { theme, hash: 'transactions' })
+      const current = page.getByTestId('nav-link-transactions')
+      const resting = page.getByTestId('nav-link-categories')
+      await expect.poll(() => isLit(current)).toBe(true)
+      expect(await isLit(resting)).toBe(false)
+      await page.mouse.move(900, 400)
+      await settled(railBox(page))
+      const litFill = await screenFill(page, discOf(current))
+      const restFill = await screenFill(page, discOf(resting))
+      const accent = parseColour(await resolveVar(page, '--sidebar-accent'))
+      expect(contrast(litFill, accent)).toBeLessThan(1.05)
+      expect(contrast(litFill, restFill)).toBeGreaterThanOrEqual(3)
+      const ink = parseColour(
+        await lit(current).evaluate((el) => window.getComputedStyle(el).color)
+      )
+      expect(contrast(over(ink, litFill), litFill)).toBeGreaterThanOrEqual(4.5)
+      // The moon is starlight, too light to stand on the accent alone: it keeps its dark halo.
+      const ground = await resolveVar(page, '--sidebar-bg')
+      const halo = await mainNav(page)
+        .locator('[class*="_moon_"]')
+        .evaluate((el) => window.getComputedStyle(el).boxShadow)
+      expect(halo).toContain(ground)
+      // A hover leaves the light as it is.
+      await current.hover()
+      await settled(railBox(page))
+      expect(contrast(await screenFill(page, discOf(current)), litFill)).toBeLessThan(1.05)
+    })
+  }
+
+  test('lights the group that holds the page; a flyout rings its open group, the open layout does not', async ({
+    page,
+  }) => {
+    await openRail(page, { hash: 'tags' })
+    await expect(shell(page)).toHaveAttribute('data-rail', 'rail')
+    await expect.poll(() => isLit(groupToken(page, 'reports'))).toBe(true)
+    for (const id of ['planning', 'calculators', 'tools']) {
+      expect(await isLit(groupToken(page, id)), id).toBe(false)
+    }
+    const accent = await resolveVar(page, '--sidebar-accent')
+    const ringOf = (id: string) =>
+      discOf(groupToken(page, id)).evaluate((el) => window.getComputedStyle(el).boxShadow)
+    // With flyouts, the open group wears a ring, which cannot pass for the page on screen.
+    await groupToken(page, 'planning').click()
+    await expect(groupToken(page, 'planning')).toHaveAttribute('aria-expanded', 'true')
+    expect(await ringOf('planning')).toContain(accent)
+    expect(await isLit(groupToken(page, 'planning'))).toBe(false)
+    await page.keyboard.press('Escape')
+    await expect(groupToken(page, 'planning')).toHaveAttribute('aria-expanded', 'false')
+    // In the open layout the chevron and the node line say a group is open: no ring.
+    await page.getByRole('button', { name: 'Keep the sidebar open' }).click()
+    await expect(shell(page)).toHaveAttribute('data-rail', 'open')
+    const reports = groupToken(page, 'reports')
+    if ((await reports.getAttribute('aria-expanded')) !== 'true') await reports.click()
+    await expect(reports).toHaveAttribute('aria-expanded', 'true')
+    expect(await ringOf('reports')).not.toContain(accent)
+    // The page's own row: its token lit, and no ground of its own under the row.
+    const tags = page.getByTestId('nav-link-tags')
+    await expect.poll(() => isLit(tags)).toBe(true)
+    await page.mouse.move(900, 400)
+    await expect(tags).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+  })
+
+  test('wipes the light from page to page in step with the moon, never fading it', async ({
+    page,
+  }) => {
+    await openRail(page, { hash: 'dashboard' })
+    const from = page.getByTestId('nav-link-dashboard')
+    const to = page.getByTestId('nav-link-transactions')
+    await expect.poll(() => isLit(from)).toBe(true)
+    const timing = (token: Locator) =>
+      lit(token).evaluate((el) => {
+        const cs = window.getComputedStyle(el)
+        const ms = (v: string) => (v.trim().endsWith('ms') ? parseFloat(v) : parseFloat(v) * 1000)
+        return {
+          property: cs.transitionProperty,
+          start: ms(cs.transitionDelay),
+          end: ms(cs.transitionDelay) + ms(cs.transitionDuration),
+        }
+      })
+    const moonMs = await mainNav(page)
+      .locator('[class*="_moon_"]')
+      .evaluate((el) => {
+        const cs = window.getComputedStyle(el)
+        const props = cs.transitionProperty.split(',').map((p) => p.trim())
+        const durations = cs.transitionDuration.split(',').map((d) => d.trim())
+        const d = durations[props.indexOf('transform') % durations.length]
+        return d.endsWith('ms') ? parseFloat(d) : parseFloat(d) * 1000
+      })
+    expect(moonMs).toBe(320)
+    // A page going out goes as the moon leaves it; the page coming in lights as the moon lands.
+    const leaving = await timing(to)
+    const arriving = await timing(from)
+    expect(leaving).toMatchObject({ property: 'clip-path', start: 0 })
+    expect(leaving.end).toBeLessThanOrEqual(moonMs)
+    expect(arriving.property).toBe('clip-path')
+    expect(arriving.end).toBe(moonMs)
+
+    // Every frame of one move at a tenth of the speed: only the wipe's circle changes on a disc.
+    const cdp = await page.context().newCDPSession(page)
+    await cdp.send('Animation.enable')
+    await cdp.send('Animation.setPlaybackRate', { playbackRate: 0.1 })
+    type Frames = { seen: string[]; between: number; count: number }
+    let frames: Frames
+    try {
+      // Read in the page on every animation frame, from the hash change until the discs are still.
+      frames = await page.evaluate(
+        () =>
+          new Promise<Frames>((resolve) => {
+            const rail = document.querySelector('[data-layout]') as HTMLElement
+            const seen = new Set<string>()
+            let between = 0
+            let count = 0
+            const t0 = window.performance.now()
+            const step = () => {
+              count++
+              const props = document
+                .getAnimations()
+                .filter((a) => {
+                  const target = (a.effect as KeyframeEffect | null)?.target
+                  return (
+                    target instanceof Element &&
+                    rail.contains(target) &&
+                    !!target.closest('[class*="_disc_"]')
+                  )
+                })
+                .map((a) =>
+                  a instanceof CSSTransition
+                    ? a.transitionProperty
+                    : a instanceof CSSAnimation
+                      ? `animation ${a.animationName}`
+                      : 'script'
+                )
+              props.forEach((p) => seen.add(p))
+              const clips = [...rail.querySelectorAll('[class*="_lit_"]')].map(
+                (el) => window.getComputedStyle(el).clipPath
+              )
+              if (clips.some((c) => !/^circle\((0px|100%) at /.test(c))) between++
+              if ((props.length === 0 && between > 0) || window.performance.now() - t0 > 8000) {
+                resolve({ seen: [...seen], between, count })
+              } else {
+                requestAnimationFrame(step)
+              }
+            }
+            window.location.hash = '#transactions'
+            requestAnimationFrame(step)
+          })
+      )
+    } finally {
+      await cdp.send('Animation.setPlaybackRate', { playbackRate: 1 })
+      await cdp.detach()
+    }
+    expect(frames.seen).toEqual(['clip-path'])
+    expect(frames.between).toBeGreaterThan(10)
+    await expectCurrent(page, 'transactions')
+    await expect.poll(() => isLit(to)).toBe(true)
+    expect(await isLit(from)).toBe(false)
+  })
+
+  test('draws every glyph at one weight, 1.3 to 1.5 px, on the rail, its panel and the open layout', async ({
+    page,
+  }) => {
+    await openRail(page)
+    const check = async (where: string) => {
+      const strokes = await glyphStrokes(page)
+      expect(strokes.length, where).toBeGreaterThan(10)
+      expect(
+        strokes.filter((s) => s.px < 1.3 || s.px > 1.5),
+        where
+      ).toEqual([])
+    }
+    await check('rail')
+    await chipOf(page).click()
+    await expect(popover(page)).toBeVisible()
+    await check('rail with the household panel')
+    await page.keyboard.press('Escape')
+    await page.getByRole('button', { name: 'Keep the sidebar open' }).click()
+    await expect(shell(page)).toHaveAttribute('data-rail', 'open')
+    await settled(railBox(page))
+    await check('open layout')
+  })
+
+  test("keeps each satellite clear of its token's focus ring and inside the rail", async ({
+    page,
+  }) => {
+    await openRail(page)
+    await expect(shell(page)).toHaveAttribute('data-rail', 'rail')
+    await expectSatellitesClear(page)
+  })
+
+  test('in the open layout, sets group rows as wide as page rows, their chevrons on one line, and no satellites', async ({
+    page,
+  }) => {
+    await openRail(page, { store: { sidebarPinned: '1' } })
+    await expect(shell(page)).toHaveAttribute('data-rail', 'open')
+    await settled(railBox(page))
+    const m = await page.evaluate(
+      (ids) => {
+        const rail = document.querySelector('[data-layout]') as HTMLElement
+        const pageRow = (
+          rail.querySelector('[data-test-id="nav-link-dashboard"]') as HTMLElement
+        ).getBoundingClientRect()
+        const groups = ids.map(
+          (id) => rail.querySelector(`button[aria-controls="rail-group-${id}"]`) as HTMLElement
+        )
+        return {
+          page: [pageRow.left, pageRow.width],
+          groups: groups.map((g) => [
+            g.getBoundingClientRect().left,
+            g.getBoundingClientRect().width,
+          ]),
+          chevrons: groups.map(
+            (g) =>
+              (g.querySelector('[class*="_chev_"]') as HTMLElement).getBoundingClientRect().right
+          ),
+          satellites: [...rail.querySelectorAll('[data-sat]')].filter((s) => s.checkVisibility())
+            .length,
+        }
+      },
+      GROUPS.map((g) => g.id)
+    )
+    m.groups.forEach(([left, width], i) => {
+      near(left, m.page[0], `${GROUPS[i].id}: the row's left edge`)
+      near(width, m.page[1], `${GROUPS[i].id}: the row's width`)
+    })
+    expect(Math.max(...m.chevrons) - Math.min(...m.chevrons)).toBeLessThanOrEqual(0.5)
+    expect(m.satellites).toBe(0)
+  })
+
+  test("pads every flyout evenly, ends its arc under the border, and sets the pin and the wordmark on the head's lines", async ({
+    page,
+  }) => {
+    await openRail(page)
+    const pads: Record<string, number> = {}
+    for (const { id } of GROUPS) {
+      await groupToken(page, id).click()
+      const fly = page.locator(`#rail-group-${id}`)
+      await expect(fly).toBeVisible()
+      await settled(fly)
+      const m = await fly.evaluate((el) => {
+        const box = el.getBoundingClientRect()
+        const inner = box.right - parseFloat(window.getComputedStyle(el).borderRightWidth)
+        let right = -Infinity
+        for (const t of el.querySelectorAll('a, [class*="_caption_"]')) {
+          const r = document.createRange()
+          r.selectNodeContents(t)
+          right = Math.max(right, r.getBoundingClientRect().right)
+        }
+        const arc = el.querySelector('svg[class*="_arc_"]') as SVGSVGElement
+        const ab = arc.getBoundingClientRect()
+        const n = [
+          ...(arc.querySelector('path')?.getAttribute('d') ?? '').matchAll(/-?[\d.]+/g),
+        ].map((x) => Number(x[0]))
+        return {
+          pad: inner - right,
+          clip: window.getComputedStyle(arc).clipPath,
+          w: ab.width,
+          h: ab.height,
+          ends: [
+            [n[0], n[1]],
+            [n[n.length - 2], n[n.length - 1]],
+          ],
+        }
+      })
+      pads[id] = m.pad
+      // Both ends of the arc pass under the border the same way: on or past its inner rounded edge.
+      expect(m.clip, id).toMatch(/round 21px/)
+      for (const [x, y] of m.ends) {
+        const r = 21
+        const qx = Math.abs(x - m.w / 2) - (m.w / 2 - r)
+        const qy = Math.abs(y - m.h / 2) - (m.h / 2 - r)
+        const outside =
+          Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - r
+        expect(outside, `${id}: the arc's end at ${x}, ${y}`).toBeGreaterThanOrEqual(-0.01)
+      }
+      await page.keyboard.press('Escape')
+      await expect(fly).toBeHidden()
+    }
+    const all = Object.values(pads)
+    expect(Math.max(...all) - Math.min(...all), JSON.stringify(pads)).toBeLessThanOrEqual(2)
+
+    await page.getByRole('button', { name: 'Keep the sidebar open' }).click()
+    await expect(shell(page)).toHaveAttribute('data-rail', 'open')
+    await settled(railBox(page))
+    const head = await page.evaluate(() => {
+      const rail = document.querySelector('[data-layout]') as HTMLElement
+      const mid = (el: Element) => {
+        const b = el.getBoundingClientRect()
+        return b.top + b.height / 2
+      }
+      return {
+        logo: mid(rail.querySelector('svg[viewBox="0 0 96 96"]') as Element),
+        pin: mid(rail.querySelector('[class*="_pin_"]') as Element),
+      }
+    })
+    near(head.pin, head.logo, "the pin's centre line")
+    near(
+      await textStart(railBox(page).locator('[class*="_wordmark_"]')),
+      await textStart(page.getByTestId('nav-link-dashboard').locator('[class*="_pill_"]')),
+      "the wordmark's first letter"
+    )
+  })
+
+  test('opens from a link carrying ?redesign=1, closes from one carrying ?redesign=0, and keeps the choice', async ({
+    page,
+  }) => {
+    await openRail(page)
+    await expect(railBox(page)).toHaveCount(1)
+    const stored = () => page.evaluate(() => localStorage.getItem('tc_redesign'))
+    await page.goto(`${E2E_BASE}/?redesign=0#dashboard`, { waitUntil: 'domcontentloaded' })
+    await expect(page.getByTestId('nav-link-dashboard')).toBeVisible({ timeout: 20000 })
+    await expect(railBox(page)).toHaveCount(0)
+    expect(await stored()).toBe('0')
+    // Later loads without it keep the choice.
+    await page.goto(`${E2E_BASE}/#transactions`, { waitUntil: 'domcontentloaded' })
+    await expect(page.getByTestId('nav-link-transactions')).toBeVisible({ timeout: 20000 })
+    await expect(railBox(page)).toHaveCount(0)
+    await page.goto(`${E2E_BASE}/?redesign=1#dashboard`, { waitUntil: 'domcontentloaded' })
+    await expect(railBox(page)).toHaveCount(1, { timeout: 20000 })
+    expect(await stored()).toBe('1')
+    // Any other value leaves the stored choice alone.
+    await page.goto(`${E2E_BASE}/?redesign=yes#dashboard`, { waitUntil: 'domcontentloaded' })
+    await expect(railBox(page)).toHaveCount(1, { timeout: 20000 })
+    expect(await stored()).toBe('1')
+  })
+
+  test('closes the household panel before Manage Account opens its dialog', async ({ page }) => {
+    await openRail(page)
+    await chipOf(page).click()
+    await expect(popover(page)).toBeVisible()
+    // The order the page changes in, as it happens: the panel's removal, the dialog's arrival.
+    await page.evaluate(() => {
+      const log: string[] = []
+      Object.assign(window, { railOrder: log })
+      new MutationObserver((records) => {
+        for (const r of records) {
+          for (const n of r.removedNodes) {
+            if (n instanceof Element && n.id === 'rail-household') log.push('panel closed')
+          }
+          for (const n of r.addedNodes) {
+            if (
+              n instanceof Element &&
+              [...n.querySelectorAll('h3')].some((h) => h.textContent === 'Sign In')
+            ) {
+              log.push('dialog opened')
+            }
+          }
+        }
+      }).observe(document.body, { childList: true, subtree: true })
+    })
+    await popover(page).getByRole('button', { name: 'Manage Account' }).click()
+    await expect(page.getByRole('heading', { name: 'Sign In' })).toBeVisible()
+    await expect(popover(page)).toHaveCount(0)
+    expect(
+      await page.evaluate(() => (window as unknown as { railOrder: string[] }).railOrder)
+    ).toEqual(['panel closed', 'dialog opened'])
+  })
+
+  test("rings a focused profile checkbox the rail's way, whether Enter opened the panel or Tab reached it", async ({
+    page,
+  }) => {
+    await openRail(page)
+    const focusColour = await resolveVar(page, '--sidebar-focus')
+    const ringNow = () =>
+      popover(page).evaluate((pop) => {
+        const input = pop.querySelector('input:focus') as HTMLInputElement | null
+        if (!input) return 'nothing focused'
+        const cell = window.getComputedStyle(input.parentElement as HTMLElement)
+        const own = window.getComputedStyle(input)
+        return [
+          cell.outlineStyle,
+          cell.outlineWidth,
+          cell.outlineColor,
+          cell.outlineOffset,
+          own.outlineStyle,
+        ].join(' ')
+      })
+    const want = `solid 2px ${focusColour} 2px none`
+    const first = popover(page).locator('[data-profile-id] input').first()
+    // From the keyboard: Enter on the chip opens the panel onto the first checkbox.
+    await chipOf(page).focus()
+    await page.keyboard.press('Enter')
+    await expect(popover(page)).toBeVisible()
+    await expect(first).toBeFocused()
+    await expect.poll(ringNow).toBe(want)
+    await page.keyboard.press('Escape')
+    await expect(popover(page)).toHaveCount(0)
+    // Opened by a click, then a walk away and back onto the checkbox from the keyboard.
+    await chipOf(page).click()
+    await expect(popover(page)).toBeVisible()
+    await page.keyboard.press('Tab')
+    await page.keyboard.press('Shift+Tab')
+    await expect(first).toBeFocused()
+    await expect.poll(ringNow).toBe(want)
+  })
+
+  test('sets the household panel on two edges: one for its marks, one for its words', async ({
+    page,
+  }) => {
+    await openRail(page)
+    await chipOf(page).click()
+    await expect(popover(page)).toBeVisible()
+    await settled(popover(page))
+    const m = await popover(page).evaluate((pop) => {
+      const centre = (el: Element) => {
+        const b = el.getBoundingClientRect()
+        return b.left + b.width / 2
+      }
+      const textLeft = (node: Node) => {
+        const r = document.createRange()
+        r.selectNodeContents(node)
+        return r.getBoundingClientRect().left
+      }
+      const words = (button: Element) =>
+        [...button.childNodes].find(
+          (n) => n.nodeType === Node.TEXT_NODE && n.textContent?.trim()
+        ) as Node
+      const acts = [...pop.querySelectorAll('button[class*="_pop-act_"]')]
+      return {
+        marks: [...pop.querySelectorAll('[data-profile-id] [class*="_pop-check_"] > i')].map(
+          centre
+        ),
+        icons: acts.map((a) => centre(a.querySelector('svg') as Element)),
+        names: [...pop.querySelectorAll('[data-profile-id] [class*="_pop-name_"]')].map(textLeft),
+        labels: acts.map((a) => textLeft(words(a))),
+      }
+    })
+    expect(m.marks.length).toBeGreaterThan(0)
+    expect(m.icons.length).toBeGreaterThan(2)
+    for (const x of [...m.marks, ...m.icons]) near(x, m.marks[0], 'a mark of the panel')
+    for (const x of [...m.names, ...m.labels]) near(x, m.names[0], 'the words of the panel')
+  })
+})
+
 test.describe('the captioned rail on a tablet', () => {
   test.use({ viewport: { width: 820, height: 1180 }, hasTouch: true, isMobile: true })
 
@@ -843,6 +1457,17 @@ test.describe('the captioned rail on a tablet', () => {
     }
     await page.getByTestId('nav-link-settings').tap()
     await expectCurrent(page, 'settings')
+  })
+
+  test('draws every glyph at one weight, its satellites clear of the focus ring', async ({
+    page,
+  }) => {
+    await openRail(page)
+    await expect(shell(page)).toHaveAttribute('data-rail', 'captioned')
+    const strokes = await glyphStrokes(page)
+    expect(strokes.length).toBeGreaterThan(10)
+    expect(strokes.filter((s) => s.px < 1.3 || s.px > 1.5)).toEqual([])
+    await expectSatellitesClear(page)
   })
 
   test('captions the chip within its column, and cuts no caption mid-letter', async ({ page }) => {
@@ -935,6 +1560,118 @@ test.describe('the household in local-first mode', () => {
     expect(read.pillRight).toBeLessThanOrEqual(read.chip[1])
     expect(read.cut).toBe(true)
     expect(read.overflow).toBe('ellipsis')
+  })
+
+  test('draws one profile as a token with two letters, and sets the chip as a row of the open layout', async ({
+    page,
+  }) => {
+    await openRail(page, { store: { finance_storage_mode: 'serverless' } })
+    await chipOf(page).click()
+    const name = await popover(page)
+      .locator('[data-profile-id]:has(input:checked) [class*="_pop-name_"]')
+      .innerText()
+    await page.keyboard.press('Escape')
+    await expect(popover(page)).toHaveCount(0)
+    const mark = chipOf(page).locator('[data-kind]')
+    await expect(mark).toHaveCount(1)
+    await expect(mark).toHaveText(initialsFor(name))
+    // Alone, the profile is drawn like a token: its size, its ring, its resting fill, its column.
+    const look = (el: Locator) =>
+      el.evaluate((node) => {
+        const cs = window.getComputedStyle(node)
+        const b = node.getBoundingClientRect()
+        return {
+          w: b.width,
+          h: b.height,
+          x: b.left + b.width / 2,
+          fill: cs.backgroundColor,
+          ring: cs.boxShadow,
+        }
+      })
+    const settingsDisc = discOf(page.getByTestId('nav-link-settings'))
+    for (const layout of ['rail', 'open'] as const) {
+      if (layout === 'open') {
+        await page.getByRole('button', { name: 'Keep the sidebar open' }).click()
+        await expect(shell(page)).toHaveAttribute('data-rail', 'open')
+      }
+      await page.mouse.move(900, 400)
+      await settled(railBox(page))
+      const [got, want] = [await look(mark), await look(settingsDisc)]
+      near(got.w, want.w, `${layout}: the mark's width`)
+      near(got.h, want.h, `${layout}: the mark's height`)
+      near(got.x, want.x, `${layout}: the mark's centre`)
+      expect(got.fill, layout).toBe(want.fill)
+      expect(got.ring, layout).toBe(want.ring)
+    }
+    // Open, the chip is a row like Settings, and Tours is too: one width, the name on the labels'
+    // line, the chevron at the row's end where the group rows end theirs.
+    const row = await page.evaluate(() => {
+      const rail = document.querySelector('[data-layout]') as HTMLElement
+      const q = (s: string) => rail.querySelector(s) as HTMLElement
+      const box = (el: Element) => el.getBoundingClientRect()
+      const settings = q('[data-test-id="nav-link-settings"]')
+      const tours = q('[data-test-id="whats-new-btn"]')
+      const chip = q('[data-test-id="profile-dropdown-btn"]')
+      return {
+        settings: [box(settings).left, box(settings).right],
+        tours: [box(tours).left, box(tours).right],
+        chip: [box(chip).left, box(chip).right],
+        chev: box(chip.querySelector('[class*="_chip-chev_"]') as Element).right,
+        groupChev: box(q('button[aria-controls="rail-group-planning"] [class*="_chev_"]')).right,
+      }
+    })
+    near(row.chip[0], row.settings[0], "the chip row's left edge")
+    near(row.chip[1], row.settings[1], "the chip row's right edge")
+    near(row.tours[0], row.settings[0], "the Tours row's left edge")
+    near(row.tours[1], row.settings[1], "the Tours row's right edge")
+    near(row.chev, row.groupChev, "the chip's chevron")
+    near(
+      await textStart(chipOf(page).locator('[class*="_pill_"]')),
+      await textStart(page.getByTestId('nav-link-settings').locator('[class*="_pill_"]')),
+      "the profile name's first letter"
+    )
+  })
+
+  test('links several profiles, two letters each, and marks the primary one with a ring, never a fill', async ({
+    page,
+  }) => {
+    await openRail(page, { store: { finance_storage_mode: 'serverless' } })
+    await chipOf(page).click()
+    const unticked = popover(page).locator('[data-profile-id] input:not(:checked)')
+    while ((await unticked.count()) > 0) await unticked.first().click()
+    await page.mouse.click(900, 30)
+    await expect(popover(page)).toHaveCount(0)
+    const circles = await chipOf(page)
+      .locator('[data-kind]')
+      .evaluateAll((all) =>
+        all.map((c) => {
+          const cs = window.getComputedStyle(c)
+          return {
+            kind: (c as HTMLElement).dataset.kind,
+            text: c.textContent ?? '',
+            ring: cs.boxShadow,
+            fill: cs.backgroundColor,
+          }
+        })
+      )
+    expect(circles.map((c) => c.kind)).toEqual(['primary', 'other', 'other'])
+    for (const c of circles) expect(c.text).toMatch(/^\p{Lu}\p{L}$/u)
+    const accent = await resolveVar(page, '--sidebar-accent')
+    const railBg = parseColour(
+      await railBox(page).evaluate((el) => window.getComputedStyle(el).backgroundColor)
+    )
+    const ringOn = (ring: string) => {
+      const colour = firstColour(ring)
+      expect(colour, ring).toBeDefined()
+      return contrast(over(parseColour(colour ?? 'rgb(0, 0, 0)'), railBg), railBg)
+    }
+    expect(firstColour(circles[0].ring)).toBe(accent)
+    for (const c of circles) expect(c.fill).not.toBe(accent)
+    for (const c of circles.slice(1)) {
+      expect(firstColour(c.ring)).not.toBe(accent)
+      // The primary's ring stands out from its neighbours'.
+      expect(ringOn(circles[0].ring)).toBeGreaterThan(ringOn(c.ring) * 1.5)
+    }
   })
 })
 

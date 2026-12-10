@@ -91,6 +91,22 @@ describe('the rail icon set', () => {
     }
   })
 
+  it('renders its stroke between 1.3 and 1.5 px at every size the rail draws a glyph', () => {
+    // 16 px: the pin and the chevrons; 18 px: the popover's actions; 20 px: a token on the rail
+    // and on the open rail; 22 px: a token on the captioned rail (sized there by the stylesheet,
+    // which keeps the 20 px glyph's stroke).
+    for (const size of [16, 18, 20, 22]) {
+      const host = document.createElement('div')
+      document.body.append(host)
+      disposers.push(render(() => <RailIcon glyph={CONTROL_ICONS.chevRight} size={size} />, host))
+      const svg = host.querySelector('svg')!
+      expect(Number(svg.getAttribute('width')), `${size} px`).toBe(size)
+      const rendered = (Number(svg.getAttribute('stroke-width')) * size) / 24
+      expect(rendered, `${size} px`).toBeGreaterThanOrEqual(1.3)
+      expect(rendered, `${size} px`).toBeLessThanOrEqual(1.5)
+    }
+  })
+
   it('draws no filled dot under 2 px across at the rail size of 20 px', () => {
     // 2 px at 20 px is 2.4 grid units across, so a radius of 1.2 or more. Smaller dots blur at 1x.
     const all = [...Object.entries(PAGE_ICONS), ...Object.entries(GROUP_ICONS)]
