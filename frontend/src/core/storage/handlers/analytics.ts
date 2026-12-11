@@ -7,6 +7,7 @@ import {
   weeksAsked,
   weeksOfMonth,
 } from '../../../../../shared/calendarWeeks'
+import { excludeInternalTransferPairs } from '../../../../../shared/crossProfileTransfer'
 import { seedDefaultCategories } from '../idb'
 import {
   computeLocalDataScope,
@@ -59,7 +60,13 @@ export async function analyticsDailyHeatmap(query: URLSearchParams): Promise<Res
     const type = query.get('type') === 'income' ? 'income' : 'expense'
 
     const tagId = tagIdFromQuery(query)
-    const allTxns = await filterTransactionsByTag(await adapter.listTransactions(), tagId)
+    const allTxns = await filterTransactionsByTag(
+      excludeInternalTransferPairs(
+        await adapter.listTransactions(),
+        adapter.getCurrentProfileIds()
+      ),
+      tagId
+    )
     const allCats = await adapter.listCategories()
     const includeExcluded = includeExcludedFromQuery(query)
     const excludedIds = excludedCategoryIds(allCats)
@@ -118,7 +125,13 @@ export async function analyticsCategoryTrends(query: URLSearchParams): Promise<R
     const numDays = Math.round((edDate.getTime() - sdDate.getTime()) / 86400000) + 1
 
     const tagId = tagIdFromQuery(query)
-    const allTxns = await filterTransactionsByTag(await adapter.listTransactions(), tagId)
+    const allTxns = await filterTransactionsByTag(
+      excludeInternalTransferPairs(
+        await adapter.listTransactions(),
+        adapter.getCurrentProfileIds()
+      ),
+      tagId
+    )
     const allTypeCats = await adapter.listCategories(type as 'income' | 'expense')
     const includeExcluded = includeExcludedFromQuery(query)
     const excludedIds = excludedCategoryIds(allTypeCats)
@@ -290,7 +303,13 @@ export async function analyticsSankey(query: URLSearchParams): Promise<Response>
     const endStr = `${year}-${String(month).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`
 
     const tagId = tagIdFromQuery(query)
-    const allTxns = await filterTransactionsByTag(await adapter.listTransactions(), tagId)
+    const allTxns = await filterTransactionsByTag(
+      excludeInternalTransferPairs(
+        await adapter.listTransactions(),
+        adapter.getCurrentProfileIds()
+      ),
+      tagId
+    )
     const budgets = tagId !== null ? [] : await adapter.listBudgets()
     const allCats = await adapter.listCategories()
     const includeExcluded = includeExcludedFromQuery(query)
@@ -426,7 +445,13 @@ export async function statsMonthly(query: URLSearchParams): Promise<Response> {
     const tagId = tagIdFromQuery(query)
     const allCats = await adapter.listCategories()
     const excludedIds = excludedCategoryIds(allCats)
-    const taggedTxns = await filterTransactionsByTag(await adapter.listTransactions(), tagId)
+    const taggedTxns = await filterTransactionsByTag(
+      excludeInternalTransferPairs(
+        await adapter.listTransactions(),
+        adapter.getCurrentProfileIds()
+      ),
+      tagId
+    )
     const profileTxns = filterExcludedTransactions(taggedTxns, excludedIds, includeExcluded)
 
     // Bucket income/expense by YYYY-MM in ONE pass instead of doing three full

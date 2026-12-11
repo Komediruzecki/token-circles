@@ -11,6 +11,7 @@ import {
 } from '../category-exclusion';
 import { tagFilterClause, tagIdFromRequest } from '../tag-filter';
 import { balanceDeltasFor, baseAmount } from './transactions';
+import { internalTransferNettingSql } from '../cross-profile-netting';
 import { dueWithin, type ScheduledBill } from '../../../shared/billSchedule';
 
 // Port of backend/routes/dashboard.js — read-only aggregations over
@@ -89,17 +90,20 @@ dashboardRoutes.get('/api/dashboard', requireAuth, async (c) => {
   const prevLastDay = new Date(prevYear, prevMonth, 0).getDate();
   const prevEndDate = `${prevYear}-${String(prevMonth).padStart(2, '0')}-${String(prevLastDay).padStart(2, '0')}`;
 
+  const netT = internalTransferNettingSql('t', pids);
+
   const monthly = await db.all<TypeTotalRow>(
     c.env.DB,
     `SELECT t.type, SUM(COALESCE(t.amount_local, t.amount)) as total, COUNT(*) as count
      FROM transactions t
      LEFT JOIN categories c ON t.category_id = c.id AND c.profile_id = t.profile_id
-     WHERE t.profile_id IN (${inClause}) AND t.date >= ? AND t.date <= ?${exclSql}${tagFilter.sql}
+     WHERE t.profile_id IN (${inClause}) AND t.date >= ? AND t.date <= ?${exclSql}${tagFilter.sql}${netT.clause}
      GROUP BY t.type`,
     ...pids,
     startDate,
     endDate,
-    ...tagFilter.params
+    ...tagFilter.params,
+    ...netT.params
   );
 
   const summary = { income: 0, expense: 0, balance: 0 };
@@ -117,12 +121,13 @@ dashboardRoutes.get('/api/dashboard', requireAuth, async (c) => {
         `SELECT t.type, SUM(COALESCE(t.amount_local, t.amount)) as total
          FROM transactions t
          LEFT JOIN categories c ON t.category_id = c.id AND c.profile_id = t.profile_id
-         WHERE t.profile_id IN (${inClause}) AND t.date >= ? AND t.date <= ?${exclSql}${tagFilter.sql}
+         WHERE t.profile_id IN (${inClause}) AND t.date >= ? AND t.date <= ?${exclSql}${tagFilter.sql}${netT.clause}
          GROUP BY t.type`,
         ...pids,
         prevStartDate,
         prevEndDate,
-        ...tagFilter.params
+        ...tagFilter.params,
+        ...netT.params
       );
 
   const prevSummary = { income: 0, expense: 0, balance: 0 };
@@ -147,11 +152,12 @@ dashboardRoutes.get('/api/dashboard', requireAuth, async (c) => {
   // Category breakdown for expenses.
   const expenseByCategory = await db.all(
     c.env.DB,
-    `SELECT c.name as category_name, c.color as category_color, SUM(COALESCE(t.amount_local, t.amount)) as total FROM transactions t LEFT JOIN categories c ON t.category_id = c.id AND c.profile_id = t.profile_id WHERE t.profile_id IN (${inClause}) AND t.type = 'expense' AND t.date >= ? AND t.date <= ?${exclSql}${tagFilter.sql} GROUP BY c.id, c.name, c.color ORDER BY total DESC`,
+    `SELECT c.name as category_name, c.color as category_color, SUM(COALESCE(t.amount_local, t.amount)) as total FROM transactions t LEFT JOIN categories c ON t.category_id = c.id AND c.profile_id = t.profile_id WHERE t.profile_id IN (${inClause}) AND t.type = 'expense' AND t.date >= ? AND t.date <= ?${exclSql}${tagFilter.sql}${netT.clause} GROUP BY c.id, c.name, c.color ORDER BY total DESC`,
     ...pids,
     startDate,
     endDate,
-    ...tagFilter.params
+    ...tagFilter.params,
+    ...netT.params
   );
 
   // Account balances.
@@ -260,19 +266,21 @@ dashboardRoutes.get('/api/dashboard/summary', requireAuth, async (c) => {
     endDate = `${yNum + 1}-01-01`;
   }
 
+  const netT = internalTransferNettingSql('t', pids);
   const monthly = await db.all<TypeTotalRow>(
     c.env.DB,
     `
     SELECT t.type, SUM(COALESCE(t.amount_local, t.amount)) as total, COUNT(*) as count
     FROM transactions t
     LEFT JOIN categories c ON t.category_id = c.id AND c.profile_id = t.profile_id
-    WHERE t.profile_id IN (${inClause}) AND t.date >= ? AND t.date < ?${exclSql}${tagFilter.sql}
+    WHERE t.profile_id IN (${inClause}) AND t.date >= ? AND t.date < ?${exclSql}${tagFilter.sql}${netT.clause}
     GROUP BY t.type
     `,
     ...pids,
     startDate,
     endDate,
-    ...tagFilter.params
+    ...tagFilter.params,
+    ...netT.params
   );
 
   const summary = { income: 0, expense: 0, transfer: 0, balance: 0 };
@@ -306,12 +314,13 @@ dashboardRoutes.get('/api/dashboard/summary', requireAuth, async (c) => {
     SELECT t.type, SUM(COALESCE(t.amount_local, t.amount)) as total
     FROM transactions t
     LEFT JOIN categories c ON t.category_id = c.id AND c.profile_id = t.profile_id
-    WHERE t.profile_id IN (${inClause}) AND t.date >= ?${exclSql}${tagFilter.sql}
+    WHERE t.profile_id IN (${inClause}) AND t.date >= ?${exclSql}${tagFilter.sql}${netT.clause}
     GROUP BY t.type
     `,
     ...pids,
     yearStart,
-    ...tagFilter.params
+    ...tagFilter.params,
+    ...netT.params
   );
   const ytdSummary: { income: number; expense: number; net?: number } = { income: 0, expense: 0 };
   for (const r of ytd) {
@@ -343,12 +352,13 @@ dashboardRoutes.get('/api/dashboard/summary', requireAuth, async (c) => {
     `SELECT t.type, SUM(COALESCE(t.amount_local, t.amount)) as total
      FROM transactions t
      LEFT JOIN categories c ON t.category_id = c.id AND c.profile_id = t.profile_id
-     WHERE t.profile_id IN (${inClause}) AND t.date >= ? AND t.date < ?${exclSql}${tagFilter.sql}
+     WHERE t.profile_id IN (${inClause}) AND t.date >= ? AND t.date < ?${exclSql}${tagFilter.sql}${netT.clause}
      GROUP BY t.type`,
     ...pids,
     prevStartDate,
     prevEndDate,
-    ...tagFilter.params
+    ...tagFilter.params,
+    ...netT.params
   );
   const prevSummary = { income: 0, expense: 0 };
   for (const r of prevMonthly) {
@@ -403,18 +413,20 @@ dashboardRoutes.get('/api/dashboard/charts', requireAuth, async (c) => {
   const startStr = startDate.toISOString().split('T')[0];
   const endStr = endDate.toISOString().split('T')[0];
 
+  const netT = internalTransferNettingSql('t', pids);
   const byCategory = await db.all(
     c.env.DB,
     `
     SELECT c.name, c.color, c.icon, SUM(COALESCE(t.amount_local, t.amount)) as total, COUNT(*) as count
     FROM transactions t
     JOIN categories c ON t.category_id = c.id AND c.profile_id = t.profile_id
-    WHERE t.profile_id IN (${inClause}) AND t.type = 'expense'${exclSql}${tagFilter.sql}
+    WHERE t.profile_id IN (${inClause}) AND t.type = 'expense'${exclSql}${tagFilter.sql}${netT.clause}
     GROUP BY c.id
     ORDER BY total DESC
     `,
     ...pids,
-    ...tagFilter.params
+    ...tagFilter.params,
+    ...netT.params
   );
 
   const monthly = await db.all<{ month: string; type: string | null; total: number | null }>(
@@ -423,14 +435,15 @@ dashboardRoutes.get('/api/dashboard/charts', requireAuth, async (c) => {
     SELECT strftime('%Y-%m', t.date) as month, t.type, SUM(COALESCE(t.amount_local, t.amount)) as total
     FROM transactions t
     LEFT JOIN categories c ON t.category_id = c.id AND c.profile_id = t.profile_id
-    WHERE t.profile_id IN (${inClause}) AND t.date >= ? AND t.date <= ? AND t.type IN ('income', 'expense')${exclSql}${tagFilter.sql}
+    WHERE t.profile_id IN (${inClause}) AND t.date >= ? AND t.date <= ? AND t.type IN ('income', 'expense')${exclSql}${tagFilter.sql}${netT.clause}
     GROUP BY month, t.type
     ORDER BY month
     `,
     ...pids,
     startStr,
     endStr,
-    ...tagFilter.params
+    ...tagFilter.params,
+    ...netT.params
   );
 
   const monthlyMap: Record<
@@ -489,16 +502,18 @@ dashboardRoutes.get('/api/dashboard/net-worth', requireAuth, async (c) => {
   const totalNetWorth = accounts.reduce((sum, a) => sum + (a.balance || 0), 0);
 
   // Monthly net flow (income - expense) across all transactions.
+  const net = internalTransferNettingSql('', pids);
   const monthly = await db.all<{ month: string; type: string | null; total: number | null }>(
     c.env.DB,
     `
     SELECT strftime('%Y-%m', date) as month, type, SUM(COALESCE(amount_local, amount)) as total
     FROM transactions
-    WHERE profile_id IN (${inClause}) AND type IN ('income', 'expense')
+    WHERE profile_id IN (${inClause}) AND type IN ('income', 'expense')${net.clause}
     GROUP BY month, type
     ORDER BY month
     `,
-    ...pids
+    ...pids,
+    ...net.params
   );
 
   const monthlyMap: Record<string, { month: string; net: number }> = {};

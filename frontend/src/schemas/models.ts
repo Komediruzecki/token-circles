@@ -10,6 +10,13 @@ export const ProfileSchema = z.object({
   id: z.number(),
   name: z.string(),
   created_at: z.string(),
+  household_id: z.number().nullable().optional(),
+  visibility: z.string().optional(),
+  is_owner: z
+    .boolean()
+    .or(z.number().transform((n) => !!n))
+    .optional(),
+  household_name: z.string().nullable().optional(),
 })
 
 export const CategorySchema = z.object({
@@ -95,6 +102,8 @@ export const TransactionSchema = z.object({
   tags: z.array(z.object({ id: z.number(), name: z.string(), color: z.string() })).optional(),
   receipt_id: z.number().nullable().optional(),
   receipt_name: z.string().optional().nullable(),
+  transfer_group_id: z.string().nullable().optional(),
+  transfer_role: z.string().nullable().optional(),
 })
 
 export const BudgetSchema = z.object({

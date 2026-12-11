@@ -1,6 +1,7 @@
 /**
  * ExportImport handlers — IndexedDB-backed implementations
  */
+import { excludeInternalTransferPairs } from '../../../../../shared/crossProfileTransfer'
 import { EXPORT_MESSAGES, exportFile, isExportKind } from '../../../../../shared/exportColumns'
 import { localToday } from '../../../utils/period'
 import { computeBalanceDeltas, getDB, seedDemoProfiles } from '../idb'
@@ -266,6 +267,10 @@ export async function dashboardMain(query: URLSearchParams): Promise<Response> {
     const allProfileTxns = await adapter.listTransactions()
     const tagId = tagIdFromQuery(query)
     const profileTxns = await filterTransactionsByTag(allProfileTxns, tagId)
+    const nettedTxns = await filterTransactionsByTag(
+      excludeInternalTransferPairs(allProfileTxns, adapter.getCurrentProfileIds()),
+      tagId
+    )
     const cats = await adapter.listCategories()
     const catMap = new Map(cats.map((c) => [c.id, c]))
     const includeExcluded = includeExcludedFromQuery(query)
@@ -273,8 +278,13 @@ export async function dashboardMain(query: URLSearchParams): Promise<Response> {
 
     // Current period
     const currentTxns = profileTxns.filter((t) => t.date >= startDate && t.date <= endDate)
+    const nettedCurrentTxns = nettedTxns.filter((t) => t.date >= startDate && t.date <= endDate)
     const allCurrentTxns = allProfileTxns.filter((t) => t.date >= startDate && t.date <= endDate)
-    const visibleCurrentTxns = filterExcludedTransactions(currentTxns, excludedIds, includeExcluded)
+    const visibleCurrentTxns = filterExcludedTransactions(
+      nettedCurrentTxns,
+      excludedIds,
+      includeExcluded
+    )
     const currentIncome = visibleCurrentTxns
       .filter((t) => t.type === 'income')
       .reduce((s, t) => s + getAmount(t as unknown as Record<string, unknown>), 0)
@@ -284,7 +294,7 @@ export async function dashboardMain(query: URLSearchParams): Promise<Response> {
 
     // Previous month
     const prevTxns = filterExcludedTransactions(
-      profileTxns.filter((t) => t.date >= prevStart && t.date <= prevEnd),
+      nettedTxns.filter((t) => t.date >= prevStart && t.date <= prevEnd),
       excludedIds,
       includeExcluded
     )
@@ -345,7 +355,7 @@ export async function dashboardMain(query: URLSearchParams): Promise<Response> {
     }
 
     const upcomingBills = await dashboardUpcomingBills()
-    const dataScope = computeLocalDataScope(cats, currentTxns, includeExcluded)
+    const dataScope = computeLocalDataScope(cats, nettedCurrentTxns, includeExcluded)
 
     return json({
       totalIncome: currentIncome,
@@ -385,13 +395,23 @@ export async function dashboardSummary(query: URLSearchParams): Promise<Response
       endDate = `${y + 1}-01-01`
     }
 
+    const allProfileTxns = await adapter.listTransactions()
     const tagId = tagIdFromQuery(query)
-    const profileTxns = await filterTransactionsByTag(await adapter.listTransactions(), tagId)
+    const profileTxns = await filterTransactionsByTag(allProfileTxns, tagId)
+    const nettedTxns = await filterTransactionsByTag(
+      excludeInternalTransferPairs(allProfileTxns, adapter.getCurrentProfileIds()),
+      tagId
+    )
     const cats = await adapter.listCategories()
     const includeExcluded = includeExcludedFromQuery(query)
     const excludedIds = excludedCategoryIds(cats)
     const periodTxns = profileTxns.filter((t) => t.date >= startDate && t.date < endDate)
-    const visiblePeriodTxns = filterExcludedTransactions(periodTxns, excludedIds, includeExcluded)
+    const nettedPeriodTxns = nettedTxns.filter((t) => t.date >= startDate && t.date < endDate)
+    const visiblePeriodTxns = filterExcludedTransactions(
+      nettedPeriodTxns,
+      excludedIds,
+      includeExcluded
+    )
 
     const income = visiblePeriodTxns
       .filter((t) => t.type === 'income')
@@ -416,7 +436,7 @@ export async function dashboardSummary(query: URLSearchParams): Promise<Response
     }
 
     const prevTxns = filterExcludedTransactions(
-      profileTxns.filter((t) => t.date >= prevStart && t.date < prevEnd),
+      nettedTxns.filter((t) => t.date >= prevStart && t.date < prevEnd),
       excludedIds,
       includeExcluded
     )
@@ -430,7 +450,7 @@ export async function dashboardSummary(query: URLSearchParams): Promise<Response
     // YTD
     const ytdStart = `${y}-01-01`
     const ytdTxns = filterExcludedTransactions(
-      profileTxns.filter((t) => t.date >= ytdStart),
+      nettedTxns.filter((t) => t.date >= ytdStart),
       excludedIds,
       includeExcluded
     )
@@ -446,7 +466,7 @@ export async function dashboardSummary(query: URLSearchParams): Promise<Response
       .sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id)
       .slice(0, 10)
 
-    const dataScope = computeLocalDataScope(cats, periodTxns, includeExcluded)
+    const dataScope = computeLocalDataScope(cats, nettedPeriodTxns, includeExcluded)
 
     return json({
       summary: { income, expense, transfer, balance: income - expense },
@@ -477,7 +497,13 @@ export async function dashboardCharts(query: URLSearchParams): Promise<Response>
     const endStr = localToday(endDate)
 
     const tagId = tagIdFromQuery(query)
-    const allTxns = await filterTransactionsByTag(await adapter.listTransactions(), tagId)
+    const allTxns = await filterTransactionsByTag(
+      excludeInternalTransferPairs(
+        await adapter.listTransactions(),
+        adapter.getCurrentProfileIds()
+      ),
+      tagId
+    )
     const rangeTxns = allTxns.filter((t) => t.date >= startStr && t.date <= endStr)
 
     // By category
@@ -546,7 +572,10 @@ export async function dashboardNetWorth(): Promise<Response> {
     const totalNetWorth = accts.reduce((s, a) => s + (a.balance || 0), 0)
 
     // Monthly net flow from all transactions
-    const allTxns = await adapter.listTransactions()
+    const allTxns = excludeInternalTransferPairs(
+      await adapter.listTransactions(),
+      adapter.getCurrentProfileIds()
+    )
     const profileTxns = allTxns.filter((t) => t.type === 'income' || t.type === 'expense')
     const monthlyMap: Record<string, { month: string; net: number }> = {}
     for (const t of profileTxns) {

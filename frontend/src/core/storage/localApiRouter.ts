@@ -251,7 +251,7 @@ const routes: RouteDef[] = [
     pattern: /^\/accounts$/,
     methods: ['GET', 'POST'],
     handler: dispatch({
-      GET: () => h.accountsList(),
+      GET: (ctx) => h.accountsList(ctx.headers),
       POST: (ctx) => h.accountsCreate(ctx.body),
     }),
   },
@@ -910,6 +910,23 @@ const routes: RouteDef[] = [
     pattern: /^\/portfolio\/prices$/,
     methods: ['POST'],
     handler: dispatch({ POST: (ctx) => h.portfolioPrices(ctx.body) }),
+  },
+
+  // ── Cross-profile transfers ──
+  {
+    pattern: /^\/transfers\/cross-profile$/,
+    methods: ['POST'],
+    handler: dispatch({ POST: (ctx) => h.crossProfileTransferCreate(ctx.body) }),
+  },
+  {
+    pattern: /^\/transfers\/balances$/,
+    methods: ['GET'],
+    handler: dispatch({ GET: () => h.crossProfileTransferBalances() }),
+  },
+  {
+    pattern: /^\/transfers\/cross-profile\/([^/]+)$/,
+    methods: ['DELETE'],
+    handler: dispatch({ DELETE: (ctx) => h.crossProfileTransferDelete(ctx.params) }),
   },
 ]
 

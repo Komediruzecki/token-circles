@@ -50,6 +50,10 @@ export interface Profile {
   id: ProfileId
   name: string
   created_at: string
+  household_id?: number | null
+  visibility?: string
+  is_owner?: boolean
+  household_name?: string | null
 }
 
 // ============ TRANSACTIONS ============
@@ -78,6 +82,8 @@ export interface Transaction {
   tags?: Array<{ id: number; name: string; color: string }>
   receipt_id?: number | null
   receipt_name?: string | null
+  transfer_group_id?: string | null
+  transfer_role?: string | null
 }
 
 // ============ TAGS ============

@@ -254,3 +254,10 @@ export {
 
 // Logs (split module)
 export { logsClear, logsCreate, logsList } from './handlers/logs'
+
+// Cross-profile transfers
+export {
+  crossProfileTransferBalances,
+  crossProfileTransferCreate,
+  crossProfileTransferDelete,
+} from './handlers/transfers'

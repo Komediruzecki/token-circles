@@ -16,11 +16,20 @@ import {
   notFound,
   ok,
   refuse,
+  targetProfileIdsFromHeaders,
 } from './helpers'
 import { normalizeAccount } from './normalize'
 import type { BalanceSnapshot } from '../../../../../shared/netWorthTimeline'
 
-export async function accountsList(): Promise<Response> {
+export async function accountsList(headers?: HeadersInit): Promise<Response> {
+  const explicit = targetProfileIdsFromHeaders(headers)
+  if (explicit && explicit.length > 0) {
+    const db = await getDB()
+    const rows = (
+      await Promise.all(explicit.map((pid) => db.getAllFromIndex('accounts', 'by_profile', pid)))
+    ).flat()
+    return json(rows.map(normalizeAccount))
+  }
   const accts = await adapter.listAccounts()
   return json(accts.map(normalizeAccount))
 }

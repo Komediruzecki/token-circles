@@ -11,6 +11,7 @@ import {
   queryDataScopeSummary,
 } from '../category-exclusion';
 import { tagFilterClause, tagIdFromRequest } from '../tag-filter';
+import { internalTransferNettingSql } from '../cross-profile-netting';
 import { daysOfWeek, weekLabel, weeksAsked, weeksOfMonth } from '../../../shared/calendarWeeks';
 
 // Port of backend/routes/analytics.js — read-only stats/analytics aggregations.
@@ -47,6 +48,7 @@ analyticsRoutes.get('/api/stats/monthly', requireAuth, async (c) => {
   const startStr = startDate.toISOString().split('T')[0];
   const endStr = endDate.toISOString().split('T')[0];
 
+  const netT = internalTransferNettingSql('t', pids);
   const rows = await db.all<{ month: string; type: string | null; total: number | null }>(
     c.env.DB,
     `
@@ -55,14 +57,15 @@ analyticsRoutes.get('/api/stats/monthly', requireAuth, async (c) => {
       FROM transactions t
       LEFT JOIN categories c ON t.category_id = c.id AND c.profile_id = t.profile_id
       WHERE t.profile_id IN (${inClause})
-        AND t.date >= ? AND t.date <= ? AND t.type IN ('income', 'expense')${exclSql}${tagFilter.sql}
+        AND t.date >= ? AND t.date <= ? AND t.type IN ('income', 'expense')${exclSql}${tagFilter.sql}${netT.clause}
       GROUP BY month, t.type
       ORDER BY month
     `,
     ...pids,
     startStr,
     endStr,
-    ...tagFilter.params
+    ...tagFilter.params,
+    ...netT.params
   );
 
   const map: Record<string, { month: string; income: number; expense: number; net?: number }> = {};
@@ -91,6 +94,7 @@ analyticsRoutes.get('/api/analytics/daily-heatmap', requireAuth, async (c) => {
   const tagId = tagIdFromRequest(c);
   const tagFilter = tagFilterClause(tagId, pids, 't');
 
+  const netT = internalTransferNettingSql('t', pids);
   const rows = await db.all<{ date: string; total: number | null }>(
     c.env.DB,
     `SELECT t.date, SUM(COALESCE(t.amount_local, t.amount)) as total
@@ -98,12 +102,13 @@ analyticsRoutes.get('/api/analytics/daily-heatmap', requireAuth, async (c) => {
        LEFT JOIN categories c ON t.category_id = c.id AND c.profile_id = t.profile_id
        WHERE t.profile_id IN (${inClause})
          AND substr(t.date, 1, 4) = ?
-         AND t.type = ?${exclSql}${tagFilter.sql}
+         AND t.type = ?${exclSql}${tagFilter.sql}${netT.clause}
        GROUP BY t.date`,
     ...pids,
     String(year),
     type,
-    ...tagFilter.params
+    ...tagFilter.params,
+    ...netT.params
   );
 
   const dates: Record<string, number | null> = {};
@@ -204,6 +209,7 @@ analyticsRoutes.get('/api/analytics/category-trends', requireAuth, async (c) => 
   const numDays = Math.round((endDate.getTime() - startDate.getTime()) / (1000 * 60 * 60 * 24)) + 1;
 
   // Transactions and categories filtered by type (income or expense).
+  const netT = internalTransferNettingSql('t', pids);
   const transactions = await db.all<{
     date: string;
     amount: number;
@@ -212,12 +218,13 @@ analyticsRoutes.get('/api/analytics/category-trends', requireAuth, async (c) => 
     cat_color: string | null;
   }>(
     c.env.DB,
-    `SELECT t.date, COALESCE(t.amount_local, t.amount) as amount, c.id as cat_id, c.name as cat_name, c.color as cat_color FROM transactions t JOIN categories c ON t.category_id = c.id AND c.profile_id = t.profile_id WHERE t.profile_id IN (${inClause}) AND t.type = ? AND t.date >= ? AND t.date <= ?${exclSql}${tagFilter.sql} ORDER BY t.date`,
+    `SELECT t.date, COALESCE(t.amount_local, t.amount) as amount, c.id as cat_id, c.name as cat_name, c.color as cat_color FROM transactions t JOIN categories c ON t.category_id = c.id AND c.profile_id = t.profile_id WHERE t.profile_id IN (${inClause}) AND t.type = ? AND t.date >= ? AND t.date <= ?${exclSql}${tagFilter.sql}${netT.clause} ORDER BY t.date`,
     ...pids,
     type,
     startStr,
     endStr,
-    ...tagFilter.params
+    ...tagFilter.params,
+    ...netT.params
   );
 
   const categories = await db.all<{ id: number; name: string; color: string | null }>(
@@ -371,19 +378,21 @@ analyticsRoutes.get('/api/analytics/sankey', requireAuth, async (c) => {
         );
 
   // Actual spending for this month.
+  const netT = internalTransferNettingSql('t', pids);
   const actualSpending = await db.all<{ category_id: number | null; actual_amount: number }>(
     c.env.DB,
     `
       SELECT t.category_id, SUM(COALESCE(t.amount_local, t.amount)) as actual_amount
       FROM transactions t
       LEFT JOIN categories c ON t.category_id = c.id AND c.profile_id = t.profile_id
-      WHERE t.profile_id IN (${inClause}) AND t.type = 'expense' AND t.date >= ? AND t.date <= ?${exclSql}${tagFilter.sql}
+      WHERE t.profile_id IN (${inClause}) AND t.type = 'expense' AND t.date >= ? AND t.date <= ?${exclSql}${tagFilter.sql}${netT.clause}
       GROUP BY t.category_id
     `,
     ...pids,
     startStr,
     endStr,
-    ...tagFilter.params
+    ...tagFilter.params,
+    ...netT.params
   );
 
   // Maps for easy lookup.

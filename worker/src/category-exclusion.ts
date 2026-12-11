@@ -9,6 +9,7 @@ import {
   type DataScopeSummary,
 } from '../../shared/dataScope';
 import { tagFilterClause } from './tag-filter';
+import { internalTransferNettingSql } from './cross-profile-netting';
 
 export function includeExcludedFromRequest(c: Context): boolean {
   return parseIncludeExcluded(c.req.query('include_excluded'));
@@ -60,9 +61,10 @@ export async function queryDataScopeSummary(
   const endOp = opts.exclusiveEnd ? '<' : '<=';
   const typeClause = opts.type ? ' AND t.type = ?' : " AND t.type IN ('income', 'expense')";
   const tagFilter = tagFilterClause(opts.tagId ?? null, pids, 't');
+  const netT = internalTransferNettingSql('t', pids);
   const params: unknown[] = [...pids, opts.startDate, opts.endDate];
   if (opts.type) params.push(opts.type);
-  params.push(...tagFilter.params);
+  params.push(...tagFilter.params, ...netT.params);
 
   const sums = await db.all<{
     category_id: number;
@@ -76,7 +78,7 @@ export async function queryDataScopeSummary(
        JOIN categories c ON t.category_id = c.id AND c.profile_id = t.profile_id
       WHERE t.profile_id IN (${inClause})
         AND COALESCE(c.exclude_from_totals, 0) = 1
-        AND t.date >= ? AND t.date ${endOp} ?${typeClause}${tagFilter.sql}
+        AND t.date >= ? AND t.date ${endOp} ?${typeClause}${tagFilter.sql}${netT.clause}
       GROUP BY t.category_id, t.type`,
     ...params
   );
