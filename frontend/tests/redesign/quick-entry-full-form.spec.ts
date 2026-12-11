@@ -130,14 +130,13 @@ test.describe('the way into the full form, local-first, 1280 px', () => {
       localStorage.setItem('finance_storage_mode', 'serverless')
     })
     // The setup wizard can open over local-first's example data: leave it if it shows up.
+    // Leaving always asks first (OnboardingWizard's requestLeave), so the question is waited for
+    // as long as any other step.
     await page.addLocatorHandler(page.getByTestId('onboarding-wizard'), async () => {
       await page.getByTestId('onboarding-skip').click()
       const confirm = page.getByTestId('confirm-accept')
-      const asks = await confirm.waitFor({ state: 'visible', timeout: 2_000 }).then(
-        () => true,
-        () => false
-      )
-      if (asks) await confirm.click()
+      await expect(confirm).toBeVisible()
+      await confirm.click()
     })
     await openGate(page)
     await waitForApp(page, 'bills')
