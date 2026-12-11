@@ -672,6 +672,15 @@
   }
 }
 
+/* A finger needs more than the drawn 24 px: the pin takes a 44 px square on a touch screen. */
+@media (hover: none) {
+  .pin::before {
+    content: '';
+    position: absolute;
+    inset: -10px;
+  }
+}
+
 /* --- The household, under Settings and Tours, one gap below them --- */
 
 .household {

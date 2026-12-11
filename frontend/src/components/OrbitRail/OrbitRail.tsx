@@ -6,7 +6,8 @@
  * Three layouts (railState.ts), each with main offset by the rail's width (Layout.module.css):
  * - 'rail', 76 px: a token's label opens as a pill on hover or focus; a group opens a flyout on
  *   hover, a click, or Enter, Space or Right.
- * - 'captioned', 88 px, tablet widths: captions under the tokens, no hover; a tap opens a group.
+ * - 'captioned', 88 px, tablet widths and wherever nothing hovers: captions under the tokens; a tap
+ *   opens a group. On a touch screen of desktop width it keeps the pin.
  * - 'open', 248 px, pinned: labels beside the tokens; groups unfold in place.
  *
  * The moon, a 6 px dot, marks the page on screen: on the ring of its token, or on its satellite
@@ -38,7 +39,7 @@ import {
   writeGroupsOpen,
 } from './railModel'
 import { RailPin } from './RailPin'
-import { railMode, setRailPinned } from './railState'
+import { railMode, railPinOffered, setRailPinned } from './railState'
 import { placePill, RailToken } from './RailToken'
 import type { RailGroupId, RailPage } from './icons'
 import type { OrbitLayout } from './orbitGeometry'
@@ -480,7 +481,7 @@ export function OrbitRail(props: OrbitRailProps) {
           Token Circles
         </span>
       </div>
-      <Show when={layout() !== 'captioned'}>
+      <Show when={railPinOffered()}>
         <RailPin
           pinned={layout() === 'open'}
           onToggle={() => {
