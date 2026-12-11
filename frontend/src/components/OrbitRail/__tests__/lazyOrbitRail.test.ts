@@ -1,7 +1,8 @@
 /**
  * The Orbit rail is loaded on demand (components/OrbitRail/lazyOrbitRail.ts): App draws it through
  * `LazyOrbitRail`, and index.tsx starts the load right after the gate is applied, only when the
- * gate is open and the window is wider than a phone.
+ * gate is open and the window is wider than a phone. Whether the production entry holds any of the
+ * rail is checked on the build itself (scripts/check-production-entry.mjs, run in CI).
  */
 /* eslint-disable security/detect-non-literal-fs-filename -- the paths are this repository's own
    source files, joined from literals. */

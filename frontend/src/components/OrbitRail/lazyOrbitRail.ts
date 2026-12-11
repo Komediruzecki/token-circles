@@ -1,7 +1,7 @@
 /**
  * The Orbit rail, loaded on demand (brand redesign, behind core/redesignGate.ts): the rail and all
  * it alone imports are a chunk and a stylesheet of their own, so a build whose gate stays closed
- * never fetches them and its entry files hold none of them.
+ * never fetches them and its entry files hold none of them (scripts/check-production-entry.mjs).
  *
  * index.tsx starts the load as soon as it knows the rail will show, so the chunk is usually in
  * before App draws its first frame. Until it is, App holds the rail's column with a placeholder of

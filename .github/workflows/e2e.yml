@@ -71,6 +71,13 @@ jobs:
         working-directory: ./frontend
         run: pnpm run build
 
+      # Production keeps the redesign gate closed, so the Orbit rail must stay out of what every
+      # visitor downloads first: it is a chunk of its own, fetched only with the gate open. Fails
+      # when the entry JS or CSS carries the rail's code, or the gate's overrides.
+      - name: Check the production entry
+        working-directory: ./frontend
+        run: node scripts/check-production-entry.mjs dist
+
       - name: Install Playwright Browsers
         working-directory: ./frontend
         run: pnpm exec playwright install --with-deps chromium

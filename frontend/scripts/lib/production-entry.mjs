@@ -1,0 +1,115 @@
+// ============================================================
+// production-entry — is the Orbit rail out of a production build's entry?
+//
+// The rail (src/components/OrbitRail) is a chunk of its own, fetched only when the redesign gate
+// is open (src/components/OrbitRail/lazyOrbitRail.ts), and a production build keeps the gate
+// closed. One static import of a rail module would put the rail back into what every visitor
+// downloads first, and nothing on the page would show it. This reads what a built page loads
+// before the app starts and looks there for strings that only the rail's code has and that
+// minification keeps (ids, attribute names, CSS custom properties).
+//
+// Two guards keep the check honest:
+// - each rail marker must still be found somewhere else in the build, so a rename in the rail
+//   fails here instead of turning the check into one that always passes;
+// - the entry must hold ENTRY_CONTROLS, which every entry has, so it cannot pass by reading the
+//   wrong files.
+//
+// The gate's browser overrides (src/core/redesignGate.ts) are left out of a production build at
+// compile time, and so is the head script's copy of them (src/redesignHead.ts); OVERRIDE_MARKERS
+// must be in neither the entry nor the page.
+//
+// Run by scripts/check-production-entry.mjs, in CI right after the production build. Tested in
+// src/__tests__/productionEntry.test.ts.
+// ============================================================
+
+/**
+ * Only the rail's code has these. `kind` is where they live: its chunk's JS or its stylesheet.
+ * Not Intl.Segmenter, which the household's initials use: html2canvas has it too.
+ */
+export const RAIL_MARKERS = [
+  { kind: 'js', text: 'rail-household', what: "the household popover's id, RailHousehold.tsx" },
+  { kind: 'js', text: 'data-sat', what: "a page's satellite, RailGroup.tsx" },
+  { kind: 'js', text: 'data-group-disc', what: "a group's disc, RailGroup.tsx" },
+  { kind: 'js', text: '--moon-x', what: "the moon's offset, set by OrbitRail.tsx" },
+  { kind: 'css', text: '--sat-r', what: "a satellite's orbit, OrbitRail.module.css" },
+  { kind: 'css', text: '--moon-x', what: "the moon's offset, OrbitRail.module.css" },
+  { kind: 'css', text: 'data-warm', what: 'the warm token, OrbitRail.module.css' },
+]
+
+/** Every entry has these: the old sidebar's profile button, and the sidebar's ground. */
+export const ENTRY_CONTROLS = [
+  { kind: 'js', text: 'profile-dropdown-btn', what: "the sidebar's profile button, App.tsx" },
+  { kind: 'css', text: '--sidebar-bg', what: "the sidebar's ground, a theme token" },
+]
+
+/** The gate's browser overrides: the stored choice's key. Production has none. */
+export const OVERRIDE_MARKERS = ['tc_redesign']
+
+const TAG = /<(script|link)\b([^>]*)>/gi
+const ATTRIBUTE = /\b(src|href|rel)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/gi
+
+/** A page's path as a path in the build: `./a.js` and `/a.js` are `a.js`; other origins, null. */
+function inBuild(path) {
+  if (/^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(path)) return null
+  return path.replace(/^\.?\//, '')
+}
+
+/**
+ * What a built page loads before the app starts, in page order: its scripts and module preloads
+ * (`js`) and its stylesheets (`css`), as paths in the build.
+ */
+export function pageLoads(html) {
+  const loads = { js: [], css: [] }
+  for (const [, tag, attributes] of html.matchAll(TAG)) {
+    const values = {}
+    for (const [, name, double, single, bare] of attributes.matchAll(ATTRIBUTE)) {
+      values[name.toLowerCase()] = double ?? single ?? bare
+    }
+    const rel = (values.rel ?? '').toLowerCase()
+    let kind = null
+    if (tag.toLowerCase() === 'script' && values.src) kind = 'js'
+    else if (rel === 'modulepreload' && values.href) kind = 'js'
+    else if (rel === 'stylesheet' && values.href) kind = 'css'
+    if (kind === null) continue
+    const path = inBuild(kind === 'js' && values.src ? values.src : values.href)
+    if (path !== null) loads[kind].push(path)
+  }
+  return loads
+}
+
+/**
+ * The problems with a build, none when its entry is free of the rail.
+ * `entry` holds the contents of what the page loads first (pageLoads), `rest` every other JS and
+ * CSS file of the build, and `html` the page itself.
+ */
+export function checkEntry({ html, entry, rest }) {
+  const has = (files, text) => files.some((file) => file.includes(text))
+
+  // Read the wrong files and nothing else said here would mean anything.
+  const notEntry = ENTRY_CONTROLS.filter((control) => !has(entry[control.kind], control.text))
+  if (notEntry.length > 0) {
+    return notEntry.map(
+      (control) =>
+        `not an entry: no ${control.text} (${control.what}) in the ${control.kind.toUpperCase()} ` +
+        'the page loads first'
+    )
+  }
+
+  const problems = []
+  for (const marker of RAIL_MARKERS) {
+    const kind = marker.kind.toUpperCase()
+    if (has(entry[marker.kind], marker.text)) {
+      problems.push(`rail code in the entry ${kind}: ${marker.text} (${marker.what})`)
+    } else if (!has(rest[marker.kind], marker.text)) {
+      problems.push(
+        `marker not found anywhere in the build: ${marker.text} (${marker.what}, ${kind}); ` +
+          'update RAIL_MARKERS in scripts/lib/production-entry.mjs'
+      )
+    }
+  }
+  for (const marker of OVERRIDE_MARKERS) {
+    if (has(entry.js, marker)) problems.push(`gate override in the entry: ${marker}`)
+    if (html.includes(marker)) problems.push(`gate override in the page: ${marker}`)
+  }
+  return problems
+}
