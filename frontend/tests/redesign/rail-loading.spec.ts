@@ -80,6 +80,8 @@ test.describe('the Orbit rail arrives on demand, at 1280 x 720', () => {
     await expect(placeholder(page)).toBeVisible()
     expect(await placeholder(page).boundingBox()).toEqual({ x: 0, y: 0, width: 76, height: 720 })
     expect(await page.locator('main').boundingBox()).toMatchObject({ x: 76, y: 0, width: 1204 })
+    // Read now: a chunk still away after 12 s gives the column to the one that says so.
+    const ground = await groundOf(page, '[data-test-id="rail-placeholder"]')
 
     // It works: the floating button opens the quick entry, and another page opens from the address.
     // The entry stays mounted while shut (it fades), so open and shut are read from aria-modal.
@@ -92,7 +94,6 @@ test.describe('the Orbit rail arrives on demand, at 1280 x 720', () => {
       window.location.hash = 'transactions'
     })
     await expect(page.getByTestId('page-transactions')).toBeVisible({ timeout: 20000 })
-    const ground = await groundOf(page, '[data-test-id="rail-placeholder"]')
 
     // The rail takes the column it was given: same width and ground, and main stays put.
     slow.release()
@@ -148,6 +149,56 @@ test.describe('a rail chunk that fails to load, at 1280 x 720', () => {
     await expect(failedColumn(page)).toBeVisible({ timeout: 20000 })
     expect(asked.length).toBeGreaterThan(before)
     await expect(crashScreen(page)).toHaveCount(0)
+  })
+})
+
+test.describe('a rail chunk that never comes, at 1280 x 720', () => {
+  test.use({ viewport: { width: 1280, height: 720 } })
+
+  // A request that stalls (a captive portal, a hung connection) would otherwise leave an empty
+  // column for as long as the browser waits. ChunkBoundary waits 12 s (CHUNK_WAIT_MS).
+  test('holds the column for 12 s, then says so, and the rail takes it if it comes', async ({
+    page,
+  }) => {
+    const slow = holdBack()
+    await page.route(RAIL_MODULE, async (route) => {
+      await slow.wait(route.request().url())
+      await route.continue()
+    })
+    // When each of the column's two stand-ins first appeared, by the page's clock.
+    await page.addInitScript(() => {
+      const seen: Record<string, number> = {}
+      ;(window as unknown as { __seen: typeof seen }).__seen = seen
+      new MutationObserver(() => {
+        for (const id of ['rail-placeholder', 'rail-failed']) {
+          if (!(id in seen) && document.querySelector(`[data-test-id="${id}"]`)) {
+            seen[id] = window.performance.now()
+          }
+        }
+      }).observe(document, { childList: true, subtree: true })
+    })
+    await openGate(page)
+    await page.goto(`${E2E_BASE}/#dashboard`, { waitUntil: 'domcontentloaded' })
+
+    await expect(page.getByTestId('dashboard-container')).toBeVisible({ timeout: 20000 })
+    await expect(failedColumn(page)).toBeVisible({ timeout: 30000 })
+    const seen = await page.evaluate(
+      () => (window as unknown as { __seen: Record<string, number> }).__seen
+    )
+    const held = seen['rail-failed'] - seen['rail-placeholder']
+    expect(held).toBeGreaterThan(11000)
+    expect(held).toBeLessThan(16000)
+    await expect(placeholder(page)).toHaveCount(0)
+    await expect(reloadControl(page)).toBeVisible()
+    await expect(crashScreen(page)).toHaveCount(0)
+    expect(await failedColumn(page).boundingBox()).toEqual({ x: 0, y: 0, width: 76, height: 720 })
+
+    // It comes after all: the rail takes the column.
+    slow.release()
+    await expect(railBox(page)).toBeVisible({ timeout: 20000 })
+    await expect(failedColumn(page)).toHaveCount(0)
+    expect(await railBox(page).boundingBox()).toEqual({ x: 0, y: 0, width: 76, height: 720 })
+    expect(await page.locator('main').boundingBox()).toMatchObject({ x: 76, y: 0, width: 1204 })
   })
 })
 

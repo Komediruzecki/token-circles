@@ -37,6 +37,8 @@ import type { BrowserContext, Page } from '@playwright/test'
 const BUILD = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process
   ?.env?.REDESIGN_BUILD_DIR
 const ORIGIN = 'http://127.0.0.1:3813'
+/** What core/bootRecovery.ts keeps in sessionStorage while its one reload is spent. */
+const RELOAD_GUARD = 'tc-chunk-reloaded'
 
 // Skipped unless a build is given: the dev server cannot show the first style pass a build makes.
 test.skip(!BUILD, 'set REDESIGN_BUILD_DIR to a build made with --mode dev')
@@ -126,6 +128,8 @@ test.describe('the Orbit rail in a build with the gate open, at 1280 x 720', () 
     await expect(placeholder(page)).toBeVisible()
     expect(await placeholder(page).boundingBox()).toEqual({ x: 0, y: 0, width: 76, height: 720 })
     expect(await page.locator('main').boundingBox()).toMatchObject({ x: 76, y: 0, width: 1204 })
+    // Read now: a chunk still away after 12 s gives the column to the one that says so.
+    const ground = await groundOf(page, '[data-test-id="rail-placeholder"]')
 
     await page.getByRole('button', { name: 'Quick add entry' }).click()
     const entry = page.getByRole('dialog', { name: 'Add transaction' })
@@ -136,7 +140,6 @@ test.describe('the Orbit rail in a build with the gate open, at 1280 x 720', () 
       window.location.hash = 'transactions'
     })
     await expect(page.getByTestId('page-transactions')).toBeVisible({ timeout: 30000 })
-    const ground = await groundOf(page, '[data-test-id="rail-placeholder"]')
 
     slow.release()
     await expect(railBox(page)).toBeVisible({ timeout: 30000 })
@@ -172,6 +175,61 @@ test.describe('the Orbit rail in a build with the gate open, at 1280 x 720', () 
     expect(await reloadsOnClick(page, reloadControl(page))).toBe(true)
     await expect(page.getByTestId('dashboard-container')).toBeVisible({ timeout: 60000 })
     await expect(failedColumn(page)).toBeVisible({ timeout: 30000 })
+    await expect(crashScreen(page)).toHaveCount(0)
+  })
+
+  test('a rail chunk whose stylesheet fails too: the column, and never the crash screen', async ({
+    context,
+    page,
+  }) => {
+    // Offline or blocked, the stylesheet fails as well, and Vite reports it first, in words of its
+    // own ("Unable to preload CSS"): that is a chunk that did not arrive, not a bug in the rail.
+    const fetched: string[] = []
+    await serveBuild(context, fetched)
+    await page.route(/\/assets\/OrbitRail-[\w-]+\.(?:js|css)$/, (route) => route.abort())
+    await openDemo(page)
+
+    await expect(page.getByTestId('dashboard-container')).toBeVisible({ timeout: 60000 })
+    await expect(failedColumn(page)).toBeVisible({ timeout: 30000 })
+    await expect(crashScreen(page)).toHaveCount(0)
+    expect(fetched.filter((path) => path === '/')).toHaveLength(2)
+  })
+
+  test('a failed rail chunk keeps its column when the window narrows and widens: no reload on its own', async ({
+    context,
+    page,
+  }) => {
+    const fetched: string[] = []
+    await serveBuild(context, fetched)
+    const asked: string[] = []
+    await page.route(RAIL_MODULE, (route) => {
+      asked.push(route.request().url())
+      return route.abort()
+    })
+    await openDemo(page)
+    await expect(page.getByTestId('dashboard-container')).toBeVisible({ timeout: 60000 })
+    await expect(failedColumn(page)).toBeVisible({ timeout: 30000 })
+    const pages = () => fetched.filter((path) => path === '/').length
+    expect(pages()).toBe(2)
+
+    // bootRecovery lets a failure reload the page again once it drops its guard, 10 s after the
+    // app has booted. Drawn again after that, a rail that asked for its chunk again would set it
+    // off, and anything typed on the page would go with it.
+    await expect
+      .poll(() => page.evaluate((key) => sessionStorage.getItem(key), RELOAD_GUARD), {
+        timeout: 20000,
+      })
+      .toBeNull()
+    const before = asked.length
+    await page.setViewportSize({ width: 600, height: 720 })
+    await expect(failedColumn(page)).toHaveCount(0)
+    await page.setViewportSize({ width: 1280, height: 720 })
+    await expect(failedColumn(page)).toBeVisible()
+    // eslint-disable-next-line sonarjs/no-fixed-wait-in-tests -- an observation window: what is checked is that no request and no reload come in it
+    await page.waitForTimeout(3000)
+    expect(pages()).toBe(2)
+    expect(asked).toHaveLength(before)
+    await expect(failedColumn(page)).toBeVisible()
     await expect(crashScreen(page)).toHaveCount(0)
   })
 })

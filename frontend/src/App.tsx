@@ -911,6 +911,7 @@ export function App() {
   const orbitRail = REDESIGN_CAN_OPEN
     ? () => (
         <ChunkBoundary
+          part="rail"
           held={
             <div
               class={layoutStyles.railPlaceholder}
