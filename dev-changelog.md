@@ -3396,6 +3396,15 @@ check')` first, as the cushion and debt cases do.
 
 ### Fixed
 
+- **The theme script leaves `window.screen` alone.** `public/theme-init.js` is a classic script,
+  so its top-level `var screen` (the screen App recorded last time) was a property of `window`
+  and replaced the browser's Screen object with a string or null for the life of the page. Code
+  that reads `screen.orientation` threw, axe-core among it. The variable is now `lastScreen`, and
+  the theme it stamps is unchanged. Tests: `themeInitGlobals.test.ts` runs the real file in a
+  page's own global scope for each storage state it reads, including storage that throws, and
+  requires every global the page had before to hold the same value after; the Dashboard smoke
+  case checks `typeof window.screen.width` after a real boot (both fail on the old file).
+
 - **The sign-in dialog's focus test waits for its history entry to be taken back.**
   `loginModal.backGesture.test.tsx` ("starts in the email field, and goes back to the button that
   opened it on Escape", from #711) pressed Escape and checked one `settle()` later that the dialog

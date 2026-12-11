@@ -38,12 +38,14 @@ function stampTheme(theme) {
 try {
   var saved = localStorage.getItem('finance-theme')
   var resetRoute = location.hash.slice(1).split('?')[0] === 'reset-password'
-  var screen = localStorage.getItem('finance-screen')
+  // Not `screen`: a top-level var in a classic script lands on window, and window.screen is the
+  // browser's Screen object, which other scripts read.
+  var lastScreen = localStorage.getItem('finance-screen')
   var showsApp =
     !resetRoute &&
     (localStorage.getItem('finance_storage_mode') === 'serverless' ||
-      screen === 'app' ||
-      (screen === null && localStorage.getItem('currentProfileId') !== null))
+      lastScreen === 'app' ||
+      (lastScreen === null && localStorage.getItem('currentProfileId') !== null))
   if (saved === 'light' || saved === 'dark') {
     stampTheme(saved)
   } else if (
