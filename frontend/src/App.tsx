@@ -944,13 +944,6 @@ export function App() {
               profiles: uniqueProfiles,
               selectedIds: selectedProfileIds,
               currentId: () => currentProfile()?.id,
-              chipLabel: () =>
-                selectedProfileIds().length > 1
-                  ? profiles()
-                      .filter((p) => selectedProfileIds().includes(p.id))
-                      .map((p) => p.name)
-                      .join(' & ')
-                  : currentProfile()?.name || 'Not Logged In',
               signedIn: () => Boolean(isAuthenticated() && currentProfile()),
               onToggleProfile: toggleProfileSelection,
               onSelectProfile: selectProfile,

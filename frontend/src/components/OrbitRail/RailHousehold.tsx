@@ -39,8 +39,6 @@ export interface RailHouseholdProps {
   readonly profiles: () => readonly HouseholdProfile[]
   readonly selectedIds: () => readonly number[]
   readonly currentId: () => number | undefined
-  /** The names of the profiles in view, as the old header shows them. */
-  readonly chipLabel: () => string
   /** Signed in to an account with a profile: Manage Account and Logout instead of Sign In. */
   readonly signedIn: () => boolean
   readonly onToggleProfile: (id: number) => void
@@ -86,6 +84,9 @@ export function initialsOf(name: string): string {
   return first.toUpperCase() + second
 }
 
+/** The chip's words with profiles to choose from and none in view. */
+const NONE_IN_VIEW = 'No profile selected'
+
 /**
  * A profile's name wherever the rail shows or says it: on the chip and in its name, and in the
  * popover's rows and their checkboxes. A blank one reads "Unnamed profile": a local-first rename
@@ -116,7 +117,7 @@ export function RailHousehold(props: RailHouseholdProps) {
   )
   const accessibleName = () => {
     const first = primary()
-    if (!first) return props.chipLabel()
+    if (!first) return NONE_IN_VIEW
     const more = others()
     if (more === 0) return displayNameOf(first)
     return `${displayNameOf(first)} and ${more} more ${more === 1 ? 'profile' : 'profiles'}`
@@ -191,7 +192,7 @@ export function RailHousehold(props: RailHouseholdProps) {
             </span>
             <span class={styles.pill}>
               <span class={styles.chipName}>
-                {primary() ? displayNameOf(primary()!) : props.chipLabel()}
+                {primary() ? displayNameOf(primary()!) : NONE_IN_VIEW}
               </span>
               <Show when={others() > 0}>
                 <span class={styles.chipMore}>{` + ${others()}`}</span>
