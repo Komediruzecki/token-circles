@@ -717,6 +717,48 @@ test.describe('the Orbit rail at 1280 x 720', () => {
     await expect(ringed).toHaveCSS('outline-width', '2px')
   })
 
+  test('keeps the open popover beside the rail when another tab pins the rail open, and back', async ({
+    context,
+    page,
+  }) => {
+    await openRail(page)
+    const chip = chipOf(page)
+    const menu = popover(page)
+    await chip.click()
+    await expect(menu).toBeVisible()
+    await settled(menu)
+    // 8 px off the rail, its foot level with the chip's.
+    const beside = async () => {
+      const [box, rail, chipBox] = await Promise.all([
+        menu.boundingBox(),
+        railBox(page).boundingBox(),
+        chip.boundingBox(),
+      ])
+      if (!box || !rail || !chipBox) return null
+      return {
+        gap: Math.round(box.x - (rail.x + rail.width)),
+        level: Math.abs(box.y + box.height - (chipBox.y + chipBox.height)) <= 1,
+      }
+    }
+    expect(await beside()).toEqual({ gap: 8, level: true })
+
+    // Another tab of the app in the same browser: the choice reaches this one through storage.
+    const other = await context.newPage()
+    await other.goto(page.url(), { waitUntil: 'domcontentloaded' })
+    await expect(chipOf(other)).toBeVisible({ timeout: 20000 })
+    await other.getByRole('button', { name: 'Keep the sidebar open' }).click()
+    await expect(shell(page)).toHaveAttribute('data-rail', 'open')
+    await expect(menu).toBeVisible()
+    await settled(railBox(page))
+    await expect.poll(beside).toEqual({ gap: 8, level: true })
+
+    await other.getByRole('button', { name: 'Collapse the sidebar' }).click()
+    await expect(shell(page)).toHaveAttribute('data-rail', 'rail')
+    await settled(railBox(page))
+    await expect.poll(beside).toEqual({ gap: 8, level: true })
+    await other.close()
+  })
+
   for (const theme of ['dark', 'light'] as const) {
     test(`${theme}: the popover is a rail surface, and its words, boxes and marker read on it`, async ({
       page,

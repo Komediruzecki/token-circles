@@ -228,8 +228,14 @@ function Popover(
   onMount(() => {
     place()
     window.addEventListener('resize', place)
+    // The rail changes width with no resize of the window when another tab pins it open or lets
+    // it go: the popover follows its edge.
+    const rail = props.chip()?.closest('[data-layout]')
+    const sizes = rail && typeof ResizeObserver === 'function' ? new ResizeObserver(place) : null
+    if (rail) sizes?.observe(rail)
     onCleanup(() => {
       window.removeEventListener('resize', place)
+      sizes?.disconnect()
     })
     el.querySelector<HTMLElement>('input, button')?.focus()
   })
