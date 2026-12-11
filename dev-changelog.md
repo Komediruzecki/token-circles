@@ -5242,11 +5242,12 @@ true, or is too small for one.
 
 ### The redesign gate, its tokens and the rail's icons (brand redesign, phase one, foundation)
 
-Nothing here changes what production shows: its gate stays closed. Production does not download
-the rail either: it is a chunk of its own, fetched only with the gate open (see "The rail loads on
-demand" below). Production's entry files are 938 bytes of JS and 497 of CSS (gzip) larger than
-before the redesign. Type v2 is the first rule that keys on the gate's mark on `<html>`, so the
-deployed dev build and PR previews show it.
+Nothing here changes what production shows: its gate stays closed. Production does not download the
+rail either: it is a chunk of its own, fetched only with the gate open (see "The rail loads on
+demand" below). Production's entry files are 1,728 bytes of JS and 875 of CSS (gzip) larger than
+before the redesign, 790 and 378 of them the column that stands in for a rail that failed to load
+(see "The rail's second round" below). Type v2 is the first rule that keys on the gate's mark on
+`<html>`, so the deployed dev build and PR previews show it.
 
 - **One gate for the Orbit rail and type v2** (`frontend/src/core/redesignGate.ts`,
   `redesignShown()`), read once per load. A production build opens it only with
@@ -5327,8 +5328,8 @@ byte.
   `storage` event follows the pin from another tab.
 - **Pages and groups** (`railModel.ts`): Dashboard, Transactions, Categories, Accounts, Bills and
   Progress as tokens; Planning, Calculators, Reports and Tools as groups; Settings and Tours in the
-  foot. The open layout keeps unfolded groups in `sidebarGroupsOpen`, in its existing shape, by
-  group label; a group never touched starts folded.
+  foot. The open layout keeps unfolded groups in `railGroupsOpen` (the old sidebar keeps its own
+  `sidebarGroupsOpen`), by group label; a group never touched starts folded.
 - **Tokens, pills and flyouts** (`RailToken.tsx`, `RailGroup.tsx`, `orbitGeometry.ts`,
   `OrbitRail.module.css`). On the 76 px rail a label opens as a pill over the page after a 120 ms
   dwell (none once the rail is warm, or on keyboard focus), revealed by `clip-path` in 200 ms. A
@@ -5340,8 +5341,9 @@ byte.
 - **The moon**: 6 px in `--sidebar-active-text`, on the ring of the current page's token at -45
   degrees, on its group's satellite when the group is folded, on its inline node when unfolded; on
   navigation it travels in one 320 ms move.
-- **Keyboard**: groups are disclosure buttons. Enter, Space or Right open one and move focus to its
-  first page; Up, Down, Home and End move inside; Escape or Left close it and return focus to the
+- **Keyboard**: groups are disclosure buttons. Enter, Space or Right open a flyout and move focus to
+  its first page (on the open layout Enter and Space fold the group in place: see the second round
+  below); Up, Down, Home and End move inside; Escape or Left close it and return focus to the
   token, and so does choosing a page from the keyboard. App's period keys skip targets inside the
   Main nav (`core/domFocus.ts`, `isInMainNav`).
 - **Household placeholder** (`RailHousehold.tsx`): the chip (`profile-dropdown-btn`) opens today's
@@ -5371,13 +5373,9 @@ With the gate open, the Orbit rail's foot holds Settings, Tours and the househol
 chip opens the profile popover in place of the placeholder. With the gate closed none of
 this renders: the old sidebar block is unchanged, and the three pages below keep their `h2`.
 
-- **The chip** (`RailHousehold.tsx`, `OrbitRail.module.css`): the profiles in view (the selection
-  and the primary) as 26 px linked circles with initials, the primary first and filled in
-  `--sidebar-accent`; past three, two circles and `+N`. Open, the names follow, as the old header
-  writes them, and a long line of names ends in an ellipsis at the row's width. On the captioned rail its caption is an `::after` from `data-caption`
-  (`chipCaption`): the name when it has 11 characters or fewer, else its first word, or
-  `N profiles`. The full names stay in `aria-label`, after the count when several are in view, and
-  the name span keeps the old header's text. The chip's pill stays shut while the popover is open.
+- **The chip** (`RailHousehold.tsx`, `OrbitRail.module.css`): the primary profile's token, with a
+  satellite for each other profile in view, as "The rail's second round" below draws it. The
+  chip's pill stays shut while the popover is open.
   With no profile at all a Login token takes the chip's place; otherwise the chip stays, and with
   nobody signed in its popover offers Sign In.
 - **The popover** (`#rail-household`, `role="dialog"`, `aria-label="Profiles"`): 292 px, fixed
@@ -5399,7 +5397,7 @@ this renders: the old sidebar block is unchanged, and the three pages below keep
   more of the list waits below (`data-more` on the scroll box), a 28 px gradient into
   `--sidebar-bg` fades the list's last rows. Not a CSS mask: a mask on the list also hides the fixed
   pills and flyouts that open out of it. The moon follows Settings while the list scrolls under it.
-- **Groups on the open rail**: a group with no stored choice in `sidebarGroupsOpen` unfolds when
+- **Groups on the open rail**: a group with no stored choice in `railGroupsOpen` unfolds when
   it holds the page on screen; a stored choice wins, and only the user's toggles are stored. In
   every layout the token of the group that holds the page carries `data-current`, as before.
 - **The pin's name** says what a press does next, "Keep the sidebar open" or "Collapse the
@@ -5430,11 +5428,12 @@ differently.
   `--sidebar-bg`, and closed to `clip-path: circle(0 at 84% 16%)`. The page on screen opens it to
   `circle(100%)`: the token reads 6.8:1 against a resting one in dark and 6.6:1 in light (it was
   1.2:1), and its glyph 7.3:1 on the fill. The wipe starts in the moon's corner and keeps time with
-  the moon: the old page's layer closes in 120 ms, the new one opens over the next 200 ms, and under
-  reduced motion it swaps at once. The resting glyph under it keeps its colour, so the wipe is the
-  one change a token shows. A group's token is lit while the page is one of its own. With
-  flyouts an open group wears a 1.5 px accent ring; in the open layout it has none. Hover leaves a
-  lit disc as it is, and the moon keeps its 2 px ring of the rail's ground.
+  the moon: the old page's layer closes in 120 ms while the new one opens over 320 ms from the same
+  frame (since the second round), and under reduced motion it swaps at once. The resting glyph under
+  it keeps its colour, so the wipe is the one change a token shows. A group's token is lit while the
+  page is one of its own. With flyouts an open group wears a 1.5 px accent ring; in the open layout
+  it has none. Hover leaves a lit disc as it is, and the moon keeps its 2 px ring of the rail's
+  ground.
 - **The flyout's arc** (`orbitGeometry.ts`): `arcPath` finds where the orbit crosses the card's
   inner edge, by bisection on a rounded-rectangle distance, and runs 2 px past it at both ends. The
   arc's `svg` clips at that edge (`inset(0 round 21px)`), so neither end shows inside the card.
@@ -5460,9 +5459,8 @@ differently.
   words, or a single word's first two. A letter is a grapheme where the browser has
   `Intl.Segmenter`, made on first use rather than at load, and a code point where it has none
   (Firefox before 125, Safari before 14.1). Made at load, it stopped the app from starting there,
-  gate open or closed. One profile alone is drawn like a token. With several, the
-  primary is ringed in the accent, with a ring of the rail's ground, and drawn on top; the others
-  are ringed in `--sidebar-line-strong`, and no circle is filled with the accent. The popover's
+  gate open or closed. One profile alone is drawn like a token, and since the second round so are
+  several: the primary's token with a satellite for each other one. The popover's
   marks share one centre line (x 115) and its text one edge (x 141). A focused checkbox shows the
   rail's ring, by keyboard and by mouse, and never the browser's outline. The fade above the foot
   is 44 px (it was 28).
@@ -5480,10 +5478,12 @@ only it imports are a chunk and a stylesheet of their own, fetched only with the
 window wider than a phone. Measured on production builds, in bytes raw, gzip -9 and brotli -q 11:
 
 - Entry JS: 465,331 / 141,775 / 119,736 before the redesign; 497,642 / 152,520 / 128,261 with the
-  rail in the entry; 467,800 / 142,713 / 120,426 now.
+  rail in the entry; 467,800 / 142,713 / 120,426 with the rail out of it; 470,752 / 143,503 /
+  121,016 now, with the column for a rail that failed to load (the second round, below).
 - Entry CSS: 62,904 / 12,742 / 11,411 before the redesign; 83,216 / 16,140 / 14,378 with the rail in
-  the entry; 65,892 / 13,239 / 11,856 now.
-- The rail's chunk: 30,414 / 10,294 / 9,182 of JS and 17,500 / 3,533 / 3,093 of CSS.
+  the entry; 65,892 / 13,239 / 11,856 with the rail out of it; 68,094 / 13,617 / 12,225 now.
+- The rail's chunk: 30,414 / 10,294 / 9,182 of JS and 17,500 / 3,533 / 3,093 of CSS; now 30,102 /
+  10,211 / 9,117 and 15,982 / 3,339 / 2,922.
 
 What the entry still holds against the build before the redesign. CSS, 2,988 bytes raw: type v2's
 `@font-face` rules for Plex and Jost (1,794) and its `[data-redesign]` block (182), the rail's
@@ -5517,28 +5517,115 @@ offset from `railMode()` before the chunk is in.
   server too.
 - **A check that keeps it so**: `frontend/scripts/check-production-entry.mjs` reads what a built
   page loads before the app starts (its scripts, module preloads and stylesheets) and fails when
-  they hold strings only the rail's code has (`rail-household`, `data-sat`, `data-group-disc`,
-  `--moon-x`, `--sat-r`, `data-warm`) or the gate's override key, `tc_redesign`. Each marker must
-  also be found elsewhere in the build, and the entry must hold two strings every entry has, so a
-  rename in the rail or the wrong files cannot make it pass. `Intl.Segmenter` is not a marker:
+  they hold strings only the rail's code has (11 since the second round, at least one from each rail
+  file that could reach the entry by itself) or the gate's override key, `tc_redesign`. Each marker
+  must also be found elsewhere in the build, and the entry must hold two strings every entry has, so
+  a rename in the rail or the wrong files cannot make it pass. `Intl.Segmenter` is not a marker:
   html2canvas uses it too. The E2E workflow runs it right after its production build.
-- **Tests**: `lazyOrbitRail.test.ts` (one import however often it is asked for; App reaches the
-  rail only through it; `index.tsx` asks right after the gate, behind it), `redesignHead.test.ts`
-  (the head script and the gate agree in all 625 cases of mode, `VITE_ENABLE_REDESIGN`, stored
-  choice and link; production carries no override; the file's name and place) and
-  `productionEntry.test.ts` (the matcher on made-up build files, and the script's exit codes).
-  `tests/redesign/rail-loading.spec.ts`, two `@smoke` cases on the dev server: the rail is on the
-  first frame that draws main, and main's left edge never moves from first paint to settle; with
-  the chunk held back, the 76 px column is held, the quick entry opens and another page loads, and
-  the rail then takes the same column and ground. Two more cases hold the 88 and 248 px columns at
-  900 and 1440 px wide. `rail-build.spec.ts` runs the first two, and "no Inter file", against a
-  `--mode dev` build named in `REDESIGN_BUILD_DIR`, and is skipped without one.
+- **Tests**: `lazyOrbitRail.test.ts` (one import however often it is asked for; since the second
+  round, the start-up asks once with the gate open in each layout but the drawer, and never with it
+  closed), `redesignHead.test.ts` (the head script and the gate agree in all 625 cases of mode,
+  `VITE_ENABLE_REDESIGN`, stored choice and link; production carries no override; the file's name
+  and place) and `productionEntry.test.ts` (the matcher on made-up build files, and the script's
+  exit codes). `tests/redesign/rail-loading.spec.ts`, two `@smoke` cases on the dev server: the rail
+  is on the first frame that draws main, and main's left edge never moves from first paint to
+  settle; with the chunk held back, the 76 px column is held, the quick entry opens and another page
+  loads, and the rail then takes the same column and ground. Two more cases hold the 88 and 248 px
+  columns at 900 and 1440 px wide. `rail-build.spec.ts` runs the first two, and "no Inter file",
+  against a `--mode dev` build named in `REDESIGN_BUILD_DIR`, and is skipped without one.
   `floatingEdges.test.ts` lists the placeholder as part of the app's frame.
 - **With the gate closed nothing changed.** Dashboard and Transactions at 1440 x 900 and 390 x 844,
   light and dark, match the build before the redesign pixel for pixel, with the same DOM, storage
   keys and computed styles (but for the theme's new custom properties, which arrived with the rail's
   tokens), and the same requests as with the rail in the entry. No rail chunk, gate script, Plex or
   Jost file is requested.
+
+### The rail's second round: a failed chunk, focus, the household chip and the look (brand redesign, phase one)
+
+With the gate closed nothing renders differently: on production builds, Dashboard and Transactions
+at 1440 x 900 and 390 x 844, light and dark, match both the build before this round and main pixel
+for pixel, with the same requests and storage keys, and no rail, gate script, Plex or Jost file is
+requested. The entry grows by the column below (790 bytes of JS and 378 of CSS, gzip); the rail's
+chunk shrinks by 312 bytes of JS and 1,518 of CSS (raw).
+
+- **A rail chunk that fails to load keeps the page** (`components/ChunkBoundary.tsx`,
+  `OrbitRail/RailFailed.tsx`, `Layout.module.css`). With the gate open, a failed rail chunk took
+  the whole app to the "Update available" screen after bootRecovery's one reload. The rail has a
+  boundary of its own now. While that reload is on its way the placeholder holds the column; after
+  it the column stays, drawn by the rail's own rules, and offers a way out: on the open rail "The
+  menu did not load." and a Reload row, on the narrow rails a Reload token with that line as its
+  title. The page beside it keeps working, and the keyboard reaches the control. The column and its
+  glyph live in the entry, since they stand in for the chunk that failed; the glyph frame moved to
+  `RailIcon.tsx`, so the entry does not carry the icon set.
+- **The rail after an update, offline** (`src/redesignHead.ts`). Every deploy renames the rail's
+  chunk, and the service worker's install fetched only what the page names, so the first offline
+  start after an update had no rail. A build whose gate is open by default names the rail's chunk
+  and stylesheet in its page head, in an inert `<template>` that the worker's install reads and the
+  browser never fetches (a fetched link that failed before boot would set off the boot watchdog).
+  `GATE_CHUNKS` lists the modules; a listed module without a chunk fails the build. A production
+  build with the gate closed keeps its page as it was, and the entry check skips what a template
+  holds.
+- **The entry check knows every rail file** (`scripts/lib/production-entry.mjs`): 11 markers, at
+  least one from each rail file that could reach the entry by itself (the glyph set, the rail's
+  model and geometry, the household stylesheet among them), each in the exact form the minifier
+  writes where that is as cheap as a prefix. CI: a failed check no longer skips the run's browser
+  tests; a last step fails the job.
+- **The start-up, tested by what it does** (`lazyOrbitRail.ts`): asking for the chunk at start-up
+  (the gate open, the layout not the phone's drawer) is `preloadOrbitRailIfShown()`, beside the
+  lazy import, tested with the gate and the layout mocked in place of two tests that read source
+  text.
+- **Focus after a flyout closes** (`OrbitRail.tsx`): a flyout that closes while it holds focus
+  hands focus to its group's token, whatever closed it: the pointer leaving, another group opening
+  under the pointer, or a press elsewhere. Focus used to drop to the page's body.
+- **The rail's own key for open groups**, `railGroupsOpen` (`railModel.ts`). The old sidebar keeps
+  `sidebarGroupsOpen`, whose names and default differ. No migration: no production visitor has rail
+  state.
+- **Enter and Space on the open layout** fold or unfold a group in place and keep focus on its
+  header, so its new state is announced; Right moves in. Flyouts still move focus in.
+- **Lists that mount later** (`OrbitRail.tsx`, `railState.ts`): the size observer watches them
+  too, as the open layout's are, and the width bands look each media query list up by the query it
+  was made from, never by the form the browser writes it back in.
+- **The household chip as a token** (`RailHousehold.tsx`, `OrbitRail.module.css`,
+  `orbitGeometry.ts`): one disc of the layout's token size (40, 44 or 34 px) with the primary
+  profile's two letters, filled as a resting token and never lit, and a satellite on its ring for
+  each other profile in view, placed as a group's are; past eight, the label's count carries the
+  rest. With one profile in view nothing changed. The open rail's label reads
+  "Example Mid Income + 2" from the label column (x 60; with two and three profiles the old label
+  started at 70 and 88), and a long name ends in an ellipsis before the count, which always shows.
+  The captioned rail's caption is the name alone, cut as the other captions are. The accessible
+  name is "Example Mid Income and 2 more profiles" (it was "3 profiles: Example Low Income & Example
+  Mid Income & Example High Income"). On the open rail the chip is drawn as the other foot rows (no
+  outline, the same hover ground and focus ring), its chevron turns while the panel is open, and,
+  as a group's row, it draws no satellites. `satelliteAngle` moved to `orbitGeometry.ts`, shared by
+  the groups and the chip. The popover and its test ids did not change.
+- **The panel's heading** starts on the edge the ticks and the action icons share: x 106 at 1280,
+  278 at 1440 and 118 at 820 wide. It sat 3 px left.
+- **Satellites in sets**: 20 degrees apart along the ring (it was 30). On the 76 px rail the dots
+  inside a group are 9.9 px apart (14.7), and the gap to the next group's is 20.1 px from Planning
+  to Calculators (10.6, closer than a group's own neighbour) and 24.5 px for the others (15.5): 2.0
+  and 2.5 times the spacing inside. On the captioned rail, 10.6 px inside and 42.4 and 47.1
+  between, 4.0 and 4.4 times. The closest two dots are 4.9 px apart, edge to edge.
+- **Satellites give way to the pill**: while a token's name pill is out, on hover or keyboard focus,
+  its satellites fade with it at its pace (120 ms, after the hover's dwell), and so does the moon
+  when it sits on one; they come back as the pill goes.
+- **The wipe**: the new page's lit layer opens over 320 ms from the frame the old one starts
+  closing, and is lit as the moon lands. It started 120 ms later, so on every move both discs were
+  dark for a moment. Sampled on every frame at full speed, in both themes and all three layouts,
+  the darkest frame had 0.5% of a disc lit; now 50%. Reduced motion still swaps at once.
+- **One label column on the open layout**: a group's pages start their labels at x 60, as every
+  other row does. They started at 45.
+- **Tests**: `OrbitRail.test.tsx` (focus after a flyout, the key, Enter and Space, later lists, the
+  chip with one, two, three and twelve profiles), `railState.test.ts` (the paired queries),
+  `orbitGeometry.test.ts` (the satellites' angles and their spacing on both narrow rails),
+  `lazyOrbitRail.test.ts` and `productionEntry.test.ts` (each marker found when its file arrives
+  alone). `tests/redesign/rail.spec.ts` adds focus after
+  a flyout, Enter and Space, the satellites' spacing on both narrow rails, their fade, and the chip
+  with several profiles; it changes the chip's cases (13 rings with the chip's disc; the open chip's
+  label; the captioned caption), the wipe (both layers start at once; no frame dark), the panel's
+  edges (the heading), the open rows (the pages' labels), and the cases that store open groups.
+  `rail-loading.spec.ts` adds the failed chunk at each layout's width, `rail-build.spec.ts` the same
+  in a build (one automatic reload, then the column), and `rail-offline.spec.ts` the first offline
+  start after an update between two builds (skipped unless both are given).
 
 ### Lines for CHANGELOG.md when the benchmarks gate opens
 
