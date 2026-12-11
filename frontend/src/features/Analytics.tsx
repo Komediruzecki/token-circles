@@ -33,6 +33,7 @@ import Chart from '../components/Chart'
 import { compactLegendLabels, mobileXTicks } from '../components/chartMobile'
 import D3HeatmapChart from '../components/D3HeatmapChart'
 import CategoryOrbits from '../components/Dashboard/CategoryOrbits'
+import DataScopeInfo from '../components/DataScopeInfo'
 import ExportChartButton from '../components/ExportChartButton'
 import InfoTip from '../components/InfoTip'
 import OrbitalDivider from '../components/OrbitalDivider'
@@ -40,7 +41,8 @@ import SankeyChart from '../components/SankeyChart'
 import SectionRail from '../components/SectionRail'
 import { api, formatCurrency } from '../core/api'
 import { apiHouseholdGet, listRows, showToast } from '../core/api'
-import { useAppState } from '../core/appStore'
+import { householdProfileIds } from '../core/apiProfileScope'
+import { getProfileVersion, useAppState } from '../core/appStore'
 import { entityVersion } from '../core/dataVersions'
 import { gatedSource, refetchOnActive } from '../core/pageVisibility'
 import { usePeriod } from '../core/periodStore'
@@ -48,6 +50,7 @@ import { theme } from '../core/theme'
 import { downloadBlob } from '../utils/chartExport'
 import styles from './AnalyticsPage.module.css'
 import type { Chart as ChartJS } from 'chart.js'
+import type { DataScopeSummary } from '../../../shared/dataScope'
 import type { CalcTrace } from '../components/CalcTracer'
 import type { SankeyData, Transaction } from '../types/models'
 
@@ -76,16 +79,19 @@ interface SankeyResponse {
   links: SankeyData['links']
   /** False when the month has spending but no budgets (diagram uses spending as the budget). */
   hasBudgets?: boolean
+  dataScope?: DataScopeSummary
 }
 
 interface CategoryTrendsResponse {
   labels: string[]
   datasets: CategoryTrendsRow[]
   numDays?: number
+  dataScope?: DataScopeSummary
 }
 
 interface HeatmapResponse {
   dates: Record<string, number>
+  dataScope?: DataScopeSummary
 }
 
 export default function Analytics() {
@@ -95,6 +101,15 @@ export default function Analytics() {
   // ── Signals used by resources (declared first to avoid forward references) ──
   const [categoryType, setCategoryType] = createSignal<'expense' | 'income'>('expense')
   const [stackedYear, setStackedYear] = createSignal(new Date().getFullYear())
+  const [includeExcluded, setIncludeExcluded] = createSignal(false)
+  const toggleIncludeExcluded = () => setIncludeExcluded((v) => !v)
+  const selectedProfileNames = createMemo(() => {
+    void getProfileVersion()
+    const ids = householdProfileIds()
+    return ids
+      .map((id) => state.profiles.find((p) => p.id === id)?.name)
+      .filter((name): name is string => Boolean(name))
+  })
 
   // The page-level trends year follows the global focus period; the per-chart
   // selectors below (heatmap, sankey, compare, monthly) keep their own local year.
@@ -110,19 +125,24 @@ export default function Analytics() {
     gatedSource('analytics', () => ({
       year: stackedYear(),
       type: categoryType(),
+      inc: includeExcluded(),
       pv: state.profileVersion,
       v: entityVersion('analytics'),
     })),
-    async ({ year, type }) => {
+    async ({ year, type, inc }) => {
       const now = new Date()
       const monthsNeeded = (now.getFullYear() - year) * 12 + now.getMonth() + 1
       const months = Math.max(24, monthsNeeded)
-      const [categoryRes, , monthlyRes] = await Promise.all([
-        apiHouseholdGet<{ datasets: CategoryTrendsRow[] }>(
-          `/api/analytics/category-trends?type=${type}&year=${year}`
+      const excl = inc ? '&include_excluded=1' : ''
+      const [categoryRes, , monthlyRes, summaryRes] = await Promise.all([
+        apiHouseholdGet<{ datasets: CategoryTrendsRow[]; dataScope?: DataScopeSummary }>(
+          `/api/analytics/category-trends?type=${type}&year=${year}${excl}`
         ),
         apiHouseholdGet<Record<string, unknown>>('/api/transactions/summary'),
-        apiHouseholdGet<MonthlyStatsRow[]>(`/api/stats/monthly?months=${months}`),
+        apiHouseholdGet<MonthlyStatsRow[]>(`/api/stats/monthly?months=${months}${excl}`),
+        apiHouseholdGet<{ dataScope?: DataScopeSummary }>(
+          `/api/dashboard/summary?year=${year}${excl}`
+        ).catch(() => ({ dataScope: undefined })),
       ])
 
       const byCategory = (categoryRes.datasets || []).slice(0, 10).map((d, i) => {
@@ -153,6 +173,7 @@ export default function Analytics() {
         byMonth,
         savingsRate: totalInc > 0 ? ((totalInc - totalExp) / totalInc) * 100 : 0,
         recentTransactions: [] as Transaction[],
+        dataScope: summaryRes?.dataScope ?? categoryRes.dataScope ?? null,
       }
     }
   )
@@ -175,6 +196,7 @@ export default function Analytics() {
   const chartColors = () => theme.getChartColors()
   const [heatmapType, setHeatmapType] = createSignal<'income' | 'expense'>('expense')
   const [heatmapData, setHeatmapData] = createSignal<Map<string, number>>(new Map())
+  const [heatmapScope, setHeatmapScope] = createSignal<DataScopeSummary | null>(null)
   const [sankeyYear, setSankeyYear] = createSignal(
     new Date().getMonth() === 0 ? new Date().getFullYear() - 1 : new Date().getFullYear()
   )
@@ -185,6 +207,7 @@ export default function Analytics() {
     nodes: [],
     links: [],
   })
+  const [sankeyScope, setSankeyScope] = createSignal<DataScopeSummary | null>(null)
   // False when the selected month has spending but no budgets set — the diagram
   // then uses spending as the budget and we nudge the user to set real budgets.
   const [sankeyHasBudgets, setSankeyHasBudgets] = createSignal(true)
@@ -196,6 +219,7 @@ export default function Analytics() {
     datasets: Array<{ category: string; color: string; data: number[] }>
     numDays: number
   }>({ labels: [], datasets: [], numDays: 0 })
+  const [stackedScope, setStackedScope] = createSignal<DataScopeSummary | null>(null)
   const [compareEnabled, setCompareEnabled] = createSignal(false)
   const [compareYear, setCompareYear] = createSignal(new Date().getFullYear())
   const [compareMonth, setCompareMonth] = createSignal(new Date().getMonth() + 1)
@@ -287,16 +311,23 @@ export default function Analytics() {
     gatedSource('analytics', () => ({
       year: stackedYear(),
       month: monthlyMonth(),
+      inc: includeExcluded(),
       pv: state.profileVersion,
       v: entityVersion('analytics'),
     })),
-    async ({ year, month }) => {
+    async ({ year, month, inc }) => {
       const mKey = `${year}-${String(month).padStart(2, '0')}`
       const now = new Date()
       const monthsNeeded = (now.getFullYear() - year) * 12 + now.getMonth() + 1
-      const monthlyRes = await apiHouseholdGet<MonthlyStatsRow[]>(
-        `/api/stats/monthly?months=${Math.max(24, monthsNeeded)}`
-      )
+      const excl = inc ? '&include_excluded=1' : ''
+      const [monthlyRes, summaryRes] = await Promise.all([
+        apiHouseholdGet<MonthlyStatsRow[]>(
+          `/api/stats/monthly?months=${Math.max(24, monthsNeeded)}${excl}`
+        ),
+        apiHouseholdGet<{ dataScope?: DataScopeSummary }>(
+          `/api/dashboard/summary?year=${year}&month=${month}${excl}`
+        ).catch(() => ({ dataScope: undefined })),
+      ])
       const months = Array.isArray(monthlyRes) ? monthlyRes : []
       const found = months.find((m) => m.month === mKey)
       if (found) {
@@ -306,9 +337,10 @@ export default function Analytics() {
           income,
           expense,
           savingsRate: income > 0 ? ((income - expense) / income) * 100 : 0,
+          dataScope: summaryRes?.dataScope ?? null,
         }
       }
-      return { income: 0, expense: 0, savingsRate: 0 }
+      return { income: 0, expense: 0, savingsRate: 0, dataScope: summaryRes?.dataScope ?? null }
     }
   )
   const monthlyStats = () => monthlyStatsResource.latest ?? null
@@ -374,8 +406,9 @@ export default function Analytics() {
   // Load heatmap data
   const loadHeatmapData = async () => {
     try {
+      const excl = includeExcluded() ? '&include_excluded=1' : ''
       const res = await apiHouseholdGet<HeatmapResponse>(
-        `/api/analytics/daily-heatmap?year=${heatmapYear()}&type=${heatmapType()}`
+        `/api/analytics/daily-heatmap?year=${heatmapYear()}&type=${heatmapType()}${excl}`
       )
       const dataMap = new Map<string, number>()
       if (res.dates) {
@@ -387,6 +420,7 @@ export default function Analytics() {
         })
       }
       setHeatmapData(dataMap)
+      setHeatmapScope(res.dataScope ?? null)
     } catch (err) {
       console.error('Failed to load heatmap', err)
     }
@@ -404,15 +438,18 @@ export default function Analytics() {
   // Load sankey data
   const loadSankeyData = async () => {
     try {
+      const excl = includeExcluded() ? '&include_excluded=1' : ''
       const res = await apiHouseholdGet<SankeyResponse>(
-        `/api/analytics/sankey?year=${sankeyYear()}&month=${sankeyMonth()}`
+        `/api/analytics/sankey?year=${sankeyYear()}&month=${sankeyMonth()}${excl}`
       )
       setSankeyData({ nodes: res.nodes || [], links: res.links || [] })
+      setSankeyScope(res.dataScope ?? null)
       // Older responses omit the flag; assume budgeted so we don't nag wrongly.
       setSankeyHasBudgets(res.hasBudgets !== false)
     } catch (err) {
       console.error('Failed to load sankey data', err)
       setSankeyData({ nodes: [], links: [] })
+      setSankeyScope(null)
       setSankeyHasBudgets(true)
     }
   }
@@ -432,6 +469,7 @@ export default function Analytics() {
       }
       const week = selectedWeek()
       if (week) params.set('week', week)
+      if (includeExcluded()) params.set('include_excluded', '1')
       const res = await apiHouseholdGet<CategoryTrendsResponse>(
         `/api/analytics/category-trends?${params.toString()}`
       )
@@ -440,6 +478,7 @@ export default function Analytics() {
         datasets: (res.datasets || []).map((d) => ({ ...d, color: d.color || '#6366f1' })),
         numDays: res.numDays || 0,
       })
+      setStackedScope(res.dataScope ?? null)
 
       if (compareEnabled()) {
         const cmpParams = new URLSearchParams({
@@ -451,6 +490,7 @@ export default function Analytics() {
         }
         const cmpWeek = selectedWeek()
         if (cmpWeek) cmpParams.set('week', cmpWeek)
+        if (includeExcluded()) cmpParams.set('include_excluded', '1')
         try {
           const cmpRes = await apiHouseholdGet<CategoryTrendsResponse>(
             `/api/analytics/category-trends?${cmpParams.toString()}`
@@ -525,7 +565,7 @@ export default function Analytics() {
   // their own controls were touched; the budget flow did not load at all until then.
   refetchOnActive(
     'analytics',
-    () => [state.profileVersion, entityVersion('analytics')],
+    () => [state.profileVersion, entityVersion('analytics'), includeExcluded()],
     () => {
       void loadStackedData()
       if (stackedView() === 'month') void loadWeeks()
@@ -534,7 +574,12 @@ export default function Analytics() {
   )
   refetchOnActive(
     'analytics',
-    () => [state.profileVersion, entityVersion('analytics'), entityVersion('budgets')],
+    () => [
+      state.profileVersion,
+      entityVersion('analytics'),
+      entityVersion('budgets'),
+      includeExcluded(),
+    ],
     () => {
       void loadSankeyData()
     }
@@ -596,7 +641,14 @@ export default function Analytics() {
             >
               <div class={styles.statLabel}>
                 Savings Rate
-                <InfoTip text={`(Income − Expenses) ÷ Income × 100, across ${stackedYear()}`} />
+                <DataScopeInfo
+                  text={`(Income − Expenses) ÷ Income × 100, across ${stackedYear()}`}
+                  metricKind="net"
+                  scope={data()?.dataScope}
+                  profiles={selectedProfileNames()}
+                  onToggleIncludeExcluded={toggleIncludeExcluded}
+                  testId="analytics-scope-savings-rate"
+                />
               </div>
               <div
                 class={`${styles.statValue} ${data()!.savingsRate >= 20 ? styles.positive : data()!.savingsRate >= 10 ? styles.warning : styles.negative}`}
@@ -620,7 +672,14 @@ export default function Analytics() {
             >
               <div class={styles.statLabel}>
                 Total Income
-                <InfoTip text={`Sum of all income transactions in ${stackedYear()}`} />
+                <DataScopeInfo
+                  text={`Sum of all income transactions in ${stackedYear()}`}
+                  metricKind="income"
+                  scope={data()?.dataScope}
+                  profiles={selectedProfileNames()}
+                  onToggleIncludeExcluded={toggleIncludeExcluded}
+                  testId="analytics-scope-income"
+                />
               </div>
               <div class={`${styles.statValue} ${styles.positive}`}>
                 {formatAmount(totalIncome())}
@@ -642,7 +701,14 @@ export default function Analytics() {
             >
               <div class={styles.statLabel}>
                 Total Expense
-                <InfoTip text={`Sum of all expense transactions in ${stackedYear()}`} />
+                <DataScopeInfo
+                  text={`Sum of all expense transactions in ${stackedYear()}`}
+                  metricKind="expense"
+                  scope={data()?.dataScope}
+                  profiles={selectedProfileNames()}
+                  onToggleIncludeExcluded={toggleIncludeExcluded}
+                  testId="analytics-scope-expense"
+                />
               </div>
               <div class={`${styles.statValue} ${styles.negative}`}>
                 {formatAmount(totalExpense())}
@@ -664,7 +730,14 @@ export default function Analytics() {
             >
               <div class={styles.statLabel}>
                 Net Savings
-                <InfoTip text={`Total income − total expenses in ${stackedYear()}`} />
+                <DataScopeInfo
+                  text={`Total income − total expenses in ${stackedYear()}`}
+                  metricKind="net"
+                  scope={data()?.dataScope}
+                  profiles={selectedProfileNames()}
+                  onToggleIncludeExcluded={toggleIncludeExcluded}
+                  testId="analytics-scope-net"
+                />
               </div>
               <div class={`${styles.statValue} ${styles.positive}`}>
                 {formatAmount(totalIncome() - totalExpense())}
@@ -726,7 +799,14 @@ export default function Analytics() {
                       >
                         <div class={styles.statLabel}>
                           Monthly Income
-                          <InfoTip text={`Sum of income transactions in ${monthLabel()}`} />
+                          <DataScopeInfo
+                            text={`Sum of income transactions in ${monthLabel()}`}
+                            metricKind="income"
+                            scope={monthlyStats()?.dataScope}
+                            profiles={selectedProfileNames()}
+                            onToggleIncludeExcluded={toggleIncludeExcluded}
+                            testId="analytics-scope-monthly-income"
+                          />
                         </div>
                         <div class={`${styles.statValue} ${styles.positive}`}>
                           {formatAmount(monthlyStats()!.income)}
@@ -744,7 +824,14 @@ export default function Analytics() {
                       >
                         <div class={styles.statLabel}>
                           Monthly Expense
-                          <InfoTip text={`Sum of expense transactions in ${monthLabel()}`} />
+                          <DataScopeInfo
+                            text={`Sum of expense transactions in ${monthLabel()}`}
+                            metricKind="expense"
+                            scope={monthlyStats()?.dataScope}
+                            profiles={selectedProfileNames()}
+                            onToggleIncludeExcluded={toggleIncludeExcluded}
+                            testId="analytics-scope-monthly-expense"
+                          />
                         </div>
                         <div class={`${styles.statValue} ${styles.negative}`}>
                           {formatAmount(monthlyStats()!.expense)}
@@ -761,7 +848,14 @@ export default function Analytics() {
                       >
                         <div class={styles.statLabel}>
                           Monthly Net
-                          <InfoTip text={`Income − expenses in ${monthLabel()}`} />
+                          <DataScopeInfo
+                            text={`Income − expenses in ${monthLabel()}`}
+                            metricKind="net"
+                            scope={monthlyStats()?.dataScope}
+                            profiles={selectedProfileNames()}
+                            onToggleIncludeExcluded={toggleIncludeExcluded}
+                            testId="analytics-scope-monthly-net"
+                          />
                         </div>
                         <div
                           class={`${styles.statValue} ${monthlyStats()!.income - monthlyStats()!.expense >= 0 ? styles.positive : styles.negative}`}
@@ -780,8 +874,13 @@ export default function Analytics() {
                       >
                         <div class={styles.statLabel}>
                           Monthly Savings Rate
-                          <InfoTip
+                          <DataScopeInfo
                             text={`(Income − Expenses) ÷ Income × 100, for ${monthLabel()}`}
+                            metricKind="net"
+                            scope={monthlyStats()?.dataScope}
+                            profiles={selectedProfileNames()}
+                            onToggleIncludeExcluded={toggleIncludeExcluded}
+                            testId="analytics-scope-monthly-rate"
                           />
                         </div>
                         <div
@@ -818,6 +917,15 @@ export default function Analytics() {
             <div class={styles.analyticsChart}>
               <div class={`${styles.heatmapHeader} ${styles.heatmapHeaderEnd}`}>
                 <div class={styles.heatmapControls}>
+                  <DataScopeInfo
+                    text={`Category trends for ${stackedYear()}`}
+                    metricKind={categoryType()}
+                    scope={stackedScope()}
+                    profiles={selectedProfileNames()}
+                    onToggleIncludeExcluded={toggleIncludeExcluded}
+                    alwaysShow={false}
+                    testId="analytics-scope-trends"
+                  />
                   <ExportChartButton
                     chart={stackedChart()}
                     filename="category-trends"
@@ -1243,6 +1351,15 @@ export default function Analytics() {
             <div class={styles.analyticsChart}>
               <div class={`${styles.heatmapHeader} ${styles.heatmapHeaderEnd}`}>
                 <div class={styles.heatmapControls}>
+                  <DataScopeInfo
+                    text={`Daily ${heatmapType()} totals for ${heatmapYear()}`}
+                    metricKind={heatmapType()}
+                    scope={heatmapScope()}
+                    profiles={selectedProfileNames()}
+                    onToggleIncludeExcluded={toggleIncludeExcluded}
+                    alwaysShow={false}
+                    testId="analytics-scope-heatmap"
+                  />
                   <button
                     class={styles.exportButton}
                     onClick={() => {
@@ -1371,6 +1488,15 @@ export default function Analytics() {
             <div class={styles.analyticsChart}>
               <div class={`${styles.heatmapHeader} ${styles.heatmapHeaderEnd}`}>
                 <div class={styles.heatmapControls}>
+                  <DataScopeInfo
+                    text={`Budget vs actual spending flow for ${sankeyMonthLabel()}`}
+                    metricKind="expense"
+                    scope={sankeyScope()}
+                    profiles={selectedProfileNames()}
+                    onToggleIncludeExcluded={toggleIncludeExcluded}
+                    alwaysShow={false}
+                    testId="analytics-scope-sankey"
+                  />
                   <button
                     class={styles.exportButton}
                     onclick={() => {

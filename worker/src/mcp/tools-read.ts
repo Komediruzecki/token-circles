@@ -4,6 +4,7 @@ import { HttpError } from '../http';
 import { signCapability, CAPABILITY_TTL_SECONDS } from '../signed-url';
 import * as db from '../db';
 import { localMonth, localToday } from '../local-date';
+import { excludeCategorySql, queryDataScopeSummary } from '../category-exclusion';
 import { dueWithin, type ScheduledBill } from '../../../shared/billSchedule';
 import { addCalendarMonths } from '../../../shared/calendarMonths';
 
@@ -160,6 +161,10 @@ defineTool({
       to: z.string().regex(DATE).optional(),
       type: z.enum(['income', 'expense', 'transfer']).optional(),
       groupBy: z.enum(['category', 'merchant', 'month', 'account']).default('category'),
+      includeExcluded: z
+        .boolean()
+        .optional()
+        .describe('When true, include categories marked exclude_from_totals. Defaults to false.'),
       limit: z.number().int().min(1).max(MAX_ROWS).default(100),
     })
     .strict(),
@@ -172,9 +177,13 @@ defineTool({
       account: "COALESCE(a.name, 'No account')",
     } as const;
     const keyExpr = GROUPS[args.groupBy];
+    const includeExcluded = Boolean(args.includeExcluded);
 
     const where: string[] = ['t.profile_id = ?'];
     const params: unknown[] = [profileId];
+    if (!includeExcluded) {
+      where.push('COALESCE(c.exclude_from_totals, 0) = 0');
+    }
     if (args.from) {
       where.push('t.date >= ?');
       params.push(args.from);
@@ -205,12 +214,24 @@ defineTool({
       args.limit
     );
 
+    const dataScope = await queryDataScopeSummary(
+      c.env.DB,
+      [profileId],
+      {
+        startDate: args.from ?? '0000-01-01',
+        endDate: args.to ?? '9999-12-31',
+        type: args.type === 'income' || args.type === 'expense' ? args.type : undefined,
+      },
+      includeExcluded
+    );
+
     return guardSize({
       groupBy: args.groupBy,
       from: args.from ?? null,
       to: args.to ?? null,
       groups,
       grandTotal: groups.reduce((sum, g) => sum + (g.total ?? 0), 0),
+      ...(dataScope ? { dataScope } : {}),
     });
   },
 });
@@ -229,7 +250,7 @@ defineTool({
         'SELECT id, name, bank_name, type, currency, balance FROM accounts WHERE profile_id = ? ORDER BY name'
       ),
       categories: await q<Record<string, unknown>>(
-        'SELECT id, name, type, parent_id, tax_deductible FROM categories WHERE profile_id = ? ORDER BY name'
+        'SELECT id, name, type, parent_id, tax_deductible, exclude_from_totals FROM categories WHERE profile_id = ? ORDER BY name'
       ),
       tags: await q<Record<string, unknown>>(
         'SELECT id, name, color FROM tags WHERE profile_id = ? ORDER BY name'
@@ -251,10 +272,16 @@ defineTool({
     .object({
       ...profileArg,
       month: z.string().regex(MONTH).optional().describe('YYYY-MM. Defaults to the current month.'),
+      includeExcluded: z
+        .boolean()
+        .optional()
+        .describe('When true, include categories marked exclude_from_totals. Defaults to false.'),
     })
     .strict(),
   handler: async (c, args, profileId) => {
     const month = args.month ?? localMonth(c);
+    const includeExcluded = Boolean(args.includeExcluded);
+    const exclSql = excludeCategorySql(includeExcluded, 'c');
     const accounts = await db.all<{ id: number; name: string; currency: string; balance: number }>(
       c.env.DB,
       'SELECT id, name, currency, balance FROM accounts WHERE profile_id = ? ORDER BY name',
@@ -264,12 +291,21 @@ defineTool({
       c.env.DB,
       `SELECT t.type, SUM(COALESCE(t.amount_local, t.amount)) AS total
          FROM transactions t
-        WHERE t.profile_id = ? AND substr(t.date, 1, 7) = ?
+         LEFT JOIN categories c ON c.id = t.category_id AND c.profile_id = t.profile_id
+        WHERE t.profile_id = ? AND substr(t.date, 1, 7) = ?${exclSql}
         GROUP BY t.type`,
       profileId,
       month
     );
     const of = (type: string) => totals.find((r) => r.type === type)?.total ?? 0;
+    const [yr, mo] = month.split('-').map(Number);
+    const lastDay = new Date(yr!, mo!, 0).getDate();
+    const dataScope = await queryDataScopeSummary(
+      c.env.DB,
+      [profileId],
+      { startDate: `${month}-01`, endDate: `${month}-${String(lastDay).padStart(2, '0')}` },
+      includeExcluded
+    );
     // The Dashboard's Upcoming Bills (shared/billSchedule.ts): the active bills that fall due from
     // the caller's today through 30 days on, on the dates they fall due. A bill's stored due date is
     // its first, and paying never moves it, so it is not one of them.
@@ -294,6 +330,7 @@ defineTool({
       netWorth: accounts.reduce((sum, a) => sum + (a.balance ?? 0), 0),
       month: { income: of('income'), expense: of('expense'), net: of('income') + of('expense') },
       upcomingBills,
+      ...(dataScope ? { dataScope } : {}),
     });
   },
 });

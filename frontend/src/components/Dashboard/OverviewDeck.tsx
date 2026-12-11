@@ -12,9 +12,11 @@ import { useAppState } from '../../core/appStore'
 import { entityVersion } from '../../core/dataVersions'
 import { gatedSource } from '../../core/pageVisibility'
 import { householdHoldings } from '../../core/portfolioHoldings'
+import DataScopeInfo from '../DataScopeInfo'
 import SankeyChart from '../SankeyChart'
 import styles from './OverviewDeck.module.css'
 import Sparkline from './Sparkline'
+import type { DataScopeSummary } from '../../../../shared/dataScope'
 import type { SankeyData, Transaction } from '../../types/models'
 
 const money = (amount: number) => formatCurrency(amount, getLocalCurrency())
@@ -37,10 +39,14 @@ export interface OverviewDeckProps {
   month: number
   periodText: string
   sankeyData: SankeyData | null
+  sankeyScope?: DataScopeSummary | null
   monthlyData: { income: number[]; expenses: number[]; netWorth: number[] } | null
   totalIncome: number
   totalExpenses: number
   recentTransactions: Transaction[]
+  includeExcluded?: boolean
+  onToggleIncludeExcluded?: () => void
+  profiles?: string[]
 }
 
 const MONTH_LETTERS = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D']
@@ -59,11 +65,14 @@ export default function OverviewDeck(props: OverviewDeckProps) {
       year: props.year,
       pv: state.profileVersion,
       v: entityVersion('analytics'),
+      inc: Boolean(props.includeExcluded),
     })),
-    async ({ year }) => {
-      const res = await apiHouseholdGet<{ dates: Record<string, number> }>(
-        `/api/analytics/daily-heatmap?year=${year}&type=expense`
-      )
+    async ({ year, inc }) => {
+      const excl = inc ? '&include_excluded=1' : ''
+      const res = await apiHouseholdGet<{
+        dates: Record<string, number>
+        dataScope?: DataScopeSummary
+      }>(`/api/analytics/daily-heatmap?year=${year}&type=expense${excl}`)
       const cells: number[][] = Array.from({ length: 5 }, () => Array(12).fill(0))
       for (const [date, amount] of Object.entries(res.dates || {})) {
         const m = Number(date.slice(5, 7)) - 1
@@ -71,7 +80,7 @@ export default function OverviewDeck(props: OverviewDeckProps) {
         if (m >= 0 && m < 12) cells[week][m] += amount
       }
       const max = Math.max(1, ...cells.flat())
-      return { cells, max }
+      return { cells, max, dataScope: res.dataScope ?? null }
     }
   )
 
@@ -164,7 +173,18 @@ export default function OverviewDeck(props: OverviewDeckProps) {
       <Show when={props.visible('deck-sankey')}>
         <section class={`${styles.panel} ${styles.sankey}`}>
           <header class={styles.panelHeader}>
-            <h3 class={styles.panelTitle}>Cash flow</h3>
+            <h3 class={styles.panelTitle}>
+              Cash flow
+              <DataScopeInfo
+                text={`Budget vs actual spending flow for ${props.periodText}`}
+                metricKind="expense"
+                scope={props.sankeyScope}
+                profiles={props.profiles}
+                onToggleIncludeExcluded={props.onToggleIncludeExcluded}
+                alwaysShow={false}
+                testId="deck-scope-sankey"
+              />
+            </h3>
             <a href="#analytics" class={styles.panelMore}>
               {props.periodText} →
             </a>
@@ -182,7 +202,18 @@ export default function OverviewDeck(props: OverviewDeckProps) {
       <Show when={props.visible('deck-heatmap')}>
         <section class={`${styles.panel} ${styles.heatmap}`}>
           <header class={styles.panelHeader}>
-            <h3 class={styles.panelTitle}>Spending heatmap</h3>
+            <h3 class={styles.panelTitle}>
+              Spending heatmap
+              <DataScopeInfo
+                text={`Weekly spending intensity across ${props.year}`}
+                metricKind="expense"
+                scope={heat()?.dataScope}
+                profiles={props.profiles}
+                onToggleIncludeExcluded={props.onToggleIncludeExcluded}
+                alwaysShow={false}
+                testId="deck-scope-heatmap"
+              />
+            </h3>
             <a href="#analytics" class={styles.panelMore}>
               {props.year} →
             </a>

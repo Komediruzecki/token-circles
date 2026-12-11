@@ -31,6 +31,7 @@ describe('a new category', () => {
         color: '#6b7280',
         parent_id: null,
         tax_deductible: false,
+        exclude_from_totals: false,
         kind: null,
         essential: null,
       },
@@ -69,6 +70,7 @@ describe('a new category', () => {
         color: '#22C55E',
         parent_id: 7,
         tax_deductible: true,
+        exclude_from_totals: false,
         kind: null,
         essential: null,
       },
@@ -337,6 +339,35 @@ describe("a category's kind, and whether it is needed every month", () => {
     expect(checkCategoryEdit({ type: 'expense', name: 'Market' }, stored)).toEqual({
       ok: true,
       value: {},
+    })
+  })
+})
+
+describe('excluding a category from totals', () => {
+  it('accepts boolean or 0/1 flags on create and refuses invalid values', () => {
+    expect(checkCategoryCreate({ name: 'Borrowed', exclude_from_totals: true })).toMatchObject({
+      ok: true,
+      value: { exclude_from_totals: true },
+    })
+    expect(checkCategoryCreate({ name: 'Borrowed', exclude_from_totals: 1 })).toMatchObject({
+      ok: true,
+      value: { exclude_from_totals: true },
+    })
+    expect(checkCategoryCreate({ name: 'Borrowed', exclude_from_totals: 'maybe' })).toEqual({
+      ok: false,
+      fields: { exclude_from_totals: CATEGORY_MESSAGES.excludeFromTotals },
+    })
+  })
+
+  it('tracks exclude_from_totals changes on edit without re-sending unchanged flags', () => {
+    const stored = { name: 'Borrowed', type: 'expense', exclude_from_totals: 0 }
+    expect(checkCategoryEdit({ exclude_from_totals: false }, stored)).toEqual({
+      ok: true,
+      value: {},
+    })
+    expect(checkCategoryEdit({ exclude_from_totals: true }, stored)).toEqual({
+      ok: true,
+      value: { exclude_from_totals: true },
     })
   })
 })

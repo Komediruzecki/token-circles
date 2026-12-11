@@ -35,6 +35,7 @@ export function normalizeCategory<T>(cat: T): T {
     parent_id: row.parent_id ?? null,
     created_at: row.created_at ?? '',
     tax_deductible: row.tax_deductible ?? false,
+    exclude_from_totals: Boolean(row.exclude_from_totals),
     kind: row.kind ?? null,
     essential: row.essential ?? null,
   } as T

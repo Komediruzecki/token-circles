@@ -332,4 +332,117 @@ export const dashboard = [
       month: '2025',
     });
   }),
+
+  scenario(
+    'excluded categories stay out of totals and charts by default while keeping balances intact',
+    async (api, expect) => {
+      const checking = await account(api, expect, 'Everyday', 1000);
+      const groceries = await category(api, expect, 'Groceries', '#2e7d32', 'expense');
+      const salary = await category(api, expect, 'Salary', '#f9a825', 'income');
+      const borrowed = await added(api, expect, '/api/categories', {
+        name: 'Borrowed',
+        type: 'expense',
+        color: '#f59e0b',
+        icon: 'tag',
+        exclude_from_totals: true,
+      });
+      const reimburse = await added(api, expect, '/api/categories', {
+        name: 'Reimbursements',
+        type: 'income',
+        color: '#7c3aed',
+        icon: 'tag',
+        exclude_from_totals: true,
+      });
+
+      await addTransaction(api, expect, {
+        description: 'Paycheck',
+        amount: 2500,
+        date: '2025-03-01',
+        type: 'income',
+        category_id: salary,
+        account_id: checking,
+      });
+      await addTransaction(api, expect, {
+        description: 'Market',
+        amount: 150,
+        date: '2025-03-05',
+        type: 'expense',
+        category_id: groceries,
+        account_id: checking,
+      });
+      await addTransaction(api, expect, {
+        description: 'Loan to friend',
+        amount: 600,
+        date: '2025-03-10',
+        type: 'expense',
+        category_id: borrowed,
+        account_id: checking,
+      });
+      await addTransaction(api, expect, {
+        description: 'Friend repayment',
+        amount: 400,
+        date: '2025-03-15',
+        type: 'income',
+        category_id: reimburse,
+        account_id: checking,
+      });
+
+      // Default dashboard excludes Borrowed & Reimbursements from totals, keeps balance = 3150.
+      const dash = await read(api, expect, '/api/dashboard?month=3&year=2025');
+      expect(dash).toMatchObject({
+        totalIncome: 2500,
+        totalExpenses: 150,
+        balance: 3150,
+        momBalanceDelta: 2150,
+        dataScope: {
+          includeExcluded: false,
+          excludedIncome: 400,
+          excludedExpense: 600,
+          excludedCount: 2,
+        },
+      });
+      expect(dash.expenseByCategory).toEqual([
+        { category_name: 'Groceries', category_color: '#2e7d32', total: 150 },
+      ]);
+
+      // ?include_excluded=1 restores them in totals without changing net worth / balance.
+      const dashAll = await read(
+        api,
+        expect,
+        '/api/dashboard?month=3&year=2025&include_excluded=1'
+      );
+      expect(dashAll).toMatchObject({
+        totalIncome: 2900,
+        totalExpenses: 750,
+        balance: 3150,
+        dataScope: { includeExcluded: true, excludedIncome: 400, excludedExpense: 600 },
+      });
+
+      // Analytics category-trends, daily-heatmap, and sankey all respect exclude_from_totals.
+      const trends = await read(
+        api,
+        expect,
+        '/api/analytics/category-trends?year=2025&type=expense'
+      );
+      expect(trends.datasets.map((d: Json) => d.category)).toEqual(['Groceries']);
+      const trendsAll = await read(
+        api,
+        expect,
+        '/api/analytics/category-trends?year=2025&type=expense&include_excluded=1'
+      );
+      expect(trendsAll.datasets.map((d: Json) => d.category)).toEqual(['Borrowed', 'Groceries']);
+
+      const heat = await read(api, expect, '/api/analytics/daily-heatmap?year=2025&type=expense');
+      expect(heat.dates).toEqual({ '2025-03-05': 150 });
+      const heatAll = await read(
+        api,
+        expect,
+        '/api/analytics/daily-heatmap?year=2025&type=expense&include_excluded=1'
+      );
+      expect(heatAll.dates).toEqual({ '2025-03-05': 150, '2025-03-10': 600 });
+
+      // Net worth always reflects every transaction on accounts.
+      expect((await read(api, expect, '/api/dashboard/net-worth')).totalNetWorth).toBe(3150);
+    }
+  ),
 ];

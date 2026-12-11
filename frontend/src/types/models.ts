@@ -3,6 +3,7 @@
  * Based on database schema and API responses
  */
 import type { AccountType as SharedAccountType } from '../../../shared/accountSchema'
+import type { DataScopeSummary } from '../../../shared/dataScope'
 
 // ============ BASIC TYPES ============
 export type ProfileId = number
@@ -177,6 +178,8 @@ export interface Category {
   type: TransactionType | 'account'
   parent_id: CategoryId | null
   tax_deductible: boolean
+  /** When true, excluded from income/expense totals and charts by default. */
+  exclude_from_totals?: boolean
   /** What an expense category holds (shared/guidance/kinds.ts), or null: the name decides. */
   kind?: string | null
   /** Whether it is needed every month, once the person says; null while the kind decides. */
@@ -444,6 +447,7 @@ export interface DashboardMetrics {
   momIncomeDelta?: number | null
   momExpenseDelta?: number | null
   momBalanceDelta?: number | null
+  dataScope?: DataScopeSummary
 }
 
 export interface DashboardMonthMetrics {
@@ -472,6 +476,7 @@ export interface DashboardChartsResponse {
   monthly: { month: string; income: number; expense: number }[]
   cashFlow: { month: string; income: number; expense: number; cumulative: number }[]
   currency: string
+  dataScope?: DataScopeSummary
 }
 
 export interface NetWorthResponse {

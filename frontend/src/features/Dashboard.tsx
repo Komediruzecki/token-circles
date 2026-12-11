@@ -15,8 +15,8 @@ import RecurringInsightsCard from '../components/Dashboard/RecurringInsightsCard
 import SavingsGauge from '../components/Dashboard/SavingsGauge'
 import Sparkline from '../components/Dashboard/Sparkline'
 import { DashboardSettings } from '../components/DashboardSettings'
+import DataScopeInfo from '../components/DataScopeInfo'
 import DashboardNextStep from '../components/guidance/DashboardNextStep'
-import InfoTip from '../components/InfoTip'
 import PageTitle from '../components/PageTitle'
 import PeriodBar from '../components/PeriodBar'
 import { SkeletonCard, SkeletonChart } from '../components/Skeleton'
@@ -51,6 +51,7 @@ import {
 } from './dashboardMonth'
 import styles from './DashboardPage.module.css'
 import { matchBrand } from './subscriptionBrands'
+import type { DataScopeSummary } from '../../../shared/dataScope'
 import type { CalcTrace } from '../components/CalcTracer'
 import type * as Models from '../types/models'
 import type { SankeyData } from '../types/models'
@@ -76,6 +77,10 @@ export default function Dashboard() {
   const year = () => focus().year
   const [metrics, setMetrics] = createSignal<Models.DashboardMetrics | null>(null)
   const [monthlyData, setMonthlyData] = createSignal<Models.DashboardChartData | null>(null)
+  const [chartsScope, setChartsScope] = createSignal<DataScopeSummary | null>(null)
+  const [sankeyScope, setSankeyScope] = createSignal<DataScopeSummary | null>(null)
+  const [includeExcluded, setIncludeExcluded] = createSignal(false)
+  const toggleIncludeExcluded = () => setIncludeExcluded((v) => !v)
   const [initialLoad, setInitialLoad] = createSignal(true)
   /** The charts' months, each present once it holds an entry: what the week-one month reads. */
   const [chartMonths, setChartMonths] = createSignal<ChartMonth[] | null>(null)
@@ -132,6 +137,13 @@ export default function Dashboard() {
     const view = guidance()
     return view ? circlesProfileName(view.profileId, householdProfileIds(), state.profiles) : null
   })
+  const selectedProfileNames = createMemo(() => {
+    void getProfileVersion()
+    const ids = householdProfileIds()
+    return ids
+      .map((id) => state.profiles.find((p) => p.id === id)?.name)
+      .filter((name): name is string => Boolean(name))
+  })
   // A goal this browser kept before goals were the profile's moves to the first profile here.
   createEffect(() => {
     const view = guidance()
@@ -178,7 +190,13 @@ export default function Dashboard() {
   // account balances, so an account edit counts too.
   refetchOnActive(
     'dashboard',
-    () => [period(), state.profileVersion, entityVersion('dashboard'), entityVersion('accounts')],
+    () => [
+      period(),
+      state.profileVersion,
+      entityVersion('dashboard'),
+      entityVersion('accounts'),
+      includeExcluded(),
+    ],
     () => {
       void refreshDashboard()
     }
@@ -216,7 +234,7 @@ export default function Dashboard() {
         dateFrom = r.from
         dateTo = r.to
       }
-      return await api.getDashboard(month(), year(), dateFrom, dateTo, isAll)
+      return await api.getDashboard(month(), year(), dateFrom, dateTo, isAll, includeExcluded())
     } catch {
       toast('Failed to load dashboard', 'error')
       return null
@@ -229,9 +247,10 @@ export default function Dashboard() {
   ): Promise<Models.DashboardChartData | null> => {
     try {
       const [chartsData, netWorthData] = await Promise.all([
-        api.getDashboardCharts(12),
+        api.getDashboardCharts(12, includeExcluded()),
         api.getNetWorth(),
       ])
+      setChartsScope(chartsData.dataScope ?? null)
       let timeline = netWorthData.timeline
       if (dateFrom && dateTo) {
         timeline = timeline.filter((t) => {
@@ -322,15 +341,25 @@ export default function Dashboard() {
       state.profileVersion,
       entityVersion('analytics'),
       entityVersion('budgets'),
+      includeExcluded(),
     ],
     () => {
       const y = year()
       const m = month()
-      apiHouseholdGet<{ nodes: SankeyData['nodes']; links: SankeyData['links'] }>(
-        `/api/analytics/sankey?year=${y}&month=${m}`
-      )
-        .then((res) => setSankeyData({ nodes: res.nodes || [], links: res.links || [] }))
-        .catch(() => setSankeyData(null))
+      const excl = includeExcluded() ? '&include_excluded=1' : ''
+      apiHouseholdGet<{
+        nodes: SankeyData['nodes']
+        links: SankeyData['links']
+        dataScope?: DataScopeSummary
+      }>(`/api/analytics/sankey?year=${y}&month=${m}${excl}`)
+        .then((res) => {
+          setSankeyData({ nodes: res.nodes || [], links: res.links || [] })
+          setSankeyScope(res.dataScope ?? null)
+        })
+        .catch(() => {
+          setSankeyData(null)
+          setSankeyScope(null)
+        })
     }
   )
 
@@ -645,7 +674,13 @@ export default function Dashboard() {
               >
                 <div class={styles.metricLabel}>
                   Net Worth
-                  <InfoTip text="Sum of all account balances right now (not period-filtered)" />
+                  <DataScopeInfo
+                    text="Sum of all account balances right now (not period-filtered)"
+                    metricKind="balance"
+                    scope={metrics()?.dataScope}
+                    profiles={selectedProfileNames()}
+                    testId="dashboard-scope-networth"
+                  />
                 </div>
                 <div class={styles.metricValue} data-test-id="dashboard-metric-networth-value">
                   {money(metrics()!.balance)}
@@ -679,7 +714,14 @@ export default function Dashboard() {
               >
                 <div class={styles.metricLabel}>
                   Income
-                  <InfoTip text={`Sum of income transactions in ${periodText()}`} />
+                  <DataScopeInfo
+                    text={`Sum of income transactions in ${periodText()}`}
+                    metricKind="income"
+                    scope={metrics()?.dataScope}
+                    profiles={selectedProfileNames()}
+                    onToggleIncludeExcluded={toggleIncludeExcluded}
+                    testId="dashboard-scope-income"
+                  />
                 </div>
                 <div class={`${styles.metricValue} ${styles.positive}`}>
                   {money(metrics()!.totalIncome)}
@@ -710,7 +752,14 @@ export default function Dashboard() {
               >
                 <div class={styles.metricLabel}>
                   Expenses
-                  <InfoTip text={`Sum of expense transactions in ${periodText()}`} />
+                  <DataScopeInfo
+                    text={`Sum of expense transactions in ${periodText()}`}
+                    metricKind="expense"
+                    scope={metrics()?.dataScope}
+                    profiles={selectedProfileNames()}
+                    onToggleIncludeExcluded={toggleIncludeExcluded}
+                    testId="dashboard-scope-expenses"
+                  />
                 </div>
                 <div class={`${styles.metricValue} ${styles.expense}`}>
                   {money(metrics()!.totalExpenses)}
@@ -740,7 +789,14 @@ export default function Dashboard() {
               >
                 <div class={styles.metricLabel}>
                   Balance
-                  <InfoTip text={`Income − expenses in ${periodText()}`} />
+                  <DataScopeInfo
+                    text={`Income − expenses in ${periodText()}`}
+                    metricKind="net"
+                    scope={metrics()?.dataScope}
+                    profiles={selectedProfileNames()}
+                    onToggleIncludeExcluded={toggleIncludeExcluded}
+                    testId="dashboard-scope-balance"
+                  />
                 </div>
                 <div
                   class={`${styles.metricValue} ${metrics()!.totalIncome - metrics()!.totalExpenses >= 0 ? styles.positive : styles.expense}`}
@@ -778,10 +834,14 @@ export default function Dashboard() {
             month={month()}
             periodText={periodText()}
             sankeyData={sankeyData()}
+            sankeyScope={sankeyScope()}
             monthlyData={monthlyData()}
             totalIncome={metrics()!.totalIncome || 0}
             totalExpenses={metrics()!.totalExpenses || 0}
             recentTransactions={metrics()!.recentTransactions || []}
+            includeExcluded={includeExcluded()}
+            onToggleIncludeExcluded={toggleIncludeExcluded}
+            profiles={selectedProfileNames()}
           />
 
           {/* Show more — reveals the classic charts + widget tail below the deck. */}
@@ -849,7 +909,18 @@ export default function Dashboard() {
               </div>
               <div class={styles.card}>
                 <div class={styles.cardHeader}>
-                  <div class={styles.cardTitle}>Cash Flow (12 Months)</div>
+                  <div class={styles.cardTitle}>
+                    Cash Flow (12 Months)
+                    <DataScopeInfo
+                      text="Monthly income and expenses over the last 12 months"
+                      metricKind="all"
+                      scope={chartsScope()}
+                      profiles={selectedProfileNames()}
+                      onToggleIncludeExcluded={toggleIncludeExcluded}
+                      alwaysShow={false}
+                      testId="dashboard-scope-cashflow"
+                    />
+                  </div>
                 </div>
                 <div class={styles.chartContainerMedium}>
                   {monthlyData() ? (

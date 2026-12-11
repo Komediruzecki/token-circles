@@ -40,6 +40,7 @@ export const CATEGORY_MESSAGES = {
   icon: 'Type an icon name, like utensils, or leave it blank.',
   parent: 'Choose a parent category from the list, or leave it empty.',
   taxDeductible: 'Set tax deductible to true or false.',
+  excludeFromTotals: 'Set exclude from totals to true or false.',
   kind: 'Choose a kind from the list, or leave it empty.',
   essential: 'Set needed every month to true or false, or leave it empty for the kind to decide.',
   kindOnExpense: 'Only an expense category takes a kind.',
@@ -64,6 +65,8 @@ export interface CategoryInput {
   color: string;
   parent_id: number | null;
   tax_deductible: boolean;
+  /** When true, excluded from income/expense totals and charts by default (balances stay intact). */
+  exclude_from_totals: boolean;
   /** What the category holds, or null: the app then goes by the name (`effectiveKind`). */
   kind: Kind | null;
   /** 1 or 0 once the person says whether it is needed every month; null while the kind decides. */
@@ -110,6 +113,12 @@ const READERS: { [K in keyof CategoryInput]: (raw: unknown) => Read<CategoryInpu
     if (raw === true || raw === 1 || raw === 'true' || raw === '1') return { value: true };
     if (raw === false || raw === 0 || raw === 'false' || raw === '0') return { value: false };
     return { error: CATEGORY_MESSAGES.taxDeductible };
+  },
+  exclude_from_totals: (raw) => {
+    if (isBlank(raw)) return { value: false };
+    if (raw === true || raw === 1 || raw === 'true' || raw === '1') return { value: true };
+    if (raw === false || raw === 0 || raw === 'false' || raw === '0') return { value: false };
+    return { error: CATEGORY_MESSAGES.excludeFromTotals };
   },
   kind: (raw) => {
     if (isBlank(raw)) return { value: null };
