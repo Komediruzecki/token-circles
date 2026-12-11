@@ -395,20 +395,28 @@ test.describe('the chart under a loan card', () => {
         page,
       }) => {
         const opener = toggle(page, 'zz-chart-c')
-        await opener.scrollIntoViewIfNeeded()
-        await page.evaluate(() => {
-          window.scrollBy(0, 200)
+        const cardTop = () =>
+          card(page, 'zz-chart-c').evaluate((el) => Math.round(el.getBoundingClientRect().top))
+        // The card part way down the window, with less room under it than its chart takes. Placed
+        // from the card itself: bringing the button into view first leaves it wherever the page's
+        // scroll padding says (the strip kept clear for the quick add button moved it 283 px), and
+        // the card then started under the menu button before any chart had opened.
+        await card(page, 'zz-chart-c').evaluate((el) => {
+          window.scrollBy(0, el.getBoundingClientRect().top - 328)
         })
         await scrollSettled(page)
+        const button = (await page.getByRole('button', { name: 'Toggle sidebar' }).boundingBox())!
+        const under = Math.round(button.y + button.height)
+        expect(await cardTop(), 'the card starts clear of the menu button').toBeGreaterThan(under)
+        const before = await page.evaluate(() => window.scrollY)
         await opener.tap()
         await expect(chart(page)).toBeVisible()
         await scrollSettled(page)
-        const button = (await page.getByRole('button', { name: 'Toggle sidebar' }).boundingBox())!
         expect(
-          await card(page, 'zz-chart-c').evaluate((el) =>
-            Math.round(el.getBoundingClientRect().top)
-          )
-        ).toBeGreaterThanOrEqual(Math.round(button.y + button.height))
+          await page.evaluate(() => window.scrollY),
+          'the page scrolled to show the chart'
+        ).toBeGreaterThan(before)
+        expect(await cardTop()).toBeGreaterThanOrEqual(under)
       })
     })
 

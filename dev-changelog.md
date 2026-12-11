@@ -321,6 +321,14 @@ All notable changes to Token Circles are documented here. The format is based on
     neighbours. Moved above every Show more widget, it is under the metrics again and fixed.
     `dashboardViewsFixedSpots.test.tsx` covers both layouts; main's `dashboardCircles.test.tsx`
     passes unchanged.
+  - **The loan chart's phone test.** `loan-chart.spec.ts` ("brings the chart into view with its
+    card clear of the menu button") set its start with `scrollIntoViewIfNeeded()` on the card's
+    button and 200 px more. This branch's `scroll-padding-bottom` (the strip kept clear for the
+    quick add button) makes that call scroll 283 px on a 600 px window, where on main it scrolled
+    nothing, so the card started at 45 px, under the menu button (48 px), before any chart opened,
+    and the reveal rightly left it there. The test now places the card at 328 px itself, checks it
+    starts clear and that the page scrolled, and keeps its assertion. With the reveal's menu-button
+    term removed it still fails (card at 16 px).
 
 ### Deploy notes
 
