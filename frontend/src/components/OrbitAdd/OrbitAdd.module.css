@@ -139,6 +139,27 @@
   opacity: 0;
 }
 
+/* The status bar's ground (body::before in index.css) is drawn above everything in the app, flat,
+   where the dark theme's glow runs on beneath it. While the fan is up or fading the strip goes just
+   under the fan and fades with the scrim, so the top inset dims with the rest of the page and the
+   glow runs on unbroken. This file loads only with the fan: a closed build keeps the strip as is. */
+:global(body:has(#orbit-add-button[data-raised]))::before {
+  z-index: 109;
+  transition: opacity var(--motion-fast) var(--ease-exit);
+}
+
+:global(body:has(#orbit-add-button[aria-expanded='true']))::before {
+  opacity: 0;
+  transition: opacity var(--motion-base) var(--ease-standard);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :global(body:has(#orbit-add-button[data-raised]))::before,
+  :global(body:has(#orbit-add-button[aria-expanded='true']))::before {
+    transition: opacity var(--motion-fast) linear;
+  }
+}
+
 /* ---------- The fan ---------- */
 
 /* Over the page and the rail, under dialogs (1000) and toasts (10000). Not drawn while shut, so

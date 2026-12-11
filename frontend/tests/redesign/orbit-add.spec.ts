@@ -14,6 +14,7 @@ import {
   waitForApp,
 } from './orbit-add-helpers'
 import type { Locator, Page } from '@playwright/test'
+import type { Rgba } from './orbit-add-helpers'
 
 /**
  * The add button at the bottom right and its fan, with the redesign gate open
@@ -454,6 +455,90 @@ test.describe('the add button on a phone with a home indicator (a 34 px bottom i
       expect(soft.bottom - Number(at![2]), 'the mask down').toBeCloseTo(centre.y, 0)
     }
   })
+
+  for (const theme of ['light', 'dark'] as const) {
+    test(`dims the top inset with the rest of the page while the fan is open and shutting, ${theme} theme`, async ({
+      page,
+    }) => {
+      await openGate(page, { theme })
+      await waitForApp(page, 'bills')
+      /** The drawn colour at (195, y), read from a screenshot in CSS pixels. */
+      const drawnAt = async (ys: number[]) => {
+        const shot = await page.screenshot({ animations: 'allow', caret: 'hide', scale: 'css' })
+        const helper = await page.context().newPage()
+        try {
+          return await helper.evaluate(
+            async ([b64, ys]) => {
+              const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))
+              const bitmap = await window.createImageBitmap(
+                new Blob([bytes], { type: 'image/png' })
+              )
+              const canvas = new OffscreenCanvas(bitmap.width, bitmap.height)
+              const ctx = canvas.getContext('2d')!
+              ctx.drawImage(bitmap, 0, 0)
+              return ys.map((y) => Array.from(ctx.getImageData(195, y, 1, 1).data.slice(0, 3)))
+            },
+            [shot.toString('base64'), ys] as const
+          )
+        } finally {
+          await helper.close()
+        }
+      }
+      // At rest the top inset is the page's ground behind the status bar (index.css, body::before).
+      const ground = await colourOf(
+        page,
+        await page.evaluate(() =>
+          window.getComputedStyle(document.documentElement).getPropertyValue('--bg').trim()
+        )
+      )
+      // Just under the inset, the page's own ground (the dark theme's glow is brightest up there).
+      const [restTop, restBelow] = await drawnAt([10, 50])
+      expect(sameColour([...restTop, 1] as Rgba, ground)).toBe(true)
+
+      await orbitAdd(page).click()
+      await expect(fan(page)).toBeVisible()
+      await fanSettled(page)
+      await page.evaluate(async () => {
+        const ending = document
+          .getAnimations()
+          .filter((a) => Number.isFinite(Number(a.effect?.getComputedTiming().endTime)))
+        await Promise.allSettled(ending.map((a) => a.finished))
+      })
+      /** The largest channel difference between two drawn colours. */
+      const apart = (a: number[], b: number[]) => Math.max(...a.map((v, i) => Math.abs(v - b[i])))
+      const restBand = apart(restTop, restBelow)
+
+      // Open: the inset is dimmed with the page, and runs on into the ground below it with no band.
+      const [top, below] = await drawnAt([10, 50])
+      expect(apart(top, below), `open: ${top} against ${below}`).toBeLessThanOrEqual(2)
+      expect(sameColour([...top, 1] as Rgba, ground), 'open: dimmed').toBe(false)
+
+      // Shut from the button and held half way: the fades paused there (the strip's own among
+      // them), and the timer that ends the fade held back until the shot is taken. The inset is
+      // still under the dimming, and shows no more of a band than it does at rest.
+      await orbitAdd(page).evaluate((el) => {
+        const realTimeout = window.setTimeout.bind(window)
+        window.setTimeout = (() => 0) as unknown as typeof window.setTimeout
+        try {
+          ;(el as HTMLButtonElement).click()
+        } finally {
+          window.setTimeout = realTimeout
+        }
+        for (const animation of document.getAnimations()) {
+          const duration = Number(animation.effect?.getComputedTiming().duration ?? 0)
+          animation.pause()
+          animation.currentTime = duration / 2
+        }
+      })
+      await expect(orbitAdd(page)).toHaveAttribute('aria-expanded', 'false')
+      const [halfTop, halfBelow] = await drawnAt([10, 50])
+      expect(sameColour([...halfTop, 1] as Rgba, ground), 'shutting: still dimmed').toBe(false)
+      expect(
+        apart(halfTop, halfBelow),
+        `shutting: ${halfTop} against ${halfBelow}`
+      ).toBeLessThanOrEqual(restBand)
+    })
+  }
 })
 
 /**

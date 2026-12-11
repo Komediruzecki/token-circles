@@ -6460,7 +6460,11 @@ byte for byte main's, and 85 differ.
   outside the fan and the button (a toast's action, which sits above the dimming) does what it
   does and shuts the fan, and focus goes to the button only if that press leaves it nowhere. App
   shuts the fan whenever a quick entry or the command bar opens (`closeOrbitAdd` in
-  `core/orbitAdd.ts`), so the two are never open together. On a page without adds the button is "Add transaction" and opens the quick entry at once.
+  `core/orbitAdd.ts`), so the two are never open together. Under a status bar the dimming reaches the
+  top edge: while the button is raised, the status bar's ground (`body::before` in `index.css`,
+  drawn above everything) goes under the fan and fades with the dimming, out as the fan opens and
+  back as it shuts. The rule sits in the fan's own stylesheet, so a build with the gate closed keeps
+  the strip as it is. On a page without adds the button is "Add transaction" and opens the quick entry at once.
 - **A chunk that can fail** (`components/OrbitAdd/lazyOrbitAdd.ts`). `index.tsx` asks for it right
   after the gate, only where the gate can open: the import sits behind the gate's test written out
   in that file, so a build with the gate closed has no import to make. App draws it in the shared
@@ -6574,7 +6578,7 @@ byte for byte main's, and 85 differ.
   574 files, 8,072 tests. Browser, in `tests/redesign/` with the gate opened by each
   spec: `orbit-add.spec.ts` (the fan on Bills, Accounts and Transactions at 1280 and 390 px, every
   way to shut it, focus back, each chip's dialog, axe on the open fan, the light theme, every request
-  for the fan's chunk failing, with Accounts' own add drawn, working and highlighted by its tour, the fan and the quick entry one at a time (Escape with focus elsewhere, T and N from inside and outside the fan, the command bar, a toast's action), the button and the open fan with a 34 px bottom inset, and the chips
+  for the fan's chunk failing, with Accounts' own add drawn, working and highlighted by its tour, the fan and the quick entry one at a time (Escape with focus elsewhere, T and N from inside and outside the fan, the command bar, a toast's action), the button and the open fan with a 34 px bottom inset, the 47 px top inset dimmed with the page open and half shut in both themes, and the chips
   with two toasts up on a phone), `header-adds.spec.ts` (no add in a header with the gate open, every
   one with it closed, Auto-categorize and the Recurring list's add row at work where they now sit,
   the row's height on a phone and a touch screen, and the subscription tools under the tabs),

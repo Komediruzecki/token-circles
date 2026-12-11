@@ -346,7 +346,9 @@ row on the Subscriptions tab, Refresh Prices beside the Holdings heading.
   what was entered so far. It is the way to a transfer, tags and exchange rates.
 - **On a phone with a home indicator** the button stands above the indicator, as the quick-add
   button does, and the fan opens round it there: one value, `--fab-bottom` on the app shell, places
-  both.
+  both. Under a status bar the dimming reaches the top of the screen: the status bar's flat ground
+  (`body::before`) fades out with the fan and back in as it shuts, so the page's own ground, the
+  dark theme's glow included, runs on to the top edge, dimmed like the rest.
 - **While it loads,** the quick-add button holds its place, and the add button arrives in the same
   box, with focus if the quick-add button had it. **If it never arrives,** the page reloads once on
   its own; after that the quick-add button stays, the page headers draw their own adds again, and
