@@ -22,15 +22,17 @@ jobs:
       # see everything that is broken in one run, not the first thing.
       fail-fast: false
       matrix:
-        # A pull request runs the smoke subset, 99 tests in October 2026, which fits in one job in
-        # about five minutes of tests. A push to main runs the whole suite, 628 tests then, split
-        # four ways.
+        # A pull request runs the smoke subset, split two ways. It was one job while the subset was
+        # 99 tests (October 2026, about five minutes of tests). At 224 tests (December 2026) that
+        # one job took 17 to 24 minutes of the 25-minute bound, and a browser download that took
+        # six minutes instead of twenty seconds got a run cancelled with nothing failed. A push to
+        # main runs the whole suite, 895 tests in December 2026, split four ways.
         #
         # Four JOBS, not four workers. playwright.config.ts pins `workers: 1` on CI because four
         # headless Chromiums against one wrangler got workerd killed twenty seconds in. Sharding
         # buys back the wall-clock without putting a second browser on any one workerd: every
         # shard is its own runner with its own wrangler and its own local D1.
-        shard: ${{ fromJSON(github.event_name == 'pull_request' && '[1]' || '[1, 2, 3, 4]') }}
+        shard: ${{ fromJSON(github.event_name == 'pull_request' && '[1, 2]' || '[1, 2, 3, 4]') }}
 
     steps:
       - name: Checkout
@@ -102,7 +104,7 @@ jobs:
           PLAYWRIGHT_HEADLESS: true
         run: |
           if [ "${{ github.event_name }}" = "pull_request" ]; then
-            pnpm run test:e2e:smoke
+            pnpm exec playwright test --grep @smoke --shard=${{ matrix.shard }}/${{ strategy.job-total }}
           else
             pnpm exec playwright test --shard=${{ matrix.shard }}/${{ strategy.job-total }}
           fi
