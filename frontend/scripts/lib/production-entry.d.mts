@@ -16,7 +16,13 @@ export interface Files {
   css: string[]
 }
 
+/** A marker held to the source file it names (`file`, from the frontend folder). */
+export interface SourceMarker extends Marker {
+  readonly file: string
+}
+
 export const RAIL_MARKERS: readonly Marker[]
+export const FAILED_COLUMN_MARKERS: readonly SourceMarker[]
 export const ENTRY_CONTROLS: readonly Marker[]
 export const OVERRIDE_MARKERS: readonly string[]
 

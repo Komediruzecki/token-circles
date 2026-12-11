@@ -10,7 +10,7 @@
  * by default also names the chunk in its page head, for the service worker (redesignHead.ts).
  */
 import { lazy } from 'solid-js'
-import { redesignShown } from '../../core/redesignGate'
+import { REDESIGN_CAN_OPEN, redesignShown } from '../../core/redesignGate'
 import { railMode } from './railState'
 
 export const LazyOrbitRail = lazy(() =>
@@ -24,10 +24,11 @@ export function preloadOrbitRail(): void {
 
 /**
  * Asks for the rail as the app starts when it will show: the gate is open and the window is wider
- * than a phone, whose drawer is not the rail. Returns whether it asked.
+ * than a phone, whose drawer is not the rail. Returns whether it asked. A production build with the
+ * gate closed folds this to `false` (REDESIGN_CAN_OPEN).
  */
 export function preloadOrbitRailIfShown(): boolean {
-  if (!redesignShown() || railMode() === 'drawer') return false
+  if (!REDESIGN_CAN_OPEN || !redesignShown() || railMode() === 'drawer') return false
   preloadOrbitRail()
   return true
 }

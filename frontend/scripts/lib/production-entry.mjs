@@ -18,6 +18,12 @@
 // compile time, and so is the head script's copy of them (src/redesignHead.ts); OVERRIDE_MARKERS
 // must be in neither the entry nor the page.
 //
+// So is the column that stands in for the rail when its chunk fails to load: App draws it only
+// where the gate can open (REDESIGN_CAN_OPEN in src/core/redesignGate.ts), so a production build
+// with the gate closed has none of it. FAILED_COLUMN_MARKERS must not be in the entry. A build
+// whose gate can open keeps that column in its entry, so the check is for a production build with
+// the gate closed, as CI's is.
+//
 // Run by scripts/check-production-entry.mjs, in CI right after the production build. Tested in
 // src/__tests__/productionEntry.test.ts.
 // ============================================================
@@ -53,6 +59,47 @@ export const RAIL_MARKERS = [
     kind: 'css',
     text: '._pop-head_',
     what: "the household popover's head, RailHousehold.module.css",
+  },
+]
+
+/**
+ * Of what the page loads first, only the failed column has these (RailFailed and its own
+ * stylesheet, the boundary that draws it, and the one glyph it draws, which the rail's chunk draws
+ * too as its refresh glyph), written as the minified build writes them. A production build with
+ * the gate closed has none of them in its entry, and most of them nowhere, so unlike the rail's
+ * they cannot be looked for elsewhere in the build: src/__tests__/productionEntry.test.ts holds
+ * each to the source file it names instead.
+ */
+export const FAILED_COLUMN_MARKERS = [
+  {
+    kind: 'js',
+    text: 'The menu did not load.',
+    file: 'src/components/OrbitRail/RailFailed.tsx',
+    what: "the failed column's line, RailFailed.tsx",
+  },
+  {
+    kind: 'js',
+    text: '`A part of the page failed to load`',
+    file: 'src/components/ChunkBoundary.tsx',
+    what: "the boundary's log line, ChunkBoundary.tsx",
+  },
+  {
+    kind: 'js',
+    text: 'd="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"',
+    file: 'src/components/OrbitRail/RailIcon.tsx',
+    what: 'the reload glyph, RailIcon.tsx',
+  },
+  {
+    kind: 'css',
+    text: '._rail-failed_',
+    file: 'src/components/OrbitRail/RailFailed.module.css',
+    what: 'the failed column, RailFailed.module.css',
+  },
+  {
+    kind: 'css',
+    text: '._rail-reload_',
+    file: 'src/components/OrbitRail/RailFailed.module.css',
+    what: 'its Reload, RailFailed.module.css',
   },
 ]
 
@@ -127,6 +174,14 @@ export function checkEntry({ html, entry, rest }) {
       problems.push(
         `marker not found anywhere in the build: ${marker.text} (${marker.what}, ${kind}); ` +
           'update RAIL_MARKERS in scripts/lib/production-entry.mjs'
+      )
+    }
+  }
+  for (const marker of FAILED_COLUMN_MARKERS) {
+    if (has(entry[marker.kind], marker.text)) {
+      problems.push(
+        `failed column in the entry ${marker.kind.toUpperCase()}: ${marker.text} ` +
+          `(${marker.what}); a production build with the gate closed never draws it`
       )
     }
   }

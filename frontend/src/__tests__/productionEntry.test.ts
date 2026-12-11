@@ -13,15 +13,17 @@
  *
  * Fixtures are made-up file contents in the shape a build writes, minified.
  */
-/* eslint-disable security/detect-non-literal-fs-filename -- every path is this test's own mkdtemp */
+/* eslint-disable security/detect-non-literal-fs-filename -- this test's own mkdtemp, and the
+   source files its markers name */
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
   checkEntry,
   ENTRY_CONTROLS,
+  FAILED_COLUMN_MARKERS,
   OVERRIDE_MARKERS,
   pageLoads,
   RAIL_MARKERS,
@@ -91,6 +93,17 @@ const clean = () => ({
   entry: { js: [ENTRY_JS], css: [ENTRY_CSS] },
   rest: { js: [RAIL_JS], css: [RAIL_CSS] },
 })
+
+// The column that stands in for the rail when its chunk fails, as a build whose gate can open
+// writes it into the entry, cut from a real one.
+const FAILED_JS = [
+  'var j9=R(`<p id=rail-failed-line>The menu did not load.`);',
+  'O_.errorWithStack(`A part of the page failed to load`,t,`ChunkBoundary`);',
+  'var w9=R(`<svg><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"></svg>`,!1,!0,!1);',
+].join('')
+const FAILED_CSS =
+  '._rail-failed_1mmqd_1{--tok:40px;--inset:18px;flex-direction:column;display:flex}' +
+  '._rail-reload_1mmqd_38{align-items:center;gap:12px;width:100%;display:flex}'
 
 describe('pageLoads', () => {
   it('lists what the page loads before the app starts: scripts, module preloads, stylesheets', () => {
@@ -177,6 +190,32 @@ describe('checkEntry', () => {
     ])
   })
 
+  it('finds each part of the failed column in the entry: a closed build never draws it', () => {
+    for (const marker of FAILED_COLUMN_MARKERS) {
+      const build = clean()
+      const sample = marker.kind === 'js' ? FAILED_JS : FAILED_CSS
+      build.entry[marker.kind] = [`${build.entry[marker.kind][0]}${sample}`]
+      expect(checkEntry(build), marker.text).toContainEqual(
+        expect.stringContaining(
+          `failed column in the entry ${marker.kind.toUpperCase()}: ${marker.text}`
+        )
+      )
+    }
+  })
+
+  // A closed build has none of the column in its entry, so the check cannot hold these markers to
+  // the build, as it does the rail's: they are held to the source files they name instead.
+  it("finds each of the failed column's markers where its source writes it", () => {
+    for (const marker of FAILED_COLUMN_MARKERS) {
+      const source = readFileSync(resolve(__dirname, '../..', marker.file), 'utf8')
+      const written =
+        marker.kind === 'css'
+          ? `.${marker.text.slice(2, -1)} {`
+          : marker.text.replace(/^`(.*)`$/, "'$1'")
+      expect(source, marker.text).toContain(written)
+    }
+  })
+
   it('fails when the entry lacks what every entry has: the wrong files were read', () => {
     for (const control of ENTRY_CONTROLS) {
       const build = clean()
@@ -240,6 +279,18 @@ describe('check-production-entry.mjs', () => {
     expect(code).toBe(1)
     expect(out).toContain('rail-household')
     expect(out).toContain('--sat-r')
+  })
+
+  it('exits 1 and names the failed column when it is in the entry', () => {
+    build({
+      ...files,
+      'assets/index-AbCd1234.js': `${ENTRY_JS}${FAILED_JS}`,
+      'assets/index-IjKl9012.css': `${ENTRY_CSS}${FAILED_CSS}`,
+    })
+    const { code, out } = run()
+    expect(code).toBe(1)
+    expect(out).toContain('The menu did not load.')
+    expect(out).toContain('._rail-failed_')
   })
 
   it('exits 1 when there is no build to read', () => {

@@ -5,12 +5,15 @@
  * offers Reload as a row; the narrow rails offer the same Reload as a token, the line in its title.
  *
  * It is in the app's entry, as App and railState are, since the chunk it stands in for is the one
- * that failed. So is the glyph it draws (RailIcon.tsx), and nothing else of the rail.
+ * that failed. So are its stylesheet and the glyph it draws (RailIcon.tsx), and nothing else of the
+ * rail. A production build with the gate closed has none of it: App draws the column only where the
+ * gate can open (REDESIGN_CAN_OPEN), so the build drops this and, with it, its stylesheet.
  */
 import { reloadToLatest } from '@pwa-kit'
 import { Match, Show, Switch } from 'solid-js'
 import layoutStyles from '../Layout.module.css'
 import { LogoMark } from '../Logo'
+import styles from './RailFailed.module.css'
 import { RailIcon, RELOAD } from './RailIcon'
 import { railMode } from './railState'
 
@@ -23,19 +26,16 @@ export function RailFailed() {
     void reloadToLatest()
   }
   const disc = () => (
-    <span class={layoutStyles.railReloadDisc}>
+    <span class={styles.railReloadDisc}>
       <RailIcon glyph={RELOAD} />
     </span>
   )
   return (
-    <div
-      class={`${layoutStyles.railPlaceholder} ${layoutStyles.railFailed}`}
-      data-test-id="rail-failed"
-    >
-      <div class={layoutStyles.railFailedHead}>
+    <div class={`${layoutStyles.railPlaceholder} ${styles.railFailed}`} data-test-id="rail-failed">
+      <div class={styles.railFailedHead}>
         <LogoMark size={28} />
         <Show when={railMode() === 'open'}>
-          <p id="rail-failed-line" class={layoutStyles.railFailedLine}>
+          <p id="rail-failed-line" class={styles.railFailedLine}>
             {LINE}
           </p>
         </Show>
@@ -44,25 +44,25 @@ export function RailFailed() {
         <Match when={railMode() === 'open'}>
           <button
             type="button"
-            class={layoutStyles.railReload}
+            class={styles.railReload}
             aria-describedby="rail-failed-line"
             onClick={reload}
           >
             {disc()}
-            <span class={layoutStyles.railReloadLabel}>Reload</span>
+            <span class={styles.railReloadLabel}>Reload</span>
           </button>
         </Match>
         {/* The captioned rail carries its labels, as every token there does. */}
         <Match when={railMode() === 'captioned'}>
-          <button type="button" class={layoutStyles.railReload} title={LINE} onClick={reload}>
+          <button type="button" class={styles.railReload} title={LINE} onClick={reload}>
             {disc()}
-            <span class={layoutStyles.railReloadLabel}>Reload</span>
+            <span class={styles.railReloadLabel}>Reload</span>
           </button>
         </Match>
         <Match when={true}>
           <button
             type="button"
-            class={layoutStyles.railReload}
+            class={styles.railReload}
             aria-label="Reload"
             title={LINE}
             onClick={reload}

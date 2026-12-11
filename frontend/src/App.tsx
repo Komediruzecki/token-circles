@@ -71,7 +71,7 @@ import {
 import { initPeriodSync, orbitOpen, stepPeriod } from './core/periodStore'
 import { clearPlanIntent, setHighlightedPlan, storedPlanIntent } from './core/planIntent'
 import { createQuickEntryList } from './core/quickEntryLists'
-import { redesignShown } from './core/redesignGate'
+import { REDESIGN_CAN_OPEN, redesignShown } from './core/redesignGate'
 import { applyScreenTheme } from './core/screenTheme'
 import { lockDocumentScroll } from './core/scrollLock'
 import { setSettingsTab } from './core/settingsStore'
@@ -903,66 +903,71 @@ export function App() {
   // starts. Its own boundary keeps a late or failed chunk to the rail's column: the placeholder
   // holds the rail's width and ground until it arrives, RailFailed offers a reload there if it never
   // does, and the page beside it renders and works either way.
-  const railShown = redesignShown()
+  //
+  // REDESIGN_CAN_OPEN folds to false in a production build with the gate closed, and the column
+  // goes from it with all it draws: the boundary, RailFailed and its glyph.
+  const railShown = REDESIGN_CAN_OPEN && redesignShown()
   const railOn = () => railShown && railMode() !== 'drawer'
-  const orbitRail = () => (
-    <ChunkBoundary
-      held={
-        <div
-          class={layoutStyles.railPlaceholder}
-          data-test-id="rail-placeholder"
-          aria-hidden="true"
-        />
-      }
-      failed={<RailFailed />}
-    >
-      <LazyOrbitRail
-        items={navItems}
-        activePage={activePage}
-        onNavigate={(page) => {
-          setActivePage(page)
-          setSidebarCollapsed(true)
-          window.location.hash = page
-        }}
-        onTours={() => {
-          setShowTourSelection(true)
-          setSidebarCollapsed(true)
-        }}
-        household={{
-          open: showDropdown,
-          onToggle: toggleDropdown,
-          onDismiss: () => {
-            applyProfileSelection(selectedProfileIds())
-          },
-          profiles: uniqueProfiles,
-          selectedIds: selectedProfileIds,
-          currentId: () => currentProfile()?.id,
-          chipLabel: () =>
-            selectedProfileIds().length > 1
-              ? profiles()
-                  .filter((p) => selectedProfileIds().includes(p.id))
-                  .map((p) => p.name)
-                  .join(' & ')
-              : currentProfile()?.name || 'Not Logged In',
-          signedIn: () => Boolean(isAuthenticated() && currentProfile()),
-          onToggleProfile: toggleProfileSelection,
-          onSelectProfile: selectProfile,
-          onCreateProfile: () => {
-            setIsProfileModalOpen(true)
-          },
-          onLogin: handleLogin,
-          // Logout is a row in the popover: it closes first, without writing ticks that never
-          // applied, so nothing refetches for a session that is ending.
-          onLogout: () => {
-            setShowDropdown(false)
-            setSelectedProfileIds(getSelectedProfileIds())
-            void handleLogout()
-          },
-          chipRef: (el) => (profileButton = el),
-        }}
-      />
-    </ChunkBoundary>
-  )
+  const orbitRail = REDESIGN_CAN_OPEN
+    ? () => (
+        <ChunkBoundary
+          held={
+            <div
+              class={layoutStyles.railPlaceholder}
+              data-test-id="rail-placeholder"
+              aria-hidden="true"
+            />
+          }
+          failed={<RailFailed />}
+        >
+          <LazyOrbitRail
+            items={navItems}
+            activePage={activePage}
+            onNavigate={(page) => {
+              setActivePage(page)
+              setSidebarCollapsed(true)
+              window.location.hash = page
+            }}
+            onTours={() => {
+              setShowTourSelection(true)
+              setSidebarCollapsed(true)
+            }}
+            household={{
+              open: showDropdown,
+              onToggle: toggleDropdown,
+              onDismiss: () => {
+                applyProfileSelection(selectedProfileIds())
+              },
+              profiles: uniqueProfiles,
+              selectedIds: selectedProfileIds,
+              currentId: () => currentProfile()?.id,
+              chipLabel: () =>
+                selectedProfileIds().length > 1
+                  ? profiles()
+                      .filter((p) => selectedProfileIds().includes(p.id))
+                      .map((p) => p.name)
+                      .join(' & ')
+                  : currentProfile()?.name || 'Not Logged In',
+              signedIn: () => Boolean(isAuthenticated() && currentProfile()),
+              onToggleProfile: toggleProfileSelection,
+              onSelectProfile: selectProfile,
+              onCreateProfile: () => {
+                setIsProfileModalOpen(true)
+              },
+              onLogin: handleLogin,
+              // Logout is a row in the popover: it closes first, without writing ticks that never
+              // applied, so nothing refetches for a session that is ending.
+              onLogout: () => {
+                setShowDropdown(false)
+                setSelectedProfileIds(getSelectedProfileIds())
+                void handleLogout()
+              },
+              chipRef: (el) => (profileButton = el),
+            }}
+          />
+        </ChunkBoundary>
+      )
+    : () => null
 
   return (
     <Show when={!isResetRoute} fallback={<ResetPassword />}>

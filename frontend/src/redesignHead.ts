@@ -27,7 +27,8 @@
  */
 import { createHash } from 'node:crypto'
 import { resolve } from 'node:path'
-import { REDESIGN_ATTRIBUTE, REDESIGN_STORAGE_KEY } from './core/redesignGate'
+// The gate's names, not the gate: this runs in Node, where the gate's module cannot load.
+import { REDESIGN_ATTRIBUTE, REDESIGN_STORAGE_KEY } from './core/redesignNames'
 import type { Plugin } from 'vite'
 
 /**

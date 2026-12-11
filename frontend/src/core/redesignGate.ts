@@ -18,12 +18,23 @@
  * (src/redesignHead.ts) sets it first, by these rules, before the stylesheet applies; the app
  * still asks only here, and src/__tests__/redesignHead.test.ts holds the two to the same answer.
  *
- * Opening the gate for everyone is one commit: it removes this module, its callers and the head
- * script.
+ * Opening the gate for everyone is one commit: it removes this module, its callers, its names
+ * (redesignNames.ts) and the head script.
  */
+import { REDESIGN_ATTRIBUTE, REDESIGN_STORAGE_KEY } from './redesignNames'
 
-export const REDESIGN_STORAGE_KEY = 'tc_redesign'
-export const REDESIGN_ATTRIBUTE = 'data-redesign'
+export { REDESIGN_ATTRIBUTE, REDESIGN_STORAGE_KEY }
+
+/**
+ * Whether the gate can open in this build at all: in any mode but production, and in a production
+ * build only with VITE_ENABLE_REDESIGN=true (rule 1). A constant, spelled out as decideRedesign's
+ * reads are, so a build folds it and drops what sits behind it: App's column for the rail, with
+ * the boundary and the failed column in it, is written behind this, since `redesignShown()` is a
+ * call that nothing inlines. scripts/check-production-entry.mjs fails a production build with the
+ * gate closed whose entry still holds that column.
+ */
+export const REDESIGN_CAN_OPEN: boolean =
+  import.meta.env.MODE !== 'production' || import.meta.env.VITE_ENABLE_REDESIGN === 'true'
 
 function storedChoice(): string | null {
   try {
