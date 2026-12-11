@@ -616,15 +616,15 @@
    --rail-offset the rail draws itself at. A phone's is 'drawer', with no offset: the rail is a
    drawer over the page there (OrbitRail/RailDrawer.module.css). */
 .shell[data-rail='rail'] {
-  --rail-offset: 76px;
+  --rail-offset: calc(76px + env(safe-area-inset-left, 0px));
 }
 
 .shell[data-rail='captioned'] {
-  --rail-offset: 88px;
+  --rail-offset: calc(88px + env(safe-area-inset-left, 0px));
 }
 
 .shell[data-rail='open'] {
-  --rail-offset: 248px;
+  --rail-offset: calc(248px + env(safe-area-inset-left, 0px));
 }
 
 .shell[data-rail] .main {

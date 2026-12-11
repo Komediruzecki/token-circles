@@ -33,12 +33,24 @@
     visibility 0s;
 }
 
-/* The column: 304 px and the left safe area, off screen until it opens. It stays drawn while shut,
-   inert, so it moves in as one piece, from its first frame. */
+/* The column: 304 px and the left safe area (capped so at least 56 px of scrim stays tappable on
+   narrow screens), off screen until it opens. It stays drawn while shut, inert, so it moves in as
+   one piece, from its first frame. */
 [data-rail='drawer'] > [data-drawer] {
-  width: calc(304px + env(safe-area-inset-left, 0px));
+  width: min(calc(304px + env(safe-area-inset-left, 0px)), calc(100vw - 56px));
   transform: translateX(-100%);
   transition: transform var(--motion-base) var(--ease-exit);
+}
+
+/* The status bar's ground (body::before in index.css) sits above everything at z-index 10002, so
+   on a notched phone it paints an undimmed band above the open drawer and its scrim. While the
+   drawer is open, lower it under the scrim and fade it out so the drawer and scrim reach the top
+   edge cleanly. This sheet loads only where the gate can open: a closed build keeps body::before
+   as is. */
+:global(body:has([data-rail='drawer'] > [data-drawer='open']))::before {
+  z-index: 98;
+  opacity: 0;
+  transition: opacity var(--motion-base) var(--ease-standard);
 }
 
 /* None, not translateX(0): a transform would hold the household popover, fixed, inside it. */
@@ -93,7 +105,7 @@
    whole of what a tap lands on, so a tap just under the strip lands on the page. It stays put while
    the drawer opens under it, so a second press on the same spot shuts it: shut it is drawn in the
    page's ink, open on the drawer's head in the drawer's. */
-[data-rail='drawer'] > button[aria-label='Toggle sidebar'] {
+[data-rail='drawer'] > [data-rail-toggle] {
   top: env(safe-area-inset-top, 0px);
   left: calc(env(safe-area-inset-left, 0px) + 9px);
   width: 44px;
@@ -104,11 +116,11 @@
   color: var(--text);
 }
 
-[data-rail='drawer'] > button[aria-label='Toggle sidebar'][aria-expanded='true'] {
+[data-rail='drawer'] > [data-rail-toggle][aria-expanded='true'] {
   color: var(--sidebar-text);
 }
 
-[data-rail='drawer'] > button[aria-label='Toggle sidebar']::before {
+[data-rail='drawer'] > [data-rail-toggle]::before {
   inset: 0;
 }
 
@@ -123,8 +135,7 @@ html:has([data-rail='drawer']) {
 }
 
 /* A toast across the top, while a dialog is open, lands under the strip, clear of the toggle. */
-html:has([data-rail='drawer']):has([aria-modal='true'])
-  [role='region'][aria-label='Notifications'] {
+html:has([data-rail='drawer']):has([aria-modal='true']) [data-toast-container] {
   top: calc(env(safe-area-inset-top, 0px) + 44px + 0.5rem);
 }
 
@@ -146,5 +157,9 @@ html:has([data-rail='drawer']):has([aria-modal='true'])
     transition:
       opacity var(--motion-fast) linear,
       visibility 0s;
+  }
+
+  :global(body:has([data-rail='drawer'] > [data-drawer='open']))::before {
+    transition: opacity var(--motion-fast) linear;
   }
 }

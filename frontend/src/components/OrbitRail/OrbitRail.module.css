@@ -35,7 +35,7 @@
   flex-direction: column;
   width: var(--rail-offset, 76px);
   padding: calc(env(safe-area-inset-top, 0px) + 12px) 0
-    calc(env(safe-area-inset-bottom, 0px) + 12px);
+    calc(env(safe-area-inset-bottom, 0px) + 12px) env(safe-area-inset-left, 0px);
   border-right: 1px solid var(--sidebar-line);
   background: var(--sidebar-bg);
   color: var(--sidebar-text);
@@ -275,7 +275,7 @@
 .pill {
   position: fixed;
   top: var(--pill-y, 0px);
-  left: calc(var(--inset) - 4px);
+  left: calc(env(safe-area-inset-left, 0px) + var(--inset) - 4px);
   z-index: -1;
   display: flex;
   align-items: center;
