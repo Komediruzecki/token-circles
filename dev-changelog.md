@@ -9,6 +9,89 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
+### Multi-User Households, Profile Visibility & Cross-Profile Transfers
+
+- **D1 migration `0043_households.sql`:** Added `households`, `household_members`, and `household_invites` (storing SHA-256 `token_hash`, expiry, and acceptance state), `profiles.household_id` + `profiles.visibility` (`'private' | 'household_shared' | 'household_summary'`), and `transactions.transfer_group_id` + `transactions.transfer_role` (`'standard' | 'borrowed' | 'reimbursement'`).
+- **Centralized profile authorization (`worker/src/profile.ts`, `worker/src/routes/profiles.ts`, `worker/src/routes/households.ts`):** Added `canAccessProfile(db, userId, profileId, mode)` and `getAccessibleProfileIds` so household members can read/write `household_shared` profiles and read `household_summary` profiles while `private` profiles remain strictly isolated. Added household CRUD, token-hashed invite issuance/acceptance, member removal, profile visibility management, and `DELETE /api/account` cleanup (`worker/src/routes/account.ts`).
+- **Cross-profile `Borrowed` / `Reimbursements` transfers & combined household netting (`shared/crossProfileTransfer.ts`, `worker/src/cross-profile-netting.ts`, `worker/src/routes/transfers.ts`, `frontend/src/core/storage/handlers/transfers.ts`):** Added `POST /api/transfers/cross-profile`, `GET /api/transfers/balances` ("Who owes whom"), and `DELETE /api/transfers/cross-profile/:groupId` with full Worker + local-first parity and contract coverage (`shared/contract/scenarios/transfers.ts`). Combined household views (`X-Profile-Ids` spanning 2+ profiles) automatically net internal `transfer_group_id` pairs to 0 spending and 0 income across Dashboard and Analytics in both runtimes (composing cleanly with category exclusions and `?tagId=`) while keeping account balances accurate.
+- **Settings UI (`frontend/src/components/HouseholdManager.tsx`, `Settings.tsx`):** Added the "Who owes whom" card, cross-profile transfer modal & reversal history, and cloud household / invite / profile-visibility controls.
+- **Tests:** `worker/test/households.test.ts`, `shared/contract/scenarios/transfers.ts`, `frontend/src/core/__tests__/crossProfileTransfer.test.ts`, `frontend/src/components/__tests__/HouseholdManager.test.tsx`.
+
+### Interactive Chart & Metric Trace / Drill-Down
+
+- **Graduated `CalcTracer` into a user-facing `<TraceDrawer />`** (`frontend/src/components/TraceDrawer.tsx`, `TraceDrawer.module.css`, compatibility wrapper in `CalcTracer.tsx`). Every user can now click, right-click, press Enter/Space, or long-press (450ms on touch) metric cards and chart elements on Dashboard and Analytics to inspect the calculation formula, active data scope (including tag filters and excluded categories), category/metric breakdown, top contributing transactions loaded on demand, and open the exact filtered ledger via `"Open in Transactions (N entries)"`.
+- **Unified trace gestures across charts and KPI cards** (`frontend/src/utils/useTraceTrigger.ts`, `Dashboard.tsx`, `OverviewDeck.tsx`, `Analytics.tsx`, `CategoryOrbits.tsx`, `Chart.tsx`, `ChartWrapper.tsx`, `SankeyChart.tsx`, `D3HeatmapChart.tsx`). Ignores nested interactive controls (`DataScopeInfo`, `InfoTip`, buttons, links, selects) so card controls continue working uninterrupted.
+- **Standardized transaction filter deep-links & trace banner** (`shared/transactionFilterUrl.ts`, `frontend/src/features/Transactions.tsx`). Added `buildTransactionFilterHash` / `parseTransactionFilterHash` supporting `from`, `to`, `period`, `type`, `categoryId`, `category`, `accountId`/`account`, `tag`, `uncategorised`, and `trace`. Navigating to a trace deep-link applies the matching filters (both on mount and on `hashchange`) and renders a `"Filtered from Trace: <title>"` banner with a `"Clear"` button.
+- **Tests:** `frontend/src/core/__tests__/transactionFilterUrl.test.ts`, `frontend/src/components/__tests__/TraceDrawer.test.tsx`, `frontend/src/features/__tests__/transactionsTraceFilter.test.tsx`.
+
+### Dashboard and Analytics tag filtering (`?tagId=`)
+
+- **Filter Dashboard and Analytics by tag (`?tagId=`)** (`shared/tagFilter.ts`,
+  `worker/src/tag-filter.ts`, `frontend/src/core/storage/handlers/tagFilter.ts`). All read-only
+  aggregations — `/api/dashboard`, `/api/dashboard/summary`, `/api/dashboard/charts`,
+  `/api/stats/monthly`, `/api/analytics/category-trends`, `/api/analytics/daily-heatmap`,
+  `/api/analytics/distinct-years`, `/api/analytics/sankey`, and MCP `summarize_spending` — now
+  accept an optional `tagId` query parameter (enforced against the selected profiles so foreign tag
+  ids never leak rows) while leaving account balances and `momBalanceDelta` untouched, and compose
+  cleanly with category `exclude_from_totals` filters and `<DataScopeInfo />`.
+  - Added a tag filter selector and active scope banner to `Dashboard.tsx` (propagating to
+    `OverviewDeck.tsx`) and `Analytics.tsx` (which also reads `#analytics?tag=<id>` on load and
+    hash changes).
+  - Added an `"Analytics"` jump button on each tag card in `Tags.tsx` for one-click tag / company
+    P&L views.
+
+### Category exclusions from totals and `<DataScopeInfo />` indicator
+
+- **Categories can be excluded from income/expense totals and charts**
+  (`worker/migrations/0042_category_exclude_from_totals.sql`, `shared/categorySchema.ts`,
+  `shared/dataScope.ts`, `worker/src/category-exclusion.ts`,
+  `frontend/src/core/storage/handlers/dataScope.ts`). Marking a category (such as `Borrowed`,
+  `Reimbursements`, or internal pass-throughs) with `exclude_from_totals = 1` keeps its
+  transactions out of `/api/dashboard`, `/api/dashboard/summary`, `/api/dashboard/charts`,
+  `/api/stats/monthly`, `/api/analytics/*`, `/api/reports/*`, client-side PDFs, and MCP
+  `summarize_spending` / `get_overview` by default while leaving account balances, net worth, and
+  `momBalanceDelta` untouched. Passing `?include_excluded=1` (or `includeExcluded: true` over MCP)
+  includes them on demand.
+  - Whenever exclusions are active (or `?include_excluded=1` is passed), object responses attach
+    `dataScope` listing exact excluded categories and period sums; profiles without excluded
+    categories keep existing response shapes unchanged.
+  - Added the `"Exclude from totals & charts"` checkbox and `"Excluded from totals"` card badge on
+    `Categories.tsx` (`categoryForm.ts`).
+  - Added `<DataScopeInfo />` (`frontend/src/components/DataScopeInfo.tsx`, wrapping `InfoTip`)
+    across Dashboard and Analytics KPI cards and chart headers: displays an active indicator dot
+    whenever exclusions, multi-profile selection, or tag filters apply, lists exact excluded
+    categories and period sums, and provides a one-click `"Include excluded in this view"` toggle.
+
+### Bank import: account-synced personal rules, JSON/CSV import-export, and MCP tools
+
+- **Personal bank-import rules persist per profile** (`worker/migrations/0041_bank_import_rules.sql`,
+  `worker/src/bank-import-rules.ts`, `worker/src/routes/import-rules.ts`,
+  `frontend/src/core/storage/handlers/importRules.ts`). Instead of living only in browser
+  `localStorage`, each profile can now store its own category keyword overrides and transfer
+  counterpart rules (`ownAccounts`, `knownAccounts`) in `bank_import_rules` on D1 (and in the
+  local-first IndexedDB `settings` store under `__bank_import_rules__:<profileId>`, exported and
+  restored under `bankImportRules` in profile backups).
+  - Pure spec validation, effective-rule resolution (`extend` / `replace`), deterministic merge
+    diffing, CSV import/export, and dry-run matching live once in `shared/bankImport/rulesSpec.ts`
+    (`token-circles/bank-import-rules/v1`). In `extend` mode, personal category rules override
+    built-in matches while preserving distinct `(category, formerly)` rules from the chosen base
+    group.
+  - Five new routes registered in `shared/contract/routes.ts` and exercised in
+    `shared/contract/scenarios/imports.ts`: `GET /api/import-rules`, `PUT /api/import-rules`,
+    `DELETE /api/import-rules`, `POST /api/import-rules/import` (JSON or CSV, `merge` or `replace`,
+    with `dryRun` preview), and `GET /api/import-rules/export` (`format=json|csv`,
+    `scope=custom|effective`).
+  - `POST /api/v1/import` (`worker/src/routes/v1.ts`) now loads the profile's stored rules and
+    applies both personal category rules and merged transfer rules when parsing bank statements.
+  - Three new MCP tools in `worker/src/mcp/tools-import.ts` (documented in `docs/mcp-server.md`):
+    `get_bank_import_rules`, `upsert_bank_import_rules`, and `test_bank_import_rules` (dry-run
+    matching against supplied descriptions or the profile's recent uncategorized/`Other`
+    transactions).
+  - `BankRulesEditor.tsx` and `importFlow.ts` now hydrate rules from `/api/import-rules`, persist
+    edits/resets/mapping switches back to the API, detect legacy `localStorage`-only rules with a
+    one-click sync banner, and provide JSON/CSV export plus dry-run import preview (Merge or
+    Replace) before applying.
+
 ### Older papercuts (found in the first-week test run, 3 Nov)
 
 - **The edit button on a category card says what it edits** (B4). It was an icon with no name,
@@ -379,6 +462,16 @@ All notable changes to Token Circles are documented here. The format is based on
   account.
 - `wrangler.jsonc` adds a fourth trigger, `30 8 * * *`, to dev and prod: the week-one mails run on
   it alone. The deploy registers it; nothing else is needed.
+- `0041_bank_import_rules.sql` adds one table, `bank_import_rules (profile_id, base_group, mode,
+  notes, category_rules_json, transfer_rules_json, updated_at)` keyed by `profile_id`. Safe to
+  apply before the code: nothing before it reads or writes it.
+- `0042_category_exclude_from_totals.sql` adds `categories.exclude_from_totals INTEGER NOT NULL
+  DEFAULT 0`. Safe to apply before the code: existing categories default to `0` (included) and
+  prior Worker inserts name their columns explicitly. (Numbered after `0041_bank_import_rules.sql`.)
+- `0043_households.sql` adds `households`, `household_members`, and `household_invites`, plus
+  `profiles.household_id`, `profiles.visibility`, `transactions.transfer_group_id`, and
+  `transactions.transfer_role`. Safe to apply before the code: existing profiles default to
+  `'private'` with `household_id = NULL` and prior Worker inserts name their columns explicitly.
 
 ### Account email and sign-in
 
@@ -6452,6 +6545,29 @@ the layout sheet's class names have new hashes.
   script that did not arrive. A lazily loaded page's own boundary still shows "Page Error". Found
   while the rail got a boundary of its own; it is the one change of that work that applies with the
   gate closed. Covered in `bootRecovery.test.ts`.
+
+### Bank import: expanded built-in Croatian and worldwide category rules
+
+- **Broader mainstream merchant coverage and substring-collision guards**
+  (`shared/bankImport/categoryRules.ts`,
+  `frontend/src/core/bankImport/__tests__/categoryGroups.test.ts`):
+  - Expands `DEFAULT_CATEGORY_RULES` (Croatian) across Groceries, Subscriptions, Bank Fees,
+    Utilities, Salary (`neto plaća`/`neto placa`, `naknada za bolovanje` beating `naknad`),
+    Healthcare (`farmacia`, `hzzo`, `dopunsko`/`dopunsko zdravstveno`/`dopunskog zdravstvenog` and
+    `premija za dzo`, longer than `osiguranj` in Utilities so untruncated supplemental health
+    insurance strings stay under Healthcare), Eating out (`gelateria`, `wolt`, `glovo`, `uber eats`,
+    `ubereats`, `bolt food`, `boltfood`), Shopping, Transportation (`hž putnički`/`hzpp`, `garage`,
+    `uber`, `bolt`), and adds Croatian `Entertainment` (including `steam` and `playstation`, moved
+    from Shopping to match Worldwide) and `Travel` rules.
+  - Expands `DEFAULT_CATEGORY_RULES_WORLDWIDE` with global AI/cloud subscriptions (`chatgpt`,
+    `claude`, `elevenlabs`, `midjourney`, `proton`, `google play`, `google cloud`), delivery apps
+    (`ubereats`, `bolt food`, `boltfood`, `wolt`, `glovo`), and retail descriptors (`amzn mktp`,
+    `hennesmauritz`, `stradivarius`, `bershka`, `zalando`).
+  - Replaces bare `apple` (Croatian) and bare `hbo` (both groups) in `Subscriptions` with explicit
+    product descriptors (`apple.com/bill`, `apple.com`, `apple music`, `apple tv`, `apple one`,
+    `icloud`, `itunes`, `app store`, `hbo max`) so `Apple Pay <merchant>` charges fall through to
+    the merchant rule and English words containing `hbo` (such as `dashboard` or `neighborhood`) do
+    not false-match `Subscriptions`.
 
 ### Lines for CHANGELOG.md when the benchmarks gate opens
 

@@ -34,6 +34,7 @@ import ChangelogModal from '../components/ChangelogModal'
 import DangerZone from '../components/DangerZone'
 import { Field, FormNotice, SubmitButton } from '../components/form'
 import { AboutThisSpace } from '../components/guidance/AboutThisSpace'
+import HouseholdManager from '../components/HouseholdManager'
 import { canOfferInstall, InstallAppButton } from '../components/InstallAppButton'
 import LegalLinks from '../components/LegalLinks'
 import { LogViewer } from '../components/LogViewer'
@@ -2116,6 +2117,10 @@ export default function Settings() {
                   </div>
                 </div>
               </div>
+              <HouseholdManager
+                profiles={allProfiles()}
+                onProfilesChanged={() => void loadHouseholdProfiles()}
+              />
               <DangerZone
                 profiles={appState.profiles}
                 onReset={handleReset}

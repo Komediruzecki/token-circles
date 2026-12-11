@@ -12,10 +12,14 @@ import { useAppState } from '../../core/appStore'
 import { entityVersion } from '../../core/dataVersions'
 import { gatedSource } from '../../core/pageVisibility'
 import { householdHoldings } from '../../core/portfolioHoldings'
+import { useTraceTrigger } from '../../utils/useTraceTrigger'
+import DataScopeInfo from '../DataScopeInfo'
 import SankeyChart from '../SankeyChart'
 import styles from './OverviewDeck.module.css'
 import Sparkline from './Sparkline'
+import type { DataScopeSummary } from '../../../../shared/dataScope'
 import type { SankeyData, Transaction } from '../../types/models'
+import type { SankeyNodeHit } from '../SankeyChart'
 
 const money = (amount: number) => formatCurrency(amount, getLocalCurrency())
 
@@ -37,10 +41,19 @@ export interface OverviewDeckProps {
   month: number
   periodText: string
   sankeyData: SankeyData | null
+  sankeyScope?: DataScopeSummary | null
   monthlyData: { income: number[]; expenses: number[]; netWorth: number[] } | null
   totalIncome: number
   totalExpenses: number
   recentTransactions: Transaction[]
+  includeExcluded?: boolean
+  onToggleIncludeExcluded?: () => void
+  profiles?: string[]
+  tagId?: number | null
+  tagName?: string | null
+  onTraceSankeyNode?: (node: SankeyNodeHit) => void
+  onTraceTrend?: (metric: 'networth' | 'income' | 'expenses') => void
+  onTraceHeatmapCell?: (info: { year: number; month: number; week: number; amount: number }) => void
 }
 
 const MONTH_LETTERS = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D']
@@ -59,11 +72,16 @@ export default function OverviewDeck(props: OverviewDeckProps) {
       year: props.year,
       pv: state.profileVersion,
       v: entityVersion('analytics'),
+      inc: Boolean(props.includeExcluded),
+      tagId: props.tagId ?? null,
     })),
-    async ({ year }) => {
-      const res = await apiHouseholdGet<{ dates: Record<string, number> }>(
-        `/api/analytics/daily-heatmap?year=${year}&type=expense`
-      )
+    async ({ year, inc, tagId }) => {
+      const excl = inc ? '&include_excluded=1' : ''
+      const tagQ = tagId ? `&tagId=${tagId}` : ''
+      const res = await apiHouseholdGet<{
+        dates: Record<string, number>
+        dataScope?: DataScopeSummary
+      }>(`/api/analytics/daily-heatmap?year=${year}&type=expense${excl}${tagQ}`)
       const cells: number[][] = Array.from({ length: 5 }, () => Array(12).fill(0))
       for (const [date, amount] of Object.entries(res.dates || {})) {
         const m = Number(date.slice(5, 7)) - 1
@@ -71,7 +89,7 @@ export default function OverviewDeck(props: OverviewDeckProps) {
         if (m >= 0 && m < 12) cells[week][m] += amount
       }
       const max = Math.max(1, ...cells.flat())
-      return { cells, max }
+      return { cells, max, dataScope: res.dataScope ?? null }
     }
   )
 
@@ -128,18 +146,21 @@ export default function OverviewDeck(props: OverviewDeckProps) {
     }
     return [
       {
+        key: 'networth' as const,
         label: 'Net worth',
         series: md.netWorth.slice(-12),
         color: 'var(--primary)',
         d: delta(md.netWorth),
       },
       {
+        key: 'income' as const,
         label: 'Income',
         series: md.income.slice(-12),
         color: 'var(--income)',
         d: delta(md.income),
       },
       {
+        key: 'expenses' as const,
         label: 'Expenses',
         series: md.expenses.slice(-12),
         color: 'var(--expense)',
@@ -164,7 +185,19 @@ export default function OverviewDeck(props: OverviewDeckProps) {
       <Show when={props.visible('deck-sankey')}>
         <section class={`${styles.panel} ${styles.sankey}`}>
           <header class={styles.panelHeader}>
-            <h3 class={styles.panelTitle}>Cash flow</h3>
+            <h3 class={styles.panelTitle}>
+              Cash flow
+              <DataScopeInfo
+                text={`Budget vs actual spending flow for ${props.periodText}`}
+                metricKind="expense"
+                scope={props.sankeyScope}
+                profiles={props.profiles}
+                tagName={props.tagName}
+                onToggleIncludeExcluded={props.onToggleIncludeExcluded}
+                alwaysShow={false}
+                testId="deck-scope-sankey"
+              />
+            </h3>
             <a href="#analytics" class={styles.panelMore}>
               {props.periodText} →
             </a>
@@ -173,7 +206,11 @@ export default function OverviewDeck(props: OverviewDeckProps) {
             when={props.sankeyData?.nodes?.length && props.sankeyData?.links?.length}
             fallback={<p class={styles.empty}>No flows for {props.periodText} yet.</p>}
           >
-            <SankeyChart data={props.sankeyData!} height={280} />
+            <SankeyChart
+              data={props.sankeyData!}
+              height={280}
+              onNodeClick={props.onTraceSankeyNode}
+            />
           </Show>
         </section>
       </Show>
@@ -182,7 +219,19 @@ export default function OverviewDeck(props: OverviewDeckProps) {
       <Show when={props.visible('deck-heatmap')}>
         <section class={`${styles.panel} ${styles.heatmap}`}>
           <header class={styles.panelHeader}>
-            <h3 class={styles.panelTitle}>Spending heatmap</h3>
+            <h3 class={styles.panelTitle}>
+              Spending heatmap
+              <DataScopeInfo
+                text={`Weekly spending intensity across ${props.year}`}
+                metricKind="expense"
+                scope={heat()?.dataScope}
+                profiles={props.profiles}
+                tagName={props.tagName}
+                onToggleIncludeExcluded={props.onToggleIncludeExcluded}
+                alwaysShow={false}
+                testId="deck-scope-heatmap"
+              />
+            </h3>
             <a href="#analytics" class={styles.panelMore}>
               {props.year} →
             </a>
@@ -196,8 +245,22 @@ export default function OverviewDeck(props: OverviewDeckProps) {
                   <>
                     <span class={styles.heatWeek}>{w() + 1}</span>
                     <For each={row}>
-                      {(v) => {
+                      {(v, mIdx) => {
                         const t = v / heat()!.max
+                        const trigger = props.onTraceHeatmapCell
+                          ? useTraceTrigger({
+                              onTrace: () => {
+                                props.onTraceHeatmapCell?.({
+                                  year: props.year,
+                                  month: mIdx() + 1,
+                                  week: w() + 1,
+                                  amount: v,
+                                })
+                              },
+                              focusable: false,
+                              title: `${money(v)} — click to trace`,
+                            })
+                          : undefined
                         return (
                           <span
                             class={styles.heatCell}
@@ -207,8 +270,15 @@ export default function OverviewDeck(props: OverviewDeckProps) {
                                 t === 0
                                   ? 'rgba(110,155,255,0.06)'
                                   : `rgba(110,155,255,${0.14 + t * 0.78})`,
+                              cursor: props.onTraceHeatmapCell ? 'pointer' : undefined,
                             }}
-                            title={money(v)}
+                            title={trigger?.title ?? money(v)}
+                            onClick={trigger?.onClick}
+                            onContextMenu={trigger?.onContextMenu}
+                            onPointerDown={trigger?.onPointerDown}
+                            onPointerMove={trigger?.onPointerMove}
+                            onPointerUp={trigger?.onPointerUp}
+                            onPointerCancel={trigger?.onPointerCancel}
                           />
                         )
                       }}
@@ -332,26 +402,38 @@ export default function OverviewDeck(props: OverviewDeckProps) {
           </header>
           <div class={styles.trendList}>
             <For each={trendRows()}>
-              {(row) => (
-                <div class={styles.trendRow}>
-                  <div>
-                    <p class={styles.trendLabel}>{row.label}</p>
-                    <p class={styles.trendValue}>{money(row.series[row.series.length - 1] ?? 0)}</p>
+              {(row) => {
+                const trigger = props.onTraceTrend
+                  ? useTraceTrigger({
+                      onTrace: () => {
+                        props.onTraceTrend?.(row.key)
+                      },
+                      title: `Trace ${row.label} trend`,
+                    })
+                  : undefined
+                return (
+                  <div class={styles.trendRow} {...(trigger ?? {})}>
+                    <div>
+                      <p class={styles.trendLabel}>{row.label}</p>
+                      <p class={styles.trendValue}>
+                        {money(row.series[row.series.length - 1] ?? 0)}
+                      </p>
+                    </div>
+                    <div class={styles.trendSpark}>
+                      <Sparkline data={row.series} color={row.color} glow height={34} />
+                    </div>
+                    <p
+                      class={styles.trendDelta}
+                      classList={{
+                        [styles.up]: row.badIfUp ? row.d < 0 : row.d >= 0,
+                        [styles.down]: row.badIfUp ? row.d >= 0 : row.d < 0,
+                      }}
+                    >
+                      {row.d >= 0 ? '▲' : '▼'} {Math.abs(row.d).toFixed(1)}%
+                    </p>
                   </div>
-                  <div class={styles.trendSpark}>
-                    <Sparkline data={row.series} color={row.color} glow height={34} />
-                  </div>
-                  <p
-                    class={styles.trendDelta}
-                    classList={{
-                      [styles.up]: row.badIfUp ? row.d < 0 : row.d >= 0,
-                      [styles.down]: row.badIfUp ? row.d >= 0 : row.d < 0,
-                    }}
-                  >
-                    {row.d >= 0 ? '▲' : '▼'} {Math.abs(row.d).toFixed(1)}%
-                  </p>
-                </div>
-              )}
+                )
+              }}
             </For>
           </div>
         </section>

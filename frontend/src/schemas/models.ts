@@ -10,6 +10,13 @@ export const ProfileSchema = z.object({
   id: z.number(),
   name: z.string(),
   created_at: z.string(),
+  household_id: z.number().nullable().optional(),
+  visibility: z.string().optional(),
+  is_owner: z
+    .boolean()
+    .or(z.number().transform((n) => !!n))
+    .optional(),
+  household_name: z.string().nullable().optional(),
 })
 
 export const CategorySchema = z.object({
@@ -22,6 +29,13 @@ export const CategorySchema = z.object({
   type: z.enum(['income', 'expense', 'transfer', 'account']),
   parent_id: z.number().nullable(),
   tax_deductible: z.boolean().or(z.number().transform((n) => !!n)),
+  // When true, transactions in this category stay out of income/expense totals and charts by
+  // default while leaving account balances untouched (migration 0042).
+  exclude_from_totals: z
+    .boolean()
+    .or(z.number().transform((n) => !!n))
+    .optional()
+    .default(false),
   // What the category holds (shared/guidance/kinds.ts). A plain string, not an enum of the kinds:
   // a kind a later build adds must not fail the whole list here, as an account type once did.
   // Code that goes by kinds reads them through `effectiveKind`, which ignores one it lacks.
@@ -88,6 +102,8 @@ export const TransactionSchema = z.object({
   tags: z.array(z.object({ id: z.number(), name: z.string(), color: z.string() })).optional(),
   receipt_id: z.number().nullable().optional(),
   receipt_name: z.string().optional().nullable(),
+  transfer_group_id: z.string().nullable().optional(),
+  transfer_role: z.string().nullable().optional(),
 })
 
 export const BudgetSchema = z.object({

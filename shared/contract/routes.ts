@@ -90,6 +90,11 @@ export const CONTRACT_ROUTES: readonly RouteKey[] = [
   'POST /api/import-sources',
   'DELETE /api/import-sources/:id',
   'PUT /api/import-sources/:id',
+  'GET /api/import-rules',
+  'PUT /api/import-rules',
+  'DELETE /api/import-rules',
+  'POST /api/import-rules/import',
+  'GET /api/import-rules/export',
   'POST /api/import/execute',
   'POST /api/import/googlesheet',
   'POST /api/import/upload',
@@ -185,6 +190,9 @@ export const CONTRACT_ROUTES: readonly RouteKey[] = [
   'POST /api/transactions/reconcile/bulk',
   'GET /api/transactions/reconcile/summary',
   'GET /api/transactions/summary',
+  'POST /api/transfers/cross-profile',
+  'GET /api/transfers/balances',
+  'DELETE /api/transfers/cross-profile/:groupId',
 ];
 
 /**
@@ -284,6 +292,15 @@ export const WORKER_ONLY: Readonly<Record<string, string>> = {
   'POST /api/auth/2fa/verify': 'Signing in. Local-first has no account to sign in to.',
   'POST /api/v1/import': 'The public v1 API is the Worker.',
   'GET /api/v1/snapshot': 'The public v1 API is the Worker.',
+  'GET /api/households': 'Multi-user households require cloud accounts and invites.',
+  'POST /api/households': 'Multi-user households require cloud accounts and invites.',
+  'POST /api/households/:id/invites': 'Multi-user households require cloud accounts and invites.',
+  'POST /api/households/invites/accept':
+    'Multi-user households require cloud accounts and invites.',
+  'DELETE /api/households/:id/members/:userId':
+    'Multi-user households require cloud accounts and invites.',
+  'PUT /api/profiles/:id/visibility':
+    'Sharing a profile with another user requires cloud household membership.',
 };
 
 /** Keyed by method and the local router's pattern source, as `routes` in localApiRouter.ts has it. */

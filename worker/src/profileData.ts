@@ -195,6 +195,7 @@ export const PROFILE_TABLES = [
   // A saved source goes with the data it filled: one on the daily schedule would otherwise fill a
   // cleared profile again at its next sync.
   'import_sources',
+  'bank_import_rules',
 ] as const;
 
 interface ClearProfileDataOptions {

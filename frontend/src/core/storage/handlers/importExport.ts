@@ -1,10 +1,17 @@
 /**
  * ExportImport handlers — IndexedDB-backed implementations
  */
+import { excludeInternalTransferPairs } from '../../../../../shared/crossProfileTransfer'
 import { EXPORT_MESSAGES, exportFile, isExportKind } from '../../../../../shared/exportColumns'
 import { localToday } from '../../../utils/period'
 import { computeBalanceDeltas, getDB, seedDemoProfiles } from '../idb'
 import { dashboardUpcomingBills } from './bills'
+import {
+  computeLocalDataScope,
+  excludedCategoryIds,
+  filterExcludedTransactions,
+  includeExcludedFromQuery,
+} from './dataScope'
 import {
   adapter,
   getAmount,
@@ -16,6 +23,7 @@ import {
   prevMonth,
   targetProfileIdsFromHeaders,
 } from './helpers'
+import { filterTransactionsByTag, tagIdFromQuery } from './tagFilter'
 import type { ExportKind } from '../../../../../shared/exportColumns'
 
 export async function exportAll(query?: URLSearchParams, headers?: HeadersInit): Promise<Response> {
@@ -256,19 +264,40 @@ export async function dashboardMain(query: URLSearchParams): Promise<Response> {
     const prevStart = monthStart(pm.year, pm.month)
     const prevEnd = monthEnd(pm.year, pm.month)
 
-    const profileTxns = await adapter.listTransactions()
+    const allProfileTxns = await adapter.listTransactions()
+    const tagId = tagIdFromQuery(query)
+    const profileTxns = await filterTransactionsByTag(allProfileTxns, tagId)
+    const nettedTxns = await filterTransactionsByTag(
+      excludeInternalTransferPairs(allProfileTxns, adapter.getCurrentProfileIds()),
+      tagId
+    )
+    const cats = await adapter.listCategories()
+    const catMap = new Map(cats.map((c) => [c.id, c]))
+    const includeExcluded = includeExcludedFromQuery(query)
+    const excludedIds = excludedCategoryIds(cats)
 
     // Current period
     const currentTxns = profileTxns.filter((t) => t.date >= startDate && t.date <= endDate)
-    const currentIncome = currentTxns
+    const nettedCurrentTxns = nettedTxns.filter((t) => t.date >= startDate && t.date <= endDate)
+    const allCurrentTxns = allProfileTxns.filter((t) => t.date >= startDate && t.date <= endDate)
+    const visibleCurrentTxns = filterExcludedTransactions(
+      nettedCurrentTxns,
+      excludedIds,
+      includeExcluded
+    )
+    const currentIncome = visibleCurrentTxns
       .filter((t) => t.type === 'income')
       .reduce((s, t) => s + getAmount(t as unknown as Record<string, unknown>), 0)
-    const currentExpense = currentTxns
+    const currentExpense = visibleCurrentTxns
       .filter((t) => t.type === 'expense')
       .reduce((s, t) => s + getAmount(t as unknown as Record<string, unknown>), 0)
 
     // Previous month
-    const prevTxns = profileTxns.filter((t) => t.date >= prevStart && t.date <= prevEnd)
+    const prevTxns = filterExcludedTransactions(
+      nettedTxns.filter((t) => t.date >= prevStart && t.date <= prevEnd),
+      excludedIds,
+      includeExcluded
+    )
     const prevIncome = prevTxns
       .filter((t) => t.type === 'income')
       .reduce((s, t) => s + getAmount(t as unknown as Record<string, unknown>), 0)
@@ -276,9 +305,7 @@ export async function dashboardMain(query: URLSearchParams): Promise<Response> {
       .filter((t) => t.type === 'expense')
       .reduce((s, t) => s + getAmount(t as unknown as Record<string, unknown>), 0)
 
-    // Recent transactions (top 10) with category join
-    const cats = await adapter.listCategories()
-    const catMap = new Map(cats.map((c) => [c.id, c]))
+    // Recent transactions (top 10) with category join (unfiltered by category exclusions)
     const recent = [...currentTxns]
       .sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id)
       .slice(0, 10)
@@ -297,7 +324,7 @@ export async function dashboardMain(query: URLSearchParams): Promise<Response> {
       string,
       { category_name: string; category_color: string; total: number }
     > = {}
-    for (const t of currentTxns.filter((t) => t.type === 'expense')) {
+    for (const t of visibleCurrentTxns.filter((t) => t.type === 'expense')) {
       const cat = catMap.get(t.category_id!)
       const key = String(t.category_id || 0)
       if (!expenseByCat[key]) {
@@ -321,13 +348,14 @@ export async function dashboardMain(query: URLSearchParams): Promise<Response> {
     // income less spending set against the month before's, which is not a change in the sum.
     const owned = new Set(accts.map((a) => a.id))
     let balanceMoved = 0
-    for (const t of currentTxns) {
+    for (const t of allCurrentTxns) {
       for (const d of computeBalanceDeltas(t)) {
         if (owned.has(d.accountId)) balanceMoved += d.delta
       }
     }
 
     const upcomingBills = await dashboardUpcomingBills()
+    const dataScope = computeLocalDataScope(cats, nettedCurrentTxns, includeExcluded)
 
     return json({
       totalIncome: currentIncome,
@@ -340,6 +368,7 @@ export async function dashboardMain(query: URLSearchParams): Promise<Response> {
       momIncomeDelta: windowed ? null : currentIncome - prevIncome,
       momExpenseDelta: windowed ? null : currentExpense - prevExpense,
       momBalanceDelta: windowed ? null : Math.round(balanceMoved * 100) / 100,
+      ...(dataScope ? { dataScope } : {}),
     })
   } catch (err) {
     return json({ error: (err as Error).message }, 500)
@@ -366,16 +395,31 @@ export async function dashboardSummary(query: URLSearchParams): Promise<Response
       endDate = `${y + 1}-01-01`
     }
 
-    const profileTxns = await adapter.listTransactions()
+    const allProfileTxns = await adapter.listTransactions()
+    const tagId = tagIdFromQuery(query)
+    const profileTxns = await filterTransactionsByTag(allProfileTxns, tagId)
+    const nettedTxns = await filterTransactionsByTag(
+      excludeInternalTransferPairs(allProfileTxns, adapter.getCurrentProfileIds()),
+      tagId
+    )
+    const cats = await adapter.listCategories()
+    const includeExcluded = includeExcludedFromQuery(query)
+    const excludedIds = excludedCategoryIds(cats)
     const periodTxns = profileTxns.filter((t) => t.date >= startDate && t.date < endDate)
+    const nettedPeriodTxns = nettedTxns.filter((t) => t.date >= startDate && t.date < endDate)
+    const visiblePeriodTxns = filterExcludedTransactions(
+      nettedPeriodTxns,
+      excludedIds,
+      includeExcluded
+    )
 
-    const income = periodTxns
+    const income = visiblePeriodTxns
       .filter((t) => t.type === 'income')
       .reduce((s, t) => s + getAmount(t as unknown as Record<string, unknown>), 0)
-    const expense = periodTxns
+    const expense = visiblePeriodTxns
       .filter((t) => t.type === 'expense')
       .reduce((s, t) => s + getAmount(t as unknown as Record<string, unknown>), 0)
-    const transfer = periodTxns
+    const transfer = visiblePeriodTxns
       .filter((t) => t.type === 'transfer')
       .reduce((s, t) => s + getAmount(t as unknown as Record<string, unknown>), 0)
 
@@ -391,7 +435,11 @@ export async function dashboardSummary(query: URLSearchParams): Promise<Response
       prevEnd = `${y}-01-01`
     }
 
-    const prevTxns = profileTxns.filter((t) => t.date >= prevStart && t.date < prevEnd)
+    const prevTxns = filterExcludedTransactions(
+      nettedTxns.filter((t) => t.date >= prevStart && t.date < prevEnd),
+      excludedIds,
+      includeExcluded
+    )
     const prevIncome = prevTxns
       .filter((t) => t.type === 'income')
       .reduce((s, t) => s + getAmount(t as unknown as Record<string, unknown>), 0)
@@ -401,7 +449,11 @@ export async function dashboardSummary(query: URLSearchParams): Promise<Response
 
     // YTD
     const ytdStart = `${y}-01-01`
-    const ytdTxns = profileTxns.filter((t) => t.date >= ytdStart)
+    const ytdTxns = filterExcludedTransactions(
+      nettedTxns.filter((t) => t.date >= ytdStart),
+      excludedIds,
+      includeExcluded
+    )
     const ytdIncome = ytdTxns
       .filter((t) => t.type === 'income')
       .reduce((s, t) => s + getAmount(t as unknown as Record<string, unknown>), 0)
@@ -414,6 +466,8 @@ export async function dashboardSummary(query: URLSearchParams): Promise<Response
       .sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id)
       .slice(0, 10)
 
+    const dataScope = computeLocalDataScope(cats, nettedPeriodTxns, includeExcluded)
+
     return json({
       summary: { income, expense, transfer, balance: income - expense },
       prevSummary: { income: prevIncome, expense: prevExpense },
@@ -421,6 +475,7 @@ export async function dashboardSummary(query: URLSearchParams): Promise<Response
       ytd: { income: ytdIncome, expense: ytdExpense, net: ytdIncome - ytdExpense },
       month: m ? `${y}-${String(m).padStart(2, '0')}` : String(y),
       currency: 'EUR',
+      ...(dataScope ? { dataScope } : {}),
     })
   } catch (err) {
     return json({ error: (err as Error).message }, 500)
@@ -441,17 +496,27 @@ export async function dashboardCharts(query: URLSearchParams): Promise<Response>
     const startStr = localToday(startDate)
     const endStr = localToday(endDate)
 
-    const allTxns = await adapter.listTransactions()
+    const tagId = tagIdFromQuery(query)
+    const allTxns = await filterTransactionsByTag(
+      excludeInternalTransferPairs(
+        await adapter.listTransactions(),
+        adapter.getCurrentProfileIds()
+      ),
+      tagId
+    )
     const rangeTxns = allTxns.filter((t) => t.date >= startStr && t.date <= endStr)
 
     // By category
     const cats = await adapter.listCategories()
     const catMap = new Map(cats.map((c) => [c.id, c]))
+    const includeExcluded = includeExcludedFromQuery(query)
+    const excludedIds = excludedCategoryIds(cats)
+    const visibleRangeTxns = filterExcludedTransactions(rangeTxns, excludedIds, includeExcluded)
     const byCat: Record<
       string,
       { name: string; color: string; icon: string | null; total: number; count: number }
     > = {}
-    for (const t of rangeTxns.filter((t) => t.type === 'expense')) {
+    for (const t of visibleRangeTxns.filter((t) => t.type === 'expense')) {
       const cat = catMap.get(t.category_id!)
       const key = String(t.category_id || 0)
       if (!byCat[key]) {
@@ -470,7 +535,7 @@ export async function dashboardCharts(query: URLSearchParams): Promise<Response>
 
     // Monthly cash flow
     const monthlyMap: Record<string, { month: string; income: number; expense: number }> = {}
-    for (const t of rangeTxns.filter((t) => t.type === 'income' || t.type === 'expense')) {
+    for (const t of visibleRangeTxns.filter((t) => t.type === 'income' || t.type === 'expense')) {
       const mo = t.date.substring(0, 7)
       if (!monthlyMap[mo]) monthlyMap[mo] = { month: mo, income: 0, expense: 0 }
       if (t.type === 'income')
@@ -493,7 +558,9 @@ export async function dashboardCharts(query: URLSearchParams): Promise<Response>
       (settings as Record<string, unknown>).currency ||
       'EUR'
 
-    return json({ byCategory, monthly, cashFlow, currency })
+    const dataScope = computeLocalDataScope(cats, rangeTxns, includeExcluded)
+
+    return json({ byCategory, monthly, cashFlow, currency, ...(dataScope ? { dataScope } : {}) })
   } catch (err) {
     return json({ error: (err as Error).message }, 500)
   }
@@ -505,7 +572,10 @@ export async function dashboardNetWorth(): Promise<Response> {
     const totalNetWorth = accts.reduce((s, a) => s + (a.balance || 0), 0)
 
     // Monthly net flow from all transactions
-    const allTxns = await adapter.listTransactions()
+    const allTxns = excludeInternalTransferPairs(
+      await adapter.listTransactions(),
+      adapter.getCurrentProfileIds()
+    )
     const profileTxns = allTxns.filter((t) => t.type === 'income' || t.type === 'expense')
     const monthlyMap: Record<string, { month: string; net: number }> = {}
     for (const t of profileTxns) {

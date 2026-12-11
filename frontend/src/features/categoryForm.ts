@@ -51,6 +51,8 @@ export interface CategoryFormValues {
   kind: string
   /** What "Needed every month" shows. Sent only by a form that shows it. */
   essential: boolean
+  /** Exclude transactions in this category from income/expense totals and charts. */
+  exclude_from_totals: boolean
 }
 
 /** A category as a page holds one, to open it for editing. */
@@ -62,6 +64,7 @@ export interface EditableCategory {
   icon?: string | null
   kind?: string | null
   essential?: boolean | number | null
+  exclude_from_totals?: boolean | number | null
   parent_id?: number | null
 }
 
@@ -103,6 +106,7 @@ export type CategoryForm = Form<CategoryFormValues> & {
 interface Stored {
   kind: Kind | null
   essential: boolean | null
+  excludeFromTotals: boolean
 }
 
 export function createCategoryForm(options: CategoryFormOptions): CategoryForm {
@@ -113,11 +117,12 @@ export function createCategoryForm(options: CategoryFormOptions): CategoryForm {
     icon: '',
     kind: '',
     essential: kindIsEssential(null),
+    exclude_from_totals: false,
   }
   /** What an edit opened with: a value still the same is not checked. Null for a new category. */
   let opened: CategoryFormValues | null = null
   /** What the category being edited has stored. Nothing, for a new one. */
-  let stored: Stored = { kind: null, essential: null }
+  let stored: Stored = { kind: null, essential: null, excludeFromTotals: false }
   /** The parent of the category being edited, which the kind's guess can go by. */
   let parentId: number | null = null
   /** Whether the person changed "Needed every month" in this dialog. */
@@ -145,6 +150,7 @@ export function createCategoryForm(options: CategoryFormOptions): CategoryForm {
       icon: values.icon.trim() || null,
     }
     if (!options.kinds) return body
+    body.exclude_from_totals = values.exclude_from_totals
     // Another type takes neither, and an edit that changes the type clears both on the server.
     if (values.type !== 'expense') return opened ? body : { ...body, kind: null, essential: null }
     const kind = readKind(values.kind)
@@ -177,6 +183,7 @@ export function createCategoryForm(options: CategoryFormOptions): CategoryForm {
     icon: values.icon.trim() || null,
     kind: stored.kind,
     essential: stored.essential === null ? null : stored.essential ? 1 : 0,
+    exclude_from_totals: stored.excludeFromTotals,
   })
 
   const form = createForm<CategoryFormValues>({
@@ -226,6 +233,7 @@ export function createCategoryForm(options: CategoryFormOptions): CategoryForm {
     stored = {
       kind: category && category.type === 'expense' ? readKind(category.kind) : null,
       essential: category && category.type === 'expense' ? readEssential(category.essential) : null,
+      excludeFromTotals: Boolean(category?.exclude_from_totals),
     }
     setEssentialPicked(false)
     setChoiceStored(stored.essential !== null)
@@ -237,6 +245,7 @@ export function createCategoryForm(options: CategoryFormOptions): CategoryForm {
           icon: category.icon ?? '',
           kind: stored.kind ?? '',
           essential: stored.essential ?? kindIsEssential(stored.kind ?? guess(category.name)),
+          exclude_from_totals: stored.excludeFromTotals,
         }
       : null
     form.reset(opened ?? blank)
