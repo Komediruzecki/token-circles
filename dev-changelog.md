@@ -463,10 +463,10 @@ All notable changes to Token Circles are documented here. The format is based on
 - `wrangler.jsonc` adds a fourth trigger, `30 8 * * *`, to dev and prod: the week-one mails run on
   it alone. The deploy registers it; nothing else is needed.
 - `0041_bank_import_rules.sql` adds one table, `bank_import_rules (profile_id, base_group, mode,
-  notes, category_rules_json, transfer_rules_json, updated_at)` keyed by `profile_id`. Safe to
+notes, category_rules_json, transfer_rules_json, updated_at)` keyed by `profile_id`. Safe to
   apply before the code: nothing before it reads or writes it.
 - `0042_category_exclude_from_totals.sql` adds `categories.exclude_from_totals INTEGER NOT NULL
-  DEFAULT 0`. Safe to apply before the code: existing categories default to `0` (included) and
+DEFAULT 0`. Safe to apply before the code: existing categories default to `0` (included) and
   prior Worker inserts name their columns explicitly. (Numbered after `0041_bank_import_rules.sql`.)
 - `0043_households.sql` adds `households`, `household_members`, and `household_invites`, plus
   `profiles.household_id`, `profiles.visibility`, `transactions.transfer_group_id`, and
@@ -6479,11 +6479,15 @@ the layout sheet's class names have new hashes.
   sidebar's drawer was. It is the open layout at 304 px (plus the left safe area) with 44 px rows,
   groups that unfold in place without moving the row that was tapped, no satellites, and Settings,
   Tours and the household chip in its foot. It slides in from the left over a scrim
-  (`--modal-overlay`) with the rail's motion tokens; everything else in the shell is inert, the
-  page does not scroll (`lockDocumentScroll`), and focus moves to the first row. Escape, the scrim,
-  the toggle and a link close it, and focus goes back to the toggle. Escape folds an open group
-  first. A quick entry opening closes it, and so does a window widened past a phone's. Under
-  reduced motion it does not slide, and the scrim fades at `--motion-fast`.
+  (`--modal-overlay`) with the rail's motion tokens; everything else in the shell and toasts under
+  the scrim are inert, the page does not scroll (counted `lockDocumentScroll`), the top status-bar
+  band fades under the scrim, and focus moves to the first row. One Escape (after closing an open
+  household popover), the scrim, the toggle and a link close it, and focus goes back to the toggle.
+  Opening a quick entry or dialog from the drawer closes it first, and so does widening the window
+  past a phone's width. On narrow screens the drawer caps its width so at least 56 px of scrim
+  stays tappable; on landscape notched phones the rail and page respect the left safe area, and
+  Settings' sticky icon rail clears the strip from 721 to 768 px. Under reduced motion it does not
+  slide, and the scrim fades at `--motion-fast`.
 - **Whatever holds the column is the drawer**: the rail, its placeholder while the chunk loads
   (`RailHeld`, a navigation landmark marked busy that can take focus) and the failed column with
   its Reload. Each says `data-drawer="open"` or `"shut"` and is inert while shut. Opened before the

@@ -105,6 +105,24 @@ export const FAILED_COLUMN_MARKERS = [
     file: 'src/components/OrbitRail/RailFailed.module.css',
     what: 'its Reload, RailFailed.module.css',
   },
+  {
+    kind: 'js',
+    text: '`:scope > [data-drawer]`',
+    file: 'src/components/OrbitRail/RailDrawer.tsx',
+    what: 'the phone drawer lookup, RailDrawer.tsx',
+  },
+  {
+    kind: 'css',
+    text: '._scrim_',
+    file: 'src/components/OrbitRail/RailDrawer.module.css',
+    what: 'the phone drawer scrim, RailDrawer.module.css',
+  },
+  {
+    kind: 'css',
+    text: '._strip_',
+    file: 'src/components/OrbitRail/RailDrawer.module.css',
+    what: 'the phone top strip, RailDrawer.module.css',
+  },
 ]
 
 /** Every entry has these: the old sidebar's profile button, and the sidebar's ground. */

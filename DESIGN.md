@@ -303,15 +303,17 @@ floating `Toggle sidebar` button.
   the code arrives; after a failure it stays until Reload is pressed. An error in the rail's code is
   not a failed load: it reaches the app's crash screen, where it can be reported. A production build
   whose gate cannot open leaves the column out.
-- **Phone:** the drawer is the open layout at 304 px (plus the left safe area) with 44 px rows,
-  groups that unfold in place without moving the row that was tapped, and no satellites; Settings,
-  Tours and the household chip stay in its foot, and the chip's popover opens inside the drawer,
-  over it. The drawer slides in from the left over a scrim (`--modal-overlay`) with the rail's
-  motion; the rest of the page is inert and does not scroll, and focus moves to the first row.
-  Escape (after it folds an open group), the scrim, the toggle and a link close it, and focus goes
-  back to the toggle; a quick entry opening closes it too. Under reduced motion it does not slide.
-  While the rail's code loads the drawer opens on its placeholder, and if the code fails, on the
-  failed column with Reload.
+- **Phone:** the drawer is the open layout at 304 px (plus the left safe area, capped so at least
+  56 px of scrim stays tappable on narrow screens) with 44 px rows, groups that unfold in place
+  without moving the row that was tapped, and no satellites; Settings, Tours and the household chip
+  stay in its foot, and the chip's popover opens inside the drawer, over it. The drawer slides in
+  from the left over a scrim (`--modal-overlay`) with the rail's motion; the rest of the page and
+  toasts under the scrim are inert, the page does not scroll, the status-bar ground fades under the
+  scrim, and focus moves to the first row. One Escape (after closing an open household popover), the
+  scrim, the toggle and a link close it, and focus goes back to the toggle; a quick entry or dialog
+  opening from the drawer closes it first too. Under reduced motion it does not slide. While the
+  rail's code loads the drawer opens on its placeholder, and if the code fails, on the failed column
+  with Reload.
 - **Phone strip:** the toggle sits in a 44 px strip of its own across the top (plus the safe area),
   on the page's ground with a hairline under it, so page content never scrolls under it. The toggle
   is a 44 px square on the drawer's token line, drawn in the page's ink, and in the drawer's when
@@ -340,8 +342,8 @@ floating `Toggle sidebar` button.
   changes with the open fix #695; today it reads "What's New".
 - **Phone toasts** sit at the bottom, full width above the quick add button, at rest; across the
   top while quick add or a dialog is open, under the phone strip when there is one; under an open
-  drawer, so none lies over its rows or the toggle. A dialog opened from the drawer leaves the
-  drawer open behind its backdrop, and a toast then shows across the top, over that backdrop.
+  drawer, so none lies over its rows or the toggle. A dialog opened from the drawer closes the
+  drawer first, so focus returns to the toggle afterwards and no toast ever sits over a drawer row.
 
 ## 8. Motion
 

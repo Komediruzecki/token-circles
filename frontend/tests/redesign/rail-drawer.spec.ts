@@ -154,7 +154,7 @@ for (const viewport of PHONES) {
       expect(await isFocused(toggle(page))).toBe(true)
     })
 
-    test('closes on Escape, on the toggle, and on a link, which navigates; focus back to the toggle', async ({
+    test(`closes on Escape, on the toggle, and on a link, which navigates; focus back to the toggle${viewport.width === 390 ? ' @smoke' : ''}`, async ({
       page,
     }) => {
       await openGate(page, { insets: PORTRAIT_INSETS })
@@ -176,7 +176,9 @@ for (const viewport of PHONES) {
       expect(await page.locator('main').evaluate((el) => (el as HTMLElement).inert)).toBe(false)
     })
 
-    test('folds an open group on Escape before it closes', async ({ page }) => {
+    test('closes on one Escape even with a group open, while an open popover closes first', async ({
+      page,
+    }) => {
       await openGate(page, { insets: PORTRAIT_INSETS })
       await openDrawer(page)
       const header = groupToken(page, 'planning')
@@ -184,7 +186,15 @@ for (const viewport of PHONES) {
       await page.keyboard.press('Enter')
       await expect(header).toHaveAttribute('aria-expanded', 'true')
       await page.keyboard.press('Escape')
-      await expect(header).toHaveAttribute('aria-expanded', 'false')
+      await expect(drawer(page)).toHaveAttribute('data-drawer', 'shut')
+      expect(await isFocused(toggle(page))).toBe(true)
+
+      await openDrawer(page)
+      await page.getByTestId('profile-dropdown-btn').tap()
+      const menu = page.locator('#rail-household')
+      await expect(menu).toBeVisible()
+      await page.keyboard.press('Escape')
+      await expect(menu).toHaveCount(0)
       await expect(drawer(page)).toHaveAttribute('data-drawer', 'open')
       await page.keyboard.press('Escape')
       await expect(drawer(page)).toHaveAttribute('data-drawer', 'shut')

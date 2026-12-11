@@ -317,6 +317,15 @@ describe('ChunkBoundary', () => {
         <div inert>
           <button type="button">Inert</button>
         </div>
+        <details>
+          <button type="button">Inside closed details</button>
+        </details>
+        <div style={{ display: 'none' }}>
+          <button type="button">Display none</button>
+        </div>
+        <button type="button" style={{ visibility: 'hidden' }}>
+          Visibility hidden
+        </button>
         <a href="#skip" tabindex="-1">
           Skip
         </a>

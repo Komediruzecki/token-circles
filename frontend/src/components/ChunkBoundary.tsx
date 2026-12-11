@@ -165,11 +165,31 @@ const CONTROL = 'a[href], button, input, select, textarea, [tabindex]'
 
 /**
  * Whether someone could reach `el` with Tab: not disabled, not a hidden input, not taken out of
- * the tab order, and not inside something hidden or inert.
+ * the tab order, not inside something hidden, inert or a closed `<details>`, and not hidden by CSS.
  */
 function reachable(el: HTMLElement): boolean {
   if (el.matches(':disabled, input[type="hidden"], [tabindex^="-"]')) return false
-  return el.closest('[hidden], [inert]') === null
+  if (el.closest('[hidden], [inert]') !== null) return false
+  const closedDetails = el.closest('details:not([open])')
+  if (closedDetails !== null) {
+    const summary = el.closest('summary')
+    if (!summary || summary.parentElement !== closedDetails) return false
+  }
+  if (typeof el.checkVisibility === 'function') {
+    if (!el.checkVisibility({ checkVisibilityCSS: true })) return false
+  } else {
+    for (let node: HTMLElement | null = el; node !== null; node = node.parentElement) {
+      const style = window.getComputedStyle(node)
+      if (
+        style.display === 'none' ||
+        style.visibility === 'hidden' ||
+        style.visibility === 'collapse'
+      ) {
+        return false
+      }
+    }
+  }
+  return true
 }
 
 /** The first element in `nodes` that matches `selector`, a control by default, that Tab reaches. */

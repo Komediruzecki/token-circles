@@ -101,10 +101,12 @@ const FAILED_JS = [
   'var j9=R(`<p id=rail-failed-line>The menu did not load.`);',
   'O_.errorWithStack(`A part of the page failed to load`,t,`ChunkBoundary`);',
   'var w9=R(`<svg><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"></svg>`,!1,!0,!1);',
+  'const d9=e=>e?.querySelector(`:scope > [data-drawer]`)??null;',
 ].join('')
 const FAILED_CSS =
   '._rail-failed_1mmqd_1{--tok:40px;--inset:18px;flex-direction:column;display:flex}' +
-  '._rail-reload_1mmqd_38{align-items:center;gap:12px;width:100%;display:flex}'
+  '._rail-reload_1mmqd_38{align-items:center;gap:12px;width:100%;display:flex}' +
+  '._scrim_1ab2c_11{display:none}._strip_1ab2c_54{display:none}'
 
 describe('pageLoads', () => {
   it('lists what the page loads before the app starts: scripts, module preloads, stylesheets', () => {

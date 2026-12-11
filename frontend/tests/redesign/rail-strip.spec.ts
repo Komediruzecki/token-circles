@@ -106,7 +106,7 @@ for (const viewport of PHONES) {
       expect(covered).toEqual([])
     })
 
-    test('names the page once its title has gone under the strip, and only then', async ({
+    test(`names the page once its title has gone under the strip, and only then${viewport.width === 390 ? ' @smoke' : ''}`, async ({
       page,
     }) => {
       await openGate(page, { insets: PORTRAIT_INSETS, hash: 'transactions' })

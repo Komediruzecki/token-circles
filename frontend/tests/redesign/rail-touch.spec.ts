@@ -39,7 +39,7 @@ for (const viewport of [
   test.describe(`a touch tablet in landscape, ${viewport.width} x ${viewport.height}`, () => {
     test.use({ viewport, hasTouch: true, isMobile: true })
 
-    test('draws the captioned rail where a hovering pointer gets the 76 px rail', async ({
+    test(`draws the captioned rail where a hovering pointer gets the 76 px rail${viewport.width === 1180 ? ' @smoke' : ''}`, async ({
       page,
     }) => {
       await openGate(page)
