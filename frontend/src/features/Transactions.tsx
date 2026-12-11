@@ -957,6 +957,14 @@ export default function Transactions() {
 
   /** The page's heading: where focus goes when "Try again" leaves with focus on it. */
   let heading: HTMLHeadingElement | undefined
+  /**
+   * The heading, focusable from script from the moment focus may have to go there. It carries no
+   * tabindex before that, so with the gate closed, where "Try again" is never drawn, it is as it was.
+   */
+  const headingForFocus = () => {
+    if (heading && !heading.hasAttribute('tabindex')) heading.tabIndex = -1
+    return heading
+  }
 
   /** "Try again" after a first read that failed: the loading look while it reads. */
   const retryFirstRead = () => {
@@ -1610,12 +1618,7 @@ export default function Transactions() {
       data-test-id="page-transactions"
     >
       <div class={styles.pageHeader}>
-        <h1
-          ref={heading}
-          tabIndex={-1}
-          data-test-id="transactions-header"
-          data-tour="transactions-header"
-        >
+        <h1 ref={heading} data-test-id="transactions-header" data-tour="transactions-header">
           Transactions
         </h1>
         <Show when={!REDESIGN_CAN_OPEN || headerAddsShown()}>
@@ -2611,7 +2614,7 @@ export default function Transactions() {
           {/* A first read that failed says so: an empty list here would tell someone with a full
               ledger that it is empty. */}
           <Match when={!headerAddsShown() && firstReadFailed()}>
-            <TransactionsDidNotLoad onRetry={retryFirstRead} focusTarget={() => heading} />
+            <TransactionsDidNotLoad onRetry={retryFirstRead} focusTarget={headingForFocus} />
           </Match>
           {/* A profile with no transactions at all says so, with the two ways in: by hand (the
               quick entry, as the add button opens it here) or from a statement. */}

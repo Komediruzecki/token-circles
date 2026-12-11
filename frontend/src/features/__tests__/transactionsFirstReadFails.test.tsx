@@ -131,5 +131,7 @@ describe('Transactions when its first read fails', () => {
     })
     expect(byTestId('transactions-load-failed')).toBeNull()
     expect(text()).not.toContain(FAILED)
+    // The heading is as it was too: nothing makes it focusable.
+    expect(byTestId('transactions-header')!.hasAttribute('tabindex')).toBe(false)
   })
 })
