@@ -6,6 +6,8 @@ import { twofaRoutes } from './routes/twofa';
 import { emailCodeRoutes } from './routes/email-code';
 import { passkeyRoutes } from './routes/passkeys';
 import { profilesRoutes } from './routes/profiles';
+import { householdsRoutes } from './routes/households';
+import { transfersRoutes } from './routes/transfers';
 import { accountRoutes } from './routes/account';
 import { accountStateRoutes } from './routes/account-state';
 import { accountsRoutes } from './routes/accounts';
@@ -185,6 +187,8 @@ app.route('/', passkeyRoutes);
 // cover things that need Workers infra not set up yet: PDF/xlsx generation, receipt
 // file storage (needs an R2 bucket), and spreadsheet-file imports.
 app.route('/', profilesRoutes);
+app.route('/', householdsRoutes);
+app.route('/', transfersRoutes);
 app.route('/', accountRoutes);
 app.route('/', accountStateRoutes);
 app.route('/', accountsRoutes);

@@ -115,6 +115,12 @@ export const KEPT: Readonly<Record<string, { columns: readonly string[]; why: st
   error_logs: { columns: ['created_at'], why: 'a log' },
   stripe_events: { columns: ['processed_at'], why: "Stripe's record, not the account's" },
   users: { columns: ['plan_renews_at', 'stripe_event_at'], why: "Stripe's dates" },
+  households: { columns: ['created_at'], why: 'shared across household members' },
+  household_members: { columns: ['joined_at'], why: 'shared household membership' },
+  household_invites: {
+    columns: ['created_at', 'expires_at', 'accepted_at'],
+    why: 'a household invite link',
+  },
   sessions: { columns: ['expire'], why: 'the retired server table, which nothing reads' },
 };
 

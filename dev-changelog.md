@@ -9,6 +9,14 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
+### Multi-User Households, Profile Visibility & Cross-Profile Transfers
+
+- **D1 migration `0043_households.sql`:** Added `households`, `household_members`, and `household_invites` (storing SHA-256 `token_hash`, expiry, and acceptance state), `profiles.household_id` + `profiles.visibility` (`'private' | 'household_shared' | 'household_summary'`), and `transactions.transfer_group_id` + `transactions.transfer_role` (`'standard' | 'borrowed' | 'reimbursement'`).
+- **Centralized profile authorization (`worker/src/profile.ts`, `worker/src/routes/profiles.ts`, `worker/src/routes/households.ts`):** Added `canAccessProfile(db, userId, profileId, mode)` and `getAccessibleProfileIds` so household members can read/write `household_shared` profiles and read `household_summary` profiles while `private` profiles remain strictly isolated. Added household CRUD, token-hashed invite issuance/acceptance, member removal, profile visibility management, and `DELETE /api/account` cleanup (`worker/src/routes/account.ts`).
+- **Cross-profile `Borrowed` / `Reimbursements` transfers & combined household netting (`shared/crossProfileTransfer.ts`, `worker/src/cross-profile-netting.ts`, `worker/src/routes/transfers.ts`, `frontend/src/core/storage/handlers/transfers.ts`):** Added `POST /api/transfers/cross-profile`, `GET /api/transfers/balances` ("Who owes whom"), and `DELETE /api/transfers/cross-profile/:groupId` with full Worker + local-first parity and contract coverage (`shared/contract/scenarios/transfers.ts`). Combined household views (`X-Profile-Ids` spanning 2+ profiles) automatically net internal `transfer_group_id` pairs to 0 spending and 0 income across Dashboard and Analytics in both runtimes (composing cleanly with category exclusions and `?tagId=`) while keeping account balances accurate.
+- **Settings UI (`frontend/src/components/HouseholdManager.tsx`, `Settings.tsx`):** Added the "Who owes whom" card, cross-profile transfer modal & reversal history, and cloud household / invite / profile-visibility controls.
+- **Tests:** `worker/test/households.test.ts`, `shared/contract/scenarios/transfers.ts`, `frontend/src/core/__tests__/crossProfileTransfer.test.ts`, `frontend/src/components/__tests__/HouseholdManager.test.tsx`.
+
 ### Interactive Chart & Metric Trace / Drill-Down
 
 - **Graduated `CalcTracer` into a user-facing `<TraceDrawer />`** (`frontend/src/components/TraceDrawer.tsx`, `TraceDrawer.module.css`, compatibility wrapper in `CalcTracer.tsx`). Every user can now click, right-click, press Enter/Space, or long-press (450ms on touch) metric cards and chart elements on Dashboard and Analytics to inspect the calculation formula, active data scope (including tag filters and excluded categories), category/metric breakdown, top contributing transactions loaded on demand, and open the exact filtered ledger via `"Open in Transactions (N entries)"`.
@@ -460,6 +468,10 @@ All notable changes to Token Circles are documented here. The format is based on
 - `0042_category_exclude_from_totals.sql` adds `categories.exclude_from_totals INTEGER NOT NULL
   DEFAULT 0`. Safe to apply before the code: existing categories default to `0` (included) and
   prior Worker inserts name their columns explicitly. (Numbered after `0041_bank_import_rules.sql`.)
+- `0043_households.sql` adds `households`, `household_members`, and `household_invites`, plus
+  `profiles.household_id`, `profiles.visibility`, `transactions.transfer_group_id`, and
+  `transactions.transfer_role`. Safe to apply before the code: existing profiles default to
+  `'private'` with `household_id = NULL` and prior Worker inserts name their columns explicitly.
 
 ### Account email and sign-in
 
