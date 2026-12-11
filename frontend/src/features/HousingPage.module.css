@@ -182,6 +182,7 @@
 }
 .housing-page .modal {
   background: var(--card-bg);
+  border: 1px solid var(--border-dialog);
   border-radius: var(--radius);
   box-shadow: var(--shadow-lg);
   width: 100%;
@@ -555,7 +556,7 @@
 .subTotal {
   font-size: 14px;
   font-weight: 600;
-  color: var(--primary);
+  color: var(--primary-text);
   background: color-mix(in srgb, var(--primary) 10%, transparent);
   padding: 4px 12px;
   border-radius: 20px;

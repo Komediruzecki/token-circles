@@ -1,6 +1,6 @@
 import { ACCOUNT_MESSAGES, importedAccountTypeError } from '../../accountSchema';
 import { IMPORT_UPLOAD_MESSAGES } from '../../importUpload';
-import { IMPORT_SOURCE_MESSAGES } from '../../importSourceSchema';
+import { IMPORT_SOURCE_MESSAGES, SHEET_UNREADABLE } from '../../importSourceSchema';
 import { addCategory, balanceOf, expectMoney, listTransactions, rowsOf } from '../helpers';
 import { SHEETS } from '../outbound';
 import { expectOk, scenario } from '../types';
@@ -57,6 +57,72 @@ async function categoryNames(api: ContractApi, expect: Expect): Promise<string[]
 }
 
 export const imports = [
+  scenario(
+    "a new profile's import files each row under a category of its own type",
+    async (api, expect) => {
+      // A new profile starts with the default categories, Gifts and Investments among its income
+      // ones, and Groceries among its expense ones.
+      const made = await api.post('/api/profiles', { name: 'Household' });
+      expectOk(expect, made, 'POST /api/profiles');
+      const house = api.as(made.body.id as number);
+      const categoriesOf = async () => {
+        const reply = await house.get('/api/categories');
+        expectOk(expect, reply, 'GET /api/categories');
+        return reply.body as Json[];
+      };
+      const before = await categoriesOf();
+      const income = (name: string) => before.find((c) => c.name === name && c.type === 'income');
+      expect(income('Gifts')).toBeDefined();
+      expect(income('Investments')).toBeDefined();
+      const groceries = before.find((c) => c.name === 'Groceries' && c.type === 'expense');
+      expect(groceries).toBeDefined();
+
+      const body = {
+        rows: [
+          ['2026-07-01', 'Birthday present', '-50', 'Gifts'],
+          ['2026-07-02', 'ETF top-up', '-200', 'Investments'],
+          ['2026-07-03', 'From grandma', '30', 'Gifts'],
+          ['2026-07-04', 'Market', '-10', 'Groceries'],
+          // Money back under an expense category is that category's: no income Groceries.
+          ['2026-07-05', 'Market refund', '4', 'Groceries'],
+        ],
+        mapping: { date: 0, description: 1, amount: 2, category: 3 },
+        defaultCurrency: 'EUR',
+      };
+      const preview = await house.post('/api/import/execute', { ...body, dry_run: true });
+      expectOk(expect, preview, 'POST /api/import/execute (preview)');
+      expect([...preview.body.new_categories].sort()).toEqual(['Gifts', 'Investments']);
+
+      const ran = await house.post('/api/import/execute', {
+        ...body,
+        approvedCategories: ['Gifts', 'Investments'],
+      });
+      expectOk(expect, ran, 'POST /api/import/execute');
+      expect(ran.body).toMatchObject({ imported: 5, categories_created: 2 });
+
+      const after = await categoriesOf();
+      const rows = await listTransactions(house, expect);
+      const filed = Object.fromEntries(
+        rows.map((row) => {
+          const category = after.find((c) => c.id === row.category_id);
+          return [row.description, `${row.type} in ${category?.type} ${category?.name}`];
+        })
+      );
+      expect(filed).toEqual({
+        'Birthday present': 'expense in expense Gifts',
+        'ETF top-up': 'expense in expense Investments',
+        'From grandma': 'income in income Gifts',
+        Market: 'expense in expense Groceries',
+        'Market refund': 'income in expense Groceries',
+      });
+      // The expense Gifts takes the kind its name suggests, as any new expense category does.
+      expect(after.find((c) => c.name === 'Gifts' && c.type === 'expense')).toMatchObject({
+        kind: 'gifts',
+      });
+      expect(after.filter((c) => c.name === 'Groceries')).toHaveLength(1);
+    }
+  ),
+
   scenario('an import previews what it would create, and writes nothing', async (api, expect) => {
     await account(api, expect, 'Everyday', 1000);
     await addCategory(api, expect, 'Food');
@@ -143,17 +209,21 @@ export const imports = [
           ['2026-03-02', 'Pizza', '-18', 'Restaurant', 'Everyday', 'expense'],
           ['2026-03-03', 'Card fee', '-2', 'Bank Fees', 'Everyday', 'expense'],
           ['2026-03-04', 'Vet', '-60', 'Pets', 'Everyday', 'expense'],
+          // Where the bank import files what no rule knows: no kind, so needed until the person
+          // says otherwise (review M1).
+          ['2026-03-05', 'Landlord', '-650', 'Other', 'Everyday', 'expense'],
         ],
         categoryTypes: {
           Salary: 'income',
           Restaurant: 'expense',
           'Bank Fees': 'expense',
           Pets: 'expense',
+          Other: 'expense',
         },
         accountTypes: {},
         accountBalances: {},
         accountBalanceDates: {},
-        approvedCategories: ['Salary', 'Restaurant', 'Bank Fees', 'Pets'],
+        approvedCategories: ['Salary', 'Restaurant', 'Bank Fees', 'Pets', 'Other'],
       });
       const reply = await api.get('/api/categories');
       expectOk(expect, reply, 'GET /api/categories');
@@ -165,6 +235,7 @@ export const imports = [
         Restaurant: ['eating_out', null],
         'Bank Fees': ['taxes', null],
         Pets: [null, null],
+        Other: [null, null],
       });
     }
   ),
@@ -322,10 +393,19 @@ export const imports = [
         ['2026-03-01', 'Salary', '2500', 'Salary'],
         ['2026-03-02', 'Groceries', '-45.50', 'Food'],
       ],
-      sheetNames: ['Sheet1'],
-      selectedSheet: 'Sheet1',
+      // The tab is the link's gid, or the first: its name is not known, and none is made up.
+      sheetNames: [],
+      selectedSheet: '',
     });
     expect(SHEETS['contract-sheet']).toContain('Groceries');
+
+    // A tab name sent back is not taken as the tab read: the link says which tab that is.
+    const named = await api.post('/api/import/googlesheet', {
+      url: 'https://docs.google.com/spreadsheets/d/contract-sheet/edit#gid=0',
+      sheetName: 'Sheet1',
+    });
+    expectOk(expect, named, 'POST /api/import/googlesheet');
+    expect(named.body).toMatchObject({ sheetNames: [], selectedSheet: '' });
 
     // A link that is not a Google Sheet's is refused at the link, in the words the page shows.
     const refused = await api.post('/api/import/googlesheet', {
@@ -336,6 +416,28 @@ export const imports = [
       error: IMPORT_SOURCE_MESSAGES.url,
       fields: { url: IMPORT_SOURCE_MESSAGES.url },
     });
+
+    // A link from Publish to web names no sheet either runtime can fetch (its id was read as "e"),
+    // so it is refused at the link in words that say which link to paste, and nothing is fetched.
+    const published = await api.post('/api/import/googlesheet', {
+      url: 'https://docs.google.com/spreadsheets/d/e/2PACX-1vContractOnly/pubhtml',
+    });
+    expect(published.status).toBe(400);
+    expect(published.body).toEqual({
+      error: IMPORT_SOURCE_MESSAGES.published,
+      fields: { url: IMPORT_SOURCE_MESSAGES.published },
+    });
+
+    // A sheet shared with no one cannot be read in any way either runtime tries. Both say how to
+    // share it, or to upload it instead, in one set of words as `error` and with no field named:
+    // the Import page and Add a sheet show that at the link.
+    const unread = await api.post('/api/import/googlesheet', {
+      url: 'https://docs.google.com/spreadsheets/d/contract-unshared-sheet/edit',
+    });
+    // DIFFERENCE sheet-unread-status
+    expect(unread.status).toBe(api.runtime === 'worker' ? 501 : 422);
+    expect(unread.body).toMatchObject({ error: SHEET_UNREADABLE });
+    expect(unread.body.fields).toBeUndefined();
   }),
 
   scenario('a spreadsheet file is uploaded for the mapping step', async (api, expect) => {

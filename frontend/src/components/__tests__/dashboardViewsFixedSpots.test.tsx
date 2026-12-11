@@ -117,7 +117,26 @@ describe('Dashboard Views', () => {
   })
 
   it('lists the widgets with a fixed spot first, in page order, whatever order was saved', () => {
-    // A layout saved before this fix, with a Show more widget dragged to the very top.
+    // A layout saved before this fix, with a Show more widget dragged up among the fixed ones.
+    const mixed = [
+      'badges',
+      'metrics',
+      'savings-gauge',
+      'category-chart',
+      ...DEFAULT_WIDGET_ORDER.filter((id) => id.startsWith('deck-')),
+      ...UNDER_SHOW_MORE.slice(1),
+    ]
+    localStorage.setItem(
+      WIDGET_STORAGE_KEY,
+      JSON.stringify({ visibleWidgets: DEFAULT_WIDGET_ORDER, widgetOrder: mixed })
+    )
+    mount()
+    expect(rowIds()).toEqual([...FIXED, ...UNDER_SHOW_MORE])
+  })
+
+  it('lists the savings gauge under Show more when a saved order has a widget from there above it', () => {
+    // Dragged to the very top, a Show more widget is above the gauge too, and the page then
+    // draws the gauge after it (gaugeInTail). The list reads as the page does.
     const mixed = [
       'category-chart',
       ...DEFAULT_WIDGET_ORDER.filter((id) => id !== 'category-chart'),
@@ -127,7 +146,26 @@ describe('Dashboard Views', () => {
       JSON.stringify({ visibleWidgets: DEFAULT_WIDGET_ORDER, widgetOrder: mixed })
     )
     mount()
-    expect(rowIds()).toEqual([...FIXED, ...UNDER_SHOW_MORE])
+    expect(rowIds()).toEqual([
+      ...FIXED.filter((id) => id !== 'savings-gauge'),
+      'category-chart',
+      'savings-gauge',
+      ...UNDER_SHOW_MORE.slice(1),
+    ])
+  })
+
+  it('lets the savings gauge move with the Show more widgets in a layout that keeps it there', () => {
+    // A layout saved with the old Savings rate card has the gauge where that card was.
+    const tail = ['category-chart', 'savings-gauge', ...UNDER_SHOW_MORE.slice(1)]
+    const order = [...FIXED.filter((id) => id !== 'savings-gauge'), ...tail]
+    localStorage.setItem(
+      WIDGET_STORAGE_KEY,
+      JSON.stringify({ visibleWidgets: DEFAULT_WIDGET_ORDER, widgetOrder: order })
+    )
+    mount()
+    expect(row('savings-gauge').getAttribute('draggable')).toBe('true')
+    expect(row('savings-gauge').querySelector('[title="Drag to reorder"]')).not.toBeNull()
+    expect(rowIds()).toEqual(order)
   })
 
   it('takes no drop on a widget with a fixed spot, and saves the order unchanged', () => {
@@ -155,15 +193,28 @@ describe('Dashboard Views', () => {
 
 describe('which widgets have a fixed spot', () => {
   it('is the list the page and the Views dialog both read', () => {
-    expect(DEFAULT_WIDGET_ORDER.filter(hasFixedSpot)).toEqual(FIXED)
+    expect(DEFAULT_WIDGET_ORDER.filter((id) => hasFixedSpot(id))).toEqual(FIXED)
     const dashboard = readFileSync(join(SRC, 'features/Dashboard.tsx'), 'utf8')
     // The ordered tail under Show more leaves out exactly these.
-    expect(dashboard).toMatch(/isWidgetVisible\(widgetId\) && !hasFixedSpot\(widgetId\)/)
+    expect(dashboard).toMatch(
+      /isWidgetVisible\(widgetId\) && !hasFixedSpot\(widgetId, widgetOrder\(\)\)/
+    )
   })
 
   it('leaves for the saved order exactly the widgets the ordered tail can render', () => {
     const dashboard = readFileSync(join(SRC, 'features/Dashboard.tsx'), 'utf8')
     const rendered = [...dashboard.matchAll(/case '([a-z-]+)':/g)].map((m) => m[1]).sort()
-    expect(rendered).toEqual(DEFAULT_WIDGET_ORDER.filter((id) => !hasFixedSpot(id)).sort())
+    // The tail also draws the savings gauge, for a layout whose order keeps it there.
+    expect(rendered).toEqual(
+      [...DEFAULT_WIDGET_ORDER.filter((id) => !hasFixedSpot(id)), 'savings-gauge'].sort()
+    )
+  })
+
+  it('counts the savings gauge only while it sits under the metrics', () => {
+    expect(hasFixedSpot('savings-gauge', DEFAULT_WIDGET_ORDER)).toBe(true)
+    expect(hasFixedSpot('savings-gauge', ['metrics', 'category-chart', 'savings-gauge'])).toBe(
+      false
+    )
+    expect(hasFixedSpot('metrics', ['category-chart', 'metrics'])).toBe(true)
   })
 })

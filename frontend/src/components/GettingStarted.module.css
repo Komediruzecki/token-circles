@@ -17,6 +17,7 @@
 .heading {
   margin: 0;
   font-family: var(--font-display, inherit);
+  word-spacing: var(--font-display-word-spacing);
   font-size: 16px;
   font-weight: 600;
   color: var(--text);
@@ -92,7 +93,7 @@
   flex: none;
   font-size: 12px;
   font-weight: 600;
-  color: var(--primary);
+  color: var(--primary-text);
 }
 
 .reason {

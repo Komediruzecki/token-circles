@@ -69,6 +69,7 @@
 }
 .goals-page .modal {
   background: var(--card-bg);
+  border: 1px solid var(--border-dialog);
   border-radius: var(--radius);
   box-shadow: var(--shadow-lg);
   width: 100%;
@@ -482,7 +483,7 @@
 }
 
 .goalCategory {
-  color: var(--primary);
+  color: var(--primary-text);
   font-weight: 500;
 }
 
@@ -561,6 +562,7 @@
 .goals-page .goals-chart-section h3,
 .goals-page .page-header h1 {
   font-family: var(--font-display, inherit);
+  word-spacing: var(--font-display-word-spacing);
   letter-spacing: -0.01em;
 }
 
@@ -584,7 +586,7 @@
  */
 .goals-page .btn-link {
   font-size: 13px;
-  color: var(--primary);
+  color: var(--primary-text);
   background: transparent;
   border: none;
   padding: 0;

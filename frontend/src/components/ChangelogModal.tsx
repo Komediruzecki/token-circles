@@ -9,6 +9,7 @@
 import { For, Show } from 'solid-js'
 import rawChangelog from '../../../CHANGELOG.md?raw'
 import { formatDate } from '../../../shared/dateFormat'
+import { dialogFocus } from '../utils/dialogFocus'
 import styles from './ChangelogModal.module.css'
 import type { JSX } from 'solid-js'
 
@@ -109,6 +110,13 @@ export default function ChangelogModal(props: { onClose: () => void }) {
   return (
     <div class={styles.overlay} onClick={props.onClose}>
       <div
+        ref={(el) => {
+          dialogFocus(el, {
+            onEscape: () => {
+              props.onClose()
+            },
+          })
+        }}
         class={styles.modal}
         role="dialog"
         aria-modal="true"

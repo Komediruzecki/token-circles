@@ -6,7 +6,7 @@
  * just as well with the element detached and nothing focused at all.
  */
 import { afterEach, describe, expect, it } from 'vitest'
-import { isActivatableTarget, isEditableTarget } from '../domFocus'
+import { isActivatableTarget, isEditableTarget, isInMainNav } from '../domFocus'
 import type { EditableTargetOptions } from '../domFocus'
 
 afterEach(() => {
@@ -157,5 +157,23 @@ describe('isActivatableTarget', () => {
     button.focus()
     expect(document.activeElement).toBe(button)
     expect(isActivatableTarget(document.activeElement)).toBe(true)
+  })
+})
+
+describe('isInMainNav', () => {
+  afterEach(() => {
+    document.body.innerHTML = ''
+  })
+
+  it("claims everything inside the rail's navigation, flyouts included", () => {
+    document.body.innerHTML = `<nav aria-label="Main"><a href="#bills">Bills</a>
+      <div><button>Planning</button><ul><li><a href="#goals">Savings Goals</a></li></ul></div></nav>`
+    for (const el of document.querySelectorAll('a, button')) expect(isInMainNav(el)).toBe(true)
+  })
+
+  it("leaves the old sidebar's nav, which has no label, and the page alone", () => {
+    document.body.innerHTML = `<nav><a href="#bills">Bills</a></nav><main><button>Next</button></main>`
+    for (const el of document.querySelectorAll('a, button')) expect(isInMainNav(el)).toBe(false)
+    expect(isInMainNav(null)).toBe(false)
   })
 })

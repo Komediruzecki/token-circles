@@ -314,6 +314,10 @@ export const DashboardSettings: Component<DashboardSettingsProps> = (props) => {
     return current ? current.split(',').includes(widgetId) : false
   }
 
+  // Fixed for the order as it stands: the savings gauge moves with the Show more widgets in a
+  // layout that keeps it among them (hasFixedSpot).
+  const fixed = (id: string) => hasFixedSpot(id, widgetOrder())
+
   // Drag-and-drop handlers. Only the widgets under Show more follow the saved order, so only
   // they drag or take a drop: a widget with a fixed spot (hasFixedSpot) stays where the page
   // puts it, and an order that moved one would be saved and change nothing.
@@ -333,7 +337,7 @@ export const DashboardSettings: Component<DashboardSettingsProps> = (props) => {
 
   // Cancelling dragover is how a row accepts a drop, so a fixed row leaves it alone.
   const handleDragOver = (e: DragEvent, id: string) => {
-    if (hasFixedSpot(id)) return
+    if (fixed(id)) return
     e.preventDefault()
     e.dataTransfer!.dropEffect = 'move'
   }
@@ -341,7 +345,7 @@ export const DashboardSettings: Component<DashboardSettingsProps> = (props) => {
   const handleDrop = (e: DragEvent, toId: string) => {
     e.preventDefault()
     const fromId = draggedId() ?? e.dataTransfer!.getData('text/plain')
-    if (!fromId || fromId === toId || hasFixedSpot(fromId) || hasFixedSpot(toId)) return
+    if (!fromId || fromId === toId || fixed(fromId) || fixed(toId)) return
 
     const order = [...widgetOrder()]
     const fromIdx = order.indexOf(fromId)
@@ -361,10 +365,7 @@ export const DashboardSettings: Component<DashboardSettingsProps> = (props) => {
       return widgets
     }
     const widgetMap = new Map(widgets.map((w) => [w.id, w]))
-    const ids = [
-      ...DEFAULT_WIDGET_ORDER.filter(hasFixedSpot),
-      ...order.filter((id) => !hasFixedSpot(id)),
-    ]
+    const ids = [...DEFAULT_WIDGET_ORDER.filter(fixed), ...order.filter((id) => !fixed(id))]
     const result = ids.map((id) => widgetMap.get(id)).filter(Boolean) as typeof widgets
     return result.length > 0 ? result : widgets
   }
@@ -374,7 +375,7 @@ export const DashboardSettings: Component<DashboardSettingsProps> = (props) => {
   // ones keep their places in the order.
   const movableIds = () =>
     orderedWidgets()
-      .filter((w) => !hasFixedSpot(w.id))
+      .filter((w) => !fixed(w.id))
       .map((w) => w.id)
 
   let listRef: HTMLDivElement | undefined
@@ -429,12 +430,12 @@ export const DashboardSettings: Component<DashboardSettingsProps> = (props) => {
             <div
               class={styles.settingItem}
               classList={{
-                [styles.draggable]: !hasFixedSpot(widget.id),
+                [styles.draggable]: !fixed(widget.id),
                 [styles.dragOver]:
-                  !hasFixedSpot(widget.id) && draggedId() !== null && draggedId() !== widget.id,
+                  !fixed(widget.id) && draggedId() !== null && draggedId() !== widget.id,
               }}
               data-test-id={`dashboard-views-row-${widget.id}`}
-              draggable={hasFixedSpot(widget.id) ? undefined : 'true'}
+              draggable={fixed(widget.id) ? undefined : 'true'}
               onDragStart={(e) => {
                 handleDragStart(e, widget.id)
               }}
@@ -447,7 +448,7 @@ export const DashboardSettings: Component<DashboardSettingsProps> = (props) => {
               }}
             >
               <Show
-                when={!hasFixedSpot(widget.id)}
+                when={!fixed(widget.id)}
                 fallback={<span class={styles.handleSpace} aria-hidden="true" />}
               >
                 <span class={styles.dragHandle} title="Drag to reorder">
@@ -470,7 +471,7 @@ export const DashboardSettings: Component<DashboardSettingsProps> = (props) => {
                 </span>
               </button>
               <Show
-                when={!hasFixedSpot(widget.id)}
+                when={!fixed(widget.id)}
                 fallback={<span class={styles.moveSpace} aria-hidden="true" />}
               >
                 <span class={styles.moveButtons}>

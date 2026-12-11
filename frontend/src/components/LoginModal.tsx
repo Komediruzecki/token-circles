@@ -1,8 +1,9 @@
-import { createSignal, onCleanup, onMount, Show } from 'solid-js'
+import { createSignal, Show } from 'solid-js'
 import { CAPTCHA_ACTIONS } from '../../../shared/captchaActions'
 import { api } from '../core/api'
 import { afterHistoryStep, createHistoryStep } from '../core/historyStep'
 import { markPasskeyNudgeAfterLogin, passkeysSupported, signInWithPasskey } from '../core/webauthn'
+import { dialogFocus } from '../utils/dialogFocus'
 import CaptchaCheck from './CaptchaCheck'
 import { createCaptchaGate } from './captchaGate'
 import CheckInbox from './CheckInbox'
@@ -69,18 +70,6 @@ export default function LoginModal(props: LoginModalProps) {
     })
   }
 
-  // Document-level so Escape keeps working on the steps after the form, when the form (and with
-  // it any focused child) is unmounted.
-  onMount(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') close()
-    }
-    document.addEventListener('keydown', handleKeyDown)
-    onCleanup(() => {
-      document.removeEventListener('keydown', handleKeyDown)
-    })
-  })
-
   const saved = (outcome: SignInOutcome) => {
     if (outcome.kind === 'second-factor') setStage('twofa')
     else if (outcome.kind === 'check-inbox') {
@@ -137,7 +126,12 @@ export default function LoginModal(props: LoginModalProps) {
         if (e.target === e.currentTarget) close()
       }}
     >
+      {/* Escape closes it wherever focus is, so it keeps working on the steps after the form,
+          when the form (and with it any focused child) is gone. */}
       <div
+        ref={(el) => {
+          dialogFocus(el, { onEscape: close })
+        }}
         class={styles.modal}
         role="dialog"
         aria-modal="true"
@@ -187,7 +181,7 @@ export default function LoginModal(props: LoginModalProps) {
                   border: 'none',
                   padding: 0,
                   cursor: 'pointer',
-                  color: 'var(--primary)',
+                  color: 'var(--primary-text)',
                   'font-weight': 600,
                   'font-size': '13px',
                 }}
@@ -293,7 +287,7 @@ export default function LoginModal(props: LoginModalProps) {
               onClick={() => {
                 switchTo(mode() === 'login' ? 'register' : 'login')
               }}
-              style={{ cursor: 'pointer', color: 'var(--primary)', 'font-weight': 600 }}
+              style={{ cursor: 'pointer', color: 'var(--primary-text)', 'font-weight': 600 }}
             >
               {mode() === 'login'
                 ? 'Create one'
@@ -359,7 +353,7 @@ export default function LoginModal(props: LoginModalProps) {
                 switchTo(mode())
                 setStage('email-code')
               }}
-              style={{ cursor: 'pointer', color: 'var(--primary)', 'font-weight': 600 }}
+              style={{ cursor: 'pointer', color: 'var(--primary-text)', 'font-weight': 600 }}
             >
               Email me a sign-in code
             </a>
@@ -377,7 +371,7 @@ export default function LoginModal(props: LoginModalProps) {
                     else if (!result.aborted) setElsewhere(result.error)
                   })
                 }}
-                style={{ cursor: 'pointer', color: 'var(--primary)', 'font-weight': 600 }}
+                style={{ cursor: 'pointer', color: 'var(--primary-text)', 'font-weight': 600 }}
               >
                 Use a passkey
               </a>

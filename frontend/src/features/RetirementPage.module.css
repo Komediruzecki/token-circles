@@ -103,7 +103,7 @@
   font-weight: 600;
 }
 .retirement-page .detail-value.positive {
-  color: var(--income);
+  color: var(--income-text);
 }
 .retirement-page .retirement-content {
   display: grid;
@@ -384,6 +384,7 @@
 }
 .retirement-page .modal {
   background: var(--card-bg);
+  border: 1px solid var(--border-dialog);
   border-radius: var(--radius);
   box-shadow: var(--shadow-lg);
   width: 100%;
@@ -679,7 +680,7 @@
 
 .mode-active {
   background: var(--primary-bg);
-  color: var(--primary);
+  color: var(--primary-text);
 }
 
 .mode-hint {

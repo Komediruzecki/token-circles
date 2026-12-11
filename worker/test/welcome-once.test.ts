@@ -21,12 +21,11 @@ const API = 'https://api.example.com';
 const APP = 'http://localhost:3800';
 const PASSWORD = 'correct horse battery staple';
 const CONFIRM_SUBJECT = 'Confirm your email for Token Circles';
-const WELCOME_SUBJECT = 'Token Circles is ready for your first statement';
+const WELCOME_SUBJECT = 'Welcome to Token Circles: start with a year';
 
 /** Words and links that belong to the Welcome, none of which Confirm may carry. */
 const WELCOME_CONTENT = [
   'Welcome',
-  'is ready',
   'Start with a year',
   'Where to go first',
   'Import statements',
@@ -34,7 +33,7 @@ const WELCOME_CONTENT = [
   'Find your subscriptions',
   'Watch your year fill in',
   '/#import',
-  '/#bills',
+  '/#bills?scan=1',
   '/#progress',
   'hero-engraved-night',
 ];
@@ -282,7 +281,7 @@ describe('the Welcome', () => {
     const account = await signUp(address('links'));
     await signInWithCode(account.email);
     const [welcome] = welcomesTo(account.email);
-    for (const page of ['import', 'bills', 'progress']) {
+    for (const page of ['import', 'bills?scan=1', 'progress']) {
       expect(welcome!.html).toContain(`href="${APP}/#${page}"`);
       expect(welcome!.text).toContain(`${APP}/#${page}`);
     }

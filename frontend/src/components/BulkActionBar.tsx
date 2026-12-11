@@ -4,6 +4,7 @@
  * Includes Change Category and Change Type modals (ported from old JS app)
  */
 import { createEffect, createSignal, For, Show } from 'solid-js'
+import { dialogFocus } from '../utils/dialogFocus'
 import styles from './BulkActionBar.module.css'
 
 interface Category {
@@ -155,10 +156,14 @@ export default function BulkActionBar(props: BulkActionBarProps) {
           }}
         >
           <div
+            ref={(el) => {
+              dialogFocus(el, { onEscape: () => setShowCategoryModal(false) })
+            }}
             class={styles.modal}
             role="dialog"
             aria-modal="true"
             aria-labelledby="bulk-category-heading"
+            data-test-id="bulk-category-modal"
             onClick={(e) => {
               e.stopPropagation()
             }}
@@ -238,10 +243,14 @@ export default function BulkActionBar(props: BulkActionBarProps) {
           }}
         >
           <div
+            ref={(el) => {
+              dialogFocus(el, { onEscape: () => setShowTypeModal(false) })
+            }}
             class={styles.modal}
             role="dialog"
             aria-modal="true"
             aria-labelledby="bulk-type-heading"
+            data-test-id="bulk-type-modal"
             onClick={(e) => {
               e.stopPropagation()
             }}
@@ -313,6 +322,9 @@ export default function BulkActionBar(props: BulkActionBarProps) {
           }}
         >
           <div
+            ref={(el) => {
+              dialogFocus(el, { onEscape: () => setShowTagModal(false) })
+            }}
             class={styles.modal}
             role="dialog"
             aria-modal="true"

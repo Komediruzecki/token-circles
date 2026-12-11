@@ -53,14 +53,17 @@ export function profileRow(page: Page, id: number): Locator {
 }
 
 /**
- * Is the menu open? Not `isVisible()` on an item: the closed menu clips its rows with
+ * Is the menu open? Not `isVisible()` on an item: the old sidebar's closed menu clips its rows with
  * `max-height: 0; overflow: hidden`, and Playwright still calls a clipped row visible. The menu
- * box itself is what has no height when closed.
+ * box itself is what has no height when closed. The redesign's household popover is not in the
+ * page at all while closed, so this reads the page as it is, without waiting for an item.
  */
 export async function profileMenuIsOpen(page: Page): Promise<boolean> {
   return page
-    .getByTestId('profile-create-item')
-    .evaluate((el) => (el.parentElement?.getBoundingClientRect().height ?? 0) > 20)
+    .evaluate(() => {
+      const item = document.querySelector('[data-test-id="profile-create-item"]')
+      return (item?.parentElement?.getBoundingClientRect().height ?? 0) > 20
+    })
     .catch(() => false)
 }
 
@@ -68,6 +71,7 @@ export async function openProfileMenu(page: Page): Promise<void> {
   if (!(await profileMenuIsOpen(page))) await profileButton(page).click()
   await expect.poll(() => profileMenuIsOpen(page), { message: 'profile menu opens' }).toBe(true)
   // Let the max-height transition finish, so a row is not still moving under the click.
+  // eslint-disable-next-line sonarjs/no-fixed-wait-in-tests -- the max-height transition fires no event to wait on
   await page.waitForTimeout(250)
 }
 
@@ -173,6 +177,7 @@ export function trackApi(page: Page) {
       const end = Date.now() + timeoutMs
       while (Date.now() < end) {
         if (Date.now() - lastAt >= quietMs) return
+        // eslint-disable-next-line sonarjs/no-fixed-wait-in-tests -- the poll interval of the quiet-period loop above
         await page.waitForTimeout(200)
       }
     },

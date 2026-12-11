@@ -82,6 +82,44 @@ const UNKNOWN_TABLE = {
   buffer: Buffer.from('When,What,How much\n2026-06-01,Groceries,-10.00\n2026-06-02,Bus,-2.50\n'),
 }
 
+/** Statements typed by hand, with made-up payees and amounts. */
+const REVOLUT_HEADER =
+  'Type,Product,Started Date,Completed Date,Description,Amount,Fee,Currency,State,Balance'
+const REVOLUT_STATEMENT = {
+  name: 'revolut-may.csv',
+  mimeType: 'text/csv',
+  buffer: Buffer.from(
+    [
+      REVOLUT_HEADER,
+      'CARD_PAYMENT,Current,2026-05-03 10:00:00,2026-05-03 10:00:00,Example Cafe,-3.40,0,EUR,COMPLETED,496.60',
+      'CARD_PAYMENT,Current,2026-05-12 10:00:00,2026-05-12 10:00:00,Example Books,-18.00,0,EUR,COMPLETED,478.60',
+      'TOPUP,Current,2026-05-20 08:00:00,2026-05-20 08:00:00,Example Top-up,100.00,0,EUR,COMPLETED,578.60',
+    ].join('\n') + '\n'
+  ),
+}
+const LATER_REVOLUT_STATEMENT = {
+  name: 'revolut-june.csv',
+  mimeType: 'text/csv',
+  buffer: Buffer.from(
+    [
+      REVOLUT_HEADER,
+      'TOPUP,Current,2026-05-20 08:00:00,2026-05-20 08:00:00,Example Top-up,100.00,0,EUR,COMPLETED,578.60',
+      'CARD_PAYMENT,Current,2026-06-02 10:00:00,2026-06-02 10:00:00,Example Cafe,-3.40,0,EUR,COMPLETED,575.20',
+    ].join('\n') + '\n'
+  ),
+}
+const N26_STATEMENT = {
+  name: 'n26-may.csv',
+  mimeType: 'text/csv',
+  buffer: Buffer.from(
+    [
+      '"Booking Date","Value Date","Partner Name","Partner Iban",Type,"Payment Reference","Account Name","Amount (EUR)","Original Amount","Original Currency","Exchange Rate"',
+      '2026-05-05,2026-05-05,Example Bakery,,Presentment,,Main Account,-4.20,,,',
+      '2026-05-09,2026-05-09,Example Gym,,Presentment,,Main Account,-29.00,,,',
+    ].join('\n') + '\n'
+  ),
+}
+
 /** The chosen file's card, once it is in `state`. */
 async function fileIn(page: Page, state: string): Promise<Locator> {
   const card = page.getByTestId('onboarding-import-file')
@@ -155,6 +193,87 @@ test.describe('onboarding wizard', () => {
     expect(flag).toBe('completed')
   })
 
+  test("takes the balance typed as today's, and works the statement back from it (review M2)", async ({
+    page,
+  }) => {
+    await gotoServerlessZeroState(page, 'dashboard', 'onboarding-wizard')
+    await toAccount(page)
+    await expect(page.getByTestId('onboarding-step-account')).toContainText(
+      'What your bank shows now. Entries you import here are worked back from it.'
+    )
+    await page.getByTestId('onboarding-account-name').fill('Main Checking')
+    await page.getByTestId('onboarding-account-balance').fill('1500')
+    await page.getByTestId('onboarding-account-create').click()
+    await expect(page.getByTestId('onboarding-step-import')).toBeVisible()
+    await page
+      .getByTestId('onboarding-import-input')
+      .setInputFiles('tests/fixtures/revolut-sample.csv')
+    await fileIn(page, 'ready')
+    await page.getByTestId('onboarding-import-selected').click()
+    await expect(page.getByTestId('onboarding-step-subscriptions')).toBeVisible({ timeout: 15000 })
+
+    // The statement nets +1,888.85, all of it before today: the account still reads 1,500.
+    const stored = () =>
+      page.evaluate(
+        () =>
+          new Promise<unknown>((resolve) => {
+            const req = indexedDB.open('finance-manager')
+            req.onsuccess = () => {
+              const db = req.result
+              const all = db.transaction('accounts', 'readonly').objectStore('accounts').getAll()
+              all.onsuccess = () => {
+                db.close()
+                resolve(
+                  (all.result as { name: string; balance: number; starting_balance: number }[]).map(
+                    (a) => [a.name, a.balance, Math.round(a.starting_balance * 100) / 100]
+                  )
+                )
+              }
+            }
+          })
+      )
+    await expect.poll(stored, { timeout: 15000 }).toEqual([['Main Checking', 1500, -388.85]])
+  })
+
+  // Review M7: a reload part way through local-first setup landed on the Dashboard, with nothing
+  // imported and no Getting started. It opens setup again at the step it reached, as signed in.
+  test('comes back after a reload at the step it reached, and finishes into Getting started (review M7)', async ({
+    page,
+  }) => {
+    await gotoServerlessZeroState(page, 'dashboard', 'onboarding-wizard')
+    await toAccount(page)
+    await page.getByTestId('onboarding-account-name').fill('Main Checking')
+    await page.getByTestId('onboarding-account-create').click()
+    await expect(page.getByTestId('onboarding-step-import')).toBeVisible()
+
+    await page.reload({ waitUntil: 'domcontentloaded' })
+    await expect(page.getByTestId('onboarding-step-import')).toBeVisible({ timeout: 30000 })
+    await page
+      .getByTestId('onboarding-import-input')
+      .setInputFiles('tests/fixtures/revolut-sample.csv')
+    await fileIn(page, 'ready')
+    await expect(page.getByTestId('onboarding-import-target')).toHaveValue('Main Checking')
+    await page.getByTestId('onboarding-import-selected').click()
+    await expect(page.getByTestId('onboarding-step-subscriptions')).toBeVisible({ timeout: 15000 })
+    await page.getByTestId('onboarding-subs-skip').click()
+    await expect(page.getByTestId('onboarding-step-done')).toBeVisible()
+
+    await page.reload({ waitUntil: 'domcontentloaded' })
+    await expect(page.getByTestId('onboarding-step-done')).toBeVisible({ timeout: 30000 })
+    // What the profile holds, though the reload kept no count of the visit's (review M20).
+    await expect(page.getByTestId('onboarding-done-summary')).toHaveText(
+      'Personal Profile has 1 account and 7 transactions.'
+    )
+    await page.getByTestId('onboarding-finish').click()
+    await expect(page.getByTestId('onboarding-wizard')).toHaveCount(0)
+    await expect(page.getByTestId('getting-started')).toBeVisible({ timeout: 30000 })
+
+    // Finished: a reload opens the Dashboard, and setup stays closed.
+    await page.reload({ waitUntil: 'domcontentloaded' })
+    await expect(page.getByTestId('getting-started')).toBeVisible({ timeout: 30000 })
+    await expect(page.getByTestId('onboarding-wizard')).toHaveCount(0)
+  })
+
   test('@smoke reads a statement, imports it in one tap, and tracks the subscriptions it shows', async ({
     page,
   }) => {
@@ -180,7 +299,10 @@ test.describe('onboarding wizard', () => {
     )
     const target = page.getByTestId('onboarding-import-target')
     await expect(target).toHaveValue('Main Checking')
-    await expect(page.getByTestId('onboarding-import-categories')).toHaveText(/^New categories: /)
+    // Its categories (Subscriptions, Groceries, Salary) are among the defaults a new profile
+    // starts with, so none is new and the step names none. release/s04-import.spec.ts reads the
+    // line with categories of its own.
+    await expect(page.getByTestId('onboarding-import-categories')).toHaveCount(0)
     expect(await footerButtons(page)).toEqual([
       ['onboarding-import-skip', 'Skip'],
       ['onboarding-import-selected', 'Import 7'],
@@ -195,13 +317,13 @@ test.describe('onboarding wizard', () => {
     await expect(page.getByTestId('sub-scan-add-btn')).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Rescan' })).toHaveCount(0)
     const track = page.getByTestId('onboarding-subs-add-continue')
-    await expect(track).toHaveText('Track 2 subscriptions')
+    await expect(track).toHaveText('Track 2 on Bills')
     await track.click()
 
     // Done says what went in, and no toast covered the wizard on the way.
     await expect(page.getByTestId('onboarding-step-done')).toBeVisible()
     await expect(page.getByTestId('onboarding-done-summary')).toHaveText(
-      'Personal Profile has 1 account, 7 new transactions and 2 tracked subscriptions.'
+      'Personal Profile has 1 account, 7 transactions and 2 regular payments tracked on Bills.'
     )
     await expect(page.getByText('2 subscriptions added')).toHaveCount(0)
     await page.getByTestId('onboarding-finish').click()
@@ -217,7 +339,7 @@ test.describe('onboarding wizard', () => {
     await expect(page.locator('.page-bills').getByText('Spotify').first()).toBeVisible()
   })
 
-  test('@smoke a file it cannot import opens on the Import page with that file, and setup finishes', async ({
+  test('@smoke a file it cannot import opens on the Import page, and setup waits there to go on', async ({
     page,
   }) => {
     await gotoServerlessZeroState(page, 'dashboard', 'onboarding-wizard')
@@ -234,18 +356,105 @@ test.describe('onboarding wizard', () => {
     ])
     await page.getByTestId('onboarding-import-open').click()
 
-    // Setup is finished, and Import has read the file, on to matching its columns.
+    // Setup closes without a decision, and Import has read the file, on to matching its columns.
     await expect(page.getByTestId('onboarding-wizard')).toHaveCount(0)
     await expect(page.getByTestId('import-header')).toBeVisible({ timeout: 30000 })
     await expect(page.getByTestId('import-map-date')).toBeVisible({ timeout: 20000 })
+    // Map columns names the file it is reading.
+    await expect(page.getByTestId('import-map-source')).toHaveText('From export.csv')
     for (const column of ['When', 'What', 'How much']) {
       await expect(
         page.getByTestId('import-map-date').locator('option', { hasText: column })
       ).toHaveCount(1)
     }
-    expect(await page.evaluate(() => localStorage.getItem('finance_onboarding:local'))).toBe(
-      'completed'
+    expect(await page.evaluate(() => localStorage.getItem('finance_onboarding:local'))).toBeNull()
+    await expect(page.getByTestId('import-setup')).toContainText(
+      'Setup is waiting for this statement'
     )
+
+    // The columns matched and the file imported, the way back goes on to the subscriptions.
+    await page.getByTestId('import-map-date').selectOption({ label: 'When' })
+    await page.getByTestId('import-map-description').selectOption({ label: 'What' })
+    await page.getByTestId('import-map-amount').selectOption({ label: 'How much' })
+    await page.getByTestId('import-continue-preview').click()
+    await page.getByTestId('import-execute-all').click()
+    await expect(page.getByTestId('import-setup')).toContainText('2 transactions are in', {
+      timeout: 20000,
+    })
+    await expect(page.getByTestId('import-scan-offer')).toHaveCount(0)
+    await page.getByTestId('import-setup-back').click()
+
+    await expect(page.getByTestId('onboarding-step-subscriptions')).toBeVisible({ timeout: 15000 })
+    await expect(page.getByTestId('import-setup')).toHaveCount(0)
+    // Groceries and a bus ride: nothing regular in them, so the step goes on.
+    await page
+      .getByTestId('onboarding-wizard')
+      .getByRole('button', { name: 'Continue', exact: true })
+      .click()
+    await expect(page.getByTestId('onboarding-step-done')).toBeVisible()
+    await page.getByTestId('onboarding-finish').click()
+    await expect
+      .poll(() => page.evaluate(() => localStorage.getItem('finance_onboarding:local')))
+      .toBe('completed')
+  })
+
+  // maff, 19 Nov: the picker took one statement, and the step had no way to add another.
+  test('@smoke takes several statements at once, a card each, and imports them in one tap', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await gotoServerlessZeroState(page, 'dashboard', 'onboarding-wizard')
+    await toStatement(page)
+    await page
+      .getByTestId('onboarding-import-input')
+      .setInputFiles([REVOLUT_STATEMENT, N26_STATEMENT, LATER_REVOLUT_STATEMENT, UNKNOWN_TABLE])
+
+    const cards = page.getByTestId('onboarding-import-file')
+    await expect(cards).toHaveCount(4)
+    await expect
+      .poll(() => cards.evaluateAll((all) => all.map((card) => card.getAttribute('data-state'))))
+      .toEqual(['ready', 'ready', 'ready', 'unreadable'])
+    await expect(cards.nth(0).getByTestId('onboarding-import-meta')).toHaveText(
+      'Revolut · 3 new transactions'
+    )
+    await expect(cards.nth(1).getByTestId('onboarding-import-meta')).toHaveText(
+      'N26 · 2 new transactions'
+    )
+    // The later Revolut export repeats one of the first's transactions: it goes in once.
+    await expect(cards.nth(2).getByTestId('onboarding-import-meta')).toHaveText(
+      'Revolut · 1 new transaction'
+    )
+    await expect(cards.nth(2).getByTestId('onboarding-import-repeats')).toHaveText(
+      '1 transaction in it is in an earlier file too, and goes in once.'
+    )
+    await expect(cards.nth(3).getByTestId('onboarding-import-problem')).toContainText(
+      "We don't recognise the bank in this file."
+    )
+
+    // On a phone: nothing wider than the screen, and the footer's Import in view.
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+    for (const box of await cards.evaluateAll((all) =>
+      all.map((card) => card.getBoundingClientRect().right)
+    )) {
+      expect(box).toBeLessThanOrEqual(390)
+    }
+    const importAll = page.getByTestId('onboarding-import-selected')
+    await expect(importAll).toHaveText('Import 6')
+    await expect(importAll).toBeInViewport()
+    await page.getByTestId('onboarding-import-add').scrollIntoViewIfNeeded()
+    await expect(page.getByTestId('onboarding-import-add')).toBeInViewport()
+
+    await importAll.click()
+    // The file it set aside keeps the step, with its way to Import.
+    await expect(page.getByTestId('onboarding-import-done')).toHaveText(
+      'Imported 6 transactions into Revolut EUR and N26 EUR.',
+      { timeout: 20000 }
+    )
+    await expect(page.getByTestId('onboarding-import-open-file')).toHaveText(
+      'Open export.csv in Import'
+    )
+    await page.getByTestId('onboarding-next').click()
+    await expect(page.getByTestId('onboarding-step-subscriptions')).toBeVisible({ timeout: 15000 })
   })
 
   test('a file it cannot import can be left behind: Skip goes on to Done without asking', async ({
@@ -1066,7 +1275,9 @@ test.describe('onboarding wizard at phone width', () => {
           await page.getByTestId('onboarding-subs-skip').click()
           await expect(page.getByTestId('onboarding-step-done')).toBeVisible()
           await check('done')
-          // Each next step on Done takes a finger: 44 px tall at least.
+          // Each next step on Done takes a finger: 44 px tall at least. The steps follow the
+          // badge evaluation, which can finish after Done shows: measure once the first is in.
+          await expect(page.getByTestId('next-step-link').first()).toBeVisible()
           const heights = await page
             .getByTestId('next-step-link')
             .evaluateAll((links) => links.map((a) => a.getBoundingClientRect().height))

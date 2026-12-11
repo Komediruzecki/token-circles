@@ -19,6 +19,7 @@ import { api, getLocalCurrency, toast } from '../core/api'
 import { plainMessage } from '../core/apiError'
 import { handFocusTo, isEditableTarget } from '../core/domFocus'
 import { quickEntrySave } from '../core/quickEntryLists'
+import { dialogFocusWhile } from '../utils/dialogFocus'
 import { localToday } from '../utils/period'
 import styles from './GuidedOrbit.module.css'
 import type { QuickEntryList } from '../core/quickEntryLists'
@@ -114,6 +115,14 @@ export function GuidedOrbit(props: GuidedOrbitProps) {
     setDate(todayIso())
   }
 
+  // Open, focus starts in the sheet; shut, it goes back to what had it before: the shut sheet is
+  // inert, and focus left inside it would be lost (dialogFocusWhile).
+  let sheetRef: HTMLDivElement | undefined
+  dialogFocusWhile(props.isOpen, () => sheetRef, {
+    onEscape: () => {
+      props.onClose()
+    },
+  })
   createEffect(() => {
     if (props.isOpen()) reset()
   })
@@ -223,15 +232,10 @@ export function GuidedOrbit(props: GuidedOrbitProps) {
   // Desktop keyboard support: this modal shows on desktop too, so typing digits
   // should go straight to the amount instead of forcing clicks on the on-screen
   // keypad. Active only while open; the confirm step's text/date inputs keep
-  // their own typing. Escape closes.
+  // their own typing. Escape closes it through dialogFocusWhile above.
   createEffect(() => {
     if (!props.isOpen()) return
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault()
-        props.onClose()
-        return
-      }
       // Never hijack keyboard shortcuts (⌘K, Ctrl+digit tab-switch, …) — only
       // plain keystrokes drive the amount.
       if (e.ctrlKey || e.metaKey || e.altKey) return
@@ -268,6 +272,9 @@ export function GuidedOrbit(props: GuidedOrbitProps) {
     <div
       class={styles.overlay}
       classList={{ [styles.open]: props.isOpen() }}
+      // Mounted while shut so it can fade, and inert then: out of the accessibility tree and the
+      // tab order, so no screen reader finds a modal dialog nobody can see.
+      inert={!props.isOpen()}
       onClick={(e) => {
         if (e.target === e.currentTarget) props.onClose()
       }}
@@ -275,6 +282,7 @@ export function GuidedOrbit(props: GuidedOrbitProps) {
       {/* Modal only while open: the sheet stays in the page when closed, and an open dialog is
           what sends a phone's toasts to the top, clear of the keypad (Toast.module.css). */}
       <div
+        ref={sheetRef}
         class={styles.sheet}
         role="dialog"
         aria-modal={props.isOpen() ? 'true' : undefined}
@@ -467,7 +475,9 @@ export function GuidedOrbit(props: GuidedOrbitProps) {
                   </Show>
                 </span>
               </button>
-              <div class={styles.sumRow}>
+              {/* A label, so the field is named by the word beside it and a tap anywhere on the
+                  row lands in it. */}
+              <label class={styles.sumRow}>
                 <span class={styles.sumK}>Date</span>
                 <input
                   class={styles.dateInput}
@@ -475,8 +485,8 @@ export function GuidedOrbit(props: GuidedOrbitProps) {
                   value={date()}
                   onChange={(e) => setDate(e.currentTarget.value || todayIso())}
                 />
-              </div>
-              <div class={styles.sumRow}>
+              </label>
+              <label class={styles.sumRow}>
                 <span class={styles.sumK}>Note</span>
                 <input
                   class={styles.noteInput}
@@ -485,7 +495,7 @@ export function GuidedOrbit(props: GuidedOrbitProps) {
                   value={note()}
                   onInput={(e) => setNote(e.currentTarget.value)}
                 />
-              </div>
+              </label>
             </div>
             <button
               class={styles.addBtn}

@@ -22,15 +22,17 @@ const read = (path: string): string => readFileSync(join(SRC, path), 'utf8').rep
 const REWRITES: { where: string; file: string; old: string; now: string }[] = [
   {
     where: 'the subscription scan offer after an import',
-    file: 'features/Import.tsx',
+    // Main moved the offer into the row under the last import's result (ImportAfter.tsx).
+    file: 'features/import/ImportAfter.tsx',
     old: 'transactions imported — want to check them for known subscriptions',
-    now: '{scanOfferCount()} transactions imported. Want to check them for subscriptions like Netflix or Spotify?',
+    now: "Find the subscriptions and other regular payments in what you've imported.",
   },
   {
     where: 'a line in Recent Imports',
     file: 'features/Import.tsx',
-    old: '{new Date(log.created_at).toLocaleString()} — {log.imported} imported',
-    now: '{formatMoment(log.created_at)} · {log.imported} imported',
+    // Main set the counts in brackets after the moment, each count with its word.
+    old: 'new Date(log.created_at).toLocaleString()',
+    now: '{formatMoment(log.created_at)}',
   },
   {
     where: 'the Paste CSV tab',

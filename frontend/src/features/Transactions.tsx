@@ -45,6 +45,7 @@ import {
   untrack,
 } from 'solid-js'
 import { formatMoment } from '../../../shared/dateFormat'
+import { isUncategorised } from '../../../shared/uncategorised'
 import AutoCategorizeModal from '../components/AutoCategorizeModal'
 import BulkActionBar from '../components/BulkActionBar'
 import FilterBar from '../components/FilterBar'
@@ -72,6 +73,7 @@ import { takeHashFlag } from '../core/hashRoute'
 import { refetchOnActive } from '../core/pageVisibility'
 import { setPeriod, usePeriod } from '../core/periodStore'
 import { rowsOfProfile } from '../core/quickEntryLists'
+import { dialogFocus, dialogFocusWhile } from '../utils/dialogFocus'
 import { fromPill, toRange } from '../utils/period'
 import {
   blankTransaction,
@@ -111,7 +113,7 @@ function AccountsDidNotLoad(props: {
         onClick={() => {
           props.onRetry()
         }}
-        style="padding: 6px 12px; background: transparent; color: var(--primary); border: 1px solid var(--border); border-radius: 8px; cursor: pointer; font-size: 13px; font-weight: 500"
+        style="padding: 6px 12px; background: transparent; color: var(--primary-text); border: 1px solid var(--border); border-radius: 8px; cursor: pointer; font-size: 13px; font-weight: 500"
       >
         Try again
       </button>
@@ -192,6 +194,19 @@ export default function Transactions() {
     Array<{ id: number; name: string; type: string; profile_id: number }>
   >([])
   const [categories, setCategories] = createSignal<Category[]>([])
+  /** The profiles `categories` is the server's answer for: null before one has come in. */
+  const [categoriesAnsweredFor, setCategoriesAnsweredFor] = createSignal<string | null>(null)
+  /**
+   * Whether `categories` is the answer for the profiles read now, rather than the empty list
+   * before one, or the profile's before a switch: until the new one's list is in, its entries are
+   * not taken for uncategorised against the old profile's categories.
+   */
+  const categoriesLoaded = createMemo(
+    on(
+      [() => state.profileVersion, () => state.currentProfile?.id, categoriesAnsweredFor],
+      ([, , answeredFor]) => answeredFor !== null && answeredFor === profileReadScope()
+    )
+  )
   /**
    * The active profile: where a write lands (X-Profile-Id), read where apiFetch reads it. Followed
    * on every profile notice: a switch bumps profileVersion, and creating a profile makes it the
@@ -405,6 +420,13 @@ export default function Transactions() {
   const _closeModals = () => {
     setTransactionModalOpen(false)
   }
+
+  // The form stays on the page while shut: focus goes into it each time it opens and back to what
+  // opened it each time it shuts, however it shuts (dialogFocusWhile). Escape shuts it as Cancel
+  // does, wherever focus is, unless something is open over it (a dialog, a menu, an (i) panel) or
+  // another page is shown.
+  let txModalRef: HTMLDivElement | undefined
+  dialogFocusWhile(isTransactionModalOpen, () => txModalRef, { onEscape: _closeModals })
 
   // Close receipt modal
   const closeReceiptModal = () => {
@@ -689,13 +711,32 @@ export default function Transactions() {
   })
 
   /**
-   * An entry of the active profile with no category, transfers aside: what Auto Categorize offers,
-   * and what Getting started counts as needing one.
+   * The active profile's categories, by id, once the list is in; null before, when an entry's
+   * category cannot be told from one that is gone.
    */
-  const isUncategorisedEntry = (tx: Transaction): boolean =>
-    (tx.category_id === undefined || tx.category_id === null) &&
-    tx.type !== 'transfer' &&
-    tx.profile_id === activeId()
+  const ownCategoryIds = createMemo((): Set<number> | null => {
+    if (!categoriesLoaded()) return null
+    const active = activeId()
+    return new Set(
+      categories()
+        .filter(
+          (c) => c.profile_id === undefined || c.profile_id === null || c.profile_id === active
+        )
+        .map((c) => c.id)
+    )
+  })
+
+  /**
+   * An entry of the active profile with no category, transfers aside: what Auto Categorize offers,
+   * and what Getting started counts as needing one. One filed under a category the profile no
+   * longer has counts (shared/uncategorised.ts): before #384 deleting a category left its entries
+   * pointing at it, and the row shows no category. Until the list is in, only an entry with none.
+   */
+  const isUncategorisedEntry = (tx: Transaction): boolean => {
+    if (tx.profile_id !== activeId()) return false
+    const own = ownCategoryIds()
+    return isUncategorised(tx, (id) => own === null || own.has(id))
+  }
 
   // Calculate filtered results
   const filteredTransactions = createMemo(() => {
@@ -1328,6 +1369,7 @@ export default function Transactions() {
       categoriesShown = asked
       categoriesShownFor = scope
       setCategories(cats as Category[])
+      setCategoriesAnsweredFor(scope)
       if (!categoryHashApplied) {
         categoryHashApplied = true
         applyCategoryFromHash(cats as Category[])
@@ -1337,6 +1379,7 @@ export default function Transactions() {
       categoriesShown = asked
       categoriesShownFor = scope
       setCategories([])
+      setCategoriesAnsweredFor(null)
     }
   }
 
@@ -1519,6 +1562,7 @@ export default function Transactions() {
       {/* Transaction Modal. It stays in the page when closed, so it is modal only while open: an
           open dialog sends a phone's toasts to the top (Toast.module.css). */}
       <div
+        ref={txModalRef}
         class={`${styles.modalOverlay} ${isTransactionModalOpen() ? styles.show : ''}`}
         data-test-id="tx-modal"
         role="dialog"
@@ -1777,9 +1821,7 @@ export default function Transactions() {
                   label={
                     <>
                       {type() === 'transfer' ? 'From account' : 'Account'}
-                      {type() !== 'transfer' && (
-                        <span style="color: var(--danger, #ef4444)"> *</span>
-                      )}
+                      {type() !== 'transfer' && <span style="color: var(--danger-text)"> *</span>}
                     </>
                   }
                   class={styles.formGroup}
@@ -1860,7 +1902,7 @@ export default function Transactions() {
                 type="button"
                 data-test-id="tx-advanced-toggle"
                 onClick={() => setShowAdvanced(!showAdvanced())}
-                style="display: inline-flex; align-items: center; gap: 6px; background: none; border: none; padding: 8px 0; margin: 4px 0; color: var(--primary); cursor: pointer; font-size: 13px; font-weight: 500"
+                style="display: inline-flex; align-items: center; gap: 6px; background: none; border: none; padding: 8px 0; margin: 4px 0; color: var(--primary-text); cursor: pointer; font-size: 13px; font-weight: 500"
               >
                 <svg
                   width="14"
@@ -2264,6 +2306,9 @@ export default function Transactions() {
           }}
         >
           <div
+            ref={(el) => {
+              dialogFocus(el, { onEscape: closeReceiptModal })
+            }}
             class={`${styles.modal} ${styles.receiptModal}`}
             role="dialog"
             aria-modal="true"

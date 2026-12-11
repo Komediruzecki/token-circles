@@ -8,6 +8,8 @@
  * up from the registry.
  */
 
+import { recordedScreen, themeFor } from './screenTheme'
+
 const THEME_STORAGE_KEY = 'finance-theme'
 
 export interface ThemeDefinition {
@@ -21,6 +23,13 @@ export const THEMES: ThemeDefinition[] = [
   { id: 'dark', label: 'Orbit (dark)', scheme: 'dark' },
   { id: 'light', label: 'Dawn (light)', scheme: 'light' },
 ]
+
+/**
+ * Classes that re-ground a theme for the part of the page under them, in styles/themes/: the
+ * deck that Analytics and Portfolio sit in. Something rendered away from its place, like an
+ * InfoTip's panel at the end of the page, takes these along to keep that part's tokens.
+ */
+export const THEME_SCOPES = ['instrument-deck'] as const
 
 const DEFAULT_THEME = 'dark'
 
@@ -103,9 +112,9 @@ export class ThemeStore {
   private resolveTheme(): Theme {
     const saved = localStorage.getItem(THEME_STORAGE_KEY)
     if (saved && THEMES.some((t) => t.id === saved)) return saved
-    const sys = this.systemPrefers()
-    if (sys) return sys
-    return DEFAULT_THEME
+    // No choice stored: the screen's rule (core/screenTheme.ts), so a signed-out screen stays dark
+    // whatever the system says, and the app follows the system.
+    return themeFor(null, recordedScreen(), this.systemPrefers() === 'light')
   }
 
   /**
@@ -145,8 +154,9 @@ export class ThemeStore {
     if (!mq.addEventListener) return
     mq.addEventListener('change', () => {
       if (this.hasExplicitChoice()) return
-      const sys = this.systemPrefers()
-      if (sys) this.applyTheme(sys)
+      // Through the screen's rule, not the raw system: after a sign-out in this tab the sign-in
+      // screen stays dark when the OS turns light.
+      this.applyTheme(this.resolveTheme())
     })
   }
 

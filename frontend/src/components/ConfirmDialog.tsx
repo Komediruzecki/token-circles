@@ -1,5 +1,11 @@
-import { Index, Show } from 'solid-js'
-import { acceptConfirm, confirmRequests, resolveConfirm } from '../core/confirmStore'
+import { For, Index, Show } from 'solid-js'
+import {
+  acceptConfirm,
+  chooseAlternative,
+  confirmRequests,
+  resolveConfirm,
+} from '../core/confirmStore'
+import { dialogFocus } from '../utils/dialogFocus'
 import styles from './ConfirmDialog.module.css'
 import { OrbitSpinner } from './OrbitSpinner'
 
@@ -17,6 +23,12 @@ export default function ConfirmDialog() {
           return Math.min(100, Math.max(0, Math.round((p.done / p.total) * 100)))
         }
         const busyLabel = () => progress()?.label ?? 'Working…'
+        const lines = () => {
+          const message = req().message
+          return typeof message === 'string' ? [message] : message
+        }
+        const titleId = () => `confirm-title-${String(req().id)}`
+        const bodyId = () => `confirm-body-${String(req().id)}`
         return (
           <div
             class={styles.overlay}
@@ -25,15 +37,35 @@ export default function ConfirmDialog() {
             }}
           >
             <div
+              ref={(el) => {
+                dialogFocus(el, {
+                  onEscape: () => {
+                    resolveConfirm(req().id, false)
+                  },
+                })
+              }}
               class={styles.dialog}
               role="alertdialog"
               aria-modal="true"
+              // Named by its title, or by its message when it has none: a dialog with no name
+              // is announced as "alert dialog" and nothing else.
+              aria-labelledby={req().title ? titleId() : bodyId()}
+              aria-describedby={req().title ? bodyId() : undefined}
               aria-busy={req().busy}
               onClick={(e) => {
                 e.stopPropagation()
               }}
             >
-              <p class={styles.message}>{req().message}</p>
+              <Show when={req().title}>
+                {(title) => (
+                  <h2 class={styles.title} id={titleId()}>
+                    {title()}
+                  </h2>
+                )}
+              </Show>
+              <div class={styles.messages} id={bodyId()}>
+                <For each={lines()}>{(line) => <p class={styles.message}>{line}</p>}</For>
+              </div>
 
               <Show when={req().busy}>
                 <div class={styles.progress} data-test-id="confirm-progress">
@@ -78,6 +110,20 @@ export default function ConfirmDialog() {
                 >
                   {req().error || req().stalled ? 'Close' : req().cancelText}
                 </button>
+                <Show when={req().alternativeText}>
+                  {(text) => (
+                    <button
+                      class={styles.btnCancel}
+                      data-test-id="confirm-alternative"
+                      disabled={req().busy}
+                      onClick={() => {
+                        chooseAlternative(req().id)
+                      }}
+                    >
+                      {text()}
+                    </button>
+                  )}
+                </Show>
                 <button
                   class={`${styles.btnConfirm} ${req().danger ? styles.btnDanger : ''}`}
                   data-test-id="confirm-accept"

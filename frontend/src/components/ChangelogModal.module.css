@@ -12,7 +12,7 @@
 
 .modal {
   background: var(--card-bg);
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-dialog);
   border-radius: 12px;
   width: 100%;
   max-width: min(600px, calc(100vw - 2rem));
@@ -106,7 +106,7 @@
   text-transform: uppercase;
   padding: 2px 8px;
   border-radius: 999px;
-  color: var(--primary);
+  color: var(--primary-text);
   background: color-mix(in srgb, var(--primary) 14%, transparent);
   border: 1px solid color-mix(in srgb, var(--primary) 35%, transparent);
 }
@@ -213,7 +213,7 @@
   border-radius: 4px;
   background: color-mix(in srgb, var(--primary) 12%, transparent);
   border: 1px solid color-mix(in srgb, var(--primary) 22%, transparent);
-  color: var(--primary);
+  color: var(--primary-text);
   white-space: nowrap;
 }
 

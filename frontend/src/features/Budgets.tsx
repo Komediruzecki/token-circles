@@ -62,6 +62,7 @@ import { entityVersion } from '../core/dataVersions'
 import { gatedSource, refetchOnActive } from '../core/pageVisibility'
 import { usePeriod } from '../core/periodStore'
 import { theme } from '../core/theme'
+import { dialogFocus } from '../utils/dialogFocus'
 import { toYYYYMM } from '../utils/period'
 import { createBudgetForm } from './budgetForm'
 import styles from './BudgetsPage.module.css'
@@ -1081,6 +1082,7 @@ export default function Budgets() {
                               openCatBudgetModal(category)
                             }}
                             title="Set Budget"
+                            aria-label={`Set budget for ${category.name}`}
                           >
                             <svg
                               width="16"
@@ -1098,6 +1100,7 @@ export default function Budgets() {
                               editCategory(category)
                             }}
                             title="Edit"
+                            aria-label={`Edit ${category.name}`}
                           >
                             <svg
                               width="16"
@@ -1113,7 +1116,7 @@ export default function Budgets() {
                             class={styles.catActionBtn}
                             onConfirm={() => deleteCategory(category.id)}
                             message="Delete this category? This can’t be undone."
-                            aria-label="Delete category"
+                            aria-label={`Delete the ${category.name} category`}
                             label={
                               <svg
                                 width="16"
@@ -1204,6 +1207,9 @@ export default function Budgets() {
           }}
         >
           <div
+            ref={(el) => {
+              dialogFocus(el, { onEscape: () => setShowAllocateModal(false) })
+            }}
             data-test-id="budgets-allocate-modal"
             class={`${styles.modal} ${styles.modalSmall}`}
             role="dialog"
@@ -1319,6 +1325,9 @@ export default function Budgets() {
           }}
         >
           <div
+            ref={(el) => {
+              dialogFocus(el, { onEscape: closeCatModal })
+            }}
             class={styles.modal}
             role="dialog"
             aria-modal="true"
@@ -1469,6 +1478,9 @@ export default function Budgets() {
           }}
         >
           <div
+            ref={(el) => {
+              dialogFocus(el, { onEscape: closeCatBudgetModal })
+            }}
             class={styles.modal}
             role="dialog"
             aria-modal="true"

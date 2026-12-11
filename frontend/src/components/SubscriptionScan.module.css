@@ -28,6 +28,14 @@
   opacity: 0.85;
 }
 
+/* The rows, the tracked ones and the notice: one block, spaced as the panel spaces its parts. In
+   the modal it is the part that scrolls (below); in the setup wizard the wizard's middle scrolls. */
+.scroll {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
 .list {
   display: flex;
   flex-direction: column;
@@ -58,6 +66,7 @@
   opacity: 0.55;
 }
 
+/* 44 px to tick with a mouse too (review D4): the label is the tick's target. */
 .row-main {
   display: flex;
   align-items: center;
@@ -65,6 +74,7 @@
   flex: 1 1 220px;
   cursor: pointer;
   min-width: 0;
+  min-height: 44px;
 }
 
 .row-tracked .row-main {
@@ -94,6 +104,12 @@
   height: 18px;
 }
 
+/* The letter a payee no brand matched shows. The tint behind it is the brand indigo; the letter is
+   text, so it takes --avatar-letter, which reads 4.5:1 on that tint where the indigo does not. */
+.badge > b {
+  color: var(--avatar-letter);
+}
+
 .info {
   display: flex;
   flex-direction: column;
@@ -106,8 +122,15 @@
   font-weight: 600;
   color: var(--text);
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 2px 8px;
+}
+
+/* The statement's own name beside a catalogue match, under the name's weight. */
+.statement-name {
+  font-weight: 400;
+  color: var(--text-secondary);
 }
 
 .plan {
@@ -121,11 +144,14 @@
   padding: 1px 8px;
 }
 
+/* Wrapped, never cut short: at 1280 the ellipsis took "High confidence" down to "High con...".
+   Each part stays whole, so a line breaks between them. */
 .meta {
   font-size: 12px;
   color: var(--text-secondary);
-  overflow: hidden;
-  text-overflow: ellipsis;
+}
+
+.meta-part {
   white-space: nowrap;
 }
 
@@ -136,18 +162,23 @@
   flex: none;
 }
 
+/* The price and the period are 44 px tall with a mouse too (review D4): 64 x 20 was the price. */
 .price-wrap {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   border: 1px solid var(--border);
   border-radius: 8px;
-  padding: 4px 8px;
+  padding: 0 8px;
+  min-height: 44px;
+  box-sizing: border-box;
   background: var(--bg);
 }
 
 .price {
   width: 64px;
+  min-height: 42px;
+  padding: 0;
   border: 0;
   background: transparent;
   color: var(--text);
@@ -166,6 +197,7 @@
 }
 
 .freq {
+  min-height: 44px;
   padding: 6px 8px;
   border: 1px solid var(--border);
   border-radius: 8px;
@@ -185,11 +217,22 @@
 
 .footer {
   display: flex;
+  flex-direction: column;
+  padding-top: 4px;
+}
+
+/* The total and the buttons, one line, wrapping on a narrow screen. */
+.footer-row {
+  display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
   flex-wrap: wrap;
-  padding-top: 4px;
+}
+
+/* A failed add, its own line above the buttons. */
+.footer-notice {
+  margin: 0 0 10px;
 }
 
 .total {
@@ -277,19 +320,23 @@
   pointer-events: auto;
 }
 
+/* At most 720 px tall: on a 1440 px screen it ran from the top to the bottom, its add at the end of
+   a long list. The header and the actions stay put and the list scrolls between them (.body). */
 .modal {
   width: 100%;
   max-width: min(640px, calc(100vw - 2rem));
-  max-height: calc(100vh - 2rem);
-  max-height: calc(100dvh - 2rem);
+  max-height: min(720px, calc(100vh - 2rem));
+  max-height: min(720px, calc(100dvh - 2rem));
   box-sizing: border-box;
   margin: auto;
   display: flex;
   flex-direction: column;
-  background: color-mix(in oklab, var(--card-bg) 84%, transparent);
+  /* 96%, not 84: over the overlay's near-black, a light theme's card read grey, the page's text
+     showed through its header and Rescan's border all but vanished. */
+  background: color-mix(in oklab, var(--card-bg) 96%, transparent);
   backdrop-filter: blur(18px) saturate(140%);
   -webkit-backdrop-filter: blur(18px) saturate(140%);
-  border: 1px solid color-mix(in oklab, var(--primary) 20%, var(--border));
+  border: 1px solid color-mix(in oklab, var(--primary) 20%, var(--border-dialog));
   border-radius: 18px;
   box-shadow: 0 34px 80px -34px rgba(0, 0, 0, 0.75);
   overflow: hidden;
@@ -314,6 +361,7 @@
   font-size: 20px;
   font-weight: 700;
   font-family: var(--font-display, inherit);
+  word-spacing: var(--font-display-word-spacing);
   color: var(--text);
 }
 
@@ -337,8 +385,44 @@
 }
 
 .body {
-  padding: 4px 22px 20px;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.modal .panel {
+  flex: 1 1 auto;
+  min-height: 0;
+  gap: 0;
+}
+
+/* The scrollbar at the modal's edge, the rows 22 px in from it. */
+.modal .scroll {
+  flex: 1 1 auto;
+  min-height: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 4px 22px 12px;
+}
+
+.modal .footer {
+  flex: none;
+  padding: 12px 22px 18px;
+  border-top: 1px solid color-mix(in oklab, var(--border) 70%, transparent);
+}
+
+.modal .state {
+  padding-inline: 22px;
+}
+
+/* A phone keeps the whole screen: the cap is for tall desktop screens. */
+@media (max-width: 620px) {
+  .modal {
+    max-height: calc(100vh - 2rem);
+    max-height: calc(100dvh - 2rem);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -381,11 +465,9 @@
     font-size: 12px;
   }
 
-  /* Wrapped, not cut short: at 13 px "how sure" at the end of the line no longer fit a phone's
-     row, and the ellipsis took it. */
+  /* 13 px on a phone; it wraps there as everywhere (.meta above). */
   .meta {
     font-size: 13px;
-    white-space: normal;
   }
 
   .price-wrap {
@@ -409,4 +491,27 @@
     font-size: 16px;
     border-color: color-mix(in oklab, var(--text-secondary) 55%, var(--border));
   }
+}
+
+/* "Import a statement" when there is nothing to scan: the one action the empty panel has. */
+.importLink {
+  display: inline-block;
+  margin-top: 12px;
+  padding: 8px 18px;
+  border-radius: 10px;
+  background: var(--primary);
+  color: var(--on-primary);
+  font-size: 13.5px;
+  font-weight: 600;
+  text-decoration: none;
+  box-shadow: var(--glow-primary);
+}
+
+.importLink:hover {
+  background: var(--primary-hover);
+}
+
+.importLink:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
 }

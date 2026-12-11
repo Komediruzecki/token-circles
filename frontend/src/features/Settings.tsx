@@ -77,7 +77,9 @@ import {
 import { theme } from '../core/theme'
 import { setStickyPeriodBar, stickyPeriodBar } from '../core/uiPrefs'
 import { loadChartExportSettings, saveChartExportSettings } from '../utils/chartExportSettings'
+import { dialogFocus } from '../utils/dialogFocus'
 import { localToday, toYYYYMM } from '../utils/period'
+import { annualSpan, spanMonths } from '../utils/reportSpan'
 import ApiAccess from './ApiAccess'
 import { createBaseCurrencyForm } from './baseCurrencyForm'
 import { createNotificationsForm, notificationValues } from './notificationsForm'
@@ -105,6 +107,17 @@ function Reports() {
   const [reportType, setReportType] = createSignal<'monthly' | 'tax' | 'pl' | 'annual'>('monthly')
   const [reportLoading, setReportLoading] = createSignal<string | null>(null)
   const [availableYears, setAvailableYears] = createSignal<number[]>([new Date().getFullYear()])
+  // The year the picker shows is the year a report is made for. A seeded year it does not offer
+  // (one without transactions) left the select on its first option while the report used the
+  // seed, so such a year gives way to this one, which is always offered.
+  const year = () =>
+    availableYears().includes(reportYear()) ? reportYear() : new Date().getFullYear()
+  /** This year's annual report runs to the current month; the picker says how far. */
+  const soFar = () => {
+    const full = reportType() === 'annual' || (reportType() === 'monthly' && reportMonth() === 0)
+    const span = annualSpan(year())
+    return full && span.soFar ? `${year()} so far: ${spanMonths(span)}.` : null
+  }
 
   // The years come from the transactions table, so any transaction write can add or remove one.
   refetchOnActive(
@@ -160,7 +173,7 @@ function Reports() {
   }
 
   const handleGenerate = async () => {
-    const y = reportYear()
+    const y = year()
     const dark = reportIsDark()
     const pdf = await import('../core/storage/clientPdfReports')
 
@@ -207,12 +220,17 @@ function Reports() {
         <label class={styles.formLabel}>Year</label>
         <select
           class={styles.formControl}
-          value={reportYear()}
+          value={year()}
           onchange={(e) => setReportYear(Number(e.currentTarget.value))}
           style="max-width: 250px;"
         >
           <For each={availableYears()}>{(y) => <option value={y}>{y}</option>}</For>
         </select>
+        {soFar() && (
+          <small class={styles.rowHint} data-test-id="report-so-far">
+            {soFar()}
+          </small>
+        )}
       </div>
       {reportType() === 'monthly' && (
         <div class={styles.formGroup}>
@@ -515,12 +533,12 @@ export default function Settings() {
       }
     if (b.cancel_at_period_end)
       return {
-        color: 'var(--warning, #f59e0b)',
+        color: 'var(--warning-text)',
         text: `Your ${name} plan is canceled — you keep access until ${fmtBillingDate(b.renews_at)}, then move to Free.`,
       }
     if (b.status === 'past_due')
       return {
-        color: 'var(--danger, #ef4444)',
+        color: 'var(--danger-text)',
         text: `Your ${name} plan payment is past due — update your card to keep access.`,
       }
     // Which interval, now that the status route returns it. Worth saying: monthly and annual are
@@ -1494,7 +1512,7 @@ export default function Settings() {
                       Email alerts are a Premium feature.{' '}
                       <button
                         onclick={() => setActiveTab('billing')}
-                        style="background:none; border:none; padding:0; color:var(--primary); cursor:pointer; text-decoration:underline; font:inherit;"
+                        style="background:none; border:none; padding:0; color:var(--primary-text); cursor:pointer; text-decoration:underline; font:inherit;"
                       >
                         See plans
                       </button>{' '}
@@ -1897,11 +1915,17 @@ export default function Settings() {
                             }
                           >
                             <form
+                              ref={(el) => {
+                                // Opens in place: Escape cancels it only from inside it.
+                                dialogFocus(el, {
+                                  inPlace: true,
+                                  onEscape: () => {
+                                    closeRename(profile.id)
+                                  },
+                                })
+                              }}
                               {...renameForm.attrs}
                               class={styles.householdRename}
-                              onKeyDown={(e) => {
-                                if (e.key === 'Escape') closeRename(profile.id)
-                              }}
                             >
                               <FormNotice form={renameForm} />
                               <div class={styles.householdRenameRow}>
@@ -1918,7 +1942,6 @@ export default function Settings() {
                                       data-test-id="household-rename-input"
                                       value={renameForm.values.name}
                                       onInput={(e) => renameForm.set('name', e.currentTarget.value)}
-                                      autofocus
                                       required
                                     />
                                   )}
@@ -1927,7 +1950,7 @@ export default function Settings() {
                                   class={styles.iconBtn}
                                   busy={renameForm.submitting()}
                                   unchanged={renameForm.unchanged()}
-                                  style="padding: 2px 6px; font-size: 11px; color: var(--primary);"
+                                  style="padding: 2px 6px; font-size: 11px; color: var(--primary-text);"
                                 >
                                   Save
                                 </SubmitButton>

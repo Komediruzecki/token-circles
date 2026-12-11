@@ -46,7 +46,13 @@ export async function leaveOnboarding(page: Page): Promise<void> {
   await page.addLocatorHandler(page.getByTestId('onboarding-wizard'), async () => {
     await page.getByTestId('onboarding-skip').click()
     const confirm = page.getByTestId('confirm-accept')
-    if (await confirm.isVisible({ timeout: 2_000 }).catch(() => false)) await confirm.click()
+    // The leave prompt opens after the click. isVisible() answers at once and ignores a timeout,
+    // so wait for the prompt itself, for as long as the old timeout meant to.
+    const asked = await confirm.waitFor({ state: 'visible', timeout: 2_000 }).then(
+      () => true,
+      () => false
+    )
+    if (asked) await confirm.click()
   })
 }
 

@@ -108,7 +108,9 @@ describe('Dashboard Views move buttons', () => {
     const saved = saveAndRead()
     expect(saved.filter((id) => !hasFixedSpot(id))).toEqual(expected)
     // The widgets with a fixed spot keep theirs in the saved order.
-    expect(saved.filter(hasFixedSpot)).toEqual(DEFAULT_WIDGET_ORDER.filter(hasFixedSpot))
+    expect(saved.filter((id) => hasFixedSpot(id))).toEqual(
+      DEFAULT_WIDGET_ORDER.filter((id) => hasFixedSpot(id))
+    )
   })
 
   it('keeps focus on the button pressed, and on the other one once the row reaches the end', () => {

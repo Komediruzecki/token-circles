@@ -87,6 +87,25 @@ export function shareOf(value: number, target: number, met: boolean): number {
   return met ? Math.round(share) : Math.max(0, Math.min(99, Math.floor(share)));
 }
 
+/** Names as a sentence lists them: "Other", "Other and Misc", "Other, Misc and Extras". */
+export function andList(names: readonly string[]): string {
+  if (names.length <= 1) return names[0] ?? '';
+  return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+}
+
+/**
+ * What the catch-alls hold of the spending (`catchAlls`, facts.ts), for a line that would call it
+ * sorted: "Other holds 41% of spending", in whole percent and never 0% while they hold any. Null
+ * while none holds any.
+ */
+export function catchAllShareLine(facts: GuidanceFacts): string | null {
+  const held = facts.catchAlls.filter((one) => one.share > 0);
+  if (held.length === 0) return null;
+  const share = held.reduce((sum, one) => sum + one.share, 0);
+  const percent = Math.min(100, Math.max(1, Math.round(share)));
+  return `${andList(held.map((one) => one.name))} ${held.length === 1 ? 'holds' : 'hold'} ${percent}% of spending`;
+}
+
 /** A gap in whole units, rounded up, never below 1 while there is one. */
 export function gapOf(target: number, value: number): number {
   return Math.max(1, Math.ceil(target - value));
@@ -133,14 +152,20 @@ function clearPicture(facts: GuidanceFacts, place: CirclePlace, state: RowState)
   const share = facts.sortedShare;
   const shareWords =
     share === null ? null : `${shareOf(share, 100, sorted?.met === true && share >= 100)}%`;
+  // Spending under Other has a category but says nothing about what it is (review M1): the line
+  // says how much Other holds instead of calling it sorted, and what the circle asks is its check's.
+  const held = catchAllShareLine(facts);
   return {
     key: `${Math.min(months, 12)} of 12 months on file`,
     detail:
       shareWords === null
         ? null
-        : state === 'current'
-          ? `${shareWords} of spending sorted; ${SORTED_SHARE}% is needed.`
-          : `${shareWords} of spending sorted.`,
+        : held !== null
+          ? `${share !== null && share >= 100 ? 'Every entry has a category' : `${shareWords} of spending has a category`}; ${held}.`
+          : state === 'current'
+            ? // "Needed" is what a month costs elsewhere (review M9): this says what the circle asks.
+              `${shareWords} of spending sorted; this circle asks for ${SORTED_SHARE}%.`
+            : `${shareWords} of spending sorted.`,
     measure: months < 12 ? months / 12 : share === null ? null : Math.min(1, share / SORTED_SHARE),
     months: months < 12 ? months : null,
   };
@@ -207,7 +232,7 @@ function reachDetail(facts: GuidanceFacts, words: LedgerWords, notMet: boolean):
 }
 
 /**
- * Solid ground's debt sentence: the first debt at the line, or the answer the check waits on.
+ * Solid ground's debt sentence: the first debt at the line, or what the check waits on.
  * Met, it says nothing: the circle's line beside it already says "no debt at 10% or more".
  */
 export function debtSentence(facts: GuidanceFacts, place: CirclePlace): string | null {
@@ -216,7 +241,6 @@ export function debtSentence(facts: GuidanceFacts, place: CirclePlace): string |
   if (check.met === true) return null;
   if (check.unknown === 'unread')
     return "The debt check waits on your accounts, which didn't load.";
-  if (check.unknown === 'not-on-file') return 'The debt check waits on one answer.';
   const debt = firstExpensive(facts);
   if (!debt) return null;
   return debt.rate === null
@@ -419,10 +443,7 @@ function gapPhrase(check: Check, facts: GuidanceFacts, words: LedgerWords): stri
 export function waitsOnAnswer(check: Check): boolean {
   return (
     check.unknown === 'not-on-file' &&
-    (check.id === 'no-expensive-debt' ||
-      check.id === 'enough' ||
-      check.id === 'free-money' ||
-      check.id === 'yearly-bills')
+    (check.id === 'enough' || check.id === 'free-money' || check.id === 'yearly-bills')
   );
 }
 
@@ -436,7 +457,8 @@ export function ledgerStatus(
   const months = facts.months.length;
   const waiting = facts.averaged
     ? null
-    : `Your figures appear once 3 months are tracked.${months === 1 ? ' One is so far.' : months === 2 ? ' Two are so far.' : ''}`;
+    : // Finished months, this month left out, beside a year on file that counts it (review M10).
+      `Your figures appear once 3 finished months are tracked.${months === 1 ? ' One is so far.' : months === 2 ? ' Two are so far.' : ''}`;
   if (current === null) {
     return {
       meta: 'All seven reached',

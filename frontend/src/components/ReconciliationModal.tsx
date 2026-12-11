@@ -2,8 +2,9 @@
  * Reconciliation Modal Component
  * Mark transactions as reconciled
  */
-import { createSignal, onCleanup, onMount, Show } from 'solid-js'
+import { createSignal, onMount, Show } from 'solid-js'
 import { api, toast } from '../core/api'
+import { dialogFocusWhile } from '../utils/dialogFocus'
 
 export interface ReconciliationModalProps {
   isOpen: () => boolean
@@ -75,12 +76,12 @@ export default function ReconciliationModal(props: ReconciliationModalProps) {
     loadSummary()
   })
 
-  const handleKeyDown = (e: KeyboardEvent) => {
-    if (e.key === 'Escape' && props.isOpen()) props.onClose()
-  }
-  document.addEventListener('keydown', handleKeyDown)
-  onCleanup(() => {
-    document.removeEventListener('keydown', handleKeyDown)
+  // Stays on the page while shut: focus goes in each time it opens and back each time it shuts.
+  let panelRef: HTMLDivElement | undefined
+  dialogFocusWhile(props.isOpen, () => panelRef, {
+    onEscape: () => {
+      props.onClose()
+    },
   })
 
   // Closed, it is hidden as well as out of the layout. The update reload waits while a dialog is
@@ -108,6 +109,8 @@ export default function ReconciliationModal(props: ReconciliationModalProps) {
       >
         {/* Modal only while open: it stays in the page, hidden, when closed. */}
         <div
+          ref={panelRef}
+          data-test-id="reconcile-modal"
           role="dialog"
           aria-modal={props.isOpen() ? 'true' : undefined}
           aria-labelledby="reconciliation-heading"
@@ -203,7 +206,9 @@ export default function ReconciliationModal(props: ReconciliationModalProps) {
                 >
                   Reconciled
                 </div>
-                <div style={{ 'font-size': '20px', 'font-weight': 700, color: 'var(--success)' }}>
+                <div
+                  style={{ 'font-size': '20px', 'font-weight': 700, color: 'var(--success-text)' }}
+                >
                   {summary()!.reconciled_count}
                 </div>
               </div>
@@ -224,7 +229,9 @@ export default function ReconciliationModal(props: ReconciliationModalProps) {
                 >
                   Unreconciled
                 </div>
-                <div style={{ 'font-size': '20px', 'font-weight': 700, color: 'var(--warning)' }}>
+                <div
+                  style={{ 'font-size': '20px', 'font-weight': 700, color: 'var(--warning-text)' }}
+                >
                   {summary()!.unreconciled_count}
                 </div>
               </div>

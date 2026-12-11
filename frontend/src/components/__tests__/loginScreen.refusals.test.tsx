@@ -13,6 +13,8 @@
 import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { SIGN_IN_MESSAGES as SAY } from '../../../../shared/signInSchema'
+import screenCss from '../LoginScreen.module.css?raw'
+import stepCss from '../SignInSteps.module.css?raw'
 import { historySettled } from './historySettled'
 import type * as TurnstileModule from '../Turnstile'
 import type { TurnstileStatus } from '../Turnstile'
@@ -396,6 +398,20 @@ describe('creating an account', () => {
     expect(sent).toEqual([])
   })
 
+  it('refuses an address with markup in it, in the words of any address that is not one, and sends nothing', async () => {
+    await mount()
+    button('Create one').click()
+    await settle()
+    type(email(), '<b>x</b>@example.test')
+    type(password(), 'a-new-password')
+    await submit()
+
+    expect(marked(email())).toBe(true)
+    expect(describedBy(email())).toEqual([SAY.emailFormat])
+    expect(document.activeElement).toBe(email())
+    expect(sent).toEqual([])
+  })
+
   it('says on Check your inbox where the link signs in by itself, and where it asks for the password', async () => {
     answers['/api/auth/register'] = () => json({ ok: true })
     await mount()
@@ -410,7 +426,9 @@ describe('creating an account', () => {
     )
   })
 
-  it('says on Check your inbox to look in spam, or to create the account again with the same password', async () => {
+  // Review M18: "create the account again with the same password" ran into the sign-up limit after
+  // a few tries. The button above it sends the link again.
+  it('says on Check your inbox to look in spam, or to send the link again', async () => {
     answers['/api/auth/register'] = () => json({ ok: true })
     await mount()
     button('Create one').click()
@@ -420,7 +438,7 @@ describe('creating an account', () => {
     await submit()
 
     expect(host.querySelector('[data-test-id="check-inbox-no-mail"]')?.textContent?.trim()).toBe(
-      'No mail after a few minutes? Check your spam folder, or create the account again with the same password.'
+      'No mail after a few minutes? Check spam, or send the link again.'
     )
   })
 
@@ -478,6 +496,31 @@ describe('creating an account', () => {
     expect(email().value).toBe('name@example.com')
     expect(password().value).toBe('')
     expect(notice()).toBe('')
+  })
+})
+
+describe('every sign-in step on a phone', () => {
+  /** The rules a phone gets: those inside `@media (max-width: 768px), (pointer: coarse)`. */
+  const phoneRules = (css: string) => {
+    const at = css.indexOf('@media (max-width: 768px), (pointer: coarse) {')
+    return at < 0 ? '' : css.slice(at, css.indexOf('\n}', at))
+  }
+
+  // Review D6: the buttons were 300x37, "Create one" 70x22, "Forgot password?" 113x20, "Back to
+  // sign in" 90x20, and the footer's Privacy and Terms 38x17 and 32x17. Check your inbox had them
+  // first; every stage has them now, so no stage sets a class of its own for it.
+  // tests/a11y-phone.spec.ts measures them on the screen.
+  it("gives every step's buttons and links a fingertip's height", () => {
+    const steps = phoneRules(stepCss)
+    expect(steps).toMatch(/\n\s*\.submit\s*\{\s*min-height:\s*44px/)
+    expect(steps).toMatch(/\n\s*\.link\s*\{\s*min-height:\s*44px/)
+    const screen = phoneRules(screenCss)
+    expect(screen).toMatch(/\.submit,\s*\.altBtn\s*\{\s*min-height:\s*44px/)
+    expect(screen).toMatch(/\.accountLink\s*\{[^}]*min-height:\s*44px/)
+    expect(screen).toMatch(/\.footer > a,\s*\.footer nav a\s*\{[^}]*min-height:\s*44px/)
+    expect(screen).toMatch(/\.footer nav a\s*\{[^}]*min-width:\s*44px/)
+    expect(stepCss).not.toMatch(/\.inbox\b/)
+    expect(screenCss).not.toMatch(/footerRoomy/)
   })
 })
 

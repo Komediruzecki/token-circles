@@ -70,7 +70,7 @@
 .btnDanger {
   background: var(--bg);
   border-color: color-mix(in oklab, var(--danger) 40%, var(--border));
-  color: var(--danger);
+  color: var(--danger-text);
 }
 
 .btnDanger:hover {
@@ -108,6 +108,7 @@
 
 .modal {
   background: var(--card-bg);
+  border: 1px solid var(--border-dialog);
   border-radius: var(--radius);
   box-shadow: var(--shadow-lg);
   width: 100%;

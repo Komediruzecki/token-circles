@@ -291,9 +291,44 @@ All notable changes to Token Circles are documented here. The format is based on
   - Not changed: the card's total is today's, so a past month shows today's balances beside that
     month's change. The runtimes still differ on a transfer with no destination (the Worker takes
     it off the account, local-first leaves the balance alone), and this figure follows each.
+- **Main merged in (11 Dec), with #694.** Where both sides had changed the same thing:
+  - **One date formatter.** Main's `dayText` (`frontend/src/utils/dayText.ts`, the import step's
+    "15 Oct") asked `Intl` for en-GB, which writes "Sept". It now reads `formatDate`
+    (`shared/dateFormat.ts`) and keeps its non-breaking spaces, so September is "Sep" there as on
+    every page. The PDF report's footer and a Recent Imports row keep main's layout and take
+    `formatDate` and `formatMoment`. `bankSummary.test.ts` expects "1 Sep" where it pinned "1 Sept".
+  - **Dialogs.** Main gave the dialogs their focus handling (`dialogFocus`, a ref) and test ids;
+    this branch names them. Each keeps both. Where main named one with `aria-label` and the
+    visible heading says the same (Changelog, Dashboard Views, Receipt), the name is the heading
+    (`aria-labelledby`), so `getByRole('dialog', { name })` finds the same dialogs.
+  - **Tours.** The sidebar button and the menu it opens are both Tours (B2), over main's tip
+    wording for What's New and Take a Tour (M16); the redesign's rail already labels the button
+    Tours. `dialog-focus.spec.ts` and `dialog-tab-trap.spec.ts` look the dialog up as Tours.
+  - **The quick add button.** It keeps main's `--fab-size` and `--fab-offset` and its place under
+    every backdrop (z-index 90), and stands on the safe-area inset:
+    `bottom: calc(var(--fab-offset) + env(safe-area-inset-bottom, 0px))`. The room main keeps for
+    it at the end of every page (`.main`'s last `padding-bottom`) and the passkey offer above it
+    (`PasskeyNudge.module.css`) grow by the same inset. A phone's toasts keep `--fab-clearance`.
+  - **Copy.** The Paste CSV note, the two notes on Map columns and the onboarding tip keep this
+    branch's wording. The scan offer after an import is main's row in `ImportAfter.tsx`, which
+    has no em dash to remove; `oldCopyRewrites.test.ts` reads it there.
+  - **The savings gauge in Views.** Main draws the gauge under Show more in a layout whose order
+    keeps it there (`gaugeInTail`: one saved with the old Savings rate card, or with a Show more
+    widget above the gauge). This branch gives a widget with a fixed spot no drag handle and
+    leaves it out of the ordered tail, which hid that gauge. `hasFixedSpot(id, order)`
+    (`core/dashboardWidgets.ts`) now counts the gauge only while it sits under the metrics: in
+    such a layout the page draws it in the tail, and Views lists and moves it with its
+    neighbours. Moved above every Show more widget, it is under the metrics again and fixed.
+    `dashboardViewsFixedSpots.test.tsx` covers both layouts; main's `dashboardCircles.test.tsx`
+    passes unchanged.
 
 ### Deploy notes
 
+- `deploy-worker.yml` no longer exports the database before migrating. It records a D1 Time Travel
+  bookmark (`wrangler d1 time-travel info`) and writes it to the job summary; a bad migration is
+  undone with `wrangler d1 time-travel restore <db> --env <env> --bookmark=<bookmark>`, up to 30 days
+  back on Workers Paid. The data stays inside Cloudflare. The prod-update skill lists the new steps
+  and the rollback.
 - `0033_welcome_once.sql` is data only: it adds a `reminder_dedup` row `(user_id, 'welcome')` for
   every account, so no account that exists before it gets the new Welcome. The migration runs
   before the deploy, so a password account that signs up in between gets the old welcome, with its
@@ -457,6 +492,38 @@ All notable changes to Token Circles are documented here. The format is based on
   action, the box, a held press, a refused send), and clears the waiting link it notes;
   "draws the widget for its form" fails without the action. `finishSignUp.test.tsx` "marks an
   address not in the format" fails before the change.
+- **An address the app keeps and mails holds no control characters, format characters or angle
+  brackets** (`STORED_EMAIL_PATTERN` and `storedEmailProblem` in `shared/signInSchema.ts`). The
+  older `EMAIL_PATTERN`, `/^[^@\s]+@[^@\s]+\.[^@\s]+$/`, let `"a\x1b]0;T\x07@example.test"` and
+  `"<b>x</b>@example.test"` through. The mail templates and the app escape both, so nothing
+  rendered wrong, but neither belongs in a stored address. The new pattern is the old one with
+  `<`, `>`, `\p{Cc}` (C0, DEL, C1) and `\p{Cf}` (bidi overrides and isolates, zero-width
+  characters, the soft hyphen) refused in every part, under the `u` flag; plus addressing, dots,
+  hyphens, apostrophes, digits, subdomains and letters in any script still pass. A refusal is
+  the answer any badly formed address gets: `emailFormat` with a 400 on registration and support,
+  and the email change's own 400 `A valid email is required`.
+  - **Stored, so strict:** `registrationProblems` (POST `/api/auth/register` and the sign-up form,
+    through `signInChecks('register')`); `requestEmailChange` in `worker/src/email-change.ts` (PUT
+    `/api/notifications/settings`), which had its own copy of the old pattern, `EMAIL_RE`, and now
+    imports the shared one; `supportProblems` (POST `/api/support/contact` and `SupportContact`),
+    whose reply address is not stored but goes into the relay's Reply-To and gets the
+    acknowledgement mail.
+  - **Looked up, so lenient as before:** `emailProblem` and `addressProblems` (forgot password,
+    confirm-link resend, sign-in code request, and the sign-in, forgot and confirm modes of the
+    form, `EmailCodeLogin` and `FinishSignUp`), `emailCodeProblems` (sign-in code verify), and
+    `signInProblems` (password sign-in, no format at all). An account created before this change
+    with an address the strict pattern refuses can still sign in, ask for a reset link and get a
+    sign-in code; refusing it there would lock it out with no way to move to another address,
+    since the email change needs a session.
+  - **Tests:** `frontend/src/core/__tests__/signInSchema.test.ts` (the two examples and one address
+    per refused kind, 13 real-shaped addresses accepted, the lookup pattern unchanged and still
+    taking them), `worker/test/sign-in-refusals.test.ts` (registration refuses each kind with the
+    usual 400 and stores nothing; an account seeded with each still signs in and gets a reset
+    link; support refuses markup), `worker/test/email-change.test.ts` (each kind refused like any
+    non-address, no mail, no link), `loginScreen.refusals.test.tsx` (the sign-up form marks markup
+    with `emailFormat` and sends nothing). The email change test that saved `<b>new</b>@example.com`
+    to check the notice escapes it now expects the 400 and checks the escaping on
+    `renderEmailChangeNotice` directly.
 
 ### Mails
 
@@ -545,6 +612,77 @@ All notable changes to Token Circles are documented here. The format is based on
   plan gate. The switch sits in the Email reminders card outside the plan lock, shows only while
   `weekOneAhead`, and saves by itself when flipped. After a general unsubscribe it shows off and
   disabled. `ToggleField` takes `disabled`.
+
+- **The Welcome's Find your subscriptions opens the scan.** Its link was `#bills`, the list of
+  bills, with the scan one tab and one button away. It is `#bills?scan=1` now, the address Getting
+  started's subscription step already used: Bills opens on Subscriptions with the scan running
+  (`openScanFromLink`, `takeHashFlag`). New `shared/billsRoute.ts` holds `SUBSCRIPTION_SCAN_HASH`
+  for both (`WELCOME_STEPS` in `worker/src/emailTemplates.ts`, and `shared/orientation.ts`), as
+  `shared/importRoute.ts` does for `#import/bank`, and the step's link reads Scan for subscriptions
+  instead of Open Bills. `SubscriptionScanPanel` (`frontend/src/components/SubscriptionScan.tsx`)
+  now tells no transactions at all from none that recur: with none it says "No transactions to scan
+  yet." and, given `onImport` (the modal passes its `onClose`), offers Import a statement, a link to
+  `#import/bank` that closes the modal as it goes. The setup wizard passes no `onImport`. Guards:
+  `worker/test/email-templates.test.ts`, `welcome-once.test.ts` and `email-verification.test.ts`
+  (the step links `#bills?scan=1`, in the html and the text), and
+  `frontend/src/features/__tests__/billsScanLink.test.tsx` (an empty space gets the nothing-to-scan
+  state and the link to `#import/bank`, which closes the scan; a space with one transaction and no
+  subscription keeps the old empty state with no import offer, as the control). Each guard fails
+  with its change taken out.
+
+### The first week, lived locally
+
+- **The week-one run counts from its scheduled time** (`worker/src/index.ts`, scheduled): the
+  handler passes `new Date(event.scheduledTime)` to `runWeekOneMails` instead of letting it read
+  the time it starts. A late invocation now sends what the 08:30 run would have, and a run fired
+  locally for a chosen instant sees that instant. In production the two differ by the invocation's
+  delay, so no window moves by more than that; there is no CHANGELOG.md entry, as nothing a person
+  sees changes. `worker/test/week-one-cron.test.ts` fails without it.
+- **A development mail sink** (`worker/src/email.ts`, `devMailSink`, var `DEV_MAIL_SINK`): a Worker
+  with no `RESEND_API_KEY`, `APP_ENV` exactly `development` and `DEV_MAIL_SINK` a plain `http:` URL
+  on `127.0.0.1`, `localhost` or `[::1]` (no user or password) posts each mail there instead of
+  skipping it. Any other value is refused with a `[email] DEV_MAIL_SINK is not used: <reason>`
+  warning. `sendMail` builds the Resend body once, and the sink gets that same body; a 2xx with an
+  id reads as Resend's acceptance (`{ sent: true, id }`), a refusal as
+  `{ sent: false, error, status }`, and a mailbox that is down throws, so each caller behaves as in
+  production: a week-one claim stays. The sink does not follow redirects: a 3xx is a refusal.
+  Neither the body nor the links are logged. Deployed Workers
+  are unaffected: dev and prod have `APP_ENV` `dev` and `production` and a Resend key.
+  `worker/test/dev-mail-sink.test.ts` covers each condition, the refused hosts (`example.com`,
+  `10.0.0.1`, `127.0.0.1.evil.test`, `localhost.evil.test`, `127.0.0.1@evil.test`, https, garbage
+  and more) and the kept claim.
+- **A local mailbox** (`frontend/scripts/mailbox.mjs`): listens on 127.0.0.1 only, answers only
+  requests addressed to this machine by their Host header, takes `POST /emails` as Resend does and
+  serves `GET /mails?to=`, `/mails/<id>`, `.html` (strict CSP), `.txt` and an index page. Each mail
+  is kept in memory and as `<id>.json`, `.html` and `.txt` in its folder under an id it makes; it
+  logs only `[mailbox] took <id>`. It takes only the Worker's JSON posts (no `Origin` or
+  `Sec-Fetch-Site`), keeps the known fields with its own id and time, and keeps the newest 1,000
+  mails or 64 MiB. Its ids only increase, so mails from one millisecond sort in the order they
+  came. `playwright.config.ts` starts it first on `E2E_MAIL_PORT` (8797) with its folder in
+  `E2E_MAILBOX_DIR`, and gives the Worker `WORKER_VARS` (`CORS_ORIGIN` and
+  `API_PUBLIC_ORIGIN` on localhost at the run's ports, and `DEV_MAIL_SINK`), which
+  `serve-worker.mjs` passes to `wrangler dev` as `--var` on every start (`WorkerSupervisor` option
+  `vars`).
+- **The time machine** (`worker/scripts/time-machine.ts`, `frontend/tests/time-machine/`): puts an
+  account on day N of its first week by moving the instants of its own use back (data back), with
+  every clock left real; sessions, links, limits, logs and chosen dates stay. One D1 batch, worked
+  out from day 0 and checked against it in every statement, so the same move twice lands once.
+  `worker/test/time-machine.test.ts` fails when a migration adds a time column that none of its
+  lists names. The daily job is fired through `wrangler dev`'s own
+  `/cdn-cgi/handler/scheduled?cron=30+8+*+*+*&time=<ms>`, always at the real now.
+  `pnpm -C frontend run time-machine` (`up`, `day`, `fire`, `state`, `mails`, `mail`) drives it by
+  hand.
+- **A first-week spec** (`frontend/tests/first-week-journey.spec.ts`, not `@smoke`): sign-up
+  confirmed through the mail, setup and Progress on day 0, nothing on day 1, the day-2 mail once
+  with this run's links, an import, the day-7 mail and the Settings switch gone, a stop link that
+  keeps the day-7 mail away, and local-first on `page.clock` across the end of October. About 50
+  seconds.
+- Docs: [docs/time-machine.md](docs/time-machine.md), with the clock map, the frame and what it
+  cannot simulate.
+- **The first-week spec expects the mails as #693 wrote them**: the welcome's subject is "Welcome to
+  Token Circles: start with a year", and the day-2 mail's import link is `BANK_IMPORT_HASH` from
+  `shared/importRoute.ts`, as the mail's own is. Both server tests failed on main after #691 and #693
+  merged: the spec is not `@smoke`, so neither PR ran it, and each passed on its own.
 
 ### Onboarding
 
@@ -713,7 +851,8 @@ All notable changes to Token Circles are documented here. The format is based on
     and in that list too, so subtracting the dry run's count took them off twice
     (`firstImportCount.test.ts`). A statement with nothing new says so. A file the defaults cannot
     import (a bank the adapters do not know, a table of any other kind, a file that does not read)
-    offers Open in Import, which finishes setup and hands the file to the Import page
+    offers Open in Import, which leaves setup waiting (see "Setup waits on the Import page" below)
+    and hands the file to the Import page
     (`features/import/importHandoff.ts`; `Import.tsx` takes it once the page is active, on Bank
     Imports for a bank it knows, else on File Upload, which goes on to the column mapping), or Skip.
   - **A YNAB Register file in the statement step.** Main's #674 made a Register file (Export
@@ -821,8 +960,10 @@ All notable changes to Token Circles are documented here. The format is based on
   | `subscriptions` | past the import step, imported or not | imported transactions on the statement step              |
   | `done`          | past the subscriptions step           | past subscriptions, or past the statement with no import |
 
-  `outcome: completed` came only from Done's Finish. It now also comes from Open in Import, at
-  step `import`, and from Escape on Done: before this build Escape there asked "Leave setup?" and,
+  `outcome: completed` came only from Done's Finish. It now also comes from Escape on Done
+  (Open in Import decides nothing: the record stays unfinished at `import`, or at `subscriptions`
+  once anything came in, until setup is finished or left): before this build Escape there asked
+  "Leave setup?" and,
   confirmed, recorded `skipped` at step `done`; now it finishes as Finish does, records
   `completed` and asks nothing, since the person reached Done. An old `skipped` at `done` is
   therefore a new `completed` at `done`: count them together. So the comparable counts are: old `welcome` and `space` together against new `space`
@@ -844,6 +985,204 @@ All notable changes to Token Circles are documented here. The format is based on
   GROUP BY 1, 2, 3
   ORDER BY 1, 2, 3;
   ```
+
+- **The statement step takes several files at once, a card each, imported in one tap.** maff,
+  19 Nov: the picker took one file and nothing could add a second. Frontend only: no migration,
+  no API change.
+  - **Files** (`components/onboarding/FirstImport.tsx`): the picker is `multiple`, a drop of files
+    anywhere on the step adds them (a drag depth counter for the highlight, as `ImportDataEntry`
+    does), and Add another file opens the picker again. Changes run one at a time through a
+    queue, each reading the whole batch, so a second pick waits for the first; Remove and another
+    account read it again. Clear bumps a generation that drops what is under way.
+  - **One batch** (`features/import/importFlow.ts`): the statements are the flow's `bankFiles`,
+    processed together by `processBankFiles`, which now keeps `bankFileRows`, each file's first
+    row and count in `currentRows()`, from `processFiles`' `perFile` (one entry per file, in
+    order). Each card's counts come from its range: new (picked, not matched by the dry run), here
+    already (`existingDuplicateIndices`), and repeats of an earlier file (the batch's
+    `duplicateSet`, which `goToPreview` leaves unpicked, whose canonical row an earlier file
+    holds). A row a statement repeats of its own is not one of those, as before. The dedup key is
+    the target account plus the bank's raw row (`classify.ts`), so two overlapping exports of one
+    account import each transaction once; the Worker's execute dedups only against stored rows,
+    which is why the batch's own pass is the one that counts here.
+  - **Set aside**: a file from a bank the app does not know, or one that does not read, keeps a
+    card with what is wrong and stays out of the batch. With nothing waiting to import (after the
+    import, or no statement ready) its card offers Open in Import for that file
+    (`handOver(file)`); after an import with such a file the step stays, so the card is seen,
+    and Continue goes on.
+  - **Goes into, per file.** What the code did: an account named for the bank
+    (`resolveTargetAccount`), else the account setup made on this visit, else the newest account
+    in the statement's currency, else a new account named for the bank. maff's Revolut statement
+    read "Goes into: Erste" through the second rule. The rule now is the one under "Each statement
+    goes into its own bank's account" below. One select per card, "Goes into" beside it on one
+    row (`.target`).
+  - A YNAB Register file keeps sending each row to the account it names, beside other files.
+  - Tests: `onboardingFirstImport.test.tsx` "several statements at once" (8) and "the account
+    each file goes into" (3); with the one-file step put back, all 11 fail. Without the first-bank
+    rule 1 fails, without the other-bank filter 2, and counting a statement's own repeat as an
+    earlier file's fails "counts a row the statement repeats once". `firstImportCount.test.ts`'s
+    flow stub gained the signals the counts read. In e2e, the `@smoke` "takes several statements
+    at once" case of `tests/onboarding.spec.ts` at 390x844: four files, the overlap counted once,
+    no wider than the screen, Import in view, and the set-aside file's way to Import after.
+- **Setup waits on the Import page for a file it hands over, and Back to setup picks up again.**
+  maff, 19 Nov: Open in Import finished setup, so after matching the columns and importing there
+  was no way back to the subscription step or Done. Frontend only: no migration, no API change.
+  - **The wait** (`core/onboardingStore.ts`): `pauseOnboarding()` closes the wizard with
+    nothing decided and keeps `{ id, owner, rerun, decidedBefore, here }` in memory; what setup
+    imported is in its record (`setupSoFar()`, below). The account's record (or local-first's
+    pending marker) stays at the step reached, moved to `subscriptions` when anything came in.
+    `noteImportWhileSetupWaits(n)`, called by `Import.tsx`'s `onImported`, adds an import made on
+    the page and records `subscriptions`. `resumeOnboarding()` opens setup at `subscriptions` with
+    anything imported, else at `import`. Before it opens a first run, it reads the account's record
+    again (`rereadAccountState()` in `core/accountState.ts`): finished or left on another device or
+    in another tab answers `finished` and setup stays closed; an account it cannot read answers
+    `unknown` and the wait stays, to be tried again. A rerun (Settings, the tour menu) asks
+    nothing, as its record never changes again. A new owner, `startOnboarding` or a decision ends
+    the wait.
+  - **Nothing opens setup over the page while it waits.** `maybeOfferOnboarding` runs only at
+    boot and after sign-in, so the columns are matched without the wizard in the way. Someone who
+    never comes back meets setup at the next start, on any device, at the step reached: the
+    subscriptions once an import landed. The balances typed in setup stay until setup is decided,
+    for the statements still to come.
+  - **The strip** (`features/import/SetupStrip.tsx`, `ImportNotices.module.css`) sits under the
+    page header while setup waits: "Setup is waiting for this statement" with a secondary Back to
+    setup, then "N transactions are in" with a primary one. N is `here`, the page's own imports:
+    setup's, made before it handed a set-aside file over, are not the file's. The page's own
+    subscription offer is
+    not set while setup waits, as setup's next step is that scan.
+  - Tests: `onboardingStore.test.ts` and `onboardingOnTheAccount.test.ts` ("setup waiting on the
+    Import page", 13 cases), `onboardingFirstImport.test.tsx` (Open in Import leaves setup
+    waiting; after an import it comes back at the subscriptions), `importOpensHandedFile.test.tsx`
+    (the strip, both ways back, no scan offer while waiting), and in e2e the `@smoke` Open in
+    Import case of `tests/onboarding.spec.ts` (map, import, Back to setup, Done) and "a file setup
+    cannot read leaves it waiting on Import, and a skip elsewhere keeps it closed" in
+    `tests/onboarding-server.spec.ts`. Guards checked by putting the old code back: resuming
+    without reading the account fails 4 store cases; the page not noting its import fails 1; the
+    wizard finishing on Open in Import fails 3.
+- **While setup waits, nothing but setup decides it, and the way back tells a finished setup
+  truly.** Review of 19 Nov (P3, P4), `core/onboardingStore.ts` and `core/onboardingFlag.ts`:
+  - Each wait has an `id`; `noteImportWhileSetupWaits` replaces the object and keeps it, and
+    `resumeOnboarding` compares ids after reading the account, then opens at the step the wait
+    holds then. By the object, an import that ended during that read answered `finished` and left
+    setup shut.
+  - `countProfileMadeAsDecided` (the profile menu's Create Profile) decides nothing while setup
+    waits for that owner, so Back to setup opens it at the step reached. When it does decide, it
+    clears the local marker as leaving setup does.
+  - Local-first, `decidedSince` compares the flag with the one held as the wait began
+    (`decidedBefore`): a decision the demo left before a local-only switch's setup made the way
+    back answer `finished` for a setup still under way. The pause writes the same thing beside the
+    marker (`finance_local_setup_waiting`, cleared with the marker and when setup opens), and
+    `whereToOfferOnboarding` drops a marker whose setup was decided while it waited instead of
+    opening the wizard over the decision. The marker over an older decision (review M7) still
+    opens it.
+  - **Round 4: a decision stamp, not the status.** The flag compared by value could not tell
+    another tab's skip from the skip the demo had left, so the way back opened setup again over a
+    decision made while it waited (the same for completed). `setOnboardingStatus` now writes a
+    stamp beside every decision (`finance_onboarding_stamp:<owner>`, a time and a few letters,
+    `stampOnboardingDecision` in `core/onboardingFlag.ts`), and the wait holds `decisionMark`: the
+    status with that stamp. `decidedSince` (local-first) and `whereToOfferOnboarding`'s note
+    beside the marker compare marks, so any decision kept since counts, the same one included.
+    The status stays in the mark for a tab still on a build that writes no stamp, which the old
+    comparison already caught when its decision differed; a note written by such a build (the
+    status alone) is compared by status.
+  - **Round 4: a sign-out during the account's re-read ends the wait and says nothing.** The owner
+    change took the wait, and `resumeOnboarding` read that as another tap having taken it:
+    `finished`, so the strip said "Setup is already finished, here or on another device." It now
+    answers `ended` when the owner changed during the read, and the strip says nothing for it.
+  - "Setup is already finished, here or on another device." comes only from `finished`: a
+    decision made since the wait began, read from the account signed in or the flag and its stamp
+    local-first, or the wait taken by another tap with setup closed.
+  - **Tests:** `onboardingStore.test.ts`: a profile made while setup waits leaves it undecided and
+    the way back opens it; one made with nothing waiting decides and drops the marker; a decision
+    made while waiting is not reopened at the next start and the marker goes; over a decision the
+    demo left, the way back and the next start open setup. `onboardingOnTheAccount.test.ts`: an
+    import landing while the account is read again opens setup at the subscriptions. All five
+    fail on the old store. Round 4 added, in `onboardingStore.test.ts`, the reviewer's two cases
+    (over the demo's skip, another tab's skip; over its finish, another tab's finish: the way back
+    answers `finished`), the next start over the same skip made again with the marker left, and
+    a stamp anew with every decision; in `onboardingOnTheAccount.test.ts`, a sign-out during the
+    re-read answers `ended`, and with the real strip mounted no toast is shown. With the status
+    alone in the mark the first three fail, without `ended` the two sign-out cases, and without
+    the stamp written the stamp case.
+- **Each statement goes into its own bank's account, and setup counts every import made for it.**
+  Review of 19 Nov (P1, P2, P5, P6, and the wizard not knowing what the Import page did). Frontend
+  only: no migration, no API change.
+  - **The rule** (`components/onboarding/statementTargets.ts`, pure). For a statement of bank B in
+    the base currency (none in the file counts as the base): an account named for B in the base
+    currency (`accountNamesBank`) that no other bank holds; else the main account, when it is in the
+    base currency, named for no other bank, and B is the bank it takes; else a new account named for
+    B and the base currency ("N26 EUR", or "N26 EUR 2" when another bank holds that name). A
+    statement in another currency is set aside (round 3, below). The main account is
+    the one setup's account step made; with none (setup reopened at the statement, or its account
+    step skipped), the newest account in the base currency named for no bank. The bank it takes is
+    the first it received earlier in this setup, else the first picked into it by hand, else the
+    first statement in the list that fits it. maff's decision reads "the first bank of this setup"; taken as the first whose statement
+    fits the main account, so a USD statement picked first leaves a EUR main account to the EUR
+    bank after it. Round 4: a pick by hand claims its account for its bank, whichever account it
+    is, and no default puts a second bank into an account another bank holds, by an earlier
+    statement or a pick by hand; only two picks by hand can share one.
+  - **Placed again** (`FirstImport.tsx`, `placeStatements`) whenever a file is added or removed,
+    and at every pick by hand (round 4), every file but those picked by hand (`byHand`, kept until
+    the file goes or the step clears). The old code placed a file once, as it came: picked one
+    after another, a second bank went into the main account, and Remove left the other file on a
+    new account with the main one empty. Until round 4 a pick by hand read the batch again without
+    placing it: N26 picked into the main account left Revolut there too, the next file added or
+    removed moved Revolut out, and an import before that put both banks into the main account. A
+    file's default now changes at the action that changes it; an add or a remove that has nothing
+    to do with it moves nothing. Placing reads the account list and setup's record as they are at
+    that action, so an account made in another tab while the step is open counts from the next
+    one.
+  - **Accounts held by id** (round 4). `takes` and `setupSoFar().main` held an account by name, so
+    a main account renamed while setup waited (on the Accounts page, say) was one no bank held,
+    and the next bank's statement went into it. `SetupSoFar.main` is now `{ id, name }`
+    (`noteSetupAccount` takes the created account), `SetupStatement` and `ImportSummary.statements`
+    carry `accountId` (`handleImport` reads the accounts back when the import made one), and
+    `statementTargets` keys every claim by id: an earlier statement's own, or the id of the
+    account of that name; only an account the import is yet to make goes by name.
+    `mainAccountOf` finds the made account by id. Tests: `setupStatements.test.tsx` "a main
+    account renamed while setup runs keeps its bank" (Revolut into Main checking, renamed to
+    Everyday, then N26 gets a new account and Revolut's next statement goes into Everyday) and
+    `statementTargets.test.ts` "holds an account by its id" (with another account given the old
+    name). With earlier statements keyed by name, both fail; with the made account found by name,
+    the second; with `accountId` left null in the summary, the first.
+  - **Not the Import page's guess.** Setup no longer keeps `resolveTargetAccount`'s answer for a
+    file: a choice remembered for its signature, else an account named for the bank in any
+    currency. `processBankFiles` remembers every file's account, setup's defaults included, so the
+    map is no sign of a person's choice. The Import page still reads it.
+  - **One record of the setup** (`core/onboardingStore.ts`). `setupSoFar()` holds the main account,
+    the transactions imported, the accounts created, each statement and where it went, and the
+    accounts imported into, for the owner, until setup is decided, started again or the owner
+    changes. The statement step, the step after it, the leave question and Done all read it, and
+    `noteImportWhileSetupWaits` adds an Import page import to it (`ImportSummary` now carries
+    `statements` for bank imports). After Back to setup the step says "Imported N transactions."
+    where it offered the handed-over file's Open in Import, Back then Skip goes on to the
+    subscriptions, and Done counts both imports.
+  - **Tests:** `statementTargets.test.ts`, and in `setupStatements.test.tsx` one after another,
+    Remove, a hand pick that stays and three on what setup counts. Round 3 replaced the cases that
+    gave a statement in another currency an account (below). `onboardingFirstImport.test.tsx` "says
+    when nothing in it is new" starts a fresh run before its second import, as within one run the
+    first import counts and Continue goes to the subscriptions. Measured in round 2: with the old
+    `defaultTarget` back, 4 placement cases failed; with the old wizard and step, all 7 cases
+    `setupStatements.test.tsx` had then; without the currency in the main account's choice, the
+    case that picked the newest account in the statement's currency. Round 4 added "a pick by hand
+    into the main account claims it" (`setupStatements.test.tsx`: the reviewer's sequence, then a
+    file added and one removed, then the import, one bank per account) and "puts no second bank
+    by default into an account another bank holds" (`statementTargets.test.ts`). With the pick
+    reading again without placing, the first fails; without the hold check on the bank's own
+    account, or without the name of its own, the second does.
+- **The statement step says why its files were not read, and an empty export takes no
+  account.** Review of 19 Nov, `components/onboarding/FirstImport.tsx`:
+  - A read that stops before it counts any file (the category list not read, say) showed
+    `flow.error()` only once a statement was ready, so every card said "We couldn't read any
+    transactions in this file" and offered Open in Import. Now the cards are `failed` with nothing
+    on them, the reason sits on the step (`onboarding-import-error`, `role="alert"`), and the
+    footer's main button is Try again (`onboarding-import-retry`), which reads them again.
+  - A statement read with no transaction in it never takes the main account for its bank
+    (`empty` in `statementTargets.ts`): an empty Revolut export picked first sent the N26
+    statement after it to a new account. Picked together, nothing is counted before the first
+    read, so the step places the files again once read and reads them again when a target moved.
+  - **Tests:** three in `setupStatements.test.tsx` and one in `statementTargets.test.ts`. Taken
+    out one at a time: the `empty` check fails 3, the placing after the read fails "picked
+    together", and the `failed` state fails "says why the files were not read".
 
 ### State that follows the account
 
@@ -2351,6 +2690,37 @@ check')` first, as the cushion and debt cases do.
 - **Tests:** `guidanceNextStep.test.ts`: the year of income and transfers with no expense gets the
   new step, with no share in its words; a placement with Paying your way's income check not known
   and no words for it gets the circle step, not all-reached. Both fail before the change.
+- **The card question is dropped** (maff's decision, 16 Nov 2026: the circles do not go into
+  whether a balance is carried under some deal with the bank, for now). "Do you carry a balance on
+  a credit card or overdraft?" is no longer asked anywhere: not as Your next step, not under Solid
+  ground's debt check, not listed in Settings, About this space.
+  - `debtsOf` (`shared/guidance/facts.ts`) reads no answer and no longer takes `answers`. An
+    overdraft below zero counts as carried debt. A card below zero counts as carried unless
+    `cardCarried` finds that what went into it over the last three full months covers what it owes
+    (cleared each month: left out). A card too new for its entries to say, which used to be "not
+    known" until the question was answered, now counts as carried; with no rate set it is debt at
+    10% or more, so Solid ground's debt check is never left waiting on an answer.
+  - Removed: `CARD_QUESTION`, `CARD_OPTIONS` and the `card` question id (`questions.ts`,
+    `QuestionId`, `CircleQuestion`), `FactsAnswers.carriesCardBalance`, `GuidanceFacts.belowZero`
+    (only the question read it), the next step's card question and its "too few entries" why
+    (`nextStep.ts`), "The debt check waits on one answer." (`ledger.ts` `debtSentence`), the debt
+    check from `waitsOnAnswer`, and the card chips in `NextStepCard.tsx`, `CircleView.tsx` and
+    `CircleAnswers.tsx`.
+  - Kept: `carriesCardBalance` is still accepted by the answers parser (`answers.ts` `readAnswers`,
+    `checkAnswers`, `ANSWER_FIELDS`, its refusal message) and by `PUT /api/settings`
+    (`shared/contract/scenarios/settings.ts`), so stored rows and older clients still validate. It
+    is unread: `factsAnswersOf` no longer passes it on, and Settings does not list it, so a stored
+    answer stays in the record untouched.
+- **Tests:** guards that fail against the code before this change. `guidanceFacts.test.ts`: with a
+  stored `carriesCardBalance` of false, true or null, `debtsOf` still counts the overdraft and the
+  card (handed in directly, and through `readAnswers` and `factsAnswersOf` into `guidanceFacts`),
+  and a card's debts are the same whatever the stored answer. `guidanceNextStep.test.ts`: a year on
+  file with a card too new to judge and an overdraft gets "Travel card carries €300", whatever the
+  stored record says, and a debt not known to be expensive gets no question. `guidanceCircleView.test.ts`,
+  `progressCircles.test.tsx` and `settingsAboutThisSpace.test.tsx`: no card question in Solid
+  ground's view, in Your next step or in Settings. `circles.spec.ts` (E2E) checks the card counted
+  as debt with nothing asked; `guidanceGate.test.ts` and `s17-benchmarks-gate.spec.ts` anchor on
+  the yearly-bills question instead.
 
 ### Prints
 
@@ -2668,8 +3038,1415 @@ check')` first, as the cushion and debt cases do.
   made after it and confirmed an hour later counts (1 of 2, 50%); with no row for 0033, nothing
   counts. Fails before the change (5 tests).
 
+### The top of the Import page
+
+- **An import leaves one card at the top of the page, and the flow's messages are on their
+  step.** maff, 19 Nov: after a Google Sheets import with twelve accounts, the offers above the
+  import tabs pushed the form out of view, and a sheet's error was in red above them. Frontend
+  only.
+  - **The card** (`features/import/ImportAfter.tsx`, `import-after`, styles in
+    `ImportNotices.module.css` beside the setup strip): the result line as its heading
+    (`import-result`), a Dismiss button, then one row each for Balances today
+    (`import-after-balances`) and the subscription scan (`import-scan-offer`, `import-scan-open`).
+    The balances row says how many accounts changed; its list (`ImportBalances` with the new
+    `plain` prop: no card of its own, the heading for assistive tech only) opens by itself up to
+    `BALANCES_OPEN_UP_TO` (2) accounts, the case of a bank statement, and otherwise behind Show
+    balances (`import-after-balances-toggle`, `aria-expanded`, `aria-controls`). The scan row's
+    copy has no dash: "Find the subscriptions and other regular payments in what you've
+    imported." `Import.tsx` keeps the last import in `after` (set in `onImported`, replaced by the
+    next import that lands, cleared by Dismiss, a delete of its import and a profile change); the
+    scan row is left out while setup waits.
+  - **The result line comes with the import.** `ImportSummary` carries `text`, and `handleImport`
+    no longer puts it in `resultMessage`: in that banner it sat on the next step's form for the
+    rest of its six seconds. "No new transactions" is now "No new transactions. All 3 rows were
+    imported before, so they were skipped." (one row: "Its one row was imported before, so it was
+    skipped.").
+  - **Messages on their step** (`features/import/StepMessage.tsx`): `flow.error()`
+    (`import-error`, `role="alert"`), or else the flow's short notice (`import-notice`,
+    `role="status"`; only "Preview recalculated from your rules." is left). One is drawn per
+    step: each upload tab under its own form (the Bank Imports tab under Process & continue), Map
+    columns under the workbook's sheets, the preview under its buttons (not in Connected
+    sources' preview modal) and the bank summary under its actions. The page-wide banners are
+    gone. `flow.chooseImportTab(tab)`, which the tab bar now calls, clears the error when the tab
+    changes, so a bank file's error does not follow onto the Google Sheets form.
+  - **The Google Sheets tab puts its form first.** The Expected columns table (about 690 px)
+    moved under the link, its help line and Continue to mapping.
+  - **Measured** at 1440x900 after a sheet import into twelve accounts: the tabs from 775 px to
+    305 px down the page, the link field from 1,467 to 381; at 390x844, 1,159 to 450 and 1,890
+    to 547.
+  - **Tests:** `features/__tests__/importPageTop.test.tsx` (the page in local-first): the card's
+    rows, the list shut for three accounts and opened by its toggle, the methods straight after
+    the card once the flow starts over, Dismiss; "No new transactions" on a second import with
+    no rows to do; a Bank Imports error under Process & continue, gone on another tab; an empty
+    sheet's error under the sheets on Map columns. All four fail on the old page. Guards: without
+    the clear in `chooseImportTab` the error stays on the Sheets tab; with the threshold at 12
+    the list is open; with the message over the tab bar it is not under the button.
+    `tests/import-page-top.spec.ts` (`@smoke`, 1440x900 and 390x844): after the twelve-account
+    import the tabs start and the link field ends inside the viewport, and a link that is not a
+    sheet's marks the field with no `import-error`. It fails on the old page, and with the list
+    open (the link field's bottom at 971 px of 900; the tabs at 1,297 px of 844 on a phone).
+- **After a Google Sheets import, the card offers to keep the sheet in Connected sources.** maff,
+  19 Nov: after importing from a sheet, its Sync should be a click away, or offered when the link
+  was never saved. `Import.tsx` reads the sheet as the import ends (`sheetToKeep`: the link, its
+  tab's name, the columns as matched, by header name with `mappingToHeaderNames`, and the
+  category types), before the flow starts over; any other tab gives `null`. The card's last row
+  (`import-after-sheet`, `SheetRow` in `ImportAfter.tsx`) reads the saved sources first and shows
+  nothing until then: a source for the same spreadsheet and tab (`sourceForSheet` in
+  `features/import/keepSheet.ts`, a link with no gid being tab 0) is named, in Connected sources
+  below (`import-after-saved`); otherwise a form on the kit (`createKeepSheetForm`, the name
+  checked with `checkImportSourceCreate`, refusals under the field or in its notice) saves it with
+  Save sheet (`import-after-save-sheet`). The body is Add a sheet's (`keepSheetBody`: the name, or
+  the tab's, or "Google Sheet"; `schedule: 'manual'`) plus the import's `mapping` and
+  `category_types`, and `last_synced_at` now, since its rows just came in. The write bumps
+  `import-sources`, so Connected sources lists it with Auto sync. No API change: both runtimes
+  took these fields on create already. The name and Save sheet share a line at every width
+  (`.keepRow`; the input is 16 px on a phone). With this row, after the twelve-account import the
+  tabs start at 374 px and the link field at 450 at 1440x900, and at 585 and 682 at 390x844.
+  - **Tests:** `importPageTop.test.tsx`: Save sheet with a name stores one `google_sheet` source
+    with the link, `manual`, the four columns by name and a `last_synced_at`, and Connected
+    sources shows its Auto sync; a sheet saved before is named with no form and no second row,
+    and one saved with no name reads as "Google Sheet" rather than offering a second copy; a
+    file import has no sheet row; `sourceForSheet` matches the same tab, a link with no gid as
+    tab 0, and not another tab or spreadsheet. Without `sheetToKeep` the first two fail; with a
+    raw gid compare the saved-before case and the matcher fail; reading the label alone fails
+    the no-name case. `import-page-top.spec.ts` saves the sheet from the card in the browser and
+    finds its Auto sync.
+- **A saved sheet's new categories are typed as a fresh import types them, by hand and
+  overnight.** Review of the branch, 19 Nov: the sheet saved from the card keeps the import's
+  `category_types`, and `applySavedMapping` restored them alone, so a category added to the sheet
+  later had no type and its row fell to the amount's sign (an unsigned 12.00 in Pharmacy came in
+  as income). Round 4 found the daily cron doing the same: it passed the saved types to
+  `executeImport`, where a category they do not name takes the amount's sign
+  (`worker/src/routes/imports.ts`, `typeOfRow`), so with Save sheet and then Auto sync the same
+  row came in as an expense by hand and as income overnight. One rule now, `syncTypes` in
+  `shared/importCategoryTypes.ts`, with `classifyCategory` moved from
+  `frontend/src/core/categoryClassifier.ts` to `shared/categoryClassifier.ts`: the saved types
+  win for the values they name, and every other value is typed as a fresh import types it, the
+  keyword guess with the account-by-construction values as accounts (`freshImportTypes`, which
+  Map columns takes too). Connected sources' Sync takes it on both runtimes and the cron
+  (`worker/src/import-sync.ts`) for every sheet saved with types; Add a sheet now saves the fresh
+  import's types, as the card saves the import's. A sheet saved by an earlier release has no
+  saved types, as no screen wrote them before, and there each sync keeps its released rule: Sync
+  guesses by keyword, the cron takes each amount's sign. Bringing those together retypes rows of
+  sheets people already sync (a signed sheet's refunds and pay corrections, an unsigned sheet's
+  every row overnight), so that is maff's decision.
+  - **Tests:** `worker/test/sheet-sync-types.test.ts` syncs one sheet by hand (fetch, `syncTypes`,
+    `executeImport`, as Sync sends it) and by the cron, and every row gets the same type and
+    account, unsigned and signed, from categories the saved types name and ones they do not, a
+    new Means of Payment value included. Before the change the cron made the unsigned Pharmacy
+    row income. Its second case pins the split for a sheet saved with no types: unsigned, the
+    cron makes every row income; signed, a +15.00 in Returns is income overnight and an expense
+    by hand, and a -50.00 in Salary an expense overnight and income by hand. Treating those like
+    typed sheets fails it. `sheetForms.test.tsx`: Add a sheet saves `Groceries: expense`,
+    `Salary: income` and `Example Card: account` (null before).
+    `savedSourceCategoryTypes.test.ts` and `features/__tests__/syncSavedSheet.test.tsx` as before.
+- **A sheet's tab is the link's, and no runtime makes up its name.** Review of 19 Nov:
+  - **No "Sheet1".** Both runtimes answered `POST /api/import/googlesheet` with
+    `selectedSheet`/`sheetNames` of the tab name sent, else "Sheet1", though the tab they read is
+    the link's gid (or the first tab) and the CSV does not carry its name. A sheet saved from the
+    card or with Add a sheet then kept "Sheet1" as its tab and as its name, Recent Imports logged
+    "Google Sheet (Sheet1)", and local-first sent the name back to Google as `&sheet=` on its
+    Visualization API try, which reads that name instead of the gid. Now both answer
+    `sheetNames: []` and `selectedSheet: ''` (`fetchGoogleSheetRows` in
+    `worker/src/routes/imports.ts`, which no longer takes a tab name, and `importGoogleSheet` in
+    `core/storage/handlers/importFlow.ts`, whose `gviz` URL carries the gid alone). The page goes
+    on to Map columns on the headers alone (`fetchGoogleSheet` waited on a tab name, the made-up
+    one). A source saved with no tab name stores none and is named "Google Sheet"
+    (`keepSheetBody`, `sheetSourceForm.ts`). Sources saved earlier keep their `sheetName`; the
+    Worker never read it for the fetch, and local-first no longer sends it.
+  - **A published link is its own sheet.** `parseSheetUrl` (`core/importSources.ts`) read a
+    published link (`/d/e/2PACX…`) as id `e`, so `sourceForSheet` took any two published sheets
+    for one. It reads the id after the `e` now. Fetching a published link is unchanged: both
+    runtimes read it as id `e` and fail to fetch it, as before.
+  - **A published link is refused at its field, and no line asks for one.** Round 4 of the review:
+    the Import page's help said "or publish it" and Add a sheet's "(or File → Share → Publish)",
+    though neither runtime can fetch the link Publish to web gives. `readSheetUrl`
+    (`shared/importSourceSchema.ts`) now refuses a `/d/e/` link in words of its own,
+    `IMPORT_SOURCE_MESSAGES.published`: "A "Publish to web" link can't be read. In Google Sheets,
+    choose Share, set General access to "Anyone with the link", and paste that link instead." So
+    the Import page's link, Add a sheet's, and `POST /api/import/googlesheet` and
+    `/api/import-sources` on both runtimes mark it at the link before anything is fetched. Both
+    lines ask for a sheet shared by its link, and Add a sheet's placeholder lost "(shared or
+    published)". Fetching is unchanged. A source saved with a published link before (only the API
+    could: Add a sheet reads the sheet first) keeps it, as does a backup restore, which checks no
+    link: its Sync says these words at its row where it said the read failed, and the daily sync
+    skips it as it did.
+  - **Tests:** `importSourceSchema.test.ts` (three published links refused by the link rule, the
+    fetch's check and a new source's; an id that starts with `e` still read), the contract
+    scenarios "a shared Google Sheet is read for the mapping step" and "a connected source that
+    cannot be stored is refused at its field, and nothing is saved" on both runtimes,
+    `sheetForms.test.tsx` (each form marks one at the link and asks Google for nothing; neither
+    line nor the placeholder says publish) and `connectedSources.autoSyncError.test.tsx` (a saved
+    one's Sync). With the rule taken out, the Worker answered 501 and local-first 422, each after
+    asking Google, both saved a source with one (201), the forms asked Google and marked "Could
+    not access the Google Sheet from the browser.", and a saved one's Sync asked the runtime to
+    read it. `destructive-data-integrity.test.ts` saved a source with a published link; it uses
+    a shared one now.
+  - **A link with no gid is tab 0.** `sourceForSheet` takes a link with no gid and one with
+    `gid=0` as the same tab: Google opens a link without a gid on the first tab, and both runtimes
+    read the first tab for it, which is gid 0 unless that tab was deleted or moved. No runtime
+    can read a tab's gid from the sheet, so the two stay equal.
+  - **Tests:** `keepSheetEdges.test.ts` (two published sheets told apart; no gid is gid 0 and not
+    gid 7; no tab name kept or made up), `core/storage/__tests__/googleSheetTab.test.ts` (local-first
+    sends no `sheet=` to Google, even for "Sheet1", and answers no tab name), and the contract
+    scenario "a shared Google Sheet is read for the mapping step" on both runtimes (no tab name,
+    with or without one sent). Before the change all of them failed but "no gid is gid 0".
+    `sheetForms.test.tsx` expected the made-up name ("Sheet1" stored as tab and label) and now
+    expects none and "Google Sheet".
+- **The card after an import is about the last import, or it goes.** Review of 19 Nov:
+  - **A Sync's result takes it.** Connected sources drives its own flow, so after a Sync or a
+    Fetch & preview import the card still said "Imported 2 transactions" while the toast said
+    "1 imported · 2 skipped". `ConnectedSources` now takes `beforeImport` and `onImported` from
+    the page, which runs both flows' imports through one `landed()` in `Import.tsx`: an import
+    that lands takes the card, with the balances it changed. A Sync's card has no sheet row (the
+    sheet is saved). The toast stays, as the Sync button can be a screen below the card.
+  - **A failed import leaves it as it was** (round 4). `beforeImport` took the card down as any
+    import started, so a failed one, a Sync of another sheet say, left no card, and an unsaved
+    Save sheet offer went with it. `beforeAnImport` now only reads the balances; `landed()`
+    replaces the card and clears the balances list it showed. Test: `importPageTop.test.tsx`
+    "stays as it was when a Sync fails": the same card element, its text and the name typed into
+    the offer after the failed Sync; then a Sync that lands takes it, and one with nothing new
+    shows no balances from the import before. With the card taken down at the start again, it
+    fails at the failed Sync; without the balances cleared in `landed()`, at the nothing-new
+    Sync.
+  - **Deleting its import in Recent Imports clears it.** `ImportSummary` and the card carry the
+    import's `importId`, which the history entry holds as `import_id` (`ImportLogEntry` now names
+    it); a delete of that entry drops the card, and a delete of another entry leaves it.
+  - **A quick-add keeps it.** The floating add button's save bumps `profileVersion`, which
+    cleared the card and an unsaved Save sheet offer with it. The card now goes only when the
+    current profile changes; on a bump with the same profile its balances are read again, as the
+    entry may have moved one (the balances list remounts on the new array, so it reads them).
+  - **"Imported 1 transaction"**, where the result line said "1 transactions".
+  - **Tests** (`features/__tests__/syncSavedSheet.test.tsx`): a Sync's result in the card, the
+    card gone after its import is deleted, the card and its offer through a quick-add, and the
+    balances read again after one. The first three fail on the old page; with the balances not
+    read again, the last fails. `importFollowsWrites.test.tsx` counts the card's two reads of
+    the accounts after a Sync. Round 4 of the review: "stays when a different import is deleted
+    in Recent Imports" imports the ledger without its coffee, then a day later with it, and
+    deletes the first; the card about the second stays. With the entry's `import_id` no longer
+    compared, it fails at the card.
+- **The Save sheet offer says what Sync does.** Review of 19 Nov: Sync sends every row of the
+  sheet and the import skips the ones in already, so rows this import left out come in with the
+  first Sync. The card's sheet row now reads "Sync brings in every row of the sheet that isn't in
+  Token Circles yet.", saved or not, and when this import left rows out, "That includes the N rows
+  this import left out." `ImportSummary.leftOut` counts them in `handleImport`. What Sync does is
+  unchanged. Tests: the two offer cases in `syncSavedSheet.test.tsx` (both fail on the old copy);
+  `importPageTop.test.tsx` and `import-page-top.spec.ts` read the new line.
+  - **Round 4: the count is the one Sync's dedupe gives.** It was rows not sent less those here
+    already by the dry run, the invalid ones and every copy of another row, on the reasoning that
+    Sync skips a copy again. It does not: both runtimes skip a row only for a transaction there
+    before the import, one for one, so a copy Import only new left out is new to the first Sync.
+    Two identical "Example coffee" rows: the card said nothing was left out, and the first Sync
+    booked the second coffee. `leftOut` is now the import's own dry run over every row of the
+    sheet once the import is in (`rowsASyncBringsIn`, its `imported`): the rows a Sync would
+    bring in, by the same dedupe on either runtime. Only a sheet import that did not send every
+    row asks; when the dry run fails, the card says only what Sync does. Test:
+    `syncSavedSheet.test.tsx` "counts a copy Import only new left out": the card says one row,
+    and the first Sync of the saved sheet imports exactly one, the second coffee. With the old
+    count it fails at the card.
+- **A failed Sync or Fetch & preview is said at its source's row, and a failed import in the
+  preview modal in the modal.** Review of 19 Nov, the rest of the ask to say each message where
+  it belongs. `ConnectedSources.tsx` toasted both failures, gone in six seconds from the corner
+  of the screen; now the row says it in a `role="alert"` line under its controls
+  (`source-error`, `.rowError`; the row wraps at every width so the line takes its own), until
+  the next Sync or Fetch & preview of any source. `ImportPreviewModal.tsx` showed nothing when its
+  import failed (its step's message is not drawn embedded); the flow's error now sits in the
+  footer, a line of its own above the buttons (`import-preview-error`). The success toast stays.
+  Tests: `connectedSources.autoSyncError.test.tsx` (the import's error at the row with no toast;
+  an unread sheet at the row, cleared by the next try; the modal's error above Import selected).
+  All three fail on the old code.
+
+### Loans: a chart under the card, and a card menu
+
+- **The chart under a card** (`frontend/src/features/loans/LoanChartPanel.tsx`,
+  `LoanPayoffChart.tsx`, `loanTimeline.ts`). A card's name is a stretched button
+  (`loans-item-name`, `aria-expanded`, `aria-controls`) that opens a full-row panel straight after
+  its `<article>`: `.chart-panel` spans `grid-column: 1 / -1`, and `.cards` has
+  `grid-auto-flow: row dense`, so the cards beside the opened one fill its row back in above the
+  panel instead of wrapping below it. One chart at a time: `openId` lives in `Loans.tsx`, so Back
+  from a loan's page finds it still open. It goes with its loan: a list read without the loan
+  clears it, and so does a profile switch (`state.currentProfile?.id`), so switching away and back
+  from another page does not find it open again. A second click, the panel's Close or Escape
+  closes it. Escape counts only while the Loans page is shown (`usePageActive('loans')`: pages
+  stay in the document as `display: none`), from the cards, the chart or with focus nowhere; not
+  from elsewhere on the page, not for a key another listener handled (`defaultPrevented`), and not
+  while an `aria-modal` dialog or a `role="menu"` with a box is open. A box, because Transactions'
+  entry form and the subscription scan stay in the DOM saying `aria-modal` while shut, and a hidden
+  page's dialogs do too: with every page visited, four sit in the document on Loans, none shown.
+  `getClientRects()` replaces `checkVisibility`. Closing gives focus back to the card's button and
+  scrolls it into view (`block: 'nearest'`), as Escape from another card left it out of sight.
+  When a chart higher up closes as another opens, `toggle` scrolls by the distance the clicked
+  card moved, so it stays under the pointer.
+- **Focus order stays card A, A's chart, then B and C**, though B and C sit above the chart in A's
+  row: the chart belongs to A and follows its card in the document. Deliberate.
+- **What it draws.** `loanTimeline(loan, today)` splits the shared engine's rows (`amortizeLoan`,
+  no fork) where the card does: a payment due on or before today counts as made. `today` is the
+  day the list was read (`listToday` in `Loans.tsx`), as the card's figures are, so a list read
+  after midnight on a payment day moves both. It gives made, owed, repaid (the principal: amount
+  borrowed less owed, what the card's "% repaid" measures), months left, the payoff month, extras
+  made or planned, paid off, never repaid and dated. The SVG is drawn at its measured width
+  (ResizeObserver), so its text stays 12 px: the past as a solid line in the ring gradient over a
+  filled area, the future dotted, today a dashed warm line with a Today pill and a dot on the line
+  at what is owed, the years along the axis (this year always named and banded, the rest thinned
+  to fit), extra payments as filled (made) or hollow (planned) dots with a `+€X` label while there
+  are at most six and they fit, and the payoff month at the end, or "Never repaid at this rate"
+  where the engine stops. A label goes right of its mark, or left where the right runs off the
+  chart or into another label, raised 3 px clear of the line where it runs highest over the label,
+  and never over the Today pill or today's dot and its glow. Where neither side above has room, it
+  goes under the line: under the mark, then under and to its left,
+  3 px under the line where the line runs lowest over the label, so the line never crosses it, and
+  under today's glow only as a last resort. It is left off only when none of those fits. On the
+  demo's Investment Property Loan, 5,000 paid extra at payment 20 had no label at 820, 600 or
+  390 px: the Today pill above it, the plot's edge to its left. It now sits under its mark at 820
+  and 600 px, and at 390 px, with today's glow 13 px from the mark, under that glow. A loan
+  whose first payment falls in a later year has no Today: its axis starts in that year. The
+  sentence above it (`timelineSentence`) and a four-figure readout (Repaid so far, Still owed,
+  Months left, Last payment) carry the numbers. Each figure's key is its own mark on the line: the
+  solid stretch for Repaid so far (its fall from the amount borrowed to today is that figure), the
+  dotted stretch for Still owed, the end mark for Last payment; Months left has none. A loan with
+  no schedule (no amount, or no term) shows its sentence only. The SVG is one `role="img"` named
+  by its `<title>` and described by its `<desc>` (`timelineDescription`). Motion: the box fades in
+  and drops 8 px in 280 ms, the line draws left to right (`clip-path`, 900 ms) and today fades in
+  after it; with reduced motion, a 120 ms fade only. It plays once per open: once
+  `getAnimations({ subtree: true })` have settled the panel gets `data-played` and
+  `animation: none`, as `display: none` on the hidden page started them over on every return.
+- **Its box answers for its own width** (`.chart-box`: `container-type: inline-size`, one
+  `minmax(0, 1fr)` column). The readout goes four to a row from 600 px of box, two below that,
+  two equal halves below 340 px and one to a row below 286 px (`@container`), and a figure never
+  breaks inside ("A figure in the loan chart's readout never breaks inside", below). Four need 525
+  px with €1,182,363.57 owed and 508 px
+  with €195,000.53, measured at 1440 px.
+  The viewport query it replaces left the box overflowing between 769 and 925 px and between 561
+  and 637 px: at 820 px, with the sidebar shown, the box had 426 px and the readout needed 532,
+  Close was cut to nothing and the SVG was drawn to the overflow. The sentence on top runs the
+  box's width (`max-width: 70ch` left "November 2038." alone on a second line) and wraps balanced.
+- **Loading.** `createLoanRecord` (`loanRecord.ts`, taken out of `LoanDetail.tsx`, which uses it
+  too) gives the panel the listed row when it carries its rate periods and extra payments
+  (local-first) and fetches `GET /api/loans/:id` when it does not (the Worker's list leaves them
+  out); the newest answer wins, and a failure shows Try again. Once the loan is there, a frame
+  later, the panel scrolls itself into view (`scrollBy`, smooth unless motion is reduced) without
+  taking its card off the top, or under what the page keeps clear there: the page's
+  `scroll-padding-top`, which on a phone is the floating menu button's 48 px (at 390 x 600 the
+  card stopped at 16 px, under the button). `LoansOverview` loops over loan ids rather than row
+  objects, so a list read again after a write keeps the same card and chart nodes: no replayed
+  draw, no lost focus. The page keeps no bottom room of its own for the floating add button any
+  more: `.main` keeps it for every page (Layout.module.css).
+- **The card menu** (`frontend/src/components/OverflowMenu.tsx`, shared with `SubscriptionCard`):
+  Add an extra payment (a loan you can change, with payments left), See every payment, and Edit and
+  Delete (a loan you can change). Its items are a memo of whether the loan can be changed and is
+  paid off, and read the card's latest row when picked: built from the row, a list read with the
+  menu open built its buttons again and dropped focus. Delete asks through `showConfirm`, in the
+  words the card's delete button used. Add an extra payment sets `pendingExtra` in `Loans.tsx` and
+  opens `#loans/<id>/extras`; `LoanExtras` focuses `loans-extra-amount` when it mounts with
+  `focusAdd`, and `LoanDetail` drops the hand-off when another tab is picked before the loan
+  loaded. The card's edit and delete icon buttons and the name's link to the schedule are gone;
+  What if stays.
+- **`OverflowMenu` follows the WAI-ARIA menu button pattern.** The menu is portalled, which took it
+  out of the tab order. Opening now focuses its first item (ArrowUp on the trigger, the last), the
+  arrows wrap, Home and End jump, Escape and Tab close it with focus back on the trigger (Tab is not
+  prevented, so the browser moves on from there), and an item closes the menu before it runs. A menu
+  with no room below opens above. A scroll closes it only when the trigger has moved since it
+  opened: scroll events come a frame late, and the one for a scroll that came with the opening press
+  closed the menu at once (seen at 390 px when the page scrolled to the trigger as it was pressed).
+  Items are 44 px tall on a coarse pointer, and the trigger and icons fall back to
+  `--text-secondary`, as `--text-muted` is not a theme token. The focused item draws a 2 px
+  `--primary` ring (4.6:1 on Dawn's menu, 5.2:1 on Orbit's); hover keeps the tint, which focus used
+  to share at 1.14:1. The menu paints the floating pair, `--surface-floating` and
+  `--border-floating` ("Every floating surface draws its own edge", below): #222b47 with a #5b698c
+  edge in Orbit Dark and white with #a1a9bd in Dawn Light, an edge of 3.07 and 2.35:1 on the card,
+  where it was the card's own colour with a 1.32:1 border. It sits at z-index 1500, above the
+  floating add button, which covered its corner on a phone.
+- **Card figures** (`.figures`): `repeat(3, minmax(max-content, 1fr))` and a 12 px column gap, so
+  an amount takes the width it needs. With `minmax(0, 1fr)` and `overflow-wrap: anywhere`,
+  €175,923.83 broke after the 8 at 390 px.
+- The Loans tour's "Your loans" step says what a card opens and what its menu holds. Its anchors
+  are unchanged.
+- **Tests:** `loanTimeline.test.ts`, `loanPayoffChart.test.tsx` and new cases in `loanCopy.test.ts`
+  (the split at today and the due-today boundary, today on the line, this year, extra labels only
+  while few, on the left at the right edge and clear of today's glow, the demo loan's two extras
+  labelled at a phone's, a 600 px and an 820 px chart width, by their marks and clear of the line,
+  Today and each other, paid off, never repaid, no
+  start date, a first payment next year, the title and description, every sentence and the
+  description). `loansPage.test.tsx`: open and close, one at a time, Escape and each exception (a
+  shut dialog with no box, another page shown), the card brought into view on Escape, the scroll
+  that keeps a clicked card in place, the same chart node after the list is read again, today from
+  the list, a loan with no schedule, a deleted loan, a list read and a profile switch that forget
+  the open chart, a fetched loan and Try again, the readout's labels and keys, the menu by state
+  and kept open with its focus through a list read, the extras focus hand-off and its drop, See
+  every payment. `overflowMenu.test.tsx`: the keyboard pattern, a scroll that moves nothing, and
+  where it opens (under, above, under when neither has room). `frontend/tests/loan-chart.spec.ts`
+  (`@smoke`, local-first, its own loans): same-row cards keep their place and the panel spans the
+  grid, Escape and focus, today and the sentence, one chart at a time, the opening played once,
+  the menu by keyboard to a saved extra payment and its planned mark, its focus ring and its edge
+  in both themes, a seven-figure loan's chart inside its box from 1440 to 390 px, and on a phone
+  the panel straight under its card and in view, its card clear of the menu button on a short
+  screen, amounts on one line, the menu staying open and above the add button, and the only
+  loan's chart ending above the add button when scrolled to the end. Specs that edited, deleted
+  or opened the schedule from a card go through the menu now (`loans.spec.ts`,
+  `amortization-table.spec.ts`, `loan-form-errors.spec.ts`,
+  `release/s02-pages-follow-writes.spec.ts`). Each guard was taken out and its test seen failing.
+
 ### Fixed
 
+- **The sign-in dialog's focus test waits for its history entry to be taken back.**
+  `loginModal.backGesture.test.tsx` ("starts in the email field, and goes back to the button that
+  opened it on Escape", from #711) pressed Escape and checked one `settle()` later that the dialog
+  had shut. The dialog shuts only once `afterHistoryStep` has taken its entry back, on purpose (a
+  captcha token that arrives meanwhile must not send), and jsdom pops on a later task that one
+  `settle()` does not always outlast. A diagnostic run showed it: in the failing runs Escape had
+  reached the dialog and the pop came, just after the check. The test failed 11 times in 80 local
+  runs (40 plain, 40 pinned to one busy core) and once in main's CI on 8f54a6fe. It now waits with
+  `nextPop()`, as the file's other Escape tests do: 0 failures in the same 80 runs. Test only; the
+  dialog was right.
+
+- **The dialog specs click a calendar day, not the shut catalog's 1Password row.**
+  `dialog-focus.spec.ts` and `dialog-tab-trap.spec.ts` (Bills) took the first
+  `[role="button"][tabindex="0"]` on the page whose text starts with a digit. The shut
+  subscription catalog stays on the page, faded out and inert, and its 1Password row is such a
+  button; Playwright counts opacity 0 as visible. Since the calendar's first load waits in the
+  calendar's place instead of suspending the page (`fix(bills)`, ff73ade5), that row was the first
+  match while the month loaded, and the click on it was intercepted until the test timed out. The specs
+  passed on the loan-chart branch, which has no such wait; on the merge they failed every time.
+  Both specs now look inside
+  `bill-calendar-grid`.
+- **The scan's notice for a deleted category is the one the spec expects.**
+  `subscription-form-errors.spec.ts` still expected the Worker's words, "Choose a category from
+  the list, or leave it blank.", for a scan row whose category was deleted in another tab. Since
+  `fix(scan)` (9429abd3) the scan says what failed and sends you to Bills: "The scan chose a
+  category this profile doesn't have. Add it from Bills and pick one there." The spec now expects
+  that, in both modes.
+- **A bank's name counts in an account's name only where no letter touches it.**
+  `resolveTargetAccount` (`shared/bankImport/accountResolver.ts`) took an account whose name or
+  bank name held the bank's id anywhere, so an ING statement went into the first account with
+  "ing" in it (Main Checking, Savings, Spending), on Bank Imports and in setup. The test is now
+  `accountNamesBank(account, bankId)`: the id, of any length, with no letter on either side
+  (Unicode letters and the marks that join them, compared in NFC; digits, spaces and punctuation
+  are edges). The first version of this branch kept a longer id inside a word, for German names
+  ("Stadtsparkasse"); the review of 19 Nov found "Erstes Konto" and "Mein erstes Girokonto"
+  naming Erste, "Otherwise" Wise and "Revolution" Revolut, and a digit hiding a short id ("ING2",
+  "pbz2"), and maff chose one rule for every id. So "Stadtsparkasse Giro" no longer names the
+  Sparkasse adapter; "Sparkasse Giro" does. No lookbehind in the pattern, as Safari before 16.4
+  throws on one. A remembered choice and stored identifiers come first, as before. Setup's
+  statement step uses the same test (`statementTargets.ts`). Tests in
+  `core/bankImport/__tests__/bankImport.test.ts` ("account resolver"): the review's names, and
+  the seven names of the first version (five that name their bank, Shopping and Booking that do
+  not). Before the change the new case failed on "Erstes Konto" and "Mein erstes Girokonto".
+  - **Round 4: compound tails, other scripts and digits.** Whole words dropped every German
+    compound: "Stadtsparkasse Giro" and "Kreissparkasse Köln", common names, no longer named
+    Sparkasse. Whole word stays the default; a bank commonly at the tail of a compound
+    (`COMPOUND_TAILS`) is named by a word that ends in it, letters before and none after
+    ("Kreissparkasse Köln" yes, "Sparkassen Giro" and "Sparkassenbuch" no). Of the banks the app
+    reads, only `sparkasse` is marked; Volksbank and Raiffeisenbank have no reader. A letter of
+    another script is now an edge, as only Latin letters (and marks) join a word made of a Latin
+    id: "Revolut口座" and "ING銀行" name their banks, "éING" still does not. A digit joins the
+    word only on a side where the id's own character is a digit: "N267 account" is not N26,
+    "ING2" and "Erste2" still name theirs. "Erstes Konto" still does not name Erste. Tests: three
+    cases in the same file, one per rule; with `COMPOUND_TAILS` empty, with `\p{L}` in place of
+    the Latin script, or with digits never joining, its case fails.
+    On Bills and Import, `SubscriptionScanModal` was `max-height: calc(100dvh - 2rem)`, and the whole
+    panel scrolled in `.body`: at 2560x1440 it measured 1,408 px from the top of the screen to the
+    bottom, and the Add sat after the last row. `.modal` is now `min(720px, calc(100dvh - 2rem))`
+    (no cap at 620 px wide and below, where a phone keeps the whole screen). The panel's rows, its
+    Already tracked list and its notice are one block, `.scroll` (`data-test-id="sub-scan-scroll"`);
+    inside the modal only that block scrolls (`.modal .scroll`), between the header and the footer
+    (`sub-scan-footer`, the total, Rescan and Add), which gets a top rule. `.body` is a flex column
+    with `overflow: hidden`. Embedded in the setup wizard `.scroll` is a plain column with the
+    panel's 12 px gap, and the wizard's middle scrolls as before. Frontend only. Guards:
+    `SubscriptionScan.test.tsx` "the scan in its modal" (the rows inside the scroll block, the
+    actions and the heading outside it; the cap and the one scrolling block in the stylesheet) and
+    `subscription-scan-server.spec.ts` "the subscription scan modal on a tall screen @smoke" (16
+    detected payments at 2560x1440, 1920x1080 and 390x844: the modal within 720 px, or the screen on
+    the phone; the heading and Add in place before and after the list scrolls to its end). Both fail
+    on the old stylesheet and markup: the spec measured 1,408 px at 2560x1440.
+- **A failed Add in the scan says so above the Add, in the pinned footer.** Review of 19 Nov: the
+  scan's notice (`FormNotice`, `sub-scan-notice`) sat at the end of the rows inside `.scroll`, so
+  under a long list a refused subscription ("Couldn't add ...") was out of view while the Add it
+  answered stayed pinned. It is now the footer's first line (`.footer` a column, the total and the
+  buttons in `.footer-row`, the notice's margin 10 px), directly above the buttons, in the modal
+  and embedded in setup alike. Test: `SubscriptionScan.test.tsx` "says a failed add in the pinned
+  footer, directly above the buttons" (in the footer, not the scroll block, before Add), which
+  fails on the old place. Checked in headless Chromium with sixteen rows and a refused add (a
+  routed 400 on `POST /api/bills`): the notice in the footer, the sixteen rows still listed, at
+  1440, 820 and 390 px, light and dark.
+- **What the setup and Import captures showed out of line.** Review of 19 Nov, every capture
+  opened at full size. Sheets tab: Fetch 42 px like the link's field (39 and 43 px; the input's
+  `flex: 1` sized its height in the field's column), the help line in the form 8 px under the
+  field (the page's 24 px gap and the row's 16 px margin put it 40 px down, and 60 px above
+  Expected columns, now 24). At 480 px and under: each tab one line (13 px, 6 px padding; they were
+  64 px tall in two lines at 390), the link's field the row's width with Fetch under it, so its
+  message wraps in two lines instead of leaving "with" alone, and Expected columns' cells wrap
+  (`min-width: 540px` at 768 and under gave it a sideways scroll in a 334 px box). The card said
+  "Use the downloadable template below", which was on File Upload only: the button is in the card.
+  Map columns: a line instead of a Category types table with a header and no rows, "2 rows · 3 of
+  12 columns mapped" instead of "Total rows: 2 | Mapped: 3/12", and Cancel neutral rather than
+  outlined like Continue. Connected sources: the row's line says when it synced (it led with six
+  characters of the sheet id and "gid 0"), and on a phone Remove stays beside the name (order) at
+  40 px. Recent Imports keeps its date on one line. Setup: the
+  subscriptions step reads "Regular payments" with no lead until the scan found some
+  (`found` on the scan's exposed API), a file card with only a name has no 24 px band under it
+  (Remove's negative margins), and the link buttons sit on the paragraph's edge. Tests:
+  `onboardingForms.test.tsx` "does not say it spotted payments when the scan found none",
+  `mappingSource.test.tsx` "says what Category types needs instead of an empty table", both seen
+  failing first. The Sheets tab's numbers are from headless Chromium at 1440, 820 and 390 px.
+- **Import starts over as soon as an import is in.** The page's flow went back to its first step
+  three seconds after an import (`setTimeout(resetForm, 3000)`, from when the flow's own banner
+  said the result). The result is the card at the top of the page now, so for those three seconds
+  the preview stayed under it with Import selected and Import all live, for the same rows. It
+  resets at once (`autoResetAfterImport`; Connected sources and setup turn it off and keep their
+  own). Test: `importStartsOver.test.ts`, which fails on the timer. Also from the captures: each
+  balance row in the card is the account and its figure on one line and the way to set it under
+  them (a grid; inline where a name was short, it left the rows ragged at 820 px), and Expected
+  columns is whole on a phone rather than a 60vh box that scrolls (its wrapped rows are 768 px at
+  390). The subscription scan's modal is 96% card rather than 84: over the overlay's near-black, the
+  light theme's read grey, with Rescan's border all but gone.
+- **A saved sheet's name and an import's count stay whole.** From the second set of captures:
+  beside the sidebar at 820 px, Connected sources gave the name 113 px next to the Auto sync and
+  Preview capsule, so "Google Sheet" broke onto two lines (the made-up "Sheet1" it replaced was
+  short enough to fit). The list is a size container now, and under 600 px its rows lay out as on a
+  phone: the capsule on a line of its own, Remove beside the name. Recent Imports at 390 px broke
+  "(6 imported)" after the 6; a no-break space keeps each count with its word. Measured in
+  headless Chromium from the lines each text's boxes take: the name 2 lines at 820 before and 1
+  after, the count 2 at 390 before and 1 after, both 1 at every other width and theme.
+- **A statement in another currency stays out of setup, and its card says why.** Round 3 of the
+  19 Nov review. Balances are kept in one currency, and both runtimes answer an account in another
+  with a 409 (`worker/src/base-currency.ts`, `core/storage/baseCurrency.ts`), so the account in
+  the statement's currency that finding 3 asked for cannot exist; changing that is maff's call,
+  not this branch's. A statement that names a currency other than the base (`inOtherCurrency` in
+  `statementTargets.ts`) leaves the import as `add` reads it, as a file from a bank setup does not
+  know does (`FirstImport.tsx`): nothing of it is imported, no account is made or found for it, and
+  it takes the main account from no bank after it. Its card (`other-currency`,
+  `onboarding-import-currency`) reads "This statement is in USD. Your balances are kept in EUR, so
+  importing it would count its amounts as EUR.", and Open in Import hands it over as a file setup
+  cannot read. The rule names a new account for the base currency only, and the main account is
+  the newest in the base currency. No currency in a statement still counts as the base. The Import
+  page is unchanged: there a USD statement goes into an account named for its bank in any
+  currency, or "New account…" offers "Revolut USD" made in EUR, and its amounts count as EUR.
+  - **Tests:** `setupStatements.test.tsx` "a statement in another currency" (beside a EUR one,
+    alone with Open in Import and Skip to Done, added and removed) and four in
+    `statementTargets.test.ts`, replacing the two-currencies cases and the main account in USD.
+    Taken out one at a time: the rule's set-aside fails 4, keeping the statement in the import
+    fails 2, and `setAside` without it fails 2.
+- **A transaction sent without a currency is in the base currency on the Worker too.** Round 3 of
+  the 19 Nov review: the scan's price fields read USD beside a total in EUR. `SubscriptionScan`
+  prices a row in the currency its transactions share (`commonCurrency`, `features/chargePatterns.ts`)
+  and takes the base currency only when they have none. The capture fixture posted its transactions
+  without a currency, and the Worker's `transactionDefaults` (`worker/src/routes/transactions.ts`)
+  filled in 'USD', the column's DEFAULT, where local-first takes the base currency
+  (`localTransactionDefaults`). The Worker now reads the base currency as a paid bill does
+  (`configuredBaseCurrency(...) ?? 'EUR'`), on create and on edit. The app's own requests always
+  name one (the transaction form, quick entry, the guided orbit), and the MCP server and
+  `/api/v1/import` go through the import, which already took the base currency, so only a
+  hand-written request, a script or a fixture met it: `frontend/tests/e2e-seed.ts` posts its
+  transactions without one, so a freshly seeded fixture's rows are in EUR now. Rows already stored
+  as USD stay as they are. The scan's and Bills' own code names no fixed currency; the other hit is
+  `DEFAULT 'USD'` on `transactions.currency` and `accounts.currency` in `0001_init.sql`, which stays
+  (migrations are append-only).
+  - **Test:** contract scenario "a transaction sent without a currency is in the base currency"
+    (`shared/contract/scenarios/transactions.ts`, both runtimes): before the change it passed on
+    local-first and failed on the Worker (expected 'USD' to be 'EUR'); it passes on both after.
+  - **Round 4 of the review: the scenario's profile keeps pounds.** It expected 'EUR', the default
+    on both runtimes, so a default hard-coded to 'EUR' passed it. It now sets GBP with
+    `PUT /api/settings` first, and checks an edit that empties the currency as well as a new row.
+    That showed local-first never read a stored base currency for a transaction:
+    `localTransactionDefaults` reads the browser's (`localCurrency` in localStorage), which only
+    Settings and setup keep in step with the stored one, so local-first answered 'EUR'.
+    `transactionsCreate` and `transactionsUpdate` (`core/storage/handlers/transactions.ts`) now
+    take `ensureBaseCurrency(undefined, false)`: the stored base currency, or the browser's while
+    none is stored, as a new account does. The app's forms name a currency, so they are not
+    affected. With either runtime's default hard-coded to 'EUR' the scenario fails there (expected
+    'EUR' to be 'GBP'), and it failed the same way on local-first before its change. A paid bill
+    and a recurring rule on local-first took the browser's currency until round 5 (the next
+    point).
+  - **Round 5: a paid bill and a recurring rule take the stored base currency too.** Local-first's
+    mark-paid (`billsPayOrMarkPaid`, `core/storage/handlers/bills.ts`), a rule's run and the next
+    30 days' payments (`recurringPopulate` and `recurringUpcoming`, `recurring.ts`) wrote or
+    counted in the browser's currency (`getLocalCurrency()`), whatever base currency was stored,
+    where the Worker reads the profile's. All three take `ensureBaseCurrency(undefined, false)` now,
+    as a transaction does. Tests, one per site, each setting the base to GBP first: contract
+    scenarios "a paid bill's expense is in the base currency", "a rule adds its transaction in the
+    base currency" and "upcoming recurring payments are counted in the base currency". Each failed
+    on local-first before its change (expected 'EUR' to be 'GBP') and passed on the Worker; all
+    three pass on both now. `localHandlers.recurring.test.ts` clears the stored settings between
+    its tests: its base-currency test set the browser's to GBP over the 'EUR' an earlier test's
+    account had stored, and passed only while the browser's was read.
+  - **A quick entry test waits for what it did not wait for.** The read of the stored base
+    currency moved the handling of a save in `quickEntryOffersActiveProfile.test.tsx` ("files an
+    entry under the active profile", which waits only for the request to be sent) into the next
+    test's seed, which clears the profiles. The local router found the save's profile gone, made a
+    "Personal Profile" (id 4) and made it current, and the next test's App opened on it: "the
+    command bar matches only the active profile's categories" failed three runs in three, at
+    `expected 4 to be 1`. The file's `apiFetch` stand-in keeps the requests still being answered,
+    and each test ends when they are; without that wait it fails again.
+- **The scan's modal asks to adjust a price or period only over rows that have one.** Round 3 of
+  the 19 Nov review: "Recurring charges we recognized · adjust price or period" sat over "No known
+  subscriptions found". `SubscriptionScanModal` (Bills and Import) reads `adjustable` from the
+  panel's `expose` (the rows not tracked yet, none while it scans) and shows the line only when it
+  is above zero: not over the empty state, "No transactions to scan yet.", a rescan's spinner or
+  rows that are all tracked already. The setup wizard has no such line.
+  - **Test:** `SubscriptionScan.test.tsx` "asks to adjust a price or period only over rows that
+    have one" (rows, a rescan, a charge that does not recur, no transactions, all tracked). Before
+    the change it failed over the empty state; with the `Show` taken out, or with the panel counting
+    rows while it scans, it fails at the rescan.
+- **A refused add in the scan says what failed and what to do, for a detail it shows no control
+  for.** Round 4 of the review: the notice passed the runtime's words through, "Couldn't add
+  "Spotify". Choose a category from the list, or leave it blank.", in a modal with no category
+  control. A row has a price and a billing period; a refused price is marked at its row and a
+  refused period keeps the runtime's words. For anything else `insteadOf` (`SubscriptionScan.tsx`)
+  says it in the scan's words, about one subscription or several: a category ("The scan chose a
+  category this profile doesn't have. Add it from Bills and pick one there."), a name over
+  `BILL_NAME_MAX`, a due date, and any other detail ("A detail the scan doesn't show was refused.
+  Add it from Bills, where every detail can be changed."). `refusedMessages`
+  (`refusedSubscriptions.ts`) takes a host's own words (`instead`) and still says each reason once;
+  the catalog sends none, so it is unchanged. The category case is real in local-first with
+  several profiles selected: there `GET /api/categories` and the transactions answer every
+  selected profile's, the scan filed a row under a category from them, and the bill goes to the
+  current profile, which refuses another profile's category. Round 5 makes the scan pick the
+  current profile's (the next entry).
+  - **Tests:** `SubscriptionScan.test.tsx` (each of the four details, a refused period in the
+    runtime's words, two refused for one detail said once with "them", and the two notice tests
+    that expected the runtime's words) and `refusedSubscriptions.test.ts` (a host's words, one or
+    several). With the scan's words taken out, seven fail; with `refusedMessages` ignoring them,
+    eight.
+- **The scan files what it adds under its own profile's categories.** Round 5 of the 19 Nov
+  review. In local-first with several profiles selected, the scan reads every selected profile's
+  categories and charges (the list handlers read the selection; for the scan's requests the
+  Worker answers the active profile alone), and it filed a row under the first category of the
+  name it looked for, or, for a regular payment, under the category its charges are filed under:
+  another profile's as often as its own. The bill goes to the active profile, and both runtimes
+  refuse another profile's category, so the add was refused. `categoryOf` (`SubscriptionScan.tsx`)
+  files a row only under a category of the profile the add writes to (`activeProfileId()`): a
+  named find takes the first of its hints that profile has, and a regular payment whose charges
+  are filed under another profile's category takes the active profile's of the same name and
+  type, or none. Detection still reads every category it is given, so a home's charges filed
+  under another profile's Housing still make a bill. A category without a `profile_id` counts as
+  the active profile's; both runtimes send one.
+  - **Neither runtime takes such a bill:** the contract scenario "another profile's bill is not
+    read, changed, paid or removed" posts one on the other profile's category from the active
+    profile alone and, new here, with both profiles selected, as a household's scan sends it. Both
+    are refused at `category_id` (400) in local-first and on the Worker, and neither profile gains a
+    bill.
+  - **Tests:** `SubscriptionScan.test.tsx` "in a household": a find whose first hint only the
+    other profile has goes under the active profile's Streaming, and one with no hint the active
+    profile has goes under none (before: the other profile's Entertainment, 21 for 11); a regular
+    payment filed under the other profile's Housing goes under the active profile's and is still a
+    bill, and one whose category has no namesake here goes under none (before: 22 for 12). With
+    the active-profile filter taken out both fail; with the same-name match taken out, the second.
+  - **Round 6: the scan reads only the active profile's charges.** In local-first
+    `GET /api/transactions` answers every selected profile's rows (the list handlers read the
+    selection), so a household's scan proposed another profile's subscriptions as bills for the
+    active one, and Add put them there. `ofActiveProfile` (`SubscriptionScan.tsx`) keeps the
+    charges of the active profile, as the Worker answers the scan, and `ownCategories` uses it too.
+    A row without a `profile_id` counts as the active profile's; both runtimes send one. With only
+    another profile's charges, the scan says there is nothing to scan, as it does on the Worker.
+    The list handlers are unchanged: reading the scope there is a follow-up.
+    - **Tests:** `SubscriptionScan.localFirst.test.tsx`, on the real router and fake-indexeddb
+      with two profiles selected: the active profile's Spotify is found and the other's Netflix is
+      not (before: both), and with only the other profile's charges the scan says there is nothing
+      to scan (before: it proposed Netflix).
+- **The Bills header's buttons stay whole at every width.** Round 3 of the 19 Nov review. At
+  820 px, beside the sidebar, Scan transactions, Browse catalog and Add Subscription took two lines
+  each next to the title, and at 390 the third ran past the screen's edge: 60 px tall each at both
+  widths, and Add Subscription's right edge at 416 of 390. The header is a container now
+  (`bills-header` in `BillsPage.module.css`): narrower than 640 px, the buttons go under the title
+  and fill its width, two to a row where they fit and one where they don't, and on touch each is
+  44 px tall at least. The rule at 768 px that gave the primary `width: 100%` inside a row that
+  shrank to fit is gone. Measured after, in both themes: one line each at 1440, 820 and 390 px; at
+  820 Scan transactions and Browse catalog share a row (238 and 222 px) above Add Subscription
+  (468), at 390 likewise (177 and 161 above 346); 44 px tall on touch, and 39 with a mouse at 1440
+  as before. The Regular Bills tab's Add Bill fills the width below 640 px too.
+  - **Test:** `bills.spec.ts` "the header's buttons @smoke", with a mouse and on touch, at 1440, 820
+    and 390 px on both tabs. Before the change it failed at 820 (two lines) and, on touch, at 1440
+    (39 px). Taken out one at a time, the container query, the container and the wrap each fail at
+    820, and the touch height at 1440.
+- **The Bills header's description stays with its title.** Round 4 of the 19 Nov review. Where
+  the buttons go under the title (narrower than 640 px: 820 beside the sidebar, and 390), they sat
+  between "Bills" and the line that says what the page is for: at 820 that line was 116 px below
+  the title. The title and its line are one block now (`header-title` in `Bills.tsx` and
+  `BillsPage.module.css`), so the buttons sit beside both at 1440 px and come after both below 640.
+  - **Test:** `bills.spec.ts` "the header's description @smoke", at 1440, 820 and 390 px on both
+    tabs: the line starts under the title and within 24 px of it, and each button is under the line
+    or to its right. Before the change it failed at 820 (116 px).
+- **The Bills tabs keep their labels on one line.** At 390 px the three tabs shrank to fit and
+  "Regular Bills" took two lines. Each tab keeps its width and its label on one line
+  (`flex: 0 0 auto` and `white-space: nowrap` on `.tabBtn`), so the strip scrolls sideways, and the
+  tab chosen, by a tap on the part of it the strip shows or by a link, is brought whole into the
+  strip: an effect on `billTab` in `Bills.tsx` scrolls the strip, not the page.
+  - **Test:** `bills.spec.ts` "the tab strip @smoke", at 1440, 820 and 390 px: each tab, chosen
+    with the strip scrolled back to its start, ends whole in the strip, each label is one line,
+    and at 390 the strip scrolls. Before the change it failed at Calendar at 390 px, not whole in
+    the strip. Taken out one at a time, the effect fails there too, and `nowrap` with
+    `flex: 0 0 auto` at "Regular Bills" (two lines).
+- **The Bills calendar's first load waits in the calendar's place.** Round 5 of the 19 Nov
+  review. The first switch to Calendar swapped the whole page, header and tab strip with it, for
+  the page-level loading state until the month came in. `BillCalendar.tsx` read its month with
+  `calendarData.latest`, and before a resource's first answer `.latest` reads it as
+  `calendarData()` does, which hands the wait to the nearest `<Suspense>`: App's, around the page.
+  The comment above it said it never did. `cal()` now reads `.latest` only once the resource has
+  answered (its `state` is neither `unresolved` nor `pending`), so until then the calendar's own
+  "Loading calendar..." stands in its place. An error still reaches the page as before: `.latest`
+  throws it. The loading state and the grid have test ids (`bill-calendar-loading`,
+  `bill-calendar-grid`).
+  - **Tests:** `bills.spec.ts` "the calendar @smoke" holds `/api/bills/calendar` and switches to
+    Calendar: the tab strip and the header stay on the page and the calendar's loading state shows,
+    and once the month is let through the grid replaces it. Before the change it failed at the
+    strip (not found). "The tab strip @smoke" no longer loads the calendar once before measuring,
+    and each tab's tap now has to leave the strip on the page: before the change it failed at
+    Calendar at 1440 px, the strip gone.
+- **Map columns says what an empty Account setup cell means.** Round 4 of the 19 Nov review,
+  `ImportMappingStep.tsx`. A value typed as an expense or income had "—" under Account setup. It
+  says "Not an account" now (`.categoryTableNone`). Test: `mappingSource.test.tsx` "says in words
+  that a category has no account to set up", which failed on the dash before.
+- **Words in the display face stand apart, on every page.** "Map columns" read almost as one word
+  (round 4 of the 19 Nov review). It is the space, not `.mappingTitle`, which sets no letter
+  spacing: every `h1` and `h2` is set in Fraunces 600 with -0.01em letter spacing
+  (`styles/index.css`), and in Chromium the space between the two words was 2.86 px at 15 px
+  (0.19em). From the ink of "p" to the ink of "c" that is 0.18em, where Inter leaves 0.27em. Round
+  4 widened that heading alone, which left "Recent Imports", on the same page, at 0.205em. The space
+  belongs to the face's words now: `--font-display-word-spacing: 0.08em` sits beside
+  `--font-display` (`themes/dawn-light.css`), and every rule that sets words in the face sets
+  `word-spacing` to it: `h1, h2` and 11 other rules (titles and card headings). The face's figures
+  and the boot screen's name go without it (round 6, below). `.mappingTitle`'s own rule is gone.
+  Progress's "Your next step" is an h2 that `.eyebrow` sets in Inter, and it takes
+  `word-spacing: normal` back. Measured on 22 screens (every route, a page that does not exist and
+  the sign-in screen) at 1440, 820 and 390 px in both themes, before and after: 690 `h1` and `h2`,
+  and not one gained or lost a line. The two that take two lines, "Compound Interest Projector" and
+  "Emergency Fund Tracker" at 390, took two before. The 192 other elements in the face on those
+  screens (values, card titles), measured with the space and again without it, take the same lines
+  and overflow their boxes no more. The PWA install screenshots in `public/screenshots/` show
+  headings in the face and would change if re-shot; they were not, and no test compares them.
+  - **Tests:** `import.spec.ts` "the words of each heading on the Import page stand apart": Map
+    columns, then Recent Imports after an import, each at least 0.25em and in Fraunces. On round
+    4's stylesheets it failed at Recent Imports (0.205em); with the `h1, h2` rule's line taken out
+    it fails at Map columns (0.19em). `src/__tests__/displayWordSpacing.test.ts` reads the
+    stylesheets: every rule that sets words in the face sets the word spacing, a rule for a figure
+    or one that tracks its letters open does not, the token is 0.08em and declared once, and an
+    `h1` or `h2` that a class sets in another face gives the space back. All but the second fail
+    on round 4's stylesheets.
+  - **Round 6: figures keep the face's own space.** Round 5 put the word spacing on every rule in
+    the face, figures too. An amount written the hr-HR or de-DE way has a no-break space in it
+    ("1.234,00 €"), and Chromium widens that space like any other. In the Dashboard's net worth
+    figure (`.metric-value`: 28 px, one line, an ellipsis at its end) "1.234,00 €" measured
+    143.45 px with the word spacing and 141.20 px without, so an amount that just fit would be cut
+    short for nothing. The word spacing is on the rules that set words now and off the 8 that set
+    a figure (`.metric-value`, a goal's `.progress-percent`, `.ringAmt`, the four `.coreValue`
+    rules and `.radarPct`) and off the boot screen's name (`.boot-name`), which its +0.02em
+    tracking already opens. The same amount in `.metric-value` measures 141.20 px now, its width
+    with no word spacing. Getting started's heading is an `h3`, which nothing tracks (only the
+    `h1, h2` rule takes -0.01em), and it keeps the word spacing as a heading: set the way its rule
+    sets it (16 px, 600, no tracking), its space is 0.19em without the word spacing and 0.27em
+    with it.
+    - **Tests:** `displayWordSpacing.test.ts` "is left off a figure, and off a name that tracks
+      its letters open" failed on round 5's stylesheets, naming those 9 rules; "is set by every
+      rule that sets words in the display face" fails at `h1, h2` with that rule's line taken
+      out.
+- **Recent Imports' line wraps under its name.** At 390 px an entry's line went on under the
+  summary's own marker, so "(12 imported)" started at the row's edge, at 42 px against the name's
+  56.3. The marker is an SVG arrow in a column of its own now (`.logSummary` in
+  `Import.module.css`: a two-column grid with the native marker hidden, and the arrow turns down
+  while the entry is open), so the line goes on under the name: both lines start at the name's
+  edge, 60 px, in the captures at 390.
+  - **Test:** `import-page-top.spec.ts` "Recent Imports goes on under the name where its line
+    wraps, at 390 px @smoke": the arrow sits before the name on its line, and each line of the
+    words starts where the name does. Before the change it failed at 42 against 56.3. With the grid
+    taken out the arrow, a block by the preflight's `svg { display: block }`, sits above the name,
+    and the test fails at the arrow (its right edge at 54, the name at 42).
+- **A sheet neither runtime can read is marked at its link with how to share it.** Rounds 5 and 6
+  of the 19 Nov review. When every way local-first has of reading a sheet fails, `importGoogleSheet`
+  (`core/storage/handlers/importFlow.ts`) answers 422; when the Worker cannot read a sheet's CSV
+  export, `fetchGoogleSheetRows` (`worker/src/routes/imports.ts`) answers 501. The Import page and
+  Add a sheet mark either at the link with the answer's `error`, and the two said different things,
+  neither of them how to fix it. Local-first said "Could not access the Google Sheet from the
+  browser.", with advice in a `message` that nothing showed and that first said to publish the
+  sheet to the web, whose link the field refuses. The Worker said "Could not import this Google
+  Sheet via CSV export: HTTP 404. Make sure the sheet is shared as 'Anyone with link can view'. The
+  XLSX fallback is not available on this deployment yet." Both answer one `error` now,
+  `SHEET_UNREADABLE` (`shared/importSourceSchema.ts`): "Couldn't read that sheet.", then
+  `SHARE_SHEET_BY_LINK`, the advice `M.published` ends with ("In Google Sheets, choose Share, set
+  General access to "Anyone with the link", and paste that link instead."), then "Or download the
+  sheet as CSV and use the File Upload tab." Local-first's `message` is gone. The Worker keeps its
+  own reason ("HTTP 404", "got HTML instead of CSV") as `reason`, which the page does not show, and
+  an unexpected error still goes to the log in its place. An empty sheet on the Worker ("No rows
+  found") says `SHEET_EMPTY` instead, the words the page already gave local-first's empty answer,
+  moved to the shared file: "That sheet has no header row to read. Check the link points at the tab
+  with your transactions." The statuses stay 422 and 501 (contract difference
+  `sheet-unread-status`). A `/d/e/` link reaches neither answer: both runtimes refuse it at the
+  link before anything is fetched. The Worker's comments that said it fetches a "published" sheet
+  say what it does: the CSV export of a sheet shared by its link.
+  - **Tests:** the contract scenario "a shared Google Sheet is read for the mapping step" asks both
+    runtimes for a sheet shared with no one: 501 on the Worker and 422 in local-first, each with
+    `SHEET_UNREADABLE` as `error` and no field. Before round 6 it failed on both, at "Could not
+    import this Google Sheet via CSV export: HTTP 404. ..." and at "Could not access the Google
+    Sheet from the browser.". `sheetForms.test.tsx` "marks a sheet it cannot read at its link,
+    saying how to share it or upload it instead" (Add a sheet) and "marks a sheet it cannot read at
+    its link, saying how to share it, not in the banner" (the Import page) read local-first's
+    answer at the field; both failed on "Could not access the Google Sheet from the browser.".
+    "marks the Worker's answer for a sheet it cannot read, or an empty one, at the link" gives the
+    page the Worker's two 501s: each is marked in its words, without its reason. It passed on round
+    5's page too, which already marked a 501 at the link; nothing tested that before.
+    `worker/test/google-sheet-errors.test.ts` pins the Worker's `error` and `reason` for an
+    unexpected error, a sign-in page, an empty sheet and a 404: all four failed on the old answer,
+    and with the empty sheet's words taken out, its case fails. The contract's stand-in for Google
+    (`shared/contract/outbound.ts`) now answers corsproxy.io, local-first's last way in, as the
+    export it fetches: it threw "a contract scenario reached the network" there, inside the
+    handler, which swallowed it.
+- **Import's messages have no em dashes.** Each is a full stop, a colon or parentheses: the
+  preview's notes, the paste help, the bank tab's "no accounts yet", Recent Imports' line and its
+  delete confirm, Connected sources' toast and remove confirm, two errors, and a skipped row's
+  reason in both runtimes (`${invariant}: ${detail}`).
+- **A workbook's sheets are chosen on Map columns, and the Google Sheets tab lists no tabs.**
+  maff, 19 Nov: what choosing an "Available sheets" chip did was unclear, and the label sat above
+  the chips' line. File Upload drew a workbook's sheets as chips, but an upload that reads goes
+  straight on to Map columns (`handleFileUpload` calls `goToMapping`), so they were never on
+  screen. `ImportMappingStep` now draws them under the source line as a labelled group
+  (`import-map-sheets`: role `group`, label "Sheet", `aria-pressed` on the sheet read,
+  `chooseUploadedSheet` on click) with a line that says choosing another matches its columns
+  instead. The Google Sheets tab listed `sheetNames`, which both runtimes answer as the one tab
+  the link opens on, and `resetForm` kept them: after an import "Sheet1" sat under the emptied
+  link, and choosing it read a link that was no longer there into the page's error banner. The list
+  and `handleSheetTabClick` are gone, `resetForm` clears `sheetNames`, and the line under the link
+  (`import-sheet-help`) says the link picks the tab. `.sheetPicker` puts the label on the pills'
+  middle line (flex, `align-items: center`), and the pills are 32 px tall. Tests:
+  `features/__tests__/importPageTop.test.tsx`, the page in local-first with Google's CSV stubbed:
+  no "Sheet1" button after an import and its reset, and a two-sheet workbook shows the group on
+  Map columns, where choosing April moves `aria-pressed` and the source line. Both fail on the old
+  code (`expected [ …(13) ] to not include 'Sheet1'`; `expected null not to be null`).
+- **Every page leaves room for the floating add button.** The button (`.fab`, fixed bottom right)
+  sat over the end of a page's last row: `main`'s content ran 54 px below the button's top on every
+  page. With the example data something was painted under it at the end of 11 of 19 pages at 390 px
+  wide (the View all link on Accounts, What if on the last loan, the storage line in Settings) and 2
+  of 19 at 1440 (Analytics, Import), asked of the page with `elementFromPoint` at nine points inside
+  the button. The button's size and its gap from the screen edge are now two custom properties on
+  the shell, `--fab-size` and `--fab-offset` (56 and 22 px; 52 and 16 px up to 620 px wide), which
+  `.fab` reads, and `.main` ends with
+  `padding-bottom: calc(var(--fab-size) + 2 * var(--fab-offset))`, set after every `.main` padding
+  shorthand in `components/Layout.module.css` because a later shorthand would reset it. Content now
+  ends 22 px above the button, 16 px on a phone, on all 19 pages. The 404 page's `min-height` takes
+  the same room off, so it still does not scroll. `tests/floating-button-room.spec.ts` (`@smoke`,
+  1440 x 900 and 390 x 844) scrolls Analytics, Import, Accounts and Settings to their end; on the
+  old stylesheet it fails with Analytics ending at 875.5 px against a button top of 822.
+- **The two quick entries are inert while shut, and closing one hands focus back.** `CommandBar` and
+  `GuidedOrbit` stay mounted so they can fade, and kept `role="dialog"` with `aria-modal="true"`
+  while shut (opacity 0, `pointer-events: none`). Chromium's accessibility tree listed both dialogs
+  on every page (read over CDP, `Accessibility.getFullAXTree`), and a screen reader that honours
+  `aria-modal` can keep its cursor inside a dialog nobody sees. Shut, each overlay is now `inert`
+  and its dialog has no `aria-modal`; the tree lists neither, and each one only while it is open.
+  Neither gave focus back on close: after Ctrl+K and Escape, focus stayed in the bar's hidden input,
+  `isEditableTarget` read that as typing, and the right arrow no longer stepped the period nor did
+  `?` open the shortcuts guide (in the browser the period stayed 2026-11 and the guide stayed shut;
+  with the fix it steps to 2026-12 and the guide opens). `utils/returnFocus.ts` gives focus back to
+  the element that had it before opening, when focus is still inside the shut dialog or on the page,
+  and takes it out of the dialog when there is nothing to go back to. The command bar's delayed
+  input focus (60 ms) no longer fires once the bar has shut.
+  `components/__tests__/quickEntryShutIsInert.test.tsx` has 13 cases over both; each guard was taken
+  out and seen failing.
+- **The unused tag components are deleted.** `TagFilter`, `TagInput` and `TagChips` under
+  `frontend/src/components/Tags/`, with their stylesheets, had no importer anywhere in the
+  repository (`shared/tagSchema.ts` has an unrelated `TagInput` type). They held the last rules on a
+  `.dark-mode` class, which nothing sets: the themes key on `data-theme` on `<html>`, so those rules
+  never matched. `src/__tests__/darkModeClass.test.ts` fails on any stylesheet that styles
+  `.dark-mode`, with the file and line.
+- **Every dialog has a visible edge.** Create Profile (`components/ProfileModal.module.css`) had no
+  border and left its edge to a black `box-shadow`. In Orbit Dark it is painted in the sidebar's
+  navy (`--sidebar-bg`, #070b16) over a page the 50% black backdrop dims to #05070e, and the two
+  measured 1.02:1 in the browser: its fields floated with nothing around them. Each modal declares
+  its own surface in its own stylesheet, and 14 of the 25 that paint one had no border:
+  `BulkActionBar`, `LoginModal`, `ProfileModal`, `RecurringSection`, `AccountsPage`, `BillsPage`,
+  `BudgetsPage`, `CategoriesPage`, `DashboardPage`, `GoalsPage`, `HousingPage`, `RetirementPage`,
+  `TransactionsPage` and `loans/LoanForm`. The card-coloured ones take
+  `border: 1px solid var(--border)`, like `ConfirmDialog` and the rest. `LoginModal` and
+  `ProfileModal` stay navy in both themes, and `--border` is a near-white #dde4f5 in Dawn Light, so
+  their edge comes from the sidebar's text colour instead:
+  `color-mix(in oklab, var(--sidebar-text) 22%, transparent)`, 1.51:1 against the dark backdrop,
+  where the standard `--border` measures 1.58:1. `src/__tests__/dialogEdges.test.ts` reads every CSS
+  module and fails on a `.modal`, `.dialog` or `.sheet` that paints a background without a visible
+  border.
+- **Every floating surface draws its own edge (UI-28).** Menus, dropdowns, popovers, tooltips and
+  toasts open over grounds painted like themselves, and most drew their edge in `--border`, the
+  hairline between cards. Measured in the browser on 19 Nov: the filter dropdowns, the bill
+  calendar's day popover and the section rail's labels had an edge of 1.27:1 on the card in Dawn
+  Light and 1.32:1 in Orbit Dark; the heatmap's tooltip 1.27:1 in Dawn and 1.45:1 over the graphite
+  deck; toasts 1.67 to 1.90:1 in Dawn; Chart.js tooltips drew none, and in Orbit their 80% black
+  sat 1.22:1 on the card. Two theme tokens now
+  carry the surface and the edge, set where each theme sets its grounds: `--surface-floating` and
+  `--border-floating`, at the card menu's values (#ffffff and #a1a9bd in Dawn, #222b47 and #5b698c
+  in Orbit, an edge of 2.35:1 and 3.07:1 on the card). `.instrument-deck` re-grounds Orbit in
+  graphite and sets its own pair, #202329 and #5e656d: the card menu's mix gives 2.49:1 there, 66%
+  of its `--text-secondary` gives 3.12:1. The pair paints `OverflowMenu .menu`,
+  `FilterBar .dropdownContent`, `BillCalendar .popover`, `InfoTip .panel`, `Spotlight .tooltip`,
+  `Profile .profileDropdownMenu.visible`, `Toast .toast`, `SectionRail .rail` and `.tip`, the
+  inline style of `D3HeatmapChart`'s tooltip, and the two unused dropdowns in
+  `Dashboard/PeriodNavigator.module.css` and `BudgetsPage.module.css`. InfoTip, the rail and the
+  toasts keep their tint of `--primary` or of the toast's kind, mixed into the new edge, and the
+  rail and its labels keep their translucency. Every edge now measures at least 2:1 in Dawn and 3:1
+  in Orbit and in the deck. Chart tooltips take the pair from `components/chartFloatingTooltip.ts`,
+  which `Chart` and `ChartWrapper` install as Chart.js defaults: scriptable colours read off the
+  chart's canvas each time it draws, so a theme switch needs no rebuild and a chart in the deck gets
+  the deck's pair. Their text takes `--text-primary`, since Chart.js's white would vanish on Dawn's
+  white, and `ChartWrapper` no longer sets a translucent blue tooltip of its own. Nothing else
+  changed: no layout, spacing, radius, shadow or behaviour. The tour step's edge in Dawn went from
+  3.72:1 to 2.02:1 against the page its backdrop dims; its white surface stands 4.74:1 on the same.
+  `styles/themes/README.md` lists the pair in the token contract.
+- **Tests:** `src/__tests__/floatingEdges.test.ts` lists every floating surface and fails when one
+  stops painting `var(--surface-floating)` or drawing a visible border with `var(--border-floating)`.
+  It also fails on any rule positioned absolute or fixed with a z-index and a background that is on
+  neither that list nor its list of exceptions (the sidebar, three buttons, the status-bar strip),
+  and on a theme in `THEMES`, or a block that re-grounds one, that sets no opaque pair or one whose
+  edge is under 2:1 (light) or 3:1 (dark) against `--bg`, `--bg-secondary`, `--surface`,
+  `--card-bg`, `--stat-bg` or `--table-header-bg`. `src/components/__tests__/chartFloatingTooltip.test.tsx`
+  checks that the Chart.js defaults read the tokens off the canvas and fall back to Chart.js's own
+  colours, that `Chart` and `ChartWrapper` install them, and that `ChartWrapper`'s defaults leave
+  the surface and the edge to them.
+- **Compare's what-if chart no longer sets off a resize loop.** `loans/LoanBalanceChart.tsx` took
+  its width inside its `ResizeObserver` callback. A new width gives the chart a new height (its
+  payoff labels wrap into more rows when it is narrow), so the box it watched resized in the same
+  frame, and Chromium reported "ResizeObserver loop completed with undelivered notifications" on
+  every opening of Compare: 12 of 12 in a headless run at 390, 600, 820 and 1440 px, and as an
+  unhandled error in the e2e log of `loans.spec.ts`. It now measures its box once on mount, before
+  the first paint, and takes each later width a frame after the observer reports it, as
+  `LoanPayoffChart` does: 0 of 12. `loans/__tests__/loanBalanceChartResize.test.tsx` fails when a
+  width is set inside the callback, or when the chart first paints at its made-up 640 px.
+- **An (i) explanation opens beside its icon, wherever the icon sits.** `components/InfoTip.tsx`
+  places its `position: fixed` panel from the icon's box in window coordinates, and rendered it next
+  to the icon. An ancestor with a `backdrop-filter`, a `transform` or a `filter` becomes the
+  containing block of its fixed descendants, and Dashboard's metric cards blur what is behind them
+  (`.metric-card` in `features/DashboardPage.module.css`, which also hides its overflow), so each
+  card's tip opened as far below its icon as the card sat from the top of the window, and the card
+  clipped it. Measured on 19 Nov in a headless run with the page at the top: all four (Net Worth,
+  Income, Expenses, Balance) opened 431 px below their icon at 1440x900, two of them also past the
+  right edge, and 427 px below at 390x844, off the bottom of the window every time. The panel now
+  renders at the end of `body` through Solid's `Portal`, where no ancestor can move or clip it. A
+  `display: contents` wrapper around it carries the theme scopes its icon sits in (`THEME_SCOPES` in
+  `core/theme.ts`, today `instrument-deck`), so a tip in the Analytics or Portfolio deck still paints
+  the deck's surface, #202329, and mixes its edge from the deck's #5e656d. Its z-index goes from 1000 to 10001: outside every dialog's
+  stacking context now, it has to clear the highest dialog overlay (10000) to show over a dialog it
+  was opened in. Hover, focus, the `aria-describedby` link, Escape and outside-click are unchanged;
+  outside-click already tested the panel by reference, not by where it sits in the page. Pinning
+  did change: a pinned panel outlived its page, which "A pinned (i) explanation closes with its
+  page", below, fixes. After the change a script opened every tip on Dashboard (4), Budgets (1) and Analytics (17)
+  at both sizes: all 22 inside the window and beside their icon, as Budgets' and Analytics' already
+  were.
+- **Tests:** `frontend/tests/info-tip-placement.spec.ts` (@smoke) opens Net Worth's tip from the
+  keyboard at 1440x900 and on a 390x844 phone, and fails when any part of the panel leaves the
+  window, when it is more than 12 px above or below its icon, or when the icon's centre is not over
+  it; with the portal taken out it measured 251 and 372 px. `src/components/__tests__/InfoTip.test.tsx`
+  checks that the panel renders outside the element that holds its icon, wears the deck's scope in
+  the deck and none outside one, and stands above every overlay rule in the CSS modules.
+  `src/__tests__/floatingEdges.test.ts` fails on a block in `styles/themes/` that re-grounds a theme
+  under a class `THEME_SCOPES` does not list.
+- **An (i) explanation sets its own type.** `InfoTip`'s `.panel` now declares
+  `font-family: var(--font-inter)` and `font-style: normal` beside the `font-weight: 400` it had, so
+  its words read as body text wherever it renders. Analytics' and Budgets' titles each hold a tip:
+  measured on 19 Nov in Dawn and Orbit, the panel sat inside the title before this round and read in
+  the title's Fraunces; it now reads in Inter at 400. The portal above already takes the panel out
+  of the title, and this keeps its type from depending on where it renders.
+- **Tests:** `src/components/__tests__/InfoTip.test.tsx` gives the heading and the page the title's
+  serif, bold and italic, and fails unless the panel's computed type is `var(--font-inter)`, 400
+  and normal.
+- **A pinned (i) explanation closes with its page.** Since the panel moved to the end of the page, a
+  tip pinned open with a click or a tap stayed open when its page was left without a press: Back on
+  a phone, Alt+Left, a link or a hash change. Every visited page stays mounted and is hidden with
+  `display: none`, so the tip was never disposed, and its hidden icon measures nothing: on 19 Nov
+  Net Worth's tip, pinned on Dashboard, sat at top 6, left 8 over Loans, above the toasts, until the
+  next press anywhere. `components/InfoTip.tsx` now watches its icon with a `ResizeObserver` while
+  the panel is open and closes the moment the icon is no longer drawn (`checkVisibility()`, or a
+  walk for `display: none` where that is missing); `place()` closes it too rather than place it from
+  a hidden icon, and never places it from an empty box.
+- **Tests:** `src/components/__tests__/InfoTip.test.tsx` pins a tip, hides the element around it and
+  fails unless the panel is gone, once when the browser reports the icon's box and once when the
+  page scrolls. `frontend/tests/info-tip-placement.spec.ts` (@smoke) pins Net Worth's tip with a
+  click at 1440x900 and goes to Loans by hash, and taps it on a 390x844 phone and goes Back; each
+  fails while a panel is left, as each did before the change.
+- **The heatmap's tooltip paints the deck's colours.** `components/D3HeatmapChart.tsx` appends its
+  tooltip at the end of the page, outside the chart, and the tooltip took its `--surface-floating`
+  and `--border-floating` from there: over Analytics' graphite deck in Orbit Dark it painted Orbit's
+  navy pair, #222b47 and #5b698c, instead of the deck's #202329 and #5e656d. It now sits in a
+  `display: contents` wrapper that carries the theme scopes its chart sits in (`THEME_SCOPES`), as
+  InfoTip's panel does, and the wrapper goes with the chart.
+- **Tests:** `src/components/__tests__/heatmapTooltipScope.test.tsx` mounts the chart inside
+  `.instrument-deck` and fails unless the tooltip renders outside the chart, inside a scope of the
+  deck's class that draws no box; outside a deck it takes none, and nothing is left behind when the
+  chart goes.
+- **A heatmap that goes while d3 is loading leaves no tooltip behind.** The chart loads d3 the first
+  time it draws, and a render still waiting for it came back after the chart had gone: it found no
+  tooltip and put up a new one at the end of the page, which nothing removed. That was so before the
+  wrapper above (the old check was the tooltip's parent). The full unit suite caught it on 26 Nov:
+  "nothing is left behind" failed once with eight workers, when d3 arrived between two cases, and
+  passed three times run alone, where d3 arrives only after the last case. A render now stops after
+  the wait once the chart has gone.
+- **Tests:** `heatmapTooltipScope.test.tsx` now disposes the chart, waits for every dynamic import
+  to settle (`vi.dynamicImportSettled()`), and fails on any tooltip or wrapper left on the page. It
+  failed every time before the change; with either half of the guard taken out it fails again.
+- **Text on a floating surface reads 4.5:1 in every theme.** Measured in the browser on 19 Nov,
+  the card menu's Delete was 4.35:1 on the floating surface in Dawn Light, 3.71:1 in Orbit Dark and
+  4.18:1 in the deck, and the bill calendar popover's overdue amount 3.48:1 on its overdue row in
+  Orbit. A toast's title and action took its kind's colour: 2.99:1 for a warning in Dawn, 3.70:1
+  for a success title, 4.35:1 for an error, and 3.71:1 for an error in Orbit, with the action's
+  hover tint taking each lower (2.60:1 for a warning in Dawn). The active profile in the profile
+  switcher was 4.11:1 on its tint in Dawn, and the popover's paid check 3.61:1. Each now takes the
+  hue's text token: `--danger-text` for Delete and the overdue amount, `--success-text` for the paid
+  check, `--primary-hover`, the azure the app already sets text in, for the active profile, and a
+  toast's new `--toast-ink` (`--primary-hover`, `--success-text`, `--warning-text` or
+  `--danger-text`) for its title and action. `--toast-accent` keeps the icon, the edge, the
+  outline and the hover tint: the icon is a mark, and keeps the status colour as a met circle
+  check's mark does. `--warning-text` is new: #a3590c in Dawn (5.26:1 on the surface, 5.0:1 on
+  `--bg`) and Orbit's own `--warning` in Orbit. The accessibility pass below sets Dawn's to #9c5416
+  (5.69:1 on the surface, 5.40:1 on `--bg`): on the hue's own 12% tint over `--bg`, where a tag
+  sets it, #a3590c reads 4.44:1 and #9c5416 4.80:1. Of 75 text pairs measured in the three, 24 were
+  under 4.5:1 before and none are after; the lowest is 4.56:1, a success toast's action under the
+  pointer in Dawn. The surfaces and their edges did not change.
+- **Tests:** `src/__tests__/floatingEdges.test.ts` reads the text colour of every rule inside each
+  floating surface (`TEXT_ON_FLOATING`, a scope per surface's stylesheet) with what it is painted
+  on: its own background, a band such as the popover's header, or a hover's tint under the text of
+  the rule it repaints. It resolves each block that re-grounds a theme, and a toast's kinds, and
+  fails on a pair under 4.5:1, on a floating stylesheet with no scope and on a scope that finds no
+  text. A toast's icon is listed as a mark, not text. It failed in Dawn, Orbit and the deck before
+  the change, and fails again when any one part of it is taken back, when the overdue row's tint or
+  the action's hover tint is made stronger, and when a new rule in the card menu's stylesheet is set
+  in `--warning`. `src/__tests__/successTextContrast.test.ts` reads the success toast's button
+  through `--toast-ink` now, and still fails unless the icon and the edge keep `--success`.
+- **The passkey offer is painted like every other floating surface.** The card that offers a
+  passkey after a sign-in (`components/PasskeyNudge.tsx`, fixed in the bottom-right corner) was
+  styled inline, where `floatingEdges.test.ts` could not read it: it painted `--surface` with a
+  `--border` edge, 1.21:1 against the page in Dawn Light and 1.51:1 in Orbit Dark. It now lives in
+  `components/PasskeyNudge.module.css` on the floating pair, an edge of 2.24:1 on the page in Dawn
+  and 3.52:1 in Orbit. Its place, size, text and buttons did not change.
+- **Tests:** `src/__tests__/floatingEdges.test.ts` finds a floating surface by its shadow or its
+  edge as well as its z-index, so the section rail's labels, which have neither a z-index nor a
+  shadow, are found rather than only listed. Nine rules it now finds are named as not floating (the
+  dots of the timeline, the orbit and the not-found page, the toggle's knob, the period orbit's
+  buttons and centre, a benchmark's marker and a loan card's pull). It also reads every style
+  written in script, JSX style objects, style strings and cssText, and fails on one that positions
+  and paints a box unless `INLINE` names it: the heatmap's tooltip and a plan card's badge. With
+  discovery as it was, the rail's labels taken off the list, a shadowed popover with no z-index and
+  the passkey offer styled inline again all passed; each fails now.
+- **The loan form takes focus when it opens, and gives it back.** Its name field had `autofocus`,
+  which the browser applies only while a page loads, never to a dialog put on the page later: Add a
+  loan and Edit left focus on the button that opened them, behind the dialog. The form now focuses
+  its name itself, or the first rate field when "Edit rates" opens it at its rate periods, and when
+  it shuts, by Escape, Cancel, the close button or a save, focus goes back to the button that
+  opened it (`utils/returnFocus.ts`): the add button, or the card menu's button for Edit. Eight
+  other fields in forms opened later still rely on `autofocus`: Bills.tsx:825 (Add bill) and :1017
+  (its Add Category), Goals.tsx:420 (add money), :657 (New Goal) and :845 (its Add Category),
+  Settings.tsx:1928 (renaming the household), ProfileModal.tsx:80 (Create profile) and
+  TwofaChallenge.tsx:89 (the sign-in code). Opened on 19 Nov, Add bill and New Goal left focus on
+  their buttons; Tags.tsx already focuses its field itself.
+- **Tests:** `src/features/loans/__tests__/loanFormFocus.test.tsx` opens the form for Add and Edit
+  from a button and fails unless the name has focus, and unless that button has it again after
+  Escape or Cancel; opened at its rate periods, the first rate field must have it, and focus moved
+  elsewhere before the form shuts stays there. `frontend/tests/loan-form-focus.spec.ts` (@smoke)
+  does the same in the browser with the add button and the card menu's Edit; both failed before the
+  change, with focus left on the button.
+- **The floating add button sits under whatever opens over the page.** At z-index 1400 it was
+  over every dialog's backdrop (1000) and the phone drawer's (99): with the loan form open, a press
+  on it opened the Guided Orbit over the form. Measured with `document.elementFromPoint` at the
+  button's centre on 19 Nov, a press reached the button through 14 of the 24 things opened by script
+  (Add a loan and Edit, Add bill and the bill calendar's day, New Goal, Budgets, Transactions,
+  Housing, Portfolio and Retirement, Create profile, the keyboard shortcuts, the phone drawer, and
+  Add a loan on a phone). At 90 (`components/Layout.module.css`) it is over the page's own floating
+  pieces, the section rail and the passkey offer at 60 and the period bar at 20, and under the
+  lowest backdrop, the drawer's and the filter dropdowns' at 99: each of those 14 now reaches the
+  dialog, the drawer or the popover's backdrop. The card menu and the profile menu draw no backdrop
+  and do not reach the button's corner, so a press there still reaches it; a toast does not reach
+  it either.
+- **Tests:** `frontend/tests/floating-button-room.spec.ts` (@smoke) opens Add a loan and fails
+  unless a press at the button's centre reaches the dialog's backdrop, shuts the form and leaves the
+  Guided Orbit shut, and on a 390 x 844 phone opens the drawer and fails while the button is what
+  a press there reaches. With the button back at 1400 both fail, and the press alone fails too.
+- **Escape shuts Transactions' entry form, and focus goes back to the button that opened it.**
+  Reproduced on 19 Nov: with the form open from Add transaction, one Escape and then a second left
+  it open, with focus on the add button behind the form (where opening leaves it), in its amount or
+  in its description. The form had no Escape at all; Cancel, the close button and a press outside
+  were the only ways out. Escape now shuts it as Cancel does, from a field or from the add button,
+  and however the form shuts, focus goes back to the button that opened it
+  (`utils/returnFocus.ts`). Something open over the form takes the first Escape for itself: a
+  dialog, a menu, the keyboard shortcuts, or an (i) panel in the form. Some of those shut on Escape
+  without saying so, so the form looks at what is over it as Escape comes in, before any listener
+  has had it, and shuts only when nothing was there and nothing spent the key on its way out
+  (heard on `window`, which hears it last), and only while Transactions is the page shown. The
+  keyboard shortcuts list (`components/KeyboardShortcutsModal.tsx`) now says `aria-modal="true"`,
+  as the other dialogs over a backdrop do: without it, "?" over the form and then Escape shut both,
+  and the half-filled form was cleared. The loan chart's Escape (`LoansOverview.tsx`) looks for a
+  dialog over the page the same way, so it should leave Escape to the list now too; that is read
+  from the code, not tested. The form takes focus when it opens since "Every dialog takes focus",
+  below.
+- **Tests:** `src/features/__tests__/transactionFormEscape.test.tsx` opens the form from the add
+  button and fails unless Escape shuts it from the button and from the amount, and unless focus is
+  back on the button after Escape and after Cancel. It fails if Escape shuts the form while
+  something over it has the key (a dialog that shuts on Escape without saying so, the real
+  shortcuts list, an open (i) panel), once a later listener has spent it, or while another page is
+  shown, and if a dialog left in the page while shut holds Escape back. Each of its eleven guards,
+  taken out, fails at least one case. `frontend/tests/transaction-form-escape.spec.ts` (@smoke)
+  does the same in the browser: Escape from the add button and from the amount, and an (i) panel
+  and the shortcuts list each taking the first Escape. All four failed before the change; with the
+  list not marked modal, the shortcuts case failed with the form shut by the first Escape.
+- **Every dialog takes focus when it opens and gives it back when it shuts**
+  (`utils/dialogFocus.ts`). A dialog put on the page after it loaded left focus on the button that
+  opened it, behind the dialog: `autofocus` works only while a page loads, so the eight fields
+  that had it (Add bill and its Add Category, New Goal and its Add Category, Add money, the
+  household rename, Create Profile, the 2FA code) never had the cursor, and Tab walked the page
+  under the dialog. One helper does both halves now. Opening puts focus on the first field a
+  person can type in or choose from (not hidden, disabled or undrawn), or on the dialog itself when
+  it has none, which then gets `tabindex="-1"` and no ring round the whole panel
+  (`styles/index.css`). Shutting gives focus back through `returnFocus`. `ref={dialogFocus}` is
+  for a dialog put on the page when it opens; `dialogFocusWhile(open, () => el)` for one that
+  stays on the page, shown by a class: Transactions' entry form, Auto Categorize, Reconciliation,
+  the Guided Orbit, and the subscription scan and catalog. A dialog fading in from
+  `visibility: hidden` (Auto Categorize) cannot hold focus until its first frame is drawn, so the
+  helper tries again for up to ten frames, while the dialog is open and nobody else has moved
+  focus. `first` names another start (the loan form's rates; the token reveal's "I've saved it",
+  its only way out, which focused itself before). `returnTo` names where focus goes when the
+  opener has gone by the time the dialog shuts: Add money and Delete account take their buttons'
+  place and make them again, and Create Profile is an item in the profile menu, so focus goes to
+  the profile button. 41 dialogs use it. The ones with no field now have a role and a name, so
+  focus on them reads something: Dashboard Views, the receipt viewer, the changelog, Take a Tour
+  and the bill calendar's day popover; the token reveal is named by its heading, and Take a Tour's
+  close button is named Close. Left as they are, each with its own focus: the command bar (its
+  input, after its 60 ms open), the setup wizard (its panel and each step's heading), Tags' rename
+  (a field that focuses itself), the menus (the card, profile and filter menus), and the phone
+  drawer, the spotlight tour and the (i) panels, which are not dialogs. The transaction form's
+  `txOpener`, the Guided Orbit's own opener and the loan form's focus code are gone into the
+  helper. Not changed here: the subscription scan and catalog stay in the tab order while shut
+  (`opacity: 0` and `pointer-events: none`, nothing that takes them out of it), and most dialogs
+  still have no Escape, so the spec below shuts those with Cancel or Close.
+- **Tests:** `src/utils/__tests__/dialogFocus.test.tsx` (14 cases) covers both shapes: the first
+  field, a skipped hidden, disabled or undrawn one, the dialog itself when it has no field, a field
+  that focused itself, `first`, `returnTo`, focus moved away before the dialog shut, two rounds of
+  a class-shown form, one shut again before focus could move, and a dialog fading in (focus taken
+  on a later frame, left where someone moved it, ten frames at most). Each of its twelve guards,
+  taken out, fails at least one case. `frontend/tests/dialog-focus.spec.ts` (@smoke, 8 cases)
+  opens 36 dialogs on nine pages the way a person does, checks focus is in each, shuts it with
+  Escape, Cancel or Close, and checks focus is back on what opened it. With the helper taken out
+  all eight fail at their first dialog, focus not going in; with only its giving back taken out,
+  all eight fail with focus not coming back. Five more open where the
+  browser cannot reach them from the fixture, so a unit test opens each: the sign-in dialog
+  (`loginModal.backGesture.test.tsx`), the 2FA step (`TwofaChallenge.test.tsx`), the token
+  reveal (`apiAccess.test.tsx`), the bank import preview (`importPreviewIsNotAWrite.test.tsx`)
+  and the receipt viewer (`transactionFormEscape.test.tsx`). The scan and the catalog each have
+  one that fails if they take focus while shut (`SubscriptionScan.test.tsx`,
+  `SubscriptionCatalogModal.test.tsx`). `transaction-form-escape.spec.ts` now expects focus in
+  the form once it opens, and types "?" from its close button rather than from the add button
+  behind it.
+- **A toast's icon and focus rings are drawn in its ink.** Dawn's warning toast drew both in
+  `--warning`, 2.99:1 on the toast's surface, under the 3:1 a mark needs (WCAG 1.4.11). Every kind
+  now draws them in its ink, the text token its title and action already use, so the five kinds
+  read alike: 5.26:1 for Dawn's warning, the lowest of the five kinds in Dawn, Orbit and the
+  instrument deck, up to 7.92:1. The edge, the action's outline and its hover tint keep the accent.
+- **Tests:** `src/__tests__/floatingEdges.test.ts` no longer exempts the toast's icon (`MARKS` is
+  gone): it is measured as every other colour on a floating surface is, and a new case measures
+  every focus ring on one at 3:1 in each theme and kind. With the icon and the rings back on the
+  accent, the colour case fails in all three themes (the icon at 2.99, 3.70 and 4.35:1 in Dawn,
+  3.71:1 in Orbit and 4.18:1 in the instrument deck) and the ring case at 2.99:1 for Dawn's
+  warning. `successTextContrast.test.ts` (D1) reads the rules: the icon and the rings on the ink,
+  the edge on the accent.
+- **The passkey offer stands above the floating add button.** After a sign-in the offer sat in the
+  button's corner, and the button (z 90) stood over its Add passkey and Not now (z 60). Measured on
+  26 Nov, the button's whole box was inside the offer's: at 1440 x 900 the offer ran 1084 to 1424
+  across and 742 to 884 down, the button 1362 to 1418 and 822 to 878; at 390 x 844 the offer ran
+  34 to 374 and 686 to 828, the button 322 to 374 and 776 to 828. The offer now reads the two
+  values the shell sets for the button (`--fab-offset`, `--fab-size`): its right edge on the
+  button's and its bottom 12 px above the button's top, clear of the halo drawn round it (8 px when
+  hovered). After: 1078 to 1418 and 668 to 810 on the desktop, 34 to 374 and 622 to 764 on the
+  phone; the button has not moved.
+- **Tests:** `frontend/tests/floating-button-room.spec.ts` (@smoke, two cases) signs in with the
+  offer's flag set and an empty passkey list, saves both boxes and a capture, and fails unless the
+  offer ends 8 px or more above the button with its right edge on the button's, and the button is
+  its size at its gaps from the edges (56 px at 22 on the desktop, 52 at 16 on the phone). Both
+  failed before the change, with the offer's bottom at 884 and 828.
+- **Specs: an `isVisible({ timeout })` read as an assertion is an assertion now.** Playwright
+  ignores `isVisible`'s `timeout` (deprecated: it returns at once, Playwright 1.64.1's types say),
+  so these checks never waited. `housing-crud.spec.ts` asserts the add button with `toBeVisible`,
+  and a call in `transactions-crud.spec.ts` whose answer nothing read is gone (the two
+  `retirement-crud.spec.ts` empty-state checks are deleted, below). Left as conditions, which they
+  are, and listed: the setup wizard's leave confirmation in 13 specs and `form-errors-helpers.ts`
+  (Skip always asks today, and the confirmation is up in the same click, so each check is true
+  whenever it runs), and in `transactions-crud.spec.ts` four receipt cases and a type-selector
+  case that never open what they check for, so their bodies never run.
+- **Escape shuts every dialog, and only the one on top** (`utils/dialogFocus.ts`). 18 of the 32
+  files using the dialog helper had no Escape. 24 dialogs in 17 files shut on Escape now (16 of
+  those 18, and Goals, where only Add money had it): Add bill and its Add Category, New Goal and its
+  Add Category, Add account, Add housing, Add holding, the retirement goal, the Budgets and
+  Categories dialogs, Dashboard Views, Take a Tour, the changelog, the bill calendar's day popover,
+  the bulk Change Category, Change Type and Tags, Recurring's rule, the subscription scan and
+  catalog, and the confirm dialog. The helper takes `onEscape`, the same function the dialog's
+  Cancel or Close runs, so Escape does what Cancel does and nothing more: the confirm dialog cancels
+  and never confirms. The helper keeps the open dialogs in the order they opened, and only the one
+  on top hears Escape: in Add Category over Add bill the first Escape shuts Add Category and leaves
+  Add bill as it was, the second shuts Add bill. A dialog that hears Escape itself is on that list
+  without `onEscape`, so one under it hears nothing (the icon gallery over Add Category). Escape is
+  read as it comes in (which dialog is on top, and is an (i) panel, a menu or a modal the helper
+  does not know, the command bar, over it?) and acted on as it goes out (did something spend it?),
+  the way Transactions' entry form reads it; Escape while an input method is composing is the input
+  method's. Not given Escape: the API token reveal, which says why (shutting it before the secret is
+  saved loses it, so "I've saved it" stays the only way out), and the 2FA code step, which is a step
+  of sign-in, not a dialog; the sign-in dialog around it already shuts on Escape. The dialogs that
+  had their own Escape keep it.
+- **Tests:** `src/utils/__tests__/dialogFocus.test.tsx` has 11 new cases (25 in all): Escape runs
+  `onEscape` and spends the key, for both shapes; Add Category over Add bill shuts first; a dialog
+  on top that hears Escape itself keeps the one below open; one that shut itself on the way is not
+  shut again; Escape spent inside, an open (i) panel, an open modal the helper does not know (with
+  focus in it, and with focus dropped to the page) and a composing input method each keep the dialog
+  open; a modal left on the page while shut (`pointer-events: none`, or hidden) does not; and a
+  dialog shut or gone hears nothing. Each of its nine guards, taken out, fails at least one case;
+  the three that need `onEscape` failed before it existed. `ConfirmDialog.test.tsx`: Escape resolves
+  the confirm false and never runs its work; it fails with the confirm dialog as it was.
+  `frontend/tests/dialog-focus.spec.ts` (@smoke, 8 cases) opens again each of the 24 dialogs it
+  shuts with Cancel or Close and shuts it with Escape, so all 37 of its round trips end with an
+  Escape and focus back on what opened the dialog; Bills adds the nested case (Escape shuts Add
+  Category with Add bill still open and focus on its Add Category button, then Add bill with focus
+  on Add bill), Categories shuts Add Category with Escape, and Loans checks the loan count is the
+  same after the confirm's Escape. With the helper's Escape listener taken out, all eight fail, each
+  at its first dialog wired here.
+- **A shut subscription scan or catalog is out of the tab order.** Both stay on the page while
+  shut, faded to nothing (`opacity: 0`, `pointer-events: none`), and Tab walked into them:
+  measured on 26 Nov with nothing open, Tab stopped 126 times in the shut catalog and once in the
+  shut scan (its Close) on Bills, and once in the scan on Import. Each is `inert` while shut now,
+  as the Guided Orbit and the command bar are, so neither Tab nor a screen reader finds it. A probe
+  of every page (21 page views, 104 dialog elements, nothing open) found no other shut dialog Tab
+  could reach before or after: Transactions' entry form and Reconciliation are `display: none`
+  while shut, Auto Categorize is `visibility: hidden`, and the Guided Orbit and the command bar
+  were already inert. Only the overlay around each dialog changed; what the scan shows is as it
+  was.
+- **Tests:** `SubscriptionScan.test.tsx` and `SubscriptionCatalogModal.test.tsx` each fail unless
+  the overlay is inert while shut and not while open; both failed before the change.
+  `frontend/tests/dialog-focus.spec.ts` has a ninth case (@smoke): Tab through Bills, its
+  Subscriptions tab and Import, from the top until focus comes round again, never stops inside a
+  dialog. Before the change, and again with the two `inert` lines taken out, it failed on Bills
+  with 127 stops in the shut dialogs (126 in the catalog, the scan's Close).
+- **After "I've saved it", focus goes to the token's name field.** The reveal gave focus back to
+  what opened it, Create token, which is disabled while the token is made and again once the name
+  is cleared, so focus dropped to the page and Tab started over from the top. It goes to the name
+  field now, where the next token starts (`returnTo`, which `utils/dialogFocus.ts` now also uses
+  when the opener is still there but cannot take focus).
+- **Tests:** `src/features/__tests__/apiAccess.test.tsx` creates a token from a focused Create
+  token, acknowledges it and fails unless focus is on the name field; before the change focus was
+  on `<body>`.
+- **Specs: five cases that never ran say so.** In `transactions-crud.spec.ts` four receipt cases
+  look for the receipt viewer, which no transaction in the e2e fixture can open (none has a
+  receipt), and the type-selector case looks inside the entry form without opening it. Their
+  bodies never ran, and round 7's full run counted all five as passed. Each is `test.fixme` now
+  with its reason as an annotation, so the report lists them as skipped.
+- **CHANGELOG: the dialog line is two sentences.** "Dialogs open with the cursor inside, keep Tab
+  inside them, close with Escape, and put you back on the button that opened them. The Quick add
+  button no longer sits on top of an open dialog." It replaces a line that listed dialogs by name
+  and said Escape closed only Add transaction. The passkey offer's place above the add button stays
+  here only.
+- **Escape has one path: the dialog helper's.** The 14 dialogs and forms that still heard Escape
+  themselves hear it through `onEscape` now: the loan form, the keyboard shortcuts list, Auto
+  Categorize, Reconcile, the import preview and the sign-in dialog (each listened on the whole
+  document), Create Profile, the icon gallery, the period picker, the Guided Orbit, Transactions'
+  entry form, and three forms that open in place (Add money, a profile's rename, Delete account's
+  confirmation). With the shortcuts list ("?") open over the loan form, one Escape shut both,
+  because the form heard Escape at the document whatever was over it. It shuts only the list now,
+  and the next Escape the form. The receipt viewer, which had no Escape, shuts on it too. The
+  command bar, the setup wizard and the menus keep their own.
+- A form that opens in place (`inPlace`) is not over the page: it takes Escape only while focus is
+  in it. The 2FA step is in place with no `onEscape`, so Escape goes on to the sign-in dialog
+  around it. A modal the helper does not know holds Escape only while it has a box, so one left on
+  the page while shut holds nothing. Transactions' own two-step listener and its page check are
+  gone: the helper reads Escape the same way, and a dialog on a page not shown is not drawn, so it
+  is never on top.
+- **Tests:** `src/utils/__tests__/dialogFocus.test.tsx` has two new cases and one changed (27 in
+  all): a form open in place takes Escape only with focus in it; a step in place with no
+  `onEscape` passes Escape to the dialog around it; a modal with no box holds nothing. All three
+  failed before the change. `transactionFormEscape.test.tsx`: the receipt viewer shuts on Escape
+  (it failed before), and the case for another page now hides the page as the shell does (it fails
+  with the helper's drawn check taken out). `IconPicker.test.tsx`: Escape closes the gallery and
+  not the dialog under it (it fails with the gallery's `onEscape` taken out).
+  `loginModal.backGesture.test.tsx` and `importPreviewIsNotAWrite.test.tsx` send Escape as a key
+  press does, bubbling up to the window. `frontend/tests/dialog-focus.spec.ts` has a new @smoke
+  case: "?" over Add a loan and over Add transaction, then Escape shuts only the list and puts
+  focus back on the button it was opened from, and the next Escape shuts the dialog. On the code
+  before the change it fails at the loan form, where the first Escape shut both.
+- **Tab stays inside the dialog on top** (`utils/dialogFocus.ts`). Measured on 26 Nov before the
+  change, Tab walked out of all 34 dialogs that open over a page (27 of them onto Quick add), and
+  Shift+Tab from each one's first stop walked out of all 34 too. The helper now steps in at the
+  edges only: Tab on the last stop goes to the first, Shift+Tab on the first goes to the last, and
+  from outside the dialog (the page behind it, or the dialog itself) Tab goes in at the edge it is
+  heading for. Between stops the browser moves focus as it always does. A stop is a control Tab
+  can reach that is not disabled, inert or hidden, and a group of radios is one stop (the checked
+  one, or the first). A dialog with nothing to stop on keeps focus on itself. Only the dialog on
+  top keeps Tab (Add Category over Add bill), never a form open in place, and never a dialog on a
+  page not shown. Tab is left alone with Ctrl, Alt or Meta held, while an input method is
+  composing, once something has spent it, and while focus is in a layer opened over the dialog:
+  an (i) panel, a menu, the command bar or a running tour's card (`data-tour-card` in
+  `Spotlight.tsx`). The command bar keeps its own keys and keeps Tab in itself from its own
+  keydown, with the helper's `keepTabIn`. Known gap: a cross-origin frame (the sign-in captcha)
+  sends no keydown out, so Tab from inside one is the browser's.
+- **Tests:** `src/utils/__tests__/dialogFocus.test.tsx` has 21 new cases (48 in all): the wrap at
+  both edges, nothing done between stops, a dialog with no stop, Tab from the page behind and from
+  the dialog itself, from inside past either edge, disabled, out-of-order, undrawn, hidden and
+  inert controls passed over, one stop per radio group, the top dialog only, no Tab kept in a form
+  open in place or a dialog on a page not shown, modifiers and composing, a Tab spent inside or
+  with the dialog shut on its way, and each of the four layers. Each of the 28 guards and branches,
+  taken out, fails at least one case. `spotlightDialogTab.test.tsx` renders the real tour over a
+  dialog: Tab from End Tour stays the browser's, and it fails with `data-tour-card` taken out.
+  `frontend/tests/dialog-tab-trap.spec.ts` (@smoke) opens each of the 34 dialogs, presses Tab
+  once per stop and three times more, then Shift+Tab once from the first stop, and checks focus
+  stays inside each time; each dialog is a soft check, so a run names every dialog that leaks.
+  On the code before the change all 34 failed both ways (a wrangler drop in the full run cut off
+  Categories and Budgets, which failed its six alone). Its seventh case Tabs to the (i) in Add
+  transaction: the panel opens on focus, Escape shuts it with the form still open, Enter pins it
+  and Enter shuts it, and Tab goes on inside the form.
+- **The holding merge question has three answers: Merge, Add separately and Cancel.** Adding a
+  buy of a ticker the profile already holds asked one question with two buttons, and Cancel meant
+  "add it as a holding of its own", so Escape or a click outside saved a second holding. Cancel,
+  Escape and a click outside now save nothing and leave the form as it was typed (the form's
+  `NOT_SENT`), Add separately adds the holding of its own, and Merge merges as before. The
+  question ends "Add separately keeps it as a holding of its own." in place of "Choose Cancel to
+  add it as a separate holding." `core/confirmStore.ts` has `showChoice`, which asks with a third
+  button (`alternativeText`) between Cancel and Confirm and answers 'confirm', 'alternative' or
+  'cancel'; `showConfirm` answers true or false as before.
+- **Tests:** `holdingForm.test.tsx` asks the question in the real dialog. Escape saves nothing
+  and keeps the shares, price and date as typed; before the change it saved a second holding
+  (shares `[10, 2]` where `[10]` was expected). A click outside and Cancel do the same. The
+  buttons read Cancel, Add separately, Merge, and Add separately adds the holding. With the Cancel
+  line taken out of `holdingForm.ts`, Escape and Cancel merge (`[12]`) and both cases fail.
+  `pagesFollowWrites.test.tsx`, which answers deletes with yes, answers the merge with Merge.
+  `confirmStore.test.ts` checks the three answers and that a plain confirm has no third button,
+  and `ConfirmDialog.test.tsx` the third button's place and that Escape answers 'cancel'.
+- **Escape during a tour ends the tour and nothing under it.** Measured on 26 Nov: with the
+  Transactions tour started from Take a Tour and the shortcuts list opened with "?", one Escape
+  ended the tour and shut the list. Take a Tour is a dialog, so the dialogs' Escape was listening
+  before the tour's, shut the list first, and the tour's listener does not ask whether Escape was
+  spent. The tour is drawn over the page: its overlay is z-index 10000, the dialogs 1000 to 9999
+  (the command bar and the Guided Orbit 2000), and only the icon gallery and Take a Tour match
+  it (Take a Tour shuts as the tour starts). So the tour is the one on top.
+  `Spotlight.tsx` takes Escape first now, as it comes in at the window, ends the tour and keeps
+  the key from the rest, so a dialog, a menu or the command bar under the tour stays open for the
+  next Escape. Its other keys are as they were.
+- **Tests:** `spotlightDialogEscape.test.tsx` renders the real tour over a dialog whose Escape
+  listens first: one Escape ends the tour and leaves the dialog open, the next shuts the dialog;
+  and a layer that shuts on any Escape the page hears (as the command bar does) stays open. With
+  the tour's new listener taken out both fail, and without its `stopPropagation` the second does.
+  `frontend/tests/dialog-focus.spec.ts` has a new @smoke case doing the measured steps; on the
+  tour as it was it fails where the list should still be open.
+- **Specs: two cases that checked nothing are gone, and one checks a real change.**
+  `retirement-crud.spec.ts` loses both empty-state cases: Retirement renders nothing with the test
+  id `empty-state`, so they passed whatever the page showed. In `transactions-crud.spec.ts`,
+  "should highlight expense type when selected" read the `active` class without opening the entry
+  form, and asserted only when it found it, which it never did (the class is the CSS module's
+  hashed name, never a bare `active`). It now opens the form, picks Income, checks Expense is not
+  highlighted, clicks Expense and checks it is. With the highlight taken out of `Transactions.tsx`
+  it fails after the click, and with Expense always highlighted it fails before it.
+- **CHANGELOG: the dialog line says Tab stays inside.** Its first sentence gains "keep Tab inside
+  them" (the entry above quotes the whole line), and it is still two sentences. "Escape shuts every
+  dialog, and only the one on top" and its tests entry ran past 100 columns and are rewrapped; their
+  words are unchanged.
+- **No extra-payment label stands on the loan's line.** A label above its mark and to the left of it
+  was placed at the mark's height, where the line has not yet come down to the mark, so the line ran
+  through it. The review's sweep (`LoanPayoffChart` in jsdom: the boat with one extra payment at
+  each month, three amounts and five widths from 308 to 900 px, and a mortgage with three extras
+  close together) found 185 such labels, every one left of its mark; the boat's payment 46 was
+  crossed at every width. An above place now rises to stay 3 px over the line where it runs highest
+  across the label, as an under place stays 3 px under where it runs lowest, and stays inside the
+  chart; one with no room there moves on to the places under the line. The same sweep now finds no
+  crossing. A label is still left off only when no place fits: none in the boat's sweep, and in the
+  mortgage's 360 clusters 84 where 62 were before. Of the 24 newly left off, 17 sit in clusters
+  around today (payment 42), whose raised places run into the Today pill or the glow while the
+  places under are taken by their neighbours, and 6 near the end; 2 came back. The sweep also counts
+  101 labels across today's dashed line, 100 before; that line is not part of this change.
+- **Tests:** `src/features/loans/__tests__/loanPayoffChart.test.tsx` draws the boat with an extra
+  payment at 46 at 308, 426, 494, 640 and 900 px, and with one at each month at 308, 494 and 900 px,
+  and fails on any label the line runs through and on any of those payments left unlabelled. All six
+  cases failed before the change.
+- **A figure in the loan chart's readout never breaks inside.** At 320 px the chart's box holds 242
+  px, and the readout's two equal halves gave each figure 113: €175,923.83, 118 px wide, broke after
+  the 8 (measured on 19 Nov on the demo's Investment Property Loan), and the e2e suite's loan of
+  1,250,000 broke at 360 px too. A figure no longer wraps (`white-space: nowrap` in place of
+  `overflow-wrap: anywhere` in `features/loans/Loans.module.css`), and below 286 px of box, what two
+  seven-figure amounts and the 16 px between them need (€1,182,363.57 is 135 px at 18 px), the
+  readout has one figure to a row. Windows of 320, 340 and 360 px now show one to a row, 390 px
+  keeps its two equal halves, and nothing wraps or leaves the box at any of them.
+- **Tests:** `frontend/tests/loan-chart.spec.ts` sweeps the open chart from 1440 down to 360 and 320
+  px, fails on a figure on two lines or anything past the box, and counts one figure to a row at 320
+  px and two at 390 px; it failed at 360 px before the change.
+- **The heatmap's day detail keeps its edge where the dialog check can see it.** A click on a day
+  in Analytics' heatmap opens a dialog whose box was styled inline in `features/Analytics.tsx`, so
+  `dialogEdges.test.ts`, which reads the CSS modules, never saw it. Its backdrop and box now live in
+  `features/AnalyticsPage.module.css` as `.day-backdrop` and `.dialog`, with the same values,
+  `border: 1px solid var(--border)` included; the day's rows and its Close button keep their inline
+  styles. Measured on 19 Nov at 1440x900 on the latest day with spending, before and after the move
+  (not one pixel changed): in Dawn Light the white box stands 2.81:1 on the page the 30% backdrop
+  dims beside it, and its edge, #dde4f5, 2.21:1. In Orbit Dark, Analytics sits in the deck, whose
+  `--card-bg` and `--border` are #11141a and #21262d: the box measures 1.04:1 against the dimmed
+  page beside it and its edge 1.25:1.
+- **Tests:** `src/__tests__/dialogEdges.test.ts` covers the day detail: its `.dialog` must paint a
+  background with a visible border, and `Analytics.tsx` must use it.
+  `src/__tests__/floatingEdges.test.ts` lists it in `NOT_FLOATING` as a dialog, which that test
+  leaves to `dialogEdges.test.ts`.
+- **Every dialog's edge is measured, in every theme.** "Every dialog has a visible edge", above,
+  gave each dialog an edge but no number for it, and a dialog opens over a backdrop that dims the
+  page, so its edge has to stand against the dimmed page, not the page at rest. Measured on 19 Nov
+  at 1440x900, 2 px outside each dialog's edge (the median of nine points along it), on the 19
+  dialogs a script could open: in Orbit Dark the `--border` edge, #26324f, stood 1.54 to 1.59:1
+  beside the dialog, and the subscription scan's and catalog's tinted edge 2.06 and 2.09:1; in the
+  deck, Analytics' day detail and Portfolio's Add Holding stood 1.24 and 1.34:1. The card-coloured
+  box itself stands 1.08 to 1.2:1 on the dimmed page in both, so nothing marked where a dialog
+  ended. A new token, `--border-dialog`, carries the edge and is set where each theme sets its
+  grounds, at the floating edge where that clears the numbers: #5b698c in Orbit and #5e656d in the
+  deck. After the change the edge stands 3.59 to 3.69:1 beside the dialog in Orbit (4.13 and 4.2:1
+  tinted) and 3.36 and 3.45:1 in the deck, and 3.07 and 3.12:1 on the dialog's own surface. At full
+  size it reads as a 1px line, not a frame, on the largest of them too (Add a loan, Add
+  Transaction). Dawn Light could not take its floating edge: its 40% navy backdrop dims a white card
+  to a grey that #a1a9bd matches at 1.07:1. A 2:1 edge against that grey is either light or
+  near-black, and a near-black line round a white box is a frame, so Dawn's `--border-dialog` is
+  #e0e6f6, the first step past `--border` (#dde4f5, 1.98:1) that clears 2:1 against every ground
+  under every dialog backdrop in use: 2.02:1 at worst, and 1.25:1 on the white surface, a hairline.
+  In the browser the old edge already stood 2.08:1 or more, and the change is small: the weakest is
+  now 2.18:1 (Add a loan, Add Retirement Goal). In Dawn the white box, 2.72 to 5.74:1 on the dimmed
+  page, is what separates a dialog from the page, not the line. Analytics' day detail opened over
+  its own 30% black, which left the page light enough that no edge short of white cleared 2:1 beside
+  it (#e0e6f6 measures 1.68:1 against a white card under it). Its `.day-backdrop` now takes
+  `--modal-overlay`, as the feature pages' dialogs do, so the page behind it dims more: to Dawn's
+  40% navy and to the deck's 72% near-black. Beside its edge in Dawn: 2.08:1 before, 2.46:1 after.
+  Sign-in and Create Profile are painted in the sidebar's navy in both themes and keep their own
+  edge where it passes. In Dawn their 22% mix of `--sidebar-text` drew #2a3144, 2.5:1 beside Create
+  Profile in the browser (2.97:1 at worst against the grounds) and 1.48:1 on the navy, so
+  `--border-dialog-sidebar` keeps that colour there. In Orbit it drew #282f40, 1.46:1 beside the
+  dialog, and the token takes the floating edge instead: #5b698c, 3.57:1 beside and 3.6:1 on the
+  navy. They need a token of their own because `--border-dialog` would draw a near-white line on
+  navy in Dawn. The guided entry sheet (`GuidedOrbit .sheet`), the subscription scan and the catalog
+  keep their tint of `--primary`, now mixed into `--border-dialog`. 26 border declarations changed,
+  one per stylesheet, and the day backdrop; no surface, radius, shadow, spacing or layout did. Not
+  opened by script, and covered by the stylesheet test only: the changelog (Settings' View Changelog
+  was not reached), the guided entry sheet, sign-in, API access's token reveal (cloud only), the
+  import preview (cloud connected sources), Add Recurring and Dashboard Views.
+- **Tests:** `src/__tests__/dialogEdges.test.ts` fails when a dialog surface it covers draws its
+  edge with anything but `var(--border-dialog)`, or, for sign-in and Create Profile,
+  `var(--border-dialog-sidebar)`. It reads every backdrop in the stylesheets that hold a dialog,
+  resolves `var(--modal-overlay)` per theme, and fails when Dawn, Orbit or the deck sets no
+  `--border-dialog` of its own, or one under 2:1 (light) or 3:1 (dark) against any of its six
+  grounds dimmed by any of those backdrops, or under 1.2:1 or 2:1 on its `--card-bg` and
+  `--surface`; and when a theme's `--border-dialog-sidebar` fails the same numbers beside the navy
+  dialogs or on `--sidebar-bg`. Taken out one at a time, each of these fails one test: the token in
+  `AccountsPage`'s modal, the deck's token, Dawn's value (put back to #a1a9bd), the day backdrop
+  (put back to 30%), Create Profile's token (put back to its own mix) and Orbit's
+  `--border-dialog-sidebar`.
+- **The unused `PeriodNavigator` and Budgets' unused dropdown rules are deleted.**
+  `components/Dashboard/PeriodNavigator.tsx`, a month and year picker with arrows either side, and
+  its stylesheet lost their last importer when `PeriodBar` took their place on Dashboard in #316
+  (`784034d6`). Nothing in `frontend/src`, the e2e specs, the tours or the scripts referred to them,
+  and the component set no `data-tour` or `data-test-id`. `BudgetsPage.module.css` kept
+  `.dropdownWrapper`, `.dropdown`, `.dropdownItem` and its hover, which `Budgets.tsx`, the
+  stylesheet's only importer, never uses. The floating pair the entry above gave both dropdowns goes
+  with them, and so do their two rows in `src/__tests__/floatingEdges.test.ts`;
+  `cssModuleReferences.test.ts` and `cssModuleNaming.test.ts` pass without them.
+- **The rest of Budgets' unused month and year control is deleted.** Budgets picked its month and
+  year in a control of its own until `PeriodBar` took its place in #316 (`784034d6`), and
+  `BudgetsPage.module.css` kept its rules: `.month-selector`, `.month-display`, `.monthBtn` and
+  `.yearBtn` with their hover and minimum widths, `.selected` and `.overlay`, two `.budget-summary`
+  rules for the same selector and display, and the phone-width `flex-wrap` for the selector, 67
+  lines in all (`.month-display` was not used as a class even before #316). `Budgets.tsx`, the
+  stylesheet's only importer, looks none of them up, and its two computed lookups return only
+  `status-*` and `chartStatus*` names. `month-selector` is still the `data-test-id` that `PeriodBar`
+  puts on Budgets' period bar for the e2e specs, an attribute and not a class, and `.monthBtn` in
+  `PeriodOrbit.module.css` is that component's own. `cssModuleReferences.test.ts`,
+  `cssModuleNaming.test.ts` and `core/__tests__/cssModuleHygiene.test.ts` pass without them.
+- **The unused `components/BulkActions/` tree is deleted.** Its `BulkActionBar`, `BulkCategoryModal`
+  and `BulkTypeModal`, with their stylesheets, had no importer anywhere in the repository;
+  Transactions uses `components/BulkActionBar.tsx`. The 2026-07-23 integrity audit
+  (`docs/audits/2026-07-23-code-and-data-integrity-audit.md`) listed the tree as superseded, to
+  remove once nothing referenced it.
 - **Saving the badge record no longer makes Dashboard, Progress and About this space read their
   settings again.** The badge store (`frontend/src/core/achievementsStore.ts`) keeps the unlocks
   and dismissed advice cards in the settings under `achievements` (`achievements:<profile>` in
@@ -2784,6 +4561,1557 @@ check')` first, as the cushion and debt cases do.
     and under Restaurant in a space that has it. Without the change every Eating out case fails;
     the two import cases for a space that has Restaurant pass before and after, as the guard that
     the fold keeps it. `categoryGroups.test.ts` expects Eating out for `UBER EATS`.
+
+- **All time no longer resolves to January 1970, and this year's annual PDF stops at the current
+  month.** `toYYYYMM` (`frontend/src/utils/period.ts`) gives a range its start month, and All time
+  (`fromPill('all')`) starts on `1970-01-01`, a stand-in for everything. Every page that shows one
+  month takes its month from `toYYYYMM(period())`, so on All time: Settings > Exports seeded its
+  year with 1970, and as the Year select only offers years with transactions it showed this year
+  while Generate made `annual-report-1970.pdf` with every figure at zero (found on dev 2abb0d32, 19
+  Nov); Dashboard's `focus()` asked for `/api/analytics/sankey?year=1970&month=1` (Cash flow said
+  "No flows for All time yet.") and the deck's heatmap for `/api/analytics/daily-heatmap?year=1970`,
+  linked "1970 →" (`getDashboard` sends `all=true` and was right); Budgets read
+  `/api/budgets/zero-based?month=1970-01`, every figure zero, under "Copy December 1969 Budgets" and
+  "From December 1969 Expenses", which post year 1970 and month 1; and the bill calendar drew
+  January 1970 from `/api/bills/calendar?year=1970&month=1`. `toYYYYMM` now resolves All time to the
+  month its range reaches, the current month. A year and every other range keep their start month,
+  so Year to date still opens Budgets on January. Separately, `components/PeriodOrbit.tsx` opened
+  its custom range on the range in focus, so on All time it offered `1970-01-01 → <today>` and Apply
+  made a custom range labelled "1 Jan 1970 – 19 Nov 2026". It opens empty on All time now; a custom
+  range and the other pills still open on their own dates. In `Reports` (`features/Settings.tsx`), a
+  seeded year the Year select does not offer, one without transactions, also split the picker from
+  the report: `year()` falls back to the current year, which `availableYears` always holds, and both
+  the select's `value` and `handleGenerate` read it. New `utils/reportSpan.ts`: `annualSpan(year)`
+  is the whole year for any year but this one, and January to the end of the current month for this
+  one. `generateAnnualPdf` (`core/storage/clientPdfReports.ts`) reads that span, draws that many
+  months in the chart and the table, skips a row outside it, and its subtitle says
+  `January to November 2026, so far`; Settings shows `2026 so far: January to November.` under the
+  Year select for Annual and for Monthly with All Months (`data-test-id="report-so-far"`). Looked at
+  and left alone: Tags reads All time from 1970-01-01, which is everything, and its monthly series
+  has only months with entries; Transactions and Dashboard's own totals and charts already skip All
+  time's range; the Tax and P&L summaries total by category with no months, and still read this year
+  to 31 December; the Worker's text-only `/api/reports/annual-pdf` is untouched. Guards:
+  `utils/__tests__/period.test.ts` (All time resolves to its last month; a year, Year to date and
+  Last 90 days keep their first), `features/__tests__/allTimeFocusMonth.test.tsx` (on the real All
+  time, Dashboard asks for this month's cash flow and this year's heatmap and links it with this
+  year, Budgets reads this month and names last month on both buttons, the bill calendar reads this
+  month), `components/__tests__/periodOrbitRange.test.tsx` (All time opens the custom range empty
+  with Apply off; a custom range and Last 30 days still open on their dates),
+  `utils/__tests__/reportSpan.test.ts`, `features/__tests__/reportsYear.test.tsx` (All time makes
+  this year's report and opens the monthly on this month; a year without data gives a picker and a
+  report that agree; the hint) and `core/storage/__tests__/annualPdfSpan.test.ts` (cloud mode: the
+  request stops at the end of this month, the chart draws that many months, a row outside the span
+  is left out, a past year reads to 31 December). Each guard fails with its change taken out; the
+  year and the other ranges in `period.test.ts`, and the custom range and Last 30 days in
+  `periodOrbitRange.test.tsx`, are controls that pass either way.
+
+- **Dashboard asks for the holdings once, not twice.** Two readers on Dashboard need
+  `GET /api/portfolio/holdings`: the deck's portfolio list (`components/Dashboard/OverviewDeck.tsx`)
+  and, since #620, the circles (`core/guidance.ts` `loadInputs`, for invested money). Each follows
+  the `portfolio` counter and asked for itself, so every portfolio write, resume, reconnect, profile
+  switch and next show of Dashboard sent the request twice. Release cases s02 2.5 (cloud: "showing
+  dashboard after the write refetches /api/portfolio/holdings once", received 2) and s02b 2.15
+  (cloud: "showing dashboard: no endpoint fetched twice", `/api/portfolio/holdings x2` after a
+  reconnect) failed on it on main 343da5a8; local-first passed, as it counts nothing.
+  `dataVersions.ts` has a new `sharedRead(endpoint, scope, tags, read)`: a reader asking the same
+  endpoint for the same scope while none of `tags`' counters has moved gets the answer already asked
+  for, and the next write, resume or reconnect asks again; a failed read is forgotten, and one answer
+  is kept per endpoint. `core/portfolioHoldings.ts` `householdHoldings()` reads the holdings through
+  it, scoped by storage mode, `profileReadScope()` and the profile version, and both readers use it.
+  The circles now read the household's list, as the deck does, and pick the active profile's rows by
+  `profile_id` (`holdingsOf` already did). Guards:
+  `features/__tests__/dashboardHoldingsReadOnce.test.tsx` mounts Dashboard with the real circles
+  (dashboardFollowsWrites.test.tsx leaves them out) and counts one read on mount, after a write,
+  after a resume, on the next show, after a profile switch, and a third after a second write; all
+  six fail without the change (2, 4, 4, 2, 4 and 6 reads). `core/__tests__/dataVersions.test.ts`
+  covers `sharedRead` itself: one read for two readers, a new one after a write or a resume, none
+  after a write to another entity, none shared across scopes, a failed read forgotten, and no
+  tracking of the counters it reads.
+
+- **Release case s02b 2.17 no longer pins local-first recurring rows and subscriptions as carrying
+  no category.** Its `test.fail(m.kind === 'local', ...)` said local-first `recurringList` and
+  `billsList` return the stored rows with no `category_name`/`category_color`. #606 (5b4a4d91, 8 Oct)
+  joined both to the category in `core/storage/handlers/recurring.ts` and `handlers/bills.ts`, so the
+  local run has reported "Expected to fail, but passed" since. The pin and its README row are gone.
+  With the two joins taken out again, the local case fails at its first colour check (the slate
+  fallback instead of the category's blue), so the case guards them.
+
+- **Release case s02b 2.17b pins the stale calendar cells in both modes, and nothing else.** It had
+  two pins: local-first "bills carry no category name or colour" before the first colour check, and
+  cloud "the open bill calendar keeps its old bills after a refetch" before the check after the
+  rename. Since #606 local-first bills carry their category, so the local run passed the first check
+  and failed at the second, which only the cloud pin described. One `test.fail(true, ...)` now sits
+  at that check (`features/BillCalendar.tsx:256-258` reads each day's bills once), its comment and
+  the README row no longer say local-first has no colour. With the pin off, both modes fail at that
+  check and nowhere earlier (expected `rgb(224, 112, 138)`, received `rgb(110, 155, 255)`).
+
+### Accessibility pass from the 3 Nov design review
+
+- **Words in a brand colour take a text token** (D1). The light theme set text in the colours its
+  fills and marks use, and those fail 4.5:1 as small text: the azure #3b6fe0 was 4.40:1 on the page
+  (`--bg`) and 3.84:1 on a tinted button, the money green #14985a 3.52:1 on the page and 3.31:1 on
+  the Income chip, the red #d64550 4.13:1 on the page and 3.67:1 on the Expense chip, the warm
+  accent 2.58:1 on "PDF reports moved to Exports", and the indigo letter of a subscription with no
+  brand 3.75:1 on its tint. The theme files now carry a text token beside each:
+  `--primary-text` (#2f5bc4: 5.84:1 on the page, 5.11:1 on the button tint), `--income-text` and a
+  retuned `--text-positive` (#0e7a47: 5.12:1, 4.81:1 on the chip), `--expense-text` and a retuned
+  `--text-negative` (#b93842, the existing `--danger-text`: 5.38:1, 4.77:1 on the chip),
+  `--warning-text` (#9c5416: 4.90:1 on the tag) and `--avatar-letter` (#4f46e5: 5.29:1). Every
+  stylesheet rule that set `color:` from `--primary`, `--income`, `--expense`, `--success` or
+  `--warning` reads the text token now (133 rules, and the shared tinted button's
+  `--btn-primary-fg`), apart from 18 rules that colour an icon, a glyph or a mark, which keep the
+  brand colour. The Import page's required asterisk and Expense pill take `--danger-text`. In the
+  dark theme every new token equals the colour it replaces, so dark pages read as before, with two
+  exceptions that fail there today: the avatar letter (#6366f1, 3.23:1 on its tint, is #a5b4fc,
+  7.23:1) and the Expense pill and asterisk (#ef4444 to #ff9d9d). The `instrument-deck` variant
+  keeps its own azure as `--primary-text`. The light and dark themes' unused legacy
+  `--income-text` (#0e5c38 and #b8ffd6, read by nothing) is gone, since the new token has its
+  name.
+- **The sidebar's group labels are 5.4:1** (D1): `--sidebar-text` at 0.65 opacity was 4.30:1 on
+  the sidebar in both themes; at 0.75 it is 5.41:1 (light) and 5.46:1 (dark).
+- **"primary" in the profile menu is 12px in `--primary-text`**, at full opacity: it was 10px
+  `--primary` at 0.7, 2.58:1. **The sign-in footer's version** is 12px `--text-secondary` with no
+  fade: it was 11px at 0.7 opacity.
+- Tests: `brandTextContrast.test.ts` measures each token on the page grounds and the tints the
+  review found it on, in all three themes; reads the rules the review named; and fails when any
+  stylesheet sets `color:` from a brand colour outside its list of icon rules, or when a listed
+  rule is gone. With the light `--primary-text` back at #3b6fe0, three of its cases fail; with the
+  avatar letter back on the brand colour, its rule check fails.
+
+- **The phone Dashboard's controls are a fingertip** (D2). At 390 they were under 44px: Toggle
+  sidebar 36x36, Views and Refresh 98x39 and 107x39, the period arrows 34x34 and the month 193x34,
+  the period pills 65x33 with "All" (33x33) lifted alone onto the month row, "See all" 58x25, the
+  info buttons 24x24, the card links ("November 2026 →", "View all →") 18 tall and Show more 36.
+  Under `@media (max-width: 768px), (pointer: coarse)` they are 44px: Views, Refresh and Show more
+  take a 44px minimum height (`DashboardPage.module.css`); the arrows are 44x44 and the month and
+  pills 44 tall (`PeriodBar.module.css`); "See all" is 44 tall (`BadgeRail.module.css`); a card
+  link keeps its place in the header line and takes a 44px box with negative margins
+  (`OverviewDeck.module.css`); an info button keeps its 24px look and its hit area grows to 44px
+  through a `::before` ring (`InfoTip.module.css`). Toggle sidebar stays 36px, so `.main`'s top
+  padding and the period bar's pinned offset are unchanged, and a `::before` gives it a 46px hit
+  area on every page (`Layout.module.css`). "All" stays in the pill row at 640 and under: the
+  steppers take a row of their own and the six pills share the next, each 52 to 57px wide.
+  Desktop sizes are unchanged. Measured at 390 by hit-testing (pixels across the middle where a
+  tap lands): Toggle sidebar 46x46, Views 98x44, Refresh 107x44, arrows 44x44, the month 193x44,
+  pills 52-57x44, See all 66x44, info buttons 44x44, card links 44 tall, Show more 138x44.
+  Test: `tests/a11y-phone.spec.ts` (`@smoke`) measures each of them at 390x844 and checks the six
+  pills share one row; `sticky-period-bar.spec.ts`, which asserted "All" beside the steppers, now
+  expects it in the pill row, below them. A card link is also at least 44px wide: the year card's
+  "2026 →" measured 42.1x44 in CI, whose fallback font is narrower than a desktop's, and the spec
+  failed there on it (run 41826883292); it now takes `min-width: 44px` with its words at the right
+  edge.
+
+- **The Import page's columns view is a fingertip on a phone** (D3, the part PR A's summary left).
+  At 390 the mapping selects were 370x38, the Expense, Income and Account toggles 28 tall and the
+  row checkboxes 13x13 in 30px rows. Under `@media (pointer: coarse), (max-width: 768px)` the
+  selects and toggles take a 44px minimum height, and a row's checkbox, and the select-all one,
+  sit in a label that fills their cell (`.selectHit`, 44x44), so a tap anywhere in the cell ticks
+  it; the label is in place at every width, with the cell's padding moved into it on a phone
+  (`ImportPreviewStep.tsx`). The expected-columns samples ("2024-01-15 (today's date, and the row
+  is flagged)") ended in an ellipsis at 200px; that table now wraps them in their cells
+  (`.expectedColumns` in `ImportDataEntry.tsx`). Measured at 390: selects 370x44, toggles 71-77x44,
+  checkbox cells 44x44, and no sample cell's content wider than the cell. Test:
+  `tests/a11y-phone.spec.ts` (`@smoke`).
+
+- **Every sign-in step is a fingertip on a phone** (D6, the stages after Check your inbox, which
+  PR A did first). At 390 the buttons were 300x37, "Create one" 70x22, "Continue with no account"
+  162x22, "Forgot password?" 113x20, "Back to sign in" 90x20, and the footer's Privacy and Terms
+  38x17 and 32x17. Under `@media (max-width: 768px), (pointer: coarse)` the form's button and the
+  other ways in (Continue with Google, Email me a sign-in code, a passkey) take a 44px minimum
+  height, the links in and under the form 44x44 at least (`LoginScreen.module.css`), and the
+  footer's links 44 tall, with Privacy and Terms as wide, on every stage: the footer no longer
+  needs Check your inbox's `footerRoomy`, and `SignInSteps.module.css` sets its `.submit` and
+  `.link` for every step that uses them (email code, two-step, finish sign-up), not only inside
+  `.inbox`. Measured at 390 on sign in, forgot password, create account and email code: buttons
+  300x44, Create one 70x44, Continue with no account 162x44, Forgot password? 113x44, Back to sign
+  in 90x44, Privacy and Terms 44x44, Contact support 121x44. The footer's version stays on one
+  line. The screens stay dark whatever the system theme, which is decided; why they are dark is a
+  rule in `frontend/src/styles/themes/README.md`. Tests: `tests/a11y-phone.spec.ts` (`@smoke`)
+  measures each stage; `loginScreen.refusals.test.tsx` reads the phone rules and fails if a stage
+  class comes back.
+
+- **A toast's action is 44px tall on a phone**: "See my prints" and "See badges" were 27px tall
+  (PR A's hand-back). `Toast.module.css` gives `.actionBtn` a 44px minimum height under
+  `@media (max-width: 768px), (pointer: coarse)`; measured at 390, "See badges" is 90x44. Test:
+  `tests/a11y-phone.spec.ts` (`@smoke`) raises a toast with an action through the app's own toast
+  store and measures it.
+
+- **Every confirm has an accessible name** (PR A's hand-back). A confirm with a title is named by
+  it, as `1fb2c645` made it; one without a title had no `aria-labelledby` and was announced as
+  "alert dialog" alone. It is named by its message now, and not described by the same text a
+  second time (`ConfirmDialog.tsx`). Tests: `ConfirmDialog.test.tsx` reads the name a confirm
+  with a title, one without, and one without and with several lines gets; without the change, the
+  last two fail.
+
+- **Every ToggleField row flips its switch** (PR A's hand-back; `03f7c60f` made it the first-week
+  switch's opt-in `wholeRow`). The row is always the switch's `<label>` now, so a tap on its
+  title, its description or the space around them flips it once, and a disabled switch takes no
+  tap anywhere on the row. The `wholeRow` prop is gone, and with it `WeekOneMails.tsx`'s use of
+  it; the other rows are Autopay on Bills and Housing, and Adjust for inflation and the
+  allocation switch on Retirement. Tests: `ToggleField.test.tsx` taps the title, the description,
+  the row and the switch and expects four flips, one each, and none on a disabled row; the first
+  fails on the old opt-in row.
+
+- **A 12px floor on the first-week surfaces** (D8). Badge names were 11px and their dates 10px on
+  the Dashboard's badge rail (`BadgeRail.module.css`), and 10.5px and 11.5px on Progress's
+  timeline (`BadgeTimeline.module.css`); the sidebar's tagline was 11px (`Layout.module.css`);
+  the Settings section labels ("General", "Exports", "API access", "Billing", "About") 9.5px
+  (`SettingsPage.module.css`). All are 12px. A Settings section button is as wide as its label
+  needs and never under 52px, and the column rail stretches every button to the widest, so "API
+  access" fits on one line. "primary" in the profile menu went to 12px with the brand-text fix
+  above. Test: `tests/a11y-phone.spec.ts` (`@smoke`) reads the size of every badge name and date
+  on the Dashboard and Progress, the tagline, "primary" and every Settings section label.
+
+- **A solid fill that carries words reads 4.5:1** (round 2, item 1). White on the light theme's
+  green #14985a was 3.70:1 on the "On Track" and "Fully Allocated" budget badges and an account's
+  "savings" badge, and the other worded fills were no better: white on the red #d64550 4.35:1
+  (Over budget, the import's "err", the transaction form's Expense when picked), on the amber
+  #f59e0b and #d97f2e 2.15:1 and 2.99:1 (Warning, the import's "dup"). In the dark theme white sat
+  on light hues: 2.28:1 on #22c55e, 1.99:1 on the expense pink and 1.25:1 on the income mint the
+  transaction form's Income used. Each theme now has `--success-fill`, `--danger-fill`,
+  `--warning-fill` and `--info-fill`, and `--on-fill` for the words: in light, white on #0e7a47
+  (5.39:1), #b93842 (5.66:1), #9c5416 (5.69:1) and #3b6fe0 (4.63:1); in dark, the night ink
+  #0a0e1c on #22c55e (8.44:1), #ef4444 (5.11:1), #f0a860 (9.59:1) and #6e9bff (7.14:1).
+  `Badge.module.css` (`.badge-over`, `.badge-warning`, `.badge-ok`, `.badgeSuccess`,
+  `.badgeInfo`), `Import.module.css` (`.dupBadge`, `.errorBadge`) and the transaction form's
+  Expense and Income (`TransactionsPage.module.css`) use them. Fills without words (bars, dots,
+  strips) keep the brand colour. Tests: `brandTextContrast.test.ts` measures `--on-fill` on each
+  fill in all three themes and fails when any stylesheet rule pairs a solid semantic fill with a
+  text colour other than a fill token under `--on-fill`; with the light `--success-fill` back at
+  #14985a it fails (3.70:1).
+
+- **The savings rate's period reads 5.6:1** (round 2, item 2). "across 2026" under the savings
+  rate on Analytics was `--text-secondary` at 0.8 opacity, 3.68:1 in the light theme and 4.26:1
+  in the graphite deck; at full strength it is 5.63:1 and 6.00:1 (`AnalyticsPage.module.css`).
+  Test: `brandTextContrast.test.ts` reads the rule for the token and no opacity, and measures
+  `--text-secondary` on every page ground in all three themes.
+
+- **A toast's title and action read in the hue's text token** (round 2, item 3). The title and
+  the action button were `--toast-accent`, the brand colour the icon and the border use: in a
+  warning toast #d97f2e on the light surface, 2.99:1, and in an error toast #d64550, 4.35:1 (dark:
+  #ef4444, 4.45:1). Each kind now also sets `--toast-accent-text` (`--primary-text`,
+  `--success-text`, `--warning-text`, `--danger-text`: 5.69:1 for warning and 5.66:1 for error in
+  light, 8.43:1 for error in dark), and `.title` and `.actionBtn` read it; the success toast's
+  one-off rule is gone (`Toast.module.css`). Tests: `brandTextContrast.test.ts` reads each kind's
+  token and both rules; `successTextContrast.test.ts` now reads the success toast through
+  `--toast-accent-text`.
+
+- **Words in a component's inline style take the text token** (round 2, item 4). Inline styles
+  set words in the brand colours the stylesheet scan could not see: Transactions' required
+  asterisk and two buttons, Settings' billing status line and two more, the Import history's
+  delete button, the import preview's skipped-rows note, Reconciliation's matched and unmatched counts, the reset page's
+  "Finance." full stop, Two-factor's Enabled pill and link, Billing's "2 months free" and
+  LoginModal's four links. They read `--primary-text`, `--success-text`, `--warning-text` and
+  `--danger-text` now. The overview's sparkline series colours and the plan list's check mark
+  keep the brand colour. Test: `brandTextContrast.test.ts` scans every `.tsx` under `src/` for a
+  `color:` that names a brand colour, in a style object or a style string, and fails on any that
+  is not in its list of four marks, or on a listed one that is gone; with `ResetPassword.tsx` back
+  on `--primary` it fails.
+
+- **The hovered primary button reads 4.8:1** (round 2, item 5). A hovered tinted button laid
+  `--primary` at 20% over its ground, and `--primary-text` on that was 4.43:1 on the dark theme's
+  cards and 4.29:1 on the light theme's `--bg-secondary`. At 16% (`--btn-primary-bg-hover`,
+  `styles/index.css`) the worst case is 4.77:1 in dark and 4.51:1 in light; measured in the
+  browser, Add Account, Add Bill and Refresh hovered are 5.69:1 (dark) and 4.77:1 (light) on the
+  page. Test: `brandTextContrast.test.ts` reads the alpha from the stylesheet and measures
+  `--primary-text` on the hovered tint over every page ground in all three themes; at 20% three
+  cases fail.
+
+- **Quick entry is a fingertip on a phone** (round 2, item 6). The quick-entry bar's fields were
+  19 to 24px tall at 390 (Quick entry 288x24, Category and Account 19, Date 19.5), its Expense and
+  Income 28 and Add entry 35. They are 44 under `@media (max-width: 768px), (pointer: coarse)`,
+  with the chips' vertical padding given to the field inside (`CommandBar.module.css`). The guided
+  sheet a tap on the plus opens had Close 30x30, Expense and Income 40, Cancel 36, Next 40, Back
+  40x44 and the date and note fields 20; Close and Back are 44x44, the rest 44 tall, and the
+  summary row holding the date or the note gives its padding to the field, so the row keeps its
+  height (`GuidedOrbit.module.css`). Test: `tests/a11y-phone.spec.ts` (`@smoke`) walks the sheet
+  to its summary and opens the bar with Ctrl+K, and measures every field and button's hit area;
+  without the bar's select rule, Category measures 132x19 and fails.
+
+- **The Import preview's checkboxes say which row** (round 2, item 7). The select-all box and
+  each row's box had no accessible name. Select-all is "Select all rows", and a row's box says
+  "Import row 3: 2026-07-02 · A11y Test Groceries · -52.30": its row in the file and the date,
+  description and amount the duplicate hint already summarises (`ImportPreviewStep.tsx`). Test:
+  `tests/a11y-phone.spec.ts` finds both names in the preview of a pasted CSV.
+
+- **The profile menu's checkboxes are a fingertip** (round 2, item 8). Each was a bare 16x16 box
+  with no name. It sits in a 44x44 label now, whose negative margins take the row's padding, so the
+  row stays 44 tall and the name starts where the label ends (a tap on the name still picks the
+  primary profile); the box is named "Include <profile name>" (`App.tsx`, `Profile.module.css`).
+  Test: `tests/a11y-phone.spec.ts` opens the menu at 390 and measures each profile's label and
+  reads its box's name; with the label overlapping the name by 4px, the right edge landed on the
+  name and the test failed.
+
+- **The first paint is the theme the screen settles on** (round 2, item 9). `public/theme-init.js`
+  stamped the system theme before first paint, then App's start-up set dark (signed-out screens
+  stay dark), then on a signed-in boot `core/theme.ts` set the system theme back. Measured with a
+  watcher on `data-theme`, with the system on light and no stored choice: signed out went light
+  then dark at 57 ms, signed in light, dark at 52 ms and light at 163 ms; the other ten
+  combinations of signed in or out, system light or dark and stored light, dark or none were
+  stamped once. Now one rule, `themeFor` in the new `core/screenTheme.ts` (a stored choice wins, a
+  signed-out screen is dark, the app follows the system), decides both: App applies it once it
+  knows who is signed in, and on every sign-in state change after, and records the screen it
+  settled on (`finance-screen`); theme-init.js reads that record before first paint, or with none
+  yet a kept `currentProfileId`, and treats the password-reset link as signed out and local-first
+  as the app. All twelve combinations are now stamped once and never change. The stamp can still
+  be wrong once when the answer changed since the last visit (a session that expired; a first
+  visit to a local-first build). App's old dark default in `onMount` is gone. The themes README's
+  "Signed out is dark" paragraph says how it works now. Tests: `themeFirstPaint.test.ts` runs
+  theme-init.js for 288 combinations of stored choice, system theme, storage mode, recorded
+  screen, kept profile and reset link against `themeFor` (26 fail on the old script), and checks
+  `applyScreenTheme` records the screen and leaves a fitting theme alone;
+  `tests/theme-first-paint.spec.ts` boots each of the twelve combinations twice as a returning
+  visitor, plus a signed-in first visit since the record began, and requires one theme from the
+  first stamp on (on the old code the two system-light, no-choice cases fail).
+
+- **Words on any fill read 4.5:1, whatever colour the fill names** (round 3, item 1). White on
+  the legacy indigo #6366f1 was 4.47:1 on the tag filter's count (`TagFilter.module.css`
+  `.filterCount`, now `--info-fill` under `--on-fill`) and on the bulk modals' confirm button
+  (`.confirmButton` in `BulkTypeModal.module.css` and `BulkCategoryModal.module.css`, now
+  `--primary` under `--on-primary` with `--primary-hover` hovered: 4.63:1 light, 7.14:1 dark).
+  The widened guard found seven more, all fixed:
+  - `--danger` words on `--bg`, 4.13:1 in light, on Reset on the tour menu (`.resetBtn:hover`),
+    the filter bar's Clear (`.clearBtn:hover`) and the bulk bar's danger button
+    (`.btnDanger`). They now take `--danger-text`, 5.38:1.
+  - The legacy hex hovers in `BulkActions/BulkActionBar.module.css` and `TagFilter.module.css`
+    (indigo on #f5f3ff 4.07:1, red on #fef2f2 3.44:1, both on the dark-mode grey 2.31:1 and
+    2.74:1). They now take #4f46e5, #b91c1c, #a5b4fc and #fca5a5, 5.17:1 to 5.91:1.
+
+  `components/BulkActions/` and `components/Tags/TagFilter.tsx` are imported by nothing in `src/`.
+  Test: `brandTextContrast.test.ts` resolves the background and the text colour of every
+  stylesheet rule that sets both: hex, `white`, `black`, or `var()` through each theme with its
+  fallback. It requires 4.5:1 in all three themes, and checks that the resolver measured more than
+  200 pairs. With `.filterCount` back on #6366f1 it fails in all three themes at 4.47:1.
+
+- **The guided sheet's date and note fields are named** (round 3, item 2). The words "Date" and
+  "Note" sat beside the fields as plain text. Each summary row is now the field's `<label>`, so
+  the field is named by its word and a tap anywhere on the row lands in it (`GuidedOrbit.tsx`).
+  Test: `tests/a11y-phone.spec.ts` finds both fields with `getByLabel` and measures them. On the
+  old markup it fails ("the sheet's date": element not found).
+
+- **An OS theme change keeps a signed-out screen dark** (round 3, item 3). `core/theme.ts`
+  followed a system change with the raw system theme, so after a sign-out in the same tab the
+  sign-in screen turned light when the OS did. Its resolution and its listener now go through
+  `themeFor` with the screen App last recorded (`recordedScreen` in `core/screenTheme.ts`; no
+  record there means the app, since `core/theme.ts` loads behind sign-in). Tests:
+  `core/__tests__/theme.test.ts` checks three things: signed out, the OS turning light leaves
+  the screen dark; signed back in, the app follows the system again; and a chosen light theme
+  holds on the sign-in screen. With the old `theme.ts`, the first fails.
+
+- **Why theme-init.js is a separate file** (round 3, item 4). Its header and the comment beside
+  its `<script>` in `index.html` gave the deleted Express server's helmet `script-src 'self'` as
+  the reason. Nothing requires it today: the enforcing `Content-Security-Policy` in
+  `public/_headers` sets no `script-src`, the report-only policy allows `'unsafe-inline'`, and the
+  Worker's own CSP covers only API responses. Both comments now say it is external by choice:
+  a strict `script-src 'self'` can be enforced without moving it, the service worker precaches
+  it, and tests run it as the browser does.
+
+- **Red words take `--danger-text`** (round 4). 24 stylesheet rules set words in `--danger`
+  (some with a hex fallback): form and dialog errors (`ConfirmDialog .error`,
+  `ImportBalances .error`, `Import .resultMessage.error` and `.statValue.invalid`,
+  `SubscriptionCatalogModal .priceError`, `SpaceQuestions .problem`, Settings' unsubscribe
+  alert), overdue and over-budget amounts (Bills, the bill calendar, subscriptions, Budgets,
+  Categories, the Dashboard's budget alerts), Bills' Unpaid tag, API access's Revoked and
+  Revoke, Tags' delete and negative, the overflow menu's danger item, and two hovered remove
+  buttons. Before and after:
+
+  | Where                              | Before | After  |
+  | ---------------------------------- | ------ | ------ |
+  | Light, on `--bg`                   | 4.13:1 | 5.38:1 |
+  | Light, on white                    | 4.35:1 | 5.66:1 |
+  | Dark, on `--surface`               | 4.45:1 | 8.43:1 |
+  | Unpaid tag on its pink tint, light | 3.89:1 | 5.06:1 |
+  | Unpaid tag on its pink tint, dark  | 3.72:1 | 7.04:1 |
+
+  No stylesheet sets text in `--info`, so `--info-text` was not added. `BulkActions/` and
+  `TagFilter` are left as they are. Test: `brandTextContrast.test.ts`'s stylesheet scan now
+  covers every semantic colour (primary, income, expense, success, warning, danger and info).
+  With `ConfirmDialog .error` back on `--danger` it fails.
+
+- **A category card's buttons name their category** (round 5, item 1). On a Budgets card, Set
+  Budget and Edit were icons named only by their `title`, and the delete button said "Delete
+  category" on every card. On Categories every delete said the same. Each now names the category
+  it acts on: "Set budget for Groceries", "Edit Groceries", "Delete the Groceries category"
+  (`Budgets.tsx`, `Categories.tsx`). A Budgets card's delete removes the category, the same call
+  as on Categories, so it is named for the category, not the budget. Categories' edit button is
+  left to fix/older-papercuts, which names it "Edit <name>". Test: `tests/icon-button-names.spec.ts`
+  (`@smoke`), at 390 and 1280, requires every visible button on Budgets and Categories to have an
+  accessible name (Categories' edit button excepted until that branch lands) and no "Delete
+  category" anywhere, and finds the first card's buttons by their category names. With the
+  Budgets delete back on "Delete category", both Budgets cases fail. `actionFailureToasts` and
+  `pagesFollowWrites` find the delete button by the new name.
+
+- **The Tours menu is a dialog named by its heading** (round 5, item 2). `TourSelectionModal` had
+  no role and no name, and its close button was an icon with no name. The panel is now
+  `role="dialog"` and `aria-modal="true"`, labelled by its heading (`aria-labelledby`), and the
+  close button is "Close". The heading's text is unchanged. Test:
+  `TourSelectionModal.dialog.test.tsx` checks the role, the modal flag, the label pointing at the
+  heading's id, and the close button's name; both cases fail on the old component.
+
+- **The phone checks measure with no toast up** (round 5, CI). `a11y-phone.spec.ts:145` failed all
+  three tries in CI on #694 with "Toggle sidebar: hit area 0x0". The cover is the badge toast. On
+  a fresh database the fixture earns its badges on the first page it opens, and on a phone the
+  toast is a 9 s banner across the top, over Toggle sidebar and the period bar. Locally, with the
+  stored badges cleared and the run pinned to one core (`taskset -c 0`), the same test read "pill
+  Oct: hit area 0x0". Each signed-in and local-first test now waits for the app's badge
+  evaluation (`refreshAchievements`, which joins the run in flight) and clears its toasts before
+  it measures. The hit-area rule is unchanged, and a toast's own action is still measured in its
+  own test. The same runs found the badge rail's and the timeline's font-size reads failing with
+  NaN when the list re-rendered between the list and the read; both now read every size in one
+  pass. Three one-core runs with the badges cleared each passed 9 of 9.
+- **Main merged in (11 Dec).** Two error messages main added since take `--danger-text`: a
+  connected source's row error (`ConnectedSources.module.css` `.rowError`) and the import
+  preview's (`ImportPreviewModal.module.css` `.error`). On their 10% red tint `--danger` read
+  3.64:1 to 3.81:1 in Dawn and 3.39:1 on Orbit's floating surface; `--danger-text` reads 4.74:1
+  to 4.96:1 in Dawn and 6.42:1 to 8.96:1 in Orbit. `brandTextContrast.test.ts` lists two new
+  marks as icons (the import result's icon and a loan card's pull) and drops the Bills
+  calendar's paid check, which main moved to `--success-text`. A toast keeps main's names: its
+  words read `--toast-ink`, and an info toast's ink is `--primary-hover`, the azure main
+  measured on the floating surface. Dawn's `--warning-text` is this branch's #9c5416 (4.80:1 on
+  the hue's 12% tint over `--bg`, where main's #a3590c read 4.44:1).
+
+### Found in the first-week test run (3 Nov)
+
+What the 3 Nov test run and the functionality review after it found in the first week's changes,
+fixed before the release. None of it is in CHANGELOG.md on its own: each one makes a line there
+true, or is too small for one.
+
+- **A new profile starts with the default categories, in both runtimes.** Only "Clear data" and
+  "Reset to defaults" wrote them, so a space made by sign-up, a first Google sign-in, the profile
+  menu or setup had none, and quick add "coffee 4.50" stored an entry with no category. On the
+  Worker, `defaultCategoryInserts` (`worker/src/profileData.ts`) gives the batch that makes a
+  profile one `INSERT ... SELECT` per default, each skipped where the profile already has that
+  name (compared without case). It runs with the sign-up's account batch (`routes/auth.ts`), the
+  Google sign-up (`resolveGoogleUser`), `POST /api/profiles` (with the plan cap: a refused profile
+  adds none, through the new `db.batch`, which retries only the export lock as `db.run` does) and
+  `ensureProfile`, for an account with no profile (two requests racing there add one set).
+  Local-first does the same in `createProfile` and `ensureAProfile` (`core/storage/idb.ts`), in the
+  transaction that makes the profile. Left alone: profiles made before (an empty one stays empty),
+  the example profiles' own seed, a restore (it brings the backup's categories), and the rows the
+  repair files under "Recovered entries" (`unfiledProfileRows.ts`). An import that names a
+  default in another case reuses it, as before. The e2e fixtures (`tests/e2e-seed.ts`,
+  `tests/release/release-fixtures.ts`) now use a category the profile has and make only missing
+  ones; release case 1.1 expects the new profile's defaults, not an empty page, and
+  `quick-entry-phone.spec.ts` makes "Pet food" where it made Groceries. Tests:
+  `worker/test/new-profile-categories.test.ts` (every path, the cap, the race, an import, a
+  restore, old profiles; five fail without the change, and the per-name guard's case fails with the
+  guard removed), `core/storage/__tests__/newProfileCategories.test.ts` (three fail without it) and
+  `tests/new-space-categories.spec.ts` (a fresh account and a fresh local-only browser file
+  "coffee 4.50" under Eating out; both fail without it).
+
+- **A met circle check's "Met" reads at 5.4:1 in the light theme.** The word was set in `--success`
+  (#14985a), 3.70:1 on the check's white card, under the 4.5:1 small text needs. A new token,
+  `--success-text`, is #0e7a47 in `dawn-light.css` (5.39:1 on `--surface`, 5.12:1 on `--bg`) and
+  `--success` itself in `orbit-dark.css` (7.36:1 on `--surface`; 8.09:1 on the instrument deck's
+  card). `.check[data-state='met'] .check-state` (`CircleView.module.css`) uses it; the check's
+  mark stays on `--success`, a graphic at 3:1. Measured in the demo's circle 1 at 1280 and 390:
+  light 3.70:1 before, 5.39:1 after; dark 7.36:1 both. Test: `src/__tests__/successTextContrast.test.ts`
+  (the token on `--card-bg`, `--surface` and `--bg` in all three themes, and the rule that sets
+  the word); all ten cases fail without the change.
+
+- **Setup no longer opens over a profile the person made.** In local-first, setup opened at the
+  next load over the current profile whenever it held no account, transaction or bill and the
+  browser had no decision (`shouldOfferLocally`), so a profile made from the profile menu got setup
+  on reload, and so did one the local-only switch's confirm says "You carry on with". A profile
+  the person made now counts as a decision taken: `countProfileMadeAsDecided`
+  (`core/onboardingStore.ts`) keeps "skipped" for a local workspace with no decision yet, mirrors
+  it to the profile's settings and begins Getting started, as leaving setup does. The profile
+  menu's Create Profile (`ProfileModal.tsx`) calls it; signed in it does nothing, as the account's
+  record decides. The switch (`chooseLocalOnly`) calls it for `local` over a workspace with
+  profiles of the person's own, instead of forgetting the local decision and marking setup
+  pending, which it still does over nothing or the examples. Setup's own space step does not call
+  it. Tests: `components/__tests__/profileModal.test.tsx` (setup stays closed over the new
+  profile; a decision taken before is kept; nothing kept for a signed-in account) and
+  `components/onboarding/__tests__/onboardingOverExamples.test.tsx` (the switch over an empty
+  Household: no marker, no setup after the reload). Each first case fails without its change.
+
+- **A badge toast on screen when setup opens waits until setup closes.** Badges earned while setup
+  is open were already held (`core/achievementsStore.ts`), but one announced just before, such as
+  the demo's "20 badges and 26 prints from your history so far." at boot, stayed up beside the
+  wizard through What's New, Run setup again, with "See my prints" leading away from it. The
+  store now keeps the last announcement (`shown`); when setup opens while its toast is still on
+  the `achievements` channel, the toast goes and the announcement joins the held ones, said again
+  when setup closes, and, as before, only for the profile still in use. One already gone is not
+  said again. Measured in the demo with setup opened over the toast: one toast on screen before
+  (at 1280 beside the 600 px wizard, at 390 over it), none after, in both themes. Tests:
+  `core/__tests__/achievementsStore.test.ts` (taken back and said again; not said again once gone;
+  not said on another profile after a switch); the first and the third fail without the change.
+
+- **The subscription scan writes prices with their cents, dates as the app does, and the whole
+  line.** A row's price field started at `String(d.amount)`, so 4.50 read "4.5", and its line said
+  "last 2026-10-18" and at 1280 was cut by an ellipsis to "High con...". The price now starts at
+  `toFixed(2)`, the date is `dueDateLabel` (`features/billDue.ts`, "Oct 18, 2026" on the local
+  calendar), and the line (`sub-scan-meta`) wraps at every width instead of only on a coarse
+  pointer, each of its three parts kept whole (`.meta-part`). The same component is the scan on
+  Bills and setup's subscriptions step. Measured on setup's step after a made-up Revolut statement
+  with 4.50 and 48.10 charges: prices "4.5" and "48.1" before, "4.50" and "48.10" after; the line
+  cut at 1280 in both themes before (scrollWidth over clientWidth), whole on two lines after; at
+  390 it wrapped before and after. Tests: `components/__tests__/SubscriptionScan.test.tsx` (the
+  cents, the date, and the rule that wraps the line); all three fail without the change.
+
+- **"Then:" says a head two steps share once.** Over a yearly-bills question the line read "Then:
+  grow your cushion to three months, and grow your cushion to six months." `thenLine`
+  (`shared/guidance/nextStep.ts`) now splits each step at its first linking word (to, by, for, at,
+  on, in, into, from, with, without, of) and, where a step's head matches the one before it, says
+  only the rest: "Then: grow your cushion to three months, then to six months." Steps with
+  different heads, or the same first words with no linking word after them ("say whether you
+  ..."), keep ", and". Tests: `core/__tests__/guidanceNextStep.test.ts` (the yearly-bills step's
+  line, shared heads, different heads); the first two fail without the change.
+
+- **Getting started and Progress no longer ask for a budget for Other.** After an import, "Set a
+  budget for Other" led the steps: Other is where the import files an entry no rule matches
+  (`categorize`'s fallback, `shared/bankImport/categoryRules.ts`), so its total says nothing about
+  where the money goes. `biggestUnbudgeted` (`core/achievements/monthFacts.ts`) now takes the
+  profile's categories and passes over a catch-all, known by its name: `isCatchAll`
+  (`shared/guidance/kinds.ts`) is `kindForName(name) === 'other'`, which holds for "Other" (the
+  import creates it with that kind, `routes/imports.ts` and `importFlow.ts`), "Misc" and
+  "Miscellaneous", and not for "Other shopping". Not by the stored kind: a person can give their
+  own Pets the kind Other, the statistics' group for what has none of its own, and Pets is worth a
+  budget. When the catch-all spent more, the words say so, since "more than on any other category"
+  would be wrong: "Not counting Other, you spent more on it in September than on any other
+  category with no budget or bill." on Getting started, and "Not counting Other, it is the biggest
+  thing you spend on with nothing set aside for it." on Progress's card. A month spent only under
+  catch-alls offers no budget step. CHANGELOG.md's Getting started line says a catch-all doesn't
+  count. Tests: `achievements/__tests__/monthFacts.test.ts` (passed over and named, not named
+  when it spent less, nothing when it is all there is, Pets counted),
+  `core/__tests__/guidanceKinds.test.ts` (the import's fallback in both rule sets is a
+  catch-all), `core/__tests__/orientation.test.ts` (the words) and
+  `core/__tests__/orientationFacts.test.ts` (Getting started and the advice agree); each fails
+  without its change.
+
+- **A tour's tip sits narrower beside a wide target instead of over it.** At 1280x800 the
+  Progress tour's third step, Your seven circles, spotlights a list 976px wide and 752 tall,
+  272px in from the left: no side had room for the 320px tip, so it went against the left edge
+  and covered the circle numbers of rows 3 and 4. `placeTip` (`components/spotlightPlacement.ts`)
+  now tries, before covering a target, the left and right sides with the tip as wide as their
+  room allows, down to `MIN_NARROW_TIP_WIDTH` (240px), when the caller can measure it there
+  (`heightAt`): only a width the tip's content fits and a height the screen holds. `Spotlight.tsx`
+  measures the tip at its own width and at the narrower one, and sets that width only for such a
+  placement. A phone's tip is pinned across the screen and never narrows. Measured in the demo at
+  1280x800, both themes: before, the tip at 12,296 (320x207) covered 1.7% of the list, over rows
+  2 to 5; after, 252x227 at 12,286, none of it, its buttons on one line. At 390x844 the list is
+  1085px tall, taller than the screen, and the tip still covers its rows 5 and 6 (16.5%), as
+  before. The tour walk at 1280, all 57 steps: before, seven covered their target with no room
+  beside it (Charts, Your seven circles, Category allocations, Your categories, Category trends,
+  Budget flow diagram, Your assumptions, each by 1 to 3%); after, none, their tips 252 to 297px
+  wide. At 390 the walk passes as before, nine steps covering a target taller than the room left
+  (the pinned tip has no side to go to). Tests:
+  `components/__tests__/spotlightPlacement.test.ts` (beside the list as wide as the strip; as
+  before without a measure; the minimum width; overflowing or too-tall content; right before
+  left; never on a phone; a tip that fits as it is) and `spotlightTipWiring.test.tsx` (the width
+  set, kept off where the content would overflow, dropped on the next step). Each fails without
+  its change, and each guard (the minimum width, the height, the overflow) fails a test when
+  removed.
+
+- **On Every print, a print focused from the keyboard no longer looks like the one shown.** The
+  focus ring was a second blue outline (`--primary-hover`, 3 px out) beside the pressed print's
+  (`--primary`, 2 px out): 1.32:1 apart in the light theme and 1.31:1 in the dark, and on the
+  pressed print it replaced the pressed ring. In `PrintsShelf.module.css` the pressed ring is now a
+  shadow, the same blue ring 2 px clear, so the outline is free for focus: 2 px in `--text`, 3 px
+  out, and 5 px out on the pressed print, outside its ring, so a pressed print focused from the
+  keyboard shows both. Forced colours draw no shadows, so there the pressed print keeps a 3 px
+  `Highlight` border. The phone strip keeps 7 px clear (was 5) for the ring that now reaches 7 px
+  out. Measured on the demo's strip at 390 and 1280: focus against the pressed ring 3.79:1 light
+  and 2.36:1 dark (was 1.32 and 1.31), the focus ring on the card 17.57:1 and 14.69:1 (was 6.09 and
+  8.15), the pressed ring unchanged at 4.63:1 and 6.22:1. Tests: `tests/prints-layout.spec.ts`
+  (focused beside the pressed print and on it, in both themes, and forced colours; fails on the
+  old rules), and the existing whole-ring test fails with the strip's padding left at 5 px.
+
+- **Check your inbox keeps the address and the footer's items whole.** At 1280 and 390 the
+  address broke at a hyphen ("uat-j01-" on one line, the rest on the next), and in the sign-in
+  footer "Contact support" and a build's version ("v5.17.6-2-g70a3431d") each took two lines. The
+  address, with its full stop, now sits in an inline block (`.address`, `SignInSteps.module.css`)
+  that moves to the next line whole, and still breaks inside an address longer than the line; the
+  "fresh link is on its way" line wraps its address the same way. The footer
+  (`LoginScreen.module.css`, also the Confirm your email screen's) keeps each item on one line and
+  wraps as a row, so a version too long for the row moves to a line of its own; a release's
+  "v5.17.6" still fits beside the other two. Measured after a sign-up with a hyphenated address,
+  both themes: the address on 2 lines before, 1 after; Contact support and the version on 2 lines
+  each before, 1 after, the version on a second row (footer 53 to 58px tall). Test:
+  `tests/check-inbox-layout.spec.ts` (at 1280 and 390; fails on the address with the old markup
+  and on Contact support with the old footer). The footer has `data-test-id="sign-in-footer"`.
+
+- **Map columns names the file it is reading.** Setup's Open in Import lands on Map columns with
+  the file setup could not read, and nothing on the page said which one. Under the heading a line
+  now says "From october-statement.csv" (`mappingSource`, `features/import/ImportMappingStep.tsx`):
+  the file, with its sheet for a workbook of more than one ("From budget.xlsx, sheet April"), or
+  "From 3 statements" for bank files read together; nothing for pasted text or a Google Sheet. It
+  shows on Map columns however the file came. Measured after Open in Import at 1280 and 390, both
+  themes: the file's name nowhere on the page before; one 19.5px line after. Tests:
+  `features/import/__tests__/mappingSource.test.tsx` (a handed-over file, a workbook's sheet,
+  pasted text) and the Open in Import case of `tests/onboarding.spec.ts`; both fail without it.
+
+- **The demo's prints differ from year to year.** Every example year spent the same twelve months,
+  give or take 15% per category, so Every print showed 26 seals that looked alike. Example Mid and
+  High Income now spend each year to a shape of its own (`demoYearShape`, `core/storage/idb.ts`):
+  two or three quiet months at 55 to 70% of the usual, in different places each year, the rest at
+  100 to 103%, and the year's total as before. Deeper quiet months push Mid's other months past
+  what it earns; Example Low Income, which spends 95% of its pay, keeps its flat year for the same
+  reason. Measured over the 26 years: petals 4.4 share points apart from one year to the next
+  before, 14.4 after (the closest two years 2.5 and 6.8); the shortest petal 85% of the heaviest
+  before, 46% after; neighbouring thumbnails on Every print at 1280 differ by 9.01 grey levels on
+  average before, 13.83 after. The examples earn the same 18 badges either way. Demo data only.
+  Test: `core/storage/__tests__/demoPrintsDiffer.test.ts` (both profiles' petals apart, and no
+  month spending more than came in); the first fails for both without the shape, the second
+  with quiet months at 35%.
+
+- **Topping up the current account from savings no longer shrinks the cushion.** Savings count at
+  their balance today and the current accounts at their lowest in the last 30 days, read back
+  through the entries since. A move from savings walked back off the current account's earlier
+  days, and savings no longer held it, so for 30 days the money counted nowhere: 1,000 on the
+  current account and 3,000 in savings read 4,000, and the same after moving 2,000 across read
+  2,000 (2.67 months of 1,500 to 1.33). The walk back (`currentAccountsLow`,
+  `shared/guidance/facts.ts`) now leaves out a move in from a savings or cash account, so it reads
+  4,000 and 2.67 months. A move the other way is walked back as before: the review's own check
+  had it changing nothing, and leaving it out too would take a standing order's 500 off the days
+  before it and read a salary account's 300 low point as 0 (5,800 read 5,500). Tests:
+  `src/core/__tests__/guidanceFacts.test.ts` (a move in from savings and from cash, the review's
+  case through `cushionOf`, a move then part of it spent, and a standing order out to savings);
+  the first two fail without the change, and the last fails with moves out left out as well.
+
+- **"Keep my data in this browser only" turns the account's first-week mails off, and says so.**
+  Offered to a signed-in account on setup's first screen, the switch only reloaded into the local
+  workspace: the account, empty, still got the day-2 and day-7 mails, and the confirm had said
+  "no account is needed". `chooseLocalOnly` (`components/onboarding/OnboardingWizard.tsx`) now
+  sends `PUT /api/notifications/settings` with `{ weekOneMails: false }` first, through
+  `stopFirstWeekMails` (`components/onboarding/localOnly.ts`), while the app still talks to the
+  Worker, and waits at most 5 seconds for it. The switch goes ahead whatever the answer: if the
+  request fails, the person sees the same reload into the browser's workspace and nothing else,
+  and the account keeps its mails until they are stopped from a mail's footer or from Settings
+  when signed in. The confirm now reads "Keep your data in this browser only? It stays on this
+  device and nothing syncs to the cloud. Your account stays, empty, and sends no first-week mails.
+  Settings can switch back.", with the same account sentence over the examples, a workspace of
+  the person's own and one it could not read. "Empty" only on the account's first setup before an
+  account was made or found on it (`firstSetupOfTheAccount`, `core/onboardingStore.ts`); "Run
+  setup again" over an account with data says "Your account stays as it is and sends no
+  first-week mails." Measured at 1280 and 390, both themes: 3 lines before, 4 at 1280 and 5 at
+  390 after; the buttons stay 112x39 and 80x39 (D5 is the phone layout). Tests:
+  `components/onboarding/__tests__/localOnly.test.ts` (each question, the request, a refusal and
+  an answer that never comes), `components/onboarding/__tests__/localOnlyAccount.test.tsx` (the
+  wizard against a stand-in Worker: sent before the mode changes, the switch when it is refused
+  or unreachable, run again over a finished setup, after setup made an account, and nothing sent
+  on Cancel), and the switch case of `tests/onboarding-server.spec.ts`, which reads the account's
+  switch on the local Worker go from 1 to 0. Without the request four wizard cases and the e2e
+  fail; sent after the mode change, the same four; without the first-setup check or the accounts
+  check, the case for each.
+
+- **Setup asks what a YNAB account that starts below zero is.** A Register file made every
+  account it names a current account, so a card or a loan that starts below zero read as an
+  expensive overdraft and held Solid ground back. Setup's statement step now lists the accounts
+  the file starts below zero and the import makes, each with the Import page's type chooser and
+  Credit Card chosen: "Starts below zero, as a card often does. What kind of account is it?", or
+  "These start below zero, as cards often do. What kind of account is each?" for more than one
+  (`belowZero`, `components/onboarding/FirstImport.tsx`). The rest stay current accounts,
+  unasked, and an account the profile has keeps its own type. The choice goes with the import's
+  `accountTypes`, which both runtimes already read; a file chosen again starts from Credit Card.
+  The chooser's five choices now live in `features/import/accountTypeChoices.ts`, read by both
+  screens. Measured with a plan holding a card at 640.00 below zero: the statement card 158 px
+  tall before, 239 after at 1280 (200 and 299 at 390), the select 150x48, and the step still
+  needs no scrolling at either size. Tests: `components/onboarding/__tests__/onboardingFirstImport.test.tsx`
+  (asked with Credit Card and made a card, another choice kept, two accounts, one the profile
+  has, a file chosen again; no question for a plan that starts above zero) and the Register
+  case on the Worker in `tests/onboarding-server.spec.ts`. Without the choice sent, the first and
+  the e2e fail ("giro" made); without the profile's accounts left out, that case; without the
+  reset on a new file, that one.
+
+- **The savings rate adds loan principal back only where the loan's payments were spending.**
+  D6 counts principal repaid as kept, and the rate added the schedule's principal to income less
+  spending whatever the entries showed, so a loan paid by transfer or from an account outside the
+  app counted twice: the review's case, 3,000 in, 1,700 spent and 1,000 a month paid by
+  transfer, read 76.7% where cash alone is 43.3%. `guidanceFacts` (`shared/guidance/facts.ts`)
+  now adds back at most what the window's entries spent paying loans (`loanPaymentsSpent`): what
+  was filed under the Debt payments kind, and any other expense the size of a payment a loan's
+  schedule has due that month, within 1% or 1.00, as a mortgage under Housing is (the bank rules
+  file "mortgage" rows there, so the kind alone would have dropped every imported mortgage from
+  D6). A loan's payments found that way count only when they recur in at least half of its
+  months in the window, so one grocery bill of the same size is not taken for one; its extra
+  payments are looked for once its payments are found, and each expense counts once. The demo's
+  loans are never paid from its entries: Example Mid Income's gauge read "You kept 25.4% of your
+  income" with "Of your loan payments, €637 a month on average paid the debt down; that counts as
+  saving here. Cash alone: 20%." before, and "You kept 20% of your income" after; Example High
+  Income 40.0% before, 29.8% after (measured on the seed, both themes and sizes the same). Tests:
+  `src/core/__tests__/guidanceFacts.test.ts` (debt payments counted, extra payments, a transfer,
+  nothing booked, part of it booked, a mortgage under Housing found by its size, rent and one
+  chance match not, two loans of one size, a chance match left for the loan due it, extra
+  payments found the same way). Without the cap four fail; with the Debt payments kind alone
+  two; without the leeway, the recurrence rule, counting each expense once, putting a chance
+  match back or the extra payments, one each.
+- **The savings gauge and Your next step name their profile on a household Dashboard** (A17).
+  Both are worked out for the active profile, while the cards around them add up every profile
+  selected, so a household's totals sat beside one profile's rate with nothing to tell them apart.
+  With more than one profile selected, both cards now say "For Example Mid Income only" under
+  their heading; with one, the whole page is that profile and neither does. The line follows the
+  selection from the sidebar and Settings > Household without a reload
+  (`frontend/src/core/circlesProfile.ts`). Profiles are often places or purposes ("Holiday
+  house"), so the name is not put in a possessive. On the demo with two profiles: the gauge keeps
+  its height (264 px at 1280, 510 at 390) and its 50x48 Details link, the line sitting inside the
+  head; Your next step grows 22 px (337 to 359 at 1280, 375 to 398 at 390); the line reads 5.35:1
+  (gauge) and 5.63:1 (step) in light, 8.84:1 and 7.71:1 in dark. Tests:
+  `src/core/__tests__/circlesProfile.test.ts`, the two cards' own tests and
+  `src/features/__tests__/dashboardCircles.test.tsx` (named with two, not with one, follows
+  a change of selection). Without the one-profile check three fail, without following the
+  selection one, counting a profile listed twice twice one.
+- **A Dashboard layout saved with the old Savings rate card keeps it as it was** (A18). The gauge
+  that replaced the card was spliced into every saved layout switched on, under the metrics, so
+  someone who had switched the card off met the gauge anyway. A layout that holds the card now
+  hands its switch and its place in the order to the gauge (`frontend/src/core/dashboardWidgets.ts`):
+  off stays off, and on stays where the card was, which by default is among the widgets under
+  Show more; the page draws the gauge there while the order puts it after one of those widgets,
+  and under the metrics otherwise, so dragging Savings Rate in Views now moves it on the page too.
+  A layout with no switches saved keeps the gauge off, as the card was by default. Layouts saved
+  before the card existed, and new accounts, get the gauge on under the metrics as before. Since
+  the card was off by default, a layout saved in Views without ever switching it on keeps the
+  gauge off too; Views switches it on. On the demo with an old layout: card off, 1 gauge before
+  and 0 after; card on, the gauge under the metrics before and under Show more after, at 1280
+  and 390 in both themes. Tests: `src/core/__tests__/dashboardWidgets.test.ts` (off, on at a
+  moved place, on with no order, no switches, a layout older than the card, where the gauge is
+  drawn) and `src/features/__tests__/dashboardCircles.test.tsx` (under the metrics by default,
+  under Show more in an old layout, off in one). Without the carry six fail; with the gauge never
+  in the tail, without drawing it there, or drawing it at the top whatever the order, one or two
+  each; without the no-switches rule one.
+- **Entries without a category mean one thing everywhere, and circle 1 says which it counts**
+  (A19). Circle 1 counted an entry filed under a category the profile no longer has as without
+  one (before #384 in July 2026, deleting a category left its entries pointing at it), while
+  Getting started, Your next step, the day-7 mail and the Transactions filter they link to counted
+  only entries with no category at all, so those entries showed "—" on Transactions and could not
+  be found from there to sort. All five now read one rule (`shared/uncategorised.ts`, and the same
+  in SQL in `worker/src/weekOne.ts`): no category, or one the profile does not have, transfers
+  aside. The Transactions filter and Auto Categorize list them, so they can be sorted; until the
+  category list has loaded the filter counts only entries with none, so a filed entry never shows
+  as unsorted while it loads. Circle 1 still counts the spending of its months, and now says so:
+  "Entries without a category: 0" became "Spending without a category: None" with "Only spending
+  from November 2025 to October 2026 counts here." on the demo ("4 entries", "1 entry"; the row
+  grows from 42 to 62 px at 1280 and to 80 at 390; the note reads 5.35:1 light, 8.84:1 dark).
+  The "Named everything" badge and its Progress advice still read entries with no category at
+  all. Tests: `src/core/__tests__/uncategorised.test.ts`, `orientationFacts.test.ts`,
+  `guidanceCircleView.test.ts`, `src/features/__tests__/transactionsUncategorisedLink.test.tsx`
+  (a deleted category's entry listed, another profile's category, nothing while the list loads)
+  and `worker/test/week-one-mails.test.ts` (a deleted category, another profile's). With the rule
+  reading no category alone, seven fail (its own, Getting started's, circle 1's three and the
+  filter's two); without the loading guard, the profile check on Transactions, Getting started's
+  count or the mail's profile check, one each; with the mail counting no category alone, two.
+
+- **Dev links to dev: the app's and the mails' links follow the deployment** (A20). The about
+  site's address was fixed in code (`shared/articles.ts`), so the dev app's Privacy, Terms and
+  article links, and every mail's About, Terms and Privacy and the day-2 article, opened
+  production's about site; and every confirmed mail's wordmark, its "Open the app" line and the
+  reminders' buttons (Budgets, Analytics, Bills, Settings) opened production's app, while the
+  import link in the same mail opened the run's own. The frontend now reads `VITE_ABOUT_ORIGIN`
+  (`frontend/src/core/aboutSite.ts`) and the Worker `ABOUT_ORIGIN` (`aboutOrigin` in
+  `worker/src/reminders.ts`), both production's `https://about.tokencircles.com` when unset; dev
+  sets `https://dev.about.tokencircles.com` in `frontend/.env.dev` and in `wrangler.jsonc`'s
+  `env.dev`, and production sets neither. Every mail renderer takes the app and about origins
+  (`MailOrigins` in `worker/src/emailTemplates.ts`), and every sender passes its deployment's
+  (`mailOriginsOf`). No mail's wording changed, and production's mails are byte for byte what they
+  were: 18 renderers on production's origins, 72 of 72 renders identical to before. The
+  payment-failed digest in `mail-catalogue.test.ts` is re-pinned because its sample grid renders
+  on a dev origin too, where the wordmark now opens dev. Built bundles: `--mode dev` holds
+  `dev.about.tokencircles.com` and the production build does not. `index.html`'s no-script line and
+  `public/llms.txt` still name production's about site; both are static, and dev is not indexed.
+  Tests: `worker/test/mail-origins.test.ts` (all 19 samples on made-up origins, the footer, all 19
+  on production's when none are given, dev's and prod's config), `mail-origins-senders.test.ts`
+  (every sender through its route or run, on made-up origins: 12 of 12 failed before),
+  `week-one-mails.test.ts`, and in the frontend `src/core/__tests__/aboutSite.test.ts` (the
+  default, a named origin, what the dev and production builds are given), `LegalLinks.test.tsx`
+  and the article link's test. With the Worker ignoring `ABOUT_ORIGIN` 13 fail, without dev's
+  value 1; with the app ignoring `VITE_ABOUT_ORIGIN` 3, Privacy and Terms on the fixed address 1,
+  the article link on it 1, and without `.env.dev`'s value 1.
+
+- **Other counts as needed until it is sorted, so the cushion stops reading in years** (M1). The
+  bank import files whatever no rule knows under Other, rent and groceries included, and the name
+  Other gave the category the kind Other, which is not needed every month. On the review's made-up
+  Revolut statement (August to October, with 1,240.50 typed as the balance) Progress read "224.1
+  months of essentials" against "€17 needed a month", and circle 1 said "100% of spending sorted"
+  while Other held 95% of it. A catch-all's name (Other, Misc, Miscellaneous: `isCatchAll`) now
+  suggests no kind (`shared/guidance/kinds.ts`), so it counts as needed until the person says
+  otherwise, as any category with no kind does, and both imports create Other with no kind. A
+  kind or a choice the person stored stays theirs. The same statement now reads "2.6 months of
+  essentials" and "€3,778 you can reach, against €1,439 needed a month"; the cushion card opens
+  with "That counts Other (€1,422 a month) as needed until you sort it."; circle 1 says "Every
+  entry has a category; Other holds 95% of spending.", and Your numbers' "Spending sorted 100%"
+  notes "Other holds 95% of spending." (`catchAlls` in `shared/guidance/facts.ts`; an Other filed
+  under a category with a kind goes by that kind and is no catch-all). The circle-1 check still
+  counts Other as sorted. Categories an import created on dev before this fix keep the kind Other
+  stored, so they still count as not needed; production never stored one, as migration 0036 has
+  not shipped. Captures at 1280 and 390, light and dark: `m01-circle1-*` and `m01-cushion-*`, with
+  the numbers in `m01-other-before.json` and `m01-other-after.json`. Tests:
+  `src/core/__tests__/guidanceKinds.test.ts`, `guidanceFacts.test.ts`, `guidanceCards.test.ts`,
+  `guidanceLedger.test.ts`, `guidanceCircleView.test.ts` and the CRUD contract's import scenario,
+  run in both runtimes. With the name guessing Other again seven fail, and the contract scenario on
+  the Worker; without the catch-all's needed share, the parent rule, the card's sentence, circle 1's
+  line or the row's note, one each.
+
+- **Circle 1 says what it asks for, not what is "needed"** (M9). While Clear picture is the
+  circle, its line read "89% of spending sorted; 90% is needed." beside "Needed every month" on the
+  same page, where needed means what a month costs. It now reads "89% of spending sorted; this
+  circle asks for 90%." (`shared/guidance/ledger.ts`). Test: `guidanceLedger.test.ts`, which fails
+  on the old line.
+
+- **The balance typed in setup is today's, and an import is worked back from it** (M2). Setup
+  asks for "Balance today", stored it as the opening balance, and every entry imported after went
+  on top: 1,240.50 typed, the review's made-up N26 statement (September to October, +1,865.87)
+  imported, and Accounts read €3,106.37. Setup now remembers the figure and the day it was typed
+  (`frontend/src/core/setupTypedBalances.ts`, kept through a reload until setup is finished or
+  skipped) and, after each statement it imports, sets the account's balance today back to it by
+  moving the opening balance (`workBackTypedBalances` in
+  `frontend/src/components/onboarding/setupBalances.ts`, the rule in `shared/balanceToday.ts`).
+  Entries dated after today stay on top, as they will once their day comes. A blank balance is
+  left alone. The same statement now reads €1,240.50. The hint under the field changed from "It
+  becomes the account's opening balance." to "What your bank shows now. Entries you import here
+  are worked back from it." The Import page, after any import, lists each account it changed with
+  its balance today and "Not what your bank shows? Set today's balance", which opens a field for
+  the bank's figure and sets it the same way (`ImportBalances.tsx`). An account whose entries net
+  to exactly zero is not listed. Both runtimes: the calls go through the storage seam. Captures at
+  1280 and 390, light and dark: `m02-hint-*`, `m02-accounts-*`, `m02-import-*` (the block, then its
+  form), numbers in `m02-balance-before.json` and `m02-balance-after.json`; the button reads 5.78:1
+  in light and 9.35:1 in dark, and the button, field and Save are 44px tall. Tests:
+  `src/core/__tests__/balanceToday.test.ts`, `balanceTodayCalls.test.ts`,
+  `components/onboarding/__tests__/setupBalances.test.ts`, `onboardingFirstImport.test.tsx`,
+  `features/import/__tests__/importBalances.test.tsx`, and in e2e `onboarding.spec.ts`,
+  `onboarding-server.spec.ts` (on the Worker) and `import.spec.ts`. Without the work-back, with a
+  blank balance counted as typed, with later entries not kept on top, with the day typed ignored
+  and without the figure forgotten after setup, one fails each; without it kept through a reload,
+  two.
+
+- **A statement from a bank the app knows opens on what it brings in, and one button** (M4, with
+  B8). The day-2 mail says files from Revolut, N26 and the rest "import as they are", and its
+  "Import statements" opened the Import page on Google Sheets. A statement chosen under Bank
+  Imports then opened on Map columns: "Map your data columns to the 12 required fields. Fields in
+  bold are required." over three starred fields, then category types and a row count. The mail's
+  button and picture, and Getting started's import step (with it the day-7 mail's), now open
+  `#import/bank`, the Bank Imports tab (`shared/importRoute.ts`); `#import` opens the page as
+  before. After Process & continue, a statement whose every file is from a bank the app knows is
+  read and dry-run straight away and opens on a summary in setup's words (`bankSummary.ts`,
+  `BankImportSummary.tsx`): "N26 file recognised: 300 entries, 1 Oct 2025 to 28 Oct 2026.", "Goes
+  into N26 year.", the new categories, how many are here already, and "Import 300 entries". The
+  count is what the import adds. Check the columns opens the columns step, from where the preview
+  goes on as before, and Cancel starts over. A YNAB Register file, which names its accounts, and a
+  file the app does not know still open on the columns. The columns step's intro now reads "Match
+  your columns. Starred fields are required." Captures at 1280 and 390, light and dark:
+  `m04-landing-*` (where the mail lands), `m04-opens-*` (what the statement opens on) and
+  `m04-columns-*`, numbers in `m04-bank-before.json` and `m04-bank-after.json`; the summary's
+  line reads 16.69:1 in light and 16.85:1 in dark, its notes 5.35:1 and 8.84:1, Check the columns
+  15.68:1 and 15.85:1, and its three buttons are 44px tall. Tests:
+  `src/core/__tests__/importRoute.test.ts`, `hashRoute.test.ts`, `orientation.test.ts`,
+  `GettingStarted.test.tsx`, `features/import/__tests__/bankSummary.test.ts`,
+  `mappingSource.test.tsx`, `worker/test/week-one-mails.test.ts`, and in e2e `import.spec.ts`; the
+  release suite's import helper goes through Check the columns, and its case 4.2 counts two dry
+  runs, the summary's and the preview's. Without the page reading the
+  address on a change, with Process & continue going to the columns, with the summary's button
+  kept after the import (a second tap imports again), with entries here already counted, with a
+  YNAB file summarised, and with the mail's button or picture on `#import`, one fails each.
+
+- **The first Dashboard after an import opens on a month with entries** (M6). Setup that imported
+  the review's made-up Revolut statement (August to October) on 4 November finished on November:
+  "INCOME €0.00", "↓2350.00 vs last month" beside last month's €2,350.00, and "No flows for
+  November 2026 yet." While Getting started shows, a Dashboard opened on this month with nothing
+  in it now opens on the latest month that has entries and says so under the period bar:
+  "November has no entries yet. Showing October." It decides once a session, only on the month
+  the app opened on (a month the person chose stays), and not before some month has an entry, so a
+  statement imported later on the Import page opens its month too. The period is the app's, so the
+  other pages follow. A card's change against the month before now names its currency and that
+  month: "→€0.00 vs September", "↑€41.31 vs September" (`MonthChangeLine` in `Dashboard.tsx`,
+  `dashboardMonth.ts`); a range or a year keeps "vs last month". Money that rounds to no cents
+  reads "€0.00" everywhere, never "-€0.00" (`formatCurrency`). Captures at 1280 and 390, light
+  and dark: `m06-dashboard-*`, numbers in `m06-dashboard-before.json` and
+  `m06-dashboard-after.json`; the note reads 5.35:1 in light and 8.84:1 in dark. Tests:
+  `src/core/__tests__/currencies.test.ts`, `src/features/__tests__/dashboardMonth.test.ts`, and in
+  e2e `dashboard-first-month.spec.ts`. Without the move, with it made more than once a session,
+  with it made while Getting started is hidden, with it decided before any month has an entry, and
+  with the old "vs last month" for a month, one fails each.
+
+- **Local-first setup comes back after a reload, at the step it reached** (M7). Signed in, a
+  reload opens setup again at the step the account's record holds. In local-first, a reload on the
+  statement step landed on the Dashboard with nothing imported, and one on Done never gave
+  Getting started: the marker that asks for setup (`finance_local_setup_pending`,
+  `onboardingFlag.ts`) went once the space was saved, and with an account made the workspace no
+  longer read as new. Local-first's first setup now keeps the furthest step it reached in that
+  marker until it is finished or left, and a reload opens setup there (`keepLocalStep` and
+  `whereToOfferOnboarding` in `onboardingStore.ts`); finishing gives Getting started as before.
+  Setup run again after a decision keeps nothing, as signed in, and one the local-only switch asked
+  for keeps its steps over a decision the demo left behind. Tests:
+  `src/core/__tests__/onboardingAfterLocalOnly.test.ts`, `onboardingOverExamples.test.tsx` (whose
+  account cases now run as the account, as the app does), and in e2e `onboarding.spec.ts` (a
+  reload on the statement step and on Done). Without the reopening, four fail, and the e2e case;
+  without the steps kept, four; with the latest step kept in place of the furthest, with steps kept
+  after a decision, with the switch's setup over a decided demo dropped, and with the marker
+  cleared when the space is saved, one each.
+
+- **Setup's last line says what the profile holds, in both runtimes and after a reload** (M20). The
+  line under "Your orbit is set" counted what the visit made, in memory, so a reload lost it. The
+  cloud reopens setup at the step it reached, and a reload on the subscriptions step after the
+  review's Revolut statement (69 rows) read "Personal Profile has 1 tracked subscription." where
+  local-first read "Personal Profile has 1 account, 69 new transactions and 1 tracked
+  subscription.". The review's cloud line, "1 account and 2 tracked subscriptions", is what the old
+  line gives after that reload with two ticked. The line now counts the profile's own rows from the
+  evaluation the step runs for its next steps (`doneLine.ts`): "Personal Profile has 1 account, 69
+  transactions and 1 tracked subscription." in both runtimes, reloaded or not. A paused bill is not
+  counted, and when that evaluation fails the line counts the visit's work, as before, not an
+  earlier evaluation's. It shows with the next steps, 1.3 s after the step in the local cloud stack.
+  Setup keeps the word "space", and the name field now says once how it meets the menu: "It shows as
+  a profile in the menu." (13 px, 5.35:1 light, 8.84:1 dark). Captures of the space step at 1280 and
+  390, light and dark, `m20-space-*`, and of Done at 1280 in each runtime, `m20-done-local-*` and
+  `m20-done-cloud-*`; numbers in `m20-space-before.json`, `m20-space-after.json`, `m20-done-*.json`
+  and `m20-reload-*.json`. Tests: `onboardingDoneStep.test.tsx`, `onboardingForms.test.tsx`, and in
+  e2e `onboarding.spec.ts`, `onboarding-server.spec.ts` (a reload on the subscriptions step, on the
+  Worker) and `onboarding-form-errors.spec.ts` (the hint read after each refusal, in both runtimes).
+  Counting the visit, counting paused bills (0 or false), or reading an earlier evaluation when the
+  step's fails, one fails each; the cloud case then reads the review's "Personal Profile has 1
+  account and 2 tracked subscriptions."
+
+- **Months are counted one way, and a count of finished months says so** (M8, M10). Getting
+  started said "2 of the last 13 months are tracked." beside "2 of 12 months on file", circle 1
+  "12 tracked months of the last 13", and the day-7 mail "Months tracked of the last 13: 12". A
+  year on file is now counted of the twelve it needs everywhere, and never past them: "2 of 12
+  months tracked. A month counts once it holds 3 entries." on Getting started, Your next step and
+  setup's last step, "Months tracked: 2 of 12" and "2 of 12 months tracked, from 46 imported
+  entries." in the day-7 mail (`monthsTrackedOfAYear`, `importYearReason`). Circle 1's check, whose
+  title and key figure carry the twelve, says how a month counts. The averages leave this month
+  out, so their counts now say "finished": "Your figures appear once 3 finished months are
+  tracked. Two are so far.", "Known once 3 finished months are tracked", "Averages appear once 3
+  finished months are tracked.", "Based on 5 finished months. It firms up at 12 months tracked."
+  (`basedOnFinishedMonths`), "Over your last 12 finished months, ...", and the savings gauge's
+  "Your savings rate shows once 3 finished months are tracked." The badges' months in a row are
+  a different rule and keep their words. Captures at 1280 and 390, light and dark, after setup
+  with the review's N26 statement: `m08-dashboard-*`, `m08-progress-*`, `m08-circle1-*`, text in
+  `m08-months-before.json` and `m08-months-after.json`. Tests: `orientation.test.ts`,
+  `monthCountsOnDashboard.test.ts`, `guidanceNextStep.test.ts`, `guidanceCircleView.test.ts`,
+  `guidanceLedger.test.ts`, `guidanceCards.test.ts`, `progressCircles.test.tsx`,
+  `SavingsGauge.test.tsx`, `GettingStarted.test.tsx`, `onboardingDoneStep.test.tsx`,
+  `week-one-mails.test.ts`, and in e2e `orientation.spec.ts` and `circles.spec.ts`. Without the
+  stop at twelve, in the mail's row or in the shared count, the mail's case fails. The mail reads
+  the count from `shared/trackedMonths.ts`, which imports its own file with the extension, so the
+  sample mails still load under plain Node (`node worker/scripts/send-sample-mails.ts`);
+  `src/__tests__/mailSamplesUnderNode.test.ts` loads and renders every sample that way, and fails
+  with the import written without it.
+
+- **The day-7 mail says a year when one came in, and the first import only while it is news**
+  (M11). It opened "Your first import is in." for everyone, so an account that brought in a year
+  of statements on day 2, with the A year badge and its first print, read it five days late over
+  two counts. With a year on file it now opens "You brought in a year: 300 entries, the A year
+  badge and your first print." The badge and the print are said only when the Worker counts twelve
+  tracked months in a row itself (`printsOf` in `shared/trackedMonths.ts`, held to the app's shelf
+  by a test; a month that has not begun finishes no run); without them the line is "You brought in
+  a year: 300 entries." "Your first import is in." stays for a first import from the last two days,
+  and otherwise the mail opens on "Here is the week in counts; the amounts stay in the app."
+  Counts only, as before. A sample of the year's mail joins the catalogue (`week-one-day-7-year`).
+  Tests: `week-one-mails.test.ts` (a year in a row, a year with a gap, a month put in early, news
+  and five days on, and the render cases), `mail-catalogue.test.ts`, and
+  `src/core/__tests__/printsCounted.test.ts`. Saying the first import always, a news window of
+  six days, the badge without a run, counting a month that has not begun, or a run that a gap does
+  not end, one fails each.
+
+- **Regular payments are one count in one word, from setup to Bills** (M12). After the review's
+  Revolut statement, with the streaming plan and the gym ticked, setup's done step said "2
+  tracked subscriptions", the day-7 mail split the same two into "Subscriptions you track: 1" and
+  "Bills you track: 1", and Bills headed its list "Unpaid Bills, 1 bills". The done step now says
+  "Personal Profile has 1 account, 69 transactions and 2 regular payments tracked on Bills.", the
+  mail has one row, "Regular payments on Bills: 2", counting both kinds that are not paused, and
+  the heading counts "1 bill" and "2 bills". Why the streaming plan was an unpaid bill: Revolut's
+  file has no categories, so its charges were filed under Other, and the scan makes a regular
+  payment a subscription only when its category's kind is subscriptions or leisure; the made-up
+  name matches nothing in the catalogue. The scan also saves no last payment, so the bill reads
+  unpaid until it is marked paid. Neither is changed here. Captures at 1280 and 390, light and
+  dark: `m12-step-*`, `m12-done-*`, `m12-bills-*`, text and the stored rows in
+  `m12-bills-before.json` and `m12-bills-after.json`. Tests: `billCards.test.tsx`,
+  `onboardingDoneStep.test.tsx`, `onboardingForms.test.tsx`, `week-one-mails.test.ts`, and in e2e
+  `onboarding.spec.ts` and `onboarding-server.spec.ts`. Counting paused ones, or only one kind, in
+  the mail fails its test.
+
+- **Setup's "Regular payments we spotted": each row says who and when, and is 44 px with a
+  mouse too** (M13, with A5 and D4). The step was headed "Subscriptions we spotted" over a rent, a
+  phone and a transit pass, and its button said "Track 2 subscriptions"; it is headed "Regular
+  payments we spotted" and the button says "Track 2 on Bills". A Revolut transfer read "Regular
+  payment to To Example Landlord": the finder drops the "To " Revolut writes before a payee (only
+  that word, so "Tomasz" and "TOTAL" keep their names), and a bill under the payee's own name
+  tracks it. A catalogue name keeps the statement's beside it where that says more: "Gym
+  membership (Example Gym)", while "NETFLIX.COM AMSTERDAM" adds nothing to "Netflix"; the bill is
+  still saved as "Gym membership". The meta line reads "3 charges, last 15 Oct", a day written as
+  the import step before it writes one (`utils/dayText.ts`, shared with `dateRangeText`), and it
+  wraps (A5). At 1280 the price field went from 64 x 20 inside a 30 px border to 44 px, the period
+  from 32 to 44 px, and the tick's label from 59 to 64 px; a phone was 44 px already. Captures at
+  1280 and 390, light and dark: `m13-step-*`, `m13-done-*` and `m13-bills-*`, with every row's
+  sizes in `m13-bills-before.json` and `m13-bills-after.json`. Tests: `SubscriptionScan.test.tsx`,
+  `recurringPayments.test.ts`, `onboardingForms.test.tsx`, and in e2e `onboarding.spec.ts` and
+  `onboarding-server.spec.ts`. Dropping "To" without its space, or the statement's name shown
+  where it says nothing more, fails a test each.
+
+- **Hide brings the next different step, and setup and Getting started stop repeating each
+  other** (M14). After the review's Revolut statement, setup's done step and Dashboard's Getting
+  started listed the same three steps word for word (3 of 3), and Hide put Your next step in the
+  card's place leading with the step the hidden card had just shown, "Import the rest of your
+  year". Your next step now leads with the next step on Getting started's list once the card is
+  hidden ("Review the subscription we spotted", then "set a budget for Eating out"), while there
+  is one; with one step left that is the step, and an account that never had the card is not
+  affected (`nextStepOnceHidden` in `shared/guidance/nextStep.ts`). The done step lists each
+  step's title and page (0 of 3 the same); Getting started, a click on, says why. The day-2 mail
+  drops the YNAB sentences the welcome already says word for word. Captures at 1280 and 390,
+  light and dark: `m14-done-*`, `m14-getting-started-*` and `m14-after-hide-*`, with the lists in
+  `m14-repeat-before.json` and `m14-repeat-after.json`. Tests: `guidanceNextStep.test.ts`,
+  `DashboardNextStep.test.tsx`, `onboardingDoneStep.test.tsx`, `week-one-mails.test.ts`, and in
+  e2e the two Hide cases of `orientation.spec.ts` (local-first and signed in). Skipping the first
+  step with one on the list, skipping it for an account without the card, or never skipping it
+  fails a test each, and never skipping it fails both e2e cases.
+
+- **The withdrawal rate is said from Work optional only** (M15). "Raise your savings rate by one
+  point" was followed by "Then: check the withdrawal rate you plan with.", and Breathing room's
+  first step by "Then: raise your savings rate by one point, and check the withdrawal rate you plan
+  with.": a check three circles off, read as if it came next. Your next step leaves it out of the
+  Then line; from Work optional it is the step itself, as before. The button "Open Goals" stays:
+  it opens Goals and nothing more, so "Set a savings goal" would promise what it does not do. The
+  review's case came from the circles M1 inflated. Tests: `guidanceNextStep.test.ts`; listing it
+  again fails both of its cases.
+
+- **Setup's done step names the button a tour starts from** (M16). It said "take a page tour any
+  time from the sidebar", where the button is What's New, which opens Take a Tour. It now says
+  "take a page tour any time from What's New in the sidebar." The test reads the sidebar's label
+  from `App.tsx` too, so a rename there (B2 in the next PR) fails it until both change. Tests:
+  `onboardingDoneStep.test.tsx`; the old words, or another label in the sidebar, fail it.
+
+- **A print says a tie as one** (M17). Two months that spent the same each said they "spent the
+  least of these 12 months", and on another print four months each "spent the sixth most", which
+  read as contradictions. A tapped petal that ties now says "October and November 2025 tied for
+  the least spent. October 2025 kept money.", the year once when the months share it and both
+  across a year end ("December 2025 and January 2026"); the print's text alternative names its
+  ties the same way ("November and December 2026 the least"). A month with no tie reads as
+  before. Tests: `printsSeal.test.ts`; without the tie, or with the year said twice, it fails.
+
+- **Check your inbox points at Send the link again, and the confirm mails say once how long the
+  link works** (M18). With no mail, the screen said to "create the account again with the same
+  password", which a few tries took into the sign-up limit; it now says "No mail after a few
+  minutes? Check spam, or send the link again.", under the button that does it. The confirm mail
+  said "Open it within an hour" in its body and "The link works once, for 24 hours. Run out? ..."
+  in a note: two lengths of time and a vague question. Both confirm mails now say it beside what
+  the link does ("It works once, for 24 hours." in the first, "It replaces the ones sent before,
+  and works once, for 24 hours." in the fresh link's), where it signs in on its own line, and the
+  note "Expired? Open it anyway and choose Send the link again." Tests:
+  `loginScreen.refusals.test.tsx` and `email-verification.test.ts`; the old note fails the second.
+
+- **The mails name ING NL, as the importer does, and the welcome's subject holds after a setup
+  import** (M19). The welcome and the day-2 mail listed "ING" among the banks whose files import
+  as they are; the Import page lists "ING NL", and both mails now say that. The welcome goes when
+  an address is first confirmed, and a Google sign-up has it while setup runs, so it is often read
+  after setup has imported a statement. Its subject "Token Circles is ready for your first
+  statement" was then untrue; it is now "Welcome to Token Circles: start with a year". Tests:
+  `mail-bank-names.test.ts` holds both lists to the importer's labels and fails on "ING" or on a
+  bank the importer does not read; `email-verification.test.ts`, `mail-catalogue.test.ts` and
+  `welcome-once.test.ts` pin the subject.
+
+- **Settings shows only the error while its answers could not be read, and clears it on the next
+  load** (M21). About this space showed "Not answered yet." and "Nothing yet. A circle asks ..."
+  above "Couldn't load your answers. Reload the page to try again.", and the error stayed after a
+  later load succeeded. The error now takes the place of the answers, the next load that succeeds
+  clears it, a failed load for a profile no longer open says nothing, and a failed save stays said.
+  Tests: `AboutThisSpace.test.tsx`; without the clearing, the hiding or the profile check, one of
+  them fails.
+
+- **The stop page's buttons are on the app's blue, and a badge toast's button on the text green**
+  (D1, first-week parts). The page a mail's stop link opens set Unsubscribe and Back to the app in
+  white on #4f6ef7, 4.28:1, under the 4.5:1 their 14px text needs; they are now on the app's blue,
+  #3b6fe0, 4.63:1. In the light theme, a badge toast's "See badges" or "See my prints" was 12px
+  #14985a on the toast, 3.70:1; it now takes `--success-text`, the green "Met" has, 5.39:1. The
+  icon and the border keep `--success`, and the dark theme reads as before (7.36:1). Tests:
+  `week-one-unsubscribe.test.ts` measures the page's button and link, and
+  `successTextContrast.test.ts` reads the toast's rule; on the old colours both fail.
+
+- **The local-only confirm asks in a heading and says the rest in two short lines, with 44px
+  buttons on a phone** (D5). It was one paragraph with no heading, five lines at 390 px (six in
+  the review's capture), and its buttons were 39 px tall. It is now headed "Keep your data in this
+  browser only?", which names the dialog, then "Nothing syncs to the cloud, and Settings can switch
+  back." and "Your account stays empty and sends no first-week mails." (177 characters down to 148;
+  each line wraps to two at 390 and in the 400 px dialog on a desktop). Over the demo's examples,
+  a workspace of the person's own or one it could not read, one line says that first. A confirm
+  can now carry a title and a few lines (`confirmStore.ts`, `ConfirmDialog.tsx`), and every
+  confirm's buttons are 44 px tall on a phone. Tests: `ConfirmDialog.test.tsx` (heading, name,
+  lines, the phone rule), `localOnly.test.ts`, and the setup tests that read the confirm.
+
+- **Check your inbox gives a phone 44px targets** (D6, this screen only). At 390, Send the link
+  again was 300x37, Back to sign in 90x20, and the footer's Contact support, Privacy and Terms
+  121x20, 38x17 and 32x17. On a phone they are now 300x44, 90x44, 121x44, 44x44 and 44x44; the
+  card grows from 490 to 546 px, and the desktop is as it was. The sign-in and create stages keep
+  their footer until the accessibility pass, so only this stage sets the taller one. Tests:
+  `loginScreen.refusals.test.tsx` (the classes on this stage alone, and the phone rules) and
+  `check-inbox-layout.spec.ts`, which measures each target at 390 and fails on the old styles.
+
+- **A mail's step links are a fingertip tall on a phone** (D10). The welcome's "Open Import →",
+  "Open Bills →" and "Open Progress →", and the day-7 mail's next step, were 16 px tall at 390.
+  A phone rule in the mails with steps makes each 44 px tall (20 px of line, 12 px above and
+  below); a wider screen draws them as before, and no other mail's output moves (the four mails
+  that show an amount keep their pinned digests). No words changed. Tests:
+  `mail-catalogue.test.ts` checks every step link and the rule, in the mails with steps alone.
+
+- **The first-week switch takes a tap anywhere on its row** (D11). Only the switch did, which is
+  44x26 at 390. Its row, 312x77 there and 786x77 at 1280, is now the switch's label: a tap on
+  "First-week mails", on the line under it or in the space around them flips it once, and while it
+  is fixed off after an unsubscribe the row takes no tap. Nothing moves on screen, and the switch stays the one
+  control a keyboard or a screen reader meets. ToggleField does this for a row that asks for it
+  (`wholeRow`); its other rows (Bills, Housing, the retirement planner) are as they were. Tests:
+  `settingsWeekOne.test.tsx`; without `wholeRow` a tap on the words saves nothing.
+- **Setup run again over an account that holds data no longer offers to keep it in this
+  browser.** "Keep my data in this browser only" leaves the account's data on the Worker and
+  reloads into a local workspace that shows none of it. Run again from the tour menu over an
+  account with one account in it, setup offered the switch; after it the app opened setup over an
+  empty local workspace and Accounts listed nothing, while the Worker still held the account (1
+  before and after) and the session stayed signed in. Only Settings, Storage, Server brought it
+  back. Setup now asks the Worker what the account holds each time the space step opens
+  (`accountHoldsData` in `localOnly.ts`: an account, a transaction or a budget in any profile, as
+  GET /api/profiles counts them) and offers the switch only on a fresh "nothing", which a new
+  account's first setup still gets. Tests: `localOnly.test.ts`, `localOnlyAccount.test.tsx` (data
+  in a second profile, a reload mid-setup after an account was made, asked again on each visit
+  with nothing offered until the Worker answers, the latest answer kept, a Worker that cannot
+  answer), `onboardingOverExamples.test.tsx`, and in e2e `onboarding-server.spec.ts` (run again
+  over an account with an account in it). With the old rule four fail, and the e2e case; counting
+  an unanswered ask as nothing, keeping the earlier answer while asking, asking once, or taking
+  every answer fails one or two each.
+- **Release case 4.7 runs its local pass on profiles of the person's own.** It failed in
+  local-first, at 70a3431d too, and was read as setup ignoring the profile's import rules. It is
+  not: the local pass runs over the demo, whose two profiles are examples, and setup over an
+  example makes a space of its own (removing the examples) and reads the statement with that new
+  profile's rules, none stored, so the default ones. A probe logged the read on profile 4 with
+  rules stored for 1 and 2 only. With both profiles renamed first, so neither is an example, the
+  case passes in both runtimes: each read files under its own profile's rules. The unit guard for
+  the behaviour was already there (`importRulesFollowProfile.test.tsx`, the wizard relaunched
+  after a profile switch). Whether a space made over an example should take over the example's
+  edited rules is left as it is, a question for maff.
+- **A file set aside leaves its starting balances behind.** The import flow kept each account's
+  starting balance and date through Cancel, setup's Remove and choosing another file: `resetForm`
+  cleared neither. They went to the next file's accounts of the same name, and because a YNAB
+  register's own Starting Balance only fills an empty field, they kept that file's own out too. A
+  register removed in setup's statement step, then a later export of the same plan, opened Test
+  Checking at the first file's 1,250.00 instead of its own 1,500.00, and Test Savings, which the
+  later file gives none, at 3,000.00. Setup shows no starting balance to check, and neither does
+  the Import page's bank summary (a register without an Account column opens on it); a register
+  that names its accounts goes through the columns step, whose account row shows the old figure.
+  M2 does not undo it: setup works back only the balances typed in it, and the list after an
+  import reads the accounts as stored, so it shows the wrong balance beside its field to set it.
+  `resetForm` now clears both, in the Import page's flow and setup's. Tests:
+  `ynabExportFlow.test.tsx` (a register cancelled on Bank Imports, then another) and
+  `onboardingFirstImport.test.tsx` (a register removed in setup, then another). Without the
+  balances cleared both fail; without the dates the first does, on the starting date.
+- **The phone-width setup walk measures Done's next steps once they are in.** It read their
+  heights as soon as Done had settled, but the steps follow the badge evaluation, which can finish
+  later: one full run failed there on "the panel stays on a 390x844 screen on every step, light",
+  with no steps to measure (`Expected: > 0, Received: 0`). The walk now waits for the first step
+  link to show before it measures them. Test change only, in `onboarding.spec.ts`.
+- **Getting started's cushion case reads the card in one pass.** In CI it failed in both runtimes
+  on #693 and #694: after the second savings account the card kept "covers 18 days" for 30 s. The
+  app was not stuck. A probe showed the evaluation after the second account holding both accounts,
+  the card working its steps out again 10 to 30 ms later without the cushion, and the page showing
+  those two steps when the wait gave up. The test read the card row by row: one poll counted three
+  rows, the card dropped the third, and the read of the third row waited for it. With no action
+  timeout that read never returned, so the poll failed on the last list it had, three rows. On one
+  core (`taskset -c 0`) the local-first case failed 10 of 12 and 6 of 6 repeats that way; the
+  logged poll call started at three rows as the card changed and ended 29,085 ms later. `stepsIn`
+  in `orientation.spec.ts` now reads every row in one `evaluateAll`. Test change only: all four
+  cushion cases, 8 repeats each on one core, 32 passed.
+- **An imported row files under a category of its own type.** Every new profile now starts with
+  the income categories Gifts and Investments (94586cf6), and an import matched a row's category
+  by name alone, so an expense row under "Gifts" (a present bought) went into the income Gifts and
+  no expense category was made for it. Before, it got an expense Gifts with the kind gifts. Both
+  runtimes now match by name and type, with one rule in `shared/importCategories.ts`: an expense
+  row files under the expense category of its name, made if there is none; an income row under
+  the income one, and with none under the expense category of that name, as money back (a refund
+  in Groceries stays Groceries', as `shared/guidance/facts.ts` reads it); a transfer row by name
+  alone, as before. An income category is made only when no category of either type has the
+  name, so an income row and an expense row of a new name share the one expense category, in
+  whatever order they come. The preview lists each name once. On the Worker a new category now
+  takes its row's type, as it already did in local-first, instead of the type set for its name or
+  a guess from words in it (the guess, `INCOME_KEYWORDS`, is gone). Test: the contract scenario "a
+  new profile's import files each row under a category of its own type", on D1 and IndexedDB.
+  With the old matching it fails in both, at the preview (`new_categories` empty); without the
+  money-back rule it fails at the preview too, offering an income Groceries.
+- **A file set aside takes all its preview options with it.** `resetForm` cleared the starting
+  balances and dates (2ae16fd0) but kept the date range (`importStartDate`, `importEndDate`), the
+  budgets from spending, the account types and the tracking start date. The bank summary
+  (89b13585) goes from a file straight to its import without the preview step that shows them,
+  so a second file was imported with the first one's date range or budget backfill where nobody
+  could see it. `resetForm` now clears all five, on the Import page and in setup. Tests:
+  `resetFormOptions.test.ts`, one per option; leaving out any one of the five resets fails its
+  test.
+- **A loan adds back only the principal its own payments spent.** The savings rate counts loan
+  principal repaid as kept where its payments were spending (review A5). The add-back was pooled:
+  every expense under the Debt payments kind counted, plus any other expense within 1% of a
+  payment due, and the cap was on the total. So a mortgage paid by transfer, beside a card paid as
+  a Debt payments expense of the same 1,000, or a 995 childcare fee, still counted its principal
+  as kept on top of `cash` (the review's probe: 0 added for the transfer alone, 1,000 and 995 with
+  the other expense). `principalKeptIn` now works loan by loan: a loan's payments are the entries
+  the size of a payment its schedule has due that month, a transfer first, then a Debt payments
+  expense (within 5%, since the kind says it is a loan's: Jordan's personal loan is due 103.57 and
+  paid at 105), then an expense under Housing, Other, no kind or no category (within 1%). A
+  payment found as a transfer was never spending and adds nothing; each loan adds its principal
+  in the window up to what its own payments spent. Childcare, groceries and the other kinds are
+  never taken for a payment. Tests in `guidanceFacts.test.ts` ("a loan paid by transfer, beside an
+  expense of its payment size"): all three fail on the old code; looking for transfers last fails
+  the Debt payments case; taking any kind fails the childcare case with no transfer; a 1% leeway
+  for Debt payments fails the Jordan example in `guidanceExamples.test.ts`.
+- **Setting today's balance after an import reads the account at Save.** `ImportBalances` worked
+  the starting balance back from the account as its list read it, when the import finished. An
+  entry saved on that account while the list was up (Quick entry, another tab) had moved the
+  stored balance since, so the starting balance came out off by that entry. Save now reads the
+  account as stored first and works back from that. Test: `importBalances.test.tsx`, "works back
+  from the account as stored at Save, not as the list read it", which fails without the read. The
+  test that reads the figure back now has the stored account change when the figure is set, as it
+  does, rather than before Save.
+- **A file setup hands to the Import page keeps the balance typed in setup.** "Open in Import"
+  finished setup then (it leaves setup waiting now, see Setup wizard), and finishing forgot setup's
+  "Balance today" figures (`forgetTypedBalances`)
+  before the handed file was imported, so that import added up on top of the typed balance, the
+  double count M2 removed. The figures now go with the file (`HandedImportFile.typed`), and the
+  Import page works the file's import back from them, once, before it lists the balances. Setup
+  left any other way still forgets them, and the Import page drops them after the next import
+  finishes. Tests: `onboardingFirstImport.test.tsx` ("goes with a file handed to the Import page")
+  fails without the figures in the hand-off; `importOpensHandedFile.test.tsx` ("works the handed
+  file's import back from the balance typed in setup") fails without the page taking them, the
+  account reading 1,228.00 instead of 1,240.50.
+- **One rule says what a catch-all category is.** Getting started's "Set a budget for ..." step
+  (`biggestUnbudgeted` in `monthFacts.ts`) passed over any category named Other or Misc, by its
+  name alone, while the circles' facts take one as a catch-all only when nothing gives it a kind:
+  Other with a kind set on it, or under a parent with one, is that kind's. The rule is now one
+  function, `isCatchAllCategory` in `shared/guidance/kinds.ts`, read by both. Test:
+  `monthFacts.test.ts`, "is no catch-all once something gives it a kind, as the circles read it",
+  which fails with the name-only rule.
+- **A profile switch does not count the new profile's entries as uncategorised.** On
+  Transactions, `categoriesLoaded` stayed true across a switch, so until the new profile's
+  categories came in, its filed entries were checked against the old profile's list and counted
+  as without a category: the "entries without a category" list from Getting started showed them,
+  briefly or, with a slow read, for as long as it took. The page now keeps which profiles the
+  category list answers for (`categoriesAnsweredFor`, as the account list already did) and reads
+  it as loaded only for the profiles read now. Test: `transactionsUncategorisedLink.test.tsx`,
+  "takes no filed entry for uncategorised while the new profile's categories load", which fails
+  without it.
+- **Reset to defaults matches each default by name and type.** After the import fix above, an
+  import can leave an expense Gifts beside the default income Gifts. The reset keyed its kept
+  categories by name alone, so it folded the expense Gifts into the income one, its expenses with
+  it: the import's bug again, through the Danger Zone. Both runtimes now reset by one plan,
+  `planCategoryReset` in `shared/defaultCategories.ts`. Each default is set back on the lowest-id
+  category of its reset name and its own type, or, with none of that type, the lowest-id one of
+  that name, so a default whose type was changed comes back as before. Another category of that
+  name is folded into it, entries and budgets, only when it has the default's type; otherwise it
+  goes as any category that is no default does, its entries left with no category. Tests: the
+  contract scenario "resetting the categories matches each default by name and type", on D1 and
+  IndexedDB, fails on the old reset in both (the present landed in the income Gifts); it also
+  checks that Salary made an expense category comes back as income with its entry.
+  `categoryResetPlan.test.ts` covers the plan; preferring the lowest id whatever its type fails
+  its first case, and folding in whatever the type fails the contract scenario.
+
+### Design documentation
+
+- **`PRODUCT.md` and `DESIGN.md` at the repository root.** `PRODUCT.md` says who the app is for,
+  what each page is for, the brand line and the copy voice; `DESIGN.md` holds the visual rules
+  (type, colour, the orbit motif, shape, icons, navigation, motion, charts, states and what never
+  to do) and marks each one as true today, behind the redesign gate, or a target with the phase
+  that brings it. The design tools and agents that make visual decisions read both before they
+  draw; token-level rules stay in `frontend/src/styles/themes/README.md`. The counts in
+  `DESIGN.md` come from a census of `frontend/src` taken on 10 Dec 2026. No app code changes.
+
+### Dependencies
+
+- hono 4.13.18 in `worker/` (from 4.13.14). It fixes the five advisories in the GitHub Advisory
+  Database since 12 November (GHSA-h7mg-cq63-vhpq, GHSA-4m76-xfj5-7975, GHSA-4h7h-rv7c-7m2v,
+  GHSA-3gg2-335m-rxc6, GHSA-46wx-v44x-9hh2, all fixed in 4.13.16), and four that hono published on
+  11 November and fixed in 4.13.18 (GHSA-92p4-j3wq-jmqx, GHSA-39q9-qp46-w8xg, GHSA-h25j-2p75-qj33,
+  GHSA-74fm-fwc7-3fwp), which the database does not list yet, so Dependabot has not raised them.
+  None of them reached this Worker: it uses none of `csrf()`, `mount()`, `css`, `validator()`,
+  `bodyLimit()` or `serveStatic()`, and Hono's default router serves its routes with TrieRouter,
+  which the router advisory does not affect. RegExpRouter refuses 24 of the 239 distinct method and
+  path pairs, for example `/api/accounts/:id` after `/api/accounts/history/timeline` (a fixed
+  segment and a parameter in the same place), so renaming one route would not change the router.
+  Checked on 4.13.14 and 4.13.18 by asking the running Worker which router it chose.
+  `security-hardening.test.ts` now pins that a 404 for a path holding an encoded line break carries
+  the app-wide headers. The worker lockfile moved only hono, under pnpm 10.
+- Every open Dependabot update, as one owner PR with both lockfiles regenerated under pnpm 10:
+  `worker/` takes @simplewebauthn/server 14.1.0, hono 4.13.19, postal-mime 4.2.1 and
+  @cloudflare/workers-types 5.20261120.1 (#710, superseding #705); the frontend takes d3 7.9.2
+  (#709), chart.js 4.6.1 (#688), vite-plugin-pwa 2.0.0 (#631) and the 16 dev-tooling bumps of #703
+  (eslint 10.15.0, prettier 3.10.1, vitest 5.1.1, Playwright 1.65.1, typescript-eslint 8.73.0 and
+  the rest). vite-plugin-pwa 2.0.0 has no source change from 1.3.0, only a wider optional peer
+  range and a Node 20.19 floor; the build is byte-identical with either. Prettier 3.10.1 reformats
+  nothing. vite-plugin-solid 2.11.17 inlines solid-js in jsdom tests where 2.11.14 kept it
+  external, and an inlined runtime is reset by `vi.resetModules()`: a component imported after the
+  reset ran on a second Solid and its onMount never fired, failing 127 tests in 11 files.
+  `vitest.config.ts` now externalises solid-js itself, as the plugin used to.
+- Dependabot alerts #64 (minimatch, GHSA-g3hv-75wg-m249) and #62 (glob, GHSA-3g3m-2fjr-6pw4), both
+  build or lint time. eslint-plugin-sonarjs 4.2.3 moves to minimatch 11, and eslint-plugin-import-x
+  is deduped onto it. glob comes only from workbox-build 7.4.1, the latest, which still asks for
+  glob 11, so the overrides get a floor scoped to the vulnerable range,
+  `"glob@>=9.0.0 <14.0.2": "14.0.2"`; the service worker and its 153 precache entries build
+  byte-identical with glob 11 and 14. sonarjs 4.2.3 adds `no-fixed-wait-in-tests`, which flags five
+  `waitForTimeout` calls in the E2E helpers: each carries an inline disable with its reason, and
+  the rule stays on for new code.
+- The pnpm overrides are now also listed in `pnpm-workspace.yaml`, and `worker/` has its own
+  `pnpm-workspace.yaml` with the worker's. Dependabot writes lockfiles with pnpm 11, which reads
+  overrides only from that file, so every lockfile it wrote since October came without the
+  overrides block, and CI's frozen pnpm 10 install refused it with
+  `ERR_PNPM_LOCKFILE_CONFIG_MISMATCH`. package.json keeps its lists too, because pnpm 10 with
+  `--ignore-workspace` (how CI installs `worker/`) reads only package.json.
+  `pnpmOverridesInSync.test.ts` fails when the two lists drift, at the root or in `worker/`.
+- The second batch of Dependabot updates, as one owner PR: `worker/` takes hono 4.13.23 and
+  @cloudflare/workers-types 5.20261127.1 (#714); the frontend takes chart.js 4.6.2 (#716), jsdom
+  31.0.1 (#718) and the nine dev-tooling bumps of #715 (vitest and @vitest/coverage-v8 5.1.2,
+  typescript-eslint 8.74.0, vite 8.4.0, eslint-plugin-solid 0.20.1, @types/node 26.6.11,
+  typescript-plugin-css-modules 5.3.1). Every one of these Dependabot lockfiles installed under
+  CI's frozen pnpm 10, which is the proof that listing the overrides in `pnpm-workspace.yaml`
+  works. typescript-eslint 8.74.0's `no-deprecated` now checks each member of a union-typed
+  argument, which found a zod refine passing `message` (now `error`) and an E2E helper passing
+  `isVisible()` a timeout it ignores; the helper now waits for the leave prompt with `waitFor`.
+  jsdom 31 resolves `var()` in computed styles (an undefined one falls back to jsdom's default
+  face), so the InfoTip test that came with the pre-tag polish now names both fonts it compares.
+  The login dialog's Escape test also failed under jsdom 31; it raced the history traversal under
+  jsdom 30 too, and #719 made it wait for the traversal on both.
+- Dependabot alert #70 (glob, GHSA-qxr8-q827-836c) covered the glob 14.0.2 that the previous
+  override pinned. The override is now `"glob@>=9.0.0 <14.0.6": "14.0.6"`, in package.json and
+  `pnpm-workspace.yaml`; the service worker builds byte-identical with 14.0.2 and 14.0.6, 146
+  precache entries.
+- solid-js stays on 1.9. `.github/dependabot.yml` ignores its major updates, so #717 (2.0.4) is not
+  taken and no 2.x PR comes back each week: a trial of 2.0.3 on 2026-11-19 failed 855 unit tests
+  and was not faster, so the move to 2 comes later, in stages.
+- The third batch of Dependabot updates and five alerts, as one owner PR. The frontend and pwa-kit
+  take solid-js 1.9.20 (#721; bug fixes only, among them `lazy()` rendering an already-loaded
+  component synchronously on remount and `createRoot`'s dispose no longer holding on to `fn`),
+  `worker/` takes @cloudflare/workers-types 5.20261129.1 (#722), and the root and frontend take
+  eslint 10.16.0 (#724, with @eslint/config-array 0.23.7), which reports no errors. cross-spawn
+  7.1.2 (#723) closes alerts #71 (GHSA-ghv9-86vm-4v8m) and #75 (GHSA-m6qr-m48x-3xhh); both are
+  Windows-only and cross-spawn comes only through eslint. dompurify enters only as an optional dependency of jspdf 4.2.1 (`^3.3.1`),
+  which loads it only for `html()`, a method the app never calls; the override is now
+  `"dompurify@<3.5.1": "3.5.1"`, closing alerts #73 (GHSA-qm7q-q8h9-jg8q) and #74
+  (GHSA-hrxw-jjj6-2g2j). terser has no direct dependency (it comes through @rollup/plugin-terser
+  under workbox-build, and as vite's optional peer), so a new override,
+  `"terser@>=5.0.0 <5.51.4": "5.51.4"`, closes alert #72 (GHSA-6jpm-p5cq-9q44). Both overrides are
+  in package.json and `pnpm-workspace.yaml`. Both lockfiles install frozen under pnpm 10, and the
+  root one moved only these packages.
+
+### The redesign gate, its tokens and the rail's icons (brand redesign, phase one, foundation)
+
+Nothing here changes what production shows: its gate stays closed. Production does download the
+rail's code and styles without running them, until a follow-up loads the rail on demand: its entry
+files are about 10 KB of JS and 3 KB of CSS (gzip) larger than main's, most of that the rail. Type
+v2 is the first rule that keys on the gate's mark on `<html>`, so the deployed dev build and PR
+previews show it.
+
+- **One gate for the Orbit rail and type v2** (`frontend/src/core/redesignGate.ts`,
+  `redesignShown()`), read once per load. A production build opens it only with
+  `VITE_ENABLE_REDESIGN=true` and reads nothing else, so it folds to a constant there (the
+  production bundle holds no `tc_redesign`). Any other build takes `localStorage.tc_redesign` `'1'`
+  or `'0'` first, then `VITE_ENABLE_REDESIGN` `true` or `false`, then opens in mode `dev` (the
+  deployed dev build and PR previews) and stays closed in `development` (`pnpm dev`, the E2E server)
+  and `test` (vitest). `index.tsx` sets `data-redesign` on `<html>` before render when it is open.
+  `VITE_ENABLE_REDESIGN` is typed in `src/types/global.d.ts`. Tests:
+  `src/core/__tests__/redesignGate.test.ts` (all four rules with `vi.stubEnv`, blocked storage, the
+  answer kept until a reload, the attribute, the call before render, and a source check that keeps
+  the production build folded).
+- **Motion tokens**, declared once on `:root` in `dawn-light.css`: `--motion-fast` 120ms,
+  `--motion-base` 200ms, `--motion-slow` 320ms, `--ease-standard` `cubic-bezier(0.2, 0, 0, 1)`,
+  `--ease-exit` `cubic-bezier(0.3, 0, 1, 1)`. `--ease`, used with a fallback in four places and
+  never defined, is left as it is.
+- **The rail's sidebar tokens** in both themes, beside `--sidebar-*`, from the mockup's `--sb-*`
+  values: `--sidebar-raise` (`#0d1530` dark, `#101a38` light), `--sidebar-edge`, `--sidebar-line`,
+  `--sidebar-line-strong`, `--sidebar-token`, `--sidebar-hover`, `--sidebar-mute` (`#8696bd`) and
+  `--sidebar-focus` (`#eaf0ff`). `src/__tests__/redesignTokens.test.ts` measures them on
+  `--sidebar-bg` and `--sidebar-raise`: labels and captions 4.5:1 or more (`--sidebar-mute` 5.80:1
+  at worst), the focus ring 3:1 or more, and a `--sidebar-line-strong` ring on a `--sidebar-token`
+  disc 2.29:1 against the dark rail (the bare line 2.07:1 there; the rail entry below raised both). The
+  themes README lists both sets.
+- **The rail's icon set** (`frontend/src/components/OrbitRail/icons.tsx`): the mockup's glyphs on a
+  24 px grid with a 1.6 stroke and round caps, as `PAGE_ICONS` (the 20 router pages but the 404),
+  `GROUP_ICONS` (Planning, Calculators, Reports, Tools) and `CONTROL_ICONS`, drawn by `RailIcon`.
+  Reports (a sheet with a rising line) and Tools (a spanner) are new. `navItems` keeps its own paths
+  for the old sidebar. `OrbitRail/__tests__/icons.test.tsx` checks every page and group has a glyph,
+  no two pages share one, no group borrows a page's, and every glyph keeps the frame.
+- **Type v2, only with the gate open**: IBM Plex Sans for text (400, 500, 600) and Jost 600 for the
+  display face (page titles, headings, the wordmark, card totals); JetBrains Mono stays. New
+  dependencies `@fontsource/ibm-plex-sans` and `@fontsource/jost` (^5.3.1). `styles/index.css`
+  imports their latin and latin-ext files beside Inter's; the new
+  `styles/themes/redesign-type.css`, imported after the themes, sets `--font-inter`,
+  `--font-display` and `--font-display-word-spacing` (0em: Jost's own word space is wider than
+  Plex's, so the 0.08em Fraunces needs goes) under `:root[data-redesign]`. The token names and the
+  default `:root` values do not change. The block has its own file because the theme guards refuse a
+  token declared twice in `dawn-light.css`. Cost: eight woff2 files, 137,220 bytes (Plex 119,908 for
+  three weights in two subsets, Jost 17,312), fetched only while the gate is open; none is in the
+  service worker's precache. With the gate closed, Dashboard and Transactions render pixel for pixel
+  as before and no Plex or Jost file is requested.
+- **Type v2 draws basic Latin from the latin file.** fontsource's subset stylesheets carry no
+  `unicode-range`, and of two rules for one family and weight the last one defined is the first
+  asked for a character. With latin-ext imported last, Plex's latin-ext files, which also map "a"
+  and "b", drew those two letters in every word. Where text is fitted to the pixel grid (FreeType's
+  light hinting, the Linux default) they sat one pixel low beside their neighbours: measured in
+  Chrome in the rail's names (14 px, weight 500), and at 16 px in 500 and 14 px in 600.
+  `styles/index.css` now imports latin-ext before latin for Plex and Jost, so latin is asked first
+  and a latin-ext file is fetched only for a character latin lacks. Inter, Fraunces and JetBrains
+  Mono keep their order: they are what the closed gate shows. Test: `typeV2.test.ts` pins the order
+  for each family and weight.
+- **Charts on pages follow the gate; PDF reports do not.** Main-thread Chart.js charts
+  (`Chart.tsx`, `ChartWrapper.tsx`) set `Chart.defaults.font.family` to the Plex text stack only
+  with the gate open (`components/chartFontDefaults.ts`, which imports nothing but the gate, so a
+  chart page loads no extra chunk); closed, Chart.js keeps its own default. PDF reports, text and
+  charts, stay in Inter and Fraunces until the gate opens for everyone: a report embeds its own
+  TTFs and changes type as a whole. The chart worker and `clientPdfReports.ts` are as before and do
+  not ask the gate. Tests: `src/__tests__/typeV2.test.ts` (main's default font tokens byte for
+  byte, the gated block and nothing else declaring a font token, the imports) and
+  `src/components/__tests__/chartFontDefaults.test.ts` (both gate states, the family against
+  `--font-inter` under the gate, the chart components' imports reaching no font file, and the
+  worker and the report builder leaving the gate alone). `displayWordSpacing.test.ts` now expects
+  the 0em under the gate beside the 0.08em default.
+
+### The Orbit rail on desktop and tablet (brand redesign, phase one)
+
+With the gate open and a window wider than 768 px, App draws the Orbit rail
+(`frontend/src/components/OrbitRail/`) where the sidebar was. With the gate closed, and on a phone
+for now, the sidebar block draws as before: App wraps it in a `<Show>` and leaves it byte for
+byte.
+
+- **Three layouts by width, and a pin** (`railState.ts`). Open from 1440 px: 248 px, labels beside
+  34 px tokens, groups unfolded in place. Rail from 1024 px: 76 px, 40 px tokens. Captioned from
+  769 px: 88 px, 44 px tokens with a caption under each, no hover and no pin. At 768 px and below,
+  today's drawer. `localStorage.sidebarPinned` (`'1'` or `'0'`) overrides the width on desktop and
+  wide windows only; with no key the width decides. matchMedia listeners follow the width and a
+  `storage` event follows the pin from another tab.
+- **Pages and groups** (`railModel.ts`): Dashboard, Transactions, Categories, Accounts, Bills and
+  Progress as tokens; Planning, Calculators, Reports and Tools as groups; Settings and Tours in the
+  foot. The open layout keeps unfolded groups in `sidebarGroupsOpen`, in its existing shape, by
+  group label; a group never touched starts folded.
+- **Tokens, pills and flyouts** (`RailToken.tsx`, `RailGroup.tsx`, `orbitGeometry.ts`,
+  `OrbitRail.module.css`). On the 76 px rail a label opens as a pill over the page after a 120 ms
+  dwell (none once the rail is warm, or on keyboard focus), revealed by `clip-path` in 200 ms. A
+  group opens a fixed flyout beside the rail, inside the window, revealed by `clip-path: circle()`
+  from its token in 280 ms; its arc is a circle centred on the token with every page's node on it
+  and the caption at the first label's left edge. A flyout opened by hover closes 250 ms after the
+  pointer leaves, with a safe triangle toward it; a closed flyout is inert. `main` never moves: it
+  has one left offset per layout.
+- **The moon**: 6 px in `--sidebar-active-text`, on the ring of the current page's token at -45
+  degrees, on its group's satellite when the group is folded, on its inline node when unfolded; on
+  navigation it travels in one 320 ms move.
+- **Keyboard**: groups are disclosure buttons. Enter, Space or Right open one and move focus to its
+  first page; Up, Down, Home and End move inside; Escape or Left close it and return focus to the
+  token, and so does choosing a page from the keyboard. App's period keys skip targets inside the
+  Main nav (`core/domFocus.ts`, `isInMainNav`).
+- **Household placeholder** (`RailHousehold.tsx`): the chip (`profile-dropdown-btn`) opens today's
+  profile menu in a plain popover beside the rail, with Manage Account and Logout, and Login shows
+  in its place when signed out. The next entry replaces it.
+- **App and layout**: `App.tsx` renders `<OrbitRail>` as the `<Show>` fallback and sets `data-rail`
+  on the shell; `Layout.module.css` gives `main` `margin-left: var(--rail-offset)` (76, 88 or
+  248 px). The sidebar's 240 px is used only by the old `.sidebar` and `.main` rules; the phone
+  toggle's offset belongs to the old drawer, and no toast, bar or modal depends on it.
+- **Tokens** (`orbit-dark.css`, `dawn-light.css`, themes README): `--sidebar-line-strong` is now
+  `rgba(110, 155, 255, 0.4)` (bare line 2.07:1, ring on a disc 2.29:1, dark rail); a ninth token,
+  `--sidebar-accent` `#6e9bff` (7.30:1 on the dark rail, 6.68:1 on its raise), strokes the arc, the
+  nodes and the current page's ring; `--sidebar-edge` goes from 0.34 to 0.65 alpha so the edge of a
+  pill or flyout reaches 3:1 on every page ground (3.30:1 dark, 4.42:1 light).
+- **Tests**: `OrbitRail/__tests__/` (`railModel`, `railState`, `orbitGeometry`, `OrbitRail` for
+  render, keyboard, pin, household and the inert flyout, and `railCopy`, which reads the folder's
+  strings for em dashes and retired words), `domFocus.test.ts` (`isInMainNav`),
+  `redesignTokens.test.ts` (the bare line at 2:1, the accent at 3:1 on the rail and the raise) and
+  `floatingEdges.test.ts` (the pill and the flyout on the rail's raise, the popover on the floating
+  pair). `tests/redesign/rail.spec.ts` opens the gate through localStorage: 12 cases, 6 of them
+  `@smoke`, covering mouse, keyboard and touch, the pin, the period keys, the moon, rings,
+  satellites, flyouts, group names, reduced motion and 200 % zoom.
+
+### The household chip, the profile popover and the rail's foot (brand redesign, phase one)
+
+With the gate open, the Orbit rail's foot holds Settings, Tours and the household chip, and the
+chip opens the profile popover in place of the placeholder. With the gate closed none of
+this renders: the old sidebar block is unchanged, and the three pages below keep their `h2`.
+
+- **The chip** (`RailHousehold.tsx`, `OrbitRail.module.css`): the profiles in view (the selection
+  and the primary) as 26 px linked circles with initials, the primary first and filled in
+  `--sidebar-accent`; past three, two circles and `+N`. Open, the names follow, as the old header
+  writes them, and a long line of names ends in an ellipsis at the row's width. On the captioned rail its caption is an `::after` from `data-caption`
+  (`chipCaption`): the name when it has 11 characters or fewer, else its first word, or
+  `N profiles`. The full names stay in `aria-label`, after the count when several are in view, and
+  the name span keeps the old header's text. The chip's pill stays shut while the popover is open.
+  With no profile at all a Login token takes the chip's place; otherwise the chip stays, and with
+  nobody signed in its popover offers Sign In.
+- **The popover** (`#rail-household`, `role="dialog"`, `aria-label="Profiles"`): 292 px, fixed
+  8 px right of the rail with its foot level with the chip's, rendered only while open. Focus moves
+  to its first checkbox; Escape closes it and focuses the chip; a click outside (App's handler,
+  through the `profileDropdown` class) or focus leaving it for another control closes it. A rail
+  surface: `--sidebar-raise`, `--sidebar-edge` and the rail's text tokens. Rows keep the profile
+  menu's behaviour and ids: `[data-profile-id]` with a checkbox (`aria-label="Include <name>"`, a
+  44 px cell, its ring on `label:has(input:focus-visible)` only), then the name in a button that
+  makes that profile the primary (the row's first `span`, as before); the `primary` marker in
+  `--sidebar-accent`; Create Profile
+  (`profile-create-item`, which closes the popover before the dialog opens), Manage Account and
+  Logout, or Sign In. A refused untick of the last profile puts the tick back. Escape, a click
+  outside and focus leaving apply the ticks, as closing the old menu does; Logout closes the
+  popover without applying them, so nothing refetches for a session that is ending. It
+  rises 6 px in 120 ms, and appears in place under reduced motion.
+- **The foot**: Settings and Tours sit in a sticky foot at the bottom of the rail's list, on the
+  rail's ground, with the chip one `--gap` below them (4, 6 or 2 px by layout; it was 10). While
+  more of the list waits below (`data-more` on the scroll box), a 28 px gradient into
+  `--sidebar-bg` fades the list's last rows. Not a CSS mask: a mask on the list also hides the fixed
+  pills and flyouts that open out of it. The moon follows Settings while the list scrolls under it.
+- **Groups on the open rail**: a group with no stored choice in `sidebarGroupsOpen` unfolds when
+  it holds the page on screen; a stored choice wins, and only the user's toggles are stored. In
+  every layout the token of the group that holds the page carries `data-current`, as before.
+- **The pin's name** says what a press does next, "Keep the sidebar open" or "Collapse the
+  sidebar", in `aria-label` and `title`. `aria-pressed` is gone; the chevron turns on
+  `data-pinned`.
+- **Page titles** (`components/PageTitle.tsx`): Dashboard, Counterparties and Tags title themselves
+  with an `h1` when the gate is open, where the old sidebar's brand `h1` is not drawn, and with
+  today's `h2` when it is closed. Their stylesheets style both tags alike: 0 differing pixels in the title's box, in
+  both themes at 1x and 2x. `tests/page-animations.spec.ts` reads the visible `h1` inside `main`
+  with the gate open.
+- **Tests**: `OrbitRail.test.tsx` (circles, captions, focus, Escape, focus leaving, ticks, the
+  primary, Create Profile's order, signed in and out, Login with no profile, open groups, the pin's
+  name), `pageTitle.test.tsx`, `floatingEdges.test.ts` (the popover is a rail surface; its text and
+  rings read on the raise in every theme), `tests/redesign/rail.spec.ts` (20 cases: the popover,
+  check 6's focus ring, contrast in both themes, the foot and its fade, open groups, the captioned
+  caption, local-first after Logout, the open chip with every profile in view), `tests/signed-in.ts` (`expectSignedIn`, `expectNoLogout`,
+  `clickLogout`, so the sign-in specs prove a session the same way with either navigation) and
+  `release-helpers.ts` (`profileMenuIsOpen` reads the page without waiting for an item).
+
+### The rail's look: the lit page, rows that line up, one stroke weight (brand redesign, phase one)
+
+With the gate open, the page on screen now stands out from the rest of the rail, the open layout's
+rows line up, and the household chip sits in the rail as a row. With the gate closed nothing renders
+differently.
+
+- **The lit page** (`RailToken.tsx`, `RailGroup.tsx`, `OrbitRail.module.css`): every page token
+  holds a second copy of its glyph in a `.lit` layer, filled with `--sidebar-accent` and drawn in
+  `--sidebar-bg`, and closed to `clip-path: circle(0 at 84% 16%)`. The page on screen opens it to
+  `circle(100%)`: the token reads 6.8:1 against a resting one in dark and 6.6:1 in light (it was
+  1.2:1), and its glyph 7.3:1 on the fill. The wipe starts in the moon's corner and keeps time with
+  the moon: the old page's layer closes in 120 ms, the new one opens over the next 200 ms, and under
+  reduced motion it swaps at once. The resting glyph under it keeps its colour, so the wipe is the
+  one change a token shows. A group's token is lit while the page is one of its own. With
+  flyouts an open group wears a 1.5 px accent ring; in the open layout it has none. Hover leaves a
+  lit disc as it is, and the moon keeps its 2 px ring of the rail's ground.
+- **The flyout's arc** (`orbitGeometry.ts`): `arcPath` finds where the orbit crosses the card's
+  inner edge, by bisection on a rounded-rectangle distance, and runs 2 px past it at both ends. The
+  arc's `svg` clips at that edge (`inset(0 round 21px)`), so neither end shows inside the card.
+- **The open layout**: group rows span the column like page rows (231 px), their chevrons end on
+  one line (x 229), and no satellites show, since the rows name the pages. While the page is in a
+  folded group, the moon sits on that group's ring.
+- **Satellites** sit 8.5 px off the disc (it was 6): 2 px clear of the focus ring and 7 px inside
+  the rail.
+- **One stroke weight** (`icons.tsx`): a token's glyph is 20 px (22 px captioned, `--glyph`), and
+  `strokeFor(size)` thickens a smaller glyph's stroke, so every glyph in the rail and the popover
+  renders at 1.33 px, and a captioned token's 22 px glyph at 1.47 px. The open layout's 17 px
+  glyphs were 1.13 px, the 14 px chevrons 0.93 px and the popover's icons 1.2 px. No glyph path
+  changed.
+- **Alignments**: every flyout keeps 24 px between its longest label and its edge (Reports had 57),
+  the pin sits on the logo's centre line, and the wordmark starts on the labels' x (60).
+- **The link switch** (`redesignGate.ts`): outside production, `?redesign=1` opens the gate and
+  `?redesign=0` closes it, stored in `localStorage.tc_redesign` so later loads keep the choice. The
+  production bundle still folds the gate to a constant and carries neither the key nor the read.
+- **The household** (`RailHousehold.tsx`, `RailHousehold.module.css`): Manage Account and Sign In
+  close the popover before the dialog opens. In the open layout the chip and Tours span the row,
+  the chip's mark sits on the token column (x 31), the name on the labels' x (60) and the chevron
+  at the row's end. Initials are two letters (`initialsOf`): the first letters of the first two
+  words, or a single word's first two. A letter is a grapheme where the browser has
+  `Intl.Segmenter`, made on first use rather than at load, and a code point where it has none
+  (Firefox before 125, Safari before 14.1). Made at load, it stopped the app from starting there,
+  gate open or closed. One profile alone is drawn like a token. With several, the
+  primary is ringed in the accent, with a ring of the rail's ground, and drawn on top; the others
+  are ringed in `--sidebar-line-strong`, and no circle is filled with the accent. The popover's
+  marks share one centre line (x 115) and its text one edge (x 141). A focused checkbox shows the
+  rail's ring, by keyboard and by mouse, and never the browser's outline. The fade above the foot
+  is 44 px (it was 28).
+- **Tests**: unit tests for the lit layer, the initials, the single disc, close before the dialog,
+  the arc's ends, the stroke rule and the link switch, and `segmenterFallback.test.ts`, which loads
+  the household module with `Intl.Segmenter` deleted. `tests/redesign/rail.spec.ts` adds 16 cases:
+  the lit page in both themes, the wipe read at a tenth of the speed, strokes, satellites, rows,
+  flyout padding, the link switch and the household. Three of the redesign's cases stay in the
+  `@smoke` set; the rest run with the full suite.
 
 ### Lines for CHANGELOG.md when the benchmarks gate opens
 

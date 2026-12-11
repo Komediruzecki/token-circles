@@ -11,7 +11,6 @@ import { createSignal, createUniqueId, For, Show } from 'solid-js'
 import { Dynamic } from 'solid-js/web'
 import { stepCircleName } from '../../../../shared/guidance/nextStep'
 import {
-  CARD_OPTIONS,
   ENOUGH_ABOVE_ZERO,
   freeMoneyQuestion,
   GUIDANCE_LINE,
@@ -19,6 +18,7 @@ import {
   YEARLY_BILLS_OPTIONS,
 } from '../../../../shared/guidance/questions'
 import { refreshAchievements } from '../../core/achievementsStore'
+import { circlesProfileLine } from '../../core/circlesProfile'
 import { takeAnswers } from '../../core/guidance'
 import { saveAnswers } from '../../core/guidanceAnswers'
 import ArticleLink from './ArticleLink'
@@ -98,6 +98,11 @@ export interface NextStepCardProps {
    * and the key figure over the card draw the same measure.
    */
   inCircle?: boolean
+  /**
+   * The profile the step is for, named while the Dashboard around it adds up more than one
+   * (core/circlesProfile.ts).
+   */
+  profile?: string | null
 }
 
 export default function NextStepCard(props: NextStepCardProps): JSX.Element {
@@ -168,6 +173,13 @@ export default function NextStepCard(props: NextStepCardProps): JSX.Element {
           )}
         </Show>
       </div>
+      <Show when={props.profile}>
+        {(name) => (
+          <p class={styles.profile} data-test-id="next-step-profile">
+            {circlesProfileLine(name())}
+          </p>
+        )}
+      </Show>
       <Dynamic
         component={level() === 2 ? 'h3' : 'h4'}
         class={styles.title}
@@ -186,16 +198,6 @@ export default function NextStepCard(props: NextStepCardProps): JSX.Element {
         {(article) => <ArticleLink article={article()} class={styles.article} />}
       </Show>
 
-      <Show when={question() === 'card'}>
-        <Choices
-          name={`${headingId}-card`}
-          question={props.step.title}
-          options={CARD_OPTIONS}
-          chosen={picked() as boolean | undefined}
-          disabled={saving()}
-          onChoose={(pick) => void answer({ carriesCardBalance: pick }, pick)}
-        />
-      </Show>
       <Show when={question() === 'yearly-bills'}>
         <Choices
           name={`${headingId}-yearly`}

@@ -25,6 +25,7 @@ import Chart from '../components/Chart'
 import ConfirmButton from '../components/ConfirmButton'
 import { Field, FormNotice, SubmitButton } from '../components/form'
 import OrbitalDivider from '../components/OrbitalDivider'
+import PageTitle from '../components/PageTitle'
 import PeriodBar from '../components/PeriodBar'
 import { api, errorStatus, formatCurrency, showToast } from '../core/api'
 import { plainMessage } from '../core/apiError'
@@ -595,7 +596,7 @@ export default function Tags() {
     <div class={`${styles.page} page page-tags page-enter`}>
       <div class={styles.pageHeader}>
         <div>
-          <h2 data-tour="tags-header">Tags</h2>
+          <PageTitle data-tour="tags-header">Tags</PageTitle>
           <p>
             Cross-cutting labels with saved filters — tag a company, a project or a trip across any
             number of categories, then chart it.
