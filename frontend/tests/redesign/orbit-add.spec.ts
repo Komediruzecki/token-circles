@@ -2,12 +2,15 @@ import { expect, test } from '@playwright/test'
 import axe from 'axe-core'
 import { E2E_BASE } from '../test-helpers'
 import {
+  accountsAddStep,
+  centreInside,
   colourOf,
   fanSettled,
   openGate,
   orbitAdd,
   sameColour,
   shadowsOf,
+  tourHighlight,
   waitForApp,
 } from './orbit-add-helpers'
 import type { Locator, Page } from '@playwright/test'
@@ -323,6 +326,27 @@ test.describe('the add button, wherever the screen', () => {
     await expect(page.getByTestId('accounts-header')).toBeVisible({ timeout: 30000 })
     await stand.click()
     await expect(quickEntry(page)).toHaveAttribute('aria-modal', 'true')
+    await quickEntry(page).getByRole('button', { name: 'Close' }).click()
+    await expect(quickEntry(page)).not.toHaveAttribute('aria-modal', 'true')
+
+    // The page's own add is drawn again, in its header, and opens the account dialog.
+    const ownAdd = page.locator('main [data-test-id="add-account-btn"]')
+    await expect(ownAdd).toBeVisible()
+    await ownAdd.click()
+    const dialog = page.getByTestId('add-account-modal')
+    await expect(dialog).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(dialog).toBeHidden()
+
+    // And the Accounts tour's step on adding an account points at it, in its own words.
+    // Both read again until they agree: the page may still be scrolling from the step before.
+    const { card } = await accountsAddStep(page)
+    await expect(card).not.toContainText('Press the add button')
+    await expect
+      .poll(async () =>
+        centreInside(await ownAdd.boundingBox(), await tourHighlight(page).boundingBox())
+      )
+      .toBe(true)
   })
 })
 

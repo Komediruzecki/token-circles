@@ -17,7 +17,7 @@
 import { expect, test } from '@playwright/test'
 import { existsSync, statSync } from 'node:fs'
 import { join } from 'node:path'
-import { orbitAdd } from './orbit-add-helpers'
+import { accountsAddStep, centreInside, orbitAdd } from './orbit-add-helpers'
 import { crashScreen, holdBack } from './rail-loading-helpers'
 import type { BrowserContext, Page, Route } from '@playwright/test'
 
@@ -81,49 +81,6 @@ async function visit(page: Page, route: string, ready: string) {
     window.location.hash = r
   }, route)
   await expect(page.getByTestId(ready)).toBeVisible({ timeout: 30000 })
-}
-
-/**
- * Start the Accounts tour from the Tours list and walk it to its step on adding an account. The
- * step's card, and the box its highlight draws, as the spotlight draws them.
- */
-async function accountsAddStep(page: Page) {
-  await page.getByTestId('whats-new-btn').click()
-  const picker = page.getByRole('dialog', { name: 'Tours' })
-  await picker.getByRole('button', { name: /^Accounts/ }).click()
-  const card = page.locator('[data-tour-card]')
-  await expect(card).toBeVisible()
-  const title = card.getByRole('heading', { level: 3 })
-  for (let step = 0; step < 12; step++) {
-    if ((await title.textContent()) === 'Add an account') break
-    await card.getByRole('button', { name: 'Next' }).click()
-  }
-  await expect(title).toHaveText('Add an account')
-  // The highlight's border, which the spotlight draws once the step has found its target.
-  const glow = page.locator('svg[class*="backdropSvg"] rect[stroke-width="2"]')
-  await expect(glow).toHaveCount(1)
-  // Read once it has stopped moving: a step can still be scrolling its target into view.
-  let box = await glow.boundingBox()
-  await expect
-    .poll(async () => {
-      const now = await glow.boundingBox()
-      const same = JSON.stringify(now) === JSON.stringify(box)
-      box = now
-      return same
-    })
-    .toBe(true)
-  return { card, box }
-}
-
-/** Whether `inner`'s centre lies inside `outer`. */
-function centreInside(
-  inner: { x: number; y: number; width: number; height: number } | null,
-  outer: { x: number; y: number; width: number; height: number } | null
-): boolean {
-  if (!inner || !outer) return false
-  const x = inner.x + inner.width / 2
-  const y = inner.y + inner.height / 2
-  return x >= outer.x && x <= outer.x + outer.width && y >= outer.y && y <= outer.y + outer.height
 }
 
 test.describe('the add button in a build with the gate open, at 1280 x 720', () => {
