@@ -32,9 +32,10 @@ describe('the rail on demand', () => {
   it('is the only way App reaches the rail: no static import of OrbitRail or its parts', () => {
     const app = code('App.tsx')
     expect(app).toMatch(/from '\.\/components\/OrbitRail\/lazyOrbitRail'/)
-    // railState stays: App keys main's offset on railMode() before the rail is in.
+    // railState stays: App keys main's offset on railMode() before the rail is in. RailFailed is
+    // what stands in the rail's column when its chunk fails to load, so it cannot be in the chunk.
     const imports = [...app.matchAll(/from '\.\/components\/OrbitRail\/(\w+)'/g)].map((m) => m[1])
-    expect(imports.sort()).toEqual(['lazyOrbitRail', 'railState'])
+    expect(imports.sort()).toEqual(['RailFailed', 'lazyOrbitRail', 'railState'])
   })
 
   it('is asked for in index.tsx right after the gate is applied, only when it is open', () => {

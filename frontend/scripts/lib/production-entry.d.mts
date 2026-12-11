@@ -20,7 +20,10 @@ export const RAIL_MARKERS: readonly Marker[]
 export const ENTRY_CONTROLS: readonly Marker[]
 export const OVERRIDE_MARKERS: readonly string[]
 
-/** What a built page loads before the app starts, in page order, as paths in the build. */
+/**
+ * What a built page loads before the app starts, in page order, as paths in the build; not what a
+ * `<template>` holds, which the browser never loads.
+ */
 export function pageLoads(html: string): Files
 
 /** The problems with a build, none when its entry is free of the rail. */

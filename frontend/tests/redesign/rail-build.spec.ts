@@ -19,6 +19,8 @@ import { expect, test } from '@playwright/test'
 import { existsSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import {
+  crashScreen,
+  failedColumn,
   framesOf,
   groundOf,
   holdBack,
@@ -26,6 +28,8 @@ import {
   RAIL_MODULE,
   railBox,
   recordFrames,
+  reloadControl,
+  reloadsOnClick,
   settled,
 } from './rail-loading-helpers'
 import type { BrowserContext, Page } from '@playwright/test'
@@ -143,5 +147,31 @@ test.describe('the Orbit rail in a build with the gate open, at 1280 x 720', () 
     await expect(page.getByTestId('nav-link-transactions')).toHaveAttribute('aria-current', 'page')
     // The rail's stylesheet came with it, once.
     expect(fetched.filter((path) => /\/assets\/OrbitRail-[\w-]+\.css$/.test(path))).toHaveLength(1)
+  })
+
+  test('a rail chunk that fails to load: one reload on its own, then the column offers one', async ({
+    context,
+    page,
+  }) => {
+    const fetched: string[] = []
+    await serveBuild(context, fetched)
+    await page.route(RAIL_MODULE, (route) => route.abort())
+    await openDemo(page)
+
+    await expect(page.getByTestId('dashboard-container')).toBeVisible({ timeout: 60000 })
+    await expect(failedColumn(page)).toBeVisible({ timeout: 30000 })
+    await expect(crashScreen(page)).toHaveCount(0)
+    // The usual cause is a deploy that replaced the chunk, and core/bootRecovery.ts reloads once
+    // for that: the page was asked for twice, and no more.
+    const pages = () => fetched.filter((path) => path === '/').length
+    expect(pages()).toBe(2)
+    expect(await failedColumn(page).boundingBox()).toEqual({ x: 0, y: 0, width: 76, height: 720 })
+    expect(await page.locator('main').boundingBox()).toMatchObject({ x: 76, y: 0, width: 1204 })
+
+    await expect(reloadControl(page)).toBeVisible()
+    expect(await reloadsOnClick(page, reloadControl(page))).toBe(true)
+    await expect(page.getByTestId('dashboard-container')).toBeVisible({ timeout: 60000 })
+    await expect(failedColumn(page)).toBeVisible({ timeout: 30000 })
+    await expect(crashScreen(page)).toHaveCount(0)
   })
 })

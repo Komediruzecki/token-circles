@@ -74,6 +74,17 @@ describe('pageLoads', () => {
       '</script><script src="https://cdn.example.test/a.js"></script>'
     expect(pageLoads(page)).toEqual({ js: ['theme-init.js', 'assets/index-x.js'], css: [] })
   })
+
+  it('leaves out what a <template> names: the browser never loads it', () => {
+    // A build whose gate is open by default names the rail's chunk there, for the service worker.
+    const page = PAGE.replace(
+      '<script>/* boot watchdog */</script>',
+      '<template data-gate-chunks><link rel="modulepreload" href="./assets/OrbitRail-R1.js">' +
+        '<link rel="stylesheet" href="./assets/OrbitRail-R2.css"></template>\n' +
+        '    <script>/* boot watchdog */</script>'
+    )
+    expect(pageLoads(page)).toEqual(pageLoads(PAGE))
+  })
 })
 
 describe('checkEntry', () => {

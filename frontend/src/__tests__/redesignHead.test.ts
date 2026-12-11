@@ -5,9 +5,15 @@
  * runs both, in the page's order, over every mode, VITE_ENABLE_REDESIGN value, stored choice and
  * link. A production build carries none of the browser overrides, as the gate itself does not.
  */
+/* eslint-disable security/detect-non-literal-fs-filename -- the paths are this repository's own
+   source files, joined from GATE_CHUNKS. */
+import { existsSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { decideRedesign, REDESIGN_ATTRIBUTE, REDESIGN_STORAGE_KEY } from '../core/redesignGate'
 import {
+  GATE_CHUNKS,
+  gateChunkFiles,
   redesignHeadFile,
   redesignHeadPlugin,
   redesignHeadScript,
@@ -183,12 +189,128 @@ describe('the script file and its place in the page', () => {
   })
 })
 
+/** A build's output as Vite hands it to the page's transform: chunks by file name. */
+type Chunk = {
+  type: 'chunk'
+  fileName: string
+  facadeModuleId: string | null
+  isEntry?: boolean
+  imports: string[]
+  viteMetadata?: { importedCss: Set<string> }
+}
+const ROOT = '/repo/frontend'
+const chunk = (fileName: string, module: string | null, imports: string[], css: string[] = []) =>
+  ({
+    type: 'chunk',
+    fileName,
+    facadeModuleId: module === null ? null : `${ROOT}/${module}`,
+    imports,
+    viteMetadata: { importedCss: new Set(css) },
+  }) satisfies Chunk
+const BUNDLE: Record<string, Chunk | { type: 'asset'; fileName: string }> = {
+  'assets/index-E1.js': {
+    ...chunk('assets/index-E1.js', 'index.html', [], ['assets/index-E2.css']),
+    isEntry: true,
+  },
+  'assets/OrbitRail-R1.js': chunk(
+    'assets/OrbitRail-R1.js',
+    'src/components/OrbitRail/OrbitRail.tsx',
+    ['assets/index-E1.js', 'assets/shared-S1.js'],
+    ['assets/OrbitRail-R2.css']
+  ),
+  'assets/shared-S1.js': chunk(
+    'assets/shared-S1.js',
+    null,
+    ['assets/index-E1.js'],
+    ['assets/shared-S2.css']
+  ),
+  'assets/Dashboard-D1.js': chunk('assets/Dashboard-D1.js', 'src/features/Dashboard.tsx', [
+    'assets/index-E1.js',
+    'assets/shared-S1.js',
+  ]),
+  'assets/OrbitRail-R2.css': { type: 'asset', fileName: 'assets/OrbitRail-R2.css' },
+}
+
+describe('the chunks the open gate asks for at start', () => {
+  it('lists modules the build really has, the rail among them', () => {
+    expect(GATE_CHUNKS).toContain('src/components/OrbitRail/OrbitRail.tsx')
+    for (const module of GATE_CHUNKS) {
+      expect(existsSync(resolve(import.meta.dirname, '../..', module)), module).toBe(true)
+    }
+  })
+
+  it("names each one's chunk, its stylesheet and what it alone imports, never the entry", () => {
+    expect(
+      gateChunkFiles(BUNDLE, ['src/components/OrbitRail/OrbitRail.tsx'], ROOT, 'assets/index-E1.js')
+    ).toEqual([
+      'assets/OrbitRail-R1.js',
+      'assets/OrbitRail-R2.css',
+      'assets/shared-S1.js',
+      'assets/shared-S2.css',
+    ])
+  })
+
+  it('names a file once when two chunks share it, one more module being one more entry', () => {
+    expect(
+      gateChunkFiles(
+        BUNDLE,
+        ['src/components/OrbitRail/OrbitRail.tsx', 'src/features/Dashboard.tsx'],
+        ROOT,
+        'assets/index-E1.js'
+      )
+    ).toEqual([
+      'assets/OrbitRail-R1.js',
+      'assets/OrbitRail-R2.css',
+      'assets/shared-S1.js',
+      'assets/shared-S2.css',
+      'assets/Dashboard-D1.js',
+    ])
+  })
+
+  it('fails the build when a listed module has no chunk, rather than name nothing', () => {
+    expect(() => gateChunkFiles(BUNDLE, ['src/Gone.tsx'], ROOT, 'assets/index-E1.js')).toThrow(
+      /src\/Gone\.tsx/
+    )
+  })
+
+  it('names them in an inert template after the head script: the worker reads it, no browser fetches it', () => {
+    const html = withRedesignHeadScript(
+      '<head>\n    <script src="./theme-init.js"></script>\n</head>',
+      'assets/redesign-gate-AbCd1234.js',
+      ['assets/OrbitRail-R1.js', 'assets/OrbitRail-R2.css']
+    )
+    expect(html).toBe(
+      '<head>\n    <script src="./theme-init.js"></script>\n' +
+        '    <script src="./assets/redesign-gate-AbCd1234.js"></script>\n' +
+        '    <template data-gate-chunks>' +
+        '<link rel="modulepreload" href="./assets/OrbitRail-R1.js">' +
+        '<link rel="stylesheet" href="./assets/OrbitRail-R2.css">' +
+        '</template>\n</head>'
+    )
+    // What the worker's install reads: every src and href (pwa-kit's firstPaintAssets).
+    const named = [...html.matchAll(/(?:src|href)="([^"]+)"/g)].map((m) => m[1])
+    expect(named).toEqual(
+      expect.arrayContaining(['./assets/OrbitRail-R1.js', './assets/OrbitRail-R2.css'])
+    )
+  })
+})
+
 describe('redesignHeadPlugin', () => {
   type Emitted = { type: string; fileName: string; source: string }
   type Hooks = {
-    configResolved: (config: { mode: string; env: Record<string, string | undefined> }) => void
+    configResolved: (config: {
+      mode: string
+      root: string
+      env: Record<string, string | undefined>
+    }) => void
     generateBundle: (this: { emitFile: (file: Emitted) => string }) => void
-    transformIndexHtml: { order: string; handler: (html: string) => string }
+    transformIndexHtml: {
+      order: string
+      handler: (
+        html: string,
+        ctx?: { bundle?: typeof BUNDLE; chunk?: { fileName: string } }
+      ) => string
+    }
     configureServer: (server: { middlewares: { use: (fn: Middleware) => void } }) => void
   }
   type Middleware = (
@@ -200,7 +322,7 @@ describe('redesignHeadPlugin', () => {
 
   function run(mode: string, env: Record<string, string | undefined>) {
     const plugin = redesignHeadPlugin() as unknown as Hooks
-    plugin.configResolved({ mode, env })
+    plugin.configResolved({ mode, root: ROOT, env })
     const emitted: Emitted[] = []
     plugin.generateBundle.call({
       emitFile: (file) => {
@@ -246,6 +368,41 @@ describe('redesignHeadPlugin', () => {
     )
     expect(body).toBe(emitted[0].source)
     expect(headers['Content-Type']).toBe('text/javascript')
+  })
+
+  it('names the gate-open chunks in a build whose gate is open by default, and only there', () => {
+    const build = { bundle: BUNDLE, chunk: { fileName: 'assets/index-E1.js' } }
+    const files = gateChunkFiles(BUNDLE, GATE_CHUNKS, ROOT, 'assets/index-E1.js')
+    expect(files.length).toBeGreaterThan(0)
+    const named = (html: string) => html.includes('<template data-gate-chunks>')
+    // Open by default: dev builds, and production with VITE_ENABLE_REDESIGN=true.
+    for (const [mode, flag] of [
+      ['dev', undefined],
+      ['production', 'true'],
+      ['preview', 'true'],
+    ] as const) {
+      const html = run(mode, { VITE_ENABLE_REDESIGN: flag }).plugin.transformIndexHtml.handler(
+        HTML,
+        build
+      )
+      expect(named(html), `${mode} ${flag}`).toBe(true)
+      for (const file of files) expect(html).toContain(`href="./${file}"`)
+    }
+    // Closed by default, or the dev server, which builds no chunks: nothing named.
+    for (const [mode, flag] of [
+      ['dev', 'false'],
+      ['preview', undefined],
+      ['test', undefined],
+    ] as const) {
+      const html = run(mode, { VITE_ENABLE_REDESIGN: flag }).plugin.transformIndexHtml.handler(
+        HTML,
+        build
+      )
+      expect(named(html), `${mode} ${flag}`).toBe(false)
+    }
+    expect(named(run('dev', {}).plugin.transformIndexHtml.handler(HTML, {}))).toBe(false)
+    // Production with the gate closed: the page as it was, bundle or not.
+    expect(run('production', {}).plugin.transformIndexHtml.handler(HTML, build)).toBe(HTML)
   })
 
   it('reads the value the app is built with, VITE_ENABLE_REDESIGN from the resolved env', () => {

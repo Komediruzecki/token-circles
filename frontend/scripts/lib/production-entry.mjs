@@ -46,6 +46,9 @@ export const ENTRY_CONTROLS = [
 export const OVERRIDE_MARKERS = ['tc_redesign']
 
 const TAG = /<(script|link)\b([^>]*)>/gi
+// A template's contents are parsed but never loaded: a build whose gate is open by default names
+// the rail's chunk in one, for the service worker (src/redesignHead.ts).
+const TEMPLATE = /<template\b[^>]*>[\s\S]*?<\/template>/gi
 const ATTRIBUTE = /\b(src|href|rel)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/gi
 
 /** A page's path as a path in the build: `./a.js` and `/a.js` are `a.js`; other origins, null. */
@@ -56,11 +59,11 @@ function inBuild(path) {
 
 /**
  * What a built page loads before the app starts, in page order: its scripts and module preloads
- * (`js`) and its stylesheets (`css`), as paths in the build.
+ * (`js`) and its stylesheets (`css`), as paths in the build. Not what a `<template>` holds.
  */
 export function pageLoads(html) {
   const loads = { js: [], css: [] }
-  for (const [, tag, attributes] of html.matchAll(TAG)) {
+  for (const [, tag, attributes] of html.replace(TEMPLATE, '').matchAll(TAG)) {
     const values = {}
     for (const [, name, double, single, bare] of attributes.matchAll(ATTRIBUTE)) {
       values[name.toLowerCase()] = double ?? single ?? bare

@@ -1,6 +1,8 @@
 import { expect, test } from '@playwright/test'
 import { E2E_BASE } from '../test-helpers'
 import {
+  crashScreen,
+  failedColumn,
   framesOf,
   groundOf,
   holdBack,
@@ -8,7 +10,11 @@ import {
   RAIL_MODULE,
   railBox,
   recordFrames,
+  reloadControl,
+  reloadsOnClick,
   settled,
+  tabsTo,
+  tokenGround,
 } from './rail-loading-helpers'
 import type { Page } from '@playwright/test'
 
@@ -97,6 +103,82 @@ test.describe('the Orbit rail arrives on demand, at 1280 x 720', () => {
     expect(await page.locator('main').boundingBox()).toMatchObject({ x: 76, y: 0, width: 1204 })
     await expect(page.getByTestId('nav-link-transactions')).toHaveAttribute('aria-current', 'page')
   })
+})
+
+test.describe('a rail chunk that fails to load, at 1280 x 720', () => {
+  test.use({ viewport: { width: 1280, height: 720 } })
+
+  test('keeps the page, holds the column and offers a reload there @smoke', async ({ page }) => {
+    const asked: string[] = []
+    await page.route(RAIL_MODULE, (route) => {
+      asked.push(route.request().url())
+      return route.abort()
+    })
+    await openGate(page)
+    await page.goto(`${E2E_BASE}/#dashboard`, { waitUntil: 'domcontentloaded' })
+
+    // The page draws, beside the rail's column, and nothing takes the screen away.
+    await expect(page.getByTestId('dashboard-container')).toBeVisible({ timeout: 20000 })
+    await expect(failedColumn(page)).toBeVisible()
+    expect(asked.length).toBeGreaterThan(0)
+    await expect(crashScreen(page)).toHaveCount(0)
+    await expect(placeholder(page)).toHaveCount(0)
+    expect(await failedColumn(page).boundingBox()).toEqual({ x: 0, y: 0, width: 76, height: 720 })
+    expect(await page.locator('main').boundingBox()).toMatchObject({ x: 76, y: 0, width: 1204 })
+    expect(await groundOf(page, '[data-test-id="rail-failed"]')).toEqual(await tokenGround(page))
+
+    // The control: named Reload, and the keyboard reaches it.
+    await expect(reloadControl(page)).toBeVisible()
+    expect(await tabsTo(page, reloadControl(page))).toBeGreaterThan(0)
+
+    // The page works: the quick entry opens, and another page opens from the address.
+    await page.getByRole('button', { name: 'Quick add entry' }).click()
+    const entry = page.getByRole('dialog', { name: 'Add transaction' })
+    await expect(entry).toHaveAttribute('aria-modal', 'true')
+    await entry.getByRole('button', { name: 'Close' }).click()
+    await expect(entry).not.toHaveAttribute('aria-modal', 'true')
+    await page.evaluate(() => {
+      window.location.hash = 'transactions'
+    })
+    await expect(page.getByTestId('page-transactions')).toBeVisible({ timeout: 20000 })
+
+    // The control reloads the page, which asks for the chunk again.
+    const before = asked.length
+    expect(await reloadsOnClick(page, reloadControl(page))).toBe(true)
+    await expect(failedColumn(page)).toBeVisible({ timeout: 20000 })
+    expect(asked.length).toBeGreaterThan(before)
+    await expect(crashScreen(page)).toHaveCount(0)
+  })
+})
+
+test.describe("a failed rail chunk's column, at each layout's width", () => {
+  // The narrow rails get an icon button; the open rail a line and a button. One name for both.
+  for (const [width, column] of [
+    [900, 88],
+    [1440, 248],
+  ] as const) {
+    test.describe(`${width} px wide`, () => {
+      test.use({ viewport: { width, height: 800 } })
+
+      test(`holds the ${column} px column with the reload in it`, async ({ page }) => {
+        await page.route(RAIL_MODULE, (route) => route.abort())
+        await openGate(page)
+        await page.goto(`${E2E_BASE}/#dashboard`, { waitUntil: 'domcontentloaded' })
+
+        await expect(page.getByTestId('dashboard-container')).toBeVisible({ timeout: 20000 })
+        await expect(failedColumn(page)).toBeVisible()
+        await expect(crashScreen(page)).toHaveCount(0)
+        const held = { x: 0, y: 0, width: column, height: 800 }
+        expect(await failedColumn(page).boundingBox()).toEqual(held)
+        expect(await page.locator('main').boundingBox()).toMatchObject({ x: column })
+        await expect(reloadControl(page)).toBeVisible()
+        if (column === 248) {
+          await expect(failedColumn(page).getByText('The menu did not load.')).toBeVisible()
+        }
+        expect(await tabsTo(page, reloadControl(page))).toBeGreaterThan(0)
+      })
+    })
+  }
 })
 
 test.describe("the rail's column while its chunk is slow, at each layout's width", () => {

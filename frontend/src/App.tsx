@@ -17,6 +17,7 @@ import {
 } from 'solid-js'
 import { Dynamic } from 'solid-js/web'
 import AchievementsHost from './components/AchievementsHost'
+import { ChunkBoundary } from './components/ChunkBoundary'
 import CommandBar from './components/CommandBar'
 import ConfirmDialog from './components/ConfirmDialog'
 import ConfirmEmailScreen from './components/ConfirmEmailScreen'
@@ -27,6 +28,7 @@ import LoginModal from './components/LoginModal'
 import LoginScreen from './components/LoginScreen'
 import { LogoMark } from './components/Logo'
 import { LazyOrbitRail } from './components/OrbitRail/lazyOrbitRail'
+import { RailFailed } from './components/OrbitRail/RailFailed'
 import { railMode } from './components/OrbitRail/railState'
 import { OrbitBootScreen } from './components/OrbitSpinner'
 import PasskeyNudge from './components/PasskeyNudge'
@@ -884,19 +886,21 @@ export function App() {
   // shell's data-rail moves main over by the rail's width.
   //
   // The rail is a chunk of its own (OrbitRail/lazyOrbitRail.ts), asked for by index.tsx as the app
-  // starts. Its own Suspense keeps a late chunk to the rail's column: the placeholder holds the
-  // rail's width and ground until it arrives, and the page beside it renders and works meanwhile.
+  // starts. Its own boundary keeps a late or failed chunk to the rail's column: the placeholder
+  // holds the rail's width and ground until it arrives, RailFailed offers a reload there if it never
+  // does, and the page beside it renders and works either way.
   const railShown = redesignShown()
   const railOn = () => railShown && railMode() !== 'drawer'
   const orbitRail = () => (
-    <Suspense
-      fallback={
+    <ChunkBoundary
+      held={
         <div
           class={layoutStyles.railPlaceholder}
           data-test-id="rail-placeholder"
           aria-hidden="true"
         />
       }
+      failed={<RailFailed />}
     >
       <LazyOrbitRail
         items={navItems}
@@ -943,7 +947,7 @@ export function App() {
           chipRef: (el) => (profileButton = el),
         }}
       />
-    </Suspense>
+    </ChunkBoundary>
   )
 
   return (
