@@ -9,13 +9,22 @@
  *   their own add buttons again;
  * - a way for a page to open the quick entry (the Guided Orbit), which App owns;
  * - a press on the button for the N key (pressOrbitAdd), which the button provides once loaded;
- * - whether a page draws its own add buttons in its header (headerAddsShown).
+ * - whether a page draws its own add buttons in its header (headerAddsShown);
+ * - the button's id, where focus goes when the button arrives (ORBIT_ADD_BUTTON_ID).
  *
  * Every caller tests REDESIGN_CAN_OPEN first, so a production build with the gate closed has none
  * of this. The signals are made with a pure call for the same reason: nothing kept, nothing made.
  */
 import { createSignal } from 'solid-js'
 import { redesignShown } from './redesignGate'
+
+/**
+ * The add button's id. When the fan's chunk arrives while the quick-add button standing in for it
+ * has focus, App's ChunkBoundary hands focus to the add button by it. The boundary's own pick, the
+ * part's first control, finds the button only because it comes first in the markup: the fan's
+ * chips are buttons too, and they stay in the page, hidden, while the fan is shut.
+ */
+export const ORBIT_ADD_BUTTON_ID = 'orbit-add-button'
 
 const open = /* @__PURE__ */ createSignal(false)
 

@@ -19,7 +19,7 @@ import { existsSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { orbitAdd } from './orbit-add-helpers'
 import { crashScreen, holdBack } from './rail-loading-helpers'
-import type { BrowserContext, Page } from '@playwright/test'
+import type { BrowserContext, Page, Route } from '@playwright/test'
 
 const BUILD = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process
   ?.env?.REDESIGN_BUILD_DIR
@@ -240,6 +240,7 @@ test.describe('the add button in a build with the gate open, at 1280 x 720', () 
     // Held is not failed: the pages leave their adds to the button that is on its way.
     await visit(page, 'accounts', 'accounts-header')
     await expect(ownAdd(page, 'add-account-btn')).toHaveCount(0)
+    await standIn(page).focus()
 
     slow.release()
     await expect(orbitAdd(page)).toBeVisible({ timeout: 30000 })
@@ -247,6 +248,74 @@ test.describe('the add button in a build with the gate open, at 1280 x 720', () 
     await expect(ownAdd(page, 'add-account-btn')).toHaveCount(0)
     // The same place: nothing under the pointer moves when the fan arrives.
     expect(await orbitAdd(page).boundingBox()).toEqual(held)
+    // Focus moves with it, to the add button and not to a chip of the shut fan.
+    await expect(orbitAdd(page)).toBeFocused()
     await expect(crashScreen(page)).toHaveCount(0)
+  })
+
+  test("a fan chunk that stalls: after 12 s the quick-add button and the pages' own adds, and the add button once it comes, with focus", async ({
+    context,
+    page,
+  }) => {
+    const fetched: string[] = []
+    await serveBuild(context, fetched)
+    const pages = () => fetched.filter((path) => path === '/').length
+    const stalled: Route[] = []
+    await page.route(FAN_MODULE, (route) => {
+      stalled.push(route)
+    })
+    await openDemo(page)
+    await expect(page.getByTestId('dashboard-container')).toBeVisible({ timeout: 60000 })
+    await visit(page, 'accounts', 'accounts-header')
+    // 12 s after the shell draws, a chunk still away gives the pages their own adds back.
+    await expect(ownAdd(page, 'add-account-btn')).toBeVisible({ timeout: 30000 })
+    await expect(standIn(page)).toBeVisible()
+    expect(stalled).toHaveLength(1)
+    expect(pages()).toBe(1)
+    await standIn(page).focus()
+
+    // The request comes through after all: the same request, not a new one.
+    await stalled[0].fallback()
+    await expect(orbitAdd(page)).toBeVisible({ timeout: 30000 })
+    await expect(standIn(page)).toHaveCount(0)
+    await expect(ownAdd(page, 'add-account-btn')).toHaveCount(0)
+    await expect(orbitAdd(page)).toBeFocused()
+    expect(stalled).toHaveLength(1)
+    expect(pages()).toBe(1)
+    await expect(crashScreen(page)).toHaveCount(0)
+  })
+
+  test('a fan chunk that stalls and fails later: the quick-add button stays, with focus, and no reload on its own', async ({
+    context,
+    page,
+  }) => {
+    // By then the pages have drawn their own adds for a while, and the quick entry may hold
+    // something half typed: reloading the page by itself would lose that.
+    const fetched: string[] = []
+    await serveBuild(context, fetched)
+    const pages = () => fetched.filter((path) => path === '/').length
+    const stalled: Route[] = []
+    await page.route(FAN_MODULE, (route) => {
+      stalled.push(route)
+    })
+    await openDemo(page)
+    await expect(page.getByTestId('dashboard-container')).toBeVisible({ timeout: 60000 })
+    await visit(page, 'accounts', 'accounts-header')
+    await expect(ownAdd(page, 'add-account-btn')).toBeVisible({ timeout: 30000 })
+    expect(stalled).toHaveLength(1)
+    expect(pages()).toBe(1)
+    await standIn(page).focus()
+
+    // The connection gives up on it.
+    await stalled[0].abort()
+    // eslint-disable-next-line sonarjs/no-fixed-wait-in-tests -- an observation window: what is checked is that no reload comes in it
+    await page.waitForTimeout(3000)
+    expect(pages()).toBe(1)
+    await expect(standIn(page)).toBeVisible()
+    await expect(ownAdd(page, 'add-account-btn')).toBeVisible()
+    await expect(orbitAdd(page)).toHaveCount(0)
+    await expect(crashScreen(page)).toHaveCount(0)
+    // A quick-add button of its own took the place of the one that waited, and kept focus.
+    await expect(standIn(page)).toBeFocused()
   })
 })

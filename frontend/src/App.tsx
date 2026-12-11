@@ -69,7 +69,13 @@ import {
   onboardingOwnerFor,
   setOnboardingOwner,
 } from './core/onboardingStore'
-import { orbitAddOpen, pressOrbitAdd, provideQuickEntry, setOrbitAddFailed } from './core/orbitAdd'
+import {
+  ORBIT_ADD_BUTTON_ID,
+  orbitAddOpen,
+  pressOrbitAdd,
+  provideQuickEntry,
+  setOrbitAddFailed,
+} from './core/orbitAdd'
 import { initPeriodSync, orbitOpen, stepPeriod } from './core/periodStore'
 import { clearPlanIntent, setHighlightedPlan, storedPlanIntent } from './core/planIntent'
 import { createQuickEntryList } from './core/quickEntryLists'
@@ -980,6 +986,9 @@ export function App() {
   // that index.tsx asks for as the app starts. Its own boundary keeps a late or failed chunk to the
   // button: the quick-add button holds its place, the same size and place, and a press opens the
   // quick entry on every page. The root boundary would put a crash screen in place of the app.
+  // `request` is the same request index.tsx made, so a chunk that stalls past CHUNK_WAIT_MS still
+  // takes its place when it comes, and one that fails after that reloads nothing by itself. Focus on
+  // the quick-add button moves to the add button as it arrives, never to a chip of the shut fan.
   //
   // REDESIGN_CAN_OPEN folds to false in a production build with the gate closed, which draws the
   // quick-add button alone and has none of the rest: the boundary, the fan's chunk and its keys.
@@ -987,7 +996,13 @@ export function App() {
   const addButton = REDESIGN_CAN_OPEN
     ? () =>
         orbitAddShown ? (
-          <ChunkBoundary part="add" held={quickAddButton()} failed={<AddFailed />}>
+          <ChunkBoundary
+            part="add"
+            held={quickAddButton()}
+            failed={<AddFailed />}
+            request={LazyOrbitAdd.preload}
+            focusOnArrival={`#${ORBIT_ADD_BUTTON_ID}`}
+          >
             <LazyOrbitAdd
               page={activePage}
               onAddTransaction={() => {

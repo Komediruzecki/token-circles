@@ -17,7 +17,7 @@
  * Geometry and the numbers it is drawn from: orbitAddGeometry.ts. Keys: orbitAddKeys.ts.
  */
 import { createEffect, createMemo, createSignal, For, on, onCleanup, Show } from 'solid-js'
-import { provideOrbitAddPress, setOrbitAddOpen } from '../../core/orbitAdd'
+import { ORBIT_ADD_BUTTON_ID, provideOrbitAddPress, setOrbitAddOpen } from '../../core/orbitAdd'
 import { ADD_TRANSACTION } from '../../core/pageAdds'
 import { pageAdds } from '../../core/pageAddsRegistry'
 import { singleKey } from '../../core/singleKeys'
@@ -255,6 +255,7 @@ export function OrbitAdd(props: OrbitAddProps) {
     <div class={styles.root} on:keydown={onKeyDown}>
       <button
         ref={button}
+        id={ORBIT_ADD_BUTTON_ID}
         type="button"
         class={styles.button}
         classList={{ [styles.open]: isOpen() }}

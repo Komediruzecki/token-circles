@@ -9,7 +9,8 @@
  * index.tsx asks for it as the app starts, so the chunk is usually in before App draws its first
  * frame. Until it is, and if it never comes (a failed request, or offline after an update), App's
  * ChunkBoundary draws today's floating button in the same place, which opens the quick entry on
- * every page. A build whose gate opens by default also names the chunk in its page head, for the
+ * every page. A request that stalls is not given up: the floating button stands in after 12 s, and
+ * the add button takes its place if the request comes after all. A build whose gate opens by default also names the chunk in its page head, for the
  * service worker (GATE_CHUNKS in redesignHead.ts).
  */
 import { lazy } from 'solid-js'
