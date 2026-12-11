@@ -94,17 +94,34 @@ export function buttonCentre(page: Page): Promise<{ x: number; y: number }> {
   })
 }
 
-/** Every page text box that meets `box`, cut to the part inside it. The fan's own text is not the page's. */
+/**
+ * Every page text box that meets `box` and is drawn, cut to the part inside it and inside every
+ * ancestor that clips. Text under a shut dialog (opacity 0), hidden, or scrolled out of its box is
+ * not drawn, so it is not counted. The fan's own text is not the page's.
+ */
 export function textBoxesIn(page: Page, box: Box): Promise<TextBox[]> {
   return page.evaluate((box) => {
     const fan = document.querySelector('[data-test-id="orbit-add-fan"]')
     const button = document.querySelector('[data-test-id="orbit-add-btn"]')
     const found: { text: string; left: number; top: number; right: number; bottom: number }[] = []
-    const add = (text: string, r: DOMRect) => {
-      const left = Math.max(r.left, box.left)
-      const top = Math.max(r.top, box.top)
-      const right = Math.min(r.right, box.right)
-      const bottom = Math.min(r.bottom, box.bottom)
+    const add = (text: string, r: DOMRect, owner: Element) => {
+      if (!owner.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return
+      let left = Math.max(r.left, box.left)
+      let top = Math.max(r.top, box.top)
+      let right = Math.min(r.right, box.right)
+      let bottom = Math.min(r.bottom, box.bottom)
+      for (let el: Element | null = owner; el; el = el.parentElement) {
+        const style = window.getComputedStyle(el)
+        const clip = el.getBoundingClientRect()
+        if (style.overflowX !== 'visible') {
+          left = Math.max(left, clip.left)
+          right = Math.min(right, clip.right)
+        }
+        if (style.overflowY !== 'visible') {
+          top = Math.max(top, clip.top)
+          bottom = Math.min(bottom, clip.bottom)
+        }
+      }
       if (right - left < 1 || bottom - top < 1) return
       found.push({ text: text.slice(0, 40), left, top, right, bottom })
     }
@@ -113,13 +130,13 @@ export function textBoxesIn(page: Page, box: Box): Promise<TextBox[]> {
     const range = document.createRange()
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
       const text = node.textContent?.trim() ?? ''
-      if (!text || mine(node)) continue
+      if (!text || mine(node) || !node.parentElement) continue
       range.selectNodeContents(node)
-      for (const r of range.getClientRects()) add(text, r)
+      for (const r of range.getClientRects()) add(text, r, node.parentElement)
     }
     for (const field of document.querySelectorAll<HTMLInputElement>('input, textarea, select')) {
       if (mine(field) || !field.value) continue
-      add(field.value, field.getBoundingClientRect())
+      add(field.value, field.getBoundingClientRect(), field)
     }
     return found
   }, box)

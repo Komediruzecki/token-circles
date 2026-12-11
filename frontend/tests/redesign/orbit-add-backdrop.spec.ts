@@ -44,7 +44,10 @@ const SIZES = [
   { name: 'phone', viewport: { width: 390, height: 844 } },
 ] as const
 const THEMES = ['light', 'dark'] as const
-/** Bills has three chips, the others two; the seed puts text beside the fan on each. */
+/**
+ * Bills has three chips, the others two. The seed puts text beside the fan on each, and on Bills
+ * `moreBills` lengthens the list so it does on a desktop too.
+ */
 const PAGES = [
   { route: 'bills', ready: 'bills-header' },
   { route: 'accounts', ready: 'accounts-header' },
@@ -71,6 +74,26 @@ async function attach(measured: unknown) {
   })
 }
 
+/**
+ * Bills as the page receives them, each four times over (new ids and names), so the list runs on
+ * under the fan. The seed's own two bills end above it on a desktop, and a test must not depend on
+ * bills an earlier run left behind. Served to this page only: the database is not touched.
+ */
+async function moreBills(page: Page) {
+  await page.route(
+    (url) => url.pathname === '/api/bills',
+    async (route) => {
+      if (route.request().method() !== 'GET') return route.fallback()
+      const response = await route.fetch()
+      const bills = (await response.json()) as { id: number; name: string }[]
+      const copies = [1, 2, 3].flatMap((n) =>
+        bills.map((bill) => ({ ...bill, id: bill.id + n * 100000, name: `${bill.name} ${n + 1}` }))
+      )
+      return route.fulfill({ response, json: [...bills, ...copies] })
+    }
+  )
+}
+
 async function shotWithAndWithoutGlyphs(page: Page) {
   const shown = await steadyShot(page)
   const style = await page.addStyleTag({ content: NO_PAGE_GLYPHS })
@@ -90,6 +113,7 @@ for (const { name, viewport } of SIZES) {
           context,
         }) => {
           await openGate(page, { theme })
+          if (route === 'bills') await moreBills(page)
           await waitForApp(page, route, ready)
           await page.waitForLoadState('networkidle')
           await openFan(page)
