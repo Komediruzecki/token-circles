@@ -6325,7 +6325,7 @@ has 637 bytes more JS and 1,331 less CSS (raw) than after the first round.
 ### The rail's follow-up: a stall is not a failure, and the household's words (brand redesign, phase one)
 
 With the gate closed nothing changes: a production build draws Dashboard and Transactions at
-1440 x 900 and 390 x 844, light and dark, pixel for pixel as the build before this round, with the
+1440 x 900 and 390 x 844, light and dark, pixel for pixel as a build of the commit before, with the
 same requests and storage keys. Its entry is the same apart from the hashed chunk names it lists:
 the rail's chunk, which such a build still emits, changed, and so did every name that depends on it.
 
@@ -6335,7 +6335,8 @@ the rail's chunk, which such a build still emits, changed, and so did every name
   (`holdChunkReload`), and that request's failure no longer uses the one automatic reload. Any
   other chunk that fails still gets it. While a rail request is held, that reload comes a task later
   and the failure is not quietened first, so the chunk's own boundary may show its error for a
-  moment.
+  moment, and an import with no boundary of its own can raise the root boundary's notice for that
+  one task.
 - **A stall is not a failure** (`ChunkBoundary.tsx`): drawn again after a stall, as when a window
   narrows and widens, the boundary waits for the same request with the column standing in, and the
   rail takes the column when the chunk comes. After a failure the column comes back at once and
@@ -6347,9 +6348,11 @@ the rail's chunk, which such a build still emits, changed, and so did every name
   failed column's Reload keeps it.
 - **The keyboard's pill without `:has()`** (`OrbitRail.module.css`): `:has()` sat in the selectors
   that open a token's name pill and fade its satellites on keyboard focus, so a browser without it
-  dropped those rules. They are plain again; rules of their own keep the pill shut while another
-  flyout is open, and with reduced motion both only fade, as before. The moon's fade still needs
-  `:has()`.
+  dropped those rules. They are plain again, which brings the name back in Chrome 86 to 104 and
+  Firefox 85 to 120 (Safari got `:focus-visible` and `:has()` together, in 15.4). Rules of their
+  own keep the pill shut while another flyout is open, and with reduced motion both only fade, as
+  before. On a token under the pointer and in keyboard focus at once, the pointer's timing now
+  applies. The moon's fade still needs `:has()`.
 - **The household's words** (`RailHousehold.tsx`): one helper gives a profile's name on the chip, in
   its accessible name, and in the popover's rows and their "Include ..." checkboxes, so a blank name
   reads "Unnamed profile" in all of them (the popover showed an empty row, and a checkbox named

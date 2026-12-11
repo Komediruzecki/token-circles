@@ -308,7 +308,8 @@ floating `Toggle sidebar` button.
   or the rail pinned in another tab); in the open layout the token is the group's header. When the
   pointer opens another group's flyout, the token that gets focus back keeps its name pill shut
   while that flyout is open. Keyboard focus opens the pill and fades the satellites in a browser
-  without `:has()` too; only the pill kept shut beside a flyout and the moon's fade need it. In the
+  that has `:focus-visible` but not `:has()` too (Chrome 86 to 104, Firefox 85 to 120); only the
+  pill kept shut beside a flyout and the moon's fade need `:has()`. In the
   open layout a group is a disclosure: Enter or Space folds or
   unfolds it and keeps focus on it, and Right Arrow moves in. Arrow keys inside the rail never step
   the period. Focus ring: 2 px `--sidebar-focus`, offset 2 px, on `:focus-visible` only.
