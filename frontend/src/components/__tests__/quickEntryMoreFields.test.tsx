@@ -6,6 +6,7 @@
 import { createSignal } from 'solid-js'
 import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { api } from '../../core/api'
 import { GuidedOrbit } from '../GuidedOrbit'
 import type { QuickEntryList } from '../../core/quickEntryLists'
 import type { TransactionDraft } from '../../core/transactionDraft'
@@ -134,6 +135,76 @@ describe('the Add transaction sheet, given a way to the full form', () => {
       note: 'October salary',
       profileId: PROFILE,
     })
+  })
+})
+
+/**
+ * Enter on a focused button, as a browser does it: the keydown goes out first, and unless a
+ * handler cancels it, the button is pressed.
+ */
+function pressEnterOn(target: HTMLButtonElement) {
+  target.focus()
+  const down = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
+  target.dispatchEvent(down)
+  if (!down.defaultPrevented) target.click()
+}
+
+describe('"Transfer or more fields" from the keyboard', () => {
+  let save: ReturnType<typeof vi.spyOn>
+
+  beforeEach(() => {
+    save = vi.spyOn(api, 'createTransaction').mockResolvedValue({ id: 99 } as never)
+  })
+
+  afterEach(() => {
+    save.mockRestore()
+  })
+
+  it('opens the full form with Enter on the first step, and the sheet stays on that step', () => {
+    const more = vi.fn<(draft: TransactionDraft) => void>()
+    mount(more)
+    button('4').click()
+    pressEnterOn(link()!)
+    expect(more).toHaveBeenCalledTimes(1)
+    expect(more.mock.calls[0][0]).toMatchObject({ amount: '4' })
+    expect(button('Cancel')).toBeDefined()
+    expect(save).not.toHaveBeenCalled()
+  })
+
+  it('opens the full form with Enter on the category step', () => {
+    const more = vi.fn<(draft: TransactionDraft) => void>()
+    mount(more)
+    button('4').click()
+    button('Next').click()
+    pressEnterOn(link()!)
+    expect(more).toHaveBeenCalledTimes(1)
+    expect(more.mock.calls[0][0]).toMatchObject({ amount: '4', categoryId: null })
+    expect(save).not.toHaveBeenCalled()
+  })
+
+  it('opens the full form with Enter on the last step, and saves nothing', async () => {
+    const more = vi.fn<(draft: TransactionDraft) => void>()
+    mount(more)
+    button('4').click()
+    button('Next').click()
+    host.querySelector<HTMLButtonElement>('[data-test-id="orbit-category"]')!.click()
+    expect(input('date')).not.toBeNull()
+    pressEnterOn(link()!)
+    await Promise.resolve()
+    expect(more).toHaveBeenCalledTimes(1)
+    expect(more.mock.calls[0][0]).toMatchObject({ amount: '4', categoryId: 11 })
+    expect(save).not.toHaveBeenCalled()
+  })
+
+  it('still moves on with Enter from the keypad on the first step', () => {
+    const more = vi.fn<(draft: TransactionDraft) => void>()
+    mount(more)
+    button('4').click()
+    const down = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
+    button('4').dispatchEvent(down)
+    expect(down.defaultPrevented).toBe(true)
+    expect(host.querySelector('[data-test-id="orbit-category"]')).not.toBeNull()
+    expect(more).not.toHaveBeenCalled()
   })
 })
 

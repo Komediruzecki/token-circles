@@ -235,6 +235,9 @@ export function GuidedOrbit(props: GuidedOrbitProps) {
     }
   }
 
+  // The way to the full form, when the app gives one: Enter on it is its own (onKey below).
+  let moreFieldsButton: HTMLButtonElement | undefined
+
   // Desktop keyboard support: this modal shows on desktop too, so typing digits
   // should go straight to the amount instead of forcing clicks on the on-screen
   // keypad. Active only while open; the confirm step's text/date inputs keep
@@ -245,6 +248,10 @@ export function GuidedOrbit(props: GuidedOrbitProps) {
       // Never hijack keyboard shortcuts (⌘K, Ctrl+digit tab-switch, …) — only
       // plain keystrokes drive the amount.
       if (e.ctrlKey || e.metaKey || e.altKey) return
+      // Enter on "Transfer or more fields" presses it, on every step: it must not move on or save.
+      if (e.key === 'Enter' && moreFieldsButton && document.activeElement === moreFieldsButton) {
+        return
+      }
       const inField = isEditableTarget(document.activeElement)
       if (step() === 1 && !inField) {
         if (e.key >= '0' && e.key <= '9') {
@@ -524,6 +531,7 @@ export function GuidedOrbit(props: GuidedOrbitProps) {
         <Show when={props.onMoreFields}>
           {(moreFields) => (
             <button
+              ref={moreFieldsButton}
               class={styles.moreFields}
               type="button"
               data-test-id="orbit-more-fields"

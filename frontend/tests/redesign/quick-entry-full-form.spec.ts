@@ -62,6 +62,36 @@ for (const viewport of [
   })
 }
 
+test.describe('the way into the full form from the keyboard, 1280 px', () => {
+  test.use({ viewport: { width: 1280, height: 720 } })
+
+  test('Enter on "Transfer or more fields" on the last step opens the full form and saves nothing', async ({
+    page,
+  }) => {
+    const saves: string[] = []
+    page.on('request', (request) => {
+      const path = new URL(request.url()).pathname
+      if (request.method() === 'POST' && path.endsWith('/transactions')) saves.push(path)
+    })
+    await openGate(page)
+    await waitForApp(page, 'bills')
+    await orbitAdd(page).click()
+    await page.getByRole('menuitem', { name: 'Add transaction' }).click()
+    await expect(sheet(page)).toHaveAttribute('aria-modal', 'true')
+    await page.keyboard.type('7')
+    await sheet(page).getByRole('button', { name: 'Next' }).click()
+    await sheet(page).getByTestId('orbit-category').first().click()
+    await expect(sheet(page).locator('input[type="date"]')).toBeVisible()
+
+    await moreFields(page).focus()
+    await page.keyboard.press('Enter')
+
+    await expect(fullForm(page)).toBeVisible()
+    await expect(page.getByTestId('tx-amount')).toHaveValue('7')
+    expect(saves).toEqual([])
+  })
+})
+
 test.describe('the Add transaction sheet with the gate closed', () => {
   test.use({ viewport: { width: 1280, height: 720 } })
 
