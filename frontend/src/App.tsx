@@ -77,6 +77,7 @@ import {
   provideQuickEntry,
   setOrbitAddFailed,
 } from './core/orbitAdd'
+import { PAGE_ADDS } from './core/pageAdds'
 import { initPeriodSync, orbitOpen, stepPeriod } from './core/periodStore'
 import { clearPlanIntent, setHighlightedPlan, storedPlanIntent } from './core/planIntent'
 import { createQuickEntryList } from './core/quickEntryLists'
@@ -97,6 +98,7 @@ import {
 import { getStorageMode, setStorageMode } from './core/storage/storageFactory'
 import { pages as allPages } from './router.tsx'
 import { dialogOpen } from './utils/dialogFocus'
+import { handFocusOn } from './utils/returnFocus'
 import type { SignedInAccount } from './core/api.js'
 import type { Screen } from './core/screenTheme'
 import type { PageName } from './router.tsx'
@@ -985,7 +987,25 @@ export function App() {
       setOrbitAddFailed(true)
     })
     onCleanup(() => {
+      // The add button has come after all, and the pages' own adds go. Focus on one of them, or a
+      // dialog one opened, goes to the add button rather than to the page.
+      const addButton = () => document.getElementById(ORBIT_ADD_BUTTON_ID)
+      const ids = new Set([
+        ...Object.values(PAGE_ADDS).flatMap((adds) => adds.map((add) => add.testId)),
+        'add-transaction-btn',
+      ])
+      const own = Array.from(document.querySelectorAll('main [data-test-id]')).filter((el) =>
+        ids.has(el.getAttribute('data-test-id') ?? '')
+      )
+      const hadFocus = own.some((el) => el.contains(document.activeElement))
+      for (const el of own) handFocusOn(el, addButton)
       setOrbitAddFailed(false)
+      if (hadFocus) {
+        queueMicrotask(() => {
+          const at = document.activeElement
+          if (!at || at === document.body) addButton()?.focus()
+        })
+      }
     })
     return quickAddButton()
   }

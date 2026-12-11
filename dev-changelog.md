@@ -6470,7 +6470,9 @@ byte for byte main's, and 85 differ.
   adds again (`setOrbitAddFailed` in `core/orbitAdd.ts`), and the tours point at those. A request
   still away after 12 s draws the same, but it is not given up: App passes the fan's own `preload`
   as the boundary's `request`, so the add button takes the quick-add button's place if it comes, and
-  a failure after that reloads nothing by itself. When the add button arrives while the quick-add
+  a failure after that reloads nothing by itself. The pages' own adds go again then; focus on one,
+  or a dialog one opened (`handFocusOn` in `utils/returnFocus.ts`), goes to the add button rather
+  than to the page. When the add button arrives while the quick-add
   button holds focus, focus moves to it (`focusOnArrival`, by `ORBIT_ADD_BUTTON_ID`): the boundary's
   default, the part's first control, is the button only by its place in the markup, since the shut
   fan's chips are buttons too. The fan's chunk and stylesheet are on `GATE_CHUNKS`
@@ -6590,7 +6592,8 @@ byte for byte main's, and 85 differ.
   own, then the quick-add button, the pages' own adds and tours that point at them, and no more
   requests; its stylesheet refused too; a slow chunk arriving where the quick-add button stood, with
   focus; a chunk that stalls, with the quick-add button and the pages' own adds after 12 s, then the
-  add button with focus when the same request comes; and one that stalls and then fails, with no
+  add button with focus when the same request comes; the same with focus on Accounts' own add, or in the account dialog
+  it opened, which goes to the add button; and one that stalls and then fails, with no
   reload and focus kept).
   `rail-offline.spec.ts` checks the fan as well: the update names it in its page, its worker fetched
   it at install, and the first start offline draws the add button. `rail-loading.spec.ts` and

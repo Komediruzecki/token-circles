@@ -242,6 +242,44 @@ test.describe('the add button in a build with the gate open, at 1280 x 720', () 
     await expect(crashScreen(page)).toHaveCount(0)
   })
 
+  for (const held of ['the header add', 'a dialog the header add opened'] as const) {
+    test(`a fan chunk that arrives after 12 s while focus is on ${held}: focus goes to the add button`, async ({
+      context,
+      page,
+    }) => {
+      const fetched: string[] = []
+      await serveBuild(context, fetched)
+      const stalled: Route[] = []
+      await page.route(FAN_MODULE, (route) => {
+        stalled.push(route)
+      })
+      await openDemo(page)
+      await expect(page.getByTestId('dashboard-container')).toBeVisible({ timeout: 60000 })
+      await visit(page, 'accounts', 'accounts-header')
+      const own = ownAdd(page, 'add-account-btn')
+      await expect(own).toBeVisible({ timeout: 30000 })
+      const dialog = page.getByTestId('add-account-modal')
+      if (held === 'the header add') {
+        await own.focus()
+      } else {
+        await own.click()
+        await expect(dialog).toBeVisible()
+      }
+
+      // The request comes through: the page's own adds go, and the add button takes their place.
+      await stalled[0].fallback()
+      await expect(orbitAdd(page)).toBeVisible({ timeout: 30000 })
+      await expect(own).toHaveCount(0)
+      if (held !== 'the header add') {
+        await expect(dialog).toBeVisible()
+        await page.keyboard.press('Escape')
+        await expect(dialog).toBeHidden()
+      }
+      await expect(orbitAdd(page)).toBeFocused()
+      await expect(crashScreen(page)).toHaveCount(0)
+    })
+  }
+
   test('a fan chunk that stalls and fails later: the quick-add button stays, with focus, and no reload on its own', async ({
     context,
     page,

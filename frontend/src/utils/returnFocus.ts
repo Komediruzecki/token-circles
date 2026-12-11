@@ -1,3 +1,5 @@
+import { REDESIGN_CAN_OPEN } from '../core/redesignGate'
+
 /**
  * Hands focus back to the element that had it before a dialog opened, once the dialog has shut.
  *
@@ -10,8 +12,22 @@ export function returnFocus(opener: Element | null, dialog: Element | undefined)
   const active = document.activeElement
   const lost = active === null || active === document.body || (dialog?.contains(active) ?? false)
   if (!lost) return
+  if (REDESIGN_CAN_OPEN && opener && !opener.isConnected)
+    opener = successors.get(opener)?.() ?? opener
   if (opener instanceof HTMLElement && opener !== document.body && opener.isConnected)
     opener.focus()
   const now = document.activeElement
   if (now instanceof HTMLElement && dialog?.contains(now)) now.blur()
+}
+
+/** Openers that left the page, and what took their place as somewhere for focus to go back to. */
+const successors = /* @__PURE__ */ new WeakMap<Element, () => HTMLElement | null>()
+
+/**
+ * Say that `gone`, a control about to leave the page, hands its place to what `next` answers: a
+ * dialog it opened gives focus back there when it shuts. With the redesign gate open, the pages'
+ * own add buttons hand theirs to the add button when it arrives late (App.tsx).
+ */
+export function handFocusOn(gone: Element, next: () => HTMLElement | null): void {
+  successors.set(gone, next)
 }

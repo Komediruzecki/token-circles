@@ -351,7 +351,8 @@ row on the Subscriptions tab, Refresh Prices beside the Holdings heading.
   box, with focus if the quick-add button had it. **If it never arrives,** the page reloads once on
   its own; after that the quick-add button stays, the page headers draw their own adds again, and
   the tours point at those. **A request still away after 12 s** gets the same, but it is not given
-  up: the add button takes its place if it comes, and if it fails then, the page does not reload by
+  up: the add button takes its place if it comes, with focus if one of the page's own adds had it
+  (or a dialog one opened, once it shuts), and if it fails then, the page does not reload by
   itself.
 - **Toasts on a phone** go across the top while the fan is open, where they go for a dialog: no
   toast covers a chip.
