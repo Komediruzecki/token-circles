@@ -279,6 +279,8 @@ export function GuidedOrbit(props: GuidedOrbitProps) {
         if (e.target === e.currentTarget) props.onClose()
       }}
     >
+      {/* Modal only while open: the sheet stays in the page when closed, and an open dialog is
+          what sends a phone's toasts to the top, clear of the keypad (Toast.module.css). */}
       <div
         ref={sheetRef}
         class={styles.sheet}

@@ -7,7 +7,10 @@
 .nudge {
   position: fixed;
   right: var(--fab-offset, 16px);
-  bottom: calc(var(--fab-offset, 16px) + var(--fab-size, 0px) + 12px);
+  /* The button stands on the safe-area inset on a phone with a home indicator; so does this. */
+  bottom: calc(
+    var(--fab-offset, 16px) + var(--fab-size, 0px) + 12px + env(safe-area-inset-bottom, 0px)
+  );
   z-index: 60;
   max-width: 340px;
   padding: 14px 16px;
