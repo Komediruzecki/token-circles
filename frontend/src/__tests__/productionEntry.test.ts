@@ -58,7 +58,7 @@ const RAIL_CSS =
 const FAN_JS =
   'var m=`orbit-add-menu`;p.setAttribute(`data-pill`,``);f.style.setProperty(`--overshoot`,`12deg`)'
 const FAN_CSS =
-  '.r{--oa-backing:.92;--oa-halo-hover:28%}.l{mask:conic-gradient(#000 0deg,transparent var(--overshoot))}'
+  '.r{--oa-focus-blur:10px;--oa-halo-hover:28%}.l{mask:conic-gradient(#000 0deg,transparent var(--overshoot))}'
 
 const clean = () => ({
   html: PAGE,
@@ -220,7 +220,7 @@ describe('check-production-entry.mjs', () => {
     const { code, out } = run()
     expect(code).toBe(1)
     expect(out).toContain('orbit-add-menu')
-    expect(out).toContain('--oa-backing')
+    expect(out).toContain('--oa-focus-blur')
   })
 
   it('exits 1 when there is no build to read', () => {

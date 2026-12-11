@@ -15,6 +15,12 @@
 /** A mouse gets the smaller chips; touch, a coarse pointer or a screen 768 px wide or less, the bigger. */
 export type FanInput = 'mouse' | 'touch'
 
+/**
+ * What sits behind the open fan. `soft-focus`: the page dimmed evenly and out of focus round the
+ * fan. `dim`: the even dimming alone.
+ */
+export type OrbitAddBackdrop = 'soft-focus' | 'dim'
+
 export const ORBIT_ADD = {
   /** Disc diameter and pill height of a chip. */
   chip: {
@@ -40,13 +46,20 @@ export const ORBIT_ADD = {
   /** The dots on the resting button, one per chip, centred on its rim. */
   satellites: { show: true, size: 5, outline: 1.5 },
   /**
-   * The backing behind the open fan, on an ellipse with the fan's box's proportions through the
-   * box's far corner, `margin` out from every chip and the button. Up to `flat` of the way to that
-   * corner it is at its densest; from there it eases out, `steps` stops on a curve with no kink at
-   * either end, until `reach` times the corner's distance, where the page's dimming takes over.
-   * How dense it is at either end is the look's (OrbitAdd.module.css).
+   * Behind the open fan the page is dimmed evenly, the fan's area included. With `soft-focus` it
+   * is also out of focus round the fan, which adds no darkness of its own; with `dim` it is the
+   * dimming alone. This line picks between the two. With less transparency asked for, or where
+   * the browser cannot blur what is behind an element, soft focus is the dimming alone
+   * (OrbitAdd.module.css).
    */
-  backing: { margin: 8, flat: 0.8, reach: 2, steps: 20 },
+  backdrop: 'soft-focus' as OrbitAddBackdrop,
+  /**
+   * The soft focus, on an ellipse with the fan's box's proportions through the box's far corner,
+   * `margin` out from every chip and the button. Up to `flat` times that corner's distance it is at
+   * its strongest; from there it eases out, `steps` stops on a curve with no kink at either end,
+   * to nothing at `reach` times the distance. How strong it is is the look's (OrbitAdd.module.css).
+   */
+  softFocus: { margin: 8, flat: 1, reach: 1.6, steps: 20 },
 } as const
 
 /** The chips' angles from straight above the button, round to its left, in degrees. */
@@ -169,7 +182,7 @@ export function buttonShape(buttonSize: number): Circle {
 
 /**
  * The box the fan covers, relative to the button's centre: every chip, and the button with its
- * halo. The backing behind the fan is densest over this box.
+ * halo. The soft focus behind the fan is at its strongest over this box.
  */
 export function fanBox(chips: readonly ChipShape[], buttonSize: number) {
   const button = buttonShape(buttonSize)
@@ -183,12 +196,12 @@ export function fanBox(chips: readonly ChipShape[], buttonSize: number) {
 }
 
 /**
- * The backing's half-axes, out to where it has eased into the page's dimming: the ellipse through
- * the fan's box's far corner, with the margin, scaled by `reach`. `box` is relative to the button's
+ * The soft focus's half-axes, out to where it has eased out to nothing: the ellipse through the
+ * fan's box's far corner, with the margin, scaled by `reach`. `box` is relative to the button's
  * centre, as `fanBox` gives it.
  */
-export function backingAxes(box: { left: number; top: number }): { x: number; y: number } {
-  const { margin, reach } = ORBIT_ADD.backing
+export function softFocusAxes(box: { left: number; top: number }): { x: number; y: number } {
+  const { margin, reach } = ORBIT_ADD.softFocus
   return {
     x: Math.round((margin - box.left) * Math.SQRT2 * reach),
     y: Math.round((margin - box.top) * Math.SQRT2 * reach),
@@ -199,16 +212,16 @@ export function backingAxes(box: { left: number; top: number }): { x: number; y:
 const easeOut = (t: number) => t * t * t * (t * (t * 6 - 15) + 10)
 
 /**
- * The backing's stops from the button out: `at`, how far along the half-axes (0 to 1), and
- * `toDimming`, how far it has gone from its densest to the page's dimming (0 to 1).
+ * The soft focus's stops from the button out: `at`, how far along the half-axes (0 to 1), and
+ * `strength`, from 1 (at its strongest) to 0 (the page in focus).
  */
-export function backingStops(): readonly { at: number; toDimming: number }[] {
-  const { flat, reach, steps } = ORBIT_ADD.backing
+export function softFocusStops(): readonly { at: number; strength: number }[] {
+  const { flat, reach, steps } = ORBIT_ADD.softFocus
   const start = flat / reach
-  const stops = [{ at: 0, toDimming: 0 }]
+  const stops = [{ at: 0, strength: 1 }]
   for (let i = 0; i <= steps; i++) {
     const t = i / steps
-    stops.push({ at: start + (1 - start) * t, toDimming: easeOut(t) })
+    stops.push({ at: start + (1 - start) * t, strength: 1 - easeOut(t) })
   }
   return stops
 }

@@ -5577,8 +5577,12 @@ subscription scan) where `uiPrefs` was (316 bytes, now in the entry).
   screen. `pageAddsProblems` fails a third add, a label that is not "Add" and a thing in sentence
   case, and an id or test id used twice.
 - **The button and its fan** (`components/OrbitAdd/OrbitAdd.tsx`). On a page with adds it is a menu
-  button named "Add". A press dims the page, sets a backing in the rail's ground behind the fan and
-  lays the chips on a quarter orbit from straight above the button round to its left: 0 and 90
+  button named "Add". A press dims the page evenly in the rail's ground, 0.6 in the light theme and
+  0.7 in the dark, takes the page out of focus round the fan (a soft focus that eases back into
+  focus with distance and adds no darkness; one line in `orbitAddGeometry.ts` switches it off for
+  the dimming alone, which is also what shows with less transparency asked for or where a browser
+  cannot blur behind an element) and lays the chips on a quarter orbit from straight above the
+  button round to its left: 0 and 90
   degrees for two, 0, 45 and 90 for three, "Add transaction" always last, straight left. The radius
   is the smallest that keeps 8 px between a label and the next disc for every label in the list, 151
   px with a mouse and 178 px on touch (`orbitAddGeometry.ts`, measured with the text face's own
@@ -5659,7 +5663,8 @@ subscription scan) where `uiPrefs` was (316 bytes, now in the entry).
 - **Tests.** Unit, 16 new files: `core/__tests__/pageAdds.test.ts` (the list and its problems),
   `orbitAdd.test.ts`, `singleKeys.test.ts` (the key model), `transactionDraft.test.ts`,
   `components/OrbitAdd/__tests__/` (the fan, its geometry for every label at both input types and on
-  a 390 px screen, its backing's contrast in both themes, its keys, the lazy import, the tours as
+  a 390 px screen, the soft focus's ease and the switch to the dimming alone, its keys, the lazy
+  import, the tours as
   the fan reads them), `keyboardShortcutsUnderTheGate.test.tsx`, `quickEntryMoreFields.test.tsx`,
   `headerAddsUnderTheGate.test.tsx` (every header add drawn with the gate closed, none with it
   open), `settingsSingleKeys.test.tsx`, `transactionDraftValues.test.ts`,
@@ -5674,7 +5679,12 @@ subscription scan) where `uiPrefs` was (316 bytes, now in the entry).
   where they now sit, and the subscription tools under the tabs), `single-keys.spec.ts` (N and T on
   the three pages at both sizes, where they stand aside, the switch across a reload, a closed gate's
   "?"), `quick-entry-full-form.spec.ts` (from the fan on Bills into the full form and on to a
-  transfer, at both sizes) and `add-button-clearance.spec.ts` (the sweep above, every 2 px, on the
+  transfer, at both sizes), `orbit-add-backdrop.spec.ts` (behind the fan on Bills, Accounts,
+  Portfolio and Categories at 1280 and 390 px in both themes: the page dimmed evenly, no page text
+  above 1.3:1 behind the fan away from the screen's edges, the soft focus adding no darkness,
+  easing out with no edge and fading as the fan shuts, and the dimming alone with less transparency
+  asked for) and
+  `add-button-clearance.spec.ts` (the sweep above, every 2 px, on the
   demo: nine cases, of which all but Bills at 1280 failed before the rules). `rail-loading.spec.ts`
   and `rail-build.spec.ts` press the add button by its test id.
 - **With the gate closed nothing changed.** Dashboard and Transactions at 1440 x 900 and 390 x 844,

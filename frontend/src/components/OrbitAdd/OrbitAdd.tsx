@@ -26,14 +26,14 @@ import { singleKeyShortcuts } from '../../core/uiPrefs'
 import { CONTROL_ICONS, PAGE_ICONS, RailIcon } from '../OrbitRail/icons'
 import styles from './OrbitAdd.module.css'
 import {
-  backingAxes,
-  backingStops,
   chipAngles,
   chipTrig,
   fanBox,
   fanChips,
   fanRadius,
   ORBIT_ADD,
+  softFocusAxes,
+  softFocusStops,
 } from './orbitAddGeometry'
 import { fanKey } from './orbitAddKeys'
 import { addButtonStep } from './orbitAddTour'
@@ -43,15 +43,9 @@ import type { PageName } from '../../types/models'
 import type { Glyph } from '../OrbitRail/icons'
 import type { FanInput } from './orbitAddGeometry'
 
-/**
- * The backing's stops, as the scrim's gradient takes them: the rail's navy from its densest
- * (--oa-backing) to the page's dimming (--oa-dim), at the places orbitAddGeometry.ts sets.
- */
-const BACKING_STOPS = backingStops()
-  .map(
-    ({ at, toDimming }) =>
-      `color-mix(in srgb, var(--sidebar-bg) calc((var(--oa-backing) - (var(--oa-backing) - var(--oa-dim)) * ${toDimming.toFixed(4)}) * 100%), transparent) ${(at * 100).toFixed(2)}%`
-  )
+/** The soft focus's mask: its strength at the places orbitAddGeometry.ts sets. */
+const SOFT_FOCUS_STOPS = softFocusStops()
+  .map(({ at, strength }) => `rgba(0, 0, 0, ${strength.toFixed(4)}) ${(at * 100).toFixed(2)}%`)
   .join(', ')
 
 export interface OrbitAddProps {
@@ -133,8 +127,8 @@ export function OrbitAdd(props: OrbitAddProps) {
 
   const [state, setState] = createSignal<FanState>('closed')
   const isOpen = () => state() === 'open'
-  /** The backing's half-axes, from the fan's box as drawn. */
-  const [backing, setBacking] = createSignal<{ x: number; y: number } | null>(null)
+  /** The soft focus's half-axes, from the fan's box as drawn. */
+  const [focusReach, setFocusReach] = createSignal<{ x: number; y: number } | null>(null)
 
   let button!: HTMLButtonElement
   let fan: HTMLDivElement | undefined
@@ -152,8 +146,8 @@ export function OrbitAdd(props: OrbitAddProps) {
   })
 
   /**
-   * Size the backing to the fan's box: the pills as laid out (a transform or a clip does not
-   * change that), the discs and the button with its halo (orbitAddGeometry.ts, backingAxes).
+   * Size the soft focus to the fan's box: the pills as laid out (a transform or a clip does not
+   * change that), the discs and the button with its halo (orbitAddGeometry.ts, softFocusAxes).
    */
   const measure = () => {
     const widths = chipEls().map(
@@ -161,7 +155,7 @@ export function OrbitAdd(props: OrbitAddProps) {
     )
     if (widths.length < 2) return
     const size = button.offsetWidth || ORBIT_ADD.phone.buttonSize
-    setBacking(backingAxes(fanBox(fanChips(widths, input(), radius()), size)))
+    setFocusReach(softFocusAxes(fanBox(fanChips(widths, input(), radius()), size)))
   }
 
   const open = () => {
@@ -302,9 +296,9 @@ export function OrbitAdd(props: OrbitAddProps) {
             '--p': `${ORBIT_ADD.chip[input()].pill}px`,
             '--s0': String(ORBIT_ADD.satellites.size / ORBIT_ADD.chip[input()].disc),
             '--overshoot': `${ORBIT_ADD.lineOvershoot}deg`,
-            '--bx': `${backing()?.x ?? 700}px`,
-            '--by': `${backing()?.y ?? 420}px`,
-            '--oa-stops': BACKING_STOPS,
+            '--fx': `${focusReach()?.x ?? 560}px`,
+            '--fy': `${focusReach()?.y ?? 340}px`,
+            '--oa-focus-stops': SOFT_FOCUS_STOPS,
           }}
         >
           <div
@@ -315,6 +309,9 @@ export function OrbitAdd(props: OrbitAddProps) {
               close()
             }}
           />
+          <Show when={ORBIT_ADD.backdrop === 'soft-focus'}>
+            <div class={styles.softFocus} data-test-id="orbit-add-soft-focus" aria-hidden="true" />
+          </Show>
           <div class={styles.line} aria-hidden="true" />
           <ul
             ref={menu}

@@ -42,7 +42,11 @@ export const FAN_MARKERS = [
   { kind: 'js', text: 'orbit-add-menu', what: "the fan's menu id, OrbitAdd.tsx" },
   { kind: 'js', text: 'data-pill', what: "a chip's label pill, OrbitAdd.tsx" },
   { kind: 'js', text: '--overshoot', what: "the orbit line's run past the chips, OrbitAdd.tsx" },
-  { kind: 'css', text: '--oa-backing', what: 'the backing behind the fan, OrbitAdd.module.css' },
+  {
+    kind: 'css',
+    text: '--oa-focus-blur',
+    what: 'the soft focus behind the fan, OrbitAdd.module.css',
+  },
   { kind: 'css', text: '--oa-halo-hover', what: "the button's halo, OrbitAdd.module.css" },
   { kind: 'css', text: '--overshoot', what: 'the orbit line, OrbitAdd.module.css' },
 ]

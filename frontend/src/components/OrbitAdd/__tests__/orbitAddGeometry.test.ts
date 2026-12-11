@@ -9,14 +9,12 @@
  * Medium at 14 px (@fontsource/ibm-plex-sans, weight 500), read from the font file's metrics table.
  * Kerning only narrows these labels. The browser test measures the drawn fan as well.
  *
- * The backing behind the fan: its shape is checked here, and what it draws, by the browser
- * (tests/redesign/orbit-add-backing.spec.ts).
+ * The soft focus behind the fan: its ease is checked here, and what it draws, by the browser
+ * (tests/redesign/orbit-add-backdrop.spec.ts).
  */
 import { describe, expect, it } from 'vitest'
 import { ADD_TRANSACTION, PAGE_ADDS } from '../../../core/pageAdds'
 import {
-  backingAxes,
-  backingStops,
   buttonShape,
   chipAngles,
   fanBox,
@@ -25,6 +23,8 @@ import {
   gapBetween,
   ORBIT_ADD,
   pillWidth,
+  softFocusAxes,
+  softFocusStops,
 } from '../orbitAddGeometry'
 import type { ChipShape, FanInput, Shape } from '../orbitAddGeometry'
 
@@ -200,25 +200,25 @@ describe('gapBetween', () => {
   })
 })
 
-describe('the backing behind the fan', () => {
-  const stops = backingStops()
+describe('the soft focus behind the fan', () => {
+  const stops = softFocusStops()
   const ramp = stops.slice(1)
   const slopes = ramp
     .slice(1)
-    .map((stop, i) => (stop.toDimming - ramp[i].toDimming) / (stop.at - ramp[i].at))
+    .map((stop, i) => (ramp[i].strength - stop.strength) / (stop.at - ramp[i].at))
   const mean = 1 / (1 - ramp[0].at)
 
-  it('is at its densest from the button out to where it starts to ease, and the dimming at the end', () => {
-    expect(stops[0]).toEqual({ at: 0, toDimming: 0 })
-    expect(ramp[0].toDimming).toBe(0)
-    expect(ramp[0].at).toBeCloseTo(ORBIT_ADD.backing.flat / ORBIT_ADD.backing.reach, 10)
-    expect(stops.at(-1)).toEqual({ at: 1, toDimming: 1 })
+  it('is at its strongest from the button out to where it starts to ease, and nothing at the end', () => {
+    expect(stops[0]).toEqual({ at: 0, strength: 1 })
+    expect(ramp[0].strength).toBe(1)
+    expect(ramp[0].at).toBeCloseTo(ORBIT_ADD.softFocus.flat / ORBIT_ADD.softFocus.reach, 10)
+    expect(stops.at(-1)).toEqual({ at: 1, strength: 0 })
   })
 
-  it('only ever eases towards the dimming, away from the button', () => {
+  it('only ever eases out, away from the button', () => {
     for (let i = 1; i < stops.length; i++) {
       expect(stops[i].at).toBeGreaterThan(stops[i - 1].at)
-      expect(stops[i].toDimming).toBeGreaterThanOrEqual(stops[i - 1].toDimming)
+      expect(stops[i].strength).toBeLessThanOrEqual(stops[i - 1].strength)
     }
   })
 
@@ -230,14 +230,18 @@ describe('the backing behind the fan', () => {
     }
   })
 
-  it("reaches out to `reach` times the box's far corner, the margin included", () => {
-    const { margin, reach } = ORBIT_ADD.backing
+  it("is at its strongest over the whole box: the box's far corner, margin and all, is inside where it eases", () => {
+    const { margin, flat, reach } = ORBIT_ADD.softFocus
     const box = { left: -300, top: -220 }
-    const { x, y } = backingAxes(box)
-    // The corner, margin and all, on the ellipse at 1 / reach of the way out.
+    const { x, y } = softFocusAxes(box)
     const corner = Math.hypot((margin - box.left) / x, (margin - box.top) / y)
     expect(corner).toBeCloseTo(1 / reach, 2)
+    expect(corner).toBeLessThanOrEqual(flat / reach + 0.005)
     // The box's proportions.
     expect(x / y).toBeCloseTo((margin - box.left) / (margin - box.top), 2)
+  })
+
+  it('is one of the two backdrops', () => {
+    expect(['soft-focus', 'dim']).toContain(ORBIT_ADD.backdrop)
   })
 })

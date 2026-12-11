@@ -1,0 +1,252 @@
+import { expect, test } from '@playwright/test'
+import {
+  askForLessTransparency,
+  buttonCentre,
+  dimming,
+  fanBox,
+  inBlankPage,
+  inkContrast,
+  meanLuminance,
+  NO_PAGE_GLYPHS,
+  ONLY_THE_BACKDROP,
+  ONLY_THE_SOFT_FOCUS_ON_SQUARES,
+  openFan,
+  softFocusStrength,
+  steadyShot,
+  textBoxesIn,
+} from './orbit-add-backdrop-helpers'
+import { colourOf, openGate, waitForApp } from './orbit-add-helpers'
+import type { Page } from '@playwright/test'
+
+/**
+ * What sits behind the open add fan (components/OrbitAdd: .scrim and .soft-focus), measured on the
+ * pixels the browser draws, with the redesign gate open. Signed in as the fixture account, whose
+ * seed puts bills, accounts, holdings and categories next to the fan.
+ *
+ * - The page is dimmed evenly, as drawn: the rail's navy at 0.6 in the light theme and 0.7 in the
+ *   dark, the fan's area included. On a blank white page the dimming is read all over the screen.
+ * - With soft focus the page is also out of focus round the fan. The fan's box is every disc and
+ *   pill and the button, 8 px round them; on a phone it runs on to the right edge, the full width
+ *   the pills reach. Each page text box that meets it is drawn twice, as it is and with its glyphs
+ *   left out, and the strongest pixel the glyphs change gives the contrast the text reads at: no
+ *   more than 1.3:1. Within a blur's reach of the screen's edges the blur has less page to take in
+ *   (the screen ends there), and the text it leaves is held to a looser limit.
+ * - The soft focus adds no darkness of its own: the page near the fan is as light with it as with
+ *   the dimming alone, and far from the fan the two are the same.
+ * - On a page of fine squares the soft focus shows how strong it is: at its strongest over the box,
+ *   easing back into focus away from the fan, never rising, with no step or kink anywhere, and
+ *   nothing at all in the screen's far corner.
+ * - With less transparency asked for, it is the dimming alone.
+ */
+
+const SIZES = [
+  { name: 'desktop', viewport: { width: 1280, height: 720 } },
+  { name: 'phone', viewport: { width: 390, height: 844 } },
+] as const
+const THEMES = ['light', 'dark'] as const
+/** Bills has three chips, the others two; the seed puts text beside the fan on each. */
+const PAGES = [
+  { route: 'bills', ready: 'bills-header' },
+  { route: 'accounts', ready: 'accounts-header' },
+  { route: 'portfolio', ready: 'portfolio-header' },
+  { route: 'categories', ready: 'categories-header' },
+] as const
+
+/** How dimmed the page behind the fan is, as drawn. */
+const DIMMING = { light: 0.6, dark: 0.7 } as const
+/** The most a page text may read at over the fan's box. */
+const MOST_TEXT_CONTRAST = 1.3
+/** Within this many CSS px of the screen's edges a blur runs out of page to take in. */
+const EDGE = 24
+/** The most a page text may read at there. */
+const MOST_TEXT_CONTRAST_AT_EDGE = 1.8
+/** How much darker, in CIE lightness L*, the page near the fan may be with soft focus. */
+const MOST_DARKENING = 1
+
+/** What a test measured, kept with its result (the JSON reporter carries it). */
+async function attach(measured: unknown) {
+  await test.info().attach('measured', {
+    body: JSON.stringify(measured),
+    contentType: 'application/json',
+  })
+}
+
+async function shotWithAndWithoutGlyphs(page: Page) {
+  const shown = await steadyShot(page)
+  const style = await page.addStyleTag({ content: NO_PAGE_GLYPHS })
+  const bare = await steadyShot(page)
+  await style.evaluate((el) => el.parentNode?.removeChild(el))
+  return [shown, bare]
+}
+
+for (const { name, viewport } of SIZES) {
+  for (const theme of THEMES) {
+    test.describe(`behind the open fan on a ${name}, ${theme} theme`, () => {
+      test.use({ viewport, deviceScaleFactor: 2 })
+
+      for (const { route, ready } of PAGES) {
+        test(`no text on ${route} reads behind the fan, and the soft focus adds no darkness`, async ({
+          page,
+          context,
+        }) => {
+          await openGate(page, { theme })
+          await waitForApp(page, route, ready)
+          await page.waitForLoadState('networkidle')
+          await openFan(page)
+          const box = await fanBox(page)
+          const boxes = await textBoxesIn(page, box)
+          expect(boxes.length, 'the seed puts page text behind the fan').toBeGreaterThan(0)
+
+          const read = await inBlankPage(
+            context,
+            await shotWithAndWithoutGlyphs(page),
+            inkContrast,
+            {
+              boxes,
+              scale: 2,
+              edge: EDGE,
+            }
+          )
+          expect(
+            read.reduce((n, box) => n + box.inked, 0),
+            'the glyphs change some pixels'
+          ).toBeGreaterThan(0)
+          for (const { text, inside, atEdge } of read) {
+            expect.soft(inside, `"${text}" behind the fan`).toBeLessThanOrEqual(MOST_TEXT_CONTRAST)
+            expect
+              .soft(atEdge, `"${text}" behind the fan, at the screen's edge`)
+              .toBeLessThanOrEqual(MOST_TEXT_CONTRAST_AT_EDGE)
+          }
+
+          // The same screen with the dimming alone, as with less transparency asked for.
+          const withSoftFocus = await steadyShot(page)
+          await askForLessTransparency(page)
+          const dimmedOnly = await steadyShot(page)
+          const regions = {
+            near: box,
+            far: {
+              left: 0,
+              top: 0,
+              right: Math.round(viewport.width / 4),
+              bottom: Math.round(viewport.height / 4),
+            },
+          }
+          const [soft, alone] = await inBlankPage(
+            context,
+            [withSoftFocus, dimmedOnly],
+            meanLuminance,
+            { regions, scale: 2 }
+          )
+          await attach({ box, read, lightness: { soft, alone } })
+          expect(soft.far.lightness).toBeCloseTo(alone.far.lightness, 1)
+          expect(alone.near.lightness - soft.near.lightness).toBeLessThanOrEqual(MOST_DARKENING)
+          expect(withSoftFocus.equals(dimmedOnly), 'less transparency changes the screen').toBe(
+            false
+          )
+        })
+      }
+
+      test('the page is dimmed evenly, the fan included, with soft focus and without', async ({
+        page,
+        context,
+      }) => {
+        await openGate(page, { theme })
+        await waitForApp(page, 'bills', 'bills-header')
+        await openFan(page)
+        const box = await fanBox(page)
+        // The rail's navy, the dimming's colour, as this theme has it.
+        const token = await page
+          .getByTestId('orbit-add-scrim')
+          .evaluate((scrim) =>
+            window.getComputedStyle(scrim).getPropertyValue('--sidebar-bg').trim()
+          )
+        const navy = (await colourOf(page, token)).slice(0, 3)
+        await page.addStyleTag({ content: ONLY_THE_BACKDROP })
+        for (const backdrop of ['soft focus', 'the dimming alone']) {
+          if (backdrop === 'the dimming alone') await askForLessTransparency(page)
+          const density = await inBlankPage(context, [await steadyShot(page)], dimming, {
+            box,
+            navy,
+            scale: 2,
+          })
+          await attach({ backdrop, density })
+          const least = DIMMING[theme] - 0.01
+          const most = DIMMING[theme] + 0.01
+          expect.soft(density.least, `${backdrop}: least`).toBeGreaterThan(least)
+          expect.soft(density.most, `${backdrop}: most`).toBeLessThan(most)
+          expect
+            .soft(density.overBox.least, `${backdrop}: least over the fan`)
+            .toBeGreaterThan(least)
+          expect.soft(density.overBox.most, `${backdrop}: most over the fan`).toBeLessThan(most)
+        }
+      })
+
+      test('the soft focus eases back into focus away from the fan, with no edge', async ({
+        page,
+        context,
+      }) => {
+        await openGate(page, { theme })
+        await waitForApp(page, 'bills', 'bills-header')
+        await openFan(page)
+        const box = await fanBox(page)
+        const centre = await buttonCentre(page)
+        await page.addStyleTag({ content: ONLY_THE_SOFT_FOCUS_ON_SQUARES })
+        const strength = await inBlankPage(context, [await steadyShot(page)], softFocusStrength, {
+          centre,
+          box,
+          scale: 2,
+          edge: EDGE,
+        })
+        await attach({ box, centre, strength })
+        expect(strength.overBox, 'at its strongest over the fan').toBeGreaterThan(0.95)
+        expect(strength.far, "nothing in the screen's far corner").toBeLessThan(0.02)
+        for (const [ray, { bend, rise }] of Object.entries(strength.rays)) {
+          expect.soft(rise, `${ray}: never stronger further from the fan`).toBeLessThan(0.02)
+          expect.soft(bend, `${ray}: no step or kink`).toBeLessThan(0.1)
+        }
+
+        await askForLessTransparency(page)
+        const without = await inBlankPage(context, [await steadyShot(page)], softFocusStrength, {
+          centre,
+          box,
+          scale: 2,
+          edge: EDGE,
+        })
+        await attach({ lessTransparency: without })
+        expect(without.overBox, 'less transparency: the dimming alone').toBeLessThan(0.05)
+      })
+
+      test('shutting, the page comes back into focus as everything fades, with no jump', async ({
+        page,
+        context,
+      }) => {
+        await openGate(page, { theme })
+        await waitForApp(page, 'bills', 'bills-header')
+        await openFan(page)
+        const box = await fanBox(page)
+        const centre = await buttonCentre(page)
+        await page.addStyleTag({ content: ONLY_THE_SOFT_FOCUS_ON_SQUARES })
+        // Half way through shutting, held there: the fan as it is drawn while it fades, without
+        // the timer that takes it away at the end.
+        await page.getByTestId('orbit-add-fan').evaluate((fan) => {
+          fan.setAttribute('data-state', 'closing')
+          for (const animation of fan.getAnimations({ subtree: true })) {
+            const duration = Number(animation.effect?.getComputedTiming().duration ?? 0)
+            animation.pause()
+            animation.currentTime = duration / 2
+          }
+        })
+        const shot = await page.screenshot({ animations: 'allow', caret: 'hide' })
+        const strength = await inBlankPage(context, [shot], softFocusStrength, {
+          centre,
+          box,
+          scale: 2,
+          edge: EDGE,
+        })
+        await attach({ halfWay: strength })
+        expect(strength.overBox, 'still out of focus half way').toBeGreaterThan(0.2)
+        expect(strength.overBox, 'and on its way back').toBeLessThan(0.9)
+      })
+    })
+  }
+}

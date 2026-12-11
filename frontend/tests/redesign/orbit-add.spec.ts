@@ -224,7 +224,7 @@ test.describe('the add button, wherever the screen', () => {
     await page.keyboard.press('Enter')
     await expect(fan(page)).toBeVisible()
     // The open button and the pills on the rail's raise (once the button's colour has turned).
-    // The dimming, in the rail's ground, is measured in orbit-add-backing.spec.ts.
+    // The dimming, in the rail's ground, is measured in orbit-add-backdrop.spec.ts.
     const raise = await colourOf(page, rest.raise)
     expect(raise).toEqual([16, 26, 56, 1])
     const backgroundOf = async (el: Locator) =>

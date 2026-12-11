@@ -1,13 +1,15 @@
 /* The add button at the bottom right and its fan (OrbitAdd.tsx; brand redesign, behind
    core/redesignGate.ts). Where things sit comes from orbitAddGeometry.ts, set on the fan as
    custom properties (--r the orbit's radius, --d a chip's disc, --p its pill, --s0 a satellite's
-   size against a disc, --overshoot the line past the end chips, --bx and --by the backing's reach
-   and --oa-stops its stops). The look is tuned in the first block. */
+   size against a disc, --overshoot the line past the end chips, --fx and --fy the soft focus's
+   reach and --oa-focus-stops its mask). The look is tuned in the first block. */
 
 .root {
-  /* The page beyond the fan, dimmed, and the backing right behind it at its densest. */
+  /* The page behind the fan, dimmed evenly, as drawn. */
   --oa-dim: 0.6;
-  --oa-backing: 0.94;
+  /* How far the soft focus takes the page out of focus where it is at its strongest: enough that
+     no page text reads through it (orbit-add-backdrop.spec.ts). */
+  --oa-focus-blur: 12px;
   /* The light round the resting button, its width (the shell's, which the page's lane keeps clear
      of: Layout.module.css) and its strength. */
   --oa-halo: var(--fab-halo, 6px);
@@ -146,18 +148,51 @@
   display: none;
 }
 
-/* The page dims, and darker still right behind the fan: densest over the fan's box, then easing
-   into the page's dimming over a long way, with no edge to point at (the stops: OrbitAdd.tsx,
-   from orbitAddGeometry.ts). Navy in both themes, as the rail is. */
+/* The page dims evenly, the fan's area included: the rail's navy in both themes, as the rail is. */
 .scrim {
   position: absolute;
   inset: 0;
   pointer-events: auto;
-  background: radial-gradient(
-    var(--bx) var(--by) at calc(100% - var(--fab-offset) - var(--fab-size) / 2)
+  background: color-mix(in srgb, var(--sidebar-bg) calc(var(--oa-dim) * 100%), transparent);
+}
+
+/* The soft focus: the page out of focus round the fan, at its strongest over the fan's box and
+   easing back into focus further away (the mask's stops: OrbitAdd.tsx, from orbitAddGeometry.ts).
+   It blurs and adds no darkness of its own. Sized to its own reach, so the browser blurs no more
+   of the page than it shows. */
+.soft-focus {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: min(100%, calc(var(--fx) + var(--fab-offset) + var(--fab-size) / 2));
+  height: min(100%, calc(var(--fy) + var(--fab-offset) + var(--fab-size) / 2));
+  pointer-events: none;
+  -webkit-backdrop-filter: blur(var(--oa-focus-blur));
+  backdrop-filter: blur(var(--oa-focus-blur));
+  -webkit-mask-image: radial-gradient(
+    var(--fx) var(--fy) at calc(100% - var(--fab-offset) - var(--fab-size) / 2)
       calc(100% - var(--fab-offset) - var(--fab-size) / 2),
-    var(--oa-stops)
+    var(--oa-focus-stops)
   );
+  mask-image: radial-gradient(
+    var(--fx) var(--fy) at calc(100% - var(--fab-offset) - var(--fab-size) / 2)
+      calc(100% - var(--fab-offset) - var(--fab-size) / 2),
+    var(--oa-focus-stops)
+  );
+}
+
+/* Where the browser cannot blur what is behind an element, or with less transparency asked for,
+   the even dimming alone. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .soft-focus {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .soft-focus {
+    display: none;
+  }
 }
 
 /* The orbit: one ring round the button through the discs, under them and their pills, shown as a
@@ -313,7 +348,8 @@
 /* Opening, all within 240 ms: the button turns and the page dims over 200 ms; the satellites
    travel out from the rim to their chips' places, growing into discs, in 180; the orbit draws
    from 60 to 210; the labels unroll to the left from 120 to 240. */
-.fan[data-state='open'] .scrim {
+.fan[data-state='open'] .scrim,
+.fan[data-state='open'] .soft-focus {
   animation: oa-fade-in var(--motion-base) var(--ease-standard) both;
 }
 
@@ -330,8 +366,9 @@
   animation: oa-unroll var(--motion-fast) var(--ease-standard) var(--motion-fast) both;
 }
 
-/* Shutting: everything fades in 120 ms, and lets clicks through at once. */
-.fan[data-state='closing'] {
+/* Shutting: everything fades in 120 ms, and lets clicks through at once. Each part fades on its
+   own: a fade on the whole fan would leave the soft focus nothing of the page to blur. */
+.fan[data-state='closing'] > * {
   animation: oa-fade-out var(--motion-fast) var(--ease-exit) both;
 }
 
@@ -391,6 +428,7 @@
   }
 
   .fan[data-state='open'] .scrim,
+  .fan[data-state='open'] .soft-focus,
   .fan[data-state='open'] .slot,
   .fan[data-state='open'] .line {
     animation: oa-fade-in var(--motion-fast) linear both;
@@ -400,7 +438,7 @@
     animation: none;
   }
 
-  .fan[data-state='closing'] {
+  .fan[data-state='closing'] > * {
     animation: oa-fade-out var(--motion-fast) linear both;
   }
 }
