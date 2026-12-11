@@ -280,7 +280,8 @@ floating `Toggle sidebar` button.
   satellite on its ring, placed as a group's are. The open rail's label reads the primary profile's
   name and the count, "Example Mid Income + 2": a long name ends in an ellipsis and the count always
   shows. On the 76 px rail the pill stops at 248 px, the open rail's width, and cuts the name the
-  same way. A blank name reads "Unnamed profile", and the letters are never under 12 px. The
+  same way. A blank name reads "Unnamed profile", on the chip and in the popover, and the letters
+  are never under 12 px. With profiles but none in view, the chip says "No profile selected". The
   captioned rail's caption is the name alone. Its accessible name says the count in words: "Example
   Mid Income and 2 more profiles". It opens a 292 px popover beside the rail, navy on the light
   theme as the rail is: switch the current profile, tick profiles into the household view, see where
@@ -291,11 +292,13 @@ floating `Toggle sidebar` button.
   did not load." and a Reload row, on the narrow rails a Reload token with that line as its title.
   It is drawn by its own copies of the rail's measures, since the rail's rules come with the code
   that did not load. The page beside it keeps working. If the code comes after all, the rail takes
-  the column. Drawn again in the same page, as when a window narrows and widens, the column comes
-  back at once, with no new request and no reload of its own, and from then on it stays until Reload
-  is pressed, even when the code arrives late. An error in the rail's code is not a
-  failed load: it reaches the app's crash screen, where it can be reported. A production build whose
-  gate cannot open leaves the column out.
+  the column, and focus on the column moves to the rail's first token. A request that stalled and
+  then fails leaves the column as it is and reloads nothing by itself: the person may be typing in
+  the page. Drawn again in the same page, as when a window narrows and widens, the column comes back
+  at once, with no new request and no reload of its own. After a stall the rail still takes it when
+  the code arrives; after a failure it stays until Reload is pressed. An error in the rail's code is
+  not a failed load: it reaches the app's crash screen, where it can be reported. A production build
+  whose gate cannot open leaves the column out.
 - **Phone:** the drawer is the open layout at 304 px. Its toggle sits in a 44 px top strip of its
   own (plus the safe area), so page content never scrolls under it.
 - **Keyboard:** Tab moves through tokens. On a group with a flyout, Enter, Space or Right Arrow
@@ -304,7 +307,9 @@ floating `Toggle sidebar` button.
   leaving included, and whenever the layout changes under a list that holds it (the window resized,
   or the rail pinned in another tab); in the open layout the token is the group's header. When the
   pointer opens another group's flyout, the token that gets focus back keeps its name pill shut
-  while that flyout is open. In the open layout a group is a disclosure: Enter or Space folds or
+  while that flyout is open. Keyboard focus opens the pill and fades the satellites in a browser
+  without `:has()` too; only the pill kept shut beside a flyout and the moon's fade need it. In the
+  open layout a group is a disclosure: Enter or Space folds or
   unfolds it and keeps focus on it, and Right Arrow moves in. Arrow keys inside the rail never step
   the period. Focus ring: 2 px `--sidebar-focus`, offset 2 px, on `:focus-visible` only.
 - The logo is not a heading; the page title is the page's `h1`.
@@ -441,3 +446,6 @@ None of these appear in the app, on the about site or in a film:
 | 2026-12-11 | The page coming in starts lighting as the page going out empties                                             | When it waited for the old light to go out, both discs were dark for a moment on every move                                                     |
 | 2026-12-11 | Only rail code that did not arrive gets the failed column; other errors in the rail reach the crash screen   | A bug in the rail stays visible and can be reported; the column and its reload are for code that did not arrive                                 |
 | 2026-12-11 | Rail code that has not come in 12 s gets the failed column                                                   | A stalled request left a column with no navigation and no control for as long as the browser waited                                             |
+| 2026-12-11 | Rail code that stalled takes the column when it comes, also after the rail is drawn again                    | A stall is not a failure: the same request is still on its way, and the column only stands in for it                                            |
+| 2026-12-11 | A rail request that stalls and then fails reloads nothing by itself                                          | The column already offers Reload, and a reload of its own could take what the person is typing in the page                                      |
+| 2026-12-11 | With profiles but none in view, the chip says "No profile selected"                                          | "Not Logged In" is wrong for someone who keeps their data in the browser and is logged in to nothing                                            |

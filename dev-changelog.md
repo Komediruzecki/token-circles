@@ -6322,6 +6322,52 @@ has 637 bytes more JS and 1,331 less CSS (raw) than after the first round.
   `rail-offline.spec.ts` the first offline start after an update between two builds (skipped unless
   both are given).
 
+### The rail's follow-up: a stall is not a failure, and the household's words (brand redesign, phase one)
+
+With the gate closed nothing changes: a production build draws Dashboard and Transactions at
+1440 x 900 and 390 x 844, light and dark, pixel for pixel as the build before this round, with the
+same requests and storage keys. Its entry is the same apart from the hashed chunk names it lists:
+the rail's chunk, which such a build still emits, changed, and so did every name that depends on it.
+
+- **A rail chunk that stalls and then fails reloads nothing by itself** (`core/bootRecovery.ts`,
+  `components/ChunkBoundary.tsx`). After 12 s the column offers Reload, and the person may be typing
+  in the page beside it. The boundary hands the stalled request to bootRecovery
+  (`holdChunkReload`), and that request's failure no longer uses the one automatic reload. Any
+  other chunk that fails still gets it. While a rail request is held, that reload comes a task later
+  and the failure is not quietened first, so the chunk's own boundary may show its error for a
+  moment.
+- **A stall is not a failure** (`ChunkBoundary.tsx`): drawn again after a stall, as when a window
+  narrows and widens, the boundary waits for the same request with the column standing in, and the
+  rail takes the column when the chunk comes. After a failure the column comes back at once and
+  stays until Reload, as before. Neither asks for the chunk again. The boundary has two new optional
+  props: `request` (App passes the rail's `preload`) and `focusOnArrival`.
+- **Focus on arrival**: when a late chunk replaces a column that holds focus, focus moves to the
+  rail's first token (`focusOnArrival="nav a[href]"`, the Dashboard link; by default the part's
+  first control). Focus elsewhere stays where it is, and when the stalled chunk fails instead, the
+  failed column's Reload keeps it.
+- **The keyboard's pill without `:has()`** (`OrbitRail.module.css`): `:has()` sat in the selectors
+  that open a token's name pill and fade its satellites on keyboard focus, so a browser without it
+  dropped those rules. They are plain again; rules of their own keep the pill shut while another
+  flyout is open, and with reduced motion both only fade, as before. The moon's fade still needs
+  `:has()`.
+- **The household's words** (`RailHousehold.tsx`): one helper gives a profile's name on the chip, in
+  its accessible name, and in the popover's rows and their "Include ..." checkboxes, so a blank name
+  reads "Unnamed profile" in all of them (the popover showed an empty row, and a checkbox named
+  "Include "). With profiles but none in view the chip says "No profile selected", where it said
+  "Not Logged In": RailHousehold says it itself, and its `chipLabel` prop is gone. The old sidebar
+  keeps its words.
+- **The popover follows the rail**: pinning the rail in another tab widens this tab's rail with no
+  resize, and an open popover stayed at x 84 while the rail's edge moved to 248 (1280 x 720). It
+  watches the rail's size while it is open.
+- **Tests**: `rail-loading.spec.ts` reads the placeholder and its box before it waits for the page,
+  since the placeholder becomes the failed column after 12 s and the page can take longer under
+  load; it times the stalled chunk from its request, and adds the rail drawn again during a stall
+  and focus on arrival. `rail-build.spec.ts` adds a stall that fails later (one page load, focus
+  kept) and another chunk's failure during a stall (its reload), `rail.spec.ts` the keyboard's pill
+  without `:has()`, reduced motion with a flyout open and the popover when another tab pins the
+  rail, and `bootRecovery.test.ts`, `ChunkBoundary.test.tsx` and `OrbitRail.test.tsx` the hold, a
+  boundary drawn again after a stall, focus on arrival and the household's words.
+
 ### CI: the pull request browser job runs in two shards
 
 - **The smoke subset is split two ways on pull requests** (`.github/workflows/e2e.yml`). One job ran all of
