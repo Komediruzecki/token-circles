@@ -6328,6 +6328,15 @@ has 637 bytes more JS and 1,331 less CSS (raw) than after the first round.
   runs about 113 tests on its own Worker and database. On a pull request the job names become
   `E2E Tests (1/2)` and `E2E Tests (2/2)`. A push to main still runs the whole suite in four shards.
 
+### A chunk whose stylesheet does not load (with the redesign gate closed too)
+
+- `isChunkLoadError` (`core/bootRecovery.ts`) also matches Vite's "Unable to preload CSS", the error a
+  lazily loaded chunk gives when its stylesheet does not arrive. Such a failure is now handled like a
+  script that did not arrive: an unhandled rejection gets bootRecovery's one automatic reload, and the
+  root boundary shows "Update available" in place of the crash screen. Found while the rail got a
+  boundary of its own; it is the one change of that work that applies with the gate closed. Covered in
+  `bootRecovery.test.ts`.
+
 ### Lines for CHANGELOG.md when the benchmarks gate opens
 
 The production build holds back the benchmarks and the questions that choose their figures
