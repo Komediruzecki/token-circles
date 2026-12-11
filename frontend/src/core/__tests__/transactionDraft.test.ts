@@ -1,10 +1,12 @@
 import { createEffect, createRoot } from 'solid-js'
 import { afterEach, describe, expect, it } from 'vitest'
+import { setCurrentProfile, setIsAuthenticated } from '../appStore'
 import {
   leaveTransactionDraft,
   takeTransactionDraft,
   transactionDraftWaiting,
 } from '../transactionDraft'
+import type { Profile } from '../../types/models'
 import type { TransactionDraft } from '../transactionDraft'
 
 const DRAFT: TransactionDraft = {
@@ -17,8 +19,12 @@ const DRAFT: TransactionDraft = {
   profileId: 1,
 }
 
+const profile = (id: number) => ({ id, name: `Profile ${id}`, created_at: '2026-01-01' }) as Profile
+
 afterEach(() => {
   takeTransactionDraft()
+  setIsAuthenticated(false)
+  setCurrentProfile(null)
 })
 
 describe('the draft the quick entry leaves for the full form', () => {
@@ -50,5 +56,50 @@ describe('the draft the quick entry leaves for the full form', () => {
     takeTransactionDraft()
     dispose()
     expect(seen).toEqual([false, true, false])
+  })
+})
+
+describe('a draft that is never taken does not outlive its owner', () => {
+  it("goes at sign-out, so it never fills the next account's form", () => {
+    setIsAuthenticated(true)
+    setCurrentProfile(profile(1))
+    leaveTransactionDraft(DRAFT)
+    setIsAuthenticated(false)
+    setCurrentProfile(null)
+    expect(transactionDraftWaiting()).toBe(false)
+    // Another account signs in on the same tab.
+    setIsAuthenticated(true)
+    setCurrentProfile(profile(7))
+    expect(takeTransactionDraft()).toBeNull()
+  })
+
+  it('goes when the profile changes, signed in or local-first', () => {
+    for (const signedIn of [true, false]) {
+      setIsAuthenticated(signedIn)
+      setCurrentProfile(profile(1))
+      leaveTransactionDraft(DRAFT)
+      setCurrentProfile(profile(2))
+      expect(transactionDraftWaiting(), `signed in: ${signedIn}`).toBe(false)
+      expect(takeTransactionDraft()).toBeNull()
+    }
+  })
+
+  it('stays while the same profile is set again, as a reload of the list does', () => {
+    setIsAuthenticated(true)
+    setCurrentProfile(profile(1))
+    leaveTransactionDraft(DRAFT)
+    setCurrentProfile(profile(1))
+    expect(takeTransactionDraft()).toEqual(DRAFT)
+  })
+
+  it('stops watching once taken: a later change touches the next draft only', () => {
+    setIsAuthenticated(true)
+    setCurrentProfile(profile(1))
+    leaveTransactionDraft(DRAFT)
+    expect(takeTransactionDraft()).toEqual(DRAFT)
+    setCurrentProfile(profile(2))
+    leaveTransactionDraft({ ...DRAFT, amount: '7' })
+    setCurrentProfile(profile(2))
+    expect(takeTransactionDraft()).toMatchObject({ amount: '7' })
   })
 })

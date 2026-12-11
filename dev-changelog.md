@@ -6483,7 +6483,10 @@ chunks.
 - **The way into the full form** (`core/transactionDraft.ts`). The Transactions header's add was the
   only door to a blank full form, and with it gone the quick entry offers "Transfer or more fields"
   on every step: what was entered becomes a draft, and Transactions opens its form with it as a new
-  entry. The way to a transfer, tags and exchange rates.
+  entry. The way to a transfer, tags and exchange rates. A draft that Transactions never takes (its
+  chunk refused offline, say) goes at sign-out and when the profile on screen changes, so it never
+  fills another account's or another profile's form later in the same tab; a profile set again
+  keeps it. Tests: `transactionDraft.test.ts`.
 - **N and T** (`core/singleKeys.ts`; App hears them, the open fan first). N does what a press does;
   T opens the quick entry from any page, and in the open fan picks "Add transaction", which shows a
   T keycap on mouse layouts. Neither fires in a field, with a dialog open (`dialogOpen()` in
