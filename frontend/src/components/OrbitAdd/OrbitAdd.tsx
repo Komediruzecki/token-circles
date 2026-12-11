@@ -10,11 +10,17 @@
  *
  * Everywhere else the button is "Add transaction" and opens the quick entry straight away.
  *
+ * The N key is a press on the button and T picks "Add transaction" (core/singleKeys.ts): App hears
+ * them while the fan is shut, and the open fan hears them first. With the single-key shortcuts on,
+ * "Add transaction" shows its key, on mouse layouts.
+ *
  * Geometry and the numbers it is drawn from: orbitAddGeometry.ts. Keys: orbitAddKeys.ts.
  */
 import { createEffect, createMemo, createSignal, For, on, onCleanup, Show } from 'solid-js'
-import { setOrbitAddOpen } from '../../core/orbitAdd'
+import { provideOrbitAddPress, setOrbitAddOpen } from '../../core/orbitAdd'
 import { ADD_TRANSACTION, pageAdds } from '../../core/pageAdds'
+import { singleKey } from '../../core/singleKeys'
+import { singleKeyShortcuts } from '../../core/uiPrefs'
 import { CONTROL_ICONS, PAGE_ICONS, RailIcon } from '../OrbitRail/icons'
 import styles from './OrbitAdd.module.css'
 import { chipAngles, chipTrig, fanBox, fanChips, fanRadius, ORBIT_ADD } from './orbitAddGeometry'
@@ -169,6 +175,7 @@ export function OrbitAdd(props: OrbitAddProps) {
     if (isOpen()) close()
     else open()
   }
+  onCleanup(provideOrbitAddPress(press))
 
   // Another page's fan is another set of chips: a fan open as the page changes shuts.
   createEffect(
@@ -185,6 +192,15 @@ export function OrbitAdd(props: OrbitAddProps) {
   // takes stop here, before the document's own listeners (the period's arrows) hear them.
   const onKeyDown = (e: KeyboardEvent) => {
     if (!isOpen() || e.ctrlKey || e.metaKey || e.altKey) return
+    // N is a press on the button, which shuts the fan; T picks Add transaction, the last chip.
+    const shortcut = singleKey(e, true, singleKeyShortcuts())
+    if (shortcut === 'add' || shortcut === 'transaction') {
+      e.preventDefault()
+      e.stopPropagation()
+      if (shortcut === 'add') close()
+      else pick(chips()[chips().length - 1])
+      return
+    }
     const chipList = chipEls()
     const at = chipList.indexOf(document.activeElement as HTMLButtonElement)
     const action = fanKey(e.key, Math.max(at, 0), chips().length)
@@ -199,6 +215,8 @@ export function OrbitAdd(props: OrbitAddProps) {
   }
 
   const discSize = () => ORBIT_ADD.chip[input()].disc
+  /** Add transaction has a key of its own, T, while the single-key shortcuts are on. */
+  const hasKey = (chip: PageAdd) => chip.testId === ADD_TRANSACTION.testId && singleKeyShortcuts()
 
   return (
     <div class={styles.root} on:keydown={onKeyDown}>
@@ -214,6 +232,7 @@ export function OrbitAdd(props: OrbitAddProps) {
         aria-haspopup={hasFan() ? 'menu' : undefined}
         aria-expanded={hasFan() ? isOpen() : undefined}
         aria-controls={hasFan() ? ORBIT_ADD_MENU_ID : undefined}
+        aria-keyshortcuts={singleKeyShortcuts() ? 'N' : undefined}
         title={hasFan() ? (isOpen() ? 'Close' : 'Add') : ADD_TRANSACTION.label}
         onClick={press}
       >
@@ -283,12 +302,18 @@ export function OrbitAdd(props: OrbitAddProps) {
                     tabIndex={-1}
                     class={styles.chip}
                     data-test-id={chip.testId}
+                    aria-keyshortcuts={hasKey(chip) ? ADD_TRANSACTION.key : undefined}
                     onClick={() => {
                       pick(chip)
                     }}
                   >
                     <span class={styles.pill} data-pill="">
                       <span class={styles.label}>{chip.label}</span>
+                      <Show when={hasKey(chip) && input() === 'mouse'}>
+                        <kbd class={styles.key} aria-hidden="true">
+                          {ADD_TRANSACTION.key}
+                        </kbd>
+                      </Show>
                     </span>
                     <span class={styles.disc}>
                       <RailIcon glyph={GLYPHS[chip.icon]} size={discSize() / 2} />

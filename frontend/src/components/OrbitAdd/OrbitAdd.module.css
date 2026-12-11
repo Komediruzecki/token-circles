@@ -249,6 +249,23 @@
   text-overflow: ellipsis;
 }
 
+/* Add transaction's key, T, on mouse layouts while the single-key shortcuts are on. */
+.key {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  box-sizing: border-box;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border: 1px solid var(--sidebar-line-strong);
+  border-radius: 5px;
+  color: var(--sidebar-mute);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+}
+
 .disc {
   position: relative;
   z-index: 1;

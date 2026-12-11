@@ -5,8 +5,9 @@
 import { createSignal } from 'solid-js'
 import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { orbitAddOpen } from '../../../core/orbitAdd'
+import { orbitAddOpen, pressOrbitAdd } from '../../../core/orbitAdd'
 import { registerPageAdds } from '../../../core/pageAdds'
+import { resetUiPrefs, setSingleKeyShortcuts } from '../../../core/uiPrefs'
 import { ORBIT_ADD_MENU_ID, OrbitAdd } from '../OrbitAdd'
 import type { Mock } from 'vitest'
 import type { PageName } from '../../../types/models'
@@ -34,6 +35,8 @@ afterEach(() => {
   unmount = null
   host = null
   for (const dispose of undo.splice(0)) dispose()
+  resetUiPrefs()
+  vi.unstubAllGlobals()
 })
 
 function setup(start: PageName) {
@@ -48,6 +51,11 @@ function setup(start: PageName) {
 const byTestId = (id: string) => document.querySelector<HTMLElement>(`[data-test-id="${id}"]`)
 const menu = () => document.querySelector<HTMLElement>('[role="menu"]')
 const chips = () => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
+/** A chip's words, without the key beside them (hidden from its name). */
+const label = (chip: HTMLElement) =>
+  Array.from(chip.querySelectorAll('[data-pill] > :not([aria-hidden])'))
+    .map((el) => el.textContent)
+    .join('')
 const click = (el: Element) => {
   el.dispatchEvent(new MouseEvent('click', { bubbles: true }))
 }
@@ -74,11 +82,7 @@ describe('on a page with adds of its own', () => {
     expect(button.getAttribute('aria-expanded')).toBe('true')
     expect(menu()!.getAttribute('aria-label')).toBe('Add')
     expect(menu()!.id).toBe(ORBIT_ADD_MENU_ID)
-    expect(chips().map((chip) => chip.textContent)).toEqual([
-      'Add bill',
-      'Add subscription',
-      'Add transaction',
-    ])
+    expect(chips().map(label)).toEqual(['Add bill', 'Add subscription', 'Add transaction'])
     expect(chips().map((chip) => chip.getAttribute('data-test-id'))).toEqual([
       'add-bill-btn',
       'add-subscription-btn',
@@ -185,7 +189,7 @@ describe('on a page with adds of its own', () => {
   it('runs Add transaction from its chip, picked with a click or Space', () => {
     const { button } = setup('accounts')
     click(button)
-    expect(chips().map((chip) => chip.textContent)).toEqual(['Add account', 'Add transaction'])
+    expect(chips().map(label)).toEqual(['Add account', 'Add transaction'])
     click(chips()[1])
     expect(addTransaction).toHaveBeenCalledTimes(1)
     click(button)
@@ -230,5 +234,95 @@ describe('on a page without adds of its own', () => {
     expect(button.getAttribute('aria-label')).toBe('Add')
     setPage('dashboard')
     expect(button.getAttribute('aria-label')).toBe('Add transaction')
+  })
+})
+
+describe('the single-key shortcuts, N and T', () => {
+  /** Touch sizes, as a phone or a coarse pointer gets them. */
+  const touchLayout = () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: true,
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }))
+  }
+
+  it('N, as App sends it, is a press: the fan opens with focus on the top chip', () => {
+    const { button } = setup('bills')
+    pressOrbitAdd()
+    expect(button.getAttribute('aria-expanded')).toBe('true')
+    expect(document.activeElement).toBe(chips()[0])
+    // On a page without adds, a press is the quick entry.
+    unmount?.()
+    host?.remove()
+    setup('dashboard')
+    pressOrbitAdd()
+    expect(addTransaction).toHaveBeenCalledTimes(1)
+  })
+
+  it('in the open fan, N shuts it with focus back on the button, and nothing further up hears it', () => {
+    const { button } = setup('bills')
+    const heard = vi.fn()
+    document.addEventListener('keydown', heard)
+    click(button)
+    key('n')
+    expect(button.getAttribute('aria-expanded')).toBe('false')
+    expect(document.activeElement).toBe(button)
+    expect(heard).not.toHaveBeenCalled()
+    document.removeEventListener('keydown', heard)
+  })
+
+  it('in the open fan, T picks Add transaction, whichever chip has focus', () => {
+    const { button } = setup('bills')
+    click(button)
+    key('T')
+    expect(button.getAttribute('aria-expanded')).toBe('false')
+    expect(addTransaction).toHaveBeenCalledTimes(1)
+    expect(bill).not.toHaveBeenCalled()
+  })
+
+  it('in the open fan, N and T do nothing with Ctrl, Cmd or Alt held, or when switched off', () => {
+    const { button } = setup('bills')
+    click(button)
+    key('t', { ctrlKey: true })
+    key('n', { altKey: true })
+    key('t', { metaKey: true })
+    setSingleKeyShortcuts(false)
+    key('t')
+    key('n')
+    expect(button.getAttribute('aria-expanded')).toBe('true')
+    expect(addTransaction).not.toHaveBeenCalled()
+  })
+
+  it('shows T beside Add transaction on mouse layouts, and names both keys', () => {
+    const { button } = setup('bills')
+    click(button)
+    const [bills, , transaction] = chips()
+    expect(transaction.querySelector('kbd')?.textContent).toBe('T')
+    expect(transaction.querySelector('kbd')?.getAttribute('aria-hidden')).toBe('true')
+    expect(transaction.getAttribute('aria-keyshortcuts')).toBe('T')
+    expect(button.getAttribute('aria-keyshortcuts')).toBe('N')
+    expect(bills.querySelector('kbd')).toBeNull()
+    expect(bills.hasAttribute('aria-keyshortcuts')).toBe(false)
+  })
+
+  it('shows no key on touch layouts, and names it still', () => {
+    touchLayout()
+    const { button } = setup('bills')
+    click(button)
+    const transaction = chips()[2]
+    expect(transaction.querySelector('kbd')).toBeNull()
+    expect(transaction.getAttribute('aria-keyshortcuts')).toBe('T')
+  })
+
+  it('shows and names no key while the single-key shortcuts are off', () => {
+    setSingleKeyShortcuts(false)
+    const { button } = setup('bills')
+    click(button)
+    const transaction = chips()[2]
+    expect(transaction.querySelector('kbd')).toBeNull()
+    expect(transaction.hasAttribute('aria-keyshortcuts')).toBe(false)
+    expect(button.hasAttribute('aria-keyshortcuts')).toBe(false)
   })
 })

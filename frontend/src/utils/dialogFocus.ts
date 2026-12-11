@@ -195,6 +195,27 @@ function takenElsewhere(): boolean {
   return false
 }
 
+/**
+ * Is a dialog open: one this file knows that is drawn, over the page or in place, or a modal it
+ * does not know (the command bar, the quick entry) that is drawn and takes clicks. Keys that act on
+ * the page stand aside while one is (the single-key shortcuts in App.tsx).
+ */
+export function dialogOpen(): boolean {
+  for (const entry of openDialogs) {
+    const el = entry.dialog()
+    if (el && drawn(el)) return true
+  }
+  for (const modal of document.querySelectorAll<HTMLElement>(
+    '[aria-modal="true"], [role="dialog"], [role="alertdialog"]'
+  )) {
+    if (!drawn(modal)) continue
+    const style = window.getComputedStyle(modal)
+    if (style.visibility === 'hidden' || style.pointerEvents === 'none') continue
+    return true
+  }
+  return false
+}
+
 /** The dialog over the page that Tab stays in: the last one opened that is drawn and not in place. */
 function overPage(): OpenDialog | undefined {
   for (let i = openDialogs.length - 1; i >= 0; i--) {

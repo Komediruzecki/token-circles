@@ -67,7 +67,7 @@ import {
   onboardingOwnerFor,
   setOnboardingOwner,
 } from './core/onboardingStore'
-import { orbitAddOpen, provideQuickEntry } from './core/orbitAdd'
+import { orbitAddOpen, pressOrbitAdd, provideQuickEntry } from './core/orbitAdd'
 import { initPeriodSync, orbitOpen, stepPeriod } from './core/periodStore'
 import { clearPlanIntent, setHighlightedPlan, storedPlanIntent } from './core/planIntent'
 import { createQuickEntryList } from './core/quickEntryLists'
@@ -75,6 +75,7 @@ import { redesignShown } from './core/redesignGate'
 import { lockDocumentScroll } from './core/scrollLock'
 import { setSettingsTab } from './core/settingsStore'
 import { setShowShortcuts, showShortcuts } from './core/shortcutsStore'
+import { singleKey } from './core/singleKeys'
 import {
   setShowTourSelection,
   showTourSelection,
@@ -84,7 +85,9 @@ import {
 } from './core/spotlightStore'
 import { getStorageMode, setStorageMode } from './core/storage/storageFactory'
 import { leaveTransactionDraft } from './core/transactionDraft'
+import { singleKeyShortcuts } from './core/uiPrefs'
 import { pages as allPages } from './router.tsx'
+import { dialogOpen } from './utils/dialogFocus'
 import type { SignedInAccount } from './core/api.js'
 import type { TransactionDraft } from './core/transactionDraft'
 import type { PageName } from './router.tsx'
@@ -531,18 +534,25 @@ export function App() {
       document.removeEventListener('keydown', handleQuickAddKey)
     })
 
-    // "?" opens the keyboard-shortcuts guide (skipped while typing in a field).
-    const handleHelpKey = (e: KeyboardEvent) => {
-      if (e.key !== '?' || e.ctrlKey || e.metaKey || e.altKey) return
+    // The single-key shortcuts (core/singleKeys.ts): "?" opens the keyboard-shortcuts guide, and
+    // with the redesign gate open N presses the add button and T opens the quick entry. None fires
+    // while typing in a field or over App's own modals and menus. N and T also stand aside for any
+    // dialog, a running tour and the period's orbit. The open add fan hears N and T first.
+    const handleSingleKeys = (e: KeyboardEvent) => {
+      const shortcut = singleKey(e, redesignShown(), singleKeyShortcuts())
+      if (shortcut === null) return
       if (isEditableTarget(document.activeElement)) return
       // Don't stack on top of an already-open modal/menu.
       if (isQuickAddOpen() || isLoginModalOpen() || isProfileModalOpen() || showDropdown()) return
+      if (shortcut !== 'help' && (dialogOpen() || spotlightActive() || orbitOpen())) return
       e.preventDefault()
-      setShowShortcuts(true)
+      if (shortcut === 'help') setShowShortcuts(true)
+      else if (shortcut === 'add') pressOrbitAdd()
+      else setIsGuidedOpen(true)
     }
-    document.addEventListener('keydown', handleHelpKey)
+    document.addEventListener('keydown', handleSingleKeys)
     lateTeardowns.push(() => {
-      document.removeEventListener('keydown', handleHelpKey)
+      document.removeEventListener('keydown', handleSingleKeys)
     })
 
     // Global period stepping: ←/→ moves the focus period on every page. Guarded so

@@ -9,7 +9,7 @@
 import { createSignal, onCleanup, onMount, Show } from 'solid-js'
 import { render } from 'solid-js/web'
 import { afterEach, describe, expect, it, onTestFinished } from 'vitest'
-import { dialogFocus, dialogFocusWhile, firstField } from '../dialogFocus'
+import { dialogFocus, dialogFocusWhile, dialogOpen, firstField } from '../dialogFocus'
 import type { JSX } from 'solid-js'
 
 let host: HTMLDivElement | undefined
@@ -1055,5 +1055,86 @@ describe('Tab stays inside the dialog on top', () => {
     expect(tab().defaultPrevented).toBe(false)
     expect(document.activeElement).toBe(inside)
     expect(shiftTab().defaultPrevented).toBe(false)
+  })
+})
+
+describe('dialogOpen', () => {
+  it('is true while a dialog this file knows is drawn, over the page or in place', async () => {
+    const [open, setOpen] = createSignal(false)
+    const [inPlace, setInPlace] = createSignal(false)
+    mount(() => (
+      <>
+        <Show when={open()}>
+          <div
+            ref={(el) => {
+              dialogFocus(el, { onEscape: () => setOpen(false) })
+            }}
+          >
+            <button>Save</button>
+          </div>
+        </Show>
+        <Show when={inPlace()}>
+          <form
+            ref={(el) => {
+              dialogFocus(el, { inPlace: true })
+            }}
+          >
+            <input />
+          </form>
+        </Show>
+      </>
+    ))
+    expect(dialogOpen()).toBe(false)
+    setOpen(true)
+    await settle()
+    expect(dialogOpen()).toBe(true)
+    setOpen(false)
+    await settle()
+    expect(dialogOpen()).toBe(false)
+    setInPlace(true)
+    await settle()
+    expect(dialogOpen()).toBe(true)
+    setInPlace(false)
+    await settle()
+    expect(dialogOpen()).toBe(false)
+  })
+
+  it('is false for a known dialog on a page that is not shown', async () => {
+    mount(() => (
+      <div style={{ display: 'none' }}>
+        <div
+          ref={(el) => {
+            dialogFocus(el)
+          }}
+        >
+          <button>Save</button>
+        </div>
+      </div>
+    ))
+    await settle()
+    expect(dialogOpen()).toBe(false)
+  })
+
+  it('counts a modal it does not know only while it is drawn and takes clicks', () => {
+    const [shut, setShut] = createSignal(true)
+    mount(() => (
+      <div style={{ 'pointer-events': shut() ? 'none' : 'auto' }}>
+        <div role="dialog" aria-modal={shut() ? undefined : 'true'} aria-label="Quick entry">
+          <input />
+        </div>
+      </div>
+    ))
+    expect(dialogOpen()).toBe(false)
+    setShut(false)
+    expect(dialogOpen()).toBe(true)
+  })
+
+  it('is false for a dialog hidden with visibility', () => {
+    mount(() => (
+      <div role="alertdialog" style={{ visibility: 'hidden' }}>
+        Sure?
+      </div>
+    ))
+    expect(dialogOpen()).toBe(false)
   })
 })

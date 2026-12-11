@@ -115,3 +115,45 @@ describe('the sticky period bar preference', () => {
     expect(localStorage.getItem(KEY)).toBeNull()
   })
 })
+
+describe('the single-key shortcuts preference', () => {
+  const SINGLE_KEYS = 'finance-single-key-shortcuts'
+
+  it('is on when nothing has been stored', async () => {
+    expect((await load()).singleKeyShortcuts()).toBe(true)
+  })
+
+  it('remembers being turned off, and back on', async () => {
+    const { setSingleKeyShortcuts, singleKeyShortcuts } = await load()
+    setSingleKeyShortcuts(false)
+    expect(singleKeyShortcuts()).toBe(false)
+    expect(localStorage.getItem(SINGLE_KEYS)).toBe('false')
+    expect((await load()).singleKeyShortcuts()).toBe(false)
+
+    const again = await load()
+    again.setSingleKeyShortcuts(true)
+    expect(localStorage.getItem(SINGLE_KEYS)).toBe('true')
+    expect((await load()).singleKeyShortcuts()).toBe(true)
+  })
+
+  it('stays on when storage holds something it did not write, or throws', async () => {
+    localStorage.setItem(SINGLE_KEYS, 'off')
+    expect((await load()).singleKeyShortcuts()).toBe(true)
+    useStorage({
+      getItem: () => {
+        throw new Error('The operation is insecure.')
+      },
+      setItem: () => undefined,
+      removeItem: () => undefined,
+    })
+    expect((await load()).singleKeyShortcuts()).toBe(true)
+  })
+
+  it('resets to on', async () => {
+    const { resetUiPrefs, setSingleKeyShortcuts, singleKeyShortcuts } = await load()
+    setSingleKeyShortcuts(false)
+    resetUiPrefs()
+    expect(singleKeyShortcuts()).toBe(true)
+    expect(localStorage.getItem(SINGLE_KEYS)).toBeNull()
+  })
+})

@@ -3,7 +3,9 @@
  * Opened by the "?" key (App.tsx) or from Settings → About. Mirrors the
  * ChangelogModal overlay pattern; closes on backdrop click, the X, or Esc.
  */
-import { For } from 'solid-js'
+import { For, Show } from 'solid-js'
+import { redesignShown } from '../core/redesignGate'
+import { singleKeyShortcuts } from '../core/uiPrefs'
 import { dialogFocus } from '../utils/dialogFocus'
 import styles from './KeyboardShortcutsModal.module.css'
 
@@ -48,6 +50,19 @@ const GROUPS: Group[] = [
     ],
   },
 ]
+
+/** With the redesign gate open: the add button's keys (core/singleKeys.ts), after the command bar. */
+const ADD_KEYS: Shortcut[] = [
+  { combos: [['N']], label: 'Press the add button at the bottom right' },
+  { combos: [['T']], label: 'Add a transaction, from any page' },
+]
+
+function groups(): Group[] {
+  if (!redesignShown()) return GROUPS
+  const [general, ...rest] = GROUPS
+  const [commandBar, ...others] = general.shortcuts
+  return [{ ...general, shortcuts: [commandBar, ...ADD_KEYS, ...others] }, ...rest]
+}
 
 function Keys(props: { combos: string[][] }) {
   return (
@@ -109,7 +124,12 @@ export default function KeyboardShortcutsModal(props: { onClose: () => void }) {
           </button>
         </div>
         <div class={styles.body}>
-          <For each={GROUPS}>
+          <Show when={redesignShown() && !singleKeyShortcuts()}>
+            <p class={styles.off} data-test-id="shortcuts-off">
+              N, T and ? are off on this device. Settings turns them back on, under Appearance.
+            </p>
+          </Show>
+          <For each={groups()}>
             {(group) => (
               <div class={styles.group}>
                 <h4 class={styles.groupTitle}>{group.title}</h4>

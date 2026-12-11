@@ -45,11 +45,11 @@ for (const { name, viewport } of SIZES) {
       // A press: focus lands on the top chip.
       await button.click()
       await expect(button).toHaveAttribute('aria-expanded', 'true')
-      await expect(fan(page).getByRole('menuitem')).toHaveText([
-        'Add bill',
-        'Add subscription',
-        'Add transaction',
-      ])
+      await expect(fan(page)).toMatchAriaSnapshot(`
+        - menuitem "Add bill"
+        - menuitem "Add subscription"
+        - menuitem "Add transaction"
+      `)
       await expect(chip(page, 'Add bill')).toBeFocused()
       await page.keyboard.press('Escape')
       await expectShut(page)
@@ -106,7 +106,10 @@ for (const { name, viewport } of SIZES) {
       await openGate(page)
       await waitForApp(page, 'accounts')
       await orbitAdd(page).click()
-      await expect(fan(page).getByRole('menuitem')).toHaveText(['Add account', 'Add transaction'])
+      await expect(fan(page)).toMatchAriaSnapshot(`
+        - menuitem "Add account"
+        - menuitem "Add transaction"
+      `)
       await fan(page).getByTestId('add-account-btn').click()
       await expect(page.getByTestId('add-account-modal')).toBeVisible()
     })

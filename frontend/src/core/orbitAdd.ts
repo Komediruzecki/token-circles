@@ -6,6 +6,7 @@
  * - whether the fan is open, so the period's arrow keys and swipes and the passkey offer stand
  *   aside while it is;
  * - a way for a page to open the quick entry (the Guided Orbit), which App owns;
+ * - a press on the button for the N key (pressOrbitAdd), which the button provides once loaded;
  * - whether a page draws its own add buttons in its header (headerAddsShown).
  */
 import { createSignal } from 'solid-js'
@@ -27,6 +28,25 @@ export function provideQuickEntry(open: () => void): () => void {
 /** Open the quick entry, as the add button does on a page without adds of its own. */
 export function openQuickEntry(): void {
   quickEntry?.()
+}
+
+let press: (() => void) | null = null
+
+/** The add button says how a press on it is made. Returns what takes that back. */
+export function provideOrbitAddPress(pressButton: () => void): () => void {
+  press = pressButton
+  return () => {
+    if (press === pressButton) press = null
+  }
+}
+
+/**
+ * Press the add button, as the N key does. Until the button has loaded, and if it never does, the
+ * quick-add button stands in its place, and this does what a press on that does: the quick entry.
+ */
+export function pressOrbitAdd(): void {
+  if (press) press()
+  else openQuickEntry()
 }
 
 /**
