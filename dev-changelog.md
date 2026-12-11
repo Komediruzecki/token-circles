@@ -6401,8 +6401,8 @@ the rail's chunk, which such a build still emits, changed, and so did every name
 ### The add button at the bottom right (brand redesign, phase one)
 
 With the gate open, one button at the bottom right of every page holds what that page lets you add,
-and the page headers draw no add buttons. A production build with the gate closed carries nothing of
-it that could run. The gate is a constant the build settles (`REDESIGN_CAN_OPEN`), and every place
+and the page headers draw no add buttons. A production build with the gate closed draws none of it
+and has no fan chunk; what it still carries is set out below. The gate is a constant the build settles (`REDESIGN_CAN_OPEN`), and every place
 that uses the button, its fan or its keys tests it, so that build writes no chunk for the fan and
 leaves out of the entry what only the open gate draws: the fan's loader, N and T, the shortcuts
 guide's rows and its note, the tours' restep, the passkey offer's check, the pages' adds and their
@@ -6410,20 +6410,27 @@ request, and the quick entry's way to the full form with its draft. Measured on 
 this branch and of the main it merges (`9b2eddec`), both built without git so that they carry the
 same version stamp, in bytes raw, `gzip -9 -n` and `brotli -q 11`:
 
-- Entry JS: 467,982 / 142,826 / 120,536 on main; 468,027 / 142,819 / 120,478 now.
+- Entry JS: 467,982 / 142,807 / 120,400 on main; 468,027 / 142,835 / 120,470 now.
 - Entry CSS: 68,054 / 13,572 / 12,182 on main; 68,171 / 13,618 / 12,202 now.
-- With the gate open (`VITE_ENABLE_REDESIGN=true`), the fan's chunk: 9,694 / 4,203 / 3,815 of JS and
-  8,262 / 1,929 / 1,703 of CSS; and the page-adds list, which the pages and the fan share: 1,496 /
-  578 / 533.
+- With the gate open (`VITE_ENABLE_REDESIGN=true`), the fan's chunk: 10,378 / 4,369 / 3,966 of JS
+  and 8,293 / 1,936 / 1,712 of CSS; and the page-adds list, which the pages and the fan share:
+  1,496 / 577 / 518.
 
 What the entry still holds of this work. JS, 45 bytes, read from its source map: three places in
 templates that the open gate fills, the add button's in App's shell (24), the quick entry's
 "Transfer or more fields" (13) and the shortcuts guide's note (10), less 2 that moved between
 modules. Leaving them out would take a second copy of each piece of markup. CSS, 117 bytes:
 `--fab-bottom` on the app shell, which `.fab` now reads (71 added, 40 saved), the open fan in the
-toasts' phone rule (79), and 7 in generated class names that changed with their files. With the gate
-closed every route asks for the same files by name as on main's build: 21 routes, and the same 141
-chunks.
+toasts' phone rule (79), and 7 in generated class names that changed with their files.
+
+What the page chunks still hold. The pages test the gate where they draw what only the open gate
+shows, and the Transactions page's first-read state and the filter row's labelled tools are written
+only where the gate can open, so the closed build drops them. What stays is markup arranged so the
+open gate can rearrange it, the first-read state's unused signal, and the new rules in the page
+stylesheets: the Transactions chunk is 112,549 bytes against main's 110,976. With the gate closed
+that code draws what main draws (the 31-frame comparison of main and this branch). The build writes
+the same 184 files under `assets/` as main's, with the same names but for the content hash: 99 are
+byte for byte main's, and 85 differ.
 
 - **What each page lets you add** (`frontend/src/core/pageAdds.ts`). `PAGE_ADDS` lists one or two
   adds for ten pages, main add first (id, the chip's label, a glyph name, a test id): Bills (bill,

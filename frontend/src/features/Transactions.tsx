@@ -933,7 +933,8 @@ export default function Transactions() {
   let listAsked = 0
   let listShown = 0
   // Whether no read has come back yet and the last one failed: then the page has nothing true to
-  // show, and an empty list would claim there are no transactions.
+  // show, and an empty list would claim there are no transactions. Only the open gate draws it, so
+  // only where the gate can open is it written.
   const [firstReadFailed, setFirstReadFailed] = createSignal(false)
 
   // Refresh transactions handler — keeps existing data visible during background
@@ -946,10 +947,10 @@ export default function Transactions() {
       listShown = asked
       const transactionsData: any[] = Array.isArray(data) ? data : (data?.rows ?? [])
       setTransactions(transactionsData as unknown as Transaction[])
-      setFirstReadFailed(false)
+      if (REDESIGN_CAN_OPEN) setFirstReadFailed(false)
     } catch (error) {
       console.error('Failed to reload transactions:', error)
-      if (listShown === 0) setFirstReadFailed(true)
+      if (REDESIGN_CAN_OPEN && listShown === 0) setFirstReadFailed(true)
     } finally {
       setInitialLoad(false)
     }

@@ -245,7 +245,7 @@ export default function FilterBar(props: FilterBarProps) {
   return (
     <div
       class={styles.filterBar}
-      classList={{ [styles.toolsLeft]: props.labelledTools === true }}
+      classList={{ [styles.toolsLeft]: REDESIGN_CAN_OPEN && props.labelledTools === true }}
       data-test-id="filter-bar"
       data-tour="transactions-filters"
     >
@@ -503,7 +503,9 @@ export default function FilterBar(props: FilterBarProps) {
               onClick={props.onToggleReconciled}
               title={props.showReconciled ? 'Hide reconciled' : 'Show reconciled'}
               aria-label={REDESIGN_CAN_OPEN && props.labelledTools ? reconciledName() : undefined}
-              data-test-id={props.labelledTools ? 'reconciled-toggle' : undefined}
+              data-test-id={
+                REDESIGN_CAN_OPEN && props.labelledTools ? 'reconciled-toggle' : undefined
+              }
             >
               <svg
                 width="12"
@@ -523,9 +525,11 @@ export default function FilterBar(props: FilterBarProps) {
           <button
             class={styles.clearBtn}
             onClick={clearFilters}
-            title={props.labelledTools ? 'Clear filters' : undefined}
-            aria-label={props.labelledTools ? 'Clear filters' : undefined}
-            data-test-id={props.labelledTools ? 'clear-filters-btn' : undefined}
+            title={REDESIGN_CAN_OPEN && props.labelledTools ? 'Clear filters' : undefined}
+            aria-label={REDESIGN_CAN_OPEN && props.labelledTools ? 'Clear filters' : undefined}
+            data-test-id={
+              REDESIGN_CAN_OPEN && props.labelledTools ? 'clear-filters-btn' : undefined
+            }
           >
             <svg
               width="12"
