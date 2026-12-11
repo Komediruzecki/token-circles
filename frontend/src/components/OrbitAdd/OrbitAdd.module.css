@@ -1,13 +1,13 @@
 /* The add button at the bottom right and its fan (OrbitAdd.tsx; brand redesign, behind
    core/redesignGate.ts). Where things sit comes from orbitAddGeometry.ts, set on the fan as
    custom properties (--r the orbit's radius, --d a chip's disc, --p its pill, --s0 a satellite's
-   size against a disc, --overshoot the line past the end chips, --bx and --by the backing).
-   The look is tuned in the first block. */
+   size against a disc, --overshoot the line past the end chips, --bx and --by the backing's reach
+   and --oa-stops its stops). The look is tuned in the first block. */
 
 .root {
-  /* The page beyond the fan, dimmed, and the backing right behind it. */
+  /* The page beyond the fan, dimmed, and the backing right behind it at its densest. */
   --oa-dim: 0.6;
-  --oa-backing: 0.92;
+  --oa-backing: 0.94;
   /* The light round the resting button, its width (the shell's, which the page's lane keeps clear
      of: Layout.module.css) and its strength. */
   --oa-halo: var(--fab-halo, 6px);
@@ -144,8 +144,9 @@
   display: none;
 }
 
-/* The page dims, and darker still right behind the fan: densest over the fan's box and easing to
-   the page's dimming beyond it, with no edge. Navy in both themes, as the rail is. */
+/* The page dims, and darker still right behind the fan: densest over the fan's box, then easing
+   into the page's dimming over a long way, with no edge to point at (the stops: OrbitAdd.tsx,
+   from orbitAddGeometry.ts). Navy in both themes, as the rail is. */
 .scrim {
   position: absolute;
   inset: 0;
@@ -153,9 +154,7 @@
   background: radial-gradient(
     var(--bx) var(--by) at calc(100% - var(--fab-offset) - var(--fab-size) / 2)
       calc(100% - var(--fab-offset) - var(--fab-size) / 2),
-    color-mix(in srgb, var(--sidebar-bg) calc(var(--oa-backing) * 100%), transparent) 0%,
-    color-mix(in srgb, var(--sidebar-bg) calc(var(--oa-backing) * 100%), transparent) 70%,
-    color-mix(in srgb, var(--sidebar-bg) calc(var(--oa-dim) * 100%), transparent) 100%
+    var(--oa-stops)
   );
 }
 

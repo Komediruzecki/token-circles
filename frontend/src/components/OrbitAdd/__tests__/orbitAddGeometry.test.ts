@@ -8,10 +8,15 @@
  * A label's width is worked out from the advance widths of the redesign's text face, IBM Plex Sans
  * Medium at 14 px (@fontsource/ibm-plex-sans, weight 500), read from the font file's metrics table.
  * Kerning only narrows these labels. The browser test measures the drawn fan as well.
+ *
+ * The backing behind the fan: its shape is checked here, and what it draws, by the browser
+ * (tests/redesign/orbit-add-backing.spec.ts).
  */
 import { describe, expect, it } from 'vitest'
 import { ADD_TRANSACTION, PAGE_ADDS } from '../../../core/pageAdds'
 import {
+  backingAxes,
+  backingStops,
   buttonShape,
   chipAngles,
   fanBox,
@@ -192,5 +197,47 @@ describe('gapBetween', () => {
     expect(gapBetween(r1, r3)).toBe(-2)
     const c: Shape = { kind: 'circle', x: 5, y: 20, r: 4 }
     expect(gapBetween(r1, c)).toBe(6)
+  })
+})
+
+describe('the backing behind the fan', () => {
+  const stops = backingStops()
+  const ramp = stops.slice(1)
+  const slopes = ramp
+    .slice(1)
+    .map((stop, i) => (stop.toDimming - ramp[i].toDimming) / (stop.at - ramp[i].at))
+  const mean = 1 / (1 - ramp[0].at)
+
+  it('is at its densest from the button out to where it starts to ease, and the dimming at the end', () => {
+    expect(stops[0]).toEqual({ at: 0, toDimming: 0 })
+    expect(ramp[0].toDimming).toBe(0)
+    expect(ramp[0].at).toBeCloseTo(ORBIT_ADD.backing.flat / ORBIT_ADD.backing.reach, 10)
+    expect(stops.at(-1)).toEqual({ at: 1, toDimming: 1 })
+  })
+
+  it('only ever eases towards the dimming, away from the button', () => {
+    for (let i = 1; i < stops.length; i++) {
+      expect(stops[i].at).toBeGreaterThan(stops[i - 1].at)
+      expect(stops[i].toDimming).toBeGreaterThanOrEqual(stops[i - 1].toDimming)
+    }
+  })
+
+  it('starts and ends its easing without a kink: flat at both ends, no sudden turn between', () => {
+    expect(slopes[0]).toBeLessThan(mean * 0.05)
+    expect(slopes.at(-1)).toBeLessThan(mean * 0.05)
+    for (let i = 1; i < slopes.length; i++) {
+      expect(Math.abs(slopes[i] - slopes[i - 1])).toBeLessThan(mean * 0.3)
+    }
+  })
+
+  it("reaches out to `reach` times the box's far corner, the margin included", () => {
+    const { margin, reach } = ORBIT_ADD.backing
+    const box = { left: -300, top: -220 }
+    const { x, y } = backingAxes(box)
+    // The corner, margin and all, on the ellipse at 1 / reach of the way out.
+    const corner = Math.hypot((margin - box.left) / x, (margin - box.top) / y)
+    expect(corner).toBeCloseTo(1 / reach, 2)
+    // The box's proportions.
+    expect(x / y).toBeCloseTo((margin - box.left) / (margin - box.top), 2)
   })
 })

@@ -39,6 +39,14 @@ export const ORBIT_ADD = {
   lineOvershoot: 12,
   /** The dots on the resting button, one per chip, centred on its rim. */
   satellites: { show: true, size: 5, outline: 1.5 },
+  /**
+   * The backing behind the open fan, on an ellipse with the fan's box's proportions through the
+   * box's far corner, `margin` out from every chip and the button. Up to `flat` of the way to that
+   * corner it is at its densest; from there it eases out, `steps` stops on a curve with no kink at
+   * either end, until `reach` times the corner's distance, where the page's dimming takes over.
+   * How dense it is at either end is the look's (OrbitAdd.module.css).
+   */
+  backing: { margin: 8, flat: 0.8, reach: 2, steps: 20 },
 } as const
 
 /** The chips' angles from straight above the button, round to its left, in degrees. */
@@ -172,4 +180,35 @@ export function fanBox(chips: readonly ChipShape[], buttonSize: number) {
     top = Math.min(top, chip.pill.top, chip.disc.y - chip.disc.r)
   }
   return { left, top, right: button.r, bottom: button.r }
+}
+
+/**
+ * The backing's half-axes, out to where it has eased into the page's dimming: the ellipse through
+ * the fan's box's far corner, with the margin, scaled by `reach`. `box` is relative to the button's
+ * centre, as `fanBox` gives it.
+ */
+export function backingAxes(box: { left: number; top: number }): { x: number; y: number } {
+  const { margin, reach } = ORBIT_ADD.backing
+  return {
+    x: Math.round((margin - box.left) * Math.SQRT2 * reach),
+    y: Math.round((margin - box.top) * Math.SQRT2 * reach),
+  }
+}
+
+/** From 0 to 1 with no slope at either end, and no change of slope either. */
+const easeOut = (t: number) => t * t * t * (t * (t * 6 - 15) + 10)
+
+/**
+ * The backing's stops from the button out: `at`, how far along the half-axes (0 to 1), and
+ * `toDimming`, how far it has gone from its densest to the page's dimming (0 to 1).
+ */
+export function backingStops(): readonly { at: number; toDimming: number }[] {
+  const { flat, reach, steps } = ORBIT_ADD.backing
+  const start = flat / reach
+  const stops = [{ at: 0, toDimming: 0 }]
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps
+    stops.push({ at: start + (1 - start) * t, toDimming: easeOut(t) })
+  }
+  return stops
 }

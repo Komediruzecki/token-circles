@@ -208,18 +208,13 @@ test.describe('the add button, wherever the screen', () => {
     await button.focus()
     await page.keyboard.press('Enter')
     await expect(fan(page)).toBeVisible()
-    // The open button and the pills on the rail's raise (once the button's colour has turned),
-    // the dimming in the rail's ground.
+    // The open button and the pills on the rail's raise (once the button's colour has turned).
+    // The dimming, in the rail's ground, is measured in orbit-add-backing.spec.ts.
     await expect(button).toHaveCSS('background-color', 'rgb(16, 26, 56)')
     await expect(fan(page).locator('[data-pill]').first()).toHaveCSS(
       'background-color',
       'rgb(16, 26, 56)'
     )
-    const scrim = await page
-      .getByTestId('orbit-add-scrim')
-      .evaluate((el) => window.getComputedStyle(el).backgroundImage)
-    expect(scrim).toContain('color(srgb 0.0392157 0.054902 0.109804 / 0.92)')
-    expect(scrim).toContain('color(srgb 0.0392157 0.054902 0.109804 / 0.6)')
   })
 
   test('leaves the period alone while the fan has the arrow keys', async ({ page }) => {

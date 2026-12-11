@@ -34,10 +34,15 @@ const READY: Record<string, string> = {
   dashboard: 'dashboard-container',
 }
 
-/** Open a page by its address and wait until it and the add button are drawn. */
-export async function waitForApp(page: Page, route: string) {
+/**
+ * Open a page by its address and wait until it and the add button are drawn: the page by `ready`,
+ * its test id, where given.
+ */
+export async function waitForApp(page: Page, route: string, ready?: string) {
   await page.goto(`${E2E_BASE}/#${route}`, { waitUntil: 'domcontentloaded' })
-  await expect(page.getByTestId(READY[route] ?? `page-${route}`)).toBeVisible({ timeout: 30000 })
+  await expect(page.getByTestId(ready ?? READY[route] ?? `page-${route}`)).toBeVisible({
+    timeout: 30000,
+  })
   await expect(orbitAdd(page)).toBeVisible({ timeout: 30000 })
 }
 

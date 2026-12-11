@@ -24,7 +24,16 @@ import { provideRestep } from '../../core/spotlightStore'
 import { singleKeyShortcuts } from '../../core/uiPrefs'
 import { CONTROL_ICONS, PAGE_ICONS, RailIcon } from '../OrbitRail/icons'
 import styles from './OrbitAdd.module.css'
-import { chipAngles, chipTrig, fanBox, fanChips, fanRadius, ORBIT_ADD } from './orbitAddGeometry'
+import {
+  backingAxes,
+  backingStops,
+  chipAngles,
+  chipTrig,
+  fanBox,
+  fanChips,
+  fanRadius,
+  ORBIT_ADD,
+} from './orbitAddGeometry'
 import { fanKey } from './orbitAddKeys'
 import { addButtonStep } from './orbitAddTour'
 import type { Accessor } from 'solid-js'
@@ -32,6 +41,17 @@ import type { PageAdd, PageAddIcon } from '../../core/pageAdds'
 import type { PageName } from '../../types/models'
 import type { Glyph } from '../OrbitRail/icons'
 import type { FanInput } from './orbitAddGeometry'
+
+/**
+ * The backing's stops, as the scrim's gradient takes them: the rail's navy from its densest
+ * (--oa-backing) to the page's dimming (--oa-dim), at the places orbitAddGeometry.ts sets.
+ */
+const BACKING_STOPS = backingStops()
+  .map(
+    ({ at, toDimming }) =>
+      `color-mix(in srgb, var(--sidebar-bg) calc((var(--oa-backing) - (var(--oa-backing) - var(--oa-dim)) * ${toDimming.toFixed(4)}) * 100%), transparent) ${(at * 100).toFixed(2)}%`
+  )
+  .join(', ')
 
 export interface OrbitAddProps {
   /** The page on screen: its adds are the fan's. */
@@ -132,9 +152,7 @@ export function OrbitAdd(props: OrbitAddProps) {
 
   /**
    * Size the backing to the fan's box: the pills as laid out (a transform or a clip does not
-   * change that), the discs and the button with its halo. The backing is densest over the box and
-   * eases out to the page's dimming beyond it: an ellipse through the box's far corner at 70 % of
-   * its half-axes, so the corner sits where the backing is still at its densest.
+   * change that), the discs and the button with its halo (orbitAddGeometry.ts, backingAxes).
    */
   const measure = () => {
     const widths = chipEls().map(
@@ -142,9 +160,7 @@ export function OrbitAdd(props: OrbitAddProps) {
     )
     if (widths.length < 2) return
     const size = button.offsetWidth || ORBIT_ADD.phone.buttonSize
-    const box = fanBox(fanChips(widths, input(), radius()), size)
-    const reach = Math.SQRT2 / 0.7
-    setBacking({ x: Math.round(-box.left * reach), y: Math.round(-box.top * reach) })
+    setBacking(backingAxes(fanBox(fanChips(widths, input(), radius()), size)))
   }
 
   const open = () => {
@@ -269,6 +285,7 @@ export function OrbitAdd(props: OrbitAddProps) {
             '--overshoot': `${ORBIT_ADD.lineOvershoot}deg`,
             '--bx': `${backing()?.x ?? 700}px`,
             '--by': `${backing()?.y ?? 420}px`,
+            '--oa-stops': BACKING_STOPS,
           }}
         >
           <div
