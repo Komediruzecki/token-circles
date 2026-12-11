@@ -2,8 +2,19 @@ import { z } from 'zod';
 import { defineTool, guardSize, MAX_ROWS } from './registry';
 import { signCapability, CAPABILITY_TTL_SECONDS } from '../signed-url';
 import { recomputeBalancesForAccounts } from '../recompute-balances';
-import { HttpError } from '../http';
+import { HttpError, accept } from '../http';
 import * as db from '../db';
+import {
+  bankImportRulesPayload,
+  loadProfileBankImportRules,
+  saveProfileBankImportRules,
+} from '../bank-import-rules';
+import {
+  checkBankImportRulesSpec,
+  mergeBankImportRulesSpec,
+  resolveEffectiveRules,
+  testBankImportRules,
+} from '../../../shared/bankImport/rulesSpec';
 
 // Import tools. prepare_import hands out a capability rather than accepting bytes: a base64'd
 // spreadsheet inside a tool argument would be emitted token-by-token by the model, which is
@@ -141,5 +152,218 @@ defineTool({
       args.importId
     );
     return { importId: args.importId, deleted };
+  },
+});
+
+const categoryRuleInputSchema = z
+  .object({
+    category: z.string().min(1).max(120),
+    formerly: z.array(z.string().min(1).max(120)).max(20).optional(),
+    keywords: z.array(z.string().min(1).max(200)).min(1).max(300),
+  })
+  .strict();
+
+const transferRulesInputSchema = z
+  .object({
+    ownAccounts: z.array(z.string().min(1).max(120)).max(100).optional(),
+    keywords: z.array(z.string().min(1).max(120)).max(200).optional(),
+    counterparts: z.record(z.string().min(1).max(120), z.string().min(1).max(120)).optional(),
+  })
+  .strict();
+
+defineTool({
+  name: 'get_bank_import_rules',
+  title: 'Get bank import categorization and transfer rules',
+  description:
+    'Read the profile’s account-synced personal bank-import rules (baseGroup, mode, categoryRules, transferRules) plus effective rule counts. Pass includeEffective: true to include the full merged rule set.',
+  scope: 'read',
+  input: z
+    .object({
+      ...profileArg,
+      includeEffective: z
+        .boolean()
+        .default(false)
+        .describe('Include the full resolved effectiveCategoryRules and effectiveTransferRules.'),
+    })
+    .strict(),
+  handler: async (c, args, profileId) => {
+    const loaded = await loadProfileBankImportRules(c.env.DB, profileId);
+    const payload = bankImportRulesPayload(loaded);
+    if (args.includeEffective) return guardSize(payload);
+    const { effectiveCategoryRules: _c, effectiveTransferRules: _t, ...summary } = payload;
+    return guardSize(summary);
+  },
+});
+
+defineTool({
+  name: 'upsert_bank_import_rules',
+  title: 'Create, merge, or replace bank import rules',
+  description:
+    'Update the profile’s account-synced bank-import category and transfer rules. Defaults to strategy "merge" and mode "extend" so personal keywords layer onto built-in rules without losing upstream improvements. Pass dryRun: true to preview the diff without saving.',
+  scope: 'write',
+  input: z
+    .object({
+      ...profileArg,
+      mode: z.enum(['extend', 'replace']).optional(),
+      baseGroup: z.enum(['croatian', 'worldwide']).optional(),
+      notes: z.string().max(1000).optional(),
+      strategy: z
+        .enum(['merge', 'replace'])
+        .default('merge')
+        .describe(
+          'merge layers onto existing personal rules; replace overwrites stored personal rules.'
+        ),
+      categoryRules: z.array(categoryRuleInputSchema).max(500).optional(),
+      transferRules: transferRulesInputSchema.optional(),
+      dryRun: z
+        .boolean()
+        .default(false)
+        .describe('Preview the diff and warnings without writing to the database.'),
+    })
+    .strict(),
+  handler: async (c, args, profileId) => {
+    const current = await loadProfileBankImportRules(c.env.DB, profileId);
+    const incoming = accept(
+      checkBankImportRulesSpec({
+        version: 1,
+        mode: args.mode ?? current.spec.mode,
+        baseGroup: args.baseGroup ?? current.spec.baseGroup,
+        ...(args.notes !== undefined
+          ? { notes: args.notes }
+          : current.spec.notes
+            ? { notes: current.spec.notes }
+            : {}),
+        categoryRules: args.categoryRules ?? [],
+        transferRules: {
+          ownAccounts: args.transferRules?.ownAccounts ?? [],
+          keywords: args.transferRules?.keywords ?? [],
+          counterparts: args.transferRules?.counterparts ?? {},
+        },
+      })
+    );
+    const { next, diff } = mergeBankImportRulesSpec(current.spec, incoming, args.strategy);
+    const saved = args.dryRun
+      ? {
+          spec: next,
+          hasStoredRules: current.hasStoredRules,
+          updatedAt: current.updatedAt,
+          effective: resolveEffectiveRules(next),
+        }
+      : await saveProfileBankImportRules(c.env.DB, profileId, next);
+    const {
+      effectiveCategoryRules: _c,
+      effectiveTransferRules: _t,
+      ...summary
+    } = bankImportRulesPayload(saved);
+    return guardSize({
+      dryRun: args.dryRun,
+      strategy: args.strategy,
+      diff,
+      rules: summary,
+    });
+  },
+});
+
+defineTool({
+  name: 'test_bank_import_rules',
+  title: 'Test bank import rules against descriptions or recent uncategorized transactions',
+  description:
+    'Dry-run current vs candidate bank-import category rules against sample descriptions or the profile’s recent uncategorized / "Other" transactions, returning before/after matches, counts, and collision warnings.',
+  scope: 'read',
+  input: z
+    .object({
+      ...profileArg,
+      descriptions: z
+        .array(z.string().min(1).max(500))
+        .max(200)
+        .optional()
+        .describe(
+          'Explicit transaction descriptions to test. When omitted, tests recent uncategorized/"Other" transactions.'
+        ),
+      limit: z
+        .number()
+        .int()
+        .min(1)
+        .max(200)
+        .default(50)
+        .describe(
+          'Max recent uncategorized/"Other" transactions to pull when descriptions is omitted.'
+        ),
+      candidate: z
+        .object({
+          mode: z.enum(['extend', 'replace']).optional(),
+          baseGroup: z.enum(['croatian', 'worldwide']).optional(),
+          strategy: z.enum(['merge', 'replace']).default('merge'),
+          categoryRules: z.array(categoryRuleInputSchema).max(500).optional(),
+        })
+        .strict()
+        .optional()
+        .describe('Optional candidate rule changes to preview against the current stored rules.'),
+    })
+    .strict(),
+  handler: async (c, args, profileId) => {
+    const current = await loadProfileBankImportRules(c.env.DB, profileId);
+    const categories = await db.all<{ name: string }>(
+      c.env.DB,
+      'SELECT name FROM categories WHERE profile_id = ?',
+      profileId
+    );
+    const categoryNames = categories.map((cat) => cat.name);
+
+    let candidateEffective = current.effective;
+    if (args.candidate) {
+      const incoming = accept(
+        checkBankImportRulesSpec({
+          version: 1,
+          mode: args.candidate.mode ?? current.spec.mode,
+          baseGroup: args.candidate.baseGroup ?? current.spec.baseGroup,
+          categoryRules: args.candidate.categoryRules ?? [],
+          transferRules: current.spec.transferRules,
+        })
+      );
+      const { next } = mergeBankImportRulesSpec(current.spec, incoming, args.candidate.strategy);
+      candidateEffective = resolveEffectiveRules(next);
+    }
+
+    let samples: Array<{ description: string; counterparty?: string }>;
+    let source: 'descriptions' | 'recent_uncategorized';
+
+    if (args.descriptions && args.descriptions.length > 0) {
+      source = 'descriptions';
+      samples = args.descriptions.map((description) => ({ description }));
+    } else {
+      source = 'recent_uncategorized';
+      const rows = await db.all<{
+        description: string | null;
+        beneficiary: string | null;
+        payor: string | null;
+      }>(
+        c.env.DB,
+        `SELECT t.description, t.beneficiary, t.payor
+           FROM transactions t
+           LEFT JOIN categories c ON c.id = t.category_id
+          WHERE t.profile_id = ?
+            AND t.type IN ('expense', 'income')
+            AND (t.category_id IS NULL OR lower(trim(c.name)) = 'other')
+          ORDER BY t.date DESC, t.id DESC
+          LIMIT ?`,
+        profileId,
+        args.limit
+      );
+      samples = rows
+        .map((r) => ({
+          description: (r.description ?? '').trim(),
+          counterparty: (r.beneficiary || r.payor || '').trim() || undefined,
+        }))
+        .filter((s) => s.description || s.counterparty);
+    }
+
+    const report = testBankImportRules(
+      samples,
+      current.effective.categoryRules,
+      candidateEffective.categoryRules,
+      categoryNames
+    );
+    return guardSize({ source, ...report });
   },
 });

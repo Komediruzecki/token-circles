@@ -3,6 +3,10 @@
  * Implements StorageAdapter for serverless/client-only operation using IndexedDB
  */
 import { openDB } from 'idb'
+import {
+  checkBankImportRulesSpec,
+  defaultBankImportRulesSpec,
+} from '../../../../shared/bankImport/rulesSpec'
 import { planCategoryReset, resetKeepsIcon } from '../../../../shared/defaultCategories'
 import {
   isImportSourceKind,
@@ -675,7 +679,7 @@ export class IndexedDBAdapter implements StorageAdapter {
       ...profileStores,
       ...(db.objectStoreNames.contains('balanceHistory') ? ['balanceHistory'] : []),
       ...(options.deleteProfiles && db.objectStoreNames.contains('profiles') ? ['profiles'] : []),
-      ...(options.deleteProfiles && db.objectStoreNames.contains('settings') ? ['settings'] : []),
+      ...(db.objectStoreNames.contains('settings') ? ['settings'] : []),
     ]
     const tx = db.transaction(transactionStores, 'readwrite')
 
@@ -719,17 +723,16 @@ export class IndexedDBAdapter implements StorageAdapter {
       for (const profileId of pidSet) await profileStore.delete(profileId)
     }
 
-    // A deleted profile's settings go with it, as they do on the Worker: its retirement plan, its
-    // badges and its guidance answers, the ones kept per profile (shared/profileSettings.ts), and
-    // the emergency fund plan the example seed keeps under a key of its own. Left behind, they
-    // stayed in every settings read and every backup.
-    if (options.deleteProfiles && transactionStores.includes('settings')) {
+    if (transactionStores.includes('settings')) {
       const settingsStore = tx.objectStore('settings')
       for (const profileId of pidSet) {
-        for (const key of PROFILE_SETTING_KEYS) {
-          await settingsStore.delete(localProfileSettingKey(key, profileId))
+        await settingsStore.delete(bankImportRulesKey(profileId))
+        if (options.deleteProfiles) {
+          for (const key of PROFILE_SETTING_KEYS) {
+            await settingsStore.delete(localProfileSettingKey(key, profileId))
+          }
+          await settingsStore.delete(emergencyFundConfigKey(profileId))
         }
-        await settingsStore.delete(emergencyFundConfigKey(profileId))
       }
     }
 
@@ -1478,6 +1481,7 @@ export class IndexedDBAdapter implements StorageAdapter {
     }
     for (const s of all) {
       if (typeof s.key === 'string' && s.key.startsWith('__cache__')) continue
+      if (typeof s.key === 'string' && s.key.startsWith(BANK_IMPORT_RULES_SETTING_PREFIX)) continue
       if (s.key === BACKUP_EXTENSION_SETTINGS_KEY) continue
       result[s.key] = s.value
     }
@@ -1631,6 +1635,28 @@ export class IndexedDBAdapter implements StorageAdapter {
         : []
     )
 
+    const bankImportRules = rawSettings
+      .filter(
+        (row) => typeof row.key === 'string' && row.key.startsWith(BANK_IMPORT_RULES_SETTING_PREFIX)
+      )
+      .map((row) => {
+        const pid = Number(String(row.key).slice(BANK_IMPORT_RULES_SETTING_PREFIX.length))
+        const stored = (row.value ?? {}) as Record<string, unknown>
+        const checked = checkBankImportRulesSpec(stored.spec ?? stored)
+        const spec = checked.ok ? checked.value : defaultBankImportRulesSpec()
+        return {
+          profile_id: pid,
+          version: spec.version,
+          mode: spec.mode,
+          baseGroup: spec.baseGroup,
+          ...(spec.notes ? { notes: spec.notes } : {}),
+          categoryRules: spec.categoryRules,
+          transferRules: spec.transferRules,
+          updated_at: typeof stored.updatedAt === 'string' ? stored.updatedAt : null,
+        }
+      })
+      .filter((row) => Number.isInteger(row.profile_id) && (!pids || pids.has(row.profile_id)))
+
     return {
       version: BACKUP_VERSION,
       export_date: new Date().toISOString(),
@@ -1657,6 +1683,7 @@ export class IndexedDBAdapter implements StorageAdapter {
       balanceHistoryRows: exportedBalanceHistory,
       importLogs: filterByProfile(importLogs),
       importSources: filterByProfile(importSources),
+      bankImportRules,
       budgetsZeroBased: filterExtensionByProfile(extensions.budgetsZeroBased),
       retirementGoals: filterByProfile(retirementGoals),
       emergencyFundConfig: filterExtensionByProfile(extensions.emergencyFundConfig),
@@ -1886,6 +1913,46 @@ export class IndexedDBAdapter implements StorageAdapter {
         await tx.objectStore('settings').put({ key, value })
       }
 
+      if (Array.isArray(data.bankImportRules)) {
+        const parseJsonArray = (raw: unknown): unknown[] => {
+          if (Array.isArray(raw)) return raw
+          if (typeof raw !== 'string') return []
+          try {
+            const parsedJson = JSON.parse(raw)
+            return Array.isArray(parsedJson) ? parsedJson : []
+          } catch {
+            return []
+          }
+        }
+        for (const row of data.bankImportRules) {
+          const newProfileId = profileIdMap.get(Number(row.profile_id))
+          if (newProfileId === undefined) continue
+          const parsed = checkBankImportRulesSpec({
+            version: row.version ?? 1,
+            mode: row.mode,
+            baseGroup: row.baseGroup ?? row.base_group,
+            notes: row.notes,
+            categoryRules: row.categoryRules ?? parseJsonArray(row.category_rules_json),
+            transferRules:
+              row.transferRules ??
+              (typeof row.transfer_rules_json === 'string'
+                ? sourceJsonObject(row.transfer_rules_json, {})
+                : {}),
+          })
+          const spec = parsed.ok ? parsed.value : defaultBankImportRulesSpec()
+          await tx.objectStore('settings').put({
+            key: bankImportRulesKey(newProfileId),
+            value: {
+              spec,
+              updatedAt:
+                typeof row.updated_at === 'string' && row.updated_at
+                  ? row.updated_at
+                  : new Date().toISOString(),
+            },
+          })
+        }
+      }
+
       const remapExtensionRows = (source: Record<string, unknown>[]) =>
         source.map((row) => remap(row))
       const extensions = backupExtensionsFrom(data)
@@ -2006,6 +2073,14 @@ export async function seedDefaultCategories(profileId: number): Promise<void> {
 }
 
 // ── Demo Profile Seeding ──────────────────────────────────────────────────────
+
+/** Prefix under `settings` where local-first keeps each profile's bank-import rules spec. */
+export const BANK_IMPORT_RULES_SETTING_PREFIX = '__bank_import_rules__:'
+
+/** Key under `settings` for a profile's bank-import rules spec (mirrors D1 `bank_import_rules`). */
+export function bankImportRulesKey(profileId: number): string {
+  return `${BANK_IMPORT_RULES_SETTING_PREFIX}${String(profileId)}`
+}
 
 /** Where the example seed keeps a profile's emergency fund plan; deleting the profile removes it. */
 export function emergencyFundConfigKey(profileId: number): string {

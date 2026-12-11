@@ -744,6 +744,29 @@ const routes: RouteDef[] = [
       DELETE: (ctx) => h.importSourcesDelete(ctx.params, ctx.headers),
     }),
   },
+  {
+    pattern: /^\/import-rules$/,
+    methods: ['GET', 'PUT', 'DELETE'],
+    handler: dispatch({
+      GET: (ctx) => h.importRulesGet(ctx.headers),
+      PUT: (ctx) => h.importRulesPut(ctx.body, ctx.headers),
+      DELETE: (ctx) => h.importRulesDelete(ctx.headers),
+    }),
+  },
+  {
+    pattern: /^\/import-rules\/import$/,
+    methods: ['POST'],
+    handler: dispatch({
+      POST: (ctx) => h.importRulesImport(ctx.body, ctx.query, ctx.headers),
+    }),
+  },
+  {
+    pattern: /^\/import-rules\/export$/,
+    methods: ['GET'],
+    handler: dispatch({
+      GET: (ctx) => h.importRulesExport(ctx.query, ctx.headers),
+    }),
+  },
 
   // Exchange rates (cached from open.er-api.com)
   {

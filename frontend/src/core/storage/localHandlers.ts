@@ -208,6 +208,13 @@ export {
   importSourcesList,
   importSourcesUpdate,
 } from './handlers/importSources'
+export {
+  importRulesDelete,
+  importRulesExport,
+  importRulesGet,
+  importRulesImport,
+  importRulesPut,
+} from './handlers/importRules'
 
 // Exchange Rates
 export { exchangeRates, exchangeRateSingle } from './handlers/exchangeRates'

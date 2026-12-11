@@ -48,6 +48,7 @@ export type {
   TransferRuleSet,
 } from '../../../../shared/bankImport'
 export {
+  hasCustomLocalRules,
   loadCategoryRules,
   loadRuleGroup,
   loadTransferRules,
@@ -57,3 +58,9 @@ export {
   saveRuleGroup,
   saveTransferRules,
 } from './rulesStore'
+export type {
+  BankImportRulesDiff,
+  BankImportRulesMode,
+  BankImportRulesSpec,
+  BankImportRulesStrategy,
+} from '../../../../shared/bankImport'
