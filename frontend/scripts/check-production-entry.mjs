@@ -1,6 +1,6 @@
 // ============================================================
 // check-production-entry — fail when a production build's entry carries the Orbit rail, or the
-// column that stands in for it.
+// column that stands in for it, or its page names the rail's chunk for the service worker.
 //
 //   node scripts/check-production-entry.mjs [dist]
 //
@@ -58,7 +58,8 @@ console.log(
   [
     `check-production-entry: no rail code in what the page loads first, ` +
       `and all ${RAIL_MARKERS.length} markers found elsewhere in the build; ` +
-      `none of the failed column's ${FAILED_COLUMN_MARKERS.length} markers in it either:`,
+      `none of the failed column's ${FAILED_COLUMN_MARKERS.length} markers in it either, ` +
+      `and the page names no gate-open chunks:`,
     ...sizes.map((line) => `  ${line}`),
   ].join('\n')
 )

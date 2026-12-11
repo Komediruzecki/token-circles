@@ -28,6 +28,7 @@ import {
   pageLoads,
   RAIL_MARKERS,
 } from '../../scripts/lib/production-entry.mjs'
+import { withRedesignHeadScript } from '../redesignHead'
 
 const PAGE = `<!doctype html>
 <html lang="en">
@@ -216,6 +217,19 @@ describe('checkEntry', () => {
     }
   })
 
+  it('finds the gate-open chunks named in the page: a closed build names none', () => {
+    // The page as the build's head plugin writes it when the gate is open by default: the service
+    // worker would fetch the rail for every visitor.
+    const build = clean()
+    build.html = withRedesignHeadScript(PAGE, 'assets/redesign-gate-AbCd1234.js', [
+      'assets/OrbitRail-Mn0p3456.js',
+      'assets/OrbitRail-Qr7s8901.css',
+    ])
+    expect(checkEntry(build)).toEqual([
+      expect.stringContaining('gate-open chunks named in the page: data-gate-chunks'),
+    ])
+  })
+
   it('fails when the entry lacks what every entry has: the wrong files were read', () => {
     for (const control of ENTRY_CONTROLS) {
       const build = clean()
@@ -291,6 +305,20 @@ describe('check-production-entry.mjs', () => {
     expect(code).toBe(1)
     expect(out).toContain('The menu did not load.')
     expect(out).toContain('._rail-failed_')
+  })
+
+  it('exits 1 when the page names the gate-open chunks', () => {
+    build({
+      ...files,
+      'index.html': withRedesignHeadScript(PAGE, 'assets/redesign-gate-AbCd1234.js', [
+        'assets/OrbitRail-Mn0p3456.js',
+        'assets/OrbitRail-Qr7s8901.css',
+      ]),
+      'assets/redesign-gate-AbCd1234.js': 'document.documentElement.dataset.x=1',
+    })
+    const { code, out } = run()
+    expect(code).toBe(1)
+    expect(out).toContain('data-gate-chunks')
   })
 
   it('exits 1 when there is no build to read', () => {

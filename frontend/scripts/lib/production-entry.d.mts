@@ -25,6 +25,8 @@ export const RAIL_MARKERS: readonly Marker[]
 export const FAILED_COLUMN_MARKERS: readonly SourceMarker[]
 export const ENTRY_CONTROLS: readonly Marker[]
 export const OVERRIDE_MARKERS: readonly string[]
+/** The attribute of the template that names the gate-open chunks; a closed page has none. */
+export const GATE_CHUNKS_MARK: string
 
 /**
  * What a built page loads before the app starts, in page order, as paths in the build; not what a

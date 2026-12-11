@@ -24,6 +24,10 @@
 // whose gate can open keeps that column in its entry, so the check is for a production build with
 // the gate closed, as CI's is.
 //
+// Nor does that build's page name the rail's chunk for the service worker (GATE_CHUNKS_MARK): the
+// worker fetches what a page names, so a closed page that named it would have every visitor fetch
+// the rail.
+//
 // Run by scripts/check-production-entry.mjs, in CI right after the production build. Tested in
 // src/__tests__/productionEntry.test.ts.
 // ============================================================
@@ -112,6 +116,12 @@ export const ENTRY_CONTROLS = [
 /** The gate's browser overrides: the stored choice's key. Production has none. */
 export const OVERRIDE_MARKERS = ['tc_redesign']
 
+/**
+ * The attribute of the template in which a build whose gate is open by default names the rail's
+ * chunk and stylesheet, for the service worker (src/redesignHead.ts). A closed page has none.
+ */
+export const GATE_CHUNKS_MARK = 'data-gate-chunks'
+
 const TAG = /<(script|link)\b([^>]*)>/gi
 // A template's contents are parsed but never loaded: a build whose gate is open by default names
 // the rail's chunk in one, for the service worker (src/redesignHead.ts).
@@ -188,6 +198,12 @@ export function checkEntry({ html, entry, rest }) {
   for (const marker of OVERRIDE_MARKERS) {
     if (has(entry.js, marker)) problems.push(`gate override in the entry: ${marker}`)
     if (html.includes(marker)) problems.push(`gate override in the page: ${marker}`)
+  }
+  if (html.includes(GATE_CHUNKS_MARK)) {
+    problems.push(
+      `gate-open chunks named in the page: ${GATE_CHUNKS_MARK} (src/redesignHead.ts); the service ` +
+        'worker would fetch the rail for every visitor of a production build with the gate closed'
+    )
   }
   return problems
 }

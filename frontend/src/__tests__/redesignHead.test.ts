@@ -7,6 +7,7 @@
  */
 /* eslint-disable security/detect-non-literal-fs-filename -- the paths are this repository's own
    source files, joined from GATE_CHUNKS. */
+import { firstPaintAssets } from '@pwa-kit'
 import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -287,11 +288,21 @@ describe('the chunks the open gate asks for at start', () => {
         '<link rel="stylesheet" href="./assets/OrbitRail-R2.css">' +
         '</template>\n</head>'
     )
-    // What the worker's install reads: every src and href (pwa-kit's firstPaintAssets).
-    const named = [...html.matchAll(/(?:src|href)="([^"]+)"/g)].map((m) => m[1])
-    expect(named).toEqual(
-      expect.arrayContaining(['./assets/OrbitRail-R1.js', './assets/OrbitRail-R2.css'])
-    )
+    // What the service worker's install fetches from this page: what it names that the build
+    // shipped, by pwa-kit's own reading of it.
+    const shipped = new Set([
+      '/theme-init.js',
+      '/assets/redesign-gate-AbCd1234.js',
+      '/assets/OrbitRail-R1.js',
+      '/assets/OrbitRail-R2.css',
+      '/assets/Dashboard-D1.js',
+    ])
+    expect(firstPaintAssets(html, shipped)).toEqual([
+      '/theme-init.js',
+      '/assets/redesign-gate-AbCd1234.js',
+      '/assets/OrbitRail-R1.js',
+      '/assets/OrbitRail-R2.css',
+    ])
   })
 })
 
