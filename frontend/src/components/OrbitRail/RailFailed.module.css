@@ -31,7 +31,7 @@
    toggle keeps the logo's place over the head, the line starts on the labels' line, and Reload is
    a 44 px row. */
 [data-rail='drawer'] .rail-failed {
-  padding-top: calc(env(safe-area-inset-top, 0px) + 8px);
+  padding-top: env(safe-area-inset-top, 0px);
   padding-left: env(safe-area-inset-left, 0px);
 }
 

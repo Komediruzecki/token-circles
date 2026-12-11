@@ -28,7 +28,7 @@ import LoginModal from './components/LoginModal'
 import LoginScreen from './components/LoginScreen'
 import { LogoMark } from './components/Logo'
 import { LazyOrbitRail } from './components/OrbitRail/lazyOrbitRail'
-import { RailDrawer, RailHeld } from './components/OrbitRail/RailDrawer'
+import { RailDrawer, RailHeld, RailStrip } from './components/OrbitRail/RailDrawer'
 import { RailFailed } from './components/OrbitRail/RailFailed'
 import { railMode } from './components/OrbitRail/railState'
 import { OrbitBootScreen } from './components/OrbitSpinner'
@@ -898,7 +898,8 @@ export function App() {
 
   // The Orbit rail (brand redesign, behind core/redesignGate.ts) takes the sidebar block's place
   // when the gate is open, at every width. The shell's data-rail moves main over by the rail's
-  // width; on a phone it says 'drawer', and the rail is a drawer behind the toggle (RailDrawer).
+  // width; on a phone it says 'drawer', and the rail is a drawer behind the toggle, which sits in a
+  // strip of its own at the top (RailDrawer).
   //
   // The rail is a chunk of its own (OrbitRail/lazyOrbitRail.ts), asked for by index.tsx as the app
   // starts. Its own boundary keeps a late or failed chunk to the rail's column: the placeholder
@@ -910,6 +911,7 @@ export function App() {
   const railShown = REDESIGN_CAN_OPEN && redesignShown()
   const orbitRail = REDESIGN_CAN_OPEN
     ? () => [
+        <RailStrip name={() => navByName[activePage()]?.label} page={activePage} />,
         <RailDrawer />,
         <ChunkBoundary
           part="rail"

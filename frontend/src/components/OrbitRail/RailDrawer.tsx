@@ -11,12 +11,15 @@
  * the toggle when it shuts. Escape, the scrim, the toggle and a link close it; so does a quick entry
  * opening, which would otherwise open inert behind it.
  *
+ * RailStrip is the band at the top of a phone's page that the toggle sits in, so the page scrolls
+ * under the band and never under the toggle.
+ *
  * In the app's entry, as RailFailed is: the drawer works while the rail's chunk loads and after it
  * failed. A production build with the gate closed has none of it, since App draws it only where the
  * gate can open (REDESIGN_CAN_OPEN), and only railState, the store and the scroll lock come in with
  * it, nothing of the rail's chunk.
  */
-import { createEffect, on, onCleanup, onMount } from 'solid-js'
+import { createEffect, createSignal, on, onCleanup, onMount } from 'solid-js'
 import { getIsQuickAddOpen, getSidebarCollapsed, setSidebarCollapsed } from '../../core/appStore'
 import { lockDocumentScroll } from '../../core/scrollLock'
 import layoutStyles from '../Layout.module.css'
@@ -48,6 +51,77 @@ export function RailHeld() {
       aria-hidden={inDrawer() ? undefined : 'true'}
       tabindex={inDrawer() ? -1 : undefined}
     />
+  )
+}
+
+/**
+ * Whether the page on screen has its own title (its h1) out of sight under the strip, or has none.
+ * Undefined while the page is still loading: then it may yet have one.
+ */
+function titleGoneUnder(strip: HTMLElement): boolean | undefined {
+  const main = strip.parentElement?.querySelector(':scope > main')
+  if (!main) return undefined
+  const shown = (el: Element) => el.getClientRects().length > 0
+  const title = [...main.querySelectorAll('h1')].find(shown)
+  if (title) return title.getBoundingClientRect().bottom <= strip.getBoundingClientRect().bottom
+  const loading = [...main.getElementsByClassName(layoutStyles.pageLoader)].some(shown)
+  return loading ? undefined : true
+}
+
+/**
+ * A phone's top strip: the band the toggle sits in, on the page's ground with a hairline under it.
+ * Beside the toggle it names the page, once the page's own title has gone under the band, and all
+ * the time on a page without one. The name is the page's h1 said again, so it is hidden from
+ * assistive technology.
+ */
+export function RailStrip(props: { name: () => string | undefined; page: () => string }) {
+  let strip!: HTMLDivElement
+  const [named, setNamed] = createSignal(false)
+
+  onMount(() => {
+    let frame = 0
+    const measure = () => {
+      frame = 0
+      if (railMode() !== 'drawer') return
+      const gone = titleGoneUnder(strip)
+      if (gone !== undefined) setNamed(gone)
+    }
+    const schedule = () => {
+      if (frame === 0) frame = requestAnimationFrame(measure)
+    }
+    // The title moves with a scroll, a resize, a page coming in or going, and anything that
+    // grows or shrinks above it.
+    window.addEventListener('scroll', schedule, { passive: true })
+    window.addEventListener('resize', schedule)
+    const main = strip.parentElement?.querySelector(':scope > main')
+    const changes = new MutationObserver(schedule)
+    if (main) changes.observe(main, { childList: true, subtree: true })
+    createEffect(on(railMode, schedule))
+    // Another page starts unnamed until it is measured: no flash of its name while its code loads.
+    createEffect(
+      on(
+        props.page,
+        () => {
+          setNamed(false)
+          schedule()
+        },
+        { defer: true }
+      )
+    )
+    onCleanup(() => {
+      window.removeEventListener('scroll', schedule)
+      window.removeEventListener('resize', schedule)
+      changes.disconnect()
+      cancelAnimationFrame(frame)
+    })
+  })
+
+  return (
+    <div ref={strip} class={styles.strip} aria-hidden="true">
+      <span class={styles.stripName} data-shown={named() && props.name() ? '' : undefined}>
+        {props.name()}
+      </span>
+    </div>
   )
 }
 

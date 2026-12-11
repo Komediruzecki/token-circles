@@ -94,6 +94,8 @@ const NOT_FLOATING: Record<string, string> = {
   'components/OrbitRail/OrbitRail.module.css .moon':
     'the dot on the rail that marks the page on screen',
   'components/OrbitRail/OrbitRail.module.css .pin': "a button on the rail's edge",
+  "components/OrbitRail/RailDrawer.module.css [data-rail='drawer'] > .strip":
+    "a phone's top strip, the band the drawer's toggle sits in: the app frame, painted in --bg",
 }
 
 /**

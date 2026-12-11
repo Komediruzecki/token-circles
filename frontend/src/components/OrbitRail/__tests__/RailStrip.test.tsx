@@ -1,0 +1,141 @@
+/**
+ * A phone's top strip (components/OrbitRail/RailDrawer.tsx, RailStrip) in jsdom: when it names the
+ * page. jsdom lays nothing out, so each test says where things are: which elements are drawn
+ * (getClientRects) and where their edges fall (getBoundingClientRect). The strip itself, its
+ * look and the scroll in a real page are measured in tests/redesign/rail-strip.spec.ts.
+ */
+import { createSignal } from 'solid-js'
+import { render } from 'solid-js/web'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import layoutStyles from '../../Layout.module.css'
+import { RailStrip } from '../RailDrawer'
+import { resetRailStateForTests } from '../railState'
+
+const disposers: (() => void)[] = []
+
+beforeEach(() => {
+  // A window 390 px wide: the phone's and the tablet's queries match, the wide one does not.
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: /max-width/.test(query),
+    media: query,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }))
+  resetRailStateForTests()
+})
+
+afterEach(() => {
+  while (disposers.length) disposers.pop()?.()
+  document.body.innerHTML = ''
+  vi.unstubAllGlobals()
+  resetRailStateForTests()
+})
+
+/** Draws `el` with its bottom edge at `bottom`, or not at all. */
+function place(el: Element, bottom: number | null) {
+  Object.defineProperty(el, 'getClientRects', {
+    configurable: true,
+    value: () => (bottom === null ? [] : [{}]),
+  })
+  Object.defineProperty(el, 'getBoundingClientRect', {
+    configurable: true,
+    value: () => ({ top: (bottom ?? 0) - 30, bottom: bottom ?? 0 }),
+  })
+}
+
+const frame = () => new Promise((done) => requestAnimationFrame(done))
+
+/** The strip beside a main holding `page`, its bottom edge 91 px down, as under a 47 px notch. */
+function mount(page: string) {
+  const [name, setName] = createSignal('Transactions')
+  const [active, setActive] = createSignal('transactions')
+  const host = document.createElement('div')
+  document.body.append(host)
+  disposers.push(
+    render(() => [<RailStrip name={name} page={active} />, <main innerHTML={page} />], host)
+  )
+  const strip = host.firstElementChild as HTMLElement
+  place(strip, 91)
+  const label = strip.firstElementChild as HTMLElement
+  return { strip, label, main: host.querySelector('main')!, setName, setActive }
+}
+
+const scrolled = async () => {
+  window.dispatchEvent(new Event('scroll'))
+  await frame()
+}
+
+describe("a phone's top strip", () => {
+  it('names the page once its title is out of sight under the strip, and not before', async () => {
+    const { label, main } = mount('<div><h1>Transactions</h1></div>')
+    const title = main.querySelector('h1')!
+    place(title, 140)
+    await scrolled()
+    expect(label.textContent).toBe('Transactions')
+    expect(label.hasAttribute('data-shown')).toBe(false)
+    // Half under the strip: still in sight.
+    place(title, 110)
+    await scrolled()
+    expect(label.hasAttribute('data-shown')).toBe(false)
+    place(title, 91)
+    await scrolled()
+    expect(label.hasAttribute('data-shown')).toBe(true)
+    place(title, 160)
+    await scrolled()
+    expect(label.hasAttribute('data-shown')).toBe(false)
+  })
+
+  it("reads the title of the page on screen, not a hidden page's", async () => {
+    const { label, main, setActive } = mount(
+      '<div><h1>Dashboard</h1></div><div><h1>Transactions</h1></div>'
+    )
+    const [hidden, shown] = main.querySelectorAll('h1')
+    place(hidden, null)
+    place(shown, 40)
+    setActive('dashboard')
+    await frame()
+    expect(label.hasAttribute('data-shown')).toBe(true)
+    place(shown, null)
+    place(hidden, 300)
+    setActive('transactions')
+    await frame()
+    expect(label.hasAttribute('data-shown')).toBe(false)
+  })
+
+  it('names a page with no title of its own all the time', async () => {
+    const { label } = mount('<div><h3>Page Error</h3></div>')
+    await scrolled()
+    expect(label.hasAttribute('data-shown')).toBe(true)
+  })
+
+  it('names no page while its code loads, and names it once it turns out to have no title', async () => {
+    const { label, main } = mount(`<div><p class="${layoutStyles.pageLoader}">Loading...</p></div>`)
+    place(main.querySelector('p')!, 120)
+    await scrolled()
+    expect(label.hasAttribute('data-shown')).toBe(false)
+    main.innerHTML = '<div><h3>Page Error</h3></div>'
+    await frame()
+    expect(label.hasAttribute('data-shown')).toBe(true)
+  })
+
+  it('starts a new page unnamed: no flash of its name while its code loads', async () => {
+    const { label, main, setActive } = mount('<div><h1>Transactions</h1></div>')
+    place(main.querySelector('h1')!, 40)
+    await scrolled()
+    expect(label.hasAttribute('data-shown')).toBe(true)
+    main.innerHTML = `<div><p class="${layoutStyles.pageLoader}">Loading...</p></div>`
+    place(main.querySelector('p')!, 120)
+    setActive('categories')
+    expect(label.hasAttribute('data-shown')).toBe(false)
+    await frame()
+    expect(label.hasAttribute('data-shown')).toBe(false)
+  })
+
+  it('shows no name for a page that has none, and hides itself from assistive technology', async () => {
+    const { strip, label, setName } = mount('<div><h3>Page Error</h3></div>')
+    setName(undefined as unknown as string)
+    await scrolled()
+    expect(label.hasAttribute('data-shown')).toBe(false)
+    expect(strip.getAttribute('aria-hidden')).toBe('true')
+  })
+})
