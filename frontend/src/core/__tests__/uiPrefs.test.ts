@@ -149,6 +149,23 @@ describe('the single-key shortcuts preference', () => {
     expect((await load()).singleKeyShortcuts()).toBe(true)
   })
 
+  it('follows the switch flipped in another tab of this device', async () => {
+    const { singleKeyShortcuts } = await load()
+    const otherTab = (value: string | null, key: string | null = SINGLE_KEYS) => {
+      if (value === null) localStorage.removeItem(SINGLE_KEYS)
+      else localStorage.setItem(SINGLE_KEYS, value)
+      window.dispatchEvent(new StorageEvent('storage', { key, newValue: value }))
+    }
+    otherTab('false')
+    expect(singleKeyShortcuts()).toBe(false)
+    otherTab('true')
+    expect(singleKeyShortcuts()).toBe(true)
+    otherTab('false')
+    // The other tab cleared this site's storage: back to the default.
+    otherTab(null, null)
+    expect(singleKeyShortcuts()).toBe(true)
+  })
+
   it('resets to on', async () => {
     const { resetUiPrefs, setSingleKeyShortcuts, singleKeyShortcuts } = await load()
     setSingleKeyShortcuts(false)

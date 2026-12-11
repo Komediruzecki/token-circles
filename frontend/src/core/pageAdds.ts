@@ -2,21 +2,20 @@
  * pageAdds — what each page lets a person add from the add button at the bottom right (brand
  * redesign, behind core/redesignGate.ts; drawn by components/OrbitAdd).
  *
- * Plain data and functions, no markup, so another client (a phone app) can read the same list.
+ * Plain data and pure functions, no framework and no markup, so another client (a phone app) can
+ * read the same list.
  *
  * - PAGE_ADDS says which pages have adds of their own and which, in order: an id, the label the
  *   chip shows (a verb and the thing), the name of its glyph, and its test id. The page's main add
- *   comes first.
- * - A page says what each of its adds runs when it mounts (`usePageAdds`, or `registerPageAdds`)
- *   and takes that back when it goes. Pages stay mounted once visited and are hidden, not removed,
- *   so the list is kept per page and read for the page on screen (`pageAdds`).
+ *   comes first. The ids are typed per page (PageAddId).
+ * - What each add runs is the page's to say as it mounts: core/pageAddsRegistry.ts keeps that,
+ *   and `withRuns` puts a page's list and its runs together.
  * - "Add transaction" is not a page's add. The button puts it last on every page with adds of its
  *   own, always in the same place, and a page without any opens the quick entry straight away.
  *
  * At most two adds a page (MAX_PAGE_ADDS): three chips with "Add transaction" is what fits the
  * quarter orbit at the size a finger needs on a phone.
  */
-import { createSignal, onCleanup } from 'solid-js'
 import type { PageName } from '../types/models'
 
 /** A chip's glyph, by name: a page's own glyph, or `subscription` for a recurring charge. */
@@ -54,7 +53,7 @@ export interface PageAdd extends PageAddSpec {
 export const MAX_PAGE_ADDS = 2
 
 /** Every page with adds of its own, and its adds in order: the main one first. */
-export const PAGE_ADDS: { readonly [P in PageName]?: readonly PageAddSpec[] } = {
+export const PAGE_ADDS = {
   bills: [
     { id: 'bill', label: 'Add bill', icon: 'bills', testId: 'add-bill-btn' },
     {
@@ -88,7 +87,7 @@ export const PAGE_ADDS: { readonly [P in PageName]?: readonly PageAddSpec[] } = 
   budgets: [
     { id: 'allocation', label: 'Add allocation', icon: 'budgets', testId: 'add-allocation-btn' },
   ],
-}
+} as const satisfies { readonly [P in PageName]?: readonly PageAddSpec[] }
 
 /** The add on every page: last in every fan, and the button itself where a page has no adds. */
 export const ADD_TRANSACTION: PageAddSpec & { readonly key: 'T' } = {
@@ -99,48 +98,30 @@ export const ADD_TRANSACTION: PageAddSpec & { readonly key: 'T' } = {
   key: 'T',
 }
 
-/** What a page runs for each of its adds, by id. */
-export type PageAddRuns = { readonly [id: string]: (() => void) | undefined }
+/** The pages with adds of their own. */
+export type PageWithAdds = keyof typeof PAGE_ADDS
 
-const [registered, setRegistered] = createSignal<ReadonlyMap<PageName, PageAddRuns>>(new Map())
+/** The ids of `P`'s adds, so a page that names an add it does not list fails to compile. */
+export type PageAddId<P extends PageWithAdds> = (typeof PAGE_ADDS)[P][number]['id']
 
-/**
- * Register what `page`'s adds run. Every id must be one of the page's in PAGE_ADDS: an add that is
- * not in the list would be offered nowhere, and a typo would leave a chip that does nothing.
- * Returns what takes the registration back; a newer registration of the page stays.
- */
-export function registerPageAdds(page: PageName, runs: PageAddRuns): () => void {
-  const listed = PAGE_ADDS[page] ?? []
-  for (const id of Object.keys(runs)) {
-    if (!listed.some((add) => add.id === id)) {
-      throw new Error(`pageAdds: ${page} has no add "${id}" in PAGE_ADDS`)
-    }
-  }
-  setRegistered((now) => new Map(now).set(page, runs))
-  return () => {
-    setRegistered((now) => {
-      if (now.get(page) !== runs) return now
-      const next = new Map(now)
-      next.delete(page)
-      return next
-    })
-  }
-}
+/** What `P` runs for each of its adds, by id. */
+export type PageAddRuns<P extends PageWithAdds> = { readonly [Id in PageAddId<P>]?: () => void }
 
-/** `registerPageAdds` for a component: registered as it mounts, taken back when it goes. */
-export function usePageAdds(page: PageName, runs: PageAddRuns): void {
-  onCleanup(registerPageAdds(page, runs))
+/** `page`'s adds as listed, in order: none for a page without adds of its own. */
+export function pageAddSpecs(page: PageName): readonly PageAddSpec[] {
+  return (PAGE_ADDS as { readonly [P in PageName]?: readonly PageAddSpec[] })[page] ?? []
 }
 
 /**
- * `page`'s adds as registered, in PAGE_ADDS order, with what each runs. Empty for a page without
- * adds of its own, and for one that has not mounted yet. Reactive.
+ * `page`'s adds with what each runs, in the list's order: the ones `runs` gives a run for. A run
+ * for an id the page does not list is left out, as it would be offered nowhere.
  */
-export function pageAdds(page: PageName): readonly PageAdd[] {
-  const runs = registered().get(page)
-  if (!runs) return []
+export function withRuns(
+  page: PageName,
+  runs: { readonly [id: string]: (() => void) | undefined }
+): readonly PageAdd[] {
   const adds: PageAdd[] = []
-  for (const add of PAGE_ADDS[page] ?? []) {
+  for (const add of pageAddSpecs(page)) {
     const run = runs[add.id]
     if (run) adds.push({ ...add, run })
   }

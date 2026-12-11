@@ -6,7 +6,7 @@ import { createSignal } from 'solid-js'
 import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { orbitAddOpen, pressOrbitAdd } from '../../../core/orbitAdd'
-import { registerPageAdds } from '../../../core/pageAdds'
+import { registerPageAdds } from '../../../core/pageAddsRegistry'
 import { setTourSteps, SPOTLIGHT_TOURS, tourSteps } from '../../../core/spotlightStore'
 import { resetUiPrefs, setSingleKeyShortcuts } from '../../../core/uiPrefs'
 import { ORBIT_ADD_MENU_ID, OrbitAdd } from '../OrbitAdd'
@@ -113,6 +113,20 @@ describe('on a page with adds of its own', () => {
     expect(document.activeElement).toBe(third)
   })
 
+  it('from the button, an arrow goes to the top chip first', () => {
+    const { button } = setup('bills')
+    click(button)
+    const [first] = chips()
+    for (const arrow of ['ArrowDown', 'ArrowLeft', 'ArrowUp', 'ArrowRight']) {
+      button.focus()
+      key(arrow)
+      expect(document.activeElement, arrow).toBe(first)
+    }
+    button.focus()
+    key('End')
+    expect(document.activeElement).toBe(chips()[2])
+  })
+
   it('keeps its arrows to itself: nothing further up hears them', () => {
     const heard = vi.fn()
     document.addEventListener('keydown', heard)
@@ -203,6 +217,21 @@ describe('on a page with adds of its own', () => {
     click(button)
     const lit = chips().map((chip) => chip.closest('li')!.hasAttribute('data-lit'))
     expect(lit).toEqual([true, false, false])
+  })
+
+  it("shuts when the page's adds go away while it is open, and stays shut when they are back", () => {
+    const { button } = setup('bills')
+    click(button)
+    expect(orbitAddOpen()).toBe(true)
+    // Bills takes its adds back without a page change, as a page does when it goes.
+    for (const dispose of undo.splice(0)) dispose()
+    expect(orbitAddOpen()).toBe(false)
+    expect(button.getAttribute('aria-label')).toBe('Add transaction')
+    expect(document.activeElement).toBe(button)
+    undo.push(registerPageAdds('bills', { bill, subscription }))
+    expect(button.getAttribute('aria-expanded')).toBe('false')
+    expect(menu()).toBeNull()
+    expect(orbitAddOpen()).toBe(false)
   })
 
   it('shuts when the page changes under it', () => {

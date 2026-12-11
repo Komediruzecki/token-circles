@@ -82,6 +82,16 @@ export function setSingleKeyShortcuts(on: boolean): void {
   writeBool(SINGLE_KEYS_KEY, on)
 }
 
+// The switch flipped in another tab of this device: storage tells every other tab, and the keys
+// follow it here without a reload. A cleared storage (no key) is the default again.
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', (e) => {
+    if (e.key === SINGLE_KEYS_KEY || e.key === null) {
+      setSingleKeyShortcutsSignal(readBool(SINGLE_KEYS_KEY, SINGLE_KEYS_DEFAULT))
+    }
+  })
+}
+
 /** Test seam: drop any stored value and go back to the default. */
 export function resetUiPrefs(): void {
   try {

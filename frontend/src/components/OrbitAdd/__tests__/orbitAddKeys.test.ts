@@ -26,6 +26,14 @@ describe('fanKey', () => {
     expect(fanKey('End', 0, 2)).toEqual({ kind: 'move', to: 1 })
   })
 
+  it('from the button, with no chip in focus, enters at the top chip, and at the ends with Home and End', () => {
+    for (const arrow of ['ArrowDown', 'ArrowLeft', 'ArrowUp', 'ArrowRight']) {
+      expect(fanKey(arrow, -1, 3), arrow).toEqual({ kind: 'move', to: 0 })
+    }
+    expect(fanKey('Home', -1, 2)).toEqual({ kind: 'move', to: 0 })
+    expect(fanKey('End', -1, 3)).toEqual({ kind: 'move', to: 2 })
+  })
+
   it('picks with Enter or Space', () => {
     expect(fanKey('Enter', 1, 3)).toEqual({ kind: 'pick' })
     expect(fanKey(' ', 0, 2)).toEqual({ kind: 'pick' })

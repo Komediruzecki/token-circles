@@ -7,7 +7,7 @@
  *
  * In the fan's chunk, so a build whose gate stays closed carries none of it in its entry.
  */
-import { PAGE_ADDS } from '../../core/pageAdds'
+import { pageAddSpecs } from '../../core/pageAdds'
 import type { SpotlightStep } from '../../core/spotlightStore'
 import type { PageName } from '../../types/models'
 
@@ -32,7 +32,7 @@ const ANCHOR = /^\[data-tour="([a-z0-9-]+)"\]$/
  * adds of its own has no fan, and the button opens the quick entry.
  */
 export function addButtonHint(page: PageName): string {
-  const main = PAGE_ADDS[page]?.[0]
+  const main = pageAddSpecs(page)[0]
   if (!main) return 'Press the add button at the bottom right. It opens the quick entry.'
   return `Press the add button at the bottom right, then ${main.label}.`
 }

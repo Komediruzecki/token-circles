@@ -16,8 +16,10 @@ export type FanKeyAction =
   | { kind: 'close' }
 
 /**
- * What a key does in a fan of `count` chips with the chip at `at` in focus. Null for a key the fan
- * does not take, which goes on to whatever else listens.
+ * What a key does in a fan of `count` chips with the chip at `at` in focus, or with `at` -1 when
+ * focus is on the button: there an arrow goes to the top chip first, which sits straight above
+ * it, and Home and End to the ends. Null for a key the fan does not take, which goes on to
+ * whatever else listens.
  */
 export function fanKey(key: string, at: number, count: number): FanKeyAction | null {
   const last = count - 1

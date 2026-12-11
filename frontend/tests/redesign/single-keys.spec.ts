@@ -172,6 +172,41 @@ test.describe('the Settings switch, at 1280 px', () => {
   })
 })
 
+test.describe('the Settings switch across tabs, at 1280 px', () => {
+  test.use({ viewport: { width: 1280, height: 720 } })
+
+  test('follows the switch flipped in another tab, without a reload', async ({ page, context }) => {
+    await openGate(page)
+    await waitForApp(page, 'bills')
+    const other = await context.newPage()
+    await openGate(other)
+    await waitForApp(other, 'settings', 'settings-tab-general')
+    const toggle = other.getByRole('switch', { name: 'Single-key shortcuts' })
+    await expect(toggle).toHaveAttribute('aria-checked', 'true')
+    await toggle.click()
+    await expect(toggle).toHaveAttribute('aria-checked', 'false')
+
+    // The first tab, never reloaded: N does nothing, and Add transaction shows no key.
+    await page.bringToFront()
+    await restFocus(page)
+    await page.keyboard.press('n')
+    await expect(orbitAdd(page)).toHaveAttribute('aria-expanded', 'false')
+    await orbitAdd(page).click()
+    await expect(page.getByTestId('orbit-add-transaction').locator('kbd')).toHaveCount(0)
+    await page.keyboard.press('Escape')
+
+    // Back on in the other tab, and N opens the fan here.
+    await other.bringToFront()
+    await toggle.click()
+    await expect(toggle).toHaveAttribute('aria-checked', 'true')
+    await page.bringToFront()
+    await restFocus(page)
+    await page.keyboard.press('n')
+    await expect(fan(page)).toBeVisible()
+    await other.close()
+  })
+})
+
 test.describe('with the redesign gate closed, at 1280 px', () => {
   test.use({ viewport: { width: 1280, height: 720 } })
 

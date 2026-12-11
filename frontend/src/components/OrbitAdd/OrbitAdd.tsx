@@ -18,7 +18,8 @@
  */
 import { createEffect, createMemo, createSignal, For, on, onCleanup, Show } from 'solid-js'
 import { provideOrbitAddPress, setOrbitAddOpen } from '../../core/orbitAdd'
-import { ADD_TRANSACTION, pageAdds } from '../../core/pageAdds'
+import { ADD_TRANSACTION } from '../../core/pageAdds'
+import { pageAdds } from '../../core/pageAddsRegistry'
 import { singleKey } from '../../core/singleKeys'
 import { provideRestep } from '../../core/spotlightStore'
 import { singleKeyShortcuts } from '../../core/uiPrefs'
@@ -208,6 +209,23 @@ export function OrbitAdd(props: OrbitAddProps) {
     )
   )
 
+  // A page that takes its adds back while the fan is open, without a page change, leaves no fan to
+  // show: it is shut then, not left open for when the adds come back. Focus that went with the fan
+  // goes to the button.
+  createEffect(
+    on(
+      hasFan,
+      (has) => {
+        if (has || state() === 'closed') return
+        window.clearTimeout(closeTimer)
+        setState('closed')
+        const lost = !document.activeElement || document.activeElement === document.body
+        if (lost) button.focus()
+      },
+      { defer: true }
+    )
+  )
+
   // A listener on the element itself, not Solid's delegated one on the document: the keys the fan
   // takes stop here, before the document's own listeners (the period's arrows) hear them.
   const onKeyDown = (e: KeyboardEvent) => {
@@ -222,8 +240,9 @@ export function OrbitAdd(props: OrbitAddProps) {
       return
     }
     const chipList = chipEls()
+    // -1 with focus on the button itself: an arrow goes to the top chip first.
     const at = chipList.indexOf(document.activeElement as HTMLButtonElement)
-    const action = fanKey(e.key, Math.max(at, 0), chips().length)
+    const action = fanKey(e.key, at, chips().length)
     if (!action) return
     // On the button itself Enter and Space are its own press, the close.
     if (at < 0 && action.kind === 'pick') return
