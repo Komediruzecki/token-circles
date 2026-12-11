@@ -73,8 +73,11 @@ jobs:
 
       # Production keeps the redesign gate closed, so the Orbit rail must stay out of what every
       # visitor downloads first: it is a chunk of its own, fetched only with the gate open. Fails
-      # when the entry JS or CSS carries the rail's code, or the gate's overrides.
+      # when the entry JS or CSS carries the rail's code, or the gate's overrides. The browser
+      # tests still run after a failure here; the last step fails the job for it.
       - name: Check the production entry
+        id: production-entry
+        continue-on-error: true
         working-directory: ./frontend
         run: node scripts/check-production-entry.mjs dist
 
@@ -135,3 +138,11 @@ jobs:
           path: ~/.config/.wrangler/logs/
           retention-days: 30
           if-no-files-found: ignore
+
+      # The production entry check above may not stop the job, so the browser tests still run; it
+      # still fails the job, here, after them.
+      - name: Fail on the production entry check
+        if: ${{ !cancelled() && steps.production-entry.outcome == 'failure' }}
+        run: |
+          echo "::error::The production entry carries the Orbit rail or the gate's overrides: see the step 'Check the production entry'."
+          exit 1

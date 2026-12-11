@@ -23,17 +23,37 @@
 // ============================================================
 
 /**
- * Only the rail's code has these. `kind` is where they live: its chunk's JS or its stylesheet.
+ * Only the rail's code has these, written as the minified build writes them. `kind` is where they
+ * live: its chunk's JS or its stylesheet. Each is a whole form (a string with its quotes, a
+ * property with its colon, a selector with its brackets), so a longer name elsewhere, such as a
+ * `data-saturation` attribute, cannot match. Every file of the rail that could reach the entry by
+ * itself has one; RailToken and RailPin import OrbitRail.module.css, so its markers cover them.
  * Not Intl.Segmenter, which the household's initials use: html2canvas has it too.
  */
 export const RAIL_MARKERS = [
-  { kind: 'js', text: 'rail-household', what: "the household popover's id, RailHousehold.tsx" },
-  { kind: 'js', text: 'data-sat', what: "a page's satellite, RailGroup.tsx" },
-  { kind: 'js', text: 'data-group-disc', what: "a group's disc, RailGroup.tsx" },
-  { kind: 'js', text: '--moon-x', what: "the moon's offset, set by OrbitRail.tsx" },
-  { kind: 'css', text: '--sat-r', what: "a satellite's orbit, OrbitRail.module.css" },
-  { kind: 'css', text: '--moon-x', what: "the moon's offset, OrbitRail.module.css" },
-  { kind: 'css', text: 'data-warm', what: 'the warm token, OrbitRail.module.css' },
+  { kind: 'js', text: '`rail-household`', what: "the household popover's id, RailHousehold.tsx" },
+  { kind: 'js', text: '`data-sat`', what: "a page's satellite, RailGroup.tsx" },
+  { kind: 'js', text: '`data-group-disc`', what: "a group's disc, RailGroup.tsx" },
+  { kind: 'js', text: '`--moon-x`', what: "the moon's offset, set by OrbitRail.tsx" },
+  {
+    kind: 'js',
+    text: 'd="M4.64 18.25a8.5 8.5 0 1 1 14.72 0"',
+    what: "the dashboard glyph's arc, icons.tsx",
+  },
+  {
+    kind: 'js',
+    text: '[`compound`,`emergency`,`rentBuy`]',
+    what: "the Calculators group's pages, railModel.ts",
+  },
+  { kind: 'js', text: 'touchReach:60', what: "a flyout's reach on touch, orbitGeometry.ts" },
+  { kind: 'css', text: '--sat-r:', what: "a satellite's orbit, OrbitRail.module.css" },
+  { kind: 'css', text: 'var(--moon-x)', what: "the moon's offset, OrbitRail.module.css" },
+  { kind: 'css', text: '[data-warm]', what: 'the warm token, OrbitRail.module.css' },
+  {
+    kind: 'css',
+    text: '._pop-head_',
+    what: "the household popover's head, RailHousehold.module.css",
+  },
 ]
 
 /** Every entry has these: the old sidebar's profile button, and the sidebar's ground. */

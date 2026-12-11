@@ -46,13 +46,45 @@ const ENTRY_JS =
   'var e=`profile-dropdown-btn`,t=`Toggle sidebar`;' +
   'const n=()=>import(`./OrbitRail-Mn0p3456.js`).then(e=>({default:e.OrbitRail}));'
 const ENTRY_CSS = ':root{--sidebar-bg:#fff}.main{margin-left:var(--rail-offset)}'
+// What each file of the rail that could reach the entry alone looks like in a minified build, cut
+// from a real one, with its marker in it.
+const ALONE = [
+  {
+    file: 'icons.tsx',
+    kind: 'js',
+    code: 'var T=e(`<svg><path d="M4.64 18.25a8.5 8.5 0 1 1 14.72 0"></svg>`);',
+  },
+  {
+    file: 'railModel.ts',
+    kind: 'js',
+    code: '$=[{id:`calculators`,label:`Calculators`,pages:[`compound`,`emergency`,`rentBuy`]}];',
+  },
+  {
+    file: 'orbitGeometry.ts',
+    kind: 'js',
+    code: 'Y={gap:6,padTop:36,padBottom:12,margin:8,reach:52,touchReach:60,minNodeX:18};',
+  },
+  {
+    file: 'RailHousehold.module.css',
+    kind: 'css',
+    code: '._pop-head_13hs4_31{justify-content:space-between;padding:6px 10px 4px;display:flex}',
+  },
+] as const
 // The rail's own chunk and stylesheet, with every marker in it.
-const RAIL_JS =
-  'var a=`rail-household`,b=new Intl.Segmenter(void 0,{granularity:`grapheme`});' +
-  'n.setAttribute(`data-sat`,``);g.setAttribute(`data-group-disc`,``);' +
-  's.style.setProperty(`--moon-x`,`2px`)'
-const RAIL_CSS =
-  '.rail{--sat-r:4px;--moon-x:0}.tok[data-warm]{opacity:1}.moon{translate:var(--moon-x) 0}'
+const alone = (kind: 'js' | 'css') =>
+  ALONE.filter((file) => file.kind === kind)
+    .map((file) => file.code)
+    .join('')
+const RAIL_JS = [
+  'var a=`rail-household`,b=new Intl.Segmenter(void 0,{granularity:`grapheme`});',
+  'n.setAttribute(`data-sat`,``);g.setAttribute(`data-group-disc`,``);',
+  's.style.setProperty(`--moon-x`,`2px`);',
+  alone('js'),
+].join('')
+const RAIL_CSS = [
+  '.rail{--sat-r:4px;--moon-x:0}.tok[data-warm]{opacity:1}.moon{translate:var(--moon-x) 0}',
+  alone('css'),
+].join('')
 
 const clean = () => ({
   html: PAGE,
@@ -104,6 +136,24 @@ describe('checkEntry', () => {
     }
   })
 
+  it.each(ALONE)('finds $file when it reaches the entry by itself', ({ file, kind, code }) => {
+    const build = clean()
+    build.entry[kind] = [`${build.entry[kind][0]}${code}`]
+    const problems = checkEntry(build)
+    expect(problems).toHaveLength(1)
+    expect(problems[0]).toContain(`rail code in the entry ${kind.toUpperCase()}`)
+    expect(problems[0]).toContain(file)
+  })
+
+  it('passes an entry with longer names that only start like a marker', () => {
+    const build = clean()
+    build.entry.js = [
+      `${ENTRY_JS}n.setAttribute(\`data-saturation\`,\`\`);s.style.setProperty(\`--moon-x2\`,0);`,
+    ]
+    build.entry.css = [`${ENTRY_CSS}.a[data-warmup]{--sat-rail:0;width:var(--moon-x2)}`]
+    expect(checkEntry(build)).toEqual([])
+  })
+
   it('finds the gate override in the entry or in the page', () => {
     for (const marker of OVERRIDE_MARKERS) {
       const inScript = clean()
@@ -123,7 +173,7 @@ describe('checkEntry', () => {
     const build = clean()
     build.rest.js = [RAIL_JS.replace('rail-household', 'rail-people')]
     expect(checkEntry(build)).toEqual([
-      expect.stringMatching(/^marker not found anywhere in the build: rail-household/),
+      expect.stringMatching(/^marker not found anywhere in the build: `rail-household`/),
     ])
   })
 
