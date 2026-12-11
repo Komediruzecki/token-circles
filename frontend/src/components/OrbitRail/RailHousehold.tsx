@@ -87,10 +87,12 @@ export function initialsOf(name: string): string {
 }
 
 /**
- * A profile's name on the chip. A blank one reads "Unnamed profile": a local-first rename stored a
- * name as sent before profiles shared one set of rules, and a rename that sends it back keeps it.
+ * A profile's name wherever the rail shows or says it: on the chip and in its name, and in the
+ * popover's rows and their checkboxes. A blank one reads "Unnamed profile": a local-first rename
+ * stored a name as sent before profiles shared one set of rules, and a rename that sends it back
+ * keeps it.
  */
-function chipNameOf(profile: HouseholdProfile): string {
+function displayNameOf(profile: HouseholdProfile): string {
   return profile.name.trim() || 'Unnamed profile'
 }
 
@@ -116,8 +118,8 @@ export function RailHousehold(props: RailHouseholdProps) {
     const first = primary()
     if (!first) return props.chipLabel()
     const more = others()
-    if (more === 0) return chipNameOf(first)
-    return `${chipNameOf(first)} and ${more} more ${more === 1 ? 'profile' : 'profiles'}`
+    if (more === 0) return displayNameOf(first)
+    return `${displayNameOf(first)} and ${more} more ${more === 1 ? 'profile' : 'profiles'}`
   }
 
   const close = (refocus: boolean) => {
@@ -189,7 +191,7 @@ export function RailHousehold(props: RailHouseholdProps) {
             </span>
             <span class={styles.pill}>
               <span class={styles.chipName}>
-                {primary() ? chipNameOf(primary()!) : props.chipLabel()}
+                {primary() ? displayNameOf(primary()!) : props.chipLabel()}
               </span>
               <Show when={others() > 0}>
                 <span class={styles.chipMore}>{` + ${others()}`}</span>
@@ -243,7 +245,7 @@ function Popover(
             <label class={own.popCheck}>
               <input
                 type="checkbox"
-                aria-label={`Include ${profile.name}`}
+                aria-label={`Include ${displayNameOf(profile)}`}
                 checked={props.selectedIds().includes(profile.id)}
                 onChange={(e) => {
                   props.onToggleProfile(profile.id)
@@ -262,7 +264,7 @@ function Popover(
                 props.chip()?.focus()
               }}
             >
-              <span class={own.popName}>{profile.name}</span>
+              <span class={own.popName}>{displayNameOf(profile)}</span>
               <Show when={props.currentId() === profile.id}>
                 <span class={own.popTag}>primary</span>
               </Show>

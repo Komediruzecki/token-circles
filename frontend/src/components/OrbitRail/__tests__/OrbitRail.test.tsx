@@ -606,6 +606,21 @@ describe("the rail's household", () => {
     expect(all.name).toBe('Unnamed profile and 2 more profiles')
   })
 
+  it('calls a profile whose name is blank "Unnamed profile" in the popover too', () => {
+    const blank: Profile[] = [
+      { id: 1, name: 'Mara Horvat' },
+      { id: 2, name: '   ' },
+    ]
+    const { q } = mount({ profiles: blank, selected: [1], current: 1 })
+    click(q('[data-test-id="profile-dropdown-btn"]'), 1)
+    const row = q('[data-profile-id="2"]')
+    expect(row.querySelector('input')?.getAttribute('aria-label')).toBe('Include Unnamed profile')
+    expect(row.querySelector('button')?.textContent).toBe('Unnamed profile')
+    // Other names read as they are kept.
+    expect(q('[data-profile-id="1"] button').textContent).toBe('Mara Horvatprimary')
+    expect(q('[data-profile-id="1"] input').getAttribute('aria-label')).toBe('Include Mara Horvat')
+  })
+
   it('never lights the chip: it has no lit layer, whatever page is on screen', () => {
     const { q } = mount({ profiles: FIVE.slice(0, 3), selected: [1, 2, 3], current: 2 })
     const chip = chipOf(q('[data-layout]')).chip
