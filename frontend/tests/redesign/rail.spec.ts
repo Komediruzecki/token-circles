@@ -529,6 +529,10 @@ test.describe('the Orbit rail at 1280 x 720', () => {
     await expect(calculators).toHaveAttribute('aria-expanded', 'true')
     await expect(planning).toHaveAttribute('aria-expanded', 'false')
     await expect(planning).toBeFocused()
+    // Its name stays shut beside the flyout the pointer opened, and its satellites stay.
+    await settled(railBox(page))
+    await expect(planning.locator('[class*="_pill_"]')).toHaveCSS('opacity', '0')
+    await expect(planning.locator('[data-sat]').first()).toHaveCSS('opacity', '1')
 
     // A press on a control that takes focus leaves it there.
     await page.mouse.move(900, 400)
@@ -539,6 +543,39 @@ test.describe('the Orbit rail at 1280 x 720', () => {
     await prev.click()
     await expect(planning).toHaveAttribute('aria-expanded', 'false')
     await expect(prev).toBeFocused()
+  })
+
+  test('gives focus to the group when the layout changes under the list that holds it', async ({
+    page,
+  }) => {
+    await openRail(page)
+    const planning = groupToken(page, 'planning')
+    const budgets = page.getByTestId('nav-link-budgets')
+
+    // The flyout holds focus and the window widens: the open rail's list takes the flyout's place.
+    await planning.focus()
+    await page.keyboard.press('Enter')
+    await expect(budgets).toBeFocused()
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await expect(shell(page)).toHaveAttribute('data-rail', 'open')
+    await expect(planning).toBeFocused()
+
+    // The open rail's list holds it and the window narrows: the flyout takes the list's place.
+    await page.keyboard.press('ArrowRight')
+    await expect(budgets).toBeFocused()
+    await page.setViewportSize({ width: 1280, height: 720 })
+    await expect(shell(page)).toHaveAttribute('data-rail', 'rail')
+    await expect(planning).toBeFocused()
+
+    // Another tab pins the rail while the flyout holds focus.
+    await page.keyboard.press('Enter')
+    await expect(budgets).toBeFocused()
+    await page.evaluate(() => {
+      localStorage.setItem('sidebarPinned', '1')
+      window.dispatchEvent(new StorageEvent('storage', { key: 'sidebarPinned', newValue: '1' }))
+    })
+    await expect(shell(page)).toHaveAttribute('data-rail', 'open')
+    await expect(planning).toBeFocused()
   })
 
   test('open, Enter and Space fold a group in place and keep focus on it; Right moves in', async ({
@@ -1060,7 +1097,10 @@ test.describe('the Orbit rail at 1280 x 720', () => {
     await groupToken(page, 'reports').click()
     await expect(groupToken(page, 'reports')).toHaveAttribute('aria-expanded', 'true')
     expect(await longer()).toEqual([])
+    // Escape gives the keyboard's focus back to the token, and its name comes out.
     await page.keyboard.press('Escape')
+    await expect(groupToken(page, 'reports')).toBeFocused()
+    expect(await longer()).toEqual([])
     await chipOf(page).click()
     await expect(popover(page)).toBeVisible()
     expect(await longer()).toEqual([])

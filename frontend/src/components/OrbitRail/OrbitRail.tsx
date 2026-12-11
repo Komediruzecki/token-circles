@@ -13,7 +13,16 @@
  * when its group is folded, or on its node when the group is unfolded in place. It travels to the
  * next page in one move and is the only thing that moves when the page changes.
  */
-import { createEffect, createSignal, For, on, onCleanup, onMount, Show } from 'solid-js'
+import {
+  createComputed,
+  createEffect,
+  createSignal,
+  For,
+  on,
+  onCleanup,
+  onMount,
+  Show,
+} from 'solid-js'
 import { LogoMark } from '../Logo'
 import { CONTROL_ICONS, PAGE_ICONS } from './icons'
 import { layoutOrbit } from './orbitGeometry'
@@ -363,12 +372,36 @@ export function OrbitRail(props: OrbitRailProps) {
       { defer: true }
     )
   )
-  // A layout change closes whatever flyout was open.
+  // A layout change closes whatever flyout was open. To or from the open layout, a group's list
+  // is swapped for another (RailGroup.tsx), and focus in the old one would drop to the page: it goes
+  // to the group's token, the open layout's header. Where focus was is read before the swap reaches
+  // the page: a computation runs before any effect that changes the page, and the swapped list is
+  // already gone when the effect below runs.
+  let listFocus: RailGroupId | null = null
+  createComputed(
+    on(
+      layout,
+      () => {
+        const at = document.activeElement
+        const group = RAIL_GROUPS.find(
+          (g) => part(g, 'item')?.contains(at) && part(g, 'token') !== at
+        )
+        listFocus = group?.id ?? null
+      },
+      { defer: true }
+    )
+  )
   createEffect(
     on(
       layout,
       () => {
+        const lost = listFocus
+        listFocus = null
         closeFlyout()
+        const at = document.activeElement
+        if (lost !== null && (at === null || at === document.body)) {
+          parts.get(`${lost}:token`)?.focus()
+        }
       },
       { defer: true }
     )

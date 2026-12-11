@@ -313,7 +313,11 @@
   }
 }
 
-.rail[data-layout='rail'] .token:focus-visible:not([aria-expanded='true']) .pill {
+/* The keyboard's token shows its name, unless a flyout is open: the pointer opened that one, and
+   focus came back from it to the group the keyboard was in, whose name would open beside it. */
+.rail[data-layout='rail']:not(:has(.orbit[data-open]))
+  .token:focus-visible:not([aria-expanded='true'])
+  .pill {
   opacity: 1;
   clip-path: inset(0 round 999px);
   transition:
@@ -321,13 +325,15 @@
     opacity var(--motion-fast) var(--ease-standard);
 }
 
-.rail[data-layout='rail'] .token:focus-visible:not([aria-expanded='true']) .sat {
+.rail[data-layout='rail']:not(:has(.orbit[data-open]))
+  .token:focus-visible:not([aria-expanded='true'])
+  .sat {
   opacity: 0;
   transition: opacity var(--motion-fast) var(--ease-standard);
 }
 
 /* The moon sits on a satellite of the group that holds the page, so it goes with them. */
-.rail[data-layout='rail']:has(
+.rail[data-layout='rail']:not(:has(.orbit[data-open])):has(
     .group > .token[data-current]:focus-visible:not([aria-expanded='true'])
   )
   .moon {
@@ -721,7 +727,9 @@
 
 @media (prefers-reduced-motion: reduce) {
   .pill,
-  .rail[data-layout='rail'] .token:focus-visible:not([aria-expanded='true']) .pill {
+  .rail[data-layout='rail']:not(:has(.orbit[data-open]))
+    .token:focus-visible:not([aria-expanded='true'])
+    .pill {
     clip-path: none;
     transition: opacity var(--motion-fast) linear;
   }
