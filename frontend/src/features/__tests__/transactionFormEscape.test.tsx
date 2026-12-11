@@ -286,7 +286,7 @@ describe('the receipt viewer', () => {
     chip.focus()
     chip.click()
     await settle()
-    const viewer = host.querySelector('[role="dialog"][aria-label="Receipt"]')!
+    const viewer = host.querySelector('[role="dialog"][aria-labelledby="receipt-modal-heading"]')!
     expect(viewer.contains(document.activeElement)).toBe(true)
 
     viewer.querySelector<HTMLButtonElement>('button[aria-label="Close modal"]')!.click()

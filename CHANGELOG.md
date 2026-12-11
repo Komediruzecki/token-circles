@@ -46,6 +46,7 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Import says what went wrong next to what you used.** A failed step shows under its form or button, a failed Sync at its sheet's row in Connected sources, and a failed import from a preview inside the preview, not in a banner that on a phone could be a screen away.
 - **A loan's Edit and Delete are in its card's three-dot menu.** So is See every payment, the month-by-month table the loan's name used to open, while What if stays on the card.
 - **The welcome mail's Find your subscriptions opens the scan.** It opened the list of bills. With nothing imported yet, the scan says so and offers an import.
+- **Dates read day first on every page**, with the month's name: "4 Nov 2026", whatever language your browser is set to. Pages wrote "Nov 4, 2026" or "11/4/2026" before, and in time zones behind UTC, such as the Americas, several showed each date a day early.
 
 ### Fixed
 
@@ -58,6 +59,12 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Screen readers no longer find two closed dialogs on every page.** Quick entry and Add transaction stayed announced as open dialogs while shut.
 - **The Bills calendar loads in its own place.** Opening it for the first time no longer swaps the whole page, tabs and all, for a loading screen.
 - **The subscription scan keeps to your own profile.** With your data kept in this browser and several profiles selected, it proposed another profile's subscriptions as bills for yours, and it could pick another profile's category, so the add was refused.
+- **Easier to read and to tap.** Coloured words like links, amounts, trend percentages and the On Track badges read clearly in both themes, and on a phone the Dashboard, quick entry, the profile menu, the Import page and sign-in have buttons, fields and checkboxes a fingertip wide.
+- **Each screen opens in the theme it stays in.** With your system set to light, the sign-in screen opened light and turned dark a moment later, and the app went light, dark and light again as it loaded.
+- **For a range, a year or All time, the Dashboard no longer compares its totals with a single month.** The change it showed under them set the whole period against the month before it began.
+- **The change under Net Worth on Dashboard is how far your balances moved that month.** It set the month's income less spending against the month before's, so a month that added to your accounts could show a fall. It now counts what the month's entries did to your accounts: a transfer between two of them changes nothing, and neither does an entry with no account.
+- **Views on Dashboard reorders from the keyboard.** Each widget under Show more has Move up and Move down buttons, so a drag is no longer the only way to change its place.
+- **On a phone, pop-up messages such as a new badge show above the quick add button.** Across the top of the screen they covered the menu button and the page's own buttons while they showed. With a form or the quick add sheet open they show at the top instead, away from the keypad and the buttons along the bottom.
 - **A category called Groceries shows a shopping cart, and one named for a meal shows a knife and fork** (Eating out, Restaurant, Dining, Breakfast, Lunch, Dinner, Meals), and an import that creates one gives it the same icon. Before, they showed a coffee mug, and Eating out a plain tick. An icon you picked stays, and so does the mug an earlier import gave a category while you were signed in. Coffee and Cafe keep the mug.
 - **The subscription scan keeps up with a long history.** With a few thousand entries, Scan transactions on Bills and the setup wizard's subscriptions step held the page for over a second. They now find the same subscriptions in a small part of that time.
 - **The plan name on a subscription the scan finds is easier to read.** In the light theme, "Standard" beside Netflix was blue on a pale blue tint at 4.0:1. It's a darker blue now, on Bills and in setup.

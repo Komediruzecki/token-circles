@@ -3,8 +3,7 @@ import './styles/index.css'
 import { installPwaInstallListeners, registerServiceWorker } from '@pwa-kit'
 import { render } from 'solid-js/web'
 import { preloadOrbitAdd } from './components/OrbitAdd/lazyOrbitAdd'
-import { preloadOrbitRail } from './components/OrbitRail/lazyOrbitRail'
-import { railMode } from './components/OrbitRail/railState'
+import { preloadOrbitRailIfShown } from './components/OrbitRail/lazyOrbitRail'
 import { consumeAccessClearedRedirect } from './core/accessCleared'
 import { noteWaitingBuild } from './core/appVersion'
 import { installBootRecovery, markBooted } from './core/bootRecovery'
@@ -12,7 +11,7 @@ import { applyDemoModeFromUrl } from './core/demoMode'
 import { consumeEmailVerifyRedirect } from './core/emailVerification'
 import { consumeForgotPasswordLink } from './core/forgotPasswordLink'
 import { applyPlanIntentFromUrl } from './core/planIntent'
-import { applyRedesignGate, redesignShown } from './core/redesignGate'
+import { applyRedesignGate } from './core/redesignGate'
 import { Root } from './Root'
 
 // Install the stale-chunk recovery listeners before anything renders, so a failed dynamic
@@ -35,9 +34,11 @@ applyPlanIntentFromUrl()
 applyRedesignGate()
 
 // With the gate open, wider than a phone, App draws the Orbit rail, which is a chunk of its own.
-// Ask for it now, beside the entry's own start-up, so it is in by the time App draws its first
-// frame. A closed gate never asks: the chunk is not fetched at all.
-if (redesignShown() && railMode() !== 'drawer') preloadOrbitRail()
+// Ask for it now, beside the entry's own start-up, rather than when App first draws the column.
+// Until it is in, App holds the column with a placeholder of the rail's width; if it never comes,
+// the column says so and offers a reload while the page goes on (App's ChunkBoundary). A closed
+// gate never asks: the chunk is not fetched at all.
+preloadOrbitRailIfShown()
 // The add button and its fan, on every width: asked for only with the gate open (lazyOrbitAdd.ts).
 preloadOrbitAdd()
 

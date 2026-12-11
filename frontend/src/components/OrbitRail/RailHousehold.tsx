@@ -1,13 +1,13 @@
 /**
  * The household at the Orbit rail's foot: a chip showing the profiles in view, which opens the
- * profile popover beside the rail. One profile alone is drawn like a token, its disc carrying the
- * profile's initials; several are linked circles, the primary one (where new entries go) on top
- * and ringed in the accent. With no profile at all there is nothing to show, and a Login token
- * takes the chip's place.
+ * profile popover beside the rail. The chip is drawn like a token: a disc carrying the primary
+ * profile's initials (the primary is where new entries go), with a satellite on its ring for each
+ * other profile in view, placed as a group token's are. With no profile at all there is nothing
+ * to show, and a Login token takes the chip's place.
  *
- * The chip names the profiles in every layout: on its pill ('rail'), beside the circles ('open'),
- * and, on the narrow captioned rail, with a caption short enough for the column (the first name,
- * or how many profiles are in view). Its accessible name always carries the full names.
+ * Its label is the primary profile's name and how many others are in view ("Ana + 2"): on its
+ * pill ('rail') and beside the disc ('open'), where a long name gives way before the count. The
+ * captioned rail's caption is the name alone. Its accessible name says the count in words.
  *
  * The popover is rendered only while open, takes focus when it opens, and closes on Escape (focus
  * back on the chip), on a click outside it, or when focus leaves it. Its rows keep the old profile
@@ -20,9 +20,10 @@
 import { createMemo, For, onCleanup, onMount, Show } from 'solid-js'
 import profileStyles from '../Profile.module.css'
 import { CONTROL_ICONS, RailIcon } from './icons'
+import { satelliteAngle } from './orbitGeometry'
 import styles from './OrbitRail.module.css'
 import own from './RailHousehold.module.css'
-import { RailToken } from './RailToken'
+import { placePill, RailToken } from './RailToken'
 
 export interface HouseholdProfile {
   readonly id: number
@@ -52,10 +53,8 @@ export interface RailHouseholdProps {
 }
 
 const POPOVER_ID = 'rail-household'
-/** The chip draws up to three circles; past three, two and a count of the rest. */
-const MAX_CIRCLES = 3
-/** A name this long or shorter fits the captioned rail's 80 px column at 12 px. */
-const CAPTION_CHARS = 11
+/** Past this many, the satellites stop and the count on the label carries the rest. */
+const MAX_SATELLITES = 8
 
 /**
  * A word's letters. Where the browser segments text, a letter stays whole even when it is an emoji
@@ -87,23 +86,16 @@ export function initialsOf(name: string): string {
   return first.toUpperCase() + second
 }
 
-/** The caption under the chip on the captioned rail: short enough for its column. */
-export function chipCaption(names: readonly string[]): string {
-  if (names.length > 1) return `${names.length} profiles`
-  const name = names[0]?.trim() ?? ''
-  if (name.length <= CAPTION_CHARS) return name
-  return name.split(/\s+/)[0]
-}
-
-interface Circle {
-  readonly key: string
-  readonly text: string
-  readonly kind: 'primary' | 'other' | 'more' | 'none'
+/**
+ * A profile's name on the chip. A blank one reads "Unnamed profile": a local-first rename stored a
+ * name as sent before profiles shared one set of rules, and a rename that sends it back keeps it.
+ */
+function chipNameOf(profile: HouseholdProfile): string {
+  return profile.name.trim() || 'Unnamed profile'
 }
 
 export function RailHousehold(props: RailHouseholdProps) {
   let chip: HTMLButtonElement | undefined
-  let circlesEl: HTMLSpanElement | undefined
   let wrapper: HTMLDivElement | undefined
 
   /** The profiles in view, the primary first. */
@@ -114,28 +106,18 @@ export function RailHousehold(props: RailHouseholdProps) {
     const first = inView.find((p) => p.id === current)
     return first ? [first, ...inView.filter((p) => p !== first)] : inView
   })
-  const circles = createMemo((): Circle[] => {
-    const list = shown()
-    if (list.length === 0) return [{ key: 'none', text: '?', kind: 'none' }]
-    const drawn = list.length > MAX_CIRCLES ? list.slice(0, MAX_CIRCLES - 1) : list
-    const out: Circle[] = drawn.map((p, i) => ({
-      key: String(p.id),
-      text: initialsOf(p.name),
-      kind: i === 0 && p.id === props.currentId() ? 'primary' : 'other',
-    }))
-    if (list.length > drawn.length) {
-      out.push({ key: 'more', text: `+${list.length - drawn.length}`, kind: 'more' })
-    }
-    return out
-  })
-  const names = () => shown().map((p) => p.name)
-  const accessibleName = () =>
-    names().length > 1 ? `${names().length} profiles: ${props.chipLabel()}` : props.chipLabel()
-
-  // The pill sits where the circles are, as a token's sits where its disc is.
-  const placePill = () => {
-    if (!chip || !circlesEl) return
-    chip.style.setProperty('--pill-y', `${circlesEl.getBoundingClientRect().top - 4}px`)
+  const primary = () => shown().at(0)
+  /** How many other profiles are in view. */
+  const others = () => Math.max(0, shown().length - 1)
+  const satellites = createMemo(() =>
+    Array.from({ length: Math.min(others(), MAX_SATELLITES) }, (_, i) => i)
+  )
+  const accessibleName = () => {
+    const first = primary()
+    if (!first) return props.chipLabel()
+    const more = others()
+    if (more === 0) return chipNameOf(first)
+    return `${chipNameOf(first)} and ${more} more ${more === 1 ? 'profile' : 'profiles'}`
   }
 
   const close = (refocus: boolean) => {
@@ -180,32 +162,39 @@ export function RailHousehold(props: RailHouseholdProps) {
             type="button"
             class={`${styles.token} ${styles.chip}`}
             data-test-id="profile-dropdown-btn"
-            data-caption={chipCaption(names())}
             aria-label={accessibleName()}
             aria-haspopup="dialog"
             aria-expanded={props.open()}
             aria-controls={props.open() ? POPOVER_ID : undefined}
-            onPointerEnter={placePill}
-            onFocus={placePill}
+            onPointerEnter={(e) => {
+              placePill(e.currentTarget)
+            }}
+            onFocus={(e) => {
+              placePill(e.currentTarget)
+            }}
             onClick={() => {
               props.onToggle()
             }}
           >
-            <span
-              ref={circlesEl}
-              class={styles.circles}
-              data-single={shown().length === 1 ? '' : undefined}
-              aria-hidden="true"
-            >
-              <For each={circles()}>
-                {(circle) => (
-                  <span class={styles.circle} data-kind={circle.kind}>
-                    {circle.text}
-                  </span>
+            <span class={styles.disc} data-none={primary() ? undefined : ''} aria-hidden="true">
+              <span class={styles.initial}>{primary() ? initialsOf(primary()!.name) : '?'}</span>
+              <For each={satellites()}>
+                {(i) => (
+                  <span
+                    class={styles.sat}
+                    style={{ '--a': `${satelliteAngle(i, satellites().length)}deg` }}
+                  />
                 )}
               </For>
             </span>
-            <span class={styles.pill}>{props.chipLabel()}</span>
+            <span class={styles.pill}>
+              <span class={styles.chipName}>
+                {primary() ? chipNameOf(primary()!) : props.chipLabel()}
+              </span>
+              <Show when={others() > 0}>
+                <span class={styles.chipMore}>{` + ${others()}`}</span>
+              </Show>
+            </span>
             <RailIcon glyph={CONTROL_ICONS.chevDown} size={16} class={styles.chipChev} />
           </button>
           <Show when={props.open()}>

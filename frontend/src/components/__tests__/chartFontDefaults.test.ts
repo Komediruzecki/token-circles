@@ -83,9 +83,10 @@ describe('charts on pages', () => {
     }
   })
 
-  it('chartFontDefaults.ts imports nothing but the gate (and Chart.js types)', () => {
+  it('chartFontDefaults.ts imports nothing but the gate and its names (and Chart.js types)', () => {
     const { specifiers } = reached([resolve(SRC, 'components/chartFontDefaults.ts')])
-    expect([...specifiers]).toEqual(['../core/redesignGate'])
+    // The gate keeps its two names in a module of their own, which the build's head script reads.
+    expect([...specifiers]).toEqual(['../core/redesignGate', './redesignNames'])
   })
 
   it('reach no font file from Chart.tsx or ChartWrapper.tsx', () => {

@@ -16,12 +16,23 @@ export interface Files {
   css: string[]
 }
 
+/** A marker held to the source file it names (`file`, from the frontend folder). */
+export interface SourceMarker extends Marker {
+  readonly file: string
+}
+
 export const RAIL_MARKERS: readonly Marker[]
+export const FAILED_COLUMN_MARKERS: readonly SourceMarker[]
 export const FAN_MARKERS: readonly Marker[]
 export const ENTRY_CONTROLS: readonly Marker[]
 export const OVERRIDE_MARKERS: readonly string[]
+/** The attribute of the template that names the gate-open chunks; a closed page has none. */
+export const GATE_CHUNKS_MARK: string
 
-/** What a built page loads before the app starts, in page order, as paths in the build. */
+/**
+ * What a built page loads before the app starts, in page order, as paths in the build; not what a
+ * `<template>` holds, which the browser never loads.
+ */
 export function pageLoads(html: string): Files
 
 /** The problems with a build, none when its entry is free of the rail and the add fan. */

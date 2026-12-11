@@ -83,7 +83,7 @@
   border-radius: 6px;
   background: none;
   border: 0;
-  color: var(--primary);
+  color: var(--primary-text);
   font-size: 13px;
   font-weight: 600;
   text-align: left;
@@ -169,11 +169,11 @@
 }
 
 .itemAmount.income {
-  color: var(--income);
+  color: var(--income-text);
 }
 
 .itemAmount.expense {
-  color: var(--expense);
+  color: var(--expense-text);
 }
 
 .itemAmount.transfer {
@@ -201,11 +201,11 @@
 
 .itemAction:hover {
   background: var(--table-hover);
-  color: var(--primary);
+  color: var(--primary-text);
 }
 
 .itemActionDanger:hover {
-  color: var(--danger);
+  color: var(--danger-text);
 }
 
 /* Modal */

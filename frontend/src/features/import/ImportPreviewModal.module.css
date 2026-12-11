@@ -87,7 +87,8 @@
   font-size: 13.5px;
   line-height: 1.45;
   font-weight: 500;
-  color: var(--danger);
+  /* Words on the red tint: --danger is 3.8:1 there in Dawn and 3.4:1 on Orbit's floating surface. */
+  color: var(--danger-text);
   background: rgba(239, 68, 68, 0.1);
   border: 1px solid rgba(239, 68, 68, 0.3);
 }

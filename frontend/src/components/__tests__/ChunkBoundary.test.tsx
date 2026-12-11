@@ -1,0 +1,197 @@
+/**
+ * ChunkBoundary: a part of the page that arrives in a chunk of its own (the Orbit rail), with
+ * what stands in its place while the chunk loads and when it does not arrive.
+ *
+ * - A chunk that fails to load: `failed`, logged; `held` while an automatic reload is on its way.
+ * - A chunk that does not come: `failed` after CHUNK_WAIT_MS, and the part if it comes after all.
+ * - Any other error is a bug in the part: it goes on to the app's root boundary.
+ * - Once `failed` has stood in, the part is not asked for again in this page: drawn again, the
+ *   boundary shows `failed` at once.
+ *
+ * Each case names its own part: the boundary remembers failures by name for the page's life.
+ */
+import { createSignal, ErrorBoundary, lazy, Show } from 'solid-js'
+import { render } from 'solid-js/web'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { logger } from '../../core/logger'
+import { CHUNK_WAIT_MS, ChunkBoundary } from '../ChunkBoundary'
+import type { Component } from 'solid-js'
+import type * as BootRecovery from '../../core/bootRecovery'
+
+// bootRecovery's in-flight flag is a signal: the boundary holds its place while it is set.
+const recovery = vi.hoisted(() => ({ set: (_value: boolean) => {} }))
+vi.mock('../../core/bootRecovery', async (importOriginal) => {
+  const real = await importOriginal<typeof BootRecovery>()
+  const { createSignal: signal } = await import('solid-js')
+  const [inFlight, setInFlight] = signal(false)
+  recovery.set = setInFlight
+  return { ...real, isChunkRecoveryInFlight: inFlight }
+})
+
+let part = 0
+let host: HTMLDivElement
+let dispose: (() => void) | undefined
+
+beforeEach(() => {
+  part += 1
+  host = document.createElement('div')
+  document.body.appendChild(host)
+  vi.spyOn(logger, 'errorWithStack').mockImplementation(() => {})
+  vi.spyOn(logger, 'warn').mockImplementation(() => {})
+})
+
+afterEach(() => {
+  dispose?.()
+  dispose = undefined
+  host.remove()
+  recovery.set(false)
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+})
+
+/** A promise to settle by hand, as a chunk's request does. */
+function deferred<T>() {
+  let resolve!: (value: T) => void
+  let reject!: (reason: unknown) => void
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res
+    reject = rej
+  })
+  return { promise, resolve, reject }
+}
+
+const Part: Component = () => <span data-testid="part">the part</span>
+
+/**
+ * The boundary as App draws it, inside a root boundary of its own, under a switch that takes it
+ * away and draws it again (a window narrowed past the rail and widened back).
+ */
+function mount(load: () => Promise<{ default: Component }>) {
+  const loader = vi.fn(load)
+  const Lazy = lazy(loader)
+  const [drawn, setDrawn] = createSignal(true)
+  const name = `part-${part}`
+  dispose = render(
+    () => (
+      <ErrorBoundary fallback={(err) => <p data-testid="root">{String(err)}</p>}>
+        <Show when={drawn()}>
+          <ChunkBoundary
+            part={name}
+            held={<i data-testid="held" />}
+            failed={<b data-testid="failed">The menu did not load.</b>}
+          >
+            <Lazy />
+          </ChunkBoundary>
+        </Show>
+      </ErrorBoundary>
+    ),
+    host
+  )
+  return { loader, setDrawn }
+}
+
+const shown = (id: string) => host.querySelector(`[data-testid="${id}"]`) !== null
+const showing = () => ['held', 'failed', 'part', 'root'].filter(shown)
+
+/** Let settled promises run their handlers. */
+async function settle() {
+  for (let i = 0; i < 10; i++) await Promise.resolve()
+}
+
+const missing = () =>
+  new TypeError('Failed to fetch dynamically imported module: http://localhost/assets/Part-a1.js')
+
+describe('ChunkBoundary', () => {
+  it('holds the place while the chunk loads, then draws the part', async () => {
+    const chunk = deferred<{ default: Component }>()
+    mount(() => chunk.promise)
+    expect(showing()).toEqual(['held'])
+    chunk.resolve({ default: Part })
+    await settle()
+    expect(showing()).toEqual(['part'])
+  })
+
+  it('shows the failed part when its chunk does not load, and logs it', async () => {
+    mount(() => Promise.reject(missing()))
+    await settle()
+    expect(showing()).toEqual(['failed'])
+    expect(logger.errorWithStack).toHaveBeenCalledWith(
+      'A part of the page failed to load',
+      expect.any(TypeError),
+      'ChunkBoundary'
+    )
+  })
+
+  it('lets any other error go on to the root boundary', async () => {
+    const Broken: Component = () => {
+      throw new TypeError("Cannot read properties of undefined (reading 'name')")
+    }
+    mount(() => Promise.resolve({ default: Broken }))
+    await settle()
+    expect(showing()).toEqual(['root'])
+    expect(host.textContent).toContain("reading 'name'")
+  })
+
+  it('holds the place while the automatic reload is on its way, then shows the failed part', async () => {
+    // A build's first failure: bootRecovery has prevented Vite's error and is reloading, so the
+    // import resolves to nothing and reading the part from it throws.
+    recovery.set(true)
+    mount(() => Promise.resolve(undefined as unknown as { default: Component }))
+    await settle()
+    expect(showing()).toEqual(['held'])
+    recovery.set(false)
+    expect(showing()).toEqual(['failed'])
+  })
+
+  it(`says the part did not load after ${CHUNK_WAIT_MS} ms without its chunk`, async () => {
+    vi.useFakeTimers()
+    mount(() => new Promise(() => {}))
+    await settle()
+    vi.advanceTimersByTime(CHUNK_WAIT_MS - 1)
+    expect(showing()).toEqual(['held'])
+    vi.advanceTimersByTime(1)
+    expect(showing()).toEqual(['failed'])
+    expect(logger.warn).toHaveBeenCalled()
+  })
+
+  it('draws the part if its chunk comes after the failed part has stood in', async () => {
+    vi.useFakeTimers()
+    const chunk = deferred<{ default: Component }>()
+    const { loader, setDrawn } = mount(() => chunk.promise)
+    vi.advanceTimersByTime(CHUNK_WAIT_MS)
+    expect(showing()).toEqual(['failed'])
+    chunk.resolve({ default: Part })
+    await settle()
+    expect(showing()).toEqual(['part'])
+    // It came: drawn again, the part is drawn, from the chunk already in.
+    setDrawn(false)
+    setDrawn(true)
+    await settle()
+    expect(showing()).toEqual(['part'])
+    expect(loader).toHaveBeenCalledTimes(1)
+  })
+
+  it('drawn again after its chunk failed, shows the failed part at once and asks for nothing', async () => {
+    const { loader, setDrawn } = mount(() => Promise.reject(missing()))
+    await settle()
+    expect(showing()).toEqual(['failed'])
+    setDrawn(false)
+    expect(showing()).toEqual([])
+    setDrawn(true)
+    expect(showing()).toEqual(['failed'])
+    await settle()
+    expect(showing()).toEqual(['failed'])
+    expect(loader).toHaveBeenCalledTimes(1)
+  })
+
+  it('drawn again after it stood in for a chunk that never came, shows the failed part at once', async () => {
+    vi.useFakeTimers()
+    const { loader, setDrawn } = mount(() => new Promise(() => {}))
+    vi.advanceTimersByTime(CHUNK_WAIT_MS)
+    expect(showing()).toEqual(['failed'])
+    setDrawn(false)
+    setDrawn(true)
+    expect(showing()).toEqual(['failed'])
+    expect(loader).toHaveBeenCalledTimes(1)
+  })
+})

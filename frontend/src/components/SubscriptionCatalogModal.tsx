@@ -410,17 +410,18 @@ export function SubscriptionCatalogModal(props: SubscriptionCatalogModalProps) {
         if (e.target === e.currentTarget) props.onClose()
       }}
     >
+      {/* Modal only while open: it stays in the page when closed. */}
       <div
         ref={modalRef}
         class={styles.modal}
         role="dialog"
-        aria-modal="true"
+        aria-modal={props.isOpen() ? 'true' : undefined}
         aria-label="Subscription catalog"
       >
         <div class={styles.head}>
           <div>
             <h2 class={styles.title}>Add subscriptions</h2>
-            <p class={styles.sub}>Tap the ones you have · pick a plan or type your price</p>
+            <p class={styles.sub}>Pick the ones you have · choose a plan or type your price</p>
           </div>
           <button class={styles.close} onClick={props.onClose} aria-label="Close" type="button">
             <svg

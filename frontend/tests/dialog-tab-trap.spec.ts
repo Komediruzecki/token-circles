@@ -363,9 +363,9 @@ test.describe('Tab stays inside the dialog on top @smoke', () => {
       inside: page.getByRole('dialog', { name: 'Dashboard Views' }),
     })
     await keepsTab(page, {
-      name: 'Take a Tour',
+      name: 'Tours',
       opener: page.getByTestId('whats-new-btn'),
-      inside: page.getByRole('dialog', { name: 'Take a Tour' }),
+      inside: page.getByRole('dialog', { name: 'Tours' }),
     })
     const profileButton = page.getByTestId('profile-dropdown-btn')
     await keepsTab(page, {

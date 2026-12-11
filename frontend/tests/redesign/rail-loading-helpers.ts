@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 
 /**
  * Shared by rail-loading.spec.ts (the dev server) and rail-build.spec.ts (a real build): how the
@@ -10,6 +10,39 @@ export const RAIL_MODULE = /\/(?:OrbitRail\/OrbitRail\.tsx(?:\?|$)|assets\/Orbit
 
 export const railBox = (page: Page) => page.locator('[data-test-id="app-shell"] > [data-layout]')
 export const placeholder = (page: Page) => page.getByTestId('rail-placeholder')
+/** The rail's column when its chunk failed to load, and the control that reloads the page. */
+export const failedColumn = (page: Page) => page.getByTestId('rail-failed')
+export const reloadControl = (page: Page) =>
+  failedColumn(page).getByRole('button', { name: 'Reload', exact: true })
+/** The app's root crash screen, in either of its two flavours. */
+export const crashScreen = (page: Page) =>
+  page.getByRole('heading', { name: /^(?:Update available|App Crashed)$/ })
+
+/** Press Tab from the top of the page until `target` has focus; how many presses it took, or 0. */
+export async function tabsTo(page: Page, target: Locator, most = 8): Promise<number> {
+  await page.evaluate(() => {
+    ;(document.activeElement as HTMLElement | null)?.blur()
+  })
+  for (let presses = 1; presses <= most; presses++) {
+    await page.keyboard.press('Tab')
+    if (await target.evaluate((el) => el === document.activeElement)) return presses
+  }
+  return 0
+}
+
+/**
+ * Click `control` and wait for the page to load again: true when a new document replaced the one
+ * the click was made on.
+ */
+export async function reloadsOnClick(page: Page, control: Locator): Promise<boolean> {
+  await page.evaluate(() => {
+    ;(window as unknown as { __beforeReload?: boolean }).__beforeReload = true
+  })
+  await Promise.all([page.waitForEvent('load', { timeout: 30000 }), control.click()])
+  return page.evaluate(
+    () => (window as unknown as { __beforeReload?: boolean }).__beforeReload === undefined
+  )
+}
 
 export interface Frame {
   /** main's left edge, or null while there is no main to draw. */
@@ -75,6 +108,19 @@ export function holdBack() {
     },
   }
 }
+
+/** The rail's ground as its tokens give it, in the form groundOf reads: what the rail wears. */
+export const tokenGround = (page: Page) =>
+  page.evaluate(() => {
+    const probe = document.createElement('div')
+    probe.style.background = 'var(--sidebar-bg)'
+    probe.style.borderRight = '1px solid var(--sidebar-line)'
+    document.body.append(probe)
+    const style = window.getComputedStyle(probe)
+    const ground = { background: style.backgroundColor, border: style.borderRightColor }
+    probe.remove()
+    return ground
+  })
 
 /** The rail's or the placeholder's ground: its background and its right border's colour. */
 export const groundOf = (page: Page, selector: string) =>

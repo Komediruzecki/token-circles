@@ -85,6 +85,8 @@ export function isChunkLoadError(err: unknown): boolean {
     /error loading dynamically imported module/i.test(msg) ||
     /Importing a module script failed/i.test(msg) ||
     /Failed to load module script/i.test(msg) ||
+    // Vite's preload helper, when a chunk's stylesheet does not load: the chunk is gone all the same.
+    /Unable to preload CSS/i.test(msg) ||
     /'text\/html'/i.test(msg) ||
     /Unexpected token '<'/i.test(msg) ||
     /ChunkLoadError/i.test(msg)

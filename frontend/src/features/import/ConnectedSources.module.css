@@ -38,7 +38,7 @@
   gap: 6px;
   font-size: 12px;
   font-weight: 500;
-  color: var(--primary);
+  color: var(--primary-text);
   background: var(--primary-bg);
   border: 1px solid color-mix(in oklab, var(--primary) 28%, var(--border));
   border-radius: 8px;
@@ -82,7 +82,8 @@
   font-size: 13.5px;
   line-height: 1.45;
   font-weight: 500;
-  color: var(--danger);
+  /* Words on the red tint: --danger is 3.8:1 there in Dawn and 3.4:1 on Orbit's floating surface. */
+  color: var(--danger-text);
   background: rgba(239, 68, 68, 0.1);
   border: 1px solid rgba(239, 68, 68, 0.3);
 }
@@ -182,7 +183,7 @@
   cursor: default;
 }
 .schedulePill.on {
-  color: var(--primary);
+  color: var(--primary-text);
   border-color: color-mix(in oklab, var(--primary) 40%, var(--border));
   background: var(--primary-bg);
 }

@@ -13,7 +13,16 @@
  * when its group is folded, or on its node when the group is unfolded in place. It travels to the
  * next page in one move and is the only thing that moves when the page changes.
  */
-import { createEffect, createSignal, For, on, onCleanup, onMount, Show } from 'solid-js'
+import {
+  createComputed,
+  createEffect,
+  createSignal,
+  For,
+  on,
+  onCleanup,
+  onMount,
+  Show,
+} from 'solid-js'
 import { LogoMark } from '../Logo'
 import { CONTROL_ICONS, PAGE_ICONS } from './icons'
 import { layoutOrbit } from './orbitGeometry'
@@ -93,7 +102,7 @@ export function OrbitRail(props: OrbitRailProps) {
   }
 
   // --- Groups: unfolded in place on the open rail (kept), a flyout otherwise (one at a time) ---
-  // A group the user has folded or unfolded keeps that choice (sidebarGroupsOpen). One with no
+  // A group the user has folded or unfolded keeps that choice (GROUPS_OPEN_KEY). One with no
   // choice stored starts folded, unless it holds the page on screen while the rail is open: that
   // one unfolds, so the page's own row shows. Only the user's choices are stored.
   const [groupsOpen, setGroupsOpen] = createSignal(readGroupsOpen())
@@ -149,21 +158,29 @@ export function OrbitRail(props: OrbitRailProps) {
     if (group) setOrbits({ ...orbits(), [group.id]: measure(group) })
   }
 
+  // Focus inside a flyout that closes would drop to the page's body: it goes to the group's token,
+  // whatever closed it (the pointer leaving, another group opening, a press elsewhere).
+  const holdsFocus = (id: RailGroupId) =>
+    parts.get(`${id}:list`)?.contains(document.activeElement) === true
   const openFlyout = (group: RailGroup, how: OpenHow) => {
     stopTimers()
     exit = null
+    const before = openId()
+    const refocus = before !== null && before !== group.id && holdsFocus(before)
     setOrbits({ ...orbits(), [group.id]: measure(group) })
     openHow = how
     setOpenId(group.id)
+    if (refocus) parts.get(`${before}:token`)?.focus()
   }
   const closeFlyout = (returnFocus = false) => {
     stopTimers()
     exit = null
     const id = openId()
     if (id === null) return
+    const refocus = returnFocus || holdsFocus(id)
     openHow = null
     setOpenId(null)
-    if (returnFocus) parts.get(`${id}:token`)?.focus()
+    if (refocus) parts.get(`${id}:token`)?.focus()
   }
 
   const expanded = (group: RailGroup) =>
@@ -197,9 +214,14 @@ export function OrbitRail(props: OrbitRailProps) {
     label,
     expanded,
     orbit: (group) => orbits()[group.id] ?? fallbackOrbit(group),
-    register: (group, name, el) => parts.set(`${group.id}:${name}`, el),
+    register: (group, name, el) => {
+      parts.set(`${group.id}:${name}`, el)
+      if (name === 'list' && el.tagName === 'UL') watchSize(el)
+    },
     tokenClick: (group, e) => {
-      // A click from the keyboard (Enter or Space) has no pointer detail: it also moves focus in.
+      // A click from the keyboard (Enter or Space) has no pointer detail. On a flyout it also
+      // moves focus in; in the open layout the header is a disclosure and keeps focus, so its
+      // new state is announced, and the arrow keys move in.
       const fromKey = e.detail === 0
       clearTimeout(dwell)
       if (expanded(group)) {
@@ -209,7 +231,7 @@ export function OrbitRail(props: OrbitRailProps) {
         return
       }
       expand(group, fromKey ? 'key' : 'click')
-      if (fromKey) firstLink(group)?.focus()
+      if (fromKey && layout() !== 'open') firstLink(group)?.focus()
     },
     tokenKey: (group, e) => {
       if (e.key === 'ArrowRight') {
@@ -350,12 +372,36 @@ export function OrbitRail(props: OrbitRailProps) {
       { defer: true }
     )
   )
-  // A layout change closes whatever flyout was open.
+  // A layout change closes whatever flyout was open. To or from the open layout, a group's list
+  // is swapped for another (RailGroup.tsx), and focus in the old one would drop to the page: it goes
+  // to the group's token, the open layout's header. Where focus was is read before the swap reaches
+  // the page: a computation runs before any effect that changes the page, and the swapped list is
+  // already gone when the effect below runs.
+  let listFocus: RailGroupId | null = null
+  createComputed(
+    on(
+      layout,
+      () => {
+        const at = document.activeElement
+        const group = RAIL_GROUPS.find(
+          (g) => part(g, 'item')?.contains(at) && part(g, 'token') !== at
+        )
+        listFocus = group?.id ?? null
+      },
+      { defer: true }
+    )
+  )
   createEffect(
     on(
       layout,
       () => {
+        const lost = listFocus
+        listFocus = null
         closeFlyout()
+        const at = document.activeElement
+        if (lost !== null && (at === null || at === document.body)) {
+          parts.get(`${lost}:token`)?.focus()
+        }
       },
       { defer: true }
     )
@@ -377,22 +423,31 @@ export function OrbitRail(props: OrbitRailProps) {
     if (!groupOf(props.activePage())) placeMoon(true)
   }
 
+  const resize = () => {
+    placeMoon(true)
+    remeasure()
+    updateMore()
+  }
+  // The lists grow when a group unfolds in place, which the scrolling box alone does not report.
+  // A group's list in place is watched from when it mounts, which is when the open layout does.
+  const sizes = typeof ResizeObserver === 'function' ? new ResizeObserver(resize) : undefined
+  const watchSize = (el: HTMLElement) => {
+    if (!sizes) return
+    sizes.observe(el)
+    onCleanup(() => {
+      sizes.unobserve(el)
+    })
+  }
+
   onMount(() => {
-    const resize = () => {
-      placeMoon(true)
-      remeasure()
-      updateMore()
-    }
-    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(resize) : undefined
-    observer?.observe(scrollEl)
-    // The lists grow when a group unfolds in place, which the scrolling box alone does not report.
-    for (const list of scrollEl.querySelectorAll('ul')) observer?.observe(list)
+    sizes?.observe(scrollEl)
+    for (const list of scrollEl.querySelectorAll('ul')) sizes?.observe(list)
     updateMore()
     window.addEventListener('resize', resize)
     window.addEventListener('pointermove', onPointerMove)
     document.addEventListener('pointerdown', onPointerDown)
     onCleanup(() => {
-      observer?.disconnect()
+      sizes?.disconnect()
       window.removeEventListener('resize', resize)
       window.removeEventListener('pointermove', onPointerMove)
       document.removeEventListener('pointerdown', onPointerDown)

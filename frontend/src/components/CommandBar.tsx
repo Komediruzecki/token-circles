@@ -284,6 +284,8 @@ export function CommandBar(props: CommandBarProps) {
         if (e.target === e.currentTarget) props.onClose()
       }}
     >
+      {/* Modal only while open: the bar stays in the page when closed, and an open dialog sends
+          a phone's toasts to the top (Toast.module.css). */}
       <div
         class={styles.bar}
         role="dialog"

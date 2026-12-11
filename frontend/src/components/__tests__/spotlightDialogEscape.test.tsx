@@ -3,9 +3,9 @@
  * tour is drawn over the page (z-index 10000 against 1000 to 9999 for the dialogs), so only the
  * tour acts. The next Escape is the dialog's.
  *
- * Measured on 26 Nov 2026: with a tour started from Take a Tour and the shortcuts list opened with
+ * Measured on 26 Nov 2026: with a tour started from Tours and the shortcuts list opened with
  * "?", one Escape ended the tour and shut the list. The dialogs' Escape (utils/dialogFocus.ts) was
- * listening from Take a Tour on, before the tour was, so it shut the list first, and the tour's
+ * listening from Tours on, before the tour was, so it shut the list first, and the tour's
  * listener does not ask whether Escape was spent.
  */
 import { createSignal, Show } from 'solid-js'
@@ -73,7 +73,7 @@ describe('Escape during a running tour with a dialog open', () => {
       ),
       host
     )
-    // The dialog's Escape listens first, as it does once Take a Tour has been open.
+    // The dialog's Escape listens first, as it does once Tours has been open.
     setOpen(true)
     await settle()
     setTourSteps([

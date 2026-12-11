@@ -3,16 +3,18 @@
  * rail takes its desktop layout, 'rail'. What is checked here is what a screen reader and a
  * keyboard get: one nav named Main holding every page once, its label always in the tree, the
  * page on screen marked current, and groups that are disclosure buttons: Enter, Space or Right
- * opens one and moves focus to its first page, Up and Down walk it, Escape or Left closes it and
- * hands focus back. Layout, motion and colour are measured in the browser (tests/redesign).
+ * opens a flyout and moves focus to its first page (in the open layout Enter and Space keep focus
+ * on the header), Up and Down walk it, Escape or Left closes it and hands focus back. Layout,
+ * motion and colour are measured in the browser (tests/redesign).
  */
 import { createSignal } from 'solid-js'
 import { render } from 'solid-js/web'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { satelliteAngle } from '../orbitGeometry'
 import { OrbitRail } from '../OrbitRail'
 import styles from '../OrbitRail.module.css'
-import { chipCaption, initialsOf } from '../RailHousehold'
-import { RAIL_GROUPS, RAIL_PAGES } from '../railModel'
+import { initialsOf } from '../RailHousehold'
+import { GROUPS_OPEN_KEY, RAIL_GROUPS, RAIL_PAGES } from '../railModel'
 import { PIN_KEY, resetRailStateForTests } from '../railState'
 
 const LABELS: Record<string, string> = {
@@ -154,6 +156,15 @@ const key = (el: Element, k: string) =>
   el.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }))
 const click = (el: Element, detail: number) =>
   el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail }))
+/** A mouse pointer's enter or leave, which the flyouts listen for (pointer events do not bubble). */
+const pointer = (el: Element, type: 'pointerenter' | 'pointerleave', at = { x: 0, y: 0 }) => {
+  const e = new MouseEvent(type, { clientX: at.x, clientY: at.y })
+  Object.defineProperty(e, 'pointerType', { value: 'mouse' })
+  el.dispatchEvent(e)
+}
+/** Longer than the pointer's dwell before a flyout opens, and its grace before one closes. */
+const DWELL = 200
+const GRACE = 300
 const groupButton = (host: HTMLElement, label: string) => {
   const found = [...host.querySelectorAll('button[aria-expanded]')].find(
     (b) => b.textContent?.trim() === label
@@ -323,7 +334,7 @@ describe('the Orbit rail', () => {
     expect(planning.getAttribute('aria-expanded')).toBe('false')
     click(planning, 1)
     expect(planning.getAttribute('aria-expanded')).toBe('true')
-    expect(JSON.parse(localStorage.getItem('sidebarGroupsOpen')!)).toEqual({ Planning: true })
+    expect(JSON.parse(localStorage.getItem(GROUPS_OPEN_KEY)!)).toEqual({ Planning: true })
     const list = document.getElementById(planning.getAttribute('aria-controls')!)!
     expect(list.hidden).toBe(false)
   })
@@ -335,7 +346,7 @@ describe('the Orbit rail', () => {
     for (const other of ['Planning', 'Calculators', 'Tools']) {
       expect(groupButton(host, other).getAttribute('aria-expanded')).toBe('false')
     }
-    expect(localStorage.getItem('sidebarGroupsOpen')).toBeNull()
+    expect(localStorage.getItem(GROUPS_OPEN_KEY)).toBeNull()
     // Every layout marks the group the page is in.
     expect(groupButton(host, 'Reports').hasAttribute('data-current')).toBe(true)
     // A page in another group opens that group too; the first stays as it was.
@@ -348,13 +359,136 @@ describe('the Orbit rail', () => {
 
   it("keeps a group's stored choice over the page on screen", () => {
     localStorage.setItem(PIN_KEY, '1')
-    localStorage.setItem('sidebarGroupsOpen', JSON.stringify({ Reports: false }))
+    localStorage.setItem(GROUPS_OPEN_KEY, JSON.stringify({ Reports: false }))
     const { host, setPage } = mount({ page: 'tags' })
     const reports = groupButton(host, 'Reports')
     expect(reports.getAttribute('aria-expanded')).toBe('false')
     expect(reports.hasAttribute('data-current')).toBe(true)
     setPage('analytics')
     expect(reports.getAttribute('aria-expanded')).toBe('false')
+  })
+
+  it("keeps its open groups under a key of its own, and leaves the old sidebar's alone", () => {
+    localStorage.setItem(PIN_KEY, '1')
+    // The old sidebar's own choices, under its own names, which the rail must not read.
+    const old = JSON.stringify({ Planning: true, Analytics: false })
+    localStorage.setItem('sidebarGroupsOpen', old)
+    const { host } = mount()
+    expect(GROUPS_OPEN_KEY).not.toBe('sidebarGroupsOpen')
+    const planning = groupButton(host, 'Planning')
+    expect(planning.getAttribute('aria-expanded')).toBe('false')
+    click(planning, 1)
+    expect(JSON.parse(localStorage.getItem(GROUPS_OPEN_KEY)!)).toEqual({ Planning: true })
+    expect(localStorage.getItem('sidebarGroupsOpen')).toBe(old)
+  })
+
+  it('on the open rail, Enter or Space folds and unfolds a group in place; focus stays on it', () => {
+    localStorage.setItem(PIN_KEY, '1')
+    const { host, q } = mount()
+    const tools = groupButton(host, 'Tools')
+    tools.focus()
+    click(tools, 0)
+    expect(tools.getAttribute('aria-expanded')).toBe('true')
+    expect(document.activeElement).toBe(tools)
+    click(tools, 0)
+    expect(tools.getAttribute('aria-expanded')).toBe('false')
+    expect(document.activeElement).toBe(tools)
+    // Right moves in, unfolding the group first; Left comes back out.
+    key(tools, 'ArrowRight')
+    expect(tools.getAttribute('aria-expanded')).toBe('true')
+    expect(document.activeElement).toBe(q('[data-test-id="nav-link-housing"]'))
+    key(document.activeElement!, 'ArrowLeft')
+    expect(document.activeElement).toBe(tools)
+  })
+
+  it('gives focus to the token when the pointer leaves a flyout that holds it, and it closes', () => {
+    vi.useFakeTimers()
+    try {
+      const { host, q } = mount()
+      const planning = groupButton(host, 'Planning')
+      const item = planning.closest('li')!
+      pointer(item, 'pointerenter')
+      vi.advanceTimersByTime(DWELL)
+      expect(planning.getAttribute('aria-expanded')).toBe('true')
+      // Tab carries focus into the flyout the pointer opened; then the pointer wanders off.
+      q('[data-test-id="nav-link-budgets"]').focus()
+      pointer(item, 'pointerleave', { x: 900, y: 400 })
+      vi.advanceTimersByTime(GRACE)
+      expect(planning.getAttribute('aria-expanded')).toBe('false')
+      expect(document.activeElement).toBe(planning)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it("gives focus to the token when the pointer opens another group's flyout over one that holds it", () => {
+    vi.useFakeTimers()
+    try {
+      const { host, q } = mount()
+      const planning = groupButton(host, 'Planning')
+      const calculators = groupButton(host, 'Calculators')
+      planning.focus()
+      click(planning, 0)
+      expect(document.activeElement).toBe(q('[data-test-id="nav-link-budgets"]'))
+      pointer(calculators.closest('li')!, 'pointerenter')
+      vi.advanceTimersByTime(DWELL)
+      expect(calculators.getAttribute('aria-expanded')).toBe('true')
+      expect(planning.getAttribute('aria-expanded')).toBe('false')
+      expect(document.activeElement).toBe(planning)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('leaves focus where it is when a flyout that does not hold it closes', () => {
+    const { host } = mount()
+    const tools = groupButton(host, 'Tools')
+    click(tools, 1)
+    const field = document.createElement('input')
+    document.body.append(field)
+    field.focus()
+    field.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }))
+    expect(tools.getAttribute('aria-expanded')).toBe('false')
+    expect(document.activeElement).toBe(field)
+  })
+
+  it('leaves focus where Tab took it when focus leaves an open flyout', () => {
+    const { host, q } = mount()
+    const tools = groupButton(host, 'Tools')
+    tools.focus()
+    click(tools, 0)
+    expect(document.activeElement).toBe(q('[data-test-id="nav-link-housing"]'))
+    const settings = q('[data-test-id="nav-link-settings"]')
+    settings.focus()
+    expect(tools.getAttribute('aria-expanded')).toBe('false')
+    expect(document.activeElement).toBe(settings)
+  })
+
+  it("watches the lists that mount later for size, as the open layout's do", () => {
+    const watched = new Set<Element>()
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe(el: Element) {
+          watched.add(el)
+        }
+        unobserve(el: Element) {
+          watched.delete(el)
+        }
+        disconnect() {
+          watched.clear()
+        }
+      }
+    )
+    try {
+      const { host, q } = mount()
+      click(q('button[aria-label="Keep the sidebar open"]'), 1)
+      const inline = [...host.querySelectorAll('ul[id^="rail-group-"]')]
+      expect(inline).toHaveLength(RAIL_GROUPS.length)
+      for (const list of inline) expect(watched.has(list), list.id).toBe(true)
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 
   it('leaves every group folded on the narrow rail, marking the one the page is in', () => {
@@ -383,47 +517,100 @@ const FIVE: Profile[] = [
 ]
 
 describe("the rail's household", () => {
-  const circles = (host: HTMLElement) =>
-    [
-      ...host.querySelectorAll<HTMLElement>('[data-test-id="profile-dropdown-btn"] [data-kind]'),
-    ].map((c) => `${c.dataset.kind}:${c.textContent}`)
+  /** What the chip draws: its disc's letters, its satellites' angles, its label and its name. */
+  const chipOf = (host: HTMLElement) => {
+    const chip = host.querySelector<HTMLElement>('[data-test-id="profile-dropdown-btn"]')!
+    const disc = chip.querySelector<HTMLElement>(`.${styles.disc}`)!
+    return {
+      chip,
+      discs: chip.querySelectorAll(`.${styles.disc}`).length,
+      letters: disc.textContent,
+      angles: [...disc.querySelectorAll<HTMLElement>(`.${styles.sat}`)].map((s) =>
+        s.style.getPropertyValue('--a')
+      ),
+      label: chip.querySelector(`.${styles.pill}`)?.textContent,
+      name: chip.getAttribute('aria-label'),
+    }
+  }
+  const angles = (count: number) =>
+    Array.from({ length: count }, (_, i) => `${satelliteAngle(i, count)}deg`)
 
-  const single = (host: HTMLElement) =>
-    host.querySelector('[data-test-id="profile-dropdown-btn"] [data-single]') !== null
-
-  it('shows the profiles in view as linked circles, the primary first, two letters each', () => {
-    const { host, q } = mount({ profiles: FIVE.slice(0, 3), selected: [1, 2, 3], current: 2 })
-    expect(circles(host)).toEqual(['primary:Iv', 'other:MH', 'other:Le'])
-    expect(single(host)).toBe(false)
-    const chip = q('[data-test-id="profile-dropdown-btn"]')
-    expect(chip.getAttribute('aria-label')).toBe('3 profiles: Mara Horvat & Ivo & Lena')
-    expect(chip.dataset.caption).toBe('3 profiles')
-    expect(chip.getAttribute('aria-haspopup')).toBe('dialog')
+  it('draws the primary profile as a token, with a satellite for each other profile in view', () => {
+    const { q } = mount({ profiles: FIVE.slice(0, 3), selected: [1, 2, 3], current: 2 })
+    const chip = chipOf(q('[data-layout]'))
+    expect(chip.discs).toBe(1)
+    expect(chip.letters).toBe('Iv')
+    expect(chip.angles).toEqual(angles(2))
+    expect(chip.label).toBe('Ivo + 2')
+    expect(chip.name).toBe('Ivo and 2 more profiles')
+    expect(chip.chip.getAttribute('aria-haspopup')).toBe('dialog')
   })
 
-  it('tells the demo profiles apart, which share a first word', () => {
+  it('names the demo household by its primary profile and the count of the others', () => {
     const demo: Profile[] = [
       { id: 1, name: 'Example Low Income' },
       { id: 2, name: 'Example Mid Income' },
       { id: 3, name: 'Example High Income' },
     ]
-    const { host } = mount({ profiles: demo, selected: [1, 2, 3], current: 2 })
-    expect(circles(host)).toEqual(['primary:EM', 'other:EL', 'other:EH'])
+    const { q } = mount({ profiles: demo, selected: [1, 2, 3], current: 2 })
+    const chip = chipOf(q('[data-layout]'))
+    expect(chip.letters).toBe('EM')
+    expect(chip.label).toBe('Example Mid Income + 2')
+    expect(chip.name).toBe('Example Mid Income and 2 more profiles')
   })
 
-  it('draws two circles and a count past three', () => {
-    const { host } = mount({ profiles: FIVE, selected: [1, 2, 3, 4, 5], current: 1 })
-    expect(circles(host)).toEqual(['primary:MH', 'other:Iv', 'more:+3'])
+  it('counts one more profile in the singular', () => {
+    const { q } = mount({ profiles: FIVE.slice(0, 2), selected: [1, 2], current: 1 })
+    const chip = chipOf(q('[data-layout]'))
+    expect(chip.angles).toEqual(angles(1))
+    expect(chip.label).toBe('Mara Horvat + 1')
+    expect(chip.name).toBe('Mara Horvat and 1 more profile')
   })
 
-  it('draws one profile alone as a single disc, and names it in full', () => {
-    const { host, q } = mount({ profiles: FIVE, selected: [1], current: 1 })
-    expect(circles(host)).toEqual(['primary:MH'])
-    expect(single(host)).toBe(true)
-    const chip = q('[data-test-id="profile-dropdown-btn"]')
-    expect(chip.getAttribute('aria-label')).toBe('Mara Horvat')
-    expect(chip.textContent).toContain('Mara Horvat')
-    expect(chip.dataset.caption).toBe('Mara Horvat')
+  it('draws one profile alone as a single disc with no satellites, and names it in full', () => {
+    const { q } = mount({ profiles: FIVE, selected: [1], current: 1 })
+    const chip = chipOf(q('[data-layout]'))
+    expect(chip.discs).toBe(1)
+    expect(chip.letters).toBe('MH')
+    expect(chip.angles).toEqual([])
+    expect(chip.label).toBe('Mara Horvat')
+    expect(chip.name).toBe('Mara Horvat')
+  })
+
+  it('stops at eight satellites; the label and the name count every profile in view', () => {
+    const many: Profile[] = Array.from({ length: 12 }, (_, i) => ({ id: i + 1, name: `P${i + 1}` }))
+    const { q } = mount({ profiles: many, selected: many.map((p) => p.id), current: 3 })
+    const chip = chipOf(q('[data-layout]'))
+    expect(chip.letters).toBe('P3')
+    expect(chip.angles).toEqual(angles(8))
+    expect(chip.label).toBe('P3 + 11')
+    expect(chip.name).toBe('P3 and 11 more profiles')
+  })
+
+  // Before profiles shared one set of rules, a local-first rename stored the name as sent, blank
+  // included, and a rename that sends the stored name back keeps it.
+  it('calls a profile whose name is blank "Unnamed profile", alone and with others', () => {
+    const blank: Profile[] = [
+      { id: 1, name: '   ' },
+      { id: 2, name: 'Mara Horvat' },
+      { id: 3, name: '' },
+    ]
+    const alone = chipOf(mount({ profiles: blank, selected: [1], current: 1 }).q('[data-layout]'))
+    expect(alone.letters).toBe('?')
+    expect(alone.label).toBe('Unnamed profile')
+    expect(alone.name).toBe('Unnamed profile')
+    const all = chipOf(
+      mount({ profiles: blank, selected: [1, 2, 3], current: 1 }).q('[data-layout]')
+    )
+    expect(all.label).toBe('Unnamed profile + 2')
+    expect(all.name).toBe('Unnamed profile and 2 more profiles')
+  })
+
+  it('never lights the chip: it has no lit layer, whatever page is on screen', () => {
+    const { q } = mount({ profiles: FIVE.slice(0, 3), selected: [1, 2, 3], current: 2 })
+    const chip = chipOf(q('[data-layout]')).chip
+    expect(chip.querySelector(`.${styles.lit}`)).toBeNull()
+    expect(chip.hasAttribute('aria-current')).toBe(false)
   })
 
   it('takes the first letters of the first two words, or the first two of one word', () => {
@@ -437,12 +624,6 @@ describe("the rail's household", () => {
     // A letter and its combining accent stay one letter.
     expect(initialsOf('émile')).toBe('Ém')
     expect(initialsOf('   ')).toBe('?')
-  })
-
-  it('shortens a long name to its first word for the caption', () => {
-    expect(chipCaption(['Example Mid Income'])).toBe('Example')
-    expect(chipCaption(['Our flat'])).toBe('Our flat')
-    expect(chipCaption(['Ana', 'Ivo'])).toBe('2 profiles')
   })
 
   it('renders the popover only while open, moves focus into it, and Escape closes it onto the chip', () => {

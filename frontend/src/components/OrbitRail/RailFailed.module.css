@@ -1,0 +1,130 @@
+/* The rail's column when its chunk failed to load (RailFailed.tsx), on the placeholder's box
+   (.rail-placeholder in Layout.module.css). The rail's own rules came in the chunk that failed, so
+   these are copies of the measures they need from them (OrbitRail.module.css: .rail, .head, .token,
+   .disc, .pill): the logo sits where the rail's does and Reload where its first token would; open,
+   the line takes the wordmark's place and Reload is a row, its word on the labels' x.
+
+   Only RailFailed imports this sheet, so a production build with the gate closed, which never draws
+   the column, leaves these rules out with it. data-rail is the shell's mark of the rail's layout
+   (App.tsx); only the shell has it. */
+.rail-failed {
+  --tok: 40px;
+  --inset: 18px;
+  display: flex;
+  flex-direction: column;
+  padding-top: calc(env(safe-area-inset-top, 0px) + 12px);
+  color: var(--sidebar-text);
+}
+
+[data-rail='captioned'] .rail-failed {
+  --tok: 44px;
+  --inset: 22px;
+}
+
+[data-rail='open'] .rail-failed {
+  --tok: 34px;
+  --inset: 14px;
+}
+
+.rail-failed-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: calc(var(--tok) / 2 + 12px - 14px);
+  height: 36px;
+  margin-bottom: 8px;
+  padding-left: calc(var(--inset) + (var(--tok) - 28px) / 2);
+}
+
+.rail-failed-line {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+  color: var(--sidebar-active-text);
+}
+
+.rail-reload {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  height: var(--tok);
+  padding: 0 0 0 var(--inset);
+  border: 0;
+  background: none;
+  color: var(--sidebar-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.rail-reload-disc {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--tok);
+  height: var(--tok);
+  border-radius: 50%;
+  background: var(--sidebar-token);
+  box-shadow: inset 0 0 0 1px var(--sidebar-line-strong);
+}
+
+.rail-reload-label {
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.rail-reload:focus-visible {
+  outline: none;
+}
+
+.rail-reload:focus-visible .rail-reload-disc {
+  outline: 2px solid var(--sidebar-focus);
+  outline-offset: 2px;
+}
+
+@media (hover: hover) {
+  .rail-reload:hover {
+    color: var(--sidebar-active-text);
+  }
+
+  .rail-reload:hover .rail-reload-disc {
+    background: var(--sidebar-hover);
+  }
+}
+
+[data-rail='captioned'] .rail-reload {
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 3px;
+  height: auto;
+  padding: 0 4px;
+}
+
+[data-rail='captioned'] .rail-reload-disc > svg {
+  width: 22px;
+  height: 22px;
+}
+
+[data-rail='captioned'] .rail-reload-label {
+  font-size: 12px;
+  line-height: 15px;
+  color: var(--sidebar-mute);
+}
+
+[data-rail='open'] .rail-reload {
+  width: calc(100% - 16px);
+  height: 40px;
+  margin: 0 8px;
+  padding: 0 10px 0 calc(var(--inset) - 8px);
+  border-radius: 12px;
+}
+
+@media (hover: hover) {
+  [data-rail='open'] .rail-reload:hover {
+    background: var(--sidebar-hover);
+  }
+}

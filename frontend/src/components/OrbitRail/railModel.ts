@@ -47,10 +47,10 @@ export function groupOf(page: string): RailGroup | undefined {
 }
 
 /**
- * Which groups the pinned-open rail shows unfolded, by group label: the old sidebar's key and
- * shape, so a group folded in one is folded in the other where the names match.
+ * Which groups the pinned-open rail shows unfolded, by group label. The rail's own key: the old
+ * sidebar keeps its groups under `sidebarGroupsOpen`, with other names and another default.
  */
-export const GROUPS_OPEN_KEY = 'sidebarGroupsOpen'
+export const GROUPS_OPEN_KEY = 'railGroupsOpen'
 
 /** Unfolded (true), folded (false), or never touched (absent, which reads as folded). */
 export type GroupsOpen = Record<string, boolean | undefined>
