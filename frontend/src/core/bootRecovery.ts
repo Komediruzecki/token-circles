@@ -16,6 +16,7 @@
 
 import { reloadToLatest } from '@pwa-kit'
 import { createSignal } from 'solid-js'
+import { REDESIGN_CAN_OPEN } from './redesignGate'
 
 declare global {
   interface Window {
@@ -76,6 +77,57 @@ function reloadForNewBuild(): void {
   void reloadToLatest()
 }
 
+/**
+ * Chunk requests whose part already says that it did not load (ChunkBoundary, once a request has
+ * stalled past CHUNK_WAIT_MS), and how each has ended so far. Only parts behind the redesign gate
+ * hold a request, so a build whose gate cannot open keeps none of this (REDESIGN_CAN_OPEN).
+ */
+const held: Array<{
+  readonly request: Promise<unknown>
+  state: 'open' | 'arrived' | 'failed'
+  failure?: unknown
+}> = []
+
+/**
+ * Hold a stalled chunk request's failure back from the automatic reload. Its part already stands
+ * in with a reload of its own, and the page may hold something half typed by the time it fails:
+ * reloading it by itself would lose that. Every other chunk keeps its reload.
+ */
+export function holdChunkReload(request: Promise<unknown>): void {
+  if (held.some((entry) => entry.request === request)) return
+  const entry: (typeof held)[number] = { request, state: 'open' }
+  held.push(entry)
+  request.then(
+    () => {
+      entry.state = 'arrived'
+    },
+    (failure: unknown) => {
+      entry.state = 'failed'
+      entry.failure = failure
+    }
+  )
+}
+
+/** Whether a held request failed with this, the very error Vite or the browser reported. */
+function failedWhileHeld(failure: unknown): boolean {
+  return held.some((entry) => entry.state === 'failed' && entry.failure === failure)
+}
+
+/**
+ * Whether a chunk's failure is left as it is, instead of being quietened and reloaded for now:
+ * - a held request's failure: its part keeps its place, and says so;
+ * - any failure while a held request is still open, for one task. If the held request is the one
+ *   that failed, it fails with this very error before then, and the reload goes ahead only if not.
+ */
+function heldBack(failure: unknown): boolean {
+  if (failedWhileHeld(failure)) return true
+  if (!held.some((entry) => entry.state === 'open')) return false
+  window.setTimeout(() => {
+    if (!failedWhileHeld(failure)) reloadForNewBuild()
+  }, 0)
+  return true
+}
+
 /** True for the "a chunk/module that used to exist is now gone" family of errors. */
 export function isChunkLoadError(err: unknown): boolean {
   const msg = err instanceof Error ? err.message : typeof err === 'string' ? err : ''
@@ -112,9 +164,11 @@ export function installBootRecovery(): void {
   // a prevented event makes Vite resolve the import as `undefined`, which surfaces later as a
   // generic TypeError ("reading 'default'") that nothing can classify as a stale chunk. When
   // recovery has stood down, the original error must rethrow so the ErrorBoundary can show its
-  // update-flavoured modal instead of a bare crash.
+  // update-flavoured modal instead of a bare crash. A held request's failure is not prevented
+  // either: its part's boundary catches it (holdChunkReload).
   window.addEventListener('vite:preloadError', (event) => {
     if (hasReloadedThisSession()) return
+    if (REDESIGN_CAN_OPEN && heldBack(event.payload)) return
     event.preventDefault()
     reloadForNewBuild()
   })
@@ -123,6 +177,7 @@ export function installBootRecovery(): void {
   // the failure this way rather than via vite:preloadError).
   window.addEventListener('unhandledrejection', (event) => {
     if (isChunkLoadError(event.reason)) {
+      if (REDESIGN_CAN_OPEN && heldBack(event.reason)) return
       reloadForNewBuild()
     }
   })

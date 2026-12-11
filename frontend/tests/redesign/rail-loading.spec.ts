@@ -73,15 +73,16 @@ test.describe('the Orbit rail arrives on demand, at 1280 x 720', () => {
     await openGate(page)
     await page.goto(`${E2E_BASE}/#dashboard`, { waitUntil: 'domcontentloaded' })
 
-    // The page draws without the rail, main where the rail leaves it.
-    await expect(page.getByTestId('dashboard-container')).toBeVisible({ timeout: 20000 })
+    // The shell draws without the rail, its column held, main where the rail leaves it. Read
+    // before waiting for the page: 12 s after the shell draws, a chunk still away gives the column
+    // to the one that says so (CHUNK_WAIT_MS), however long the page's own content takes.
+    await expect(placeholder(page)).toBeVisible({ timeout: 20000 })
     expect(slow.asked.length).toBeGreaterThan(0)
     await expect(railBox(page)).toHaveCount(0)
-    await expect(placeholder(page)).toBeVisible()
     expect(await placeholder(page).boundingBox()).toEqual({ x: 0, y: 0, width: 76, height: 720 })
     expect(await page.locator('main').boundingBox()).toMatchObject({ x: 76, y: 0, width: 1204 })
-    // Read now: a chunk still away after 12 s gives the column to the one that says so.
     const ground = await groundOf(page, '[data-test-id="rail-placeholder"]')
+    await expect(page.getByTestId('dashboard-container')).toBeVisible({ timeout: 20000 })
 
     // It works: the floating button opens the quick entry, and another page opens from the address.
     // The entry stays mounted while shut (it fades), so open and shut are read from aria-modal.
@@ -165,8 +166,9 @@ test.describe('a rail chunk that never comes, at 1280 x 720', () => {
       await slow.wait(route.request().url())
       await route.continue()
     })
-    // When each of the column's two stand-ins first appeared, by the page's clock.
-    await page.addInitScript(() => {
+    // By the page's clock: when each of the column's two stand-ins first appeared, and when the
+    // browser sent the rail's request (its resource entry, once the request has ended).
+    await page.addInitScript((rail) => {
       const seen: Record<string, number> = {}
       ;(window as unknown as { __seen: typeof seen }).__seen = seen
       new MutationObserver(() => {
@@ -176,18 +178,18 @@ test.describe('a rail chunk that never comes, at 1280 x 720', () => {
           }
         }
       }).observe(document, { childList: true, subtree: true })
-    })
+      // eslint-disable-next-line security/detect-non-literal-regexp -- RAIL_MODULE, handed over as its source
+      const railUrl = new RegExp(rail)
+      new PerformanceObserver((list) => {
+        const entry = list.getEntries().find((e) => railUrl.test(e.name))
+        if (entry && !('rail-request' in seen)) seen['rail-request'] = entry.startTime
+      }).observe({ type: 'resource' })
+    }, RAIL_MODULE.source)
     await openGate(page)
     await page.goto(`${E2E_BASE}/#dashboard`, { waitUntil: 'domcontentloaded' })
 
     await expect(page.getByTestId('dashboard-container')).toBeVisible({ timeout: 20000 })
     await expect(failedColumn(page)).toBeVisible({ timeout: 30000 })
-    const seen = await page.evaluate(
-      () => (window as unknown as { __seen: Record<string, number> }).__seen
-    )
-    const held = seen['rail-failed'] - seen['rail-placeholder']
-    expect(held).toBeGreaterThan(11000)
-    expect(held).toBeLessThan(16000)
     await expect(placeholder(page)).toHaveCount(0)
     await expect(reloadControl(page)).toBeVisible()
     await expect(crashScreen(page)).toHaveCount(0)
@@ -197,6 +199,76 @@ test.describe('a rail chunk that never comes, at 1280 x 720', () => {
     slow.release()
     await expect(railBox(page)).toBeVisible({ timeout: 20000 })
     await expect(failedColumn(page)).toHaveCount(0)
+    expect(await railBox(page).boundingBox()).toEqual({ x: 0, y: 0, width: 76, height: 720 })
+    expect(await page.locator('main').boundingBox()).toMatchObject({ x: 76, y: 0, width: 1204 })
+
+    // The 12 s start when the shell is drawn, which can be under the boot screen, out of sight.
+    // That is after the app asked for the rail, as it starts, and before the placeholder is first
+    // seen: so at least 12 s from the request, and at most 12 s and a little from the placeholder
+    // (from the column itself if the placeholder was never seen).
+    const seen = await page.evaluate(
+      () => (window as unknown as { __seen: Record<string, number> }).__seen
+    )
+    expect(seen['rail-failed'] - seen['rail-request']).toBeGreaterThan(11900)
+    const placeholderAt = seen['rail-placeholder'] ?? seen['rail-failed']
+    expect(seen['rail-failed'] - placeholderAt).toBeLessThan(16000)
+  })
+
+  test("a chunk that comes while the column's Reload has focus hands it to the rail's first token", async ({
+    page,
+  }) => {
+    const slow = holdBack()
+    await page.route(RAIL_MODULE, async (route) => {
+      await slow.wait(route.request().url())
+      await route.continue()
+    })
+    await openGate(page)
+    await page.goto(`${E2E_BASE}/#dashboard`, { waitUntil: 'domcontentloaded' })
+    await expect(page.getByTestId('dashboard-container')).toBeVisible({ timeout: 20000 })
+    await expect(failedColumn(page)).toBeVisible({ timeout: 30000 })
+    expect(await tabsTo(page, reloadControl(page))).toBeGreaterThan(0)
+
+    slow.release()
+    await expect(railBox(page)).toBeVisible({ timeout: 20000 })
+    await expect(page.getByTestId('nav-link-dashboard')).toBeFocused()
+  })
+
+  test('drawn again while the chunk is still on its way, the column stays, and the rail takes it when it comes', async ({
+    page,
+  }) => {
+    const slow = holdBack()
+    await page.route(RAIL_MODULE, async (route) => {
+      await slow.wait(route.request().url())
+      await route.continue()
+    })
+    await openGate(page)
+    await page.goto(`${E2E_BASE}/#dashboard`, { waitUntil: 'domcontentloaded' })
+    await expect(page.getByTestId('dashboard-container')).toBeVisible({ timeout: 20000 })
+    await expect(failedColumn(page)).toBeVisible({ timeout: 30000 })
+
+    // A phone's width takes the rail's column away, and widened back, the column is drawn again:
+    // as it was, from its first frame, and for the same request.
+    await page.setViewportSize({ width: 600, height: 720 })
+    await expect(failedColumn(page)).toHaveCount(0)
+    await page.evaluate(() => {
+      const seen = { placeholder: false }
+      ;(window as unknown as { __again: typeof seen }).__again = seen
+      new MutationObserver(() => {
+        if (document.querySelector('[data-test-id="rail-placeholder"]')) seen.placeholder = true
+      }).observe(document, { childList: true, subtree: true })
+    })
+    await page.setViewportSize({ width: 1280, height: 720 })
+    await expect(failedColumn(page)).toBeVisible()
+    const again = await page.evaluate(
+      () => (window as unknown as { __again: { placeholder: boolean } }).__again
+    )
+    expect(again.placeholder).toBe(false)
+    expect(slow.asked).toHaveLength(1)
+
+    slow.release()
+    await expect(railBox(page)).toBeVisible({ timeout: 20000 })
+    await expect(failedColumn(page)).toHaveCount(0)
+    expect(slow.asked).toHaveLength(1)
     expect(await railBox(page).boundingBox()).toEqual({ x: 0, y: 0, width: 76, height: 720 })
     expect(await page.locator('main').boundingBox()).toMatchObject({ x: 76, y: 0, width: 1204 })
   })
@@ -251,11 +323,12 @@ test.describe("the rail's column while its chunk is slow, at each layout's width
         await openGate(page)
         await page.goto(`${E2E_BASE}/#dashboard`, { waitUntil: 'domcontentloaded' })
 
-        await expect(page.getByTestId('dashboard-container')).toBeVisible({ timeout: 20000 })
-        await expect(placeholder(page)).toBeVisible()
+        // Read before waiting for the page, as above: the column is the placeholder's for 12 s.
+        await expect(placeholder(page)).toBeVisible({ timeout: 20000 })
         const held = { x: 0, y: 0, width: column, height: 800 }
         expect(await placeholder(page).boundingBox()).toEqual(held)
         expect(await page.locator('main').boundingBox()).toMatchObject({ x: column })
+        await expect(page.getByTestId('dashboard-container')).toBeVisible({ timeout: 20000 })
 
         slow.release()
         await expect(railBox(page)).toBeVisible({ timeout: 20000 })

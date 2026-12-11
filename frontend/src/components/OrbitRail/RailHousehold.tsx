@@ -39,8 +39,6 @@ export interface RailHouseholdProps {
   readonly profiles: () => readonly HouseholdProfile[]
   readonly selectedIds: () => readonly number[]
   readonly currentId: () => number | undefined
-  /** The names of the profiles in view, as the old header shows them. */
-  readonly chipLabel: () => string
   /** Signed in to an account with a profile: Manage Account and Logout instead of Sign In. */
   readonly signedIn: () => boolean
   readonly onToggleProfile: (id: number) => void
@@ -86,11 +84,16 @@ export function initialsOf(name: string): string {
   return first.toUpperCase() + second
 }
 
+/** The chip's words with profiles to choose from and none in view. */
+const NONE_IN_VIEW = 'No profile selected'
+
 /**
- * A profile's name on the chip. A blank one reads "Unnamed profile": a local-first rename stored a
- * name as sent before profiles shared one set of rules, and a rename that sends it back keeps it.
+ * A profile's name wherever the rail shows or says it: on the chip and in its name, and in the
+ * popover's rows and their checkboxes. A blank one reads "Unnamed profile": a local-first rename
+ * stored a name as sent before profiles shared one set of rules, and a rename that sends it back
+ * keeps it.
  */
-function chipNameOf(profile: HouseholdProfile): string {
+function displayNameOf(profile: HouseholdProfile): string {
   return profile.name.trim() || 'Unnamed profile'
 }
 
@@ -114,10 +117,10 @@ export function RailHousehold(props: RailHouseholdProps) {
   )
   const accessibleName = () => {
     const first = primary()
-    if (!first) return props.chipLabel()
+    if (!first) return NONE_IN_VIEW
     const more = others()
-    if (more === 0) return chipNameOf(first)
-    return `${chipNameOf(first)} and ${more} more ${more === 1 ? 'profile' : 'profiles'}`
+    if (more === 0) return displayNameOf(first)
+    return `${displayNameOf(first)} and ${more} more ${more === 1 ? 'profile' : 'profiles'}`
   }
 
   const close = (refocus: boolean) => {
@@ -189,7 +192,7 @@ export function RailHousehold(props: RailHouseholdProps) {
             </span>
             <span class={styles.pill}>
               <span class={styles.chipName}>
-                {primary() ? chipNameOf(primary()!) : props.chipLabel()}
+                {primary() ? displayNameOf(primary()!) : NONE_IN_VIEW}
               </span>
               <Show when={others() > 0}>
                 <span class={styles.chipMore}>{` + ${others()}`}</span>
@@ -225,8 +228,14 @@ function Popover(
   onMount(() => {
     place()
     window.addEventListener('resize', place)
+    // The rail changes width with no resize of the window when another tab pins it open or lets
+    // it go: the popover follows its edge.
+    const rail = props.chip()?.closest('[data-layout]')
+    const sizes = rail && typeof ResizeObserver === 'function' ? new ResizeObserver(place) : null
+    if (rail) sizes?.observe(rail)
     onCleanup(() => {
       window.removeEventListener('resize', place)
+      sizes?.disconnect()
     })
     el.querySelector<HTMLElement>('input, button')?.focus()
   })
@@ -243,7 +252,7 @@ function Popover(
             <label class={own.popCheck}>
               <input
                 type="checkbox"
-                aria-label={`Include ${profile.name}`}
+                aria-label={`Include ${displayNameOf(profile)}`}
                 checked={props.selectedIds().includes(profile.id)}
                 onChange={(e) => {
                   props.onToggleProfile(profile.id)
@@ -262,7 +271,7 @@ function Popover(
                 props.chip()?.focus()
               }}
             >
-              <span class={own.popName}>{profile.name}</span>
+              <span class={own.popName}>{displayNameOf(profile)}</span>
               <Show when={props.currentId() === profile.id}>
                 <span class={own.popTag}>primary</span>
               </Show>
