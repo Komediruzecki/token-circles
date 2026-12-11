@@ -5,19 +5,28 @@
  * On a page with adds of its own (core/pageAdds.ts) the button is "Add". A press opens the fan:
  * the page dims, the button becomes the close, and chips sit on a quarter orbit from straight above
  * the button round to its left, the page's adds first and "Add transaction" always last. Escape, a
- * press on the dimmed page, the close or Tab shut it, and focus goes back to the button. Picking a
- * chip shuts the fan, then runs the add, so a dialog it opens returns focus to the button.
+ * press on the dimmed page, the close or Tab shut it, and focus goes back to the button. Escape
+ * does so wherever focus is. A press on anything above the dimming (a toast's action) does what it
+ * does and shuts the fan too. Picking a chip shuts the fan, then runs the add, so a dialog it opens
+ * returns focus to the button. The fan and the quick entries are never open together: App shuts
+ * the fan when one opens (closeOrbitAdd).
  *
  * Everywhere else the button is "Add transaction" and opens the quick entry straight away.
  *
  * The N key is a press on the button and T picks "Add transaction" (core/singleKeys.ts): App hears
- * them while the fan is shut, and the open fan hears them first. With the single-key shortcuts on,
+ * them while the fan is shut, and the open fan hears them first, wherever focus is. With the single-key shortcuts on,
  * "Add transaction" shows its key, on mouse layouts.
  *
  * Geometry and the numbers it is drawn from: orbitAddGeometry.ts. Keys: orbitAddKeys.ts.
  */
 import { createEffect, createMemo, createSignal, For, on, onCleanup, Show } from 'solid-js'
-import { ORBIT_ADD_BUTTON_ID, provideOrbitAddPress, setOrbitAddOpen } from '../../core/orbitAdd'
+import { isEditableTarget } from '../../core/domFocus'
+import {
+  ORBIT_ADD_BUTTON_ID,
+  provideOrbitAddClose,
+  provideOrbitAddPress,
+  setOrbitAddOpen,
+} from '../../core/orbitAdd'
 import { ADD_TRANSACTION } from '../../core/pageAdds'
 import { pageAdds } from '../../core/pageAddsRegistry'
 import { singleKey } from '../../core/singleKeys'
@@ -80,6 +89,12 @@ const GLYPHS: Record<PageAddIcon, Glyph> = {
 }
 
 type FanState = 'closed' | 'open' | 'closing'
+
+/**
+ * Where focus goes as the fan shuts: to the button; to the button only if it was on the fan or the
+ * button; or where the press that shut it puts it, and to the button only if that leaves it nowhere.
+ */
+type CloseFocus = 'button' | 'if-inside' | 'leave'
 
 function useTouch(): Accessor<boolean> {
   if (typeof window.matchMedia !== 'function') return () => false
@@ -165,14 +180,19 @@ export function OrbitAdd(props: OrbitAddProps) {
     chipEls()[0]?.focus()
   }
 
-  /** Shut the fan. Focus goes back to the button when it was on the fan or `refocus` says so. */
-  const close = (refocus = true) => {
+  /** Shut the fan, with focus where `focus` says (CloseFocus). */
+  const close = (focus: CloseFocus = 'button') => {
     if (state() !== 'open') return
     const focusInside =
       fan?.contains(document.activeElement) === true || document.activeElement === button
     setState('closing')
-    closeTimer = window.setTimeout(() => setState('closed'), CLOSE_MS)
-    if (refocus || focusInside) button.focus()
+    closeTimer = window.setTimeout(() => {
+      setState('closed')
+      if (focus !== 'leave') return
+      const at = document.activeElement
+      if (!at || at === document.body || fan?.contains(at)) button.focus()
+    }, CLOSE_MS)
+    if (focus === 'button' || (focus === 'if-inside' && focusInside)) button.focus()
   }
 
   const pick = (chip: PageAdd) => {
@@ -189,6 +209,11 @@ export function OrbitAdd(props: OrbitAddProps) {
     else open()
   }
   onCleanup(provideOrbitAddPress(press))
+  onCleanup(
+    provideOrbitAddClose(() => {
+      close('leave')
+    })
+  )
   // The tours' steps on a header add point at this button while it is drawn (orbitAddTour.ts).
   onCleanup(provideRestep(addButtonStep))
 
@@ -197,7 +222,7 @@ export function OrbitAdd(props: OrbitAddProps) {
     on(
       () => props.page(),
       () => {
-        close(false)
+        close('if-inside')
       },
       { defer: true }
     )
@@ -220,19 +245,46 @@ export function OrbitAdd(props: OrbitAddProps) {
     )
   )
 
-  // A listener on the element itself, not Solid's delegated one on the document: the keys the fan
-  // takes stop here, before the document's own listeners (the period's arrows) hear them.
-  const onKeyDown = (e: KeyboardEvent) => {
-    if (!isOpen() || e.ctrlKey || e.metaKey || e.altKey) return
-    // N is a press on the button, which shuts the fan; T picks Add transaction, the last chip.
-    const shortcut = singleKey(e, true, singleKeyShortcuts())
-    if (shortcut === 'add' || shortcut === 'transaction') {
+  // While the fan is open, Escape, N and T are its own wherever focus is: heard on the document
+  // before anything else (App's N and T among them), so the quick entry never opens over the fan.
+  // A press outside the fan and the button lands on something above the dimming, a toast's action:
+  // it does what it does, and the fan shuts.
+  createEffect(() => {
+    if (!isOpen()) return
+    const onAnyKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        e.stopPropagation()
+        close()
+        return
+      }
+      // N is a press on the button, which shuts the fan; T picks Add transaction, the last chip.
+      const shortcut = singleKey(e, true, singleKeyShortcuts())
+      if (shortcut !== 'add' && shortcut !== 'transaction') return
+      if (isEditableTarget(document.activeElement)) return
       e.preventDefault()
       e.stopPropagation()
       if (shortcut === 'add') close()
       else pick(chips()[chips().length - 1])
-      return
     }
+    const onAnyPress = (e: PointerEvent) => {
+      const target = e.target as Node | null
+      if (!target || fan?.contains(target) || button.contains(target)) return
+      close('leave')
+    }
+    document.addEventListener('keydown', onAnyKey, true)
+    document.addEventListener('pointerdown', onAnyPress, true)
+    onCleanup(() => {
+      document.removeEventListener('keydown', onAnyKey, true)
+      document.removeEventListener('pointerdown', onAnyPress, true)
+    })
+  })
+
+  // A listener on the element itself, not Solid's delegated one on the document: the keys the fan
+  // takes stop here, before the document's own listeners (the period's arrows) hear them.
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (!isOpen() || e.ctrlKey || e.metaKey || e.altKey) return
     const chipList = chipEls()
     // -1 with focus on the button itself: an arrow goes to the top chip first.
     const at = chipList.indexOf(document.activeElement as HTMLButtonElement)

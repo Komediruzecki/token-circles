@@ -9,6 +9,7 @@
  *   their own add buttons again;
  * - a way for a page to open the quick entry (the Guided Orbit), which App owns;
  * - a press on the button for the N key (pressOrbitAdd), which the button provides once loaded;
+ * - a way to shut the fan (closeOrbitAdd), for App when a quick entry opens;
  * - whether a page draws its own add buttons in its header (headerAddsShown);
  * - the button's id, where focus goes when the button arrives (ORBIT_ADD_BUTTON_ID).
  *
@@ -83,6 +84,24 @@ export function provideOrbitAddPress(pressButton: () => void): () => void {
 export function pressOrbitAdd(): void {
   if (press) press()
   else openQuickEntry()
+}
+
+let shut: (() => void) | null = null
+
+/** The add button says how its fan is shut. Returns what takes that back. */
+export function provideOrbitAddClose(shutFan: () => void): () => void {
+  shut = shutFan
+  return () => {
+    if (shut === shutFan) shut = null
+  }
+}
+
+/**
+ * Shut the fan if it is open, leaving focus where it is: App calls this as a quick entry opens, so
+ * the two are never open together. Nothing while the button has not loaded.
+ */
+export function closeOrbitAdd(): void {
+  shut?.()
 }
 
 /**

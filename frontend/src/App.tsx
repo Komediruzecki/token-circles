@@ -70,6 +70,7 @@ import {
   setOnboardingOwner,
 } from './core/onboardingStore'
 import {
+  closeOrbitAdd,
   ORBIT_ADD_BUTTON_ID,
   orbitAddOpen,
   pressOrbitAdd,
@@ -176,6 +177,13 @@ export function App() {
   // refused, and a list kept from before a switch offered the previous profile's. See
   // core/quickEntryLists.ts. Cloud mode needs a session before it can read (avoids a 401).
   const quickEntryOpen = () => isQuickAddOpen() || isGuidedOpen()
+  // The add fan and a quick entry are never open together: one opening shuts the fan, focus left
+  // to the entry (core/orbitAdd.ts). The open fan keeps N and T to itself.
+  if (REDESIGN_CAN_OPEN) {
+    createEffect(() => {
+      if (quickEntryOpen()) closeOrbitAdd()
+    })
+  }
   const quickEntryReadable = () => !serverMode || isAuthenticated()
   const quickCategories = createQuickEntryList<Category>({
     isOpen: quickEntryOpen,

@@ -557,3 +557,104 @@ test.describe('the add button on a phone, with toasts up', () => {
     expect(drawn.container.top).toBeCloseTo(underDialog, 0)
   })
 })
+
+/** Focus on nothing in particular, as after a press on something that takes no focus. */
+async function restFocus(page: Page) {
+  await page.evaluate(() => {
+    ;(document.activeElement as HTMLElement | null)?.blur()
+  })
+}
+
+/** Is the quick entry open? Shut, it stays in the page without aria-modal. */
+async function quickEntryOpen(page: Page) {
+  return (await quickEntry(page).getAttribute('aria-modal')) === 'true'
+}
+
+test.describe('the add fan and the quick entry, one at a time', () => {
+  test.use({ viewport: { width: 1280, height: 720 } })
+
+  test('Escape shuts the fan wherever focus is, and focus goes back to the button', async ({
+    page,
+  }) => {
+    await openGate(page)
+    await waitForApp(page, 'bills')
+    await orbitAdd(page).click()
+    await expect(fan(page)).toBeVisible()
+    await restFocus(page)
+    await page.keyboard.press('Escape')
+    await expectShut(page)
+  })
+
+  test('T with the fan open does what Add transaction does, from the fan and from outside it', async ({
+    page,
+  }) => {
+    await openGate(page)
+    await waitForApp(page, 'bills')
+    for (const where of ['in the fan', 'outside the fan']) {
+      await orbitAdd(page).click()
+      await expect(fan(page)).toBeVisible()
+      if (where === 'outside the fan') await restFocus(page)
+      await page.keyboard.press('t')
+      await expect(quickEntry(page), where).toHaveAttribute('aria-modal', 'true')
+      await expect(orbitAdd(page), where).toHaveAttribute('aria-expanded', 'false')
+      await expect(fan(page), where).toHaveCount(0)
+      await quickEntry(page).getByRole('button', { name: 'Close' }).click()
+      await expect(quickEntry(page)).not.toHaveAttribute('aria-modal', 'true')
+    }
+  })
+
+  test('N with the fan open shuts it, with focus outside the fan too', async ({ page }) => {
+    await openGate(page)
+    await waitForApp(page, 'bills')
+    await orbitAdd(page).click()
+    await expect(fan(page)).toBeVisible()
+    await restFocus(page)
+    await page.keyboard.press('n')
+    await expectShut(page)
+    expect(await quickEntryOpen(page)).toBe(false)
+  })
+
+  test('the command bar shuts the fan as it opens', async ({ page }) => {
+    await openGate(page)
+    await waitForApp(page, 'bills')
+    await orbitAdd(page).click()
+    await expect(fan(page)).toBeVisible()
+    await page.keyboard.press('Control+k')
+    await expect(orbitAdd(page)).toHaveAttribute('aria-expanded', 'false')
+    await expect(fan(page)).toHaveCount(0)
+  })
+
+  test("a press on a toast's action with the fan open runs the action and shuts the fan", async ({
+    page,
+  }) => {
+    await openGate(page)
+    await waitForApp(page, 'bills')
+    await noToasts(page)
+    await orbitAdd(page).click()
+    await expect(fan(page)).toBeVisible()
+    await fanSettled(page)
+    await page.evaluate(async (path) => {
+      type Store = { addToast: (message: string, type: string, opts: object) => void }
+      const store = (await import(/* @vite-ignore */ path)) as Store
+      store.addToast('Bill deleted', 'success', {
+        durationMs: 60_000,
+        action: {
+          label: 'Undo',
+          onClick: () => {
+            Object.assign(window, { undone: true })
+          },
+        },
+      })
+    }, '/src/core/toastStore.ts')
+    await page.getByRole('button', { name: 'Undo' }).click()
+    await expect.poll(() => page.evaluate(() => 'undone' in window)).toBe(true)
+    await expect(orbitAdd(page)).toHaveAttribute('aria-expanded', 'false')
+    await expect(fan(page)).toHaveCount(0)
+    // Escape and T after it act on nothing left open behind: T opens the quick entry alone.
+    await page.keyboard.press('Escape')
+    await restFocus(page)
+    await page.keyboard.press('t')
+    await expect(quickEntry(page)).toHaveAttribute('aria-modal', 'true')
+    await expect(fan(page)).toHaveCount(0)
+  })
+})

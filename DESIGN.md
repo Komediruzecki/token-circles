@@ -338,6 +338,10 @@ row on the Subscriptions tab, Refresh Prices beside the Holdings heading.
 - **Keys:** N does what a press does, T opens the quick entry from any page, and in the fan the
   arrows move, Enter picks and Escape closes. Settings, Appearance turns N, T and "?" off
   ("Single-key shortcuts"). The "Add transaction" chip shows its T on mouse layouts.
+- **One thing open at a time.** While the fan is open, Escape shuts it wherever focus is and puts
+  focus back on the button, N shuts it, and T shuts it and opens the quick entry, as the "Add
+  transaction" chip does. A press on a toast's action does what it says and shuts the fan. The fan
+  and a quick entry (or the command bar) are never open together.
 - **The full form:** the quick entry's "Transfer or more fields" opens the Transactions form with
   what was entered so far. It is the way to a transfer, tags and exchange rates.
 - **On a phone with a home indicator** the button stands above the indicator, as the quick-add
