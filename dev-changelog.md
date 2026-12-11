@@ -5242,11 +5242,11 @@ true, or is too small for one.
 
 ### The redesign gate, its tokens and the rail's icons (brand redesign, phase one, foundation)
 
-Nothing here changes what production shows: its gate stays closed. Production does download the
-rail's code and styles without running them, until a follow-up loads the rail on demand: its entry
-files are about 10 KB of JS and 3 KB of CSS (gzip) larger than main's, most of that the rail. Type
-v2 is the first rule that keys on the gate's mark on `<html>`, so the deployed dev build and PR
-previews show it.
+Nothing here changes what production shows: its gate stays closed. Production does not download
+the rail either: it is a chunk of its own, fetched only with the gate open (see "The rail loads on
+demand" below). Production's entry files are 938 bytes of JS and 497 of CSS (gzip) larger than
+before the redesign. Type v2 is the first rule that keys on the gate's mark on `<html>`, so the
+deployed dev build and PR previews show it.
 
 - **One gate for the Orbit rail and type v2** (`frontend/src/core/redesignGate.ts`,
   `redesignShown()`), read once per load. A production build opens it only with
@@ -5472,6 +5472,73 @@ differently.
   the lit page in both themes, the wipe read at a tenth of the speed, strokes, satellites, rows,
   flyout padding, the link switch and the household. Three of the redesign's cases stay in the
   `@smoke` set; the rest run with the full suite.
+
+### The rail loads on demand (brand redesign, phase one)
+
+Production keeps the gate closed, and now it no longer downloads the rail. The rail and everything
+only it imports are a chunk and a stylesheet of their own, fetched only with the gate open, on a
+window wider than a phone. Measured on production builds, in bytes raw, gzip -9 and brotli -q 11:
+
+- Entry JS: 465,331 / 141,775 / 119,736 before the redesign; 497,642 / 152,520 / 128,261 with the
+  rail in the entry; 467,800 / 142,713 / 120,426 now.
+- Entry CSS: 62,904 / 12,742 / 11,411 before the redesign; 83,216 / 16,140 / 14,378 with the rail in
+  the entry; 65,892 / 13,239 / 11,856 now.
+- The rail's chunk: 30,414 / 10,294 / 9,182 of JS and 17,500 / 3,533 / 3,093 of CSS.
+
+What the entry still holds against the build before the redesign. CSS, 2,988 bytes raw: type v2's
+`@font-face` rules for Plex and Jost (1,794) and its `[data-redesign]` block (182), the rail's
+column in `Layout.module.css` (`--rail-offset` and main's margin for each layout, and the
+placeholder below, 416 together), and the theme's new rail and motion tokens (596 net). JS, 2,469
+bytes raw (938 gzip), about 1,000 of them (400 gzip) `railState.ts`, which stays: App sets main's
+offset from `railMode()` before the chunk is in.
+
+- **The rail as a chunk** (`components/OrbitRail/lazyOrbitRail.ts`). App draws `LazyOrbitRail`, a
+  `lazy()` import of `OrbitRail`, in a `<Suspense>` of its own, so the boot screen's Suspense is
+  untouched and a late chunk holds up only the rail's column. `index.tsx` asks for the chunk right
+  after `applyRedesignGate()`, when the gate is open and `railMode()` is not the phone's drawer, so
+  it is in before App draws its first frame. A closed gate never asks. `railModel.ts`, which only
+  the rail reads, moved to the chunk with it.
+- **A placeholder holds the column** (`.rail-placeholder` in `Layout.module.css`, the Suspense
+  fallback): the rail's box, width (`--rail-offset`, 76, 88 or 248 px) and ground with nothing on
+  it. When the chunk is late, main already sits where it stays and the page works; the rail then
+  draws its tokens on the same ground. The phone's drawer is as before.
+- **The gate's mark from the page head** (`src/redesignHead.ts`, a Vite plugin in
+  `vite.config.ts`). A build applied its stylesheet before the entry script set `data-redesign`,
+  so with the gate open the first style pass saw a closed gate, and every load fetched Inter
+  latin-ext 400 (35,000 bytes), which nothing under the open gate uses. A script in the head now
+  sets the mark first, by the gate's rules: the build's default is written in at build time, and
+  outside production it reads the same overrides (`?redesign=1|0`, then `localStorage.tc_redesign`)
+  without storing anything. The entry still decides last, and stores a link's choice. A production
+  build with the gate closed gets no script, so its page is what it was; one built with
+  `VITE_ENABLE_REDESIGN=true` gets one that only sets the mark. Like `theme-init.js`, beside which
+  it sits, it is a file on the app's own origin, so a `script-src 'self'` policy allows it:
+  `assets/redesign-gate-<hash>.js`, 372 bytes in a `--mode dev` build, cached for good under
+  `/assets/*` and precached by the service worker with the shell. The plugin serves it on the dev
+  server too.
+- **A check that keeps it so**: `frontend/scripts/check-production-entry.mjs` reads what a built
+  page loads before the app starts (its scripts, module preloads and stylesheets) and fails when
+  they hold strings only the rail's code has (`rail-household`, `data-sat`, `data-group-disc`,
+  `--moon-x`, `--sat-r`, `data-warm`) or the gate's override key, `tc_redesign`. Each marker must
+  also be found elsewhere in the build, and the entry must hold two strings every entry has, so a
+  rename in the rail or the wrong files cannot make it pass. `Intl.Segmenter` is not a marker:
+  html2canvas uses it too. The E2E workflow runs it right after its production build.
+- **Tests**: `lazyOrbitRail.test.ts` (one import however often it is asked for; App reaches the
+  rail only through it; `index.tsx` asks right after the gate, behind it), `redesignHead.test.ts`
+  (the head script and the gate agree in all 625 cases of mode, `VITE_ENABLE_REDESIGN`, stored
+  choice and link; production carries no override; the file's name and place) and
+  `productionEntry.test.ts` (the matcher on made-up build files, and the script's exit codes).
+  `tests/redesign/rail-loading.spec.ts`, two `@smoke` cases on the dev server: the rail is on the
+  first frame that draws main, and main's left edge never moves from first paint to settle; with
+  the chunk held back, the 76 px column is held, the quick entry opens and another page loads, and
+  the rail then takes the same column and ground. Two more cases hold the 88 and 248 px columns at
+  900 and 1440 px wide. `rail-build.spec.ts` runs the first two, and "no Inter file", against a
+  `--mode dev` build named in `REDESIGN_BUILD_DIR`, and is skipped without one.
+  `floatingEdges.test.ts` lists the placeholder as part of the app's frame.
+- **With the gate closed nothing changed.** Dashboard and Transactions at 1440 x 900 and 390 x 844,
+  light and dark, match the build before the redesign pixel for pixel, with the same DOM, storage
+  keys and computed styles (but for the theme's new custom properties, which arrived with the rail's
+  tokens), and the same requests as with the rail in the entry. No rail chunk, gate script, Plex or
+  Jost file is requested.
 
 ### Lines for CHANGELOG.md when the benchmarks gate opens
 
