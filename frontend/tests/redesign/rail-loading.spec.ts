@@ -134,8 +134,10 @@ test.describe('a rail chunk that fails to load, at 1280 x 720', () => {
     await expect(reloadControl(page)).toBeVisible()
     expect(await tabsTo(page, reloadControl(page))).toBeGreaterThan(0)
 
-    // The page works: the quick entry opens, and another page opens from the address.
-    await page.getByRole('button', { name: 'Quick add entry' }).click()
+    // The page works: the add button opens the quick entry, and another page opens from the
+    // address. Only the rail's chunk is refused, so the add button has taken the quick-add
+    // button's place.
+    await page.getByTestId('orbit-add-btn').click()
     const entry = page.getByRole('dialog', { name: 'Add transaction' })
     await expect(entry).toHaveAttribute('aria-modal', 'true')
     await entry.getByRole('button', { name: 'Close' }).click()
