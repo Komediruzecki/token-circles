@@ -296,6 +296,24 @@
     opacity var(--motion-fast) var(--ease-exit);
 }
 
+/* While a flyout is open, the keyboard's token keeps its name shut and its satellites out: the
+   pointer opened that flyout, and focus came back from it to the group the keyboard was in, whose
+   name would open beside it. They rest as they would without focus. Rules of their own, as only
+   these need :has(): a browser without it drops them and keeps the ones below. Ahead of the
+   pointer's rules, which win on a token the pointer is on. */
+.rail[data-layout='rail']:has(.orbit[data-open]) .token:focus-visible .pill {
+  opacity: 0;
+  clip-path: inset(0 calc(100% - var(--tok) - 8px) 0 0 round 999px);
+  transition:
+    clip-path var(--motion-base) var(--ease-exit),
+    opacity var(--motion-fast) var(--ease-exit);
+}
+
+.rail[data-layout='rail']:has(.orbit[data-open]) .token:focus-visible .sat {
+  opacity: 1;
+  transition: opacity var(--motion-fast) var(--ease-exit);
+}
+
 /* A rest of 120 ms before a pill opens, none once the rail is warm or for the keyboard. */
 @media (hover: hover) {
   .rail[data-layout='rail'] .token:not(.group > .token, [aria-expanded='true']):hover .pill {
@@ -316,11 +334,8 @@
   }
 }
 
-/* The keyboard's token shows its name, unless a flyout is open: the pointer opened that one, and
-   focus came back from it to the group the keyboard was in, whose name would open beside it. */
-.rail[data-layout='rail']:not(:has(.orbit[data-open]))
-  .token:focus-visible:not([aria-expanded='true'])
-  .pill {
+/* The keyboard's token shows its name, unless a flyout is open (the rules above the pointer's). */
+.rail[data-layout='rail'] .token:focus-visible:not([aria-expanded='true']) .pill {
   opacity: 1;
   clip-path: inset(0 round 999px);
   transition:
@@ -328,9 +343,7 @@
     opacity var(--motion-fast) var(--ease-standard);
 }
 
-.rail[data-layout='rail']:not(:has(.orbit[data-open]))
-  .token:focus-visible:not([aria-expanded='true'])
-  .sat {
+.rail[data-layout='rail'] .token:focus-visible:not([aria-expanded='true']) .sat {
   opacity: 0;
   transition: opacity var(--motion-fast) var(--ease-standard);
 }
@@ -730,9 +743,13 @@
 
 @media (prefers-reduced-motion: reduce) {
   .pill,
-  .rail[data-layout='rail']:not(:has(.orbit[data-open]))
-    .token:focus-visible:not([aria-expanded='true'])
-    .pill {
+  .rail[data-layout='rail'] .token:focus-visible:not([aria-expanded='true']) .pill {
+    clip-path: none;
+    transition: opacity var(--motion-fast) linear;
+  }
+
+  /* Apart: a browser without :has() drops the whole rule a selector with it is in. */
+  .rail[data-layout='rail']:has(.orbit[data-open]) .token:focus-visible .pill {
     clip-path: none;
     transition: opacity var(--motion-fast) linear;
   }

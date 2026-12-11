@@ -73,13 +73,6 @@ function mount(
   ]
   const [selected, setSelected] = createSignal<number[]>(options.selected ?? [1])
   const current = () => options.current ?? selected()[0]
-  const label = () =>
-    selected().length > 1
-      ? profiles
-          .filter((p) => selected().includes(p.id))
-          .map((p) => p.name)
-          .join(' & ')
-      : (profiles.find((p) => p.id === current())?.name ?? 'Not Logged In')
   const calls = {
     navigate: [] as string[],
     tours: 0,
@@ -115,7 +108,6 @@ function mount(
             profiles: () => profiles,
             selectedIds: selected,
             currentId: current,
-            chipLabel: label,
             signedIn: () => options.signedIn ?? true,
             // As App does: the last profile in view stays in view.
             onToggleProfile: (id) => {
@@ -604,6 +596,29 @@ describe("the rail's household", () => {
     )
     expect(all.label).toBe('Unnamed profile + 2')
     expect(all.name).toBe('Unnamed profile and 2 more profiles')
+  })
+
+  // Someone who keeps their data in the browser is not logged in to anything.
+  it('says "No profile selected" when there are profiles but none is in view', () => {
+    const none = chipOf(mount({ selected: [] }).q('[data-layout]'))
+    expect(none.letters).toBe('?')
+    expect(none.label).toBe('No profile selected')
+    expect(none.name).toBe('No profile selected')
+  })
+
+  it('calls a profile whose name is blank "Unnamed profile" in the popover too', () => {
+    const blank: Profile[] = [
+      { id: 1, name: 'Mara Horvat' },
+      { id: 2, name: '   ' },
+    ]
+    const { q } = mount({ profiles: blank, selected: [1], current: 1 })
+    click(q('[data-test-id="profile-dropdown-btn"]'), 1)
+    const row = q('[data-profile-id="2"]')
+    expect(row.querySelector('input')?.getAttribute('aria-label')).toBe('Include Unnamed profile')
+    expect(row.querySelector('button')?.textContent).toBe('Unnamed profile')
+    // Other names read as they are kept.
+    expect(q('[data-profile-id="1"] button').textContent).toBe('Mara Horvatprimary')
+    expect(q('[data-profile-id="1"] input').getAttribute('aria-label')).toBe('Include Mara Horvat')
   })
 
   it('never lights the chip: it has no lit layer, whatever page is on screen', () => {

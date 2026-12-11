@@ -717,6 +717,48 @@ test.describe('the Orbit rail at 1280 x 720', () => {
     await expect(ringed).toHaveCSS('outline-width', '2px')
   })
 
+  test('keeps the open popover beside the rail when another tab pins the rail open, and back', async ({
+    context,
+    page,
+  }) => {
+    await openRail(page)
+    const chip = chipOf(page)
+    const menu = popover(page)
+    await chip.click()
+    await expect(menu).toBeVisible()
+    await settled(menu)
+    // 8 px off the rail, its foot level with the chip's.
+    const beside = async () => {
+      const [box, rail, chipBox] = await Promise.all([
+        menu.boundingBox(),
+        railBox(page).boundingBox(),
+        chip.boundingBox(),
+      ])
+      if (!box || !rail || !chipBox) return null
+      return {
+        gap: Math.round(box.x - (rail.x + rail.width)),
+        level: Math.abs(box.y + box.height - (chipBox.y + chipBox.height)) <= 1,
+      }
+    }
+    expect(await beside()).toEqual({ gap: 8, level: true })
+
+    // Another tab of the app in the same browser: the choice reaches this one through storage.
+    const other = await context.newPage()
+    await other.goto(page.url(), { waitUntil: 'domcontentloaded' })
+    await expect(chipOf(other)).toBeVisible({ timeout: 20000 })
+    await other.getByRole('button', { name: 'Keep the sidebar open' }).click()
+    await expect(shell(page)).toHaveAttribute('data-rail', 'open')
+    await expect(menu).toBeVisible()
+    await settled(railBox(page))
+    await expect.poll(beside).toEqual({ gap: 8, level: true })
+
+    await other.getByRole('button', { name: 'Collapse the sidebar' }).click()
+    await expect(shell(page)).toHaveAttribute('data-rail', 'rail')
+    await settled(railBox(page))
+    await expect.poll(beside).toEqual({ gap: 8, level: true })
+    await other.close()
+  })
+
   for (const theme of ['dark', 'light'] as const) {
     test(`${theme}: the popover is a rail surface, and its words, boxes and marker read on it`, async ({
       page,
@@ -1101,6 +1143,11 @@ test.describe('the Orbit rail at 1280 x 720', () => {
     await page.keyboard.press('Escape')
     await expect(groupToken(page, 'reports')).toBeFocused()
     expect(await longer()).toEqual([])
+    // The pointer opens another group's flyout, and the name goes back in.
+    await groupToken(page, 'calculators').hover()
+    await expect(groupToken(page, 'calculators')).toHaveAttribute('aria-expanded', 'true')
+    await expect(groupToken(page, 'reports')).toBeFocused()
+    expect(await longer()).toEqual([])
     await chipOf(page).click()
     await expect(popover(page)).toBeVisible()
     expect(await longer()).toEqual([])
@@ -1410,6 +1457,46 @@ test.describe('the drawn rail at 1280 x 720', () => {
     await expect(pill).toHaveCSS('opacity', '0')
     await expect.poll(opacities).toEqual(['1', '1', '1', '1'])
     await expect(moon).toHaveCSS('opacity', '1')
+  })
+
+  test('without :has(), the keyboard still opens a pill and fades the satellites', async ({
+    page,
+  }) => {
+    // :has() came to Chrome in 105, to Safari in 15.4 and to Firefox in 121. A browser without it
+    // drops every rule that uses it, as this does, so the rules that show the keyboard's pill
+    // leave it out: only the rules that keep it shut beside an open flyout need it.
+    await openRail(page, { hash: 'budgets' })
+    const dropped = await page.evaluate(() => {
+      let count = 0
+      const drop = (list: CSSStyleSheet | CSSGroupingRule) => {
+        for (let i = list.cssRules.length - 1; i >= 0; i--) {
+          const rule = list.cssRules[i]
+          if (rule instanceof CSSStyleRule && rule.selectorText.includes(':has(')) {
+            list.deleteRule(i)
+            count += 1
+          } else if (rule instanceof CSSGroupingRule) drop(rule)
+        }
+      }
+      for (const sheet of document.styleSheets) drop(sheet)
+      return count
+    })
+    expect(dropped).toBeGreaterThan(0)
+    const planning = groupToken(page, 'planning')
+    await page.keyboard.press('Tab')
+    await planning.focus()
+    await expect(planning.locator('[class*="_pill_"]')).toHaveCSS('opacity', '1')
+    await expect
+      .poll(() =>
+        planning
+          .locator('[data-sat]')
+          .evaluateAll((all) => all.map((el) => window.getComputedStyle(el).opacity))
+      )
+      .toEqual(['0', '0', '0', '0'])
+    await page.getByTestId('nav-link-progress').focus()
+    await expect(page.getByTestId('nav-link-progress').locator('[class*="_pill_"]')).toHaveCSS(
+      'opacity',
+      '1'
+    )
   })
 
   test("keeps each satellite clear of its token's focus ring and inside the rail", async ({
