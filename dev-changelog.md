@@ -6389,6 +6389,29 @@ the rail's chunk, which such a build still emits, changed, and so did every name
   while the rail got a boundary of its own; it is the one change of that work that applies with the
   gate closed. Covered in `bootRecovery.test.ts`.
 
+### Bank import: expanded built-in Croatian and worldwide category rules
+
+- **Broader mainstream merchant coverage and substring-collision guards**
+  (`shared/bankImport/categoryRules.ts`,
+  `frontend/src/core/bankImport/__tests__/categoryGroups.test.ts`):
+  - Expands `DEFAULT_CATEGORY_RULES` (Croatian) across Groceries, Subscriptions, Bank Fees,
+    Utilities, Salary (`neto plaća`/`neto placa`, `naknada za bolovanje` beating `naknad`),
+    Healthcare (`farmacia`, `hzzo`, `dopunsko`/`dopunsko zdravstveno`/`dopunskog zdravstvenog` and
+    `premija za dzo`, longer than `osiguranj` in Utilities so untruncated supplemental health
+    insurance strings stay under Healthcare), Eating out (`gelateria`, `wolt`, `glovo`, `uber eats`,
+    `ubereats`, `bolt food`, `boltfood`), Shopping, Transportation (`hž putnički`/`hzpp`, `garage`,
+    `uber`, `bolt`), and adds Croatian `Entertainment` (including `steam` and `playstation`, moved
+    from Shopping to match Worldwide) and `Travel` rules.
+  - Expands `DEFAULT_CATEGORY_RULES_WORLDWIDE` with global AI/cloud subscriptions (`chatgpt`,
+    `claude`, `elevenlabs`, `midjourney`, `proton`, `google play`, `google cloud`), delivery apps
+    (`ubereats`, `bolt food`, `boltfood`, `wolt`, `glovo`), and retail descriptors (`amzn mktp`,
+    `hennesmauritz`, `stradivarius`, `bershka`, `zalando`).
+  - Replaces bare `apple` (Croatian) and bare `hbo` (both groups) in `Subscriptions` with explicit
+    product descriptors (`apple.com/bill`, `apple.com`, `apple music`, `apple tv`, `apple one`,
+    `icloud`, `itunes`, `app store`, `hbo max`) so `Apple Pay <merchant>` charges fall through to
+    the merchant rule and English words containing `hbo` (such as `dashboard` or `neighborhood`) do
+    not false-match `Subscriptions`.
+
 ### Lines for CHANGELOG.md when the benchmarks gate opens
 
 The production build holds back the benchmarks and the questions that choose their figures
