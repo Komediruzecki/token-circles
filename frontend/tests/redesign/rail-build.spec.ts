@@ -123,7 +123,7 @@ test.describe('the Orbit rail in a build with the gate open, at 1280 x 720', () 
     expect(await placeholder(page).boundingBox()).toEqual({ x: 0, y: 0, width: 76, height: 720 })
     expect(await page.locator('main').boundingBox()).toMatchObject({ x: 76, y: 0, width: 1204 })
 
-    await page.getByRole('button', { name: 'Quick add entry' }).click()
+    await page.getByTestId('orbit-add-btn').click()
     const entry = page.getByRole('dialog', { name: 'Add transaction' })
     await expect(entry).toHaveAttribute('aria-modal', 'true')
     await entry.getByRole('button', { name: 'Close' }).click()
