@@ -44,6 +44,7 @@ import {
   Switch,
   untrack,
 } from 'solid-js'
+import { BANK_IMPORT_HASH } from '../../../shared/importRoute'
 import { isUncategorised } from '../../../shared/uncategorised'
 import AutoCategorizeModal from '../components/AutoCategorizeModal'
 import BulkActionBar from '../components/BulkActionBar'
@@ -69,6 +70,7 @@ import { txBaseValue } from '../core/currency'
 import { asOneWrite, entityVersion } from '../core/dataVersions'
 import { handFocusTo } from '../core/domFocus'
 import { takeHashFlag } from '../core/hashRoute'
+import { headerAddsShown, openQuickEntry } from '../core/orbitAdd'
 import { refetchOnActive, usePageActive } from '../core/pageVisibility'
 import { setPeriod, usePeriod } from '../core/periodStore'
 import { rowsOfProfile } from '../core/quickEntryLists'
@@ -1457,60 +1459,62 @@ export default function Transactions() {
         <h1 data-test-id="transactions-header" data-tour="transactions-header">
           Transactions
         </h1>
-        <div class={styles.tableActions} data-test-id="transactions-actions">
-          <button
-            class={`${styles.btnPrimary} ${styles.btnSm}`}
-            onClick={openTransactionModal}
-            data-test-id="add-transaction-btn"
-            data-tour="transactions-add"
-          >
-            <svg
-              width="16"
-              height="16"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              viewBox="0 0 24 24"
+        <Show when={headerAddsShown()}>
+          <div class={styles.tableActions} data-test-id="transactions-actions">
+            <button
+              class={`${styles.btnPrimary} ${styles.btnSm}`}
+              onClick={openTransactionModal}
+              data-test-id="add-transaction-btn"
+              data-tour="transactions-add"
             >
-              <path d="M12 5v14M5 12h14" />
-            </svg>
-            Add
-          </button>
-          <button
-            class={`${styles.btnSecondary} ${styles.btnSm}`}
-            onClick={() => setAutoCategorizeModalOpen(true)}
-          >
-            <svg
-              width="16"
-              height="16"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              viewBox="0 0 24 24"
+              <svg
+                width="16"
+                height="16"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                viewBox="0 0 24 24"
+              >
+                <path d="M12 5v14M5 12h14" />
+              </svg>
+              Add
+            </button>
+            <button
+              class={`${styles.btnSecondary} ${styles.btnSm}`}
+              onClick={() => setAutoCategorizeModalOpen(true)}
             >
-              <path d="M13 10V3L4 14h7v7l9-11h-7z" />
-            </svg>
-            Auto
-          </button>
-          <button
-            class={`${styles.btnSecondary} ${styles.btnSm}`}
-            onClick={() => setReconciliationModalOpen(true)}
-            disabled={selectedTransactions().length === 0}
-          >
-            <svg
-              width="16"
-              height="16"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              viewBox="0 0 24 24"
+              <svg
+                width="16"
+                height="16"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                viewBox="0 0 24 24"
+              >
+                <path d="M13 10V3L4 14h7v7l9-11h-7z" />
+              </svg>
+              Auto
+            </button>
+            <button
+              class={`${styles.btnSecondary} ${styles.btnSm}`}
+              onClick={() => setReconciliationModalOpen(true)}
+              disabled={selectedTransactions().length === 0}
             >
-              <path d="M16 4h2a2 2 0 012 2v14a2 2 0 01-2 2H6a2 2 0 01-2-2V6a2 2 0 012-2h2" />
-              <rect x="8" y="2" width="8" height="4" rx="1" />
-            </svg>
-            Reconcile
-          </button>
-        </div>
+              <svg
+                width="16"
+                height="16"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                viewBox="0 0 24 24"
+              >
+                <path d="M16 4h2a2 2 0 012 2v14a2 2 0 01-2 2H6a2 2 0 01-2-2V6a2 2 0 012-2h2" />
+                <rect x="8" y="2" width="8" height="4" rx="1" />
+              </svg>
+              Reconcile
+            </button>
+          </div>
+        </Show>
       </div>
 
       {/* Global period navigator */}
@@ -1545,6 +1549,10 @@ export default function Transactions() {
           setFilterType(t)
           setCurrentPage(1)
         }}
+        // With the redesign gate open the header's tools are gone: Auto-categorize comes here,
+        // and Reconcile stays on the selection bar ("Mark Reconciled" opens the same dialog).
+        onAutoCategorize={headerAddsShown() ? undefined : () => setAutoCategorizeModalOpen(true)}
+        labelledTools={!headerAddsShown()}
         onChange={handleFilterChange}
       />
 
@@ -2434,6 +2442,35 @@ export default function Transactions() {
 
       {initialLoad() && transactions().length === 0 ? (
         <SkeletonTable rows={8} cols={5} />
+      ) : !headerAddsShown() && transactions().length === 0 ? (
+        // With the redesign gate open, a profile with no transactions at all says so, with the two
+        // ways in: by hand (the quick entry, as the add button opens it here) or from a statement.
+        <div class={styles.emptyStart} data-test-id="transactions-empty">
+          <p class={styles.emptyStartTitle}>No transactions yet</p>
+          <p class={styles.emptyStartText}>
+            Add one by hand, or import a statement from your bank.
+          </p>
+          <div class={styles.emptyStartActions}>
+            <button
+              type="button"
+              class={styles.btnPrimary}
+              data-test-id="transactions-empty-add"
+              onClick={openQuickEntry}
+            >
+              Add transaction
+            </button>
+            <button
+              type="button"
+              class={styles.btnSecondary}
+              data-test-id="transactions-empty-import"
+              onClick={() => {
+                window.location.hash = BANK_IMPORT_HASH
+              }}
+            >
+              Import a statement
+            </button>
+          </div>
+        </div>
       ) : (
         <>
           {/* We changed the focus period on the user's behalf when they arrived from a tag with

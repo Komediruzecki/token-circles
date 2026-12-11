@@ -81,6 +81,7 @@ import { plainMessage } from '../core/apiError'
 import { useAppState } from '../core/appStore'
 import { entityVersion } from '../core/dataVersions'
 import { takeHashFlag } from '../core/hashRoute'
+import { headerAddsShown } from '../core/orbitAdd'
 import { usePageAdds } from '../core/pageAdds'
 import { gatedSource } from '../core/pageVisibility'
 import { monthlyEquivalent } from '../core/subscriptionMath'
@@ -382,60 +383,62 @@ export default function Bills() {
               Track upcoming payments and never miss a due date
             </p>
           </div>
-          <div class={styles.headerActions}>
-            <Show when={billTab() === 'subscriptions'}>
-              <button
-                data-test-id="scan-subscriptions-btn"
-                class={styles.btnSecondary}
-                onClick={() => setShowScan(true)}
-              >
-                <svg
-                  width="16"
-                  height="16"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2"
-                  viewBox="0 0 24 24"
+          <Show when={headerAddsShown()}>
+            <div class={styles.headerActions}>
+              <Show when={billTab() === 'subscriptions'}>
+                <button
+                  data-test-id="scan-subscriptions-btn"
+                  class={styles.btnSecondary}
+                  onClick={() => setShowScan(true)}
                 >
-                  <circle cx="12" cy="12" r="9" />
-                  <path d="M12 12L18 6" stroke-linecap="round" />
-                  <circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none" />
-                </svg>
-                Scan transactions
-              </button>
-              <button
-                data-test-id="browse-catalog-btn"
-                class={styles.btnSecondary}
-                onClick={() => setShowCatalog(true)}
-              >
-                <svg
-                  width="16"
-                  height="16"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2"
-                  viewBox="0 0 24 24"
+                  <svg
+                    width="16"
+                    height="16"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    viewBox="0 0 24 24"
+                  >
+                    <circle cx="12" cy="12" r="9" />
+                    <path d="M12 12L18 6" stroke-linecap="round" />
+                    <circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none" />
+                  </svg>
+                  Scan transactions
+                </button>
+                <button
+                  data-test-id="browse-catalog-btn"
+                  class={styles.btnSecondary}
+                  onClick={() => setShowCatalog(true)}
                 >
-                  <circle cx="12" cy="12" r="9" />
-                  <circle cx="12" cy="12" r="3.2" />
+                  <svg
+                    width="16"
+                    height="16"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    viewBox="0 0 24 24"
+                  >
+                    <circle cx="12" cy="12" r="9" />
+                    <circle cx="12" cy="12" r="3.2" />
+                  </svg>
+                  Browse catalog
+                </button>
+              </Show>
+              <button
+                data-test-id="add-bill-btn"
+                data-tour="bills-add"
+                class={styles.btnPrimary}
+                onClick={() => {
+                  openAddModal(billTab() === 'subscriptions' ? 'subscription' : 'bill')
+                }}
+              >
+                <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
                 </svg>
-                Browse catalog
+                {billTab() === 'subscriptions' ? 'Add Subscription' : 'Add Bill'}
               </button>
-            </Show>
-            <button
-              data-test-id="add-bill-btn"
-              data-tour="bills-add"
-              class={styles.btnPrimary}
-              onClick={() => {
-                openAddModal(billTab() === 'subscriptions' ? 'subscription' : 'bill')
-              }}
-            >
-              <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
-              </svg>
-              {billTab() === 'subscriptions' ? 'Add Subscription' : 'Add Bill'}
-            </button>
-          </div>
+            </div>
+          </Show>
         </div>
       </div>
 
@@ -502,6 +505,50 @@ export default function Bills() {
           Calendar
         </button>
       </div>
+
+      {/* With the redesign gate open the header has no buttons: the adds are in the add button's
+          fan, and the subscription tools sit under the tabs, by the list they fill. */}
+      <Show when={!headerAddsShown() && billTab() === 'subscriptions'}>
+        <div class={styles.subTools} data-test-id="subscription-tools">
+          <button
+            data-test-id="scan-subscriptions-btn"
+            class={styles.btnSecondary}
+            onClick={() => setShowScan(true)}
+          >
+            <svg
+              width="16"
+              height="16"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              viewBox="0 0 24 24"
+            >
+              <circle cx="12" cy="12" r="9" />
+              <path d="M12 12L18 6" stroke-linecap="round" />
+              <circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none" />
+            </svg>
+            Scan transactions
+          </button>
+          <button
+            data-test-id="browse-catalog-btn"
+            class={styles.btnSecondary}
+            onClick={() => setShowCatalog(true)}
+          >
+            <svg
+              width="16"
+              height="16"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              viewBox="0 0 24 24"
+            >
+              <circle cx="12" cy="12" r="9" />
+              <circle cx="12" cy="12" r="3.2" />
+            </svg>
+            Browse catalog
+          </button>
+        </div>
+      </Show>
 
       {initialLoad() && bills().length === 0 ? (
         <div data-test-id="loading-state" class={styles.emptyState}>

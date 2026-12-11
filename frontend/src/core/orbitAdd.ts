@@ -5,9 +5,11 @@
  *
  * - whether the fan is open, so the period's arrow keys and swipes and the passkey offer stand
  *   aside while it is;
- * - a way for a page to open the quick entry (the Guided Orbit), which App owns.
+ * - a way for a page to open the quick entry (the Guided Orbit), which App owns;
+ * - whether a page draws its own add buttons in its header (headerAddsShown).
  */
 import { createSignal } from 'solid-js'
+import { redesignShown } from './redesignGate'
 
 /** Is the add fan open? Set by the fan; false whenever it is not drawn. */
 export const [orbitAddOpen, setOrbitAddOpen] = createSignal(false)
@@ -25,4 +27,13 @@ export function provideQuickEntry(open: () => void): () => void {
 /** Open the quick entry, as the add button does on a page without adds of its own. */
 export function openQuickEntry(): void {
   quickEntry?.()
+}
+
+/**
+ * Whether a page draws its add buttons in its header, as it always has: with the redesign gate
+ * closed. Open, the add button's fan offers them under the same test ids (core/pageAdds.ts), and
+ * what sat beside them moves to the row it acts on.
+ */
+export function headerAddsShown(): boolean {
+  return !redesignShown()
 }

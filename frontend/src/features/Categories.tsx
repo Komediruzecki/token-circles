@@ -49,6 +49,7 @@ import { plainMessage } from '../core/apiError'
 import { useAppState } from '../core/appStore'
 import { CATEGORY_PALETTE } from '../core/brandPalette'
 import { entityVersion } from '../core/dataVersions'
+import { headerAddsShown } from '../core/orbitAdd'
 import { usePageAdds } from '../core/pageAdds'
 import { gatedSource } from '../core/pageVisibility'
 import { dialogFocus } from '../utils/dialogFocus'
@@ -263,19 +264,21 @@ export default function Categories() {
           <h1 data-test-id="categories-header" data-tour="categories-header">
             Categories
           </h1>
-          <button
-            data-test-id="add-category-btn"
-            data-tour="categories-add"
-            class={styles.addCategoryBtn}
-            onClick={() => {
-              openCategoryModal(null)
-            }}
-          >
-            <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
-            </svg>
-            Add Category
-          </button>
+          <Show when={headerAddsShown()}>
+            <button
+              data-test-id="add-category-btn"
+              data-tour="categories-add"
+              class={styles.addCategoryBtn}
+              onClick={() => {
+                openCategoryModal(null)
+              }}
+            >
+              <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
+              </svg>
+              Add Category
+            </button>
+          </Show>
         </div>
         <p data-test-id="categories-subtitle" class={styles.pageSubtitle}>
           Organize your transactions with expense and income categories

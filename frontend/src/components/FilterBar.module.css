@@ -321,3 +321,11 @@
   outline: none;
   border-color: var(--primary);
 }
+
+/* With the redesign gate open, phones: the reconciled toggle and the clear follow the search on
+   the left, like the rest of the row, instead of sitting at the right edge. */
+@media (max-width: 768px) {
+  .toolsLeft .filterActions {
+    margin-left: 0;
+  }
+}

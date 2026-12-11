@@ -552,6 +552,14 @@
 }
 
 /* Category filter pills — one row above the gallery, scrollable on small screens */
+/* Under the tabs, with the redesign gate open: the subscription tools the header held. */
+.subTools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: -12px 0 20px;
+}
+
 .subFilterRow {
   display: flex;
   align-items: center;

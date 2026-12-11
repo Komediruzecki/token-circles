@@ -14,6 +14,7 @@ import { profileReadScope } from '../core/apiProfileScope'
 import { useAppState } from '../core/appStore'
 import { showConfirm } from '../core/confirmStore'
 import { entityVersion } from '../core/dataVersions'
+import { headerAddsShown } from '../core/orbitAdd'
 import { refetchOnActive } from '../core/pageVisibility'
 import { createRecurringForm, ruleName } from '../features/recurringForm'
 import { dialogFocus } from '../utils/dialogFocus'
@@ -37,9 +38,32 @@ interface RecurringSectionProps {
   accounts: Array<{ id: number; name: string }>
 }
 
+/** Where a device keeps whether the list was left open (redesign gate). */
+const OPEN_KEY = 'recurringListOpen'
+
+function readOpen(): boolean {
+  try {
+    return localStorage.getItem(OPEN_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
 export default function RecurringSection(props: RecurringSectionProps) {
   const [items, setItems] = createSignal<RecurringTransaction[]>([])
-  const [expanded, setExpanded] = createSignal(false)
+  // With the redesign gate open the header has no add: it is the list's last row, so the list
+  // opens as this device last left it. Closed, it starts shut, as it always has.
+  const remembers = !headerAddsShown()
+  const [expanded, setExpandedNow] = createSignal(remembers && readOpen())
+  const setExpanded = (open: boolean) => {
+    setExpandedNow(open)
+    if (!remembers) return
+    try {
+      localStorage.setItem(OPEN_KEY, open ? '1' : '0')
+    } catch {
+      /* storage refused: the list still opens and shuts */
+    }
+  }
   const ruleForm = createRecurringForm()
 
   // Newest answer wins: the list reloads on every recurring and category write, switch and resume,
@@ -152,7 +176,12 @@ export default function RecurringSection(props: RecurringSectionProps) {
 
   return (
     <div class={styles.section}>
-      <div class={styles.sectionHeader} onClick={() => setExpanded(!expanded())}>
+      <div
+        class={styles.sectionHeader}
+        onClick={() => {
+          setExpanded(!expanded())
+        }}
+      >
         <svg
           width="16"
           height="16"
@@ -166,25 +195,27 @@ export default function RecurringSection(props: RecurringSectionProps) {
         </svg>
         <h2 class={styles.sectionTitle}>Recurring Transactions</h2>
         <span class={styles.count}>{items().length}</span>
-        <button
-          class={styles.addBtn}
-          onClick={(e) => {
-            e.stopPropagation()
-            ruleForm.openNew()
-          }}
-        >
-          <svg
-            width="14"
-            height="14"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            viewBox="0 0 24 24"
+        <Show when={headerAddsShown()}>
+          <button
+            class={styles.addBtn}
+            onClick={(e) => {
+              e.stopPropagation()
+              ruleForm.openNew()
+            }}
           >
-            <path d="M12 5v14M5 12h14" />
-          </svg>
-          Add
-        </button>
+            <svg
+              width="14"
+              height="14"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              viewBox="0 0 24 24"
+            >
+              <path d="M12 5v14M5 12h14" />
+            </svg>
+            Add
+          </button>
+        </Show>
       </div>
 
       {expanded() && (
@@ -279,6 +310,29 @@ export default function RecurringSection(props: RecurringSectionProps) {
               )}
             </For>
           )}
+          <Show when={!headerAddsShown()}>
+            <button
+              type="button"
+              class={styles.addRow}
+              data-test-id="recurring-add-row"
+              onClick={() => {
+                ruleForm.openNew()
+              }}
+            >
+              <svg
+                width="14"
+                height="14"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+              >
+                <path d="M12 5v14M5 12h14" />
+              </svg>
+              Add recurring transaction
+            </button>
+          </Show>
         </div>
       )}
 

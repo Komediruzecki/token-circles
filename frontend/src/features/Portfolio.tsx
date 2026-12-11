@@ -6,7 +6,7 @@
 import { createMemo, createSignal, For, Show } from 'solid-js'
 import CategoryOrbits from '../components/Dashboard/CategoryOrbits'
 import { Field, FormNotice, SubmitButton } from '../components/form'
-import OrbitalDivider from '../components/OrbitalDivider'
+import OrbitalDivider, { OrbitalAction } from '../components/OrbitalDivider'
 import {
   apiDelete,
   apiHouseholdGet,
@@ -21,6 +21,7 @@ import { useAppState } from '../core/appStore'
 import { paletteColor } from '../core/brandPalette'
 import { convertToBase } from '../core/currency'
 import { entityVersion } from '../core/dataVersions'
+import { headerAddsShown } from '../core/orbitAdd'
 import { usePageAdds } from '../core/pageAdds'
 import { refetchOnActive } from '../core/pageVisibility'
 import { dialogFocus } from '../utils/dialogFocus'
@@ -184,39 +185,41 @@ export default function Portfolio() {
           <h1 data-test-id="portfolio-header" data-tour="portfolio-header">
             Portfolio
           </h1>
-          <div class={styles.headerActions}>
-            <button
-              data-test-id="refresh-prices-btn"
-              data-tour="portfolio-refresh"
-              class={`${styles.btn} ${styles.btnSecondary}`}
-              onClick={refreshPrices}
-              disabled={priceLoading()}
-            >
-              <svg
-                width="14"
-                height="14"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                viewBox="0 0 24 24"
+          <Show when={headerAddsShown()}>
+            <div class={styles.headerActions}>
+              <button
+                data-test-id="refresh-prices-btn"
+                data-tour="portfolio-refresh"
+                class={`${styles.btn} ${styles.btnSecondary}`}
+                onClick={refreshPrices}
+                disabled={priceLoading()}
               >
-                <path d="M23 4v6h-6M1 20v-6h6M3.51 9a9 9 0 0114.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0020.49 15" />
-              </svg>
-              {priceLoading() ? 'Refreshing...' : 'Refresh Prices'}
-            </button>
-            <button
-              data-test-id="add-holding-btn"
-              class={`${styles.btn} ${styles.btnPrimary}`}
-              onClick={() => {
-                holdingForm.openNew()
-              }}
-            >
-              <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
-              </svg>
-              Add Holding
-            </button>
-          </div>
+                <svg
+                  width="14"
+                  height="14"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  viewBox="0 0 24 24"
+                >
+                  <path d="M23 4v6h-6M1 20v-6h6M3.51 9a9 9 0 0114.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0020.49 15" />
+                </svg>
+                {priceLoading() ? 'Refreshing...' : 'Refresh Prices'}
+              </button>
+              <button
+                data-test-id="add-holding-btn"
+                class={`${styles.btn} ${styles.btnPrimary}`}
+                onClick={() => {
+                  holdingForm.openNew()
+                }}
+              >
+                <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
+                </svg>
+                Add Holding
+              </button>
+            </div>
+          </Show>
         </div>
         <p data-test-id="portfolio-subtitle" class={styles.pageSubtitle}>
           Track your stock and ETF investments with real-time prices
@@ -272,7 +275,36 @@ export default function Portfolio() {
           <div class={styles.contentGrid}>
             {/* Holdings Table */}
             <div class={styles.tableSection}>
-              <OrbitalDivider id="portfolio-sec-holdings" label="Holdings" />
+              <OrbitalDivider
+                id="portfolio-sec-holdings"
+                label="Holdings"
+                actions={
+                  // With the redesign gate open the header has no buttons: the add is in the add
+                  // button's fan, and the refresh sits by the holdings it refreshes.
+                  headerAddsShown() ? undefined : (
+                    <OrbitalAction
+                      testId="refresh-prices-btn"
+                      tour="portfolio-refresh"
+                      onClick={() => void refreshPrices()}
+                      disabled={priceLoading()}
+                      icon={
+                        <svg
+                          width="14"
+                          height="14"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="2"
+                          viewBox="0 0 24 24"
+                        >
+                          <path d="M23 4v6h-6M1 20v-6h6M3.51 9a9 9 0 0114.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0020.49 15" />
+                        </svg>
+                      }
+                    >
+                      {priceLoading() ? 'Refreshing...' : 'Refresh Prices'}
+                    </OrbitalAction>
+                  )
+                }
+              />
               <div class={styles.tableWrapper}>
                 <table data-test-id="portfolio-holdings" class={styles.table}>
                   <thead>

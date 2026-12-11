@@ -70,6 +70,27 @@
   padding: 8px 0;
 }
 
+/* The list's last row, with the redesign gate open: the add the header held. */
+.addRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 40px;
+  padding: 10px 16px;
+  background: none;
+  border: 0;
+  color: var(--primary);
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.addRow:hover {
+  background: var(--bg-secondary);
+}
+
 .emptyState {
   display: flex;
   flex-direction: column;
