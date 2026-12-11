@@ -213,6 +213,46 @@ test.describe('a rail chunk that never comes, at 1280 x 720', () => {
     const placeholderAt = seen['rail-placeholder'] ?? seen['rail-failed']
     expect(seen['rail-failed'] - placeholderAt).toBeLessThan(16000)
   })
+
+  test('drawn again while the chunk is still on its way, the column stays, and the rail takes it when it comes', async ({
+    page,
+  }) => {
+    const slow = holdBack()
+    await page.route(RAIL_MODULE, async (route) => {
+      await slow.wait(route.request().url())
+      await route.continue()
+    })
+    await openGate(page)
+    await page.goto(`${E2E_BASE}/#dashboard`, { waitUntil: 'domcontentloaded' })
+    await expect(page.getByTestId('dashboard-container')).toBeVisible({ timeout: 20000 })
+    await expect(failedColumn(page)).toBeVisible({ timeout: 30000 })
+
+    // A phone's width takes the rail's column away, and widened back, the column is drawn again:
+    // as it was, from its first frame, and for the same request.
+    await page.setViewportSize({ width: 600, height: 720 })
+    await expect(failedColumn(page)).toHaveCount(0)
+    await page.evaluate(() => {
+      const seen = { placeholder: false }
+      ;(window as unknown as { __again: typeof seen }).__again = seen
+      new MutationObserver(() => {
+        if (document.querySelector('[data-test-id="rail-placeholder"]')) seen.placeholder = true
+      }).observe(document, { childList: true, subtree: true })
+    })
+    await page.setViewportSize({ width: 1280, height: 720 })
+    await expect(failedColumn(page)).toBeVisible()
+    const again = await page.evaluate(
+      () => (window as unknown as { __again: { placeholder: boolean } }).__again
+    )
+    expect(again.placeholder).toBe(false)
+    expect(slow.asked).toHaveLength(1)
+
+    slow.release()
+    await expect(railBox(page)).toBeVisible({ timeout: 20000 })
+    await expect(failedColumn(page)).toHaveCount(0)
+    expect(slow.asked).toHaveLength(1)
+    expect(await railBox(page).boundingBox()).toEqual({ x: 0, y: 0, width: 76, height: 720 })
+    expect(await page.locator('main').boundingBox()).toMatchObject({ x: 76, y: 0, width: 1204 })
+  })
 })
 
 test.describe("a failed rail chunk's column, at each layout's width", () => {

@@ -5,8 +5,11 @@
  * - A chunk that fails to load: `failed`, logged; `held` while an automatic reload is on its way.
  * - A chunk that does not come: `failed` after CHUNK_WAIT_MS, and the part if it comes after all.
  * - Any other error is a bug in the part: it goes on to the app's root boundary.
- * - Once `failed` has stood in, the part is not asked for again in this page: drawn again, the
+ * - Once its chunk has failed, the part is not asked for again in this page: drawn again, the
  *   boundary shows `failed` at once.
+ * - A chunk that stalled has not failed: drawn again, `failed` stands in at once, for the same
+ *   request, and the part takes its place when it comes. That takes the request (`request`);
+ *   without it, a stall counts as a failure.
  *
  * Each case names its own part: the boundary remembers failures by name for the page's life.
  */
@@ -207,7 +210,57 @@ describe('ChunkBoundary', () => {
     expect(loader).toHaveBeenCalledTimes(1)
   })
 
-  it('drawn again after it stood in for a chunk that never came, shows the failed part at once', async () => {
+  it('drawn again while its stalled request is open, shows the failed part at once, then the part when it comes', async () => {
+    vi.useFakeTimers()
+    const chunk = deferred<{ default: Component }>()
+    const { loader, setDrawn } = mount(() => chunk.promise, { request: true })
+    vi.advanceTimersByTime(CHUNK_WAIT_MS)
+    expect(showing()).toEqual(['failed'])
+    setDrawn(false)
+    setDrawn(true)
+    expect(showing()).toEqual(['failed'])
+    // No second wait for the same request, and no second warning.
+    vi.advanceTimersByTime(CHUNK_WAIT_MS)
+    expect(showing()).toEqual(['failed'])
+    expect(logger.warn).toHaveBeenCalledTimes(1)
+    chunk.resolve({ default: Part })
+    await settle()
+    expect(showing()).toEqual(['part'])
+    expect(loader).toHaveBeenCalledTimes(1)
+  })
+
+  it('drawn again after its stalled request failed while it was away, shows the failed part and asks for nothing', async () => {
+    vi.useFakeTimers()
+    const chunk = deferred<{ default: Component }>()
+    const { loader, setDrawn } = mount(() => chunk.promise, { request: true })
+    vi.advanceTimersByTime(CHUNK_WAIT_MS)
+    setDrawn(false)
+    chunk.reject(missing())
+    await settle()
+    setDrawn(true)
+    expect(showing()).toEqual(['failed'])
+    await settle()
+    expect(showing()).toEqual(['failed'])
+    expect(loader).toHaveBeenCalledTimes(1)
+  })
+
+  it('drawn again after its stalled request came while it was away, draws the part', async () => {
+    vi.useFakeTimers()
+    const chunk = deferred<{ default: Component }>()
+    const { loader, setDrawn } = mount(() => chunk.promise, { request: true })
+    vi.advanceTimersByTime(CHUNK_WAIT_MS)
+    setDrawn(false)
+    chunk.resolve({ default: Part })
+    await settle()
+    setDrawn(true)
+    await settle()
+    expect(showing()).toEqual(['part'])
+    expect(loader).toHaveBeenCalledTimes(1)
+  })
+
+  it('without its request, drawn again after it stood in for a chunk that never came, shows the failed part at once', async () => {
+    // It cannot tell whether the request failed while it was away, and asking again would then
+    // make a new one: a stall counts as a failure.
     vi.useFakeTimers()
     const { loader, setDrawn } = mount(() => new Promise(() => {}))
     vi.advanceTimersByTime(CHUNK_WAIT_MS)

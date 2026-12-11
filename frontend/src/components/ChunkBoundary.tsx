@@ -17,10 +17,16 @@
  *   isChunkLoadError says it is, or any error while its reload is on its way, since the import
  *   that bootRecovery quietens resolves to nothing and fails in words of its own.
  *
- * Once `failed` has stood in, the part is not asked for again in this page: drawn again, as the
+ * Once its chunk has failed, the part is not asked for again in this page: drawn again, as the
  * rail is when a window narrows past it and widens back, the boundary shows `failed` at once. A
  * second request would fail too, and bootRecovery would then reload the page by itself, taking
  * anything typed on it along. A part whose chunk came after all is drawn as usual.
+ *
+ * A stall is not a failure. Drawn again while its request is still open, the boundary waits for
+ * that same request, with `failed` standing in at once, and the part takes its place when it
+ * comes: `lazy()` keeps an open request and hands it to every component that asks. That takes
+ * `request`, which tells the boundary how the request ends while it is not drawn. Without it, a
+ * stall counts as a failure: a request that failed meanwhile would be asked for anew.
  */
 import {
   createEffect,
@@ -38,8 +44,11 @@ import type { JSX } from 'solid-js'
 /** How long a part's chunk may take before its place says that it did not load. */
 export const CHUNK_WAIT_MS = 12_000
 
-/** The parts that `failed` has stood in for in this page, by name. */
-const failedParts = new Set<string>()
+/**
+ * The parts that `failed` has stood in for in this page, by name: for a chunk that failed, or for
+ * a request that stalled and is still open. A part whose chunk came is not listed.
+ */
+const standIns = new Map<string, 'failed' | 'stalled'>()
 
 export interface ChunkBoundaryProps {
   /** The part's name, one per boundary: what the page remembers a failure by. */
@@ -52,18 +61,41 @@ export interface ChunkBoundaryProps {
   readonly children: JSX.Element
   /**
    * The part's chunk request, the one its `lazy()` component waits for (its `preload`), asked for
-   * only once it has stalled, so the same request comes back. Without it, a stalled request that
-   * fails later reloads the page once, as any chunk's failure does.
+   * only once it has stalled, so the same request comes back. Without it, a stall counts as a
+   * failure, and a stalled request that fails later reloads the page once, as any chunk's does.
    */
   readonly request?: () => Promise<unknown>
 }
 
 export function ChunkBoundary(props: ChunkBoundaryProps) {
-  // Read once: a boundary drawn again after its part failed asks for nothing.
-  const failedBefore = failedParts.has(props.part)
-  const failed = () => failedParts.add(props.part)
+  // Read once: a boundary drawn again after its part failed asks for nothing, and one drawn again
+  // after a stall waits for the same request with `failed` in its place from the start.
+  const before = standIns.get(props.part)
+  const failed = () => standIns.set(props.part, 'failed')
+  const stalled = () => {
+    logger.warn(
+      `A part of the page did not arrive in ${CHUNK_WAIT_MS / 1000} s`,
+      { part: props.part },
+      'ChunkBoundary'
+    )
+    if (!props.request) {
+      failed()
+      return
+    }
+    const request = props.request()
+    standIns.set(props.part, 'stalled')
+    holdChunkReload(request)
+    request.then(
+      () => {
+        if (standIns.get(props.part) === 'stalled') standIns.delete(props.part)
+      },
+      () => {
+        failed()
+      }
+    )
+  }
   return (
-    <Show when={!failedBefore} fallback={props.failed}>
+    <Show when={before !== 'failed'} fallback={props.failed}>
       <ErrorBoundary
         fallback={(err) => {
           if (!isChunkLoadError(err) && !isChunkRecoveryInFlight()) throw err
@@ -74,23 +106,19 @@ export function ChunkBoundary(props: ChunkBoundaryProps) {
       >
         <Suspense
           fallback={
-            <StandIn
-              held={props.held}
-              failed={props.failed}
-              after={CHUNK_WAIT_MS}
-              onFailed={() => {
-                logger.warn(
-                  `A part of the page did not arrive in ${CHUNK_WAIT_MS / 1000} s`,
-                  { part: props.part },
-                  'ChunkBoundary'
-                )
-                failed()
-                if (props.request) holdChunkReload(props.request())
-              }}
-            />
+            before === 'stalled' ? (
+              <StandIn held={props.held} failed={props.failed} />
+            ) : (
+              <StandIn
+                held={props.held}
+                failed={props.failed}
+                after={CHUNK_WAIT_MS}
+                onFailed={stalled}
+              />
+            )
           }
         >
-          <Arrived onArrived={() => failedParts.delete(props.part)} />
+          <Arrived onArrived={() => standIns.delete(props.part)} />
           {props.children}
         </Suspense>
       </ErrorBoundary>
@@ -106,7 +134,7 @@ function StandIn(props: {
   readonly held: JSX.Element
   readonly failed: JSX.Element
   readonly after?: number
-  readonly onFailed: () => void
+  readonly onFailed?: () => void
 }) {
   const [due, setDue] = createSignal(props.after === undefined)
   if (props.after !== undefined) {
@@ -117,7 +145,7 @@ function StandIn(props: {
   }
   const failing = () => due() && !isChunkRecoveryInFlight()
   createEffect(() => {
-    if (failing()) props.onFailed()
+    if (failing()) props.onFailed?.()
   })
   return (
     <Show when={failing()} fallback={props.held}>
