@@ -365,7 +365,7 @@ test.describe('every dialog takes focus and gives it back @smoke', () => {
     await listOver(page.getByTestId('tx-modal'), page.getByTestId('tx-cancel-btn'))
   })
 
-  test('The shell: Dashboard Views, Take a Tour, Create Profile, the period and Quick add', async ({
+  test('The shell: Dashboard Views, Tours, Create Profile, the period and Quick add', async ({
     page,
   }) => {
     await navigateToRoute(page, 'dashboard')
@@ -376,7 +376,7 @@ test.describe('every dialog takes focus and gives it back @smoke', () => {
       shut: views.getByRole('button', { name: 'Close', exact: true }),
     })
 
-    const tour = page.getByRole('dialog', { name: 'Take a Tour' })
+    const tour = page.getByRole('dialog', { name: 'Tours' })
     await roundTrip(page, {
       opener: page.getByTestId('whats-new-btn'),
       inside: tour,
@@ -461,9 +461,9 @@ test.describe('Escape during a tour @smoke', () => {
   }) => {
     await login(page)
     await navigateToRoute(page, 'transactions')
-    // Take a Tour is a dialog: from it on, the dialogs' Escape is listening before the tour's.
+    // Tours is a dialog: from it on, the dialogs' Escape is listening before the tour's.
     await page.getByTestId('whats-new-btn').click()
-    const picker = page.getByRole('dialog', { name: 'Take a Tour' })
+    const picker = page.getByRole('dialog', { name: 'Tours' })
     await picker.getByRole('button', { name: /^Transactions/ }).click()
     const card = page.locator('[data-tour-card]')
     await expect(card).toBeVisible()

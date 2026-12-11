@@ -94,7 +94,7 @@ describe('the summary', () => {
       },
       THIS_YEAR
     )
-    expect(s.line).toBe('N26 file recognised: 2 entries, 1\u00a0Sept to 3\u00a0Sept.')
+    expect(s.line).toBe('N26 file recognised: 2 entries, 1\u00a0Sep to 3\u00a0Sep.')
     expect(s.notes).toContain("1 row can't be imported as it is. Check the columns to see why.")
   })
 
@@ -112,7 +112,7 @@ describe('the summary', () => {
       THIS_YEAR
     )
     expect(s.notes).toContain('New categories: Food, Travel, Pets and 2 more.')
-    expect(s.line).toBe('N26 file recognised: 1 entry, 1\u00a0Sept.')
+    expect(s.line).toBe('N26 file recognised: 1 entry, 1\u00a0Sep.')
     expect(s.button).toBe('Import 1 entry')
   })
 

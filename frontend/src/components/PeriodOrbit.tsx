@@ -185,6 +185,7 @@ export default function PeriodOrbit(props: Props) {
           }}
           class={styles.panel}
           role="dialog"
+          aria-modal="true"
           aria-label="Choose period"
           onClick={(e) => {
             e.stopPropagation()

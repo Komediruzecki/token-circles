@@ -160,13 +160,18 @@ export default function BulkActionBar(props: BulkActionBarProps) {
               dialogFocus(el, { onEscape: () => setShowCategoryModal(false) })
             }}
             class={styles.modal}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="bulk-category-heading"
             data-test-id="bulk-category-modal"
             onClick={(e) => {
               e.stopPropagation()
             }}
           >
             <div class={styles.modalHeader}>
-              <div class={styles.modalTitle}>Change Category</div>
+              <div id="bulk-category-heading" class={styles.modalTitle}>
+                Change Category
+              </div>
               <button
                 class={styles.modalClose}
                 onClick={() => {
@@ -242,13 +247,18 @@ export default function BulkActionBar(props: BulkActionBarProps) {
               dialogFocus(el, { onEscape: () => setShowTypeModal(false) })
             }}
             class={styles.modal}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="bulk-type-heading"
             data-test-id="bulk-type-modal"
             onClick={(e) => {
               e.stopPropagation()
             }}
           >
             <div class={styles.modalHeader}>
-              <div class={styles.modalTitle}>Change Type</div>
+              <div id="bulk-type-heading" class={styles.modalTitle}>
+                Change Type
+              </div>
               <button
                 class={styles.modalClose}
                 onClick={() => {
@@ -316,13 +326,18 @@ export default function BulkActionBar(props: BulkActionBarProps) {
               dialogFocus(el, { onEscape: () => setShowTagModal(false) })
             }}
             class={styles.modal}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="bulk-tag-heading"
             data-test-id="bulk-tag-modal"
             onClick={(e) => {
               e.stopPropagation()
             }}
           >
             <div class={styles.modalHeader}>
-              <div class={styles.modalTitle}>Tag transactions</div>
+              <div id="bulk-tag-heading" class={styles.modalTitle}>
+                Tag transactions
+              </div>
               <button
                 class={styles.modalClose}
                 onClick={() => {

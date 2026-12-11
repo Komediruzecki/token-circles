@@ -44,6 +44,7 @@ import {
   Switch,
   untrack,
 } from 'solid-js'
+import { formatMoment } from '../../../shared/dateFormat'
 import { isUncategorised } from '../../../shared/uncategorised'
 import AutoCategorizeModal from '../components/AutoCategorizeModal'
 import BulkActionBar from '../components/BulkActionBar'
@@ -1558,13 +1559,14 @@ export default function Transactions() {
       {/* Recurring Transactions */}
       <RecurringSection categories={activeCategories()} accounts={activeAccounts()} />
 
-      {/* Transaction Modal */}
+      {/* Transaction Modal. It stays in the page when closed, so it is modal only while open: an
+          open dialog sends a phone's toasts to the top (Toast.module.css). */}
       <div
         ref={txModalRef}
         class={`${styles.modalOverlay} ${isTransactionModalOpen() ? styles.show : ''}`}
         data-test-id="tx-modal"
         role="dialog"
-        aria-modal="true"
+        aria-modal={isTransactionModalOpen() ? 'true' : undefined}
         onclick={() => {
           _closeModals()
         }}
@@ -2310,13 +2312,15 @@ export default function Transactions() {
             class={`${styles.modal} ${styles.receiptModal}`}
             role="dialog"
             aria-modal="true"
-            aria-label="Receipt"
+            aria-labelledby="receipt-modal-heading"
             onclick={(e) => {
               e.stopPropagation()
             }}
           >
             <div class={styles.modalHeader}>
-              <div class={styles.modalTitle}>Receipt</div>
+              <div id="receipt-modal-heading" class={styles.modalTitle}>
+                Receipt
+              </div>
               <button class={styles.btnGhost} onclick={closeReceiptModal} aria-label="Close modal">
                 <svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path d="M6 18L18 6M6 6l12 12" />
@@ -2363,7 +2367,7 @@ export default function Transactions() {
                 </div>
                 <div class={styles.receiptMetaItem} data-test-id="receipt-meta-item">
                   <span class={styles.receiptMetaLabel}>Uploaded</span>
-                  <span>{new Date(selectedReceipt()!.uploaded_at).toLocaleString()}</span>
+                  <span>{formatMoment(selectedReceipt()!.uploaded_at)}</span>
                 </div>
               </div>
             </div>

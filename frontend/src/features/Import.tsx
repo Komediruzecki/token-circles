@@ -38,6 +38,7 @@
  */
 
 import { createEffect, createSignal, For, on, onCleanup, onMount, Show, untrack } from 'solid-js'
+import { formatMoment } from '../../../shared/dateFormat'
 import { importTabFromHash } from '../../../shared/importRoute'
 import { workBackTypedBalances } from '../components/onboarding/setupBalances'
 import { OrbitSpinner } from '../components/OrbitSpinner'
@@ -435,7 +436,7 @@ export default function Import() {
                         <strong>{log.source || 'Import'}</strong>
                         <span class={styles.logMeta}>
                           <span style={{ 'white-space': 'nowrap' }}>
-                            {new Date(log.created_at).toLocaleString()}
+                            {formatMoment(log.created_at)}
                           </span>{' '}
                           {/* A count keeps its word on its line: "(6" and "imported)" broke apart. */}
                           ({log.imported}
