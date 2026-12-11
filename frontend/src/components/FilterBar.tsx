@@ -252,7 +252,7 @@ export default function FilterBar(props: FilterBarProps) {
         {props.onAutoCategorize && (
           <button
             type="button"
-            class={styles.filterBtn}
+            class={`${styles.filterBtn} ${styles.autoCategorize}`}
             data-test-id="auto-categorize-btn"
             onClick={() => props.onAutoCategorize?.()}
           >

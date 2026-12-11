@@ -80,14 +80,15 @@
   transition: transform var(--motion-base) var(--ease-standard);
 }
 
-/* Open, it is the close: navy with the accent ring an open rail group wears, over the fan. */
+/* Open, it is the close: navy with the accent ring an open rail group wears, over the fan, and
+   the accent's glow under it. */
 .open[data-open] {
   z-index: 113;
   background: var(--sidebar-raise);
   color: var(--sidebar-active-text);
   box-shadow:
     inset 0 0 0 1.5px var(--sidebar-accent),
-    0 10px 24px -10px rgba(2, 4, 12, 0.55);
+    0 10px 26px -8px color-mix(in oklab, var(--sidebar-accent) 60%, transparent);
 }
 
 .open[data-open]:hover {
@@ -97,7 +98,8 @@
 .open[data-open]:focus-visible {
   box-shadow:
     inset 0 0 0 1.5px var(--sidebar-accent),
-    0 0 0 var(--oa-halo) var(--sidebar-bg);
+    0 0 0 var(--oa-halo) var(--sidebar-bg),
+    0 10px 26px -8px color-mix(in oklab, var(--sidebar-accent) 60%, transparent);
 }
 
 .open[data-open] .plus {

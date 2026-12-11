@@ -1,7 +1,15 @@
 import { expect, test } from '@playwright/test'
 import axe from 'axe-core'
 import { E2E_BASE } from '../test-helpers'
-import { fanSettled, openGate, orbitAdd, waitForApp } from './orbit-add-helpers'
+import {
+  colourOf,
+  fanSettled,
+  openGate,
+  orbitAdd,
+  sameColour,
+  shadowsOf,
+  waitForApp,
+} from './orbit-add-helpers'
 import type { Page } from '@playwright/test'
 
 /**
@@ -215,6 +223,30 @@ test.describe('the add button, wherever the screen', () => {
       'background-color',
       'rgb(16, 26, 56)'
     )
+    // Open, the accent ring inside and the accent's glow under it, as drawn: the same azure as
+    // the resting button, never a deeper blue.
+    const accent = await colourOf(page, rest.accent)
+    const openLook = async () => {
+      const shadows = shadowsOf(
+        await button.evaluate((el) => window.getComputedStyle(el).boxShadow)
+      )
+      return Promise.all(
+        shadows.map(async ({ colour, rest }) => ({ colour: await colourOf(page, colour), rest }))
+      )
+    }
+    await expect
+      .poll(async () => {
+        const look = await openLook()
+        const ring = look.find((s) => s.rest.endsWith('inset'))
+        const glow = look.find((s) => !s.rest.endsWith('inset'))
+        return [
+          ring?.rest,
+          ring && sameColour(ring.colour, [accent[0], accent[1], accent[2], 1]),
+          glow?.rest,
+          glow && sameColour(glow.colour, [accent[0], accent[1], accent[2], 0.6]),
+        ]
+      })
+      .toEqual(['0px 0px 0px 1.5px inset', true, '0px 10px 26px -8px', true])
   })
 
   test('leaves the period alone while the fan has the arrow keys', async ({ page }) => {

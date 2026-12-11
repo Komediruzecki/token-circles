@@ -37,6 +37,14 @@
   border-color: var(--primary);
 }
 
+/* Auto-categorize, first in the row with the redesign gate open: the one action among the row's
+   filters, in the accent's outline on its tint. */
+.autoCategorize {
+  border-color: color-mix(in oklab, var(--primary) 45%, transparent);
+  background: var(--primary-bg);
+  color: var(--primary-text, var(--primary));
+}
+
 .filterLabel {
   max-width: 120px;
   overflow: hidden;

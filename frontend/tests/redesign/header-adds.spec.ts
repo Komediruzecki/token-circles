@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { E2E_BASE } from '../test-helpers'
-import { openGate, orbitAdd, waitForApp } from './orbit-add-helpers'
+import { colourOf, openGate, orbitAdd, sameColour, waitForApp } from './orbit-add-helpers'
 import type { Page } from '@playwright/test'
 
 /**
@@ -83,6 +83,31 @@ test.describe('the tools the headers held, with the gate open, at 1280 px', () =
         .filter({ hasText: /categor/i })
         .first()
     ).toBeVisible()
+  })
+
+  test('Transactions: Auto-categorize is drawn in the accent outline on its tint', async ({
+    page,
+  }) => {
+    await openGate(page, { theme: 'light' })
+    await waitForApp(page, 'transactions')
+    const button = page.getByTestId('filter-bar').getByRole('button', { name: 'Auto-categorize' })
+    await expect(button).toBeVisible()
+    const drawn = await button.evaluate((el) => {
+      const style = window.getComputedStyle(el)
+      const root = window.getComputedStyle(document.documentElement)
+      return {
+        border: style.borderTopColor,
+        background: style.backgroundColor,
+        primary: root.getPropertyValue('--primary').trim(),
+        tint: root.getPropertyValue('--primary-bg').trim(),
+      }
+    })
+    const [primary, border, background, tint] = await Promise.all(
+      [drawn.primary, drawn.border, drawn.background, drawn.tint].map((c) => colourOf(page, c))
+    )
+    // The accent, at 45 % over nothing.
+    expect(sameColour(border, [primary[0], primary[1], primary[2], 0.45])).toBe(true)
+    expect(sameColour(background, tint)).toBe(true)
   })
 
   test('Bills: the subscription tools sit under the tabs on Subscriptions', async ({ page }) => {
