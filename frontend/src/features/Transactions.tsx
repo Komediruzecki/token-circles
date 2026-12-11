@@ -45,6 +45,7 @@ import {
   untrack,
 } from 'solid-js'
 import { formatMoment } from '../../../shared/dateFormat'
+import { parseTransactionFilterHash } from '../../../shared/transactionFilterUrl'
 import { isUncategorised } from '../../../shared/uncategorised'
 import AutoCategorizeModal from '../components/AutoCategorizeModal'
 import BulkActionBar from '../components/BulkActionBar'
@@ -84,7 +85,9 @@ import {
   transactionValues,
 } from './transactionForm'
 import styles from './TransactionsPage.module.css'
+import type { TransactionFilterParams } from '../../../shared/transactionFilterUrl'
 import type { Category, Receipt, Tag, Transaction, TransactionType } from '../types/models'
+import type { Period } from '../utils/period'
 import type { TransactionFormValues } from './transactionForm'
 
 /**
@@ -146,6 +149,10 @@ export default function Transactions() {
   const { period, helpers } = usePeriod()
   // Set when we widened the focus period on the user's behalf, so the list can say so.
   const [periodWidenedFor, setPeriodWidenedFor] = createSignal<string | null>(null)
+  // Set when navigated here from TraceDrawer (`#transactions?...&trace=<label>`).
+  const [traceBannerLabel, setTraceBannerLabel] = createSignal<string | null>(null)
+  let periodBeforeTrace: Period | null = null
+  let pendingHashFilter: TransactionFilterParams | null = null
   // On when the page was opened from Getting started's step for entries with no category
   // (`#transactions?uncategorised=1`, below): the list shows those entries alone.
   const [uncategorisedOnly, setUncategorisedOnly] = createSignal(false)
@@ -1203,36 +1210,161 @@ export default function Transactions() {
     )
   )
 
+  const resolveCategoryFilter = (
+    parsed: TransactionFilterParams,
+    known: Category[]
+  ): number[] | null => {
+    if (parsed.categoryId !== undefined) {
+      const hit = known.find((c) => c.id === parsed.categoryId)
+      return hit ? [hit.id] : []
+    }
+    if (parsed.category) {
+      const wanted = parsed.category.toLowerCase()
+      const hit = known.find((c) => c.name.toLowerCase() === wanted)
+      return hit ? [hit.id] : []
+    }
+    return null
+  }
+
+  const resolveAccountFilter = (
+    parsed: TransactionFilterParams,
+    known: Array<{ id: number }>
+  ): number[] | null => {
+    const wanted = parsed.accountIds ?? (parsed.accountId !== undefined ? [parsed.accountId] : [])
+    if (wanted.length === 0) return null
+    const knownIds = new Set(known.map((a) => a.id))
+    return wanted.filter((id) => knownIds.has(id))
+  }
+
+  const resolveTagFilter = (
+    parsed: TransactionFilterParams,
+    known: Array<{ id: number; name?: string }>
+  ): number[] | null => {
+    const wanted = parsed.tagIds ?? (parsed.tag !== undefined ? [parsed.tag] : [])
+    if (wanted.length === 0) return null
+    const knownIds = new Set(known.map((t) => t.id))
+    return wanted.filter((id) => knownIds.has(id))
+  }
+
   /**
-   * Adopt a `?tag=<id>` filter from the URL hash. The Tags page links here with a tag
-   * preselected; pages stay mounted once visited, so this runs on `hashchange` too, not only
-   * at mount. Unknown ids are ignored rather than producing an empty, unexplained list.
+   * Apply standardized deep-link filters (`#transactions?from=...&to=...&type=...&categoryId=...&accountId=...&tag=...&trace=...`).
+   * Runs both at mount and on `hashchange` (because keep-alive keeps Transactions mounted across navigations).
+   */
+  const applyStandardHashFilters = (fromHashChange: boolean) => {
+    const parsed = parseTransactionFilterHash(window.location.hash)
+    if (!parsed) return
+    pendingHashFilter = parsed
+
+    const isTrace = Boolean(parsed.trace)
+    if (isTrace && fromHashChange && periodBeforeTrace === null) {
+      periodBeforeTrace = period()
+    }
+
+    batch(() => {
+      if (isTrace) {
+        setSearchTerm('')
+        setShowReconciled(true)
+        setPeriodWidenedFor(null)
+        setFilterType(parsed.type ?? 'all')
+        setUncategorisedOnly(Boolean(parsed.uncategorised))
+        setTraceBannerLabel(parsed.trace ?? null)
+        setCurrentPage(1)
+
+        if (parsed.categoryId === undefined && !parsed.category) {
+          setSelectedCategories([])
+        } else if (categories().length > 0) {
+          setSelectedCategories(resolveCategoryFilter(parsed, categories()) ?? [])
+        }
+
+        if (!parsed.accountIds?.length && parsed.accountId === undefined) {
+          setSelectedAccountIds([])
+        } else if (accounts().length > 0) {
+          setSelectedAccountIds(resolveAccountFilter(parsed, accounts()) ?? [])
+        }
+
+        if (!parsed.tagIds?.length && parsed.tag === undefined) {
+          setSelectedTags([])
+        } else if (tags().length > 0) {
+          setSelectedTags(resolveTagFilter(parsed, tags()) ?? [])
+        }
+      } else {
+        if (parsed.type) setFilterType(parsed.type)
+        if (categories().length > 0) {
+          const catIds = resolveCategoryFilter(parsed, categories())
+          if (catIds && catIds.length > 0) setSelectedCategories(catIds)
+        }
+        if (accounts().length > 0) {
+          const accIds = resolveAccountFilter(parsed, accounts())
+          if (accIds && accIds.length > 0) setSelectedAccountIds(accIds)
+        }
+        if (tags().length > 0) {
+          const tagIds = resolveTagFilter(parsed, tags())
+          if (tagIds && tagIds.length > 0) {
+            setSelectedTags(tagIds)
+            if (parsed.period === 'all') {
+              setPeriodWidenedFor(tags().find((t) => t.id === tagIds[0])?.name ?? 'this tag')
+            }
+          }
+        }
+      }
+
+      if (parsed.period === 'all') {
+        setPeriod(fromPill('all'))
+      } else if (parsed.from && parsed.to) {
+        setPeriod({
+          mode: 'range',
+          year: Number(parsed.from.slice(0, 4)),
+          from: parsed.from,
+          to: parsed.to,
+          preset: 'custom',
+        })
+      }
+    })
+  }
+
+  const clearTraceFilters = () => {
+    const restorePeriod = periodBeforeTrace
+    periodBeforeTrace = null
+    pendingHashFilter = null
+    batch(() => {
+      setFilterType('all')
+      setSelectedCategories([])
+      setSelectedAccountIds([])
+      setSelectedTags([])
+      setUncategorisedOnly(false)
+      setSearchTerm('')
+      setPeriodWidenedFor(null)
+      setTraceBannerLabel(null)
+      setCurrentPage(1)
+    })
+    history.replaceState(history.state, '', '#transactions')
+    if (restorePeriod) {
+      setPeriod(restorePeriod)
+    }
+  }
+
+  /**
+   * Adopt a `?tag=<id>` filter from the URL hash. Called after the initial tag load
+   * and on `hashchange` so unknown ids are ignored rather than producing an empty list.
    */
   const applyTagFromHash = (known?: Array<{ id: number; name?: string }>) => {
-    const hash = window.location.hash.slice(1)
-    const queryIdx = hash.indexOf('?')
-    if (queryIdx < 0) return
-    const params = new URLSearchParams(hash.slice(queryIdx + 1))
-    const raw = params.get('tag')
-    if (!raw) return
-    const knownIds = new Set((known ?? tags()).map((t) => t.id))
-    const ids = raw
-      .split(',')
-      .map((v) => parseInt(v, 10))
-      .filter((id) => !isNaN(id) && knownIds.has(id))
-    if (ids.length === 0) return
+    const parsed = pendingHashFilter ?? parseTransactionFilterHash(window.location.hash)
+    if (!parsed) return
+    const ids = resolveTagFilter(parsed, known ?? tags())
+    if (!ids || ids.length === 0) return
     setSelectedTags(ids)
-    // The Tags page appends `period=all` when the tag has nothing in the current focus month.
-    // Arriving on an empty list looks like the filter is broken rather than like the month is
-    // simply quiet, so it widens the window and says why instead of leaving the user to guess.
-    if (params.get('period') === 'all') {
+    if (parsed.period === 'all' && !parsed.trace) {
       setPeriod(fromPill('all'))
       setPeriodWidenedFor((known ?? tags()).find((t) => t.id === ids[0])?.name ?? 'this tag')
     }
   }
 
+  onMount(() => {
+    applyStandardHashFilters(false)
+  })
+
   const handleTagHashChange = () => {
-    applyTagFromHash()
+    applyStandardHashFilters(true)
   }
   window.addEventListener('hashchange', handleTagHashChange)
   onCleanup(() => {
@@ -1268,37 +1400,25 @@ export default function Transactions() {
   })
 
   /**
-   * Adopt a `?category=<name>` filter from the URL hash (e.g. #transactions?category=Erste).
+   * Adopt a `?category=<name>` or `?categoryId=<id>` filter from the URL hash.
    * First load only — see loadCategories.
    */
   const applyCategoryFromHash = (known: Category[]) => {
-    const hash = window.location.hash.slice(1)
-    const queryIdx = hash.indexOf('?')
-    if (queryIdx < 0) return
-    const params = new URLSearchParams(hash.slice(queryIdx + 1))
-    const categoryName = params.get('category')
-    if (!categoryName) return
-    const matched = known.find((c) => c.name.toLowerCase() === categoryName.toLowerCase())
-    if (matched) setSelectedCategories([matched.id])
+    const parsed = pendingHashFilter ?? parseTransactionFilterHash(window.location.hash)
+    if (!parsed) return
+    const ids = resolveCategoryFilter(parsed, known)
+    if (ids && ids.length > 0) setSelectedCategories(ids)
   }
 
   /**
-   * Adopt an `?account=<id>` filter from the URL hash — one id, or a comma-separated list from an
-   * account card's "View All". Unknown ids are dropped. First load only — see loadAccounts.
+   * Adopt an `?account=<id>` or `?accountId=<id>` filter from the URL hash.
+   * Unknown ids are dropped. First load only — see loadAccounts.
    */
   const applyAccountFromHash = (known: Array<{ id: number }>) => {
-    const hash = window.location.hash.slice(1)
-    const queryIdx = hash.indexOf('?')
-    if (queryIdx < 0) return
-    const params = new URLSearchParams(hash.slice(queryIdx + 1))
-    const raw = params.get('account')
-    if (!raw) return
-    const knownIds = new Set(known.map((a) => a.id))
-    const ids = raw
-      .split(',')
-      .map((v) => parseInt(v, 10))
-      .filter((id) => !isNaN(id) && knownIds.has(id))
-    if (ids.length > 0) setSelectedAccountIds(ids)
+    const parsed = pendingHashFilter ?? parseTransactionFilterHash(window.location.hash)
+    if (!parsed) return
+    const ids = resolveAccountFilter(parsed, known)
+    if (ids && ids.length > 0) setSelectedAccountIds(ids)
   }
 
   // The URL filters are a boot concern: they translate the link the user arrived on into filter
@@ -2435,6 +2555,28 @@ export default function Transactions() {
                   onClick={() => setPeriodWidenedFor(null)}
                 >
                   Dismiss
+                </button>
+              </div>
+            )}
+          </Show>
+
+          <Show when={traceBannerLabel()}>
+            {(label) => (
+              <div
+                class={styles.periodWidenedNote}
+                data-test-id="transactions-trace-banner"
+                role="status"
+              >
+                <span>
+                  Filtered from Trace: <strong>{label()}</strong>
+                </span>
+                <button
+                  class={styles.periodWidenedDismiss}
+                  type="button"
+                  data-test-id="transactions-trace-clear"
+                  onClick={clearTraceFilters}
+                >
+                  Clear
                 </button>
               </div>
             )}

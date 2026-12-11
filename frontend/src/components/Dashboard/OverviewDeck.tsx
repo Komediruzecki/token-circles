@@ -12,12 +12,14 @@ import { useAppState } from '../../core/appStore'
 import { entityVersion } from '../../core/dataVersions'
 import { gatedSource } from '../../core/pageVisibility'
 import { householdHoldings } from '../../core/portfolioHoldings'
+import { useTraceTrigger } from '../../utils/useTraceTrigger'
 import DataScopeInfo from '../DataScopeInfo'
 import SankeyChart from '../SankeyChart'
 import styles from './OverviewDeck.module.css'
 import Sparkline from './Sparkline'
 import type { DataScopeSummary } from '../../../../shared/dataScope'
 import type { SankeyData, Transaction } from '../../types/models'
+import type { SankeyNodeHit } from '../SankeyChart'
 
 const money = (amount: number) => formatCurrency(amount, getLocalCurrency())
 
@@ -49,6 +51,9 @@ export interface OverviewDeckProps {
   profiles?: string[]
   tagId?: number | null
   tagName?: string | null
+  onTraceSankeyNode?: (node: SankeyNodeHit) => void
+  onTraceTrend?: (metric: 'networth' | 'income' | 'expenses') => void
+  onTraceHeatmapCell?: (info: { year: number; month: number; week: number; amount: number }) => void
 }
 
 const MONTH_LETTERS = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D']
@@ -141,18 +146,21 @@ export default function OverviewDeck(props: OverviewDeckProps) {
     }
     return [
       {
+        key: 'networth' as const,
         label: 'Net worth',
         series: md.netWorth.slice(-12),
         color: 'var(--primary)',
         d: delta(md.netWorth),
       },
       {
+        key: 'income' as const,
         label: 'Income',
         series: md.income.slice(-12),
         color: 'var(--income)',
         d: delta(md.income),
       },
       {
+        key: 'expenses' as const,
         label: 'Expenses',
         series: md.expenses.slice(-12),
         color: 'var(--expense)',
@@ -198,7 +206,11 @@ export default function OverviewDeck(props: OverviewDeckProps) {
             when={props.sankeyData?.nodes?.length && props.sankeyData?.links?.length}
             fallback={<p class={styles.empty}>No flows for {props.periodText} yet.</p>}
           >
-            <SankeyChart data={props.sankeyData!} height={280} />
+            <SankeyChart
+              data={props.sankeyData!}
+              height={280}
+              onNodeClick={props.onTraceSankeyNode}
+            />
           </Show>
         </section>
       </Show>
@@ -233,8 +245,22 @@ export default function OverviewDeck(props: OverviewDeckProps) {
                   <>
                     <span class={styles.heatWeek}>{w() + 1}</span>
                     <For each={row}>
-                      {(v) => {
+                      {(v, mIdx) => {
                         const t = v / heat()!.max
+                        const trigger = props.onTraceHeatmapCell
+                          ? useTraceTrigger({
+                              onTrace: () => {
+                                props.onTraceHeatmapCell?.({
+                                  year: props.year,
+                                  month: mIdx() + 1,
+                                  week: w() + 1,
+                                  amount: v,
+                                })
+                              },
+                              focusable: false,
+                              title: `${money(v)} — click to trace`,
+                            })
+                          : undefined
                         return (
                           <span
                             class={styles.heatCell}
@@ -244,8 +270,15 @@ export default function OverviewDeck(props: OverviewDeckProps) {
                                 t === 0
                                   ? 'rgba(110,155,255,0.06)'
                                   : `rgba(110,155,255,${0.14 + t * 0.78})`,
+                              cursor: props.onTraceHeatmapCell ? 'pointer' : undefined,
                             }}
-                            title={money(v)}
+                            title={trigger?.title ?? money(v)}
+                            onClick={trigger?.onClick}
+                            onContextMenu={trigger?.onContextMenu}
+                            onPointerDown={trigger?.onPointerDown}
+                            onPointerMove={trigger?.onPointerMove}
+                            onPointerUp={trigger?.onPointerUp}
+                            onPointerCancel={trigger?.onPointerCancel}
                           />
                         )
                       }}
@@ -369,26 +402,38 @@ export default function OverviewDeck(props: OverviewDeckProps) {
           </header>
           <div class={styles.trendList}>
             <For each={trendRows()}>
-              {(row) => (
-                <div class={styles.trendRow}>
-                  <div>
-                    <p class={styles.trendLabel}>{row.label}</p>
-                    <p class={styles.trendValue}>{money(row.series[row.series.length - 1] ?? 0)}</p>
+              {(row) => {
+                const trigger = props.onTraceTrend
+                  ? useTraceTrigger({
+                      onTrace: () => {
+                        props.onTraceTrend?.(row.key)
+                      },
+                      title: `Trace ${row.label} trend`,
+                    })
+                  : undefined
+                return (
+                  <div class={styles.trendRow} {...(trigger ?? {})}>
+                    <div>
+                      <p class={styles.trendLabel}>{row.label}</p>
+                      <p class={styles.trendValue}>
+                        {money(row.series[row.series.length - 1] ?? 0)}
+                      </p>
+                    </div>
+                    <div class={styles.trendSpark}>
+                      <Sparkline data={row.series} color={row.color} glow height={34} />
+                    </div>
+                    <p
+                      class={styles.trendDelta}
+                      classList={{
+                        [styles.up]: row.badIfUp ? row.d < 0 : row.d >= 0,
+                        [styles.down]: row.badIfUp ? row.d >= 0 : row.d < 0,
+                      }}
+                    >
+                      {row.d >= 0 ? '▲' : '▼'} {Math.abs(row.d).toFixed(1)}%
+                    </p>
                   </div>
-                  <div class={styles.trendSpark}>
-                    <Sparkline data={row.series} color={row.color} glow height={34} />
-                  </div>
-                  <p
-                    class={styles.trendDelta}
-                    classList={{
-                      [styles.up]: row.badIfUp ? row.d < 0 : row.d >= 0,
-                      [styles.down]: row.badIfUp ? row.d >= 0 : row.d < 0,
-                    }}
-                  >
-                    {row.d >= 0 ? '▲' : '▼'} {Math.abs(row.d).toFixed(1)}%
-                  </p>
-                </div>
-              )}
+                )
+              }}
             </For>
           </div>
         </section>

@@ -4,6 +4,7 @@
  */
 import { sankey, sankeyLinkHorizontal } from 'd3-sankey'
 import { createEffect, onCleanup, onMount } from 'solid-js'
+import { createLongPressController } from '../utils/useTraceTrigger'
 import type * as D3 from 'd3'
 
 let d3Module: typeof D3 | null = null
@@ -52,15 +53,27 @@ interface SankeyLinkDatum {
   index?: number
 }
 
+export interface SankeyNodeHit {
+  name: string
+  category: string
+  value: number
+  color?: string
+}
+
 interface Props {
   data: { nodes: SankeyNode[]; links: SankeyLink[] }
   height?: number
   width?: number
+  /** Invoked on click, right-click, or 450ms touch long-press of a Sankey node. */
+  onNodeClick?: (node: SankeyNodeHit) => void
 }
 
 export default function SankeyChart(props: Props) {
   let containerRef: HTMLDivElement | undefined
   let resizeDebounce: ReturnType<typeof setTimeout> | undefined
+  const longPress = createLongPressController<SankeyNodeHit>((hit) => {
+    props.onNodeClick?.(hit)
+  })
 
   const renderSankey = async () => {
     const container = containerRef
@@ -157,6 +170,13 @@ export default function SankeyChart(props: Props) {
       return `${srcName} → ${tgtName}\n${d3.format(',.2f')(d.value)}`
     })
 
+    const toHit = (d: SankeyNodeDatum): SankeyNodeHit => ({
+      name: d.name,
+      category: d.category,
+      value: d.value || 0,
+      color: d.color || categoryColors[d.category] || '#7182a8',
+    })
+
     // Draw nodes
     const node = svg
       .append('g')
@@ -169,6 +189,29 @@ export default function SankeyChart(props: Props) {
       .attr('width', (d: SankeyNodeDatum) => d.x1 - d.x0)
       .attr('fill', (d: SankeyNodeDatum) => d.color || categoryColors[d.category] || '#7182a8')
       .attr('rx', 3)
+      .style('cursor', props.onNodeClick ? 'pointer' : 'default')
+      .on('click', (_event: MouseEvent, d: SankeyNodeDatum) => {
+        if (longPress.consumeFired()) return
+        props.onNodeClick?.(toHit(d))
+      })
+      .on('contextmenu', (event: MouseEvent, d: SankeyNodeDatum) => {
+        if (!props.onNodeClick) return
+        event.preventDefault()
+        longPress.cancel()
+        props.onNodeClick(toHit(d))
+      })
+      .on('pointerdown', (event: PointerEvent, d: SankeyNodeDatum) => {
+        if (props.onNodeClick) longPress.start(event, toHit(d))
+      })
+      .on('pointermove', (event: PointerEvent) => {
+        longPress.move(event)
+      })
+      .on('pointerup', () => {
+        longPress.end()
+      })
+      .on('pointercancel', () => {
+        longPress.cancel()
+      })
 
     node
       .append('title')
@@ -186,7 +229,30 @@ export default function SankeyChart(props: Props) {
       .attr('text-anchor', (d: SankeyNodeDatum) => (d.x0 < width / 2 ? 'start' : 'end'))
       .attr('fill', 'var(--text)')
       .attr('font-size', '11px')
+      .style('cursor', props.onNodeClick ? 'pointer' : 'default')
       .text((d: SankeyNodeDatum) => d.name)
+      .on('click', (_event: MouseEvent, d: SankeyNodeDatum) => {
+        if (longPress.consumeFired()) return
+        props.onNodeClick?.(toHit(d))
+      })
+      .on('contextmenu', (event: MouseEvent, d: SankeyNodeDatum) => {
+        if (!props.onNodeClick) return
+        event.preventDefault()
+        longPress.cancel()
+        props.onNodeClick(toHit(d))
+      })
+      .on('pointerdown', (event: PointerEvent, d: SankeyNodeDatum) => {
+        if (props.onNodeClick) longPress.start(event, toHit(d))
+      })
+      .on('pointermove', (event: PointerEvent) => {
+        longPress.move(event)
+      })
+      .on('pointerup', () => {
+        longPress.end()
+      })
+      .on('pointercancel', () => {
+        longPress.cancel()
+      })
   }
 
   onMount(() => {
@@ -199,6 +265,7 @@ export default function SankeyChart(props: Props) {
     if (containerRef) observer.observe(containerRef)
     onCleanup(() => {
       clearTimeout(resizeDebounce)
+      longPress.cancel()
       observer.disconnect()
     })
   })
