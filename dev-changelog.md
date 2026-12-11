@@ -6135,6 +6135,8 @@ window wider than a phone. Measured on production builds, in bytes raw, gzip -9 
   main has 84,831 / 16,399 / 14,592; 69,571 / 13,863 / 12,444 where the gate can open.
 - The rail's chunk: 30,414 / 10,294 / 9,182 of JS and 17,500 / 3,533 / 3,093 of CSS; now 31,051 /
   10,506 / 9,418 and 16,169 / 3,366 / 2,945.
+  Those are the chunk a closed build emits and never fetches; where the gate can open it is
+  30,453 / 10,377 / 9,223 of JS and 16,169 / 3,343 / 2,945 of CSS.
 
 What the entry still holds against the build before the redesign. CSS, 2,988 bytes raw: type v2's
 `@font-face` rules for Plex and Jost (1,794) and its `[data-redesign]` block (182), the rail's
@@ -6219,9 +6221,9 @@ has 637 bytes more JS and 1,331 less CSS (raw) than after the first round.
   bootRecovery's reload is on its way, since the import it quietens resolves to nothing. Any other
   error in the rail reaches the root boundary and its crash screen, where it can be reported.
   `isChunkLoadError` also knows Vite's "Unable to preload CSS", which is how a chunk fails when its
-  stylesheet fails too; app-wide, the root boundary shows such a failure as an update, as it does a
-  script that did not load, and an unhandled rejection with those words gets bootRecovery's one
-  reload. The column, its stylesheet and its glyph are in the entry only where the gate can open
+  stylesheet fails too; app-wide, where the root boundary catches such a failure it shows it as an
+  update, as it does a script that did not load. No reload is added: Vite raises those words only
+  once bootRecovery has used its one reload. The column, its stylesheet and its glyph are in the entry only where the gate can open
   (`REDESIGN_CAN_OPEN` in `core/redesignGate.ts`; the gate's two names moved to
   `core/redesignNames.ts`, since the head script reads them in Node). The glyph frame moved to
   `RailIcon.tsx`, so the entry does not carry the icon set.
@@ -6331,11 +6333,12 @@ has 637 bytes more JS and 1,331 less CSS (raw) than after the first round.
 ### A chunk whose stylesheet does not load (with the redesign gate closed too)
 
 - `isChunkLoadError` (`core/bootRecovery.ts`) also matches Vite's "Unable to preload CSS", the error a
-  lazily loaded chunk gives when its stylesheet does not arrive. Such a failure is now handled like a
-  script that did not arrive: an unhandled rejection gets bootRecovery's one automatic reload, and the
-  root boundary shows "Update available" in place of the crash screen. Found while the rail got a
-  boundary of its own; it is the one change of that work that applies with the gate closed. Covered in
-  `bootRecovery.test.ts`.
+  lazily loaded chunk gives when its stylesheet does not arrive. Vite raises it only once bootRecovery
+  has used its one automatic reload, so no reload is added: the change is in what shows after that.
+  Where the root boundary catches the failure, "Update available" replaces the crash screen, as for a
+  script that did not arrive. A lazily loaded page's own boundary still shows "Page Error". Found
+  while the rail got a boundary of its own; it is the one change of that work that applies with the
+  gate closed. Covered in `bootRecovery.test.ts`.
 
 ### Lines for CHANGELOG.md when the benchmarks gate opens
 

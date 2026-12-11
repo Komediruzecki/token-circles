@@ -292,7 +292,8 @@ floating `Toggle sidebar` button.
   It is drawn by its own copies of the rail's measures, since the rail's rules come with the code
   that did not load. The page beside it keeps working. If the code comes after all, the rail takes
   the column. Drawn again in the same page, as when a window narrows and widens, the column comes
-  back at once, with no new request and no reload of its own. An error in the rail's code is not a
+  back at once, with no new request and no reload of its own, and from then on it stays until Reload
+  is pressed, even when the code arrives late. An error in the rail's code is not a
   failed load: it reaches the app's crash screen, where it can be reported. A production build whose
   gate cannot open leaves the column out.
 - **Phone:** the drawer is the open layout at 304 px. Its toggle sits in a 44 px top strip of its
