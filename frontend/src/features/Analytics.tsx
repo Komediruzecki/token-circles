@@ -26,8 +26,17 @@
  * Analytics Component
  * Visualizes financial data with charts and insights
  */
-import { createEffect, createMemo, createResource, createSignal, For, Show } from 'solid-js'
+import {
+  createEffect,
+  createMemo,
+  createResource,
+  createSignal,
+  For,
+  onCleanup,
+  Show,
+} from 'solid-js'
 import { formatDate, monthName, MONTHS_LONG } from '../../../shared/dateFormat'
+import { parseTagIdParam } from '../../../shared/tagFilter'
 import CalcTracer, { isCalcTracerEnabled } from '../components/CalcTracer'
 import Chart from '../components/Chart'
 import { compactLegendLabels, mobileXTicks } from '../components/chartMobile'
@@ -111,6 +120,36 @@ export default function Analytics() {
       .filter((name): name is string => Boolean(name))
   })
 
+  const readHashTagId = (): number | null => {
+    const raw = window.location.hash.replace(/^#/, '')
+    const q = raw.indexOf('?')
+    if (q < 0 || raw.slice(0, q) !== 'analytics') return null
+    const params = new URLSearchParams(raw.slice(q + 1))
+    return parseTagIdParam(params.get('tag') ?? params.get('tagId'))
+  }
+  const [selectedTagId, setSelectedTagId] = createSignal<number | null>(readHashTagId())
+  const onHashChange = () => {
+    const fromHash = readHashTagId()
+    if (fromHash !== null) setSelectedTagId(fromHash)
+  }
+  window.addEventListener('hashchange', onHashChange)
+  onCleanup(() => {
+    window.removeEventListener('hashchange', onHashChange)
+  })
+
+  const [tagsResource] = createResource(
+    gatedSource('analytics', () => [state.profileVersion, entityVersion('tags')].join('|')),
+    async () => api.getTags().catch(() => [] as { id: number; name: string; color: string }[])
+  )
+  const tags = () => tagsResource.latest ?? []
+  const activeTag = createMemo(() => tags().find((t) => t.id === selectedTagId()) ?? null)
+  createEffect(() => {
+    const id = selectedTagId()
+    if (id !== null && tagsResource.latest && !tagsResource.latest.some((t) => t.id === id)) {
+      setSelectedTagId(null)
+    }
+  })
+
   // The page-level trends year follows the global focus period; the per-chart
   // selectors below (heatmap, sankey, compare, monthly) keep their own local year.
   createEffect(() => {
@@ -126,22 +165,24 @@ export default function Analytics() {
       year: stackedYear(),
       type: categoryType(),
       inc: includeExcluded(),
+      tagId: selectedTagId(),
       pv: state.profileVersion,
       v: entityVersion('analytics'),
     })),
-    async ({ year, type, inc }) => {
+    async ({ year, type, inc, tagId }) => {
       const now = new Date()
       const monthsNeeded = (now.getFullYear() - year) * 12 + now.getMonth() + 1
       const months = Math.max(24, monthsNeeded)
       const excl = inc ? '&include_excluded=1' : ''
+      const tagQ = tagId ? `&tagId=${tagId}` : ''
       const [categoryRes, , monthlyRes, summaryRes] = await Promise.all([
         apiHouseholdGet<{ datasets: CategoryTrendsRow[]; dataScope?: DataScopeSummary }>(
-          `/api/analytics/category-trends?type=${type}&year=${year}${excl}`
+          `/api/analytics/category-trends?type=${type}&year=${year}${excl}${tagQ}`
         ),
         apiHouseholdGet<Record<string, unknown>>('/api/transactions/summary'),
-        apiHouseholdGet<MonthlyStatsRow[]>(`/api/stats/monthly?months=${months}${excl}`),
+        apiHouseholdGet<MonthlyStatsRow[]>(`/api/stats/monthly?months=${months}${excl}${tagQ}`),
         apiHouseholdGet<{ dataScope?: DataScopeSummary }>(
-          `/api/dashboard/summary?year=${year}${excl}`
+          `/api/dashboard/summary?year=${year}${excl}${tagQ}`
         ).catch(() => ({ dataScope: undefined })),
       ])
 
@@ -312,20 +353,22 @@ export default function Analytics() {
       year: stackedYear(),
       month: monthlyMonth(),
       inc: includeExcluded(),
+      tagId: selectedTagId(),
       pv: state.profileVersion,
       v: entityVersion('analytics'),
     })),
-    async ({ year, month, inc }) => {
+    async ({ year, month, inc, tagId }) => {
       const mKey = `${year}-${String(month).padStart(2, '0')}`
       const now = new Date()
       const monthsNeeded = (now.getFullYear() - year) * 12 + now.getMonth() + 1
       const excl = inc ? '&include_excluded=1' : ''
+      const tagQ = tagId ? `&tagId=${tagId}` : ''
       const [monthlyRes, summaryRes] = await Promise.all([
         apiHouseholdGet<MonthlyStatsRow[]>(
-          `/api/stats/monthly?months=${Math.max(24, monthsNeeded)}${excl}`
+          `/api/stats/monthly?months=${Math.max(24, monthsNeeded)}${excl}${tagQ}`
         ),
         apiHouseholdGet<{ dataScope?: DataScopeSummary }>(
-          `/api/dashboard/summary?year=${year}&month=${month}${excl}`
+          `/api/dashboard/summary?year=${year}&month=${month}${excl}${tagQ}`
         ).catch(() => ({ dataScope: undefined })),
       ])
       const months = Array.isArray(monthlyRes) ? monthlyRes : []
@@ -348,9 +391,11 @@ export default function Analytics() {
   // Available years resource — auto-fetches on profile change, and on a write that could add a
   // year (an import of old statements, a back-dated transaction)
   const [yearsResource] = createResource(
-    gatedSource('analytics', () => [state.profileVersion, entityVersion('analytics')].join('|')),
+    gatedSource('analytics', () =>
+      [state.profileVersion, entityVersion('analytics'), selectedTagId() ?? ''].join('|')
+    ),
     async () => {
-      const { years } = await api.getTransactionYears()
+      const { years } = await api.getTransactionYears(selectedTagId())
       if (years.length > 0) return [...years].sort((a, b) => b - a)
       return [new Date().getFullYear()]
     }
@@ -390,9 +435,10 @@ export default function Analytics() {
     setHeatmapModal({ dateStr, amount, transactions: [], loading: true })
     try {
       const type = heatmapType()
+      const tagQ = selectedTagId() ? `&tag=${selectedTagId()}` : ''
       // The Worker answers { rows, total, ... } and local-first a bare array.
       const res = await apiHouseholdGet(
-        `/api/transactions?startDate=${dateStr}&endDate=${dateStr}&type=${type}&limit=20`
+        `/api/transactions?startDate=${dateStr}&endDate=${dateStr}&type=${type}${tagQ}&limit=20`
       )
       setHeatmapModal({ dateStr, amount, transactions: listRows<Transaction>(res), loading: false })
     } catch (_e) {
@@ -407,8 +453,9 @@ export default function Analytics() {
   const loadHeatmapData = async () => {
     try {
       const excl = includeExcluded() ? '&include_excluded=1' : ''
+      const tagQ = selectedTagId() ? `&tagId=${selectedTagId()}` : ''
       const res = await apiHouseholdGet<HeatmapResponse>(
-        `/api/analytics/daily-heatmap?year=${heatmapYear()}&type=${heatmapType()}${excl}`
+        `/api/analytics/daily-heatmap?year=${heatmapYear()}&type=${heatmapType()}${excl}${tagQ}`
       )
       const dataMap = new Map<string, number>()
       if (res.dates) {
@@ -439,8 +486,9 @@ export default function Analytics() {
   const loadSankeyData = async () => {
     try {
       const excl = includeExcluded() ? '&include_excluded=1' : ''
+      const tagQ = selectedTagId() ? `&tagId=${selectedTagId()}` : ''
       const res = await apiHouseholdGet<SankeyResponse>(
-        `/api/analytics/sankey?year=${sankeyYear()}&month=${sankeyMonth()}${excl}`
+        `/api/analytics/sankey?year=${sankeyYear()}&month=${sankeyMonth()}${excl}${tagQ}`
       )
       setSankeyData({ nodes: res.nodes || [], links: res.links || [] })
       setSankeyScope(res.dataScope ?? null)
@@ -470,6 +518,7 @@ export default function Analytics() {
       const week = selectedWeek()
       if (week) params.set('week', week)
       if (includeExcluded()) params.set('include_excluded', '1')
+      if (selectedTagId() !== null) params.set('tagId', String(selectedTagId()))
       const res = await apiHouseholdGet<CategoryTrendsResponse>(
         `/api/analytics/category-trends?${params.toString()}`
       )
@@ -491,6 +540,7 @@ export default function Analytics() {
         const cmpWeek = selectedWeek()
         if (cmpWeek) cmpParams.set('week', cmpWeek)
         if (includeExcluded()) cmpParams.set('include_excluded', '1')
+        if (selectedTagId() !== null) cmpParams.set('tagId', String(selectedTagId()))
         try {
           const cmpRes = await apiHouseholdGet<CategoryTrendsResponse>(
             `/api/analytics/category-trends?${cmpParams.toString()}`
@@ -565,7 +615,7 @@ export default function Analytics() {
   // their own controls were touched; the budget flow did not load at all until then.
   refetchOnActive(
     'analytics',
-    () => [state.profileVersion, entityVersion('analytics'), includeExcluded()],
+    () => [state.profileVersion, entityVersion('analytics'), includeExcluded(), selectedTagId()],
     () => {
       void loadStackedData()
       if (stackedView() === 'month') void loadWeeks()
@@ -579,6 +629,7 @@ export default function Analytics() {
       entityVersion('analytics'),
       entityVersion('budgets'),
       includeExcluded(),
+      selectedTagId(),
     ],
     () => {
       void loadSankeyData()
@@ -593,7 +644,60 @@ export default function Analytics() {
           {/* Subtitle copy lives in a tooltip (a text line wraps badly on phones). */}
           <InfoTip text="Visualize your financial data and track trends" />
         </h1>
+        <Show when={tags().length > 0}>
+          <div class={styles.tagFilterBar}>
+            <select
+              class={styles.heatmapTypeSelect}
+              data-test-id="analytics-tag-filter"
+              aria-label="Filter analytics by tag"
+              value={selectedTagId() === null ? '' : String(selectedTagId())}
+              onChange={(e) => {
+                const raw = e.currentTarget.value
+                setSelectedTagId(raw ? Number(raw) : null)
+              }}
+            >
+              <option value="" selected={selectedTagId() === null}>
+                All tags
+              </option>
+              <For each={tags()}>
+                {(tag) => (
+                  <option value={String(tag.id)} selected={selectedTagId() === tag.id}>
+                    #{tag.name}
+                  </option>
+                )}
+              </For>
+            </select>
+            <Show when={activeTag()}>
+              {(tag) => (
+                <button
+                  type="button"
+                  class={styles.tagClearBtn}
+                  data-test-id="analytics-tag-clear"
+                  onClick={() => setSelectedTagId(null)}
+                >
+                  Clear #{tag().name}
+                </button>
+              )}
+            </Show>
+          </div>
+        </Show>
       </div>
+      <Show when={activeTag()}>
+        {(tag) => (
+          <div class={styles.tagScopeBanner} data-test-id="analytics-tag-banner" role="status">
+            <span>
+              Showing P&amp;L and charts for tag <strong>#{tag().name}</strong>.
+            </span>
+            <a
+              href={`#transactions?tag=${tag().id}`}
+              class={styles.tagScopeLink}
+              data-test-id="analytics-tag-transactions-link"
+            >
+              View tagged transactions
+            </a>
+          </div>
+        )}
+      </Show>
 
       {/* Jump-to-section orbit rail (desktop) — anchors are the OrbitalDividers below. */}
       <SectionRail
@@ -646,6 +750,7 @@ export default function Analytics() {
                   metricKind="net"
                   scope={data()?.dataScope}
                   profiles={selectedProfileNames()}
+                  tagName={activeTag()?.name ?? null}
                   onToggleIncludeExcluded={toggleIncludeExcluded}
                   testId="analytics-scope-savings-rate"
                 />
@@ -677,6 +782,7 @@ export default function Analytics() {
                   metricKind="income"
                   scope={data()?.dataScope}
                   profiles={selectedProfileNames()}
+                  tagName={activeTag()?.name ?? null}
                   onToggleIncludeExcluded={toggleIncludeExcluded}
                   testId="analytics-scope-income"
                 />
@@ -706,6 +812,7 @@ export default function Analytics() {
                   metricKind="expense"
                   scope={data()?.dataScope}
                   profiles={selectedProfileNames()}
+                  tagName={activeTag()?.name ?? null}
                   onToggleIncludeExcluded={toggleIncludeExcluded}
                   testId="analytics-scope-expense"
                 />
@@ -735,6 +842,7 @@ export default function Analytics() {
                   metricKind="net"
                   scope={data()?.dataScope}
                   profiles={selectedProfileNames()}
+                  tagName={activeTag()?.name ?? null}
                   onToggleIncludeExcluded={toggleIncludeExcluded}
                   testId="analytics-scope-net"
                 />
@@ -804,6 +912,7 @@ export default function Analytics() {
                             metricKind="income"
                             scope={monthlyStats()?.dataScope}
                             profiles={selectedProfileNames()}
+                            tagName={activeTag()?.name ?? null}
                             onToggleIncludeExcluded={toggleIncludeExcluded}
                             testId="analytics-scope-monthly-income"
                           />
@@ -829,6 +938,7 @@ export default function Analytics() {
                             metricKind="expense"
                             scope={monthlyStats()?.dataScope}
                             profiles={selectedProfileNames()}
+                            tagName={activeTag()?.name ?? null}
                             onToggleIncludeExcluded={toggleIncludeExcluded}
                             testId="analytics-scope-monthly-expense"
                           />
@@ -853,6 +963,7 @@ export default function Analytics() {
                             metricKind="net"
                             scope={monthlyStats()?.dataScope}
                             profiles={selectedProfileNames()}
+                            tagName={activeTag()?.name ?? null}
                             onToggleIncludeExcluded={toggleIncludeExcluded}
                             testId="analytics-scope-monthly-net"
                           />
@@ -879,6 +990,7 @@ export default function Analytics() {
                             metricKind="net"
                             scope={monthlyStats()?.dataScope}
                             profiles={selectedProfileNames()}
+                            tagName={activeTag()?.name ?? null}
                             onToggleIncludeExcluded={toggleIncludeExcluded}
                             testId="analytics-scope-monthly-rate"
                           />
@@ -922,6 +1034,7 @@ export default function Analytics() {
                     metricKind={categoryType()}
                     scope={stackedScope()}
                     profiles={selectedProfileNames()}
+                    tagName={activeTag()?.name ?? null}
                     onToggleIncludeExcluded={toggleIncludeExcluded}
                     alwaysShow={false}
                     testId="analytics-scope-trends"
@@ -1356,6 +1469,7 @@ export default function Analytics() {
                     metricKind={heatmapType()}
                     scope={heatmapScope()}
                     profiles={selectedProfileNames()}
+                    tagName={activeTag()?.name ?? null}
                     onToggleIncludeExcluded={toggleIncludeExcluded}
                     alwaysShow={false}
                     testId="analytics-scope-heatmap"
@@ -1493,6 +1607,7 @@ export default function Analytics() {
                     metricKind="expense"
                     scope={sankeyScope()}
                     profiles={selectedProfileNames()}
+                    tagName={activeTag()?.name ?? null}
                     onToggleIncludeExcluded={toggleIncludeExcluded}
                     alwaysShow={false}
                     testId="analytics-scope-sankey"

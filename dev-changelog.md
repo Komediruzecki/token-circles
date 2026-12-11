@@ -9,6 +9,22 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
+### Dashboard and Analytics tag filtering (`?tagId=`)
+
+- **Filter Dashboard and Analytics by tag (`?tagId=`)** (`shared/tagFilter.ts`,
+  `worker/src/tag-filter.ts`, `frontend/src/core/storage/handlers/tagFilter.ts`). All read-only
+  aggregations — `/api/dashboard`, `/api/dashboard/summary`, `/api/dashboard/charts`,
+  `/api/stats/monthly`, `/api/analytics/category-trends`, `/api/analytics/daily-heatmap`,
+  `/api/analytics/distinct-years`, `/api/analytics/sankey`, and MCP `summarize_spending` — now
+  accept an optional `tagId` query parameter (enforced against the selected profiles so foreign tag
+  ids never leak rows) while leaving account balances and `momBalanceDelta` untouched, and compose
+  cleanly with category `exclude_from_totals` filters and `<DataScopeInfo />`.
+  - Added a tag filter selector and active scope banner to `Dashboard.tsx` (propagating to
+    `OverviewDeck.tsx`) and `Analytics.tsx` (which also reads `#analytics?tag=<id>` on load and
+    hash changes).
+  - Added an `"Analytics"` jump button on each tag card in `Tags.tsx` for one-click tag / company
+    P&L views.
+
 ### Category exclusions from totals and `<DataScopeInfo />` indicator
 
 - **Categories can be excluded from income/expense totals and charts**

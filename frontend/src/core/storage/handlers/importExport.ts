@@ -22,6 +22,7 @@ import {
   prevMonth,
   targetProfileIdsFromHeaders,
 } from './helpers'
+import { filterTransactionsByTag, tagIdFromQuery } from './tagFilter'
 import type { ExportKind } from '../../../../../shared/exportColumns'
 
 export async function exportAll(query?: URLSearchParams, headers?: HeadersInit): Promise<Response> {
@@ -262,7 +263,9 @@ export async function dashboardMain(query: URLSearchParams): Promise<Response> {
     const prevStart = monthStart(pm.year, pm.month)
     const prevEnd = monthEnd(pm.year, pm.month)
 
-    const profileTxns = await adapter.listTransactions()
+    const allProfileTxns = await adapter.listTransactions()
+    const tagId = tagIdFromQuery(query)
+    const profileTxns = await filterTransactionsByTag(allProfileTxns, tagId)
     const cats = await adapter.listCategories()
     const catMap = new Map(cats.map((c) => [c.id, c]))
     const includeExcluded = includeExcludedFromQuery(query)
@@ -270,6 +273,7 @@ export async function dashboardMain(query: URLSearchParams): Promise<Response> {
 
     // Current period
     const currentTxns = profileTxns.filter((t) => t.date >= startDate && t.date <= endDate)
+    const allCurrentTxns = allProfileTxns.filter((t) => t.date >= startDate && t.date <= endDate)
     const visibleCurrentTxns = filterExcludedTransactions(currentTxns, excludedIds, includeExcluded)
     const currentIncome = visibleCurrentTxns
       .filter((t) => t.type === 'income')
@@ -334,7 +338,7 @@ export async function dashboardMain(query: URLSearchParams): Promise<Response> {
     // income less spending set against the month before's, which is not a change in the sum.
     const owned = new Set(accts.map((a) => a.id))
     let balanceMoved = 0
-    for (const t of currentTxns) {
+    for (const t of allCurrentTxns) {
       for (const d of computeBalanceDeltas(t)) {
         if (owned.has(d.accountId)) balanceMoved += d.delta
       }
@@ -381,7 +385,8 @@ export async function dashboardSummary(query: URLSearchParams): Promise<Response
       endDate = `${y + 1}-01-01`
     }
 
-    const profileTxns = await adapter.listTransactions()
+    const tagId = tagIdFromQuery(query)
+    const profileTxns = await filterTransactionsByTag(await adapter.listTransactions(), tagId)
     const cats = await adapter.listCategories()
     const includeExcluded = includeExcludedFromQuery(query)
     const excludedIds = excludedCategoryIds(cats)
@@ -471,7 +476,8 @@ export async function dashboardCharts(query: URLSearchParams): Promise<Response>
     const startStr = localToday(startDate)
     const endStr = localToday(endDate)
 
-    const allTxns = await adapter.listTransactions()
+    const tagId = tagIdFromQuery(query)
+    const allTxns = await filterTransactionsByTag(await adapter.listTransactions(), tagId)
     const rangeTxns = allTxns.filter((t) => t.date >= startStr && t.date <= endStr)
 
     // By category

@@ -47,6 +47,8 @@ export interface OverviewDeckProps {
   includeExcluded?: boolean
   onToggleIncludeExcluded?: () => void
   profiles?: string[]
+  tagId?: number | null
+  tagName?: string | null
 }
 
 const MONTH_LETTERS = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D']
@@ -66,13 +68,15 @@ export default function OverviewDeck(props: OverviewDeckProps) {
       pv: state.profileVersion,
       v: entityVersion('analytics'),
       inc: Boolean(props.includeExcluded),
+      tagId: props.tagId ?? null,
     })),
-    async ({ year, inc }) => {
+    async ({ year, inc, tagId }) => {
       const excl = inc ? '&include_excluded=1' : ''
+      const tagQ = tagId ? `&tagId=${tagId}` : ''
       const res = await apiHouseholdGet<{
         dates: Record<string, number>
         dataScope?: DataScopeSummary
-      }>(`/api/analytics/daily-heatmap?year=${year}&type=expense${excl}`)
+      }>(`/api/analytics/daily-heatmap?year=${year}&type=expense${excl}${tagQ}`)
       const cells: number[][] = Array.from({ length: 5 }, () => Array(12).fill(0))
       for (const [date, amount] of Object.entries(res.dates || {})) {
         const m = Number(date.slice(5, 7)) - 1
@@ -180,6 +184,7 @@ export default function OverviewDeck(props: OverviewDeckProps) {
                 metricKind="expense"
                 scope={props.sankeyScope}
                 profiles={props.profiles}
+                tagName={props.tagName}
                 onToggleIncludeExcluded={props.onToggleIncludeExcluded}
                 alwaysShow={false}
                 testId="deck-scope-sankey"
@@ -209,6 +214,7 @@ export default function OverviewDeck(props: OverviewDeckProps) {
                 metricKind="expense"
                 scope={heat()?.dataScope}
                 profiles={props.profiles}
+                tagName={props.tagName}
                 onToggleIncludeExcluded={props.onToggleIncludeExcluded}
                 alwaysShow={false}
                 testId="deck-scope-heatmap"
