@@ -22,6 +22,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import {
   checkEntry,
   ENTRY_CONTROLS,
+  FAN_MARKERS,
   OVERRIDE_MARKERS,
   pageLoads,
   RAIL_MARKERS,
@@ -53,11 +54,16 @@ const RAIL_JS =
   's.style.setProperty(`--moon-x`,`2px`)'
 const RAIL_CSS =
   '.rail{--sat-r:4px;--moon-x:0}.tok[data-warm]{opacity:1}.moon{translate:var(--moon-x) 0}'
+// The add fan's chunk and stylesheet, with every marker in it.
+const FAN_JS =
+  'var m=`orbit-add-menu`;p.setAttribute(`data-pill`,``);f.style.setProperty(`--overshoot`,`12deg`)'
+const FAN_CSS =
+  '.r{--oa-backing:.92;--oa-halo-hover:28%}.l{mask:conic-gradient(#000 0deg,transparent var(--overshoot))}'
 
 const clean = () => ({
   html: PAGE,
   entry: { js: [ENTRY_JS], css: [ENTRY_CSS] },
-  rest: { js: [RAIL_JS], css: [RAIL_CSS] },
+  rest: { js: [RAIL_JS, FAN_JS], css: [RAIL_CSS, FAN_CSS] },
 })
 
 describe('pageLoads', () => {
@@ -93,6 +99,28 @@ describe('checkEntry', () => {
     }
   })
 
+  it('finds each add fan marker in the entry JS or CSS', () => {
+    for (const marker of FAN_MARKERS) {
+      const build = clean()
+      const sample = marker.kind === 'js' ? FAN_JS : FAN_CSS
+      build.entry[marker.kind] = [`${build.entry[marker.kind][0]}${sample}`]
+      expect(checkEntry(build), marker.text).toContainEqual(
+        expect.stringContaining(`add fan code in the entry ${marker.kind.toUpperCase()}`)
+      )
+      expect(checkEntry(build).join('\n'), marker.text).toContain(marker.text)
+    }
+  })
+
+  it('fails when an add fan marker is nowhere in the build', () => {
+    const build = clean()
+    build.rest.js = [RAIL_JS, FAN_JS.replace('orbit-add-menu', 'orbit-add-list')]
+    expect(checkEntry(build)).toEqual([
+      expect.stringMatching(
+        /^marker not found anywhere in the build: orbit-add-menu .*update FAN_MARKERS/
+      ),
+    ])
+  })
+
   it('finds the gate override in the entry or in the page', () => {
     for (const marker of OVERRIDE_MARKERS) {
       const inScript = clean()
@@ -110,7 +138,7 @@ describe('checkEntry', () => {
 
   it('fails when a marker is nowhere in the build: the list is out of date', () => {
     const build = clean()
-    build.rest.js = [RAIL_JS.replace('rail-household', 'rail-people')]
+    build.rest.js = [RAIL_JS.replace('rail-household', 'rail-people'), FAN_JS]
     expect(checkEntry(build)).toEqual([
       expect.stringMatching(/^marker not found anywhere in the build: rail-household/),
     ])
@@ -159,6 +187,8 @@ describe('check-production-entry.mjs', () => {
     'assets/index-IjKl9012.css': ENTRY_CSS,
     'assets/OrbitRail-Mn0p3456.js': RAIL_JS,
     'assets/OrbitRail-Qr7s8901.css': RAIL_CSS,
+    'assets/OrbitAdd-Tu2v3456.js': FAN_JS,
+    'assets/OrbitAdd-Wx7y8901.css': FAN_CSS,
   }
 
   it('exits 0 on a build whose entry has no rail, naming the files it read', () => {
@@ -179,6 +209,18 @@ describe('check-production-entry.mjs', () => {
     expect(code).toBe(1)
     expect(out).toContain('rail-household')
     expect(out).toContain('--sat-r')
+  })
+
+  it('exits 1 and names the markers when the add fan is in the entry', () => {
+    build({
+      ...files,
+      'assets/index-AbCd1234.js': `${ENTRY_JS}${FAN_JS}`,
+      'assets/index-IjKl9012.css': `${ENTRY_CSS}${FAN_CSS}`,
+    })
+    const { code, out } = run()
+    expect(code).toBe(1)
+    expect(out).toContain('orbit-add-menu')
+    expect(out).toContain('--oa-backing')
   })
 
   it('exits 1 when there is no build to read', () => {

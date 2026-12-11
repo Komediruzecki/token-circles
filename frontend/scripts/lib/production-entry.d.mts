@@ -17,11 +17,12 @@ export interface Files {
 }
 
 export const RAIL_MARKERS: readonly Marker[]
+export const FAN_MARKERS: readonly Marker[]
 export const ENTRY_CONTROLS: readonly Marker[]
 export const OVERRIDE_MARKERS: readonly string[]
 
 /** What a built page loads before the app starts, in page order, as paths in the build. */
 export function pageLoads(html: string): Files
 
-/** The problems with a build, none when its entry is free of the rail. */
+/** The problems with a build, none when its entry is free of the rail and the add fan. */
 export function checkEntry(build: { html: string; entry: Files; rest: Files }): string[]

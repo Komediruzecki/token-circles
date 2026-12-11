@@ -1,0 +1,387 @@
+/* The add button at the bottom right and its fan (OrbitAdd.tsx; brand redesign, behind
+   core/redesignGate.ts). Where things sit comes from orbitAddGeometry.ts, set on the fan as
+   custom properties (--r the orbit's radius, --d a chip's disc, --p its pill, --s0 a satellite's
+   size against a disc, --overshoot the line past the end chips, --bx and --by the backing).
+   The look is tuned in the first block. */
+
+.root {
+  /* The page beyond the fan, dimmed, and the backing right behind it. */
+  --oa-dim: 0.6;
+  --oa-backing: 0.92;
+  /* The light round the resting button, its width and its strength. */
+  --oa-halo: 6px;
+  --oa-halo-mix: 16%;
+  --oa-halo-hover: 28%;
+  /* The orbit line, as strong as it shows. */
+  --oa-line: 0.7;
+
+  display: contents;
+}
+
+:global([data-theme='dark']) .root {
+  --oa-dim: 0.7;
+}
+
+/* ---------- The button ---------- */
+
+/* At rest it is drawn as the rail's lit token is: the accent disc and a dark plus. Today's size
+   and place: Layout.module.css sets --fab-size and --fab-offset on the shell, and the page keeps
+   room for the button from the same two. Under every backdrop that opens over the page (the phone
+   drawer's and the filter dropdowns' at 99); over the page's own floating pieces. */
+.button {
+  position: fixed;
+  right: var(--fab-offset);
+  bottom: var(--fab-offset);
+  z-index: 90;
+  display: grid;
+  place-items: center;
+  width: var(--fab-size);
+  height: var(--fab-size);
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--sidebar-accent);
+  color: var(--sidebar-bg);
+  cursor: pointer;
+  box-shadow:
+    0 10px 24px -10px rgba(2, 4, 12, 0.55),
+    0 0 0 var(--oa-halo) color-mix(in oklab, var(--sidebar-accent) var(--oa-halo-mix), transparent);
+  transition:
+    background-color var(--motion-base) var(--ease-standard),
+    color var(--motion-base) var(--ease-standard),
+    box-shadow var(--motion-base) var(--ease-standard);
+}
+
+/* The light theme rings the disc in 2 px of navy, inside the halo, so it holds its edge on a
+   white page the way it does on the rail. */
+:global([data-theme='light']) .button {
+  box-shadow:
+    0 10px 24px -10px rgba(2, 4, 12, 0.4),
+    0 0 0 2px var(--sidebar-bg),
+    0 0 0 var(--oa-halo) color-mix(in oklab, var(--sidebar-accent) var(--oa-halo-mix), transparent);
+}
+
+.button:hover {
+  --oa-halo-mix: var(--oa-halo-hover);
+}
+
+/* The rail's focus ring, starlight 2 px out, on a band of the rail's ground so it reads on any
+   page behind. */
+.button:focus-visible {
+  outline: 2px solid var(--sidebar-focus);
+  outline-offset: 2px;
+  box-shadow:
+    0 10px 24px -10px rgba(2, 4, 12, 0.55),
+    0 0 0 var(--oa-halo) var(--sidebar-bg);
+}
+
+.plus {
+  transition: transform var(--motion-base) var(--ease-standard);
+}
+
+/* Open, it is the close: navy with the accent ring an open rail group wears, over the fan. */
+.open[data-open] {
+  z-index: 113;
+  background: var(--sidebar-raise);
+  color: var(--sidebar-active-text);
+  box-shadow:
+    inset 0 0 0 1.5px var(--sidebar-accent),
+    0 10px 24px -10px rgba(2, 4, 12, 0.55);
+}
+
+.open[data-open]:hover {
+  background: color-mix(in oklab, var(--sidebar-raise) 84%, var(--sidebar-accent));
+}
+
+.open[data-open]:focus-visible {
+  box-shadow:
+    inset 0 0 0 1.5px var(--sidebar-accent),
+    0 0 0 var(--oa-halo) var(--sidebar-bg);
+}
+
+.open[data-open] .plus {
+  transform: rotate(45deg);
+}
+
+/* One dot per chip at the chip's angle, centred on the rim: starlight with an outline of the
+   disc's azure, so it reads on the disc, on a dark page and on a white one. Switched off in
+   orbitAddGeometry.ts (ORBIT_ADD.satellites.show). */
+.sat {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 5px;
+  height: 5px;
+  margin: -2.5px 0 0 -2.5px;
+  border-radius: 50%;
+  background: var(--sidebar-active-text);
+  box-shadow: 0 0 0 1.5px var(--sidebar-accent);
+  transform: translate(
+    calc(var(--fab-size) / -2 * var(--sin)),
+    calc(var(--fab-size) / -2 * var(--cos))
+  );
+  pointer-events: none;
+  transition: opacity var(--motion-fast) var(--ease-standard);
+}
+
+.open[data-open] .sat {
+  opacity: 0;
+}
+
+/* ---------- The fan ---------- */
+
+/* Over the page and the rail, under dialogs (1000) and toasts (10000). Not drawn while shut, so
+   nothing of it can be reached or read then. */
+.fan {
+  position: fixed;
+  inset: 0;
+  z-index: 110;
+  pointer-events: none;
+}
+
+.fan[data-state='closed'] {
+  display: none;
+}
+
+/* The page dims, and darker still right behind the fan: densest over the fan's box and easing to
+   the page's dimming beyond it, with no edge. Navy in both themes, as the rail is. */
+.scrim {
+  position: absolute;
+  inset: 0;
+  pointer-events: auto;
+  background: radial-gradient(
+    var(--bx) var(--by) at calc(100% - var(--fab-offset) - var(--fab-size) / 2)
+      calc(100% - var(--fab-offset) - var(--fab-size) / 2),
+    color-mix(in srgb, var(--sidebar-bg) calc(var(--oa-backing) * 100%), transparent) 0%,
+    color-mix(in srgb, var(--sidebar-bg) calc(var(--oa-backing) * 100%), transparent) 70%,
+    color-mix(in srgb, var(--sidebar-bg) calc(var(--oa-dim) * 100%), transparent) 100%
+  );
+}
+
+/* The orbit: one ring round the button through the discs, under them and their pills, shown as a
+   quarter running --overshoot past each end chip and fading out there. The mask's angles go
+   clockwise from the top; the chips run anticlockwise from the top to 90 degrees. */
+.line {
+  position: absolute;
+  right: calc(var(--fab-offset) + var(--fab-size) / 2 - var(--r) - 0.75px);
+  bottom: calc(var(--fab-offset) + var(--fab-size) / 2 - var(--r) - 0.75px);
+  width: calc(var(--r) * 2 + 1.5px);
+  height: calc(var(--r) * 2 + 1.5px);
+  box-sizing: border-box;
+  border: 1.5px solid var(--sidebar-accent);
+  border-radius: 50%;
+  opacity: var(--oa-line);
+  mask: conic-gradient(
+    #000 0deg,
+    transparent var(--overshoot),
+    transparent calc(270deg - var(--overshoot)),
+    #000 270deg
+  );
+}
+
+.menu {
+  position: absolute;
+  right: var(--fab-offset);
+  bottom: var(--fab-offset);
+  width: var(--fab-size);
+  height: var(--fab-size);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* A chip's place: its disc's centre on the orbit, --r from the button's centre at the chip's
+   angle. The pill runs out to the left of the disc. */
+.slot {
+  position: absolute;
+  top: calc(50% - var(--d) / 2);
+  right: calc(50% - var(--d) / 2);
+  display: flex;
+  transform: translate(calc(var(--r) * var(--sin) * -1), calc(var(--r) * var(--cos) * -1));
+  transform-origin: calc(100% - var(--d) / 2) 50%;
+}
+
+.chip {
+  display: flex;
+  align-items: center;
+  height: var(--d);
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--sidebar-active-text);
+  font: inherit;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.chip:focus-visible {
+  outline: 2px solid var(--sidebar-focus);
+  outline-offset: 2px;
+}
+
+/* The label: a rail pill, left of its disc and running in under it. It never runs off a narrow
+   screen: it stops 12 px from the left edge and the label ends in an ellipsis there. */
+.pill {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  box-sizing: border-box;
+  height: var(--p);
+  max-width: calc(100vw - var(--fab-offset) - var(--fab-size) / 2 - var(--r) * var(--sin) - 12px);
+  margin-right: calc(var(--d) / -2);
+  padding: 0 calc(var(--d) / 2 + 12px) 0 16px;
+  border: 1px solid var(--sidebar-edge);
+  border-radius: 999px;
+  background: var(--sidebar-raise);
+  box-shadow: var(--shadow-lg);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  transition:
+    background-color var(--motion-fast) var(--ease-standard),
+    border-color var(--motion-fast) var(--ease-standard);
+}
+
+.label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.disc {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--d);
+  height: var(--d);
+  border-radius: 50%;
+  background: var(--sidebar-raise);
+  box-shadow:
+    inset 0 0 0 1px var(--sidebar-edge),
+    0 6px 16px -6px rgba(2, 4, 12, 0.7);
+  color: var(--sidebar-active-text);
+  transition: background-color var(--motion-fast) var(--ease-standard);
+}
+
+/* The page's first add is lit, as its page's token is: the accent disc, its glyph in the rail's
+   ground, and a ring of navy so it holds its edge on the dimmed page. */
+.slot[data-lit] .disc {
+  background: var(--sidebar-accent);
+  box-shadow:
+    0 0 0 2px var(--sidebar-raise),
+    0 6px 16px -6px rgba(2, 4, 12, 0.7);
+  color: var(--sidebar-bg);
+}
+
+.chip:hover .pill {
+  border-color: var(--sidebar-accent);
+  background: color-mix(in oklab, var(--sidebar-raise) 82%, var(--sidebar-accent));
+}
+
+.chip:hover .disc {
+  background: color-mix(in oklab, var(--sidebar-raise) 82%, var(--sidebar-accent));
+}
+
+.slot[data-lit] .chip:hover .disc {
+  background: color-mix(in oklab, var(--sidebar-accent) 86%, var(--sidebar-active-text));
+}
+
+/* ---------- Motion ---------- */
+
+/* Opening, all within 240 ms: the button turns and the page dims over 200 ms; the satellites
+   travel out from the rim to their chips' places, growing into discs, in 180; the orbit draws
+   from 60 to 210; the labels unroll to the left from 120 to 240. */
+.fan[data-state='open'] .scrim {
+  animation: oa-fade-in var(--motion-base) var(--ease-standard) both;
+}
+
+.fan[data-state='open'] .slot {
+  animation: oa-travel calc(var(--motion-fast) * 1.5) var(--ease-standard) both;
+}
+
+.fan[data-state='open'] .line {
+  animation: oa-draw calc(var(--motion-fast) * 1.25) var(--ease-standard)
+    calc(var(--motion-fast) / 2) both;
+}
+
+.fan[data-state='open'] .pill {
+  animation: oa-unroll var(--motion-fast) var(--ease-standard) var(--motion-fast) both;
+}
+
+/* Shutting: everything fades in 120 ms, and lets clicks through at once. */
+.fan[data-state='closing'] {
+  animation: oa-fade-out var(--motion-fast) var(--ease-exit) both;
+}
+
+.fan[data-state='closing'] * {
+  pointer-events: none;
+}
+
+@keyframes oa-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes oa-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes oa-travel {
+  from {
+    transform: translate(
+        calc(var(--fab-size) / -2 * var(--sin)),
+        calc(var(--fab-size) / -2 * var(--cos))
+      )
+      scale(var(--s0));
+  }
+}
+
+@keyframes oa-draw {
+  from {
+    clip-path: circle(0 at 50% 0);
+  }
+  to {
+    clip-path: circle(150% at 50% 0);
+  }
+}
+
+@keyframes oa-unroll {
+  from {
+    clip-path: inset(-12px -12px -12px 100% round 999px);
+  }
+  to {
+    clip-path: inset(-12px -12px -12px -12px round 999px);
+  }
+}
+
+/* Reduced motion: nothing travels, turns or draws. The dimming, the line and the chips with their
+   labels fade in place over 120 ms. */
+@media (prefers-reduced-motion: reduce) {
+  .button,
+  .plus,
+  .sat,
+  .pill,
+  .disc {
+    transition: none;
+  }
+
+  .fan[data-state='open'] .scrim,
+  .fan[data-state='open'] .slot,
+  .fan[data-state='open'] .line {
+    animation: oa-fade-in var(--motion-fast) linear both;
+  }
+
+  .fan[data-state='open'] .pill {
+    animation: none;
+  }
+
+  .fan[data-state='closing'] {
+    animation: oa-fade-out var(--motion-fast) linear both;
+  }
+}

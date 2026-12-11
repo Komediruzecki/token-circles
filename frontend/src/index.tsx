@@ -2,6 +2,7 @@
 import './styles/index.css'
 import { installPwaInstallListeners, registerServiceWorker } from '@pwa-kit'
 import { render } from 'solid-js/web'
+import { preloadOrbitAdd } from './components/OrbitAdd/lazyOrbitAdd'
 import { preloadOrbitRail } from './components/OrbitRail/lazyOrbitRail'
 import { railMode } from './components/OrbitRail/railState'
 import { consumeAccessClearedRedirect } from './core/accessCleared'
@@ -37,6 +38,8 @@ applyRedesignGate()
 // Ask for it now, beside the entry's own start-up, so it is in by the time App draws its first
 // frame. A closed gate never asks: the chunk is not fetched at all.
 if (redesignShown() && railMode() !== 'drawer') preloadOrbitRail()
+// The add button and its fan, on every width: asked for only with the gate open (lazyOrbitAdd.ts).
+preloadOrbitAdd()
 
 // `beforeinstallprompt` fires early and is never replayed, and the event itself is the only
 // handle on the native install sheet — miss it and the app can never offer installation at all.

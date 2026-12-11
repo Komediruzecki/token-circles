@@ -1,5 +1,6 @@
 // ============================================================
-// check-production-entry — fail when a production build's entry carries the Orbit rail.
+// check-production-entry — fail when a production build's entry carries the Orbit rail or the
+// add fan.
 //
 //   node scripts/check-production-entry.mjs [dist]
 //
@@ -13,7 +14,7 @@
 // ============================================================
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { checkEntry, pageLoads, RAIL_MARKERS } from './lib/production-entry.mjs'
+import { checkEntry, FAN_MARKERS, pageLoads, RAIL_MARKERS } from './lib/production-entry.mjs'
 
 const dist = resolve(process.argv[2] ?? 'dist')
 
@@ -49,8 +50,8 @@ if (problems.length > 0) fail(problems)
 const sizes = [...loaded].map((file) => `${file} (${statSync(join(dist, file)).size} B)`)
 console.log(
   [
-    `check-production-entry: no rail code in what the page loads first, ` +
-      `and all ${RAIL_MARKERS.length} markers found elsewhere in the build:`,
+    `check-production-entry: no rail or add fan code in what the page loads first, ` +
+      `and all ${RAIL_MARKERS.length + FAN_MARKERS.length} markers found elsewhere in the build:`,
     ...sizes.map((line) => `  ${line}`),
   ].join('\n')
 )

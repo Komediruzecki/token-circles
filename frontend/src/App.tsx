@@ -26,6 +26,7 @@ import layoutStyles from './components/Layout.module.css'
 import LoginModal from './components/LoginModal'
 import LoginScreen from './components/LoginScreen'
 import { LogoMark } from './components/Logo'
+import { LazyOrbitAdd } from './components/OrbitAdd/lazyOrbitAdd'
 import { LazyOrbitRail } from './components/OrbitRail/lazyOrbitRail'
 import { railMode } from './components/OrbitRail/railState'
 import { OrbitBootScreen } from './components/OrbitSpinner'
@@ -66,6 +67,7 @@ import {
   onboardingOwnerFor,
   setOnboardingOwner,
 } from './core/onboardingStore'
+import { orbitAddOpen, provideQuickEntry } from './core/orbitAdd'
 import { initPeriodSync, orbitOpen, stepPeriod } from './core/periodStore'
 import { clearPlanIntent, setHighlightedPlan, storedPlanIntent } from './core/planIntent'
 import { createQuickEntryList } from './core/quickEntryLists'
@@ -152,6 +154,8 @@ export function App() {
   }
   // Touch-friendly quick entry (Guided Orbit), opened by the floating + button.
   const [isGuidedOpen, setIsGuidedOpen] = createSignal(false)
+  // A page opens it too (core/orbitAdd.ts): the empty Transactions page, behind the redesign gate.
+  onCleanup(provideQuickEntry(() => setIsGuidedOpen(true)))
 
   // What both quick entries offer an entry: the ACTIVE profile's categories and accounts, read
   // while one is open and again whenever the profile or that entity changes, newest answer wins.
@@ -546,6 +550,8 @@ export function App() {
       if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
       if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return
       if (orbitOpen()) return
+      // The open add fan owns the arrows: they walk its chips.
+      if (orbitAddOpen()) return
       // A running tour owns ←/→ (Spotlight registers its own handler on window). Both used to
       // fire on one keypress, so the focus period drifted a month for every step walked and
       // the user came out of the tour on a different period than they went in.
@@ -618,6 +624,7 @@ export function App() {
   const onSwipeEnd = (e: TouchEvent) => {
     if (swipeGuarded) return
     if (orbitOpen() || isQuickAddOpen() || isLoginModalOpen() || isProfileModalOpen()) return
+    if (orbitAddOpen()) return
     const t = e.changedTouches[0]
     const dx = t.clientX - swipeX
     const dy = t.clientY - swipeY
@@ -888,6 +895,51 @@ export function App() {
   // rail's width and ground until it arrives, and the page beside it renders and works meanwhile.
   const railShown = redesignShown()
   const railOn = () => railShown && railMode() !== 'drawer'
+
+  // The floating quick-add button, as it is with the gate closed.
+  const quickAddButton = () => (
+    <button
+      class={layoutStyles.fab}
+      onClick={() => setIsGuidedOpen(true)}
+      aria-label="Quick add entry"
+      title="Quick add (or ⌘K for the command bar)"
+    >
+      <svg
+        width="24"
+        height="24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2.2"
+        viewBox="0 0 24 24"
+      >
+        <path stroke-linecap="round" d="M12 5v14M5 12h14" />
+      </svg>
+    </button>
+  )
+
+  // With the gate open, the add button and its fan (OrbitAdd/lazyOrbitAdd.ts), a chunk of its own
+  // that index.tsx asks for as the app starts. Until it is in, and if it never comes (a failed
+  // request, or offline after an update), the button above stands in its place: the same size and
+  // place, and a press opens the quick entry on every page. Its own boundary keeps a failed chunk
+  // to the button: the root boundary would put a crash screen in place of the whole app.
+  const orbitAddShown = redesignShown()
+  const orbitAdd = () => (
+    <ErrorBoundary
+      fallback={(err) => {
+        logger.warn('The add button did not load; the quick-add button stands in', err, 'App')
+        return quickAddButton()
+      }}
+    >
+      <Suspense fallback={quickAddButton()}>
+        <LazyOrbitAdd
+          page={activePage}
+          onAddTransaction={() => {
+            setIsGuidedOpen(true)
+          }}
+        />
+      </Suspense>
+    </ErrorBoundary>
+  )
   const orbitRail = () => (
     <Suspense
       fallback={
@@ -1437,24 +1489,11 @@ export function App() {
               />
 
               {/* Floating quick-add — the universal way in (works on touch, where
-                the ⌘K command bar has no shortcut). Opens the Guided Orbit. */}
-              <button
-                class={layoutStyles.fab}
-                onClick={() => setIsGuidedOpen(true)}
-                aria-label="Quick add entry"
-                title="Quick add (or ⌘K for the command bar)"
-              >
-                <svg
-                  width="24"
-                  height="24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2.2"
-                  viewBox="0 0 24 24"
-                >
-                  <path stroke-linecap="round" d="M12 5v14M5 12h14" />
-                </svg>
-              </button>
+                the ⌘K command bar has no shortcut). Opens the Guided Orbit. Behind the redesign
+                gate the add button and its fan take its place (orbitAdd above). */}
+              <Show when={orbitAddShown} fallback={quickAddButton()}>
+                {orbitAdd()}
+              </Show>
 
               <GuidedOrbit
                 isOpen={isGuidedOpen}

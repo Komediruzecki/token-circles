@@ -1,16 +1,17 @@
 // ============================================================
-// production-entry — is the Orbit rail out of a production build's entry?
+// production-entry — are the Orbit rail and the add fan out of a production build's entry?
 //
-// The rail (src/components/OrbitRail) is a chunk of its own, fetched only when the redesign gate
-// is open (src/components/OrbitRail/lazyOrbitRail.ts), and a production build keeps the gate
-// closed. One static import of a rail module would put the rail back into what every visitor
-// downloads first, and nothing on the page would show it. This reads what a built page loads
-// before the app starts and looks there for strings that only the rail's code has and that
-// minification keeps (ids, attribute names, CSS custom properties).
+// The rail (src/components/OrbitRail) and the add button's fan (src/components/OrbitAdd) are
+// chunks of their own, fetched only when the redesign gate is open (lazyOrbitRail.ts and
+// lazyOrbitAdd.ts), and a production build keeps the gate closed. One static import of one of
+// their modules would put it back into what every visitor downloads first, and nothing on the page
+// would show it. This reads what a built page loads before the app starts and looks there for
+// strings that only their code has and that minification keeps (ids, attribute names, CSS custom
+// properties).
 //
 // Two guards keep the check honest:
-// - each rail marker must still be found somewhere else in the build, so a rename in the rail
-//   fails here instead of turning the check into one that always passes;
+// - each marker must still be found somewhere else in the build, so a rename in the rail or the
+//   fan fails here instead of turning the check into one that always passes;
 // - the entry must hold ENTRY_CONTROLS, which every entry has, so it cannot pass by reading the
 //   wrong files.
 //
@@ -34,6 +35,16 @@ export const RAIL_MARKERS = [
   { kind: 'css', text: '--sat-r', what: "a satellite's orbit, OrbitRail.module.css" },
   { kind: 'css', text: '--moon-x', what: "the moon's offset, OrbitRail.module.css" },
   { kind: 'css', text: 'data-warm', what: 'the warm token, OrbitRail.module.css' },
+]
+
+/** Only the add fan's code has these: its chunk's JS or its stylesheet. */
+export const FAN_MARKERS = [
+  { kind: 'js', text: 'orbit-add-menu', what: "the fan's menu id, OrbitAdd.tsx" },
+  { kind: 'js', text: 'data-pill', what: "a chip's label pill, OrbitAdd.tsx" },
+  { kind: 'js', text: '--overshoot', what: "the orbit line's run past the chips, OrbitAdd.tsx" },
+  { kind: 'css', text: '--oa-backing', what: 'the backing behind the fan, OrbitAdd.module.css' },
+  { kind: 'css', text: '--oa-halo-hover', what: "the button's halo, OrbitAdd.module.css" },
+  { kind: 'css', text: '--overshoot', what: 'the orbit line, OrbitAdd.module.css' },
 ]
 
 /** Every entry has these: the old sidebar's profile button, and the sidebar's ground. */
@@ -78,7 +89,7 @@ export function pageLoads(html) {
 }
 
 /**
- * The problems with a build, none when its entry is free of the rail.
+ * The problems with a build, none when its entry is free of the rail and the fan.
  * `entry` holds the contents of what the page loads first (pageLoads), `rest` every other JS and
  * CSS file of the build, and `html` the page itself.
  */
@@ -96,15 +107,21 @@ export function checkEntry({ html, entry, rest }) {
   }
 
   const problems = []
-  for (const marker of RAIL_MARKERS) {
-    const kind = marker.kind.toUpperCase()
-    if (has(entry[marker.kind], marker.text)) {
-      problems.push(`rail code in the entry ${kind}: ${marker.text} (${marker.what})`)
-    } else if (!has(rest[marker.kind], marker.text)) {
-      problems.push(
-        `marker not found anywhere in the build: ${marker.text} (${marker.what}, ${kind}); ` +
-          'update RAIL_MARKERS in scripts/lib/production-entry.mjs'
-      )
+  const parts = [
+    { name: 'rail', list: 'RAIL_MARKERS', markers: RAIL_MARKERS },
+    { name: 'add fan', list: 'FAN_MARKERS', markers: FAN_MARKERS },
+  ]
+  for (const part of parts) {
+    for (const marker of part.markers) {
+      const kind = marker.kind.toUpperCase()
+      if (has(entry[marker.kind], marker.text)) {
+        problems.push(`${part.name} code in the entry ${kind}: ${marker.text} (${marker.what})`)
+      } else if (!has(rest[marker.kind], marker.text)) {
+        problems.push(
+          `marker not found anywhere in the build: ${marker.text} (${marker.what}, ${kind}); ` +
+            `update ${part.list} in scripts/lib/production-entry.mjs`
+        )
+      }
     }
   }
   for (const marker of OVERRIDE_MARKERS) {

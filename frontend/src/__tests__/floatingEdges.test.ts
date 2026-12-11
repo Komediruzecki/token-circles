@@ -44,8 +44,9 @@ const FLOATING: ReadonlyArray<readonly [file: string, selector: string, what: st
 
 /**
  * The Orbit rail's own floating surfaces (the redesign, behind core/redesignGate.ts): a token's
- * label pill, a group's flyout and the profile popover. They open from the navy rail over the page,
- * so they are painted
+ * label pill, a group's flyout and the profile popover, and the add fan's chip labels, drawn as the
+ * rail's pills are. They open from the navy rail, or the add button, over the page, so they are
+ * painted
  * from the rail's pair, `--sidebar-raise` and `--sidebar-edge`, which each theme sets beside its
  * other rail tokens. The edge, laid over the raise, meets UI-28's numbers on every page ground,
  * and the text on them reads 4.5:1 on the raise. The rail itself is the app's frame.
@@ -58,12 +59,14 @@ const RAIL_FLOATING: ReadonlyArray<readonly [file: string, selector: string, wha
     '.popover',
     "the profile popover beside the rail's chip",
   ],
+  ['components/OrbitAdd/OrbitAdd.module.css', '.pill', "an add chip's label, opened as a pill"],
 ]
 
 /** Where the text on the rail's floating surfaces is styled. */
 const TEXT_ON_RAIL_FLOATING: ReadonlyArray<readonly [file: string, inside: RegExp]> = [
   ['components/OrbitRail/OrbitRail.module.css', /^\.(?:pill|orbit|caption|sub)\b/],
   ['components/OrbitRail/RailHousehold.module.css', /^\.pop/],
+  ['components/OrbitAdd/OrbitAdd.module.css', /^\.(?:chip|pill|label)\b/],
 ]
 
 /**
@@ -74,6 +77,8 @@ const NOT_FLOATING: Record<string, string> = {
   'components/Layout.module.css .sidebar': 'the app frame the content sits beside',
   'components/Layout.module.css .mobile-toggle': 'a button',
   'components/Layout.module.css .fab': 'a button filled with --primary',
+  'components/OrbitAdd/OrbitAdd.module.css .button': 'a button filled with --sidebar-accent',
+  'components/OrbitAdd/OrbitAdd.module.css .sat': "a satellite dot on the add button's rim",
   'features/RetirementPage.module.css .zoom-reset': 'a button over the chart',
   'features/AnalyticsPage.module.css .dialog':
     "the heatmap's day detail, a dialog: dialogEdges.test.ts checks its edge",

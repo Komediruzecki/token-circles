@@ -1,0 +1,234 @@
+/**
+ * The add button and its fan (components/OrbitAdd/OrbitAdd.tsx): its names, how the fan opens and
+ * shuts, where focus goes, its keys, and what a chip runs.
+ */
+import { createSignal } from 'solid-js'
+import { render } from 'solid-js/web'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { orbitAddOpen } from '../../../core/orbitAdd'
+import { registerPageAdds } from '../../../core/pageAdds'
+import { ORBIT_ADD_MENU_ID, OrbitAdd } from '../OrbitAdd'
+import type { Mock } from 'vitest'
+import type { PageName } from '../../../types/models'
+
+const undo: Array<() => void> = []
+let host: HTMLDivElement | null = null
+let unmount: (() => void) | null = null
+let bill: Mock<() => void>
+let subscription: Mock<() => void>
+let account: Mock<() => void>
+let addTransaction: Mock<() => void>
+
+beforeEach(() => {
+  bill = vi.fn<() => void>()
+  subscription = vi.fn<() => void>()
+  account = vi.fn<() => void>()
+  addTransaction = vi.fn<() => void>()
+  undo.push(registerPageAdds('bills', { bill, subscription }))
+  undo.push(registerPageAdds('accounts', { account }))
+})
+
+afterEach(() => {
+  unmount?.()
+  host?.remove()
+  unmount = null
+  host = null
+  for (const dispose of undo.splice(0)) dispose()
+})
+
+function setup(start: PageName) {
+  const [page, setPage] = createSignal<PageName>(start)
+  host = document.createElement('div')
+  document.body.appendChild(host)
+  unmount = render(() => <OrbitAdd page={page} onAddTransaction={addTransaction} />, host)
+  const button = byTestId('orbit-add-btn')!
+  return { page, setPage, button }
+}
+
+const byTestId = (id: string) => document.querySelector<HTMLElement>(`[data-test-id="${id}"]`)
+const menu = () => document.querySelector<HTMLElement>('[role="menu"]')
+const chips = () => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
+const click = (el: Element) => {
+  el.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+}
+const key = (key: string, init: KeyboardEventInit = {}) => {
+  document.activeElement!.dispatchEvent(
+    new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init })
+  )
+}
+
+describe('on a page with adds of its own', () => {
+  it('is "Add", a menu button for the fan, with one satellite per chip', () => {
+    const { button } = setup('bills')
+    expect(button.getAttribute('aria-label')).toBe('Add')
+    expect(button.getAttribute('aria-haspopup')).toBe('menu')
+    expect(button.getAttribute('aria-expanded')).toBe('false')
+    expect(button.getAttribute('aria-controls')).toBe(ORBIT_ADD_MENU_ID)
+    expect(button.querySelectorAll('[data-sat]')).toHaveLength(3)
+    expect(menu()).toBeNull()
+  })
+
+  it("opens a menu named Add: the page's adds in order, then Add transaction, focus on the top one", () => {
+    const { button } = setup('bills')
+    click(button)
+    expect(button.getAttribute('aria-expanded')).toBe('true')
+    expect(menu()!.getAttribute('aria-label')).toBe('Add')
+    expect(menu()!.id).toBe(ORBIT_ADD_MENU_ID)
+    expect(chips().map((chip) => chip.textContent)).toEqual([
+      'Add bill',
+      'Add subscription',
+      'Add transaction',
+    ])
+    expect(chips().map((chip) => chip.getAttribute('data-test-id'))).toEqual([
+      'add-bill-btn',
+      'add-subscription-btn',
+      'orbit-add-transaction',
+    ])
+    expect(document.activeElement).toBe(chips()[0])
+    expect(orbitAddOpen()).toBe(true)
+  })
+
+  it('walks the chips with the arrows, Home and End, without wrapping', () => {
+    const { button } = setup('bills')
+    click(button)
+    const [first, second, third] = chips()
+    key('ArrowDown')
+    expect(document.activeElement).toBe(second)
+    key('ArrowLeft')
+    expect(document.activeElement).toBe(third)
+    key('ArrowDown')
+    expect(document.activeElement).toBe(third)
+    key('ArrowUp')
+    expect(document.activeElement).toBe(second)
+    key('Home')
+    expect(document.activeElement).toBe(first)
+    key('ArrowRight')
+    expect(document.activeElement).toBe(first)
+    key('End')
+    expect(document.activeElement).toBe(third)
+  })
+
+  it('keeps its arrows to itself: nothing further up hears them', () => {
+    const heard = vi.fn()
+    document.addEventListener('keydown', heard)
+    try {
+      const { button } = setup('bills')
+      click(button)
+      key('ArrowLeft')
+      key('ArrowRight')
+      expect(heard).not.toHaveBeenCalled()
+    } finally {
+      document.removeEventListener('keydown', heard)
+    }
+  })
+
+  const routes: Array<[string, () => void]> = [
+    [
+      'Escape',
+      () => {
+        key('Escape')
+      },
+    ],
+    [
+      'Tab',
+      () => {
+        key('Tab')
+      },
+    ],
+    [
+      'Shift+Tab',
+      () => {
+        key('Tab', { shiftKey: true })
+      },
+    ],
+    [
+      'a press on the dimmed page',
+      () => {
+        click(byTestId('orbit-add-scrim')!)
+      },
+    ],
+    [
+      'the close',
+      () => {
+        click(byTestId('orbit-add-btn')!)
+      },
+    ],
+  ]
+  for (const [how, shut] of routes) {
+    it(`shuts with ${how}, and focus goes back to the button`, () => {
+      const { button } = setup('bills')
+      click(button)
+      key('ArrowDown')
+      shut()
+      expect(button.getAttribute('aria-expanded')).toBe('false')
+      expect(menu()).toBeNull()
+      expect(document.activeElement).toBe(button)
+      expect(orbitAddOpen()).toBe(false)
+    })
+  }
+
+  it('shuts, then runs the chip picked with Enter, with focus on the button as it runs', () => {
+    const { button } = setup('bills')
+    let focusAtRun: Element | null = null
+    subscription.mockImplementation(() => {
+      focusAtRun = document.activeElement
+    })
+    click(button)
+    key('ArrowDown')
+    key('Enter')
+    expect(subscription).toHaveBeenCalledTimes(1)
+    expect(bill).not.toHaveBeenCalled()
+    expect(focusAtRun).toBe(button)
+    expect(button.getAttribute('aria-expanded')).toBe('false')
+  })
+
+  it('runs Add transaction from its chip, picked with a click or Space', () => {
+    const { button } = setup('accounts')
+    click(button)
+    expect(chips().map((chip) => chip.textContent)).toEqual(['Add account', 'Add transaction'])
+    click(chips()[1])
+    expect(addTransaction).toHaveBeenCalledTimes(1)
+    click(button)
+    key(' ')
+    expect(account).toHaveBeenCalledTimes(1)
+  })
+
+  it('lights the first chip only', () => {
+    const { button } = setup('bills')
+    click(button)
+    const lit = chips().map((chip) => chip.closest('li')!.hasAttribute('data-lit'))
+    expect(lit).toEqual([true, false, false])
+  })
+
+  it('shuts when the page changes under it', () => {
+    const { button, setPage } = setup('bills')
+    click(button)
+    setPage('accounts')
+    expect(button.getAttribute('aria-expanded')).toBe('false')
+    expect(orbitAddOpen()).toBe(false)
+  })
+})
+
+describe('on a page without adds of its own', () => {
+  it('is "Add transaction" and opens the quick entry straight away', () => {
+    const { button } = setup('dashboard')
+    expect(button.getAttribute('aria-label')).toBe('Add transaction')
+    expect(button.hasAttribute('aria-haspopup')).toBe(false)
+    expect(button.hasAttribute('aria-expanded')).toBe(false)
+    expect(button.hasAttribute('aria-controls')).toBe(false)
+    expect(button.querySelectorAll('[data-sat]')).toHaveLength(0)
+    click(button)
+    expect(addTransaction).toHaveBeenCalledTimes(1)
+    expect(menu()).toBeNull()
+    expect(byTestId('orbit-add-fan')).toBeNull()
+  })
+
+  it('follows the page: a page that mounts its adds gets the fan', () => {
+    const { button, setPage } = setup('goals')
+    expect(button.getAttribute('aria-label')).toBe('Add transaction')
+    undo.push(registerPageAdds('goals', { goal: () => {} }))
+    expect(button.getAttribute('aria-label')).toBe('Add')
+    setPage('dashboard')
+    expect(button.getAttribute('aria-label')).toBe('Add transaction')
+  })
+})
