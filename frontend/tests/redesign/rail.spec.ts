@@ -37,6 +37,7 @@ async function openRail(
         localStorage.setItem('tc_redesign', '1')
         localStorage.removeItem('sidebarPinned')
         localStorage.removeItem('sidebarGroupsOpen')
+        localStorage.removeItem('railGroupsOpen')
         if (theme) localStorage.setItem('finance-theme', theme)
         for (const [key, value] of Object.entries(store)) localStorage.setItem(key, value)
       } catch {
@@ -458,6 +459,71 @@ test.describe('the Orbit rail at 1280 x 720', () => {
     await expectCurrent(page, 'settings')
   })
 
+  test('gives focus back to the group when the pointer closes a flyout that holds it', async ({
+    page,
+  }) => {
+    await openRail(page)
+    const planning = groupToken(page, 'planning')
+    const calculators = groupToken(page, 'calculators')
+    const budgets = page.getByTestId('nav-link-budgets')
+
+    // The pointer opens the flyout, Tab moves in, and the pointer wanders off the rail.
+    await page.mouse.move(900, 400)
+    await planning.focus()
+    await planning.hover()
+    await expect(planning).toHaveAttribute('aria-expanded', 'true')
+    await page.keyboard.press('Tab')
+    await expect(budgets).toBeFocused()
+    await page.mouse.move(900, 400, { steps: 4 })
+    await expect(planning).toHaveAttribute('aria-expanded', 'false')
+    await expect(planning).toBeFocused()
+
+    // The keyboard opens it and moves in; the pointer comes to rest on the next group.
+    await page.keyboard.press('Enter')
+    await expect(budgets).toBeFocused()
+    await page.mouse.move(960, 460, { steps: 5 })
+    await expect(planning).toHaveAttribute('aria-expanded', 'true')
+    await calculators.hover()
+    await expect(calculators).toHaveAttribute('aria-expanded', 'true')
+    await expect(planning).toHaveAttribute('aria-expanded', 'false')
+    await expect(planning).toBeFocused()
+
+    // A press on a control that takes focus leaves it there.
+    await page.mouse.move(900, 400)
+    await expect(calculators).toHaveAttribute('aria-expanded', 'false')
+    await page.keyboard.press('Enter')
+    await expect(budgets).toBeFocused()
+    const prev = page.getByTestId('dashboard-container').getByTestId('period-prev')
+    await prev.click()
+    await expect(planning).toHaveAttribute('aria-expanded', 'false')
+    await expect(prev).toBeFocused()
+  })
+
+  test('open, Enter and Space fold a group in place and keep focus on it; Right moves in', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await openRail(page)
+    await expect(shell(page)).toHaveAttribute('data-rail', 'open')
+    const planning = groupToken(page, 'planning')
+    await planning.focus()
+    await expect(planning).toHaveAttribute('aria-expanded', 'false')
+    await page.keyboard.press('Enter')
+    await expect(planning).toHaveAttribute('aria-expanded', 'true')
+    await expect(planning).toBeFocused()
+    await page.keyboard.press('Space')
+    await expect(planning).toHaveAttribute('aria-expanded', 'false')
+    await expect(planning).toBeFocused()
+    await page.keyboard.press('ArrowRight')
+    await expect(planning).toHaveAttribute('aria-expanded', 'true')
+    await expect(page.getByTestId('nav-link-budgets')).toBeFocused()
+    await page.keyboard.press('ArrowLeft')
+    await expect(planning).toBeFocused()
+    // The rail keeps its groups under a key of its own; the old sidebar's stays untouched.
+    expect(await page.evaluate(() => localStorage.getItem('railGroupsOpen'))).not.toBeNull()
+    expect(await page.evaluate(() => localStorage.getItem('sidebarGroupsOpen'))).toBeNull()
+  })
+
   test('keeps the pin across a reload, and lets the width decide without it', async ({ page }) => {
     await openRail(page)
     // The pin's name says what a press does next.
@@ -633,7 +699,7 @@ test.describe('the Orbit rail at 1280 x 720', () => {
     page,
   }) => {
     // Pinned open at 1280 x 720 with every group unfolded: the list is taller than its box.
-    await openRail(page, { store: { sidebarPinned: '1', sidebarGroupsOpen: ALL_GROUPS_OPEN } })
+    await openRail(page, { store: { sidebarPinned: '1', railGroupsOpen: ALL_GROUPS_OPEN } })
     await expect(shell(page)).toHaveAttribute('data-rail', 'open')
     const top = await footOf(page)
     expect(top.overflows).toBe(true)
@@ -673,7 +739,7 @@ test.describe('the Orbit rail at 1280 x 720', () => {
     for (const id of ['planning', 'calculators', 'tools']) {
       await expect(groupToken(page, id)).toHaveAttribute('aria-expanded', 'false')
     }
-    expect(await page.evaluate(() => localStorage.getItem('sidebarGroupsOpen'))).toBeNull()
+    expect(await page.evaluate(() => localStorage.getItem('railGroupsOpen'))).toBeNull()
     // Folded by the user, it stays folded on the next visit, and still shows the page is in it:
     // its token is lit, and the moon sits on its ring, as on a page's own token.
     await groupToken(page, 'reports').click()

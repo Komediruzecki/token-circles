@@ -53,20 +53,22 @@ function readPin(): string | null {
 function start(): void {
   if (stop || typeof window === 'undefined') return
   setPin(readPin())
-  const queries =
+  // Each list is kept under the query it was made from: a browser may write a query back in a
+  // form of its own (MediaQueryList.media), so nothing is looked up by that.
+  const lists = new Map<string, MediaQueryList>(
     typeof window.matchMedia === 'function'
-      ? Object.values(BAND_QUERIES).map((query) => window.matchMedia(query))
+      ? Object.values(BAND_QUERIES).map((query) => [query, window.matchMedia(query)])
       : []
-  const update = () =>
-    setBand(bandFor((query) => queries.find((q) => q.media === query)?.matches ?? false))
-  for (const query of queries) query.addEventListener('change', update)
+  )
+  const update = () => setBand(bandFor((query) => lists.get(query)?.matches ?? false))
+  for (const list of lists.values()) list.addEventListener('change', update)
   // Another tab pinned or unpinned it: follow, as a reload would.
   const onStorage = (e: StorageEvent) => {
     if (e.key === PIN_KEY) setPin(e.newValue)
   }
   window.addEventListener('storage', onStorage)
   stop = () => {
-    for (const query of queries) query.removeEventListener('change', update)
+    for (const list of lists.values()) list.removeEventListener('change', update)
     window.removeEventListener('storage', onStorage)
   }
   update()
