@@ -424,6 +424,12 @@
     justify-content: flex-end;
   }
 
+  /* Under the redesign gate the add button sits at the bottom right with no lane on a phone, so a
+     card's actions start at its left, clear of it. */
+  :root[data-redesign] .bills-page .bill-actions {
+    justify-content: flex-start;
+  }
+
   .bills-page .section-title {
     flex-wrap: wrap;
   }

@@ -167,10 +167,34 @@
   background: var(--hover-bg, rgba(127, 127, 127, 0.12));
 }
 
+/* Under the redesign gate the add button sits at the bottom right with no lane on a phone, so a
+   card wraps: its amount and its tools move under its name, from the left, clear of the button. */
+@media (max-width: 768px) {
+  :root[data-redesign] .card {
+    flex-wrap: wrap;
+    row-gap: 6px;
+  }
+
+  :root[data-redesign] .trail {
+    flex: 1 1 100%;
+    justify-content: flex-start;
+    gap: 16px;
+    padding-left: 48px;
+  }
+
+  :root[data-redesign] .amountCol {
+    align-items: flex-start;
+  }
+}
+
 @media (max-width: 480px) {
   .card {
     gap: 10px;
     padding: 10px;
+  }
+
+  :root[data-redesign] .trail {
+    padding-left: 42px;
   }
   .iconBox {
     width: 32px;

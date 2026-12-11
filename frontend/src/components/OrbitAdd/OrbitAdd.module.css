@@ -8,8 +8,9 @@
   /* The page beyond the fan, dimmed, and the backing right behind it. */
   --oa-dim: 0.6;
   --oa-backing: 0.92;
-  /* The light round the resting button, its width and its strength. */
-  --oa-halo: 6px;
+  /* The light round the resting button, its width (the shell's, which the page's lane keeps clear
+     of: Layout.module.css) and its strength. */
+  --oa-halo: var(--fab-halo, 6px);
   --oa-halo-mix: 16%;
   --oa-halo-hover: 28%;
   /* The orbit line, as strong as it shows. */
