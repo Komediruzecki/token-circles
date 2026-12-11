@@ -37,7 +37,7 @@ import {
 } from 'solid-js'
 import { formatDate, monthName, MONTHS_LONG } from '../../../shared/dateFormat'
 import { parseTagIdParam } from '../../../shared/tagFilter'
-import CalcTracer, { isCalcTracerEnabled } from '../components/CalcTracer'
+import { buildTransactionFilterHash } from '../../../shared/transactionFilterUrl'
 import Chart from '../components/Chart'
 import { compactLegendLabels, mobileXTicks } from '../components/chartMobile'
 import D3HeatmapChart from '../components/D3HeatmapChart'
@@ -48,6 +48,7 @@ import InfoTip from '../components/InfoTip'
 import OrbitalDivider from '../components/OrbitalDivider'
 import SankeyChart from '../components/SankeyChart'
 import SectionRail from '../components/SectionRail'
+import TraceDrawer from '../components/TraceDrawer'
 import { api, formatCurrency } from '../core/api'
 import { apiHouseholdGet, listRows, showToast } from '../core/api'
 import { householdProfileIds } from '../core/apiProfileScope'
@@ -57,10 +58,15 @@ import { gatedSource, refetchOnActive } from '../core/pageVisibility'
 import { usePeriod } from '../core/periodStore'
 import { theme } from '../core/theme'
 import { downloadBlob } from '../utils/chartExport'
+import { useTraceTrigger } from '../utils/useTraceTrigger'
 import styles from './AnalyticsPage.module.css'
 import type { Chart as ChartJS } from 'chart.js'
 import type { DataScopeSummary } from '../../../shared/dataScope'
-import type { CalcTrace } from '../components/CalcTracer'
+import type { TransactionFilterParams } from '../../../shared/transactionFilterUrl'
+import type { ChartElementHit } from '../components/Chart'
+import type { CategoryOrbitSelection } from '../components/Dashboard/CategoryOrbits'
+import type { SankeyNodeHit } from '../components/SankeyChart'
+import type { CalcTrace, TraceBreakdownItem } from '../components/TraceDrawer'
 import type { SankeyData, Transaction } from '../types/models'
 
 interface CategoryTrendsRow {
@@ -281,9 +287,17 @@ export default function Analytics() {
   // dropdown and the legend double-click solo stay one mechanism.
   const [soloCategory, setSoloCategory] = createSignal('')
 
-  // Dev-mode calculation tracer: clicking an instrumented stat card opens the trace modal
-  const tracerOn = isCalcTracerEnabled()
+  // Interactive calculation trace drawer (click, right-click, or 450ms long-press)
   const [trace, setTrace] = createSignal<CalcTrace | null>(null)
+  const yearBounds = (y: number): { from: string; to: string } => ({
+    from: `${y}-01-01`,
+    to: `${y}-12-31`,
+  })
+  const monthBounds = (y: number, m: number): { from: string; to: string } => {
+    const mm = String(m).padStart(2, '0')
+    const lastDay = new Date(y, m, 0).getDate()
+    return { from: `${y}-${mm}-01`, to: `${y}-${mm}-${String(lastDay).padStart(2, '0')}` }
+  }
   const monthRows = () => ({
     columns: ['Month', 'Income', 'Expense'],
     data: (data()?.byMonth ?? []).map((m) => [
@@ -292,14 +306,171 @@ export default function Analytics() {
       formatAmount(m.expense),
     ]),
   })
+  const categoryBreakdown = (): TraceBreakdownItem[] => {
+    const rows = data()?.byCategory ?? []
+    const total = rows.reduce((s, r) => s + r.amount, 0)
+    const bounds = yearBounds(stackedYear())
+    const txType = categoryType()
+    return rows.slice(0, 8).map((item) => ({
+      label: item.category_name,
+      value: formatAmount(item.amount),
+      share: total > 0 ? `${((item.amount / total) * 100).toFixed(1)}%` : undefined,
+      dotColor: item.category_color || undefined,
+      filter: { ...bounds, type: txType, category: item.category_name },
+    }))
+  }
   const traceCardProps = (build: () => CalcTrace) =>
-    tracerOn
-      ? {
-          onClick: () => setTrace(build()),
-          style: { cursor: 'pointer' },
-          title: 'Click to trace this calculation (dev mode)',
-        }
-      : {}
+    useTraceTrigger({
+      onTrace: () => {
+        setTrace(build())
+      },
+      title: 'Click, right-click, or press and hold to trace this calculation',
+    })
+
+  const openCategoryOrbitTrace = (cat: CategoryOrbitSelection) => {
+    const bounds = yearBounds(stackedYear())
+    const txType = categoryType()
+    const filter: TransactionFilterParams = cat.isOther
+      ? { ...bounds, type: txType }
+      : { ...bounds, type: txType, category: cat.name }
+    setTrace({
+      title: cat.name,
+      subtitle: `${txType === 'income' ? 'Income' : 'Expenses'} in ${stackedYear()}`,
+      formula: `Sum of ${cat.name} ${txType} transactions in ${stackedYear()}\n= ${formatAmount(cat.amount)} (${(cat.share * 100).toFixed(1)}%)`,
+      scope: [`Year: ${stackedYear()}`, `Type: ${txType}`, `Category: ${cat.name}`],
+      inputs: [
+        { label: 'Category', value: cat.name },
+        { label: 'Amount', value: formatAmount(cat.amount) },
+        { label: 'Share', value: `${(cat.share * 100).toFixed(1)}%` },
+      ],
+      filter,
+    })
+  }
+
+  const openStackedHitTrace = (hit: ChartElementHit) => {
+    const primaryCount = stackedData().datasets.length
+    const isCompare = hit.datasetIndex >= primaryCount
+    const txType = categoryType()
+    const categoryName = hit.datasetLabel.replace(/ \(\w+ ?\d{4}\)$| \(\d{4}\)$/, '')
+    let bounds: { from: string; to: string }
+    let windowLabel: string
+    if (stackedView() === 'year') {
+      const targetYear = isCompare ? compareYear() : stackedYear()
+      const m = Math.max(1, Math.min(12, hit.index + 1))
+      bounds = monthBounds(targetYear, m)
+      windowLabel = formatDate(new Date(targetYear, m - 1, 1), 'monthLong')
+    } else {
+      const targetMonth = isCompare ? compareMonth() : stackedMonth()
+      const targetYear = stackedYear()
+      const dayNum = parseInt(hit.label.replace(/\D+/g, ''), 10)
+      if (!isNaN(dayNum) && dayNum >= 1 && dayNum <= 31) {
+        const d = `${targetYear}-${String(targetMonth).padStart(2, '0')}-${String(dayNum).padStart(2, '0')}`
+        bounds = { from: d, to: d }
+        windowLabel = formatDate(d)
+      } else {
+        bounds = monthBounds(targetYear, targetMonth)
+        windowLabel = formatDate(new Date(targetYear, targetMonth - 1, 1), 'monthLong')
+      }
+    }
+    setTrace({
+      title: `${categoryName} · ${windowLabel}`,
+      subtitle: 'Category Trends',
+      formula: `Sum of ${categoryName} ${txType} transactions in ${windowLabel}\n= ${formatAmount(hit.value)}`,
+      scope: [`Period: ${windowLabel}`, `Type: ${txType}`, `Category: ${categoryName}`],
+      inputs: [
+        { label: 'Category', value: categoryName },
+        { label: 'Period', value: windowLabel },
+        { label: 'Total', value: formatAmount(hit.value) },
+      ],
+      filter: { ...bounds, type: txType, category: categoryName },
+    })
+  }
+
+  const openMonthlyChartHitTrace = (hit: ChartElementHit) => {
+    const row = data()?.byMonth?.[hit.index]
+    if (!row) return
+    const [yStr, mStr] = row.month.split('-')
+    const bounds = monthBounds(Number(yStr), Number(mStr))
+    const txType = hit.datasetIndex === 0 ? 'income' : 'expense'
+    const label = formatDate(row.month, 'monthLong')
+    setTrace({
+      title: `${txType === 'income' ? 'Income' : 'Expense'} · ${label}`,
+      subtitle: 'Monthly Income vs Expense',
+      formula: `Sum of ${txType} transactions in ${label}\n= ${formatAmount(hit.value)}`,
+      scope: [`Month: ${label}`, `Type: ${txType}`],
+      inputs: [
+        { label: 'Month', value: label },
+        { label: 'Income', value: formatAmount(row.income) },
+        { label: 'Expense', value: formatAmount(row.expense) },
+      ],
+      filter: { ...bounds, type: txType },
+    })
+  }
+
+  const openHeatmapDayTrace = (dateStr: string, amount: number) => {
+    const txType = heatmapType()
+    const dayLabel = formatDate(dateStr, 'dayLong')
+    setTrace({
+      title: `${txType === 'income' ? 'Income' : 'Spending'} · ${dayLabel}`,
+      subtitle: 'Spending Heatmap',
+      formula: `Sum of ${txType} transactions on ${dayLabel}\n= ${formatAmount(amount)}`,
+      scope: [`Date: ${dayLabel}`, `Type: ${txType}`],
+      inputs: [
+        { label: 'Date', value: dayLabel },
+        { label: 'Total', value: formatAmount(amount) },
+      ],
+      filter: { from: dateStr, to: dateStr, type: txType },
+    })
+  }
+
+  const openSankeyNodeTrace = (node: SankeyNodeHit) => {
+    const bounds = monthBounds(sankeyYear(), sankeyMonth())
+    const label = sankeyMonthLabel()
+    const isCategoryNode = node.category === 'category'
+    setTrace({
+      title: node.name,
+      subtitle: `Budget Flow · ${label}`,
+      formula: `Flow through "${node.name}" in ${label}\n= ${formatAmount(node.value)}`,
+      scope: [
+        `Month: ${label}`,
+        'Type: expense',
+        ...(isCategoryNode ? [`Category: ${node.name}`] : []),
+      ],
+      inputs: [
+        { label: 'Node', value: node.name },
+        { label: 'Amount', value: formatAmount(node.value) },
+      ],
+      filter: isCategoryNode
+        ? { ...bounds, type: 'expense', category: node.name }
+        : { ...bounds, type: 'expense' },
+    })
+  }
+
+  const activeTrace = createMemo<CalcTrace | null>(() => {
+    const raw = trace()
+    if (!raw) return null
+    const tag = activeTag()
+    const ds = data()?.dataScope ?? stackedScope() ?? heatmapScope() ?? sankeyScope()
+    const scope = [...(raw.scope ?? [])]
+    if (tag && !scope.some((s) => s.startsWith('Tag:'))) {
+      scope.push(`Tag: #${tag.name}`)
+    }
+    if (ds?.excludedCategories?.length && !scope.some((s) => /excluded:/i.test(s))) {
+      const names = ds.excludedCategories.map((c) => c.name).join(', ')
+      scope.push(`${ds.includeExcluded ? 'Including excluded' : 'Excluded'}: ${names}`)
+    }
+    const attachTag = (f?: TransactionFilterParams) =>
+      f && tag && f.tag === undefined ? { ...f, tag: tag.id } : f
+    return {
+      ...raw,
+      scope,
+      filter: attachTag(raw.filter),
+      breakdown: raw.breakdown?.map((item) => ({
+        ...item,
+        filter: attachTag(item.filter),
+      })),
+    }
+  })
 
   // Show only the datasets belonging to one category (matches the compare-mode
   // "Category (2026)" labels too); '' restores all.
@@ -733,13 +904,30 @@ export default function Analytics() {
               class={styles.statCard}
               {...traceCardProps(() => ({
                 title: 'Savings Rate',
+                subtitle: String(stackedYear()),
                 formula: `(Total income − Total expenses) ÷ Total income × 100\n= (${formatAmount(totalIncome())} − ${formatAmount(totalExpense())}) ÷ ${formatAmount(totalIncome())} × 100\n= ${formatPercent(data()!.savingsRate)}`,
+                scope: [`Year: ${stackedYear()}`, 'Includes income and expenses'],
                 inputs: [
                   { label: 'Year', value: stackedYear() },
                   { label: 'Total income', value: formatAmount(totalIncome()) },
                   { label: 'Total expenses', value: formatAmount(totalExpense()) },
                 ],
+                breakdown: [
+                  {
+                    label: 'Total income',
+                    value: formatAmount(totalIncome()),
+                    dotColor: 'var(--income)',
+                    filter: { ...yearBounds(stackedYear()), type: 'income' },
+                  },
+                  {
+                    label: 'Total expenses',
+                    value: formatAmount(totalExpense()),
+                    dotColor: 'var(--expense)',
+                    filter: { ...yearBounds(stackedYear()), type: 'expense' },
+                  },
+                ],
                 rows: monthRows(),
+                filter: yearBounds(stackedYear()),
                 note: 'Monthly totals come from /api/stats/monthly filtered to the selected year.',
               }))}
             >
@@ -766,12 +954,15 @@ export default function Analytics() {
               class={styles.statCard}
               {...traceCardProps(() => ({
                 title: 'Total Income',
+                subtitle: String(stackedYear()),
                 formula: `Sum of monthly income totals in ${stackedYear()}\n= ${formatAmount(totalIncome())}`,
+                scope: [`Year: ${stackedYear()}`, 'Type: income'],
                 inputs: [
                   { label: 'Year', value: stackedYear() },
                   { label: 'Months with data', value: data()!.byMonth.length },
                 ],
                 rows: monthRows(),
+                filter: { ...yearBounds(stackedYear()), type: 'income' },
                 note: 'Monthly totals come from /api/stats/monthly filtered to the selected year.',
               }))}
             >
@@ -796,12 +987,16 @@ export default function Analytics() {
               class={styles.statCard}
               {...traceCardProps(() => ({
                 title: 'Total Expense',
+                subtitle: String(stackedYear()),
                 formula: `Sum of monthly expense totals in ${stackedYear()}\n= ${formatAmount(totalExpense())}`,
+                scope: [`Year: ${stackedYear()}`, 'Type: expense'],
                 inputs: [
                   { label: 'Year', value: stackedYear() },
                   { label: 'Months with data', value: data()!.byMonth.length },
                 ],
+                breakdown: categoryType() === 'expense' ? categoryBreakdown() : undefined,
                 rows: monthRows(),
+                filter: { ...yearBounds(stackedYear()), type: 'expense' },
                 note: 'Monthly totals come from /api/stats/monthly filtered to the selected year.',
               }))}
             >
@@ -826,13 +1021,30 @@ export default function Analytics() {
               class={styles.statCard}
               {...traceCardProps(() => ({
                 title: 'Net Savings',
+                subtitle: String(stackedYear()),
                 formula: `Total income − Total expenses\n= ${formatAmount(totalIncome())} − ${formatAmount(totalExpense())}\n= ${formatAmount(totalIncome() - totalExpense())}`,
+                scope: [`Year: ${stackedYear()}`, 'Includes income and expenses'],
                 inputs: [
                   { label: 'Year', value: stackedYear() },
                   { label: 'Total income', value: formatAmount(totalIncome()) },
                   { label: 'Total expenses', value: formatAmount(totalExpense()) },
                 ],
+                breakdown: [
+                  {
+                    label: 'Total income',
+                    value: formatAmount(totalIncome()),
+                    dotColor: 'var(--income)',
+                    filter: { ...yearBounds(stackedYear()), type: 'income' },
+                  },
+                  {
+                    label: 'Total expenses',
+                    value: formatAmount(totalExpense()),
+                    dotColor: 'var(--expense)',
+                    filter: { ...yearBounds(stackedYear()), type: 'expense' },
+                  },
+                ],
                 rows: monthRows(),
+                filter: yearBounds(stackedYear()),
               }))}
             >
               <div class={styles.statLabel}>
@@ -883,14 +1095,24 @@ export default function Analytics() {
                 {(() => {
                   const monthLabel = () =>
                     formatDate(new Date(stackedYear(), monthlyMonth() - 1), 'monthLong')
-                  const monthTrace = (title: string, formulaLine: string): CalcTrace => ({
+                  const monthTrace = (
+                    title: string,
+                    formulaLine: string,
+                    txType?: 'income' | 'expense'
+                  ): CalcTrace => ({
                     title,
+                    subtitle: monthLabel(),
                     formula: formulaLine,
+                    scope: [`Month: ${monthLabel()}`, ...(txType ? [`Type: ${txType}`] : [])],
                     inputs: [
                       { label: 'Month', value: monthLabel() },
                       { label: 'Income', value: formatAmount(monthlyStats()!.income) },
                       { label: 'Expenses', value: formatAmount(monthlyStats()!.expense) },
                     ],
+                    filter: {
+                      ...monthBounds(stackedYear(), monthlyMonth()),
+                      ...(txType ? { type: txType } : {}),
+                    },
                     note: 'Totals come from /api/stats/monthly for the selected month.',
                   })
                   return (
@@ -901,7 +1123,8 @@ export default function Analytics() {
                         {...traceCardProps(() =>
                           monthTrace(
                             'Monthly Income',
-                            `Sum of income transactions in ${monthLabel()}\n= ${formatAmount(monthlyStats()!.income)}`
+                            `Sum of income transactions in ${monthLabel()}\n= ${formatAmount(monthlyStats()!.income)}`,
+                            'income'
                           )
                         )}
                       >
@@ -927,7 +1150,8 @@ export default function Analytics() {
                         {...traceCardProps(() =>
                           monthTrace(
                             'Monthly Expense',
-                            `Sum of expense transactions in ${monthLabel()}\n= ${formatAmount(monthlyStats()!.expense)}`
+                            `Sum of expense transactions in ${monthLabel()}\n= ${formatAmount(monthlyStats()!.expense)}`,
+                            'expense'
                           )
                         )}
                       >
@@ -1202,6 +1426,7 @@ export default function Analytics() {
                   <Chart
                     type="bar"
                     onReady={setStackedChart}
+                    onElementClick={openStackedHitTrace}
                     data={{
                       labels:
                         compareEnabled() && stackedView() === 'year'
@@ -1370,6 +1595,7 @@ export default function Analytics() {
                       periodText={String(stackedYear())}
                       label={categoryType() === 'income' ? 'earned' : 'spent'}
                       maxRings={7}
+                      onSelectCategory={openCategoryOrbitTrace}
                     />
                   )}
                 </div>
@@ -1399,6 +1625,7 @@ export default function Analytics() {
                     <Chart
                       type="line"
                       onReady={setMonthlyChart}
+                      onElementClick={openMonthlyChartHitTrace}
                       data={{
                         labels: data()!.byMonth.map((item) => monthName(item.month)),
                         datasets: [
@@ -1535,6 +1762,7 @@ export default function Analytics() {
                     type={heatmapType()}
                     height={180}
                     onDayClick={handleHeatmapDayClick}
+                    onDayTrace={openHeatmapDayTrace}
                   />
                 )}
               </div>
@@ -1584,12 +1812,44 @@ export default function Analytics() {
                         )}
                       </div>
                     )}
-                    <button
-                      style="margin-top:12px;width:100%;padding:8px;background:var(--btn-secondary-bg,var(--bg-secondary));color:var(--text);border:1px solid var(--border);border-radius:8px;cursor:pointer;font-size:13px;font-weight:500;"
-                      onClick={closeHeatmapModal}
-                    >
-                      Close
-                    </button>
+                    <div style="display:flex;gap:8px;margin-top:12px;">
+                      <button
+                        type="button"
+                        style="flex:1;padding:8px;background:var(--primary);color:var(--on-primary);border:none;border-radius:8px;cursor:pointer;font-size:13px;font-weight:600;"
+                        onClick={() => {
+                          const modal = heatmapModal()
+                          if (!modal) return
+                          closeHeatmapModal()
+                          window.location.hash = buildTransactionFilterHash({
+                            from: modal.dateStr,
+                            to: modal.dateStr,
+                            type: heatmapType(),
+                            trace: `${formatDate(modal.dateStr, 'dayLong')} ${heatmapType()}`,
+                          })
+                        }}
+                      >
+                        Open in Transactions
+                      </button>
+                      <button
+                        type="button"
+                        style="padding:8px 12px;background:var(--btn-secondary-bg,var(--bg-secondary));color:var(--text);border:1px solid var(--border);border-radius:8px;cursor:pointer;font-size:13px;font-weight:500;"
+                        onClick={() => {
+                          const modal = heatmapModal()
+                          if (!modal) return
+                          closeHeatmapModal()
+                          openHeatmapDayTrace(modal.dateStr, modal.amount)
+                        }}
+                      >
+                        Trace
+                      </button>
+                      <button
+                        type="button"
+                        style="padding:8px 12px;background:var(--btn-secondary-bg,var(--bg-secondary));color:var(--text);border:1px solid var(--border);border-radius:8px;cursor:pointer;font-size:13px;font-weight:500;"
+                        onClick={closeHeatmapModal}
+                      >
+                        Close
+                      </button>
+                    </div>
                   </>
                 )}
               </div>
@@ -1677,7 +1937,11 @@ export default function Analytics() {
                   </div>
                 ) : (
                   <>
-                    <SankeyChart data={sankeyData()} height={400} />
+                    <SankeyChart
+                      data={sankeyData()}
+                      height={400}
+                      onNodeClick={openSankeyNodeTrace}
+                    />
                     <Show when={!sankeyHasBudgets()}>
                       <div style="margin-top:10px;padding:10px 14px;background:var(--bg-secondary,rgba(99,102,241,0.08));border:1px solid var(--border);border-radius:8px;color:var(--text-secondary);font-size:13px;display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
                         <span>
@@ -1822,7 +2086,21 @@ export default function Analytics() {
                           {(item) => {
                             const pct = ((item.amount / total) * 100).toFixed(1)
                             return (
-                              <div class={styles.categoryBarItem}>
+                              <div
+                                class={styles.categoryBarItem}
+                                {...useTraceTrigger({
+                                  onTrace: () => {
+                                    openCategoryOrbitTrace({
+                                      name: item.category_name,
+                                      amount: item.amount,
+                                      share: item.amount / total,
+                                      color: item.category_color || 'var(--primary)',
+                                      isOther: false,
+                                    })
+                                  },
+                                  title: `Trace ${item.category_name}`,
+                                })}
+                              >
                                 <div class={styles.barInfo}>
                                   <div class={styles.barName}>{item.category_name}</div>
                                   <div class={styles.barPercent}>{pct}%</div>
@@ -1958,7 +2236,7 @@ export default function Analytics() {
           </div>
         </>
       )}
-      <CalcTracer trace={trace()} onClose={() => setTrace(null)} />
+      <TraceDrawer trace={activeTrace()} onClose={() => setTrace(null)} />
     </div>
   )
 }

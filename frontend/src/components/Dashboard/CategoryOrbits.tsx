@@ -10,17 +10,34 @@
 import { createMemo, createSignal, createUniqueId, For, Show } from 'solid-js'
 import { formatCurrency, getLocalCurrency } from '../../core/api'
 import { OTHER_COLOR, paletteColor } from '../../core/brandPalette'
+import { useTraceTrigger } from '../../utils/useTraceTrigger'
 import styles from './CategoryOrbits.module.css'
 
 const money = (amount: number) => formatCurrency(amount, getLocalCurrency())
 
+export interface CategoryOrbitSelection {
+  name: string
+  amount: number
+  share: number
+  color: string
+  isOther: boolean
+  categoryId?: number
+}
+
 export interface CategoryOrbitsProps {
-  categories: { category_name: string; category_color?: string | null; amount: number }[]
+  categories: {
+    category_id?: number
+    category_name: string
+    category_color?: string | null
+    amount: number
+  }[]
   /** Shown under the total in the core, e.g. "July 2026". */
   periodText?: string
   /** Core verb — "spent" (default) or "earned" for income breakdowns. */
   label?: string
   maxRings?: number
+  /** Invoked on click, right-click, or 450ms long-press of a category ring or legend row. */
+  onSelectCategory?: (category: CategoryOrbitSelection) => void
 }
 
 const C = 130 // svg center
@@ -68,6 +85,8 @@ export default function CategoryOrbits(props: CategoryOrbitsProps) {
       color: c.category_color || paletteColor(i),
       amount: c.amount,
       share: c.amount / total,
+      isOther: false,
+      categoryId: c.category_id,
     }))
     if (rest.length) {
       const restAmount = rest.reduce((s, c) => s + c.amount, 0)
@@ -76,6 +95,8 @@ export default function CategoryOrbits(props: CategoryOrbitsProps) {
         color: OTHER_COLOR,
         amount: restAmount,
         share: restAmount / total,
+        isOther: true,
+        categoryId: undefined,
       })
     }
     return { total, rows }
@@ -138,12 +159,28 @@ export default function CategoryOrbits(props: CategoryOrbitsProps) {
           <For each={rings().rows}>
             {(row, i) => {
               const r = R_OUTER - i() * ringStep()
+              const trigger = props.onSelectCategory
+                ? useTraceTrigger({
+                    onTrace: () => {
+                      props.onSelectCategory?.(row)
+                    },
+                    title: `${row.name}: ${money(row.amount)} (${(row.share * 100).toFixed(1)}%) — click to trace`,
+                  })
+                : undefined
               return (
                 <g
                   class={styles.ring}
                   classList={{ [styles.ringDim]: dimmed(i()) }}
                   onMouseEnter={() => setHover(i())}
                   onMouseLeave={() => setHover(null)}
+                  onClick={trigger?.onClick}
+                  onContextMenu={trigger?.onContextMenu}
+                  onPointerDown={trigger?.onPointerDown}
+                  onPointerMove={trigger?.onPointerMove}
+                  onPointerUp={trigger?.onPointerUp}
+                  onPointerCancel={trigger?.onPointerCancel}
+                  onKeyDown={trigger?.onKeyDown}
+                  tabIndex={trigger?.tabIndex}
                 >
                   {/* dotted orbit track */}
                   <circle
@@ -196,19 +233,30 @@ export default function CategoryOrbits(props: CategoryOrbitsProps) {
 
         <ul class={styles.legend}>
           <For each={rings().rows}>
-            {(row, i) => (
-              <li
-                class={styles.legendRow}
-                classList={{ [styles.legendDim]: dimmed(i()) }}
-                onMouseEnter={() => setHover(i())}
-                onMouseLeave={() => setHover(null)}
-              >
-                <i class={styles.legendDot} style={{ background: row.color }} />
-                <span class={styles.legendName}>{row.name}</span>
-                <span class={styles.legendPct}>{(row.share * 100).toFixed(1)}%</span>
-                <span class={styles.legendAmount}>{money(row.amount)}</span>
-              </li>
-            )}
+            {(row, i) => {
+              const trigger = props.onSelectCategory
+                ? useTraceTrigger({
+                    onTrace: () => {
+                      props.onSelectCategory?.(row)
+                    },
+                    title: `${row.name}: ${money(row.amount)} — click to trace`,
+                  })
+                : undefined
+              return (
+                <li
+                  class={styles.legendRow}
+                  classList={{ [styles.legendDim]: dimmed(i()) }}
+                  onMouseEnter={() => setHover(i())}
+                  onMouseLeave={() => setHover(null)}
+                  {...(trigger ?? {})}
+                >
+                  <i class={styles.legendDot} style={{ background: row.color }} />
+                  <span class={styles.legendName}>{row.name}</span>
+                  <span class={styles.legendPct}>{(row.share * 100).toFixed(1)}%</span>
+                  <span class={styles.legendAmount}>{money(row.amount)}</span>
+                </li>
+              )
+            }}
           </For>
         </ul>
       </div>

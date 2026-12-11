@@ -9,6 +9,13 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
+### Interactive Chart & Metric Trace / Drill-Down
+
+- **Graduated `CalcTracer` into a user-facing `<TraceDrawer />`** (`frontend/src/components/TraceDrawer.tsx`, `TraceDrawer.module.css`, compatibility wrapper in `CalcTracer.tsx`). Every user can now click, right-click, press Enter/Space, or long-press (450ms on touch) metric cards and chart elements on Dashboard and Analytics to inspect the calculation formula, active data scope (including tag filters and excluded categories), category/metric breakdown, top contributing transactions loaded on demand, and open the exact filtered ledger via `"Open in Transactions (N entries)"`.
+- **Unified trace gestures across charts and KPI cards** (`frontend/src/utils/useTraceTrigger.ts`, `Dashboard.tsx`, `OverviewDeck.tsx`, `Analytics.tsx`, `CategoryOrbits.tsx`, `Chart.tsx`, `ChartWrapper.tsx`, `SankeyChart.tsx`, `D3HeatmapChart.tsx`). Ignores nested interactive controls (`DataScopeInfo`, `InfoTip`, buttons, links, selects) so card controls continue working uninterrupted.
+- **Standardized transaction filter deep-links & trace banner** (`shared/transactionFilterUrl.ts`, `frontend/src/features/Transactions.tsx`). Added `buildTransactionFilterHash` / `parseTransactionFilterHash` supporting `from`, `to`, `period`, `type`, `categoryId`, `category`, `accountId`/`account`, `tag`, `uncategorised`, and `trace`. Navigating to a trace deep-link applies the matching filters (both on mount and on `hashchange`) and renders a `"Filtered from Trace: <title>"` banner with a `"Clear"` button.
+- **Tests:** `frontend/src/core/__tests__/transactionFilterUrl.test.ts`, `frontend/src/components/__tests__/TraceDrawer.test.tsx`, `frontend/src/features/__tests__/transactionsTraceFilter.test.tsx`.
+
 ### Dashboard and Analytics tag filtering (`?tagId=`)
 
 - **Filter Dashboard and Analytics by tag (`?tagId=`)** (`shared/tagFilter.ts`,
