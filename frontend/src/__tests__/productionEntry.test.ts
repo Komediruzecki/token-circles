@@ -7,10 +7,12 @@
  * builds keep the gate closed. One static import of one of their modules would put it back in every
  * visitor's first download, and nothing would look different. The check reads what a built page
  * loads before the app starts (dist/index.html: its scripts, module preloads and stylesheets) and
- * looks there for strings that only their code has and that survive minification. Each must still
- * be found elsewhere in the build, so a rename cannot turn the check into one that always passes;
- * and two strings that every entry has must be found in it, so it cannot pass by reading the wrong
- * files either.
+ * looks there for strings that only their code has and that survive minification. Each of the
+ * rail's must still be found elsewhere in the build, so a rename in the rail cannot turn the check
+ * into one that always passes; a closed build has no fan chunk at all, so the fan's markers, and
+ * those of what only the open gate draws, are held to the source files they name instead. Two
+ * strings that every entry has must be found in it, so it cannot pass by reading the wrong files
+ * either.
  *
  * Fixtures are made-up file contents in the shape a build writes, minified.
  */
@@ -26,6 +28,7 @@ import {
   ENTRY_CONTROLS,
   FAILED_COLUMN_MARKERS,
   FAN_MARKERS,
+  GATE_ONLY_MARKERS,
   OVERRIDE_MARKERS,
   pageLoads,
   RAIL_MARKERS,
@@ -90,16 +93,21 @@ const RAIL_CSS = [
   '.rail{--sat-r:4px;--moon-x:0}.tok[data-warm]{opacity:1}.moon{translate:var(--moon-x) 0}',
   alone('css'),
 ].join('')
-// The add fan's chunk and stylesheet, with every marker in it.
-const FAN_JS =
-  'var m=`orbit-add-menu`;p.setAttribute(`data-pill`,``);f.style.setProperty(`--overshoot`,`12deg`)'
+// The add fan's chunk and stylesheet as a build whose gate can open writes them, cut from a real
+// one, with every marker in them. A build with the gate closed has neither.
+const FAN_JS = [
+  'K=`orbit-add-menu`,q=`(pointer: coarse)`;',
+  'n=Y().map(e=>e.querySelector(`[data-pill]`)?.offsetWidth??0);',
+  'm!==r.h&&h(e,`--overshoot`,r.h=m);',
+].join('')
 const FAN_CSS =
-  '.r{--oa-focus-blur:10px;--oa-halo-hover:28%}.l{mask:conic-gradient(#000 0deg,transparent var(--overshoot))}'
+  '._root_e4w0f_7{--oa-dim:.6;--oa-focus-blur:12px;--oa-halo-mix:16%;--oa-halo-hover:28%}' +
+  '._line_e4w0f_201{mask:conic-gradient(#000 0deg,transparent var(--overshoot))}'
 
 const clean = () => ({
   html: PAGE,
   entry: { js: [ENTRY_JS], css: [ENTRY_CSS] },
-  rest: { js: [RAIL_JS, FAN_JS], css: [RAIL_CSS, FAN_CSS] },
+  rest: { js: [RAIL_JS], css: [RAIL_CSS] },
 })
 
 // The column that stands in for the rail when its chunk fails, as a build whose gate can open
@@ -112,6 +120,26 @@ const FAILED_JS = [
 const FAILED_CSS =
   '._rail-failed_1mmqd_1{--tok:40px;--inset:18px;flex-direction:column;display:flex}' +
   '._rail-reload_1mmqd_38{align-items:center;gap:12px;width:100%;display:flex}'
+
+// What the add button brings into the entry of a build whose gate can open, cut from a real one.
+const GATE_ONLY_JS = [
+  'var D5=R(`<button type=button data-test-id=orbit-more-fields>Transfer or more fields`);',
+  'K5=R(`<p data-test-id=shortcuts-off>N, T and ? are off on this device. Settings turns them ',
+  'back on, under Appearance.`);var N5=`finance-single-key-shortcuts`,P5=!0;',
+].join('')
+const GATE_ONLY_CSS =
+  '._more-fields_19w4f_11{min-height:40px}._single-keys-off_19w4f_38{margin:0 0 12px}' +
+  ':root[data-redesign]{--fab-halo:6px;--fab-lane-gap:8px}'
+
+/** A marker as its source file writes it: a class as declared, a string in single quotes. */
+function asWritten(marker: { kind: 'js' | 'css'; text: string }): string {
+  if (marker.kind === 'css') {
+    const local = /^\._(.+)_$/.exec(marker.text)
+    if (local) return `.${local[1]} {`
+    return marker.text.endsWith(':') ? `${marker.text} ` : marker.text
+  }
+  return marker.text.replace(/^`(.*)`$/, "'$1'")
+}
 
 describe('pageLoads', () => {
   it('lists what the page loads before the app starts: scripts, module preloads, stylesheets', () => {
@@ -141,7 +169,7 @@ describe('pageLoads', () => {
 })
 
 describe('checkEntry', () => {
-  it('passes an entry without the rail', () => {
+  it('passes an entry without the rail, in a build with no fan chunk', () => {
     expect(checkEntry(clean())).toEqual([])
   })
 
@@ -187,16 +215,6 @@ describe('checkEntry', () => {
     }
   })
 
-  it('fails when an add fan marker is nowhere in the build', () => {
-    const build = clean()
-    build.rest.js = [RAIL_JS, FAN_JS.replace('orbit-add-menu', 'orbit-add-list')]
-    expect(checkEntry(build)).toEqual([
-      expect.stringMatching(
-        /^marker not found anywhere in the build: orbit-add-menu .*update FAN_MARKERS/
-      ),
-    ])
-  })
-
   it('finds the gate override in the entry or in the page', () => {
     for (const marker of OVERRIDE_MARKERS) {
       const inScript = clean()
@@ -214,7 +232,7 @@ describe('checkEntry', () => {
 
   it('fails when a marker is nowhere in the build: the list is out of date', () => {
     const build = clean()
-    build.rest.js = [RAIL_JS.replace('rail-household', 'rail-people'), FAN_JS]
+    build.rest.js = [RAIL_JS.replace('rail-household', 'rail-people')]
     expect(checkEntry(build)).toEqual([
       expect.stringMatching(/^marker not found anywhere in the build: `rail-household`/),
     ])
@@ -233,16 +251,29 @@ describe('checkEntry', () => {
     }
   })
 
-  // A closed build has none of the column in its entry, so the check cannot hold these markers to
-  // the build, as it does the rail's: they are held to the source files they name instead.
-  it("finds each of the failed column's markers where its source writes it", () => {
-    for (const marker of FAILED_COLUMN_MARKERS) {
+  it('finds each piece of gate-only code in the entry: a closed build never draws it', () => {
+    for (const marker of GATE_ONLY_MARKERS) {
+      const build = clean()
+      const sample = marker.kind === 'js' ? GATE_ONLY_JS : GATE_ONLY_CSS
+      build.entry[marker.kind] = [`${build.entry[marker.kind][0]}${sample}`]
+      expect(checkEntry(build), marker.text).toContainEqual(
+        expect.stringContaining(
+          `gate-only code in the entry ${marker.kind.toUpperCase()}: ${marker.text}`
+        )
+      )
+    }
+  })
+
+  // A closed build has none of these in its entry, and most of them nowhere, so the check cannot
+  // hold them to the build, as it does the rail's: they are held to the source files they name.
+  it.each([
+    ['the failed column', FAILED_COLUMN_MARKERS],
+    ['the add fan', FAN_MARKERS],
+    ['the gate-only code', GATE_ONLY_MARKERS],
+  ] as const)("finds each of %s's markers where its source writes it", (_, markers) => {
+    for (const marker of markers) {
       const source = readFileSync(resolve(__dirname, '../..', marker.file), 'utf8')
-      const written =
-        marker.kind === 'css'
-          ? `.${marker.text.slice(2, -1)} {`
-          : marker.text.replace(/^`(.*)`$/, "'$1'")
-      expect(source, marker.text).toContain(written)
+      expect(source, marker.text).toContain(asWritten(marker))
     }
   })
 
@@ -302,8 +333,6 @@ describe('check-production-entry.mjs', () => {
     'assets/index-IjKl9012.css': ENTRY_CSS,
     'assets/OrbitRail-Mn0p3456.js': RAIL_JS,
     'assets/OrbitRail-Qr7s8901.css': RAIL_CSS,
-    'assets/OrbitAdd-Tu2v3456.js': FAN_JS,
-    'assets/OrbitAdd-Wx7y8901.css': FAN_CSS,
   }
 
   it('exits 0 on a build whose entry has no rail, naming the files it read', () => {
@@ -336,6 +365,18 @@ describe('check-production-entry.mjs', () => {
     expect(code).toBe(1)
     expect(out).toContain('orbit-add-menu')
     expect(out).toContain('--oa-focus-blur')
+  })
+
+  it('exits 1 and names the gate-only code when it is in the entry', () => {
+    build({
+      ...files,
+      'assets/index-AbCd1234.js': `${ENTRY_JS}${GATE_ONLY_JS}`,
+      'assets/index-IjKl9012.css': `${ENTRY_CSS}${GATE_ONLY_CSS}`,
+    })
+    const { code, out } = run()
+    expect(code).toBe(1)
+    expect(out).toContain('Transfer or more fields')
+    expect(out).toContain('--fab-lane-gap:')
   })
 
   it('exits 1 and names the failed column when it is in the entry', () => {

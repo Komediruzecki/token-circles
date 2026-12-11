@@ -19,11 +19,13 @@ import { api, getLocalCurrency, toast } from '../core/api'
 import { plainMessage } from '../core/apiError'
 import { handFocusTo, isEditableTarget } from '../core/domFocus'
 import { quickEntrySave } from '../core/quickEntryLists'
+import { REDESIGN_CAN_OPEN, redesignShown } from '../core/redesignGate'
+import { leaveTransactionDraft } from '../core/transactionDraft'
 import { dialogFocusWhile } from '../utils/dialogFocus'
 import { localToday } from '../utils/period'
 import styles from './GuidedOrbit.module.css'
+import addStyles from './OrbitAdd/OrbitAddEntry.module.css'
 import type { QuickEntryList } from '../core/quickEntryLists'
-import type { TransactionDraft } from '../core/transactionDraft'
 import type { Account, Category } from '../types/models'
 
 export interface GuidedOrbitProps {
@@ -34,11 +36,6 @@ export interface GuidedOrbitProps {
   /** The active profile's accounts, from the same place. */
   accounts: QuickEntryList<Account>
   onSave: (transaction: unknown) => void
-  /**
-   * Given, every step offers "Transfer or more fields": the way to the full form for what this
-   * sheet does not ask (a transfer, the advanced fields). It hands over what was entered so far.
-   */
-  onMoreFields?: (draft: TransactionDraft) => void
 }
 
 /**
@@ -235,8 +232,26 @@ export function GuidedOrbit(props: GuidedOrbitProps) {
     }
   }
 
-  // The way to the full form, when the app gives one: Enter on it is its own (onKey below).
+  // With the redesign gate open the Transactions header has no add button, and the full form's
+  // door for a new entry is "Transfer or more fields", on every step: the way to what this sheet
+  // does not ask (a transfer, the advanced fields). What was entered goes with it, and the
+  // Transactions page opens its form with that (core/transactionDraft.ts). Enter on it is its own
+  // (onKey below). A production build with the gate closed has none of it (REDESIGN_CAN_OPEN).
+  const moreFieldsShown = REDESIGN_CAN_OPEN && redesignShown()
   let moreFieldsButton: HTMLButtonElement | undefined
+  const openFullForm = () => {
+    leaveTransactionDraft({
+      type: type(),
+      amount: amountStr(),
+      categoryId: categoryId(),
+      accountId: account()?.id ?? null,
+      date: date(),
+      note: note(),
+      profileId: props.categories.profileId(),
+    })
+    props.onClose()
+    window.location.hash = 'transactions'
+  }
 
   // Desktop keyboard support: this modal shows on desktop too, so typing digits
   // should go straight to the amount instead of forcing clicks on the on-screen
@@ -249,7 +264,12 @@ export function GuidedOrbit(props: GuidedOrbitProps) {
       // plain keystrokes drive the amount.
       if (e.ctrlKey || e.metaKey || e.altKey) return
       // Enter on "Transfer or more fields" presses it, on every step: it must not move on or save.
-      if (e.key === 'Enter' && moreFieldsButton && document.activeElement === moreFieldsButton) {
+      if (
+        REDESIGN_CAN_OPEN &&
+        e.key === 'Enter' &&
+        moreFieldsButton &&
+        document.activeElement === moreFieldsButton
+      ) {
         return
       }
       const inField = isEditableTarget(document.activeElement)
@@ -532,29 +552,17 @@ export function GuidedOrbit(props: GuidedOrbitProps) {
             </button>
           </Show>
         </div>
-        <Show when={props.onMoreFields}>
-          {(moreFields) => (
-            <button
-              ref={moreFieldsButton}
-              class={styles.moreFields}
-              type="button"
-              data-test-id="orbit-more-fields"
-              onClick={() => {
-                moreFields()({
-                  type: type(),
-                  amount: amountStr(),
-                  categoryId: categoryId(),
-                  accountId: account()?.id ?? null,
-                  date: date(),
-                  note: note(),
-                  profileId: props.categories.profileId(),
-                })
-              }}
-            >
-              Transfer or more fields
-            </button>
-          )}
-        </Show>
+        {REDESIGN_CAN_OPEN && moreFieldsShown && (
+          <button
+            ref={moreFieldsButton}
+            class={addStyles.moreFields}
+            type="button"
+            data-test-id="orbit-more-fields"
+            onClick={openFullForm}
+          >
+            Transfer or more fields
+          </button>
+        )}
       </div>
     </div>
   )

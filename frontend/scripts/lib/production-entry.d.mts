@@ -23,7 +23,8 @@ export interface SourceMarker extends Marker {
 
 export const RAIL_MARKERS: readonly Marker[]
 export const FAILED_COLUMN_MARKERS: readonly SourceMarker[]
-export const FAN_MARKERS: readonly Marker[]
+export const FAN_MARKERS: readonly SourceMarker[]
+export const GATE_ONLY_MARKERS: readonly SourceMarker[]
 export const ENTRY_CONTROLS: readonly Marker[]
 export const OVERRIDE_MARKERS: readonly string[]
 /** The attribute of the template that names the gate-open chunks; a closed page has none. */
@@ -35,5 +36,5 @@ export const GATE_CHUNKS_MARK: string
  */
 export function pageLoads(html: string): Files
 
-/** The problems with a build, none when its entry is free of the rail and the add fan. */
+/** The problems with a build, none when its entry is free of the rail, the fan and gate-only code. */
 export function checkEntry(build: { html: string; entry: Files; rest: Files }): string[]

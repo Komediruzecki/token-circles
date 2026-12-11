@@ -4,10 +4,11 @@
  * ChangelogModal overlay pattern; closes on backdrop click, the X, or Esc.
  */
 import { For, Show } from 'solid-js'
-import { redesignShown } from '../core/redesignGate'
-import { singleKeyShortcuts } from '../core/uiPrefs'
+import { REDESIGN_CAN_OPEN, redesignShown } from '../core/redesignGate'
+import { singleKeyShortcuts } from '../core/singleKeySwitch'
 import { dialogFocus } from '../utils/dialogFocus'
 import styles from './KeyboardShortcutsModal.module.css'
+import addStyles from './OrbitAdd/OrbitAddEntry.module.css'
 
 interface Shortcut {
   combos: string[][] // each inner array is one chord ("Ctrl","K"); multiple = "or"
@@ -51,7 +52,10 @@ const GROUPS: Group[] = [
   },
 ]
 
-/** With the redesign gate open: the add button's keys (core/singleKeys.ts), after the command bar. */
+/**
+ * With the redesign gate open: the add button's keys (core/singleKeys.ts), after the command bar.
+ * A production build with the gate closed lists GROUPS alone (REDESIGN_CAN_OPEN below).
+ */
 const ADD_KEYS: Shortcut[] = [
   { combos: [['N']], label: 'Press the add button at the bottom right' },
   { combos: [['T']], label: 'Add a transaction, from any page' },
@@ -124,12 +128,17 @@ export default function KeyboardShortcutsModal(props: { onClose: () => void }) {
           </button>
         </div>
         <div class={styles.body}>
-          <Show when={redesignShown() && !singleKeyShortcuts()}>
-            <p class={styles.off} data-test-id="shortcuts-off">
-              N, T and ? are off on this device. Settings turns them back on, under Appearance.
-            </p>
-          </Show>
-          <For each={groups()}>
+          {REDESIGN_CAN_OPEN && (
+            <Show when={redesignShown() && !singleKeyShortcuts()}>
+              <p class={addStyles.singleKeysOff} data-test-id="shortcuts-off">
+                N, T and ? are off on this device. Settings turns them back on, under Appearance.
+              </p>
+            </Show>
+          )}
+          {/* Read once, as the guide opens (redesignShown() keeps its first answer for the page's
+              life). Read that way, a production build with the gate closed compiles this to the
+              plain list it always had. */}
+          <For each={/* @once */ REDESIGN_CAN_OPEN ? groups() : GROUPS}>
             {(group) => (
               <div class={styles.group}>
                 <h4 class={styles.groupTitle}>{group.title}</h4>

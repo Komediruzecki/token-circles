@@ -3,6 +3,7 @@
  * Single-line filter bar with categories, tags, search, date presets, reconcile
  */
 import { createMemo, createSignal, For } from 'solid-js'
+import { REDESIGN_CAN_OPEN } from '../core/redesignGate'
 import { monthPeriod, parseLocalDate, toRange } from '../utils/period'
 import styles from './FilterBar.module.css'
 
@@ -249,7 +250,7 @@ export default function FilterBar(props: FilterBarProps) {
       data-tour="transactions-filters"
     >
       <div class={styles.filterRow}>
-        {props.onAutoCategorize && (
+        {REDESIGN_CAN_OPEN && props.onAutoCategorize && (
           <button
             type="button"
             class={`${styles.filterBtn} ${styles.autoCategorize}`}
@@ -501,7 +502,7 @@ export default function FilterBar(props: FilterBarProps) {
               class={`${styles.reconcileToggle} ${props.showReconciled ? '' : styles.reconcileToggleActive}`}
               onClick={props.onToggleReconciled}
               title={props.showReconciled ? 'Hide reconciled' : 'Show reconciled'}
-              aria-label={props.labelledTools ? reconciledName() : undefined}
+              aria-label={REDESIGN_CAN_OPEN && props.labelledTools ? reconciledName() : undefined}
               data-test-id={props.labelledTools ? 'reconciled-toggle' : undefined}
             >
               <svg

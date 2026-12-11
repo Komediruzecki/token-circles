@@ -17,6 +17,7 @@ import { showConfirm } from '../core/confirmStore'
 import { entityVersion } from '../core/dataVersions'
 import { headerAddsShown } from '../core/orbitAdd'
 import { refetchOnActive } from '../core/pageVisibility'
+import { REDESIGN_CAN_OPEN } from '../core/redesignGate'
 import { createRecurringForm, ruleName } from '../features/recurringForm'
 import { dialogFocus } from '../utils/dialogFocus'
 import { Field, FormNotice, SubmitButton } from './form'
@@ -54,7 +55,7 @@ export default function RecurringSection(props: RecurringSectionProps) {
   const [items, setItems] = createSignal<RecurringTransaction[]>([])
   // With the redesign gate open the header has no add: it is the list's last row, so the list
   // opens as this device last left it. Closed, it starts shut, as it always has.
-  const remembers = !headerAddsShown()
+  const remembers = REDESIGN_CAN_OPEN && !headerAddsShown()
   const [expanded, setExpandedNow] = createSignal(remembers && readOpen())
   const setExpanded = (open: boolean) => {
     setExpandedNow(open)
@@ -187,7 +188,7 @@ export default function RecurringSection(props: RecurringSectionProps) {
         </svg>
         <h2 class={styles.sectionTitle}>Recurring Transactions</h2>
         <span class={styles.count}>{items().length}</span>
-        <Show when={headerAddsShown()}>
+        <Show when={!REDESIGN_CAN_OPEN || headerAddsShown()}>
           <button
             class={styles.addBtn}
             onClick={(e) => {
@@ -304,29 +305,31 @@ export default function RecurringSection(props: RecurringSectionProps) {
               )}
             </For>
           )}
-          <Show when={!headerAddsShown()}>
-            <button
-              type="button"
-              class={styles.addRow}
-              data-test-id="recurring-add-row"
-              onClick={() => {
-                ruleForm.openNew()
-              }}
-            >
-              <svg
-                width="14"
-                height="14"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                viewBox="0 0 24 24"
-                aria-hidden="true"
+          {REDESIGN_CAN_OPEN && (
+            <Show when={!headerAddsShown()}>
+              <button
+                type="button"
+                class={styles.addRow}
+                data-test-id="recurring-add-row"
+                onClick={() => {
+                  ruleForm.openNew()
+                }}
               >
-                <path d="M12 5v14M5 12h14" />
-              </svg>
-              Add recurring transaction
-            </button>
-          </Show>
+                <svg
+                  width="14"
+                  height="14"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  viewBox="0 0 24 24"
+                  aria-hidden="true"
+                >
+                  <path d="M12 5v14M5 12h14" />
+                </svg>
+                Add recurring transaction
+              </button>
+            </Show>
+          )}
         </div>
       )}
 

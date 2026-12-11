@@ -9,6 +9,7 @@
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { BANK_IMPORT_HASH } from '../../../../shared/importRoute'
 import { setCurrentProfile, setPage, setProfiles } from '../../core/appStore'
 import { __resetDataVersionsForTest } from '../../core/dataVersions'
 import { setPeriod } from '../../core/periodStore'
@@ -295,7 +296,7 @@ describe('with the redesign gate open', () => {
     expect(byTestId('transactions-empty-add')?.textContent).toBe('Add transaction')
     expect(byTestId('transactions-empty-import')?.textContent).toBe('Import a statement')
     ;(byTestId('transactions-empty-import') as HTMLButtonElement).click()
-    expect(window.location.hash).toBe('#import/bank')
+    expect(window.location.hash).toBe(BANK_IMPORT_HASH)
   })
 
   it('makes the Recurring list add its last row, and opens the list as this device left it', async () => {

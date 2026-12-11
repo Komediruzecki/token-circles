@@ -36,6 +36,7 @@ import { headerAddsShown } from '../core/orbitAdd'
 import { usePageAdds } from '../core/pageAddsRegistry'
 import { gatedSource } from '../core/pageVisibility'
 import { usePeriod } from '../core/periodStore'
+import { REDESIGN_CAN_OPEN } from '../core/redesignGate'
 import { toRange } from '../utils/period'
 import { createTagForm } from './tagForm'
 import styles from './TagsPage.module.css'
@@ -223,12 +224,14 @@ export default function Tags() {
   // The name field focuses itself as it mounts. When the form was open already it stays mounted,
   // so the add button's "Add tag" focuses it here.
   let tagNameInput: HTMLInputElement | undefined
-  usePageAdds('tags', {
-    tag: () => {
-      openNewTag()
-      queueMicrotask(() => tagNameInput?.focus())
-    },
-  })
+  if (REDESIGN_CAN_OPEN) {
+    usePageAdds('tags', {
+      tag: () => {
+        openNewTag()
+        queueMicrotask(() => tagNameInput?.focus())
+      },
+    })
+  }
 
   const openEditTag = (tag: Models.TagSummary) => {
     tagForm.openEdit({ id: tag.id, name: tag.name, color: tag.color || TAG_COLORS[0] })
@@ -615,7 +618,7 @@ export default function Tags() {
           </p>
         </div>
         {/* With the redesign gate open the add button's "Add tag" takes its place. */}
-        <Show when={headerAddsShown()}>
+        <Show when={!REDESIGN_CAN_OPEN || headerAddsShown()}>
           <button class={styles.primaryButton} onClick={openNewTag} type="button">
             + New tag
           </button>

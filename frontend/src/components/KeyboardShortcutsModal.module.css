@@ -61,13 +61,6 @@
   flex: 1;
 }
 
-.off {
-  margin: 0 0 16px;
-  font-size: 13px;
-  line-height: 1.5;
-  color: var(--text-secondary);
-}
-
 .group {
   margin-bottom: 18px;
 }

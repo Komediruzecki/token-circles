@@ -1,6 +1,6 @@
 /**
  * Settings > General > Appearance, "Single-key shortcuts": drawn with the redesign gate open only,
- * on by default, and it turns N, T and "?" off on this device (core/uiPrefs.ts). Rendered against
+ * on by default, and it turns N, T and "?" off on this device (core/singleKeySwitch.ts). Rendered against
  * the local-first router on fake-indexeddb.
  */
 import { render } from 'solid-js/web'
@@ -8,8 +8,8 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { setPage } from '../../core/appStore'
 import { __resetDataVersionsForTest } from '../../core/dataVersions'
 import { setSettingsTab } from '../../core/settingsStore'
+import { resetSingleKeySwitch, singleKeyShortcuts } from '../../core/singleKeySwitch'
 import { getDB } from '../../core/storage/idb'
-import { resetUiPrefs, singleKeyShortcuts } from '../../core/uiPrefs'
 
 const gate = vi.hoisted(() => ({ open: false }))
 vi.mock('../../core/redesignGate', async (importOriginal) => ({
@@ -30,7 +30,7 @@ beforeEach(async () => {
   localStorage.setItem('currentProfileId', '1')
   localStorage.setItem('selectedProfileIds', '[1]')
   localStorage.setItem('localCurrency', 'EUR')
-  resetUiPrefs()
+  resetSingleKeySwitch()
   __resetDataVersionsForTest()
   const db = await getDB()
   for (const store of Array.from(db.objectStoreNames)) await db.clear(store)
@@ -56,7 +56,7 @@ afterEach(() => {
   dispose = undefined
   host.remove()
   vi.unstubAllGlobals()
-  resetUiPrefs()
+  resetSingleKeySwitch()
 })
 
 async function openGeneral(): Promise<void> {

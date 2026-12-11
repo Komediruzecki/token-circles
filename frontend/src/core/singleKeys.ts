@@ -7,7 +7,7 @@
  *
  * None of them is a key with Ctrl, Cmd or Alt held: those belong to the browser and the command
  * bar. N and T also leave a held-down key alone (one press, one action) and a key that is part of
- * composing text. Settings can turn all three off (core/uiPrefs.ts, singleKeyShortcuts); the switch
+ * composing text. Settings can turn all three off (core/singleKeySwitch.ts); the switch
  * is drawn with the gate open, so with it closed "?" works whatever is stored.
  *
  * This decides only which shortcut a press is. Whether the page lets it act (a field being typed

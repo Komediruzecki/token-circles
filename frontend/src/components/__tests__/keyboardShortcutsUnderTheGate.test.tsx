@@ -4,7 +4,7 @@
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { resetUiPrefs, setSingleKeyShortcuts } from '../../core/uiPrefs'
+import { resetSingleKeySwitch, setSingleKeyShortcuts } from '../../core/singleKeySwitch'
 import KeyboardShortcutsModal from '../KeyboardShortcutsModal'
 
 const gate = vi.hoisted(() => ({ open: false }))
@@ -17,7 +17,7 @@ let host: HTMLDivElement
 let dispose: (() => void) | undefined
 
 beforeEach(() => {
-  resetUiPrefs()
+  resetSingleKeySwitch()
   host = document.createElement('div')
   document.body.appendChild(host)
 })
@@ -26,7 +26,7 @@ afterEach(() => {
   dispose?.()
   dispose = undefined
   host.remove()
-  resetUiPrefs()
+  resetSingleKeySwitch()
 })
 
 function open(): void {

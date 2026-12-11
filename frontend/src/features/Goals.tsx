@@ -46,6 +46,7 @@ import { entityVersion } from '../core/dataVersions'
 import { headerAddsShown } from '../core/orbitAdd'
 import { usePageAdds } from '../core/pageAddsRegistry'
 import { refetchOnActive } from '../core/pageVisibility'
+import { REDESIGN_CAN_OPEN } from '../core/redesignGate'
 import { theme } from '../core/theme'
 import { dialogFocus } from '../utils/dialogFocus'
 import { localToday } from '../utils/period'
@@ -108,7 +109,7 @@ export default function Goals() {
     goalForm.open()
     setShowAddModal(true)
   }
-  usePageAdds('goals', { goal: openNewGoal })
+  if (REDESIGN_CAN_OPEN) usePageAdds('goals', { goal: openNewGoal })
 
   // Load goals
   const loadGoals = async () => {
@@ -256,7 +257,7 @@ export default function Goals() {
           <h1 data-test-id="goals-header" data-tour="goals-header">
             Savings Goals
           </h1>
-          <Show when={headerAddsShown()}>
+          <Show when={!REDESIGN_CAN_OPEN || headerAddsShown()}>
             <button
               data-test-id="add-goal-btn"
               data-tour="goals-add"

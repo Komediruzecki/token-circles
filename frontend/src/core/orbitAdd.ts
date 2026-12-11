@@ -5,23 +5,50 @@
  *
  * - whether the fan is open, so the period's arrow keys and swipes and the passkey offer stand
  *   aside while it is;
+ * - whether its chunk failed to load, so the stand-in button holds its place and the pages draw
+ *   their own add buttons again;
  * - a way for a page to open the quick entry (the Guided Orbit), which App owns;
  * - a press on the button for the N key (pressOrbitAdd), which the button provides once loaded;
  * - whether a page draws its own add buttons in its header (headerAddsShown).
+ *
+ * Every caller tests REDESIGN_CAN_OPEN first, so a production build with the gate closed has none
+ * of this. The signals are made with a pure call for the same reason: nothing kept, nothing made.
  */
 import { createSignal } from 'solid-js'
 import { redesignShown } from './redesignGate'
 
-/** Is the add fan open? Set by the fan; false whenever it is not drawn. */
-export const [orbitAddOpen, setOrbitAddOpen] = createSignal(false)
+const open = /* @__PURE__ */ createSignal(false)
+
+/** Is the add fan open? Set by the fan; false whenever it is not drawn. Reactive. */
+export function orbitAddOpen(): boolean {
+  return open[0]()
+}
+
+export function setOrbitAddOpen(isOpen: boolean): void {
+  open[1](isOpen)
+}
+
+const failed = /* @__PURE__ */ createSignal(false)
+
+/**
+ * Did the fan's chunk fail to load in this page? The stand-in button says so while it holds the
+ * fan's place for good (App's ChunkBoundary), and takes it back when it goes. Reactive.
+ */
+export function orbitAddFailed(): boolean {
+  return failed[0]()
+}
+
+export function setOrbitAddFailed(isFailed: boolean): void {
+  failed[1](isFailed)
+}
 
 let quickEntry: (() => void) | null = null
 
 /** App says how the quick entry opens. Returns what takes that back. */
-export function provideQuickEntry(open: () => void): () => void {
-  quickEntry = open
+export function provideQuickEntry(openEntry: () => void): () => void {
+  quickEntry = openEntry
   return () => {
-    if (quickEntry === open) quickEntry = null
+    if (quickEntry === openEntry) quickEntry = null
   }
 }
 
@@ -52,8 +79,9 @@ export function pressOrbitAdd(): void {
 /**
  * Whether a page draws its add buttons in its header, as it always has: with the redesign gate
  * closed. Open, the add button's fan offers them under the same test ids (core/pageAdds.ts), and
- * what sat beside them moves to the row it acts on.
+ * what sat beside them moves to the row it acts on; if the fan's chunk failed to load, the stand-in
+ * button opens only the quick entry, so the pages draw their own again.
  */
 export function headerAddsShown(): boolean {
-  return !redesignShown()
+  return !redesignShown() || orbitAddFailed()
 }

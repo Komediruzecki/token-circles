@@ -36,7 +36,10 @@ import type { Plugin } from 'vite'
  * relative to the frontend folder. A module loaded on demand at start, gate open, goes on this
  * list; its part of the page also needs a boundary of its own (components/ChunkBoundary.tsx).
  */
-export const GATE_CHUNKS: readonly string[] = ['src/components/OrbitRail/OrbitRail.tsx']
+export const GATE_CHUNKS: readonly string[] = [
+  'src/components/OrbitRail/OrbitRail.tsx',
+  'src/components/OrbitAdd/OrbitAdd.tsx',
+]
 
 /** What gateChunkFiles reads of a build's output: Rollup's chunks, with Vite's CSS for each. */
 interface BuiltChunk {

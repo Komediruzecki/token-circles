@@ -1,16 +1,23 @@
 /**
  * "Transfer or more fields" in the Add transaction sheet (GuidedOrbit): the way to the full form
- * for what the sheet does not ask. Drawn on every step when the app gives a place to go, and not
- * at all otherwise (the redesign gate closed). It hands over what was entered so far.
+ * for what the sheet does not ask. Drawn on every step with the redesign gate open, and not at all
+ * with it closed. It leaves what was entered so far for the Transactions page's form
+ * (core/transactionDraft.ts), shuts the sheet and goes there.
  */
 import { createSignal } from 'solid-js'
 import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { api } from '../../core/api'
+import { takeTransactionDraft } from '../../core/transactionDraft'
 import { GuidedOrbit } from '../GuidedOrbit'
 import type { QuickEntryList } from '../../core/quickEntryLists'
-import type { TransactionDraft } from '../../core/transactionDraft'
 import type { Account, Category } from '../../types/models'
+
+const gate = vi.hoisted(() => ({ open: true }))
+vi.mock('../../core/redesignGate', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  redesignShown: () => gate.open,
+}))
 
 const PROFILE = 3
 
@@ -47,23 +54,29 @@ afterEach(() => {
   dispose = undefined
   host.remove()
   localStorage.clear()
+  takeTransactionDraft()
+  window.location.hash = ''
+  gate.open = true
 })
 
-function mount(onMoreFields?: (draft: TransactionDraft) => void) {
+/** Draws the sheet, open, with the gate as given. Returns what its Close reports to. */
+function mount(gateOpen = true) {
+  gate.open = gateOpen
   const [open] = createSignal(true)
+  const onClose = vi.fn()
   dispose = render(
     () => (
       <GuidedOrbit
         isOpen={open}
-        onClose={() => {}}
+        onClose={onClose}
         categories={list(CATEGORIES)}
         accounts={list(ACCOUNTS)}
         onSave={() => {}}
-        onMoreFields={onMoreFields}
       />
     ),
     host
   )
+  return onClose
 }
 
 const link = () =>
@@ -79,9 +92,9 @@ const button = (text: string) => {
 }
 const input = (type: string) => host.querySelector<HTMLInputElement>(`input[type="${type}"]`)!
 
-describe('the Add transaction sheet, given a way to the full form', () => {
+describe('the Add transaction sheet with the redesign gate open', () => {
   it('offers "Transfer or more fields" on every step', () => {
-    mount(vi.fn())
+    mount()
     expect(link()).toBeDefined()
     button('4').click()
     button('Next').click()
@@ -91,12 +104,18 @@ describe('the Add transaction sheet, given a way to the full form', () => {
     expect(link()).toBeDefined()
   })
 
-  it('hands over nothing entered yet from the first step, with the account it would use', () => {
-    const more = vi.fn<(draft: TransactionDraft) => void>()
-    mount(more)
+  it('shuts the sheet and goes to the Transactions page with the draft left for its form', () => {
+    const onClose = mount()
     link()!.click()
-    expect(more).toHaveBeenCalledTimes(1)
-    expect(more.mock.calls[0][0]).toMatchObject({
+    expect(onClose).toHaveBeenCalledTimes(1)
+    expect(window.location.hash).toBe('#transactions')
+    expect(takeTransactionDraft()).not.toBeNull()
+  })
+
+  it('hands over nothing entered yet from the first step, with the account it would use', () => {
+    mount()
+    link()!.click()
+    expect(takeTransactionDraft()).toMatchObject({
       type: 'expense',
       amount: '',
       categoryId: null,
@@ -107,8 +126,7 @@ describe('the Add transaction sheet, given a way to the full form', () => {
   })
 
   it('hands over the amount, type, category, account, date and note entered', () => {
-    const more = vi.fn<(draft: TransactionDraft) => void>()
-    mount(more)
+    mount()
     button('Income').click()
     for (const key of ['1', '2', '5', '0', '.', '7', '5']) button(key).click()
     button('Next').click()
@@ -126,7 +144,7 @@ describe('the Add transaction sheet, given a way to the full form', () => {
 
     link()!.click()
 
-    expect(more.mock.calls[0][0]).toEqual({
+    expect(takeTransactionDraft()).toEqual({
       type: 'income',
       amount: '1250.75',
       categoryId: 12,
@@ -161,56 +179,49 @@ describe('"Transfer or more fields" from the keyboard', () => {
   })
 
   it('opens the full form with Enter on the first step, and the sheet stays on that step', () => {
-    const more = vi.fn<(draft: TransactionDraft) => void>()
-    mount(more)
+    mount()
     button('4').click()
     pressEnterOn(link()!)
-    expect(more).toHaveBeenCalledTimes(1)
-    expect(more.mock.calls[0][0]).toMatchObject({ amount: '4' })
+    expect(takeTransactionDraft()).toMatchObject({ amount: '4' })
     expect(button('Cancel')).toBeDefined()
     expect(save).not.toHaveBeenCalled()
   })
 
   it('opens the full form with Enter on the category step', () => {
-    const more = vi.fn<(draft: TransactionDraft) => void>()
-    mount(more)
+    mount()
     button('4').click()
     button('Next').click()
     pressEnterOn(link()!)
-    expect(more).toHaveBeenCalledTimes(1)
-    expect(more.mock.calls[0][0]).toMatchObject({ amount: '4', categoryId: null })
+    expect(takeTransactionDraft()).toMatchObject({ amount: '4', categoryId: null })
     expect(save).not.toHaveBeenCalled()
   })
 
   it('opens the full form with Enter on the last step, and saves nothing', async () => {
-    const more = vi.fn<(draft: TransactionDraft) => void>()
-    mount(more)
+    mount()
     button('4').click()
     button('Next').click()
     host.querySelector<HTMLButtonElement>('[data-test-id="orbit-category"]')!.click()
     expect(input('date')).not.toBeNull()
     pressEnterOn(link()!)
     await Promise.resolve()
-    expect(more).toHaveBeenCalledTimes(1)
-    expect(more.mock.calls[0][0]).toMatchObject({ amount: '4', categoryId: 11 })
+    expect(takeTransactionDraft()).toMatchObject({ amount: '4', categoryId: 11 })
     expect(save).not.toHaveBeenCalled()
   })
 
   it('still moves on with Enter from the keypad on the first step', () => {
-    const more = vi.fn<(draft: TransactionDraft) => void>()
-    mount(more)
+    mount()
     button('4').click()
     const down = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
     button('4').dispatchEvent(down)
     expect(down.defaultPrevented).toBe(true)
     expect(host.querySelector('[data-test-id="orbit-category"]')).not.toBeNull()
-    expect(more).not.toHaveBeenCalled()
+    expect(takeTransactionDraft()).toBeNull()
   })
 })
 
-describe('the Add transaction sheet with no way to the full form', () => {
+describe('the Add transaction sheet with the redesign gate closed', () => {
   it('draws no link on any step', () => {
-    mount()
+    mount(false)
     expect(link()).toBeUndefined()
     button('4').click()
     button('Next').click()

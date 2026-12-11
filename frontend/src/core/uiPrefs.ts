@@ -58,48 +58,12 @@ export function setStickyPeriodBar(on: boolean): void {
   writeBool(STICKY_PERIOD_KEY, on)
 }
 
-const SINGLE_KEYS_KEY = 'finance-single-key-shortcuts'
-
-/**
- * Whether the single-key shortcuts work: "?" for the shortcuts guide, and with the redesign gate
- * open N for the add button and T for a transaction (core/singleKeys.ts).
- *
- * On by default. A key with no modifier is also what speech input types and what a stray brush
- * of the keyboard presses, so a person can turn them off (WCAG 2.1.4, Character Key Shortcuts).
- * Settings > Appearance draws the switch with the redesign gate open; closed, "?" works as it
- * always has, whatever is stored.
- */
-const SINGLE_KEYS_DEFAULT = true
-
-const [singleKeyShortcuts, setSingleKeyShortcutsSignal] = createSignal(
-  readBool(SINGLE_KEYS_KEY, SINGLE_KEYS_DEFAULT)
-)
-
-export { singleKeyShortcuts }
-
-export function setSingleKeyShortcuts(on: boolean): void {
-  setSingleKeyShortcutsSignal(on)
-  writeBool(SINGLE_KEYS_KEY, on)
-}
-
-// The switch flipped in another tab of this device: storage tells every other tab, and the keys
-// follow it here without a reload. A cleared storage (no key) is the default again.
-if (typeof window !== 'undefined') {
-  window.addEventListener('storage', (e) => {
-    if (e.key === SINGLE_KEYS_KEY || e.key === null) {
-      setSingleKeyShortcutsSignal(readBool(SINGLE_KEYS_KEY, SINGLE_KEYS_DEFAULT))
-    }
-  })
-}
-
 /** Test seam: drop any stored value and go back to the default. */
 export function resetUiPrefs(): void {
   try {
     localStorage.removeItem(STICKY_PERIOD_KEY)
-    localStorage.removeItem(SINGLE_KEYS_KEY)
   } catch {
     /* nothing stored to remove */
   }
   setStickyPeriodBarSignal(STICKY_PERIOD_DEFAULT)
-  setSingleKeyShortcutsSignal(SINGLE_KEYS_DEFAULT)
 }

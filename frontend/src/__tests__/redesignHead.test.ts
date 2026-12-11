@@ -230,11 +230,19 @@ const BUNDLE: Record<string, Chunk | { type: 'asset'; fileName: string }> = {
     'assets/shared-S1.js',
   ]),
   'assets/OrbitRail-R2.css': { type: 'asset', fileName: 'assets/OrbitRail-R2.css' },
+  'assets/OrbitAdd-A1.js': chunk(
+    'assets/OrbitAdd-A1.js',
+    'src/components/OrbitAdd/OrbitAdd.tsx',
+    ['assets/index-E1.js', 'assets/shared-S1.js'],
+    ['assets/OrbitAdd-A2.css']
+  ),
+  'assets/OrbitAdd-A2.css': { type: 'asset', fileName: 'assets/OrbitAdd-A2.css' },
 }
 
 describe('the chunks the open gate asks for at start', () => {
-  it('lists modules the build really has, the rail among them', () => {
+  it('lists modules the build really has, the rail and the add fan among them', () => {
     expect(GATE_CHUNKS).toContain('src/components/OrbitRail/OrbitRail.tsx')
+    expect(GATE_CHUNKS).toContain('src/components/OrbitAdd/OrbitAdd.tsx')
     for (const module of GATE_CHUNKS) {
       expect(existsSync(resolve(import.meta.dirname, '../..', module)), module).toBe(true)
     }

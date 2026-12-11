@@ -52,6 +52,7 @@ import { entityVersion } from '../core/dataVersions'
 import { headerAddsShown } from '../core/orbitAdd'
 import { usePageAdds } from '../core/pageAddsRegistry'
 import { gatedSource } from '../core/pageVisibility'
+import { REDESIGN_CAN_OPEN } from '../core/redesignGate'
 import { dialogFocus } from '../utils/dialogFocus'
 import { localMonth } from '../utils/period'
 import { createBudgetForm } from './budgetForm'
@@ -183,11 +184,13 @@ export default function Categories() {
     categoryForm.open(category)
     setShowAddModal(true)
   }
-  usePageAdds('categories', {
-    category: () => {
-      openCategoryModal(null)
-    },
-  })
+  if (REDESIGN_CAN_OPEN) {
+    usePageAdds('categories', {
+      category: () => {
+        openCategoryModal(null)
+      },
+    })
+  }
 
   // Delete category. One deleted in another tab or on another device first answers 404: gone is
   // what was asked, so the page says so and drops the row, as Bills does for a bill.
@@ -264,7 +267,7 @@ export default function Categories() {
           <h1 data-test-id="categories-header" data-tour="categories-header">
             Categories
           </h1>
-          <Show when={headerAddsShown()}>
+          <Show when={!REDESIGN_CAN_OPEN || headerAddsShown()}>
             <button
               data-test-id="add-category-btn"
               data-tour="categories-add"

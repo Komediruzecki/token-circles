@@ -21,19 +21,22 @@ export interface TransactionDraft {
   readonly profileId: number | null
 }
 
-const [waiting, setWaiting] = createSignal<TransactionDraft | null>(null)
+// Made with a pure call: a production build with the gate closed uses none of this file, and drops it.
+const waiting = /* @__PURE__ */ createSignal<TransactionDraft | null>(null)
 
 /** Leave a draft for the form. One that was never taken gives way to it. */
 export function leaveTransactionDraft(draft: TransactionDraft): void {
-  setWaiting(draft)
+  waiting[1](draft)
 }
 
 /** Whether a draft waits for the form. Reactive. */
-export const transactionDraftWaiting = (): boolean => waiting() !== null
+export function transactionDraftWaiting(): boolean {
+  return waiting[0]() !== null
+}
 
 /** The waiting draft, once: the next call answers null. */
 export function takeTransactionDraft(): TransactionDraft | null {
-  const draft = untrack(waiting)
-  setWaiting(null)
+  const draft = untrack(waiting[0])
+  waiting[1](null)
   return draft
 }

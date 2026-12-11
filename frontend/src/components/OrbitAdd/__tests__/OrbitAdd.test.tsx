@@ -7,8 +7,8 @@ import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { orbitAddOpen, pressOrbitAdd } from '../../../core/orbitAdd'
 import { registerPageAdds } from '../../../core/pageAddsRegistry'
+import { resetSingleKeySwitch, setSingleKeyShortcuts } from '../../../core/singleKeySwitch'
 import { setTourSteps, SPOTLIGHT_TOURS, tourSteps } from '../../../core/spotlightStore'
-import { resetUiPrefs, setSingleKeyShortcuts } from '../../../core/uiPrefs'
 import { ORBIT_ADD_MENU_ID, OrbitAdd } from '../OrbitAdd'
 import type { Mock } from 'vitest'
 import type { PageName } from '../../../types/models'
@@ -36,7 +36,7 @@ afterEach(() => {
   unmount = null
   host = null
   for (const dispose of undo.splice(0)) dispose()
-  resetUiPrefs()
+  resetSingleKeySwitch()
   vi.unstubAllGlobals()
 })
 

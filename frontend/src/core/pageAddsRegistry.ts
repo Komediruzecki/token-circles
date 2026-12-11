@@ -12,7 +12,9 @@ import type { PageAdd, PageAddRuns, PageWithAdds } from './pageAdds'
 
 type Runs = { readonly [id: string]: (() => void) | undefined }
 
-const [registered, setRegistered] = createSignal<ReadonlyMap<PageName, Runs>>(new Map())
+// Made with a pure call: a production build with the gate closed registers nothing (every page
+// tests REDESIGN_CAN_OPEN first), and drops this file.
+const registry = /* @__PURE__ */ createSignal<ReadonlyMap<PageName, Runs>>(new Map())
 
 /**
  * Register what `page`'s adds run. The ids are the page's own in PAGE_ADDS, which the types hold
@@ -24,9 +26,9 @@ export function registerPageAdds<P extends PageWithAdds>(
   runs: PageAddRuns<P>
 ): () => void {
   const mine: Runs = runs
-  setRegistered((now) => new Map(now).set(page, mine))
+  registry[1]((now) => new Map(now).set(page, mine))
   return () => {
-    setRegistered((now) => {
+    registry[1]((now) => {
       if (now.get(page) !== mine) return now
       const next = new Map(now)
       next.delete(page)
@@ -45,6 +47,6 @@ export function usePageAdds<P extends PageWithAdds>(page: P, runs: PageAddRuns<P
  * adds of its own, and for one that has not mounted yet. Reactive.
  */
 export function pageAdds(page: PageName): readonly PageAdd[] {
-  const runs = registered().get(page)
+  const runs = registry[0]().get(page)
   return runs ? withRuns(page, runs) : []
 }
