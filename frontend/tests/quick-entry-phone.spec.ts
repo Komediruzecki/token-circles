@@ -88,19 +88,26 @@ async function closeSidebar(page: Page): Promise<void> {
 
 async function goTo(page: Page, name: string): Promise<void> {
   await openSidebar(page)
-  await page.getByTestId(`nav-link-${name}`).click()
+  const link = page.getByTestId(`nav-link-${name}`)
+  // With the redesign a group's pages wait in its folded list: the group's header opens it.
+  if (!(await link.isVisible())) {
+    const list = await link.evaluate((el) => el.closest('ul[id]')?.id)
+    await page.locator(`button[aria-controls="${list}"]`).click()
+  }
+  await link.click()
   await closeSidebar(page)
 }
 
 /**
  * Is the profile menu open? Its rows are clipped to no height when it is shut, which Playwright
- * still calls visible, so the menu box's own height decides.
+ * still calls visible, so the menu box's own height decides. Read at once, with no wait: with the
+ * redesign the menu is not in the page at all while it is shut, and a locator would wait for it.
  */
 async function profileMenuIsOpen(page: Page): Promise<boolean> {
-  return page
-    .getByTestId('profile-create-item')
-    .evaluate((el) => (el.parentElement?.getBoundingClientRect().height ?? 0) > 20)
-    .catch(() => false)
+  return page.evaluate(() => {
+    const item = document.querySelector('[data-test-id="profile-create-item"]')
+    return (item?.parentElement?.getBoundingClientRect().height ?? 0) > 20
+  })
 }
 
 /** Click something in the profile menu. Opening and clicking are retried as a pair. */

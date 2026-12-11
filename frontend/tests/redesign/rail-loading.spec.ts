@@ -233,7 +233,7 @@ test.describe('a rail chunk that never comes, at 1280 x 720', () => {
     await expect(page.getByTestId('nav-link-dashboard')).toBeFocused()
   })
 
-  test('drawn again while the chunk is still on its way, the column stays, and the rail takes it when it comes', async ({
+  test('narrowed to a phone and widened back while the chunk is on its way, the column stays, and the rail takes it when it comes', async ({
     page,
   }) => {
     const slow = holdBack()
@@ -246,10 +246,10 @@ test.describe('a rail chunk that never comes, at 1280 x 720', () => {
     await expect(page.getByTestId('dashboard-container')).toBeVisible({ timeout: 20000 })
     await expect(failedColumn(page)).toBeVisible({ timeout: 30000 })
 
-    // A phone's width takes the rail's column away, and widened back, the column is drawn again:
-    // as it was, from its first frame, and for the same request.
+    // On a phone's width the column is the drawer, shut; widened back, it is the column again, as
+    // it was, with no placeholder in between and no second request.
     await page.setViewportSize({ width: 600, height: 720 })
-    await expect(failedColumn(page)).toHaveCount(0)
+    await expect(failedColumn(page)).toHaveAttribute('data-drawer', 'shut')
     await page.evaluate(() => {
       const seen = { placeholder: false }
       ;(window as unknown as { __again: typeof seen }).__again = seen

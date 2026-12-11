@@ -21,9 +21,27 @@
   --inset: 22px;
 }
 
-[data-rail='open'] .rail-failed {
+[data-rail='open'] .rail-failed,
+[data-rail='drawer'] .rail-failed {
   --tok: 34px;
   --inset: 14px;
+}
+
+/* In a phone's drawer, the drawer's measures (OrbitRail.module.css, .rail[data-drawer]): the
+   toggle keeps the logo's place over the head, the line starts on the labels' line, and Reload is
+   a 44 px row. */
+[data-rail='drawer'] .rail-failed {
+  padding-top: calc(env(safe-area-inset-top, 0px) + 8px);
+  padding-left: env(safe-area-inset-left, 0px);
+}
+
+[data-rail='drawer'] .rail-failed-head {
+  height: 44px;
+  padding-left: 60px;
+}
+
+[data-rail='drawer'] .rail-failed-head > svg {
+  display: none;
 }
 
 .rail-failed-head {
@@ -115,12 +133,17 @@
   color: var(--sidebar-mute);
 }
 
-[data-rail='open'] .rail-reload {
+[data-rail='open'] .rail-reload,
+[data-rail='drawer'] .rail-reload {
   width: calc(100% - 16px);
   height: 40px;
   margin: 0 8px;
   padding: 0 10px 0 calc(var(--inset) - 8px);
   border-radius: 12px;
+}
+
+[data-rail='drawer'] .rail-reload {
+  height: 44px;
 }
 
 @media (hover: hover) {

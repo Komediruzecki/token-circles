@@ -149,6 +149,27 @@ async function sizesOf(target: Locator, what: string): Promise<{ text: string; s
   )
 }
 
+/** Whether the page shows the brand redesign: core/redesignGate.ts marks the root when it does. */
+async function redesignShown(page: Page): Promise<boolean> {
+  return page.evaluate(() => document.documentElement.hasAttribute('data-redesign'))
+}
+
+/** The names on the redesign drawer's rows, groups and foot. */
+const DRAWER_WORDS = [
+  'Dashboard',
+  'Transactions',
+  'Categories',
+  'Accounts',
+  'Bills',
+  'Progress',
+  'Planning',
+  'Calculators',
+  'Reports',
+  'Tools',
+  'Settings',
+  'Tours',
+]
+
 async function lightTheme(page: Page) {
   await page.addInitScript(() => {
     localStorage.setItem('finance-theme', 'light')
@@ -216,12 +237,14 @@ test.describe('the phone Dashboard @smoke', () => {
     await page.goto(`${E2E_BASE}/#dashboard`)
     await expect(page.getByTestId('dashboard-views')).toBeVisible({ timeout: 30_000 })
     await noToasts(page)
+    const redesign = await redesignShown(page)
 
     const rail = page.getByTestId('badge-rail')
     await expect(rail.locator('li').first()).toBeVisible()
     for (const { text, size } of await sizesOf(rail.locator('li span'), 'item'))
       expect(size, `badge "${text}"`).toBeGreaterThanOrEqual(12)
-    expect(await fontSize(page.getByText('Your money, in clear orbit')), 'the tagline').toBe(12)
+    if (!redesign)
+      expect(await fontSize(page.getByText('Your money, in clear orbit')), 'the tagline').toBe(12)
 
     for (const trend of await each(page.locator('[class*="trendDelta"]'), 'trend'))
       await expectReadable(trend, `trend ${await trend.innerText()}`)
@@ -230,13 +253,31 @@ test.describe('the phone Dashboard @smoke', () => {
     await expectReadable(page.getByTestId('dashboard-refresh'), 'Refresh')
     for (const link of await each(page.locator('[class*="panelMore"]'), 'link'))
       await expectReadable(link, `card link ${await link.innerText()}`)
-    for (const label of await each(page.locator('[class*="sidebarGroupHeader"] > span'), 'label'))
-      await expectReadable(label, `sidebar group ${await label.textContent()}`)
+    if (!redesign)
+      for (const label of await each(page.locator('[class*="sidebarGroupHeader"] > span'), 'label'))
+        await expectReadable(label, `sidebar group ${await label.textContent()}`)
 
     await page.getByRole('button', { name: 'Toggle sidebar' }).click()
+    if (redesign) {
+      // The redesign's drawer has neither the tagline nor those group headers: its words are its
+      // rows' names, read open, on the drawer's own ground.
+      const drawer = page.locator('[data-test-id="app-shell"] > [data-drawer="open"]')
+      await expect(drawer).toBeVisible()
+      for (const word of DRAWER_WORDS) {
+        const label = drawer.getByText(word, { exact: true }).filter({ visible: true })
+        expect(await fontSize(label), `drawer row ${word}`).toBeGreaterThanOrEqual(12)
+        await expectReadable(label, `drawer row ${word}`)
+      }
+    }
     await page.getByTestId('profile-dropdown-btn').click()
     const primary = page.getByText('primary', { exact: true })
     await expect(primary).toBeVisible()
+    // Read at rest: the redesign's menu fades in, and a word read mid-fade reads faint.
+    await primary.evaluate(async (el) => {
+      const menu = el.closest('[role="dialog"]')
+      const ends = (menu?.getAnimations({ subtree: true }) ?? []).map((a) => a.finished)
+      await Promise.all(ends)
+    })
     expect(await fontSize(primary), '"primary"').toBeGreaterThanOrEqual(12)
     await expectReadable(primary, '"primary"')
   })

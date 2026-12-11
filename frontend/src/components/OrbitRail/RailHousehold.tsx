@@ -218,14 +218,27 @@ function Popover(
   }
 ) {
   let el!: HTMLDivElement
-  // Beside the rail, its foot level with the chip's, inside the window.
+  // Beside the rail, its foot level with the chip's, inside the window. In a phone's drawer there
+  // is no beside: it opens over the drawer, inside its width, its foot 8 px above the chip's top.
   const place = () => {
     const chip = props.chip()
     if (!chip) return
     const box = chip.getBoundingClientRect()
-    const rail = chip.closest('[data-layout]')?.getBoundingClientRect()
+    const column = chip.closest<HTMLElement>('[data-layout]')
+    const rail = column?.getBoundingClientRect()
+    if (column?.hasAttribute('data-drawer') && rail) {
+      const edge = parseFloat(window.getComputedStyle(column).paddingLeft) || 0
+      const room = rail.width - edge - el.offsetWidth
+      el.style.setProperty('--pop-x', `${rail.left + edge + Math.max(0, room / 2)}px`)
+      el.style.setProperty('--pop-bottom', `${window.innerHeight - box.top + 8}px`)
+      // Up to the drawer's head, never over it.
+      const head = column.firstElementChild?.getBoundingClientRect().bottom ?? rail.top
+      el.style.setProperty('--pop-max', `${Math.max(0, box.top - 16 - head)}px`)
+      return
+    }
     el.style.setProperty('--pop-x', `${(rail?.right ?? box.right) + 8}px`)
     el.style.setProperty('--pop-bottom', `${Math.max(8, window.innerHeight - box.bottom)}px`)
+    el.style.removeProperty('--pop-max')
   }
   onMount(() => {
     place()

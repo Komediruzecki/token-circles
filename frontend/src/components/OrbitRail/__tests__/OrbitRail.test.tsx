@@ -63,6 +63,8 @@ function mount(
     profiles?: Profile[]
     selected?: number[]
     current?: number
+    /** On a phone, whether the drawer is open. */
+    drawerOpen?: () => boolean
   } = {}
 ) {
   const [page, setPage] = createSignal(options.page ?? 'dashboard')
@@ -91,6 +93,7 @@ function mount(
       () => (
         <OrbitRail
           items={ITEMS}
+          drawerOpen={options.drawerOpen}
           activePage={page}
           onNavigate={(p) => {
             calls.navigate.push(p)
@@ -766,5 +769,61 @@ describe("the rail's household", () => {
     expect(login).toBeDefined()
     click(login!, 1)
     expect(calls.login).toBe(1)
+  })
+})
+
+describe("the rail as a phone's drawer", () => {
+  // A window 390 px wide: the phone's and the tablet's queries match, the wide one does not.
+  beforeEach(() => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: /max-width/.test(query),
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }))
+    resetRailStateForTests()
+  })
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('is the open layout, shut and inert until the drawer opens, with no pin', () => {
+    const [open, setOpen] = createSignal(false)
+    const { host, q } = mount({ drawerOpen: open })
+    const rail = q('[data-layout]')
+    expect(rail.dataset.layout).toBe('open')
+    expect(rail.dataset.drawer).toBe('shut')
+    expect(rail.inert).toBe(true)
+    expect(host.querySelector('button[aria-label="Keep the sidebar open"]')).toBeNull()
+    // Groups unfold in place, as in the open layout.
+    expect(host.querySelector('ul[id="rail-group-planning"]')).not.toBeNull()
+    setOpen(true)
+    expect(rail.dataset.drawer).toBe('open')
+    expect(rail.inert).toBe(false)
+  })
+
+  it('closes the household popover when the drawer shuts', () => {
+    const [open, setOpen] = createSignal(true)
+    const { q, calls } = mount({ drawerOpen: open })
+    click(q('[data-test-id="profile-dropdown-btn"]'), 1)
+    expect(document.getElementById('rail-household')).not.toBeNull()
+    setOpen(false)
+    expect(calls.dismiss).toBe(1)
+    expect(document.getElementById('rail-household')).toBeNull()
+  })
+
+  it('takes no drawer marks on a wider window', () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: false,
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }))
+    resetRailStateForTests()
+    const { q } = mount({ drawerOpen: () => true })
+    const rail = q('[data-layout]')
+    expect(rail.dataset.layout).toBe('rail')
+    expect(rail.hasAttribute('data-drawer')).toBe(false)
+    expect(rail.inert).toBeFalsy()
   })
 })

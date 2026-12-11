@@ -2,7 +2,7 @@
  * Which layout the Orbit rail takes (brand redesign, phase one), from the window's width, the
  * pointer and the pin. Wide windows (1440 px and up) open it pinned, labels beside the tokens;
  * desktop widths (1024 to 1439 px) show the 76 px rail; tablet widths (769 to 1023 px) the 88 px
- * rail with captions; phone widths keep the drawer. The pin, stored as `sidebarPinned` ('1' or '0'),
+ * rail with captions; phone widths a drawer (RailDrawer.tsx). The pin, stored as `sidebarPinned` ('1' or '0'),
  * overrides the width's default on desktop and wide windows only; with no key stored, the default
  * follows the width.
  *
@@ -94,7 +94,7 @@ function start(): void {
   update()
 }
 
-/** The rail's layout now: 'drawer' means the phone drawer, which the old sidebar still draws. */
+/** The rail's layout now: 'drawer' is a phone's, the open layout behind the toggle. */
 export function railMode(): RailMode {
   start()
   return modeFor(band(), pin(), touch())

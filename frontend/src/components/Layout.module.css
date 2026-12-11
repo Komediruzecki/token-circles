@@ -613,7 +613,8 @@
 
 /* The Orbit rail (brand redesign, behind core/redesignGate.ts) in place of the sidebar: App sets
    data-rail on the shell to the rail's layout, and main moves over by the rail's width, the same
-   --rail-offset the rail draws itself at. A phone keeps the old drawer and sets no data-rail. */
+   --rail-offset the rail draws itself at. A phone's is 'drawer', with no offset: the rail is a
+   drawer over the page there (OrbitRail/RailDrawer.module.css). */
 .shell[data-rail='rail'] {
   --rail-offset: 76px;
 }

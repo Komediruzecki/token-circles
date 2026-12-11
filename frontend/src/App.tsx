@@ -28,6 +28,7 @@ import LoginModal from './components/LoginModal'
 import LoginScreen from './components/LoginScreen'
 import { LogoMark } from './components/Logo'
 import { LazyOrbitRail } from './components/OrbitRail/lazyOrbitRail'
+import { RailDrawer, RailHeld } from './components/OrbitRail/RailDrawer'
 import { RailFailed } from './components/OrbitRail/RailFailed'
 import { railMode } from './components/OrbitRail/railState'
 import { OrbitBootScreen } from './components/OrbitSpinner'
@@ -896,8 +897,8 @@ export function App() {
   )
 
   // The Orbit rail (brand redesign, behind core/redesignGate.ts) takes the sidebar block's place
-  // when the gate is open, on every width but a phone's, which keeps the old drawer for now. The
-  // shell's data-rail moves main over by the rail's width.
+  // when the gate is open, at every width. The shell's data-rail moves main over by the rail's
+  // width; on a phone it says 'drawer', and the rail is a drawer behind the toggle (RailDrawer).
   //
   // The rail is a chunk of its own (OrbitRail/lazyOrbitRail.ts), asked for by index.tsx as the app
   // starts. Its own boundary keeps a late or failed chunk to the rail's column: the placeholder
@@ -905,25 +906,20 @@ export function App() {
   // does, and the page beside it renders and works either way.
   //
   // REDESIGN_CAN_OPEN folds to false in a production build with the gate closed, and the column
-  // goes from it with all it draws: the boundary, RailFailed and its glyph.
+  // goes from it with all it draws: the boundary, the drawer, RailFailed and its glyph.
   const railShown = REDESIGN_CAN_OPEN && redesignShown()
-  const railOn = () => railShown && railMode() !== 'drawer'
   const orbitRail = REDESIGN_CAN_OPEN
-    ? () => (
+    ? () => [
+        <RailDrawer />,
         <ChunkBoundary
           part="rail"
-          held={
-            <div
-              class={layoutStyles.railPlaceholder}
-              data-test-id="rail-placeholder"
-              aria-hidden="true"
-            />
-          }
+          held={<RailHeld />}
           failed={<RailFailed />}
           request={LazyOrbitRail.preload}
           focusOnArrival="nav a[href]"
         >
           <LazyOrbitRail
+            drawerOpen={() => !sidebarCollapsed()}
             items={navItems}
             activePage={activePage}
             onNavigate={(page) => {
@@ -961,8 +957,8 @@ export function App() {
               chipRef: (el) => (profileButton = el),
             }}
           />
-        </ChunkBoundary>
-      )
+        </ChunkBoundary>,
+      ]
     : () => null
 
   return (
@@ -990,10 +986,10 @@ export function App() {
               class={layoutStyles.shell}
               inert={onboardingOpen()}
               data-test-id="app-shell"
-              data-rail={railOn() ? railMode() : undefined}
+              data-rail={railShown ? railMode() : undefined}
             >
               {/* prettier-ignore */}
-              <Show when={!railOn()} fallback={orbitRail()}>
+              <Show when={!railShown} fallback={orbitRail()}>
               <div
                 class={layoutStyles.sidebar}
                 classList={{ [layoutStyles.collapsed]: sidebarCollapsed() }}
@@ -1336,8 +1332,7 @@ export function App() {
                   </button>
                 </nav>
               </div>
-              </Show>
-
+              {/* The old drawer's overlay. The rail's drawer draws a scrim of its own. */}
               <Show when={!sidebarCollapsed()}>
                 <div
                   class={layoutStyles['sidebar-overlay']}
@@ -1345,6 +1340,7 @@ export function App() {
                     setSidebarCollapsed(true)
                   }}
                 />
+              </Show>
               </Show>
 
               <button

@@ -4,6 +4,8 @@
  *   rail       76 px, 40 px tokens, a label pill on hover or focus, groups open as flyouts
  *   captioned  88 px, 44 px tokens over a 12 px caption, no hover, a tap opens a group
  *   open       248 px, pinned, labels beside 34 px tokens, groups unfold in place
+ * On a phone the open layout is the drawer (data-drawer): 304 px, 44 px rows, slid in by
+ * RailDrawer.module.css.
  * Its width is the shell's --rail-offset (Layout.module.css), the number main is offset by, so
  * the two never disagree. Every colour is a rail token (styles/themes). A ring is drawn on its
  * disc; only satellites and the moon sit outside one, each at least 3 px clear of it.
@@ -746,6 +748,42 @@
 
 .rail[data-layout='open'] .chip[aria-expanded='true'] .chip-chev {
   transform: rotate(180deg);
+}
+
+/* --- The drawer: the open layout on a phone (RailDrawer.tsx), its rows 44 px for a finger --- */
+
+/* The toggle stays on the page over the drawer's head, on the tokens' column: the head keeps that
+   place for it and starts the wordmark on the labels' line, 60 px in. */
+.rail[data-drawer] {
+  padding-top: calc(env(safe-area-inset-top, 0px) + 8px);
+  padding-left: env(safe-area-inset-left, 0px);
+}
+
+.rail[data-drawer] .head {
+  height: 44px;
+  padding-left: 60px;
+}
+
+.rail[data-drawer] .head > svg {
+  display: none;
+}
+
+.rail[data-drawer] .scroll {
+  overscroll-behavior: contain;
+}
+
+.rail[data-drawer] .token {
+  height: 44px;
+}
+
+/* A group's pages are rows too: 44 px, as wide as the others, the line down to the last node. */
+.rail[data-drawer] .inline .sub {
+  width: calc(100% - var(--inset) - var(--tok) / 2 - 4px);
+  height: 44px;
+}
+
+.rail[data-drawer] .inline::before {
+  bottom: 22px;
 }
 
 /* --- Reduced motion: nothing travels or grows; fades stay, at --motion-fast --- */

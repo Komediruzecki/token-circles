@@ -1,0 +1,73 @@
+/* The Orbit rail on a phone (RailDrawer.tsx): its column slides in from the left as a drawer, over a
+   scrim that dims the page. These rules hold for whatever holds the column (the rail, its
+   placeholder, the failed column), each marked with data-drawer; data-rail='drawer' is the shell's
+   mark of a phone (App.tsx), set by no one else.
+
+   Only RailDrawer.tsx imports this sheet, and App draws it only where the gate can open, so a
+   production build with the gate closed leaves these rules out with it. */
+
+/* Under the drawer (100) and its toggle (101), over the toasts, which drop to 98 while the drawer
+   is open (Toast.module.css), and over the quick add button (90). */
+.scrim {
+  display: none;
+}
+
+[data-rail='drawer'] > .scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 99;
+  display: block;
+  background: var(--modal-overlay);
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity var(--motion-base) var(--ease-exit),
+    visibility 0s linear var(--motion-base);
+}
+
+[data-rail='drawer'] > .scrim[data-open] {
+  opacity: 1;
+  visibility: visible;
+  transition:
+    opacity var(--motion-base) var(--ease-standard),
+    visibility 0s;
+}
+
+/* The column: 304 px and the left safe area, off screen until it opens. It stays drawn while shut,
+   inert, so it moves in as one piece, from its first frame. */
+[data-rail='drawer'] > [data-drawer] {
+  width: calc(304px + env(safe-area-inset-left, 0px));
+  transform: translateX(-100%);
+  transition: transform var(--motion-base) var(--ease-exit);
+}
+
+/* None, not translateX(0): a transform would hold the household popover, fixed, inside it. */
+[data-rail='drawer'] > [data-drawer='open'] {
+  transform: none;
+  transition-timing-function: var(--ease-standard);
+}
+
+/* The toggle stays where it is while the drawer opens under it, so a second press on the same spot
+   shuts it. Open, it is drawn on the drawer's ground (Layout.module.css's open toggle). */
+[data-rail='drawer'] > button[aria-label='Toggle sidebar'] {
+  left: calc(env(safe-area-inset-left, 0px) + 12px);
+}
+
+/* No slide: the drawer is there, or gone. The scrim's fade stays, at --motion-fast. */
+@media (prefers-reduced-motion: reduce) {
+  [data-rail='drawer'] > [data-drawer] {
+    transition: none;
+  }
+
+  [data-rail='drawer'] > .scrim {
+    transition:
+      opacity var(--motion-fast) linear,
+      visibility 0s linear var(--motion-fast);
+  }
+
+  [data-rail='drawer'] > .scrim[data-open] {
+    transition:
+      opacity var(--motion-fast) linear,
+      visibility 0s;
+  }
+}
