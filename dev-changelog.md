@@ -5805,12 +5805,15 @@ only it imports are a chunk and a stylesheet of their own, fetched only with the
 window wider than a phone. Measured on production builds, in bytes raw, gzip -9 and brotli -q 11:
 
 - Entry JS: 465,331 / 141,775 / 119,736 before the redesign; 497,642 / 152,520 / 128,261 with the
-  rail in the entry; 467,800 / 142,713 / 120,426 with the rail out of it; 470,752 / 143,503 /
-  121,016 now, with the column for a rail that failed to load (the second round, below).
+  rail in the entry; 467,800 / 142,713 / 120,426 with the rail out of it; 467,961 / 142,853 /
+  120,527 now, where main at the same point has 498,460 / 152,858 / 128,356 with the rail in its
+  entry. A build whose gate can open carries the column for a rail that failed to load (the second
+  round, below) as well: 472,337 / 144,073 / 121,419.
 - Entry CSS: 62,904 / 12,742 / 11,411 before the redesign; 83,216 / 16,140 / 14,378 with the rail in
-  the entry; 65,892 / 13,239 / 11,856 with the rail out of it; 68,094 / 13,617 / 12,225 now.
-- The rail's chunk: 30,414 / 10,294 / 9,182 of JS and 17,500 / 3,533 / 3,093 of CSS; now 30,102 /
-  10,211 / 9,117 and 15,982 / 3,339 / 2,922.
+  the entry; 65,892 / 13,239 / 11,856 with the rail out of it; 67,507 / 13,488 / 12,061 now, where
+  main has 84,831 / 16,399 / 14,592; 69,571 / 13,863 / 12,444 where the gate can open.
+- The rail's chunk: 30,414 / 10,294 / 9,182 of JS and 17,500 / 3,533 / 3,093 of CSS; now 31,051 /
+  10,506 / 9,418 and 16,169 / 3,366 / 2,945.
 
 What the entry still holds against the build before the redesign. CSS, 2,988 bytes raw: type v2's
 `@font-face` rules for Plex and Jost (1,794) and its `[data-redesign]` block (182), the rail's
@@ -5849,6 +5852,8 @@ offset from `railMode()` before the chunk is in.
   must also be found elsewhere in the build, and the entry must hold two strings every entry has, so
   a rename in the rail or the wrong files cannot make it pass. `Intl.Segmenter` is not a marker:
   html2canvas uses it too. The E2E workflow runs it right after its production build.
+  Since the second round it also fails on the failed column's 5 markers and on a page that names the
+  gate-open chunks (below).
 - **Tests**: `lazyOrbitRail.test.ts` (one import however often it is asked for; since the second
   round, the start-up asks once with the gate open in each layout but the drawer, and never with it
   closed), `redesignHead.test.ts` (the head script and the gate agree in all 625 cases of mode,
@@ -5872,17 +5877,32 @@ offset from `railMode()` before the chunk is in.
 With the gate closed nothing renders differently: on production builds, Dashboard and Transactions
 at 1440 x 900 and 390 x 844, light and dark, match both the build before this round and main pixel
 for pixel, with the same requests and storage keys, and no rail, gate script, Plex or Jost file is
-requested. The entry grows by the column below (790 bytes of JS and 378 of CSS, gzip); the rail's
-chunk shrinks by 312 bytes of JS and 1,518 of CSS (raw).
+requested. Such a build carries none of the column below: App draws it behind `REDESIGN_CAN_OPEN`,
+which a production build with the gate closed folds to false, so its entry is 1,220 bytes of JS and
+375 of CSS (gzip -9) smaller than the same build with `VITE_ENABLE_REDESIGN=true`. The rail's chunk
+has 637 bytes more JS and 1,331 less CSS (raw) than after the first round.
 
-- **A rail chunk that fails to load keeps the page** (`components/ChunkBoundary.tsx`,
-  `OrbitRail/RailFailed.tsx`, `Layout.module.css`). With the gate open, a failed rail chunk took
-  the whole app to the "Update available" screen after bootRecovery's one reload. The rail has a
-  boundary of its own now. While that reload is on its way the placeholder holds the column; after
-  it the column stays, drawn by the rail's own rules, and offers a way out: on the open rail "The
-  menu did not load." and a Reload row, on the narrow rails a Reload token with that line as its
-  title. The page beside it keeps working, and the keyboard reaches the control. The column and its
-  glyph live in the entry, since they stand in for the chunk that failed; the glyph frame moved to
+- **A rail chunk that does not arrive keeps the page** (`components/ChunkBoundary.tsx`,
+  `OrbitRail/RailFailed.tsx`, `OrbitRail/RailFailed.module.css`). With the gate open, a failed rail
+  chunk took the whole app to the "Update available" screen after bootRecovery's one reload. The
+  rail has a boundary of its own now. While that reload is on its way the placeholder holds the
+  column; after it, or when the chunk has not come in 12 s (`CHUNK_WAIT_MS`), the column stays and
+  offers a way out: on the open rail "The menu did not load." and a Reload row, on the narrow rails
+  a Reload token with that line as its title. It is drawn by its own copies of the rail's measures,
+  in a stylesheet only `RailFailed` imports, since the rail's rules come in the chunk that failed.
+  The page beside it keeps working, and the keyboard reaches the control. A chunk that comes late
+  takes the column. The page remembers a column that has shown: drawn again, as when a window
+  narrows and widens, the boundary shows it at once and asks for nothing, where a second request
+  would have let bootRecovery reload the page by itself once its guard had cleared. The boundary
+  catches only a chunk that did not arrive: what `isChunkLoadError` says is one, or any error while
+  bootRecovery's reload is on its way, since the import it quietens resolves to nothing. Any other
+  error in the rail reaches the root boundary and its crash screen, where it can be reported.
+  `isChunkLoadError` also knows Vite's "Unable to preload CSS", which is how a chunk fails when its
+  stylesheet fails too; app-wide, the root boundary shows such a failure as an update, as it does a
+  script that did not load, and an unhandled rejection with those words gets bootRecovery's one
+  reload. The column, its stylesheet and its glyph are in the entry only where the gate can open
+  (`REDESIGN_CAN_OPEN` in `core/redesignGate.ts`; the gate's two names moved to
+  `core/redesignNames.ts`, since the head script reads them in Node). The glyph frame moved to
   `RailIcon.tsx`, so the entry does not carry the icon set.
 - **The rail after an update, offline** (`src/redesignHead.ts`). Every deploy renames the rail's
   chunk, and the service worker's install fetched only what the page names, so the first offline
@@ -5891,12 +5911,16 @@ chunk shrinks by 312 bytes of JS and 1,518 of CSS (raw).
   browser never fetches (a fetched link that failed before boot would set off the boot watchdog).
   `GATE_CHUNKS` lists the modules; a listed module without a chunk fails the build. A production
   build with the gate closed keeps its page as it was, and the entry check skips what a template
-  holds.
+  holds, but fails a page that holds `data-gate-chunks`. The head script's test reads the page it
+  writes with pwa-kit's own `firstPaintAssets`, as the worker's install does.
 - **The entry check knows every rail file** (`scripts/lib/production-entry.mjs`): 11 markers, at
   least one from each rail file that could reach the entry by itself (the glyph set, the rail's
   model and geometry, the household stylesheet among them), each in the exact form the minifier
-  writes where that is as cheap as a prefix. CI: a failed check no longer skips the run's browser
-  tests; a last step fails the job.
+  writes where that is as cheap as a prefix. Five more are the failed column's
+  (`FAILED_COLUMN_MARKERS`: its line, the boundary's log line, the reload glyph and two of its class
+  names), which a production build with the gate closed must not carry in its entry; a closed build
+  has them nowhere, so a unit test holds each to the source file that writes it. CI: a failed check
+  no longer skips the run's browser tests; a last step fails the job.
 - **The start-up, tested by what it does** (`lazyOrbitRail.ts`): asking for the chunk at start-up
   (the gate open, the layout not the phone's drawer) is `preloadOrbitRailIfShown()`, beside the
   lazy import, tested with the gate and the layout mocked in place of two tests that read source
@@ -5904,6 +5928,13 @@ chunk shrinks by 312 bytes of JS and 1,518 of CSS (raw).
 - **Focus after a flyout closes** (`OrbitRail.tsx`): a flyout that closes while it holds focus
   hands focus to its group's token, whatever closed it: the pointer leaving, another group opening
   under the pointer, or a press elsewhere. Focus used to drop to the page's body.
+  A layout change to or from the open rail, which swaps a group's list for another, now hands focus
+  to the group's token too (the open rail's header): a resize to 1440 px, or another tab pinning the
+  rail, while focus is in a flyout or in the open rail's list. Where focus was is read before the
+  swap reaches the page. When the pointer opens another group's flyout, the token that gets focus
+  back no longer opens its name pill beside it (it did in keyboard modality, 67 by 48 px over the
+  flyout at 1280 x 720): while a flyout is open, no other token opens its pill, fades its satellites
+  or hides the moon.
 - **The rail's own key for open groups**, `railGroupsOpen` (`railModel.ts`). The old sidebar keeps
   `sidebarGroupsOpen`, whose names and default differ. No migration: no production visitor has rail
   state.
@@ -5925,6 +5956,12 @@ chunk shrinks by 312 bytes of JS and 1,518 of CSS (raw).
   outline, the same hover ground and focus ring), its chevron turns while the panel is open, and,
   as a group's row, it draws no satellites. `satelliteAngle` moved to `orbitGeometry.ts`, shared by
   the groups and the chip. The popover and its test ids did not change.
+  On the 76 px rail every pill stops at 248 px, the open rail's width, so a long name ends in an
+  ellipsis before the count (a 43-letter name made a 366 px pill). The disc's letters never go under
+  12 px (11.9 px on the open rail's 34 px token). A blank name, which a local-first rename could
+  store before profiles shared one set of rules, reads "Unnamed profile", where the chip had no
+  accessible name. With profiles but none in view the label stays "Not Logged In", as the old
+  sidebar's button says.
 - **The panel's heading** starts on the edge the ticks and the action icons share: x 106 at 1280,
   278 at 1440 and 118 at 820 wide. It sat 3 px left.
 - **Satellites in sets**: 20 degrees apart along the ring (it was 30). On the 76 px rail the dots
@@ -5942,17 +5979,25 @@ chunk shrinks by 312 bytes of JS and 1,518 of CSS (raw).
 - **One label column on the open layout**: a group's pages start their labels at x 60, as every
   other row does. They started at 45.
 - **Tests**: `OrbitRail.test.tsx` (focus after a flyout, the key, Enter and Space, later lists, the
-  chip with one, two, three and twelve profiles), `railState.test.ts` (the paired queries),
+  chip with one, two, three and twelve profiles, and with a blank name), `ChunkBoundary.test.tsx` (a
+  failed chunk, any other error, a reload on its way, a stalled chunk, a late one, the boundary
+  drawn again), `bootRecovery.test.ts` (Vite's stylesheet failure), `redesignGate.test.ts`
+  (`REDESIGN_CAN_OPEN` against `decideRedesign`), `railState.test.ts` (the paired queries),
   `orbitGeometry.test.ts` (the satellites' angles and their spacing on both narrow rails),
-  `lazyOrbitRail.test.ts` and `productionEntry.test.ts` (each marker found when its file arrives
-  alone). `tests/redesign/rail.spec.ts` adds focus after
-  a flyout, Enter and Space, the satellites' spacing on both narrow rails, their fade, and the chip
-  with several profiles; it changes the chip's cases (13 rings with the chip's disc; the open chip's
-  label; the captioned caption), the wipe (both layers start at once; no frame dark), the panel's
-  edges (the heading), the open rows (the pages' labels), and the cases that store open groups.
-  `rail-loading.spec.ts` adds the failed chunk at each layout's width, `rail-build.spec.ts` the same
-  in a build (one automatic reload, then the column), and `rail-offline.spec.ts` the first offline
-  start after an update between two builds (skipped unless both are given).
+  `lazyOrbitRail.test.ts`, `productionEntry.test.ts` (each marker found when its file arrives alone;
+  the failed column's markers in the entry and in their source files; a page that names the
+  gate-open chunks) and `redesignHead.test.ts` (pwa-kit's reading of the page).
+  `tests/redesign/rail.spec.ts` adds focus after a flyout and after a layout change under a list,
+  the pill shut beside another flyout, Enter and Space, the satellites' spacing on both narrow
+  rails, their fade, the chip with several profiles, a long name's pill and the letters' size; it
+  changes the chip's cases (13 rings with the chip's disc; the open chip's label; the captioned
+  caption), the wipe (both layers start at once; no frame dark), the panel's edges (the heading),
+  the open rows (the pages' labels), the cases that store open groups, and reduced motion with a
+  pill out. `rail-loading.spec.ts` adds the failed chunk at each layout's width and a chunk that
+  never comes, `rail-build.spec.ts` the same in a build (one automatic reload, then the column), a
+  stylesheet that fails as well, and a window that narrows and widens after a failure, and
+  `rail-offline.spec.ts` the first offline start after an update between two builds (skipped unless
+  both are given).
 
 ### CI: the pull request browser job runs in two shards
 

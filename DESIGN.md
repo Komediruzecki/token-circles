@@ -274,28 +274,38 @@ floating `Toggle sidebar` button.
   rows name the pages, and the chip's label counts the profiles.
 - **The pin** is remembered across reloads. The page never moves on hover: pills, flyouts and the
   popover lie over it.
-- **The household chip** is the primary profile's token, the one new entries go to: a disc the
-  size of a token with its two letters (the first letters of the first two words, or a single
-  word's first two), drawn as a resting token and never lit. Each other profile in the household
-  view is a satellite on its ring, placed as a group's are. The open rail's label reads the
-  primary profile's name and the count, "Example Mid Income + 2": a long name ends in an ellipsis
-  and the count always shows. The captioned rail's caption is the name alone. Its accessible name
-  says the count in words: "Example Mid Income and 2 more profiles". It opens a 292 px popover
-  beside the rail, navy on the light theme as the rail is: switch the current profile, tick
-  profiles into the household view, see where new entries go, create a profile, manage the
-  account, log out. Escape closes it and returns focus to the chip.
-- **When the rail's code does not load**, after the one automatic reload a new deploy gets, the
-  column stays, drawn by the rail's own rules, and offers a reload: on the open rail the line "The
-  menu did not load." and a Reload row, on the narrow rails a Reload token with that line as its
-  title. The page beside it keeps working.
+- **The household chip** is the primary profile's token, the one new entries go to: a disc the size
+  of a token with its two letters (the first letters of the first two words, or a single word's
+  first two), drawn as a resting token and never lit. Each other profile in the household view is a
+  satellite on its ring, placed as a group's are. The open rail's label reads the primary profile's
+  name and the count, "Example Mid Income + 2": a long name ends in an ellipsis and the count always
+  shows. On the 76 px rail the pill stops at 248 px, the open rail's width, and cuts the name the
+  same way. A blank name reads "Unnamed profile", and the letters are never under 12 px. The
+  captioned rail's caption is the name alone. Its accessible name says the count in words: "Example
+  Mid Income and 2 more profiles". It opens a 292 px popover beside the rail, navy on the light
+  theme as the rail is: switch the current profile, tick profiles into the household view, see where
+  new entries go, create a profile, manage the account, log out. Escape closes it and returns focus
+  to the chip.
+- **When the rail's code does not load**, after the one automatic reload a new deploy gets, or when
+  it has not come in 12 s, the column stays and offers a reload: on the open rail the line "The menu
+  did not load." and a Reload row, on the narrow rails a Reload token with that line as its title.
+  It is drawn by its own copies of the rail's measures, since the rail's rules come with the code
+  that did not load. The page beside it keeps working. If the code comes after all, the rail takes
+  the column. Drawn again in the same page, as when a window narrows and widens, the column comes
+  back at once, with no new request and no reload of its own. An error in the rail's code is not a
+  failed load: it reaches the app's crash screen, where it can be reported. A production build whose
+  gate cannot open leaves the column out.
 - **Phone:** the drawer is the open layout at 304 px. Its toggle sits in a 44 px top strip of its
   own (plus the safe area), so page content never scrolls under it.
 - **Keyboard:** Tab moves through tokens. On a group with a flyout, Enter, Space or Right Arrow
   opens it and moves focus to its first page; Up and Down move inside; Escape or Left Arrow closes
   it. Focus goes back to the group's token whenever a flyout that holds it closes, the pointer's
-  leaving included. In the open layout a group is a disclosure: Enter or Space folds or unfolds it
-  and keeps focus on it, and Right Arrow moves in. Arrow keys inside the rail never step the
-  period. Focus ring: 2 px `--sidebar-focus`, offset 2 px, on `:focus-visible` only.
+  leaving included, and whenever the layout changes under a list that holds it (the window resized,
+  or the rail pinned in another tab); in the open layout the token is the group's header. When the
+  pointer opens another group's flyout, the token that gets focus back keeps its name pill shut
+  while that flyout is open. In the open layout a group is a disclosure: Enter or Space folds or
+  unfolds it and keeps focus on it, and Right Arrow moves in. Arrow keys inside the rail never step
+  the period. Focus ring: 2 px `--sidebar-focus`, offset 2 px, on `:focus-visible` only.
 - The logo is not a heading; the page title is the page's `h1`.
 
 ### Rules for every width
@@ -424,7 +434,9 @@ None of these appear in the app, on the about site or in a film:
 | 2026-12-10 | The page on screen is lit with the accent, revealed by a circle wipe                                         | A ringed disc read 1.2:1 beside the rest; mid-move a cross-fade leaves 99% of changing pixels between states, a wipe 1%                         |
 | 2026-12-10 | Type v2: IBM Plex Sans for text, Jost for display, JetBrains Mono kept                                       | Plex's `I` reads as different from `l` at 13 px and its figures are tabular by default; Jost's circles echo the mark                            |
 | 2026-12-10 | The household chip shows two letters a profile; one profile alone is a disc the size of a token              | Profiles that share a first letter read apart; one profile reads as one more token in the foot                                                  |
+| 2026-12-10 | The household panel stays navy on the light theme                                                            | It opens from the rail as part of it, and the rail is navy in both themes                                                                       |
 | 2026-12-11 | With several profiles in view, the chip is the primary profile's token with a satellite per other one        | Linked circles hid the middle profile's letters, and their label ran off the label column and named another profile first                       |
 | 2026-12-11 | Satellites 20 degrees apart                                                                                  | At 30 degrees Planning's last dot sat closer to Calculators' first than to its own neighbour                                                    |
 | 2026-12-11 | The page coming in starts lighting as the page going out empties                                             | When it waited for the old light to go out, both discs were dark for a moment on every move                                                     |
-| 2026-12-10 | The household panel stays navy on the light theme                                                            | It opens from the rail as part of it, and the rail is navy in both themes                                                                       |
+| 2026-12-11 | Only rail code that did not arrive gets the failed column; other errors in the rail reach the crash screen   | A bug in the rail stays visible and can be reported; the column and its reload are for code that did not arrive                                 |
+| 2026-12-11 | Rail code that has not come in 12 s gets the failed column                                                   | A stalled request left a column with no navigation and no control for as long as the browser waited                                             |
