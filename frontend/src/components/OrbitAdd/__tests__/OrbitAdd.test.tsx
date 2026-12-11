@@ -7,6 +7,7 @@ import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { orbitAddOpen, pressOrbitAdd } from '../../../core/orbitAdd'
 import { registerPageAdds } from '../../../core/pageAdds'
+import { setTourSteps, SPOTLIGHT_TOURS, tourSteps } from '../../../core/spotlightStore'
 import { resetUiPrefs, setSingleKeyShortcuts } from '../../../core/uiPrefs'
 import { ORBIT_ADD_MENU_ID, OrbitAdd } from '../OrbitAdd'
 import type { Mock } from 'vitest'
@@ -324,5 +325,26 @@ describe('the single-key shortcuts, N and T', () => {
     expect(transaction.querySelector('kbd')).toBeNull()
     expect(transaction.hasAttribute('aria-keyshortcuts')).toBe(false)
     expect(button.hasAttribute('aria-keyshortcuts')).toBe(false)
+  })
+})
+
+describe('the guided tours', () => {
+  const billsAdd = SPOTLIGHT_TOURS.flatMap((t) => t.steps).find(
+    (s) => s.targetSelector === '[data-tour="bills-add"]'
+  )!
+
+  afterEach(() => setTourSteps([]))
+
+  it('point their header-add steps at the button while it is drawn, and back when it goes', () => {
+    setTourSteps([billsAdd])
+    setup('bills')
+    expect(tourSteps()[0]).toMatchObject({
+      targetSelector: '[data-tour="orbit-add"]',
+      description: 'Press the add button at the bottom right, then Add bill.',
+    })
+    expect(byTestId('orbit-add-btn')!.matches(tourSteps()[0].targetSelector)).toBe(true)
+    unmount?.()
+    unmount = null
+    expect(tourSteps()[0]).toBe(billsAdd)
   })
 })

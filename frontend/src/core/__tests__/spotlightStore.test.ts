@@ -9,10 +9,18 @@
  *   3. Every `data-tour` key a step references actually exists in the component source,
  *      so renamed/removed anchors fail CI instead of the user's onboarding.
  */
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import appSrc from '../../App.tsx?raw'
+import { addButtonStep } from '../../components/OrbitAdd/orbitAddTour'
 import routerSrc from '../../router.tsx?raw'
-import { SPOTLIGHT_TOURS, tourKeyAction } from '../spotlightStore'
+import {
+  provideRestep,
+  setTourSteps,
+  SPOTLIGHT_TOURS,
+  tourKeyAction,
+  tourSteps,
+} from '../spotlightStore'
+import type { SpotlightStep } from '../spotlightStore'
 
 // Raw source of every component that can host a tour anchor.
 const componentSources = import.meta.glob(
@@ -152,6 +160,68 @@ describe('spotlight tours', () => {
       const keys = tour.steps.map((s) => keyOf(s.targetSelector))
       expect(new Set(keys).size, `tour "${tour.id}" has distinct anchors`).toBe(keys.length)
     }
+  })
+})
+
+/*
+ * With the redesign gate open the add button at the bottom right is drawn, no page header has an
+ * add button, and the steps that pointed at one point at the button (OrbitAdd/orbitAddTour.ts).
+ * The same contract holds for the tours as they read then.
+ */
+describe('spotlight tours with the add button drawn', () => {
+  const shown = SPOTLIGHT_TOURS.flatMap((t) =>
+    t.steps.map((s) => ({ tour: t.id, ...addButtonStep(s) }))
+  )
+
+  it('keeps every step, each on a data-tour anchor that exists in the component source', () => {
+    expect(shown.length).toBe(allSteps.length)
+    const missing = shown
+      .filter((s) => {
+        const key = keyOf(s.targetSelector)
+        return !key || !domKeys.has(key)
+      })
+      .map((s) => `${s.tour} / "${s.title}" -> ${s.targetSelector}`)
+    expect(missing, `anchors missing in the DOM:\n${missing.join('\n')}`).toEqual([])
+  })
+
+  it('no two steps in the same tour reuse the same anchor', () => {
+    for (const tour of SPOTLIGHT_TOURS) {
+      const keys = tour.steps.map((s) => keyOf(addButtonStep(s).targetSelector))
+      expect(new Set(keys).size, `tour "${tour.id}" has distinct anchors`).toBe(keys.length)
+    }
+  })
+})
+
+describe('tourSteps', () => {
+  const a: SpotlightStep = {
+    title: 'A',
+    description: 'The first step of a tour.',
+    targetSelector: '[data-tour="a"]',
+    requiredPage: 'dashboard',
+  }
+  const b: SpotlightStep = { ...a, title: 'B', targetSelector: '[data-tour="b"]' }
+  const marked = (mark: string) => (s: SpotlightStep) => ({ ...s, title: `${s.title}${mark}` })
+  const titles = () => tourSteps().map((s) => s.title)
+
+  afterEach(() => setTourSteps([]))
+
+  it('reads the steps through what a component provides while it provides it', () => {
+    setTourSteps([a, b])
+    expect(titles()).toEqual(['A', 'B'])
+    const takeBack = provideRestep(marked('*'))
+    expect(titles()).toEqual(['A*', 'B*'])
+    takeBack()
+    expect(titles()).toEqual(['A', 'B'])
+  })
+
+  it('keeps the newer restep when an older one is taken back', () => {
+    setTourSteps([a])
+    const older = provideRestep(marked('1'))
+    const newer = provideRestep(marked('2'))
+    older()
+    expect(titles()).toEqual(['A2'])
+    newer()
+    expect(titles()).toEqual(['A'])
   })
 })
 

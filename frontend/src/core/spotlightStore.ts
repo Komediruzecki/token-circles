@@ -563,7 +563,35 @@ export const SPOTLIGHT_TOURS: SpotlightTour[] = [
 
 export const [spotlightActive, setSpotlightActive] = createSignal(false)
 export const [spotlightStep, setSpotlightStep] = createSignal(0)
-export const [tourSteps, setTourSteps] = createSignal<SpotlightStep[]>([])
+const [startedSteps, setTourSteps] = createSignal<SpotlightStep[]>([])
+export { setTourSteps }
+
+/** A step as the page on screen needs it: where it points and what it says. */
+export type Restep = (step: SpotlightStep) => SpotlightStep
+
+/*
+ * Where the page differs from the one the steps were written for, a component that draws the
+ * difference says how each step reads. The add button at the bottom right (components/OrbitAdd,
+ * behind the redesign gate) provides one while it is drawn: no page header has an add button then,
+ * so the steps that pointed at one point at the button. Nothing provides one with the gate closed,
+ * and the steps read as written.
+ */
+const [restep, setRestep] = createSignal<Restep | null>(null)
+
+/** The running tour's steps, as the page on screen reads them. Reactive. */
+export function tourSteps(): SpotlightStep[] {
+  const steps = startedSteps()
+  const read = restep()
+  return read ? steps.map(read) : steps
+}
+
+/** Have tours read their steps through `read`. Returns what takes it back; a newer one stays. */
+export function provideRestep(read: Restep): () => void {
+  setRestep(() => read)
+  return () => {
+    if (restep() === read) setRestep(null)
+  }
+}
 export const [activeTourId, setActiveTourId] = createSignal<string | null>(null)
 export const [showTourSelection, setShowTourSelection] = createSignal(false)
 

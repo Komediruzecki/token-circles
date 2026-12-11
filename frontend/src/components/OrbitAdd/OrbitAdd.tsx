@@ -20,11 +20,13 @@ import { createEffect, createMemo, createSignal, For, on, onCleanup, Show } from
 import { provideOrbitAddPress, setOrbitAddOpen } from '../../core/orbitAdd'
 import { ADD_TRANSACTION, pageAdds } from '../../core/pageAdds'
 import { singleKey } from '../../core/singleKeys'
+import { provideRestep } from '../../core/spotlightStore'
 import { singleKeyShortcuts } from '../../core/uiPrefs'
 import { CONTROL_ICONS, PAGE_ICONS, RailIcon } from '../OrbitRail/icons'
 import styles from './OrbitAdd.module.css'
 import { chipAngles, chipTrig, fanBox, fanChips, fanRadius, ORBIT_ADD } from './orbitAddGeometry'
 import { fanKey } from './orbitAddKeys'
+import { addButtonStep } from './orbitAddTour'
 import type { Accessor } from 'solid-js'
 import type { PageAdd, PageAddIcon } from '../../core/pageAdds'
 import type { PageName } from '../../types/models'
@@ -176,6 +178,8 @@ export function OrbitAdd(props: OrbitAddProps) {
     else open()
   }
   onCleanup(provideOrbitAddPress(press))
+  // The tours' steps on a header add point at this button while it is drawn (orbitAddTour.ts).
+  onCleanup(provideRestep(addButtonStep))
 
   // Another page's fan is another set of chips: a fan open as the page changes shuts.
   createEffect(
