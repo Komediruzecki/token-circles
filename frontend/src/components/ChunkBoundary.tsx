@@ -12,6 +12,9 @@
  *   after all, the part takes its place. If it fails later, nothing reloads the page by itself:
  *   `failed` already offers that, and the page may hold something half typed by then. That needs
  *   the request itself (`request`), which bootRecovery then holds back from its reload.
+ * - Focus on `failed` does not fall to the page when something takes its place: the part takes
+ *   it where it starts (`focusOnArrival`), and a `failed` that takes the place of another (the
+ *   stalled request failed) on its own control.
  * - Any other error is a bug in the part, not a chunk that did not arrive: it goes on to the root
  *   boundary, which shows it and keeps it in its log. A failed chunk is what bootRecovery's
  *   isChunkLoadError says it is, or any error while its reload is on its way, since the import
@@ -29,6 +32,7 @@
  * stall counts as a failure: a request that failed meanwhile would be asked for anew.
  */
 import {
+  children,
   createEffect,
   createSignal,
   ErrorBoundary,
@@ -65,6 +69,12 @@ export interface ChunkBoundaryProps {
    * failure, and a stalled request that fails later reloads the page once, as any chunk's does.
    */
   readonly request?: () => Promise<unknown>
+  /**
+   * Where focus goes when the part takes the place of `failed` while it had focus: a selector for
+   * an element in the part, where the part starts (the rail's first token). Without it, the part's
+   * first control.
+   */
+  readonly focusOnArrival?: string
 }
 
 export function ChunkBoundary(props: ChunkBoundaryProps) {
@@ -94,6 +104,16 @@ export function ChunkBoundary(props: ChunkBoundaryProps) {
       }
     )
   }
+  // Whether a stand-in had focus when it went: what takes its place takes focus over. Read once.
+  let focusLeft = false
+  const leftWithFocus = () => {
+    focusLeft = true
+  }
+  const takeFocus = () => {
+    const took = focusLeft
+    focusLeft = false
+    return took
+  }
   return (
     <Show when={before !== 'failed'} fallback={props.failed}>
       <ErrorBoundary
@@ -101,40 +121,72 @@ export function ChunkBoundary(props: ChunkBoundaryProps) {
           if (!isChunkLoadError(err) && !isChunkRecoveryInFlight()) throw err
           // Kept in the app's log: once the part is caught here, the root boundary never sees it.
           logger.errorWithStack('A part of the page failed to load', err, 'ChunkBoundary')
-          return <StandIn held={props.held} failed={props.failed} onFailed={failed} />
+          return (
+            <StandIn
+              held={props.held}
+              failed={props.failed}
+              onFailed={failed}
+              onLeftWithFocus={leftWithFocus}
+              takeFocus={takeFocus}
+            />
+          )
         }}
       >
         <Suspense
           fallback={
             before === 'stalled' ? (
-              <StandIn held={props.held} failed={props.failed} />
+              <StandIn held={props.held} failed={props.failed} onLeftWithFocus={leftWithFocus} />
             ) : (
               <StandIn
                 held={props.held}
                 failed={props.failed}
                 after={CHUNK_WAIT_MS}
                 onFailed={stalled}
+                onLeftWithFocus={leftWithFocus}
               />
             )
           }
         >
-          <Arrived onArrived={() => standIns.delete(props.part)} />
-          {props.children}
+          <Arrived
+            onArrived={(part) => {
+              standIns.delete(props.part)
+              if (takeFocus()) firstControl(part, props.focusOnArrival)?.focus()
+            }}
+          >
+            {props.children}
+          </Arrived>
         </Suspense>
       </ErrorBoundary>
     </Show>
   )
 }
 
+const CONTROL = 'a[href], button:not([disabled]), input, select, textarea, [tabindex="0"]'
+
+/** The first element in `nodes` that matches `selector`, a control by default. */
+function firstControl(nodes: readonly unknown[], selector = CONTROL): HTMLElement | undefined {
+  for (const node of nodes) {
+    if (!(node instanceof HTMLElement)) continue
+    if (node.matches(selector)) return node
+    const inside = node.querySelector<HTMLElement>(selector)
+    if (inside) return inside
+  }
+  return undefined
+}
+
 /**
  * The part's place while it is not there: `held`, then `failed` once it is due (at once, or after
- * `after` ms) and no reload is on its way.
+ * `after` ms) and no reload is on its way. Going while it has focus, it says so (`onLeftWithFocus`):
+ * it goes before what takes its place is drawn, so focus is still in it then. With `takeFocus`, it
+ * takes focus over from a stand-in that went with it, onto its first control.
  */
 function StandIn(props: {
   readonly held: JSX.Element
   readonly failed: JSX.Element
   readonly after?: number
   readonly onFailed?: () => void
+  readonly onLeftWithFocus?: () => void
+  readonly takeFocus?: () => boolean
 }) {
   const [due, setDue] = createSignal(props.after === undefined)
   if (props.after !== undefined) {
@@ -147,17 +199,29 @@ function StandIn(props: {
   createEffect(() => {
     if (failing()) props.onFailed?.()
   })
-  return (
-    <Show when={failing()} fallback={props.held}>
-      {props.failed}
-    </Show>
-  )
+  const shown = children(() => (failing() ? props.failed : props.held))
+  onCleanup(() => {
+    const focused = document.activeElement
+    const inside = shown.toArray().some((node) => node instanceof Node && node.contains(focused))
+    if (focused && inside) props.onLeftWithFocus?.()
+  })
+  onMount(() => {
+    if (props.takeFocus?.()) firstControl(shown.toArray())?.focus()
+  })
+  return <>{shown()}</>
 }
 
-/** Calls `onArrived` once the part beside it is drawn: Suspense holds its effects until then. */
-function Arrived(props: { readonly onArrived: () => void }) {
+/**
+ * The part, which calls `onArrived` with its nodes once it is drawn: Suspense holds its effects
+ * until then, and runs them once the part has taken its place in the page.
+ */
+function Arrived(props: {
+  readonly onArrived: (part: readonly unknown[]) => void
+  readonly children: JSX.Element
+}) {
+  const part = children(() => props.children)
   onMount(() => {
-    props.onArrived()
+    props.onArrived(part.toArray())
   })
-  return null
+  return <>{part()}</>
 }

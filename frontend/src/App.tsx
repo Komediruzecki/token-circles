@@ -921,6 +921,7 @@ export function App() {
           }
           failed={<RailFailed />}
           request={LazyOrbitRail.preload}
+          focusOnArrival="nav a[href]"
         >
           <LazyOrbitRail
             items={navItems}

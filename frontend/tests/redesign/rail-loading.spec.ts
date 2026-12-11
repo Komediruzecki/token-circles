@@ -214,6 +214,25 @@ test.describe('a rail chunk that never comes, at 1280 x 720', () => {
     expect(seen['rail-failed'] - placeholderAt).toBeLessThan(16000)
   })
 
+  test("a chunk that comes while the column's Reload has focus hands it to the rail's first token", async ({
+    page,
+  }) => {
+    const slow = holdBack()
+    await page.route(RAIL_MODULE, async (route) => {
+      await slow.wait(route.request().url())
+      await route.continue()
+    })
+    await openGate(page)
+    await page.goto(`${E2E_BASE}/#dashboard`, { waitUntil: 'domcontentloaded' })
+    await expect(page.getByTestId('dashboard-container')).toBeVisible({ timeout: 20000 })
+    await expect(failedColumn(page)).toBeVisible({ timeout: 30000 })
+    expect(await tabsTo(page, reloadControl(page))).toBeGreaterThan(0)
+
+    slow.release()
+    await expect(railBox(page)).toBeVisible({ timeout: 20000 })
+    await expect(page.getByTestId('nav-link-dashboard')).toBeFocused()
+  })
+
   test('drawn again while the chunk is still on its way, the column stays, and the rail takes it when it comes', async ({
     page,
   }) => {

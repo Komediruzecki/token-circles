@@ -10,6 +10,8 @@
  * - A chunk that stalled has not failed: drawn again, `failed` stands in at once, for the same
  *   request, and the part takes its place when it comes. That takes the request (`request`);
  *   without it, a stall counts as a failure.
+ * - Focus on `failed` does not fall to the page when the part, or another `failed`, takes its
+ *   place: it goes where the part starts (`focusOnArrival`), or to the new `failed`'s control.
  *
  * Each case names its own part: the boundary remembers failures by name for the page's life.
  */
@@ -66,12 +68,27 @@ function deferred<T>() {
 
 const Part: Component = () => <span data-testid="part">the part</span>
 
+/** A part with two controls, which starts at the second. */
+const Controls: Component = () => (
+  <div data-testid="part">
+    <button type="button" data-testid="pin">
+      Pin
+    </button>
+    <a href="#start" data-testid="start">
+      Start
+    </a>
+  </div>
+)
+
 /**
  * The boundary as App draws it, inside a root boundary of its own, under a switch that takes it
  * away and draws it again (a window narrowed past the rail and widened back). With `request`, it
  * is handed the part's request as App hands it the rail's.
  */
-function mount(load: () => Promise<{ default: Component }>, options: { request?: boolean } = {}) {
+function mount(
+  load: () => Promise<{ default: Component }>,
+  options: { request?: boolean; focusOnArrival?: string } = {}
+) {
   const loader = vi.fn(load)
   const Lazy = lazy(loader)
   const [drawn, setDrawn] = createSignal(true)
@@ -83,8 +100,13 @@ function mount(load: () => Promise<{ default: Component }>, options: { request?:
           <ChunkBoundary
             part={name}
             held={<i data-testid="held" />}
-            failed={<b data-testid="failed">The menu did not load.</b>}
+            failed={
+              <b data-testid="failed">
+                The menu did not load. <button type="button">Reload</button>
+              </b>
+            }
             request={options.request ? Lazy.preload : undefined}
+            focusOnArrival={options.focusOnArrival}
           >
             <Lazy />
           </ChunkBoundary>
@@ -97,6 +119,8 @@ function mount(load: () => Promise<{ default: Component }>, options: { request?:
 }
 
 const shown = (id: string) => host.querySelector(`[data-testid="${id}"]`) !== null
+const reload = () => host.querySelector<HTMLButtonElement>('[data-testid="failed"] button')
+const focused = () => (document.activeElement as HTMLElement | null)?.dataset.testid
 const showing = () => ['held', 'failed', 'part', 'root'].filter(shown)
 
 /** Let settled promises run their handlers. */
@@ -256,6 +280,58 @@ describe('ChunkBoundary', () => {
     await settle()
     expect(showing()).toEqual(['part'])
     expect(loader).toHaveBeenCalledTimes(1)
+  })
+
+  it('puts focus where the part starts when it takes the place of a failed part that had it', async () => {
+    vi.useFakeTimers()
+    const chunk = deferred<{ default: Component }>()
+    mount(() => chunk.promise, { request: true, focusOnArrival: '[data-testid="start"]' })
+    vi.advanceTimersByTime(CHUNK_WAIT_MS)
+    reload()?.focus()
+    expect(document.activeElement).toBe(reload())
+    chunk.resolve({ default: Controls })
+    await settle()
+    expect(showing()).toEqual(['part'])
+    expect(focused()).toBe('start')
+  })
+
+  it("or on the part's first control, when it names no place to start", async () => {
+    vi.useFakeTimers()
+    const chunk = deferred<{ default: Component }>()
+    mount(() => chunk.promise, { request: true })
+    vi.advanceTimersByTime(CHUNK_WAIT_MS)
+    reload()?.focus()
+    chunk.resolve({ default: Controls })
+    await settle()
+    expect(focused()).toBe('pin')
+  })
+
+  it('leaves focus where it is when the failed part did not have it', async () => {
+    vi.useFakeTimers()
+    const elsewhere = document.createElement('button')
+    elsewhere.dataset.testid = 'elsewhere'
+    document.body.appendChild(elsewhere)
+    elsewhere.focus()
+    const chunk = deferred<{ default: Component }>()
+    mount(() => chunk.promise, { request: true, focusOnArrival: '[data-testid="start"]' })
+    vi.advanceTimersByTime(CHUNK_WAIT_MS)
+    chunk.resolve({ default: Controls })
+    await settle()
+    expect(showing()).toEqual(['part'])
+    expect(focused()).toBe('elsewhere')
+    elsewhere.remove()
+  })
+
+  it('keeps focus on the failed part when the stalled chunk then fails', async () => {
+    vi.useFakeTimers()
+    const chunk = deferred<{ default: Component }>()
+    mount(() => chunk.promise, { request: true })
+    vi.advanceTimersByTime(CHUNK_WAIT_MS)
+    reload()?.focus()
+    chunk.reject(missing())
+    await settle()
+    expect(showing()).toEqual(['failed'])
+    expect(document.activeElement).toBe(reload())
   })
 
   it('without its request, drawn again after it stood in for a chunk that never came, shows the failed part at once', async () => {

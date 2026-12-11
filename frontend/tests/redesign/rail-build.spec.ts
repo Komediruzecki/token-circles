@@ -31,6 +31,7 @@ import {
   reloadControl,
   reloadsOnClick,
   settled,
+  tabsTo,
 } from './rail-loading-helpers'
 import type { BrowserContext, Page, Route } from '@playwright/test'
 
@@ -213,6 +214,7 @@ test.describe('the Orbit rail in a build with the gate open, at 1280 x 720', () 
     const pages = () => fetched.filter((path) => path === '/').length
     expect(pages()).toBe(1)
     expect(stalled).toHaveLength(1)
+    expect(await tabsTo(page, reloadControl(page))).toBeGreaterThan(0)
 
     // The connection gives up on it.
     await stalled[0].abort()
@@ -220,8 +222,9 @@ test.describe('the Orbit rail in a build with the gate open, at 1280 x 720', () 
     await page.waitForTimeout(3000)
     expect(pages()).toBe(1)
     await expect(failedColumn(page)).toBeVisible()
-    await expect(reloadControl(page)).toBeVisible()
     await expect(crashScreen(page)).toHaveCount(0)
+    // A column of its own took the place of the one that waited, and focus stayed on Reload.
+    await expect(reloadControl(page)).toBeFocused()
   })
 
   test("a page's chunk that fails while the rail's request is stalled still gets its reload", async ({
