@@ -72,7 +72,7 @@ export interface ChunkBoundaryProps {
   /**
    * Where focus goes when the part takes the place of `failed` while it had focus: a selector for
    * an element in the part, where the part starts (the rail's first token). Without it, the part's
-   * first control.
+   * first control that Tab reaches.
    */
   readonly focusOnArrival?: string
 }
@@ -161,15 +161,25 @@ export function ChunkBoundary(props: ChunkBoundaryProps) {
   )
 }
 
-const CONTROL = 'a[href], button:not([disabled]), input, select, textarea, [tabindex="0"]'
+const CONTROL = 'a[href], button, input, select, textarea, [tabindex]'
 
-/** The first element in `nodes` that matches `selector`, a control by default. */
+/**
+ * Whether someone could reach `el` with Tab: not disabled, not a hidden input, not taken out of
+ * the tab order, and not inside something hidden or inert.
+ */
+function reachable(el: HTMLElement): boolean {
+  if (el.matches(':disabled, input[type="hidden"], [tabindex^="-"]')) return false
+  return el.closest('[hidden], [inert]') === null
+}
+
+/** The first element in `nodes` that matches `selector`, a control by default, that Tab reaches. */
 function firstControl(nodes: readonly unknown[], selector = CONTROL): HTMLElement | undefined {
   for (const node of nodes) {
     if (!(node instanceof HTMLElement)) continue
-    if (node.matches(selector)) return node
-    const inside = node.querySelector<HTMLElement>(selector)
-    if (inside) return inside
+    const found = [node, ...node.querySelectorAll<HTMLElement>(selector)].find(
+      (el) => el.matches(selector) && reachable(el)
+    )
+    if (found) return found
   }
   return undefined
 }
