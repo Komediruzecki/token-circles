@@ -2,6 +2,8 @@
 import './styles/index.css'
 import { installPwaInstallListeners, registerServiceWorker } from '@pwa-kit'
 import { render } from 'solid-js/web'
+import { preloadOrbitRail } from './components/OrbitRail/lazyOrbitRail'
+import { railMode } from './components/OrbitRail/railState'
 import { consumeAccessClearedRedirect } from './core/accessCleared'
 import { noteWaitingBuild } from './core/appVersion'
 import { installBootRecovery, markBooted } from './core/bootRecovery'
@@ -9,7 +11,7 @@ import { applyDemoModeFromUrl } from './core/demoMode'
 import { consumeEmailVerifyRedirect } from './core/emailVerification'
 import { consumeForgotPasswordLink } from './core/forgotPasswordLink'
 import { applyPlanIntentFromUrl } from './core/planIntent'
-import { applyRedesignGate } from './core/redesignGate'
+import { applyRedesignGate, redesignShown } from './core/redesignGate'
 import { Root } from './Root'
 
 // Install the stale-chunk recovery listeners before anything renders, so a failed dynamic
@@ -30,6 +32,11 @@ applyPlanIntentFromUrl()
 // script in the page head (src/redesignHead.ts) has already set it by the same rules, before the
 // stylesheet applied; this decides again and stores a `?redesign=` link's choice.
 applyRedesignGate()
+
+// With the gate open, wider than a phone, App draws the Orbit rail, which is a chunk of its own.
+// Ask for it now, beside the entry's own start-up, so it is in by the time App draws its first
+// frame. A closed gate never asks: the chunk is not fetched at all.
+if (redesignShown() && railMode() !== 'drawer') preloadOrbitRail()
 
 // `beforeinstallprompt` fires early and is never replayed, and the event itself is the only
 // handle on the native install sheet — miss it and the app can never offer installation at all.

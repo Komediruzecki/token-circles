@@ -602,3 +602,17 @@
 .shell[data-rail] .main {
   margin-left: var(--rail-offset);
 }
+
+/* The rail's column while its chunk loads (App's Suspense fallback): the rail's box and ground
+   (.rail in OrbitRail/OrbitRail.module.css) with nothing on it, so when the rail arrives it only
+   draws its tokens, and nothing beside it moves. */
+.rail-placeholder {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 100;
+  width: var(--rail-offset);
+  border-right: 1px solid var(--sidebar-line);
+  background: var(--sidebar-bg);
+}

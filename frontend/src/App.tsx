@@ -26,7 +26,7 @@ import layoutStyles from './components/Layout.module.css'
 import LoginModal from './components/LoginModal'
 import LoginScreen from './components/LoginScreen'
 import { LogoMark } from './components/Logo'
-import { OrbitRail } from './components/OrbitRail/OrbitRail'
+import { LazyOrbitRail } from './components/OrbitRail/lazyOrbitRail'
 import { railMode } from './components/OrbitRail/railState'
 import { OrbitBootScreen } from './components/OrbitSpinner'
 import PasskeyNudge from './components/PasskeyNudge'
@@ -882,54 +882,68 @@ export function App() {
   // The Orbit rail (brand redesign, behind core/redesignGate.ts) takes the sidebar block's place
   // when the gate is open, on every width but a phone's, which keeps the old drawer for now. The
   // shell's data-rail moves main over by the rail's width.
+  //
+  // The rail is a chunk of its own (OrbitRail/lazyOrbitRail.ts), asked for by index.tsx as the app
+  // starts. Its own Suspense keeps a late chunk to the rail's column: the placeholder holds the
+  // rail's width and ground until it arrives, and the page beside it renders and works meanwhile.
   const railShown = redesignShown()
   const railOn = () => railShown && railMode() !== 'drawer'
   const orbitRail = () => (
-    <OrbitRail
-      items={navItems}
-      activePage={activePage}
-      onNavigate={(page) => {
-        setActivePage(page)
-        setSidebarCollapsed(true)
-        window.location.hash = page
-      }}
-      onTours={() => {
-        setShowTourSelection(true)
-        setSidebarCollapsed(true)
-      }}
-      household={{
-        open: showDropdown,
-        onToggle: toggleDropdown,
-        onDismiss: () => {
-          applyProfileSelection(selectedProfileIds())
-        },
-        profiles: uniqueProfiles,
-        selectedIds: selectedProfileIds,
-        currentId: () => currentProfile()?.id,
-        chipLabel: () =>
-          selectedProfileIds().length > 1
-            ? profiles()
-                .filter((p) => selectedProfileIds().includes(p.id))
-                .map((p) => p.name)
-                .join(' & ')
-            : currentProfile()?.name || 'Not Logged In',
-        signedIn: () => Boolean(isAuthenticated() && currentProfile()),
-        onToggleProfile: toggleProfileSelection,
-        onSelectProfile: selectProfile,
-        onCreateProfile: () => {
-          setIsProfileModalOpen(true)
-        },
-        onLogin: handleLogin,
-        // Logout is a row in the popover: it closes first, without writing ticks that never
-        // applied, so nothing refetches for a session that is ending.
-        onLogout: () => {
-          setShowDropdown(false)
-          setSelectedProfileIds(getSelectedProfileIds())
-          void handleLogout()
-        },
-        chipRef: (el) => (profileButton = el),
-      }}
-    />
+    <Suspense
+      fallback={
+        <div
+          class={layoutStyles.railPlaceholder}
+          data-test-id="rail-placeholder"
+          aria-hidden="true"
+        />
+      }
+    >
+      <LazyOrbitRail
+        items={navItems}
+        activePage={activePage}
+        onNavigate={(page) => {
+          setActivePage(page)
+          setSidebarCollapsed(true)
+          window.location.hash = page
+        }}
+        onTours={() => {
+          setShowTourSelection(true)
+          setSidebarCollapsed(true)
+        }}
+        household={{
+          open: showDropdown,
+          onToggle: toggleDropdown,
+          onDismiss: () => {
+            applyProfileSelection(selectedProfileIds())
+          },
+          profiles: uniqueProfiles,
+          selectedIds: selectedProfileIds,
+          currentId: () => currentProfile()?.id,
+          chipLabel: () =>
+            selectedProfileIds().length > 1
+              ? profiles()
+                  .filter((p) => selectedProfileIds().includes(p.id))
+                  .map((p) => p.name)
+                  .join(' & ')
+              : currentProfile()?.name || 'Not Logged In',
+          signedIn: () => Boolean(isAuthenticated() && currentProfile()),
+          onToggleProfile: toggleProfileSelection,
+          onSelectProfile: selectProfile,
+          onCreateProfile: () => {
+            setIsProfileModalOpen(true)
+          },
+          onLogin: handleLogin,
+          // Logout is a row in the popover: it closes first, without writing ticks that never
+          // applied, so nothing refetches for a session that is ending.
+          onLogout: () => {
+            setShowDropdown(false)
+            setSelectedProfileIds(getSelectedProfileIds())
+            void handleLogout()
+          },
+          chipRef: (el) => (profileButton = el),
+        }}
+      />
+    </Suspense>
   )
 
   return (
