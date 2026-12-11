@@ -920,6 +920,7 @@ export function App() {
             />
           }
           failed={<RailFailed />}
+          request={LazyOrbitRail.preload}
         >
           <LazyOrbitRail
             items={navItems}

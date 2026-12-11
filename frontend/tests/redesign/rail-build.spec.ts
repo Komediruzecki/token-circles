@@ -32,7 +32,7 @@ import {
   reloadsOnClick,
   settled,
 } from './rail-loading-helpers'
-import type { BrowserContext, Page } from '@playwright/test'
+import type { BrowserContext, Page, Route } from '@playwright/test'
 
 const BUILD = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process
   ?.env?.REDESIGN_BUILD_DIR
@@ -194,6 +194,55 @@ test.describe('the Orbit rail in a build with the gate open, at 1280 x 720', () 
     await expect(failedColumn(page)).toBeVisible({ timeout: 30000 })
     await expect(crashScreen(page)).toHaveCount(0)
     expect(fetched.filter((path) => path === '/')).toHaveLength(2)
+  })
+
+  test('a rail chunk that stalls and fails later: its column stays, and no reload on its own', async ({
+    context,
+    page,
+  }) => {
+    // By then the column has offered a reload for a while, and the page may hold something half
+    // typed: reloading it by itself would lose that.
+    const fetched: string[] = []
+    await serveBuild(context, fetched)
+    const stalled: Route[] = []
+    await page.route(RAIL_MODULE, (route) => {
+      stalled.push(route)
+    })
+    await openDemo(page)
+    await expect(failedColumn(page)).toBeVisible({ timeout: 60000 })
+    const pages = () => fetched.filter((path) => path === '/').length
+    expect(pages()).toBe(1)
+    expect(stalled).toHaveLength(1)
+
+    // The connection gives up on it.
+    await stalled[0].abort()
+    // eslint-disable-next-line sonarjs/no-fixed-wait-in-tests -- an observation window: what is checked is that no reload comes in it
+    await page.waitForTimeout(3000)
+    expect(pages()).toBe(1)
+    await expect(failedColumn(page)).toBeVisible()
+    await expect(reloadControl(page)).toBeVisible()
+    await expect(crashScreen(page)).toHaveCount(0)
+  })
+
+  test("a page's chunk that fails while the rail's request is stalled still gets its reload", async ({
+    context,
+    page,
+  }) => {
+    const fetched: string[] = []
+    await serveBuild(context, fetched)
+    await page.route(RAIL_MODULE, () => {
+      // Never answered.
+    })
+    await page.route(/\/assets\/Transactions-[\w-]+\.js$/, (route) => route.abort())
+    await openDemo(page)
+    await expect(failedColumn(page)).toBeVisible({ timeout: 60000 })
+    const pages = () => fetched.filter((path) => path === '/').length
+    expect(pages()).toBe(1)
+
+    await page.evaluate(() => {
+      window.location.hash = 'transactions'
+    })
+    await expect.poll(pages, { timeout: 20000 }).toBe(2)
   })
 
   test('a failed rail chunk keeps its column when the window narrows and widens: no reload on its own', async ({

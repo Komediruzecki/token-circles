@@ -9,7 +9,9 @@
  *   and core/bootRecovery.ts reloads the page once for that; while that reload is on its way this
  *   keeps showing `held`, so the failure never flashes over a page that is about to go.
  * - A chunk that does not come (a request that stalls): `failed` after CHUNK_WAIT_MS. If it comes
- *   after all, the part takes its place.
+ *   after all, the part takes its place. If it fails later, nothing reloads the page by itself:
+ *   `failed` already offers that, and the page may hold something half typed by then. That needs
+ *   the request itself (`request`), which bootRecovery then holds back from its reload.
  * - Any other error is a bug in the part, not a chunk that did not arrive: it goes on to the root
  *   boundary, which shows it and keeps it in its log. A failed chunk is what bootRecovery's
  *   isChunkLoadError says it is, or any error while its reload is on its way, since the import
@@ -29,7 +31,7 @@ import {
   Show,
   Suspense,
 } from 'solid-js'
-import { isChunkLoadError, isChunkRecoveryInFlight } from '../core/bootRecovery'
+import { holdChunkReload, isChunkLoadError, isChunkRecoveryInFlight } from '../core/bootRecovery'
 import { logger } from '../core/logger'
 import type { JSX } from 'solid-js'
 
@@ -48,6 +50,12 @@ export interface ChunkBoundaryProps {
   readonly failed: JSX.Element
   /** The part itself, drawn from the chunk (a `lazy()` component). */
   readonly children: JSX.Element
+  /**
+   * The part's chunk request, the one its `lazy()` component waits for (its `preload`), asked for
+   * only once it has stalled, so the same request comes back. Without it, a stalled request that
+   * fails later reloads the page once, as any chunk's failure does.
+   */
+  readonly request?: () => Promise<unknown>
 }
 
 export function ChunkBoundary(props: ChunkBoundaryProps) {
@@ -77,6 +85,7 @@ export function ChunkBoundary(props: ChunkBoundaryProps) {
                   'ChunkBoundary'
                 )
                 failed()
+                if (props.request) holdChunkReload(props.request())
               }}
             />
           }

@@ -19,13 +19,13 @@ import type { Component } from 'solid-js'
 import type * as BootRecovery from '../../core/bootRecovery'
 
 // bootRecovery's in-flight flag is a signal: the boundary holds its place while it is set.
-const recovery = vi.hoisted(() => ({ set: (_value: boolean) => {} }))
+const recovery = vi.hoisted(() => ({ set: (_value: boolean) => {}, hold: vi.fn() }))
 vi.mock('../../core/bootRecovery', async (importOriginal) => {
   const real = await importOriginal<typeof BootRecovery>()
   const { createSignal: signal } = await import('solid-js')
   const [inFlight, setInFlight] = signal(false)
   recovery.set = setInFlight
-  return { ...real, isChunkRecoveryInFlight: inFlight }
+  return { ...real, isChunkRecoveryInFlight: inFlight, holdChunkReload: recovery.hold }
 })
 
 let part = 0
@@ -45,6 +45,7 @@ afterEach(() => {
   dispose = undefined
   host.remove()
   recovery.set(false)
+  recovery.hold.mockClear()
   vi.useRealTimers()
   vi.restoreAllMocks()
 })
@@ -64,9 +65,10 @@ const Part: Component = () => <span data-testid="part">the part</span>
 
 /**
  * The boundary as App draws it, inside a root boundary of its own, under a switch that takes it
- * away and draws it again (a window narrowed past the rail and widened back).
+ * away and draws it again (a window narrowed past the rail and widened back). With `request`, it
+ * is handed the part's request as App hands it the rail's.
  */
-function mount(load: () => Promise<{ default: Component }>) {
+function mount(load: () => Promise<{ default: Component }>, options: { request?: boolean } = {}) {
   const loader = vi.fn(load)
   const Lazy = lazy(loader)
   const [drawn, setDrawn] = createSignal(true)
@@ -79,6 +81,7 @@ function mount(load: () => Promise<{ default: Component }>) {
             part={name}
             held={<i data-testid="held" />}
             failed={<b data-testid="failed">The menu did not load.</b>}
+            request={options.request ? Lazy.preload : undefined}
           >
             <Lazy />
           </ChunkBoundary>
@@ -152,6 +155,26 @@ describe('ChunkBoundary', () => {
     vi.advanceTimersByTime(1)
     expect(showing()).toEqual(['failed'])
     expect(logger.warn).toHaveBeenCalled()
+  })
+
+  it('hands the stalled request to bootRecovery once the failed part stands in for it', async () => {
+    // Failing later, it must not reload the page: the failed part already offers that.
+    vi.useFakeTimers()
+    const chunk = deferred<{ default: Component }>()
+    mount(() => chunk.promise, { request: true })
+    vi.advanceTimersByTime(CHUNK_WAIT_MS - 1)
+    expect(recovery.hold).not.toHaveBeenCalled()
+    vi.advanceTimersByTime(1)
+    expect(showing()).toEqual(['failed'])
+    expect(recovery.hold).toHaveBeenCalledTimes(1)
+    expect(recovery.hold).toHaveBeenCalledWith(chunk.promise)
+  })
+
+  it('hands over nothing for a chunk that fails at once: that one gets the reload', async () => {
+    mount(() => Promise.reject(missing()), { request: true })
+    await settle()
+    expect(showing()).toEqual(['failed'])
+    expect(recovery.hold).not.toHaveBeenCalled()
   })
 
   it('draws the part if its chunk comes after the failed part has stood in', async () => {
