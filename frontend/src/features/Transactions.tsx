@@ -95,6 +95,38 @@ import type { TransactionFormValues } from './transactionForm'
  * again. The retry takes this line away, and when its button held focus (a keyboard press) focus
  * goes to `focusTarget` rather than falling to the page.
  */
+/**
+ * A first read of the transactions that failed, with the redesign gate open. "Try again" reads
+ * again; it goes as the read starts, so focus, if it was on it, goes to `focusTarget`.
+ */
+function TransactionsDidNotLoad(props: {
+  onRetry: () => void
+  focusTarget: () => HTMLElement | undefined
+}) {
+  let retry: HTMLButtonElement | undefined
+  onCleanup(() => {
+    handFocusTo(props.focusTarget(), retry)
+  })
+  return (
+    <div class={styles.emptyStart} role="alert" data-test-id="transactions-load-failed">
+      <p class={styles.emptyStartTitle}>Transactions did not load.</p>
+      <p class={styles.emptyStartText}>Check your connection and try again.</p>
+      <div class={styles.emptyStartActions}>
+        <button
+          ref={retry}
+          type="button"
+          class={styles.btnPrimary}
+          onClick={() => {
+            props.onRetry()
+          }}
+        >
+          Try again
+        </button>
+      </div>
+    </div>
+  )
+}
+
 function AccountsDidNotLoad(props: {
   onRetry: () => void
   focusTarget: () => HTMLElement | undefined
@@ -899,6 +931,9 @@ export default function Transactions() {
   // removed, so an answer is shown only if nothing asked for after it is on screen already.
   let listAsked = 0
   let listShown = 0
+  // Whether no read has come back yet and the last one failed: then the page has nothing true to
+  // show, and an empty list would claim there are no transactions.
+  const [firstReadFailed, setFirstReadFailed] = createSignal(false)
 
   // Refresh transactions handler — keeps existing data visible during background
   // re-fetches so mutations feel instant instead of replacing content with a spinner.
@@ -910,11 +945,23 @@ export default function Transactions() {
       listShown = asked
       const transactionsData: any[] = Array.isArray(data) ? data : (data?.rows ?? [])
       setTransactions(transactionsData as unknown as Transaction[])
+      setFirstReadFailed(false)
     } catch (error) {
       console.error('Failed to reload transactions:', error)
+      if (listShown === 0) setFirstReadFailed(true)
     } finally {
       setInitialLoad(false)
     }
+  }
+
+  /** The page's heading: where focus goes when "Try again" leaves with focus on it. */
+  let heading: HTMLHeadingElement | undefined
+
+  /** "Try again" after a first read that failed: the loading look while it reads. */
+  const retryFirstRead = () => {
+    setFirstReadFailed(false)
+    setInitialLoad(true)
+    void refreshTransactions()
   }
 
   // Apply date preset — recalculates date range from preset
@@ -1456,7 +1503,12 @@ export default function Transactions() {
       data-test-id="page-transactions"
     >
       <div class={styles.pageHeader}>
-        <h1 data-test-id="transactions-header" data-tour="transactions-header">
+        <h1
+          ref={heading}
+          tabIndex={-1}
+          data-test-id="transactions-header"
+          data-tour="transactions-header"
+        >
           Transactions
         </h1>
         <Show when={headerAddsShown()}>
@@ -2442,6 +2494,10 @@ export default function Transactions() {
 
       {initialLoad() && transactions().length === 0 ? (
         <SkeletonTable rows={8} cols={5} />
+      ) : !headerAddsShown() && firstReadFailed() ? (
+        // With the redesign gate open, a first read that failed says so: an empty list here would
+        // tell someone with a full ledger that it is empty.
+        <TransactionsDidNotLoad onRetry={retryFirstRead} focusTarget={() => heading} />
       ) : !headerAddsShown() && transactions().length === 0 ? (
         // With the redesign gate open, a profile with no transactions at all says so, with the two
         // ways in: by hand (the quick entry, as the add button opens it here) or from a statement.
