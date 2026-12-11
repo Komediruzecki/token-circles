@@ -42,6 +42,7 @@ import { plainMessage } from '../core/apiError'
 import { useAppState } from '../core/appStore'
 import { CATEGORY_PALETTE } from '../core/brandPalette'
 import { entityVersion } from '../core/dataVersions'
+import { usePageAdds } from '../core/pageAdds'
 import { refetchOnActive } from '../core/pageVisibility'
 import { theme } from '../core/theme'
 import { dialogFocus } from '../utils/dialogFocus'
@@ -105,6 +106,7 @@ export default function Goals() {
     goalForm.open()
     setShowAddModal(true)
   }
+  usePageAdds('goals', { goal: openNewGoal })
 
   // Load goals
   const loadGoals = async () => {

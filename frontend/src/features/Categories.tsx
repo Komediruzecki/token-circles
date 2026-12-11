@@ -49,6 +49,7 @@ import { plainMessage } from '../core/apiError'
 import { useAppState } from '../core/appStore'
 import { CATEGORY_PALETTE } from '../core/brandPalette'
 import { entityVersion } from '../core/dataVersions'
+import { usePageAdds } from '../core/pageAdds'
 import { gatedSource } from '../core/pageVisibility'
 import { dialogFocus } from '../utils/dialogFocus'
 import { localMonth } from '../utils/period'
@@ -181,6 +182,11 @@ export default function Categories() {
     categoryForm.open(category)
     setShowAddModal(true)
   }
+  usePageAdds('categories', {
+    category: () => {
+      openCategoryModal(null)
+    },
+  })
 
   // Delete category. One deleted in another tab or on another device first answers 404: gone is
   // what was asked, so the page says so and drops the row, as Bills does for a bill.

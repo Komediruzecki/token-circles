@@ -48,6 +48,7 @@ import {
 import { apiDelete, apiGet, formatCurrency, getLocalCurrency, showToast } from '../core/api'
 import { useAppState } from '../core/appStore'
 import { entityVersion } from '../core/dataVersions'
+import { usePageAdds } from '../core/pageAdds'
 import { gatedSource } from '../core/pageVisibility'
 import { normalizedTransactionAmount } from '../core/transactionAmount'
 import { dialogFocus } from '../utils/dialogFocus'
@@ -125,6 +126,7 @@ export default function Accounts() {
     accountForm.open(null)
     setModalMode('add')
   }
+  usePageAdds('accounts', { account: openAddModal })
 
   const openEditModal = (account: Account) => {
     accountForm.open(account)

@@ -40,6 +40,7 @@ import { plainMessage } from '../core/apiError'
 import { useAppState } from '../core/appStore'
 import { paletteColor } from '../core/brandPalette'
 import { entityVersion } from '../core/dataVersions'
+import { usePageAdds } from '../core/pageAdds'
 import { refetchOnActive } from '../core/pageVisibility'
 import { dialogFocus } from '../utils/dialogFocus'
 import { createHousingForm } from './housingForm'
@@ -77,6 +78,7 @@ export default function HousingForm() {
     housingForm.open()
     setShowAddModal(true)
   }
+  usePageAdds('housing', { 'housing-cost': openAdd })
 
   // Subscriptions tracker
   interface SubBill {

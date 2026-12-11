@@ -31,6 +31,7 @@ import { plainMessage } from '../core/apiError'
 import { bumpTagsVersion, useAppState } from '../core/appStore'
 import { CATEGORY_PALETTE } from '../core/brandPalette'
 import { entityVersion } from '../core/dataVersions'
+import { usePageAdds } from '../core/pageAdds'
 import { gatedSource } from '../core/pageVisibility'
 import { usePeriod } from '../core/periodStore'
 import { toRange } from '../utils/period'
@@ -220,6 +221,15 @@ export default function Tags() {
   const openNewTag = () => {
     tagForm.openNew(defaultTagColor(tags().length))
   }
+  // The name field focuses itself as it mounts. When the form was open already it stays mounted,
+  // so the add button's "Add tag" focuses it here.
+  let tagNameInput: HTMLInputElement | undefined
+  usePageAdds('tags', {
+    tag: () => {
+      openNewTag()
+      queueMicrotask(() => tagNameInput?.focus())
+    },
+  })
 
   const openEditTag = (tag: Models.TagSummary) => {
     tagForm.openEdit({ id: tag.id, name: tag.name, color: tag.color || TAG_COLORS[0] })
@@ -548,6 +558,7 @@ export default function Tags() {
               // refuses autofocus when something already holds focus (the button that opened this
               // form) and logs a console warning every time.
               ref={(el) => {
+                tagNameInput = el
                 queueMicrotask(() => {
                   el.focus()
                 })

@@ -81,6 +81,7 @@ import { plainMessage } from '../core/apiError'
 import { useAppState } from '../core/appStore'
 import { entityVersion } from '../core/dataVersions'
 import { takeHashFlag } from '../core/hashRoute'
+import { usePageAdds } from '../core/pageAdds'
 import { gatedSource } from '../core/pageVisibility'
 import { monthlyEquivalent } from '../core/subscriptionMath'
 import { dialogFocus } from '../utils/dialogFocus'
@@ -179,6 +180,14 @@ export default function Bills() {
     billForm.open(null, kind)
     setShowAddModal(true)
   }
+  usePageAdds('bills', {
+    bill: () => {
+      openAddModal('bill')
+    },
+    subscription: () => {
+      openAddModal('subscription')
+    },
+  })
   // The dialog's categories: this page's expense categories, and the bill's own when it is not one
   // of them (an income category set elsewhere), so that saving an edit does not clear it unseen.
   const categoryOptions = createMemo(() => {

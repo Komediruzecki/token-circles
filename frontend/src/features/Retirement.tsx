@@ -44,6 +44,7 @@ import { formatCurrency } from '../core/api'
 import { apiDelete, apiGet, showToast } from '../core/api'
 import { useAppState } from '../core/appStore'
 import { entityVersion } from '../core/dataVersions'
+import { usePageAdds } from '../core/pageAdds'
 import { refetchOnActive } from '../core/pageVisibility'
 import { dialogFocus } from '../utils/dialogFocus'
 import { createRetirementGoalForm } from './retirementGoalForm'
@@ -82,6 +83,11 @@ export default function Retirement() {
     goalForm.open(goal)
     setShowAddModal(true)
   }
+  usePageAdds('retirement', {
+    'retirement-goal': () => {
+      openGoalModal(null)
+    },
+  })
 
   function closeGoalModal() {
     setShowAddModal(false)

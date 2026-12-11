@@ -58,6 +58,7 @@ import { useAppState } from '../core/appStore'
 import { CATEGORY_PALETTE } from '../core/brandPalette'
 import { showConfirm } from '../core/confirmStore'
 import { entityVersion } from '../core/dataVersions'
+import { usePageAdds } from '../core/pageAdds'
 import { gatedSource, refetchOnActive } from '../core/pageVisibility'
 import { usePeriod } from '../core/periodStore'
 import { theme } from '../core/theme'
@@ -398,6 +399,16 @@ export default function Budgets() {
     setBudgetMessage('')
     setShowAllocateModal(true)
   }
+  // The add button's "Add allocation" opens what the section's button opens: the first category
+  // without a budget, which the dialog's picker can change. With no category to allocate to there
+  // is nothing to open, and the section's button is disabled, so the chip says why.
+  usePageAdds('budgets', {
+    allocation: () => {
+      const target = allocations().find((a) => !a.is_budgeted && a.can_allocate) ?? allocations()[0]
+      if (target) openAllocateModal(target)
+      else showToast('Add an expense category first, then give it a budget here.', 'info')
+    },
+  })
 
   // Load categories
   const loadCategories = async () => {

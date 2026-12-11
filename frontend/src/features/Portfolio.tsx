@@ -21,6 +21,7 @@ import { useAppState } from '../core/appStore'
 import { paletteColor } from '../core/brandPalette'
 import { convertToBase } from '../core/currency'
 import { entityVersion } from '../core/dataVersions'
+import { usePageAdds } from '../core/pageAdds'
 import { refetchOnActive } from '../core/pageVisibility'
 import { dialogFocus } from '../utils/dialogFocus'
 import { createHoldingForm } from './holdingForm'
@@ -114,6 +115,11 @@ export default function Portfolio() {
 
   // The add and edit dialog. Its writes bump `portfolio` through apiFetch, which reloads the list.
   const holdingForm = createHoldingForm({ holdings })
+  usePageAdds('portfolio', {
+    holding: () => {
+      holdingForm.openNew()
+    },
+  })
 
   // A holding deleted in another tab or on another device first answers 404: gone is what was
   // asked, so the page reads the list again and says so, as Goals and Bills do. A failed write
