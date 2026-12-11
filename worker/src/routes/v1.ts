@@ -13,6 +13,7 @@ import { assessImport } from '../import-gate';
 import { parseAttachment } from '../import-email';
 import { localToday } from '../local-date';
 import { executeImport, IMPORT_MAX_BYTES } from './imports';
+import { loadProfileBankImportRules } from '../bank-import-rules';
 import { enforce } from '../ratelimit';
 import * as db from '../db';
 
@@ -284,16 +285,27 @@ async function parseViaBank(
   );
   const categoryNames = categories.map((cat) => cat.name);
 
+  // Load the profile's account-synced bank-import rules (defaulting cleanly to the built-in seed
+  // when none are saved yet) so API/MCP uploads match the browser's categorization + transfer logic.
+  const savedRules = await loadProfileBankImportRules(c.env.DB, profileId);
+  const transferRules = {
+    ...savedRules.effective.transferRules,
+    ownAccounts: [
+      ...new Set([...savedRules.effective.transferRules.ownAccounts, ...knownAccounts]),
+    ],
+  };
+
   // Without a target account the adapter falls back to its own label, which imports the rows
   // against an account named e.g. "Erste" instead of the caller's real one. Let the caller say.
   const targetAccount = c.req.query('account') ?? undefined;
 
-  const result = await processFiles(
-    [{ filename, bytes, bankId, targetAccount }],
-    // The Worker has no localStorage, so the user's edited rule sets aren't reachable here;
-    // processFiles falls back to the same defaults the UI ships with.
-    { knownAccounts, categoryNames, xlsx: () => import('xlsx') }
-  );
+  const result = await processFiles([{ filename, bytes, bankId, targetAccount }], {
+    knownAccounts,
+    categoryNames,
+    categoryRules: savedRules.effective.categoryRules,
+    transferRules,
+    xlsx: () => import('xlsx'),
+  });
 
   const failed = result.perFile.find((f) => f.error);
   if (failed || result.rows.length === 0) return null;

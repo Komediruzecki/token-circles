@@ -110,3 +110,17 @@ export function resetBankImportRules(): void {
     /* ignore */
   }
 }
+
+/** Whether the active profile has edited rules stored in browser localStorage. */
+export function hasCustomLocalRules(): boolean {
+  try {
+    const group = loadRuleGroup()
+    const currentCats = loadCategoryRules()
+    if (!sameJson(currentCats, rulesForGroup(group))) return true
+    const rawTransfer = localStorage.getItem(scoped(TRANSFER_KEY))
+    if (!rawTransfer) return false
+    return !sameJson(loadTransferRules(), DEFAULT_TRANSFER_RULES)
+  } catch {
+    return false
+  }
+}

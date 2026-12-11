@@ -68,6 +68,7 @@ export const MOVED: ReadonlyArray<{ table: string; owner: Owner; columns: readon
   { table: 'custom_reports', owner: 'user', columns: ['created_at', 'updated_at'] },
   { table: 'accounts', owner: 'profile', columns: ['created_at'] },
   { table: 'account_balance_history', owner: 'account', columns: ['recorded_at'] },
+  { table: 'bank_import_rules', owner: 'profile', columns: ['updated_at'] },
   { table: 'bills', owner: 'profile', columns: ['created_at'] },
   { table: 'budgets', owner: 'profile', columns: ['created_at'] },
   { table: 'budgets_zero_based', owner: 'profile', columns: ['created_at'] },

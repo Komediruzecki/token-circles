@@ -24,18 +24,23 @@ import { getLocalCurrency, toast } from '../../core/api'
 import { ApiError, apiErrorFrom } from '../../core/apiError'
 import { apiFetch } from '../../core/apiFetch'
 import {
+  DEFAULT_TRANSFER_RULES,
   detectBank,
+  hasCustomLocalRules,
   loadCategoryRules,
   loadRuleGroup,
   loadTransferRules,
   processFiles,
   resetBankImportRules,
   resolveTargetAccount,
+  rulesForGroup,
   rulesScope,
   saveCategoryRules,
+  saveRuleGroup,
   saveTransferRules,
   toDetectInput,
 } from '../../core/bankImport'
+import { sameJson } from '../../core/bankImport/earlierBuiltInRules'
 import { loadBankImportMemory, rememberBankImportChoice } from '../../core/bankImport/memory'
 import { savedFormerNames } from '../../core/bankImport/rulesCheck'
 import { autoDetectMapping, resolveHeaderMapping } from '../../core/importMapping'
@@ -44,7 +49,15 @@ import {
   visibleRowIndices as visibleRowIndicesPure,
   voidTransferDestinations,
 } from './previewFilter'
-import type { BankId, CategoryRuleSet, StatementMeta, TransferRuleSet } from '../../core/bankImport'
+import type {
+  BankId,
+  BankImportRulesDiff,
+  BankImportRulesMode,
+  BankImportRulesStrategy,
+  CategoryRuleSet,
+  StatementMeta,
+  TransferRuleSet,
+} from '../../core/bankImport'
 import type { CategoryRuleDraft } from '../../core/bankImport/rulesCheck'
 import type { PreviewFilter, VoidTransferContext } from './previewFilter'
 
@@ -126,6 +139,31 @@ export interface ImportLogEntry {
   /** The bank formats the session read, joined by commas (shared/bankFormats.ts), or null. */
   bank_formats?: string | null
   created_at: string
+}
+
+export interface SyncedBankRulesMeta {
+  mode: BankImportRulesMode
+  baseGroup: string
+  hasStoredRules: boolean
+  customCategoryRuleCount: number
+  customKeywordCount: number
+  effectiveCategoryRuleCount: number
+  effectiveKeywordCount: number
+  updatedAt: string | null
+}
+
+export interface BankRulesImportPreview {
+  dryRun: boolean
+  strategy: BankImportRulesStrategy
+  diff: BankImportRulesDiff
+  rules: SyncedBankRulesMeta
+}
+
+interface ApiBankImportRulesResponse extends SyncedBankRulesMeta {
+  categoryRules: CategoryRuleSet
+  transferRules: TransferRuleSet
+  effectiveCategoryRules: CategoryRuleSet
+  effectiveTransferRules: TransferRuleSet
 }
 
 export interface BankFileRow {
@@ -390,6 +428,9 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
   // switch, and drafts loaded under the previous profile are that profile's rules: shown, they are
   // the wrong ones, and saved, they land under the new profile's key.
   let rulesLoadedFor: string | null = null
+  const [syncedRulesMeta, setSyncedRulesMeta] = createSignal<SyncedBankRulesMeta | null>(null)
+  const [hasLegacyLocalRules, setHasLegacyLocalRules] = createSignal(false)
+  let legacyDismissedFor: string | null = null
   // Existing category names — powers the category-rule combobox (datalist).
   const [bankCategories, setBankCategories] = createSignal<string[]>([])
 
@@ -1204,10 +1245,58 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
     )
   }
 
+  const applySyncedRulesPayload = (data: ApiBankImportRulesResponse) => {
+    setSyncedRulesMeta({
+      mode: data.mode,
+      baseGroup: data.baseGroup,
+      hasStoredRules: data.hasStoredRules,
+      customCategoryRuleCount: data.customCategoryRuleCount,
+      customKeywordCount: data.customKeywordCount,
+      effectiveCategoryRuleCount: data.effectiveCategoryRuleCount,
+      effectiveKeywordCount: data.effectiveKeywordCount,
+      updatedAt: data.updatedAt,
+    })
+    if (data.hasStoredRules) {
+      setHasLegacyLocalRules(false)
+      saveRuleGroup(data.baseGroup)
+      saveCategoryRules(data.effectiveCategoryRules)
+      saveTransferRules(data.effectiveTransferRules)
+      loadBankRules()
+    } else if (legacyDismissedFor !== rulesScope() && hasCustomLocalRules()) {
+      setHasLegacyLocalRules(true)
+    } else {
+      setHasLegacyLocalRules(false)
+    }
+  }
+
+  const syncBankRulesFromApi = async () => {
+    const scopeBefore = rulesScope()
+    try {
+      const res = await apiFetch('/api/import-rules', { headers: profileHeaders() })
+      if (!res.ok) return
+      const data = (await res.json().catch(() => null)) as ApiBankImportRulesResponse | null
+      if (
+        !data ||
+        typeof data !== 'object' ||
+        Array.isArray(data) ||
+        typeof data.baseGroup !== 'string'
+      ) {
+        return
+      }
+      if (rulesScope() !== scopeBefore) return
+      applySyncedRulesPayload(data)
+    } catch {
+      // Offline / unreachable: localStorage cache remains active.
+    }
+  }
+
   // Reload the drafts if the active profile is not the one they were loaded for, and only then:
   // profileVersion also moves on every quick-add, and a reload would discard unsaved edits.
   const reloadBankRulesIfProfileChanged = () => {
-    if (rulesLoadedFor !== rulesScope()) loadBankRules()
+    if (rulesLoadedFor !== rulesScope()) {
+      loadBankRules()
+      void syncBankRulesFromApi()
+    }
   }
 
   /**
@@ -1282,7 +1371,62 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
       counterparts,
     }
     saveTransferRules(transferRules)
+    void persistSyncedBankRules(categoryRules, transferRules, loadRuleGroup())
     return { categoryRules, transferRules }
+  }
+
+  const persistSyncedBankRules = async (
+    categoryRules: CategoryRuleSet,
+    transferRules: TransferRuleSet,
+    group: string
+  ) => {
+    const matchesBuiltIn =
+      sameJson(categoryRules, rulesForGroup(group)) &&
+      sameJson(transferRules, DEFAULT_TRANSFER_RULES)
+    const body = matchesBuiltIn
+      ? {
+          version: 1,
+          mode: 'extend' as const,
+          baseGroup: group,
+          categoryRules: [],
+          transferRules: { ownAccounts: [], keywords: [], counterparts: {} },
+        }
+      : {
+          version: 1,
+          mode: 'replace' as const,
+          baseGroup: group,
+          categoryRules,
+          transferRules,
+        }
+    try {
+      const res = await apiFetch('/api/import-rules', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', ...profileHeaders() },
+        body: JSON.stringify(body),
+      })
+      if (!res.ok) return
+      const data = (await res.json().catch(() => null)) as ApiBankImportRulesResponse | null
+      if (
+        data &&
+        typeof data === 'object' &&
+        !Array.isArray(data) &&
+        typeof data.baseGroup === 'string'
+      ) {
+        setSyncedRulesMeta({
+          mode: data.mode,
+          baseGroup: data.baseGroup,
+          hasStoredRules: data.hasStoredRules,
+          customCategoryRuleCount: data.customCategoryRuleCount,
+          customKeywordCount: data.customKeywordCount,
+          effectiveCategoryRuleCount: data.effectiveCategoryRuleCount,
+          effectiveKeywordCount: data.effectiveKeywordCount,
+          updatedAt: data.updatedAt,
+        })
+        setHasLegacyLocalRules(false)
+      }
+    } catch {
+      // Best-effort sync: browser cache already saved the edit.
+    }
   }
 
   /*
@@ -1299,7 +1443,134 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
   const resetBankRules = () => {
     resetBankImportRules()
     loadBankRules()
+    setHasLegacyLocalRules(false)
+    void apiFetch('/api/import-rules', { method: 'DELETE', headers: profileHeaders() })
+      .then(async (res) => {
+        if (!res.ok) return
+        const data = (await res.json().catch(() => null)) as ApiBankImportRulesResponse | null
+        if (
+          data &&
+          typeof data === 'object' &&
+          !Array.isArray(data) &&
+          typeof data.baseGroup === 'string'
+        ) {
+          setSyncedRulesMeta({
+            mode: data.mode,
+            baseGroup: data.baseGroup,
+            hasStoredRules: data.hasStoredRules,
+            customCategoryRuleCount: data.customCategoryRuleCount,
+            customKeywordCount: data.customKeywordCount,
+            effectiveCategoryRuleCount: data.effectiveCategoryRuleCount,
+            effectiveKeywordCount: data.effectiveKeywordCount,
+            updatedAt: data.updatedAt,
+          })
+        }
+      })
+      .catch(() => undefined)
   }
+
+  const switchRuleGroup = (id: string) => {
+    setRuleGroup(id)
+    saveRuleGroup(id)
+    saveCategoryRules(rulesForGroup(id))
+    loadBankRules()
+    void persistSyncedBankRules(rulesForGroup(id), loadTransferRules(), id)
+  }
+
+  const syncLegacyLocalRules = async (): Promise<boolean> => {
+    const group = loadRuleGroup()
+    const categoryRules = loadCategoryRules()
+    const transferRules = loadTransferRules()
+    await persistSyncedBankRules(categoryRules, transferRules, group)
+    setHasLegacyLocalRules(false)
+    return true
+  }
+
+  const dismissLegacyLocalRules = () => {
+    legacyDismissedFor = rulesScope()
+    setHasLegacyLocalRules(false)
+  }
+
+  const exportBankRules = async (format: 'json' | 'csv'): Promise<boolean> => {
+    try {
+      const qs = format === 'csv' ? '?format=csv' : ''
+      const res = await apiFetch(`/api/import-rules/export${qs}`, { headers: profileHeaders() })
+      if (!res.ok) return false
+      const text = await res.text()
+      const mime = format === 'csv' ? 'text/csv;charset=utf-8' : 'application/json;charset=utf-8'
+      const filename = format === 'csv' ? 'bank-import-rules.csv' : 'bank-import-rules.json'
+      const blob = new Blob([text], { type: mime })
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = filename
+      document.body.appendChild(a)
+      a.click()
+      a.remove()
+      URL.revokeObjectURL(url)
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  const sendRulesImport = async (
+    rawText: string,
+    filename: string,
+    strategy: BankImportRulesStrategy,
+    dryRun: boolean
+  ): Promise<{ ok: true; data: BankRulesImportPreview } | { ok: false; error: string }> => {
+    const isCsv = filename.toLowerCase().endsWith('.csv') || !rawText.trim().startsWith('{')
+    let payload: Record<string, unknown>
+    if (isCsv) {
+      payload = { csv: rawText, strategy, dryRun }
+    } else {
+      try {
+        const parsed = JSON.parse(rawText) as unknown
+        payload = { spec: parsed, strategy, dryRun }
+      } catch {
+        return { ok: false, error: 'Could not parse JSON. Check the file syntax and try again.' }
+      }
+    }
+    try {
+      const res = await apiFetch('/api/import-rules/import', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...profileHeaders() },
+        body: JSON.stringify(payload),
+      })
+      const data = (await res.json().catch(() => null)) as
+        (BankRulesImportPreview & { rules: ApiBankImportRulesResponse }) | { error?: string } | null
+      if (!res.ok || !data || !('rules' in data)) {
+        return {
+          ok: false,
+          error:
+            (data && 'error' in data && typeof data.error === 'string' && data.error) ||
+            'Could not import those rules. Check the format and try again.',
+        }
+      }
+      if (!dryRun) {
+        applySyncedRulesPayload(data.rules)
+      }
+      return { ok: true, data }
+    } catch (err) {
+      return {
+        ok: false,
+        error: err instanceof Error ? err.message : 'Could not import rules right now.',
+      }
+    }
+  }
+
+  const previewBankRulesImport = (
+    rawText: string,
+    filename: string,
+    strategy: BankImportRulesStrategy
+  ) => sendRulesImport(rawText, filename, strategy, true)
+
+  const applyBankRulesImport = (
+    rawText: string,
+    filename: string,
+    strategy: BankImportRulesStrategy
+  ) => sendRulesImport(rawText, filename, strategy, false)
 
   // Re-run the transform with the just-saved edited rules and refresh the preview in
   // place, preserving the user's manual income/expense/account type choices.
@@ -1806,6 +2077,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
   // Sync rule drafts immediately; network loads run in the background.
   const init = () => {
     loadBankRules()
+    void syncBankRulesFromApi()
     void loadImportLogs()
     void loadBankAccounts()
     void loadBankCategories()
@@ -1923,6 +2195,15 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
     removeBankFile,
     processBankFiles,
     loadBankRules,
+    syncBankRulesFromApi,
+    syncedRulesMeta,
+    hasLegacyLocalRules,
+    syncLegacyLocalRules,
+    dismissLegacyLocalRules,
+    switchRuleGroup,
+    exportBankRules,
+    previewBankRulesImport,
+    applyBankRulesImport,
     reloadBankRulesIfProfileChanged,
     saveBankRules,
     resetBankRules,

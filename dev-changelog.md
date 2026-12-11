@@ -9,6 +9,36 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
+### Bank import: account-synced personal rules, JSON/CSV import-export, and MCP tools
+
+- **Personal bank-import rules persist per profile** (`worker/migrations/0041_bank_import_rules.sql`,
+  `worker/src/bank-import-rules.ts`, `worker/src/routes/import-rules.ts`,
+  `frontend/src/core/storage/handlers/importRules.ts`). Instead of living only in browser
+  `localStorage`, each profile can now store its own category keyword overrides and transfer
+  counterpart rules (`ownAccounts`, `knownAccounts`) in `bank_import_rules` on D1 (and in the
+  local-first IndexedDB `settings` store under `__bank_import_rules__:<profileId>`, exported and
+  restored under `bankImportRules` in profile backups).
+  - Pure spec validation, effective-rule resolution (`extend` / `replace`), deterministic merge
+    diffing, CSV import/export, and dry-run matching live once in `shared/bankImport/rulesSpec.ts`
+    (`token-circles/bank-import-rules/v1`). In `extend` mode, personal category rules override
+    built-in matches while preserving distinct `(category, formerly)` rules from the chosen base
+    group.
+  - Five new routes registered in `shared/contract/routes.ts` and exercised in
+    `shared/contract/scenarios/imports.ts`: `GET /api/import-rules`, `PUT /api/import-rules`,
+    `DELETE /api/import-rules`, `POST /api/import-rules/import` (JSON or CSV, `merge` or `replace`,
+    with `dryRun` preview), and `GET /api/import-rules/export` (`format=json|csv`,
+    `scope=custom|effective`).
+  - `POST /api/v1/import` (`worker/src/routes/v1.ts`) now loads the profile's stored rules and
+    applies both personal category rules and merged transfer rules when parsing bank statements.
+  - Three new MCP tools in `worker/src/mcp/tools-import.ts` (documented in `docs/mcp-server.md`):
+    `get_bank_import_rules`, `upsert_bank_import_rules`, and `test_bank_import_rules` (dry-run
+    matching against supplied descriptions or the profile's recent uncategorized/`Other`
+    transactions).
+  - `BankRulesEditor.tsx` and `importFlow.ts` now hydrate rules from `/api/import-rules`, persist
+    edits/resets/mapping switches back to the API, detect legacy `localStorage`-only rules with a
+    one-click sync banner, and provide JSON/CSV export plus dry-run import preview (Merge or
+    Replace) before applying.
+
 ### Older papercuts (found in the first-week test run, 3 Nov)
 
 - **The edit button on a category card says what it edits** (B4). It was an icon with no name,
@@ -379,6 +409,9 @@ All notable changes to Token Circles are documented here. The format is based on
   account.
 - `wrangler.jsonc` adds a fourth trigger, `30 8 * * *`, to dev and prod: the week-one mails run on
   it alone. The deploy registers it; nothing else is needed.
+- `0041_bank_import_rules.sql` adds one table, `bank_import_rules (profile_id, base_group, mode,
+notes, category_rules_json, transfer_rules_json, updated_at)` keyed by `profile_id`. Safe to
+  apply before the code: nothing before it reads or writes it.
 
 ### Account email and sign-in
 
