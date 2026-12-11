@@ -6392,30 +6392,29 @@ the rail's chunk, which such a build still emits, changed, and so did every name
 ### The add button at the bottom right (brand redesign, phase one)
 
 With the gate open, one button at the bottom right of every page holds what that page lets you add,
-and the page headers draw no add buttons. Production keeps the gate closed and does not download the
-button: it and its fan are a chunk and a stylesheet of their own, fetched only with the gate open.
-Measured on production builds, in bytes raw, gzip -9 and brotli -q 11:
+and the page headers draw no add buttons. A production build with the gate closed carries nothing of
+it that could run. The gate is a constant the build settles (`REDESIGN_CAN_OPEN`), and every place
+that uses the button, its fan or its keys tests it, so that build writes no chunk for the fan and
+leaves out of the entry what only the open gate draws: the fan's loader, N and T, the shortcuts
+guide's rows and its note, the tours' restep, the passkey offer's check, the pages' adds and their
+request, and the quick entry's way to the full form with its draft. Measured on production builds of
+this branch and of the main it merges (`9b2eddec`), both built without git so that they carry the
+same version stamp, in bytes raw, `gzip -9 -n` and `brotli -q 11`:
 
-- Entry JS: 497,626 / 152,486 / 128,110 on main; 467,784 / 142,699 / 120,351 on the base this work
-  starts from (the rail on demand); 470,950 / 143,931 / 121,361 now.
-- Entry CSS: 83,216 / 16,140 / 14,378 on main; 65,892 / 13,239 / 11,856 on the base; 66,521 / 13,350
-  / 11,950 now.
-- The fan's chunk: 8,808 / 3,863 / 3,480 of JS and 7,539 / 1,805 / 1,585 of CSS.
+- Entry JS: 467,982 / 142,826 / 120,536 on main; 468,027 / 142,819 / 120,478 now.
+- Entry CSS: 68,054 / 13,572 / 12,182 on main; 68,171 / 13,618 / 12,202 now.
+- With the gate open (`VITE_ENABLE_REDESIGN=true`), the fan's chunk: 9,694 / 4,203 / 3,815 of JS and
+  8,262 / 1,929 / 1,703 of CSS; and the page-adds list, which the pages and the fan share: 1,496 /
+  578 / 533.
 
-What the entry gained on the base, read from its source map. JS, 3,166 bytes raw (1,232 gzip):
-`App.tsx` 510 (the button's own boundary and stand-in, and the N and T handler), the shortcuts
-guide's N, T and its note 370, `uiPrefs.ts` 353 (the whole module joins the entry: App reads the
-switch), `dialogOpen()` 294, the quick entry's link to the full form 260, `singleKeys.ts` 235,
-`core/orbitAdd.ts` 213, `lazyOrbitAdd.ts` 142, the tour store's restep hook 128,
-`transactionDraft.ts` 107, and 467 the source map gives to no module, 148 of them in the loader's
-lists of the files each lazy chunk needs (four more files in all, and the page-adds chunk named in
-eleven of the lists). CSS, 629 bytes raw: the quick entry's link (288), the lane in
-`Layout.module.css` (187) and the shortcuts guide's note (81). The page-adds list is not among them:
-it is a chunk of its own, 1,486 bytes, which the pages and the fan share. The aim was an entry that
-grows by that list at most. It grows by more: what it gained sits in components the entry already
-had (the quick entry, the shortcuts guide, App's keys). With the gate closed a production build
-loads one other chunk than the base's: `importRoute` (181 bytes, now shared by Transactions and the
-subscription scan) where `uiPrefs` was (316 bytes, now in the entry).
+What the entry still holds of this work. JS, 45 bytes, read from its source map: three places in
+templates that the open gate fills, the add button's in App's shell (24), the quick entry's
+"Transfer or more fields" (13) and the shortcuts guide's note (10), less 2 that moved between
+modules. Leaving them out would take a second copy of each piece of markup. CSS, 117 bytes:
+`--fab-bottom` on the app shell, which `.fab` now reads (71 added, 40 saved), the open fan in the
+toasts' phone rule (79), and 7 in generated class names that changed with their files. With the gate
+closed every route asks for the same files by name as on main's build: 21 routes, and the same 141
+chunks.
 
 - **What each page lets you add** (`frontend/src/core/pageAdds.ts`). `PAGE_ADDS` lists one or two
   adds for ten pages, main add first (id, the chip's label, a glyph name, a test id): Bills (bill,
@@ -6440,13 +6439,24 @@ subscription scan) where `uiPrefs` was (316 bytes, now in the entry).
   fan with focus back on the button, and a page change shuts it too. While it is open the arrows
   stay with it rather than switching the period, and the passkey offer steps aside. On a page
   without adds the button is "Add transaction" and opens the quick entry at once.
-- **A chunk with its own boundary** (`components/OrbitAdd/lazyOrbitAdd.ts`). `index.tsx` asks for it
-  right after the gate, only with the gate open. App draws it in an `ErrorBoundary` and a `Suspense`
-  of its own: until it is in, and if it never comes, today's quick-add button stands in at the same
-  size and place and opens the quick entry on every page. `check-production-entry.mjs` also fails
-  when the fan's code reaches the entry (`FAN_MARKERS` in `scripts/lib/production-entry.mjs`). Not
-  done here: the head script keeps a list of the chunks a page needs offline after an update
-  (`src/redesignHead.ts`), and the fan's chunk has to join it; another change owns that list.
+- **A chunk that can fail** (`components/OrbitAdd/lazyOrbitAdd.ts`). `index.tsx` asks for it right
+  after the gate, only where the gate can open: the import sits behind the gate's test written out
+  in that file, so a build with the gate closed has no import to make. App draws it in the shared
+  `ChunkBoundary` as the part "add". Until it is in, the quick-add button holds its place at the
+  same size and opens the quick entry. If it fails, the page reloads once on its own
+  (`core/bootRecovery.ts`); after that the quick-add button stays, the page headers draw their own
+  adds again (`setOrbitAddFailed` in `core/orbitAdd.ts`), and the tours point at those. A request
+  still away after 12 s draws the same, but it is not given up: App passes the fan's own `preload`
+  as the boundary's `request`, so the add button takes the quick-add button's place if it comes, and
+  a failure after that reloads nothing by itself. When the add button arrives while the quick-add
+  button holds focus, focus moves to it (`focusOnArrival`, by `ORBIT_ADD_BUTTON_ID`): the boundary's
+  default, the part's first control, is the button only by its place in the markup, since the shut
+  fan's chips are buttons too. The fan's chunk and stylesheet are on `GATE_CHUNKS`
+  (`src/redesignHead.ts`): a build with the gate open names them in its page, its service worker
+  fetches them at install, and the first start offline after an update draws the add button.
+  `check-production-entry.mjs` fails when the fan's code (`FAN_MARKERS`) or code that only the open
+  gate draws (`GATE_ONLY_MARKERS`, in `scripts/lib/production-entry.mjs`) reaches the entry; a unit
+  test holds both lists to their source files, since a closed build has none of it anywhere.
 - **No add buttons in the page headers** (`core/orbitAdd.ts`, `headerAddsShown()`): Transactions,
   Bills, Accounts, Categories, Goals, Loans, Housing, Portfolio, Retirement and the Recurring list.
   What sat beside an add moved next to what it acts on: Auto-categorize leads the Transactions
@@ -6463,10 +6473,10 @@ subscription scan) where `uiPrefs` was (316 bytes, now in the entry).
   T opens the quick entry from any page, and in the open fan picks "Add transaction", which shows a
   T keycap on mouse layouts. Neither fires in a field, with a dialog open (`dialogOpen()` in
   `utils/dialogFocus.ts`), during a tour or the period's orbit, with Ctrl, Cmd or Alt, or on a held
-  key. Settings, Appearance gains "Single-key shortcuts" (`finance-single-key-shortcuts`, on by
-  default, drawn only with the gate open), which turns N, T and "?" off on this device (WCAG 2.1.4);
-  the shortcuts guide lists N and T and says when they are off. With the gate closed only "?"
-  exists, whatever is stored.
+  key. Settings, Appearance gains "Single-key shortcuts" (`finance-single-key-shortcuts` in
+  `core/singleKeySwitch.ts`, on by default, drawn only with the gate open), which turns N, T and "?"
+  off on this device (WCAG 2.1.4); the shortcuts guide lists N and T and says when they are off.
+  With the gate closed only "?" exists, whatever is stored.
 - **The button never sits on the page's data** (DESIGN.md has both rules). From 769 px up a lane:
   main's right padding is the button's offset from the edge, the button, its halo and
   `--fab-lane-gap` (8 px), 92 px in all, and row tools stay on the right. At 768 px and below there
@@ -6501,6 +6511,13 @@ subscription scan) where `uiPrefs` was (316 bytes, now in the entry).
   At the end of every scroll nothing lay under it, before or after. The phone's text in between is
   allowed: it passes under the button on its way.
 
+- **On a phone.** `--fab-bottom` on the app shell is how far the button stands off the bottom of the
+  screen: its offset, counted from above a home indicator. `.fab`, the add button and every part of
+  the fan placed from the bottom read it, so on a phone with a 34 px inset the add button arrives in
+  the quick-add button's box and the fan opens round it; it had stood 34 px lower, on the indicator.
+  While the fan is open, toasts go across the top, as they do for a dialog (`Toast.module.css`):
+  with two toasts up on Bills, one had covered the Add subscription chip. The Recurring list's add
+  row and "Transfer or more fields" are 44 px tall on a phone or a touch screen.
 - **Tours.** Seven steps point at a header add (`transactions-add`, `accounts-add`, `goals-add`,
   `loans-add`, `bills-add`, `categories-add`, `retirement-add`). While the button is drawn it has
   the tours read their steps through `addButtonStep` (`components/OrbitAdd/orbitAddTour.ts`, handed
@@ -6509,38 +6526,61 @@ subscription scan) where `uiPrefs` was (316 bytes, now in the entry).
   then Add bill."). The copy sits in the fan's chunk, so a closed gate's entry carries none of it.
   The walk passed 57 of 57 steps four times: gate closed and open, at 1280 x 800 and on a 390 x 844
   touch screen.
-- **Tests.** Unit, 16 new files: `core/__tests__/pageAdds.test.ts` (the list and its problems),
-  `orbitAdd.test.ts`, `singleKeys.test.ts` (the key model), `transactionDraft.test.ts`,
+- **Tests.** Unit, 21 new files: `core/__tests__/pageAdds.test.ts` (the list and its problems),
+  `pageAddsIsPlain.test.ts` (the list loads without Solid), `pageAddsRegistry.test.ts` (a page's
+  adds, registered as it mounts, in the list's order), `orbitAdd.test.ts`, `singleKeys.test.ts` (the
+  key model), `singleKeySwitch.test.ts` (the switch for N, T and "?": stored on this device, kept for
+  the session when storage refuses, followed across tabs), `transactionDraft.test.ts`,
   `components/OrbitAdd/__tests__/` (the fan, its geometry for every label at both input types and on
-  a 390 px screen, the soft focus's ease and the switch to the dimming alone, its keys, the lazy
-  import, the tours as
-  the fan reads them), `keyboardShortcutsUnderTheGate.test.tsx`, `quickEntryMoreFields.test.tsx`,
+  a 390 px screen, the soft focus's ease and the switch to the dimming alone, its keys, the tours as
+  the fan reads them, and the fan's import made exactly where the gate can open),
+  `keyboardShortcutsUnderTheGate.test.tsx`, `quickEntryMoreFields.test.tsx`,
   `headerAddsUnderTheGate.test.tsx` (every header add drawn with the gate closed, none with it
-  open), `settingsSingleKeys.test.tsx`, `transactionDraftValues.test.ts`,
-  `transactionFormFromDraft.test.tsx`; and additions to `uiPrefs.test.ts`, `dialogFocus.test.tsx`,
+  open), `budgetsAddAllocationWaits.test.tsx` (Add allocation pressed before the month has loaded),
+  `transactionsFirstReadFails.test.tsx` (a failed first read says so, never that there are no
+  transactions), `settingsSingleKeys.test.tsx`, `transactionDraftValues.test.ts`,
+  `transactionFormFromDraft.test.tsx`; and additions to `dialogFocus.test.tsx`,
   `spotlightStore.test.ts` (the guardrail for the tours with the button drawn, and the restep),
-  `productionEntry.test.ts` and `floatingEdges.test.ts` (a chip's label is painted as the rail's
-  pills are). The whole suite: 557 files, 7,409 tests. Browser, in `tests/redesign/` with the gate
-  opened by each spec: `orbit-add.spec.ts` (the fan on Bills, Accounts and Transactions at 1280 and
-  390 px, every way to shut it, focus back, each chip's dialog, axe on the open fan, the light
-  theme, every request for the fan's chunk failing), `header-adds.spec.ts` (no add in a header with
-  the gate open, every one with it closed, Auto-categorize and the Recurring list's add row at work
-  where they now sit, and the subscription tools under the tabs), `single-keys.spec.ts` (N and T on
-  the three pages at both sizes, where they stand aside, the switch across a reload, a closed gate's
-  "?"), `quick-entry-full-form.spec.ts` (from the fan on Bills into the full form and on to a
-  transfer, at both sizes), `orbit-add-backdrop.spec.ts` (behind the fan on Bills, Accounts,
+  `productionEntry.test.ts` (the fan's and the gate-only markers, found in an entry and held to their
+  source files), `redesignHead.test.ts` (the fan on the list of gate-open chunks) and
+  `floatingEdges.test.ts` (a chip's label is painted as the rail's pills are). The whole suite:
+  574 files, 8,072 tests. Browser, in `tests/redesign/` with the gate opened by each
+  spec: `orbit-add.spec.ts` (the fan on Bills, Accounts and Transactions at 1280 and 390 px, every
+  way to shut it, focus back, each chip's dialog, axe on the open fan, the light theme, every request
+  for the fan's chunk failing, the button and the open fan with a 34 px bottom inset, and the chips
+  with two toasts up on a phone), `header-adds.spec.ts` (no add in a header with the gate open, every
+  one with it closed, Auto-categorize and the Recurring list's add row at work where they now sit,
+  the row's height on a phone and a touch screen, and the subscription tools under the tabs),
+  `single-keys.spec.ts` (N and T on the three pages at both sizes, where they stand aside, the switch
+  across a reload, a closed gate's "?"), `quick-entry-full-form.spec.ts` (from the fan on Bills into
+  the full form and on to a transfer, at both sizes, and "Transfer or more fields" a fingertip tall
+  on a phone and a touch screen), `orbit-add-backdrop.spec.ts` (behind the fan on Bills, Accounts,
   Portfolio and Categories at 1280 and 390 px in both themes: the page dimmed evenly, no page text
-  above 1.3:1 behind the fan away from the screen's edges, the soft focus adding no darkness,
-  easing out with no edge and fading as the fan shuts, and the dimming alone with less transparency
-  asked for) and
-  `add-button-clearance.spec.ts` (the sweep above, every 2 px, on the
-  demo: nine cases, of which all but Bills at 1280 failed before the rules). `rail-loading.spec.ts`
-  and `rail-build.spec.ts` press the add button by its test id.
-- **With the gate closed nothing changed.** Dashboard and Transactions at 1440 x 900 and 390 x 844,
-  light and dark, plus the Dashboard with the browser's overrides set, against the base's production
-  build: 0 differing pixels in all nine, the same DOM, computed styles, storage keys, `<html>`
-  attributes and root custom properties, and as many requests, one chunk swapped as said above. No
-  add button, rail, gate script, Plex or Jost file is requested.
+  above 1.3:1 behind the fan away from the screen's edges, the soft focus adding no darkness, easing
+  out with no edge and fading as the fan shuts, and the dimming alone with less transparency asked
+  for), `transactions-first-read.spec.ts`, `add-button-clearance.spec.ts` (the sweep above, every
+  2 px, on the demo: nine cases, of which all but Bills at 1280 failed before the rules), and, on a
+  build, `add-button-build.spec.ts` (the fan's chunk in its own files; refused, one reload on its
+  own, then the quick-add button, the pages' own adds and tours that point at them, and no more
+  requests; its stylesheet refused too; a slow chunk arriving where the quick-add button stood, with
+  focus; a chunk that stalls, with the quick-add button and the pages' own adds after 12 s, then the
+  add button with focus when the same request comes; and one that stalls and then fails, with no
+  reload and focus kept).
+  `rail-offline.spec.ts` checks the fan as well: the update names it in its page, its worker fetched
+  it at install, and the first start offline draws the add button. `rail-loading.spec.ts` and
+  `rail-build.spec.ts` press the add button by its test id.
+- **With the gate closed nothing changed.** Shot against a production build of main (`9b2eddec`),
+  both built without git and main's loaded twice: Dashboard and Transactions at 1440 x 900 and 390 x
+  844, light and dark, the Dashboard with the browser's overrides set, and the eleven pages this
+  work touches (Bills, Accounts, Categories, Goals, Loans, Housing, Portfolio, Retirement, Tags,
+  Budgets, Settings) at 1440 x 900 light and 390 x 844 dark, 31 frames. Against main's second load,
+  0 differing pixels in all 31. Against its first, 30: there the Loans chart at 1440 differs in 134
+  pixels by one level, the same 134 in which main's two loads differ from each other. In every frame
+  the body's markup, each element's computed style, the storage keys, `<html>` attributes and root
+  custom properties are the same, and so are the files requested, some in another order, as between
+  main's own two loads. No add button, rail, gate script, Plex or Jost file is requested. The
+  Transactions heading, which "Try again" hands focus to after a failed first read, becomes
+  focusable only then, so with the gate closed it carries no tabindex, as on main.
 
 ### Lines for CHANGELOG.md when the redesign gate opens
 

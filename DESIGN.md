@@ -340,6 +340,19 @@ row on the Subscriptions tab, Refresh Prices beside the Holdings heading.
   ("Single-key shortcuts"). The "Add transaction" chip shows its T on mouse layouts.
 - **The full form:** the quick entry's "Transfer or more fields" opens the Transactions form with
   what was entered so far. It is the way to a transfer, tags and exchange rates.
+- **On a phone with a home indicator** the button stands above the indicator, as the quick-add
+  button does, and the fan opens round it there: one value, `--fab-bottom` on the app shell, places
+  both.
+- **While it loads,** the quick-add button holds its place, and the add button arrives in the same
+  box, with focus if the quick-add button had it. **If it never arrives,** the page reloads once on
+  its own; after that the quick-add button stays, the page headers draw their own adds again, and
+  the tours point at those. **A request still away after 12 s** gets the same, but it is not given
+  up: the add button takes its place if it comes, and if it fails then, the page does not reload by
+  itself.
+- **Toasts on a phone** go across the top while the fan is open, where they go for a dialog: no
+  toast covers a chip.
+- **A fingertip on a phone or a touch screen:** the Recurring list's add row and "Transfer or more
+  fields" are 44 px tall there.
 
 ### The add button never sits on the page's data
 
