@@ -122,14 +122,15 @@ test.describe('the Orbit rail in a build with the gate open, at 1280 x 720', () 
     })
     await openDemo(page)
 
-    await expect(page.getByTestId('dashboard-container')).toBeVisible({ timeout: 60000 })
+    // Read before waiting for the page: 12 s after the shell draws, a chunk still away gives the
+    // column to the one that says so, however long the page's own content takes.
+    await expect(placeholder(page)).toBeVisible({ timeout: 60000 })
     expect(slow.asked).toHaveLength(1)
     await expect(railBox(page)).toHaveCount(0)
-    await expect(placeholder(page)).toBeVisible()
     expect(await placeholder(page).boundingBox()).toEqual({ x: 0, y: 0, width: 76, height: 720 })
     expect(await page.locator('main').boundingBox()).toMatchObject({ x: 76, y: 0, width: 1204 })
-    // Read now: a chunk still away after 12 s gives the column to the one that says so.
     const ground = await groundOf(page, '[data-test-id="rail-placeholder"]')
+    await expect(page.getByTestId('dashboard-container')).toBeVisible({ timeout: 60000 })
 
     await page.getByRole('button', { name: 'Quick add entry' }).click()
     const entry = page.getByRole('dialog', { name: 'Add transaction' })
