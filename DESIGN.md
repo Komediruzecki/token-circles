@@ -252,6 +252,10 @@ floating `Toggle sidebar` button.
 | 769 to 1023 px   | captioned rail: 44 px tokens with a 12 px caption, no hover, no pin                  | 88 px  |
 | 768 px and below | drawer with 44 px rows                                                               | 304 px |
 
+- **Touch:** nothing hovers on a touch screen (`(hover: none)`), so where the table says rail, a
+  touch screen gets the captioned rail. From 1024 px it keeps the pin, and pinned it is the open
+  layout; from 769 to 1023 px it has no pin. The layout follows the media query when it changes.
+
 - **Everyday tokens:** Dashboard, Transactions, Categories, Accounts, Bills, Progress.
 - **Groups**, one token each: Planning (Budgets, Savings Goals, Loans, Retirement), Calculators
   (Compound Interest, Emergency Fund, Rent vs Buy), Reports (Analytics, Portfolio, Tags), Tools
@@ -299,8 +303,23 @@ floating `Toggle sidebar` button.
   the code arrives; after a failure it stays until Reload is pressed. An error in the rail's code is
   not a failed load: it reaches the app's crash screen, where it can be reported. A production build
   whose gate cannot open leaves the column out.
-- **Phone:** the drawer is the open layout at 304 px. Its toggle sits in a 44 px top strip of its
-  own (plus the safe area), so page content never scrolls under it.
+- **Phone:** the drawer is the open layout at 304 px (plus the left safe area) with 44 px rows,
+  groups that unfold in place without moving the row that was tapped, and no satellites; Settings,
+  Tours and the household chip stay in its foot, and the chip's popover opens inside the drawer,
+  over it. The drawer slides in from the left over a scrim (`--modal-overlay`) with the rail's
+  motion; the rest of the page is inert and does not scroll, and focus moves to the first row.
+  Escape (after it folds an open group), the scrim, the toggle and a link close it, and focus goes
+  back to the toggle; a quick entry opening closes it too. Under reduced motion it does not slide.
+  While the rail's code loads the drawer opens on its placeholder, and if the code fails, on the
+  failed column with Reload.
+- **Phone strip:** the toggle sits in a 44 px strip of its own across the top (plus the safe area),
+  on the page's ground with a hairline under it, so page content never scrolls under it. The toggle
+  is a 44 px square on the drawer's token line, drawn in the page's ink, and in the drawer's when
+  the drawer opens under it. The page starts 12 px under the strip; whatever is scrolled into view
+  stops under it, and the sticky period bar pins 8 px under it. Beside the toggle, on the line
+  where the drawer's wordmark stands, the strip names the page once the page's own title has gone
+  under it, and all the time on a page without one. The name fades at `--motion-fast`, and swaps
+  with no fade under reduced motion.
 - **Keyboard:** Tab moves through tokens. On a group with a flyout, Enter, Space or Right Arrow
   opens it and moves focus to its first page; Up and Down move inside; Escape or Left Arrow closes
   it. Focus goes back to the group's token whenever a flyout that holds it closes, the pointer's
@@ -320,8 +339,9 @@ floating `Toggle sidebar` button.
 - **The tour button is labelled "Tours"**, because it opens the tour menu. Target: the label
   changes with the open fix #695; today it reads "What's New".
 - **Phone toasts** sit at the bottom, full width above the quick add button, at rest; across the
-  top while quick add or a dialog is open; under an open drawer. Target: with #695; today they sit
-  across the top.
+  top while quick add or a dialog is open, under the phone strip when there is one; under an open
+  drawer, so none lies over its rows or the toggle. A dialog opened from the drawer leaves the
+  drawer open behind its backdrop, and a toast then shows across the top, over that backdrop.
 
 ## 8. Motion
 
