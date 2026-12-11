@@ -94,6 +94,14 @@
   background: var(--bg-secondary);
 }
 
+/* A fingertip needs 44px on a phone or a touch screen, as the quick entry's own buttons have there
+   (GuidedOrbit.module.css). */
+@media (max-width: 768px), (pointer: coarse) {
+  .addRow {
+    min-height: 44px;
+  }
+}
+
 .emptyState {
   display: flex;
   flex-direction: column;

@@ -325,3 +325,211 @@ test.describe('the add button, wherever the screen', () => {
     await expect(quickEntry(page)).toHaveAttribute('aria-modal', 'true')
   })
 })
+
+test.describe('the add button on a phone with a home indicator (a 34 px bottom inset)', () => {
+  // viewport-fit=cover runs the page under an iPhone's home indicator; controls belong above it.
+  // Chromium's inset override stands in for the phone, as in menu-button-clearance.spec.ts.
+  test.use({ viewport: { width: 390, height: 844 } })
+
+  test.beforeEach(async ({ page }) => {
+    const cdp = await page.context().newCDPSession(page)
+    await cdp.send('Emulation.setSafeAreaInsetsOverride', {
+      insets: {
+        top: 47,
+        topMax: 47,
+        left: 0,
+        leftMax: 0,
+        bottom: 34,
+        bottomMax: 34,
+        right: 0,
+        rightMax: 0,
+      },
+    })
+  })
+
+  test('stands on the inset where the quick-add button stood, and opens its fan round itself', async ({
+    page,
+  }) => {
+    // The fan's chunk is held back until the quick-add button has been measured in its place.
+    let release = () => {}
+    const released = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    await page.route(/\/OrbitAdd\/OrbitAdd\.tsx(?:\?|$)/, async (route) => {
+      await released
+      await route.continue()
+    })
+    await openGate(page)
+    await page.goto(`${E2E_BASE}/#bills`, { waitUntil: 'domcontentloaded' })
+    await expect(page.getByTestId('bills-header')).toBeVisible({ timeout: 30000 })
+    const stand = page.getByRole('button', { name: 'Quick add entry' })
+    await expect(stand).toBeVisible()
+    const held = (await stand.boundingBox())!
+    // 16 px off the bottom on a phone, counted from the top of the inset.
+    expect(844 - (held.y + held.height)).toBe(34 + 16)
+
+    release()
+    const button = orbitAdd(page)
+    await expect(button).toBeVisible({ timeout: 30000 })
+    await expect(stand).toHaveCount(0)
+    expect(await button.boundingBox()).toEqual(held)
+
+    await button.click()
+    await expect(fan(page)).toBeVisible()
+    await fanSettled(page)
+    const centre = { x: held.x + held.width / 2, y: held.y + held.height / 2 }
+    const parts = await page.getByTestId('orbit-add-fan').evaluate((root) => {
+      const box = (el: Element) => {
+        const r = el.getBoundingClientRect()
+        return { x: r.left + r.width / 2, y: r.top + r.height / 2, top: r.top, bottom: r.bottom }
+      }
+      const style = window.getComputedStyle(root)
+      const soft = root.querySelector('[data-test-id="orbit-add-soft-focus"]')
+      return {
+        r: parseFloat(style.getPropertyValue('--r')),
+        fy: parseFloat(style.getPropertyValue('--fy')),
+        menu: box(root.querySelector('[data-test-id="orbit-add-menu"]')!),
+        // The orbit's ring: the one part drawn with no test id of its own.
+        line: box(root.querySelector(':scope > div:not([data-test-id])')!),
+        discs: [...root.querySelectorAll('[role="menuitem"]')].map((item) =>
+          box(item.lastElementChild!)
+        ),
+        soft: soft
+          ? {
+              ...box(soft),
+              right: soft.getBoundingClientRect().right,
+              mask: window.getComputedStyle(soft).maskImage,
+            }
+          : null,
+      }
+    })
+    // Every part of the open fan is centred on the button, the inset counted as the button counts it.
+    for (const [name, part] of [
+      ['the menu', parts.menu],
+      ['the orbit line', parts.line],
+    ] as const) {
+      expect(part.x, `${name} across`).toBeCloseTo(centre.x, 0)
+      expect(part.y, `${name} down`).toBeCloseTo(centre.y, 0)
+    }
+    expect(parts.discs).toHaveLength(3)
+    for (const [i, disc] of parts.discs.entries()) {
+      expect(
+        Math.hypot(disc.x - centre.x, disc.y - centre.y),
+        `disc ${i} on the orbit`
+      ).toBeCloseTo(parts.r, 0)
+    }
+    // The soft focus reaches from the bottom of the screen to --fy above the button's centre, and
+    // its mask is centred on the button.
+    const soft = parts.soft
+    if (soft) {
+      expect(soft.bottom).toBeCloseTo(844, 0)
+      expect(soft.top).toBeCloseTo(Math.max(0, centre.y - parts.fy), 0)
+      const at = /at calc\(100% - ([\d.]+)px\) calc\(100% - ([\d.]+)px\)/.exec(soft.mask)
+      expect(at, `the mask's centre in ${soft.mask.slice(0, 120)}`).not.toBeNull()
+      expect(soft.right - Number(at![1]), 'the mask across').toBeCloseTo(centre.x, 0)
+      expect(soft.bottom - Number(at![2]), 'the mask down').toBeCloseTo(centre.y, 0)
+    }
+  })
+})
+
+/**
+ * Let the app's badge evaluation finish, then clear the toasts it raised, as a11y-phone.spec.ts
+ * does: on a fresh database the fixture earns its badges on the first page it opens.
+ */
+async function noToasts(page: Page) {
+  await page.evaluate(
+    async ([badgesPath, toastsPath]) => {
+      type Badges = { refreshAchievements: () => Promise<unknown> }
+      type Toasts = { toasts: () => { id: number }[]; removeToast: (id: number) => void }
+      await ((await import(/* @vite-ignore */ badgesPath)) as Badges).refreshAchievements()
+      const store = (await import(/* @vite-ignore */ toastsPath)) as Toasts
+      for (const item of store.toasts()) store.removeToast(item.id)
+    },
+    ['/src/core/achievementsStore.ts', '/src/core/toastStore.ts']
+  )
+  await expect(toasts(page)).toHaveCount(0)
+}
+
+const toasts = (page: Page) => page.getByRole('region', { name: 'Notifications' }).locator('> *')
+
+/** A toast from the app's own store, through the dev server's module graph, up for a minute. */
+async function raiseToast(page: Page, message: string) {
+  await page.evaluate(
+    async ([path, message]) => {
+      type Store = { addToast: (message: string, type: string, opts: object) => void }
+      const store = (await import(/* @vite-ignore */ path)) as Store
+      store.addToast(message, 'success', { durationMs: 60_000 })
+    },
+    ['/src/core/toastStore.ts', message] as const
+  )
+}
+
+test.describe('the add button on a phone, with toasts up', () => {
+  test.use({ viewport: { width: 390, height: 844 } })
+
+  test('while the fan is open, the toasts go where a dialog puts them, clear of every chip', async ({
+    page,
+  }) => {
+    await openGate(page)
+    await waitForApp(page, 'bills')
+    await noToasts(page)
+    await raiseToast(page, 'Bill saved')
+    await orbitAdd(page).click()
+    await expect(fan(page)).toBeVisible()
+    await raiseToast(page, 'Subscription saved')
+    await expect(toasts(page)).toHaveCount(2)
+    await fanSettled(page)
+
+    const drawn = await page.evaluate(() => {
+      const box = (el: Element) => {
+        const r = el.getBoundingClientRect()
+        return { left: r.left, top: r.top, right: r.right, bottom: r.bottom }
+      }
+      const container = document.querySelector('[role="region"][aria-label="Notifications"]')!
+      const items = [
+        ...document.querySelectorAll('[data-test-id="orbit-add-menu"] [role="menuitem"]'),
+      ]
+      return {
+        container: box(container),
+        toasts: [...container.children].map(box),
+        chips: items.map((item) => {
+          const shown = (el: Element) => {
+            const r = el.getBoundingClientRect()
+            const at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)
+            return at !== null && item.contains(at)
+          }
+          const pill = item.querySelector('[data-pill]')!
+          const disc = item.lastElementChild!
+          return {
+            name: item.textContent?.trim() ?? '',
+            parts: [box(pill), box(disc)],
+            shown: shown(pill) && shown(disc),
+          }
+        }),
+      }
+    })
+    expect(drawn.chips).toHaveLength(3)
+    for (const chip of drawn.chips) {
+      expect(chip.shown, `${chip.name} is drawn over whatever lies under it`).toBe(true)
+      for (const part of chip.parts) {
+        for (const [i, toast] of drawn.toasts.entries()) {
+          const apart =
+            toast.bottom <= part.top ||
+            toast.top >= part.bottom ||
+            toast.right <= part.left ||
+            toast.left >= part.right
+          expect(apart, `toast ${i} and ${chip.name}`).toBe(true)
+        }
+      }
+    }
+
+    // Where a dialog puts them: the quick entry, opened from the fan.
+    await chip(page, 'Add transaction').click()
+    await expect(quickEntry(page)).toHaveAttribute('aria-modal', 'true')
+    await expect(toasts(page)).toHaveCount(2)
+    const underDialog = await page
+      .getByRole('region', { name: 'Notifications' })
+      .evaluate((el) => el.getBoundingClientRect().top)
+    expect(drawn.container.top).toBeCloseTo(underDialog, 0)
+  })
+})

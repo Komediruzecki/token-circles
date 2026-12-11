@@ -34,6 +34,11 @@ for (const viewport of [
       await page.getByRole('menuitem', { name: 'Add transaction' }).click()
       await expect(sheet(page)).toHaveAttribute('aria-modal', 'true')
       await expect(moreFields(page)).toBeVisible()
+      // A fingertip tall on a phone.
+      if (viewport.width <= 768) {
+        const height = await moreFields(page).evaluate((el) => (el as HTMLElement).offsetHeight)
+        expect(height).toBeGreaterThanOrEqual(44)
+      }
 
       // The amount from the keyboard, a category, then a note on the last step.
       await page.keyboard.type('42.5')
@@ -64,6 +69,21 @@ for (const viewport of [
     })
   })
 }
+
+test.describe('the way into the full form on a touch screen, 1280 px', () => {
+  test.use({ viewport: { width: 1280, height: 720 }, hasTouch: true })
+
+  test('"Transfer or more fields" is a fingertip tall', async ({ page }) => {
+    await openGate(page)
+    await waitForApp(page, 'bills')
+    await orbitAdd(page).click()
+    await page.getByRole('menuitem', { name: 'Add transaction' }).click()
+    await expect(sheet(page)).toHaveAttribute('aria-modal', 'true')
+    await expect(moreFields(page)).toBeVisible()
+    const height = await moreFields(page).evaluate((el) => (el as HTMLElement).offsetHeight)
+    expect(height).toBeGreaterThanOrEqual(44)
+  })
+})
 
 test.describe('the way into the full form from the keyboard, 1280 px', () => {
   test.use({ viewport: { width: 1280, height: 720 } })

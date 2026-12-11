@@ -135,3 +135,25 @@ test.describe('the tools the headers held, with the gate open, at 1280 px', () =
     await expect(page.getByTestId('recurring-modal')).toBeVisible()
   })
 })
+
+for (const { name, use } of [
+  { name: 'on a phone, 390 px', use: { viewport: { width: 390, height: 844 } } },
+  {
+    name: 'on a touch screen, 1280 px',
+    use: { viewport: { width: 1280, height: 720 }, hasTouch: true },
+  },
+]) {
+  test.describe(`the tools the headers held, ${name}`, () => {
+    test.use(use)
+
+    test("Transactions: the Recurring list's add row is a fingertip tall", async ({ page }) => {
+      await openGate(page)
+      await waitForApp(page, 'transactions')
+      await page.getByRole('heading', { name: 'Recurring Transactions' }).click()
+      const addRow = page.getByTestId('recurring-add-row')
+      await expect(addRow).toBeVisible()
+      const height = await addRow.evaluate((el) => (el as HTMLElement).offsetHeight)
+      expect(height).toBeGreaterThanOrEqual(44)
+    })
+  })
+}
