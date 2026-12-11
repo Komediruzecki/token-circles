@@ -502,6 +502,16 @@ export default function Tags() {
         <button
           class={styles.ghostButton}
           type="button"
+          data-test-id={`tag-analytics-${tag.id}`}
+          onClick={() => {
+            window.location.hash = `#analytics?tag=${tag.id}`
+          }}
+        >
+          Analytics
+        </button>
+        <button
+          class={styles.ghostButton}
+          type="button"
           onClick={() => {
             openEditTag(tag)
           }}

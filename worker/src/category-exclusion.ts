@@ -8,6 +8,7 @@ import {
   parseIncludeExcluded,
   type DataScopeSummary,
 } from '../../shared/dataScope';
+import { tagFilterClause } from './tag-filter';
 
 export function includeExcludedFromRequest(c: Context): boolean {
   return parseIncludeExcluded(c.req.query('include_excluded'));
@@ -29,6 +30,8 @@ export interface DataScopeQueryOptions {
   exclusiveEnd?: boolean;
   /** Restrict excluded-sum aggregation to one transaction type (e.g. 'expense' or 'income'). */
   type?: 'income' | 'expense';
+  /** Optional active tag filter so excluded sums reflect the same tag scope. */
+  tagId?: number | null;
 }
 
 /**
@@ -56,8 +59,10 @@ export async function queryDataScopeSummary(
 
   const endOp = opts.exclusiveEnd ? '<' : '<=';
   const typeClause = opts.type ? ' AND t.type = ?' : " AND t.type IN ('income', 'expense')";
+  const tagFilter = tagFilterClause(opts.tagId ?? null, pids, 't');
   const params: unknown[] = [...pids, opts.startDate, opts.endDate];
   if (opts.type) params.push(opts.type);
+  params.push(...tagFilter.params);
 
   const sums = await db.all<{
     category_id: number;
@@ -71,7 +76,7 @@ export async function queryDataScopeSummary(
        JOIN categories c ON t.category_id = c.id AND c.profile_id = t.profile_id
       WHERE t.profile_id IN (${inClause})
         AND COALESCE(c.exclude_from_totals, 0) = 1
-        AND t.date >= ? AND t.date ${endOp} ?${typeClause}
+        AND t.date >= ? AND t.date ${endOp} ?${typeClause}${tagFilter.sql}
       GROUP BY t.category_id, t.type`,
     ...params
   );

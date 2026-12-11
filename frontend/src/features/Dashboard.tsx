@@ -2,7 +2,16 @@
  * Dashboard Component
  */
 
-import { batch, createEffect, createMemo, createSignal, For, Show, untrack } from 'solid-js'
+import {
+  batch,
+  createEffect,
+  createMemo,
+  createResource,
+  createSignal,
+  For,
+  Show,
+  untrack,
+} from 'solid-js'
 import BadgeRail from '../components/BadgeRail'
 import CalcTracer, { isCalcTracerEnabled } from '../components/CalcTracer'
 import { getCategorySvg } from '../components/CategoryIcon'
@@ -35,7 +44,7 @@ import { gaugeInTail, hasFixedSpot, loadWidgetPrefs } from '../core/dashboardWid
 import { entityVersion } from '../core/dataVersions'
 import { gettingStartedKnown, gettingStartedRecord } from '../core/gettingStarted'
 import { useGuidance } from '../core/guidance'
-import { refetchOnActive } from '../core/pageVisibility'
+import { gatedSource, refetchOnActive } from '../core/pageVisibility'
 import { usePeriod } from '../core/periodStore'
 import { adoptBrowserGoal } from '../core/savingsGoal'
 import { spotlightActive, spotlightStep, tourSteps } from '../core/spotlightStore'
@@ -81,6 +90,19 @@ export default function Dashboard() {
   const [sankeyScope, setSankeyScope] = createSignal<DataScopeSummary | null>(null)
   const [includeExcluded, setIncludeExcluded] = createSignal(false)
   const toggleIncludeExcluded = () => setIncludeExcluded((v) => !v)
+  const [selectedTagId, setSelectedTagId] = createSignal<number | null>(null)
+  const [tagsResource] = createResource(
+    gatedSource('dashboard', () => [state.profileVersion, entityVersion('tags')].join('|')),
+    async () => api.getTags().catch(() => [] as { id: number; name: string; color: string }[])
+  )
+  const tags = () => tagsResource.latest ?? []
+  const activeTag = createMemo(() => tags().find((t) => t.id === selectedTagId()) ?? null)
+  createEffect(() => {
+    const id = selectedTagId()
+    if (id !== null && tagsResource.latest && !tagsResource.latest.some((t) => t.id === id)) {
+      setSelectedTagId(null)
+    }
+  })
   const [initialLoad, setInitialLoad] = createSignal(true)
   /** The charts' months, each present once it holds an entry: what the week-one month reads. */
   const [chartMonths, setChartMonths] = createSignal<ChartMonth[] | null>(null)
@@ -196,6 +218,7 @@ export default function Dashboard() {
       entityVersion('dashboard'),
       entityVersion('accounts'),
       includeExcluded(),
+      selectedTagId(),
     ],
     () => {
       void refreshDashboard()
@@ -234,7 +257,15 @@ export default function Dashboard() {
         dateFrom = r.from
         dateTo = r.to
       }
-      return await api.getDashboard(month(), year(), dateFrom, dateTo, isAll, includeExcluded())
+      return await api.getDashboard(
+        month(),
+        year(),
+        dateFrom,
+        dateTo,
+        isAll,
+        includeExcluded(),
+        selectedTagId()
+      )
     } catch {
       toast('Failed to load dashboard', 'error')
       return null
@@ -247,7 +278,7 @@ export default function Dashboard() {
   ): Promise<Models.DashboardChartData | null> => {
     try {
       const [chartsData, netWorthData] = await Promise.all([
-        api.getDashboardCharts(12, includeExcluded()),
+        api.getDashboardCharts(12, includeExcluded(), selectedTagId()),
         api.getNetWorth(),
       ])
       setChartsScope(chartsData.dataScope ?? null)
@@ -342,16 +373,18 @@ export default function Dashboard() {
       entityVersion('analytics'),
       entityVersion('budgets'),
       includeExcluded(),
+      selectedTagId(),
     ],
     () => {
       const y = year()
       const m = month()
       const excl = includeExcluded() ? '&include_excluded=1' : ''
+      const tagQ = selectedTagId() ? `&tagId=${selectedTagId()}` : ''
       apiHouseholdGet<{
         nodes: SankeyData['nodes']
         links: SankeyData['links']
         dataScope?: DataScopeSummary
-      }>(`/api/analytics/sankey?year=${y}&month=${m}${excl}`)
+      }>(`/api/analytics/sankey?year=${y}&month=${m}${excl}${tagQ}`)
         .then((res) => {
           setSankeyData({ nodes: res.nodes || [], links: res.links || [] })
           setSankeyScope(res.dataScope ?? null)
@@ -576,6 +609,29 @@ export default function Dashboard() {
             <p data-test-id="dashboard-subtitle">Your financial overview</p>
           </div>
           <div class={styles.headerButtons}>
+            <Show when={tags().length > 0}>
+              <select
+                class={styles.tagFilterSelect}
+                data-test-id="dashboard-tag-filter"
+                aria-label="Filter dashboard by tag"
+                value={selectedTagId() === null ? '' : String(selectedTagId())}
+                onChange={(e) => {
+                  const raw = e.currentTarget.value
+                  setSelectedTagId(raw ? Number(raw) : null)
+                }}
+              >
+                <option value="" selected={selectedTagId() === null}>
+                  All tags
+                </option>
+                <For each={tags()}>
+                  {(tag) => (
+                    <option value={String(tag.id)} selected={selectedTagId() === tag.id}>
+                      #{tag.name}
+                    </option>
+                  )}
+                </For>
+              </select>
+            </Show>
             <button
               class={styles.btnSecondary}
               onClick={showSettings}
@@ -630,6 +686,24 @@ export default function Dashboard() {
         bar pins it for zero pixels — which is exactly what a row holding the bar and the rail did.
       */}
       <PeriodBar tourAnchor="dashboard-period" class={styles.periodBarSlot} />
+      <Show when={activeTag()}>
+        {(tag) => (
+          <div class={styles.tagScopeBanner} data-test-id="dashboard-tag-banner" role="status">
+            <span>
+              Filtered by tag <strong>#{tag().name}</strong>. Income, expenses, and charts show only
+              tagged transactions; account balances stay unchanged.
+            </span>
+            <button
+              type="button"
+              class={styles.tagScopeClear}
+              data-test-id="dashboard-tag-clear"
+              onClick={() => setSelectedTagId(null)}
+            >
+              Clear filter
+            </button>
+          </div>
+        )}
+      </Show>
       <Show when={emptyMonthLine()}>
         {(line) => (
           <p class={styles.emptyMonth} data-test-id="dashboard-empty-month" role="status">
@@ -719,6 +793,7 @@ export default function Dashboard() {
                     metricKind="income"
                     scope={metrics()?.dataScope}
                     profiles={selectedProfileNames()}
+                    tagName={activeTag()?.name ?? null}
                     onToggleIncludeExcluded={toggleIncludeExcluded}
                     testId="dashboard-scope-income"
                   />
@@ -757,6 +832,7 @@ export default function Dashboard() {
                     metricKind="expense"
                     scope={metrics()?.dataScope}
                     profiles={selectedProfileNames()}
+                    tagName={activeTag()?.name ?? null}
                     onToggleIncludeExcluded={toggleIncludeExcluded}
                     testId="dashboard-scope-expenses"
                   />
@@ -794,6 +870,7 @@ export default function Dashboard() {
                     metricKind="net"
                     scope={metrics()?.dataScope}
                     profiles={selectedProfileNames()}
+                    tagName={activeTag()?.name ?? null}
                     onToggleIncludeExcluded={toggleIncludeExcluded}
                     testId="dashboard-scope-balance"
                   />
@@ -842,6 +919,8 @@ export default function Dashboard() {
             includeExcluded={includeExcluded()}
             onToggleIncludeExcluded={toggleIncludeExcluded}
             profiles={selectedProfileNames()}
+            tagId={selectedTagId()}
+            tagName={activeTag()?.name ?? null}
           />
 
           {/* Show more — reveals the classic charts + widget tail below the deck. */}
@@ -916,6 +995,7 @@ export default function Dashboard() {
                       metricKind="all"
                       scope={chartsScope()}
                       profiles={selectedProfileNames()}
+                      tagName={activeTag()?.name ?? null}
                       onToggleIncludeExcluded={toggleIncludeExcluded}
                       alwaysShow={false}
                       testId="dashboard-scope-cashflow"

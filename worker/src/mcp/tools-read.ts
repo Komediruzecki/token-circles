@@ -160,6 +160,12 @@ defineTool({
       from: z.string().regex(DATE).optional(),
       to: z.string().regex(DATE).optional(),
       type: z.enum(['income', 'expense', 'transfer']).optional(),
+      tagId: z
+        .number()
+        .int()
+        .positive()
+        .optional()
+        .describe('Restrict aggregation to transactions carrying this tag id.'),
       groupBy: z.enum(['category', 'merchant', 'month', 'account']).default('category'),
       includeExcluded: z
         .boolean()
@@ -196,6 +202,12 @@ defineTool({
       where.push('t.type = ?');
       params.push(args.type);
     }
+    if (args.tagId) {
+      where.push(
+        'EXISTS (SELECT 1 FROM transaction_tags tt JOIN tags tg ON tg.id = tt.tag_id WHERE tt.transaction_id = t.id AND tt.tag_id = ? AND tg.profile_id = ?)'
+      );
+      params.push(args.tagId, profileId);
+    }
 
     const groups = await db.all<{ key: string; total: number; count: number; avg: number }>(
       c.env.DB,
@@ -221,6 +233,7 @@ defineTool({
         startDate: args.from ?? '0000-01-01',
         endDate: args.to ?? '9999-12-31',
         type: args.type === 'income' || args.type === 'expense' ? args.type : undefined,
+        tagId: args.tagId ?? null,
       },
       includeExcluded
     );

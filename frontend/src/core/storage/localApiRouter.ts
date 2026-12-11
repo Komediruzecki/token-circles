@@ -178,7 +178,7 @@ const routes: RouteDef[] = [
   {
     pattern: /^\/analytics\/distinct-years$/,
     methods: ['GET'],
-    handler: dispatch({ GET: () => h.analyticsDistinctYears() }),
+    handler: dispatch({ GET: (ctx) => h.analyticsDistinctYears(ctx.query) }),
   },
 
   // ── Transactions ──

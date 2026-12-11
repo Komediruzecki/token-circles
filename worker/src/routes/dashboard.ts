@@ -9,6 +9,7 @@ import {
   includeExcludedFromRequest,
   queryDataScopeSummary,
 } from '../category-exclusion';
+import { tagFilterClause, tagIdFromRequest } from '../tag-filter';
 import { balanceDeltasFor, baseAmount } from './transactions';
 import { dueWithin, type ScheduledBill } from '../../../shared/billSchedule';
 
@@ -44,6 +45,8 @@ dashboardRoutes.get('/api/dashboard', requireAuth, async (c) => {
   const inClause = pids.map(() => '?').join(',');
   const includeExcluded = includeExcludedFromRequest(c);
   const exclSql = excludeCategorySql(includeExcluded, 'c');
+  const tagId = tagIdFromRequest(c);
+  const tagFilter = tagFilterClause(tagId, pids, 't');
 
   // Currency setting (kept for parity; not part of the response, matching Express).
   await db.first<{ value: string }>(
@@ -91,11 +94,12 @@ dashboardRoutes.get('/api/dashboard', requireAuth, async (c) => {
     `SELECT t.type, SUM(COALESCE(t.amount_local, t.amount)) as total, COUNT(*) as count
      FROM transactions t
      LEFT JOIN categories c ON t.category_id = c.id AND c.profile_id = t.profile_id
-     WHERE t.profile_id IN (${inClause}) AND t.date >= ? AND t.date <= ?${exclSql}
+     WHERE t.profile_id IN (${inClause}) AND t.date >= ? AND t.date <= ?${exclSql}${tagFilter.sql}
      GROUP BY t.type`,
     ...pids,
     startDate,
-    endDate
+    endDate,
+    ...tagFilter.params
   );
 
   const summary = { income: 0, expense: 0, balance: 0 };
@@ -113,11 +117,12 @@ dashboardRoutes.get('/api/dashboard', requireAuth, async (c) => {
         `SELECT t.type, SUM(COALESCE(t.amount_local, t.amount)) as total
          FROM transactions t
          LEFT JOIN categories c ON t.category_id = c.id AND c.profile_id = t.profile_id
-         WHERE t.profile_id IN (${inClause}) AND t.date >= ? AND t.date <= ?${exclSql}
+         WHERE t.profile_id IN (${inClause}) AND t.date >= ? AND t.date <= ?${exclSql}${tagFilter.sql}
          GROUP BY t.type`,
         ...pids,
         prevStartDate,
-        prevEndDate
+        prevEndDate,
+        ...tagFilter.params
       );
 
   const prevSummary = { income: 0, expense: 0, balance: 0 };
@@ -132,19 +137,21 @@ dashboardRoutes.get('/api/dashboard', requireAuth, async (c) => {
 
   const recent = await db.all(
     c.env.DB,
-    `SELECT t.*, c.name as category_name, c.color as category_color, c.icon as category_icon FROM transactions t LEFT JOIN categories c ON t.category_id = c.id AND c.profile_id = t.profile_id WHERE t.profile_id IN (${inClause}) AND t.date >= ? AND t.date <= ? ORDER BY t.date DESC, t.id DESC LIMIT 10`,
+    `SELECT t.*, c.name as category_name, c.color as category_color, c.icon as category_icon FROM transactions t LEFT JOIN categories c ON t.category_id = c.id AND c.profile_id = t.profile_id WHERE t.profile_id IN (${inClause}) AND t.date >= ? AND t.date <= ?${tagFilter.sql} ORDER BY t.date DESC, t.id DESC LIMIT 10`,
     ...pids,
     startDate,
-    endDate
+    endDate,
+    ...tagFilter.params
   );
 
   // Category breakdown for expenses.
   const expenseByCategory = await db.all(
     c.env.DB,
-    `SELECT c.name as category_name, c.color as category_color, SUM(COALESCE(t.amount_local, t.amount)) as total FROM transactions t LEFT JOIN categories c ON t.category_id = c.id AND c.profile_id = t.profile_id WHERE t.profile_id IN (${inClause}) AND t.type = 'expense' AND t.date >= ? AND t.date <= ?${exclSql} GROUP BY c.id, c.name, c.color ORDER BY total DESC`,
+    `SELECT c.name as category_name, c.color as category_color, SUM(COALESCE(t.amount_local, t.amount)) as total FROM transactions t LEFT JOIN categories c ON t.category_id = c.id AND c.profile_id = t.profile_id WHERE t.profile_id IN (${inClause}) AND t.type = 'expense' AND t.date >= ? AND t.date <= ?${exclSql}${tagFilter.sql} GROUP BY c.id, c.name, c.color ORDER BY total DESC`,
     ...pids,
     startDate,
-    endDate
+    endDate,
+    ...tagFilter.params
   );
 
   // Account balances.
@@ -198,7 +205,7 @@ dashboardRoutes.get('/api/dashboard', requireAuth, async (c) => {
   const dataScope = await queryDataScopeSummary(
     c.env.DB,
     pids,
-    { startDate, endDate },
+    { startDate, endDate, tagId },
     includeExcluded
   );
 
@@ -224,6 +231,8 @@ dashboardRoutes.get('/api/dashboard/summary', requireAuth, async (c) => {
   const inClause = pids.map(() => '?').join(',');
   const includeExcluded = includeExcludedFromRequest(c);
   const exclSql = excludeCategorySql(includeExcluded, 'c');
+  const tagId = tagIdFromRequest(c);
+  const tagFilter = tagFilterClause(tagId, pids, 't');
   const year = c.req.query('year');
   const month = c.req.query('month');
   // Support both "YYYY-MM" format and just "MM".
@@ -257,12 +266,13 @@ dashboardRoutes.get('/api/dashboard/summary', requireAuth, async (c) => {
     SELECT t.type, SUM(COALESCE(t.amount_local, t.amount)) as total, COUNT(*) as count
     FROM transactions t
     LEFT JOIN categories c ON t.category_id = c.id AND c.profile_id = t.profile_id
-    WHERE t.profile_id IN (${inClause}) AND t.date >= ? AND t.date < ?${exclSql}
+    WHERE t.profile_id IN (${inClause}) AND t.date >= ? AND t.date < ?${exclSql}${tagFilter.sql}
     GROUP BY t.type
     `,
     ...pids,
     startDate,
-    endDate
+    endDate,
+    ...tagFilter.params
   );
 
   const summary = { income: 0, expense: 0, transfer: 0, balance: 0 };
@@ -279,13 +289,14 @@ dashboardRoutes.get('/api/dashboard/summary', requireAuth, async (c) => {
     SELECT t.*, c.name as category_name, c.color as category_color, c.icon as category_icon
     FROM transactions t
     LEFT JOIN categories c ON t.category_id = c.id AND c.profile_id = t.profile_id
-    WHERE t.profile_id IN (${inClause}) AND t.date >= ? AND t.date < ?
+    WHERE t.profile_id IN (${inClause}) AND t.date >= ? AND t.date < ?${tagFilter.sql}
     ORDER BY t.date DESC, t.id DESC
     LIMIT 10
     `,
     ...pids,
     startDate,
-    endDate
+    endDate,
+    ...tagFilter.params
   );
 
   const yearStart = `${y}-01-01`;
@@ -295,11 +306,12 @@ dashboardRoutes.get('/api/dashboard/summary', requireAuth, async (c) => {
     SELECT t.type, SUM(COALESCE(t.amount_local, t.amount)) as total
     FROM transactions t
     LEFT JOIN categories c ON t.category_id = c.id AND c.profile_id = t.profile_id
-    WHERE t.profile_id IN (${inClause}) AND t.date >= ?${exclSql}
+    WHERE t.profile_id IN (${inClause}) AND t.date >= ?${exclSql}${tagFilter.sql}
     GROUP BY t.type
     `,
     ...pids,
-    yearStart
+    yearStart,
+    ...tagFilter.params
   );
   const ytdSummary: { income: number; expense: number; net?: number } = { income: 0, expense: 0 };
   for (const r of ytd) {
@@ -331,11 +343,12 @@ dashboardRoutes.get('/api/dashboard/summary', requireAuth, async (c) => {
     `SELECT t.type, SUM(COALESCE(t.amount_local, t.amount)) as total
      FROM transactions t
      LEFT JOIN categories c ON t.category_id = c.id AND c.profile_id = t.profile_id
-     WHERE t.profile_id IN (${inClause}) AND t.date >= ? AND t.date < ?${exclSql}
+     WHERE t.profile_id IN (${inClause}) AND t.date >= ? AND t.date < ?${exclSql}${tagFilter.sql}
      GROUP BY t.type`,
     ...pids,
     prevStartDate,
-    prevEndDate
+    prevEndDate,
+    ...tagFilter.params
   );
   const prevSummary = { income: 0, expense: 0 };
   for (const r of prevMonthly) {
@@ -355,7 +368,7 @@ dashboardRoutes.get('/api/dashboard/summary', requireAuth, async (c) => {
   const dataScope = await queryDataScopeSummary(
     c.env.DB,
     pids,
-    { startDate, endDate, exclusiveEnd: true },
+    { startDate, endDate, exclusiveEnd: true, tagId },
     includeExcluded
   );
 
@@ -376,6 +389,8 @@ dashboardRoutes.get('/api/dashboard/charts', requireAuth, async (c) => {
   const inClause = pids.map(() => '?').join(',');
   const includeExcluded = includeExcludedFromRequest(c);
   const exclSql = excludeCategorySql(includeExcluded, 'c');
+  const tagId = tagIdFromRequest(c);
+  const tagFilter = tagFilterClause(tagId, pids, 't');
   const months = c.req.query('months') ?? '12';
   // Ends today on the person's calendar (see /api/stats/monthly).
   const endDate = localNow(c);
@@ -394,11 +409,12 @@ dashboardRoutes.get('/api/dashboard/charts', requireAuth, async (c) => {
     SELECT c.name, c.color, c.icon, SUM(COALESCE(t.amount_local, t.amount)) as total, COUNT(*) as count
     FROM transactions t
     JOIN categories c ON t.category_id = c.id AND c.profile_id = t.profile_id
-    WHERE t.profile_id IN (${inClause}) AND t.type = 'expense'${exclSql}
+    WHERE t.profile_id IN (${inClause}) AND t.type = 'expense'${exclSql}${tagFilter.sql}
     GROUP BY c.id
     ORDER BY total DESC
     `,
-    ...pids
+    ...pids,
+    ...tagFilter.params
   );
 
   const monthly = await db.all<{ month: string; type: string | null; total: number | null }>(
@@ -407,13 +423,14 @@ dashboardRoutes.get('/api/dashboard/charts', requireAuth, async (c) => {
     SELECT strftime('%Y-%m', t.date) as month, t.type, SUM(COALESCE(t.amount_local, t.amount)) as total
     FROM transactions t
     LEFT JOIN categories c ON t.category_id = c.id AND c.profile_id = t.profile_id
-    WHERE t.profile_id IN (${inClause}) AND t.date >= ? AND t.date <= ? AND t.type IN ('income', 'expense')${exclSql}
+    WHERE t.profile_id IN (${inClause}) AND t.date >= ? AND t.date <= ? AND t.type IN ('income', 'expense')${exclSql}${tagFilter.sql}
     GROUP BY month, t.type
     ORDER BY month
     `,
     ...pids,
     startStr,
-    endStr
+    endStr,
+    ...tagFilter.params
   );
 
   const monthlyMap: Record<
@@ -445,7 +462,7 @@ dashboardRoutes.get('/api/dashboard/charts', requireAuth, async (c) => {
   const dataScope = await queryDataScopeSummary(
     c.env.DB,
     pids,
-    { startDate: startStr, endDate: endStr },
+    { startDate: startStr, endDate: endStr, tagId },
     includeExcluded
   );
 

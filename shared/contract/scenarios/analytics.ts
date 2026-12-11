@@ -420,4 +420,89 @@ export const analytics = [
     const both = (await read(api.household, expect, '/api/stats/monthly?months=24')) as Json[];
     expect(both.find((row) => row.month === thisMonth)).toMatchObject({ income: 3900 });
   }),
+
+  scenario(
+    'dashboard and analytics endpoints filter by ?tagId= for one-click tag P&L views',
+    async (api, expect) => {
+      const software = await category(api, expect, 'Software', '#6366f1', 'expense');
+      const food = await category(api, expect, 'Food', '#2e7d32', 'expense');
+      const clientPay = await category(api, expect, 'Client Pay', '#10b981', 'income');
+      const tagId = await added(api, expect, '/api/tags', { name: 'Company', color: '#3b82f6' });
+      const foreignTagId = await added(api.other, expect, '/api/tags', {
+        name: 'OtherCo',
+        color: '#ef4444',
+      });
+
+      const txPay = await addTransaction(api, expect, {
+        description: 'Client invoice',
+        amount: 1500,
+        date: '2025-03-05',
+        type: 'income',
+        category_id: clientPay,
+      });
+      const txTool = await addTransaction(api, expect, {
+        description: 'SaaS subscription',
+        amount: 80,
+        date: '2025-03-10',
+        type: 'expense',
+        category_id: software,
+      });
+      await addTransaction(api, expect, {
+        description: 'Supermarket',
+        amount: 220,
+        date: '2025-03-15',
+        type: 'expense',
+        category_id: food,
+      });
+
+      expectOk(
+        expect,
+        await api.post(`/api/transactions/${txPay}/tags`, { tagIds: [tagId] }),
+        'tag income'
+      );
+      expectOk(
+        expect,
+        await api.post(`/api/transactions/${txTool}/tags`, { tagIds: [tagId] }),
+        'tag expense'
+      );
+
+      // Dashboard filtered by tagId shows only tagged income & expense.
+      const dash = await read(api, expect, `/api/dashboard?month=3&year=2025&tagId=${tagId}`);
+      expect(dash).toMatchObject({ totalIncome: 1500, totalExpenses: 80 });
+      expect(dash.expenseByCategory).toEqual([
+        { category_name: 'Software', category_color: '#6366f1', total: 80 },
+      ]);
+
+      // Category trends, daily heatmap, and sankey narrow to tagged rows.
+      const trends = await read(
+        api,
+        expect,
+        `/api/analytics/category-trends?year=2025&type=expense&tagId=${tagId}`
+      );
+      expect(trends.datasets.map((d: Json) => d.category)).toEqual(['Software']);
+
+      const heat = await read(
+        api,
+        expect,
+        `/api/analytics/daily-heatmap?year=2025&type=expense&tagId=${tagId}`
+      );
+      expect(heat.dates).toEqual({ '2025-03-10': 80 });
+
+      const sankey = await read(
+        api,
+        expect,
+        `/api/analytics/sankey?year=2025&month=3&tagId=${tagId}`
+      );
+      expect(sankey.nodes.map((n: Json) => n.name)).toContain('Software');
+      expect(sankey.nodes.map((n: Json) => n.name)).not.toContain('Food');
+
+      // Foreign profile tagId matches nothing.
+      const foreign = await read(
+        api,
+        expect,
+        `/api/dashboard?month=3&year=2025&tagId=${foreignTagId}`
+      );
+      expect(foreign).toMatchObject({ totalIncome: 0, totalExpenses: 0 });
+    }
+  ),
 ];
