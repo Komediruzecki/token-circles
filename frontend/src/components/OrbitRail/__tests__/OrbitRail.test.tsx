@@ -588,7 +588,8 @@ describe("the rail's household", () => {
       { id: 3, name: '' },
     ]
     const alone = chipOf(mount({ profiles: blank, selected: [1], current: 1 }).q('[data-layout]'))
-    expect(alone.letters).toBe('?')
+    // The disc takes its letters from the name it shows, as for any other profile.
+    expect(alone.letters).toBe('UP')
     expect(alone.label).toBe('Unnamed profile')
     expect(alone.name).toBe('Unnamed profile')
     const all = chipOf(

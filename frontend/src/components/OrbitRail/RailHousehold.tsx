@@ -180,7 +180,9 @@ export function RailHousehold(props: RailHouseholdProps) {
             }}
           >
             <span class={styles.disc} data-none={primary() ? undefined : ''} aria-hidden="true">
-              <span class={styles.initial}>{primary() ? initialsOf(primary()!.name) : '?'}</span>
+              <span class={styles.initial}>
+                {primary() ? initialsOf(displayNameOf(primary()!)) : '?'}
+              </span>
               <For each={satellites()}>
                 {(i) => (
                   <span
