@@ -86,6 +86,14 @@ export function initialsOf(name: string): string {
   return first.toUpperCase() + second
 }
 
+/**
+ * A profile's name on the chip. A blank one reads "Unnamed profile": a local-first rename stored a
+ * name as sent before profiles shared one set of rules, and a rename that sends it back keeps it.
+ */
+function chipNameOf(profile: HouseholdProfile): string {
+  return profile.name.trim() || 'Unnamed profile'
+}
+
 export function RailHousehold(props: RailHouseholdProps) {
   let chip: HTMLButtonElement | undefined
   let wrapper: HTMLDivElement | undefined
@@ -108,8 +116,8 @@ export function RailHousehold(props: RailHouseholdProps) {
     const first = primary()
     if (!first) return props.chipLabel()
     const more = others()
-    if (more === 0) return first.name
-    return `${first.name} and ${more} more ${more === 1 ? 'profile' : 'profiles'}`
+    if (more === 0) return chipNameOf(first)
+    return `${chipNameOf(first)} and ${more} more ${more === 1 ? 'profile' : 'profiles'}`
   }
 
   const close = (refocus: boolean) => {
@@ -180,7 +188,9 @@ export function RailHousehold(props: RailHouseholdProps) {
               </For>
             </span>
             <span class={styles.pill}>
-              <span class={styles.chipName}>{primary()?.name ?? props.chipLabel()}</span>
+              <span class={styles.chipName}>
+                {primary() ? chipNameOf(primary()!) : props.chipLabel()}
+              </span>
               <Show when={others() > 0}>
                 <span class={styles.chipMore}>{` + ${others()}`}</span>
               </Show>

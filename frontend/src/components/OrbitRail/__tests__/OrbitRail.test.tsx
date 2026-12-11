@@ -587,6 +587,25 @@ describe("the rail's household", () => {
     expect(chip.name).toBe('P3 and 11 more profiles')
   })
 
+  // Before profiles shared one set of rules, a local-first rename stored the name as sent, blank
+  // included, and a rename that sends the stored name back keeps it.
+  it('calls a profile whose name is blank "Unnamed profile", alone and with others', () => {
+    const blank: Profile[] = [
+      { id: 1, name: '   ' },
+      { id: 2, name: 'Mara Horvat' },
+      { id: 3, name: '' },
+    ]
+    const alone = chipOf(mount({ profiles: blank, selected: [1], current: 1 }).q('[data-layout]'))
+    expect(alone.letters).toBe('?')
+    expect(alone.label).toBe('Unnamed profile')
+    expect(alone.name).toBe('Unnamed profile')
+    const all = chipOf(
+      mount({ profiles: blank, selected: [1, 2, 3], current: 1 }).q('[data-layout]')
+    )
+    expect(all.label).toBe('Unnamed profile + 2')
+    expect(all.name).toBe('Unnamed profile and 2 more profiles')
+  })
+
   it('never lights the chip: it has no lit layer, whatever page is on screen', () => {
     const { q } = mount({ profiles: FIVE.slice(0, 3), selected: [1, 2, 3], current: 2 })
     const chip = chipOf(q('[data-layout]')).chip

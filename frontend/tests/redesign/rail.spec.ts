@@ -1791,6 +1791,50 @@ test.describe('the household in local-first mode', () => {
     await expect(popover(page).getByRole('button', { name: 'Logout' })).toHaveCount(0)
   })
 
+  test("stops the pill of a long name at the open rail's width on the 76 px rail, and cuts the name", async ({
+    page,
+  }) => {
+    await openRail(page, { store: { finance_storage_mode: 'serverless' } })
+    await expect(shell(page)).toHaveAttribute('data-rail', 'rail')
+    const name = 'Household budget for the long winter months'
+    await chipOf(page).click()
+    await popover(page).getByTestId('profile-create-item').click()
+    await page.getByTestId('profile-name-input').fill(name)
+    await page.getByTestId('profile-create-submit').click()
+    await expect(page.getByTestId('profile-modal')).toBeHidden()
+    await expect(chipOf(page)).toHaveAttribute('aria-label', new RegExp(`^${name}`))
+    await page.mouse.move(900, 400)
+    await chipOf(page).hover()
+    const pill = chipOf(page).locator('[class*="_pill_"]')
+    await expect(pill).toHaveCSS('opacity', '1')
+    const read = await pill.evaluate((el) => {
+      const cut = el.querySelector('[class*="_chip-name_"]') as HTMLElement
+      return {
+        width: el.getBoundingClientRect().width,
+        cut: cut.scrollWidth > cut.clientWidth,
+        overflow: window.getComputedStyle(cut).textOverflow,
+      }
+    })
+    expect(read.width).toBeLessThanOrEqual(248)
+    expect(read.cut).toBe(true)
+    expect(read.overflow).toBe('ellipsis')
+  })
+
+  test("draws the chip's letters at 12 px or more in every layout", async ({ page }) => {
+    await openRail(page, { store: { finance_storage_mode: 'serverless' } })
+    const letters = chipOf(page).locator('[class*="_initial_"]')
+    for (const [width, layout] of [
+      [1280, 'rail'],
+      [1440, 'open'],
+      [900, 'captioned'],
+    ] as const) {
+      await page.setViewportSize({ width, height: 900 })
+      await expect(shell(page)).toHaveAttribute('data-rail', layout)
+      const size = await letters.evaluate((el) => parseFloat(window.getComputedStyle(el).fontSize))
+      expect(size, layout).toBeGreaterThanOrEqual(12)
+    }
+  })
+
   test("names the primary profile and the others' count on the open rail, the name giving way first", async ({
     page,
   }) => {

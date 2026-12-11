@@ -244,10 +244,11 @@
   }
 }
 
-/* A profile's two letters, where a token's glyph would be (the household chip). */
+/* A profile's two letters, where a token's glyph would be (the household chip): never under the
+   12 px that words keep, which the open rail's 34 px token would give them. */
 .initial {
   position: relative;
-  font-size: calc(var(--tok) * 0.35);
+  font-size: max(12px, calc(var(--tok) * 0.35));
   font-weight: 600;
   line-height: 1;
 }
@@ -285,6 +286,8 @@
   font-size: 14px;
   font-weight: 500;
   white-space: nowrap;
+  /* No wider than the open rail: a long profile name ends in an ellipsis (.chip-name). */
+  max-width: 248px;
   pointer-events: none;
   opacity: 0;
   clip-path: inset(0 calc(100% - var(--tok) - 8px) 0 0 round 999px);
