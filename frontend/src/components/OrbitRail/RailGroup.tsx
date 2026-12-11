@@ -7,6 +7,7 @@
  */
 import { For, Show } from 'solid-js'
 import { CONTROL_ICONS, GROUP_ICONS, RailIcon } from './icons'
+import { satelliteAngle } from './orbitGeometry'
 import styles from './OrbitRail.module.css'
 import { placePill } from './RailToken'
 import type { RailPage } from './icons'
@@ -32,9 +33,6 @@ export interface GroupControl {
   readonly focusOut: (group: RailGroup, e: FocusEvent) => void
   readonly navigate: (page: RailPage, e: MouseEvent) => void
 }
-
-/** Satellites fan out on the token's right, 30 degrees apart, 25 when there are more than four. */
-const satelliteAngle = (i: number, count: number) => (i - (count - 1) / 2) * (count > 4 ? 25 : 30)
 
 export function RailGroupItem(props: {
   readonly group: RailGroup

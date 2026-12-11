@@ -237,7 +237,6 @@ const textStart = (el: Locator) =>
   })
 
 const discOf = (token: Locator) => token.locator('[class*="_disc_"]')
-const firstColour = (css: string) => /rgba?\([^)]+\)/.exec(css)?.[0]
 
 /**
  * Each group's satellites: clear of the focus ring the token shows (its disc's radius, the
@@ -866,8 +865,8 @@ test.describe('the Orbit rail at 1280 x 720', () => {
             bg: window.getComputedStyle(d).backgroundColor,
           }))
         )
-      // Six everyday pages, four groups, Settings and Tours; the chip draws circles instead.
-      expect(rings.length).toBe(12)
+      // Six everyday pages, four groups, Settings, Tours, and the household chip, drawn as a token.
+      expect(rings.length).toBe(13)
       for (const { ring, bg } of rings) {
         const colour = /rgba?\([^)]+\)/.exec(ring)
         expect(colour, ring).not.toBeNull()
@@ -875,37 +874,14 @@ test.describe('the Orbit rail at 1280 x 720', () => {
         const disc = over(parseColour(bg), railBg)
         expect(contrast(over(parseColour(colour[0]), disc), railBg)).toBeGreaterThanOrEqual(2)
       }
-      // The chip's circles: each ringed, 2:1 on the rail, on a resting fill. None is filled in
-      // the accent, which now marks the page on screen.
+      // The chip's disc rests as Settings' does, and is never filled with the accent, which marks
+      // the page on screen.
       const accent = await resolveVar(page, '--sidebar-accent')
-      const circles = await page
-        .getByTestId('profile-dropdown-btn')
-        .locator('[data-kind]')
-        .evaluateAll((all) =>
-          all.map((c) => {
-            const cs = window.getComputedStyle(c)
-            return {
-              kind: (c as HTMLElement).dataset.kind,
-              fill: cs.backgroundColor,
-              ring: cs.borderTopStyle === 'none' ? cs.boxShadow : cs.borderTopColor,
-            }
-          })
-        )
-      expect(circles.length).toBeGreaterThan(0)
-      for (const { kind, fill, ring } of circles) {
-        const edge = /rgba?\([^)]+\)/.exec(ring)?.[0]
-        expect(edge, `${kind} circle`).toBeDefined()
-        if (!edge) continue
-        expect(
-          contrast(over(parseColour(edge), railBg), railBg),
-          `${kind} circle`
-        ).toBeGreaterThanOrEqual(2)
-        expect(fill, `${kind} circle`).not.toBe(accent)
-        expect(
-          contrast(over(parseColour(fill), railBg), railBg),
-          `${kind} circle's fill`
-        ).toBeLessThan(1.5)
-      }
+      const fillOf = (token: Locator) =>
+        discOf(token).evaluate((d) => window.getComputedStyle(d).backgroundColor)
+      const chipFill = await fillOf(chipOf(page))
+      expect(chipFill).not.toBe(accent)
+      expect(chipFill).toBe(await fillOf(page.getByTestId('nav-link-settings')))
 
       // Check 5: satellites 3 px or more clear of their disc; Tools with a glyph of its own.
       const sats = await page.evaluate(() =>
@@ -1571,19 +1547,14 @@ test.describe('the captioned rail on a tablet', () => {
     await expectSatellitesClear(page)
   })
 
-  test('captions the chip within its column, and cuts no caption mid-letter', async ({ page }) => {
+  test("captions the chip with the profile's name, within its column, and cuts no caption mid-letter", async ({
+    page,
+  }) => {
     await openRail(page)
     const read = await page.evaluate(() => {
       const rail = document.querySelector('[data-layout]') as HTMLElement
       const chip = rail.querySelector('[data-test-id="profile-dropdown-btn"]') as HTMLElement
-      const after = window.getComputedStyle(chip, '::after')
-      // The caption as laid out with nothing to stop it: the same words in the same font.
-      const probe = document.createElement('span')
-      probe.textContent = chip.dataset.caption ?? ''
-      probe.style.cssText = `position:absolute;visibility:hidden;white-space:nowrap;font:${after.font}`
-      document.body.append(probe)
-      const width = probe.getBoundingClientRect().width
-      probe.remove()
+      const caption = chip.querySelector('[class*="_pill_"]') as HTMLElement
       const style = window.getComputedStyle(chip)
       const column =
         chip.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
@@ -1591,16 +1562,14 @@ test.describe('the captioned rail on a tablet', () => {
         .filter((p) => !chip.contains(p))
         .filter((p) => p.scrollWidth > p.clientWidth + 0.5)
         .map((p) => p.textContent)
-      return { caption: chip.dataset.caption, shown: after.content, width, column, cut }
+      return { shown: caption.innerText, width: caption.getBoundingClientRect().width, column, cut }
     })
-    expect(read.caption).toBeTruthy()
-    expect(read.shown).toBe(`"${read.caption}"`)
+    expect(read.shown).toBeTruthy()
     expect(read.width).toBeLessThanOrEqual(read.column)
     expect(read.column).toBeLessThanOrEqual(80)
     expect(read.cut).toEqual([])
-    // The full names stay the chip's name.
-    const name = await chipOf(page).getAttribute('aria-label')
-    expect(name).toContain(read.caption!.split(' ')[0])
+    // The caption is the profile's name, which is the chip's name too.
+    expect((await chipOf(page).getAttribute('aria-label'))?.startsWith(read.shown)).toBe(true)
   })
 })
 
@@ -1629,7 +1598,7 @@ test.describe('the household in local-first mode', () => {
     await expect(popover(page).getByRole('button', { name: 'Logout' })).toHaveCount(0)
   })
 
-  test('keeps the chip inside the open rail with every profile in view, its names ending in an ellipsis', async ({
+  test("names the primary profile and the others' count on the open rail, the name giving way first", async ({
     page,
   }) => {
     await openRail(page, { store: { finance_storage_mode: 'serverless', sidebarPinned: '1' } })
@@ -1638,29 +1607,67 @@ test.describe('the household in local-first mode', () => {
     await chipOf(page).click()
     const unticked = popover(page).locator('[data-profile-id] input:not(:checked)')
     while ((await unticked.count()) > 0) await unticked.first().click()
+    const primary = await popover(page)
+      .locator('[data-profile-id]:has([class*="_pop-tag_"]) [class*="_pop-name_"]')
+      .innerText()
     await page.mouse.click(900, 30)
     await expect(popover(page)).toHaveCount(0)
-    await expect(chipOf(page)).toHaveAttribute('aria-label', /^3 profiles: /)
+    await expect(chipOf(page)).toHaveAttribute('aria-label', `${primary} and 2 more profiles`)
+    const label = chipOf(page).locator('[class*="_pill_"]')
+    await expect(label).toHaveText(`${primary} + 2`)
     const read = await page.evaluate(() => {
       const rail = document.querySelector('[data-layout]') as HTMLElement
       const chip = rail.querySelector('[data-test-id="profile-dropdown-btn"]') as HTMLElement
-      const pill = chip.querySelector('[class*="_pill_"]') as HTMLElement
+      const name = chip.querySelector('[class*="_chip-name_"]') as HTMLElement
+      const more = chip.querySelector('[class*="_chip-more_"]') as HTMLElement
       const r = rail.getBoundingClientRect()
       const c = chip.getBoundingClientRect()
       return {
         rail: [r.left, r.right],
         chip: [c.left, c.right],
-        pillRight: pill.getBoundingClientRect().right,
-        cut: pill.scrollWidth > pill.clientWidth,
-        overflow: window.getComputedStyle(pill).textOverflow,
+        cut: name.scrollWidth > name.clientWidth,
+        overflow: window.getComputedStyle(name).textOverflow,
+        moreShown: more.scrollWidth <= more.clientWidth + 0.5,
+        moreRight: more.getBoundingClientRect().right,
+        chev: (chip.querySelector('[class*="_chip-chev_"]') as HTMLElement).getBoundingClientRect()
+          .left,
       }
     })
     // One row's inset (8 px) from each side of the rail, like every other row.
     expect(read.chip[0]).toBeGreaterThanOrEqual(read.rail[0] + 8)
     expect(read.chip[1]).toBeLessThanOrEqual(read.rail[1] - 8)
-    expect(read.pillRight).toBeLessThanOrEqual(read.chip[1])
+    // The demo's long names end in an ellipsis; the count always shows, before the chevron.
     expect(read.cut).toBe(true)
     expect(read.overflow).toBe('ellipsis')
+    expect(read.moreShown).toBe(true)
+    expect(read.moreRight).toBeLessThanOrEqual(read.chev)
+    // The label starts on the labels' line.
+    near(
+      await textStart(label),
+      await textStart(page.getByTestId('nav-link-settings').locator('[class*="_pill_"]')),
+      "the chip label's first letter"
+    )
+
+    // On a tablet the caption is the name alone, cut like the other captions.
+    await page.setViewportSize({ width: 900, height: 1000 })
+    await expect(shell(page)).toHaveAttribute('data-rail', 'captioned')
+    await expect(label).toHaveText(primary, { useInnerText: true })
+    const caption = await page.evaluate(() => {
+      const rail = document.querySelector('[data-layout]') as HTMLElement
+      const pill = (sel: string) => rail.querySelector(`${sel} [class*="_pill_"]`) as HTMLElement
+      const look = (el: HTMLElement) => {
+        const cs = window.getComputedStyle(el)
+        return [cs.fontSize, cs.lineHeight, cs.color, cs.textOverflow, cs.whiteSpace].join(' ')
+      }
+      const chip = pill('[data-test-id="profile-dropdown-btn"]')
+      return {
+        chip: look(chip),
+        settings: look(pill('[data-test-id="nav-link-settings"]')),
+        inside: chip.getBoundingClientRect().right <= rail.getBoundingClientRect().right,
+      }
+    })
+    expect(caption.chip).toBe(caption.settings)
+    expect(caption.inside).toBe(true)
   })
 
   test('draws one profile as a token with two letters, and sets the chip as a row of the open layout', async ({
@@ -1673,9 +1680,11 @@ test.describe('the household in local-first mode', () => {
       .innerText()
     await page.keyboard.press('Escape')
     await expect(popover(page)).toHaveCount(0)
-    const mark = chipOf(page).locator('[data-kind]')
+    const mark = discOf(chipOf(page))
     await expect(mark).toHaveCount(1)
     await expect(mark).toHaveText(initialsFor(name))
+    // One profile alone: no satellite.
+    await expect(mark.locator('[class*="_sat_"]')).toHaveCount(0)
     // Alone, the profile is drawn like a token: its size, its ring, its resting fill, its column.
     const look = (el: Locator) =>
       el.evaluate((node) => {
@@ -1733,46 +1742,53 @@ test.describe('the household in local-first mode', () => {
     )
   })
 
-  test('links several profiles, two letters each, and marks the primary one with a ring, never a fill', async ({
+  test("draws several profiles as the primary's token with a satellite for each other one, never lit", async ({
     page,
   }) => {
     await openRail(page, { store: { finance_storage_mode: 'serverless' } })
     await chipOf(page).click()
     const unticked = popover(page).locator('[data-profile-id] input:not(:checked)')
     while ((await unticked.count()) > 0) await unticked.first().click()
+    const primary = await popover(page)
+      .locator('[data-profile-id]:has([class*="_pop-tag_"]) [class*="_pop-name_"]')
+      .innerText()
     await page.mouse.click(900, 30)
     await expect(popover(page)).toHaveCount(0)
-    const circles = await chipOf(page)
-      .locator('[data-kind]')
-      .evaluateAll((all) =>
-        all.map((c) => {
-          const cs = window.getComputedStyle(c)
+    const disc = discOf(chipOf(page))
+    await expect(disc).toHaveCount(1)
+    await expect(disc).toHaveText(initialsFor(primary))
+    // Two satellites, placed and drawn as a group token's three are: the same ring, size and colour.
+    const sats = (token: Locator) =>
+      token.evaluate((el) => {
+        const d = (el.querySelector('[class*="_disc_"]') as HTMLElement).getBoundingClientRect()
+        return [...el.querySelectorAll('[class*="_sat_"]')].map((s) => {
+          const b = s.getBoundingClientRect()
+          const cs = window.getComputedStyle(s)
           return {
-            kind: (c as HTMLElement).dataset.kind,
-            text: c.textContent ?? '',
-            ring: cs.boxShadow,
+            r: Math.hypot(
+              b.x + b.width / 2 - (d.x + d.width / 2),
+              b.y + b.height / 2 - (d.y + d.height / 2)
+            ),
+            dy: b.y + b.height / 2 - (d.y + d.height / 2),
+            size: b.width,
             fill: cs.backgroundColor,
           }
         })
-      )
-    expect(circles.map((c) => c.kind)).toEqual(['primary', 'other', 'other'])
-    for (const c of circles) expect(c.text).toMatch(/^\p{Lu}\p{L}$/u)
+      })
+    const [chip, group] = [await sats(chipOf(page)), await sats(groupToken(page, 'reports'))]
+    expect(chip).toHaveLength(2)
+    expect(group).toHaveLength(3)
+    for (const s of chip) {
+      near(s.r, group[0].r, "a profile satellite's distance from the disc")
+      expect(s.size).toBe(group[0].size)
+      expect(s.fill).toBe(group[0].fill)
+    }
+    // Centred on the disc's right, one step apart: two of them sit where a group's 1st and 3rd
+    // would be halved, mirrored about the centre line.
+    near(chip[0].dy, -chip[1].dy, 'the two satellites mirror each other')
+    // Never the accent fill: that marks the page on screen.
     const accent = await resolveVar(page, '--sidebar-accent')
-    const railBg = parseColour(
-      await railBox(page).evaluate((el) => window.getComputedStyle(el).backgroundColor)
-    )
-    const ringOn = (ring: string) => {
-      const colour = firstColour(ring)
-      expect(colour, ring).toBeDefined()
-      return contrast(over(parseColour(colour ?? 'rgb(0, 0, 0)'), railBg), railBg)
-    }
-    expect(firstColour(circles[0].ring)).toBe(accent)
-    for (const c of circles) expect(c.fill).not.toBe(accent)
-    for (const c of circles.slice(1)) {
-      expect(firstColour(c.ring)).not.toBe(accent)
-      // The primary's ring stands out from its neighbours'.
-      expect(ringOn(circles[0].ring)).toBeGreaterThan(ringOn(c.ring) * 1.5)
-    }
+    expect(await disc.evaluate((d) => window.getComputedStyle(d).backgroundColor)).not.toBe(accent)
   })
 })
 

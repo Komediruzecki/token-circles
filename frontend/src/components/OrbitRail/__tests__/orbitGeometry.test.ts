@@ -5,7 +5,7 @@
  * found the mockup's caption ragged); the flyout stays inside the window; the reveal starts at the token.
  */
 import { describe, expect, it } from 'vitest'
-import { layoutOrbit, ORBIT } from '../orbitGeometry'
+import { layoutOrbit, ORBIT, satelliteAngle, SATELLITES } from '../orbitGeometry'
 import type { OrbitInput } from '../orbitGeometry'
 
 /** The path's start, its radius and its end: `M x0 y0 A r r 0 0 1 x1 y1`. */
@@ -126,5 +126,29 @@ describe('layoutOrbit', () => {
     expect(o.top + o.originY).toBe(base.tokenY)
     const far = Math.hypot(ORBIT.maxWidth - o.originX, Math.max(o.originY, o.height - o.originY))
     expect(o.revealRadius).toBeGreaterThanOrEqual(far)
+  })
+})
+
+describe('satelliteAngle', () => {
+  const fan = (count: number) => Array.from({ length: count }, (_, i) => satelliteAngle(i, count))
+  /** Centre to centre along the 76 px rail's satellite ring (a 40 px disc, 8.5 px off it). */
+  const chord = (degrees: number) => 2 * 28.5 * Math.sin((degrees * Math.PI) / 360)
+
+  it("centres a token's satellites on its right, one step apart", () => {
+    expect(fan(1)).toEqual([0])
+    for (const count of [2, 3, 4]) {
+      const angles = fan(count)
+      expect(angles[0] + angles[count - 1]).toBeCloseTo(0, 9)
+      for (let i = 1; i < count; i++) expect(angles[i] - angles[i - 1]).toBe(SATELLITES.step)
+    }
+  })
+
+  it('closes up a long row so the fan stays within its span, every dot 2 px clear of the next', () => {
+    for (let count = 2; count <= 8; count++) {
+      const angles = fan(count)
+      expect(angles[count - 1] - angles[0]).toBeLessThanOrEqual(SATELLITES.span + 1e-9)
+      // 5 px dots: 7 px centre to centre leaves 2 px between them.
+      expect(chord(angles[1] - angles[0]), `${count} satellites`).toBeGreaterThanOrEqual(7)
+    }
   })
 })

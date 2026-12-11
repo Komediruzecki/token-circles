@@ -10,9 +10,10 @@
 import { createSignal } from 'solid-js'
 import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { satelliteAngle } from '../orbitGeometry'
 import { OrbitRail } from '../OrbitRail'
 import styles from '../OrbitRail.module.css'
-import { chipCaption, initialsOf } from '../RailHousehold'
+import { initialsOf } from '../RailHousehold'
 import { GROUPS_OPEN_KEY, RAIL_GROUPS, RAIL_PAGES } from '../railModel'
 import { PIN_KEY, resetRailStateForTests } from '../railState'
 
@@ -516,47 +517,81 @@ const FIVE: Profile[] = [
 ]
 
 describe("the rail's household", () => {
-  const circles = (host: HTMLElement) =>
-    [
-      ...host.querySelectorAll<HTMLElement>('[data-test-id="profile-dropdown-btn"] [data-kind]'),
-    ].map((c) => `${c.dataset.kind}:${c.textContent}`)
+  /** What the chip draws: its disc's letters, its satellites' angles, its label and its name. */
+  const chipOf = (host: HTMLElement) => {
+    const chip = host.querySelector<HTMLElement>('[data-test-id="profile-dropdown-btn"]')!
+    const disc = chip.querySelector<HTMLElement>(`.${styles.disc}`)!
+    return {
+      chip,
+      discs: chip.querySelectorAll(`.${styles.disc}`).length,
+      letters: disc.textContent,
+      angles: [...disc.querySelectorAll<HTMLElement>(`.${styles.sat}`)].map((s) =>
+        s.style.getPropertyValue('--a')
+      ),
+      label: chip.querySelector(`.${styles.pill}`)?.textContent,
+      name: chip.getAttribute('aria-label'),
+    }
+  }
+  const angles = (count: number) =>
+    Array.from({ length: count }, (_, i) => `${satelliteAngle(i, count)}deg`)
 
-  const single = (host: HTMLElement) =>
-    host.querySelector('[data-test-id="profile-dropdown-btn"] [data-single]') !== null
-
-  it('shows the profiles in view as linked circles, the primary first, two letters each', () => {
-    const { host, q } = mount({ profiles: FIVE.slice(0, 3), selected: [1, 2, 3], current: 2 })
-    expect(circles(host)).toEqual(['primary:Iv', 'other:MH', 'other:Le'])
-    expect(single(host)).toBe(false)
-    const chip = q('[data-test-id="profile-dropdown-btn"]')
-    expect(chip.getAttribute('aria-label')).toBe('3 profiles: Mara Horvat & Ivo & Lena')
-    expect(chip.dataset.caption).toBe('3 profiles')
-    expect(chip.getAttribute('aria-haspopup')).toBe('dialog')
+  it('draws the primary profile as a token, with a satellite for each other profile in view', () => {
+    const { q } = mount({ profiles: FIVE.slice(0, 3), selected: [1, 2, 3], current: 2 })
+    const chip = chipOf(q('[data-layout]'))
+    expect(chip.discs).toBe(1)
+    expect(chip.letters).toBe('Iv')
+    expect(chip.angles).toEqual(angles(2))
+    expect(chip.label).toBe('Ivo + 2')
+    expect(chip.name).toBe('Ivo and 2 more profiles')
+    expect(chip.chip.getAttribute('aria-haspopup')).toBe('dialog')
   })
 
-  it('tells the demo profiles apart, which share a first word', () => {
+  it('names the demo household by its primary profile and the count of the others', () => {
     const demo: Profile[] = [
       { id: 1, name: 'Example Low Income' },
       { id: 2, name: 'Example Mid Income' },
       { id: 3, name: 'Example High Income' },
     ]
-    const { host } = mount({ profiles: demo, selected: [1, 2, 3], current: 2 })
-    expect(circles(host)).toEqual(['primary:EM', 'other:EL', 'other:EH'])
+    const { q } = mount({ profiles: demo, selected: [1, 2, 3], current: 2 })
+    const chip = chipOf(q('[data-layout]'))
+    expect(chip.letters).toBe('EM')
+    expect(chip.label).toBe('Example Mid Income + 2')
+    expect(chip.name).toBe('Example Mid Income and 2 more profiles')
   })
 
-  it('draws two circles and a count past three', () => {
-    const { host } = mount({ profiles: FIVE, selected: [1, 2, 3, 4, 5], current: 1 })
-    expect(circles(host)).toEqual(['primary:MH', 'other:Iv', 'more:+3'])
+  it('counts one more profile in the singular', () => {
+    const { q } = mount({ profiles: FIVE.slice(0, 2), selected: [1, 2], current: 1 })
+    const chip = chipOf(q('[data-layout]'))
+    expect(chip.angles).toEqual(angles(1))
+    expect(chip.label).toBe('Mara Horvat + 1')
+    expect(chip.name).toBe('Mara Horvat and 1 more profile')
   })
 
-  it('draws one profile alone as a single disc, and names it in full', () => {
-    const { host, q } = mount({ profiles: FIVE, selected: [1], current: 1 })
-    expect(circles(host)).toEqual(['primary:MH'])
-    expect(single(host)).toBe(true)
-    const chip = q('[data-test-id="profile-dropdown-btn"]')
-    expect(chip.getAttribute('aria-label')).toBe('Mara Horvat')
-    expect(chip.textContent).toContain('Mara Horvat')
-    expect(chip.dataset.caption).toBe('Mara Horvat')
+  it('draws one profile alone as a single disc with no satellites, and names it in full', () => {
+    const { q } = mount({ profiles: FIVE, selected: [1], current: 1 })
+    const chip = chipOf(q('[data-layout]'))
+    expect(chip.discs).toBe(1)
+    expect(chip.letters).toBe('MH')
+    expect(chip.angles).toEqual([])
+    expect(chip.label).toBe('Mara Horvat')
+    expect(chip.name).toBe('Mara Horvat')
+  })
+
+  it('stops at eight satellites; the label and the name count every profile in view', () => {
+    const many: Profile[] = Array.from({ length: 12 }, (_, i) => ({ id: i + 1, name: `P${i + 1}` }))
+    const { q } = mount({ profiles: many, selected: many.map((p) => p.id), current: 3 })
+    const chip = chipOf(q('[data-layout]'))
+    expect(chip.letters).toBe('P3')
+    expect(chip.angles).toEqual(angles(8))
+    expect(chip.label).toBe('P3 + 11')
+    expect(chip.name).toBe('P3 and 11 more profiles')
+  })
+
+  it('never lights the chip: it has no lit layer, whatever page is on screen', () => {
+    const { q } = mount({ profiles: FIVE.slice(0, 3), selected: [1, 2, 3], current: 2 })
+    const chip = chipOf(q('[data-layout]')).chip
+    expect(chip.querySelector(`.${styles.lit}`)).toBeNull()
+    expect(chip.hasAttribute('aria-current')).toBe(false)
   })
 
   it('takes the first letters of the first two words, or the first two of one word', () => {
@@ -570,12 +605,6 @@ describe("the rail's household", () => {
     // A letter and its combining accent stay one letter.
     expect(initialsOf('émile')).toBe('Ém')
     expect(initialsOf('   ')).toBe('?')
-  })
-
-  it('shortens a long name to its first word for the caption', () => {
-    expect(chipCaption(['Example Mid Income'])).toBe('Example')
-    expect(chipCaption(['Our flat'])).toBe('Our flat')
-    expect(chipCaption(['Ana', 'Ivo'])).toBe('2 profiles')
   })
 
   it('renders the popover only while open, moves focus into it, and Escape closes it onto the chip', () => {

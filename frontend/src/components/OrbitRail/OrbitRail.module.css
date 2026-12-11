@@ -243,11 +243,12 @@
   }
 }
 
+/* A profile's two letters, where a token's glyph would be (the household chip). */
 .initial {
   position: relative;
-  font-size: calc(var(--tok) * 0.38);
+  font-size: calc(var(--tok) * 0.35);
   font-weight: 600;
-  color: var(--sidebar-active-text);
+  line-height: 1;
 }
 
 /* A group's satellites, one per page, fanned out on the disc's right. */
@@ -632,78 +633,27 @@
   margin-top: var(--gap);
 }
 
-/* The chip: the profiles in view, where a token has its disc. Several are linked circles, each
-   with its initials; the primary one, where new entries go, sits on top, ringed in the accent and
-   cut from its neighbours by a ring of the rail's ground. No circle is filled with the accent: that
-   fill marks the page on screen. */
-.chip {
-  justify-content: center;
-  padding: 0;
-}
-
-.circles {
-  display: flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  min-width: var(--tok);
-  height: var(--tok);
-  padding: 0 4px;
-  border-radius: 999px;
-}
-
-.circle {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 26px;
-  height: 26px;
-  border-radius: 50%;
-  background: var(--sidebar-bg);
-  box-shadow: inset 0 0 0 1.5px var(--sidebar-line-strong);
-  color: var(--sidebar-text);
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 1;
-}
-
-.circle + .circle {
-  margin-left: -8px;
-}
-
-.circle[data-kind='primary'] {
-  position: relative;
-  z-index: 1;
-  box-shadow:
-    inset 0 0 0 1.5px var(--sidebar-accent),
-    0 0 0 2px var(--sidebar-bg);
-  color: var(--sidebar-active-text);
-}
-
-.circle[data-kind='more'] {
-  letter-spacing: -0.02em;
-}
-
-/* One profile alone is drawn like a token: a disc of the token's size, its ring and its resting
-   fill, the initials where a glyph would be. */
-.circles[data-single] {
-  padding: 0;
-}
-
-.circles[data-single] > .circle {
-  width: var(--tok);
-  height: var(--tok);
-  background: var(--sidebar-token);
-  box-shadow: inset 0 0 0 1px var(--sidebar-line-strong);
-  color: inherit;
-  font-size: calc(var(--tok) * 0.35);
-}
-
-.circle[data-kind='none'] {
+/* The chip is a token: the primary profile's letters on its disc, a satellite on the disc's ring
+   for each other profile in view, and the label "Name + 2". It is never lit: the accent fill marks
+   the page on screen. With no profile in view, a dashed ring holds a question mark. */
+.disc[data-none] {
   border: 1.5px dashed var(--sidebar-mute);
   background: none;
   box-shadow: none;
   color: var(--sidebar-mute);
+}
+
+.chip-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The count keeps the space before it and always shows: a long name gives way first. */
+.chip-more {
+  flex: none;
+  white-space: pre;
 }
 
 .chip-chev {
@@ -711,25 +661,7 @@
   flex: none;
   margin-left: auto;
   color: var(--sidebar-text);
-}
-
-@media (hover: hover) {
-  .chip:hover .circles {
-    background: var(--sidebar-hover);
-  }
-
-  .chip:hover .circles[data-single] {
-    background: none;
-  }
-
-  .chip:hover .circles[data-single] > .circle {
-    background: var(--sidebar-hover);
-  }
-}
-
-.chip:focus-visible .circles {
-  outline: 2px solid var(--sidebar-focus);
-  outline-offset: 2px;
+  transition: transform var(--motion-base) var(--ease-standard);
 }
 
 /* While the popover is open the chip's pill stays shut, at once: nothing shows from under it. */
@@ -738,75 +670,24 @@
   transition: none;
 }
 
-/* On the captioned rail, a caption that fits its column; the full names stay the chip's name. */
-.rail[data-layout='captioned'] .chip .pill {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
+/* On the captioned rail the caption is the primary profile's name alone, cut like the others. */
+.rail[data-layout='captioned'] .chip-more {
+  display: none;
 }
 
-.rail[data-layout='captioned'] .chip::after {
-  content: attr(data-caption);
-  display: block;
-  max-width: 100%;
-  overflow: hidden;
-  color: var(--sidebar-mute);
-  font-size: 12px;
-  line-height: 15px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.rail[data-layout='captioned'] .chip[aria-expanded='true']::after {
-  color: var(--sidebar-active-text);
-}
-
-/* Open, the chip is a row like the others: its mark in the token column, the names on the labels'
-   line, the chevron at the row's end. A long name gives way with an ellipsis. */
-.rail[data-layout='open'] .chip {
-  justify-content: flex-start;
-  min-width: 0;
-  height: auto;
-  min-height: 44px;
-  border-radius: 999px;
-  box-shadow: inset 0 0 0 1px var(--sidebar-line);
-}
-
-.rail[data-layout='open'] .chip .circles {
-  min-width: 0;
-  height: auto;
-  padding: 0;
-}
-
+/* Open, the name gives way before the count, and the chevron at the row's end turns while the
+   panel is open, as a group's does while it is unfolded. */
 .rail[data-layout='open'] .chip .pill {
+  display: flex;
   flex: 1 1 auto;
-  font-weight: 600;
 }
 
 .rail[data-layout='open'] .chip-chev {
   display: block;
 }
 
-.rail[data-layout='open'] .chip[aria-expanded='true'] {
-  box-shadow: inset 0 0 0 1px var(--sidebar-line-strong);
-}
-
-.rail[data-layout='open'] .chip:focus-visible {
-  outline: 2px solid var(--sidebar-focus);
-  outline-offset: 2px;
-}
-
-.rail[data-layout='open'] .chip:focus-visible .circles {
-  outline: none;
-}
-
-@media (hover: hover) {
-  .rail[data-layout='open'] .chip:hover .circles {
-    background: none;
-  }
+.rail[data-layout='open'] .chip[aria-expanded='true'] .chip-chev {
+  transform: rotate(180deg);
 }
 
 /* --- Reduced motion: nothing travels or grows; fades stay, at --motion-fast --- */
@@ -834,6 +715,7 @@
 
   .moon,
   .chev,
+  .chip-chev,
   .pin > svg {
     transition: none;
   }
