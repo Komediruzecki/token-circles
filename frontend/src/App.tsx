@@ -321,9 +321,11 @@ export function App() {
     if (state.showDropdown) applyProfileSelection(selectedProfileIds())
     else setShowDropdown(true)
   }
-  // Create Profile opens from an item in this button's menu, gone by the time the dialog shuts:
-  // focus goes back to the button.
+  // Create Profile and Login can open from an item in this button's menu, gone by the time the
+  // dialog shuts: focus goes back to the button, or to the phone drawer toggle when the drawer
+  // closed first.
   let profileButton: HTMLButtonElement | undefined
+  let mobileToggle: HTMLButtonElement | undefined
 
   // Settings > Household edits the household without choosing a profile: it writes the stored
   // selection and bumps profileVersion. Follow it. Otherwise the sidebar kept the old household,
@@ -946,14 +948,19 @@ export function App() {
               onToggleProfile: toggleProfileSelection,
               onSelectProfile: selectProfile,
               onCreateProfile: () => {
+                if (railMode() === 'drawer') setSidebarCollapsed(true)
                 setIsProfileModalOpen(true)
               },
-              onLogin: handleLogin,
+              onLogin: () => {
+                if (railMode() === 'drawer') setSidebarCollapsed(true)
+                handleLogin()
+              },
               // Logout is a row in the popover: it closes first, without writing ticks that never
               // applied, so nothing refetches for a session that is ending.
               onLogout: () => {
                 setShowDropdown(false)
                 setSelectedProfileIds(getSelectedProfileIds())
+                if (railMode() === 'drawer') setSidebarCollapsed(true)
                 void handleLogout()
               },
               chipRef: (el) => (profileButton = el),
@@ -1346,6 +1353,8 @@ export function App() {
               </Show>
 
               <button
+                ref={mobileToggle}
+                data-rail-toggle=""
                 class={layoutStyles['mobile-toggle']}
                 classList={{ [layoutStyles['mobile-toggle-open']]: !sidebarCollapsed() }}
                 onClick={() => {
@@ -1402,6 +1411,9 @@ export function App() {
 
               <Show when={isLoginModalOpen()}>
                 <LoginModal
+                  returnFocusTo={() =>
+                    railShown && railMode() === 'drawer' ? mobileToggle : profileButton
+                  }
                   onClose={() => {
                     setIsLoginModalOpen(false)
                   }}
@@ -1411,7 +1423,9 @@ export function App() {
 
               <Show when={isProfileModalOpen()}>
                 <ProfileModal
-                  returnFocusTo={() => profileButton}
+                  returnFocusTo={() =>
+                    railShown && railMode() === 'drawer' ? mobileToggle : profileButton
+                  }
                   onClose={() => {
                     setIsProfileModalOpen(false)
                   }}

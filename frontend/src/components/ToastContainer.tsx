@@ -79,6 +79,7 @@ const ToastIcon: Component<{ type: ToastItem['type'] }> = (props) => (
 export default function ToastContainer() {
   return (
     <div
+      data-toast-container=""
       class={styles.toastContainer}
       classList={{ [styles.underDrawer]: !getSidebarCollapsed() }}
       role="region"

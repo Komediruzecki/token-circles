@@ -246,7 +246,10 @@ export function OrbitRail(props: OrbitRailProps) {
         e.preventDefault()
         if (!expanded(group)) expand(group, 'key')
         firstLink(group)?.focus()
-      } else if ((e.key === 'ArrowLeft' || e.key === 'Escape') && expanded(group)) {
+      } else if (
+        (e.key === 'ArrowLeft' || (e.key === 'Escape' && drawer() === undefined)) &&
+        expanded(group)
+      ) {
         e.preventDefault()
         collapse(group, true)
       }
@@ -261,7 +264,7 @@ export function OrbitRail(props: OrbitRailProps) {
       } else if (e.key === 'Home' || e.key === 'End') {
         e.preventDefault()
         links[e.key === 'Home' ? 0 : links.length - 1]?.focus()
-      } else if (e.key === 'Escape' || e.key === 'ArrowLeft') {
+      } else if (e.key === 'ArrowLeft' || (e.key === 'Escape' && drawer() === undefined)) {
         e.preventDefault()
         e.stopPropagation()
         collapse(group, true)

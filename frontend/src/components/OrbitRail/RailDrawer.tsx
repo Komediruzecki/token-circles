@@ -89,31 +89,37 @@ export function RailStrip(props: { name: () => string | undefined; page: () => s
     const schedule = () => {
       if (frame === 0) frame = requestAnimationFrame(measure)
     }
-    // The title moves with a scroll, a resize, a page coming in or going, and anything that
-    // grows or shrinks above it.
-    window.addEventListener('scroll', schedule, { passive: true })
-    window.addEventListener('resize', schedule)
-    const main = strip.parentElement?.querySelector(':scope > main')
-    const changes = new MutationObserver(schedule)
-    if (main) changes.observe(main, { childList: true, subtree: true })
-    createEffect(on(railMode, schedule))
+    // Only watch scroll, resize and DOM changes on phone widths where the strip is active.
+    createEffect(() => {
+      if (railMode() !== 'drawer') {
+        setNamed(false)
+        return
+      }
+      window.addEventListener('scroll', schedule, { passive: true })
+      window.addEventListener('resize', schedule)
+      const main = strip.parentElement?.querySelector(':scope > main')
+      const changes = new MutationObserver(schedule)
+      if (main) changes.observe(main, { childList: true, subtree: true })
+      schedule()
+      onCleanup(() => {
+        window.removeEventListener('scroll', schedule)
+        window.removeEventListener('resize', schedule)
+        changes.disconnect()
+        cancelAnimationFrame(frame)
+        frame = 0
+      })
+    })
     // Another page starts unnamed until it is measured: no flash of its name while its code loads.
     createEffect(
       on(
         props.page,
         () => {
           setNamed(false)
-          schedule()
+          if (railMode() === 'drawer') schedule()
         },
         { defer: true }
       )
     )
-    onCleanup(() => {
-      window.removeEventListener('scroll', schedule)
-      window.removeEventListener('resize', schedule)
-      changes.disconnect()
-      cancelAnimationFrame(frame)
-    })
   })
 
   return (
@@ -136,8 +142,7 @@ export function RailDrawer() {
   let scrim!: HTMLDivElement
   const shell = () => scrim.parentElement
   const column = () => shell()?.querySelector<HTMLElement>(':scope > [data-drawer]') ?? null
-  const toggle = () =>
-    shell()?.querySelector<HTMLElement>(':scope > button[aria-label="Toggle sidebar"]') ?? null
+  const toggle = () => shell()?.querySelector<HTMLElement>(':scope > [data-rail-toggle]') ?? null
   const close = () => {
     setSidebarCollapsed(true)
   }
@@ -162,6 +167,12 @@ export function RailDrawer() {
           if (keep.has(el) || el.hasAttribute('inert')) continue
           el.setAttribute('inert', '')
           made.push(el)
+        }
+        // Toasts sit outside the shell under the scrim: keep Tab from reaching them while open.
+        const toasts = document.querySelector<HTMLElement>('[data-toast-container]')
+        if (toasts && !toasts.hasAttribute('inert')) {
+          toasts.setAttribute('inert', '')
+          made.push(toasts)
         }
         const release = lockDocumentScroll()
         const at = column()
@@ -198,7 +209,7 @@ export function RailDrawer() {
     )
 
     // Escape closes the drawer from inside it, or from nowhere in particular. A press something
-    // in the drawer has used, a group folding or the household popover closing, is left alone.
+    // inside the drawer has already handled (such as the household popover closing) is left alone.
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented || drawerState() !== 'open') return
       const at = e.target as Node | null

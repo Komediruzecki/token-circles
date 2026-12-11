@@ -812,6 +812,30 @@ describe("the rail as a phone's drawer", () => {
     expect(document.getElementById('rail-household')).toBeNull()
   })
 
+  it('lets Escape bubble from an open group so one Escape closes the drawer, while Left still folds it', () => {
+    const { host, q } = mount({ drawerOpen: () => true })
+    const planning = groupButton(host, 'Planning')
+    click(planning, 1)
+    expect(planning.getAttribute('aria-expanded')).toBe('true')
+    const onHeader = new KeyboardEvent('keydown', {
+      key: 'Escape',
+      bubbles: true,
+      cancelable: true,
+    })
+    planning.dispatchEvent(onHeader)
+    expect(onHeader.defaultPrevented).toBe(false)
+    expect(planning.getAttribute('aria-expanded')).toBe('true')
+    const first = q('[data-test-id="nav-link-budgets"]')
+    first.focus()
+    const onItem = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+    first.dispatchEvent(onItem)
+    expect(onItem.defaultPrevented).toBe(false)
+    expect(planning.getAttribute('aria-expanded')).toBe('true')
+    key(first, 'ArrowLeft')
+    expect(planning.getAttribute('aria-expanded')).toBe('false')
+    expect(document.activeElement).toBe(planning)
+  })
+
   it('takes no drawer marks on a wider window', () => {
     vi.stubGlobal('matchMedia', (query: string) => ({
       matches: false,

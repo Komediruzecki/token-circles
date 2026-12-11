@@ -138,4 +138,18 @@ describe("a phone's top strip", () => {
     expect(label.hasAttribute('data-shown')).toBe(false)
     expect(strip.getAttribute('aria-hidden')).toBe('true')
   })
+
+  it('does not subscribe to scroll events on desktop widths', () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: false,
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }))
+    resetRailStateForTests()
+    const addSpy = vi.spyOn(window, 'addEventListener')
+    mount('<div><h1>Transactions</h1></div>')
+    expect(addSpy.mock.calls.map(([type]) => type)).not.toContain('scroll')
+    addSpy.mockRestore()
+  })
 })
