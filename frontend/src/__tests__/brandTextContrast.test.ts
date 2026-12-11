@@ -279,7 +279,8 @@ const ICONS = [
   "components/guidance/CircleView.module.css:.check[data-state='met'] .mark",
   'features/RentBuyCalculator.module.css:.breakeven-icon',
   'features/RetirementPage.module.css:.runway-chip-warn svg',
-  'features/BillCalendar.module.css:.popoverPaidCheck',
+  'features/import/ImportNotices.module.css:.afterIcon',
+  'features/loans/Loans.module.css:.card:hover .card-handle',
 ]
 
 describe('words take the text token', () => {
@@ -498,7 +499,9 @@ describe('muted words at full strength', () => {
 describe("a toast's title and action", () => {
   const TOAST = resolve(SRC, 'components/Toast.module.css')
   const kinds: [string, string][] = [
-    ['.toast.info', '--primary-text'],
+    // A toast floats: on --surface-floating and under the pointer its info words take
+    // --primary-hover, the azure main measured there (successTextContrast, floatingEdges).
+    ['.toast.info', '--primary-hover'],
     ['.toast.success', '--success-text'],
     ['.toast.warning', '--warning-text'],
     ['.toast.error', '--danger-text'],
@@ -506,13 +509,13 @@ describe("a toast's title and action", () => {
 
   for (const [kind, token] of kinds) {
     it(`${kind} sets its words in ${token}`, () => {
-      expect(ruleIn(TOAST, kind)).toContain(`--toast-accent-text: var(${token});`)
+      expect(ruleIn(TOAST, kind)).toContain(`--toast-ink: var(${token});`)
     })
   }
 
   for (const selector of ['.title', '.actionBtn']) {
-    it(`${selector} reads --toast-accent-text`, () => {
-      expect(ruleIn(TOAST, selector)).toMatch(/(?<![-\w])color:\s*var\(--toast-accent-text\)/)
+    it(`${selector} reads --toast-ink`, () => {
+      expect(ruleIn(TOAST, selector)).toMatch(/(?<![-\w])color:\s*var\(--toast-ink\)/)
     })
   }
 })

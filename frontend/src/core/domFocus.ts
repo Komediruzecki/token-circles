@@ -96,3 +96,12 @@ export function handFocusTo(
 ): void {
   if (target && control && document.activeElement === control) target.focus()
 }
+
+/**
+ * Inside the Orbit rail's navigation, `<nav aria-label="Main">`, flyouts included. The arrow keys
+ * there open, walk and close a group, so the app's ←/→ period keys stand down for it. The old
+ * sidebar's nav carries no label and is not claimed.
+ */
+export function isInMainNav(el: Element | null): boolean {
+  return Boolean(el?.closest('nav[aria-label="Main"]'))
+}

@@ -14,6 +14,7 @@ import {
   startFullTour,
   startTour,
 } from '../core/spotlightStore'
+import { dialogFocus } from '../utils/dialogFocus'
 import styles from './TourSelectionModal.module.css'
 
 export default function TourSelectionModal() {
@@ -25,6 +26,9 @@ export default function TourSelectionModal() {
   return (
     <div class={styles.overlay} onClick={() => setShowTourSelection(false)}>
       <div
+        ref={(el) => {
+          dialogFocus(el, { onEscape: () => setShowTourSelection(false) })
+        }}
         class={styles.modal}
         role="dialog"
         aria-modal="true"

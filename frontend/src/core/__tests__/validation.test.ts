@@ -323,7 +323,7 @@ describe('validation - a zod refusal in plain words', () => {
   it("passes on a refine's own message, which is written for people", () => {
     const trip = z
       .object({ from: z.string(), to: z.string() })
-      .refine((t) => t.to >= t.from, { message: 'End the trip after it starts.', path: ['to'] })
+      .refine((t) => t.to >= t.from, { error: 'End the trip after it starts.', path: ['to'] })
     expect(zodCheck(trip, { from: '2026-03-02', to: '2026-03-01' })).toEqual({
       ok: false,
       fields: { to: 'End the trip after it starts.' },

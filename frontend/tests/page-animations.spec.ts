@@ -5,12 +5,24 @@
 
 import { expect, test } from '@playwright/test'
 import { login, navigateToRoute, getByTestId } from './test-helpers'
+import type { Locator, Page } from '@playwright/test'
+
+/**
+ * The page's title. With the redesign gate open the page's own h1 is the document's only one, and
+ * it is the one on screen: pages stay mounted after a visit, hidden, and a hidden page's h1 can come
+ * first in the document. With the gate closed the first h1, as this spec always read it: the
+ * sidebar's wordmark, which comes before every page.
+ */
+async function pageTitle(page: Page): Promise<Locator> {
+  const redesign = await page.evaluate(() => document.documentElement.hasAttribute('data-redesign'))
+  return redesign ? page.locator('main h1').filter({ visible: true }) : page.locator('h1').first()
+}
 
 test.describe('Page Animations', () => {
   test('page content is visible', async ({ page }) => {
     await login(page)
     await navigateToRoute(page, 'dashboard')
-    await expect(page.locator('h1').first()).toBeVisible()
+    await expect(await pageTitle(page)).toBeVisible()
   })
 
   test('page content has fadeIn animation class', async ({ page }) => {
@@ -31,10 +43,10 @@ test.describe('Page Animations', () => {
     await navigateToRoute(page, 'dashboard')
 
     await navigateToRoute(page, 'transactions')
-    await expect(page.locator('h1').first()).toBeVisible()
+    await expect(await pageTitle(page)).toBeVisible()
 
     await navigateToRoute(page, 'dashboard')
-    await expect(page.locator('h1').first()).toBeVisible()
+    await expect(await pageTitle(page)).toBeVisible()
   })
 
   test('dashboard loads with all sections visible', async ({ page }) => {
@@ -61,7 +73,7 @@ test.describe('Page Animations', () => {
   test('budgets page renders content', async ({ page }) => {
     await login(page)
     await navigateToRoute(page, 'budgets')
-    await expect(page.locator('h1').first()).toBeVisible({ timeout: 5000 })
+    await expect(await pageTitle(page)).toBeVisible({ timeout: 5000 })
   })
 
   test('goals page renders', async ({ page }) => {
@@ -73,36 +85,36 @@ test.describe('Page Animations', () => {
   test('loans page renders', async ({ page }) => {
     await login(page)
     await navigateToRoute(page, 'loans')
-    await expect(page.locator('h1').first()).toBeVisible({ timeout: 5000 })
+    await expect(await pageTitle(page)).toBeVisible({ timeout: 5000 })
   })
 
   test('bills page renders', async ({ page }) => {
     await login(page)
     await navigateToRoute(page, 'bills')
-    await expect(page.locator('h1').first()).toBeVisible({ timeout: 5000 })
+    await expect(await pageTitle(page)).toBeVisible({ timeout: 5000 })
   })
 
   test('retirement page renders', async ({ page }) => {
     await login(page)
     await navigateToRoute(page, 'retirement')
-    await expect(page.locator('h1').first()).toBeVisible({ timeout: 5000 })
+    await expect(await pageTitle(page)).toBeVisible({ timeout: 5000 })
   })
 
   test('analytics page renders', async ({ page }) => {
     await login(page)
     await navigateToRoute(page, 'analytics')
-    await expect(page.locator('h1').first()).toBeVisible({ timeout: 5000 })
+    await expect(await pageTitle(page)).toBeVisible({ timeout: 5000 })
   })
 
   test('settings page renders', async ({ page }) => {
     await login(page)
     await navigateToRoute(page, 'settings')
-    await expect(page.locator('h1').first()).toBeVisible({ timeout: 5000 })
+    await expect(await pageTitle(page)).toBeVisible({ timeout: 5000 })
   })
 
   test('housing page renders', async ({ page }) => {
     await login(page)
     await navigateToRoute(page, 'housing')
-    await expect(page.locator('h1').first()).toBeVisible({ timeout: 5000 })
+    await expect(await pageTitle(page)).toBeVisible({ timeout: 5000 })
   })
 })

@@ -23,6 +23,7 @@ import { accountMade, confirmAccount, sql } from './db'
 import { E2E_BASE } from './e2e-constants'
 import { isNetworkNoise } from './test-helpers'
 import { SIGN_IN_MESSAGES as SAY } from '../../shared/signInSchema'
+import { expectNoLogout } from './signed-in'
 
 // eslint-disable-next-line sonarjs/no-hardcoded-passwords -- local throwaway fixture account
 const PASSWORD = 'signin-spec-password-1'
@@ -196,7 +197,7 @@ for (const boot of BOOTS) {
         expect(right.answer.status).toBe(401)
         expect(right.answer).toEqual(wrong.answer)
         expect(right.said).toBe(wrong.said)
-        await expect(page.getByRole('button', { name: 'Logout' })).toHaveCount(0)
+        await expectNoLogout(page)
         expect(errors).toEqual([])
       } finally {
         await deleteRunAccount(request, confirmed)

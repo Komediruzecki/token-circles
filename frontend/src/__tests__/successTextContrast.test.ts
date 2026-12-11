@@ -10,7 +10,7 @@
  *
  * A badge's toast has the same small green text: its "See badges" or "See my prints" button, 12px
  * on the toast's surface, was 3.7:1 in `--success` (review D1). Toast.module.css sets it in
- * `--toast-accent-text`, which a success toast points at `--success-text`.
+ * `--success-text` too.
  */
 /* eslint-disable security/detect-non-literal-fs-filename -- the paths are the theme files and the
    one stylesheet named below, not anything supplied from outside this file. */
@@ -91,10 +91,18 @@ describe("a met circle check's word", () => {
 })
 
 describe("a success toast's button", () => {
-  it('is set in --success-text, and the icon and border keep --success', () => {
+  it('is set in --success-text with the icon and the focus ring, and the border keeps --success', () => {
+    // Each kind sets an ink for its text and its marks, and an accent for the edge and the tints.
+    // Dawn's --warning is 2.99:1 on the toast, under the 3:1 a mark needs: the icon and the ring
+    // take the ink, which reads 4.5:1 in every kind and theme.
     const rule = (selector: string) => ruleIn(TOAST_CSS, selector)
-    expect(rule('.actionBtn')).toMatch(/(?<![-\w])color:\s*var\(--toast-accent-text\)/)
-    expect(rule('.toast.success')).toMatch(/--toast-accent-text:\s*var\(--success-text\)/)
+    expect(rule('.toast.success')).toMatch(/--toast-ink:\s*var\(--success-text\)/)
+    expect(rule('.actionBtn')).toMatch(/(?:^|;)\s*color:\s*var\(--toast-ink\)/)
     expect(rule('.toast.success')).toMatch(/--toast-accent:\s*var\(--success\)/)
+    expect(rule('.icon')).toMatch(/color:\s*var\(--toast-ink\)/)
+    expect(rule('.actionBtn:focus-visible,\n.closeBtn:focus-visible')).toMatch(
+      /outline:[^;]*var\(--toast-ink\)/
+    )
+    expect(rule('.toast')).toMatch(/border:[^;]*var\(--toast-accent\)/)
   })
 })

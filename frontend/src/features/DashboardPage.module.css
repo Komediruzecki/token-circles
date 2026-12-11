@@ -34,6 +34,7 @@
   margin-bottom: 16px;
 }
 
+.page-title h1,
 .page-title h2 {
   font-size: 24px;
   font-weight: 700;
@@ -456,6 +457,7 @@
 
 .modal {
   background: var(--card-bg);
+  border: 1px solid var(--border-dialog);
   border-radius: var(--radius);
   box-shadow: var(--shadow-lg);
   width: 100%;

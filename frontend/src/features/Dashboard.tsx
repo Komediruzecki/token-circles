@@ -17,6 +17,7 @@ import Sparkline from '../components/Dashboard/Sparkline'
 import { DashboardSettings } from '../components/DashboardSettings'
 import DashboardNextStep from '../components/guidance/DashboardNextStep'
 import InfoTip from '../components/InfoTip'
+import PageTitle from '../components/PageTitle'
 import PeriodBar from '../components/PeriodBar'
 import { SkeletonCard, SkeletonChart } from '../components/Skeleton'
 import {
@@ -39,6 +40,7 @@ import { usePeriod } from '../core/periodStore'
 import { adoptBrowserGoal } from '../core/savingsGoal'
 import { spotlightActive, spotlightStep, tourSteps } from '../core/spotlightStore'
 import { theme } from '../core/theme'
+import { dialogFocus } from '../utils/dialogFocus'
 import { localToday, monthPeriod, periodsEqual, toRange, toYYYYMM } from '../utils/period'
 import { daysToDue, dueDateLabel, dueInWords, nextDue } from './billDue'
 import {
@@ -547,7 +549,7 @@ export default function Dashboard() {
             period selectors off the title row is what lets everything breathe at any width. */}
         <div class={styles.headerTopRow}>
           <div class={styles.pageTitle}>
-            <h2>Dashboard</h2>
+            <PageTitle>Dashboard</PageTitle>
             <p data-test-id="dashboard-subtitle">Your financial overview</p>
           </div>
           <div class={styles.headerButtons}>
@@ -912,7 +914,13 @@ export default function Dashboard() {
           <Show when={showSettingsModal()}>
             <div class={styles.modalOverlay} onClick={() => setShowSettingsModal(false)}>
               <div
+                ref={(el) => {
+                  dialogFocus(el, { onEscape: () => setShowSettingsModal(false) })
+                }}
                 class={`${styles.modal} ${styles.modalMd}`}
+                role="dialog"
+                aria-modal="true"
+                aria-label="Dashboard Views"
                 onClick={(e) => {
                   e.stopPropagation()
                 }}

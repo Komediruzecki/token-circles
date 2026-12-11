@@ -9,6 +9,7 @@ import { applyDemoModeFromUrl } from './core/demoMode'
 import { consumeEmailVerifyRedirect } from './core/emailVerification'
 import { consumeForgotPasswordLink } from './core/forgotPasswordLink'
 import { applyPlanIntentFromUrl } from './core/planIntent'
+import { applyRedesignGate } from './core/redesignGate'
 import { Root } from './Root'
 
 // Install the stale-chunk recovery listeners before anything renders, so a failed dynamic
@@ -23,6 +24,10 @@ applyDemoModeFromUrl()
 // to server mode instead. Same reason it lives here, and the only reason it needs no reload of
 // its own — <App/> reads the storage mode on the way in.
 applyPlanIntentFromUrl()
+
+// The redesign gate (core/redesignGate.ts) is read once, here, so `<html data-redesign>` is in
+// place before the app's first paint and the redesign's CSS never swaps in under the user.
+applyRedesignGate()
 
 // `beforeinstallprompt` fires early and is never replayed, and the event itself is the only
 // handle on the native install sheet — miss it and the app can never offer installation at all.
