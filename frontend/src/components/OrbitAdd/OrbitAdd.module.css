@@ -83,10 +83,15 @@
   transition: transform var(--motion-base) var(--ease-standard);
 }
 
-/* Open, it is the close: navy with the accent ring an open rail group wears, over the fan, and
-   the accent's glow under it. */
-.open[data-open] {
+/* Over the fan while it is open and while it fades out after: under the fading dimming it would
+   show dimmed for a moment as the fan shuts. */
+.button[data-raised] {
   z-index: 113;
+}
+
+/* Open, it is the close: navy with the accent ring an open rail group wears, and the accent's
+   glow under it. */
+.open[data-open] {
   background: var(--sidebar-raise);
   color: var(--sidebar-active-text);
   box-shadow:

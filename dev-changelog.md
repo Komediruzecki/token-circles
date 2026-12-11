@@ -6445,9 +6445,10 @@ chunks.
   px with a mouse and 178 px on touch (`orbitAddGeometry.ts`, measured with the text face's own
   advances). Focus goes to the top chip; the arrows, Home and End walk the chips without wrapping
   (`orbitAddKeys.ts`); Enter or Space picks one; Escape, Tab, the close or a press outside shut the
-  fan with focus back on the button, and a page change shuts it too. While it is open the arrows
-  stay with it rather than switching the period, and the passkey offer steps aside. On a page
-  without adds the button is "Add transaction" and opens the quick entry at once.
+  fan with focus back on the button, and a page change shuts it too. The button stays above the
+  fan until the fan has faded out (`data-raised`), so it never shows dimmed as the fan shuts. While
+  it is open the arrows stay with it rather than switching the period, and the passkey offer steps
+  aside. On a page without adds the button is "Add transaction" and opens the quick entry at once.
 - **A chunk that can fail** (`components/OrbitAdd/lazyOrbitAdd.ts`). `index.tsx` asks for it right
   after the gate, only where the gate can open: the import sits behind the gate's test written out
   in that file, so a build with the gate closed has no import to make. App draws it in the shared
@@ -6556,7 +6557,7 @@ chunks.
   574 files, 8,072 tests. Browser, in `tests/redesign/` with the gate opened by each
   spec: `orbit-add.spec.ts` (the fan on Bills, Accounts and Transactions at 1280 and 390 px, every
   way to shut it, focus back, each chip's dialog, axe on the open fan, the light theme, every request
-  for the fan's chunk failing, the button and the open fan with a 34 px bottom inset, and the chips
+  for the fan's chunk failing, with Accounts' own add drawn, working and highlighted by its tour, the button and the open fan with a 34 px bottom inset, and the chips
   with two toasts up on a phone), `header-adds.spec.ts` (no add in a header with the gate open, every
   one with it closed, Auto-categorize and the Recurring list's add row at work where they now sit,
   the row's height on a phone and a touch screen, and the subscription tools under the tabs),
@@ -6566,8 +6567,9 @@ chunks.
   on a phone and a touch screen), `orbit-add-backdrop.spec.ts` (behind the fan on Bills, Accounts,
   Portfolio and Categories at 1280 and 390 px in both themes: the page dimmed evenly, no page text
   above 1.3:1 behind the fan away from the screen's edges, the soft focus adding no darkness, easing
-  out with no edge and fading as the fan shuts, and the dimming alone with less transparency asked
-  for), `transactions-first-read.spec.ts`, `add-button-clearance.spec.ts` (the sweep above, every
+  out with no edge and fading as the fan shuts, the button half way through shutting drawn as at
+  rest, the dimming alone with less transparency asked for, and page text counted only where it is
+  drawn, with Bills' list served longer so it runs under the fan on a fresh seed), `transactions-first-read.spec.ts`, `add-button-clearance.spec.ts` (the sweep above, every
   2 px, on the demo: nine cases, of which all but Bills at 1280 failed before the rules), and, on a
   build, `add-button-build.spec.ts` (the fan's chunk in its own files; refused, one reload on its
   own, then the quick-add button, the pages' own adds and tours that point at them, and no more

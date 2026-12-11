@@ -11,11 +11,12 @@ import {
   ONLY_THE_BACKDROP,
   ONLY_THE_SOFT_FOCUS_ON_SQUARES,
   openFan,
+  pixelDifference,
   softFocusStrength,
   steadyShot,
   textBoxesIn,
 } from './orbit-add-backdrop-helpers'
-import { colourOf, openGate, waitForApp } from './orbit-add-helpers'
+import { colourOf, openGate, orbitAdd, waitForApp } from './orbit-add-helpers'
 import type { Page } from '@playwright/test'
 
 /**
@@ -270,6 +271,78 @@ for (const { name, viewport } of SIZES) {
         await attach({ halfWay: strength })
         expect(strength.overBox, 'still out of focus half way').toBeGreaterThan(0.2)
         expect(strength.overBox, 'and on its way back').toBeLessThan(0.9)
+      })
+
+      test('shutting, the button stays above the fading backdrop and looks as it does at rest', async ({
+        page,
+        context,
+      }) => {
+        await openGate(page, { theme })
+        await waitForApp(page, 'bills', 'bills-header')
+        // The button turns from the close back to its resting look in one step, so whatever
+        // differs from rest below is what is drawn over it.
+        await page.addStyleTag({
+          content: `[data-test-id="orbit-add-btn"], [data-test-id="orbit-add-btn"] * {
+            transition: none !important; }`,
+        })
+        const button = orbitAdd(page)
+        await button.focus()
+        // Inside the button's edge: its own opaque disc and plus, with no page behind.
+        const inner = await button.evaluate((el) => {
+          const r = el.getBoundingClientRect()
+          const inset = r.width * 0.15
+          return {
+            left: r.left + inset,
+            top: r.top + inset,
+            right: r.right - inset,
+            bottom: r.bottom - inset,
+          }
+        })
+        const rest = await steadyShot(page)
+        await openFan(page)
+        // Shut from the button and held half way: the fades paused there, and the timers the
+        // press starts (the one that ends the fade among them) held back until the shot is taken.
+        await button.evaluate((el) => {
+          const held: (() => void)[] = []
+          const realTimeout = window.setTimeout.bind(window)
+          window.setTimeout = ((fn: () => void) => {
+            held.push(fn)
+            return 0
+          }) as unknown as typeof window.setTimeout
+          try {
+            ;(el as HTMLButtonElement).click()
+          } finally {
+            window.setTimeout = realTimeout
+          }
+          const fan = document.querySelector('[data-test-id="orbit-add-fan"]')
+          for (const animation of fan?.getAnimations({ subtree: true }) ?? []) {
+            const duration = Number(animation.effect?.getComputedTiming().duration ?? 0)
+            animation.pause()
+            animation.currentTime = duration / 2
+          }
+          Object.assign(window, {
+            endHeldShut: () => {
+              held.forEach((fn) => {
+                fn()
+              })
+            },
+          })
+        })
+        await expect(page.getByTestId('orbit-add-fan')).toHaveAttribute('data-state', 'closing')
+        const halfShut = await page.screenshot({ animations: 'allow', caret: 'hide' })
+        const difference = await inBlankPage(context, [rest, halfShut], pixelDifference, {
+          box: inner,
+          scale: 2,
+        })
+        await attach({ inner, difference })
+        await page.evaluate(() => {
+          ;(window as unknown as { endHeldShut: () => void }).endHeldShut()
+        })
+        await expect(page.getByTestId('orbit-add-fan')).toHaveAttribute('data-state', 'closed')
+        expect(
+          difference.most,
+          'the button half way through shutting, against rest'
+        ).toBeLessThanOrEqual(2)
       })
     })
   }

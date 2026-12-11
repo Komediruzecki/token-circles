@@ -214,6 +214,31 @@ export async function inBlankPage<A, R>(
 }
 
 /**
+ * How far the second shot strays from the first over `box` (CSS pixels): the largest difference in
+ * any colour channel, and the mean over the box's pixels of their largest.
+ */
+export function pixelDifference({ box, scale }: { box: Box; scale: number }) {
+  const [first, second] = (globalThis as unknown as { shots: Shot[] }).shots
+  let most = 0
+  let sum = 0
+  let n = 0
+  for (let y = Math.ceil(box.top * scale); y < Math.floor(box.bottom * scale); y++) {
+    for (let x = Math.ceil(box.left * scale); x < Math.floor(box.right * scale); x++) {
+      const i = (y * first.width + x) * 4
+      const d = Math.max(
+        Math.abs(first.data[i] - second.data[i]),
+        Math.abs(first.data[i + 1] - second.data[i + 1]),
+        Math.abs(first.data[i + 2] - second.data[i + 2])
+      )
+      most = Math.max(most, d)
+      sum += d
+      n++
+    }
+  }
+  return { most, mean: n ? Math.round((sum / n) * 100) / 100 : 0 }
+}
+
+/**
  * For each text box, the strongest contrast between a pixel its glyphs drew and the same pixel
  * without them: away from the screen's edges, and within `edge` CSS px of them, where a blur runs
  * out of page to take in (the screen ends) and so has less to spread a glyph over.

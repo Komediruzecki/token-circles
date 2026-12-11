@@ -260,6 +260,7 @@ export function OrbitAdd(props: OrbitAddProps) {
         class={styles.button}
         classList={{ [styles.open]: isOpen() }}
         data-open={isOpen() ? '' : undefined}
+        data-raised={state() === 'closed' ? undefined : ''}
         data-test-id="orbit-add-btn"
         data-tour="orbit-add"
         aria-label={hasFan() ? 'Add' : ADD_TRANSACTION.label}
