@@ -6113,6 +6113,14 @@ differently.
   flyout padding, the link switch and the household. Three of the redesign's cases stay in the
   `@smoke` set; the rest run with the full suite.
 
+### CI: the pull request browser job runs in two shards
+
+- **The smoke subset is split two ways on pull requests** (`.github/workflows/e2e.yml`). One job ran all of
+  it. At 224 tests that took 17 to 24 minutes of the job's 25-minute bound (twelve runs, 4 to 10 Dec), and on
+  10 Dec a run was cancelled with nothing failed after its browser download took six minutes. Each shard now
+  runs about 113 tests on its own Worker and database. On a pull request the job names become
+  `E2E Tests (1/2)` and `E2E Tests (2/2)`. A push to main still runs the whole suite in four shards.
+
 ### Lines for CHANGELOG.md when the benchmarks gate opens
 
 The production build holds back the benchmarks and the questions that choose their figures
