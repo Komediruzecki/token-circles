@@ -32,14 +32,14 @@ export default function TourSelectionModal() {
         class={styles.modal}
         role="dialog"
         aria-modal="true"
-        aria-label="Take a Tour"
+        aria-labelledby="tour-selection-title"
         onClick={(e) => {
           e.stopPropagation()
         }}
       >
         <div class={styles.header}>
           <div>
-            <h2>Take a Tour</h2>
+            <h2 id="tour-selection-title">Take a Tour</h2>
             <p>
               {completedCount()}/{totalCount()} tours completed
             </p>
