@@ -5,6 +5,11 @@ import { getProfileIds } from '../profile';
 import { HttpError } from '../http';
 import * as db from '../db';
 import { localNow } from '../local-date';
+import {
+  excludeCategorySql,
+  includeExcludedFromRequest,
+  queryDataScopeSummary,
+} from '../category-exclusion';
 import { daysOfWeek, weekLabel, weeksAsked, weeksOfMonth } from '../../../shared/calendarWeeks';
 
 // Port of backend/routes/analytics.js — read-only stats/analytics aggregations.
@@ -21,6 +26,8 @@ export const analyticsRoutes = new Hono<AppEnv>();
 analyticsRoutes.get('/api/stats/monthly', requireAuth, async (c) => {
   const pids = await getProfileIds(c);
   const inClause = pids.map(() => '?').join(',');
+  const includeExcluded = includeExcludedFromRequest(c);
+  const exclSql = excludeCategorySql(includeExcluded, 'c');
   const months = c.req.query('months') ?? '24';
   // Ends today on the person's calendar. The app dates what they enter with their own date, so a
   // range ending on the UTC date left out everything entered between local midnight and the UTC
@@ -40,12 +47,13 @@ analyticsRoutes.get('/api/stats/monthly', requireAuth, async (c) => {
   const rows = await db.all<{ month: string; type: string | null; total: number | null }>(
     c.env.DB,
     `
-      SELECT strftime('%Y-%m', date) as month, type,
-        SUM(COALESCE(amount_local, amount)) as total, COUNT(*) as count
-      FROM transactions
-      WHERE profile_id IN (${inClause})
-        AND date >= ? AND date <= ? AND type IN ('income', 'expense')
-      GROUP BY month, type
+      SELECT strftime('%Y-%m', t.date) as month, t.type,
+        SUM(COALESCE(t.amount_local, t.amount)) as total, COUNT(*) as count
+      FROM transactions t
+      LEFT JOIN categories c ON t.category_id = c.id AND c.profile_id = t.profile_id
+      WHERE t.profile_id IN (${inClause})
+        AND t.date >= ? AND t.date <= ? AND t.type IN ('income', 'expense')${exclSql}
+      GROUP BY month, t.type
       ORDER BY month
     `,
     ...pids,
@@ -74,15 +82,18 @@ analyticsRoutes.get('/api/analytics/daily-heatmap', requireAuth, async (c) => {
 
   const pids = await getProfileIds(c);
   const inClause = pids.map(() => '?').join(',');
+  const includeExcluded = includeExcludedFromRequest(c);
+  const exclSql = excludeCategorySql(includeExcluded, 'c');
 
   const rows = await db.all<{ date: string; total: number | null }>(
     c.env.DB,
-    `SELECT date, SUM(COALESCE(amount_local, amount)) as total
-       FROM transactions
-       WHERE profile_id IN (${inClause})
-         AND substr(date, 1, 4) = ?
-         AND type = ?
-       GROUP BY date`,
+    `SELECT t.date, SUM(COALESCE(t.amount_local, t.amount)) as total
+       FROM transactions t
+       LEFT JOIN categories c ON t.category_id = c.id AND c.profile_id = t.profile_id
+       WHERE t.profile_id IN (${inClause})
+         AND substr(t.date, 1, 4) = ?
+         AND t.type = ?${exclSql}
+       GROUP BY t.date`,
     ...pids,
     String(year),
     type
@@ -93,7 +104,14 @@ analyticsRoutes.get('/api/analytics/daily-heatmap', requireAuth, async (c) => {
     dates[r.date] = r.total;
   }
 
-  return c.json({ dates, year, type });
+  const dataScope = await queryDataScopeSummary(
+    c.env.DB,
+    pids,
+    { startDate: `${year}-01-01`, endDate: `${year}-12-31`, type },
+    includeExcluded
+  );
+
+  return c.json({ dates, year, type, ...(dataScope ? { dataScope } : {}) });
 });
 
 // ── GET /api/analytics/distinct-years ─────────────────────────────────────────
@@ -133,6 +151,8 @@ analyticsRoutes.get('/api/analytics/weeks', requireAuth, async (c) => {
 analyticsRoutes.get('/api/analytics/category-trends', requireAuth, async (c) => {
   const pids = await getProfileIds(c);
   const inClause = pids.map(() => '?').join(',');
+  const includeExcluded = includeExcludedFromRequest(c);
+  const exclSql = excludeCategorySql(includeExcluded, 'c');
   const year = parseInt(c.req.query('year') || '') || localNow(c).getFullYear();
   const monthQ = c.req.query('month');
   const month = monthQ ? String(monthQ).padStart(2, '0') : null;
@@ -180,7 +200,7 @@ analyticsRoutes.get('/api/analytics/category-trends', requireAuth, async (c) => 
     cat_color: string | null;
   }>(
     c.env.DB,
-    `SELECT t.date, COALESCE(t.amount_local, t.amount) as amount, c.id as cat_id, c.name as cat_name, c.color as cat_color FROM transactions t JOIN categories c ON t.category_id = c.id AND c.profile_id = t.profile_id WHERE t.profile_id IN (${inClause}) AND t.type = ? AND t.date >= ? AND t.date <= ? ORDER BY t.date`,
+    `SELECT t.date, COALESCE(t.amount_local, t.amount) as amount, c.id as cat_id, c.name as cat_name, c.color as cat_color FROM transactions t JOIN categories c ON t.category_id = c.id AND c.profile_id = t.profile_id WHERE t.profile_id IN (${inClause}) AND t.type = ? AND t.date >= ? AND t.date <= ?${exclSql} ORDER BY t.date`,
     ...pids,
     type,
     startStr,
@@ -189,7 +209,7 @@ analyticsRoutes.get('/api/analytics/category-trends', requireAuth, async (c) => 
 
   const categories = await db.all<{ id: number; name: string; color: string | null }>(
     c.env.DB,
-    `SELECT id, name, color FROM categories WHERE profile_id IN (${inClause}) AND type = ? ORDER BY name`,
+    `SELECT c.id, c.name, c.color FROM categories c WHERE c.profile_id IN (${inClause}) AND c.type = ?${exclSql} ORDER BY c.name`,
     ...pids,
     type
   );
@@ -278,13 +298,26 @@ analyticsRoutes.get('/api/analytics/category-trends', requireAuth, async (c) => 
       return totalB - totalA;
     });
 
-  return c.json({ labels, datasets, numDays });
+  const dataScope = await queryDataScopeSummary(
+    c.env.DB,
+    pids,
+    {
+      startDate: startStr,
+      endDate: endStr,
+      type: type === 'income' ? 'income' : 'expense',
+    },
+    includeExcluded
+  );
+
+  return c.json({ labels, datasets, numDays, ...(dataScope ? { dataScope } : {}) });
 });
 
 // ── GET /api/analytics/sankey (Budget vs Actual) ──────────────────────────────
 analyticsRoutes.get('/api/analytics/sankey', requireAuth, async (c) => {
   const pids = await getProfileIds(c);
   const inClause = pids.map(() => '?').join(',');
+  const includeExcluded = includeExcludedFromRequest(c);
+  const exclSql = excludeCategorySql(includeExcluded, 'c');
   const year = parseInt(c.req.query('year') || '') || localNow(c).getFullYear();
   const monthQ = c.req.query('month');
   const month = monthQ ? String(monthQ).padStart(2, '0') : null;
@@ -313,7 +346,7 @@ analyticsRoutes.get('/api/analytics/sankey', requireAuth, async (c) => {
       FROM budgets b
       JOIN categories c ON b.category_id = c.id AND c.profile_id = b.profile_id
       WHERE b.profile_id IN (${inClause}) AND (b.period = 'month' OR b.period = 'monthly')
-      AND strftime('%Y-%m', b.start_date) = ?
+      AND strftime('%Y-%m', b.start_date) = ?${exclSql}
       GROUP BY b.category_id
     `,
     ...pids,
@@ -326,7 +359,8 @@ analyticsRoutes.get('/api/analytics/sankey', requireAuth, async (c) => {
     `
       SELECT t.category_id, SUM(COALESCE(t.amount_local, t.amount)) as actual_amount
       FROM transactions t
-      WHERE t.profile_id IN (${inClause}) AND t.type = 'expense' AND t.date >= ? AND t.date <= ?
+      LEFT JOIN categories c ON t.category_id = c.id AND c.profile_id = t.profile_id
+      WHERE t.profile_id IN (${inClause}) AND t.type = 'expense' AND t.date >= ? AND t.date <= ?${exclSql}
       GROUP BY t.category_id
     `,
     ...pids,
@@ -343,7 +377,7 @@ analyticsRoutes.get('/api/analytics/sankey', requireAuth, async (c) => {
   // budget row this month).
   const cats = await db.all<{ id: number; name: string; color: string | null }>(
     c.env.DB,
-    `SELECT id, name, color FROM categories WHERE profile_id IN (${inClause})`,
+    `SELECT c.id, c.name, c.color FROM categories c WHERE c.profile_id IN (${inClause})${exclSql}`,
     ...pids
   );
   const catMap = new Map(cats.map((cat) => [cat.id, cat]));
@@ -372,9 +406,16 @@ analyticsRoutes.get('/api/analytics/sankey', requireAuth, async (c) => {
     ...budgetMap.keys(),
     ...actualSpending.map((a) => a.category_id),
   ]);
+  const dataScope = await queryDataScopeSummary(
+    c.env.DB,
+    pids,
+    { startDate: startStr, endDate: endStr, type: 'expense' },
+    includeExcluded
+  );
+
   // Nothing to visualize — let the UI show its empty state.
   if (catIds.size === 0) {
-    return c.json({ nodes: [], links: [], hasBudgets: false });
+    return c.json({ nodes: [], links: [], hasBudgets: false, ...(dataScope ? { dataScope } : {}) });
   }
 
   const hasBudgets = budgets.length > 0;
@@ -434,5 +475,5 @@ analyticsRoutes.get('/api/analytics/sankey', requireAuth, async (c) => {
     });
   }
 
-  return c.json({ nodes, links, hasBudgets });
+  return c.json({ nodes, links, hasBudgets, ...(dataScope ? { dataScope } : {}) });
 });

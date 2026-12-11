@@ -9,6 +9,28 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
+### Category exclusions from totals and `<DataScopeInfo />` indicator
+
+- **Categories can be excluded from income/expense totals and charts**
+  (`worker/migrations/0042_category_exclude_from_totals.sql`, `shared/categorySchema.ts`,
+  `shared/dataScope.ts`, `worker/src/category-exclusion.ts`,
+  `frontend/src/core/storage/handlers/dataScope.ts`). Marking a category (such as `Borrowed`,
+  `Reimbursements`, or internal pass-throughs) with `exclude_from_totals = 1` keeps its
+  transactions out of `/api/dashboard`, `/api/dashboard/summary`, `/api/dashboard/charts`,
+  `/api/stats/monthly`, `/api/analytics/*`, `/api/reports/*`, client-side PDFs, and MCP
+  `summarize_spending` / `get_overview` by default while leaving account balances, net worth, and
+  `momBalanceDelta` untouched. Passing `?include_excluded=1` (or `includeExcluded: true` over MCP)
+  includes them on demand.
+  - Whenever exclusions are active (or `?include_excluded=1` is passed), object responses attach
+    `dataScope` listing exact excluded categories and period sums; profiles without excluded
+    categories keep existing response shapes unchanged.
+  - Added the `"Exclude from totals & charts"` checkbox and `"Excluded from totals"` card badge on
+    `Categories.tsx` (`categoryForm.ts`).
+  - Added `<DataScopeInfo />` (`frontend/src/components/DataScopeInfo.tsx`, wrapping `InfoTip`)
+    across Dashboard and Analytics KPI cards and chart headers: displays an active indicator dot
+    whenever exclusions, multi-profile selection, or tag filters apply, lists exact excluded
+    categories and period sums, and provides a one-click `"Include excluded in this view"` toggle.
+
 ### Bank import: account-synced personal rules, JSON/CSV import-export, and MCP tools
 
 - **Personal bank-import rules persist per profile** (`worker/migrations/0041_bank_import_rules.sql`,
@@ -410,8 +432,11 @@ All notable changes to Token Circles are documented here. The format is based on
 - `wrangler.jsonc` adds a fourth trigger, `30 8 * * *`, to dev and prod: the week-one mails run on
   it alone. The deploy registers it; nothing else is needed.
 - `0041_bank_import_rules.sql` adds one table, `bank_import_rules (profile_id, base_group, mode,
-notes, category_rules_json, transfer_rules_json, updated_at)` keyed by `profile_id`. Safe to
+  notes, category_rules_json, transfer_rules_json, updated_at)` keyed by `profile_id`. Safe to
   apply before the code: nothing before it reads or writes it.
+- `0042_category_exclude_from_totals.sql` adds `categories.exclude_from_totals INTEGER NOT NULL
+  DEFAULT 0`. Safe to apply before the code: existing categories default to `0` (included) and
+  prior Worker inserts name their columns explicitly. (Numbered after `0041_bank_import_rules.sql`.)
 
 ### Account email and sign-in
 

@@ -8,6 +8,12 @@ import {
   generateTaxSummaryPdf,
 } from '../clientPdfReports'
 import { getDB } from '../idb'
+import {
+  computeLocalDataScope,
+  excludedCategoryIds,
+  filterExcludedTransactions,
+  includeExcludedFromQuery,
+} from './dataScope'
 import { adapter, getAmount, json } from './helpers'
 
 export async function reportHandler(ctx: {
@@ -69,11 +75,14 @@ export async function reportHandler(ctx: {
         txns.push(...(await db.getAllFromIndex('transactions', 'by_profile', pid)))
       }
 
+      const includeExcluded = includeExcludedFromQuery(query)
+      const excludedIds = excludedCategoryIds(cats)
       const startStr = `${year}-01-01`
       const endStr = `${year}-12-31`
-      const rows = txns.filter(
+      const periodRows = txns.filter(
         (t) => t.type === 'expense' && t.date >= startStr && t.date <= endStr
       )
+      const rows = filterExcludedTransactions(periodRows, excludedIds, includeExcluded)
       const catMap = new Map(cats.map((c) => [c.id, c]))
 
       const taxDeductible: { category_name: string; amount: number }[] = []
@@ -97,6 +106,8 @@ export async function reportHandler(ctx: {
         return map
       }
 
+      const dataScope = computeLocalDataScope(cats, periodRows, includeExcluded, 'expense')
+
       return json({
         year,
         taxDeductibleTotal: taxDeductible.reduce((s, r) => s + r.amount, 0),
@@ -105,6 +116,7 @@ export async function reportHandler(ctx: {
         taxDeductibleCategories: byCategory(taxDeductible),
         nonDeductibleCategories: byCategory(nonDeductible),
         transactionCount: rows.length,
+        ...(dataScope ? { dataScope } : {}),
       })
     }
 
@@ -118,9 +130,12 @@ export async function reportHandler(ctx: {
         txns.push(...(await db.getAllFromIndex('transactions', 'by_profile', pid)))
       }
 
+      const includeExcluded = includeExcludedFromQuery(query)
+      const excludedIds = excludedCategoryIds(cats)
       const startStr = `${year}-01-01`
       const endStr = `${year}-12-31`
-      const rows = txns.filter((t) => t.date >= startStr && t.date <= endStr)
+      const periodRows = txns.filter((t) => t.date >= startStr && t.date <= endStr)
+      const rows = filterExcludedTransactions(periodRows, excludedIds, includeExcluded)
       const catMap = new Map(cats.map((c) => [c.id, c]))
 
       const normalizedRows = rows.map((r) => ({
@@ -146,6 +161,7 @@ export async function reportHandler(ctx: {
 
       const incomeTotal = income.reduce((s, r) => s + r.amount, 0)
       const expenseTotal = expenses.reduce((s, r) => s + r.amount, 0)
+      const dataScope = computeLocalDataScope(cats, periodRows, includeExcluded)
 
       return json({
         year,
@@ -157,6 +173,7 @@ export async function reportHandler(ctx: {
             ? parseFloat((((incomeTotal - expenseTotal) / incomeTotal) * 100).toFixed(1))
             : 0,
         transactionCount: rows.length,
+        ...(dataScope ? { dataScope } : {}),
       })
     }
 

@@ -8,6 +8,12 @@ import {
   weeksOfMonth,
 } from '../../../../../shared/calendarWeeks'
 import { seedDefaultCategories } from '../idb'
+import {
+  computeLocalDataScope,
+  excludedCategoryIds,
+  filterExcludedTransactions,
+  includeExcludedFromQuery,
+} from './dataScope'
 import { adapter, getAmount, json } from './helpers'
 
 export async function analyticsDistinctYears(): Promise<Response> {
@@ -51,7 +57,11 @@ export async function analyticsDailyHeatmap(query: URLSearchParams): Promise<Res
     const type = query.get('type') === 'income' ? 'income' : 'expense'
 
     const allTxns = await adapter.listTransactions()
-    const rows = allTxns.filter((t) => t.date.startsWith(String(year)) && t.type === type)
+    const allCats = await adapter.listCategories()
+    const includeExcluded = includeExcludedFromQuery(query)
+    const excludedIds = excludedCategoryIds(allCats)
+    const periodRows = allTxns.filter((t) => t.date.startsWith(String(year)) && t.type === type)
+    const rows = filterExcludedTransactions(periodRows, excludedIds, includeExcluded)
 
     const dates: Record<string, number> = {}
     for (const t of rows) {
@@ -59,7 +69,9 @@ export async function analyticsDailyHeatmap(query: URLSearchParams): Promise<Res
       dates[t.date] += getAmount(t as unknown as Record<string, unknown>)
     }
 
-    return json({ dates, year, type })
+    const dataScope = computeLocalDataScope(allCats, periodRows, includeExcluded, type)
+
+    return json({ dates, year, type, ...(dataScope ? { dataScope } : {}) })
   } catch (err) {
     return json({ error: (err as Error).message }, 500)
   }
@@ -103,8 +115,14 @@ export async function analyticsCategoryTrends(query: URLSearchParams): Promise<R
     const numDays = Math.round((edDate.getTime() - sdDate.getTime()) / 86400000) + 1
 
     const allTxns = await adapter.listTransactions()
-    const cats = await adapter.listCategories(type as 'income' | 'expense')
-    const txns = allTxns.filter((t) => t.type === type && t.date >= startStr && t.date <= endStr)
+    const allTypeCats = await adapter.listCategories(type as 'income' | 'expense')
+    const includeExcluded = includeExcludedFromQuery(query)
+    const excludedIds = excludedCategoryIds(allTypeCats)
+    const cats = includeExcluded ? allTypeCats : allTypeCats.filter((c) => !excludedIds.has(c.id))
+    const periodTxns = allTxns.filter(
+      (t) => t.type === type && t.date >= startStr && t.date <= endStr
+    )
+    const txns = filterExcludedTransactions(periodTxns, excludedIds, includeExcluded)
 
     // Generate labels based on view level
     const labels: string[] = []
@@ -203,8 +221,10 @@ export async function analyticsCategoryTrends(query: URLSearchParams): Promise<R
         cmpStart = `${cmpYear}-01-01`
         cmpEnd = `${cmpYear}-12-31`
       }
-      const cmpTxns = allTxns.filter(
-        (t) => t.type === type && t.date >= cmpStart && t.date <= cmpEnd
+      const cmpTxns = filterExcludedTransactions(
+        allTxns.filter((t) => t.type === type && t.date >= cmpStart && t.date <= cmpEnd),
+        excludedIds,
+        includeExcluded
       )
 
       const cmpCatData: Record<string, { category: string; color: string; data: number[] }> = {}
@@ -225,15 +245,30 @@ export async function analyticsCategoryTrends(query: URLSearchParams): Promise<R
       }
       const cmpDatasets = Object.values(cmpCatData).filter((d) => d.data.some((v) => v > 0))
 
+      const dataScope = computeLocalDataScope(
+        allTypeCats,
+        periodTxns,
+        includeExcluded,
+        type === 'income' ? 'income' : 'expense'
+      )
+
       return json({
         labels,
         datasets,
         numDays,
         compare: { labels, datasets: cmpDatasets },
+        ...(dataScope ? { dataScope } : {}),
       })
     }
 
-    return json({ labels, datasets, numDays })
+    const dataScope = computeLocalDataScope(
+      allTypeCats,
+      periodTxns,
+      includeExcluded,
+      type === 'income' ? 'income' : 'expense'
+    )
+
+    return json({ labels, datasets, numDays, ...(dataScope ? { dataScope } : {}) })
   } catch (err) {
     return json({ error: (err as Error).message }, 500)
   }
@@ -252,7 +287,10 @@ export async function analyticsSankey(query: URLSearchParams): Promise<Response>
 
     const allTxns = await adapter.listTransactions()
     const budgets = await adapter.listBudgets()
-    const cats = await adapter.listCategories()
+    const allCats = await adapter.listCategories()
+    const includeExcluded = includeExcludedFromQuery(query)
+    const excludedIds = excludedCategoryIds(allCats)
+    const cats = includeExcluded ? allCats : allCats.filter((c) => !excludedIds.has(c.id))
 
     // Budgets for this month: the rows that start in it, as the Budgets page reads them (D13).
     // listBudgets answers every month's row, and taking the first per category showed the
@@ -260,6 +298,7 @@ export async function analyticsSankey(query: URLSearchParams): Promise<Response>
     // router's schema requires one, so only a write around it leaves one out) is in no month.
     const budgetMap = new Map<number, (typeof budgets)[number]>()
     for (const b of budgets) {
+      if (!includeExcluded && excludedIds.has(b.category_id)) continue
       const inMonth =
         typeof b.start_date === 'string' && b.start_date.slice(0, 7) === startStr.slice(0, 7)
       if (b.period === 'monthly' && inMonth && !budgetMap.has(b.category_id)) {
@@ -269,9 +308,10 @@ export async function analyticsSankey(query: URLSearchParams): Promise<Response>
     const activeBudgets = Array.from(budgetMap.values())
 
     // Get actual spending for this month
-    const profileTxns = allTxns.filter(
+    const rawPeriodTxns = allTxns.filter(
       (t) => t.type === 'expense' && t.date >= startStr && t.date <= endStr
     )
+    const profileTxns = filterExcludedTransactions(rawPeriodTxns, excludedIds, includeExcluded)
 
     // Spending without a category is one row, as on the Worker: a row stored without the key and
     // one stored with null made two Uncategorized nodes of one name.
@@ -302,9 +342,13 @@ export async function analyticsSankey(query: URLSearchParams): Promise<Response>
 
     // Categories to show: any with a budget or actual spending this month.
     const catIds = new Set<number | null>([...budgetMap.keys(), ...actualMap.keys()])
+    const dataScope = computeLocalDataScope(allCats, rawPeriodTxns, includeExcluded, 'expense')
+
     // Nothing to visualize — let the UI show its empty state instead of an
     // orphan "Total Budget"/"Total Actual" pair with no flow between them.
-    if (catIds.size === 0) return json({ nodes: [], links: [], hasBudgets: false })
+    if (catIds.size === 0) {
+      return json({ nodes: [], links: [], hasBudgets: false, ...(dataScope ? { dataScope } : {}) })
+    }
 
     const hasBudgets = activeBudgets.length > 0
     const BUDGET = 'Total Budget'
@@ -362,7 +406,7 @@ export async function analyticsSankey(query: URLSearchParams): Promise<Response>
       })
     }
 
-    return json({ nodes, links, hasBudgets })
+    return json({ nodes, links, hasBudgets, ...(dataScope ? { dataScope } : {}) })
   } catch (err) {
     return json({ error: (err as Error).message }, 500)
   }
@@ -373,7 +417,14 @@ export async function analyticsSankey(query: URLSearchParams): Promise<Response>
 export async function statsMonthly(query: URLSearchParams): Promise<Response> {
   try {
     const months = parseInt(query.get('months') || '24')
-    const profileTxns = await adapter.listTransactions()
+    const includeExcluded = includeExcludedFromQuery(query)
+    const allCats = await adapter.listCategories()
+    const excludedIds = excludedCategoryIds(allCats)
+    const profileTxns = filterExcludedTransactions(
+      await adapter.listTransactions(),
+      excludedIds,
+      includeExcluded
+    )
 
     // Bucket income/expense by YYYY-MM in ONE pass instead of doing three full
     // filter/reduce passes per requested month. Buckets are keyed by

@@ -22,6 +22,13 @@ export const CategorySchema = z.object({
   type: z.enum(['income', 'expense', 'transfer', 'account']),
   parent_id: z.number().nullable(),
   tax_deductible: z.boolean().or(z.number().transform((n) => !!n)),
+  // When true, transactions in this category stay out of income/expense totals and charts by
+  // default while leaving account balances untouched (migration 0042).
+  exclude_from_totals: z
+    .boolean()
+    .or(z.number().transform((n) => !!n))
+    .optional()
+    .default(false),
   // What the category holds (shared/guidance/kinds.ts). A plain string, not an enum of the kinds:
   // a kind a later build adds must not fail the whole list here, as an account type once did.
   // Code that goes by kinds reads them through `effectiveKind`, which ignores one it lacks.

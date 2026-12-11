@@ -73,6 +73,8 @@ interface Category {
   kind?: string | null
   /** 1 or 0 once the person says whether it is needed every month; null while the kind decides. */
   essential?: number | boolean | null
+  /** 1 or true when excluded from income/expense totals and charts by default. */
+  exclude_from_totals?: number | boolean | null
   budget?: number
 }
 
@@ -347,7 +349,17 @@ export default function Categories() {
                         <h3 data-test-id="category-name" class={styles.categoryName}>
                           {category.name}
                         </h3>
-                        <span class={styles.categoryType}>{category.type}</span>
+                        <div class={styles.categoryMeta}>
+                          <span class={styles.categoryType}>{category.type}</span>
+                          <Show when={Boolean(category.exclude_from_totals)}>
+                            <span
+                              class={styles.excludedBadge}
+                              data-test-id="category-excluded-badge"
+                            >
+                              Excluded from totals
+                            </span>
+                          </Show>
+                        </div>
                       </div>
                       <div class={styles.categoryActions}>
                         <button
@@ -615,6 +627,24 @@ export default function Categories() {
                   </span>
                 </div>
               </Show>
+              <div class={styles.formGroup}>
+                <label class={styles.checkRow}>
+                  <input
+                    type="checkbox"
+                    data-test-id="category-exclude-from-totals"
+                    aria-describedby="category-exclude-hint"
+                    checked={categoryForm.values.exclude_from_totals}
+                    onChange={(e) => {
+                      categoryForm.set('exclude_from_totals', e.currentTarget.checked)
+                    }}
+                  />
+                  <span>Exclude from totals &amp; charts</span>
+                </label>
+                <span id="category-exclude-hint" class={styles.fieldHint}>
+                  Leave transactions in this category out of income, expense, and chart totals.
+                  Account balances stay unchanged.
+                </span>
+              </div>
               <Field
                 form={categoryForm}
                 name="icon"

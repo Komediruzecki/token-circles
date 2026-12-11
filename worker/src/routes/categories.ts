@@ -50,7 +50,7 @@ categoriesRoutes.get('/api/categories', requireAuth, async (c) => {
   if (type === 'income' || income === 'true') types.push('income');
   if (type === 'expense' || expense === 'true') types.push('expense');
 
-  let sql = `SELECT c.id, c.name, c.color, c.icon, c.type, c.parent_id, c.tax_deductible, c.kind, c.essential, c.created_at, c.profile_id, p.name as parent_name
+  let sql = `SELECT c.id, c.name, c.color, c.icon, c.type, c.parent_id, c.tax_deductible, c.exclude_from_totals, c.kind, c.essential, c.created_at, c.profile_id, p.name as parent_name
              FROM categories c
              LEFT JOIN categories p ON c.parent_id = p.id AND p.profile_id = c.profile_id
              WHERE c.profile_id IN (${ph})`;
@@ -100,6 +100,7 @@ categoriesRoutes.post('/api/categories', requireAuth, async (c) => {
     type: input.type,
     parent_id: input.parent_id,
     tax_deductible: input.tax_deductible ? 1 : 0,
+    exclude_from_totals: input.exclude_from_totals ? 1 : 0,
     kind: input.kind,
     essential: input.essential,
     profile_id: pid,
@@ -112,6 +113,7 @@ categoriesRoutes.post('/api/categories', requireAuth, async (c) => {
     icon: input.icon,
     type: input.type,
     parent_id: input.parent_id,
+    exclude_from_totals: input.exclude_from_totals ? 1 : 0,
     kind: input.kind,
     essential: input.essential,
     profile_id: pid,
@@ -367,6 +369,9 @@ categoriesRoutes.put('/api/categories/:id', requireAuth, async (c) => {
 
   const columns: Record<string, unknown> = { ...patch };
   if (patch.tax_deductible !== undefined) columns.tax_deductible = patch.tax_deductible ? 1 : 0;
+  if (patch.exclude_from_totals !== undefined) {
+    columns.exclude_from_totals = patch.exclude_from_totals ? 1 : 0;
+  }
   if (Object.keys(columns).length === 0) return c.json({ ok: true });
 
   const res = await db.update(
