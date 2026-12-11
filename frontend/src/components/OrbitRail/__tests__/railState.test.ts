@@ -109,6 +109,17 @@ describe('the rail state', () => {
     expect(railMode()).toBe('rail')
   })
 
+  it('pairs each band with its own query, however the browser writes the query back', () => {
+    // A browser may hand back a query in its own form: (max-width:1023px) for (max-width: 1023px).
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: /max-width: 1023px/.test(query),
+      media: query.replace(/: /g, ':'),
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }))
+    expect(railMode()).toBe('captioned')
+  })
+
   it('takes the rail when matchMedia is missing, as in jsdom', () => {
     vi.stubGlobal('matchMedia', undefined)
     expect(railMode()).toBe('rail')

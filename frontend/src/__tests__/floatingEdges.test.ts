@@ -89,6 +89,8 @@ const NOT_FLOATING: Record<string, string> = {
   'features/loans/Loans.module.css .card-handle': "the pull on a loan card's bottom edge",
   'components/OrbitRail/OrbitRail.module.css .rail':
     'the Orbit rail, the app frame the content sits beside',
+  'components/Layout.module.css .rail-placeholder':
+    "the Orbit rail's column while its chunk loads, the same frame with nothing on it",
   'components/OrbitRail/OrbitRail.module.css .moon':
     'the dot on the rail that marks the page on screen',
   'components/OrbitRail/OrbitRail.module.css .pin': "a button on the rail's edge",

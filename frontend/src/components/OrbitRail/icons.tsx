@@ -11,8 +11,12 @@
  * Every glyph is decorative: the label beside it, or the token's accessible name, carries the
  * meaning, so the svg is aria-hidden.
  */
-import type { JSX } from 'solid-js'
+import { RailIcon, RELOAD, strokeFor } from './RailIcon'
 import type { PageName } from '../../types/models'
+import type { Glyph } from './RailIcon'
+
+export { RailIcon, strokeFor }
+export type { Glyph }
 
 /** Every page the rail links to: all of the router's pages but the 404. */
 export type RailPage = Exclude<PageName, 'notFound'>
@@ -33,9 +37,6 @@ export type RailControlGlyph =
   | 'menu'
   | 'eye'
   | 'refresh'
-
-/** The inside of one 24x24 svg. */
-export type Glyph = () => JSX.Element
 
 /** A filled dot: no stroke, the current colour. */
 function Dot(props: { cx: number; cy: number; r: number }) {
@@ -265,37 +266,6 @@ export const CONTROL_ICONS: Record<RailControlGlyph, Glyph> = {
       <circle cx="12" cy="12" r="2.75" />
     </>
   ),
-  refresh: () => (
-    <>
-      <path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3" />
-      <path d="M17.5 3v4h-4" />
-    </>
-  ),
-}
-
-/** One glyph in the set's frame. Sized by `size` (px) or by the class; 20 px by default. */
-/**
- * The stroke for a glyph drawn at `size` px: the set's 1.6, which is 1.33 px at the rail's 20 px
- * (1.47 px at the captioned rail's 22), and thicker below 20 px so that a small control glyph keeps
- * the same 1.33 px on screen instead of thinning out.
- */
-export const strokeFor = (size: number) => Math.max(1.6, Math.round((32 / size) * 1000) / 1000)
-
-export function RailIcon(props: { glyph: Glyph; size?: number; class?: string }) {
-  return (
-    <svg
-      class={props.class}
-      width={props.size ?? 20}
-      height={props.size ?? 20}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      stroke-width={strokeFor(props.size ?? 20)}
-      stroke-linecap="round"
-      stroke-linejoin="round"
-      aria-hidden="true"
-    >
-      {props.glyph()}
-    </svg>
-  )
+  /** Drawn in RailIcon.tsx, with the frame: the entry draws it when the rail's chunk fails. */
+  refresh: RELOAD,
 }

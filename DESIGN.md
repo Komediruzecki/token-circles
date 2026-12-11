@@ -181,7 +181,7 @@ The orbit components that exist today, and what each one means:
 | `Logo` (`LogoMark`: core, dashed ring, warm satellite)                       | The mark itself                    |
 
 Behind the redesign gate, the rail adds two: its tokens and the moon (A place) and the household
-chip's linked circles (Membership).
+chip, the primary profile's token with a satellite for each other profile in view (Membership).
 
 Open questions, settled in the phase two audit (each gets a meaning or goes):
 
@@ -264,22 +264,49 @@ floating `Toggle sidebar` button.
 - **The moon:** a 6 px dot in starlight (`--sidebar-active-text`) on the active token's ring, with a
   2 px ring of the rail's ground that keeps it visible on the lit disc. In the open layout, while
   the page is in a folded group, it sits on that group's ring.
+- **Satellites:** on the 76 px and captioned rails a group's token carries a 5 px dot on its ring
+  for each of its pages, 20 degrees apart, so one group's dots read as a set: the gap to the next
+  group's is at least 1.6 times the spacing inside a group, and every dot stays 2 px clear of the
+  next one and of the focus ring. While a token's name pill is out its satellites fade with it, and
+  so does the moon when it sits on one of them; they come back as the pill goes.
 - **The open layout** sets every row, the chip and Tours included, 8 px in from each side of the
-  column, and draws no satellites: the rows name the pages.
+  column, starts every label on one line, a group's pages included, and draws no satellites: the
+  rows name the pages, and the chip's label counts the profiles.
 - **The pin** is remembered across reloads. The page never moves on hover: pills, flyouts and the
   popover lie over it.
-- **The household chip** shows the selected profiles as linked circles, two letters each (the
-  first letters of the first two words, or a single word's first two), up to three, then `+2`.
-  The primary one, where new entries go, is ringed in the accent and drawn on top; no circle is
-  filled with the accent. One profile alone is a single disc the size of a token, drawn like one.
-  It opens a 292 px popover beside the rail, navy on the light theme as the rail is: switch the
-  current profile, tick profiles into the household view, see where new entries go, create a
-  profile, manage the account, log out. Escape closes it and returns focus to the chip.
+- **The household chip** is the primary profile's token, the one new entries go to: a disc the size
+  of a token with its two letters (the first letters of the first two words, or a single word's
+  first two), drawn as a resting token and never lit. Each other profile in the household view is a
+  satellite on its ring, placed as a group's are. The open rail's label reads the primary profile's
+  name and the count, "Example Mid Income + 2": a long name ends in an ellipsis and the count always
+  shows. On the 76 px rail the pill stops at 248 px, the open rail's width, and cuts the name the
+  same way. A blank name reads "Unnamed profile", and the letters are never under 12 px. The
+  captioned rail's caption is the name alone. Its accessible name says the count in words: "Example
+  Mid Income and 2 more profiles". It opens a 292 px popover beside the rail, navy on the light
+  theme as the rail is: switch the current profile, tick profiles into the household view, see where
+  new entries go, create a profile, manage the account, log out. Escape closes it and returns focus
+  to the chip.
+- **When the rail's code does not load**, after the one automatic reload a new deploy gets, or when
+  it has not come in 12 s, the column stays and offers a reload: on the open rail the line "The menu
+  did not load." and a Reload row, on the narrow rails a Reload token with that line as its title.
+  It is drawn by its own copies of the rail's measures, since the rail's rules come with the code
+  that did not load. The page beside it keeps working. If the code comes after all, the rail takes
+  the column. Drawn again in the same page, as when a window narrows and widens, the column comes
+  back at once, with no new request and no reload of its own, and from then on it stays until Reload
+  is pressed, even when the code arrives late. An error in the rail's code is not a
+  failed load: it reaches the app's crash screen, where it can be reported. A production build whose
+  gate cannot open leaves the column out.
 - **Phone:** the drawer is the open layout at 304 px. Its toggle sits in a 44 px top strip of its
   own (plus the safe area), so page content never scrolls under it.
-- **Keyboard:** Tab moves through tokens. On a group, Enter, Space or Right Arrow opens it; Up and
-  Down move inside; Escape or Left Arrow closes it. Arrow keys inside the rail never step the
-  period. Focus ring: 2 px `--sidebar-focus`, offset 2 px, on `:focus-visible` only.
+- **Keyboard:** Tab moves through tokens. On a group with a flyout, Enter, Space or Right Arrow
+  opens it and moves focus to its first page; Up and Down move inside; Escape or Left Arrow closes
+  it. Focus goes back to the group's token whenever a flyout that holds it closes, the pointer's
+  leaving included, and whenever the layout changes under a list that holds it (the window resized,
+  or the rail pinned in another tab); in the open layout the token is the group's header. When the
+  pointer opens another group's flyout, the token that gets focus back keeps its name pill shut
+  while that flyout is open. In the open layout a group is a disclosure: Enter or Space folds or
+  unfolds it and keeps focus on it, and Right Arrow moves in. Arrow keys inside the rail never step
+  the period. Focus ring: 2 px `--sidebar-focus`, offset 2 px, on `:focus-visible` only.
 - The logo is not a heading; the page title is the page's `h1`.
 
 ### Rules for every width
@@ -324,9 +351,10 @@ four places with a fallback and never defined.
 | Element       | Motion                                                                             | Why                                       |
 | ------------- | ---------------------------------------------------------------------------------- | ----------------------------------------- |
 | Rail token    | after a 120 ms dwell a pill is revealed by `clip-path` in 200 ms                   | shows what the token is before you commit |
+| Satellites    | fade out with their token's pill, at its pace, and back as it goes                 | no dot sits on the pill                   |
 | Orbit flyout  | opens from its token by `clip-path: circle()`, 280 ms; closes after a 250 ms grace | the group reads as one set                |
 | The moon      | travels to the new page's token in one 320 ms move                                 | tells you where you went                  |
-| Lit token     | `clip-path: circle()` from the moon's side: out in 120 ms, in over the next 200 ms | the token never fades or blinks           |
+| Lit token     | `clip-path: circle()` from the moon's side: out in 120 ms, while in takes 320 ms   | never fades or blinks, never all dark     |
 | Pin and unpin | labels fade; the column changes width in one step                                  | no per-frame layout                       |
 
 Phase two adds: a comparison's figures cross-fade when a template changes (shows which numbers
@@ -369,10 +397,9 @@ against the list:
 
 ## 11. Beyond the app
 
-The about site's lessons are not built yet; their figures are to be light held in glass cells, a
-look kept off the app's own pages, which stay flat and keep the rules above. Anything drawn for the
-site keeps the orbit rules: a ring means a cycle, progress, membership or a place, never
-decoration, and at most one thing moves.
+The app's own pages stay flat and keep the rules above. Anything drawn for the about site keeps the
+orbit rules: a ring means a cycle, progress, membership or a place, never decoration, and at most
+one thing moves.
 
 ## 12. What not to do
 
@@ -409,3 +436,8 @@ None of these appear in the app, on the about site or in a film:
 | 2026-12-10 | Type v2: IBM Plex Sans for text, Jost for display, JetBrains Mono kept                                       | Plex's `I` reads as different from `l` at 13 px and its figures are tabular by default; Jost's circles echo the mark                            |
 | 2026-12-10 | The household chip shows two letters a profile; one profile alone is a disc the size of a token              | Profiles that share a first letter read apart; one profile reads as one more token in the foot                                                  |
 | 2026-12-10 | The household panel stays navy on the light theme                                                            | It opens from the rail as part of it, and the rail is navy in both themes                                                                       |
+| 2026-12-11 | With several profiles in view, the chip is the primary profile's token with a satellite per other one        | Linked circles hid the middle profile's letters, and their label ran off the label column and named another profile first                       |
+| 2026-12-11 | Satellites 20 degrees apart                                                                                  | At 30 degrees Planning's last dot sat closer to Calculators' first than to its own neighbour                                                    |
+| 2026-12-11 | The page coming in starts lighting as the page going out empties                                             | When it waited for the old light to go out, both discs were dark for a moment on every move                                                     |
+| 2026-12-11 | Only rail code that did not arrive gets the failed column; other errors in the rail reach the crash screen   | A bug in the rail stays visible and can be reported; the column and its reload are for code that did not arrive                                 |
+| 2026-12-11 | Rail code that has not come in 12 s gets the failed column                                                   | A stalled request left a column with no navigation and no control for as long as the browser waited                                             |

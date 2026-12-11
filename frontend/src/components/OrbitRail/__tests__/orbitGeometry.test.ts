@@ -5,7 +5,8 @@
  * found the mockup's caption ragged); the flyout stays inside the window; the reveal starts at the token.
  */
 import { describe, expect, it } from 'vitest'
-import { layoutOrbit, ORBIT } from '../orbitGeometry'
+import { layoutOrbit, ORBIT, satelliteAngle, SATELLITES } from '../orbitGeometry'
+import { RAIL_GROUPS } from '../railModel'
 import type { OrbitInput } from '../orbitGeometry'
 
 /** The path's start, its radius and its end: `M x0 y0 A r r 0 0 1 x1 y1`. */
@@ -127,4 +128,61 @@ describe('layoutOrbit', () => {
     const far = Math.hypot(ORBIT.maxWidth - o.originX, Math.max(o.originY, o.height - o.originY))
     expect(o.revealRadius).toBeGreaterThanOrEqual(far)
   })
+})
+
+describe('satelliteAngle', () => {
+  const fan = (count: number) => Array.from({ length: count }, (_, i) => satelliteAngle(i, count))
+  /** Centre to centre along the 76 px rail's satellite ring (a 40 px disc, 8.5 px off it). */
+  const chord = (degrees: number) => 2 * 28.5 * Math.sin((degrees * Math.PI) / 360)
+
+  it("centres a token's satellites on its right, one step apart", () => {
+    expect(fan(1)).toEqual([0])
+    for (const count of [2, 3, 4]) {
+      const angles = fan(count)
+      expect(angles[0] + angles[count - 1]).toBeCloseTo(0, 9)
+      for (let i = 1; i < count; i++) expect(angles[i] - angles[i - 1]).toBe(SATELLITES.step)
+    }
+  })
+
+  it('closes up a long row so the fan stays within its span, every dot 2 px clear of the next', () => {
+    for (let count = 2; count <= 8; count++) {
+      const angles = fan(count)
+      expect(angles[count - 1] - angles[0]).toBeLessThanOrEqual(SATELLITES.span + 1e-9)
+      // 5 px dots: 7 px centre to centre leaves 2 px between them.
+      expect(chord(angles[1] - angles[0]), `${count} satellites`).toBeGreaterThanOrEqual(7)
+    }
+  })
+
+  // Where the stylesheet puts them: the satellites' ring (half the disc and 8.5 px) and one row
+  // to the next (a token and the gap between tokens), on the 76 px rail and the captioned one.
+  const RAILS = [
+    { rail: '76 px rail', ring: 20 + 8.5, row: 40 + 4 },
+    { rail: 'captioned rail', ring: 22 + 8.5, row: 62 + 6 },
+  ]
+
+  it.each(RAILS)(
+    "sets one group's satellites apart from the next one's on the $rail: 1.6 times the step",
+    ({ ring, row }) => {
+      const dot = (i: number, count: number, y0: number) => {
+        const a = (satelliteAngle(i, count) * Math.PI) / 180
+        return { x: ring * Math.cos(a), y: y0 + ring * Math.sin(a) }
+      }
+      const sizes = RAIL_GROUPS.map((g) => g.pages.length)
+      for (let g = 1; g < sizes.length; g++) {
+        const [above, below] = [sizes[g - 1], sizes[g]]
+        const last = dot(above - 1, above, 0)
+        const first = dot(0, below, row)
+        const between = Math.hypot(first.x - last.x, first.y - last.y)
+        const inside = Math.max(
+          ...[above, below].map((n) => {
+            const [a, b] = [dot(0, n, 0), dot(1, n, 0)]
+            return Math.hypot(a.x - b.x, a.y - b.y)
+          })
+        )
+        expect(between, `${RAIL_GROUPS[g - 1].id} to ${RAIL_GROUPS[g].id}`).toBeGreaterThanOrEqual(
+          1.6 * inside
+        )
+      }
+    }
+  )
 })

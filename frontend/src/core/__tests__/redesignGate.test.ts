@@ -179,6 +179,51 @@ describe('rule 4: the mode', () => {
   })
 })
 
+describe('REDESIGN_CAN_OPEN: whether the gate can open in this build at all', () => {
+  // A constant, read as the module loads, the way a build folds it.
+  const load = async () => {
+    vi.resetModules()
+    return import('../redesignGate')
+  }
+
+  afterEach(() => {
+    vi.resetModules()
+  })
+
+  it('is false only in a production build without VITE_ENABLE_REDESIGN=true', async () => {
+    vi.stubEnv('MODE', 'production')
+    for (const flag of ['', 'false', '1']) {
+      vi.stubEnv('VITE_ENABLE_REDESIGN', flag)
+      expect((await load()).REDESIGN_CAN_OPEN, `production, ${flag}`).toBe(false)
+    }
+    vi.stubEnv('VITE_ENABLE_REDESIGN', 'true')
+    expect((await load()).REDESIGN_CAN_OPEN, 'production, true').toBe(true)
+    for (const mode of ['dev', 'development', 'test']) {
+      vi.stubEnv('MODE', mode)
+      for (const flag of ['', 'false', 'true']) {
+        vi.stubEnv('VITE_ENABLE_REDESIGN', flag)
+        expect((await load()).REDESIGN_CAN_OPEN, `${mode}, ${flag}`).toBe(true)
+      }
+    }
+  })
+
+  it('is true wherever the gate opens, stored choice included', async () => {
+    for (const mode of ['production', 'dev', 'development', 'test']) {
+      vi.stubEnv('MODE', mode)
+      for (const flag of ['', 'false', 'true']) {
+        vi.stubEnv('VITE_ENABLE_REDESIGN', flag)
+        for (const stored of [null, '1', '0']) {
+          localStorage.clear()
+          if (stored !== null) localStorage.setItem(REDESIGN_STORAGE_KEY, stored)
+          const gate = await load()
+          const where = `${mode}, ${flag}, ${stored}`
+          if (gate.decideRedesign()) expect(gate.REDESIGN_CAN_OPEN, where).toBe(true)
+        }
+      }
+    }
+  })
+})
+
 describe('read once at boot', () => {
   const load = async () => {
     vi.resetModules()

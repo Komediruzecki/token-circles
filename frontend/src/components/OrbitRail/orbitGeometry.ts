@@ -39,6 +39,29 @@ export const ORBIT = {
   overrun: 2,
 } as const
 
+/**
+ * A token's satellites: one per page in its group, or per other profile in view on the household
+ * chip. They sit on a ring just off the disc (the stylesheet's --sat-r), a fixed step apart and
+ * centred on the disc's right. A long row closes up, so the fan stays within its span, clear of the
+ * tokens above and below.
+ */
+export const SATELLITES = {
+  /**
+   * Degrees between neighbours along the ring: close enough that the gap to the next group's
+   * satellites, one row down, is at least 1.6 times the step (2.0 on the 76 px rail), so each
+   * group's read as a set; far enough that the dots stay 4 px clear of each other.
+   */
+  step: 20,
+  /** The widest the fan opens, in degrees. */
+  span: 110,
+} as const
+
+/** Where satellite `i` of `count` sits on the ring, in degrees clockwise from the disc's right. */
+export function satelliteAngle(i: number, count: number): number {
+  const step = count > 1 ? Math.min(SATELLITES.step, SATELLITES.span / (count - 1)) : 0
+  return (i - (count - 1) / 2) * step
+}
+
 export interface OrbitInput {
   /** The group token's centre, in window pixels. */
   readonly tokenX: number

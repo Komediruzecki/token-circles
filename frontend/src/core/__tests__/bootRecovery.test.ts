@@ -26,6 +26,14 @@ describe('isChunkLoadError', () => {
     }
   })
 
+  // Vite's own error when a chunk's stylesheet does not load, which it raises before it asks for
+  // the chunk's script: offline, both fail, and this is the one that arrives.
+  it("matches Vite's failure to load a chunk's stylesheet", () => {
+    const msg = 'Unable to preload CSS for https://x/assets/OrbitRail-a1.css'
+    expect(isChunkLoadError(new Error(msg))).toBe(true)
+    expect(isChunkLoadError(msg)).toBe(true)
+  })
+
   it('rejects unrelated errors and empty input', () => {
     expect(isChunkLoadError(new Error('Cannot read properties of undefined'))).toBe(false)
     expect(isChunkLoadError('')).toBe(false)

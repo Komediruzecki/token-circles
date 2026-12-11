@@ -28,12 +28,14 @@
   }
 }
 
+/* The heading starts on the marks' edge: the ticks' boxes and the action icons sit 13 px into
+   their rows, where an 18 px box is centred in a 44 px cell. */
 .pop-head {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
   gap: 12px;
-  padding: 6px 10px 4px;
+  padding: 6px 10px 4px 13px;
 }
 
 .pop-title {

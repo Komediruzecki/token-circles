@@ -37,6 +37,7 @@ async function openRail(
         localStorage.setItem('tc_redesign', '1')
         localStorage.removeItem('sidebarPinned')
         localStorage.removeItem('sidebarGroupsOpen')
+        localStorage.removeItem('railGroupsOpen')
         if (theme) localStorage.setItem('finance-theme', theme)
         for (const [key, value] of Object.entries(store)) localStorage.setItem(key, value)
       } catch {
@@ -236,7 +237,6 @@ const textStart = (el: Locator) =>
   })
 
 const discOf = (token: Locator) => token.locator('[class*="_disc_"]')
-const firstColour = (css: string) => /rgba?\([^)]+\)/.exec(css)?.[0]
 
 /**
  * Each group's satellites: clear of the focus ring the token shows (its disc's radius, the
@@ -280,6 +280,49 @@ async function expectSatellitesClear(page: Page) {
       )
     }
   }
+}
+
+/**
+ * The groups' satellites, centre to centre: inside each group, and from one group's last to the
+ * next group's first; and the closest two dots anywhere, edge to edge.
+ */
+const satelliteSpacing = (page: Page) =>
+  page.evaluate(() => {
+    const groups = [
+      ...document.querySelectorAll('nav[aria-label="Main"] button[aria-controls^="rail-group-"]'),
+    ].map((b) =>
+      [...b.querySelectorAll('[data-sat]')].map((s) => {
+        const q = s.getBoundingClientRect()
+        return { x: q.x + q.width / 2, y: q.y + q.height / 2, size: q.width }
+      })
+    )
+    const dist = (a: { x: number; y: number }, b: { x: number; y: number }) =>
+      Math.hypot(a.x - b.x, a.y - b.y)
+    const inside = groups.map((dots) => dots.slice(1).map((d, i) => dist(d, dots[i])))
+    const pairs = groups.slice(1).map((dots, i) => ({
+      between: dist(groups[i][groups[i].length - 1], dots[0]),
+      inside: Math.max(...inside[i], ...inside[i + 1]),
+    }))
+    const all = groups.flat()
+    let closest = Infinity
+    for (let i = 0; i < all.length; i++) {
+      for (let j = i + 1; j < all.length; j++) {
+        closest = Math.min(closest, dist(all[i], all[j]) - all[i].size)
+      }
+    }
+    return { pairs, closest }
+  })
+
+async function expectGroupsApart(page: Page) {
+  const m = await satelliteSpacing(page)
+  expect(m.pairs).toHaveLength(GROUPS.length - 1)
+  m.pairs.forEach(({ between, inside }, i) => {
+    expect(
+      between,
+      `${GROUPS[i].id} to ${GROUPS[i + 1].id}: ${between} px against ${inside} px inside`
+    ).toBeGreaterThanOrEqual(1.6 * inside)
+  })
+  expect(m.closest, 'the closest two satellites, edge to edge').toBeGreaterThanOrEqual(2)
 }
 
 /** Two letters per profile: the first two words' first letters, or a single word's first two. */
@@ -458,6 +501,108 @@ test.describe('the Orbit rail at 1280 x 720', () => {
     await expectCurrent(page, 'settings')
   })
 
+  test('gives focus back to the group when the pointer closes a flyout that holds it', async ({
+    page,
+  }) => {
+    await openRail(page)
+    const planning = groupToken(page, 'planning')
+    const calculators = groupToken(page, 'calculators')
+    const budgets = page.getByTestId('nav-link-budgets')
+
+    // The pointer opens the flyout, Tab moves in, and the pointer wanders off the rail.
+    await page.mouse.move(900, 400)
+    await planning.focus()
+    await planning.hover()
+    await expect(planning).toHaveAttribute('aria-expanded', 'true')
+    await page.keyboard.press('Tab')
+    await expect(budgets).toBeFocused()
+    await page.mouse.move(900, 400, { steps: 4 })
+    await expect(planning).toHaveAttribute('aria-expanded', 'false')
+    await expect(planning).toBeFocused()
+
+    // The keyboard opens it and moves in; the pointer comes to rest on the next group.
+    await page.keyboard.press('Enter')
+    await expect(budgets).toBeFocused()
+    await page.mouse.move(960, 460, { steps: 5 })
+    await expect(planning).toHaveAttribute('aria-expanded', 'true')
+    await calculators.hover()
+    await expect(calculators).toHaveAttribute('aria-expanded', 'true')
+    await expect(planning).toHaveAttribute('aria-expanded', 'false')
+    await expect(planning).toBeFocused()
+    // Its name stays shut beside the flyout the pointer opened, and its satellites stay.
+    await settled(railBox(page))
+    await expect(planning.locator('[class*="_pill_"]')).toHaveCSS('opacity', '0')
+    await expect(planning.locator('[data-sat]').first()).toHaveCSS('opacity', '1')
+
+    // A press on a control that takes focus leaves it there.
+    await page.mouse.move(900, 400)
+    await expect(calculators).toHaveAttribute('aria-expanded', 'false')
+    await page.keyboard.press('Enter')
+    await expect(budgets).toBeFocused()
+    const prev = page.getByTestId('dashboard-container').getByTestId('period-prev')
+    await prev.click()
+    await expect(planning).toHaveAttribute('aria-expanded', 'false')
+    await expect(prev).toBeFocused()
+  })
+
+  test('gives focus to the group when the layout changes under the list that holds it', async ({
+    page,
+  }) => {
+    await openRail(page)
+    const planning = groupToken(page, 'planning')
+    const budgets = page.getByTestId('nav-link-budgets')
+
+    // The flyout holds focus and the window widens: the open rail's list takes the flyout's place.
+    await planning.focus()
+    await page.keyboard.press('Enter')
+    await expect(budgets).toBeFocused()
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await expect(shell(page)).toHaveAttribute('data-rail', 'open')
+    await expect(planning).toBeFocused()
+
+    // The open rail's list holds it and the window narrows: the flyout takes the list's place.
+    await page.keyboard.press('ArrowRight')
+    await expect(budgets).toBeFocused()
+    await page.setViewportSize({ width: 1280, height: 720 })
+    await expect(shell(page)).toHaveAttribute('data-rail', 'rail')
+    await expect(planning).toBeFocused()
+
+    // Another tab pins the rail while the flyout holds focus.
+    await page.keyboard.press('Enter')
+    await expect(budgets).toBeFocused()
+    await page.evaluate(() => {
+      localStorage.setItem('sidebarPinned', '1')
+      window.dispatchEvent(new StorageEvent('storage', { key: 'sidebarPinned', newValue: '1' }))
+    })
+    await expect(shell(page)).toHaveAttribute('data-rail', 'open')
+    await expect(planning).toBeFocused()
+  })
+
+  test('open, Enter and Space fold a group in place and keep focus on it; Right moves in', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await openRail(page)
+    await expect(shell(page)).toHaveAttribute('data-rail', 'open')
+    const planning = groupToken(page, 'planning')
+    await planning.focus()
+    await expect(planning).toHaveAttribute('aria-expanded', 'false')
+    await page.keyboard.press('Enter')
+    await expect(planning).toHaveAttribute('aria-expanded', 'true')
+    await expect(planning).toBeFocused()
+    await page.keyboard.press('Space')
+    await expect(planning).toHaveAttribute('aria-expanded', 'false')
+    await expect(planning).toBeFocused()
+    await page.keyboard.press('ArrowRight')
+    await expect(planning).toHaveAttribute('aria-expanded', 'true')
+    await expect(page.getByTestId('nav-link-budgets')).toBeFocused()
+    await page.keyboard.press('ArrowLeft')
+    await expect(planning).toBeFocused()
+    // The rail keeps its groups under a key of its own; the old sidebar's stays untouched.
+    expect(await page.evaluate(() => localStorage.getItem('railGroupsOpen'))).not.toBeNull()
+    expect(await page.evaluate(() => localStorage.getItem('sidebarGroupsOpen'))).toBeNull()
+  })
+
   test('keeps the pin across a reload, and lets the width decide without it', async ({ page }) => {
     await openRail(page)
     // The pin's name says what a press does next.
@@ -633,7 +778,7 @@ test.describe('the Orbit rail at 1280 x 720', () => {
     page,
   }) => {
     // Pinned open at 1280 x 720 with every group unfolded: the list is taller than its box.
-    await openRail(page, { store: { sidebarPinned: '1', sidebarGroupsOpen: ALL_GROUPS_OPEN } })
+    await openRail(page, { store: { sidebarPinned: '1', railGroupsOpen: ALL_GROUPS_OPEN } })
     await expect(shell(page)).toHaveAttribute('data-rail', 'open')
     const top = await footOf(page)
     expect(top.overflows).toBe(true)
@@ -673,7 +818,7 @@ test.describe('the Orbit rail at 1280 x 720', () => {
     for (const id of ['planning', 'calculators', 'tools']) {
       await expect(groupToken(page, id)).toHaveAttribute('aria-expanded', 'false')
     }
-    expect(await page.evaluate(() => localStorage.getItem('sidebarGroupsOpen'))).toBeNull()
+    expect(await page.evaluate(() => localStorage.getItem('railGroupsOpen'))).toBeNull()
     // Folded by the user, it stays folded on the next visit, and still shows the page is in it:
     // its token is lit, and the moon sits on its ring, as on a page's own token.
     await groupToken(page, 'reports').click()
@@ -800,8 +945,8 @@ test.describe('the Orbit rail at 1280 x 720', () => {
             bg: window.getComputedStyle(d).backgroundColor,
           }))
         )
-      // Six everyday pages, four groups, Settings and Tours; the chip draws circles instead.
-      expect(rings.length).toBe(12)
+      // Six everyday pages, four groups, Settings, Tours, and the household chip, drawn as a token.
+      expect(rings.length).toBe(13)
       for (const { ring, bg } of rings) {
         const colour = /rgba?\([^)]+\)/.exec(ring)
         expect(colour, ring).not.toBeNull()
@@ -809,37 +954,14 @@ test.describe('the Orbit rail at 1280 x 720', () => {
         const disc = over(parseColour(bg), railBg)
         expect(contrast(over(parseColour(colour[0]), disc), railBg)).toBeGreaterThanOrEqual(2)
       }
-      // The chip's circles: each ringed, 2:1 on the rail, on a resting fill. None is filled in
-      // the accent, which now marks the page on screen.
+      // The chip's disc rests as Settings' does, and is never filled with the accent, which marks
+      // the page on screen.
       const accent = await resolveVar(page, '--sidebar-accent')
-      const circles = await page
-        .getByTestId('profile-dropdown-btn')
-        .locator('[data-kind]')
-        .evaluateAll((all) =>
-          all.map((c) => {
-            const cs = window.getComputedStyle(c)
-            return {
-              kind: (c as HTMLElement).dataset.kind,
-              fill: cs.backgroundColor,
-              ring: cs.borderTopStyle === 'none' ? cs.boxShadow : cs.borderTopColor,
-            }
-          })
-        )
-      expect(circles.length).toBeGreaterThan(0)
-      for (const { kind, fill, ring } of circles) {
-        const edge = /rgba?\([^)]+\)/.exec(ring)?.[0]
-        expect(edge, `${kind} circle`).toBeDefined()
-        if (!edge) continue
-        expect(
-          contrast(over(parseColour(edge), railBg), railBg),
-          `${kind} circle`
-        ).toBeGreaterThanOrEqual(2)
-        expect(fill, `${kind} circle`).not.toBe(accent)
-        expect(
-          contrast(over(parseColour(fill), railBg), railBg),
-          `${kind} circle's fill`
-        ).toBeLessThan(1.5)
-      }
+      const fillOf = (token: Locator) =>
+        discOf(token).evaluate((d) => window.getComputedStyle(d).backgroundColor)
+      const chipFill = await fillOf(chipOf(page))
+      expect(chipFill).not.toBe(accent)
+      expect(chipFill).toBe(await fillOf(page.getByTestId('nav-link-settings')))
 
       // Check 5: satellites 3 px or more clear of their disc; Tools with a glyph of its own.
       const sats = await page.evaluate(() =>
@@ -975,7 +1097,10 @@ test.describe('the Orbit rail at 1280 x 720', () => {
     await groupToken(page, 'reports').click()
     await expect(groupToken(page, 'reports')).toHaveAttribute('aria-expanded', 'true')
     expect(await longer()).toEqual([])
+    // Escape gives the keyboard's focus back to the token, and its name comes out.
     await page.keyboard.press('Escape')
+    await expect(groupToken(page, 'reports')).toBeFocused()
+    expect(await longer()).toEqual([])
     await chipOf(page).click()
     await expect(popover(page)).toBeVisible()
     expect(await longer()).toEqual([])
@@ -1097,12 +1222,13 @@ test.describe('the drawn rail at 1280 x 720', () => {
         return d.endsWith('ms') ? parseFloat(d) : parseFloat(d) * 1000
       })
     expect(moonMs).toBe(320)
-    // A page going out goes as the moon leaves it; the page coming in lights as the moon lands.
+    // A page going out goes as the moon leaves it; the page coming in starts lighting at once and
+    // is lit as the moon lands.
     const leaving = await timing(to)
     const arriving = await timing(from)
     expect(leaving).toMatchObject({ property: 'clip-path', start: 0 })
     expect(leaving.end).toBeLessThanOrEqual(moonMs)
-    expect(arriving.property).toBe('clip-path')
+    expect(arriving).toMatchObject({ property: 'clip-path', start: 0 })
     expect(arriving.end).toBe(moonMs)
 
     // Every frame of one move at a tenth of the speed: only the wipe's circle changes on a disc, and
@@ -1116,6 +1242,10 @@ test.describe('the drawn rail at 1280 x 720', () => {
       count: number
       inkFrom: string[]
       inkTo: string[]
+      /** Frames on which neither disc shows any light. */
+      dark: number
+      /** The lit radius of each disc on the first frame the page going out has begun to empty. */
+      first: { out: number; in: number } | null
     }
     let frames: Frames
     try {
@@ -1132,6 +1262,23 @@ test.describe('the drawn rail at 1280 x 720', () => {
               ).color
             const inkFrom = new Set([restingInk('categories')])
             const inkTo = new Set([restingInk('transactions')])
+            // The lit layer's radius in px: its clip circle's length and percentage parts, the
+            // percentage taken of the disc (a square's reference radius is its side).
+            const litRadius = (id: string) => {
+              const el = rail.querySelector(
+                `[data-test-id=nav-link-${id}] [class*="_lit_"]`
+              ) as HTMLElement
+              const clip = /^circle\((.*) at /.exec(window.getComputedStyle(el).clipPath)?.[1] ?? ''
+              const side = el.getBoundingClientRect().width
+              let px = 0
+              for (const [, n, unit] of clip.matchAll(/(-?[\d.]+)(px|%)/g)) {
+                px += unit === '%' ? (parseFloat(n) / 100) * side : parseFloat(n)
+              }
+              return px
+            }
+            const full = litRadius('categories')
+            let dark = 0
+            let first: Frames['first'] = null
             const seen = new Set<string>()
             let between = 0
             let count = 0
@@ -1162,6 +1309,9 @@ test.describe('the drawn rail at 1280 x 720', () => {
                 (el) => window.getComputedStyle(el).clipPath
               )
               if (clips.some((c) => !/^circle\((0px|100%) at /.test(c))) between++
+              const [out, coming] = [litRadius('categories'), litRadius('transactions')]
+              if (out <= 0 && coming <= 0) dark++
+              if (first === null && out < full) first = { out, in: coming }
               if ((props.length === 0 && between > 0) || window.performance.now() - t0 > 8000) {
                 resolve({
                   seen: [...seen],
@@ -1169,6 +1319,8 @@ test.describe('the drawn rail at 1280 x 720', () => {
                   count,
                   inkFrom: [...inkFrom],
                   inkTo: [...inkTo],
+                  dark,
+                  first,
                 })
               } else {
                 requestAnimationFrame(step)
@@ -1184,6 +1336,10 @@ test.describe('the drawn rail at 1280 x 720', () => {
     }
     expect(frames.seen).toEqual(['clip-path'])
     expect(frames.between).toBeGreaterThan(10)
+    // On the first frame the old disc empties, the new one is already lighting; on no frame are
+    // both dark.
+    expect(frames.first?.in, 'the new disc on the first frame of the move').toBeGreaterThan(0)
+    expect(frames.dark, 'frames with both discs dark').toBe(0)
     expect(frames.inkFrom, "the page going out: its resting glyph's colours").toHaveLength(1)
     expect(frames.inkTo, "the page coming in: its resting glyph's colours").toHaveLength(1)
     await expectCurrent(page, 'transactions')
@@ -1212,6 +1368,48 @@ test.describe('the drawn rail at 1280 x 720', () => {
     await expect(shell(page)).toHaveAttribute('data-rail', 'open')
     await settled(railBox(page))
     await check('open layout')
+  })
+
+  test("sets each group's satellites apart from the next group's, every dot 2 px clear", async ({
+    page,
+  }) => {
+    await openRail(page)
+    await expectGroupsApart(page)
+  })
+
+  test("fades a group's satellites, and the moon on one, while its pill is out, and brings them back", async ({
+    page,
+  }) => {
+    await openRail(page, { hash: 'budgets' })
+    const planning = groupToken(page, 'planning')
+    const pill = planning.locator('[class*="_pill_"]')
+    const sats = planning.locator('[data-sat]')
+    const moon = mainNav(page).locator('[class*="_moon_"]')
+    await expect(moon).toHaveCSS('opacity', '1')
+    const opacities = () =>
+      sats.evaluateAll((all) => all.map((el) => window.getComputedStyle(el).opacity))
+    // The dots fade as the pill does: the same duration, no delay of their own.
+    const fade = (loc: Locator) =>
+      loc.first().evaluate((el) => {
+        const cs = window.getComputedStyle(el)
+        const props = cs.transitionProperty.split(',').map((p) => p.trim())
+        const pick = (list: string) => {
+          const all = list.split(',').map((v) => v.trim())
+          return all[props.indexOf('opacity') % all.length]
+        }
+        return { duration: pick(cs.transitionDuration), delay: pick(cs.transitionDelay) }
+      })
+    await page.keyboard.press('Tab')
+    await planning.focus()
+    await expect(pill).toHaveCSS('opacity', '1')
+    await expect.poll(opacities).toEqual(['0', '0', '0', '0'])
+    await expect(moon).toHaveCSS('opacity', '0')
+    expect(await fade(sats)).toEqual({ duration: (await fade(pill)).duration, delay: '0s' })
+    // The pill goes, the dots and the moon come back.
+    await page.getByTestId('nav-link-progress').focus()
+    await expect(pill).toHaveCSS('opacity', '0')
+    await expect.poll(opacities).toEqual(['1', '1', '1', '1'])
+    await expect(moon).toHaveCSS('opacity', '1')
   })
 
   test("keeps each satellite clear of its token's focus ring and inside the rail", async ({
@@ -1259,6 +1457,25 @@ test.describe('the drawn rail at 1280 x 720', () => {
     })
     expect(Math.max(...m.chevrons) - Math.min(...m.chevrons)).toBeLessThanOrEqual(0.5)
     expect(m.satellites).toBe(0)
+
+    // One label column: a group's pages, unfolded, start their labels where the group's does.
+    await groupToken(page, 'planning').click()
+    await expect(groupToken(page, 'planning')).toHaveAttribute('aria-expanded', 'true')
+    const column = await textStart(groupToken(page, 'planning').locator('[class*="_pill_"]'))
+    for (const id of GROUPS[0].pages) {
+      const at = await page.getByTestId(`nav-link-${id}`).evaluate((a) => {
+        const words = [...a.childNodes].find((n) => n.nodeType === Node.TEXT_NODE) as Node
+        const r = document.createRange()
+        r.selectNodeContents(words)
+        return r.getBoundingClientRect().left
+      })
+      near(at, column, `${id}: its label's first letter`)
+    }
+    near(
+      column,
+      await textStart(page.getByTestId('nav-link-dashboard').locator('[class*="_pill_"]')),
+      "the group's label against a page's"
+    )
   })
 
   test("pads every flyout evenly, ends its arc under the border, and sets the pin and the wordmark on the head's lines", async ({
@@ -1451,6 +1668,13 @@ test.describe('the drawn rail at 1280 x 720', () => {
         ) as Node
       const acts = [...pop.querySelectorAll('button[class*="_pop-act_"]')]
       return {
+        heading: textLeft(pop.querySelector('[class*="_pop-title_"]') as Element),
+        markEdge: (
+          pop.querySelector('[data-profile-id] [class*="_pop-check_"] > i') as Element
+        ).getBoundingClientRect().left,
+        iconEdges: acts.map(
+          (a) => (a.querySelector('svg') as Element).getBoundingClientRect().left
+        ),
         marks: [...pop.querySelectorAll('[data-profile-id] [class*="_pop-check_"] > i')].map(
           centre
         ),
@@ -1463,6 +1687,9 @@ test.describe('the drawn rail at 1280 x 720', () => {
     expect(m.icons.length).toBeGreaterThan(2)
     for (const x of [...m.marks, ...m.icons]) near(x, m.marks[0], 'a mark of the panel')
     for (const x of [...m.names, ...m.labels]) near(x, m.names[0], 'the words of the panel')
+    // The heading starts on the marks' edge: the ticks' and the action icons' left.
+    for (const x of m.iconEdges) near(x, m.markEdge, "an action icon's left edge")
+    near(m.heading, m.markEdge, "the heading's first letter")
   })
 })
 
@@ -1494,6 +1721,14 @@ test.describe('the captioned rail on a tablet', () => {
     await expectCurrent(page, 'settings')
   })
 
+  test("sets each group's satellites apart from the next group's, every dot 2 px clear", async ({
+    page,
+  }) => {
+    await openRail(page)
+    await expect(shell(page)).toHaveAttribute('data-rail', 'captioned')
+    await expectGroupsApart(page)
+  })
+
   test('draws every glyph at one weight, its satellites clear of the focus ring', async ({
     page,
   }) => {
@@ -1505,19 +1740,14 @@ test.describe('the captioned rail on a tablet', () => {
     await expectSatellitesClear(page)
   })
 
-  test('captions the chip within its column, and cuts no caption mid-letter', async ({ page }) => {
+  test("captions the chip with the profile's name, within its column, and cuts no caption mid-letter", async ({
+    page,
+  }) => {
     await openRail(page)
     const read = await page.evaluate(() => {
       const rail = document.querySelector('[data-layout]') as HTMLElement
       const chip = rail.querySelector('[data-test-id="profile-dropdown-btn"]') as HTMLElement
-      const after = window.getComputedStyle(chip, '::after')
-      // The caption as laid out with nothing to stop it: the same words in the same font.
-      const probe = document.createElement('span')
-      probe.textContent = chip.dataset.caption ?? ''
-      probe.style.cssText = `position:absolute;visibility:hidden;white-space:nowrap;font:${after.font}`
-      document.body.append(probe)
-      const width = probe.getBoundingClientRect().width
-      probe.remove()
+      const caption = chip.querySelector('[class*="_pill_"]') as HTMLElement
       const style = window.getComputedStyle(chip)
       const column =
         chip.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
@@ -1525,16 +1755,14 @@ test.describe('the captioned rail on a tablet', () => {
         .filter((p) => !chip.contains(p))
         .filter((p) => p.scrollWidth > p.clientWidth + 0.5)
         .map((p) => p.textContent)
-      return { caption: chip.dataset.caption, shown: after.content, width, column, cut }
+      return { shown: caption.innerText, width: caption.getBoundingClientRect().width, column, cut }
     })
-    expect(read.caption).toBeTruthy()
-    expect(read.shown).toBe(`"${read.caption}"`)
+    expect(read.shown).toBeTruthy()
     expect(read.width).toBeLessThanOrEqual(read.column)
     expect(read.column).toBeLessThanOrEqual(80)
     expect(read.cut).toEqual([])
-    // The full names stay the chip's name.
-    const name = await chipOf(page).getAttribute('aria-label')
-    expect(name).toContain(read.caption!.split(' ')[0])
+    // The caption is the profile's name, which is the chip's name too.
+    expect((await chipOf(page).getAttribute('aria-label'))?.startsWith(read.shown)).toBe(true)
   })
 })
 
@@ -1563,7 +1791,51 @@ test.describe('the household in local-first mode', () => {
     await expect(popover(page).getByRole('button', { name: 'Logout' })).toHaveCount(0)
   })
 
-  test('keeps the chip inside the open rail with every profile in view, its names ending in an ellipsis', async ({
+  test("stops the pill of a long name at the open rail's width on the 76 px rail, and cuts the name", async ({
+    page,
+  }) => {
+    await openRail(page, { store: { finance_storage_mode: 'serverless' } })
+    await expect(shell(page)).toHaveAttribute('data-rail', 'rail')
+    const name = 'Household budget for the long winter months'
+    await chipOf(page).click()
+    await popover(page).getByTestId('profile-create-item').click()
+    await page.getByTestId('profile-name-input').fill(name)
+    await page.getByTestId('profile-create-submit').click()
+    await expect(page.getByTestId('profile-modal')).toBeHidden()
+    await expect(chipOf(page)).toHaveAttribute('aria-label', new RegExp(`^${name}`))
+    await page.mouse.move(900, 400)
+    await chipOf(page).hover()
+    const pill = chipOf(page).locator('[class*="_pill_"]')
+    await expect(pill).toHaveCSS('opacity', '1')
+    const read = await pill.evaluate((el) => {
+      const cut = el.querySelector('[class*="_chip-name_"]') as HTMLElement
+      return {
+        width: el.getBoundingClientRect().width,
+        cut: cut.scrollWidth > cut.clientWidth,
+        overflow: window.getComputedStyle(cut).textOverflow,
+      }
+    })
+    expect(read.width).toBeLessThanOrEqual(248)
+    expect(read.cut).toBe(true)
+    expect(read.overflow).toBe('ellipsis')
+  })
+
+  test("draws the chip's letters at 12 px or more in every layout", async ({ page }) => {
+    await openRail(page, { store: { finance_storage_mode: 'serverless' } })
+    const letters = chipOf(page).locator('[class*="_initial_"]')
+    for (const [width, layout] of [
+      [1280, 'rail'],
+      [1440, 'open'],
+      [900, 'captioned'],
+    ] as const) {
+      await page.setViewportSize({ width, height: 900 })
+      await expect(shell(page)).toHaveAttribute('data-rail', layout)
+      const size = await letters.evaluate((el) => parseFloat(window.getComputedStyle(el).fontSize))
+      expect(size, layout).toBeGreaterThanOrEqual(12)
+    }
+  })
+
+  test("names the primary profile and the others' count on the open rail, the name giving way first", async ({
     page,
   }) => {
     await openRail(page, { store: { finance_storage_mode: 'serverless', sidebarPinned: '1' } })
@@ -1572,29 +1844,67 @@ test.describe('the household in local-first mode', () => {
     await chipOf(page).click()
     const unticked = popover(page).locator('[data-profile-id] input:not(:checked)')
     while ((await unticked.count()) > 0) await unticked.first().click()
+    const primary = await popover(page)
+      .locator('[data-profile-id]:has([class*="_pop-tag_"]) [class*="_pop-name_"]')
+      .innerText()
     await page.mouse.click(900, 30)
     await expect(popover(page)).toHaveCount(0)
-    await expect(chipOf(page)).toHaveAttribute('aria-label', /^3 profiles: /)
+    await expect(chipOf(page)).toHaveAttribute('aria-label', `${primary} and 2 more profiles`)
+    const label = chipOf(page).locator('[class*="_pill_"]')
+    await expect(label).toHaveText(`${primary} + 2`)
     const read = await page.evaluate(() => {
       const rail = document.querySelector('[data-layout]') as HTMLElement
       const chip = rail.querySelector('[data-test-id="profile-dropdown-btn"]') as HTMLElement
-      const pill = chip.querySelector('[class*="_pill_"]') as HTMLElement
+      const name = chip.querySelector('[class*="_chip-name_"]') as HTMLElement
+      const more = chip.querySelector('[class*="_chip-more_"]') as HTMLElement
       const r = rail.getBoundingClientRect()
       const c = chip.getBoundingClientRect()
       return {
         rail: [r.left, r.right],
         chip: [c.left, c.right],
-        pillRight: pill.getBoundingClientRect().right,
-        cut: pill.scrollWidth > pill.clientWidth,
-        overflow: window.getComputedStyle(pill).textOverflow,
+        cut: name.scrollWidth > name.clientWidth,
+        overflow: window.getComputedStyle(name).textOverflow,
+        moreShown: more.scrollWidth <= more.clientWidth + 0.5,
+        moreRight: more.getBoundingClientRect().right,
+        chev: (chip.querySelector('[class*="_chip-chev_"]') as HTMLElement).getBoundingClientRect()
+          .left,
       }
     })
     // One row's inset (8 px) from each side of the rail, like every other row.
     expect(read.chip[0]).toBeGreaterThanOrEqual(read.rail[0] + 8)
     expect(read.chip[1]).toBeLessThanOrEqual(read.rail[1] - 8)
-    expect(read.pillRight).toBeLessThanOrEqual(read.chip[1])
+    // The demo's long names end in an ellipsis; the count always shows, before the chevron.
     expect(read.cut).toBe(true)
     expect(read.overflow).toBe('ellipsis')
+    expect(read.moreShown).toBe(true)
+    expect(read.moreRight).toBeLessThanOrEqual(read.chev)
+    // The label starts on the labels' line.
+    near(
+      await textStart(label),
+      await textStart(page.getByTestId('nav-link-settings').locator('[class*="_pill_"]')),
+      "the chip label's first letter"
+    )
+
+    // On a tablet the caption is the name alone, cut like the other captions.
+    await page.setViewportSize({ width: 900, height: 1000 })
+    await expect(shell(page)).toHaveAttribute('data-rail', 'captioned')
+    await expect(label).toHaveText(primary, { useInnerText: true })
+    const caption = await page.evaluate(() => {
+      const rail = document.querySelector('[data-layout]') as HTMLElement
+      const pill = (sel: string) => rail.querySelector(`${sel} [class*="_pill_"]`) as HTMLElement
+      const look = (el: HTMLElement) => {
+        const cs = window.getComputedStyle(el)
+        return [cs.fontSize, cs.lineHeight, cs.color, cs.textOverflow, cs.whiteSpace].join(' ')
+      }
+      const chip = pill('[data-test-id="profile-dropdown-btn"]')
+      return {
+        chip: look(chip),
+        settings: look(pill('[data-test-id="nav-link-settings"]')),
+        inside: chip.getBoundingClientRect().right <= rail.getBoundingClientRect().right,
+      }
+    })
+    expect(caption.chip).toBe(caption.settings)
+    expect(caption.inside).toBe(true)
   })
 
   test('draws one profile as a token with two letters, and sets the chip as a row of the open layout', async ({
@@ -1607,9 +1917,11 @@ test.describe('the household in local-first mode', () => {
       .innerText()
     await page.keyboard.press('Escape')
     await expect(popover(page)).toHaveCount(0)
-    const mark = chipOf(page).locator('[data-kind]')
+    const mark = discOf(chipOf(page))
     await expect(mark).toHaveCount(1)
     await expect(mark).toHaveText(initialsFor(name))
+    // One profile alone: no satellite.
+    await expect(mark.locator('[class*="_sat_"]')).toHaveCount(0)
     // Alone, the profile is drawn like a token: its size, its ring, its resting fill, its column.
     const look = (el: Locator) =>
       el.evaluate((node) => {
@@ -1667,46 +1979,65 @@ test.describe('the household in local-first mode', () => {
     )
   })
 
-  test('links several profiles, two letters each, and marks the primary one with a ring, never a fill', async ({
+  test("draws several profiles as the primary's token with a satellite for each other one, never lit", async ({
     page,
   }) => {
     await openRail(page, { store: { finance_storage_mode: 'serverless' } })
     await chipOf(page).click()
     const unticked = popover(page).locator('[data-profile-id] input:not(:checked)')
     while ((await unticked.count()) > 0) await unticked.first().click()
+    const primary = await popover(page)
+      .locator('[data-profile-id]:has([class*="_pop-tag_"]) [class*="_pop-name_"]')
+      .innerText()
     await page.mouse.click(900, 30)
     await expect(popover(page)).toHaveCount(0)
-    const circles = await chipOf(page)
-      .locator('[data-kind]')
-      .evaluateAll((all) =>
-        all.map((c) => {
-          const cs = window.getComputedStyle(c)
+    const disc = discOf(chipOf(page))
+    await expect(disc).toHaveCount(1)
+    await expect(disc).toHaveText(initialsFor(primary))
+    // Two satellites, placed and drawn as a group token's three are: the same ring, size and colour.
+    const sats = (token: Locator) =>
+      token.evaluate((el) => {
+        const d = (el.querySelector('[class*="_disc_"]') as HTMLElement).getBoundingClientRect()
+        return [...el.querySelectorAll('[class*="_sat_"]')].map((s) => {
+          const b = s.getBoundingClientRect()
+          const cs = window.getComputedStyle(s)
           return {
-            kind: (c as HTMLElement).dataset.kind,
-            text: c.textContent ?? '',
-            ring: cs.boxShadow,
+            r: Math.hypot(
+              b.x + b.width / 2 - (d.x + d.width / 2),
+              b.y + b.height / 2 - (d.y + d.height / 2)
+            ),
+            dy: b.y + b.height / 2 - (d.y + d.height / 2),
+            size: b.width,
             fill: cs.backgroundColor,
           }
         })
-      )
-    expect(circles.map((c) => c.kind)).toEqual(['primary', 'other', 'other'])
-    for (const c of circles) expect(c.text).toMatch(/^\p{Lu}\p{L}$/u)
+      })
+    const [chip, group] = [await sats(chipOf(page)), await sats(groupToken(page, 'reports'))]
+    expect(chip).toHaveLength(2)
+    expect(group).toHaveLength(3)
+    for (const s of chip) {
+      near(s.r, group[0].r, "a profile satellite's distance from the disc")
+      expect(s.size).toBe(group[0].size)
+      expect(s.fill).toBe(group[0].fill)
+    }
+    // Centred on the disc's right, one step apart: two of them sit where a group's 1st and 3rd
+    // would be halved, mirrored about the centre line.
+    near(chip[0].dy, -chip[1].dy, 'the two satellites mirror each other')
+    // Never the accent fill: that marks the page on screen.
     const accent = await resolveVar(page, '--sidebar-accent')
-    const railBg = parseColour(
-      await railBox(page).evaluate((el) => window.getComputedStyle(el).backgroundColor)
-    )
-    const ringOn = (ring: string) => {
-      const colour = firstColour(ring)
-      expect(colour, ring).toBeDefined()
-      return contrast(over(parseColour(colour ?? 'rgb(0, 0, 0)'), railBg), railBg)
-    }
-    expect(firstColour(circles[0].ring)).toBe(accent)
-    for (const c of circles) expect(c.fill).not.toBe(accent)
-    for (const c of circles.slice(1)) {
-      expect(firstColour(c.ring)).not.toBe(accent)
-      // The primary's ring stands out from its neighbours'.
-      expect(ringOn(circles[0].ring)).toBeGreaterThan(ringOn(c.ring) * 1.5)
-    }
+    expect(await disc.evaluate((d) => window.getComputedStyle(d).backgroundColor)).not.toBe(accent)
+
+    // Its name pill out on a hover, its satellites go with it, and come back when it goes.
+    const dots = () =>
+      disc
+        .locator('[class*="_sat_"]')
+        .evaluateAll((all) => all.map((el) => window.getComputedStyle(el).opacity))
+    await chipOf(page).hover()
+    await expect(chipOf(page).locator('[class*="_pill_"]')).toHaveCSS('opacity', '1')
+    await expect.poll(dots).toEqual(['0', '0'])
+    await page.mouse.move(900, 400)
+    await expect(chipOf(page).locator('[class*="_pill_"]')).toHaveCSS('opacity', '0')
+    await expect.poll(dots).toEqual(['1', '1'])
   })
 })
 
