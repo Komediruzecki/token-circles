@@ -46,8 +46,12 @@ export const ORBIT = {
  * tokens above and below.
  */
 export const SATELLITES = {
-  /** Degrees between neighbours along the ring. */
-  step: 30,
+  /**
+   * Degrees between neighbours along the ring: close enough that the gap to the next group's
+   * satellites, one row down, is at least 1.6 times the step (2.0 on the 76 px rail), so each
+   * group's read as a set; far enough that the dots stay 4 px clear of each other.
+   */
+  step: 20,
   /** The widest the fan opens, in degrees. */
   span: 110,
 } as const

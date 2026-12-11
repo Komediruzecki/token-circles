@@ -6,6 +6,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import { layoutOrbit, ORBIT, satelliteAngle, SATELLITES } from '../orbitGeometry'
+import { RAIL_GROUPS } from '../railModel'
 import type { OrbitInput } from '../orbitGeometry'
 
 /** The path's start, its radius and its end: `M x0 y0 A r r 0 0 1 x1 y1`. */
@@ -151,4 +152,37 @@ describe('satelliteAngle', () => {
       expect(chord(angles[1] - angles[0]), `${count} satellites`).toBeGreaterThanOrEqual(7)
     }
   })
+
+  // Where the stylesheet puts them: the satellites' ring (half the disc and 8.5 px) and one row
+  // to the next (a token and the gap between tokens), on the 76 px rail and the captioned one.
+  const RAILS = [
+    { rail: '76 px rail', ring: 20 + 8.5, row: 40 + 4 },
+    { rail: 'captioned rail', ring: 22 + 8.5, row: 62 + 6 },
+  ]
+
+  it.each(RAILS)(
+    "sets one group's satellites apart from the next one's on the $rail: 1.6 times the step",
+    ({ ring, row }) => {
+      const dot = (i: number, count: number, y0: number) => {
+        const a = (satelliteAngle(i, count) * Math.PI) / 180
+        return { x: ring * Math.cos(a), y: y0 + ring * Math.sin(a) }
+      }
+      const sizes = RAIL_GROUPS.map((g) => g.pages.length)
+      for (let g = 1; g < sizes.length; g++) {
+        const [above, below] = [sizes[g - 1], sizes[g]]
+        const last = dot(above - 1, above, 0)
+        const first = dot(0, below, row)
+        const between = Math.hypot(first.x - last.x, first.y - last.y)
+        const inside = Math.max(
+          ...[above, below].map((n) => {
+            const [a, b] = [dot(0, n, 0), dot(1, n, 0)]
+            return Math.hypot(a.x - b.x, a.y - b.y)
+          })
+        )
+        expect(between, `${RAIL_GROUPS[g - 1].id} to ${RAIL_GROUPS[g].id}`).toBeGreaterThanOrEqual(
+          1.6 * inside
+        )
+      }
+    }
+  )
 })

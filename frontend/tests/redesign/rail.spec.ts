@@ -282,6 +282,49 @@ async function expectSatellitesClear(page: Page) {
   }
 }
 
+/**
+ * The groups' satellites, centre to centre: inside each group, and from one group's last to the
+ * next group's first; and the closest two dots anywhere, edge to edge.
+ */
+const satelliteSpacing = (page: Page) =>
+  page.evaluate(() => {
+    const groups = [
+      ...document.querySelectorAll('nav[aria-label="Main"] button[aria-controls^="rail-group-"]'),
+    ].map((b) =>
+      [...b.querySelectorAll('[data-sat]')].map((s) => {
+        const q = s.getBoundingClientRect()
+        return { x: q.x + q.width / 2, y: q.y + q.height / 2, size: q.width }
+      })
+    )
+    const dist = (a: { x: number; y: number }, b: { x: number; y: number }) =>
+      Math.hypot(a.x - b.x, a.y - b.y)
+    const inside = groups.map((dots) => dots.slice(1).map((d, i) => dist(d, dots[i])))
+    const pairs = groups.slice(1).map((dots, i) => ({
+      between: dist(groups[i][groups[i].length - 1], dots[0]),
+      inside: Math.max(...inside[i], ...inside[i + 1]),
+    }))
+    const all = groups.flat()
+    let closest = Infinity
+    for (let i = 0; i < all.length; i++) {
+      for (let j = i + 1; j < all.length; j++) {
+        closest = Math.min(closest, dist(all[i], all[j]) - all[i].size)
+      }
+    }
+    return { pairs, closest }
+  })
+
+async function expectGroupsApart(page: Page) {
+  const m = await satelliteSpacing(page)
+  expect(m.pairs).toHaveLength(GROUPS.length - 1)
+  m.pairs.forEach(({ between, inside }, i) => {
+    expect(
+      between,
+      `${GROUPS[i].id} to ${GROUPS[i + 1].id}: ${between} px against ${inside} px inside`
+    ).toBeGreaterThanOrEqual(1.6 * inside)
+  })
+  expect(m.closest, 'the closest two satellites, edge to edge').toBeGreaterThanOrEqual(2)
+}
+
 /** Two letters per profile: the first two words' first letters, or a single word's first two. */
 function initialsFor(name: string) {
   const words = name.trim().split(/\s+/)
@@ -1139,12 +1182,13 @@ test.describe('the drawn rail at 1280 x 720', () => {
         return d.endsWith('ms') ? parseFloat(d) : parseFloat(d) * 1000
       })
     expect(moonMs).toBe(320)
-    // A page going out goes as the moon leaves it; the page coming in lights as the moon lands.
+    // A page going out goes as the moon leaves it; the page coming in starts lighting at once and
+    // is lit as the moon lands.
     const leaving = await timing(to)
     const arriving = await timing(from)
     expect(leaving).toMatchObject({ property: 'clip-path', start: 0 })
     expect(leaving.end).toBeLessThanOrEqual(moonMs)
-    expect(arriving.property).toBe('clip-path')
+    expect(arriving).toMatchObject({ property: 'clip-path', start: 0 })
     expect(arriving.end).toBe(moonMs)
 
     // Every frame of one move at a tenth of the speed: only the wipe's circle changes on a disc, and
@@ -1158,6 +1202,10 @@ test.describe('the drawn rail at 1280 x 720', () => {
       count: number
       inkFrom: string[]
       inkTo: string[]
+      /** Frames on which neither disc shows any light. */
+      dark: number
+      /** The lit radius of each disc on the first frame the page going out has begun to empty. */
+      first: { out: number; in: number } | null
     }
     let frames: Frames
     try {
@@ -1174,6 +1222,23 @@ test.describe('the drawn rail at 1280 x 720', () => {
               ).color
             const inkFrom = new Set([restingInk('categories')])
             const inkTo = new Set([restingInk('transactions')])
+            // The lit layer's radius in px: its clip circle's length and percentage parts, the
+            // percentage taken of the disc (a square's reference radius is its side).
+            const litRadius = (id: string) => {
+              const el = rail.querySelector(
+                `[data-test-id=nav-link-${id}] [class*="_lit_"]`
+              ) as HTMLElement
+              const clip = /^circle\((.*) at /.exec(window.getComputedStyle(el).clipPath)?.[1] ?? ''
+              const side = el.getBoundingClientRect().width
+              let px = 0
+              for (const [, n, unit] of clip.matchAll(/(-?[\d.]+)(px|%)/g)) {
+                px += unit === '%' ? (parseFloat(n) / 100) * side : parseFloat(n)
+              }
+              return px
+            }
+            const full = litRadius('categories')
+            let dark = 0
+            let first: Frames['first'] = null
             const seen = new Set<string>()
             let between = 0
             let count = 0
@@ -1204,6 +1269,9 @@ test.describe('the drawn rail at 1280 x 720', () => {
                 (el) => window.getComputedStyle(el).clipPath
               )
               if (clips.some((c) => !/^circle\((0px|100%) at /.test(c))) between++
+              const [out, coming] = [litRadius('categories'), litRadius('transactions')]
+              if (out <= 0 && coming <= 0) dark++
+              if (first === null && out < full) first = { out, in: coming }
               if ((props.length === 0 && between > 0) || window.performance.now() - t0 > 8000) {
                 resolve({
                   seen: [...seen],
@@ -1211,6 +1279,8 @@ test.describe('the drawn rail at 1280 x 720', () => {
                   count,
                   inkFrom: [...inkFrom],
                   inkTo: [...inkTo],
+                  dark,
+                  first,
                 })
               } else {
                 requestAnimationFrame(step)
@@ -1226,6 +1296,10 @@ test.describe('the drawn rail at 1280 x 720', () => {
     }
     expect(frames.seen).toEqual(['clip-path'])
     expect(frames.between).toBeGreaterThan(10)
+    // On the first frame the old disc empties, the new one is already lighting; on no frame are
+    // both dark.
+    expect(frames.first?.in, 'the new disc on the first frame of the move').toBeGreaterThan(0)
+    expect(frames.dark, 'frames with both discs dark').toBe(0)
     expect(frames.inkFrom, "the page going out: its resting glyph's colours").toHaveLength(1)
     expect(frames.inkTo, "the page coming in: its resting glyph's colours").toHaveLength(1)
     await expectCurrent(page, 'transactions')
@@ -1254,6 +1328,48 @@ test.describe('the drawn rail at 1280 x 720', () => {
     await expect(shell(page)).toHaveAttribute('data-rail', 'open')
     await settled(railBox(page))
     await check('open layout')
+  })
+
+  test("sets each group's satellites apart from the next group's, every dot 2 px clear", async ({
+    page,
+  }) => {
+    await openRail(page)
+    await expectGroupsApart(page)
+  })
+
+  test("fades a group's satellites, and the moon on one, while its pill is out, and brings them back", async ({
+    page,
+  }) => {
+    await openRail(page, { hash: 'budgets' })
+    const planning = groupToken(page, 'planning')
+    const pill = planning.locator('[class*="_pill_"]')
+    const sats = planning.locator('[data-sat]')
+    const moon = mainNav(page).locator('[class*="_moon_"]')
+    await expect(moon).toHaveCSS('opacity', '1')
+    const opacities = () =>
+      sats.evaluateAll((all) => all.map((el) => window.getComputedStyle(el).opacity))
+    // The dots fade as the pill does: the same duration, no delay of their own.
+    const fade = (loc: Locator) =>
+      loc.first().evaluate((el) => {
+        const cs = window.getComputedStyle(el)
+        const props = cs.transitionProperty.split(',').map((p) => p.trim())
+        const pick = (list: string) => {
+          const all = list.split(',').map((v) => v.trim())
+          return all[props.indexOf('opacity') % all.length]
+        }
+        return { duration: pick(cs.transitionDuration), delay: pick(cs.transitionDelay) }
+      })
+    await page.keyboard.press('Tab')
+    await planning.focus()
+    await expect(pill).toHaveCSS('opacity', '1')
+    await expect.poll(opacities).toEqual(['0', '0', '0', '0'])
+    await expect(moon).toHaveCSS('opacity', '0')
+    expect(await fade(sats)).toEqual({ duration: (await fade(pill)).duration, delay: '0s' })
+    // The pill goes, the dots and the moon come back.
+    await page.getByTestId('nav-link-progress').focus()
+    await expect(pill).toHaveCSS('opacity', '0')
+    await expect.poll(opacities).toEqual(['1', '1', '1', '1'])
+    await expect(moon).toHaveCSS('opacity', '1')
   })
 
   test("keeps each satellite clear of its token's focus ring and inside the rail", async ({
@@ -1301,6 +1417,25 @@ test.describe('the drawn rail at 1280 x 720', () => {
     })
     expect(Math.max(...m.chevrons) - Math.min(...m.chevrons)).toBeLessThanOrEqual(0.5)
     expect(m.satellites).toBe(0)
+
+    // One label column: a group's pages, unfolded, start their labels where the group's does.
+    await groupToken(page, 'planning').click()
+    await expect(groupToken(page, 'planning')).toHaveAttribute('aria-expanded', 'true')
+    const column = await textStart(groupToken(page, 'planning').locator('[class*="_pill_"]'))
+    for (const id of GROUPS[0].pages) {
+      const at = await page.getByTestId(`nav-link-${id}`).evaluate((a) => {
+        const words = [...a.childNodes].find((n) => n.nodeType === Node.TEXT_NODE) as Node
+        const r = document.createRange()
+        r.selectNodeContents(words)
+        return r.getBoundingClientRect().left
+      })
+      near(at, column, `${id}: its label's first letter`)
+    }
+    near(
+      column,
+      await textStart(page.getByTestId('nav-link-dashboard').locator('[class*="_pill_"]')),
+      "the group's label against a page's"
+    )
   })
 
   test("pads every flyout evenly, ends its arc under the border, and sets the pin and the wordmark on the head's lines", async ({
@@ -1493,6 +1628,13 @@ test.describe('the drawn rail at 1280 x 720', () => {
         ) as Node
       const acts = [...pop.querySelectorAll('button[class*="_pop-act_"]')]
       return {
+        heading: textLeft(pop.querySelector('[class*="_pop-title_"]') as Element),
+        markEdge: (
+          pop.querySelector('[data-profile-id] [class*="_pop-check_"] > i') as Element
+        ).getBoundingClientRect().left,
+        iconEdges: acts.map(
+          (a) => (a.querySelector('svg') as Element).getBoundingClientRect().left
+        ),
         marks: [...pop.querySelectorAll('[data-profile-id] [class*="_pop-check_"] > i')].map(
           centre
         ),
@@ -1505,6 +1647,9 @@ test.describe('the drawn rail at 1280 x 720', () => {
     expect(m.icons.length).toBeGreaterThan(2)
     for (const x of [...m.marks, ...m.icons]) near(x, m.marks[0], 'a mark of the panel')
     for (const x of [...m.names, ...m.labels]) near(x, m.names[0], 'the words of the panel')
+    // The heading starts on the marks' edge: the ticks' and the action icons' left.
+    for (const x of m.iconEdges) near(x, m.markEdge, "an action icon's left edge")
+    near(m.heading, m.markEdge, "the heading's first letter")
   })
 })
 
@@ -1534,6 +1679,14 @@ test.describe('the captioned rail on a tablet', () => {
     }
     await page.getByTestId('nav-link-settings').tap()
     await expectCurrent(page, 'settings')
+  })
+
+  test("sets each group's satellites apart from the next group's, every dot 2 px clear", async ({
+    page,
+  }) => {
+    await openRail(page)
+    await expect(shell(page)).toHaveAttribute('data-rail', 'captioned')
+    await expectGroupsApart(page)
   })
 
   test('draws every glyph at one weight, its satellites clear of the focus ring', async ({
@@ -1789,6 +1942,18 @@ test.describe('the household in local-first mode', () => {
     // Never the accent fill: that marks the page on screen.
     const accent = await resolveVar(page, '--sidebar-accent')
     expect(await disc.evaluate((d) => window.getComputedStyle(d).backgroundColor)).not.toBe(accent)
+
+    // Its name pill out on a hover, its satellites go with it, and come back when it goes.
+    const dots = () =>
+      disc
+        .locator('[class*="_sat_"]')
+        .evaluateAll((all) => all.map((el) => window.getComputedStyle(el).opacity))
+    await chipOf(page).hover()
+    await expect(chipOf(page).locator('[class*="_pill_"]')).toHaveCSS('opacity', '1')
+    await expect.poll(dots).toEqual(['0', '0'])
+    await page.mouse.move(900, 400)
+    await expect(chipOf(page).locator('[class*="_pill_"]')).toHaveCSS('opacity', '0')
+    await expect.poll(dots).toEqual(['1', '1'])
   })
 })
 

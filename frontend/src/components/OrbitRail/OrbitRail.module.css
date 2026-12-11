@@ -188,8 +188,9 @@
 /* The page on screen is lit: its disc filled with the accent, its glyph in the rail's ground (and a
    group's, while the page is one of its own). The lit layer lies over the resting one, and a circle
    wipe from the moon's side of the ring reveals or hides it, so the token never fades: away from
-   the circle's edge, each pixel shows one state or the other. It goes out as the moon leaves (the
-   first 120 ms of the moon's 320) and comes in as the moon lands (the 200 ms after). */
+   the circle's edge, each pixel shows one state or the other. The page going out empties as the
+   moon leaves (the first 120 ms of the moon's 320); the page coming in starts lighting on the same
+   frame and is lit as the moon lands, so no frame shows both discs dark. */
 .lit {
   position: absolute;
   inset: 0;
@@ -217,7 +218,7 @@
 .token[aria-current='page'] .lit,
 .token[data-current] .lit {
   clip-path: circle(100% at 84% 16%);
-  transition: clip-path var(--motion-base) var(--ease-standard) var(--motion-fast);
+  transition: clip-path var(--motion-slow) var(--ease-standard);
 }
 
 /* With flyouts, an open group wears a ring, which cannot pass for the page on screen: that one is
@@ -251,7 +252,9 @@
   line-height: 1;
 }
 
-/* A group's satellites, one per page, fanned out on the disc's right. */
+/* A group's satellites, one per page, fanned out on the disc's right (orbitGeometry.ts sets the
+   angles). While the token's name pill is out they fade with it, at its pace, so no dot sits on the
+   pill; they come back as it goes. */
 .sat {
   position: absolute;
   top: calc(50% + sin(var(--a)) * var(--sat-r));
@@ -261,6 +264,7 @@
   margin: -2.5px 0 0 -2.5px;
   border-radius: 50%;
   background: var(--sidebar-mute);
+  transition: opacity var(--motion-fast) var(--ease-exit);
 }
 
 /* --- The label: a pill over the page on the rail --- */
@@ -299,7 +303,12 @@
       opacity var(--motion-fast) var(--ease-standard) var(--motion-fast);
   }
 
-  .rail[data-layout='rail'][data-warm] .token:hover .pill {
+  .rail[data-layout='rail'] .token:not(.group > .token, [aria-expanded='true']):hover .sat {
+    opacity: 0;
+    transition: opacity var(--motion-fast) var(--ease-standard) var(--motion-fast);
+  }
+
+  .rail[data-layout='rail'][data-warm] .token:hover :is(.pill, .sat) {
     transition-delay: 0ms;
   }
 }
@@ -310,6 +319,19 @@
   transition:
     clip-path var(--motion-base) var(--ease-standard),
     opacity var(--motion-fast) var(--ease-standard);
+}
+
+.rail[data-layout='rail'] .token:focus-visible:not([aria-expanded='true']) .sat {
+  opacity: 0;
+  transition: opacity var(--motion-fast) var(--ease-standard);
+}
+
+/* The moon sits on a satellite of the group that holds the page, so it goes with them. */
+.rail[data-layout='rail']:has(
+    .group > .token[data-current]:focus-visible:not([aria-expanded='true'])
+  )
+  .moon {
+  opacity: 0;
 }
 
 /* Captions under the tokens on a tablet. */
@@ -547,7 +569,10 @@
   background: var(--sidebar-accent);
 }
 
+/* The node on the line under the token's centre; the label on the labels' line, half a token and
+   the token's 12 px gap from that centre, as every other row's is. */
 .inline .sub {
+  gap: calc(var(--tok) / 2 + 12px - 4px);
   height: 34px;
   margin-left: calc(var(--inset) + var(--tok) / 2 - 4px);
 }
@@ -572,7 +597,9 @@
   box-shadow: 0 0 0 2px var(--sidebar-bg);
   pointer-events: none;
   transform: translate(var(--moon-x), var(--moon-y));
-  transition: transform var(--motion-slow) var(--ease-standard);
+  transition:
+    transform var(--motion-slow) var(--ease-standard),
+    opacity var(--motion-fast) var(--ease-standard);
 }
 
 .moon[data-still] {
@@ -713,11 +740,15 @@
       visibility 0s;
   }
 
-  .moon,
   .chev,
   .chip-chev,
   .pin > svg {
     transition: none;
+  }
+
+  /* The moon jumps; it still fades with a group's satellites. */
+  .moon {
+    transition: opacity var(--motion-fast) linear;
   }
 
   /* The lit page swaps at once. */
