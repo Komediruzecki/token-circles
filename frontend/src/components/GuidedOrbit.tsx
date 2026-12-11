@@ -23,6 +23,7 @@ import { dialogFocusWhile } from '../utils/dialogFocus'
 import { localToday } from '../utils/period'
 import styles from './GuidedOrbit.module.css'
 import type { QuickEntryList } from '../core/quickEntryLists'
+import type { TransactionDraft } from '../core/transactionDraft'
 import type { Account, Category } from '../types/models'
 
 export interface GuidedOrbitProps {
@@ -33,6 +34,11 @@ export interface GuidedOrbitProps {
   /** The active profile's accounts, from the same place. */
   accounts: QuickEntryList<Account>
   onSave: (transaction: unknown) => void
+  /**
+   * Given, every step offers "Transfer or more fields": the way to the full form for what this
+   * sheet does not ask (a transfer, the advanced fields). It hands over what was entered so far.
+   */
+  onMoreFields?: (draft: TransactionDraft) => void
 }
 
 /**
@@ -515,6 +521,28 @@ export function GuidedOrbit(props: GuidedOrbitProps) {
             </button>
           </Show>
         </div>
+        <Show when={props.onMoreFields}>
+          {(moreFields) => (
+            <button
+              class={styles.moreFields}
+              type="button"
+              data-test-id="orbit-more-fields"
+              onClick={() => {
+                moreFields()({
+                  type: type(),
+                  amount: amountStr(),
+                  categoryId: categoryId(),
+                  accountId: account()?.id ?? null,
+                  date: date(),
+                  note: note(),
+                  profileId: props.categories.profileId(),
+                })
+              }}
+            >
+              Transfer or more fields
+            </button>
+          )}
+        </Show>
       </div>
     </div>
   )

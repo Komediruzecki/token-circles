@@ -83,8 +83,10 @@ import {
   tourSteps,
 } from './core/spotlightStore'
 import { getStorageMode, setStorageMode } from './core/storage/storageFactory'
+import { leaveTransactionDraft } from './core/transactionDraft'
 import { pages as allPages } from './router.tsx'
 import type { SignedInAccount } from './core/api.js'
+import type { TransactionDraft } from './core/transactionDraft'
 import type { PageName } from './router.tsx'
 import type { Account, Category, Profile } from './types/models'
 
@@ -923,6 +925,14 @@ export function App() {
   // place, and a press opens the quick entry on every page. Its own boundary keeps a failed chunk
   // to the button: the root boundary would put a crash screen in place of the whole app.
   const orbitAddShown = redesignShown()
+  // With the gate open the Transactions header has no add button, and the full form's door for a
+  // new entry is the quick entry's "Transfer or more fields": what was entered goes with it, and
+  // the Transactions page opens its form with that (core/transactionDraft.ts).
+  const openFullForm = (draft: TransactionDraft) => {
+    leaveTransactionDraft(draft)
+    setIsGuidedOpen(false)
+    window.location.hash = 'transactions'
+  }
   const orbitAdd = () => (
     <ErrorBoundary
       fallback={(err) => {
@@ -1504,6 +1514,7 @@ export function App() {
                   toast('Entry added', 'success')
                   bumpProfileVersion()
                 }}
+                onMoreFields={orbitAddShown ? openFullForm : undefined}
               />
 
               <Show when={spotlightActive()}>

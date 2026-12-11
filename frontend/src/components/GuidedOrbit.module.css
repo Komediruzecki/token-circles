@@ -398,3 +398,22 @@ button.sumRow[aria-disabled='true'] {
 .retry:hover {
   border-color: color-mix(in oklab, var(--primary) 40%, var(--border));
 }
+
+/* The way to the full form, under the steps: a text button, quieter than Back and Next. */
+.moreFields {
+  display: block;
+  min-height: 40px;
+  margin: 6px auto 0;
+  padding: 8px 12px;
+  background: none;
+  border: 0;
+  color: var(--text-secondary);
+  font-family: var(--font-mono, monospace);
+  font-size: 13px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.moreFields:hover {
+  color: var(--text);
+}

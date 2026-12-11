@@ -19,6 +19,7 @@ import { getLocalCurrency } from '../core/api'
 import { localToday } from '../utils/period'
 import type { FieldErrors } from '../../../shared/refusal'
 import type { TransactionDefaults } from '../../../shared/transactionSchema'
+import type { TransactionDraft } from '../core/transactionDraft'
 import type { Transaction, TransactionType } from '../types/models'
 
 /** What the form holds, under the names the body and a refusal's `fields` use. */
@@ -98,6 +99,32 @@ export function transactionValues(row: Transaction): TransactionFormValues {
     exchange_rate: String(row.exchange_rate ?? 1),
     notes: row.notes || '',
     means_of_payment: row.means_of_payment || '',
+  }
+}
+
+/**
+ * A new entry from what the quick entry had when the person asked for more fields
+ * (core/transactionDraft.ts), over `blank`, the values a new entry opens with. The note is the
+ * description, as the quick entry would have saved it. An amount the keypad left unfinished
+ * ("12.") or at nothing ("0") goes in as it would be read. When the draft is another profile's
+ * (the profile changed between the two), its category and account are not this profile's: the
+ * form's own ones stand.
+ */
+export function draftValues(
+  draft: TransactionDraft,
+  blank: TransactionFormValues,
+  profileId: number
+): TransactionFormValues {
+  const sameProfile = draft.profileId === profileId
+  const amount = draft.amount.replace(/\.$/, '')
+  return {
+    ...blank,
+    type: draft.type,
+    amount: Number(amount) > 0 ? amount : '',
+    date: draft.date || blank.date,
+    description: draft.note,
+    category_id: sameProfile ? draft.categoryId : blank.category_id,
+    account_id: sameProfile && draft.accountId !== null ? draft.accountId : blank.account_id,
   }
 }
 

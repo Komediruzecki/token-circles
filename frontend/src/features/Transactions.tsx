@@ -69,14 +69,16 @@ import { txBaseValue } from '../core/currency'
 import { asOneWrite, entityVersion } from '../core/dataVersions'
 import { handFocusTo } from '../core/domFocus'
 import { takeHashFlag } from '../core/hashRoute'
-import { refetchOnActive } from '../core/pageVisibility'
+import { refetchOnActive, usePageActive } from '../core/pageVisibility'
 import { setPeriod, usePeriod } from '../core/periodStore'
 import { rowsOfProfile } from '../core/quickEntryLists'
+import { takeTransactionDraft, transactionDraftWaiting } from '../core/transactionDraft'
 import { dialogFocus, dialogFocusWhile } from '../utils/dialogFocus'
 import { fromPill, toRange } from '../utils/period'
 import {
   blankTransaction,
   checkTransactionForm,
+  draftValues,
   savedMessage,
   TRANSACTION_FORM_MESSAGES,
   transactionBody,
@@ -1015,6 +1017,23 @@ export default function Transactions() {
       { defer: true }
     )
   )
+  // The quick entry's "Transfer or more fields" leaves what was entered as a draft and comes here
+  // (core/transactionDraft.ts): the form opens with it as a new entry once this page shows, and
+  // the values count as the person's own changes. An account from the draft is a choice, which the
+  // late prefill above must not overwrite.
+  const pageShown = usePageActive('transactions')
+  createEffect(() => {
+    if (!transactionDraftWaiting() || !pageShown()) return
+    const draft = takeTransactionDraft()
+    if (!draft) return
+    untrack(() => {
+      openTransactionModal()
+      const values = draftValues(draft, txForm.values, activeId())
+      if (values.account_id !== null) accountToPreselect = false
+      txForm.reset(values)
+    })
+  })
+
   // Create a starter "Cash" account inline when the user has none, then select it. A failure is
   // said under the account field, where the button is: the form is still open in front of it.
   const createCashAccount = async () => {
