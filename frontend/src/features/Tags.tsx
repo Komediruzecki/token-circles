@@ -31,6 +31,7 @@ import { plainMessage } from '../core/apiError'
 import { bumpTagsVersion, useAppState } from '../core/appStore'
 import { CATEGORY_PALETTE } from '../core/brandPalette'
 import { entityVersion } from '../core/dataVersions'
+import { headerAddsShown } from '../core/orbitAdd'
 import { usePageAdds } from '../core/pageAddsRegistry'
 import { gatedSource } from '../core/pageVisibility'
 import { usePeriod } from '../core/periodStore'
@@ -615,9 +616,12 @@ export default function Tags() {
             number of categories, then chart it.
           </p>
         </div>
-        <button class={styles.primaryButton} onClick={openNewTag} type="button">
-          + New tag
-        </button>
+        {/* With the redesign gate open the add button's "Add tag" takes its place. */}
+        <Show when={headerAddsShown()}>
+          <button class={styles.primaryButton} onClick={openNewTag} type="button">
+            + New tag
+          </button>
+        </Show>
       </div>
 
       <PeriodBar showPills />

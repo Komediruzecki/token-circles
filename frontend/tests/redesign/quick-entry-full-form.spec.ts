@@ -7,7 +7,10 @@ import type { Page } from '@playwright/test'
  * With the redesign gate open the Transactions header has no add button, so the full form's door
  * for a new entry is "Transfer or more fields" in the Add transaction sheet: it closes the sheet
  * and opens the full form on Transactions with what was entered. With the gate closed the sheet is
- * as it was. Signed in as the fixture account.
+ * as it was.
+ *
+ * Signed in as the fixture account, so the data is the server's (the cloud mode). One case runs
+ * local-first, with the data in the browser's own storage.
  */
 
 const sheet = (page: Page) => page.getByRole('dialog', { name: 'Add transaction' })
@@ -89,6 +92,49 @@ test.describe('the way into the full form from the keyboard, 1280 px', () => {
     await expect(fullForm(page)).toBeVisible()
     await expect(page.getByTestId('tx-amount')).toHaveValue('7')
     expect(saves).toEqual([])
+  })
+})
+
+test.describe('the way into the full form, local-first, 1280 px', () => {
+  test.use({ viewport: { width: 1280, height: 720 } })
+
+  test('carries the amount into the full form with the data in the browser', async ({ page }) => {
+    const toServer: string[] = []
+    page.on('request', (request) => {
+      const path = new URL(request.url()).pathname
+      if (path.startsWith('/api/transactions') || path.startsWith('/api/accounts')) {
+        toServer.push(path)
+      }
+    })
+    await page.addInitScript(() => {
+      localStorage.setItem('finance_storage_mode', 'serverless')
+    })
+    // The setup wizard can open over local-first's example data: leave it if it shows up.
+    await page.addLocatorHandler(page.getByTestId('onboarding-wizard'), async () => {
+      await page.getByTestId('onboarding-skip').click()
+      const confirm = page.getByTestId('confirm-accept')
+      const asks = await confirm.waitFor({ state: 'visible', timeout: 2_000 }).then(
+        () => true,
+        () => false
+      )
+      if (asks) await confirm.click()
+    })
+    await openGate(page)
+    await waitForApp(page, 'bills')
+    await orbitAdd(page).click()
+    await page.getByRole('menuitem', { name: 'Add transaction' }).click()
+    await expect(sheet(page)).toHaveAttribute('aria-modal', 'true')
+
+    await page.keyboard.type('42.5')
+    await moreFields(page).click()
+
+    await expect(sheet(page)).not.toHaveAttribute('aria-modal', 'true')
+    await expect(page).toHaveURL(/#transactions(\?|$)/)
+    await expect(fullForm(page)).toBeVisible()
+    await expect(page.getByTestId('tx-amount')).toHaveValue('42.5')
+    await expect(page.getByTestId('tx-account')).not.toHaveValue('')
+    // Every answer came from the browser's own storage.
+    expect(toServer).toEqual([])
   })
 })
 

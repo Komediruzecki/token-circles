@@ -46,10 +46,20 @@ export async function waitForApp(page: Page, route: string, ready?: string) {
   await expect(orbitAdd(page)).toBeVisible({ timeout: 30000 })
 }
 
-/** Until the open fan has finished moving: its chips travelled out and their labels unrolled. */
+/**
+ * Until the open fan has finished moving: its chips travelled out and their labels unrolled. A
+ * transition cancelled on the way rejects its `finished`, so each round waits for every one to
+ * settle either way, then looks again for any that started meanwhile.
+ */
 export async function fanSettled(page: Page) {
   await page.getByTestId('orbit-add-fan').evaluate(async (fan) => {
-    await Promise.all(fan.getAnimations({ subtree: true }).map((a) => a.finished))
+    for (;;) {
+      const moving = fan
+        .getAnimations({ subtree: true })
+        .filter((a) => a.playState === 'running' || a.pending)
+      if (moving.length === 0) return
+      await Promise.allSettled(moving.map((a) => a.finished))
+    }
   })
 }
 

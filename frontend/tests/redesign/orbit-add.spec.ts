@@ -10,7 +10,7 @@ import {
   shadowsOf,
   waitForApp,
 } from './orbit-add-helpers'
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 
 /**
  * The add button at the bottom right and its fan, with the redesign gate open
@@ -203,14 +203,21 @@ test.describe('the add button, wherever the screen', () => {
         theme: document.documentElement.getAttribute('data-theme'),
         background: style.backgroundColor,
         accent: root.getPropertyValue('--sidebar-accent').trim(),
+        navy: root.getPropertyValue('--sidebar-bg').trim(),
+        raise: root.getPropertyValue('--sidebar-raise').trim(),
         shadow: style.boxShadow,
       }
     })
     expect(rest.theme).toBe('light')
     // The rail's lit token: the accent, ringed in 2 px of the rail's navy.
-    expect(rest.background).toBe('rgb(110, 155, 255)')
-    expect(rest.accent).toBe('#6e9bff')
-    expect(rest.shadow).toContain('rgb(10, 14, 28) 0px 0px 0px 2px')
+    const accent = await colourOf(page, rest.accent)
+    const navy = await colourOf(page, rest.navy)
+    expect(accent).toEqual([110, 155, 255, 1])
+    expect(navy).toEqual([10, 14, 28, 1])
+    expect(sameColour(await colourOf(page, rest.background), accent)).toBe(true)
+    const ring = shadowsOf(rest.shadow).find((s) => s.rest === '0px 0px 0px 2px')
+    expect(ring).toBeDefined()
+    expect(sameColour(await colourOf(page, ring!.colour), navy)).toBe(true)
 
     // Opened from the keyboard, so the pointer is not resting on the button and its hover look.
     await button.focus()
@@ -218,14 +225,18 @@ test.describe('the add button, wherever the screen', () => {
     await expect(fan(page)).toBeVisible()
     // The open button and the pills on the rail's raise (once the button's colour has turned).
     // The dimming, in the rail's ground, is measured in orbit-add-backing.spec.ts.
-    await expect(button).toHaveCSS('background-color', 'rgb(16, 26, 56)')
-    await expect(fan(page).locator('[data-pill]').first()).toHaveCSS(
-      'background-color',
-      'rgb(16, 26, 56)'
-    )
+    const raise = await colourOf(page, rest.raise)
+    expect(raise).toEqual([16, 26, 56, 1])
+    const backgroundOf = async (el: Locator) =>
+      colourOf(page, await el.evaluate((e) => window.getComputedStyle(e).backgroundColor))
+    await expect.poll(async () => sameColour(await backgroundOf(button), raise)).toBe(true)
+    await expect
+      .poll(async () =>
+        sameColour(await backgroundOf(fan(page).locator('[data-pill]').first()), raise)
+      )
+      .toBe(true)
     // Open, the accent ring inside and the accent's glow under it, as drawn: the same azure as
     // the resting button, never a deeper blue.
-    const accent = await colourOf(page, rest.accent)
     const openLook = async () => {
       const shadows = shadowsOf(
         await button.evaluate((el) => window.getComputedStyle(el).boxShadow)
@@ -292,7 +303,9 @@ test.describe('the add button, wherever the screen', () => {
     await openGate(page)
     await page.goto(`${E2E_BASE}/#bills`, { waitUntil: 'domcontentloaded' })
     await expect(page.getByTestId('bills-header')).toBeVisible({ timeout: 30000 })
-    expect(asked.length).toBeGreaterThan(0)
+    // The app asked for the chunk and was refused: asked once the request has gone out, which can
+    // be after the page's own header has drawn.
+    await expect.poll(() => asked.length).toBeGreaterThan(0)
 
     // No crash screen: the app is there, and so is a button where the add button would be.
     await expect(page.getByTestId('app-shell')).toBeVisible()

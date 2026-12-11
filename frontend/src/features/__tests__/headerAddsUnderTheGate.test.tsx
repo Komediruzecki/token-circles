@@ -1,7 +1,8 @@
 /**
  * The header add buttons and the redesign gate (core/orbitAdd.ts, headerAddsShown). Closed, every
  * page draws its add in its header as it always has; open, none does, and the add button's fan
- * offers them instead under the same test ids. What sat beside an add moves to the row it acts on.
+ * offers them instead under the same test ids. Budgets' add is in its section and stays there. What
+ * sat beside an add moves to the row it acts on.
  *
  * Each page is rendered whole against the local-first router on fake-indexeddb, with one profile
  * and nothing in it, so what is checked is what a person with an empty profile sees.
@@ -24,53 +25,120 @@ vi.mock('../../core/redesignGate', async (importOriginal) => ({
 interface PageCase {
   readonly page: PageName
   readonly load: () => Promise<{ default: Component }>
-  /** What shows once the page has drawn its header. */
-  readonly ready: string
-  /** The header add's test id. */
-  readonly add: string
+  /** Whether the page has drawn its header. */
+  readonly ready: (host: HTMLElement) => boolean
+  /** The header add, found in the page. */
+  readonly add: (host: HTMLElement) => Element | null
+  /**
+   * What shows once the page's first answers are in, for an empty profile. With the gate closed
+   * the header add is there by then, so its absence after this sign means something.
+   */
+  readonly drawn: (host: HTMLElement) => boolean
 }
+
+/** Finds the element with this test id. */
+const testId =
+  (id: string) =>
+  (host: HTMLElement): Element | null =>
+    host.querySelector(`[data-test-id="${id}"]`)
+/** Whether any of these test ids is drawn. */
+const shows =
+  (...ids: string[]) =>
+  (host: HTMLElement): boolean =>
+    ids.some((id) => host.querySelector(`[data-test-id="${id}"]`) !== null)
+/** Whether a paragraph or heading says this. */
+const says =
+  (words: string) =>
+  (host: HTMLElement): boolean =>
+    Array.from(host.querySelectorAll('p, h2, h3')).some((el) => el.textContent?.trim() === words)
 
 const PAGES: readonly PageCase[] = [
   {
     page: 'transactions',
     load: () => import('../Transactions'),
-    ready: 'transactions-header',
-    add: 'add-transaction-btn',
+    ready: shows('transactions-header'),
+    add: testId('add-transaction-btn'),
+    // The empty state with the gate open, the table with it closed.
+    drawn: shows('transactions-empty', 'transactions-table'),
   },
-  { page: 'bills', load: () => import('../Bills'), ready: 'bills-header', add: 'add-bill-btn' },
+  {
+    page: 'bills',
+    load: () => import('../Bills'),
+    ready: shows('bills-header'),
+    add: testId('add-bill-btn'),
+    drawn: shows('bills-empty'),
+  },
   {
     page: 'accounts',
     load: () => import('../Accounts'),
-    ready: 'accounts-header',
-    add: 'add-account-btn',
+    ready: shows('accounts-header'),
+    add: testId('add-account-btn'),
+    drawn: says('No accounts yet'),
   },
   {
     page: 'categories',
     load: () => import('../Categories'),
-    ready: 'categories-header',
-    add: 'add-category-btn',
+    ready: shows('categories-header'),
+    add: testId('add-category-btn'),
+    drawn: says('No categories yet'),
   },
-  { page: 'goals', load: () => import('../Goals'), ready: 'goals-header', add: 'add-goal-btn' },
-  { page: 'loans', load: () => import('../Loans'), ready: 'loans-header', add: 'add-loan-btn' },
+  {
+    page: 'goals',
+    load: () => import('../Goals'),
+    ready: shows('goals-header'),
+    add: testId('add-goal-btn'),
+    drawn: shows('goals-empty'),
+  },
+  {
+    page: 'loans',
+    load: () => import('../Loans'),
+    ready: shows('loans-header'),
+    add: testId('add-loan-btn'),
+    drawn: shows('loans-empty'),
+  },
   {
     page: 'housing',
     load: () => import('../Housing'),
-    ready: 'housing-header',
-    add: 'add-housing-btn',
+    ready: shows('housing-header'),
+    add: testId('add-housing-btn'),
+    drawn: shows('housing-empty'),
   },
   {
     page: 'portfolio',
     load: () => import('../Portfolio'),
-    ready: 'portfolio-header',
-    add: 'add-holding-btn',
+    ready: shows('portfolio-header'),
+    add: testId('add-holding-btn'),
+    drawn: shows('portfolio-summary'),
   },
   {
     page: 'retirement',
     load: () => import('../Retirement'),
-    ready: 'retirement-header',
-    add: 'add-retirement-goal-btn',
+    ready: shows('retirement-header'),
+    add: testId('add-retirement-goal-btn'),
+    drawn: shows('retirement-summary'),
+  },
+  {
+    page: 'tags',
+    load: () => import('../Tags'),
+    // Its title is an h1 with the gate open and the h2 it always was with it closed.
+    ready: (host) =>
+      host.querySelector('[data-tour="tags-header"]')?.textContent?.trim() === 'Tags',
+    // The one header add without a test id: found by its words, as a person finds it.
+    add: (host) =>
+      Array.from(host.querySelectorAll('button')).find(
+        (b) => b.textContent?.trim() === '+ New tag'
+      ) ?? null,
+    drawn: says('No tags yet'),
   },
 ]
+
+/** Budgets has no header add: its "Add Allocation" sits in its section, with the gate open too. */
+const BUDGETS = {
+  load: () => import('../Budgets'),
+  ready: shows('budgets-header'),
+  sectionAdd: 'budgets-add-allocation-btn',
+  drawn: says('No allocations for this month yet.'),
+} as const
 
 let host: HTMLDivElement
 let dispose: (() => void) | undefined
@@ -79,6 +147,7 @@ beforeAll(async () => {
   // Paid here, not in the first test: the pages and the router are heavy imports.
   await Promise.all([
     ...PAGES.map((p) => p.load()),
+    BUDGETS.load(),
     import('../../components/RecurringSection'),
     import('../../core/storage/localApiRouter'),
   ])
@@ -121,12 +190,26 @@ afterEach(() => {
 
 const byTestId = (id: string) => host.querySelector(`[data-test-id="${id}"]`)
 
-async function mount(p: PageCase): Promise<void> {
+async function mount(p: Pick<PageCase, 'load' | 'ready'> & { page: PageName }): Promise<void> {
   setPage(p.page)
   const { default: Page } = await p.load()
   dispose = render(() => <Page />, host)
   await vi.waitFor(() => {
-    expect(byTestId(p.ready)).not.toBeNull()
+    expect(p.ready(host)).toBe(true)
+  })
+}
+
+/** The buttons in the Budgets header, leaving out the title's own explainer. */
+function budgetsHeaderButtons(): HTMLButtonElement[] {
+  const title = byTestId('budgets-header')!
+  const header = title.parentElement!.parentElement!
+  return Array.from(header.querySelectorAll('button')).filter((b) => !title.contains(b))
+}
+
+/** Until the page's first answers are drawn. */
+async function untilDrawn(drawn: (host: HTMLElement) => boolean): Promise<void> {
+  await vi.waitFor(() => {
+    expect(drawn(host)).toBe(true)
   })
 }
 
@@ -136,13 +219,19 @@ describe('with the redesign gate closed', () => {
   })
 
   for (const p of PAGES) {
-    it(`draws ${p.page}'s add in its header`, async () => {
+    it(`draws ${p.page}'s add in its header, there by the time its first answers are`, async () => {
       await mount(p)
-      await vi.waitFor(() => {
-        expect(byTestId(p.add)).not.toBeNull()
-      })
+      await untilDrawn(p.drawn)
+      expect(p.add(host)).not.toBeNull()
     })
   }
+
+  it("keeps Budgets' add in its section, and draws none in its header", async () => {
+    await mount({ ...BUDGETS, page: 'budgets' })
+    await untilDrawn(BUDGETS.drawn)
+    expect(byTestId(BUDGETS.sectionAdd)?.textContent?.trim()).toBe('Add Allocation')
+    expect(budgetsHeaderButtons()).toEqual([])
+  })
 
   it('keeps the Transactions header tools and the filter row as they were', async () => {
     await mount(PAGES[0])
@@ -172,13 +261,19 @@ describe('with the redesign gate open', () => {
   })
 
   for (const p of PAGES) {
-    it(`draws no add in ${p.page}'s header`, async () => {
+    it(`draws no add in ${p.page}'s header, with its first answers drawn`, async () => {
       await mount(p)
-      // Long enough for the page's first answers to be drawn.
-      await new Promise((r) => setTimeout(r, 50))
-      expect(byTestId(p.add)).toBeNull()
+      await untilDrawn(p.drawn)
+      expect(p.add(host)).toBeNull()
     })
   }
+
+  it("keeps Budgets' add in its section as well, and draws none in its header", async () => {
+    await mount({ ...BUDGETS, page: 'budgets' })
+    await untilDrawn(BUDGETS.drawn)
+    expect(byTestId(BUDGETS.sectionAdd)?.textContent?.trim()).toBe('Add Allocation')
+    expect(budgetsHeaderButtons()).toEqual([])
+  })
 
   it('moves Auto-categorize into the filter row, names its tools, and draws no Reconcile', async () => {
     await mount(PAGES[0])
