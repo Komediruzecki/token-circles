@@ -463,10 +463,10 @@ All notable changes to Token Circles are documented here. The format is based on
 - `wrangler.jsonc` adds a fourth trigger, `30 8 * * *`, to dev and prod: the week-one mails run on
   it alone. The deploy registers it; nothing else is needed.
 - `0041_bank_import_rules.sql` adds one table, `bank_import_rules (profile_id, base_group, mode,
-  notes, category_rules_json, transfer_rules_json, updated_at)` keyed by `profile_id`. Safe to
+notes, category_rules_json, transfer_rules_json, updated_at)` keyed by `profile_id`. Safe to
   apply before the code: nothing before it reads or writes it.
 - `0042_category_exclude_from_totals.sql` adds `categories.exclude_from_totals INTEGER NOT NULL
-  DEFAULT 0`. Safe to apply before the code: existing categories default to `0` (included) and
+DEFAULT 0`. Safe to apply before the code: existing categories default to `0` (included) and
   prior Worker inserts name their columns explicitly. (Numbered after `0041_bank_import_rules.sql`.)
 - `0043_households.sql` adds `households`, `household_members`, and `household_invites`, plus
   `profiles.household_id`, `profiles.visibility`, `transactions.transfer_group_id`, and
@@ -6463,6 +6463,74 @@ the rail's chunk, which such a build still emits, changed, and so did every name
   without `:has()`, reduced motion with a flyout open and the popover when another tab pins the
   rail, and `bootRecovery.test.ts`, `ChunkBoundary.test.tsx` and `OrbitRail.test.tsx` the hold, a
   boundary drawn again after a stall, focus on arrival and the household's words.
+
+### The rail on phones and touch screens (brand redesign, phase one)
+
+With the gate closed nothing renders differently: on production builds, Dashboard and Transactions
+at 1440 x 900 and 390 x 844, light and dark, match a build of the commit before pixel for pixel,
+with the same requests and storage keys (the requests come in an order that varies from load to
+load, as it does between two loads of one build). Such a build carries none of the drawer or the
+strip: App draws them behind `REDESIGN_CAN_OPEN`, and railState's reads of the window fold away
+with it, so the entry's JS is 597 bytes smaller (200 with gzip -9). Its CSS is the same size; only
+the layout sheet's class names have new hashes.
+
+- **The drawer** (`OrbitRail/RailDrawer.tsx`, `RailDrawer.module.css`): at 768 px and under, with
+  the gate open, the rail's column is a drawer behind the `Toggle sidebar` button, where the old
+  sidebar's drawer was. It is the open layout at 304 px (plus the left safe area) with 44 px rows,
+  groups that unfold in place without moving the row that was tapped, no satellites, and Settings,
+  Tours and the household chip in its foot. It slides in from the left over a scrim
+  (`--modal-overlay`) with the rail's motion tokens; everything else in the shell and toasts under
+  the scrim are inert, the page does not scroll (counted `lockDocumentScroll`), the top status-bar
+  band fades under the scrim, and focus moves to the first row. One Escape (after closing an open
+  household popover), the scrim, the toggle and a link close it, and focus goes back to the toggle.
+  Opening a quick entry or dialog from the drawer closes it first, and so does widening the window
+  past a phone's width. On narrow screens the drawer caps its width so at least 56 px of scrim
+  stays tappable; on landscape notched phones the rail and page respect the left safe area, and
+  Settings' sticky icon rail clears the strip from 721 to 768 px. Under reduced motion it does not
+  slide, and the scrim fades at `--motion-fast`.
+- **Whatever holds the column is the drawer**: the rail, its placeholder while the chunk loads
+  (`RailHeld`, a navigation landmark marked busy that can take focus) and the failed column with
+  its Reload. Each says `data-drawer="open"` or `"shut"` and is inert while shut. Opened before the
+  rail arrives, the drawer takes focus on the placeholder, and the rail's first row takes it over
+  when the chunk comes; a shut drawer takes none. A stalled request that fails later still reloads
+  nothing by itself.
+- **The chunk is asked for on a phone too** (`lazyOrbitRail.ts`): as the app starts, as at every
+  other width, so the first press of the toggle finds it there.
+- **The household popover in the drawer** (`RailHousehold.tsx`): it opens over the drawer, centred
+  in its width and above the chip, no taller than the room under the drawer's head, and closes when
+  the drawer shuts.
+- **The top strip** (`RailStrip`): the toggle sits in a strip of its own across the top, 44 px under
+  the top safe area, on the page's ground with a hairline under it, so the page scrolls under the
+  strip and never under the toggle. The toggle is a 44 px square on the drawer's token line, drawn
+  in the page's ink and, when the drawer opens under it, in the drawer's; a tap just under the
+  strip lands on the page. The page starts 12 px under the strip, where it started under the
+  floating toggle; the root's scroll padding follows the strip, the sticky period bar pins 8 px
+  under it as before, and a toast across the top while a dialog is open lands under it. The
+  drawer's head shares the strip's line.
+- **The page's name in the strip**: beside the toggle, where the drawer's wordmark stands when the
+  drawer is open, the strip names the page once the page's own title (its `h1`) has gone under
+  the strip, and all the time on a page without one, such as a page that failed to load. A page
+  whose code is still loading is not named, and another page starts unnamed. The name fades at
+  `--motion-fast`, swaps with no fade under reduced motion, and is hidden from assistive
+  technology, since it repeats the title.
+- **The captioned rail on touch** (`railState.ts`): where nothing hovers (`(hover: none)`), the
+  width that would get the 76 px rail gets the captioned rail instead, since a finger never opens
+  the rail's name pills. From 1024 px it keeps the pin, with a 44 px tap area around it; from 769
+  to 1023 px it has none. The layout follows the media query as it changes.
+- **Fixes**: the chip's disc reads "UP" for a profile whose name is blank, as its name reads
+  "Unnamed profile"; and a part that arrives late sends focus to the first control Tab can reach,
+  passing over disabled, hidden and `tabindex="-1"` ones (`ChunkBoundary.tsx`).
+- **Tests**: `rail-drawer.spec.ts`, `rail-strip.spec.ts` and `rail-touch.spec.ts` (new), at 390 x
+  844 and 360 x 740 with touch and safe-area insets, and at 1180 x 820 and 1366 x 1024 with touch;
+  `rail-phone-helpers.ts` sets the insets through Chromium's override. `rail.spec.ts`,
+  `rail-loading.spec.ts`, `rail-build.spec.ts` and `rail-offline.spec.ts` now expect the drawer
+  where a phone's width kept the old sidebar. `a11y-phone.spec.ts` measures the drawer's words with
+  the gate open and reads the menu's "primary" after it has faded in; `quick-entry-phone.spec.ts`
+  opens a group in the drawer to reach its page and reads whether the profile menu is open without
+  waiting for it. Unit: `RailStrip.test.tsx` (new), and `OrbitRail.test.tsx`, `railState.test.ts`,
+  `lazyOrbitRail.test.ts` and `ChunkBoundary.test.tsx` for the drawer's marks, the touch modes, the
+  request on a phone, the blank name and the first reachable control; `floatingEdges.test.ts` counts
+  the strip as part of the app frame, painted in `--bg`, as it does the strip under the status bar.
 
 ### CI: the pull request browser job runs in two shards
 

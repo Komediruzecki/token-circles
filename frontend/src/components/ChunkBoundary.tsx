@@ -72,7 +72,7 @@ export interface ChunkBoundaryProps {
   /**
    * Where focus goes when the part takes the place of `failed` while it had focus: a selector for
    * an element in the part, where the part starts (the rail's first token). Without it, the part's
-   * first control.
+   * first control that Tab reaches.
    */
   readonly focusOnArrival?: string
 }
@@ -161,15 +161,45 @@ export function ChunkBoundary(props: ChunkBoundaryProps) {
   )
 }
 
-const CONTROL = 'a[href], button:not([disabled]), input, select, textarea, [tabindex="0"]'
+const CONTROL = 'a[href], button, input, select, textarea, [tabindex]'
 
-/** The first element in `nodes` that matches `selector`, a control by default. */
+/**
+ * Whether someone could reach `el` with Tab: not disabled, not a hidden input, not taken out of
+ * the tab order, not inside something hidden, inert or a closed `<details>`, and not hidden by CSS.
+ */
+function reachable(el: HTMLElement): boolean {
+  if (el.matches(':disabled, input[type="hidden"], [tabindex^="-"]')) return false
+  if (el.closest('[hidden], [inert]') !== null) return false
+  const closedDetails = el.closest('details:not([open])')
+  if (closedDetails !== null) {
+    const summary = el.closest('summary')
+    if (!summary || summary.parentElement !== closedDetails) return false
+  }
+  if (typeof el.checkVisibility === 'function') {
+    if (!el.checkVisibility({ checkVisibilityCSS: true })) return false
+  } else {
+    for (let node: HTMLElement | null = el; node !== null; node = node.parentElement) {
+      const style = window.getComputedStyle(node)
+      if (
+        style.display === 'none' ||
+        style.visibility === 'hidden' ||
+        style.visibility === 'collapse'
+      ) {
+        return false
+      }
+    }
+  }
+  return true
+}
+
+/** The first element in `nodes` that matches `selector`, a control by default, that Tab reaches. */
 function firstControl(nodes: readonly unknown[], selector = CONTROL): HTMLElement | undefined {
   for (const node of nodes) {
     if (!(node instanceof HTMLElement)) continue
-    if (node.matches(selector)) return node
-    const inside = node.querySelector<HTMLElement>(selector)
-    if (inside) return inside
+    const found = [node, ...node.querySelectorAll<HTMLElement>(selector)].find(
+      (el) => el.matches(selector) && reachable(el)
+    )
+    if (found) return found
   }
   return undefined
 }

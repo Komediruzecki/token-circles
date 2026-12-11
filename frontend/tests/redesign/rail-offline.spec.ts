@@ -262,13 +262,13 @@ test.describe('the first offline start after an update, at 1280 x 720', () => {
   }) => {
     const context = await newContext(browser, 1280, 720)
     await updateThenGoOffline(host, context, async () => {
-      // The update in use once, on a window too narrow for the rail: the dashboard's chunks are
-      // in its cache now, as after any visit, and the rail's are only if its install fetched them.
+      // The update in use once, on a phone: the dashboard's chunks are in its cache now, as after
+      // any visit. The phone draws the rail too, as its drawer, shut.
       const phone = await context.newPage()
       await phone.setViewportSize({ width: 390, height: 844 })
       await phone.goto(APP)
       await expect(phone.getByTestId('dashboard-container')).toBeVisible({ timeout: 60000 })
-      await expect(railBox(phone)).toHaveCount(0)
+      await expect(railBox(phone)).toHaveAttribute('data-drawer', 'shut', { timeout: 30000 })
       await phone.close()
     })
     const page = await openOffline(context)

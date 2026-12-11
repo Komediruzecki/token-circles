@@ -1,8 +1,8 @@
 /**
  * The Orbit rail is loaded on demand (components/OrbitRail/lazyOrbitRail.ts): App draws it through
- * `LazyOrbitRail`, and index.tsx asks for it as the app starts, only when the gate is open and the
- * window is wider than a phone. Whether the production entry holds any of the rail is checked on
- * the build itself (scripts/check-production-entry.mjs, run in CI).
+ * `LazyOrbitRail`, and index.tsx asks for it as the app starts, only when the gate is open, on a
+ * phone too, whose drawer is the rail. Whether the production entry holds any of the rail is
+ * checked on the build itself (scripts/check-production-entry.mjs, run in CI).
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { OrbitRail } from '../OrbitRail'
@@ -46,24 +46,13 @@ describe('the rail on demand', () => {
     expect(preload).not.toHaveBeenCalled()
   })
 
-  it('at start, asks for nothing on a phone, whose drawer is not the rail', async () => {
+  // The drawer is the rail: asked for at start, the first press of the toggle finds it there.
+  it.each(MODES)('at start, asks for the rail once when the gate is open (%s)', async (mode) => {
     const { LazyOrbitRail, preloadOrbitRailIfShown } = await import('../lazyOrbitRail')
     state.shown = true
-    state.mode = 'drawer'
+    state.mode = mode
     const preload = vi.spyOn(LazyOrbitRail, 'preload')
-    expect(preloadOrbitRailIfShown()).toBe(false)
-    expect(preload).not.toHaveBeenCalled()
+    expect(preloadOrbitRailIfShown()).toBe(true)
+    expect(preload).toHaveBeenCalledTimes(1)
   })
-
-  it.each(MODES.filter((mode) => mode !== 'drawer'))(
-    'at start, asks for the rail once when the gate is open (%s)',
-    async (mode) => {
-      const { LazyOrbitRail, preloadOrbitRailIfShown } = await import('../lazyOrbitRail')
-      state.shown = true
-      state.mode = mode
-      const preload = vi.spyOn(LazyOrbitRail, 'preload')
-      expect(preloadOrbitRailIfShown()).toBe(true)
-      expect(preload).toHaveBeenCalledTimes(1)
-    }
-  )
 })

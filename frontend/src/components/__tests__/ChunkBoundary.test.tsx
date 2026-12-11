@@ -306,6 +306,45 @@ describe('ChunkBoundary', () => {
     expect(focused()).toBe('pin')
   })
 
+  it('passes over controls nobody could tab to on its way to the first one', async () => {
+    const Guarded: Component = () => (
+      <form data-testid="part">
+        <input type="hidden" name="kept" value="1" />
+        <input disabled aria-label="Name" />
+        <div hidden>
+          <button type="button">Hidden</button>
+        </div>
+        <div inert>
+          <button type="button">Inert</button>
+        </div>
+        <details>
+          <button type="button">Inside closed details</button>
+        </details>
+        <div style={{ display: 'none' }}>
+          <button type="button">Display none</button>
+        </div>
+        <button type="button" style={{ visibility: 'hidden' }}>
+          Visibility hidden
+        </button>
+        <a href="#skip" tabindex="-1">
+          Skip
+        </a>
+        <button type="button" data-testid="first">
+          First
+        </button>
+      </form>
+    )
+    vi.useFakeTimers()
+    const chunk = deferred<{ default: Component }>()
+    mount(() => chunk.promise, { request: true })
+    vi.advanceTimersByTime(CHUNK_WAIT_MS)
+    reload()?.focus()
+    chunk.resolve({ default: Guarded })
+    await settle()
+    expect(showing()).toEqual(['part'])
+    expect(focused()).toBe('first')
+  })
+
   it('leaves focus where it is when the failed part did not have it', async () => {
     vi.useFakeTimers()
     const elsewhere = document.createElement('button')

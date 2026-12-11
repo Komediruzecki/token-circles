@@ -20,6 +20,8 @@ export interface LoginModalProps {
   // Kept for existing call sites; the password/Google flows reload the page, so the app
   // re-checks the session on reload rather than relying on this callback.
   onSuccess: () => void
+  /** Where focus goes when it shuts, if what opened it has gone by then (an item in a menu). */
+  returnFocusTo?: () => HTMLElement | null | undefined
 }
 
 /**
@@ -130,7 +132,10 @@ export default function LoginModal(props: LoginModalProps) {
           when the form (and with it any focused child) is gone. */}
       <div
         ref={(el) => {
-          dialogFocus(el, { onEscape: close })
+          dialogFocus(el, {
+            returnTo: () => props.returnFocusTo?.(),
+            onEscape: close,
+          })
         }}
         class={styles.modal}
         role="dialog"

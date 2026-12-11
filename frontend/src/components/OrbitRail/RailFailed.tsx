@@ -3,6 +3,7 @@
  * rail's box and ground (the placeholder's, Layout.module.css), the logo where the rail has it,
  * and a way out where its first token would be. The open rail says what happened in a line and
  * offers Reload as a row; the narrow rails offer the same Reload as a token, the line in its title.
+ * On a phone it is the drawer's column, as the open rail, and slides with it (RailDrawer.tsx).
  *
  * It is in the app's entry, as App and railState are, since the chunk it stands in for is the one
  * that failed. So are its stylesheet and the glyph it draws (RailIcon.tsx), and nothing else of the
@@ -13,6 +14,7 @@ import { reloadToLatest } from '@pwa-kit'
 import { Match, Show, Switch } from 'solid-js'
 import layoutStyles from '../Layout.module.css'
 import { LogoMark } from '../Logo'
+import { drawerState } from './RailDrawer'
 import styles from './RailFailed.module.css'
 import { RailIcon, RELOAD } from './RailIcon'
 import { railMode } from './railState'
@@ -30,18 +32,25 @@ export function RailFailed() {
       <RailIcon glyph={RELOAD} />
     </span>
   )
+  // The drawer is the open rail on a phone.
+  const open = () => railMode() === 'open' || railMode() === 'drawer'
   return (
-    <div class={`${layoutStyles.railPlaceholder} ${styles.railFailed}`} data-test-id="rail-failed">
+    <div
+      class={`${layoutStyles.railPlaceholder} ${styles.railFailed}`}
+      data-test-id="rail-failed"
+      data-drawer={drawerState()}
+      inert={drawerState() === 'shut'}
+    >
       <div class={styles.railFailedHead}>
         <LogoMark size={28} />
-        <Show when={railMode() === 'open'}>
+        <Show when={open()}>
           <p id="rail-failed-line" class={styles.railFailedLine}>
             {LINE}
           </p>
         </Show>
       </div>
       <Switch>
-        <Match when={railMode() === 'open'}>
+        <Match when={open()}>
           <button
             type="button"
             class={styles.railReload}

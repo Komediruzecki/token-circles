@@ -63,6 +63,8 @@ function mount(
     profiles?: Profile[]
     selected?: number[]
     current?: number
+    /** On a phone, whether the drawer is open. */
+    drawerOpen?: () => boolean
   } = {}
 ) {
   const [page, setPage] = createSignal(options.page ?? 'dashboard')
@@ -91,6 +93,7 @@ function mount(
       () => (
         <OrbitRail
           items={ITEMS}
+          drawerOpen={options.drawerOpen}
           activePage={page}
           onNavigate={(p) => {
             calls.navigate.push(p)
@@ -588,7 +591,8 @@ describe("the rail's household", () => {
       { id: 3, name: '' },
     ]
     const alone = chipOf(mount({ profiles: blank, selected: [1], current: 1 }).q('[data-layout]'))
-    expect(alone.letters).toBe('?')
+    // The disc takes its letters from the name it shows, as for any other profile.
+    expect(alone.letters).toBe('UP')
     expect(alone.label).toBe('Unnamed profile')
     expect(alone.name).toBe('Unnamed profile')
     const all = chipOf(
@@ -765,5 +769,85 @@ describe("the rail's household", () => {
     expect(login).toBeDefined()
     click(login!, 1)
     expect(calls.login).toBe(1)
+  })
+})
+
+describe("the rail as a phone's drawer", () => {
+  // A window 390 px wide: the phone's and the tablet's queries match, the wide one does not.
+  beforeEach(() => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: /max-width/.test(query),
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }))
+    resetRailStateForTests()
+  })
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('is the open layout, shut and inert until the drawer opens, with no pin', () => {
+    const [open, setOpen] = createSignal(false)
+    const { host, q } = mount({ drawerOpen: open })
+    const rail = q('[data-layout]')
+    expect(rail.dataset.layout).toBe('open')
+    expect(rail.dataset.drawer).toBe('shut')
+    expect(rail.inert).toBe(true)
+    expect(host.querySelector('button[aria-label="Keep the sidebar open"]')).toBeNull()
+    // Groups unfold in place, as in the open layout.
+    expect(host.querySelector('ul[id="rail-group-planning"]')).not.toBeNull()
+    setOpen(true)
+    expect(rail.dataset.drawer).toBe('open')
+    expect(rail.inert).toBe(false)
+  })
+
+  it('closes the household popover when the drawer shuts', () => {
+    const [open, setOpen] = createSignal(true)
+    const { q, calls } = mount({ drawerOpen: open })
+    click(q('[data-test-id="profile-dropdown-btn"]'), 1)
+    expect(document.getElementById('rail-household')).not.toBeNull()
+    setOpen(false)
+    expect(calls.dismiss).toBe(1)
+    expect(document.getElementById('rail-household')).toBeNull()
+  })
+
+  it('lets Escape bubble from an open group so one Escape closes the drawer, while Left still folds it', () => {
+    const { host, q } = mount({ drawerOpen: () => true })
+    const planning = groupButton(host, 'Planning')
+    click(planning, 1)
+    expect(planning.getAttribute('aria-expanded')).toBe('true')
+    const onHeader = new KeyboardEvent('keydown', {
+      key: 'Escape',
+      bubbles: true,
+      cancelable: true,
+    })
+    planning.dispatchEvent(onHeader)
+    expect(onHeader.defaultPrevented).toBe(false)
+    expect(planning.getAttribute('aria-expanded')).toBe('true')
+    const first = q('[data-test-id="nav-link-budgets"]')
+    first.focus()
+    const onItem = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+    first.dispatchEvent(onItem)
+    expect(onItem.defaultPrevented).toBe(false)
+    expect(planning.getAttribute('aria-expanded')).toBe('true')
+    key(first, 'ArrowLeft')
+    expect(planning.getAttribute('aria-expanded')).toBe('false')
+    expect(document.activeElement).toBe(planning)
+  })
+
+  it('takes no drawer marks on a wider window', () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: false,
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }))
+    resetRailStateForTests()
+    const { q } = mount({ drawerOpen: () => true })
+    const rail = q('[data-layout]')
+    expect(rail.dataset.layout).toBe('rail')
+    expect(rail.hasAttribute('data-drawer')).toBe(false)
+    expect(rail.inert).toBeFalsy()
   })
 })
