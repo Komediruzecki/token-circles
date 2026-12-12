@@ -140,6 +140,12 @@ describe('type v2 font files', () => {
   // word, a pixel low beside their neighbours wherever text is fitted to the pixel grid
   // (FreeType's light hinting on Linux), and the file was fetched by every visitor.
   it.each([
+    ['inter', '400'],
+    ['inter', '500'],
+    ['inter', '600'],
+    ['fraunces', '600'],
+    ['jetbrains-mono', '400'],
+    ['jetbrains-mono', '500'],
     ['ibm-plex-sans', '400'],
     ['ibm-plex-sans', '500'],
     ['ibm-plex-sans', '600'],

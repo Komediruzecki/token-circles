@@ -249,7 +249,7 @@ floating `Toggle sidebar` button.
 | ---------------- | ------------------------------------------------------------------------------------ | ------ |
 | 1440 px and up   | pinned open by default; the user can unpin                                           | 248 px |
 | 1024 to 1439 px  | rail; a pill grows on hover or focus; groups open as orbit flyouts; the user can pin | 76 px  |
-| 769 to 1023 px   | captioned rail: 44 px tokens with a 12 px caption, no hover, no pin                  | 88 px  |
+| 769 to 1023 px   | captioned rail: 44 px tokens with a 12 px caption, no hover, no pin                  | 96 px  |
 | 768 px and below | drawer with 44 px rows                                                               | 304 px |
 
 - **Touch:** nothing hovers on a touch screen (`(hover: none)`), so where the table says rail, a

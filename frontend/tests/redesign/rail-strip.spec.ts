@@ -214,7 +214,8 @@ test.describe('the top strip and what pins or lands under it', () => {
   }) => {
     await openGate(page, { insets: PORTRAIT_INSETS, hash: 'transactions' })
     await expect(title(page)).toBeVisible({ timeout: 30000 })
-    const fab = page.getByRole('button', { name: 'Quick add entry' })
+    const fab = page.getByTestId('orbit-add-btn')
+    await expect(fab).toBeVisible({ timeout: 20000 })
 
     // At rest: at the bottom, above the quick add button.
     let toast = await raiseToast(page, 'Saved at rest')

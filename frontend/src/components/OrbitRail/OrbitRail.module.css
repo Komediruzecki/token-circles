@@ -2,7 +2,7 @@
  * The Orbit rail (brand redesign, phase one; behind core/redesignGate.ts). One column of tokens
  * down the left edge, in three layouts set on the root as data-layout:
  *   rail       76 px, 40 px tokens, a label pill on hover or focus, groups open as flyouts
- *   captioned  88 px, 44 px tokens over a 12 px caption, no hover, a tap opens a group
+ *   captioned  96 px, 44 px tokens over a 12 px caption, no hover, a tap opens a group
  *   open       248 px, pinned, labels beside 34 px tokens, groups unfold in place
  * On a phone the open layout is the drawer (data-drawer): 304 px, 44 px rows, slid in by
  * RailDrawer.module.css.
@@ -43,9 +43,11 @@
 
 .rail[data-layout='captioned'] {
   --tok: 44px;
-  --inset: 22px;
+  --inset: 26px;
   --gap: 6px;
   --glyph: 22px;
+  /* Extra breathing room off the 44 px disc on tablets while staying well inside the 96 px rail. */
+  --sat-r: calc(var(--tok) / 2 + 10.5px);
 }
 
 .rail[data-layout='open'] {
@@ -116,9 +118,8 @@
 }
 
 /* Settings and Tours stay at the list's foot, over whatever scrolls under them, with the household
-   right below: the list scrolls, they never do. While more of the list waits below, its last rows
-   fade into the rail's ground above them. A fade drawn in the ground, not a mask: a mask on the list
-   would also hide every pill and flyout that opens out of it. */
+   right below: the list scrolls, they never do. While more of the list waits below, a hairline at
+   the foot's top edge marks the boundary without dimming the rows above it. */
 .foot {
   position: sticky;
   bottom: 0;
@@ -131,11 +132,11 @@
 .foot::before {
   content: '';
   position: absolute;
+  top: 0;
   right: 0;
-  bottom: 100%;
   left: 0;
-  height: 44px;
-  background: linear-gradient(to bottom, transparent, var(--sidebar-bg));
+  height: 1px;
+  background: var(--sidebar-line);
   pointer-events: none;
   opacity: 0;
 }
@@ -358,13 +359,13 @@
   opacity: 0;
 }
 
-/* Captions under the tokens on a tablet. */
+/* Captions under the tokens on a tablet, with at least 8 px clearance to both edges. */
 .rail[data-layout='captioned'] .token {
   flex-direction: column;
   justify-content: flex-start;
   gap: 3px;
   height: auto;
-  padding: 0 4px;
+  padding: 0 8px;
 }
 
 .rail[data-layout='captioned'] .pill {
@@ -787,6 +788,12 @@
   bottom: 22px;
 }
 
+/* Soften the nav list behind the drawer's profile popover so the popover owns the foreground. */
+.rail[data-drawer='open']:has(#rail-household) .nav {
+  opacity: 0.35;
+  transition: opacity var(--motion-fast) var(--ease-standard);
+}
+
 /* --- Reduced motion: nothing travels or grows; fades stay, at --motion-fast --- */
 
 @media (prefers-reduced-motion: reduce) {
@@ -823,7 +830,8 @@
   }
 
   /* The moon jumps; it still fades with a group's satellites. */
-  .moon {
+  .moon,
+  .rail[data-drawer='open']:has(#rail-household) .nav {
     transition: opacity var(--motion-fast) linear;
   }
 

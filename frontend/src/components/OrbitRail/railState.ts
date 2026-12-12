@@ -1,7 +1,7 @@
 /**
  * Which layout the Orbit rail takes (brand redesign, phase one), from the window's width, the
  * pointer and the pin. Wide windows (1440 px and up) open it pinned, labels beside the tokens;
- * desktop widths (1024 to 1439 px) show the 76 px rail; tablet widths (769 to 1023 px) the 88 px
+ * desktop widths (1024 to 1439 px) show the 76 px rail; tablet widths (769 to 1023 px) the 96 px
  * rail with captions; phone widths a drawer (RailDrawer.tsx). The pin, stored as `sidebarPinned` ('1' or '0'),
  * overrides the width's default on desktop and wide windows only; with no key stored, the default
  * follows the width.

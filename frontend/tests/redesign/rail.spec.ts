@@ -62,7 +62,7 @@ const ALL_GROUPS_OPEN = JSON.stringify({
 
 /**
  * The foot: Settings, Tours and the chip, where each sits and whether a click there reaches it; and
- * whether the list above them scrolls and fades.
+ * whether the list above them scrolls and shows its top hairline.
  */
 const footOf = (page: Page) =>
   page.evaluate(() => {
@@ -638,7 +638,7 @@ test.describe('the Orbit rail at 1280 x 720', () => {
     await expect(shell(page)).toHaveAttribute('data-rail', 'rail')
     await page.setViewportSize({ width: 900, height: 1000 })
     await expect(shell(page)).toHaveAttribute('data-rail', 'captioned')
-    await expect(page.locator('main')).toHaveCSS('margin-left', '88px')
+    await expect(page.locator('main')).toHaveCSS('margin-left', '96px')
     // A phone's width makes the rail its drawer, shut, and gives the page the whole width.
     await page.setViewportSize({ width: 700, height: 900 })
     await expect(shell(page)).toHaveAttribute('data-rail', 'drawer')
@@ -818,7 +818,7 @@ test.describe('the Orbit rail at 1280 x 720', () => {
     })
   }
 
-  test('keeps Settings, Tours and the chip in reach while the list scrolls, and fades the list only then', async ({
+  test('keeps Settings, Tours and the chip in reach while the list scrolls, and marks the edge with a hairline only then', async ({
     page,
   }) => {
     // Pinned open at 1280 x 720 with every group unfolded: the list is taller than its box.
@@ -828,8 +828,8 @@ test.describe('the Orbit rail at 1280 x 720', () => {
     expect(top.overflows).toBe(true)
     expect(top.more).toBe(true)
     expect(top.fade).toBe('1')
-    // One row tall, so it dims the last row as a whole rather than cutting through it.
-    expect(top.fadeHeight).toBe('44px')
+    // A 1 px hairline at the foot's top edge so no row above it looks dimmed.
+    expect(top.fadeHeight).toBe('1px')
     expect(top.onScreen).toBe(true)
     expect(top.reached).toBe(true)
     expect(top.gaps).toEqual([2, 2])
@@ -1788,7 +1788,7 @@ test.describe('the captioned rail on a tablet', () => {
   test('opens a group on a tap and reaches every page by touch', async ({ page }) => {
     await openRail(page)
     await expect(shell(page)).toHaveAttribute('data-rail', 'captioned')
-    await expect(page.locator('main')).toHaveCSS('margin-left', '88px')
+    await expect(page.locator('main')).toHaveCSS('margin-left', '96px')
     await expect(page.getByRole('button', { name: 'Keep the sidebar open' })).toHaveCount(0)
     for (const id of EVERYDAY) {
       const token = page.getByTestId(`nav-link-${id}`)

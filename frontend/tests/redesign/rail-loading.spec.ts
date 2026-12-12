@@ -280,7 +280,7 @@ test.describe('a rail chunk that never comes, at 1280 x 720', () => {
 test.describe("a failed rail chunk's column, at each layout's width", () => {
   // The narrow rails get an icon button; the open rail a line and a button. One name for both.
   for (const [width, column] of [
-    [900, 88],
+    [900, 96],
     [1440, 248],
   ] as const) {
     test.describe(`${width} px wide`, () => {
@@ -311,7 +311,7 @@ test.describe("the rail's column while its chunk is slow, at each layout's width
   // Captioned from 769 px, open from 1440 px with no pin stored: the placeholder takes the column
   // the shell gives the layout (`--rail-offset` in Layout.module.css), and the rail then takes it.
   for (const [width, column] of [
-    [900, 88],
+    [900, 96],
     [1440, 248],
   ] as const) {
     test.describe(`${width} px wide`, () => {

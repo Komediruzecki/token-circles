@@ -29,7 +29,7 @@ import LoginScreen from './components/LoginScreen'
 import { LogoMark } from './components/Logo'
 import { LazyOrbitAdd } from './components/OrbitAdd/lazyOrbitAdd'
 import { LazyOrbitRail } from './components/OrbitRail/lazyOrbitRail'
-import { RailDrawer, RailHeld, RailStrip } from './components/OrbitRail/RailDrawer'
+import { drawerState, RailDrawer, RailHeld, RailStrip } from './components/OrbitRail/RailDrawer'
 import { RailFailed } from './components/OrbitRail/RailFailed'
 import { railMode } from './components/OrbitRail/railState'
 import { OrbitBootScreen } from './components/OrbitSpinner'
@@ -578,7 +578,12 @@ export function App() {
       if (isEditableTarget(document.activeElement)) return
       // Don't stack on top of an already-open modal/menu.
       if (isQuickAddOpen() || isLoginModalOpen() || isProfileModalOpen() || showDropdown()) return
-      if (shortcut !== 'help' && (dialogOpen() || spotlightActive() || orbitOpen())) return
+      if (
+        shortcut !== 'help' &&
+        (dialogOpen() || spotlightActive() || orbitOpen() || drawerState() === 'open')
+      ) {
+        return
+      }
       e.preventDefault()
       if (shortcut === 'help') setShowShortcuts(true)
       else if (shortcut === 'add') pressOrbitAdd()
