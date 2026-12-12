@@ -15,23 +15,23 @@
    Type v2, behind the redesign gate (themes/redesign-type.css): IBM Plex Sans 400/500/600 for
    text and Jost 600 for display. Their @font-face rules ship to everyone, but nothing names
    those families while the gate is closed, so no Plex or Jost file is fetched then.
-   For these two families latin-ext is imported first. The subset stylesheets carry no
+   For every font family, latin-ext is imported before latin. The subset stylesheets carry no
    unicode-range, and the last rule defined for a family and weight is the first one asked for
-   a character, so latin has to come last. Asked first, latin-ext is fetched for every visitor
-   and draws the letters it also maps (a and b in Plex, A in Jost), which sit a pixel off
-   beside their neighbours where text is fitted to the pixel grid (FreeType, Linux). */
-@import '@fontsource/inter/latin-400.css';
-@import '@fontsource/inter/latin-500.css';
-@import '@fontsource/inter/latin-600.css';
+   a character (CSS Fonts 4), so latin must come last. Otherwise latin-ext is fetched by every
+   visitor even on ASCII text and draws overlapping ASCII glyphs (such as a and b in Plex, A in
+   Jost) from the latin-ext file instead of latin. */
 @import '@fontsource/inter/latin-ext-400.css';
 @import '@fontsource/inter/latin-ext-500.css';
 @import '@fontsource/inter/latin-ext-600.css';
-@import '@fontsource/fraunces/latin-600.css';
+@import '@fontsource/inter/latin-400.css';
+@import '@fontsource/inter/latin-500.css';
+@import '@fontsource/inter/latin-600.css';
 @import '@fontsource/fraunces/latin-ext-600.css';
-@import '@fontsource/jetbrains-mono/latin-400.css';
-@import '@fontsource/jetbrains-mono/latin-500.css';
+@import '@fontsource/fraunces/latin-600.css';
 @import '@fontsource/jetbrains-mono/latin-ext-400.css';
 @import '@fontsource/jetbrains-mono/latin-ext-500.css';
+@import '@fontsource/jetbrains-mono/latin-400.css';
+@import '@fontsource/jetbrains-mono/latin-500.css';
 @import '@fontsource/ibm-plex-sans/latin-ext-400.css';
 @import '@fontsource/ibm-plex-sans/latin-ext-500.css';
 @import '@fontsource/ibm-plex-sans/latin-ext-600.css';
