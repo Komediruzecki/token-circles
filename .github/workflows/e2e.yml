@@ -22,15 +22,17 @@ jobs:
       # see everything that is broken in one run, not the first thing.
       fail-fast: false
       matrix:
-        # A pull request runs the smoke subset, 99 tests in October 2026, which fits in one job in
-        # about five minutes of tests. A push to main runs the whole suite, 628 tests then, split
-        # four ways.
+        # A pull request runs the smoke subset, split two ways. It was one job while the subset was
+        # 99 tests (October 2026, about five minutes of tests). At 224 tests (December 2026) that
+        # one job took 17 to 24 minutes of the 25-minute bound, and a browser download that took
+        # six minutes instead of twenty seconds got a run cancelled with nothing failed. A push to
+        # main runs the whole suite, 895 tests in December 2026, split four ways.
         #
         # Four JOBS, not four workers. playwright.config.ts pins `workers: 1` on CI because four
         # headless Chromiums against one wrangler got workerd killed twenty seconds in. Sharding
         # buys back the wall-clock without putting a second browser on any one workerd: every
         # shard is its own runner with its own wrangler and its own local D1.
-        shard: ${{ fromJSON(github.event_name == 'pull_request' && '[1]' || '[1, 2, 3, 4]') }}
+        shard: ${{ fromJSON(github.event_name == 'pull_request' && '[1, 2]' || '[1, 2, 3, 4]') }}
 
     steps:
       - name: Checkout
@@ -71,6 +73,16 @@ jobs:
         working-directory: ./frontend
         run: pnpm run build
 
+      # Production keeps the redesign gate closed, so the Orbit rail must stay out of what every
+      # visitor downloads first: it is a chunk of its own, fetched only with the gate open. Fails
+      # when the entry JS or CSS carries the rail's code, or the gate's overrides. The browser
+      # tests still run after a failure here; the last step fails the job for it.
+      - name: Check the production entry
+        id: production-entry
+        continue-on-error: true
+        working-directory: ./frontend
+        run: node scripts/check-production-entry.mjs dist
+
       - name: Install Playwright Browsers
         working-directory: ./frontend
         run: pnpm exec playwright install --with-deps chromium
@@ -92,7 +104,7 @@ jobs:
           PLAYWRIGHT_HEADLESS: true
         run: |
           if [ "${{ github.event_name }}" = "pull_request" ]; then
-            pnpm run test:e2e:smoke
+            pnpm exec playwright test --grep @smoke --shard=${{ matrix.shard }}/${{ strategy.job-total }}
           else
             pnpm exec playwright test --shard=${{ matrix.shard }}/${{ strategy.job-total }}
           fi
@@ -128,3 +140,11 @@ jobs:
           path: ~/.config/.wrangler/logs/
           retention-days: 30
           if-no-files-found: ignore
+
+      # The production entry check above may not stop the job, so the browser tests still run; it
+      # still fails the job, here, after them.
+      - name: Fail on the production entry check
+        if: ${{ !cancelled() && steps.production-entry.outcome == 'failure' }}
+        run: |
+          echo "::error::The production entry carries the Orbit rail or the gate's overrides: see the step 'Check the production entry'."
+          exit 1

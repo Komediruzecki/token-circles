@@ -17,6 +17,7 @@ import {
 } from 'solid-js'
 import { Dynamic } from 'solid-js/web'
 import AchievementsHost from './components/AchievementsHost'
+import { ChunkBoundary } from './components/ChunkBoundary'
 import CommandBar from './components/CommandBar'
 import ConfirmDialog from './components/ConfirmDialog'
 import ConfirmEmailScreen from './components/ConfirmEmailScreen'
@@ -26,6 +27,10 @@ import layoutStyles from './components/Layout.module.css'
 import LoginModal from './components/LoginModal'
 import LoginScreen from './components/LoginScreen'
 import { LogoMark } from './components/Logo'
+import { LazyOrbitRail } from './components/OrbitRail/lazyOrbitRail'
+import { RailDrawer, RailHeld, RailStrip } from './components/OrbitRail/RailDrawer'
+import { RailFailed } from './components/OrbitRail/RailFailed'
+import { railMode } from './components/OrbitRail/railState'
 import { OrbitBootScreen } from './components/OrbitSpinner'
 import PasskeyNudge from './components/PasskeyNudge'
 import profileStyles from './components/Profile.module.css'
@@ -55,7 +60,7 @@ import { loadBillingPlan } from './core/billingStore'
 import { initDataRevalidation } from './core/dataRevalidation'
 import { entityVersion } from './core/dataVersions'
 import { DEMO_PROFILE_NAME, getDemoTier } from './core/demoMode'
-import { isEditableTarget } from './core/domFocus'
+import { isEditableTarget, isInMainNav } from './core/domFocus'
 import { resolvePageFromHash } from './core/hashRoute.js'
 import { logger } from './core/logger.js'
 import {
@@ -67,6 +72,8 @@ import {
 import { initPeriodSync, orbitOpen, stepPeriod } from './core/periodStore'
 import { clearPlanIntent, setHighlightedPlan, storedPlanIntent } from './core/planIntent'
 import { createQuickEntryList } from './core/quickEntryLists'
+import { REDESIGN_CAN_OPEN, redesignShown } from './core/redesignGate'
+import { applyScreenTheme } from './core/screenTheme'
 import { lockDocumentScroll } from './core/scrollLock'
 import { setSettingsTab } from './core/settingsStore'
 import { setShowShortcuts, showShortcuts } from './core/shortcutsStore'
@@ -80,6 +87,7 @@ import {
 import { getStorageMode, setStorageMode } from './core/storage/storageFactory'
 import { pages as allPages } from './router.tsx'
 import type { SignedInAccount } from './core/api.js'
+import type { Screen } from './core/screenTheme'
 import type { PageName } from './router.tsx'
 import type { Account, Category, Profile } from './types/models'
 
@@ -313,9 +321,11 @@ export function App() {
     if (state.showDropdown) applyProfileSelection(selectedProfileIds())
     else setShowDropdown(true)
   }
-  // Create Profile opens from an item in this button's menu, gone by the time the dialog shuts:
-  // focus goes back to the button.
+  // Create Profile and Login can open from an item in this button's menu, gone by the time the
+  // dialog shuts: focus goes back to the button, or to the phone drawer toggle when the drawer
+  // closed first.
   let profileButton: HTMLButtonElement | undefined
+  let mobileToggle: HTMLButtonElement | undefined
 
   // Settings > Household edits the household without choosing a profile: it writes the stored
   // selection and bumps profileVersion. Follow it. Otherwise the sidebar kept the old household,
@@ -390,21 +400,27 @@ export function App() {
     setShowDropdown(false)
   }
 
+  // Which screen is showing, for its theme; known once start-up has asked who is signed in.
+  let screenKnown = false
+  const screenNow = (): Screen => (serverMode && !isAuthenticated() ? 'signed-out' : 'app')
+  createEffect(
+    on(
+      isAuthenticated,
+      () => {
+        if (screenKnown) applyScreenTheme(screenNow())
+      },
+      { defer: true }
+    )
+  )
+
   onMount(async () => {
     // Initialize logging system
     logger.init()
 
-    // Initialize theme (dark by default)
-    const savedTheme = localStorage.getItem('finance-theme')
-    if (savedTheme === 'light') {
-      document.documentElement.setAttribute('data-theme', 'light')
-    } else {
-      document.documentElement.setAttribute('data-theme', 'dark')
-    }
-
     // Password-reset link: <ResetPassword/> takes over the view; skip the profile/category
     // bootstrap below (irrelevant here and would 401 in server mode without a session).
     if (isResetRoute) {
+      applyScreenTheme('signed-out')
       _setIsLoading(false)
       return
     }
@@ -454,6 +470,12 @@ export function App() {
     if (waiting) setConfirmGate(account)
     const loggedIn = account !== null && !waiting
     setIsAuthenticated(loggedIn)
+    // The theme follows the screen from here on: signed out (sign-in, Confirm your email) is dark
+    // unless a theme was chosen, the app follows the system. theme-init.js stamped the same answer
+    // before first paint from the screen recorded last time, so this changes nothing unless that
+    // answer changed since (core/screenTheme.ts).
+    screenKnown = true
+    applyScreenTheme(screenNow())
     // Onboarding is decided per account: the signed-in one, or local-first's one local account.
     setOnboardingOwner(onboardingOwnerFor(serverMode, loggedIn ? account.id : null))
     // A `?plan=` link from the marketing site, parked in localStorage by planIntent because
@@ -551,6 +573,8 @@ export function App() {
       // `includeResting` because arrows belong to a focused slider or radio group, which
       // would otherwise move AND step the period on one keypress.
       if (isEditableTarget(document.activeElement, { includeResting: true })) return
+      // On the Orbit rail the arrows open, walk and close a group.
+      if (isInMainNav(document.activeElement)) return
       e.preventDefault()
       stepPeriod(e.key === 'ArrowRight' ? 1 : -1)
     }
@@ -874,6 +898,78 @@ export function App() {
     </a>
   )
 
+  // The Orbit rail (brand redesign, behind core/redesignGate.ts) takes the sidebar block's place
+  // when the gate is open, at every width. The shell's data-rail moves main over by the rail's
+  // width; on a phone it says 'drawer', and the rail is a drawer behind the toggle, which sits in a
+  // strip of its own at the top (RailDrawer).
+  //
+  // The rail is a chunk of its own (OrbitRail/lazyOrbitRail.ts), asked for by index.tsx as the app
+  // starts. Its own boundary keeps a late or failed chunk to the rail's column: the placeholder
+  // holds the rail's width and ground until it arrives, RailFailed offers a reload there if it never
+  // does, and the page beside it renders and works either way.
+  //
+  // REDESIGN_CAN_OPEN folds to false in a production build with the gate closed, and the column
+  // goes from it with all it draws: the boundary, the drawer, RailFailed and its glyph.
+  const railShown = REDESIGN_CAN_OPEN && redesignShown()
+  const orbitRail = REDESIGN_CAN_OPEN
+    ? () => [
+        <RailStrip name={() => navByName[activePage()]?.label} page={activePage} />,
+        <RailDrawer />,
+        <ChunkBoundary
+          part="rail"
+          held={<RailHeld />}
+          failed={<RailFailed />}
+          request={LazyOrbitRail.preload}
+          focusOnArrival="nav a[href]"
+        >
+          <LazyOrbitRail
+            drawerOpen={() => !sidebarCollapsed()}
+            items={navItems}
+            activePage={activePage}
+            onNavigate={(page) => {
+              setActivePage(page)
+              setSidebarCollapsed(true)
+              window.location.hash = page
+            }}
+            onTours={() => {
+              setShowTourSelection(true)
+              setSidebarCollapsed(true)
+            }}
+            household={{
+              open: showDropdown,
+              onToggle: toggleDropdown,
+              onDismiss: () => {
+                applyProfileSelection(selectedProfileIds())
+              },
+              profiles: uniqueProfiles,
+              selectedIds: selectedProfileIds,
+              currentId: () => currentProfile()?.id,
+              signedIn: () => Boolean(isAuthenticated() && currentProfile()),
+              onToggleProfile: toggleProfileSelection,
+              onSelectProfile: selectProfile,
+              onCreateProfile: () => {
+                if (railMode() === 'drawer') setSidebarCollapsed(true)
+                setIsProfileModalOpen(true)
+              },
+              onLogin: () => {
+                if (railMode() === 'drawer') setSidebarCollapsed(true)
+                handleLogin()
+              },
+              // Logout is a row in the popover: it closes first, without writing ticks that never
+              // applied, so nothing refetches for a session that is ending.
+              onLogout: () => {
+                setShowDropdown(false)
+                setSelectedProfileIds(getSelectedProfileIds())
+                if (railMode() === 'drawer') setSidebarCollapsed(true)
+                void handleLogout()
+              },
+              chipRef: (el) => (profileButton = el),
+            }}
+          />
+        </ChunkBoundary>,
+      ]
+    : () => null
+
   return (
     <Show when={!isResetRoute} fallback={<ResetPassword />}>
       <Show when={!_isLoading()} fallback={<OrbitBootScreen />}>
@@ -895,7 +991,14 @@ export function App() {
             {/* The shell. While the setup wizard covers the screen it is inert and unpainted
                 (see .shell in Layout.module.css); the wizard and the confirm dialog it asks
                 through sit outside it. */}
-            <div class={layoutStyles.shell} inert={onboardingOpen()} data-test-id="app-shell">
+            <div
+              class={layoutStyles.shell}
+              inert={onboardingOpen()}
+              data-test-id="app-shell"
+              data-rail={railShown ? railMode() : undefined}
+            >
+              {/* prettier-ignore */}
+              <Show when={!railShown} fallback={orbitRail()}>
               <div
                 class={layoutStyles.sidebar}
                 classList={{ [layoutStyles.collapsed]: sidebarCollapsed() }}
@@ -992,24 +1095,20 @@ export function App() {
                               data-profile-id={profile.id}
                               class={`${profileStyles.profileDropdownItem} ${currentProfile()?.id === profile.id ? profileStyles.active : ''}`}
                             >
-                              <input
-                                type="checkbox"
-                                checked={selectedProfileIds().includes(profile.id)}
-                                onClick={(e) => {
-                                  e.stopPropagation()
-                                }}
-                                onchange={() => {
-                                  toggleProfileSelection(profile.id)
-                                }}
-                                style={{
-                                  width: '16px',
-                                  height: '16px',
-                                  'margin-right': '10px',
-                                  cursor: 'pointer',
-                                  'accent-color': 'var(--primary)',
-                                  'flex-shrink': 0,
-                                }}
-                              />
+                              <label class={profileStyles.profileCheckHit}>
+                                <input
+                                  type="checkbox"
+                                  class={profileStyles.profileCheck}
+                                  aria-label={`Include ${profile.name}`}
+                                  checked={selectedProfileIds().includes(profile.id)}
+                                  onClick={(e) => {
+                                    e.stopPropagation()
+                                  }}
+                                  onchange={() => {
+                                    toggleProfileSelection(profile.id)
+                                  }}
+                                />
+                              </label>
                               <span
                                 style={{ flex: 1, cursor: 'pointer' }}
                                 onClick={() => {
@@ -1020,15 +1119,7 @@ export function App() {
                                 {profile.name}
                               </span>
                               {currentProfile()?.id === profile.id && (
-                                <span
-                                  style={{
-                                    'font-size': '10px',
-                                    color: 'var(--primary)',
-                                    opacity: 0.7,
-                                  }}
-                                >
-                                  primary
-                                </span>
+                                <span class={profileStyles.primaryTag}>primary</span>
                               )}
                             </div>
                           )}
@@ -1246,11 +1337,11 @@ export function App() {
                     >
                       <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.86L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" />
                     </svg>
-                    <span>What's New</span>
+                    <span>Tours</span>
                   </button>
                 </nav>
               </div>
-
+              {/* The old drawer's overlay. The rail's drawer draws a scrim of its own. */}
               <Show when={!sidebarCollapsed()}>
                 <div
                   class={layoutStyles['sidebar-overlay']}
@@ -1259,8 +1350,11 @@ export function App() {
                   }}
                 />
               </Show>
+              </Show>
 
               <button
+                ref={mobileToggle}
+                data-rail-toggle=""
                 class={layoutStyles['mobile-toggle']}
                 classList={{ [layoutStyles['mobile-toggle-open']]: !sidebarCollapsed() }}
                 onClick={() => {
@@ -1317,6 +1411,9 @@ export function App() {
 
               <Show when={isLoginModalOpen()}>
                 <LoginModal
+                  returnFocusTo={() =>
+                    railShown && railMode() === 'drawer' ? mobileToggle : profileButton
+                  }
                   onClose={() => {
                     setIsLoginModalOpen(false)
                   }}
@@ -1326,7 +1423,9 @@ export function App() {
 
               <Show when={isProfileModalOpen()}>
                 <ProfileModal
-                  returnFocusTo={() => profileButton}
+                  returnFocusTo={() =>
+                    railShown && railMode() === 'drawer' ? mobileToggle : profileButton
+                  }
                   onClose={() => {
                     setIsProfileModalOpen(false)
                   }}

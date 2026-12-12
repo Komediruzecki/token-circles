@@ -73,6 +73,8 @@ interface Category {
   kind?: string | null
   /** 1 or 0 once the person says whether it is needed every month; null while the kind decides. */
   essential?: number | boolean | null
+  /** 1 or true when excluded from income/expense totals and charts by default. */
+  exclude_from_totals?: number | boolean | null
   budget?: number
 }
 
@@ -347,7 +349,17 @@ export default function Categories() {
                         <h3 data-test-id="category-name" class={styles.categoryName}>
                           {category.name}
                         </h3>
-                        <span class={styles.categoryType}>{category.type}</span>
+                        <div class={styles.categoryMeta}>
+                          <span class={styles.categoryType}>{category.type}</span>
+                          <Show when={Boolean(category.exclude_from_totals)}>
+                            <span
+                              class={styles.excludedBadge}
+                              data-test-id="category-excluded-badge"
+                            >
+                              Excluded from totals
+                            </span>
+                          </Show>
+                        </div>
                       </div>
                       <div class={styles.categoryActions}>
                         <button
@@ -370,6 +382,7 @@ export default function Categories() {
                         <button
                           data-test-id="edit-category-btn"
                           class={`${styles.btnSm} ${styles.btnGhost}`}
+                          aria-label={`Edit ${category.name}`}
                           onClick={() => {
                             editCategory(category)
                           }}
@@ -388,7 +401,7 @@ export default function Categories() {
                           class={`${styles.btnSm} ${styles.btnGhost}`}
                           onConfirm={() => deleteCategory(category.id)}
                           message="Delete this category? This can’t be undone."
-                          aria-label="Delete category"
+                          aria-label={`Delete the ${category.name} category`}
                           label={
                             <svg
                               width="16"
@@ -490,12 +503,19 @@ export default function Categories() {
               dialogFocus(el, { onEscape: closeCategoryModal })
             }}
             class={styles.modal}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="category-modal-heading"
             onclick={(e) => {
               e.stopPropagation()
             }}
           >
             <div class={styles.modalHeader}>
-              <h3 class={styles.modalTitle} data-test-id="category-modal-title">
+              <h3
+                id="category-modal-heading"
+                class={styles.modalTitle}
+                data-test-id="category-modal-title"
+              >
                 {editingCategory() ? 'Edit Category' : 'Add Category'}
               </h3>
               <button class={styles.modalClose} onClick={closeCategoryModal}>
@@ -607,6 +627,24 @@ export default function Categories() {
                   </span>
                 </div>
               </Show>
+              <div class={styles.formGroup}>
+                <label class={styles.checkRow}>
+                  <input
+                    type="checkbox"
+                    data-test-id="category-exclude-from-totals"
+                    aria-describedby="category-exclude-hint"
+                    checked={categoryForm.values.exclude_from_totals}
+                    onChange={(e) => {
+                      categoryForm.set('exclude_from_totals', e.currentTarget.checked)
+                    }}
+                  />
+                  <span>Exclude from totals &amp; charts</span>
+                </label>
+                <span id="category-exclude-hint" class={styles.fieldHint}>
+                  Leave transactions in this category out of income, expense, and chart totals.
+                  Account balances stay unchanged.
+                </span>
+              </div>
               <Field
                 form={categoryForm}
                 name="icon"
@@ -735,12 +773,17 @@ export default function Categories() {
               dialogFocus(el, { onEscape: closeBudgetModal })
             }}
             class={styles.modal}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="category-budget-modal-heading"
             onclick={(e) => {
               e.stopPropagation()
             }}
           >
             <div class={styles.modalHeader}>
-              <h3 class={styles.modalTitle}>Set Budget</h3>
+              <h3 id="category-budget-modal-heading" class={styles.modalTitle}>
+                Set Budget
+              </h3>
               <button class={styles.modalClose} onClick={closeBudgetModal}>
                 <svg width="24" height="24" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path d="M6 18L18 6M6 6l12 12" />

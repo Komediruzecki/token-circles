@@ -20,6 +20,8 @@ export interface LoginModalProps {
   // Kept for existing call sites; the password/Google flows reload the page, so the app
   // re-checks the session on reload rather than relying on this callback.
   onSuccess: () => void
+  /** Where focus goes when it shuts, if what opened it has gone by then (an item in a menu). */
+  returnFocusTo?: () => HTMLElement | null | undefined
 }
 
 /**
@@ -130,11 +132,19 @@ export default function LoginModal(props: LoginModalProps) {
           when the form (and with it any focused child) is gone. */}
       <div
         ref={(el) => {
-          dialogFocus(el, { onEscape: close })
+          dialogFocus(el, {
+            returnTo: () => props.returnFocusTo?.(),
+            onEscape: close,
+          })
         }}
         class={styles.modal}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="login-modal-heading"
       >
-        <h3 class={styles.title}>{mode() === 'register' ? 'Create account' : 'Sign In'}</h3>
+        <h3 class={styles.title} id="login-modal-heading">
+          {mode() === 'register' ? 'Create account' : 'Sign In'}
+        </h3>
         <p style={{ 'margin-bottom': '16px', color: 'var(--text-secondary)', 'font-size': '14px' }}>
           {stage() === 'inbox'
             ? 'Check your inbox.'
@@ -176,7 +186,7 @@ export default function LoginModal(props: LoginModalProps) {
                   border: 'none',
                   padding: 0,
                   cursor: 'pointer',
-                  color: 'var(--primary)',
+                  color: 'var(--primary-text)',
                   'font-weight': 600,
                   'font-size': '13px',
                 }}
@@ -282,7 +292,7 @@ export default function LoginModal(props: LoginModalProps) {
               onClick={() => {
                 switchTo(mode() === 'login' ? 'register' : 'login')
               }}
-              style={{ cursor: 'pointer', color: 'var(--primary)', 'font-weight': 600 }}
+              style={{ cursor: 'pointer', color: 'var(--primary-text)', 'font-weight': 600 }}
             >
               {mode() === 'login'
                 ? 'Create one'
@@ -348,7 +358,7 @@ export default function LoginModal(props: LoginModalProps) {
                 switchTo(mode())
                 setStage('email-code')
               }}
-              style={{ cursor: 'pointer', color: 'var(--primary)', 'font-weight': 600 }}
+              style={{ cursor: 'pointer', color: 'var(--primary-text)', 'font-weight': 600 }}
             >
               Email me a sign-in code
             </a>
@@ -366,7 +376,7 @@ export default function LoginModal(props: LoginModalProps) {
                     else if (!result.aborted) setElsewhere(result.error)
                   })
                 }}
-                style={{ cursor: 'pointer', color: 'var(--primary)', 'font-weight': 600 }}
+                style={{ cursor: 'pointer', color: 'var(--primary-text)', 'font-weight': 600 }}
               >
                 Use a passkey
               </a>

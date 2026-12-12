@@ -2,9 +2,17 @@
  * Dashboard Component
  */
 
-import { batch, createEffect, createMemo, createSignal, For, Show, untrack } from 'solid-js'
+import {
+  batch,
+  createEffect,
+  createMemo,
+  createResource,
+  createSignal,
+  For,
+  Show,
+  untrack,
+} from 'solid-js'
 import BadgeRail from '../components/BadgeRail'
-import CalcTracer, { isCalcTracerEnabled } from '../components/CalcTracer'
 import { getCategorySvg } from '../components/CategoryIcon'
 import { ChartErrorBoundary } from '../components/ChartErrorBoundary'
 import ChartWrapper from '../components/ChartWrapper'
@@ -15,10 +23,12 @@ import RecurringInsightsCard from '../components/Dashboard/RecurringInsightsCard
 import SavingsGauge from '../components/Dashboard/SavingsGauge'
 import Sparkline from '../components/Dashboard/Sparkline'
 import { DashboardSettings } from '../components/DashboardSettings'
+import DataScopeInfo from '../components/DataScopeInfo'
 import DashboardNextStep from '../components/guidance/DashboardNextStep'
-import InfoTip from '../components/InfoTip'
+import PageTitle from '../components/PageTitle'
 import PeriodBar from '../components/PeriodBar'
 import { SkeletonCard, SkeletonChart } from '../components/Skeleton'
+import TraceDrawer from '../components/TraceDrawer'
 import {
   api,
   apiHouseholdGet,
@@ -30,17 +40,18 @@ import {
 import { householdProfileIds } from '../core/apiProfileScope'
 import { getProfileVersion, useAppState } from '../core/appStore'
 import { circlesProfileName } from '../core/circlesProfile'
-import { gaugeInTail, loadWidgetPrefs } from '../core/dashboardWidgets'
+import { gaugeInTail, hasFixedSpot, loadWidgetPrefs } from '../core/dashboardWidgets'
 import { entityVersion } from '../core/dataVersions'
 import { gettingStartedKnown, gettingStartedRecord } from '../core/gettingStarted'
 import { useGuidance } from '../core/guidance'
-import { refetchOnActive } from '../core/pageVisibility'
+import { gatedSource, refetchOnActive } from '../core/pageVisibility'
 import { usePeriod } from '../core/periodStore'
 import { adoptBrowserGoal } from '../core/savingsGoal'
 import { spotlightActive, spotlightStep, tourSteps } from '../core/spotlightStore'
 import { theme } from '../core/theme'
 import { dialogFocus } from '../utils/dialogFocus'
 import { localToday, monthPeriod, periodsEqual, toRange, toYYYYMM } from '../utils/period'
+import { useTraceTrigger } from '../utils/useTraceTrigger'
 import { daysToDue, dueDateLabel, dueInWords, nextDue } from './billDue'
 import {
   emptyMonthNote,
@@ -50,7 +61,12 @@ import {
 } from './dashboardMonth'
 import styles from './DashboardPage.module.css'
 import { matchBrand } from './subscriptionBrands'
-import type { CalcTrace } from '../components/CalcTracer'
+import type { DataScopeSummary } from '../../../shared/dataScope'
+import type { TransactionFilterParams } from '../../../shared/transactionFilterUrl'
+import type { ChartElementHit } from '../components/Chart'
+import type { CategoryOrbitSelection } from '../components/Dashboard/CategoryOrbits'
+import type { SankeyNodeHit } from '../components/SankeyChart'
+import type { CalcTrace, TraceBreakdownItem } from '../components/TraceDrawer'
 import type * as Models from '../types/models'
 import type { SankeyData } from '../types/models'
 import type { Period } from '../utils/period'
@@ -75,6 +91,23 @@ export default function Dashboard() {
   const year = () => focus().year
   const [metrics, setMetrics] = createSignal<Models.DashboardMetrics | null>(null)
   const [monthlyData, setMonthlyData] = createSignal<Models.DashboardChartData | null>(null)
+  const [chartsScope, setChartsScope] = createSignal<DataScopeSummary | null>(null)
+  const [sankeyScope, setSankeyScope] = createSignal<DataScopeSummary | null>(null)
+  const [includeExcluded, setIncludeExcluded] = createSignal(false)
+  const toggleIncludeExcluded = () => setIncludeExcluded((v) => !v)
+  const [selectedTagId, setSelectedTagId] = createSignal<number | null>(null)
+  const [tagsResource] = createResource(
+    gatedSource('dashboard', () => [state.profileVersion, entityVersion('tags')].join('|')),
+    async () => api.getTags().catch(() => [] as { id: number; name: string; color: string }[])
+  )
+  const tags = () => tagsResource.latest ?? []
+  const activeTag = createMemo(() => tags().find((t) => t.id === selectedTagId()) ?? null)
+  createEffect(() => {
+    const id = selectedTagId()
+    if (id !== null && tagsResource.latest && !tagsResource.latest.some((t) => t.id === id)) {
+      setSelectedTagId(null)
+    }
+  })
   const [initialLoad, setInitialLoad] = createSignal(true)
   /** The charts' months, each present once it holds an entry: what the week-one month reads. */
   const [chartMonths, setChartMonths] = createSignal<ChartMonth[] | null>(null)
@@ -82,17 +115,237 @@ export default function Dashboard() {
   // Human-readable label for the currently selected dashboard period
   const periodText = () => helpers.label(period())
 
-  // Dev-mode calculation tracer (click an instrumented metric card to see the math)
-  const tracerOn = isCalcTracerEnabled()
+  // Interactive calculation trace drawer (click, right-click, or 450ms long-press)
   const [trace, setTrace] = createSignal<CalcTrace | null>(null)
+  const periodFilter = (): TransactionFilterParams => {
+    const p = period()
+    if (p.preset === 'all') return { period: 'all' }
+    const range = toRange(p)
+    return { from: range.from, to: range.to }
+  }
+  const monthBounds = (y: number, m: number): { from: string; to: string } => {
+    const mm = String(m).padStart(2, '0')
+    const lastDay = new Date(y, m, 0).getDate()
+    return { from: `${y}-${mm}-01`, to: `${y}-${mm}-${String(lastDay).padStart(2, '0')}` }
+  }
+  const expenseBreakdown = (): TraceBreakdownItem[] => {
+    const rows = metrics()?.expenseByCategory ?? []
+    const total = rows.reduce((s: number, r: any) => s + Number(r.amount ?? r.total ?? 0), 0)
+    const pf = periodFilter()
+    return rows.slice(0, 8).map((item: any) => {
+      const amount = Number(item.amount ?? item.total ?? 0)
+      const pct = total > 0 ? `${((amount / total) * 100).toFixed(1)}%` : undefined
+      const catId = typeof item.category_id === 'number' ? item.category_id : undefined
+      const catName = item.category_name || 'Uncategorized'
+      return {
+        label: catName,
+        value: money(amount),
+        share: pct,
+        dotColor: item.category_color || undefined,
+        filter: {
+          ...pf,
+          type: 'expense',
+          ...(catId ? { categoryId: catId } : { category: catName }),
+        },
+      }
+    })
+  }
   const traceCardProps = (build: () => CalcTrace) =>
-    tracerOn
-      ? {
-          onClick: () => setTrace(build()),
-          style: { cursor: 'pointer' },
-          title: 'Click to trace this calculation (dev mode)',
+    useTraceTrigger({
+      onTrace: () => {
+        setTrace(build())
+      },
+      title: 'Click, right-click, or press and hold to trace this calculation',
+    })
+
+  const openCategoryTrace = (cat: CategoryOrbitSelection) => {
+    const pf = periodFilter()
+    const filter: TransactionFilterParams = cat.isOther
+      ? { ...pf, type: 'expense' }
+      : {
+          ...pf,
+          type: 'expense',
+          ...(cat.categoryId ? { categoryId: cat.categoryId } : { category: cat.name }),
         }
-      : {}
+    setTrace({
+      title: cat.name,
+      subtitle: `Spending in ${periodText()}`,
+      formula: `Sum of ${cat.name} expenses in ${periodText()}\n= ${money(cat.amount)} (${(cat.share * 100).toFixed(1)}% of period spending)`,
+      scope: [`Period: ${periodText()}`, 'Type: expense', `Category: ${cat.name}`],
+      inputs: [
+        { label: 'Category', value: cat.name },
+        { label: 'Amount', value: money(cat.amount) },
+        { label: 'Share', value: `${(cat.share * 100).toFixed(1)}%` },
+      ],
+      filter,
+    })
+  }
+
+  const openSankeyNodeTrace = (node: SankeyNodeHit) => {
+    const bounds = monthBounds(year(), month())
+    const isCategoryNode = node.category === 'category'
+    const filter: TransactionFilterParams = isCategoryNode
+      ? { ...bounds, type: 'expense', category: node.name }
+      : { ...bounds, type: 'expense' }
+    setTrace({
+      title: node.name,
+      subtitle: `Cash flow · ${periodText()}`,
+      formula: `Cash flow through "${node.name}" in ${periodText()}\n= ${money(node.value)}`,
+      scope: [
+        `Period: ${periodText()}`,
+        'Type: expense',
+        ...(isCategoryNode ? [`Category: ${node.name}`] : []),
+      ],
+      inputs: [
+        { label: 'Flow node', value: node.name },
+        { label: 'Amount', value: money(node.value) },
+      ],
+      filter,
+    })
+  }
+
+  const openHeatmapCellTrace = (info: {
+    year: number
+    month: number
+    week: number
+    amount: number
+  }) => {
+    const mm = String(info.month).padStart(2, '0')
+    const startDay = (info.week - 1) * 7 + 1
+    const lastDayOfMonth = new Date(info.year, info.month, 0).getDate()
+    const endDay = info.week >= 5 ? lastDayOfMonth : Math.min(lastDayOfMonth, info.week * 7)
+    const from = `${info.year}-${mm}-${String(startDay).padStart(2, '0')}`
+    const to = `${info.year}-${mm}-${String(endDay).padStart(2, '0')}`
+    const rangeLabel = `${formatDate(from)} – ${formatDate(to)}`
+    setTrace({
+      title: `Week ${info.week} Spending`,
+      subtitle: rangeLabel,
+      formula: `Sum of expense transactions from ${rangeLabel}\n= ${money(info.amount)}`,
+      scope: [`Range: ${rangeLabel}`, 'Type: expense'],
+      inputs: [
+        { label: 'Window', value: rangeLabel },
+        { label: 'Total spent', value: money(info.amount) },
+      ],
+      filter: { from, to, type: 'expense' },
+    })
+  }
+
+  const openCashFlowHitTrace = (hit: ChartElementHit) => {
+    const monthRow = monthlyData()?.months?.[hit.index]
+    if (!monthRow) return
+    const [yStr, mStr] = monthRow.month.split('-')
+    const bounds = monthBounds(Number(yStr), Number(mStr))
+    const txType = hit.datasetIndex === 0 ? 'income' : 'expense'
+    const label = formatDate(monthRow.month, 'monthLong')
+    setTrace({
+      title: `${txType === 'income' ? 'Income' : 'Expenses'} · ${label}`,
+      subtitle: 'Cash Flow (12 Months)',
+      formula: `Sum of ${txType} transactions in ${label}\n= ${money(hit.value)}`,
+      scope: [`Month: ${label}`, `Type: ${txType}`],
+      inputs: [
+        { label: 'Month', value: label },
+        { label: 'Income', value: money(monthRow.income || 0) },
+        { label: 'Expenses', value: money(monthRow.expense || 0) },
+      ],
+      filter: { ...bounds, type: txType },
+    })
+  }
+
+  const buildNetWorthTrace = (): CalcTrace => ({
+    title: 'Net Worth',
+    subtitle: 'Current balance across all accounts',
+    formula: `Sum of all account balances (current)\n= ${money(metrics()!.balance)}`,
+    scope: ['All accounts in the selected profiles', 'Current balances (not period-filtered)'],
+    inputs: [
+      { label: 'Value', value: money(metrics()!.balance) },
+      { label: 'Scope', value: 'All accounts in the selected profiles' },
+    ],
+    filter: { period: 'all' },
+    note: 'From /api/dashboard — account balances are maintained per transaction and not filtered by the selected period.',
+  })
+
+  const buildIncomeTrace = (): CalcTrace => ({
+    title: 'Income',
+    subtitle: periodText(),
+    formula: `Sum of income transactions in ${periodText()}\n= ${money(metrics()!.totalIncome)}`,
+    scope: [`Period: ${periodText()}`, 'Type: income'],
+    inputs: [
+      { label: 'Period', value: periodText() },
+      { label: 'Total', value: money(metrics()!.totalIncome) },
+    ],
+    filter: { ...periodFilter(), type: 'income' },
+    note: 'From /api/dashboard for the selected period.',
+  })
+
+  const buildExpensesTrace = (): CalcTrace => ({
+    title: 'Expenses',
+    subtitle: periodText(),
+    formula: `Sum of expense transactions in ${periodText()}\n= ${money(metrics()!.totalExpenses)}`,
+    scope: [`Period: ${periodText()}`, 'Type: expense'],
+    inputs: [
+      { label: 'Period', value: periodText() },
+      { label: 'Total', value: money(metrics()!.totalExpenses) },
+    ],
+    breakdown: expenseBreakdown(),
+    filter: { ...periodFilter(), type: 'expense' },
+    note: 'From /api/dashboard for the selected period.',
+  })
+
+  const buildBalanceTrace = (): CalcTrace => {
+    const pf = periodFilter()
+    return {
+      title: 'Balance',
+      subtitle: periodText(),
+      formula: `Income − Expenses for ${periodText()}\n= ${money(metrics()!.totalIncome)} − ${money(metrics()!.totalExpenses)}\n= ${money(metrics()!.totalIncome - metrics()!.totalExpenses)}`,
+      scope: [`Period: ${periodText()}`, 'Includes income and expenses'],
+      inputs: [
+        { label: 'Period', value: periodText() },
+        { label: 'Income', value: money(metrics()!.totalIncome) },
+        { label: 'Expenses', value: money(metrics()!.totalExpenses) },
+      ],
+      breakdown: [
+        {
+          label: 'Income',
+          value: money(metrics()!.totalIncome),
+          dotColor: 'var(--income)',
+          filter: { ...pf, type: 'income' },
+        },
+        {
+          label: 'Expenses',
+          value: money(metrics()!.totalExpenses),
+          dotColor: 'var(--expense)',
+          filter: { ...pf, type: 'expense' },
+        },
+      ],
+      filter: pf,
+    }
+  }
+  const activeTrace = createMemo<CalcTrace | null>(() => {
+    const raw = trace()
+    if (!raw) return null
+    if (raw.title === 'Net Worth') return raw
+    const tag = activeTag()
+    const ds = metrics()?.dataScope
+    const scope = [...(raw.scope ?? [])]
+    if (tag && !scope.some((s) => s.startsWith('Tag:'))) {
+      scope.push(`Tag: #${tag.name}`)
+    }
+    if (ds?.excludedCategories?.length && !scope.some((s) => /excluded:/i.test(s))) {
+      const names = ds.excludedCategories.map((c) => c.name).join(', ')
+      scope.push(`${ds.includeExcluded ? 'Including excluded' : 'Excluded'}: ${names}`)
+    }
+    const attachTag = (f?: TransactionFilterParams) =>
+      f && tag && f.tag === undefined ? { ...f, tag: tag.id } : f
+    return {
+      ...raw,
+      scope,
+      filter: attachTag(raw.filter),
+      breakdown: raw.breakdown?.map((item) => ({
+        ...item,
+        filter: attachTag(item.filter),
+      })),
+    }
+  })
   const [showSettingsModal, setShowSettingsModal] = createSignal(false)
   // DashboardSettings registers its reset and save actions here so the modal header can host
   // both buttons without this file knowing how either one works.
@@ -130,6 +383,13 @@ export default function Dashboard() {
     void getProfileVersion()
     const view = guidance()
     return view ? circlesProfileName(view.profileId, householdProfileIds(), state.profiles) : null
+  })
+  const selectedProfileNames = createMemo(() => {
+    void getProfileVersion()
+    const ids = householdProfileIds()
+    return ids
+      .map((id) => state.profiles.find((p) => p.id === id)?.name)
+      .filter((name): name is string => Boolean(name))
   })
   // A goal this browser kept before goals were the profile's moves to the first profile here.
   createEffect(() => {
@@ -177,7 +437,14 @@ export default function Dashboard() {
   // account balances, so an account edit counts too.
   refetchOnActive(
     'dashboard',
-    () => [period(), state.profileVersion, entityVersion('dashboard'), entityVersion('accounts')],
+    () => [
+      period(),
+      state.profileVersion,
+      entityVersion('dashboard'),
+      entityVersion('accounts'),
+      includeExcluded(),
+      selectedTagId(),
+    ],
     () => {
       void refreshDashboard()
     }
@@ -215,7 +482,15 @@ export default function Dashboard() {
         dateFrom = r.from
         dateTo = r.to
       }
-      return await api.getDashboard(month(), year(), dateFrom, dateTo, isAll)
+      return await api.getDashboard(
+        month(),
+        year(),
+        dateFrom,
+        dateTo,
+        isAll,
+        includeExcluded(),
+        selectedTagId()
+      )
     } catch {
       toast('Failed to load dashboard', 'error')
       return null
@@ -228,9 +503,10 @@ export default function Dashboard() {
   ): Promise<Models.DashboardChartData | null> => {
     try {
       const [chartsData, netWorthData] = await Promise.all([
-        api.getDashboardCharts(12),
+        api.getDashboardCharts(12, includeExcluded(), selectedTagId()),
         api.getNetWorth(),
       ])
+      setChartsScope(chartsData.dataScope ?? null)
       let timeline = netWorthData.timeline
       if (dateFrom && dateTo) {
         timeline = timeline.filter((t) => {
@@ -241,13 +517,7 @@ export default function Dashboard() {
           return tDate >= fromKey && tDate <= toKey
         })
       }
-      const fmtMonth = (month: string) => {
-        const [y, m] = month.split('-')
-        return new Date(parseInt(y), parseInt(m) - 1).toLocaleDateString('en-US', {
-          month: 'short',
-          year: 'numeric',
-        })
-      }
+      const fmtMonth = (month: string) => formatDate(month, 'month')
       const labels = timeline.map((t) => fmtMonth(t.month))
       const netWorth = timeline.map((t) => t.balance)
       // Real monthly income/expense stats (the net-worth timeline only knows
@@ -327,15 +597,27 @@ export default function Dashboard() {
       state.profileVersion,
       entityVersion('analytics'),
       entityVersion('budgets'),
+      includeExcluded(),
+      selectedTagId(),
     ],
     () => {
       const y = year()
       const m = month()
-      apiHouseholdGet<{ nodes: SankeyData['nodes']; links: SankeyData['links'] }>(
-        `/api/analytics/sankey?year=${y}&month=${m}`
-      )
-        .then((res) => setSankeyData({ nodes: res.nodes || [], links: res.links || [] }))
-        .catch(() => setSankeyData(null))
+      const excl = includeExcluded() ? '&include_excluded=1' : ''
+      const tagQ = selectedTagId() ? `&tagId=${selectedTagId()}` : ''
+      apiHouseholdGet<{
+        nodes: SankeyData['nodes']
+        links: SankeyData['links']
+        dataScope?: DataScopeSummary
+      }>(`/api/analytics/sankey?year=${y}&month=${m}${excl}${tagQ}`)
+        .then((res) => {
+          setSankeyData({ nodes: res.nodes || [], links: res.links || [] })
+          setSankeyScope(res.dataScope ?? null)
+        })
+        .catch(() => {
+          setSankeyData(null)
+          setSankeyScope(null)
+        })
     }
   )
 
@@ -370,11 +652,13 @@ export default function Dashboard() {
             <ChartErrorBoundary title="Spending by Category chart">
               <CategoryOrbits
                 categories={(metrics()!.expenseByCategory || []).map((item: any) => ({
+                  category_id: item.category_id,
                   category_name: item.category_name,
                   category_color: item.category_color,
                   amount: item.amount ?? item.total ?? 0,
                 }))}
                 periodText={periodText()}
+                onSelectCategory={openCategoryTrace}
               />
             </ChartErrorBoundary>
           </div>
@@ -532,6 +816,11 @@ export default function Dashboard() {
                 height={250}
                 showExport
                 filename="income-vs-expenses"
+                onElementClick={(hit) => {
+                  if (hit.index === 0) setTrace(buildIncomeTrace())
+                  else if (hit.index === 1) setTrace(buildExpensesTrace())
+                  else setTrace(buildBalanceTrace())
+                }}
               />
             </div>
           </div>
@@ -548,10 +837,33 @@ export default function Dashboard() {
             period selectors off the title row is what lets everything breathe at any width. */}
         <div class={styles.headerTopRow}>
           <div class={styles.pageTitle}>
-            <h2>Dashboard</h2>
+            <PageTitle>Dashboard</PageTitle>
             <p data-test-id="dashboard-subtitle">Your financial overview</p>
           </div>
           <div class={styles.headerButtons}>
+            <Show when={tags().length > 0}>
+              <select
+                class={styles.tagFilterSelect}
+                data-test-id="dashboard-tag-filter"
+                aria-label="Filter dashboard by tag"
+                value={selectedTagId() === null ? '' : String(selectedTagId())}
+                onChange={(e) => {
+                  const raw = e.currentTarget.value
+                  setSelectedTagId(raw ? Number(raw) : null)
+                }}
+              >
+                <option value="" selected={selectedTagId() === null}>
+                  All tags
+                </option>
+                <For each={tags()}>
+                  {(tag) => (
+                    <option value={String(tag.id)} selected={selectedTagId() === tag.id}>
+                      #{tag.name}
+                    </option>
+                  )}
+                </For>
+              </select>
+            </Show>
             <button
               class={styles.btnSecondary}
               onClick={showSettings}
@@ -606,6 +918,24 @@ export default function Dashboard() {
         bar pins it for zero pixels — which is exactly what a row holding the bar and the rail did.
       */}
       <PeriodBar tourAnchor="dashboard-period" class={styles.periodBarSlot} />
+      <Show when={activeTag()}>
+        {(tag) => (
+          <div class={styles.tagScopeBanner} data-test-id="dashboard-tag-banner" role="status">
+            <span>
+              Filtered by tag <strong>#{tag().name}</strong>. Income, expenses, and charts show only
+              tagged transactions; account balances stay unchanged.
+            </span>
+            <button
+              type="button"
+              class={styles.tagScopeClear}
+              data-test-id="dashboard-tag-clear"
+              onClick={() => setSelectedTagId(null)}
+            >
+              Clear filter
+            </button>
+          </div>
+        )}
+      </Show>
       <Show when={emptyMonthLine()}>
         {(line) => (
           <p class={styles.emptyMonth} data-test-id="dashboard-empty-month" role="status">
@@ -638,19 +968,17 @@ export default function Dashboard() {
               <div
                 class={`${styles.metricCard} ${styles.networth}`}
                 data-test-id="dashboard-metric-networth"
-                {...traceCardProps(() => ({
-                  title: 'Net Worth',
-                  formula: `Sum of all account balances (current)\n= ${money(metrics()!.balance)}`,
-                  inputs: [
-                    { label: 'Value', value: money(metrics()!.balance) },
-                    { label: 'Scope', value: 'All accounts in the selected profiles' },
-                  ],
-                  note: 'From /api/dashboard — account balances are maintained per transaction and not filtered by the selected period.',
-                }))}
+                {...traceCardProps(buildNetWorthTrace)}
               >
                 <div class={styles.metricLabel}>
                   Net Worth
-                  <InfoTip text="Sum of all account balances right now (not period-filtered)" />
+                  <DataScopeInfo
+                    text="Sum of all account balances right now (not period-filtered)"
+                    metricKind="balance"
+                    scope={metrics()?.dataScope}
+                    profiles={selectedProfileNames()}
+                    testId="dashboard-scope-networth"
+                  />
                 </div>
                 <div class={styles.metricValue} data-test-id="dashboard-metric-networth-value">
                   {money(metrics()!.balance)}
@@ -672,19 +1000,19 @@ export default function Dashboard() {
               <div
                 class={`${styles.metricCard} ${styles.income}`}
                 data-test-id="dashboard-metric-income"
-                {...traceCardProps(() => ({
-                  title: 'Income',
-                  formula: `Sum of income transactions in ${periodText()}\n= ${money(metrics()!.totalIncome)}`,
-                  inputs: [
-                    { label: 'Period', value: periodText() },
-                    { label: 'Total', value: money(metrics()!.totalIncome) },
-                  ],
-                  note: 'From /api/dashboard for the selected period. See the Transactions page filtered to income for the contributing rows.',
-                }))}
+                {...traceCardProps(buildIncomeTrace)}
               >
                 <div class={styles.metricLabel}>
                   Income
-                  <InfoTip text={`Sum of income transactions in ${periodText()}`} />
+                  <DataScopeInfo
+                    text={`Sum of income transactions in ${periodText()}`}
+                    metricKind="income"
+                    scope={metrics()?.dataScope}
+                    profiles={selectedProfileNames()}
+                    tagName={activeTag()?.name ?? null}
+                    onToggleIncludeExcluded={toggleIncludeExcluded}
+                    testId="dashboard-scope-income"
+                  />
                 </div>
                 <div class={`${styles.metricValue} ${styles.positive}`}>
                   {money(metrics()!.totalIncome)}
@@ -703,19 +1031,19 @@ export default function Dashboard() {
               <div
                 class={`${styles.metricCard} ${styles.expense}`}
                 data-test-id="dashboard-metric-expenses"
-                {...traceCardProps(() => ({
-                  title: 'Expenses',
-                  formula: `Sum of expense transactions in ${periodText()}\n= ${money(metrics()!.totalExpenses)}`,
-                  inputs: [
-                    { label: 'Period', value: periodText() },
-                    { label: 'Total', value: money(metrics()!.totalExpenses) },
-                  ],
-                  note: 'From /api/dashboard for the selected period. See the Transactions page filtered to expenses for the contributing rows.',
-                }))}
+                {...traceCardProps(buildExpensesTrace)}
               >
                 <div class={styles.metricLabel}>
                   Expenses
-                  <InfoTip text={`Sum of expense transactions in ${periodText()}`} />
+                  <DataScopeInfo
+                    text={`Sum of expense transactions in ${periodText()}`}
+                    metricKind="expense"
+                    scope={metrics()?.dataScope}
+                    profiles={selectedProfileNames()}
+                    tagName={activeTag()?.name ?? null}
+                    onToggleIncludeExcluded={toggleIncludeExcluded}
+                    testId="dashboard-scope-expenses"
+                  />
                 </div>
                 <div class={`${styles.metricValue} ${styles.expense}`}>
                   {money(metrics()!.totalExpenses)}
@@ -733,19 +1061,20 @@ export default function Dashboard() {
               </div>
               <div
                 class={`${styles.metricCard} ${styles.balance}`}
-                {...traceCardProps(() => ({
-                  title: 'Balance',
-                  formula: `Income − Expenses for ${periodText()}\n= ${money(metrics()!.totalIncome)} − ${money(metrics()!.totalExpenses)}\n= ${money(metrics()!.totalIncome - metrics()!.totalExpenses)}`,
-                  inputs: [
-                    { label: 'Period', value: periodText() },
-                    { label: 'Income', value: money(metrics()!.totalIncome) },
-                    { label: 'Expenses', value: money(metrics()!.totalExpenses) },
-                  ],
-                }))}
+                data-test-id="dashboard-metric-balance"
+                {...traceCardProps(buildBalanceTrace)}
               >
                 <div class={styles.metricLabel}>
                   Balance
-                  <InfoTip text={`Income − expenses in ${periodText()}`} />
+                  <DataScopeInfo
+                    text={`Income − expenses in ${periodText()}`}
+                    metricKind="net"
+                    scope={metrics()?.dataScope}
+                    profiles={selectedProfileNames()}
+                    tagName={activeTag()?.name ?? null}
+                    onToggleIncludeExcluded={toggleIncludeExcluded}
+                    testId="dashboard-scope-balance"
+                  />
                 </div>
                 <div
                   class={`${styles.metricValue} ${metrics()!.totalIncome - metrics()!.totalExpenses >= 0 ? styles.positive : styles.expense}`}
@@ -783,10 +1112,23 @@ export default function Dashboard() {
             month={month()}
             periodText={periodText()}
             sankeyData={sankeyData()}
+            sankeyScope={sankeyScope()}
             monthlyData={monthlyData()}
             totalIncome={metrics()!.totalIncome || 0}
             totalExpenses={metrics()!.totalExpenses || 0}
             recentTransactions={metrics()!.recentTransactions || []}
+            includeExcluded={includeExcluded()}
+            onToggleIncludeExcluded={toggleIncludeExcluded}
+            profiles={selectedProfileNames()}
+            tagId={selectedTagId()}
+            tagName={activeTag()?.name ?? null}
+            onTraceSankeyNode={openSankeyNodeTrace}
+            onTraceHeatmapCell={openHeatmapCellTrace}
+            onTraceTrend={(metric) => {
+              if (metric === 'networth') setTrace(buildNetWorthTrace())
+              else if (metric === 'income') setTrace(buildIncomeTrace())
+              else setTrace(buildExpensesTrace())
+            }}
           />
 
           {/* Show more — reveals the classic charts + widget tail below the deck. */}
@@ -854,7 +1196,19 @@ export default function Dashboard() {
               </div>
               <div class={styles.card}>
                 <div class={styles.cardHeader}>
-                  <div class={styles.cardTitle}>Cash Flow (12 Months)</div>
+                  <div class={styles.cardTitle}>
+                    Cash Flow (12 Months)
+                    <DataScopeInfo
+                      text="Monthly income and expenses over the last 12 months"
+                      metricKind="all"
+                      scope={chartsScope()}
+                      profiles={selectedProfileNames()}
+                      tagName={activeTag()?.name ?? null}
+                      onToggleIncludeExcluded={toggleIncludeExcluded}
+                      alwaysShow={false}
+                      testId="dashboard-scope-cashflow"
+                    />
+                  </div>
                 </div>
                 <div class={styles.chartContainerMedium}>
                   {monthlyData() ? (
@@ -885,6 +1239,7 @@ export default function Dashboard() {
                         height={300}
                         showExport
                         filename="cash-flow-12months"
+                        onElementClick={openCashFlowHitTrace}
                       />
                     </ChartErrorBoundary>
                   ) : (
@@ -894,14 +1249,14 @@ export default function Dashboard() {
               </div>
             </div>
 
-            {/* Dynamic Widgets — rendered in saved order, only visible widgets shown */}
+            {/* Dynamic Widgets — rendered in saved order, only visible widgets shown. The ones
+                with a fixed spot are placed above, so the order skips them (and Views gives
+                them no drag handle). The savings gauge is drawn here only in a layout whose
+                order keeps it among these (gaugeInTail). */}
             <For each={widgetOrder()}>
               {(widgetId) => (
                 <>
-                  {isWidgetVisible(widgetId) &&
-                  widgetId !== 'metrics' &&
-                  widgetId !== 'badges' &&
-                  !widgetId.startsWith('deck-')
+                  {isWidgetVisible(widgetId) && !hasFixedSpot(widgetId, widgetOrder())
                     ? renderWidget(widgetId)
                     : null}
                 </>
@@ -919,13 +1274,15 @@ export default function Dashboard() {
                 class={`${styles.modal} ${styles.modalMd}`}
                 role="dialog"
                 aria-modal="true"
-                aria-label="Dashboard Views"
+                aria-labelledby="dashboard-views-heading"
                 onClick={(e) => {
                   e.stopPropagation()
                 }}
               >
                 <div class={styles.modalHeader}>
-                  <div class={styles.modalTitle}>Dashboard Views</div>
+                  <div id="dashboard-views-heading" class={styles.modalTitle}>
+                    Dashboard Views
+                  </div>
                   <div class={styles.modalHeaderActions}>
                     <button class={styles.headerResetBtn} onClick={() => resetViews()?.()}>
                       Reset Default
@@ -973,7 +1330,7 @@ export default function Dashboard() {
       ) : (
         <div class={styles.emptyState}>Failed to load data</div>
       )}
-      <CalcTracer trace={trace()} onClose={() => setTrace(null)} />
+      <TraceDrawer trace={activeTrace()} onClose={() => setTrace(null)} />
     </div>
   )
 }

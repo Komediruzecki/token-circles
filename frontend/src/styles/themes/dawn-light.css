@@ -39,11 +39,29 @@
   --text: #101830;
   --text-primary: #101830;
   --text-secondary: #5a6788;
-  --text-positive: #14985a;
-  --text-negative: #d64550;
+  /* A gain or a loss in words: trend percentages, signed amounts. The darker green and red of
+     --success-text and --danger-text, 5.1:1 and 5.4:1 on --bg; --success and --danger are 3.5:1
+     and 4.1:1 there. */
+  --text-positive: #0e7a47;
+  --text-negative: #b93842;
   --color: #101830;
   --sidebar-text: #9fb0d6;
   --sidebar-active-text: #eaf0ff;
+  /* The Orbit rail (the redesign's sidebar, behind core/redesignGate.ts). The sidebar is navy in
+     both themes, so these differ only in the raised surface, which follows --sidebar-bg. Measured
+     on --sidebar-bg: --sidebar-text 8.84:1 and --sidebar-mute 6.51:1; a --sidebar-line-strong
+     ring on a --sidebar-token disc 2.30:1, and the bare line 2.09:1; --sidebar-accent 7.14:1,
+     and 6.35:1 on --sidebar-raise. A pill or flyout opens over the page, so its edge, laid over
+     --sidebar-raise, reads 4.42:1 on the darkest light ground, --bg-secondary (floatingEdges.test.ts). */
+  --sidebar-raise: #101a38;
+  --sidebar-edge: rgba(110, 155, 255, 0.65);
+  --sidebar-line: rgba(159, 176, 214, 0.17);
+  --sidebar-line-strong: rgba(110, 155, 255, 0.4);
+  --sidebar-token: rgba(110, 155, 255, 0.07);
+  --sidebar-hover: rgba(110, 155, 255, 0.11);
+  --sidebar-mute: #8696bd;
+  --sidebar-focus: #eaf0ff;
+  --sidebar-accent: #6e9bff;
   --chart-legend-text: #101830;
 
   /* Borders */
@@ -73,6 +91,9 @@
   --on-primary: #ffffff;
   --primary-bg: rgba(59, 111, 224, 0.1);
   --primary-strong: #3b6fe0;
+  /* Text in the action hue: links, active tabs, a tinted button's label. --primary is 4.4:1 on --bg
+     and 3.8:1 on the button tint; this is 5.8:1 and 5.1:1. A --primary fill keeps --primary. */
+  --primary-text: #2f5bc4;
   --success: #14985a;
   /* Small text in the success hue, such as a circle check's "Met": 5.4:1 on --surface and 5.1:1 on
      --bg. --success itself is 3.7:1 on --surface, enough for a mark, not for text. */
@@ -85,15 +106,31 @@
      --danger itself is under 4.5:1 on --surface. */
   --danger-text: #b93842;
   --warning: #d97f2e;
-  /* Small text in the warning hue, such as a warning toast's title: 5.3:1 on --surface and
-     --surface-floating, 5.0:1 on --bg. --warning itself is 3.0:1 on them. */
-  --warning-text: #a3590c;
+  /* Small text in the warning hue, such as a warning toast's title or a warning tag: 5.7:1 on
+     --surface and --surface-floating, 5.4:1 on --bg and 4.8:1 on the hue's own 12% tint over --bg.
+     --warning itself is 3.0:1 on --surface and 2.8:1 on --bg. */
+  --warning-text: #9c5416;
   --info: #3b6fe0;
+  /* A solid fill that carries words, such as an "On Track" badge, and --on-fill for the words.
+     White on --success is 3.7:1, enough for a mark, not for 11px words. White reads 5.4:1 on
+     these success and danger fills, 5.7:1 on warning and 4.6:1 on info. */
+  --on-fill: #ffffff;
+  --success-fill: #0e7a47;
+  --danger-fill: #b93842;
+  --warning-fill: #9c5416;
+  --info-fill: #3b6fe0;
 
   /* Semantic money */
   --income: #14985a;
   --expense: #d64550;
   --transfer: #5468d4;
+  /* An income or expense amount in words. --income and --expense stay for fills, bars and marks
+     (3:1 is enough for a graphic); on --bg they are 3.5:1 and 4.1:1, these 5.1:1 and 5.4:1. */
+  --income-text: #0e7a47;
+  --expense-text: #b93842;
+  /* The letter on a subscription's avatar when no brand matched: 5.3:1 on the avatar's indigo
+     tint, where the brand indigo #6366f1 is 3.7:1. */
+  --avatar-letter: #4f46e5;
 
   /* Badges */
   --badge-income-bg: #e2f7ec;
@@ -162,6 +199,17 @@
   --font-display-word-spacing: 0.08em;
   --font-mono: 'JetBrains Mono', 'Fira Code', ui-monospace, monospace;
 
+  /* Motion (shared across themes). Durations: --motion-fast for a reveal or a fade, --motion-base
+     for a surface that grows or opens, --motion-slow for one thing travelling across the view.
+     --ease-standard brings a thing in and settles it; --ease-exit takes it away. Animate transform,
+     opacity and clip-path, never width; under prefers-reduced-motion: reduce a component drops its
+     transitions to 0ms and keeps only opacity fades of --motion-fast or less. */
+  --motion-fast: 120ms;
+  --motion-base: 200ms;
+  --motion-slow: 320ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-exit: cubic-bezier(0.3, 0, 1, 1);
+
   /* Misc */
   --radius: 14px;
   --shadow: 0 1px 3px rgba(20, 32, 74, 0.07), 0 1px 2px rgba(20, 32, 74, 0.05);
@@ -180,5 +228,4 @@
   --dropdown-border: #dde4f5;
   --dropdown-text: #3a4560;
   --income-bg: linear-gradient(135deg, #e2f7ec 0%, #d2f0e0 100%);
-  --income-text: #0e5c38;
 }

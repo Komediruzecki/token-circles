@@ -9,13 +9,27 @@
  * releasing the lock leaves the page at the same place. iOS Safari honours it on the root since
  * iOS 16.
  *
- * Returns the release, which puts back whatever inline overflow <html> had before.
+ * Active locks are counted so overlapping layers (for example the setup wizard and the phone
+ * drawer) released in any order keep the document locked until the last holder releases, and each
+ * release function is idempotent.
  */
+let activeLocks = 0
+let savedOverflow = ''
+
 export function lockDocumentScroll(): () => void {
   const root = document.documentElement
-  const before = root.style.overflow
-  root.style.overflow = 'hidden'
+  if (activeLocks === 0) {
+    savedOverflow = root.style.overflow
+    root.style.overflow = 'hidden'
+  }
+  activeLocks += 1
+  let released = false
   return () => {
-    root.style.overflow = before
+    if (released) return
+    released = true
+    activeLocks = Math.max(0, activeLocks - 1)
+    if (activeLocks === 0) {
+      root.style.overflow = savedOverflow
+    }
   }
 }

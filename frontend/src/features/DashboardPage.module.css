@@ -27,6 +27,44 @@
   flex-wrap: wrap;
 }
 
+.tag-filter-select {
+  height: 36px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--card-bg);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.tag-scope-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  margin-bottom: 16px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in oklab, var(--primary) 30%, var(--border));
+  background: color-mix(in oklab, var(--primary) 8%, var(--card-bg));
+  font-size: 13px;
+  color: var(--text);
+}
+
+.tag-scope-clear {
+  padding: 4px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--card-bg);
+  color: var(--primary-text);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
 /* The period bar's own slot. It used to live inside .page-header as a flex row; it is now a
    sibling below it, because `position: sticky` can only travel inside its parent's box and the
    header is exactly as tall as its contents. */
@@ -34,6 +72,7 @@
   margin-bottom: 16px;
 }
 
+.page-title h1,
 .page-title h2 {
   font-size: 24px;
   font-weight: 700;
@@ -190,7 +229,7 @@
 }
 
 .metric-value.positive {
-  color: var(--income);
+  color: var(--income-text);
 }
 
 .metricSpark {
@@ -263,7 +302,7 @@
 }
 
 .widgetLink {
-  color: var(--primary);
+  color: var(--primary-text);
   font-size: 12px;
   font-weight: 500;
   text-decoration: none;
@@ -406,11 +445,11 @@
 }
 
 .transaction-amount.income {
-  color: var(--income);
+  color: var(--income-text);
 }
 
 .transaction-amount.expense {
-  color: var(--expense);
+  color: var(--expense-text);
 }
 
 .empty-state {
@@ -424,7 +463,7 @@
 }
 
 .btn-link {
-  color: var(--primary);
+  color: var(--primary-text);
   font-size: 13px;
   font-weight: 500;
   text-decoration: none;
@@ -646,4 +685,13 @@
   font-size: 13.5px;
   line-height: 1.5;
   color: var(--text-secondary);
+}
+
+/* A fingertip on a phone (review D2): Views, Refresh and Show more were 39px and 36px tall. */
+@media (max-width: 768px), (pointer: coarse) {
+  .btn-primary,
+  .btn-secondary,
+  .showMoreToggle {
+    min-height: 44px;
+  }
 }

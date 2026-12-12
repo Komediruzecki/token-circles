@@ -1,0 +1,86 @@
+/**
+ * householdSchema — shared validation & types for multi-user households and profile visibility.
+ *
+ * Pure and runtime-neutral: used by Worker routes and frontend UI.
+ */
+
+export const PROFILE_VISIBILITIES = ['private', 'household_shared', 'household_summary'] as const;
+
+export type ProfileVisibility = (typeof PROFILE_VISIBILITIES)[number];
+
+export const HOUSEHOLD_ROLES = ['owner', 'admin', 'member'] as const;
+
+export type HouseholdRole = (typeof HOUSEHOLD_ROLES)[number];
+
+export const INVITE_ROLES = ['admin', 'member'] as const;
+
+export type InviteRole = (typeof INVITE_ROLES)[number];
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+export function isProfileVisibility(value: unknown): value is ProfileVisibility {
+  return typeof value === 'string' && (PROFILE_VISIBILITIES as readonly string[]).includes(value);
+}
+
+export function isInviteRole(value: unknown): value is InviteRole {
+  return typeof value === 'string' && (INVITE_ROLES as readonly string[]).includes(value);
+}
+
+export function validateHouseholdName(
+  raw: unknown
+): { ok: true; name: string } | { ok: false; error: string } {
+  const name = typeof raw === 'string' ? raw.trim() : '';
+  if (name.length < 1) return { ok: false, error: 'Household name is required' };
+  if (name.length > 80)
+    return { ok: false, error: 'Household name must be 80 characters or fewer' };
+  return { ok: true, name };
+}
+
+export function validateInvitePayload(
+  raw: unknown
+): { ok: true; email: string; role: InviteRole } | { ok: false; error: string } {
+  if (!raw || typeof raw !== 'object') return { ok: false, error: 'Invalid invite payload' };
+  const obj = raw as Record<string, unknown>;
+  const email = typeof obj.email === 'string' ? obj.email.trim().toLowerCase() : '';
+  if (!email || !EMAIL_RE.test(email) || email.length > 254) {
+    return { ok: false, error: 'A valid email address is required' };
+  }
+  const role: InviteRole =
+    obj.role === undefined || obj.role === ''
+      ? 'member'
+      : isInviteRole(obj.role)
+        ? obj.role
+        : ('' as InviteRole);
+  if (!role) {
+    return { ok: false, error: 'Role must be "member" or "admin"' };
+  }
+  return { ok: true, email, role };
+}
+
+export function validateProfileVisibilityPayload(
+  raw: unknown
+):
+  | { ok: true; visibility: ProfileVisibility; householdId: number | null }
+  | { ok: false; error: string } {
+  if (!raw || typeof raw !== 'object') return { ok: false, error: 'Invalid visibility payload' };
+  const obj = raw as Record<string, unknown>;
+  if (!isProfileVisibility(obj.visibility)) {
+    return {
+      ok: false,
+      error: 'Visibility must be "private", "household_shared", or "household_summary"',
+    };
+  }
+  const rawHouseholdId = obj.household_id ?? obj.householdId;
+  let householdId: number | null = null;
+  if (rawHouseholdId !== null && rawHouseholdId !== undefined && rawHouseholdId !== '') {
+    const n = Number(rawHouseholdId);
+    if (!Number.isInteger(n) || n <= 0) {
+      return { ok: false, error: 'household_id must be a positive integer or null' };
+    }
+    householdId = n;
+  }
+  if (obj.visibility !== 'private' && householdId === null) {
+    return { ok: false, error: 'Select a household to share this profile with' };
+  }
+  return { ok: true, visibility: obj.visibility, householdId };
+}

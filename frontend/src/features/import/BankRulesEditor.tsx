@@ -32,8 +32,9 @@ import {
 } from '../../core/bankImport'
 import { checkBankRuleDrafts } from '../../core/bankImport/rulesCheck'
 import styles from '../Import.module.css'
+import type { BankImportRulesStrategy } from '../../core/bankImport'
 import type { CategoryRuleDraft, CounterpartDraft } from '../../core/bankImport/rulesCheck'
-import type { ImportFlow } from './importFlow'
+import type { BankRulesImportPreview, ImportFlow } from './importFlow'
 
 interface BankRuleValues {
   categoryRules: CategoryRuleDraft[]
@@ -61,6 +62,15 @@ export function BankRulesEditor(props: { flow: ImportFlow; onRecalculate?: () =>
    * message nobody sees. Cleared after a few seconds; the timer dies with the component.
    */
   const [confirmation, setConfirmation] = createSignal<string | null>(null)
+  const [importBusy, setImportBusy] = createSignal(false)
+  const [importError, setImportError] = createSignal<string | null>(null)
+  const [importStrategy, setImportStrategy] = createSignal<BankImportRulesStrategy>('merge')
+  const [pendingImport, setPendingImport] = createSignal<{
+    filename: string
+    rawText: string
+    preview: BankRulesImportPreview
+  } | null>(null)
+  let fileInputRef: HTMLInputElement | undefined
   let confirmationTimer: ReturnType<typeof setTimeout> | undefined
   const confirm = (text: string) => {
     setConfirmation(text)
@@ -153,15 +163,133 @@ export function BankRulesEditor(props: { flow: ImportFlow; onRecalculate?: () =>
     void form.submit()
     afterSave = confirmSaved
   }
+
+  const runImportPreview = async (
+    rawText: string,
+    filename: string,
+    strategy: BankImportRulesStrategy
+  ) => {
+    if (!flow.previewBankRulesImport) return
+    setImportBusy(true)
+    setImportError(null)
+    try {
+      const outcome = await flow.previewBankRulesImport(rawText, filename, strategy)
+      if (!outcome.ok) {
+        setImportError(outcome.error)
+        setPendingImport(null)
+        return
+      }
+      setPendingImport({ filename, rawText, preview: outcome.data })
+    } finally {
+      setImportBusy(false)
+    }
+  }
+
+  const handleImportFile = async (file: File | undefined) => {
+    if (!file) return
+    const rawText = await file.text()
+    await runImportPreview(rawText, file.name, importStrategy())
+  }
+
+  const applyPendingImport = async () => {
+    const pending = pendingImport()
+    if (!pending || !flow.applyBankRulesImport) return
+    setImportBusy(true)
+    setImportError(null)
+    try {
+      const outcome = await flow.applyBankRulesImport(
+        pending.rawText,
+        pending.filename,
+        importStrategy()
+      )
+      if (!outcome.ok) {
+        setImportError(outcome.error)
+        return
+      }
+      setPendingImport(null)
+      confirm('Rules imported and synced.')
+      props.onRecalculate?.()
+    } finally {
+      setImportBusy(false)
+    }
+  }
+
+  const meta = () => flow.syncedRulesMeta?.() ?? null
+  const legacyLocal = () => flow.hasLegacyLocalRules?.() ?? false
+
   return (
     <div style={{ 'margin-top': '16px' }}>
-      <button
-        class={`${styles.btn} ${styles.btnOutline} ${styles.btnSm}`}
-        data-test-id="bank-rules-toggle"
-        onClick={() => flow.setShowBankRules(!flow.showBankRules())}
-      >
-        {flow.showBankRules() ? 'Hide' : 'Edit'} categorization &amp; transfer rules
-      </button>
+      <div style={{ display: 'flex', gap: '8px', 'flex-wrap': 'wrap', 'align-items': 'center' }}>
+        <button
+          type="button"
+          class={`${styles.btn} ${styles.btnOutline} ${styles.btnSm}`}
+          data-test-id="bank-rules-toggle"
+          onClick={() => flow.setShowBankRules(!flow.showBankRules())}
+        >
+          {flow.showBankRules() ? 'Hide' : 'Edit'} categorization &amp; transfer rules
+        </button>
+        <Show when={meta()}>
+          {(info) => (
+            <span
+              data-test-id="bank-rules-sync-summary"
+              style={{ 'font-size': '12px', color: 'var(--text-secondary)' }}
+            >
+              {info().baseGroup === 'worldwide' ? 'Worldwide' : 'Croatian'}
+              {' · '}
+              {info().mode === 'extend' ? 'Extend built-in' : 'Custom full set'}
+              {' · '}
+              {info().hasStoredRules
+                ? `${info().customCategoryRuleCount} custom ${info().customCategoryRuleCount === 1 ? 'rule' : 'rules'} (${info().effectiveKeywordCount} active keywords)`
+                : `${info().effectiveKeywordCount} built-in keywords`}
+            </span>
+          )}
+        </Show>
+      </div>
+
+      <Show when={legacyLocal()}>
+        <div
+          data-test-id="bank-rules-legacy-banner"
+          style={{
+            'margin-top': '10px',
+            border: '1px solid var(--border)',
+            'border-radius': '8px',
+            padding: '10px 12px',
+            display: 'flex',
+            gap: '10px',
+            'flex-wrap': 'wrap',
+            'align-items': 'center',
+            'justify-content': 'space-between',
+          }}
+        >
+          <span style={{ 'font-size': '13px' }}>
+            Local browser rules found for this profile. Sync them to your account so they follow
+            every device and API import.
+          </span>
+          <div style={{ display: 'flex', gap: '6px' }}>
+            <button
+              type="button"
+              class={`${styles.btn} ${styles.btnPrimary} ${styles.btnSm}`}
+              data-test-id="bank-rules-sync-legacy"
+              onClick={() => {
+                void flow.syncLegacyLocalRules?.().then(() => {
+                  confirm('Local rules synced to account.')
+                })
+              }}
+            >
+              Sync to account
+            </button>
+            <button
+              type="button"
+              class={`${styles.btn} ${styles.btnGhost} ${styles.btnSm}`}
+              onClick={() => {
+                flow.dismissLegacyLocalRules?.()
+              }}
+            >
+              Dismiss
+            </button>
+          </div>
+        </div>
+      </Show>
 
       <Show when={flow.showBankRules()}>
         <form
@@ -178,6 +306,179 @@ export function BankRulesEditor(props: { flow: ImportFlow; onRecalculate?: () =>
           }}
         >
           <FormNotice form={form} />
+          <Show when={flow.exportBankRules || flow.previewBankRulesImport}>
+            <div
+              data-test-id="bank-rules-io-bar"
+              style={{
+                display: 'flex',
+                gap: '8px',
+                'flex-wrap': 'wrap',
+                'align-items': 'center',
+                'justify-content': 'space-between',
+                'padding-bottom': '10px',
+                'border-bottom': '1px solid var(--border)',
+              }}
+            >
+              <span style={{ 'font-size': '12px', color: 'var(--text-secondary)' }}>
+                Rules sync per profile and apply to browser, API, and MCP statement imports.
+              </span>
+              <div style={{ display: 'flex', gap: '6px', 'flex-wrap': 'wrap' }}>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept=".json,.csv,application/json,text/csv"
+                  data-test-id="bank-rules-import-input"
+                  style={{ display: 'none' }}
+                  onChange={(e) => {
+                    const file = e.currentTarget.files?.[0]
+                    e.currentTarget.value = ''
+                    void handleImportFile(file)
+                  }}
+                />
+                <Show when={flow.previewBankRulesImport}>
+                  <button
+                    type="button"
+                    class={`${styles.btn} ${styles.btnOutline} ${styles.btnSm}`}
+                    data-test-id="bank-rules-import-btn"
+                    disabled={importBusy()}
+                    onClick={() => fileInputRef?.click()}
+                  >
+                    Import JSON / CSV
+                  </button>
+                </Show>
+                <Show when={flow.exportBankRules}>
+                  <button
+                    type="button"
+                    class={`${styles.btn} ${styles.btnOutline} ${styles.btnSm}`}
+                    data-test-id="bank-rules-export-json"
+                    onClick={() => {
+                      void flow.exportBankRules?.('json')
+                    }}
+                  >
+                    Export JSON
+                  </button>
+                  <button
+                    type="button"
+                    class={`${styles.btn} ${styles.btnGhost} ${styles.btnSm}`}
+                    data-test-id="bank-rules-export-csv"
+                    onClick={() => {
+                      void flow.exportBankRules?.('csv')
+                    }}
+                  >
+                    Export CSV
+                  </button>
+                </Show>
+              </div>
+            </div>
+          </Show>
+
+          <Show when={importError()}>
+            <p
+              data-test-id="bank-rules-import-error"
+              role="alert"
+              style={{ margin: 0, 'font-size': '13px', color: 'var(--expense-text)' }}
+            >
+              {importError()}
+            </p>
+          </Show>
+
+          <Show when={pendingImport()}>
+            {(pending) => (
+              <div
+                data-test-id="bank-rules-import-preview"
+                style={{
+                  border: '1px solid var(--border)',
+                  'border-radius': '8px',
+                  padding: '10px 12px',
+                  display: 'flex',
+                  'flex-direction': 'column',
+                  gap: '8px',
+                }}
+              >
+                <div
+                  style={{
+                    display: 'flex',
+                    gap: '8px',
+                    'flex-wrap': 'wrap',
+                    'align-items': 'center',
+                    'justify-content': 'space-between',
+                  }}
+                >
+                  <strong style={{ 'font-size': '13px' }}>
+                    Preview import: {pending().filename}
+                  </strong>
+                  <label
+                    style={{
+                      display: 'flex',
+                      gap: '6px',
+                      'align-items': 'center',
+                      'font-size': '12px',
+                    }}
+                  >
+                    Strategy
+                    <select
+                      class={styles.pageSize}
+                      data-test-id="bank-rules-import-strategy"
+                      value={importStrategy()}
+                      onChange={(e) => {
+                        const nextStrategy = e.currentTarget.value as BankImportRulesStrategy
+                        setImportStrategy(nextStrategy)
+                        void runImportPreview(pending().rawText, pending().filename, nextStrategy)
+                      }}
+                    >
+                      <option value="merge">Merge with existing</option>
+                      <option value="replace">Replace stored rules</option>
+                    </select>
+                  </label>
+                </div>
+                <p style={{ margin: 0, 'font-size': '12px', color: 'var(--text-secondary)' }}>
+                  +{pending().preview.diff.addedKeywords} keywords
+                  {pending().preview.diff.addedCategories.length > 0
+                    ? ` · New categories: ${pending().preview.diff.addedCategories.join(', ')}`
+                    : ''}
+                  {pending().preview.diff.updatedCategories.length > 0
+                    ? ` · Updated: ${pending().preview.diff.updatedCategories.join(', ')}`
+                    : ''}
+                  {pending().preview.diff.addedCounterparts > 0
+                    ? ` · +${pending().preview.diff.addedCounterparts} counterparts`
+                    : ''}
+                </p>
+                <Show when={pending().preview.diff.warnings.length > 0}>
+                  <ul
+                    style={{
+                      margin: 0,
+                      'padding-left': '18px',
+                      'font-size': '12px',
+                      color: 'var(--text-secondary)',
+                    }}
+                  >
+                    <For each={pending().preview.diff.warnings}>{(w) => <li>{w}</li>}</For>
+                  </ul>
+                </Show>
+                <div style={{ display: 'flex', gap: '8px' }}>
+                  <button
+                    type="button"
+                    class={`${styles.btn} ${styles.btnPrimary} ${styles.btnSm}`}
+                    data-test-id="bank-rules-import-apply"
+                    disabled={importBusy()}
+                    onClick={() => void applyPendingImport()}
+                  >
+                    Apply import
+                  </button>
+                  <button
+                    type="button"
+                    class={`${styles.btn} ${styles.btnGhost} ${styles.btnSm}`}
+                    onClick={() => {
+                      setPendingImport(null)
+                      setImportError(null)
+                    }}
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            )}
+          </Show>
           <div>
             <label class={styles.mappingLabel} style={{ 'margin-bottom': '6px', display: 'block' }}>
               Mapping
@@ -201,10 +502,14 @@ export function BankRulesEditor(props: { flow: ImportFlow; onRecalculate?: () =>
                   e.currentTarget.value = flow.ruleGroup()
                   return
                 }
-                flow.setRuleGroup(id)
-                saveRuleGroup(id)
-                saveCategoryRules(rulesForGroup(id))
-                flow.loadBankRules()
+                if (flow.switchRuleGroup) {
+                  flow.switchRuleGroup(id)
+                } else {
+                  flow.setRuleGroup(id)
+                  saveRuleGroup(id)
+                  saveCategoryRules(rulesForGroup(id))
+                  flow.loadBankRules()
+                }
                 props.onRecalculate?.()
               }}
             >

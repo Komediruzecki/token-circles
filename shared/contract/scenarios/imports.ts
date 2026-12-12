@@ -1,4 +1,5 @@
 import { ACCOUNT_MESSAGES, importedAccountTypeError } from '../../accountSchema';
+import { BANK_IMPORT_RULES_SCHEMA } from '../../bankImport/rulesSpec';
 import { IMPORT_UPLOAD_MESSAGES } from '../../importUpload';
 import { IMPORT_SOURCE_MESSAGES, SHEET_UNREADABLE } from '../../importSourceSchema';
 import { addCategory, balanceOf, expectMoney, listTransactions, rowsOf } from '../helpers';
@@ -473,4 +474,85 @@ export const imports = [
       fields: { file: IMPORT_UPLOAD_MESSAGES.file },
     });
   }),
+
+  scenario(
+    'bank-import rules round-trip via REST, import dry-run/commit, export, and reset',
+    async (api, expect) => {
+      const initial = await api.get('/api/import-rules');
+      expectOk(expect, initial, 'GET /api/import-rules');
+      expect(initial.body).toMatchObject({
+        version: 1,
+        mode: 'extend',
+        baseGroup: 'croatian',
+        hasStoredRules: false,
+        categoryRules: [],
+      });
+
+      const saved = await api.put('/api/import-rules', {
+        version: 1,
+        mode: 'extend',
+        baseGroup: 'croatian',
+        categoryRules: [{ category: 'Company', keywords: ['acme saas'] }],
+        transferRules: {
+          ownAccounts: ['Everyday'],
+          keywords: ['top-up'],
+          counterparts: { '1111': 'Everyday' },
+        },
+      });
+      expectOk(expect, saved, 'PUT /api/import-rules');
+      expect(saved.body).toMatchObject({
+        hasStoredRules: true,
+        customCategoryRuleCount: 1,
+        customKeywordCount: 1,
+      });
+
+      const preview = await api.post('/api/import-rules/import', {
+        strategy: 'merge',
+        dryRun: true,
+        csv: 'category,keyword\nCompany,acme cloud\nTax,porez\n',
+      });
+      expectOk(expect, preview, 'POST /api/import-rules/import (dryRun)');
+      expect(preview.body).toMatchObject({
+        dryRun: true,
+        strategy: 'merge',
+        diff: {
+          addedCategories: ['Tax'],
+          updatedCategories: ['Company'],
+          addedKeywords: 2,
+        },
+      });
+      // Dry-run writes nothing.
+      const unchanged = await api.get('/api/import-rules');
+      expect(unchanged.body.customCategoryRuleCount).toBe(1);
+
+      const committed = await api.post('/api/import-rules/import', {
+        strategy: 'merge',
+        dryRun: false,
+        csv: 'category,keyword\nCompany,acme cloud\nTax,porez\n',
+      });
+      expectOk(expect, committed, 'POST /api/import-rules/import (commit)');
+      expect(committed.body.rules.customCategoryRuleCount).toBe(2);
+
+      const exportedJson = await api.get('/api/import-rules/export');
+      expectOk(expect, exportedJson, 'GET /api/import-rules/export');
+      expect(exportedJson.body).toMatchObject({
+        $schema: BANK_IMPORT_RULES_SCHEMA,
+        version: 1,
+        mode: 'extend',
+        baseGroup: 'croatian',
+      });
+
+      const exportedCsv = await api.get('/api/import-rules/export?format=csv');
+      expectOk(expect, exportedCsv, 'GET /api/import-rules/export?format=csv');
+      expect(String(exportedCsv.body)).toContain('Company,acme saas');
+      expect(String(exportedCsv.body)).toContain('Tax,porez');
+
+      const reset = await api.delete('/api/import-rules');
+      expectOk(expect, reset, 'DELETE /api/import-rules');
+      expect(reset.body).toMatchObject({
+        hasStoredRules: false,
+        customCategoryRuleCount: 0,
+      });
+    }
+  ),
 ];

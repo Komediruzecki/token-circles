@@ -9,6 +9,410 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
+### Multi-User Households, Profile Visibility & Cross-Profile Transfers
+
+- **D1 migration `0043_households.sql`:** Added `households`, `household_members`, and `household_invites` (storing SHA-256 `token_hash`, expiry, and acceptance state), `profiles.household_id` + `profiles.visibility` (`'private' | 'household_shared' | 'household_summary'`), and `transactions.transfer_group_id` + `transactions.transfer_role` (`'standard' | 'borrowed' | 'reimbursement'`).
+- **Centralized profile authorization (`worker/src/profile.ts`, `worker/src/routes/profiles.ts`, `worker/src/routes/households.ts`):** Added `canAccessProfile(db, userId, profileId, mode)` and `getAccessibleProfileIds` so household members can read/write `household_shared` profiles and read `household_summary` profiles while `private` profiles remain strictly isolated. Added household CRUD, token-hashed invite issuance/acceptance, member removal, profile visibility management, and `DELETE /api/account` cleanup (`worker/src/routes/account.ts`).
+- **Cross-profile `Borrowed` / `Reimbursements` transfers & combined household netting (`shared/crossProfileTransfer.ts`, `worker/src/cross-profile-netting.ts`, `worker/src/routes/transfers.ts`, `frontend/src/core/storage/handlers/transfers.ts`):** Added `POST /api/transfers/cross-profile`, `GET /api/transfers/balances` ("Who owes whom"), and `DELETE /api/transfers/cross-profile/:groupId` with full Worker + local-first parity and contract coverage (`shared/contract/scenarios/transfers.ts`). Combined household views (`X-Profile-Ids` spanning 2+ profiles) automatically net internal `transfer_group_id` pairs to 0 spending and 0 income across Dashboard and Analytics in both runtimes (composing cleanly with category exclusions and `?tagId=`) while keeping account balances accurate.
+- **Settings UI (`frontend/src/components/HouseholdManager.tsx`, `Settings.tsx`):** Added the "Who owes whom" card, cross-profile transfer modal & reversal history, and cloud household / invite / profile-visibility controls.
+- **Tests:** `worker/test/households.test.ts`, `shared/contract/scenarios/transfers.ts`, `frontend/src/core/__tests__/crossProfileTransfer.test.ts`, `frontend/src/components/__tests__/HouseholdManager.test.tsx`.
+
+### Interactive Chart & Metric Trace / Drill-Down
+
+- **Graduated `CalcTracer` into a user-facing `<TraceDrawer />`** (`frontend/src/components/TraceDrawer.tsx`, `TraceDrawer.module.css`, compatibility wrapper in `CalcTracer.tsx`). Every user can now click, right-click, press Enter/Space, or long-press (450ms on touch) metric cards and chart elements on Dashboard and Analytics to inspect the calculation formula, active data scope (including tag filters and excluded categories), category/metric breakdown, top contributing transactions loaded on demand, and open the exact filtered ledger via `"Open in Transactions (N entries)"`.
+- **Unified trace gestures across charts and KPI cards** (`frontend/src/utils/useTraceTrigger.ts`, `Dashboard.tsx`, `OverviewDeck.tsx`, `Analytics.tsx`, `CategoryOrbits.tsx`, `Chart.tsx`, `ChartWrapper.tsx`, `SankeyChart.tsx`, `D3HeatmapChart.tsx`). Ignores nested interactive controls (`DataScopeInfo`, `InfoTip`, buttons, links, selects) so card controls continue working uninterrupted.
+- **Standardized transaction filter deep-links & trace banner** (`shared/transactionFilterUrl.ts`, `frontend/src/features/Transactions.tsx`). Added `buildTransactionFilterHash` / `parseTransactionFilterHash` supporting `from`, `to`, `period`, `type`, `categoryId`, `category`, `accountId`/`account`, `tag`, `uncategorised`, and `trace`. Navigating to a trace deep-link applies the matching filters (both on mount and on `hashchange`) and renders a `"Filtered from Trace: <title>"` banner with a `"Clear"` button.
+- **Tests:** `frontend/src/core/__tests__/transactionFilterUrl.test.ts`, `frontend/src/components/__tests__/TraceDrawer.test.tsx`, `frontend/src/features/__tests__/transactionsTraceFilter.test.tsx`.
+
+### Dashboard and Analytics tag filtering (`?tagId=`)
+
+- **Filter Dashboard and Analytics by tag (`?tagId=`)** (`shared/tagFilter.ts`,
+  `worker/src/tag-filter.ts`, `frontend/src/core/storage/handlers/tagFilter.ts`). All read-only
+  aggregations — `/api/dashboard`, `/api/dashboard/summary`, `/api/dashboard/charts`,
+  `/api/stats/monthly`, `/api/analytics/category-trends`, `/api/analytics/daily-heatmap`,
+  `/api/analytics/distinct-years`, `/api/analytics/sankey`, and MCP `summarize_spending` — now
+  accept an optional `tagId` query parameter (enforced against the selected profiles so foreign tag
+  ids never leak rows) while leaving account balances and `momBalanceDelta` untouched, and compose
+  cleanly with category `exclude_from_totals` filters and `<DataScopeInfo />`.
+  - Added a tag filter selector and active scope banner to `Dashboard.tsx` (propagating to
+    `OverviewDeck.tsx`) and `Analytics.tsx` (which also reads `#analytics?tag=<id>` on load and
+    hash changes).
+  - Added an `"Analytics"` jump button on each tag card in `Tags.tsx` for one-click tag / company
+    P&L views.
+
+### Category exclusions from totals and `<DataScopeInfo />` indicator
+
+- **Categories can be excluded from income/expense totals and charts**
+  (`worker/migrations/0042_category_exclude_from_totals.sql`, `shared/categorySchema.ts`,
+  `shared/dataScope.ts`, `worker/src/category-exclusion.ts`,
+  `frontend/src/core/storage/handlers/dataScope.ts`). Marking a category (such as `Borrowed`,
+  `Reimbursements`, or internal pass-throughs) with `exclude_from_totals = 1` keeps its
+  transactions out of `/api/dashboard`, `/api/dashboard/summary`, `/api/dashboard/charts`,
+  `/api/stats/monthly`, `/api/analytics/*`, `/api/reports/*`, client-side PDFs, and MCP
+  `summarize_spending` / `get_overview` by default while leaving account balances, net worth, and
+  `momBalanceDelta` untouched. Passing `?include_excluded=1` (or `includeExcluded: true` over MCP)
+  includes them on demand.
+  - Whenever exclusions are active (or `?include_excluded=1` is passed), object responses attach
+    `dataScope` listing exact excluded categories and period sums; profiles without excluded
+    categories keep existing response shapes unchanged.
+  - Added the `"Exclude from totals & charts"` checkbox and `"Excluded from totals"` card badge on
+    `Categories.tsx` (`categoryForm.ts`).
+  - Added `<DataScopeInfo />` (`frontend/src/components/DataScopeInfo.tsx`, wrapping `InfoTip`)
+    across Dashboard and Analytics KPI cards and chart headers: displays an active indicator dot
+    whenever exclusions, multi-profile selection, or tag filters apply, lists exact excluded
+    categories and period sums, and provides a one-click `"Include excluded in this view"` toggle.
+
+### Bank import: account-synced personal rules, JSON/CSV import-export, and MCP tools
+
+- **Personal bank-import rules persist per profile** (`worker/migrations/0041_bank_import_rules.sql`,
+  `worker/src/bank-import-rules.ts`, `worker/src/routes/import-rules.ts`,
+  `frontend/src/core/storage/handlers/importRules.ts`). Instead of living only in browser
+  `localStorage`, each profile can now store its own category keyword overrides and transfer
+  counterpart rules (`ownAccounts`, `knownAccounts`) in `bank_import_rules` on D1 (and in the
+  local-first IndexedDB `settings` store under `__bank_import_rules__:<profileId>`, exported and
+  restored under `bankImportRules` in profile backups).
+  - Pure spec validation, effective-rule resolution (`extend` / `replace`), deterministic merge
+    diffing, CSV import/export, and dry-run matching live once in `shared/bankImport/rulesSpec.ts`
+    (`token-circles/bank-import-rules/v1`). In `extend` mode, personal category rules override
+    built-in matches while preserving distinct `(category, formerly)` rules from the chosen base
+    group.
+  - Five new routes registered in `shared/contract/routes.ts` and exercised in
+    `shared/contract/scenarios/imports.ts`: `GET /api/import-rules`, `PUT /api/import-rules`,
+    `DELETE /api/import-rules`, `POST /api/import-rules/import` (JSON or CSV, `merge` or `replace`,
+    with `dryRun` preview), and `GET /api/import-rules/export` (`format=json|csv`,
+    `scope=custom|effective`).
+  - `POST /api/v1/import` (`worker/src/routes/v1.ts`) now loads the profile's stored rules and
+    applies both personal category rules and merged transfer rules when parsing bank statements.
+  - Three new MCP tools in `worker/src/mcp/tools-import.ts` (documented in `docs/mcp-server.md`):
+    `get_bank_import_rules`, `upsert_bank_import_rules`, and `test_bank_import_rules` (dry-run
+    matching against supplied descriptions or the profile's recent uncategorized/`Other`
+    transactions).
+  - `BankRulesEditor.tsx` and `importFlow.ts` now hydrate rules from `/api/import-rules`, persist
+    edits/resets/mapping switches back to the API, detect legacy `localStorage`-only rules with a
+    one-click sync banner, and provide JSON/CSV export plus dry-run import preview (Merge or
+    Replace) before applying.
+
+### Older papercuts (found in the first-week test run, 3 Nov)
+
+- **The edit button on a category card says what it edits** (B4). It was an icon with no name,
+  so a screen reader announced only "button" between Budget and Delete category. It is now "Edit
+  Groceries", and so on for each card (`frontend/src/features/Categories.tsx`). Test:
+  `categoryForms.test.tsx`, which reads `aria-label` off the card's `edit-category-btn`.
+- **The Danger Zone calls the categories reset a reset, from its title to its last button** (B5).
+  The item was "Delete All Categories" with a "Delete Categories" button, its confirm asked
+  "Delete all categories for ...?" and its button said "Yes, Reset Categories", for an action that
+  puts the defaults back and keeps every transaction. Now the title, the button, the question and
+  its progress text ("Resetting...") all say reset, and the line under the title reads "Remove your
+  own categories and bring back the defaults for the profile ...". `DangerZone.tsx`; test:
+  `dangerZoneCategoriesReset.test.tsx` (no "Delete" in the item or its confirm; both cases fail on
+  the old component).
+- **Ten older strings rewritten** (B9, and the design review's M22). Eight said their second half
+  after an em dash, and two told a mouse user to tap:
+  - Import, after an import: "25 transactions imported. Want to check them for subscriptions like
+    Netflix or Spotify?" (was "... imported — want to check them for known subscriptions ..."; the
+    scan also finds payments it has no name for, so "known" went too).
+  - Recent Imports: "4.11.2026, 09:12:03 · 25 imported" (was "—").
+  - Paste CSV: "Paste a table straight from Excel, Google Sheets or any spreadsheet app. It's read
+    right here in your browser."
+  - Dashboard, Portfolio panel with none: "No holdings yet. Add one on the Portfolio page."
+  - Import preview, date range: "Rows outside this period are skipped. Leave a side blank for no
+    bound." (was "Only import transactions within this period — rows outside it are skipped.").
+  - Import preview, new categories: "... Untick any you don't want created. Their rows import
+    without a category."
+  - Settings, Storage: "Local mode: your data stays in this browser and works offline."
+  - The note on a bank row read as a transfer to an account the import cannot name:
+    "Possible transfer: the other account wasn't found." (`shared/bankImport/classify.ts`; was
+    "possible transfer — counterpart not resolved"). Rows imported before keep the old note.
+    Duplicate detection does not read notes, so a statement imported again still finds its rows.
+  - Prints: "Choose a petal to see its month." (was "Tap a petal ...").
+  - Add subscriptions: "Pick the ones you have · choose a plan or type your price" (was "Tap the
+    ones you have · pick a plan ...").
+  - Tests: `frontend/src/__tests__/oldCopyRewrites.test.ts` reads each file with its line breaks
+    collapsed and checks the new wording is there and the old is gone (all ten fail before the
+    change); `bankImport.test.ts`, `printsShelf.test.tsx`, `prints.spec.ts` and
+    `settings-email-change.spec.ts` now expect the new words.
+  - Not in this list, so left: other em dashes in older UI copy (Connected sources' "Nothing new
+    — ...", Recent Imports' delete question, the preview's duplicate notes, "No new transactions —
+    ...", "No date in this row — ...").
+- **The sidebar's tour button and the menu it opens are both "Tours"** (B2). The button said
+  "What's New" and opened a menu titled "Take a Tour", while the changelog, which "What's New"
+  suggests, is "Changelog" under Settings' "View Changelog". The menu holds the page tours, their
+  count and Run setup again, so both are named for it. Setup's last step names the button too:
+  "take a page tour any time from Tours in the sidebar." The button keeps its
+  `data-test-id="whats-new-btn"`. Files: `App.tsx`, `TourSelectionModal.tsx`,
+  `OnboardingWizard.tsx` (the tip gains `data-test-id="onboarding-done-tip"`), and two comments in
+  `scripts/walk-tours.mjs`. Tests: `TourSelectionModal.account.test.tsx` (the menu's heading),
+  `onboardingDoneStep.test.tsx` (the tip, and the label in `App.tsx`), and in e2e
+  `onboarding.spec.ts` (the button reads Tours and opens a menu headed Tours).
+- **Account cards name the type as the account form does** (B7). The type badge showed the stored
+  id: "giro", "credit", "ib". It now reads Giro / Checking, Savings, Investment / Brokerage, Cash
+  or Credit Card, and an account of a type this build does not have reads "Other account", as the
+  form says, where it said "account". The names live once, in `ACCOUNT_TYPE_NAMES`
+  (`frontend/src/core/accountTypes.ts`), which the badge (`accountTypeBadge`) and the form's
+  options in `Accounts.tsx` both read. The add-transaction form's account select uses the same
+  badge, so it reads "Everyday (Giro / Checking)". Tests: `accountTypes.test.ts`,
+  `accountsPageTypes.test.tsx`, `accountForm.test.tsx`, `transactionsAccountTypeWord.test.tsx`,
+  and in e2e `accounts-crud.spec.ts` (every badge is one of the form's names). With the badge back
+  on the raw id, 5 unit tests fail.
+- **Every page writes dates day first, with the month's name** (B6). The Transactions list printed
+  `new Date(date).toLocaleDateString()`, the browser's own numeric form ("11/4/2026" for 4 November
+  in an English (US) browser), and the other pages each had a formatter of their own: Goals, the
+  bill calendar, recurring payments, Retirement, Analytics, Budgets, Loans, Housing and Tags wrote
+  the month first in `en-US` ("Nov 4, 2026", Tags "Nov 26" for November 2026); Accounts, Analytics'
+  transaction lines, the API tokens and the PDF reports used the browser's own form; Housing's and
+  Settings' month lists, the badges, Progress and the billing dates followed the browser's
+  language. They all go through `shared/dateFormat.ts` now, which the Worker's month labels (the
+  bill calendar, budget history and forecast) use too: "4 Nov 2026", in the styles the pages need
+  ("4 November 2026", "4 Nov", "Nov 2026", "November 2026", the month's name alone), and moments
+  with their time on a 24-hour clock ("4 Nov 2026, 15:30": Recent Imports, a receipt's upload).
+  Month names are written out, so September is "Sep" in every browser (`en-GB` writes "Sept"), as
+  the period bar and the charts already wrote it. `core/api.ts` `formatDate` is the shared one.
+  - A stored 'YYYY-MM-DD' is read without a clock. `new Date('2026-11-04')` is midnight UTC,
+    which west of Greenwich is still 3 November, so Goals, the bill calendar, recurring payments,
+    Retirement, Accounts, Housing's due dates, Analytics' heatmap and transaction lines, and its
+    by-month chart (a 'YYYY-MM', 31 October there) were a day or a month early in the Americas. A
+    stamp with no zone, as D1 writes `datetime('now')`, is read as UTC.
+  - `formatDate` no longer guesses. Its dd/mm branch never ran for a slash date
+    (`new Date('04/11/2026')` had already read 11 April, US order), and Google Sheets'
+    `Date(2026,10,4)` never reaches a page (both imports turn such values into 'YYYY-MM-DD'
+    before they are stored), so both branches are gone and such a value shows as stored.
+  - Test: `core/__tests__/dateFormat.test.ts` runs under `TZ=America/Los_Angeles`; on the old
+    `formatDate` 9 of its cases fail ("3 Nov 2026" for 2026-11-04, "3 Sept 2026", "31 Oct 2026"
+    for 2026-11, "11 Apr 2026" for 04/11/2026). The tests that held a page's old form now hold the
+    new one: billCards, billDue, dashboardUpcomingBills, goalsUndated, loansFigures, loanDates,
+    loansPage, subscriptionCard, AutoCategorizeModal, moneyFollowsBaseCurrency, oldCopyRewrites,
+    `TransactionTable.dates.test.tsx`, and the release cases s05 (the goal card, "23 May 2027") and
+    s12.
+  - `AutoCategorizeModal.test.tsx` keeps the row's date as stored, '2026-07-22', and expects
+    "22 Jul 2026"; with the row's date shown as stored it fails. Its fixture had held "22 Jul 2026"
+    itself, which `formatDate` passes through as it is, so it passed either way (PR #695 review).
+  - On the demo at 1280, across 18 pages, dates written month first went from 10 to none (the
+    bill calendar's "Nov 1, 2026", Housing's "Nov 5") and numeric dates from 3 to none (Accounts'
+    "11/26/2026"); day-first dates went from 13 to 26.
+  - Not changed: the date fields are the browser's own control (`<input type="date">`), whose order
+    follows the browser's language. The mails keep their formats (`worker/src/reminders.ts`,
+    `emailTemplates.ts`), and the log viewer keeps the browser's time of day beside its date.
+- **A PDF report ends with the same line from either runtime: "Generated by Token Circles on 4 Nov
+  2026".** The Worker's PDFs (`/api/reports/*-pdf`) ended with "Generated 2026-11-04" and the
+  browser's with "Generated by Token Circles — 4 Nov 2026" (PR #695 review). The line is
+  `shared/reportFooter.ts` now, its day through `formatDate`. The Worker still dates it with the
+  reader's today (`localToday`), and the browser with its own.
+  - Test: `worker/test/local-today.test.ts` reads the four Worker PDFs for "Generated by Token
+    Circles on 8 Oct 2026", and `clientPdfFooter.test.ts` draws the browser's tax summary and reads
+    it for "Generated by Token Circles on 4 Nov 2026". Both fail on the old lines, and both fail
+    with the shared line changed.
+  - Not changed: the browser's annual, tax and P&L reports also give the day under their title
+    ("Token Circles | Generated: 4 Nov 2026", "4 Nov 2026", "Token Circles | 4 Nov 2026"), day
+    first already, and the P&L's foot holds its totals instead of this line. The Worker's
+    subtitles name the period; its monthly one is the stored "2026-11".
+  - `worker/src/pdf.ts` had never been through Prettier, and the pre-commit hook formats a staged
+    file whole, so its diff is wider than the two lines that changed.
+- **llms.txt names the banks as the importer does.** It listed "ING" among the eight native
+  importers; the Bank Imports tab and the mails call it "ING NL" (`shared/bankImport/adapters/ing.ts`),
+  the Dutch bank's export. DKB was already there. Test: `ynabRegister.test.ts` now reads the list
+  in `frontend/public/llms.txt` and checks it against every adapter's label except YNAB, and the
+  count in words, so a bank added to the importer has to be added there too.
+- **Import's Google Sheets "Expected columns" table marks Date as required, as Map columns does.** It
+  said No while the next step starred it. Date's sample still says what a blank cell does: the row
+  imports as today and is flagged. Description stays optional there, because a blank one imports
+  (Map columns no longer stars it either; see below).
+  - Test: `expectedColumnsTable.test.ts` expects Date and Amount as the required columns, every
+    required column to be one Map columns stars, and Date's row to name the blank-cell rule.
+- **Dashboard Views gives drag handles only to the widgets under Show more.** The badge rail, the
+  metrics, the savings gauge and the overview deck's panels have a fixed spot on the page, so a
+  drag there was saved and changed nothing. Those rows now have no handle and take no drop, the
+  list shows them first in page order, and the hint says which rows move. `FIXED_SPOT_WIDGETS` in
+  `core/dashboardWidgets.ts` is the one list both the page and the dialog read.
+  - Test: `dashboardViewsFixedSpots.test.tsx` checks the handles, the order shown for a layout
+    saved with a Show more widget at the top, a drop on a fixed row (refused, order unchanged), a
+    drop among the Show more rows, and that the page's ordered tail renders exactly the widgets
+    without a fixed spot. `dashboard.spec.ts` counts the draggable rows in the real dialog.
+- **The Dashboard shows no month-over-month change for a range, a year or All time.** The cards
+  show the window's totals there, but the change under them was those totals minus the month before
+  the window's first month, labelled "vs last month": for Last 90 days on 4 Nov, 90 days of income
+  minus July's; for a year, the year minus the December before; for All time, the whole total
+  against December 1969, so all of it read as a rise. Both runtimes now return the three deltas as
+  null when the request names a window (`date_from` and `date_to`, or `all`), and skip the previous
+  month's query; the Dashboard already shows a change only when one comes back. A month is still
+  compared with the month before it.
+  - Test: the contract scenario "the dashboard of a month, of a range and of all time"
+    (`shared/contract/scenarios/dashboard.ts`, run on the Worker and on local-first) expects null
+    deltas for the range and for all time; before the fix the range came back -2400 for income
+    and all time 1600.5 for expenses. Dropping either half of the window rule fails it on both.
+- **The end of every page scrolls out from under the quick add button** (B1). The button floats at
+  the bottom right at every width, and pages ended 12 to 24 px below their last line, so whatever
+  sat at the bottom right of a page's end stayed under it: Import's "No saved sheets yet" note at
+  1280 and 390, Settings' last line, Accounts' "View All", a bill's Edit, Portfolio's last value.
+  Pages now end `--fab-clearance` (96 px: the button, its ring and 12 px) below their last line, and
+  the root keeps the same strip as `scroll-padding-bottom`, so anything scrolled into view from
+  below stops above the button. The Spotlight counts that strip as no room, as it already did the
+  menu button's. On the demo, across 15 pages at 1280 and 390, the button covered text or a control
+  at a page's end 14 times before (on 13 of the 30 page and width pairs) and none after. At the top
+  of a page the menu button covered nothing but the history toast ("20 badges and 26 prints from
+  your history ..."), on four pages at 390 while it showed; on a phone toasts now stand above the
+  quick add button instead (below).
+  - Test: `menu-button-clearance.spec.ts` scrolls Import and Settings to their end at 390 and 1280
+    and expects nothing under the quick add button, and brings Settings' last control into view
+    from below and expects it above the button; `spotlightTipWiring.test.tsx` opens a target that
+    fits under the top strip but not between the two at its start. Without the bottom padding the
+    first fails at both widths, without the scroll padding the second, without the Spotlight's
+    change the third.
+  - Not changed: content a person scrolls up under the menu button on a phone still passes under
+    it, as under any floating button.
+- **Map columns no longer stars Description.** A blank description imports (the Worker pins that
+  in `import-blank-description.test.ts`), and the Expected columns table already said No, so the
+  star asked people to map a column they can leave out. Date and Amount keep theirs
+  (`shared/importMapping.ts`; the star is all `required` drives).
+  - Test: `expectedColumnsTable.test.ts` now holds the table's required columns and the starred
+    fields to the same list both ways. With Description starred again it fails.
+- **The quick add button stands above a phone's home indicator.** The page runs under the
+  indicator (`viewport-fit=cover`), and the button sat 16 px from the screen's bottom edge, inside
+  the 34 px strip an iPhone keeps for its swipe home. It now stands on the safe-area inset, and
+  `--fab-clearance` grows by the same amount, so whatever is scrolled into view from below still
+  stops above the button. At 390 with a 34 px inset the button's bottom edge was 16 px above the
+  screen's and is 50 px now.
+  - Test: `menu-button-clearance.spec.ts` sets a 34 px bottom inset through Chromium's safe-area
+    override and expects the button at least 50 px up, Settings' last control brought into view
+    from below above it, and nothing under it at the page's end. Without the inset on the button
+    the first fails (16 px); without it in `--fab-clearance` the second (the control's bottom at
+    748, the button's top at 742). The page's end stays clear either way, since the body's own
+    safe-area padding already lifts it.
+  - On such a phone a page now ends 96 px plus twice the inset below its last line (the body's
+    padding and the clearance each add one), 34 px more than it needs.
+- **On a phone, toasts stand above the quick add button.** Up to 768 px they lay across the top of
+  the screen, so on a first run the history toast ("20 badges and 26 prints from your history so
+  far") lay over the menu button for its 9 s, and a toast lay over each page's own buttons beside
+  it: Views and Refresh, Add account, Budgets' period controls, the Settings and Import tabs, the
+  period bar once it pins. Toasts now run the width of the screen above the quick add button
+  (`Toast.module.css`, `bottom: var(--fab-clearance)`), where a phone's screen holds nothing else
+  of the app's, and while the drawer is open they sit under it and its overlay. On the demo at 390,
+  with a badge toast and the history toast up, the old placement lay over a page's header
+  controls on 14 of 18 pages at rest and over the pinned period bar on Dashboard, Transactions and
+  Budgets; the new one lies over none of them, nor over the menu or quick add button. Wider, the
+  two toasts are shorter too: 42 and 58 px tall instead of 58 and 80.
+  - Test: `menu-button-clearance.spec.ts` puts a badge toast beside the demo's history toast at 390
+    and checks what is topmost at each control's centre and corners: neither toast may lie over the
+    menu or quick add button, Dashboard's header and period bar (at rest and pinned), Add account,
+    or the open drawer's links and toggle, and both must be on screen and on top. On the old rule
+    it fails at once (Views and Refresh). Without the drawer rule, or with the container never
+    taking its class, the drawer's links fail; with the stack in the quick add button's row, the
+    button does.
+  - Not changed: while it shows, the stack still lies over whatever page content is under it,
+    which scrolls; at rest on the demo that is a control on 8 of the 18 pages, such as a bill's
+    Mark paid and Edit. With a dialog open the toasts go back to the top: the next entry.
+- **On a phone, toasts go to the top while a dialog is open.** Above the quick add button they lay
+  over the lower half of whatever was open over the page (PR #695 review). On the quick add sheet
+  one toast covered ".", "0" and Delete and two covered 7, 8 and 9 as well, so 1, 8, 0 tapped just
+  after a save read €18.00; the sheet's own failed-save toast covered "Add €42.00", at 360 too; on
+  the Add transaction form a toast covered the account and "Show advanced options". While a dialog
+  is open the stack now runs across the top again, under the safe-area inset and above the
+  dialog's overlay, and goes back above the quick add button when it closes. One signal decides
+  it, `aria-modal="true"`: `html:has([aria-modal='true'])` in `Toast.module.css`.
+  - Every dialog laid over the app now says it is a modal dialog. 22 overlays had no `aria-modal`
+    (Add account, Bills' bill and category forms, Budgets' three, Categories' two, Dashboard
+    Views, Add holding, the receipt viewer, Recurring, the three bulk dialogs, Auto Categorize,
+    Reconciliation, Changelog, Sign in, Keyboard shortcuts, the period picker, Contact support);
+    each has `role="dialog"`, `aria-modal` and a name, 20 of them from their heading (Keyboard
+    shortcuts and the period picker kept their label). Seven stay in the page while closed (the
+    quick add sheet, the command bar, Transactions' form, Auto Categorize, Reconciliation, Bills'
+    subscription catalog and scan) and say it only while open; five of them said it while closed.
+    A screen reader now keeps to an open dialog, and the update reload (`userIsMidEntry`) waits
+    while one of them is open, as it did for the others. It reads a dialog's own computed style,
+    and a closed Reconciliation is hidden by its parent's `display: none`, which does not reach
+    the dialog: with the role alone, an update waited for good once Transactions had been opened.
+    The parent now sets `visibility: hidden` as well, which does.
+  - Measured at 390x844 on the demo, main / 02690f8a / now: with the Add transaction form open one
+    toast covers its close button, two cover it and the Expense type button / the account and
+    Show advanced options / as on main. The sheet's keypad and last step: nothing / up to six keys
+    and Add / nothing. The setup wizard: 2 of 5 points of Leave setup / nothing / as on main.
+  - Test: in `menu-button-clearance.spec.ts`, with "Entry added" up the sheet opened again takes
+    1, 8, 0 as €180.00 (€18.00 on 02690f8a), its failed-save toast (IndexedDB refusing the write)
+    covers none of its last step's buttons and fields, and two toasts cover none of the Add
+    transaction form's lower controls; five forms on five pages send a toast to the top; and with
+    all 20 pages mounted none holds an `aria-modal="true"` at rest, and on none does an update
+    wait. Without the CSS rule the first three and the five fail; with the sheet, the command bar,
+    the Transactions form, Reconciliation or the subscription scan saying it while closed, an
+    at-rest check fails; without Reconciliation's `visibility: hidden` an update waits on 19 of
+    the 20 pages. `dialogsSayTheyAreModal.test.ts` reads the source for an overlay with no
+    `aria-modal` before its heading: on 02690f8a's source it lists the 22.
+  - Left alone: the Tours menu, which #694 makes a modal dialog; until both are merged it keeps
+    the toasts above the quick add button.
+- **Views on Dashboard reorders from the keyboard.** A drag was the only way to move a widget under
+  Show more. Each of those rows now has Move up and Move down after its toggle, named for the
+  widget ("Move Budget Alerts up"). Up is off on the first row and down on the last, and focus
+  stays on the button pressed, or goes to the row's other one when the row reaches an end. The
+  hint reads "Drag a handle or use the arrows to reorder the widgets under Show more. The others
+  have a fixed spot." Rows with a fixed spot keep a blank of the same width, so every toggle ends
+  at one edge. Up to 480 px the two stack in a 28 px column and the handle's picture goes (the row
+  still drags): side by side they took 68 px from every toggle, and at 390 twelve of the fifteen
+  names went onto a second line and the other three onto a third. Stacked, the rows are as tall as before the arrows (twelve at 52
+  px, three at 68).
+  - Test: `dashboardViewsMoveButtons.test.tsx` checks the twelve names, the ends, two moves and the
+    saved order, and the focus; `dashboard.spec.ts` tabs from Budget Alerts' toggle to its Move up
+    and presses Enter twice in Chromium. Without the line that puts focus back, both fail
+    (Chromium reports the button no longer focused); with the buttons never off, the ends test;
+    with the move dropped, the order test. `dashboard.spec.ts` also opens Views at 390 and expects
+    the arrows to take at most 28 px across a row and stay 24 px each way; without the phone rules
+    they take 92.
+- **The change under Net Worth is how far the balances moved that month.** It was the month's
+  income less spending set against the month before's, a change of a change, so a month that grew
+  the balances could read as a fall: on the demo this month the card read "↓772.00 vs last month"
+  while the month added 1,191.00 to the accounts, and now reads "↑1191.00". The figure is now what
+  that month's entries did to the accounts Net Worth sums, by each runtime's own balance rule
+  (`balanceDeltasFor` on the Worker, now exported, and `computeBalanceDeltas` in local-first),
+  counted on those accounts only and rounded to cents. A transfer between two of them moves
+  nothing, and neither does an entry that names no account. A range or all time still has none.
+  - Test: the contract scenario "the change under Net Worth is how far its balances moved that
+    month" (Worker and local-first) expects 1654.5 for a March with pay, spending from two
+    accounts, a transfer between them and an entry with no account, and checks February, April,
+    an empty May, the other profile and both profiles. Before the fix March came back -65.5 on
+    both runtimes. The first dashboard scenario's March now expects 0, since none of its entries
+    names an account (it was -100.5). `dashboard-net-worth-change.test.ts` (Worker) and
+    `localHandlers.dashboard.test.ts` add an entry whose account is gone and two of 0.1 and 0.2:
+    without the filter to the summed accounts both return -50.3, without the rounding
+    -0.30000000000000004.
+  - Not changed: the card's total is today's, so a past month shows today's balances beside that
+    month's change. The runtimes still differ on a transfer with no destination (the Worker takes
+    it off the account, local-first leaves the balance alone), and this figure follows each.
+- **Main merged in (11 Dec), with #694.** Where both sides had changed the same thing:
+  - **One date formatter.** Main's `dayText` (`frontend/src/utils/dayText.ts`, the import step's
+    "15 Oct") asked `Intl` for en-GB, which writes "Sept". It now reads `formatDate`
+    (`shared/dateFormat.ts`) and keeps its non-breaking spaces, so September is "Sep" there as on
+    every page. The PDF report's footer and a Recent Imports row keep main's layout and take
+    `formatDate` and `formatMoment`. `bankSummary.test.ts` expects "1 Sep" where it pinned "1 Sept".
+  - **Dialogs.** Main gave the dialogs their focus handling (`dialogFocus`, a ref) and test ids;
+    this branch names them. Each keeps both. Where main named one with `aria-label` and the
+    visible heading says the same (Changelog, Dashboard Views, Receipt), the name is the heading
+    (`aria-labelledby`), so `getByRole('dialog', { name })` finds the same dialogs.
+  - **Tours.** The sidebar button and the menu it opens are both Tours (B2), over main's tip
+    wording for What's New and Take a Tour (M16); the redesign's rail already labels the button
+    Tours. `dialog-focus.spec.ts` and `dialog-tab-trap.spec.ts` look the dialog up as Tours.
+  - **The quick add button.** It keeps main's `--fab-size` and `--fab-offset` and its place under
+    every backdrop (z-index 90), and stands on the safe-area inset:
+    `bottom: calc(var(--fab-offset) + env(safe-area-inset-bottom, 0px))`. The room main keeps for
+    it at the end of every page (`.main`'s last `padding-bottom`) and the passkey offer above it
+    (`PasskeyNudge.module.css`) grow by the same inset. A phone's toasts keep `--fab-clearance`.
+  - **Copy.** The Paste CSV note, the two notes on Map columns and the onboarding tip keep this
+    branch's wording. The scan offer after an import is main's row in `ImportAfter.tsx`, which
+    has no em dash to remove; `oldCopyRewrites.test.ts` reads it there.
+  - **The savings gauge in Views.** Main draws the gauge under Show more in a layout whose order
+    keeps it there (`gaugeInTail`: one saved with the old Savings rate card, or with a Show more
+    widget above the gauge). This branch gives a widget with a fixed spot no drag handle and
+    leaves it out of the ordered tail, which hid that gauge. `hasFixedSpot(id, order)`
+    (`core/dashboardWidgets.ts`) now counts the gauge only while it sits under the metrics: in
+    such a layout the page draws it in the tail, and Views lists and moves it with its
+    neighbours. Moved above every Show more widget, it is under the metrics again and fixed.
+    `dashboardViewsFixedSpots.test.tsx` covers both layouts; main's `dashboardCircles.test.tsx`
+    passes unchanged.
+  - **The loan chart's phone test.** `loan-chart.spec.ts` ("brings the chart into view with its
+    card clear of the menu button") set its start with `scrollIntoViewIfNeeded()` on the card's
+    button and 200 px more. This branch's `scroll-padding-bottom` (the strip kept clear for the
+    quick add button) makes that call scroll 283 px on a 600 px window, where on main it scrolled
+    nothing, so the card started at 45 px, under the menu button (48 px), before any chart opened,
+    and the reveal rightly left it there. The test now places the card at 328 px itself, checks it
+    starts clear and that the page scrolled, and keeps its assertion. With the reveal's menu-button
+    term removed it still fails (card at 16 px).
+
 ### Deploy notes
 
 - `deploy-worker.yml` no longer exports the database before migrating. It records a D1 Time Travel
@@ -58,6 +462,16 @@ All notable changes to Token Circles are documented here. The format is based on
   account.
 - `wrangler.jsonc` adds a fourth trigger, `30 8 * * *`, to dev and prod: the week-one mails run on
   it alone. The deploy registers it; nothing else is needed.
+- `0041_bank_import_rules.sql` adds one table, `bank_import_rules (profile_id, base_group, mode,
+notes, category_rules_json, transfer_rules_json, updated_at)` keyed by `profile_id`. Safe to
+  apply before the code: nothing before it reads or writes it.
+- `0042_category_exclude_from_totals.sql` adds `categories.exclude_from_totals INTEGER NOT NULL
+DEFAULT 0`. Safe to apply before the code: existing categories default to `0` (included) and
+  prior Worker inserts name their columns explicitly. (Numbered after `0041_bank_import_rules.sql`.)
+- `0043_households.sql` adds `households`, `household_members`, and `household_invites`, plus
+  `profiles.household_id`, `profiles.visibility`, `transactions.transfer_group_id`, and
+  `transactions.transfer_role`. Safe to apply before the code: existing profiles default to
+  `'private'` with `household_id = NULL` and prior Worker inserts name their columns explicitly.
 
 ### Account email and sign-in
 
@@ -3676,7 +4090,9 @@ check')` first, as the cushion and debt cases do.
   `--danger-text`) for its title and action. `--toast-accent` keeps the icon, the edge, the
   outline and the hover tint: the icon is a mark, and keeps the status colour as a met circle
   check's mark does. `--warning-text` is new: #a3590c in Dawn (5.26:1 on the surface, 5.0:1 on
-  `--bg`) and Orbit's own `--warning` in Orbit. Of 75 text pairs measured in the three, 24 were
+  `--bg`) and Orbit's own `--warning` in Orbit. The accessibility pass below sets Dawn's to #9c5416
+  (5.69:1 on the surface, 5.40:1 on `--bg`): on the hue's own 12% tint over `--bg`, where a tag
+  sets it, #a3590c reads 4.44:1 and #9c5416 4.80:1. Of 75 text pairs measured in the three, 24 were
   under 4.5:1 before and none are after; the lowest is 4.56:1, a success toast's action under the
   pointer in Dawn. The surfaces and their edges did not change.
 - **Tests:** `src/__tests__/floatingEdges.test.ts` reads the text colour of every rule inside each
@@ -4329,6 +4745,331 @@ check')` first, as the cushion and debt cases do.
   at that check (`features/BillCalendar.tsx:256-258` reads each day's bills once), its comment and
   the README row no longer say local-first has no colour. With the pin off, both modes fail at that
   check and nowhere earlier (expected `rgb(224, 112, 138)`, received `rgb(110, 155, 255)`).
+
+### Accessibility pass from the 3 Nov design review
+
+- **Words in a brand colour take a text token** (D1). The light theme set text in the colours its
+  fills and marks use, and those fail 4.5:1 as small text: the azure #3b6fe0 was 4.40:1 on the page
+  (`--bg`) and 3.84:1 on a tinted button, the money green #14985a 3.52:1 on the page and 3.31:1 on
+  the Income chip, the red #d64550 4.13:1 on the page and 3.67:1 on the Expense chip, the warm
+  accent 2.58:1 on "PDF reports moved to Exports", and the indigo letter of a subscription with no
+  brand 3.75:1 on its tint. The theme files now carry a text token beside each:
+  `--primary-text` (#2f5bc4: 5.84:1 on the page, 5.11:1 on the button tint), `--income-text` and a
+  retuned `--text-positive` (#0e7a47: 5.12:1, 4.81:1 on the chip), `--expense-text` and a retuned
+  `--text-negative` (#b93842, the existing `--danger-text`: 5.38:1, 4.77:1 on the chip),
+  `--warning-text` (#9c5416: 4.90:1 on the tag) and `--avatar-letter` (#4f46e5: 5.29:1). Every
+  stylesheet rule that set `color:` from `--primary`, `--income`, `--expense`, `--success` or
+  `--warning` reads the text token now (133 rules, and the shared tinted button's
+  `--btn-primary-fg`), apart from 18 rules that colour an icon, a glyph or a mark, which keep the
+  brand colour. The Import page's required asterisk and Expense pill take `--danger-text`. In the
+  dark theme every new token equals the colour it replaces, so dark pages read as before, with two
+  exceptions that fail there today: the avatar letter (#6366f1, 3.23:1 on its tint, is #a5b4fc,
+  7.23:1) and the Expense pill and asterisk (#ef4444 to #ff9d9d). The `instrument-deck` variant
+  keeps its own azure as `--primary-text`. The light and dark themes' unused legacy
+  `--income-text` (#0e5c38 and #b8ffd6, read by nothing) is gone, since the new token has its
+  name.
+- **The sidebar's group labels are 5.4:1** (D1): `--sidebar-text` at 0.65 opacity was 4.30:1 on
+  the sidebar in both themes; at 0.75 it is 5.41:1 (light) and 5.46:1 (dark).
+- **"primary" in the profile menu is 12px in `--primary-text`**, at full opacity: it was 10px
+  `--primary` at 0.7, 2.58:1. **The sign-in footer's version** is 12px `--text-secondary` with no
+  fade: it was 11px at 0.7 opacity.
+- Tests: `brandTextContrast.test.ts` measures each token on the page grounds and the tints the
+  review found it on, in all three themes; reads the rules the review named; and fails when any
+  stylesheet sets `color:` from a brand colour outside its list of icon rules, or when a listed
+  rule is gone. With the light `--primary-text` back at #3b6fe0, three of its cases fail; with the
+  avatar letter back on the brand colour, its rule check fails.
+
+- **The phone Dashboard's controls are a fingertip** (D2). At 390 they were under 44px: Toggle
+  sidebar 36x36, Views and Refresh 98x39 and 107x39, the period arrows 34x34 and the month 193x34,
+  the period pills 65x33 with "All" (33x33) lifted alone onto the month row, "See all" 58x25, the
+  info buttons 24x24, the card links ("November 2026 →", "View all →") 18 tall and Show more 36.
+  Under `@media (max-width: 768px), (pointer: coarse)` they are 44px: Views, Refresh and Show more
+  take a 44px minimum height (`DashboardPage.module.css`); the arrows are 44x44 and the month and
+  pills 44 tall (`PeriodBar.module.css`); "See all" is 44 tall (`BadgeRail.module.css`); a card
+  link keeps its place in the header line and takes a 44px box with negative margins
+  (`OverviewDeck.module.css`); an info button keeps its 24px look and its hit area grows to 44px
+  through a `::before` ring (`InfoTip.module.css`). Toggle sidebar stays 36px, so `.main`'s top
+  padding and the period bar's pinned offset are unchanged, and a `::before` gives it a 46px hit
+  area on every page (`Layout.module.css`). "All" stays in the pill row at 640 and under: the
+  steppers take a row of their own and the six pills share the next, each 52 to 57px wide.
+  Desktop sizes are unchanged. Measured at 390 by hit-testing (pixels across the middle where a
+  tap lands): Toggle sidebar 46x46, Views 98x44, Refresh 107x44, arrows 44x44, the month 193x44,
+  pills 52-57x44, See all 66x44, info buttons 44x44, card links 44 tall, Show more 138x44.
+  Test: `tests/a11y-phone.spec.ts` (`@smoke`) measures each of them at 390x844 and checks the six
+  pills share one row; `sticky-period-bar.spec.ts`, which asserted "All" beside the steppers, now
+  expects it in the pill row, below them. A card link is also at least 44px wide: the year card's
+  "2026 →" measured 42.1x44 in CI, whose fallback font is narrower than a desktop's, and the spec
+  failed there on it (run 41826883292); it now takes `min-width: 44px` with its words at the right
+  edge.
+
+- **The Import page's columns view is a fingertip on a phone** (D3, the part PR A's summary left).
+  At 390 the mapping selects were 370x38, the Expense, Income and Account toggles 28 tall and the
+  row checkboxes 13x13 in 30px rows. Under `@media (pointer: coarse), (max-width: 768px)` the
+  selects and toggles take a 44px minimum height, and a row's checkbox, and the select-all one,
+  sit in a label that fills their cell (`.selectHit`, 44x44), so a tap anywhere in the cell ticks
+  it; the label is in place at every width, with the cell's padding moved into it on a phone
+  (`ImportPreviewStep.tsx`). The expected-columns samples ("2024-01-15 (today's date, and the row
+  is flagged)") ended in an ellipsis at 200px; that table now wraps them in their cells
+  (`.expectedColumns` in `ImportDataEntry.tsx`). Measured at 390: selects 370x44, toggles 71-77x44,
+  checkbox cells 44x44, and no sample cell's content wider than the cell. Test:
+  `tests/a11y-phone.spec.ts` (`@smoke`).
+
+- **Every sign-in step is a fingertip on a phone** (D6, the stages after Check your inbox, which
+  PR A did first). At 390 the buttons were 300x37, "Create one" 70x22, "Continue with no account"
+  162x22, "Forgot password?" 113x20, "Back to sign in" 90x20, and the footer's Privacy and Terms
+  38x17 and 32x17. Under `@media (max-width: 768px), (pointer: coarse)` the form's button and the
+  other ways in (Continue with Google, Email me a sign-in code, a passkey) take a 44px minimum
+  height, the links in and under the form 44x44 at least (`LoginScreen.module.css`), and the
+  footer's links 44 tall, with Privacy and Terms as wide, on every stage: the footer no longer
+  needs Check your inbox's `footerRoomy`, and `SignInSteps.module.css` sets its `.submit` and
+  `.link` for every step that uses them (email code, two-step, finish sign-up), not only inside
+  `.inbox`. Measured at 390 on sign in, forgot password, create account and email code: buttons
+  300x44, Create one 70x44, Continue with no account 162x44, Forgot password? 113x44, Back to sign
+  in 90x44, Privacy and Terms 44x44, Contact support 121x44. The footer's version stays on one
+  line. The screens stay dark whatever the system theme, which is decided; why they are dark is a
+  rule in `frontend/src/styles/themes/README.md`. Tests: `tests/a11y-phone.spec.ts` (`@smoke`)
+  measures each stage; `loginScreen.refusals.test.tsx` reads the phone rules and fails if a stage
+  class comes back.
+
+- **A toast's action is 44px tall on a phone**: "See my prints" and "See badges" were 27px tall
+  (PR A's hand-back). `Toast.module.css` gives `.actionBtn` a 44px minimum height under
+  `@media (max-width: 768px), (pointer: coarse)`; measured at 390, "See badges" is 90x44. Test:
+  `tests/a11y-phone.spec.ts` (`@smoke`) raises a toast with an action through the app's own toast
+  store and measures it.
+
+- **Every confirm has an accessible name** (PR A's hand-back). A confirm with a title is named by
+  it, as `1fb2c645` made it; one without a title had no `aria-labelledby` and was announced as
+  "alert dialog" alone. It is named by its message now, and not described by the same text a
+  second time (`ConfirmDialog.tsx`). Tests: `ConfirmDialog.test.tsx` reads the name a confirm
+  with a title, one without, and one without and with several lines gets; without the change, the
+  last two fail.
+
+- **Every ToggleField row flips its switch** (PR A's hand-back; `03f7c60f` made it the first-week
+  switch's opt-in `wholeRow`). The row is always the switch's `<label>` now, so a tap on its
+  title, its description or the space around them flips it once, and a disabled switch takes no
+  tap anywhere on the row. The `wholeRow` prop is gone, and with it `WeekOneMails.tsx`'s use of
+  it; the other rows are Autopay on Bills and Housing, and Adjust for inflation and the
+  allocation switch on Retirement. Tests: `ToggleField.test.tsx` taps the title, the description,
+  the row and the switch and expects four flips, one each, and none on a disabled row; the first
+  fails on the old opt-in row.
+
+- **A 12px floor on the first-week surfaces** (D8). Badge names were 11px and their dates 10px on
+  the Dashboard's badge rail (`BadgeRail.module.css`), and 10.5px and 11.5px on Progress's
+  timeline (`BadgeTimeline.module.css`); the sidebar's tagline was 11px (`Layout.module.css`);
+  the Settings section labels ("General", "Exports", "API access", "Billing", "About") 9.5px
+  (`SettingsPage.module.css`). All are 12px. A Settings section button is as wide as its label
+  needs and never under 52px, and the column rail stretches every button to the widest, so "API
+  access" fits on one line. "primary" in the profile menu went to 12px with the brand-text fix
+  above. Test: `tests/a11y-phone.spec.ts` (`@smoke`) reads the size of every badge name and date
+  on the Dashboard and Progress, the tagline, "primary" and every Settings section label.
+
+- **A solid fill that carries words reads 4.5:1** (round 2, item 1). White on the light theme's
+  green #14985a was 3.70:1 on the "On Track" and "Fully Allocated" budget badges and an account's
+  "savings" badge, and the other worded fills were no better: white on the red #d64550 4.35:1
+  (Over budget, the import's "err", the transaction form's Expense when picked), on the amber
+  #f59e0b and #d97f2e 2.15:1 and 2.99:1 (Warning, the import's "dup"). In the dark theme white sat
+  on light hues: 2.28:1 on #22c55e, 1.99:1 on the expense pink and 1.25:1 on the income mint the
+  transaction form's Income used. Each theme now has `--success-fill`, `--danger-fill`,
+  `--warning-fill` and `--info-fill`, and `--on-fill` for the words: in light, white on #0e7a47
+  (5.39:1), #b93842 (5.66:1), #9c5416 (5.69:1) and #3b6fe0 (4.63:1); in dark, the night ink
+  #0a0e1c on #22c55e (8.44:1), #ef4444 (5.11:1), #f0a860 (9.59:1) and #6e9bff (7.14:1).
+  `Badge.module.css` (`.badge-over`, `.badge-warning`, `.badge-ok`, `.badgeSuccess`,
+  `.badgeInfo`), `Import.module.css` (`.dupBadge`, `.errorBadge`) and the transaction form's
+  Expense and Income (`TransactionsPage.module.css`) use them. Fills without words (bars, dots,
+  strips) keep the brand colour. Tests: `brandTextContrast.test.ts` measures `--on-fill` on each
+  fill in all three themes and fails when any stylesheet rule pairs a solid semantic fill with a
+  text colour other than a fill token under `--on-fill`; with the light `--success-fill` back at
+  #14985a it fails (3.70:1).
+
+- **The savings rate's period reads 5.6:1** (round 2, item 2). "across 2026" under the savings
+  rate on Analytics was `--text-secondary` at 0.8 opacity, 3.68:1 in the light theme and 4.26:1
+  in the graphite deck; at full strength it is 5.63:1 and 6.00:1 (`AnalyticsPage.module.css`).
+  Test: `brandTextContrast.test.ts` reads the rule for the token and no opacity, and measures
+  `--text-secondary` on every page ground in all three themes.
+
+- **A toast's title and action read in the hue's text token** (round 2, item 3). The title and
+  the action button were `--toast-accent`, the brand colour the icon and the border use: in a
+  warning toast #d97f2e on the light surface, 2.99:1, and in an error toast #d64550, 4.35:1 (dark:
+  #ef4444, 4.45:1). Each kind now also sets `--toast-accent-text` (`--primary-text`,
+  `--success-text`, `--warning-text`, `--danger-text`: 5.69:1 for warning and 5.66:1 for error in
+  light, 8.43:1 for error in dark), and `.title` and `.actionBtn` read it; the success toast's
+  one-off rule is gone (`Toast.module.css`). Tests: `brandTextContrast.test.ts` reads each kind's
+  token and both rules; `successTextContrast.test.ts` now reads the success toast through
+  `--toast-accent-text`.
+
+- **Words in a component's inline style take the text token** (round 2, item 4). Inline styles
+  set words in the brand colours the stylesheet scan could not see: Transactions' required
+  asterisk and two buttons, Settings' billing status line and two more, the Import history's
+  delete button, the import preview's skipped-rows note, Reconciliation's matched and unmatched counts, the reset page's
+  "Finance." full stop, Two-factor's Enabled pill and link, Billing's "2 months free" and
+  LoginModal's four links. They read `--primary-text`, `--success-text`, `--warning-text` and
+  `--danger-text` now. The overview's sparkline series colours and the plan list's check mark
+  keep the brand colour. Test: `brandTextContrast.test.ts` scans every `.tsx` under `src/` for a
+  `color:` that names a brand colour, in a style object or a style string, and fails on any that
+  is not in its list of four marks, or on a listed one that is gone; with `ResetPassword.tsx` back
+  on `--primary` it fails.
+
+- **The hovered primary button reads 4.8:1** (round 2, item 5). A hovered tinted button laid
+  `--primary` at 20% over its ground, and `--primary-text` on that was 4.43:1 on the dark theme's
+  cards and 4.29:1 on the light theme's `--bg-secondary`. At 16% (`--btn-primary-bg-hover`,
+  `styles/index.css`) the worst case is 4.77:1 in dark and 4.51:1 in light; measured in the
+  browser, Add Account, Add Bill and Refresh hovered are 5.69:1 (dark) and 4.77:1 (light) on the
+  page. Test: `brandTextContrast.test.ts` reads the alpha from the stylesheet and measures
+  `--primary-text` on the hovered tint over every page ground in all three themes; at 20% three
+  cases fail.
+
+- **Quick entry is a fingertip on a phone** (round 2, item 6). The quick-entry bar's fields were
+  19 to 24px tall at 390 (Quick entry 288x24, Category and Account 19, Date 19.5), its Expense and
+  Income 28 and Add entry 35. They are 44 under `@media (max-width: 768px), (pointer: coarse)`,
+  with the chips' vertical padding given to the field inside (`CommandBar.module.css`). The guided
+  sheet a tap on the plus opens had Close 30x30, Expense and Income 40, Cancel 36, Next 40, Back
+  40x44 and the date and note fields 20; Close and Back are 44x44, the rest 44 tall, and the
+  summary row holding the date or the note gives its padding to the field, so the row keeps its
+  height (`GuidedOrbit.module.css`). Test: `tests/a11y-phone.spec.ts` (`@smoke`) walks the sheet
+  to its summary and opens the bar with Ctrl+K, and measures every field and button's hit area;
+  without the bar's select rule, Category measures 132x19 and fails.
+
+- **The Import preview's checkboxes say which row** (round 2, item 7). The select-all box and
+  each row's box had no accessible name. Select-all is "Select all rows", and a row's box says
+  "Import row 3: 2026-07-02 · A11y Test Groceries · -52.30": its row in the file and the date,
+  description and amount the duplicate hint already summarises (`ImportPreviewStep.tsx`). Test:
+  `tests/a11y-phone.spec.ts` finds both names in the preview of a pasted CSV.
+
+- **The profile menu's checkboxes are a fingertip** (round 2, item 8). Each was a bare 16x16 box
+  with no name. It sits in a 44x44 label now, whose negative margins take the row's padding, so the
+  row stays 44 tall and the name starts where the label ends (a tap on the name still picks the
+  primary profile); the box is named "Include <profile name>" (`App.tsx`, `Profile.module.css`).
+  Test: `tests/a11y-phone.spec.ts` opens the menu at 390 and measures each profile's label and
+  reads its box's name; with the label overlapping the name by 4px, the right edge landed on the
+  name and the test failed.
+
+- **The first paint is the theme the screen settles on** (round 2, item 9). `public/theme-init.js`
+  stamped the system theme before first paint, then App's start-up set dark (signed-out screens
+  stay dark), then on a signed-in boot `core/theme.ts` set the system theme back. Measured with a
+  watcher on `data-theme`, with the system on light and no stored choice: signed out went light
+  then dark at 57 ms, signed in light, dark at 52 ms and light at 163 ms; the other ten
+  combinations of signed in or out, system light or dark and stored light, dark or none were
+  stamped once. Now one rule, `themeFor` in the new `core/screenTheme.ts` (a stored choice wins, a
+  signed-out screen is dark, the app follows the system), decides both: App applies it once it
+  knows who is signed in, and on every sign-in state change after, and records the screen it
+  settled on (`finance-screen`); theme-init.js reads that record before first paint, or with none
+  yet a kept `currentProfileId`, and treats the password-reset link as signed out and local-first
+  as the app. All twelve combinations are now stamped once and never change. The stamp can still
+  be wrong once when the answer changed since the last visit (a session that expired; a first
+  visit to a local-first build). App's old dark default in `onMount` is gone. The themes README's
+  "Signed out is dark" paragraph says how it works now. Tests: `themeFirstPaint.test.ts` runs
+  theme-init.js for 288 combinations of stored choice, system theme, storage mode, recorded
+  screen, kept profile and reset link against `themeFor` (26 fail on the old script), and checks
+  `applyScreenTheme` records the screen and leaves a fitting theme alone;
+  `tests/theme-first-paint.spec.ts` boots each of the twelve combinations twice as a returning
+  visitor, plus a signed-in first visit since the record began, and requires one theme from the
+  first stamp on (on the old code the two system-light, no-choice cases fail).
+
+- **Words on any fill read 4.5:1, whatever colour the fill names** (round 3, item 1). White on
+  the legacy indigo #6366f1 was 4.47:1 on the tag filter's count (`TagFilter.module.css`
+  `.filterCount`, now `--info-fill` under `--on-fill`) and on the bulk modals' confirm button
+  (`.confirmButton` in `BulkTypeModal.module.css` and `BulkCategoryModal.module.css`, now
+  `--primary` under `--on-primary` with `--primary-hover` hovered: 4.63:1 light, 7.14:1 dark).
+  The widened guard found seven more, all fixed:
+  - `--danger` words on `--bg`, 4.13:1 in light, on Reset on the tour menu (`.resetBtn:hover`),
+    the filter bar's Clear (`.clearBtn:hover`) and the bulk bar's danger button
+    (`.btnDanger`). They now take `--danger-text`, 5.38:1.
+  - The legacy hex hovers in `BulkActions/BulkActionBar.module.css` and `TagFilter.module.css`
+    (indigo on #f5f3ff 4.07:1, red on #fef2f2 3.44:1, both on the dark-mode grey 2.31:1 and
+    2.74:1). They now take #4f46e5, #b91c1c, #a5b4fc and #fca5a5, 5.17:1 to 5.91:1.
+
+  `components/BulkActions/` and `components/Tags/TagFilter.tsx` are imported by nothing in `src/`.
+  Test: `brandTextContrast.test.ts` resolves the background and the text colour of every
+  stylesheet rule that sets both: hex, `white`, `black`, or `var()` through each theme with its
+  fallback. It requires 4.5:1 in all three themes, and checks that the resolver measured more than
+  200 pairs. With `.filterCount` back on #6366f1 it fails in all three themes at 4.47:1.
+
+- **The guided sheet's date and note fields are named** (round 3, item 2). The words "Date" and
+  "Note" sat beside the fields as plain text. Each summary row is now the field's `<label>`, so
+  the field is named by its word and a tap anywhere on the row lands in it (`GuidedOrbit.tsx`).
+  Test: `tests/a11y-phone.spec.ts` finds both fields with `getByLabel` and measures them. On the
+  old markup it fails ("the sheet's date": element not found).
+
+- **An OS theme change keeps a signed-out screen dark** (round 3, item 3). `core/theme.ts`
+  followed a system change with the raw system theme, so after a sign-out in the same tab the
+  sign-in screen turned light when the OS did. Its resolution and its listener now go through
+  `themeFor` with the screen App last recorded (`recordedScreen` in `core/screenTheme.ts`; no
+  record there means the app, since `core/theme.ts` loads behind sign-in). Tests:
+  `core/__tests__/theme.test.ts` checks three things: signed out, the OS turning light leaves
+  the screen dark; signed back in, the app follows the system again; and a chosen light theme
+  holds on the sign-in screen. With the old `theme.ts`, the first fails.
+
+- **Why theme-init.js is a separate file** (round 3, item 4). Its header and the comment beside
+  its `<script>` in `index.html` gave the deleted Express server's helmet `script-src 'self'` as
+  the reason. Nothing requires it today: the enforcing `Content-Security-Policy` in
+  `public/_headers` sets no `script-src`, the report-only policy allows `'unsafe-inline'`, and the
+  Worker's own CSP covers only API responses. Both comments now say it is external by choice:
+  a strict `script-src 'self'` can be enforced without moving it, the service worker precaches
+  it, and tests run it as the browser does.
+
+- **Red words take `--danger-text`** (round 4). 24 stylesheet rules set words in `--danger`
+  (some with a hex fallback): form and dialog errors (`ConfirmDialog .error`,
+  `ImportBalances .error`, `Import .resultMessage.error` and `.statValue.invalid`,
+  `SubscriptionCatalogModal .priceError`, `SpaceQuestions .problem`, Settings' unsubscribe
+  alert), overdue and over-budget amounts (Bills, the bill calendar, subscriptions, Budgets,
+  Categories, the Dashboard's budget alerts), Bills' Unpaid tag, API access's Revoked and
+  Revoke, Tags' delete and negative, the overflow menu's danger item, and two hovered remove
+  buttons. Before and after:
+
+  | Where                              | Before | After  |
+  | ---------------------------------- | ------ | ------ |
+  | Light, on `--bg`                   | 4.13:1 | 5.38:1 |
+  | Light, on white                    | 4.35:1 | 5.66:1 |
+  | Dark, on `--surface`               | 4.45:1 | 8.43:1 |
+  | Unpaid tag on its pink tint, light | 3.89:1 | 5.06:1 |
+  | Unpaid tag on its pink tint, dark  | 3.72:1 | 7.04:1 |
+
+  No stylesheet sets text in `--info`, so `--info-text` was not added. `BulkActions/` and
+  `TagFilter` are left as they are. Test: `brandTextContrast.test.ts`'s stylesheet scan now
+  covers every semantic colour (primary, income, expense, success, warning, danger and info).
+  With `ConfirmDialog .error` back on `--danger` it fails.
+
+- **A category card's buttons name their category** (round 5, item 1). On a Budgets card, Set
+  Budget and Edit were icons named only by their `title`, and the delete button said "Delete
+  category" on every card. On Categories every delete said the same. Each now names the category
+  it acts on: "Set budget for Groceries", "Edit Groceries", "Delete the Groceries category"
+  (`Budgets.tsx`, `Categories.tsx`). A Budgets card's delete removes the category, the same call
+  as on Categories, so it is named for the category, not the budget. Categories' edit button is
+  left to fix/older-papercuts, which names it "Edit <name>". Test: `tests/icon-button-names.spec.ts`
+  (`@smoke`), at 390 and 1280, requires every visible button on Budgets and Categories to have an
+  accessible name (Categories' edit button excepted until that branch lands) and no "Delete
+  category" anywhere, and finds the first card's buttons by their category names. With the
+  Budgets delete back on "Delete category", both Budgets cases fail. `actionFailureToasts` and
+  `pagesFollowWrites` find the delete button by the new name.
+
+- **The Tours menu is a dialog named by its heading** (round 5, item 2). `TourSelectionModal` had
+  no role and no name, and its close button was an icon with no name. The panel is now
+  `role="dialog"` and `aria-modal="true"`, labelled by its heading (`aria-labelledby`), and the
+  close button is "Close". The heading's text is unchanged. Test:
+  `TourSelectionModal.dialog.test.tsx` checks the role, the modal flag, the label pointing at the
+  heading's id, and the close button's name; both cases fail on the old component.
+
+- **The phone checks measure with no toast up** (round 5, CI). `a11y-phone.spec.ts:145` failed all
+  three tries in CI on #694 with "Toggle sidebar: hit area 0x0". The cover is the badge toast. On
+  a fresh database the fixture earns its badges on the first page it opens, and on a phone the
+  toast is a 9 s banner across the top, over Toggle sidebar and the period bar. Locally, with the
+  stored badges cleared and the run pinned to one core (`taskset -c 0`), the same test read "pill
+  Oct: hit area 0x0". Each signed-in and local-first test now waits for the app's badge
+  evaluation (`refreshAchievements`, which joins the run in flight) and clears its toasts before
+  it measures. The hit-area rule is unchanged, and a toast's own action is still measured in its
+  own test. The same runs found the badge rail's and the timeline's font-size reads failing with
+  NaN when the list re-rendered between the list and the read; both now read every size in one
+  pass. Three one-core runs with the badges cleared each passed 9 of 9.
+- **Main merged in (11 Dec).** Two error messages main added since take `--danger-text`: a
+  connected source's row error (`ConnectedSources.module.css` `.rowError`) and the import
+  preview's (`ImportPreviewModal.module.css` `.error`). On their 10% red tint `--danger` read
+  3.64:1 to 3.81:1 in Dawn and 3.39:1 on Orbit's floating surface; `--danger-text` reads 4.74:1
+  to 4.96:1 in Dawn and 6.42:1 to 8.96:1 in Orbit. `brandTextContrast.test.ts` lists two new
+  marks as icons (the import result's icon and a loan card's pull) and drops the Bills
+  calendar's paid check, which main moved to `--success-text`. A toast keeps main's names: its
+  words read `--toast-ink`, and an info toast's ink is `--primary-hover`, the azure main
+  measured on the floating surface. Dawn's `--warning-text` is this branch's #9c5416 (4.80:1 on
+  the hue's 12% tint over `--bg`, where main's #a3590c read 4.44:1).
 
 ### Found in the first-week test run (3 Nov)
 
@@ -5154,6 +5895,16 @@ true, or is too small for one.
   `categoryResetPlan.test.ts` covers the plan; preferring the lowest id whatever its type fails
   its first case, and folding in whatever the type fails the contract scenario.
 
+### Design documentation
+
+- **`PRODUCT.md` and `DESIGN.md` at the repository root.** `PRODUCT.md` says who the app is for,
+  what each page is for, the brand line and the copy voice; `DESIGN.md` holds the visual rules
+  (type, colour, the orbit motif, shape, icons, navigation, motion, charts, states and what never
+  to do) and marks each one as true today, behind the redesign gate, or a target with the phase
+  that brings it. The design tools and agents that make visual decisions read both before they
+  draw; token-level rules stay in `frontend/src/styles/themes/README.md`. The counts in
+  `DESIGN.md` come from a census of `frontend/src` taken on 10 Dec 2026. No app code changes.
+
 ### Dependencies
 
 - hono 4.13.18 in `worker/` (from 4.13.14). It fixes the five advisories in the GitHub Advisory
@@ -5242,6 +5993,598 @@ true, or is too small for one.
   `.prettierignore` and ESLint ignore entries went with it. pwa-kit keeps its
   `standaloneDocumentPaths` option; its test now uses neutral paths. `buildOutDir.test.ts` builds
   the app and fails if any of the three ships, or if any file the build writes names one.
+
+### The redesign gate, its tokens and the rail's icons (brand redesign, phase one, foundation)
+
+Nothing here changes what production shows: its gate stays closed. Production does not download the
+rail either: it is a chunk of its own, fetched only with the gate open (see "The rail loads on
+demand" below). Production's entry files are 1,728 bytes of JS and 875 of CSS (gzip) larger than
+before the redesign, 790 and 378 of them the column that stands in for a rail that failed to load
+(see "The rail's second round" below). Type v2 is the first rule that keys on the gate's mark on
+`<html>`, so the deployed dev build and PR previews show it.
+
+- **One gate for the Orbit rail and type v2** (`frontend/src/core/redesignGate.ts`,
+  `redesignShown()`), read once per load. A production build opens it only with
+  `VITE_ENABLE_REDESIGN=true` and reads nothing else, so it folds to a constant there (the
+  production bundle holds no `tc_redesign`). Any other build takes `localStorage.tc_redesign` `'1'`
+  or `'0'` first, then `VITE_ENABLE_REDESIGN` `true` or `false`, then opens in mode `dev` (the
+  deployed dev build and PR previews) and stays closed in `development` (`pnpm dev`, the E2E server)
+  and `test` (vitest). `index.tsx` sets `data-redesign` on `<html>` before render when it is open.
+  `VITE_ENABLE_REDESIGN` is typed in `src/types/global.d.ts`. Tests:
+  `src/core/__tests__/redesignGate.test.ts` (all four rules with `vi.stubEnv`, blocked storage, the
+  answer kept until a reload, the attribute, the call before render, and a source check that keeps
+  the production build folded).
+- **Motion tokens**, declared once on `:root` in `dawn-light.css`: `--motion-fast` 120ms,
+  `--motion-base` 200ms, `--motion-slow` 320ms, `--ease-standard` `cubic-bezier(0.2, 0, 0, 1)`,
+  `--ease-exit` `cubic-bezier(0.3, 0, 1, 1)`. `--ease`, used with a fallback in four places and
+  never defined, is left as it is.
+- **The rail's sidebar tokens** in both themes, beside `--sidebar-*`, from the mockup's `--sb-*`
+  values: `--sidebar-raise` (`#0d1530` dark, `#101a38` light), `--sidebar-edge`, `--sidebar-line`,
+  `--sidebar-line-strong`, `--sidebar-token`, `--sidebar-hover`, `--sidebar-mute` (`#8696bd`) and
+  `--sidebar-focus` (`#eaf0ff`). `src/__tests__/redesignTokens.test.ts` measures them on
+  `--sidebar-bg` and `--sidebar-raise`: labels and captions 4.5:1 or more (`--sidebar-mute` 5.80:1
+  at worst), the focus ring 3:1 or more, and a `--sidebar-line-strong` ring on a `--sidebar-token`
+  disc 2.29:1 against the dark rail (the bare line 2.07:1 there; the rail entry below raised both). The
+  themes README lists both sets.
+- **The rail's icon set** (`frontend/src/components/OrbitRail/icons.tsx`): the mockup's glyphs on a
+  24 px grid with a 1.6 stroke and round caps, as `PAGE_ICONS` (the 20 router pages but the 404),
+  `GROUP_ICONS` (Planning, Calculators, Reports, Tools) and `CONTROL_ICONS`, drawn by `RailIcon`.
+  Reports (a sheet with a rising line) and Tools (a spanner) are new. `navItems` keeps its own paths
+  for the old sidebar. `OrbitRail/__tests__/icons.test.tsx` checks every page and group has a glyph,
+  no two pages share one, no group borrows a page's, and every glyph keeps the frame.
+- **Type v2, only with the gate open**: IBM Plex Sans for text (400, 500, 600) and Jost 600 for the
+  display face (page titles, headings, the wordmark, card totals); JetBrains Mono stays. New
+  dependencies `@fontsource/ibm-plex-sans` and `@fontsource/jost` (^5.3.1). `styles/index.css`
+  imports their latin and latin-ext files beside Inter's; the new
+  `styles/themes/redesign-type.css`, imported after the themes, sets `--font-inter`,
+  `--font-display` and `--font-display-word-spacing` (0em: Jost's own word space is wider than
+  Plex's, so the 0.08em Fraunces needs goes) under `:root[data-redesign]`. The token names and the
+  default `:root` values do not change. The block has its own file because the theme guards refuse a
+  token declared twice in `dawn-light.css`. Cost: eight woff2 files, 137,220 bytes (Plex 119,908 for
+  three weights in two subsets, Jost 17,312), fetched only while the gate is open; none is in the
+  service worker's precache. With the gate closed, Dashboard and Transactions render pixel for pixel
+  as before and no Plex or Jost file is requested.
+- **Type v2 draws basic Latin from the latin file.** fontsource's subset stylesheets carry no
+  `unicode-range`, and of two rules for one family and weight the last one defined is the first
+  asked for a character. With latin-ext imported last, Plex's latin-ext files, which also map "a"
+  and "b", drew those two letters in every word. Where text is fitted to the pixel grid (FreeType's
+  light hinting, the Linux default) they sat one pixel low beside their neighbours: measured in
+  Chrome in the rail's names (14 px, weight 500), and at 16 px in 500 and 14 px in 600.
+  `styles/index.css` now imports latin-ext before latin for Plex and Jost, so latin is asked first
+  and a latin-ext file is fetched only for a character latin lacks. Inter, Fraunces and JetBrains
+  Mono keep their order: they are what the closed gate shows. Test: `typeV2.test.ts` pins the order
+  for each family and weight.
+- **Charts on pages follow the gate; PDF reports do not.** Main-thread Chart.js charts
+  (`Chart.tsx`, `ChartWrapper.tsx`) set `Chart.defaults.font.family` to the Plex text stack only
+  with the gate open (`components/chartFontDefaults.ts`, which imports nothing but the gate, so a
+  chart page loads no extra chunk); closed, Chart.js keeps its own default. PDF reports, text and
+  charts, stay in Inter and Fraunces until the gate opens for everyone: a report embeds its own
+  TTFs and changes type as a whole. The chart worker and `clientPdfReports.ts` are as before and do
+  not ask the gate. Tests: `src/__tests__/typeV2.test.ts` (main's default font tokens byte for
+  byte, the gated block and nothing else declaring a font token, the imports) and
+  `src/components/__tests__/chartFontDefaults.test.ts` (both gate states, the family against
+  `--font-inter` under the gate, the chart components' imports reaching no font file, and the
+  worker and the report builder leaving the gate alone). `displayWordSpacing.test.ts` now expects
+  the 0em under the gate beside the 0.08em default.
+
+### The Orbit rail on desktop and tablet (brand redesign, phase one)
+
+With the gate open and a window wider than 768 px, App draws the Orbit rail
+(`frontend/src/components/OrbitRail/`) where the sidebar was. With the gate closed, and on a phone
+for now, the sidebar block draws as before: App wraps it in a `<Show>` and leaves it byte for
+byte.
+
+- **Three layouts by width, and a pin** (`railState.ts`). Open from 1440 px: 248 px, labels beside
+  34 px tokens, groups unfolded in place. Rail from 1024 px: 76 px, 40 px tokens. Captioned from
+  769 px: 88 px, 44 px tokens with a caption under each, no hover and no pin. At 768 px and below,
+  today's drawer. `localStorage.sidebarPinned` (`'1'` or `'0'`) overrides the width on desktop and
+  wide windows only; with no key the width decides. matchMedia listeners follow the width and a
+  `storage` event follows the pin from another tab.
+- **Pages and groups** (`railModel.ts`): Dashboard, Transactions, Categories, Accounts, Bills and
+  Progress as tokens; Planning, Calculators, Reports and Tools as groups; Settings and Tours in the
+  foot. The open layout keeps unfolded groups in `railGroupsOpen` (the old sidebar keeps its own
+  `sidebarGroupsOpen`), by group label; a group never touched starts folded.
+- **Tokens, pills and flyouts** (`RailToken.tsx`, `RailGroup.tsx`, `orbitGeometry.ts`,
+  `OrbitRail.module.css`). On the 76 px rail a label opens as a pill over the page after a 120 ms
+  dwell (none once the rail is warm, or on keyboard focus), revealed by `clip-path` in 200 ms. A
+  group opens a fixed flyout beside the rail, inside the window, revealed by `clip-path: circle()`
+  from its token in 280 ms; its arc is a circle centred on the token with every page's node on it
+  and the caption at the first label's left edge. A flyout opened by hover closes 250 ms after the
+  pointer leaves, with a safe triangle toward it; a closed flyout is inert. `main` never moves: it
+  has one left offset per layout.
+- **The moon**: 6 px in `--sidebar-active-text`, on the ring of the current page's token at -45
+  degrees, on its group's satellite when the group is folded, on its inline node when unfolded; on
+  navigation it travels in one 320 ms move.
+- **Keyboard**: groups are disclosure buttons. Enter, Space or Right open a flyout and move focus to
+  its first page (on the open layout Enter and Space fold the group in place: see the second round
+  below); Up, Down, Home and End move inside; Escape or Left close it and return focus to the
+  token, and so does choosing a page from the keyboard. App's period keys skip targets inside the
+  Main nav (`core/domFocus.ts`, `isInMainNav`).
+- **Household placeholder** (`RailHousehold.tsx`): the chip (`profile-dropdown-btn`) opens today's
+  profile menu in a plain popover beside the rail, with Manage Account and Logout, and Login shows
+  in its place when signed out. The next entry replaces it.
+- **App and layout**: `App.tsx` renders `<OrbitRail>` as the `<Show>` fallback and sets `data-rail`
+  on the shell; `Layout.module.css` gives `main` `margin-left: var(--rail-offset)` (76, 88 or
+  248 px). The sidebar's 240 px is used only by the old `.sidebar` and `.main` rules; the phone
+  toggle's offset belongs to the old drawer, and no toast, bar or modal depends on it.
+- **Tokens** (`orbit-dark.css`, `dawn-light.css`, themes README): `--sidebar-line-strong` is now
+  `rgba(110, 155, 255, 0.4)` (bare line 2.07:1, ring on a disc 2.29:1, dark rail); a ninth token,
+  `--sidebar-accent` `#6e9bff` (7.30:1 on the dark rail, 6.68:1 on its raise), strokes the arc, the
+  nodes and the current page's ring; `--sidebar-edge` goes from 0.34 to 0.65 alpha so the edge of a
+  pill or flyout reaches 3:1 on every page ground (3.30:1 dark, 4.42:1 light).
+- **Tests**: `OrbitRail/__tests__/` (`railModel`, `railState`, `orbitGeometry`, `OrbitRail` for
+  render, keyboard, pin, household and the inert flyout, and `railCopy`, which reads the folder's
+  strings for em dashes and retired words), `domFocus.test.ts` (`isInMainNav`),
+  `redesignTokens.test.ts` (the bare line at 2:1, the accent at 3:1 on the rail and the raise) and
+  `floatingEdges.test.ts` (the pill and the flyout on the rail's raise, the popover on the floating
+  pair). `tests/redesign/rail.spec.ts` opens the gate through localStorage: 12 cases, 6 of them
+  `@smoke`, covering mouse, keyboard and touch, the pin, the period keys, the moon, rings,
+  satellites, flyouts, group names, reduced motion and 200 % zoom.
+
+### The household chip, the profile popover and the rail's foot (brand redesign, phase one)
+
+With the gate open, the Orbit rail's foot holds Settings, Tours and the household chip, and the
+chip opens the profile popover in place of the placeholder. With the gate closed none of
+this renders: the old sidebar block is unchanged, and the three pages below keep their `h2`.
+
+- **The chip** (`RailHousehold.tsx`, `OrbitRail.module.css`): the primary profile's token, with a
+  satellite for each other profile in view, as "The rail's second round" below draws it. The
+  chip's pill stays shut while the popover is open.
+  With no profile at all a Login token takes the chip's place; otherwise the chip stays, and with
+  nobody signed in its popover offers Sign In.
+- **The popover** (`#rail-household`, `role="dialog"`, `aria-label="Profiles"`): 292 px, fixed
+  8 px right of the rail with its foot level with the chip's, rendered only while open. Focus moves
+  to its first checkbox; Escape closes it and focuses the chip; a click outside (App's handler,
+  through the `profileDropdown` class) or focus leaving it for another control closes it. A rail
+  surface: `--sidebar-raise`, `--sidebar-edge` and the rail's text tokens. Rows keep the profile
+  menu's behaviour and ids: `[data-profile-id]` with a checkbox (`aria-label="Include <name>"`, a
+  44 px cell, its ring on `label:has(input:focus-visible)` only), then the name in a button that
+  makes that profile the primary (the row's first `span`, as before); the `primary` marker in
+  `--sidebar-accent`; Create Profile
+  (`profile-create-item`, which closes the popover before the dialog opens), Manage Account and
+  Logout, or Sign In. A refused untick of the last profile puts the tick back. Escape, a click
+  outside and focus leaving apply the ticks, as closing the old menu does; Logout closes the
+  popover without applying them, so nothing refetches for a session that is ending. It
+  rises 6 px in 120 ms, and appears in place under reduced motion.
+- **The foot**: Settings and Tours sit in a sticky foot at the bottom of the rail's list, on the
+  rail's ground, with the chip one `--gap` below them (4, 6 or 2 px by layout; it was 10). While
+  more of the list waits below (`data-more` on the scroll box), a 28 px gradient into
+  `--sidebar-bg` fades the list's last rows. Not a CSS mask: a mask on the list also hides the fixed
+  pills and flyouts that open out of it. The moon follows Settings while the list scrolls under it.
+- **Groups on the open rail**: a group with no stored choice in `railGroupsOpen` unfolds when
+  it holds the page on screen; a stored choice wins, and only the user's toggles are stored. In
+  every layout the token of the group that holds the page carries `data-current`, as before.
+- **The pin's name** says what a press does next, "Keep the sidebar open" or "Collapse the
+  sidebar", in `aria-label` and `title`. `aria-pressed` is gone; the chevron turns on
+  `data-pinned`.
+- **Page titles** (`components/PageTitle.tsx`): Dashboard, Counterparties and Tags title themselves
+  with an `h1` when the gate is open, where the old sidebar's brand `h1` is not drawn, and with
+  today's `h2` when it is closed. Their stylesheets style both tags alike: 0 differing pixels in the title's box, in
+  both themes at 1x and 2x. `tests/page-animations.spec.ts` reads the visible `h1` inside `main`
+  with the gate open.
+- **Tests**: `OrbitRail.test.tsx` (circles, captions, focus, Escape, focus leaving, ticks, the
+  primary, Create Profile's order, signed in and out, Login with no profile, open groups, the pin's
+  name), `pageTitle.test.tsx`, `floatingEdges.test.ts` (the popover is a rail surface; its text and
+  rings read on the raise in every theme), `tests/redesign/rail.spec.ts` (20 cases: the popover,
+  check 6's focus ring, contrast in both themes, the foot and its fade, open groups, the captioned
+  caption, local-first after Logout, the open chip with every profile in view), `tests/signed-in.ts` (`expectSignedIn`, `expectNoLogout`,
+  `clickLogout`, so the sign-in specs prove a session the same way with either navigation) and
+  `release-helpers.ts` (`profileMenuIsOpen` reads the page without waiting for an item).
+
+### The rail's look: the lit page, rows that line up, one stroke weight (brand redesign, phase one)
+
+With the gate open, the page on screen now stands out from the rest of the rail, the open layout's
+rows line up, and the household chip sits in the rail as a row. With the gate closed nothing renders
+differently.
+
+- **The lit page** (`RailToken.tsx`, `RailGroup.tsx`, `OrbitRail.module.css`): every page token
+  holds a second copy of its glyph in a `.lit` layer, filled with `--sidebar-accent` and drawn in
+  `--sidebar-bg`, and closed to `clip-path: circle(0 at 84% 16%)`. The page on screen opens it to
+  `circle(100%)`: the token reads 6.8:1 against a resting one in dark and 6.6:1 in light (it was
+  1.2:1), and its glyph 7.3:1 on the fill. The wipe starts in the moon's corner and keeps time with
+  the moon: the old page's layer closes in 120 ms while the new one opens over 320 ms from the same
+  frame (since the second round), and under reduced motion it swaps at once. The resting glyph under
+  it keeps its colour, so the wipe is the one change a token shows. A group's token is lit while the
+  page is one of its own. With flyouts an open group wears a 1.5 px accent ring; in the open layout
+  it has none. Hover leaves a lit disc as it is, and the moon keeps its 2 px ring of the rail's
+  ground.
+- **The flyout's arc** (`orbitGeometry.ts`): `arcPath` finds where the orbit crosses the card's
+  inner edge, by bisection on a rounded-rectangle distance, and runs 2 px past it at both ends. The
+  arc's `svg` clips at that edge (`inset(0 round 21px)`), so neither end shows inside the card.
+- **The open layout**: group rows span the column like page rows (231 px), their chevrons end on
+  one line (x 229), and no satellites show, since the rows name the pages. While the page is in a
+  folded group, the moon sits on that group's ring.
+- **Satellites** sit 8.5 px off the disc (it was 6): 2 px clear of the focus ring and 7 px inside
+  the rail.
+- **One stroke weight** (`icons.tsx`): a token's glyph is 20 px (22 px captioned, `--glyph`), and
+  `strokeFor(size)` thickens a smaller glyph's stroke, so every glyph in the rail and the popover
+  renders at 1.33 px, and a captioned token's 22 px glyph at 1.47 px. The open layout's 17 px
+  glyphs were 1.13 px, the 14 px chevrons 0.93 px and the popover's icons 1.2 px. No glyph path
+  changed.
+- **Alignments**: every flyout keeps 24 px between its longest label and its edge (Reports had 57),
+  the pin sits on the logo's centre line, and the wordmark starts on the labels' x (60).
+- **The link switch** (`redesignGate.ts`): outside production, `?redesign=1` opens the gate and
+  `?redesign=0` closes it, stored in `localStorage.tc_redesign` so later loads keep the choice. The
+  production bundle still folds the gate to a constant and carries neither the key nor the read.
+- **The household** (`RailHousehold.tsx`, `RailHousehold.module.css`): Manage Account and Sign In
+  close the popover before the dialog opens. In the open layout the chip and Tours span the row,
+  the chip's mark sits on the token column (x 31), the name on the labels' x (60) and the chevron
+  at the row's end. Initials are two letters (`initialsOf`): the first letters of the first two
+  words, or a single word's first two. A letter is a grapheme where the browser has
+  `Intl.Segmenter`, made on first use rather than at load, and a code point where it has none
+  (Firefox before 125, Safari before 14.1). Made at load, it stopped the app from starting there,
+  gate open or closed. One profile alone is drawn like a token, and since the second round so are
+  several: the primary's token with a satellite for each other one. The popover's
+  marks share one centre line (x 115) and its text one edge (x 141). A focused checkbox shows the
+  rail's ring, by keyboard and by mouse, and never the browser's outline. The fade above the foot
+  is 44 px (it was 28).
+- **Tests**: unit tests for the lit layer, the initials, the single disc, close before the dialog,
+  the arc's ends, the stroke rule and the link switch, and `segmenterFallback.test.ts`, which loads
+  the household module with `Intl.Segmenter` deleted. `tests/redesign/rail.spec.ts` adds 16 cases:
+  the lit page in both themes, the wipe read at a tenth of the speed, strokes, satellites, rows,
+  flyout padding, the link switch and the household. Three of the redesign's cases stay in the
+  `@smoke` set; the rest run with the full suite.
+
+### The rail loads on demand (brand redesign, phase one)
+
+Production keeps the gate closed, and now it no longer downloads the rail. The rail and everything
+only it imports are a chunk and a stylesheet of their own, fetched only with the gate open, on a
+window wider than a phone. Measured on production builds, in bytes raw, gzip -9 and brotli -q 11:
+
+- Entry JS: 465,331 / 141,775 / 119,736 before the redesign; 497,642 / 152,520 / 128,261 with the
+  rail in the entry; 467,800 / 142,713 / 120,426 with the rail out of it; 467,961 / 142,853 /
+  120,527 now, where main at the same point has 498,460 / 152,858 / 128,356 with the rail in its
+  entry. A build whose gate can open carries the column for a rail that failed to load (the second
+  round, below) as well: 472,337 / 144,073 / 121,419.
+- Entry CSS: 62,904 / 12,742 / 11,411 before the redesign; 83,216 / 16,140 / 14,378 with the rail in
+  the entry; 65,892 / 13,239 / 11,856 with the rail out of it; 67,507 / 13,488 / 12,061 now, where
+  main has 84,831 / 16,399 / 14,592; 69,571 / 13,863 / 12,444 where the gate can open.
+- The rail's chunk: 30,414 / 10,294 / 9,182 of JS and 17,500 / 3,533 / 3,093 of CSS; now 31,051 /
+  10,506 / 9,418 and 16,169 / 3,366 / 2,945.
+  Those are the chunk a closed build emits and never fetches; where the gate can open it is
+  30,453 / 10,377 / 9,223 of JS and 16,169 / 3,343 / 2,945 of CSS.
+
+What the entry still holds against the build before the redesign. CSS, 2,988 bytes raw: type v2's
+`@font-face` rules for Plex and Jost (1,794) and its `[data-redesign]` block (182), the rail's
+column in `Layout.module.css` (`--rail-offset` and main's margin for each layout, and the
+placeholder below, 416 together), and the theme's new rail and motion tokens (596 net). JS, 2,469
+bytes raw (938 gzip), about 1,000 of them (400 gzip) `railState.ts`, which stays: App sets main's
+offset from `railMode()` before the chunk is in.
+
+- **The rail as a chunk** (`components/OrbitRail/lazyOrbitRail.ts`). App draws `LazyOrbitRail`, a
+  `lazy()` import of `OrbitRail`, in a `<Suspense>` of its own, so the boot screen's Suspense is
+  untouched and a late chunk holds up only the rail's column. `index.tsx` asks for the chunk right
+  after `applyRedesignGate()`, when the gate is open and `railMode()` is not the phone's drawer, so
+  it is in before App draws its first frame. A closed gate never asks. `railModel.ts`, which only
+  the rail reads, moved to the chunk with it.
+- **A placeholder holds the column** (`.rail-placeholder` in `Layout.module.css`, the Suspense
+  fallback): the rail's box, width (`--rail-offset`, 76, 88 or 248 px) and ground with nothing on
+  it. When the chunk is late, main already sits where it stays and the page works; the rail then
+  draws its tokens on the same ground. The phone's drawer is as before.
+- **The gate's mark from the page head** (`src/redesignHead.ts`, a Vite plugin in
+  `vite.config.ts`). A build applied its stylesheet before the entry script set `data-redesign`,
+  so with the gate open the first style pass saw a closed gate, and every load fetched Inter
+  latin-ext 400 (35,000 bytes), which nothing under the open gate uses. A script in the head now
+  sets the mark first, by the gate's rules: the build's default is written in at build time, and
+  outside production it reads the same overrides (`?redesign=1|0`, then `localStorage.tc_redesign`)
+  without storing anything. The entry still decides last, and stores a link's choice. A production
+  build with the gate closed gets no script, so its page is what it was; one built with
+  `VITE_ENABLE_REDESIGN=true` gets one that only sets the mark. Like `theme-init.js`, beside which
+  it sits, it is a file on the app's own origin, so a `script-src 'self'` policy allows it:
+  `assets/redesign-gate-<hash>.js`, 372 bytes in a `--mode dev` build, cached for good under
+  `/assets/*` and precached by the service worker with the shell. The plugin serves it on the dev
+  server too.
+- **A check that keeps it so**: `frontend/scripts/check-production-entry.mjs` reads what a built
+  page loads before the app starts (its scripts, module preloads and stylesheets) and fails when
+  they hold strings only the rail's code has (11 since the second round, at least one from each rail
+  file that could reach the entry by itself) or the gate's override key, `tc_redesign`. Each marker
+  must also be found elsewhere in the build, and the entry must hold two strings every entry has, so
+  a rename in the rail or the wrong files cannot make it pass. `Intl.Segmenter` is not a marker:
+  html2canvas uses it too. The E2E workflow runs it right after its production build.
+  Since the second round it also fails on the failed column's 5 markers and on a page that names the
+  gate-open chunks (below).
+- **Tests**: `lazyOrbitRail.test.ts` (one import however often it is asked for; since the second
+  round, the start-up asks once with the gate open in each layout but the drawer, and never with it
+  closed), `redesignHead.test.ts` (the head script and the gate agree in all 625 cases of mode,
+  `VITE_ENABLE_REDESIGN`, stored choice and link; production carries no override; the file's name
+  and place) and `productionEntry.test.ts` (the matcher on made-up build files, and the script's
+  exit codes). `tests/redesign/rail-loading.spec.ts`, two `@smoke` cases on the dev server: the rail
+  is on the first frame that draws main, and main's left edge never moves from first paint to
+  settle; with the chunk held back, the 76 px column is held, the quick entry opens and another page
+  loads, and the rail then takes the same column and ground. Two more cases hold the 88 and 248 px
+  columns at 900 and 1440 px wide. `rail-build.spec.ts` runs the first two, and "no Inter file",
+  against a `--mode dev` build named in `REDESIGN_BUILD_DIR`, and is skipped without one.
+  `floatingEdges.test.ts` lists the placeholder as part of the app's frame.
+- **With the gate closed nothing changed.** Dashboard and Transactions at 1440 x 900 and 390 x 844,
+  light and dark, match the build before the redesign pixel for pixel, with the same DOM, storage
+  keys and computed styles (but for the theme's new custom properties, which arrived with the rail's
+  tokens), and the same requests as with the rail in the entry. No rail chunk, gate script, Plex or
+  Jost file is requested.
+
+### The rail's second round: a failed chunk, focus, the household chip and the look (brand redesign, phase one)
+
+With the gate closed nothing renders differently: on production builds, Dashboard and Transactions
+at 1440 x 900 and 390 x 844, light and dark, match both the build before this round and main pixel
+for pixel, with the same requests and storage keys, and no rail, gate script, Plex or Jost file is
+requested. Such a build carries none of the column below: App draws it behind `REDESIGN_CAN_OPEN`,
+which a production build with the gate closed folds to false, so its entry is 1,220 bytes of JS and
+375 of CSS (gzip -9) smaller than the same build with `VITE_ENABLE_REDESIGN=true`. The rail's chunk
+has 637 bytes more JS and 1,331 less CSS (raw) than after the first round.
+
+- **A rail chunk that does not arrive keeps the page** (`components/ChunkBoundary.tsx`,
+  `OrbitRail/RailFailed.tsx`, `OrbitRail/RailFailed.module.css`). With the gate open, a failed rail
+  chunk took the whole app to the "Update available" screen after bootRecovery's one reload. The
+  rail has a boundary of its own now. While that reload is on its way the placeholder holds the
+  column; after it, or when the chunk has not come in 12 s (`CHUNK_WAIT_MS`), the column stays and
+  offers a way out: on the open rail "The menu did not load." and a Reload row, on the narrow rails
+  a Reload token with that line as its title. It is drawn by its own copies of the rail's measures,
+  in a stylesheet only `RailFailed` imports, since the rail's rules come in the chunk that failed.
+  The page beside it keeps working, and the keyboard reaches the control. A chunk that comes late
+  takes the column. The page remembers a column that has shown: drawn again, as when a window
+  narrows and widens, the boundary shows it at once and asks for nothing, where a second request
+  would have let bootRecovery reload the page by itself once its guard had cleared. The boundary
+  catches only a chunk that did not arrive: what `isChunkLoadError` says is one, or any error while
+  bootRecovery's reload is on its way, since the import it quietens resolves to nothing. Any other
+  error in the rail reaches the root boundary and its crash screen, where it can be reported.
+  `isChunkLoadError` also knows Vite's "Unable to preload CSS", which is how a chunk fails when its
+  stylesheet fails too; app-wide, where the root boundary catches such a failure it shows it as an
+  update, as it does a script that did not load. No reload is added: Vite raises those words only
+  once bootRecovery has used its one reload. The column, its stylesheet and its glyph are in the entry only where the gate can open
+  (`REDESIGN_CAN_OPEN` in `core/redesignGate.ts`; the gate's two names moved to
+  `core/redesignNames.ts`, since the head script reads them in Node). The glyph frame moved to
+  `RailIcon.tsx`, so the entry does not carry the icon set.
+- **The rail after an update, offline** (`src/redesignHead.ts`). Every deploy renames the rail's
+  chunk, and the service worker's install fetched only what the page names, so the first offline
+  start after an update had no rail. A build whose gate is open by default names the rail's chunk
+  and stylesheet in its page head, in an inert `<template>` that the worker's install reads and the
+  browser never fetches (a fetched link that failed before boot would set off the boot watchdog).
+  `GATE_CHUNKS` lists the modules; a listed module without a chunk fails the build. A production
+  build with the gate closed keeps its page as it was, and the entry check skips what a template
+  holds, but fails a page that holds `data-gate-chunks`. The head script's test reads the page it
+  writes with pwa-kit's own `firstPaintAssets`, as the worker's install does.
+- **The entry check knows every rail file** (`scripts/lib/production-entry.mjs`): 11 markers, at
+  least one from each rail file that could reach the entry by itself (the glyph set, the rail's
+  model and geometry, the household stylesheet among them), each in the exact form the minifier
+  writes where that is as cheap as a prefix. Five more are the failed column's
+  (`FAILED_COLUMN_MARKERS`: its line, the boundary's log line, the reload glyph and two of its class
+  names), which a production build with the gate closed must not carry in its entry; a closed build
+  has them nowhere, so a unit test holds each to the source file that writes it. CI: a failed check
+  no longer skips the run's browser tests; a last step fails the job.
+- **The start-up, tested by what it does** (`lazyOrbitRail.ts`): asking for the chunk at start-up
+  (the gate open, the layout not the phone's drawer) is `preloadOrbitRailIfShown()`, beside the
+  lazy import, tested with the gate and the layout mocked in place of two tests that read source
+  text.
+- **Focus after a flyout closes** (`OrbitRail.tsx`): a flyout that closes while it holds focus
+  hands focus to its group's token, whatever closed it: the pointer leaving, another group opening
+  under the pointer, or a press elsewhere. Focus used to drop to the page's body.
+  A layout change to or from the open rail, which swaps a group's list for another, now hands focus
+  to the group's token too (the open rail's header): a resize to 1440 px, or another tab pinning the
+  rail, while focus is in a flyout or in the open rail's list. Where focus was is read before the
+  swap reaches the page. When the pointer opens another group's flyout, the token that gets focus
+  back no longer opens its name pill beside it (it did in keyboard modality, 67 by 48 px over the
+  flyout at 1280 x 720): while a flyout is open, no other token opens its pill, fades its satellites
+  or hides the moon.
+- **The rail's own key for open groups**, `railGroupsOpen` (`railModel.ts`). The old sidebar keeps
+  `sidebarGroupsOpen`, whose names and default differ. No migration: no production visitor has rail
+  state.
+- **Enter and Space on the open layout** fold or unfold a group in place and keep focus on its
+  header, so its new state is announced; Right moves in. Flyouts still move focus in.
+- **Lists that mount later** (`OrbitRail.tsx`, `railState.ts`): the size observer watches them
+  too, as the open layout's are, and the width bands look each media query list up by the query it
+  was made from, never by the form the browser writes it back in.
+- **The household chip as a token** (`RailHousehold.tsx`, `OrbitRail.module.css`,
+  `orbitGeometry.ts`): one disc of the layout's token size (40, 44 or 34 px) with the primary
+  profile's two letters, filled as a resting token and never lit, and a satellite on its ring for
+  each other profile in view, placed as a group's are; past eight, the label's count carries the
+  rest. With one profile in view nothing changed. The open rail's label reads
+  "Example Mid Income + 2" from the label column (x 60; with two and three profiles the old label
+  started at 70 and 88), and a long name ends in an ellipsis before the count, which always shows.
+  The captioned rail's caption is the name alone, cut as the other captions are. The accessible
+  name is "Example Mid Income and 2 more profiles" (it was "3 profiles: Example Low Income & Example
+  Mid Income & Example High Income"). On the open rail the chip is drawn as the other foot rows (no
+  outline, the same hover ground and focus ring), its chevron turns while the panel is open, and,
+  as a group's row, it draws no satellites. `satelliteAngle` moved to `orbitGeometry.ts`, shared by
+  the groups and the chip. The popover and its test ids did not change.
+  On the 76 px rail every pill stops at 248 px, the open rail's width, so a long name ends in an
+  ellipsis before the count (a 43-letter name made a 366 px pill). The disc's letters never go under
+  12 px (11.9 px on the open rail's 34 px token). A blank name, which a local-first rename could
+  store before profiles shared one set of rules, reads "Unnamed profile", where the chip had no
+  accessible name. With profiles but none in view the label stays "Not Logged In", as the old
+  sidebar's button says.
+- **The panel's heading** starts on the edge the ticks and the action icons share: x 106 at 1280,
+  278 at 1440 and 118 at 820 wide. It sat 3 px left.
+- **Satellites in sets**: 20 degrees apart along the ring (it was 30). On the 76 px rail the dots
+  inside a group are 9.9 px apart (14.7), and the gap to the next group's is 20.1 px from Planning
+  to Calculators (10.6, closer than a group's own neighbour) and 24.5 px for the others (15.5): 2.0
+  and 2.5 times the spacing inside. On the captioned rail, 10.6 px inside and 42.4 and 47.1
+  between, 4.0 and 4.4 times. The closest two dots are 4.9 px apart, edge to edge.
+- **Satellites give way to the pill**: while a token's name pill is out, on hover or keyboard focus,
+  its satellites fade with it at its pace (120 ms, after the hover's dwell), and so does the moon
+  when it sits on one; they come back as the pill goes.
+- **The wipe**: the new page's lit layer opens over 320 ms from the frame the old one starts
+  closing, and is lit as the moon lands. It started 120 ms later, so on every move both discs were
+  dark for a moment. Sampled on every frame at full speed, in both themes and all three layouts,
+  the darkest frame had 0.5% of a disc lit; now 50%. Reduced motion still swaps at once.
+- **One label column on the open layout**: a group's pages start their labels at x 60, as every
+  other row does. They started at 45.
+- **Tests**: `OrbitRail.test.tsx` (focus after a flyout, the key, Enter and Space, later lists, the
+  chip with one, two, three and twelve profiles, and with a blank name), `ChunkBoundary.test.tsx` (a
+  failed chunk, any other error, a reload on its way, a stalled chunk, a late one, the boundary
+  drawn again), `bootRecovery.test.ts` (Vite's stylesheet failure), `redesignGate.test.ts`
+  (`REDESIGN_CAN_OPEN` against `decideRedesign`), `railState.test.ts` (the paired queries),
+  `orbitGeometry.test.ts` (the satellites' angles and their spacing on both narrow rails),
+  `lazyOrbitRail.test.ts`, `productionEntry.test.ts` (each marker found when its file arrives alone;
+  the failed column's markers in the entry and in their source files; a page that names the
+  gate-open chunks) and `redesignHead.test.ts` (pwa-kit's reading of the page).
+  `tests/redesign/rail.spec.ts` adds focus after a flyout and after a layout change under a list,
+  the pill shut beside another flyout, Enter and Space, the satellites' spacing on both narrow
+  rails, their fade, the chip with several profiles, a long name's pill and the letters' size; it
+  changes the chip's cases (13 rings with the chip's disc; the open chip's label; the captioned
+  caption), the wipe (both layers start at once; no frame dark), the panel's edges (the heading),
+  the open rows (the pages' labels), the cases that store open groups, and reduced motion with a
+  pill out. `rail-loading.spec.ts` adds the failed chunk at each layout's width and a chunk that
+  never comes, `rail-build.spec.ts` the same in a build (one automatic reload, then the column), a
+  stylesheet that fails as well, and a window that narrows and widens after a failure, and
+  `rail-offline.spec.ts` the first offline start after an update between two builds (skipped unless
+  both are given).
+
+### The rail's follow-up: a stall is not a failure, and the household's words (brand redesign, phase one)
+
+With the gate closed nothing changes: a production build draws Dashboard and Transactions at
+1440 x 900 and 390 x 844, light and dark, pixel for pixel as a build of the commit before, with the
+same requests and storage keys. Its entry is the same apart from the hashed chunk names it lists:
+the rail's chunk, which such a build still emits, changed, and so did every name that depends on it.
+
+- **A rail chunk that stalls and then fails reloads nothing by itself** (`core/bootRecovery.ts`,
+  `components/ChunkBoundary.tsx`). After 12 s the column offers Reload, and the person may be typing
+  in the page beside it. The boundary hands the stalled request to bootRecovery
+  (`holdChunkReload`), and that request's failure no longer uses the one automatic reload. Any
+  other chunk that fails still gets it. While a rail request is held, that reload comes a task later
+  and the failure is not quietened first, so the chunk's own boundary may show its error for a
+  moment, and an import with no boundary of its own can raise the root boundary's notice for that
+  one task.
+- **A stall is not a failure** (`ChunkBoundary.tsx`): drawn again after a stall, as when a window
+  narrows and widens, the boundary waits for the same request with the column standing in, and the
+  rail takes the column when the chunk comes. After a failure the column comes back at once and
+  stays until Reload, as before. Neither asks for the chunk again. The boundary has two new optional
+  props: `request` (App passes the rail's `preload`) and `focusOnArrival`.
+- **Focus on arrival**: when a late chunk replaces a column that holds focus, focus moves to the
+  rail's first token (`focusOnArrival="nav a[href]"`, the Dashboard link; by default the part's
+  first control). Focus elsewhere stays where it is, and when the stalled chunk fails instead, the
+  failed column's Reload keeps it.
+- **The keyboard's pill without `:has()`** (`OrbitRail.module.css`): `:has()` sat in the selectors
+  that open a token's name pill and fade its satellites on keyboard focus, so a browser without it
+  dropped those rules. They are plain again, which brings the name back in Chrome 86 to 104 and
+  Firefox 85 to 120 (Safari got `:focus-visible` and `:has()` together, in 15.4). Rules of their
+  own keep the pill shut while another flyout is open, and with reduced motion both only fade, as
+  before. On a token under the pointer and in keyboard focus at once, the pointer's timing now
+  applies. The moon's fade still needs `:has()`.
+- **The household's words** (`RailHousehold.tsx`): one helper gives a profile's name on the chip, in
+  its accessible name, and in the popover's rows and their "Include ..." checkboxes, so a blank name
+  reads "Unnamed profile" in all of them (the popover showed an empty row, and a checkbox named
+  "Include "). With profiles but none in view the chip says "No profile selected", where it said
+  "Not Logged In": RailHousehold says it itself, and its `chipLabel` prop is gone. The old sidebar
+  keeps its words.
+- **The popover follows the rail**: pinning the rail in another tab widens this tab's rail with no
+  resize, and an open popover stayed at x 84 while the rail's edge moved to 248 (1280 x 720). It
+  watches the rail's size while it is open.
+- **Tests**: `rail-loading.spec.ts` reads the placeholder and its box before it waits for the page,
+  since the placeholder becomes the failed column after 12 s and the page can take longer under
+  load; it times the stalled chunk from its request, and adds the rail drawn again during a stall
+  and focus on arrival. `rail-build.spec.ts` adds a stall that fails later (one page load, focus
+  kept) and another chunk's failure during a stall (its reload), `rail.spec.ts` the keyboard's pill
+  without `:has()`, reduced motion with a flyout open and the popover when another tab pins the
+  rail, and `bootRecovery.test.ts`, `ChunkBoundary.test.tsx` and `OrbitRail.test.tsx` the hold, a
+  boundary drawn again after a stall, focus on arrival and the household's words.
+
+### The rail on phones and touch screens (brand redesign, phase one)
+
+With the gate closed nothing renders differently: on production builds, Dashboard and Transactions
+at 1440 x 900 and 390 x 844, light and dark, match a build of the commit before pixel for pixel,
+with the same requests and storage keys (the requests come in an order that varies from load to
+load, as it does between two loads of one build). Such a build carries none of the drawer or the
+strip: App draws them behind `REDESIGN_CAN_OPEN`, and railState's reads of the window fold away
+with it, so the entry's JS is 597 bytes smaller (200 with gzip -9). Its CSS is the same size; only
+the layout sheet's class names have new hashes.
+
+- **The drawer** (`OrbitRail/RailDrawer.tsx`, `RailDrawer.module.css`): at 768 px and under, with
+  the gate open, the rail's column is a drawer behind the `Toggle sidebar` button, where the old
+  sidebar's drawer was. It is the open layout at 304 px (plus the left safe area) with 44 px rows,
+  groups that unfold in place without moving the row that was tapped, no satellites, and Settings,
+  Tours and the household chip in its foot. It slides in from the left over a scrim
+  (`--modal-overlay`) with the rail's motion tokens; everything else in the shell and toasts under
+  the scrim are inert, the page does not scroll (counted `lockDocumentScroll`), the top status-bar
+  band fades under the scrim, and focus moves to the first row. One Escape (after closing an open
+  household popover), the scrim, the toggle and a link close it, and focus goes back to the toggle.
+  Opening a quick entry or dialog from the drawer closes it first, and so does widening the window
+  past a phone's width. On narrow screens the drawer caps its width so at least 56 px of scrim
+  stays tappable; on landscape notched phones the rail and page respect the left safe area, and
+  Settings' sticky icon rail clears the strip from 721 to 768 px. Under reduced motion it does not
+  slide, and the scrim fades at `--motion-fast`.
+- **Whatever holds the column is the drawer**: the rail, its placeholder while the chunk loads
+  (`RailHeld`, a navigation landmark marked busy that can take focus) and the failed column with
+  its Reload. Each says `data-drawer="open"` or `"shut"` and is inert while shut. Opened before the
+  rail arrives, the drawer takes focus on the placeholder, and the rail's first row takes it over
+  when the chunk comes; a shut drawer takes none. A stalled request that fails later still reloads
+  nothing by itself.
+- **The chunk is asked for on a phone too** (`lazyOrbitRail.ts`): as the app starts, as at every
+  other width, so the first press of the toggle finds it there.
+- **The household popover in the drawer** (`RailHousehold.tsx`): it opens over the drawer, centred
+  in its width and above the chip, no taller than the room under the drawer's head, and closes when
+  the drawer shuts.
+- **The top strip** (`RailStrip`): the toggle sits in a strip of its own across the top, 44 px under
+  the top safe area, on the page's ground with a hairline under it, so the page scrolls under the
+  strip and never under the toggle. The toggle is a 44 px square on the drawer's token line, drawn
+  in the page's ink and, when the drawer opens under it, in the drawer's; a tap just under the
+  strip lands on the page. The page starts 12 px under the strip, where it started under the
+  floating toggle; the root's scroll padding follows the strip, the sticky period bar pins 8 px
+  under it as before, and a toast across the top while a dialog is open lands under it. The
+  drawer's head shares the strip's line.
+- **The page's name in the strip**: beside the toggle, where the drawer's wordmark stands when the
+  drawer is open, the strip names the page once the page's own title (its `h1`) has gone under
+  the strip, and all the time on a page without one, such as a page that failed to load. A page
+  whose code is still loading is not named, and another page starts unnamed. The name fades at
+  `--motion-fast`, swaps with no fade under reduced motion, and is hidden from assistive
+  technology, since it repeats the title.
+- **The captioned rail on touch** (`railState.ts`): where nothing hovers (`(hover: none)`), the
+  width that would get the 76 px rail gets the captioned rail instead, since a finger never opens
+  the rail's name pills. From 1024 px it keeps the pin, with a 44 px tap area around it; from 769
+  to 1023 px it has none. The layout follows the media query as it changes.
+- **Fixes**: the chip's disc reads "UP" for a profile whose name is blank, as its name reads
+  "Unnamed profile"; and a part that arrives late sends focus to the first control Tab can reach,
+  passing over disabled, hidden and `tabindex="-1"` ones (`ChunkBoundary.tsx`).
+- **Tests**: `rail-drawer.spec.ts`, `rail-strip.spec.ts` and `rail-touch.spec.ts` (new), at 390 x
+  844 and 360 x 740 with touch and safe-area insets, and at 1180 x 820 and 1366 x 1024 with touch;
+  `rail-phone-helpers.ts` sets the insets through Chromium's override. `rail.spec.ts`,
+  `rail-loading.spec.ts`, `rail-build.spec.ts` and `rail-offline.spec.ts` now expect the drawer
+  where a phone's width kept the old sidebar. `a11y-phone.spec.ts` measures the drawer's words with
+  the gate open and reads the menu's "primary" after it has faded in; `quick-entry-phone.spec.ts`
+  opens a group in the drawer to reach its page and reads whether the profile menu is open without
+  waiting for it. Unit: `RailStrip.test.tsx` (new), and `OrbitRail.test.tsx`, `railState.test.ts`,
+  `lazyOrbitRail.test.ts` and `ChunkBoundary.test.tsx` for the drawer's marks, the touch modes, the
+  request on a phone, the blank name and the first reachable control; `floatingEdges.test.ts` counts
+  the strip as part of the app frame, painted in `--bg`, as it does the strip under the status bar.
+
+### CI: the pull request browser job runs in two shards
+
+- **The smoke subset is split two ways on pull requests** (`.github/workflows/e2e.yml`). One job ran all of
+  it. At 224 tests that took 17 to 24 minutes of the job's 25-minute bound (twelve runs, 4 to 10 Dec), and on
+  10 Dec a run was cancelled with nothing failed after its browser download took six minutes. Each shard now
+  runs about 113 tests on its own Worker and database. On a pull request the job names become
+  `E2E Tests (1/2)` and `E2E Tests (2/2)`. A push to main still runs the whole suite in four shards.
+
+### A chunk whose stylesheet does not load (with the redesign gate closed too)
+
+- `isChunkLoadError` (`core/bootRecovery.ts`) also matches Vite's "Unable to preload CSS", the error a
+  lazily loaded chunk gives when its stylesheet does not arrive. Vite raises it only once bootRecovery
+  has used its one automatic reload, so no reload is added: the change is in what shows after that.
+  Where the root boundary catches the failure, "Update available" replaces the crash screen, as for a
+  script that did not arrive. A lazily loaded page's own boundary still shows "Page Error". Found
+  while the rail got a boundary of its own; it is the one change of that work that applies with the
+  gate closed. Covered in `bootRecovery.test.ts`.
+
+### Bank import: expanded built-in Croatian and worldwide category rules
+
+- **Broader mainstream merchant coverage and substring-collision guards**
+  (`shared/bankImport/categoryRules.ts`,
+  `frontend/src/core/bankImport/__tests__/categoryGroups.test.ts`):
+  - Expands `DEFAULT_CATEGORY_RULES` (Croatian) across Groceries, Subscriptions, Bank Fees,
+    Utilities, Salary (`neto plaća`/`neto placa`, `naknada za bolovanje` beating `naknad`),
+    Healthcare (`farmacia`, `hzzo`, `dopunsko`/`dopunsko zdravstveno`/`dopunskog zdravstvenog` and
+    `premija za dzo`, longer than `osiguranj` in Utilities so untruncated supplemental health
+    insurance strings stay under Healthcare), Eating out (`gelateria`, `wolt`, `glovo`, `uber eats`,
+    `ubereats`, `bolt food`, `boltfood`), Shopping, Transportation (`hž putnički`/`hzpp`, `garage`,
+    `uber`, `bolt`), and adds Croatian `Entertainment` (including `steam` and `playstation`, moved
+    from Shopping to match Worldwide) and `Travel` rules.
+  - Expands `DEFAULT_CATEGORY_RULES_WORLDWIDE` with global AI/cloud subscriptions (`chatgpt`,
+    `claude`, `elevenlabs`, `midjourney`, `proton`, `google play`, `google cloud`), delivery apps
+    (`ubereats`, `bolt food`, `boltfood`, `wolt`, `glovo`), and retail descriptors (`amzn mktp`,
+    `hennesmauritz`, `stradivarius`, `bershka`, `zalando`).
+  - Replaces bare `apple` (Croatian) and bare `hbo` (both groups) in `Subscriptions` with explicit
+    product descriptors (`apple.com/bill`, `apple.com`, `apple music`, `apple tv`, `apple one`,
+    `icloud`, `itunes`, `app store`, `hbo max`) so `Apple Pay <merchant>` charges fall through to
+    the merchant rule and English words containing `hbo` (such as `dashboard` or `neighborhood`) do
+    not false-match `Subscriptions`.
 
 ### Lines for CHANGELOG.md when the benchmarks gate opens
 

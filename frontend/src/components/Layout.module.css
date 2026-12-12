@@ -111,7 +111,8 @@
 }
 
 .sidebar-logo p {
-  font-size: 11px;
+  /* The tagline: the 12px floor for words (review D8). */
+  font-size: 12px;
   color: var(--sidebar-text);
   margin-top: 2px;
 }
@@ -218,7 +219,8 @@
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--sidebar-text);
-  opacity: 0.65;
+  /* 5.4:1 on the sidebar in both themes; at 0.65 it was 4.3:1. */
+  opacity: 0.75;
   transition: all 0.15s;
 }
 
@@ -250,10 +252,23 @@
   border-left: 1px solid rgba(255, 255, 255, 0.1);
 }
 
+/* Room under the last line of every page for the quick add button (.fab: 56 px at 22 px from the
+   bottom, its 6 px ring, and 12 px to spare), above a phone's home indicator when it has one: the
+   button stands on the safe-area inset, so the strip grows with it. With less, the end of a page
+   could never be scrolled out from under it. The root keeps the same strip for anything scrolled
+   into view from below. */
+:global(:root) {
+  --fab-clearance: calc(96px + env(safe-area-inset-bottom, 0px));
+}
+
+:global(html) {
+  scroll-padding-bottom: var(--fab-clearance);
+}
+
 .main {
   flex: 1;
   margin-left: 240px;
-  padding: 24px 32px;
+  padding: 24px 32px var(--fab-clearance);
   min-height: 100vh;
   /* clip (not auto): keeps the no-horizontal-page-scroll rule but, unlike auto/scroll/hidden,
      does NOT make .main a scroll container — so position: sticky children (e.g. the Settings
@@ -335,7 +350,7 @@
     margin-left: 0;
     /* Clear the fixed hamburger toggle (top: ~12px + 36px tall) so page titles
        are never rendered underneath it. */
-    padding: calc(56px + env(safe-area-inset-top, 0px)) 16px 16px;
+    padding: calc(56px + env(safe-area-inset-top, 0px)) 16px var(--fab-clearance);
     /* clip, matching the base rule — `hidden` here would make .main a scroll container on a phone
        and unpin every sticky child, which is the whole reason the base rule says clip. */
     overflow-x: clip;
@@ -361,7 +376,7 @@
 
 @media (max-width: 480px) {
   .main {
-    padding: calc(56px + env(safe-area-inset-top, 0px)) 10px 12px;
+    padding: calc(56px + env(safe-area-inset-top, 0px)) 10px var(--fab-clearance);
     overflow-x: clip;
   }
 
@@ -410,6 +425,14 @@
     display: flex;
   }
 
+  /* The button stays 36px, so nothing below it moves, and the tap lands on a 46px square around
+     it (review D2). */
+  .mobile-toggle::before {
+    content: '';
+    position: absolute;
+    inset: -5px;
+  }
+
   /* Whatever the page scrolls into view stops below the toggle, not under it: a section scrolled
      to the top (Tags' rules), a fragment, or an element taking focus. `.main`'s top padding
      clears the toggle only at the top of the page. A section's own scroll margin adds to this,
@@ -429,7 +452,7 @@
 
 @media (max-width: 380px) {
   .main {
-    padding: calc(56px + env(safe-area-inset-top, 0px)) 8px 12px;
+    padding: calc(56px + env(safe-area-inset-top, 0px)) 8px var(--fab-clearance);
   }
 
   .page-header h2 {
@@ -506,7 +529,8 @@
 .fab {
   position: fixed;
   right: var(--fab-offset);
-  bottom: var(--fab-offset);
+  /* Above the home indicator on a phone with one (viewport-fit=cover lets the page run under it). */
+  bottom: calc(var(--fab-offset) + env(safe-area-inset-bottom, 0px));
   z-index: 90;
   width: var(--fab-size);
   height: var(--fab-size);
@@ -565,9 +589,12 @@
    under it on 11 of 19 pages at 390 px wide and 2 of 19 at 1440 (measured 19 Nov 2026).
 
    This comes after every `.main` padding shorthand above on purpose: a shorthand later in the file
-   would reset the bottom padding. tests/floating-button-room.spec.ts measures the result. */
+   would reset the bottom padding. tests/floating-button-room.spec.ts measures the result.
+
+   On a phone with a home indicator the button stands on the safe-area inset (`.fab` above), so
+   the room grows by the same inset. */
 .main {
-  padding-bottom: calc(var(--fab-size) + 2 * var(--fab-offset));
+  padding-bottom: calc(var(--fab-size) + 2 * var(--fab-offset) + env(safe-area-inset-bottom, 0px));
 }
 
 /* The app shell: sidebar, pages, floating button and the overlays that belong to them. It has no
@@ -582,4 +609,38 @@
 
 .shell[inert] {
   visibility: hidden;
+}
+
+/* The Orbit rail (brand redesign, behind core/redesignGate.ts) in place of the sidebar: App sets
+   data-rail on the shell to the rail's layout, and main moves over by the rail's width, the same
+   --rail-offset the rail draws itself at. A phone's is 'drawer', with no offset: the rail is a
+   drawer over the page there (OrbitRail/RailDrawer.module.css). */
+.shell[data-rail='rail'] {
+  --rail-offset: calc(76px + env(safe-area-inset-left, 0px));
+}
+
+.shell[data-rail='captioned'] {
+  --rail-offset: calc(88px + env(safe-area-inset-left, 0px));
+}
+
+.shell[data-rail='open'] {
+  --rail-offset: calc(248px + env(safe-area-inset-left, 0px));
+}
+
+.shell[data-rail] .main {
+  margin-left: var(--rail-offset);
+}
+
+/* The rail's column while its chunk loads (App's ChunkBoundary): the rail's box and ground
+   (.rail in OrbitRail/OrbitRail.module.css) with nothing on it, so when the rail arrives it only
+   draws its tokens, and nothing beside it moves. */
+.rail-placeholder {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 100;
+  width: var(--rail-offset);
+  border-right: 1px solid var(--sidebar-line);
+  background: var(--sidebar-bg);
 }

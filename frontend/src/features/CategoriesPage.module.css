@@ -63,7 +63,7 @@
 }
 
 .categories-page .tab.active {
-  color: var(--primary);
+  color: var(--primary-text);
   border-bottom-color: var(--primary);
 }
 
@@ -147,11 +147,11 @@
 }
 
 .categories-page .spending-amount.income {
-  color: var(--income);
+  color: var(--income-text);
 }
 
 .categories-page .spending-amount.expense {
-  color: var(--expense);
+  color: var(--expense-text);
 }
 
 .categories-page .spending-label {
@@ -266,7 +266,7 @@
 }
 
 .tab.active {
-  color: var(--primary);
+  color: var(--primary-text);
   border-bottom-color: var(--primary);
 }
 
@@ -331,6 +331,25 @@
   font-weight: 500;
 }
 
+.category-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.excluded-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  background: color-mix(in oklab, var(--accent-warm, var(--primary)) 14%, transparent);
+  border: 1px solid color-mix(in oklab, var(--accent-warm, var(--primary)) 35%, var(--border));
+}
+
 .category-actions {
   display: flex;
   gap: 4px;
@@ -368,11 +387,11 @@
 }
 
 .spending-amount.income {
-  color: var(--income);
+  color: var(--income-text);
 }
 
 .spending-amount.expense {
-  color: var(--expense);
+  color: var(--expense-text);
 }
 
 /*
@@ -430,7 +449,7 @@
 }
 
 .meter-note.over {
-  color: var(--danger);
+  color: var(--danger-text);
   font-weight: 600;
 }
 
@@ -539,7 +558,7 @@
 }
 
 .over {
-  color: var(--danger);
+  color: var(--danger-text);
 }
 
 .page-header {

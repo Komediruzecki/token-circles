@@ -3,10 +3,14 @@
  * Wrapper for Chart.js with reactive updates and export functionality
  */
 import { createEffect, createMemo, createSignal, ErrorBoundary, onCleanup } from 'solid-js'
+import { createLongPressController } from '../utils/useTraceTrigger'
+import { extractChartElementHit } from './Chart'
 import ChartContainer from './ChartContainer.module.css'
 import { paintTooltipsAsFloating } from './chartFloatingTooltip'
+import { setChartFontForGate } from './chartFontDefaults'
 import ExportChartButton from './ExportChartButton'
 import type * as ChartJS from 'chart.js/auto'
+import type { ChartElementHit } from './Chart'
 
 export interface ChartWrapperProps {
   type: 'line' | 'bar' | 'doughnut' | 'pie' | 'polarArea' | 'radar' | 'bubble' | 'scatter'
@@ -16,6 +20,7 @@ export interface ChartWrapperProps {
   showExport?: boolean
   filename?: string
   onReady?: (chart: ChartJS.Chart) => void
+  onElementClick?: (hit: ChartElementHit) => void
 }
 
 export default function ChartWrapper(props: ChartWrapperProps) {
@@ -23,6 +28,19 @@ export default function ChartWrapper(props: ChartWrapperProps) {
 
   let canvasRef: HTMLCanvasElement | null = null
   let cancelled = false
+
+  const longPress = createLongPressController<ChartElementHit>((hit) => {
+    props.onElementClick?.(hit)
+  })
+
+  const hitAtEvent = (event: Event): ChartElementHit | null => {
+    const inst = chartInstance()
+    if (!inst) return null
+    const elements = inst.getElementsAtEventForMode(event, 'nearest', { intersect: true }, false)
+    const first = elements[0]
+    if (!first) return null
+    return extractChartElementHit(inst, first.datasetIndex, first.index)
+  }
 
   // Watch for theme changes via MutationObserver
   const [isDark, setIsDark] = createSignal(
@@ -54,6 +72,7 @@ export default function ChartWrapper(props: ChartWrapperProps) {
       .then(({ default: ChartJS }) => {
         if (cancelled) return
         paintTooltipsAsFloating(ChartJS)
+        setChartFontForGate(ChartJS)
 
         // Destroy existing chart
         const existingChart = chartInstance()
@@ -137,10 +156,28 @@ export default function ChartWrapper(props: ChartWrapperProps) {
         // object often omits maintainAspectRatio; Chart.js then defaults it to true and the
         // chart (esp. a doughnut) balloons to the full container width instead of filling the
         // fixed-height container. Other option keys keep the caller's (or default) values.
+        const baseOptions = props.options ?? defaultOptions
+        const callerOnClick = (baseOptions as ChartJS.ChartOptions).onClick
+        const onElementClick = props.onElementClick
         const options = {
-          ...(props.options ?? defaultOptions),
+          ...baseOptions,
           responsive: true,
           maintainAspectRatio: false,
+          onClick:
+            onElementClick || callerOnClick
+              ? (
+                  event: ChartJS.ChartEvent,
+                  elements: ChartJS.ActiveElement[],
+                  inst: ChartJS.Chart
+                ) => {
+                  callerOnClick?.(event, elements, inst)
+                  if (longPress.consumeFired()) return
+                  if (onElementClick && elements.length > 0) {
+                    const first = elements[0]!
+                    onElementClick(extractChartElementHit(inst, first.datasetIndex, first.index))
+                  }
+                }
+              : undefined,
         }
 
         const newChart = new ChartJS(ctx, {
@@ -159,6 +196,7 @@ export default function ChartWrapper(props: ChartWrapperProps) {
 
   onCleanup(() => {
     cancelled = true
+    longPress.cancel()
     const existingChart = chartInstance()
     if (existingChart) {
       existingChart.destroy()
@@ -199,7 +237,32 @@ export default function ChartWrapper(props: ChartWrapperProps) {
         {props.showExport && props.filename && (
           <ExportChartButton filename={props.filename} chart={chartInstance()} />
         )}
-        <canvas ref={(canvas: HTMLCanvasElement) => (canvasRef = canvas)} />
+        <canvas
+          ref={(canvas: HTMLCanvasElement) => (canvasRef = canvas)}
+          onContextMenu={(e) => {
+            if (!props.onElementClick) return
+            const hit = hitAtEvent(e)
+            if (!hit) return
+            e.preventDefault()
+            longPress.cancel()
+            props.onElementClick(hit)
+          }}
+          onPointerDown={(e) => {
+            if (!props.onElementClick) return
+            const hit = hitAtEvent(e)
+            if (hit) longPress.start(e, hit)
+          }}
+          onPointerMove={(e) => {
+            longPress.move(e)
+          }}
+          onPointerUp={() => {
+            longPress.end()
+          }}
+          onPointerCancel={() => {
+            longPress.cancel()
+          }}
+          style={{ cursor: props.onElementClick ? 'pointer' : undefined }}
+        />
       </div>
     </ErrorBoundary>
   )

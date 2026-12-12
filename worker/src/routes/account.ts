@@ -116,7 +116,15 @@ accountRoutes.delete('/api/account', requireAuth, async (c) => {
   // What the account kept about itself: the setup wizard's record, the tours, the cards hidden.
   P('DELETE FROM user_state WHERE user_id = ?', userId);
   P('DELETE FROM error_logs WHERE user_id = ?', userId);
+  // Multi-user household memberships, invites, and orphaned households.
+  P('DELETE FROM household_invites WHERE invited_by = ?', userId);
+  if (address) {
+    P('DELETE FROM household_invites WHERE LOWER(invited_email) = ?', address);
+  }
+  P('DELETE FROM household_members WHERE user_id = ?', userId);
+  P('UPDATE households SET created_by = NULL WHERE created_by = ?', userId);
   P('DELETE FROM profiles WHERE user_id = ?', userId);
+  P('DELETE FROM households WHERE id NOT IN (SELECT DISTINCT household_id FROM household_members)');
   P('DELETE FROM users WHERE id = ?', userId);
   await c.env.DB.batch(stmts);
 

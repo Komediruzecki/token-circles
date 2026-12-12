@@ -41,6 +41,7 @@ import {
   signInWithPassword,
   storedMode,
 } from './boot'
+import { clickLogout, expectNoLogout, expectSignedIn } from './signed-in'
 import type { Boot } from './boot'
 import { accountMade, confirmAccount, sql, sqlRows } from './db'
 import { E2E_API_BASE, E2E_BASE } from './e2e-constants'
@@ -148,12 +149,12 @@ async function finishSignUp(page: Page, email: string): Promise<void> {
   await expect(page.getByTestId('finish-signup-address')).toHaveText(masked(email), {
     timeout: 30_000,
   })
-  await expect(page.getByRole('button', { name: 'Logout' })).toHaveCount(0)
+  await expectNoLogout(page)
   await expect(page.locator('#finish-signup-email')).toHaveValue('')
   await page.locator('#finish-signup-email').fill(email)
   await page.locator('#finish-signup-password').fill(PASSWORD)
   await page.getByTestId('finish-signup-submit').click()
-  await expect(page.getByRole('button', { name: 'Logout' })).toBeVisible({ timeout: 30_000 })
+  await expectSignedIn(page, 30_000)
 }
 
 /** Send the address and password on the finish step, and see that the link can't finish there. */
@@ -165,7 +166,7 @@ async function cannotFinish(page: Page, email: string): Promise<void> {
   await page.locator('#finish-signup-password').fill(PASSWORD)
   await page.getByTestId('finish-signup-submit').click()
   await expect(page.getByTestId('finish-signup-gone')).toHaveText(GONE, { timeout: 30_000 })
-  await expect(page.getByRole('button', { name: 'Logout' })).toHaveCount(0)
+  await expectNoLogout(page)
 }
 
 /** Sign in on the sign-in screen with the right password, and see it refused. */
@@ -174,7 +175,7 @@ async function refusedSignIn(page: Page, email: string): Promise<void> {
   await page.locator('#login-password').fill(PASSWORD)
   await page.locator('button[type="submit"]').click()
   await expect(page.getByTestId('login-error')).toHaveText(REFUSED, { timeout: 30_000 })
-  await expect(page.getByRole('button', { name: 'Logout' })).toHaveCount(0)
+  await expectNoLogout(page)
 }
 
 /** An account signed in on `api` whose address is confirmed, with a change to `next` waiting. */
@@ -333,7 +334,7 @@ for (const boot of BOOTS) {
         expect(await marker(context)).toBeUndefined()
         expect(await sessionOf(context)).toBeDefined()
         await land(page, fragment)
-        await expect(page.getByRole('button', { name: 'Logout' })).toBeVisible({ timeout: 30_000 })
+        await expectSignedIn(page, 30_000)
         await expect(toast(page, CONFIRMED)).toBeVisible({ timeout: 30_000 })
         expect(await storedMode(page)).toBe('self-hosted')
       } finally {
@@ -368,7 +369,7 @@ for (const boot of BOOTS) {
         expect(await sessionOf(context)).toBeUndefined()
         await page.reload()
         await expect(page.locator('#login-email')).toBeVisible({ timeout: 30_000 })
-        await expect(page.getByRole('button', { name: 'Logout' })).toHaveCount(0)
+        await expectNoLogout(page)
       } finally {
         await deleteRunAccounts(there, [email])
         await elsewhere.close()
@@ -496,7 +497,7 @@ for (const boot of BOOTS) {
         expect(accountState(email)).toMatchObject({ email_verified: 0, waiting: 1 })
         expect(accountState(other)).toMatchObject({ email_verified: 1 })
 
-        await page.getByRole('button', { name: 'Logout' }).click()
+        await clickLogout(page)
         // Signed out, the screen asks for the password of the address the link waits for.
         await finishSignUp(page, email)
 
@@ -654,7 +655,7 @@ for (const boot of BOOTS) {
         const fragment = await openLink(page, await plantLink(email, 'confirm'))
         expect(fragment).toBe('#everified=1&signed_in=1')
         await land(page, fragment)
-        await expect(page.getByRole('button', { name: 'Logout' })).toBeVisible({ timeout: 30_000 })
+        await expectSignedIn(page, 30_000)
         await expect(toast(page, CONFIRMED)).toBeVisible({ timeout: 30_000 })
         expect(accountState(email)).toMatchObject({ email_verified: 1, waiting: 0 })
       } finally {
@@ -682,7 +683,7 @@ for (const boot of BOOTS) {
         await expect(page.getByTestId('confirm-email-address')).toHaveText(email, {
           timeout: 30_000,
         })
-        await expect(page.getByRole('button', { name: 'Logout' })).toHaveCount(0)
+        await expectNoLogout(page)
 
         // Send the link again, signed in: a fresh one.
         sql(`DELETE FROM rate_limits WHERE bucket = 'resend-verification:${email}'`)
@@ -705,7 +706,7 @@ for (const boot of BOOTS) {
         const fragment = await openLink(page, await plantLink(email, 'confirm'))
         expect(fragment).toBe('#everified=1&signed_in=1')
         await land(page, fragment)
-        await expect(page.getByRole('button', { name: 'Logout' })).toBeVisible({ timeout: 30_000 })
+        await expectSignedIn(page, 30_000)
         await expect(toast(page, CONFIRMED)).toBeVisible({ timeout: 30_000 })
         expect(accountState(email)).toMatchObject({ email_verified: 1, waiting: 0 })
       } finally {

@@ -43,6 +43,21 @@
   --color: #eaf0ff;
   --sidebar-text: #9fb0d6;
   --sidebar-active-text: #eaf0ff;
+  /* The Orbit rail (the redesign's sidebar, behind core/redesignGate.ts). The sidebar is navy in
+     both themes, so these differ only in the raised surface, which follows --sidebar-bg. Measured
+     on --sidebar-bg: --sidebar-text 9.04:1 and --sidebar-mute 6.66:1; a --sidebar-line-strong
+     ring on a --sidebar-token disc 2.29:1, and the bare line 2.07:1; --sidebar-accent 7.30:1,
+     and 6.68:1 on --sidebar-raise. A pill or flyout opens over the page, so its edge, laid over
+     --sidebar-raise, reads 3.30:1 on the lightest dark ground, --surface (floatingEdges.test.ts). */
+  --sidebar-raise: #0d1530;
+  --sidebar-edge: rgba(110, 155, 255, 0.65);
+  --sidebar-line: rgba(159, 176, 214, 0.17);
+  --sidebar-line-strong: rgba(110, 155, 255, 0.4);
+  --sidebar-token: rgba(110, 155, 255, 0.07);
+  --sidebar-hover: rgba(110, 155, 255, 0.11);
+  --sidebar-mute: #8696bd;
+  --sidebar-focus: #eaf0ff;
+  --sidebar-accent: #6e9bff;
   --chart-legend-text: #eaf0ff;
 
   /* Borders */
@@ -69,6 +84,8 @@
   --on-primary: #0a0e1c;
   --primary-bg: rgba(110, 155, 255, 0.12);
   --primary-strong: #3b6fe0;
+  /* Text in the action hue. --primary already reads 6.2:1 on --surface here. */
+  --primary-text: #6e9bff;
   --success: #22c55e;
   /* Small text in the success hue, such as a circle check's "Met": 7.4:1 on --surface and 8.4:1 on
      --bg, so the dark theme uses --success itself. */
@@ -85,11 +102,25 @@
      dark theme uses --warning itself. */
   --warning-text: #f0a860;
   --info: #6e9bff;
+  /* A solid fill that carries words, such as an "On Track" badge, and --on-fill for the words.
+     White on these hues is 2.0:1 to 3.8:1; the night ink reads 8.4:1 on success, 5.1:1 on
+     danger, 9.6:1 on warning and 7.1:1 on info. */
+  --on-fill: #0a0e1c;
+  --success-fill: #22c55e;
+  --danger-fill: #ef4444;
+  --warning-fill: #f0a860;
+  --info-fill: #6e9bff;
 
   /* Semantic money — reserved for numbers, never decoration */
   --income: #7dffb0;
   --expense: #ff9d9d;
   --transfer: #93b4ff;
+  /* An income or expense amount in words: the dark theme's money colours already read as text. */
+  --income-text: #7dffb0;
+  --expense-text: #ff9d9d;
+  /* The letter on a subscription's avatar when no brand matched: 8.4:1 on --surface, where the
+     brand indigo #6366f1 is 3.7:1. */
+  --avatar-letter: #a5b4fc;
 
   /* Badges */
   --badge-income-bg: rgba(125, 255, 176, 0.12);
@@ -163,7 +194,6 @@
   --dropdown-border: rgba(110, 155, 255, 0.14);
   --dropdown-text: #c6d2ee;
   --income-bg: linear-gradient(135deg, rgba(125, 255, 176, 0.16) 0%, rgba(125, 255, 176, 0.1) 100%);
-  --income-text: #b8ffd6;
 }
 
 /* Atmosphere: fixed radial night-sky glow behind everything. */

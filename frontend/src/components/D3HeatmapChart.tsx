@@ -4,8 +4,10 @@
  * with HTML tooltip and click drill-down
  */
 import { createEffect, onCleanup, onMount } from 'solid-js'
+import { formatDate } from '../../../shared/dateFormat'
 import { formatCurrency } from '../core/api'
 import { theme, THEME_SCOPES } from '../core/theme'
+import { createLongPressController } from '../utils/useTraceTrigger'
 import type * as D3 from 'd3'
 
 let d3Module: typeof D3 | null = null
@@ -21,6 +23,8 @@ interface Props {
   type: 'income' | 'expense'
   height?: number
   onDayClick?: (dateStr: string, amount: number) => void
+  /** Invoked on right-click or 450ms touch long-press of a day cell. */
+  onDayTrace?: (dateStr: string, amount: number) => void
 }
 
 export default function D3HeatmapChart(props: Props) {
@@ -33,6 +37,12 @@ export default function D3HeatmapChart(props: Props) {
   // Set when the chart goes. A render still waiting for d3 then stops: drawing on, it would put up
   // a new tooltip that nothing removes.
   let gone = false
+  const longPress = createLongPressController<{ dateStr: string; amount: number }>(
+    ({ dateStr, amount }) => {
+      const handler = props.onDayTrace ?? props.onDayClick
+      handler?.(dateStr, amount)
+    }
+  )
 
   const ensureTooltip = () => {
     if (!tooltipEl || !tooltipScope?.isConnected) {
@@ -150,7 +160,7 @@ export default function D3HeatmapChart(props: Props) {
       .on('mouseover', (event: MouseEvent, d: Date) => {
         if (!tooltipEl) return
         const val = getValue(d)
-        const dateLabel = d3.timeFormat('%b %d, %Y')(d)
+        const dateLabel = formatDate(d)
         const amountLabel = formatCurrency(val)
         tooltipEl.innerHTML =
           val > 0 ? `${dateLabel}: ${amountLabel} ${props.type}` : `${dateLabel}: No ${props.type}`
@@ -167,10 +177,34 @@ export default function D3HeatmapChart(props: Props) {
         if (!tooltipEl) return
         tooltipEl.style.display = 'none'
       })
+      .style('cursor', props.onDayClick || props.onDayTrace ? 'pointer' : 'default')
       .on('click', (_event: MouseEvent, d: Date) => {
+        if (longPress.consumeFired()) return
         const dateStr = d3.timeFormat('%Y-%m-%d')(d)
         const val = getValue(d)
         if (props.onDayClick) props.onDayClick(dateStr, val)
+      })
+      .on('contextmenu', (event: MouseEvent, d: Date) => {
+        const handler = props.onDayTrace ?? props.onDayClick
+        if (!handler) return
+        event.preventDefault()
+        longPress.cancel()
+        const dateStr = d3.timeFormat('%Y-%m-%d')(d)
+        handler(dateStr, getValue(d))
+      })
+      .on('pointerdown', (event: PointerEvent, d: Date) => {
+        if (!props.onDayTrace && !props.onDayClick) return
+        const dateStr = d3.timeFormat('%Y-%m-%d')(d)
+        longPress.start(event, { dateStr, amount: getValue(d) })
+      })
+      .on('pointermove', (event: PointerEvent) => {
+        longPress.move(event)
+      })
+      .on('pointerup', () => {
+        longPress.end()
+      })
+      .on('pointercancel', () => {
+        longPress.cancel()
       })
 
     // Legend
@@ -211,6 +245,7 @@ export default function D3HeatmapChart(props: Props) {
     if (containerRef) observer.observe(containerRef)
     onCleanup(() => {
       gone = true
+      longPress.cancel()
       observer.disconnect()
       tooltipScope?.remove()
     })

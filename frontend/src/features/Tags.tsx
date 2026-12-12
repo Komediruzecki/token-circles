@@ -13,6 +13,7 @@
  *    bulk write happens.
  */
 import { createEffect, createMemo, createResource, createSignal, For, on, Show } from 'solid-js'
+import { formatDate } from '../../../shared/dateFormat'
 import {
   describeTagRuleCriteria,
   EMPTY_TAG_RULE_CRITERIA,
@@ -24,6 +25,7 @@ import Chart from '../components/Chart'
 import ConfirmButton from '../components/ConfirmButton'
 import { Field, FormNotice, SubmitButton } from '../components/form'
 import OrbitalDivider from '../components/OrbitalDivider'
+import PageTitle from '../components/PageTitle'
 import PeriodBar from '../components/PeriodBar'
 import { api, errorStatus, formatCurrency, showToast } from '../core/api'
 import { plainMessage } from '../core/apiError'
@@ -70,10 +72,7 @@ function newDraft(tagId: number): RuleDraft {
 }
 
 function monthLabel(month: string): string {
-  const [year, m] = month.split('-')
-  if (!year || !m) return month
-  const date = new Date(Number(year), Number(m) - 1, 1)
-  return date.toLocaleDateString('en-US', { month: 'short', year: '2-digit' })
+  return formatDate(month, 'month')
 }
 
 export default function Tags() {
@@ -503,6 +502,16 @@ export default function Tags() {
         <button
           class={styles.ghostButton}
           type="button"
+          data-test-id={`tag-analytics-${tag.id}`}
+          onClick={() => {
+            window.location.hash = `#analytics?tag=${tag.id}`
+          }}
+        >
+          Analytics
+        </button>
+        <button
+          class={styles.ghostButton}
+          type="button"
           onClick={() => {
             openEditTag(tag)
           }}
@@ -597,7 +606,7 @@ export default function Tags() {
     <div class={`${styles.page} page page-tags page-enter`}>
       <div class={styles.pageHeader}>
         <div>
-          <h2 data-tour="tags-header">Tags</h2>
+          <PageTitle data-tour="tags-header">Tags</PageTitle>
           <p>
             Cross-cutting labels with saved filters — tag a company, a project or a trip across any
             number of categories, then chart it.
@@ -1160,7 +1169,7 @@ export default function Tags() {
                               <For each={result().sample}>
                                 {(row) => (
                                   <li>
-                                    <span>{row.date}</span>
+                                    <span>{formatDate(row.date)}</span>
                                     <span class={styles.sampleDesc}>{row.description}</span>
                                     <span class={styles.sampleAmount}>
                                       {formatCurrency(row.amount)}
