@@ -12,7 +12,9 @@ import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { onboardingDecided } from '../../tests/onboarding-decided'
 import {
+  getCurrentProfile,
   getIsAuthenticated,
+  getProfiles,
   setCurrentProfile,
   setIsAuthenticated,
   setIsLoginModalOpen,
@@ -44,6 +46,8 @@ const worker = vi.hoisted(() => ({
   sent: [] as string[],
   /** When set, /api/auth/me answers only once this settles: a slow network. */
   meHeld: null as Promise<void> | null,
+  /** When set, /api/profiles answers only once this settles. */
+  profilesHeld: null as Promise<void> | null,
 }))
 
 function workerStandIn() {
@@ -52,6 +56,7 @@ function workerStandIn() {
     const method = init.method ?? 'GET'
     if (path.startsWith('/api/')) worker.sent.push(`${method} ${path}`)
     if (path === '/api/auth/me' && worker.meHeld) await worker.meHeld
+    if (path === '/api/profiles' && worker.profilesHeld) await worker.profilesHeld
     const me = worker.me
     if (path === '/api/auth/me') return me ? json(me) : json({ error: 'Unauthorized' }, 401)
     if (path === '/api/auth/logout') {
@@ -86,6 +91,7 @@ beforeEach(() => {
   worker.me = null
   worker.sent.length = 0
   worker.meHeld = null
+  worker.profilesHeld = null
   setIsAuthenticated(false)
   setIsLoginModalOpen(false)
   setShowDropdown(false)
@@ -269,5 +275,32 @@ describe('an App closed before its start-up answers', () => {
 
     expect(getIsAuthenticated()).toBe(false)
     expect(apiSent()).toEqual([])
+  })
+
+  // A closed App's late profile list used to land anyway: it filled the shared list, picked a
+  // current profile and saved the selection. After a test file ends, that landing runs with jsdom
+  // gone, and its first localStorage read threw an unhandled TypeError that failed a green run.
+  it('leaves the profile list and the saved selection to the App that is still open', async () => {
+    let answer!: () => void
+    worker.profilesHeld = new Promise<void>((resolve) => (answer = resolve))
+    worker.me = CONFIRMED
+    await mountApp()
+    await vi.waitFor(() => {
+      expect(worker.sent).toContain('GET /api/profiles')
+    }, waitLong)
+    dispose?.()
+    dispose = undefined
+
+    answer()
+    // Read the list again: this answer comes after the closed App's, so its start-up has run on by
+    // then.
+    const { api } = await import('../core/api')
+    await api.getProfiles()
+    await new Promise((r) => setTimeout(r, 0))
+
+    expect(getProfiles()).toEqual([])
+    expect(getCurrentProfile()).toBeNull()
+    expect(localStorage.getItem('currentProfileId')).toBeNull()
+    expect(localStorage.getItem('selectedProfileIds')).toBeNull()
   })
 })

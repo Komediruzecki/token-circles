@@ -3489,6 +3489,27 @@ check')` first, as the cushion and debt cases do.
 
 ### Fixed
 
+- **A closed App drops its late profile list.** A full frontend run sometimes ended with every
+  test passing and one unhandled error, so it exited 1:
+  `TypeError: localStorage.getItem is not a function` in `loadProfiles` (App.tsx), charged to
+  `onboardingHoldsPageBehind.test.tsx`. It came up in 2 of 4 full runs on #725's head on 4 Dec.
+  `loadProfiles` waits on `api.getProfiles()` and then writes the shared profile list, the current
+  profile and the saved selection without asking whether the App that called it is still open;
+  the start-up in `onMount` checked its `disposed` flag only after `loadProfiles` returned. A test
+  that closed the App during that wait left the rest to run later, and when its file had ended by
+  then, jsdom was gone: Node 25's own `localStorage` is an empty object without
+  `--localstorage-file`, so it has no `getItem`. `loadProfiles` now takes a `closed` check and
+  stops right after its read when the caller has closed. The start-up passes `() => disposed`;
+  sign-in, sign-out and a new profile call it as before. That file is the one hit because its
+  `beforeEach` never resets the store's `loading` flag, so from its second test on the shell shows
+  before that App's start-up has finished. `confirmEmailGate.test.tsx` gains a test that holds
+  `/api/profiles`, closes the App, lets the list answer and expects the list, the current profile
+  and both saved keys untouched; it fails without the fix. The file alone, 8 copies at once on 4
+  cores, 200 runs per tree: the error in 5 on #725's head (main since 9a8442f1) and in none with
+  this fix on it; none on main before #725 (40e103a1), with or without the fix. Unloaded, none
+  anywhere (the file 20 times and the full suite 4 to 8 times with `--maxWorkers=8` on each tree).
+  No user sees a change: a page never closes its App.
+
 - **The sign-in dialog's focus test waits for its history entry to be taken back.**
   `loginModal.backGesture.test.tsx` ("starts in the email field, and goes back to the button that
   opened it on Escape", from #711) pressed Escape and checked one `settle()` later that the dialog
