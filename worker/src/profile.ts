@@ -8,14 +8,23 @@ import { defaultCategoryInserts } from './profileData';
 // the authenticated user (c.get('userId'), set by requireAuth) — either owned by
 // the user or shared with them via a multi-user household.
 
-export type ProfileAccessMode = 'read' | 'write';
+export type ProfileAccessMode = 'summary' | 'read' | 'write';
+
+const SUMMARY_ONLY_FORBIDDEN =
+  'Summary-only household profiles only expose aggregate totals and charts, not individual records';
+
+function visibilityClause(mode: ProfileAccessMode): string {
+  return mode === 'summary'
+    ? "p.visibility IN ('household_shared', 'household_summary')"
+    : "p.visibility = 'household_shared'";
+}
 
 /**
  * Centralized profile authorization check (Plan C):
- * - Owner (`profiles.user_id = userId`) always has both `'read'` and `'write'` access.
+ * - Owner (`profiles.user_id = userId`) always has `'summary'`, `'read'`, and `'write'` access.
  * - A member of the profile's household (`household_members`) has:
- *     - `'read'` and `'write'` access when `profiles.visibility = 'household_shared'`
- *     - `'read'` access ONLY when `profiles.visibility = 'household_summary'`
+ *     - `'summary'`, `'read'`, and `'write'` access when `profiles.visibility = 'household_shared'`
+ *     - `'summary'` access ONLY (aggregate totals/charts) when `profiles.visibility = 'household_summary'`
  *     - NO access when `profiles.visibility = 'private'` (or `household_id IS NULL`).
  */
 export async function canAccessProfile(
@@ -25,10 +34,7 @@ export async function canAccessProfile(
   mode: ProfileAccessMode
 ): Promise<boolean> {
   if (!Number.isInteger(profileId) || profileId <= 0) return false;
-  const visClause =
-    mode === 'write'
-      ? "p.visibility = 'household_shared'"
-      : "p.visibility IN ('household_shared', 'household_summary')";
+  const visClause = visibilityClause(mode);
   const row = await d1
     .prepare(
       `SELECT 1 AS ok
@@ -52,16 +58,13 @@ export async function canAccessProfile(
   return Boolean(row);
 }
 
-/** All profile IDs accessible to `userId` under the given access mode (`'read'` or `'write'`). */
+/** All profile IDs accessible to `userId` under the given access mode (`'summary'`, `'read'`, or `'write'`). */
 export async function getAccessibleProfileIds(
   d1: D1Database,
   userId: number,
   mode: ProfileAccessMode
 ): Promise<number[]> {
-  const visClause =
-    mode === 'write'
-      ? "p.visibility = 'household_shared'"
-      : "p.visibility IN ('household_shared', 'household_summary')";
+  const visClause = visibilityClause(mode);
   const rows = await d1
     .prepare(
       `SELECT p.id
@@ -112,18 +115,31 @@ export async function ensureProfile(c: Context<AppEnv>): Promise<number> {
 
 /** Resolve + authorize the active profile. An ABSENT X-Profile-Id gracefully falls back to the
  *  user's first profile (created if needed) — a stale/missing id in the browser must never 403 the
- *  whole app on read. But a write (POST/PUT/PATCH/DELETE) that names a specific profile the user
- *  cannot write to is rejected with a 403 rather than silently landing the data in a different
- *  profile (audit B3); a read with such a header still falls back. */
-export async function getProfileId(c: Context<AppEnv>): Promise<number> {
+ *  whole app on read. A write (POST/PUT/PATCH/DELETE) that names a profile the user cannot write to
+ *  is rejected with 403. A raw-record read (`readMode = 'read'`) targeting a `household_summary`
+ *  profile is explicitly rejected with 403 instead of silently falling back to another profile. */
+export async function getProfileId(
+  c: Context<AppEnv>,
+  readMode: 'read' | 'summary' = 'read'
+): Promise<number> {
   const userId = c.get('userId');
   const trimmed = (c.req.header('X-Profile-Id') ?? '').trim();
   const isWrite = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(c.req.method.toUpperCase());
-  const mode: ProfileAccessMode = isWrite ? 'write' : 'read';
+  const mode: ProfileAccessMode = isWrite ? 'write' : readMode;
   if (trimmed !== '') {
     const id = /^\d+$/.test(trimmed) ? parseInt(trimmed, 10) : NaN;
-    if (Number.isFinite(id) && (await canAccessProfile(c.env.DB, userId, id, mode))) {
-      return id;
+    if (Number.isFinite(id)) {
+      if (await canAccessProfile(c.env.DB, userId, id, mode)) {
+        return id;
+      }
+      // Explicitly targeting a household_summary profile on a raw-record read -> 403.
+      if (
+        !isWrite &&
+        readMode === 'read' &&
+        (await canAccessProfile(c.env.DB, userId, id, 'summary'))
+      ) {
+        throw new HttpError(403, SUMMARY_ONLY_FORBIDDEN);
+      }
     }
     // Header is present but malformed or names a profile this user cannot access.
     if (isWrite) {
@@ -133,24 +149,78 @@ export async function getProfileId(c: Context<AppEnv>): Promise<number> {
   return ensureProfile(c);
 }
 
-/** Multiple profiles (X-Profile-Ids JSON array) for cross-profile reads; all must be readable. */
-export async function getProfileIds(c: Context<AppEnv>): Promise<number[]> {
+function parseProfileIdsHeader(header: string | undefined): number[] {
+  if (!header) return [];
+  try {
+    const parsed = JSON.parse(header);
+    if (Array.isArray(parsed)) {
+      return [
+        ...new Set(
+          parsed.map((x) => parseInt(String(x), 10)).filter((n) => Number.isInteger(n) && n > 0)
+        ),
+      ];
+    }
+  } catch {
+    /* fall through to single-profile */
+  }
+  return [];
+}
+
+/** Multiple profiles (X-Profile-Ids JSON array) for cross-profile reads; deduplicated.
+ *  Defaults to `'read'` (owned + `household_shared`), blocking raw reads on `household_summary`.
+ *  Aggregate/summary endpoints pass `'summary'` (or call `getSummaryProfileIds`). */
+export async function getProfileIds(
+  c: Context<AppEnv>,
+  readMode: 'read' | 'summary' = 'read'
+): Promise<number[]> {
   const userId = c.get('userId');
-  const header = c.req.header('X-Profile-Ids');
-  let ids: number[] = [];
-  if (header) {
-    try {
-      const parsed = JSON.parse(header);
-      if (Array.isArray(parsed))
-        ids = parsed.map((x) => parseInt(String(x), 10)).filter((n) => Number.isFinite(n));
-    } catch {
-      /* fall through to single-profile */
+  const ids = parseProfileIdsHeader(c.req.header('X-Profile-Ids'));
+  if (ids.length === 0) return [await getProfileId(c, readMode)];
+
+  const allowed = new Set(await getAccessibleProfileIds(c.env.DB, userId, readMode));
+  const kept = ids.filter((id) => allowed.has(id));
+  if (kept.length > 0) return kept;
+
+  // If the caller explicitly requested only household_summary profile(s) on a raw-record endpoint,
+  // reject with 403 rather than silently falling back to another profile's private records.
+  if (readMode === 'read') {
+    const summaryAllowed = new Set(await getAccessibleProfileIds(c.env.DB, userId, 'summary'));
+    if (ids.some((id) => summaryAllowed.has(id))) {
+      throw new HttpError(403, SUMMARY_ONLY_FORBIDDEN);
     }
   }
-  if (ids.length === 0) return [await getProfileId(c)];
 
-  const allowed = new Set(await getAccessibleProfileIds(c.env.DB, userId, 'read'));
-  const kept = ids.filter((id) => allowed.has(id));
   // Drop stale/unauthorized ids instead of 403-ing; fall back to the primary profile if none remain.
-  return kept.length > 0 ? kept : [await getProfileId(c)];
+  return [await getProfileId(c, readMode)];
+}
+
+/** Cross-profile IDs for aggregate/summary routes (Dashboard, Analytics, P&L Reports). Includes
+ *  `household_summary` profiles alongside owned and `household_shared` profiles. */
+export async function getSummaryProfileIds(c: Context<AppEnv>): Promise<number[]> {
+  return getProfileIds(c, 'summary');
+}
+
+/** Subset of requested profile IDs that permit reading individual records (owned + `household_shared`,
+ *  excluding `household_summary`). Returns `[]` when only summary profiles are selected so mixed
+ *  summary endpoints (like `/api/dashboard`) can still return aggregates with empty detail lists. */
+export async function getDetailProfileIds(c: Context<AppEnv>): Promise<number[]> {
+  const userId = c.get('userId');
+  const ids = parseProfileIdsHeader(c.req.header('X-Profile-Ids'));
+  const allowed = new Set(await getAccessibleProfileIds(c.env.DB, userId, 'read'));
+  if (ids.length > 0) {
+    const kept = ids.filter((id) => allowed.has(id));
+    if (kept.length > 0) return kept;
+    const summaryAllowed = new Set(await getAccessibleProfileIds(c.env.DB, userId, 'summary'));
+    if (ids.some((id) => summaryAllowed.has(id))) return [];
+    return [await ensureProfile(c)];
+  }
+  const trimmed = (c.req.header('X-Profile-Id') ?? '').trim();
+  if (trimmed !== '') {
+    const id = /^\d+$/.test(trimmed) ? parseInt(trimmed, 10) : NaN;
+    if (Number.isFinite(id)) {
+      if (allowed.has(id)) return [id];
+      if (await canAccessProfile(c.env.DB, userId, id, 'summary')) return [];
+    }
+  }
+  return [await ensureProfile(c)];
 }

@@ -92,23 +92,41 @@ transfersRoutes.post('/api/transfers/cross-profile', requireAuth, async (c) => {
     throw new HttpError(400, 'Destination account does not belong to the destination profile');
   }
 
-  const [fromProfile, toProfile, fromCatId, toCatId, baseCurrency] = await Promise.all([
-    db.first<{ name: string }>(
-      c.env.DB,
-      'SELECT name FROM profiles WHERE id = ?',
-      input.fromProfileId
-    ),
-    db.first<{ name: string }>(
-      c.env.DB,
-      'SELECT name FROM profiles WHERE id = ?',
-      input.toProfileId
-    ),
-    ensureRoleCategory(c.env.DB, input.fromProfileId, input.role, 'expense'),
-    ensureRoleCategory(c.env.DB, input.toProfileId, input.role, 'income'),
-    configuredBaseCurrency(c.env.DB, input.fromProfileId),
-  ]);
+  const [fromProfile, toProfile, fromCatId, toCatId, fromBaseCurrency, toBaseCurrency] =
+    await Promise.all([
+      db.first<{ name: string }>(
+        c.env.DB,
+        'SELECT name FROM profiles WHERE id = ?',
+        input.fromProfileId
+      ),
+      db.first<{ name: string }>(
+        c.env.DB,
+        'SELECT name FROM profiles WHERE id = ?',
+        input.toProfileId
+      ),
+      ensureRoleCategory(c.env.DB, input.fromProfileId, input.role, 'expense'),
+      ensureRoleCategory(c.env.DB, input.toProfileId, input.role, 'income'),
+      configuredBaseCurrency(c.env.DB, input.fromProfileId),
+      configuredBaseCurrency(c.env.DB, input.toProfileId),
+    ]);
 
-  const currency = input.currency || fromAcct.currency || baseCurrency || 'EUR';
+  const fromCurr = (fromAcct.currency || fromBaseCurrency || 'EUR').trim().toUpperCase();
+  const toCurr = (toAcct.currency || toBaseCurrency || 'EUR').trim().toUpperCase();
+  if (fromCurr !== toCurr) {
+    throw new HttpError(
+      400,
+      `Source account (${fromCurr}) and destination account (${toCurr}) must use the same currency`
+    );
+  }
+  const explicitCurr = input.currency ? input.currency.trim().toUpperCase() : '';
+  if (explicitCurr && explicitCurr !== fromCurr) {
+    throw new HttpError(
+      400,
+      `Transfer currency (${explicitCurr}) must match the account currency (${fromCurr})`
+    );
+  }
+
+  const currency = fromCurr;
   const groupId = crypto.randomUUID();
   const fromName = fromProfile?.name ?? `Profile #${input.fromProfileId}`;
   const toName = toProfile?.name ?? `Profile #${input.toProfileId}`;

@@ -154,19 +154,16 @@ householdsRoutes.post('/api/households', requireAuth, async (c) => {
   const check = validateHouseholdName(body?.name);
   if (!check.ok) throw new HttpError(400, check.error);
 
-  const inserted = await db.run(
-    c.env.DB,
-    'INSERT INTO households (name, created_by) VALUES (?, ?)',
-    check.name,
-    userId
-  );
+  const [inserted] = await db.batch(c.env.DB, [
+    c.env.DB.prepare('INSERT INTO households (name, created_by) VALUES (?, ?)').bind(
+      check.name,
+      userId
+    ),
+    c.env.DB.prepare(
+      "INSERT INTO household_members (household_id, user_id, role) VALUES (last_insert_rowid(), ?, 'owner')"
+    ).bind(userId),
+  ]);
   const householdId = inserted.meta.last_row_id as number;
-  await db.run(
-    c.env.DB,
-    "INSERT INTO household_members (household_id, user_id, role) VALUES (?, ?, 'owner')",
-    householdId,
-    userId
-  );
 
   const created = await db.first<{ id: number; name: string; created_at: string }>(
     c.env.DB,
@@ -370,14 +367,25 @@ householdsRoutes.delete('/api/households/:id/members/:userId', requireAuth, asyn
     ),
   ]);
 
-  // If the household now has zero members, clean it up.
+  // If the household now has zero members, clear any lingering profile links and invites before
+  // deleting the household atomically so a concurrent visibility race can never trip an FK error.
   const remaining = await db.first<{ n: number }>(
     c.env.DB,
     'SELECT COUNT(*) AS n FROM household_members WHERE household_id = ?',
     householdId
   );
   if ((remaining?.n ?? 0) === 0) {
-    await db.run(c.env.DB, 'DELETE FROM households WHERE id = ?', householdId);
+    await db.batch(c.env.DB, [
+      c.env.DB.prepare(
+        "UPDATE profiles SET household_id = NULL, visibility = 'private' WHERE household_id = ? AND NOT EXISTS (SELECT 1 FROM household_members WHERE household_id = ?)"
+      ).bind(householdId, householdId),
+      c.env.DB.prepare(
+        'DELETE FROM household_invites WHERE household_id = ? AND NOT EXISTS (SELECT 1 FROM household_members WHERE household_id = ?)'
+      ).bind(householdId, householdId),
+      c.env.DB.prepare(
+        'DELETE FROM households WHERE id = ? AND NOT EXISTS (SELECT 1 FROM household_members WHERE household_id = ?)'
+      ).bind(householdId, householdId),
+    ]);
   }
 
   return c.json({ ok: true });
@@ -412,14 +420,37 @@ householdsRoutes.put('/api/profiles/:id/visibility', requireAuth, async (c) => {
 
   const storedHouseholdId = check.visibility === 'private' ? null : check.householdId;
 
-  await db.run(
-    c.env.DB,
-    'UPDATE profiles SET visibility = ?, household_id = ? WHERE id = ? AND user_id = ?',
-    check.visibility,
-    storedHouseholdId,
-    profileId,
-    userId
-  );
+  if (storedHouseholdId !== null) {
+    // Enforce membership atomically inside the UPDATE so a concurrent leave/remove cannot leave
+    // a profile linked to a household the user no longer belongs to.
+    const res = await db.run(
+      c.env.DB,
+      `UPDATE profiles
+          SET visibility = ?, household_id = ?
+        WHERE id = ? AND user_id = ?
+          AND EXISTS (
+            SELECT 1 FROM household_members hm
+             WHERE hm.household_id = ? AND hm.user_id = ?
+          )`,
+      check.visibility,
+      storedHouseholdId,
+      profileId,
+      userId,
+      storedHouseholdId,
+      userId
+    );
+    if ((res.meta.changes ?? 0) === 0) {
+      throw new HttpError(403, 'You must be a member of that household to link a profile to it');
+    }
+  } else {
+    await db.run(
+      c.env.DB,
+      'UPDATE profiles SET visibility = ?, household_id = NULL WHERE id = ? AND user_id = ?',
+      check.visibility,
+      profileId,
+      userId
+    );
+  }
 
   return c.json({
     id: profileId,

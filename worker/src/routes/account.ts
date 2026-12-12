@@ -68,6 +68,15 @@ accountRoutes.delete('/api/account', requireAuth, async (c) => {
   );
   const pids = profs.map((p) => p.id);
 
+  // Capture the user's household IDs before removing memberships so orphan cleanup below stays
+  // strictly scoped to households this user actually belonged to.
+  const userHouseholds = await db.all<{ household_id: number }>(
+    c.env.DB,
+    'SELECT DISTINCT household_id FROM household_members WHERE user_id = ?',
+    userId
+  );
+  const householdIds = userHouseholds.map((h) => h.household_id);
+
   // Remove R2 receipt objects for those profiles (gather the keys before the rows are deleted).
   if (c.env.RECEIPTS && pids.length) {
     const ph = pids.map(() => '?').join(',');
@@ -116,7 +125,7 @@ accountRoutes.delete('/api/account', requireAuth, async (c) => {
   // What the account kept about itself: the setup wizard's record, the tours, the cards hidden.
   P('DELETE FROM user_state WHERE user_id = ?', userId);
   P('DELETE FROM error_logs WHERE user_id = ?', userId);
-  // Multi-user household memberships, invites, and orphaned households.
+  // Multi-user household memberships, invites, and orphaned households scoped to this user.
   P('DELETE FROM household_invites WHERE invited_by = ?', userId);
   if (address) {
     P('DELETE FROM household_invites WHERE LOWER(invited_email) = ?', address);
@@ -124,7 +133,27 @@ accountRoutes.delete('/api/account', requireAuth, async (c) => {
   P('DELETE FROM household_members WHERE user_id = ?', userId);
   P('UPDATE households SET created_by = NULL WHERE created_by = ?', userId);
   P('DELETE FROM profiles WHERE user_id = ?', userId);
-  P('DELETE FROM households WHERE id NOT IN (SELECT DISTINCT household_id FROM household_members)');
+  if (householdIds.length > 0) {
+    const hPh = householdIds.map(() => '?').join(',');
+    P(
+      `UPDATE profiles SET household_id = NULL, visibility = 'private'
+        WHERE household_id IN (${hPh})
+          AND household_id NOT IN (SELECT DISTINCT household_id FROM household_members)`,
+      ...householdIds
+    );
+    P(
+      `DELETE FROM household_invites
+        WHERE household_id IN (${hPh})
+          AND household_id NOT IN (SELECT DISTINCT household_id FROM household_members)`,
+      ...householdIds
+    );
+    P(
+      `DELETE FROM households
+        WHERE id IN (${hPh})
+          AND id NOT IN (SELECT DISTINCT household_id FROM household_members)`,
+      ...householdIds
+    );
+  }
   P('DELETE FROM users WHERE id = ?', userId);
   await c.env.DB.batch(stmts);
 

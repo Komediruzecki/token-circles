@@ -19,6 +19,9 @@ import { accept, HttpError, refuse } from '../http';
 import { recalcGoalsByCategory } from '../recalc-goals';
 import { normalizedTransactionAmountSql } from '../transaction-amount';
 import { autoApplyTagRules } from '../tag-rules';
+import { excludeCategorySql } from '../category-exclusion';
+import { tagFilterClause, tagIdFromRequest } from '../tag-filter';
+import { internalTransferNettingSql } from '../cross-profile-netting';
 import * as db from '../db';
 import { localToday } from '../local-date';
 import { configuredBaseCurrency } from '../base-currency';
@@ -40,8 +43,15 @@ interface TxRow {
   amount_local?: number | null;
   profile_id: number;
   reconciled?: number | null;
+  transfer_group_id?: string | null;
+  transfer_role?: string | null;
   [key: string]: unknown;
 }
+
+const CROSS_PROFILE_LEG_CONFLICT =
+  'This transaction is part of a cross-profile transfer. Reverse both legs together via DELETE /api/transfers/cross-profile/:groupId (or in Settings > Household).';
+
+const CROSS_PROFILE_SAFE_EDIT_KEYS = new Set(['reconciled', 'notes']);
 
 /** Base-currency value used for all account-balance math (amount_local first). */
 export function baseAmount(tx: { amount: number; amount_local?: number | null }): number {
@@ -249,7 +259,14 @@ transactionsRoutes.get('/api/transactions', requireAuth, async (c) => {
   const order = c.req.query('order');
   const limit = c.req.query('limit');
   const offset = c.req.query('offset');
-  // TODO: tag_ids filter (transaction_tags subquery) not ported yet.
+  const tagId = tagIdFromRequest(c);
+  const tagIdsQ = c.req.query('tag_ids');
+  const excludeExcluded =
+    c.req.query('exclude_excluded') === '1' || c.req.query('exclude_excluded') === 'true';
+  const netTransfers =
+    c.req.query('net_transfers') === '1' || c.req.query('net_transfers') === 'true';
+  const uncategorised =
+    c.req.query('uncategorised') === '1' || c.req.query('uncategorised') === 'true';
 
   // Build the shared WHERE fragment (used by both the row query and the count query).
   const where: string[] = [];
@@ -262,7 +279,9 @@ transactionsRoutes.get('/api/transactions', requireAuth, async (c) => {
     where.push('t.date <= ?');
     params.push(endDate);
   }
-  if (categoryIdsQ) {
+  if (uncategorised) {
+    where.push('t.category_id IS NULL');
+  } else if (categoryIdsQ) {
     const ids = categoryIdsQ
       .split(',')
       .map((id) => parseInt(id, 10))
@@ -298,6 +317,27 @@ transactionsRoutes.get('/api/transactions', requireAuth, async (c) => {
       where.push('t.reconciled = 1');
     }
   }
+  if (tagId !== null) {
+    const tf = tagFilterClause(tagId, pids, 't');
+    if (tf.sql) {
+      where.push(tf.sql.replace(/^\s*AND\s+/i, ''));
+      params.push(...tf.params);
+    }
+  } else if (tagIdsQ) {
+    const ids = tagIdsQ
+      .split(',')
+      .map((id) => parseInt(id, 10))
+      .filter((id) => Number.isInteger(id) && id > 0)
+      .slice(0, 80);
+    if (ids.length > 0) {
+      where.push(
+        `EXISTS (SELECT 1 FROM transaction_tags tt JOIN tags tg ON tg.id = tt.tag_id WHERE tt.transaction_id = t.id AND tt.tag_id IN (${ids.map(() => '?').join(',')}) AND tg.profile_id = t.profile_id)`
+      );
+      params.push(...ids);
+    }
+  }
+  const exclSql = excludeExcluded ? excludeCategorySql(false, 'c') : '';
+  const netT = netTransfers ? internalTransferNettingSql('t', pids) : { clause: '', params: [] };
   const whereSql = where.length ? ` AND ${where.join(' AND ')}` : '';
 
   // Receipt join: one receipt per transaction (upload replaces the previous one), so a
@@ -308,13 +348,14 @@ transactionsRoutes.get('/api/transactions', requireAuth, async (c) => {
     FROM transactions t
     LEFT JOIN categories c ON t.category_id = c.id AND c.profile_id = t.profile_id
     LEFT JOIN receipts r ON r.transaction_id = t.id AND r.profile_id = t.profile_id
-    WHERE t.profile_id IN (${inClause})${whereSql}
+    WHERE t.profile_id IN (${inClause})${whereSql}${exclSql}${netT.clause}
   `;
 
-  // ORDER BY (allowlisted columns; category_name maps to c.name).
+  // ORDER BY (allowlisted columns; category_name maps to c.name; amount_abs sorts by base magnitude).
   const sortCols = [
     'date',
     'amount',
+    'amount_abs',
     'description',
     'category_name',
     'type',
@@ -322,7 +363,12 @@ transactionsRoutes.get('/api/transactions', requireAuth, async (c) => {
     'payor',
   ];
   if (sort && sortCols.includes(sort)) {
-    const sortCol = sort === 'category_name' ? 'c.name' : `t.${sort}`;
+    const sortCol =
+      sort === 'category_name'
+        ? 'c.name'
+        : sort === 'amount_abs'
+          ? 'ABS(COALESCE(t.amount_local, t.amount))'
+          : `t.${sort}`;
     const sortOrder = order === 'asc' ? 'ASC' : 'DESC';
     sql += ` ORDER BY ${sortCol} ${sortOrder}, t.id ${sortOrder}`;
   } else {
@@ -342,7 +388,7 @@ transactionsRoutes.get('/api/transactions', requireAuth, async (c) => {
   }
   if (hasOffset) sql += ` OFFSET ${off}`;
 
-  const rows = await db.all<TxRow>(c.env.DB, sql, ...pids, ...params);
+  const rows = await db.all<TxRow>(c.env.DB, sql, ...pids, ...params, ...netT.params);
 
   // Attach tags in ONE query (was N+1 — a tag query per row, which made large pages time out:
   // ~4800 transactions = ~4800 sequential tag SELECTs).
@@ -386,8 +432,17 @@ transactionsRoutes.get('/api/transactions', requireAuth, async (c) => {
   if (!limit && !hasOffset) {
     total = rows.length;
   } else {
-    const countSql = `SELECT COUNT(*) as c FROM transactions t WHERE t.profile_id IN (${inClause})${whereSql}`;
-    const countRow = await db.first<{ c: number }>(c.env.DB, countSql, ...pids, ...params);
+    const countJoin = excludeExcluded
+      ? ' LEFT JOIN categories c ON t.category_id = c.id AND c.profile_id = t.profile_id'
+      : '';
+    const countSql = `SELECT COUNT(*) as c FROM transactions t${countJoin} WHERE t.profile_id IN (${inClause})${whereSql}${exclSql}${netT.clause}`;
+    const countRow = await db.first<{ c: number }>(
+      c.env.DB,
+      countSql,
+      ...pids,
+      ...params,
+      ...netT.params
+    );
     total = countRow?.c ?? 0;
   }
 
@@ -494,7 +549,9 @@ transactionsRoutes.put('/api/transactions/bulk', requireAuth, async (c) => {
   const idChunks = chunkIds(ids, Math.max(1, 90 - pids.length));
 
   if (typeof action === 'string' && action.toLowerCase() === 'delete') {
-    let deleted = 0;
+    // Pass 1: inspect every chunk before mutating so a single cross-profile transfer leg in any
+    // chunk rejects the entire bulk delete atomically with 409 Conflict.
+    const chunkBatches: D1PreparedStatement[][] = [];
     const affectedCategories = new Set<number>();
     for (const chunk of idChunks) {
       const placeholders = chunk.map(() => '?').join(',');
@@ -503,11 +560,14 @@ transactionsRoutes.put('/api/transactions/bulk', requireAuth, async (c) => {
       // transfer_account_id) are reversed too — the old `if (!tx.account_id) continue` skipped them.
       const txRows = await db.all<TxRow>(
         c.env.DB,
-        `SELECT id, category_id, account_id, transfer_account_id, type, amount, amount_local
+        `SELECT id, category_id, account_id, transfer_account_id, type, amount, amount_local, transfer_group_id
            FROM transactions WHERE profile_id IN (${inClause}) AND id IN (${placeholders})`,
         ...pids,
         ...chunk
       );
+      if (txRows.some((tx) => tx.transfer_group_id)) {
+        throw new HttpError(409, CROSS_PROFILE_LEG_CONFLICT);
+      }
       const stmts: D1PreparedStatement[] = [];
       for (const tx of txRows) {
         if (tx.category_id) affectedCategories.add(tx.category_id);
@@ -551,6 +611,10 @@ transactionsRoutes.put('/api/transactions/bulk', requireAuth, async (c) => {
           `DELETE FROM transactions WHERE profile_id IN (${inClause}) AND id IN (${placeholders})`
         ).bind(...pids, ...chunk)
       );
+      chunkBatches.push(stmts);
+    }
+    let deleted = 0;
+    for (const stmts of chunkBatches) {
       const results = await c.env.DB.batch(stmts);
       deleted += results[results.length - 1].meta.changes ?? 0;
     }
@@ -645,17 +709,23 @@ transactionsRoutes.put('/api/transactions/bulk', requireAuth, async (c) => {
     // single-update handler, which validate the resulting row too (audit H-02). We always fetch
     // the rows — not just on type/category changes — so a benign metadata edit can't silently
     // pass over an invariant-violating row on the Worker while the client rejects it.
+    const touchesCrossProfileField = allowedFields.some(
+      (f) => !CROSS_PROFILE_SAFE_EDIT_KEYS.has(f) && Object.prototype.hasOwnProperty.call(data, f)
+    );
     const chunkBatches: D1PreparedStatement[][] = [];
     for (const chunk of idChunks) {
       const placeholders = chunk.map(() => '?').join(',');
       const stmts: D1PreparedStatement[] = [];
       const rows = await db.all<TxRow>(
         c.env.DB,
-        `SELECT id, category_id, account_id, transfer_account_id, type, amount, amount_local
+        `SELECT id, category_id, account_id, transfer_account_id, type, amount, amount_local, transfer_group_id
            FROM transactions WHERE profile_id IN (${inClause}) AND id IN (${placeholders})`,
         ...pids,
         ...chunk
       );
+      if (touchesCrossProfileField && rows.some((row) => row.transfer_group_id)) {
+        throw new HttpError(409, CROSS_PROFILE_LEG_CONFLICT);
+      }
       for (const row of rows) {
         // Validate the row AS IT WILL BE after this update. Among invariant-relevant fields
         // only `type` is bulk-editable (amount/account ids are not), and a type change clears
@@ -994,6 +1064,12 @@ transactionsRoutes.put('/api/transactions/:id', requireAuth, async (c) => {
   if (!oldTx) throw new HttpError(404, 'Not found');
 
   const patch = accept(checkTransactionEdit(body, oldTx, await transactionDefaults(c, pid)));
+  if (
+    oldTx.transfer_group_id &&
+    Object.entries(patch).some(([k, v]) => v !== undefined && !CROSS_PROFILE_SAFE_EDIT_KEYS.has(k))
+  ) {
+    throw new HttpError(409, CROSS_PROFILE_LEG_CONFLICT);
+  }
   // Only the links the edit changes: an unchanged link on a legacy row must not block it.
   await refuseForeignLinks(c.env.DB, pid, patch);
 
@@ -1140,7 +1216,7 @@ transactionsRoutes.delete('/api/transactions/:id', requireAuth, async (c) => {
   // Fetch full tx before delete for account reversal and goal recalc.
   const tx = await db.first<TxRow>(
     c.env.DB,
-    'SELECT category_id, account_id, transfer_account_id, type, amount, amount_local FROM transactions WHERE id = ? AND profile_id = ?',
+    'SELECT category_id, account_id, transfer_account_id, type, amount, amount_local, transfer_group_id FROM transactions WHERE id = ? AND profile_id = ?',
     id,
     pid
   );
@@ -1148,6 +1224,9 @@ transactionsRoutes.delete('/api/transactions/:id', requireAuth, async (c) => {
   // The pre-fetched row shares the DELETE's WHERE clause, so a missing row means 404 — check it
   // up front so the balance reversal and the delete can commit as one atomic batch.
   if (!tx) throw new HttpError(404, 'Not found');
+  if (tx.transfer_group_id) {
+    throw new HttpError(409, CROSS_PROFILE_LEG_CONFLICT);
+  }
 
   const v = baseAmount(tx);
   // Same guard as the edit path: the reversal below is computed from a row read before the write,
@@ -1196,16 +1275,24 @@ transactionsRoutes.delete('/api/transactions/:id', requireAuth, async (c) => {
 // ── DELETE /api/transactions — delete all for the active profile ──────────────
 transactionsRoutes.delete('/api/transactions', requireAuth, async (c) => {
   const pid = await getProfileId(c);
-  const pids = await getProfileIds(c);
-  const inClause = pids.map(() => '?').join(',');
 
-  // Delete all rows and reset balances atomically.
+  // Unlink counterpart legs in other profiles, delete this profile's rows, and reset ONLY this
+  // profile's account balances atomically (never touch other profiles selected in X-Profile-Ids).
   await c.env.DB.batch([
-    c.env.DB.prepare('DELETE FROM transactions WHERE profile_id = ?').bind(pid),
-    // Reset all account balances to starting_balance since all transactions are deleted.
     c.env.DB.prepare(
-      `UPDATE accounts SET balance = COALESCE(starting_balance, 0) WHERE profile_id IN (${inClause})`
-    ).bind(...pids),
+      `UPDATE transactions
+          SET transfer_group_id = NULL, transfer_role = NULL
+        WHERE profile_id != ?
+          AND transfer_group_id IN (
+            SELECT DISTINCT transfer_group_id FROM transactions
+             WHERE profile_id = ? AND transfer_group_id IS NOT NULL
+          )`
+    ).bind(pid, pid),
+    c.env.DB.prepare('DELETE FROM transactions WHERE profile_id = ?').bind(pid),
+    // Reset only the active write profile's account balances to starting_balance.
+    c.env.DB.prepare(
+      'UPDATE accounts SET balance = COALESCE(starting_balance, 0) WHERE profile_id = ?'
+    ).bind(pid),
   ]);
   return c.json({ ok: true, message: 'All transactions deleted' });
 });

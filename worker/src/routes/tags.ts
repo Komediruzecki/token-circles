@@ -13,8 +13,10 @@ import {
 } from '../../../shared/tagSchema';
 import type { AppEnv } from '../index';
 import { requireAuth } from '../auth';
-import { getProfileId } from '../profile';
+import { getProfileId, getProfileIds } from '../profile';
 import { accept, HttpError, refuse } from '../http';
+import { excludeCategorySql, includeExcludedFromRequest } from '../category-exclusion';
+import { internalTransferNettingSql } from '../cross-profile-netting';
 import * as db from '../db';
 import {
   explainTagRule,
@@ -107,7 +109,11 @@ function addTotals(totals: TypeTotals, type: string, total: number, count: numbe
 /** Per-tag totals for the whole tag list — powers the Tags page overview. */
 tagsRoutes.get('/api/tags/summary', requireAuth, async (c) => {
   const pid = await getProfileId(c);
+  const pids = await getProfileIds(c);
   const window = dateWindow(c);
+  const includeExcluded = includeExcludedFromRequest(c);
+  const exclSql = excludeCategorySql(includeExcluded, 'cat');
+  const netT = internalTransferNettingSql('t', pids);
   const tags = await db.all<{ id: number; name: string; color: string }>(
     c.env.DB,
     'SELECT id, name, color FROM tags WHERE profile_id = ? ORDER BY name',
@@ -120,11 +126,13 @@ tagsRoutes.get('/api/tags/summary', requireAuth, async (c) => {
      FROM transaction_tags tt
      JOIN transactions t ON t.id = tt.transaction_id
      JOIN tags g ON g.id = tt.tag_id
-     WHERE g.profile_id = ? AND t.profile_id = ?${window.sql}
+     LEFT JOIN categories cat ON cat.id = t.category_id AND cat.profile_id = t.profile_id
+     WHERE g.profile_id = ? AND t.profile_id = ?${window.sql}${exclSql}${netT.clause}
      GROUP BY tt.tag_id, t.type`,
     pid,
     pid,
-    ...window.params
+    ...window.params,
+    ...netT.params
   );
   const ruleCounts = await db.all<{ tag_id: number; cnt: number }>(
     c.env.DB,
@@ -397,6 +405,7 @@ tagsRoutes.post('/api/tags/:id/transactions', requireAuth, async (c) => {
 /** Detail view for one tag: totals, monthly series, and a category breakdown. */
 tagsRoutes.get('/api/tags/:id/summary', requireAuth, async (c) => {
   const pid = await getProfileId(c);
+  const pids = await getProfileIds(c);
   const tagId = Number(c.req.param('id'));
   const tag = await db.first<{ id: number; name: string; color: string }>(
     c.env.DB,
@@ -406,6 +415,9 @@ tagsRoutes.get('/api/tags/:id/summary', requireAuth, async (c) => {
   );
   if (!tag) throw new HttpError(404, 'Tag not found');
   const window = dateWindow(c);
+  const includeExcluded = includeExcludedFromRequest(c);
+  const exclSql = excludeCategorySql(includeExcluded, 'cat');
+  const netT = internalTransferNettingSql('t', pids);
 
   const monthly = await db.all<{ month: string; type: string; total: number; cnt: number }>(
     c.env.DB,
@@ -413,12 +425,14 @@ tagsRoutes.get('/api/tags/:id/summary', requireAuth, async (c) => {
             SUM(COALESCE(t.amount_local, t.amount)) AS total, COUNT(*) AS cnt
      FROM transaction_tags tt
      JOIN transactions t ON t.id = tt.transaction_id
-     WHERE tt.tag_id = ? AND t.profile_id = ?${window.sql}
+     LEFT JOIN categories cat ON cat.id = t.category_id AND cat.profile_id = t.profile_id
+     WHERE tt.tag_id = ? AND t.profile_id = ?${window.sql}${exclSql}${netT.clause}
      GROUP BY month, t.type
      ORDER BY month`,
     tagId,
     pid,
-    ...window.params
+    ...window.params,
+    ...netT.params
   );
 
   const categories = await db.all<{
@@ -435,12 +449,13 @@ tagsRoutes.get('/api/tags/:id/summary', requireAuth, async (c) => {
      FROM transaction_tags tt
      JOIN transactions t ON t.id = tt.transaction_id
      LEFT JOIN categories cat ON cat.id = t.category_id AND cat.profile_id = t.profile_id
-     WHERE tt.tag_id = ? AND t.profile_id = ?${window.sql}
+     WHERE tt.tag_id = ? AND t.profile_id = ?${window.sql}${exclSql}${netT.clause}
      GROUP BY t.category_id, cat.name, cat.color, t.type
      ORDER BY total DESC`,
     tagId,
     pid,
-    ...window.params
+    ...window.params,
+    ...netT.params
   );
 
   const totals = emptyTotals();

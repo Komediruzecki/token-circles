@@ -261,6 +261,20 @@ export function profileRowDeletes(
      WHERE loan_id IN (SELECT id FROM loans WHERE profile_id IN (${ph}))`,
     ...profileIds
   );
+  // Unlink any surviving counterpart transfer legs in other profiles before deleting transactions
+  // so another profile is never left with an orphaned transfer_group_id.
+  add(
+    `UPDATE transactions
+        SET transfer_group_id = NULL, transfer_role = NULL
+      WHERE profile_id NOT IN (${ph})
+        AND transfer_group_id IN (
+          SELECT transfer_group_id
+            FROM transactions
+           WHERE profile_id IN (${ph}) AND transfer_group_id IS NOT NULL
+        )`,
+    ...profileIds,
+    ...profileIds
+  );
   for (const table of PROFILE_TABLES) {
     add(`DELETE FROM ${table} WHERE profile_id IN (${ph})`, ...profileIds);
   }

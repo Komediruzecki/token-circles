@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import type { AppEnv } from '../index';
 import { requireAuth } from '../auth';
-import { getProfileIds } from '../profile';
+import { getSummaryProfileIds } from '../profile';
 import { HttpError } from '../http';
 import * as db from '../db';
 import { localNow } from '../local-date';
@@ -26,7 +26,7 @@ export const analyticsRoutes = new Hono<AppEnv>();
 
 // ── GET /api/stats/monthly ────────────────────────────────────────────────────
 analyticsRoutes.get('/api/stats/monthly', requireAuth, async (c) => {
-  const pids = await getProfileIds(c);
+  const pids = await getSummaryProfileIds(c);
   const inClause = pids.map(() => '?').join(',');
   const includeExcluded = includeExcludedFromRequest(c);
   const exclSql = excludeCategorySql(includeExcluded, 'c');
@@ -87,7 +87,7 @@ analyticsRoutes.get('/api/analytics/daily-heatmap', requireAuth, async (c) => {
   }
   const type = c.req.query('type') === 'income' ? 'income' : 'expense';
 
-  const pids = await getProfileIds(c);
+  const pids = await getSummaryProfileIds(c);
   const inClause = pids.map(() => '?').join(',');
   const includeExcluded = includeExcludedFromRequest(c);
   const exclSql = excludeCategorySql(includeExcluded, 'c');
@@ -128,7 +128,7 @@ analyticsRoutes.get('/api/analytics/daily-heatmap', requireAuth, async (c) => {
 
 // ── GET /api/analytics/distinct-years ─────────────────────────────────────────
 analyticsRoutes.get('/api/analytics/distinct-years', requireAuth, async (c) => {
-  const pids = await getProfileIds(c);
+  const pids = await getSummaryProfileIds(c);
   const inClause = pids.map(() => '?').join(',');
   const tagId = tagIdFromRequest(c);
   const tagFilter = tagFilterClause(tagId, pids, 't');
@@ -149,7 +149,7 @@ analyticsRoutes.get('/api/analytics/distinct-years', requireAuth, async (c) => {
 analyticsRoutes.get('/api/analytics/weeks', requireAuth, async (c) => {
   // Profile scoping is resolved/authorized to match the Express route even though
   // the week list itself is computed purely from the calendar.
-  await getProfileIds(c);
+  await getSummaryProfileIds(c);
   const year = parseInt(c.req.query('year') || '');
   if (!year) {
     return c.json({ weeks: [] });
@@ -164,7 +164,7 @@ analyticsRoutes.get('/api/analytics/weeks', requireAuth, async (c) => {
 
 // ── GET /api/analytics/category-trends ────────────────────────────────────────
 analyticsRoutes.get('/api/analytics/category-trends', requireAuth, async (c) => {
-  const pids = await getProfileIds(c);
+  const pids = await getSummaryProfileIds(c);
   const inClause = pids.map(() => '?').join(',');
   const includeExcluded = includeExcludedFromRequest(c);
   const exclSql = excludeCategorySql(includeExcluded, 'c');
@@ -335,7 +335,7 @@ analyticsRoutes.get('/api/analytics/category-trends', requireAuth, async (c) => 
 
 // ── GET /api/analytics/sankey (Budget vs Actual) ──────────────────────────────
 analyticsRoutes.get('/api/analytics/sankey', requireAuth, async (c) => {
-  const pids = await getProfileIds(c);
+  const pids = await getSummaryProfileIds(c);
   const inClause = pids.map(() => '?').join(',');
   const includeExcluded = includeExcludedFromRequest(c);
   const exclSql = excludeCategorySql(includeExcluded, 'c');
