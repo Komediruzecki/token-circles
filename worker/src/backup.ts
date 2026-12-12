@@ -11,6 +11,11 @@ import {
 import { distinctProfileNames } from '../../shared/profileSchema';
 import { withSupportCategoriesMoved } from '../../shared/guidance/answers';
 import { splitLocalProfileSettingKey } from '../../shared/profileSettings';
+import {
+  checkBankImportRulesSpec,
+  defaultBankImportRulesSpec,
+} from '../../shared/bankImport/rulesSpec';
+import { specFromRow, type BankImportRulesRow } from './bank-import-rules';
 
 export const BACKUP_VERSION = '3.0.0';
 
@@ -55,6 +60,8 @@ export interface BackupData {
    * GET /api/import-sources answers them. Older backups have none.
    */
   importSources: Row[];
+  /** Account-synced bank-import rules per profile (migration 0041). Older backups have none. */
+  bankImportRules: Row[];
   customReports: Row[];
   settingsRows: Row[];
   settings: Record<string, unknown>;
@@ -96,6 +103,7 @@ const PROFILE_SCOPED_KEYS = [
   'receipts',
   'importLogs',
   'importSources',
+  'bankImportRules',
   'settingsRows',
 ] as const;
 
@@ -104,6 +112,7 @@ const PROFILE_TABLES = [
   'category_mappings',
   'import_logs',
   'import_sources',
+  'bank_import_rules',
   'recurring_transactions',
   'bills',
   'housings',
@@ -302,6 +311,7 @@ function normalizeBackup(input: unknown): NormalizedBackup {
     ),
     importLogs: rows(data.importLogs, 'importLogs'),
     importSources: rows(data.importSources, 'importSources'),
+    bankImportRules: rows(data.bankImportRules, 'bankImportRules'),
     customReports: rows(data.customReports, 'customReports'),
     settingsRows,
     settings,
@@ -505,6 +515,7 @@ export async function exportBackup(env: Env, userId: number, pids: number[]): Pr
     balanceHistoryRows,
     importLogs,
     importSourceRows,
+    bankImportRuleRows,
     customReports,
     settingsRows,
   ] = await Promise.all([
@@ -544,6 +555,7 @@ export async function exportBackup(env: Env, userId: number, pids: number[]): Pr
     child('account_balance_history', 'accounts', 'account_id'),
     scoped('import_logs'),
     scoped('import_sources', 'ORDER BY id'),
+    scoped('bank_import_rules', 'ORDER BY profile_id'),
     db.all<Row>(env.DB, 'SELECT * FROM custom_reports WHERE user_id = ? ORDER BY id', userId),
     scoped('settings'),
   ]);
@@ -604,6 +616,20 @@ export async function exportBackup(env: Env, userId: number, pids: number[]): Pr
     category_types: sourceJsonObject(row.category_types, null),
   }));
 
+  const bankImportRules = bankImportRuleRows.map((row) => {
+    const spec = specFromRow(row as unknown as BankImportRulesRow);
+    return {
+      profile_id: row.profile_id,
+      version: spec.version,
+      mode: spec.mode,
+      baseGroup: spec.baseGroup,
+      ...(spec.notes ? { notes: spec.notes } : {}),
+      categoryRules: spec.categoryRules,
+      transferRules: spec.transferRules,
+      updated_at: row.updated_at ?? null,
+    };
+  });
+
   const settings: Record<string, unknown> = {};
   for (const row of settingsRows) {
     if (Number(row.profile_id) === pids[0]) settings[String(row.key)] = row.value;
@@ -638,6 +664,7 @@ export async function exportBackup(env: Env, userId: number, pids: number[]): Pr
     balanceHistoryRows,
     importLogs,
     importSources,
+    bankImportRules,
     customReports,
     settingsRows,
     settings,
@@ -960,6 +987,48 @@ export async function restoreBackup(
         category_types: jsonColumn(sourceJsonObject(row.category_types, null)),
         default_account_id: accountMap.get(defaultAccount) ?? null,
         schedule: AUTOMATED_IMPORT_SCHEDULES.includes(schedule) && !automated ? 'manual' : schedule,
+      };
+    });
+    await insertRows('bank_import_rules', data.bankImportRules, (row, index) => {
+      const parseJsonArray = (raw: unknown): unknown[] => {
+        if (Array.isArray(raw)) return raw;
+        if (typeof raw !== 'string') return [];
+        try {
+          const parsedJson = JSON.parse(raw);
+          return Array.isArray(parsedJson) ? parsedJson : [];
+        } catch {
+          return [];
+        }
+      };
+      const parsed = checkBankImportRulesSpec({
+        version: row.version ?? 1,
+        mode: row.mode,
+        baseGroup: row.baseGroup ?? row.base_group,
+        notes: row.notes,
+        categoryRules: row.categoryRules ?? parseJsonArray(row.category_rules_json),
+        transferRules:
+          row.transferRules ??
+          (typeof row.transfer_rules_json === 'string'
+            ? sourceJsonObject(row.transfer_rules_json, {})
+            : {}),
+      });
+      const spec = parsed.ok ? parsed.value : defaultBankImportRulesSpec();
+      return {
+        profile_id: mapped(
+          profileMap,
+          row.profile_id,
+          `bankImportRules[${index}].profile_id`,
+          false
+        ),
+        base_group: spec.baseGroup,
+        mode: spec.mode,
+        notes: spec.notes ?? '',
+        category_rules_json: JSON.stringify(spec.categoryRules),
+        transfer_rules_json: JSON.stringify(spec.transferRules),
+        updated_at:
+          typeof row.updated_at === 'string' && row.updated_at
+            ? row.updated_at
+            : new Date().toISOString(),
       };
     });
     // The guidance answers name support categories by id, and the categories have new ones.

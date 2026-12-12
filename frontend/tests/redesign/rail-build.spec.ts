@@ -274,8 +274,9 @@ test.describe('the Orbit rail in a build with the gate open, at 1280 x 720', () 
       })
       .toBeNull()
     const before = asked.length
+    // On a phone's width the column is the drawer, shut.
     await page.setViewportSize({ width: 600, height: 720 })
-    await expect(failedColumn(page)).toHaveCount(0)
+    await expect(failedColumn(page)).toHaveAttribute('data-drawer', 'shut')
     await page.setViewportSize({ width: 1280, height: 720 })
     await expect(failedColumn(page)).toBeVisible()
     // eslint-disable-next-line sonarjs/no-fixed-wait-in-tests -- an observation window: what is checked is that no request and no reload come in it

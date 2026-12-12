@@ -458,6 +458,12 @@
   }
 }
 
+@media (min-width: 721px) and (max-width: 768px) {
+  :global([data-rail='drawer']) .rail {
+    top: calc(env(safe-area-inset-top, 0px) + 44px + 12px);
+  }
+}
+
 @media (max-width: 768px) {
   .settings-page {
     padding: 16px;

@@ -2,6 +2,7 @@
  * Client-side PDF Report Generation
  * Uses jsPDF + Chart.js offscreen canvas (via Web Worker) to generate reports.
  */
+import { isExcludedCategory } from '../../../../shared/dataScope'
 import { formatDate } from '../../../../shared/dateFormat'
 import { reportFooter } from '../../../../shared/reportFooter'
 import { getLocalCurrency } from '../../core/api'
@@ -86,8 +87,21 @@ function getProfileId(): number {
  */
 export async function loadReportSource(
   dateFrom: string,
-  dateTo: string
+  dateTo: string,
+  includeExcluded = false
 ): Promise<{ txns: Transaction[]; cats: Category[] }> {
+  const filterByScope = (txns: Transaction[], cats: Category[]) => {
+    if (includeExcluded) return { txns, cats }
+    const excludedIds = new Set(cats.filter((c) => isExcludedCategory(c)).map((c) => c.id))
+    if (excludedIds.size === 0) return { txns, cats }
+    return {
+      txns: txns.filter(
+        (t) =>
+          t.category_id === null || t.category_id === undefined || !excludedIds.has(t.category_id)
+      ),
+      cats,
+    }
+  }
   const { getStorageMode } = await import('./storageFactory')
   if (getStorageMode() === 'self-hosted') {
     const { apiFetch } = await import('../apiFetch')
@@ -108,7 +122,7 @@ export async function loadReportSource(
     const txBody = (await txRes.json()) as { rows?: Transaction[] } | Transaction[]
     const txns = Array.isArray(txBody) ? txBody : (txBody.rows ?? [])
     const cats = (await catRes.json()) as Category[]
-    return { txns, cats }
+    return filterByScope(txns, cats)
   }
 
   const db = await getDB()
@@ -117,7 +131,7 @@ export async function loadReportSource(
     (await db.getAllFromIndex('transactions', 'by_profile', pid)) as Transaction[]
   ).filter((t) => t.date >= dateFrom && t.date <= dateTo)
   const cats = (await db.getAllFromIndex('categories', 'by_profile', pid)) as Category[]
-  return { txns, cats }
+  return filterByScope(txns, cats)
 }
 
 // Format a signed amount as the user's selected currency. Using Intl currency

@@ -208,6 +208,13 @@ export {
   importSourcesList,
   importSourcesUpdate,
 } from './handlers/importSources'
+export {
+  importRulesDelete,
+  importRulesExport,
+  importRulesGet,
+  importRulesImport,
+  importRulesPut,
+} from './handlers/importRules'
 
 // Exchange Rates
 export { exchangeRates, exchangeRateSingle } from './handlers/exchangeRates'
@@ -247,3 +254,10 @@ export {
 
 // Logs (split module)
 export { logsClear, logsCreate, logsList } from './handlers/logs'
+
+// Cross-profile transfers
+export {
+  crossProfileTransferBalances,
+  crossProfileTransferCreate,
+  crossProfileTransferDelete,
+} from './handlers/transfers'

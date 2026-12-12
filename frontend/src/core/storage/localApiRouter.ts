@@ -178,7 +178,7 @@ const routes: RouteDef[] = [
   {
     pattern: /^\/analytics\/distinct-years$/,
     methods: ['GET'],
-    handler: dispatch({ GET: () => h.analyticsDistinctYears() }),
+    handler: dispatch({ GET: (ctx) => h.analyticsDistinctYears(ctx.query) }),
   },
 
   // ── Transactions ──
@@ -251,7 +251,7 @@ const routes: RouteDef[] = [
     pattern: /^\/accounts$/,
     methods: ['GET', 'POST'],
     handler: dispatch({
-      GET: () => h.accountsList(),
+      GET: (ctx) => h.accountsList(ctx.headers),
       POST: (ctx) => h.accountsCreate(ctx.body),
     }),
   },
@@ -744,6 +744,29 @@ const routes: RouteDef[] = [
       DELETE: (ctx) => h.importSourcesDelete(ctx.params, ctx.headers),
     }),
   },
+  {
+    pattern: /^\/import-rules$/,
+    methods: ['GET', 'PUT', 'DELETE'],
+    handler: dispatch({
+      GET: (ctx) => h.importRulesGet(ctx.headers),
+      PUT: (ctx) => h.importRulesPut(ctx.body, ctx.headers),
+      DELETE: (ctx) => h.importRulesDelete(ctx.headers),
+    }),
+  },
+  {
+    pattern: /^\/import-rules\/import$/,
+    methods: ['POST'],
+    handler: dispatch({
+      POST: (ctx) => h.importRulesImport(ctx.body, ctx.query, ctx.headers),
+    }),
+  },
+  {
+    pattern: /^\/import-rules\/export$/,
+    methods: ['GET'],
+    handler: dispatch({
+      GET: (ctx) => h.importRulesExport(ctx.query, ctx.headers),
+    }),
+  },
 
   // Exchange rates (cached from open.er-api.com)
   {
@@ -887,6 +910,23 @@ const routes: RouteDef[] = [
     pattern: /^\/portfolio\/prices$/,
     methods: ['POST'],
     handler: dispatch({ POST: (ctx) => h.portfolioPrices(ctx.body) }),
+  },
+
+  // ── Cross-profile transfers ──
+  {
+    pattern: /^\/transfers\/cross-profile$/,
+    methods: ['POST'],
+    handler: dispatch({ POST: (ctx) => h.crossProfileTransferCreate(ctx.body) }),
+  },
+  {
+    pattern: /^\/transfers\/balances$/,
+    methods: ['GET'],
+    handler: dispatch({ GET: () => h.crossProfileTransferBalances() }),
+  },
+  {
+    pattern: /^\/transfers\/cross-profile\/([^/]+)$/,
+    methods: ['DELETE'],
+    handler: dispatch({ DELETE: (ctx) => h.crossProfileTransferDelete(ctx.params) }),
   },
 ]
 

@@ -23,6 +23,7 @@ import { session } from './session';
 import { settings } from './settings';
 import { tags } from './tags';
 import { transactions } from './transactions';
+import { transfers } from './transfers';
 
 /** Every scenario, by the entity it writes. Both runners run all of them. */
 export const SCENARIOS: Readonly<Record<string, readonly Scenario[]>> = {
@@ -50,4 +51,5 @@ export const SCENARIOS: Readonly<Record<string, readonly Scenario[]>> = {
   settings,
   tags,
   transactions,
+  transfers,
 };

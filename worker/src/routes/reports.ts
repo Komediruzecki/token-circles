@@ -8,6 +8,11 @@ import { enforce } from '../ratelimit';
 import { normalizedTransactionAmountSql } from '../transaction-amount';
 import * as db from '../db';
 import { localMonth, localNow, localToday } from '../local-date';
+import {
+  excludeCategorySql,
+  includeExcludedFromRequest,
+  queryDataScopeSummary,
+} from '../category-exclusion';
 
 // Port of backend/routes/reports.js. The JSON/data endpoints (tax-summary,
 // pl-summary, overview, compare, saved/save) and the custom-report CRUD are
@@ -102,6 +107,8 @@ reportsRoutes.get('/api/reports/monthly-pdf', requireAuth, async (c) => {
   const rl = await enforce(c, `report-pdf:${c.get('userId')}`, 20, 300);
   if (rl) return rl;
   const pid = await getProfileId(c);
+  const includeExcluded = includeExcludedFromRequest(c);
+  const exclSql = excludeCategorySql(includeExcluded, 'c');
   const month = c.req.query('month') || localMonth(c);
   const start = `${month}-01`;
   const [y, m] = month.split('-').map(Number);
@@ -115,7 +122,10 @@ reportsRoutes.get('/api/reports/monthly-pdf', requireAuth, async (c) => {
     (
       await db.first<{ t: number }>(
         c.env.DB,
-        `SELECT COALESCE(SUM(COALESCE(amount_local, amount)),0) t FROM transactions WHERE profile_id = ? AND type='income' AND date >= ? AND date <= ?`,
+        `SELECT COALESCE(SUM(COALESCE(t.amount_local, t.amount)),0) t
+         FROM transactions t
+         LEFT JOIN categories c ON t.category_id = c.id AND c.profile_id = t.profile_id
+         WHERE t.profile_id = ? AND t.type='income' AND t.date >= ? AND t.date <= ?${exclSql}`,
         pid,
         start,
         end
@@ -125,7 +135,10 @@ reportsRoutes.get('/api/reports/monthly-pdf', requireAuth, async (c) => {
     (
       await db.first<{ t: number }>(
         c.env.DB,
-        `SELECT COALESCE(SUM(COALESCE(amount_local, amount)),0) t FROM transactions WHERE profile_id = ? AND type='expense' AND date >= ? AND date <= ?`,
+        `SELECT COALESCE(SUM(COALESCE(t.amount_local, t.amount)),0) t
+         FROM transactions t
+         LEFT JOIN categories c ON t.category_id = c.id AND c.profile_id = t.profile_id
+         WHERE t.profile_id = ? AND t.type='expense' AND t.date >= ? AND t.date <= ?${exclSql}`,
         pid,
         start,
         end
@@ -135,7 +148,7 @@ reportsRoutes.get('/api/reports/monthly-pdf', requireAuth, async (c) => {
     c.env.DB,
     `SELECT COALESCE(c.name,'Uncategorized') name, SUM(COALESCE(t.amount_local, t.amount)) total FROM transactions t
        LEFT JOIN categories c ON t.category_id = c.id AND c.profile_id = t.profile_id
-       WHERE t.profile_id = ? AND t.type='expense' AND t.date >= ? AND t.date <= ?
+       WHERE t.profile_id = ? AND t.type='expense' AND t.date >= ? AND t.date <= ?${exclSql}
        GROUP BY c.id ORDER BY total DESC`,
     pid,
     start,
@@ -165,6 +178,8 @@ reportsRoutes.get('/api/reports/monthly-pdf', requireAuth, async (c) => {
 reportsRoutes.get('/api/reports/tax-summary', requireAuth, requireAdvancedReports, async (c) => {
   const pids = await getProfileIds(c);
   const inClause = pids.map(() => '?').join(',');
+  const includeExcluded = includeExcludedFromRequest(c);
+  const exclSql = excludeCategorySql(includeExcluded, 'c');
   const year = c.req.query('year');
   if (!year) return c.json({ error: 'year is required' }, 400);
 
@@ -185,7 +200,7 @@ reportsRoutes.get('/api/reports/tax-summary', requireAuth, requireAdvancedReport
     `SELECT t.id, t.date, t.description, ${amountSql} AS amount, t.currency, c.name as category_name, c.tax_deductible
        FROM transactions t
        JOIN categories c ON t.category_id = c.id AND c.profile_id = t.profile_id
-       WHERE t.profile_id IN (${inClause}) AND t.date >= ? AND t.date <= ? AND t.type = 'expense'
+       WHERE t.profile_id IN (${inClause}) AND t.date >= ? AND t.date <= ? AND t.type = 'expense'${exclSql}
        ORDER BY c.tax_deductible DESC, c.name, t.date`,
     ...pids,
     startStr,
@@ -211,6 +226,13 @@ reportsRoutes.get('/api/reports/tax-summary', requireAuth, requireAdvancedReport
     return map;
   };
 
+  const dataScope = await queryDataScopeSummary(
+    c.env.DB,
+    pids,
+    { startDate: startStr, endDate: endStr, type: 'expense' },
+    includeExcluded
+  );
+
   return c.json({
     year: parseInt(year),
     taxDeductibleTotal: taxDeductible.reduce((s, r) => s + r.amount, 0),
@@ -219,6 +241,7 @@ reportsRoutes.get('/api/reports/tax-summary', requireAuth, requireAdvancedReport
     taxDeductibleCategories: byCategory(taxDeductible),
     nonDeductibleCategories: byCategory(nonDeductible),
     transactionCount: rows.length,
+    ...(dataScope ? { dataScope } : {}),
   });
 });
 
@@ -230,6 +253,8 @@ reportsRoutes.get(
   async (c) => {
     const pids = await getProfileIds(c);
     const inClause = pids.map(() => '?').join(',');
+    const includeExcluded = includeExcludedFromRequest(c);
+    const exclSql = excludeCategorySql(includeExcluded, 'c');
     const year = c.req.query('year');
     if (!year) return c.json({ error: 'year is required' }, 400);
     const amountSql = normalizedTransactionAmountSql('t');
@@ -237,7 +262,7 @@ reportsRoutes.get(
       c.env.DB,
       `SELECT ${amountSql} AS amount, c.name as category_name, c.tax_deductible FROM transactions t
        JOIN categories c ON t.category_id = c.id AND c.profile_id = t.profile_id
-       WHERE t.profile_id IN (${inClause}) AND t.date >= ? AND t.date <= ? AND t.type = 'expense'`,
+       WHERE t.profile_id IN (${inClause}) AND t.date >= ? AND t.date <= ? AND t.type = 'expense'${exclSql}`,
       ...pids,
       `${year}-01-01`,
       `${year}-12-31`
@@ -275,6 +300,8 @@ reportsRoutes.get(
 reportsRoutes.get('/api/reports/pl-summary', requireAuth, requireAdvancedReports, async (c) => {
   const pids = await getProfileIds(c);
   const inClause = pids.map(() => '?').join(',');
+  const includeExcluded = includeExcludedFromRequest(c);
+  const exclSql = excludeCategorySql(includeExcluded, 'c');
   const year = c.req.query('year');
   if (!year) return c.json({ error: 'year is required' }, 400);
 
@@ -295,7 +322,7 @@ reportsRoutes.get('/api/reports/pl-summary', requireAuth, requireAdvancedReports
     `SELECT t.id, t.date, t.description, ${amountSql} AS amount, t.currency, t.type, c.name as category_name
        FROM transactions t
        JOIN categories c ON t.category_id = c.id AND c.profile_id = t.profile_id
-       WHERE t.profile_id IN (${inClause}) AND t.date >= ? AND t.date <= ?
+       WHERE t.profile_id IN (${inClause}) AND t.date >= ? AND t.date <= ?${exclSql}
        ORDER BY t.type, c.name, t.date`,
     ...pids,
     startStr,
@@ -318,6 +345,13 @@ reportsRoutes.get('/api/reports/pl-summary', requireAuth, requireAdvancedReports
   const incomeTotal = income.reduce((s, r) => s + r.amount, 0);
   const expenseTotal = expenses.reduce((s, r) => s + r.amount, 0);
 
+  const dataScope = await queryDataScopeSummary(
+    c.env.DB,
+    pids,
+    { startDate: startStr, endDate: endStr },
+    includeExcluded
+  );
+
   return c.json({
     year: parseInt(year),
     income: { total: incomeTotal, byCategory: byCategory(income) },
@@ -328,6 +362,7 @@ reportsRoutes.get('/api/reports/pl-summary', requireAuth, requireAdvancedReports
         ? parseFloat((((incomeTotal - expenseTotal) / incomeTotal) * 100).toFixed(1))
         : 0,
     transactionCount: rows.length,
+    ...(dataScope ? { dataScope } : {}),
   });
 });
 
@@ -337,6 +372,8 @@ reportsRoutes.get('/api/reports/pl-summary-pdf', requireAuth, requireAdvancedRep
   if (rl) return rl;
   const pids = await getProfileIds(c);
   const inClause = pids.map(() => '?').join(',');
+  const includeExcluded = includeExcludedFromRequest(c);
+  const exclSql = excludeCategorySql(includeExcluded, 'c');
   const year = c.req.query('year');
   if (!year) return c.json({ error: 'year is required' }, 400);
   const amountSql = normalizedTransactionAmountSql('t');
@@ -344,7 +381,7 @@ reportsRoutes.get('/api/reports/pl-summary-pdf', requireAuth, requireAdvancedRep
     c.env.DB,
     `SELECT ${amountSql} AS amount, t.type, c.name as category_name FROM transactions t
        JOIN categories c ON t.category_id = c.id AND c.profile_id = t.profile_id
-       WHERE t.profile_id IN (${inClause}) AND t.date >= ? AND t.date <= ?`,
+       WHERE t.profile_id IN (${inClause}) AND t.date >= ? AND t.date <= ?${exclSql}`,
     ...pids,
     `${year}-01-01`,
     `${year}-12-31`
@@ -423,6 +460,8 @@ reportsRoutes.get('/api/reports/annual-pdf', requireAuth, async (c) => {
   if (rl) return rl;
   const pids = await getProfileIds(c);
   const inClause = pids.map(() => '?').join(',');
+  const includeExcluded = includeExcludedFromRequest(c);
+  const exclSql = excludeCategorySql(includeExcluded, 'c');
   const year = c.req.query('year') || String(localNow(c).getFullYear());
   const start = `${year}-01-01`;
   const end = `${year}-12-31`;
@@ -430,7 +469,10 @@ reportsRoutes.get('/api/reports/annual-pdf', requireAuth, async (c) => {
     (
       await db.first<{ t: number }>(
         c.env.DB,
-        `SELECT COALESCE(SUM(COALESCE(amount_local, amount)),0) t FROM transactions WHERE profile_id IN (${inClause}) AND type=? AND date >= ? AND date <= ?`,
+        `SELECT COALESCE(SUM(COALESCE(t.amount_local, t.amount)),0) t
+         FROM transactions t
+         LEFT JOIN categories c ON t.category_id = c.id AND c.profile_id = t.profile_id
+         WHERE t.profile_id IN (${inClause}) AND t.type=? AND t.date >= ? AND t.date <= ?${exclSql}`,
         ...pids,
         type,
         start,
@@ -442,9 +484,11 @@ reportsRoutes.get('/api/reports/annual-pdf', requireAuth, async (c) => {
 
   const monthlyRows = await db.all<{ ym: string; type: string; total: number }>(
     c.env.DB,
-    `SELECT substr(date,1,7) ym, type, SUM(COALESCE(amount_local, amount)) total FROM transactions
-       WHERE profile_id IN (${inClause}) AND date >= ? AND date <= ? AND type IN ('income','expense')
-       GROUP BY ym, type ORDER BY ym`,
+    `SELECT substr(t.date,1,7) ym, t.type, SUM(COALESCE(t.amount_local, t.amount)) total
+       FROM transactions t
+       LEFT JOIN categories c ON t.category_id = c.id AND c.profile_id = t.profile_id
+       WHERE t.profile_id IN (${inClause}) AND t.date >= ? AND t.date <= ? AND t.type IN ('income','expense')${exclSql}
+       GROUP BY ym, t.type ORDER BY ym`,
     ...pids,
     start,
     end
@@ -459,7 +503,7 @@ reportsRoutes.get('/api/reports/annual-pdf', requireAuth, async (c) => {
     c.env.DB,
     `SELECT COALESCE(c.name,'Uncategorized') name, SUM(COALESCE(t.amount_local, t.amount)) total FROM transactions t
        LEFT JOIN categories c ON t.category_id = c.id AND c.profile_id = t.profile_id
-       WHERE t.profile_id IN (${inClause}) AND t.type='expense' AND t.date >= ? AND t.date <= ?
+       WHERE t.profile_id IN (${inClause}) AND t.type='expense' AND t.date >= ? AND t.date <= ?${exclSql}
        GROUP BY c.id ORDER BY total DESC LIMIT 15`,
     ...pids,
     start,

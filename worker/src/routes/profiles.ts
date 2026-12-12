@@ -42,17 +42,33 @@ async function ownProfiles(c: Context<AppEnv>): Promise<{ id: number; name: stri
   );
 }
 
-// GET — the user's profiles with per-profile counts (Settings household view reads the counts).
+// GET — the user's owned profiles plus household-shared profiles accessible to them,
+// with per-profile counts (Settings household view reads the counts).
 profilesRoutes.get('/api/profiles', requireAuth, async (c) => {
   const userId = c.get('userId');
   await ensureProfile(c); // never return an empty list — old/profile-less accounts get a default
   const rows = await db.all(
     c.env.DB,
-    `SELECT p.id, p.name, p.user_id, p.created_at,
+    `SELECT p.id, p.name, p.user_id, p.created_at, p.household_id, p.visibility,
+       CASE WHEN p.user_id = ? THEN 1 ELSE 0 END AS is_owner,
+       h.name AS household_name,
        (SELECT COUNT(*) FROM transactions t WHERE t.profile_id = p.id) AS transaction_count,
        (SELECT COUNT(*) FROM accounts a WHERE a.profile_id = p.id) AS account_count,
        (SELECT COUNT(*) FROM budgets b WHERE b.profile_id = p.id) AS budget_count
-     FROM profiles p WHERE p.user_id = ? ORDER BY p.id`,
+     FROM profiles p
+     LEFT JOIN households h ON h.id = p.household_id
+     WHERE p.user_id = ?
+        OR (
+          p.household_id IS NOT NULL
+          AND p.visibility IN ('household_shared', 'household_summary')
+          AND EXISTS (
+            SELECT 1 FROM household_members hm
+             WHERE hm.household_id = p.household_id AND hm.user_id = ?
+          )
+        )
+     ORDER BY is_owner DESC, p.id`,
+    userId,
+    userId,
     userId
   );
   return c.json(rows);

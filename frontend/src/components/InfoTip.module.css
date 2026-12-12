@@ -8,6 +8,7 @@
  */
 
 .trigger {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -38,6 +39,11 @@
   color: var(--primary);
   opacity: 1;
   background: color-mix(in oklab, var(--primary) 12%, transparent);
+}
+
+.trigger[data-active='true'] {
+  color: var(--primary-text);
+  opacity: 1;
 }
 
 .trigger:focus-visible {
@@ -73,6 +79,11 @@
   /* Clips the accent hairline below to the panel's rounded corners. Without it the bar
      runs straight past where the corner curves away and overhangs the edge. */
   overflow: hidden;
+}
+
+.panelInteractive {
+  pointer-events: auto;
+  max-width: 320px;
 }
 
 /* A hairline of the accent along the top edge, so the panel reads as part of the app

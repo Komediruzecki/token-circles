@@ -639,9 +639,11 @@ test.describe('the Orbit rail at 1280 x 720', () => {
     await page.setViewportSize({ width: 900, height: 1000 })
     await expect(shell(page)).toHaveAttribute('data-rail', 'captioned')
     await expect(page.locator('main')).toHaveCSS('margin-left', '88px')
-    // The phone keeps today's drawer until the rail's own arrives.
+    // A phone's width makes the rail its drawer, shut, and gives the page the whole width.
     await page.setViewportSize({ width: 700, height: 900 })
-    await expect(shell(page)).not.toHaveAttribute('data-rail', /./)
+    await expect(shell(page)).toHaveAttribute('data-rail', 'drawer')
+    await expect(railBox(page)).toHaveAttribute('data-drawer', 'shut')
+    await expect(page.locator('main')).toHaveCSS('margin-left', '0px')
     await expect(page.getByRole('button', { name: 'Toggle sidebar' })).toBeVisible()
   })
 

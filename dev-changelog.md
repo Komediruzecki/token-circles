@@ -9,6 +9,89 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
+### Multi-User Households, Profile Visibility & Cross-Profile Transfers
+
+- **D1 migration `0043_households.sql`:** Added `households`, `household_members`, and `household_invites` (storing SHA-256 `token_hash`, expiry, and acceptance state), `profiles.household_id` + `profiles.visibility` (`'private' | 'household_shared' | 'household_summary'`), and `transactions.transfer_group_id` + `transactions.transfer_role` (`'standard' | 'borrowed' | 'reimbursement'`).
+- **Centralized profile authorization (`worker/src/profile.ts`, `worker/src/routes/profiles.ts`, `worker/src/routes/households.ts`):** Added `canAccessProfile(db, userId, profileId, mode)` and `getAccessibleProfileIds` so household members can read/write `household_shared` profiles and read `household_summary` profiles while `private` profiles remain strictly isolated. Added household CRUD, token-hashed invite issuance/acceptance, member removal, profile visibility management, and `DELETE /api/account` cleanup (`worker/src/routes/account.ts`).
+- **Cross-profile `Borrowed` / `Reimbursements` transfers & combined household netting (`shared/crossProfileTransfer.ts`, `worker/src/cross-profile-netting.ts`, `worker/src/routes/transfers.ts`, `frontend/src/core/storage/handlers/transfers.ts`):** Added `POST /api/transfers/cross-profile`, `GET /api/transfers/balances` ("Who owes whom"), and `DELETE /api/transfers/cross-profile/:groupId` with full Worker + local-first parity and contract coverage (`shared/contract/scenarios/transfers.ts`). Combined household views (`X-Profile-Ids` spanning 2+ profiles) automatically net internal `transfer_group_id` pairs to 0 spending and 0 income across Dashboard and Analytics in both runtimes (composing cleanly with category exclusions and `?tagId=`) while keeping account balances accurate.
+- **Settings UI (`frontend/src/components/HouseholdManager.tsx`, `Settings.tsx`):** Added the "Who owes whom" card, cross-profile transfer modal & reversal history, and cloud household / invite / profile-visibility controls.
+- **Tests:** `worker/test/households.test.ts`, `shared/contract/scenarios/transfers.ts`, `frontend/src/core/__tests__/crossProfileTransfer.test.ts`, `frontend/src/components/__tests__/HouseholdManager.test.tsx`.
+
+### Interactive Chart & Metric Trace / Drill-Down
+
+- **Graduated `CalcTracer` into a user-facing `<TraceDrawer />`** (`frontend/src/components/TraceDrawer.tsx`, `TraceDrawer.module.css`, compatibility wrapper in `CalcTracer.tsx`). Every user can now click, right-click, press Enter/Space, or long-press (450ms on touch) metric cards and chart elements on Dashboard and Analytics to inspect the calculation formula, active data scope (including tag filters and excluded categories), category/metric breakdown, top contributing transactions loaded on demand, and open the exact filtered ledger via `"Open in Transactions (N entries)"`.
+- **Unified trace gestures across charts and KPI cards** (`frontend/src/utils/useTraceTrigger.ts`, `Dashboard.tsx`, `OverviewDeck.tsx`, `Analytics.tsx`, `CategoryOrbits.tsx`, `Chart.tsx`, `ChartWrapper.tsx`, `SankeyChart.tsx`, `D3HeatmapChart.tsx`). Ignores nested interactive controls (`DataScopeInfo`, `InfoTip`, buttons, links, selects) so card controls continue working uninterrupted.
+- **Standardized transaction filter deep-links & trace banner** (`shared/transactionFilterUrl.ts`, `frontend/src/features/Transactions.tsx`). Added `buildTransactionFilterHash` / `parseTransactionFilterHash` supporting `from`, `to`, `period`, `type`, `categoryId`, `category`, `accountId`/`account`, `tag`, `uncategorised`, and `trace`. Navigating to a trace deep-link applies the matching filters (both on mount and on `hashchange`) and renders a `"Filtered from Trace: <title>"` banner with a `"Clear"` button.
+- **Tests:** `frontend/src/core/__tests__/transactionFilterUrl.test.ts`, `frontend/src/components/__tests__/TraceDrawer.test.tsx`, `frontend/src/features/__tests__/transactionsTraceFilter.test.tsx`.
+
+### Dashboard and Analytics tag filtering (`?tagId=`)
+
+- **Filter Dashboard and Analytics by tag (`?tagId=`)** (`shared/tagFilter.ts`,
+  `worker/src/tag-filter.ts`, `frontend/src/core/storage/handlers/tagFilter.ts`). All read-only
+  aggregations — `/api/dashboard`, `/api/dashboard/summary`, `/api/dashboard/charts`,
+  `/api/stats/monthly`, `/api/analytics/category-trends`, `/api/analytics/daily-heatmap`,
+  `/api/analytics/distinct-years`, `/api/analytics/sankey`, and MCP `summarize_spending` — now
+  accept an optional `tagId` query parameter (enforced against the selected profiles so foreign tag
+  ids never leak rows) while leaving account balances and `momBalanceDelta` untouched, and compose
+  cleanly with category `exclude_from_totals` filters and `<DataScopeInfo />`.
+  - Added a tag filter selector and active scope banner to `Dashboard.tsx` (propagating to
+    `OverviewDeck.tsx`) and `Analytics.tsx` (which also reads `#analytics?tag=<id>` on load and
+    hash changes).
+  - Added an `"Analytics"` jump button on each tag card in `Tags.tsx` for one-click tag / company
+    P&L views.
+
+### Category exclusions from totals and `<DataScopeInfo />` indicator
+
+- **Categories can be excluded from income/expense totals and charts**
+  (`worker/migrations/0042_category_exclude_from_totals.sql`, `shared/categorySchema.ts`,
+  `shared/dataScope.ts`, `worker/src/category-exclusion.ts`,
+  `frontend/src/core/storage/handlers/dataScope.ts`). Marking a category (such as `Borrowed`,
+  `Reimbursements`, or internal pass-throughs) with `exclude_from_totals = 1` keeps its
+  transactions out of `/api/dashboard`, `/api/dashboard/summary`, `/api/dashboard/charts`,
+  `/api/stats/monthly`, `/api/analytics/*`, `/api/reports/*`, client-side PDFs, and MCP
+  `summarize_spending` / `get_overview` by default while leaving account balances, net worth, and
+  `momBalanceDelta` untouched. Passing `?include_excluded=1` (or `includeExcluded: true` over MCP)
+  includes them on demand.
+  - Whenever exclusions are active (or `?include_excluded=1` is passed), object responses attach
+    `dataScope` listing exact excluded categories and period sums; profiles without excluded
+    categories keep existing response shapes unchanged.
+  - Added the `"Exclude from totals & charts"` checkbox and `"Excluded from totals"` card badge on
+    `Categories.tsx` (`categoryForm.ts`).
+  - Added `<DataScopeInfo />` (`frontend/src/components/DataScopeInfo.tsx`, wrapping `InfoTip`)
+    across Dashboard and Analytics KPI cards and chart headers: displays an active indicator dot
+    whenever exclusions, multi-profile selection, or tag filters apply, lists exact excluded
+    categories and period sums, and provides a one-click `"Include excluded in this view"` toggle.
+
+### Bank import: account-synced personal rules, JSON/CSV import-export, and MCP tools
+
+- **Personal bank-import rules persist per profile** (`worker/migrations/0041_bank_import_rules.sql`,
+  `worker/src/bank-import-rules.ts`, `worker/src/routes/import-rules.ts`,
+  `frontend/src/core/storage/handlers/importRules.ts`). Instead of living only in browser
+  `localStorage`, each profile can now store its own category keyword overrides and transfer
+  counterpart rules (`ownAccounts`, `knownAccounts`) in `bank_import_rules` on D1 (and in the
+  local-first IndexedDB `settings` store under `__bank_import_rules__:<profileId>`, exported and
+  restored under `bankImportRules` in profile backups).
+  - Pure spec validation, effective-rule resolution (`extend` / `replace`), deterministic merge
+    diffing, CSV import/export, and dry-run matching live once in `shared/bankImport/rulesSpec.ts`
+    (`token-circles/bank-import-rules/v1`). In `extend` mode, personal category rules override
+    built-in matches while preserving distinct `(category, formerly)` rules from the chosen base
+    group.
+  - Five new routes registered in `shared/contract/routes.ts` and exercised in
+    `shared/contract/scenarios/imports.ts`: `GET /api/import-rules`, `PUT /api/import-rules`,
+    `DELETE /api/import-rules`, `POST /api/import-rules/import` (JSON or CSV, `merge` or `replace`,
+    with `dryRun` preview), and `GET /api/import-rules/export` (`format=json|csv`,
+    `scope=custom|effective`).
+  - `POST /api/v1/import` (`worker/src/routes/v1.ts`) now loads the profile's stored rules and
+    applies both personal category rules and merged transfer rules when parsing bank statements.
+  - Three new MCP tools in `worker/src/mcp/tools-import.ts` (documented in `docs/mcp-server.md`):
+    `get_bank_import_rules`, `upsert_bank_import_rules`, and `test_bank_import_rules` (dry-run
+    matching against supplied descriptions or the profile's recent uncategorized/`Other`
+    transactions).
+  - `BankRulesEditor.tsx` and `importFlow.ts` now hydrate rules from `/api/import-rules`, persist
+    edits/resets/mapping switches back to the API, detect legacy `localStorage`-only rules with a
+    one-click sync banner, and provide JSON/CSV export plus dry-run import preview (Merge or
+    Replace) before applying.
+
 ### Older papercuts (found in the first-week test run, 3 Nov)
 
 - **The edit button on a category card says what it edits** (B4). It was an icon with no name,
@@ -379,6 +462,16 @@ All notable changes to Token Circles are documented here. The format is based on
   account.
 - `wrangler.jsonc` adds a fourth trigger, `30 8 * * *`, to dev and prod: the week-one mails run on
   it alone. The deploy registers it; nothing else is needed.
+- `0041_bank_import_rules.sql` adds one table, `bank_import_rules (profile_id, base_group, mode,
+notes, category_rules_json, transfer_rules_json, updated_at)` keyed by `profile_id`. Safe to
+  apply before the code: nothing before it reads or writes it.
+- `0042_category_exclude_from_totals.sql` adds `categories.exclude_from_totals INTEGER NOT NULL
+DEFAULT 0`. Safe to apply before the code: existing categories default to `0` (included) and
+  prior Worker inserts name their columns explicitly. (Numbered after `0041_bank_import_rules.sql`.)
+- `0043_households.sql` adds `households`, `household_members`, and `household_invites`, plus
+  `profiles.household_id`, `profiles.visibility`, `transactions.transfer_group_id`, and
+  `transactions.transfer_role`. Safe to apply before the code: existing profiles default to
+  `'private'` with `household_id = NULL` and prior Worker inserts name their columns explicitly.
 
 ### Account email and sign-in
 
@@ -6380,6 +6473,74 @@ the rail's chunk, which such a build still emits, changed, and so did every name
   rail, and `bootRecovery.test.ts`, `ChunkBoundary.test.tsx` and `OrbitRail.test.tsx` the hold, a
   boundary drawn again after a stall, focus on arrival and the household's words.
 
+### The rail on phones and touch screens (brand redesign, phase one)
+
+With the gate closed nothing renders differently: on production builds, Dashboard and Transactions
+at 1440 x 900 and 390 x 844, light and dark, match a build of the commit before pixel for pixel,
+with the same requests and storage keys (the requests come in an order that varies from load to
+load, as it does between two loads of one build). Such a build carries none of the drawer or the
+strip: App draws them behind `REDESIGN_CAN_OPEN`, and railState's reads of the window fold away
+with it, so the entry's JS is 597 bytes smaller (200 with gzip -9). Its CSS is the same size; only
+the layout sheet's class names have new hashes.
+
+- **The drawer** (`OrbitRail/RailDrawer.tsx`, `RailDrawer.module.css`): at 768 px and under, with
+  the gate open, the rail's column is a drawer behind the `Toggle sidebar` button, where the old
+  sidebar's drawer was. It is the open layout at 304 px (plus the left safe area) with 44 px rows,
+  groups that unfold in place without moving the row that was tapped, no satellites, and Settings,
+  Tours and the household chip in its foot. It slides in from the left over a scrim
+  (`--modal-overlay`) with the rail's motion tokens; everything else in the shell and toasts under
+  the scrim are inert, the page does not scroll (counted `lockDocumentScroll`), the top status-bar
+  band fades under the scrim, and focus moves to the first row. One Escape (after closing an open
+  household popover), the scrim, the toggle and a link close it, and focus goes back to the toggle.
+  Opening a quick entry or dialog from the drawer closes it first, and so does widening the window
+  past a phone's width. On narrow screens the drawer caps its width so at least 56 px of scrim
+  stays tappable; on landscape notched phones the rail and page respect the left safe area, and
+  Settings' sticky icon rail clears the strip from 721 to 768 px. Under reduced motion it does not
+  slide, and the scrim fades at `--motion-fast`.
+- **Whatever holds the column is the drawer**: the rail, its placeholder while the chunk loads
+  (`RailHeld`, a navigation landmark marked busy that can take focus) and the failed column with
+  its Reload. Each says `data-drawer="open"` or `"shut"` and is inert while shut. Opened before the
+  rail arrives, the drawer takes focus on the placeholder, and the rail's first row takes it over
+  when the chunk comes; a shut drawer takes none. A stalled request that fails later still reloads
+  nothing by itself.
+- **The chunk is asked for on a phone too** (`lazyOrbitRail.ts`): as the app starts, as at every
+  other width, so the first press of the toggle finds it there.
+- **The household popover in the drawer** (`RailHousehold.tsx`): it opens over the drawer, centred
+  in its width and above the chip, no taller than the room under the drawer's head, and closes when
+  the drawer shuts.
+- **The top strip** (`RailStrip`): the toggle sits in a strip of its own across the top, 44 px under
+  the top safe area, on the page's ground with a hairline under it, so the page scrolls under the
+  strip and never under the toggle. The toggle is a 44 px square on the drawer's token line, drawn
+  in the page's ink and, when the drawer opens under it, in the drawer's; a tap just under the
+  strip lands on the page. The page starts 12 px under the strip, where it started under the
+  floating toggle; the root's scroll padding follows the strip, the sticky period bar pins 8 px
+  under it as before, and a toast across the top while a dialog is open lands under it. The
+  drawer's head shares the strip's line.
+- **The page's name in the strip**: beside the toggle, where the drawer's wordmark stands when the
+  drawer is open, the strip names the page once the page's own title (its `h1`) has gone under
+  the strip, and all the time on a page without one, such as a page that failed to load. A page
+  whose code is still loading is not named, and another page starts unnamed. The name fades at
+  `--motion-fast`, swaps with no fade under reduced motion, and is hidden from assistive
+  technology, since it repeats the title.
+- **The captioned rail on touch** (`railState.ts`): where nothing hovers (`(hover: none)`), the
+  width that would get the 76 px rail gets the captioned rail instead, since a finger never opens
+  the rail's name pills. From 1024 px it keeps the pin, with a 44 px tap area around it; from 769
+  to 1023 px it has none. The layout follows the media query as it changes.
+- **Fixes**: the chip's disc reads "UP" for a profile whose name is blank, as its name reads
+  "Unnamed profile"; and a part that arrives late sends focus to the first control Tab can reach,
+  passing over disabled, hidden and `tabindex="-1"` ones (`ChunkBoundary.tsx`).
+- **Tests**: `rail-drawer.spec.ts`, `rail-strip.spec.ts` and `rail-touch.spec.ts` (new), at 390 x
+  844 and 360 x 740 with touch and safe-area insets, and at 1180 x 820 and 1366 x 1024 with touch;
+  `rail-phone-helpers.ts` sets the insets through Chromium's override. `rail.spec.ts`,
+  `rail-loading.spec.ts`, `rail-build.spec.ts` and `rail-offline.spec.ts` now expect the drawer
+  where a phone's width kept the old sidebar. `a11y-phone.spec.ts` measures the drawer's words with
+  the gate open and reads the menu's "primary" after it has faded in; `quick-entry-phone.spec.ts`
+  opens a group in the drawer to reach its page and reads whether the profile menu is open without
+  waiting for it. Unit: `RailStrip.test.tsx` (new), and `OrbitRail.test.tsx`, `railState.test.ts`,
+  `lazyOrbitRail.test.ts` and `ChunkBoundary.test.tsx` for the drawer's marks, the touch modes, the
+  request on a phone, the blank name and the first reachable control; `floatingEdges.test.ts` counts
+  the strip as part of the app frame, painted in `--bg`, as it does the strip under the status bar.
+
 ### CI: the pull request browser job runs in two shards
 
 - **The smoke subset is split two ways on pull requests** (`.github/workflows/e2e.yml`). One job ran all of
@@ -6630,6 +6791,29 @@ Added:
 
 - **N presses the add button, and T adds a transaction from any page.** Settings, Appearance turns these single-key shortcuts off, "?" with them.
 - **"Transfer or more fields" in the quick entry** opens the full transaction form with what you have entered so far.
+
+### Bank import: expanded built-in Croatian and worldwide category rules
+
+- **Broader mainstream merchant coverage and substring-collision guards**
+  (`shared/bankImport/categoryRules.ts`,
+  `frontend/src/core/bankImport/__tests__/categoryGroups.test.ts`):
+  - Expands `DEFAULT_CATEGORY_RULES` (Croatian) across Groceries, Subscriptions, Bank Fees,
+    Utilities, Salary (`neto plaća`/`neto placa`, `naknada za bolovanje` beating `naknad`),
+    Healthcare (`farmacia`, `hzzo`, `dopunsko`/`dopunsko zdravstveno`/`dopunskog zdravstvenog` and
+    `premija za dzo`, longer than `osiguranj` in Utilities so untruncated supplemental health
+    insurance strings stay under Healthcare), Eating out (`gelateria`, `wolt`, `glovo`, `uber eats`,
+    `ubereats`, `bolt food`, `boltfood`), Shopping, Transportation (`hž putnički`/`hzpp`, `garage`,
+    `uber`, `bolt`), and adds Croatian `Entertainment` (including `steam` and `playstation`, moved
+    from Shopping to match Worldwide) and `Travel` rules.
+  - Expands `DEFAULT_CATEGORY_RULES_WORLDWIDE` with global AI/cloud subscriptions (`chatgpt`,
+    `claude`, `elevenlabs`, `midjourney`, `proton`, `google play`, `google cloud`), delivery apps
+    (`ubereats`, `bolt food`, `boltfood`, `wolt`, `glovo`), and retail descriptors (`amzn mktp`,
+    `hennesmauritz`, `stradivarius`, `bershka`, `zalando`).
+  - Replaces bare `apple` (Croatian) and bare `hbo` (both groups) in `Subscriptions` with explicit
+    product descriptors (`apple.com/bill`, `apple.com`, `apple music`, `apple tv`, `apple one`,
+    `icloud`, `itunes`, `app store`, `hbo max`) so `Apple Pay <merchant>` charges fall through to
+    the merchant rule and English words containing `hbo` (such as `dashboard` or `neighborhood`) do
+    not false-match `Subscriptions`.
 
 ### Lines for CHANGELOG.md when the benchmarks gate opens
 

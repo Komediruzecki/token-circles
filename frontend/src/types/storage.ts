@@ -220,6 +220,7 @@ export interface ExportData {
   // opaque extension data while a backup is held in browser-only mode.
   budgetsZeroBased?: Record<string, unknown>[]
   emergencyFundConfig?: Record<string, unknown>[]
+  bankImportRules?: Record<string, unknown>[]
   loanRatePeriods?: Record<string, unknown>[]
   loanPrepayments?: Record<string, unknown>[]
   transactionTags?: Record<string, unknown>[]

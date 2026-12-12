@@ -902,9 +902,12 @@ export class ApiClient {
    * Get min/max transaction years for the selected profiles.
    * Uses the analytics distinct-years endpoint.
    */
-  async getTransactionYears(): Promise<{ minYear: number; maxYear: number; years: number[] }> {
+  async getTransactionYears(
+    tagId?: number | null
+  ): Promise<{ minYear: number; maxYear: number; years: number[] }> {
+    const qs = tagId ? `?tagId=${tagId}` : ''
     const res = await this.request<{ years: number[] }>(
-      '/analytics/distinct-years',
+      `/analytics/distinct-years${qs}`,
       Schemas.GenericSchema,
       { profileScope: 'household' }
     )
@@ -924,7 +927,9 @@ export class ApiClient {
     year?: number,
     dateFrom?: string,
     dateTo?: string,
-    allTime?: boolean
+    allTime?: boolean,
+    includeExcluded?: boolean,
+    tagId?: number | null
   ): Promise<Models.DashboardMetrics> {
     const qs = new URLSearchParams()
     if (allTime) {
@@ -936,6 +941,8 @@ export class ApiClient {
       qs.set('month', String(month))
       qs.set('year', String(year))
     }
+    if (includeExcluded) qs.set('include_excluded', '1')
+    if (tagId) qs.set('tagId', String(tagId))
     const params = qs.toString() ? `?${qs.toString()}` : ''
     return this.request<Models.DashboardMetrics>(`/dashboard${params}`, Schemas.GenericSchema, {
       profileScope: 'household',
@@ -945,8 +952,16 @@ export class ApiClient {
   /**
    * Get dashboard chart data (monthly income/expense, category breakdown, cash flow)
    */
-  async getDashboardCharts(months?: number): Promise<Models.DashboardChartsResponse> {
-    const params = months ? `?months=${months}` : ''
+  async getDashboardCharts(
+    months?: number,
+    includeExcluded?: boolean,
+    tagId?: number | null
+  ): Promise<Models.DashboardChartsResponse> {
+    const qs = new URLSearchParams()
+    if (months) qs.set('months', String(months))
+    if (includeExcluded) qs.set('include_excluded', '1')
+    if (tagId) qs.set('tagId', String(tagId))
+    const params = qs.toString() ? `?${qs.toString()}` : ''
     return this.request<Models.DashboardChartsResponse>(
       `/dashboard/charts${params}`,
       Schemas.GenericSchema,

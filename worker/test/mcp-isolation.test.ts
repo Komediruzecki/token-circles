@@ -29,6 +29,11 @@ const ARGS: Record<string, Record<string, unknown>> = {
   prepare_import: { mode: 'preview' },
   list_imports: {},
   undo_import: { importId: 'a-batch' },
+  get_bank_import_rules: {},
+  upsert_bank_import_rules: {
+    categoryRules: [{ category: 'Intruder', keywords: ['evil'] }],
+  },
+  test_bank_import_rules: { descriptions: ['test'] },
   create_transactions: {
     transactions: [{ date: '2026-04-01', description: 'x', amount: -1, type: 'expense' }],
   },

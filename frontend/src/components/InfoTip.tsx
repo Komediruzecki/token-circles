@@ -30,6 +30,7 @@ import { createEffect, createSignal, createUniqueId, onCleanup, Show } from 'sol
 import { Portal } from 'solid-js/web'
 import { THEME_SCOPES } from '../core/theme'
 import styles from './InfoTip.module.css'
+import type { JSX } from 'solid-js'
 
 interface InfoTipProps {
   /** The explanation. Plain text — keep it to a sentence or two. */
@@ -41,6 +42,15 @@ interface InfoTipProps {
    * and a generic name would leave that reachable by sighted pointer alone.
    */
   label?: string
+  /** Shows a subtle accent dot on the icon when a scope filter or exclusion is active. */
+  active?: boolean
+  /**
+   * Allows interacting with buttons or links inside the panel. Keeps the panel open while the
+   * pointer moves from the icon into the panel and exposes it as a region instead of a tooltip.
+   */
+  interactive?: boolean
+  /** Optional rich content rendered below `text` inside the panel. */
+  children?: JSX.Element
 }
 
 /** Keeps the panel inside the viewport with a margin, whichever edge it runs at. */
@@ -58,8 +68,17 @@ export default function InfoTip(props: InfoTipProps) {
   // Escape has to hand focus back to the trigger, and focus is also what opens the panel.
   // Without this the panel closed and reopened in the same tick, so Escape did nothing.
   let suppressFocusOpen = false
+  let closeTimer: ReturnType<typeof setTimeout> | undefined
   let trigger!: HTMLButtonElement
   let panel: HTMLDivElement | undefined
+
+  const cancelCloseTimer = () => {
+    if (closeTimer !== undefined) {
+      clearTimeout(closeTimer)
+      closeTimer = undefined
+    }
+  }
+  onCleanup(cancelCloseTimer)
 
   // Whether the icon is drawn at all: still in the page, and not inside a hidden one.
   // checkVisibility() answers that in a browser; the walk is for environments without it.
@@ -97,6 +116,7 @@ export default function InfoTip(props: InfoTipProps) {
   }
 
   const show = () => {
+    cancelCloseTimer()
     setScope(THEME_SCOPES.filter((name) => trigger.closest(`.${name}`)).join(' '))
     setOpen(true)
     // Place once from the fallback size so the panel never paints at the origin, then
@@ -106,8 +126,22 @@ export default function InfoTip(props: InfoTipProps) {
   }
 
   const hide = () => {
+    cancelCloseTimer()
     pinned = false
     setOpen(false)
+  }
+
+  const scheduleHoverClose = () => {
+    if (pinned) return
+    if (!props.interactive) {
+      setOpen(false)
+      return
+    }
+    cancelCloseTimer()
+    closeTimer = setTimeout(() => {
+      if (!pinned) setOpen(false)
+      closeTimer = undefined
+    }, 120)
   }
 
   const onDocumentPointerDown = (e: Event) => {
@@ -167,6 +201,7 @@ export default function InfoTip(props: InfoTipProps) {
         type="button"
         class={styles.trigger}
         data-test-id={props.testId}
+        data-active={props.active ? 'true' : undefined}
         aria-label={props.label ?? props.text}
         aria-expanded={open()}
         aria-describedby={open() ? panelId : undefined}
@@ -174,7 +209,7 @@ export default function InfoTip(props: InfoTipProps) {
           if (e.pointerType === 'mouse') show()
         }}
         onPointerLeave={(e) => {
-          if (e.pointerType === 'mouse' && !pinned) setOpen(false)
+          if (e.pointerType === 'mouse' && !pinned) scheduleHoverClose()
         }}
         onFocus={() => {
           if (suppressFocusOpen) {
@@ -183,11 +218,15 @@ export default function InfoTip(props: InfoTipProps) {
           }
           show()
         }}
-        onBlur={() => {
+        onBlur={(e) => {
           suppressFocusOpen = false
-          if (!pinned) setOpen(false)
+          if (pinned) return
+          const next = e.relatedTarget as Node | null
+          if (props.interactive && next && panel?.contains(next)) return
+          setOpen(false)
         }}
-        onClick={() => {
+        onClick={(e) => {
+          e.stopPropagation()
           if (open() && pinned) {
             hide()
             return
@@ -207,6 +246,9 @@ export default function InfoTip(props: InfoTipProps) {
         >
           <circle cx="12" cy="12" r="10" />
           <path stroke-linecap="round" d="M12 16v-4m0-4h.01" />
+          <Show when={props.active}>
+            <circle cx="20" cy="4" r="4" fill="var(--accent-warm, var(--primary))" stroke="none" />
+          </Show>
         </svg>
       </button>
       <Show when={open()}>
@@ -216,12 +258,24 @@ export default function InfoTip(props: InfoTipProps) {
             <div
               ref={panel}
               id={panelId}
-              role="tooltip"
+              role={props.interactive ? 'region' : 'tooltip'}
+              aria-label={props.interactive ? (props.label ?? props.text) : undefined}
               class={styles.panel}
+              classList={{ [styles.panelInteractive]: Boolean(props.interactive) }}
               data-test-id={props.testId ? `${props.testId}-panel` : undefined}
               style={{ top: `${pos().top}px`, left: `${pos().left}px` }}
+              onPointerEnter={() => {
+                if (props.interactive) cancelCloseTimer()
+              }}
+              onPointerLeave={(e) => {
+                if (props.interactive && e.pointerType === 'mouse' && !pinned) scheduleHoverClose()
+              }}
+              onClick={(e) => {
+                if (props.interactive) e.stopPropagation()
+              }}
             >
-              {props.text}
+              <div>{props.text}</div>
+              {props.children}
             </div>
           </div>
         </Portal>

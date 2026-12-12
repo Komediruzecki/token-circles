@@ -48,23 +48,26 @@ claude mcp add --transport http token-circles https://api.tokencircles.com/mcp \
 Call `whoami` first: it returns your profiles, their ids, and the scopes your token carries.
 Every tool takes an optional `profileId`, defaulting to the token's profile.
 
-| Tool                      | Scope  | What it does                                               |
-| ------------------------- | ------ | ---------------------------------------------------------- |
-| `whoami`                  | read   | Account, plan, profiles, token scopes                      |
-| `get_overview`            | read   | Balances, net worth, month totals, upcoming bills          |
-| `list_transactions`       | read   | Filtered, cursor-paginated transactions                    |
-| `summarize_spending`      | read   | Server-side totals by category, merchant, month or account |
-| `list_reference_data`     | read   | Accounts, categories, tags, counterparties                 |
-| `get_budgets_and_goals`   | read   | Budgets with spend, savings goals, loans                   |
-| `export_snapshot`         | read   | Signed URL for a full JSON download                        |
-| `prepare_import`          | import | Signed upload URL plus a curl command                      |
-| `list_imports`            | import | Recent import batches                                      |
-| `undo_import`             | import | Delete one import batch                                    |
-| `create_transactions`     | write  | Bulk add to existing accounts, duplicates skipped          |
-| `create_account`          | write  | Add an account                                             |
-| `categorize_transactions` | write  | Set category and tags by id                                |
-| `upsert_tag_rule`         | write  | Persist a categorization rule                              |
-| `upsert_budget`           | write  | Create or adjust a budget                                  |
+| Tool                       | Scope  | What it does                                                |
+| -------------------------- | ------ | ----------------------------------------------------------- |
+| `whoami`                   | read   | Account, plan, profiles, token scopes                       |
+| `get_overview`             | read   | Balances, net worth, month totals, upcoming bills           |
+| `list_transactions`        | read   | Filtered, cursor-paginated transactions                     |
+| `summarize_spending`       | read   | Server-side totals by category, merchant, month or account  |
+| `list_reference_data`      | read   | Accounts, categories, tags, counterparties                  |
+| `get_budgets_and_goals`    | read   | Budgets with spend, savings goals, loans                    |
+| `export_snapshot`          | read   | Signed URL for a full JSON download                         |
+| `prepare_import`           | import | Signed upload URL plus a curl command                       |
+| `list_imports`             | import | Recent import batches                                       |
+| `undo_import`              | import | Delete one import batch                                     |
+| `get_bank_import_rules`    | read   | Read account-synced bank-import category and transfer rules |
+| `upsert_bank_import_rules` | write  | Merge or replace bank-import rules (with dry-run preview)   |
+| `test_bank_import_rules`   | read   | Dry-run rules against samples or recent uncategorized rows  |
+| `create_transactions`      | write  | Bulk add to existing accounts, duplicates skipped           |
+| `create_account`           | write  | Add an account                                              |
+| `categorize_transactions`  | write  | Set category and tags by id                                 |
+| `upsert_tag_rule`          | write  | Persist a categorization rule                               |
+| `upsert_budget`            | write  | Create or adjust a budget                                   |
 
 ### Dates are UTC
 

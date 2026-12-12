@@ -1,12 +1,14 @@
 /**
  * The Orbit rail (brand redesign, phase one; behind core/redesignGate.ts): the app's navigation
  * as one column of tokens down the left edge. App renders it in place of the old sidebar block
- * when the gate is open and the window is wider than a phone; a phone keeps the old drawer.
+ * when the gate is open, at every width: on a phone it is the drawer (RailDrawer.tsx), the open
+ * layout at 304 px with 44 px rows, off screen until the toggle opens it.
  *
  * Three layouts (railState.ts), each with main offset by the rail's width (Layout.module.css):
  * - 'rail', 76 px: a token's label opens as a pill on hover or focus; a group opens a flyout on
  *   hover, a click, or Enter, Space or Right.
- * - 'captioned', 88 px, tablet widths: captions under the tokens, no hover; a tap opens a group.
+ * - 'captioned', 88 px, tablet widths and wherever nothing hovers: captions under the tokens; a tap
+ *   opens a group. On a touch screen of desktop width it keeps the pin.
  * - 'open', 248 px, pinned: labels beside the tokens; groups unfold in place.
  *
  * The moon, a 6 px dot, marks the page on screen: on the ring of its token, or on its satellite
@@ -38,7 +40,7 @@ import {
   writeGroupsOpen,
 } from './railModel'
 import { RailPin } from './RailPin'
-import { railMode, setRailPinned } from './railState'
+import { railMode, railPinOffered, setRailPinned } from './railState'
 import { placePill, RailToken } from './RailToken'
 import type { RailGroupId, RailPage } from './icons'
 import type { OrbitLayout } from './orbitGeometry'
@@ -58,6 +60,8 @@ export interface OrbitRailProps {
   readonly onNavigate: (page: RailPage) => void
   readonly onTours: () => void
   readonly household: RailHouseholdProps
+  /** On a phone, whether the drawer is open. Shut, the rail is off screen and inert. */
+  readonly drawerOpen?: () => boolean
 }
 
 type OpenHow = 'hover' | 'click' | 'key'
@@ -83,10 +87,14 @@ function inTriangle(p: Point, a: Point, b: Point, c: Point): boolean {
 }
 
 export function OrbitRail(props: OrbitRailProps) {
-  // App draws the old drawer on a phone, so the rail only ever sees its three layouts.
+  // The drawer is the open layout: everything below sees one of the three.
   const layout = (): RailLayout => {
     const mode = railMode()
-    return mode === 'drawer' ? 'rail' : mode
+    return mode === 'drawer' ? 'open' : mode
+  }
+  const drawer = (): 'open' | 'shut' | undefined => {
+    if (railMode() !== 'drawer') return undefined
+    return props.drawerOpen?.() ? 'open' : 'shut'
   }
   const label = (page: string) => props.items.find((item) => item.name === page)?.label ?? page
 
@@ -238,7 +246,10 @@ export function OrbitRail(props: OrbitRailProps) {
         e.preventDefault()
         if (!expanded(group)) expand(group, 'key')
         firstLink(group)?.focus()
-      } else if ((e.key === 'ArrowLeft' || e.key === 'Escape') && expanded(group)) {
+      } else if (
+        (e.key === 'ArrowLeft' || (e.key === 'Escape' && drawer() === undefined)) &&
+        expanded(group)
+      ) {
         e.preventDefault()
         collapse(group, true)
       }
@@ -253,7 +264,7 @@ export function OrbitRail(props: OrbitRailProps) {
       } else if (e.key === 'Home' || e.key === 'End') {
         e.preventDefault()
         links[e.key === 'Home' ? 0 : links.length - 1]?.focus()
-      } else if (e.key === 'Escape' || e.key === 'ArrowLeft') {
+      } else if (e.key === 'ArrowLeft' || (e.key === 'Escape' && drawer() === undefined)) {
         e.preventDefault()
         e.stopPropagation()
         collapse(group, true)
@@ -461,11 +472,22 @@ export function OrbitRail(props: OrbitRailProps) {
     props.onNavigate(page)
   }
 
+  // The household's popover goes with a drawer that shuts: nothing stays open in an inert column.
+  createEffect(
+    on(drawer, (now, before) => {
+      if (before === 'open' && now !== 'open' && props.household.open()) {
+        props.household.onDismiss()
+      }
+    })
+  )
+
   return (
     <div
       ref={railEl}
       class={styles.rail}
       data-layout={layout()}
+      data-drawer={drawer()}
+      inert={drawer() === 'shut'}
       data-warm={warm() ? '' : undefined}
       onPointerEnter={(e) => {
         if (e.pointerType === 'mouse') warmIn(true, WARM_MS)
@@ -480,7 +502,7 @@ export function OrbitRail(props: OrbitRailProps) {
           Token Circles
         </span>
       </div>
-      <Show when={layout() !== 'captioned'}>
+      <Show when={railPinOffered()}>
         <RailPin
           pinned={layout() === 'open'}
           onToggle={() => {

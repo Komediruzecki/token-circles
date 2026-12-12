@@ -43,4 +43,31 @@ export {
 } from './categoryRules';
 export type { RuleGroup } from './categoryRules';
 export { DEFAULT_TRANSFER_RULES, isTransfer, resolveCounterpart } from './transferRules';
+export {
+  BANK_IMPORT_RULES_SCHEMA,
+  BANK_IMPORT_RULES_VERSION,
+  BANK_IMPORT_RULES_MODES,
+  BANK_IMPORT_RULES_MESSAGES,
+  defaultBankImportRulesSpec,
+  exportBankImportRulesJson,
+  checkBankImportRulesSpec,
+  resolveEffectiveRules,
+  collectRuleWarnings,
+  mergeBankImportRulesSpec,
+  parseCategoryRulesCsv,
+  formatCategoryRulesCsv,
+  testBankImportRules,
+} from './rulesSpec';
+export type {
+  BankImportRulesMode,
+  BankImportRulesStrategy,
+  BankImportRulesSpec,
+  BankImportRulesExport,
+  EffectiveBankImportRules,
+  BankImportRulesDiff,
+  RuleTestSample,
+  RuleTestRowResult,
+  RuleTestSummary,
+  RuleTestOutcome,
+} from './rulesSpec';
 export type { XlsxModule, XlsxLoader, ParseDeps } from './xlsx';

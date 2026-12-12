@@ -3,9 +3,36 @@
  * Wrapper for Chart.js integration with SolidJS
  */
 import { createEffect, ErrorBoundary, onCleanup } from 'solid-js'
+import { createLongPressController } from '../utils/useTraceTrigger'
 import { paintTooltipsAsFloating } from './chartFloatingTooltip'
 import { setChartFontForGate } from './chartFontDefaults'
 import type * as ChartJS from 'chart.js/auto'
+
+export interface ChartElementHit {
+  datasetIndex: number
+  index: number
+  label: string
+  datasetLabel: string
+  value: number
+}
+
+export function extractChartElementHit(
+  instance: ChartJS.Chart,
+  datasetIndex: number,
+  index: number
+): ChartElementHit {
+  const rawLabel = instance.data.labels?.[index]
+  const label = Array.isArray(rawLabel)
+    ? rawLabel.join(' ')
+    : typeof rawLabel === 'string' || typeof rawLabel === 'number'
+      ? String(rawLabel)
+      : ''
+  const dataset = instance.data.datasets?.[datasetIndex]
+  const datasetLabel = dataset?.label ?? ''
+  const rawVal = dataset?.data?.[index]
+  const value = typeof rawVal === 'number' ? rawVal : Number(rawVal ?? 0) || 0
+  return { datasetIndex, index, label, datasetLabel, value }
+}
 
 export interface ChartProps {
   id?: string
@@ -15,6 +42,8 @@ export interface ChartProps {
   height?: number
   width?: string
   onReady?: (chart: ChartJS.Chart) => void
+  /** Invoked on click, right-click, or 450ms touch long-press of a chart element. */
+  onElementClick?: (hit: ChartElementHit) => void
   /**
    * Inline Chart.js plugins for this chart alone, rather than registered globally.
    * Keep them stateless and read their settings from `options.plugins.<id>`: the
@@ -29,6 +58,18 @@ export default function Chart(props: ChartProps) {
   let chart: ChartJS.Chart | undefined
   let chartType: ChartProps['type'] | undefined
 
+  const longPress = createLongPressController<ChartElementHit>((hit) => {
+    props.onElementClick?.(hit)
+  })
+
+  const hitAtEvent = (event: Event): ChartElementHit | null => {
+    if (!chart) return null
+    const elements = chart.getElementsAtEventForMode(event, 'nearest', { intersect: true }, false)
+    const first = elements[0]
+    if (!first) return null
+    return extractChartElementHit(chart, first.datasetIndex, first.index)
+  }
+
   createEffect(() => {
     if (canvasRef === null) return
 
@@ -38,6 +79,7 @@ export default function Chart(props: ChartProps) {
     const chartOptions = props.options
     const chartPlugins = props.plugins
     const onReady = props.onReady
+    const onElementClick = props.onElementClick
 
     let cancelled = false
 
@@ -48,10 +90,24 @@ export default function Chart(props: ChartProps) {
         paintTooltipsAsFloating(ChartJSCtor)
         setChartFontForGate(ChartJSCtor)
 
-        const mergedOptions = {
+        const callerOnClick = chartOptions?.onClick
+        const mergedOptions: ChartJS.ChartOptions = {
           responsive: true,
           maintainAspectRatio: false,
           ...chartOptions,
+          onClick:
+            onElementClick || callerOnClick
+              ? (event, elements, instance) => {
+                  callerOnClick?.(event, elements, instance)
+                  if (longPress.consumeFired()) return
+                  if (onElementClick && elements.length > 0) {
+                    const first = elements[0]!
+                    onElementClick(
+                      extractChartElementHit(instance, first.datasetIndex, first.index)
+                    )
+                  }
+                }
+              : undefined,
         }
 
         // Same chart type → update the live instance in place. Destroy/recreate blanked
@@ -91,6 +147,7 @@ export default function Chart(props: ChartProps) {
 
   // Component disposal: tear the chart down once.
   onCleanup(() => {
+    longPress.cancel()
     chart?.destroy()
     chart = undefined
   })
@@ -125,9 +182,32 @@ export default function Chart(props: ChartProps) {
           ref={(canvas: HTMLCanvasElement) => {
             canvasRef = canvas
           }}
+          onContextMenu={(e) => {
+            if (!props.onElementClick) return
+            const hit = hitAtEvent(e)
+            if (!hit) return
+            e.preventDefault()
+            longPress.cancel()
+            props.onElementClick(hit)
+          }}
+          onPointerDown={(e) => {
+            if (!props.onElementClick) return
+            const hit = hitAtEvent(e)
+            if (hit) longPress.start(e, hit)
+          }}
+          onPointerMove={(e) => {
+            longPress.move(e)
+          }}
+          onPointerUp={() => {
+            longPress.end()
+          }}
+          onPointerCancel={() => {
+            longPress.cancel()
+          }}
           style={{
             height: props.height ? `${props.height}px` : '300px',
             width: props.width || '100%',
+            cursor: props.onElementClick ? 'pointer' : undefined,
           }}
         />
       </div>

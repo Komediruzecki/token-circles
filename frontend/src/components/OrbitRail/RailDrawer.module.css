@@ -1,0 +1,165 @@
+/* The Orbit rail on a phone (RailDrawer.tsx): its column slides in from the left as a drawer, over a
+   scrim that dims the page. These rules hold for whatever holds the column (the rail, its
+   placeholder, the failed column), each marked with data-drawer; data-rail='drawer' is the shell's
+   mark of a phone (App.tsx), set by no one else.
+
+   Only RailDrawer.tsx imports this sheet, and App draws it only where the gate can open, so a
+   production build with the gate closed leaves these rules out with it. */
+
+/* Under the drawer (100) and its toggle (101), over the toasts, which drop to 98 while the drawer
+   is open (Toast.module.css), and over the quick add button (90). */
+.scrim {
+  display: none;
+}
+
+[data-rail='drawer'] > .scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 99;
+  display: block;
+  background: var(--modal-overlay);
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity var(--motion-base) var(--ease-exit),
+    visibility 0s linear var(--motion-base);
+}
+
+[data-rail='drawer'] > .scrim[data-open] {
+  opacity: 1;
+  visibility: visible;
+  transition:
+    opacity var(--motion-base) var(--ease-standard),
+    visibility 0s;
+}
+
+/* The column: 304 px and the left safe area (capped so at least 56 px of scrim stays tappable on
+   narrow screens), off screen until it opens. It stays drawn while shut, inert, so it moves in as
+   one piece, from its first frame. */
+[data-rail='drawer'] > [data-drawer] {
+  width: min(calc(304px + env(safe-area-inset-left, 0px)), calc(100vw - 56px));
+  transform: translateX(-100%);
+  transition: transform var(--motion-base) var(--ease-exit);
+}
+
+/* The status bar's ground (body::before in index.css) sits above everything at z-index 10002, so
+   on a notched phone it paints an undimmed band above the open drawer and its scrim. While the
+   drawer is open, lower it under the scrim and fade it out so the drawer and scrim reach the top
+   edge cleanly. This sheet loads only where the gate can open: a closed build keeps body::before
+   as is. */
+:global(body:has([data-rail='drawer'] > [data-drawer='open']))::before {
+  z-index: 98;
+  opacity: 0;
+  transition: opacity var(--motion-base) var(--ease-standard);
+}
+
+/* None, not translateX(0): a transform would hold the household popover, fixed, inside it. */
+[data-rail='drawer'] > [data-drawer='open'] {
+  transform: none;
+  transition-timing-function: var(--ease-standard);
+}
+
+/* A phone's top strip (RailStrip): 44 px under the top safe area, on the page's ground with a
+   hairline under it. The page scrolls under it, the period bar pinned (20) and the quick add
+   button (90) included; the toasts under an open drawer (98), the scrim, the drawer and the toggle
+   lie over it. */
+.strip {
+  display: none;
+}
+
+[data-rail='drawer'] > .strip {
+  position: fixed;
+  top: 0;
+  right: 0;
+  left: 0;
+  z-index: 95;
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  height: calc(44px + env(safe-area-inset-top, 0px));
+  padding: env(safe-area-inset-top, 0px) calc(env(safe-area-inset-right, 0px) + 16px) 0
+    calc(env(safe-area-inset-left, 0px) + 60px);
+  border-bottom: 1px solid var(--border);
+  background: var(--bg);
+}
+
+/* The page's name, on the line the drawer's wordmark takes when it opens over it. */
+.strip-name {
+  overflow: hidden;
+  font-family: var(--font-display);
+  font-size: 17px;
+  font-weight: 600;
+  word-spacing: var(--font-display-word-spacing);
+  color: var(--text);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  opacity: 0;
+  transition: opacity var(--motion-fast) var(--ease-standard);
+}
+
+.strip-name[data-shown] {
+  opacity: 1;
+}
+
+/* The toggle in the strip: a 44 px square on the drawer's token line (31 px in), its own box the
+   whole of what a tap lands on, so a tap just under the strip lands on the page. It stays put while
+   the drawer opens under it, so a second press on the same spot shuts it: shut it is drawn in the
+   page's ink, open on the drawer's head in the drawer's. */
+[data-rail='drawer'] > [data-rail-toggle] {
+  top: env(safe-area-inset-top, 0px);
+  left: calc(env(safe-area-inset-left, 0px) + 9px);
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text);
+}
+
+[data-rail='drawer'] > [data-rail-toggle][aria-expanded='true'] {
+  color: var(--sidebar-text);
+}
+
+[data-rail='drawer'] > [data-rail-toggle]::before {
+  inset: 0;
+}
+
+/* The page starts 12 px under the strip, where it started under the floating toggle, and whatever
+   is scrolled into view stops under the strip, not behind it. */
+[data-rail='drawer'] > main {
+  padding-top: calc(env(safe-area-inset-top, 0px) + 44px + 12px);
+}
+
+html:has([data-rail='drawer']) {
+  scroll-padding-top: calc(env(safe-area-inset-top, 0px) + 44px);
+}
+
+/* A toast across the top, while a dialog is open, lands under the strip, clear of the toggle. */
+html:has([data-rail='drawer']):has([aria-modal='true']) [data-toast-container] {
+  top: calc(env(safe-area-inset-top, 0px) + 44px + 0.5rem);
+}
+
+/* No slide: the drawer is there, or gone. The scrim's fade stays, at --motion-fast; the strip's
+   name swaps with no fade. */
+@media (prefers-reduced-motion: reduce) {
+  [data-rail='drawer'] > [data-drawer],
+  .strip-name {
+    transition: none;
+  }
+
+  [data-rail='drawer'] > .scrim {
+    transition:
+      opacity var(--motion-fast) linear,
+      visibility 0s linear var(--motion-fast);
+  }
+
+  [data-rail='drawer'] > .scrim[data-open] {
+    transition:
+      opacity var(--motion-fast) linear,
+      visibility 0s;
+  }
+
+  :global(body:has([data-rail='drawer'] > [data-drawer='open']))::before {
+    transition: opacity var(--motion-fast) linear;
+  }
+}
