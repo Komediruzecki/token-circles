@@ -86,7 +86,27 @@ export async function crossProfileTransferCreate(body: unknown): Promise<Respons
     ensureBaseCurrency(undefined, false),
   ])
 
-  const currency = input.currency || fromAcct.currency || baseCurrency || 'EUR'
+  const fromCurr = (fromAcct.currency || baseCurrency || 'EUR').trim().toUpperCase()
+  const toCurr = (toAcct.currency || baseCurrency || 'EUR').trim().toUpperCase()
+  if (fromCurr !== toCurr) {
+    return json(
+      {
+        error: `Source account (${fromCurr}) and destination account (${toCurr}) must use the same currency`,
+      },
+      400
+    )
+  }
+  const explicitCurr = input.currency ? input.currency.trim().toUpperCase() : ''
+  if (explicitCurr && explicitCurr !== fromCurr) {
+    return json(
+      {
+        error: `Transfer currency (${explicitCurr}) must match the account currency (${fromCurr})`,
+      },
+      400
+    )
+  }
+
+  const currency = fromCurr
   const groupId = makeGroupId()
   const now = new Date().toISOString()
 

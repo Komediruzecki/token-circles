@@ -258,7 +258,7 @@ export default function OverviewDeck(props: OverviewDeckProps) {
                                 })
                               },
                               focusable: false,
-                              title: `${money(v)} — click to trace`,
+                              title: `${money(v)} (click to trace)`,
                             })
                           : undefined
                         return (

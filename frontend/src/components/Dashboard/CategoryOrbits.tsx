@@ -164,7 +164,7 @@ export default function CategoryOrbits(props: CategoryOrbitsProps) {
                     onTrace: () => {
                       props.onSelectCategory?.(row)
                     },
-                    title: `${row.name}: ${money(row.amount)} (${(row.share * 100).toFixed(1)}%) — click to trace`,
+                    title: `${row.name}: ${money(row.amount)} (${(row.share * 100).toFixed(1)}%, click to trace)`,
                   })
                 : undefined
               return (
@@ -179,8 +179,6 @@ export default function CategoryOrbits(props: CategoryOrbitsProps) {
                   onPointerMove={trigger?.onPointerMove}
                   onPointerUp={trigger?.onPointerUp}
                   onPointerCancel={trigger?.onPointerCancel}
-                  onKeyDown={trigger?.onKeyDown}
-                  tabIndex={trigger?.tabIndex}
                 >
                   {/* dotted orbit track */}
                   <circle
@@ -239,7 +237,7 @@ export default function CategoryOrbits(props: CategoryOrbitsProps) {
                     onTrace: () => {
                       props.onSelectCategory?.(row)
                     },
-                    title: `${row.name}: ${money(row.amount)} — click to trace`,
+                    title: `${row.name}: ${money(row.amount)} (click to trace)`,
                   })
                 : undefined
               return (

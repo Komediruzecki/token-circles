@@ -8,6 +8,7 @@
  * Scoping: every endpoint here uses the ACTIVE write profile (not the household selection), which
  * is what the Worker does — a tag rule writes data, so it must land in exactly one profile.
  */
+import { internalTransferGroupIds } from '../../../../../shared/crossProfileTransfer'
 import {
   normalizeTagRuleCriteria,
   splitTagRuleConditions,
@@ -16,6 +17,11 @@ import {
   transactionMatchesTagRule,
 } from '../../../../../shared/tagRules'
 import { getDB } from '../idb'
+import {
+  excludedCategoryIds,
+  filterExcludedTransactions,
+  includeExcludedFromQuery,
+} from './dataScope'
 import { adapter, currentProfileRecord, getAmount, idParam, json, notFound, ok } from './helpers'
 import type { TagRuleCriteria } from '../../../../../shared/tagRules'
 
@@ -432,11 +438,31 @@ async function windowedTaggedRows(
   const db = await getDB()
   const startDate = query.get('startDate')
   const endDate = query.get('endDate')
-  const rows = (
-    (await db.getAllFromIndex('transactions', 'by_profile', profileId)) as Row[]
-  ).filter((row) => withinWindow(row, startDate, endDate))
-  const tags = (await db.getAllFromIndex('tags', 'by_profile', profileId)) as Row[]
-  return { rows, tags }
+  const includeExcluded = includeExcludedFromQuery(query)
+  const pids = adapter.getCurrentProfileIds()
+  const [profileRows, tags, cats] = await Promise.all([
+    db.getAllFromIndex('transactions', 'by_profile', profileId) as Promise<Row[]>,
+    db.getAllFromIndex('tags', 'by_profile', profileId) as Promise<Row[]>,
+    db.getAllFromIndex('categories', 'by_profile', profileId) as Promise<Row[]>,
+  ])
+  let nettedGroups = new Set<string>()
+  if (pids.length > 1) {
+    const allSelectedTxns = (
+      await Promise.all(pids.map((p) => db.getAllFromIndex('transactions', 'by_profile', p)))
+    ).flat() as Array<{ profile_id: number; transfer_group_id?: string | null }>
+    nettedGroups = internalTransferGroupIds(allSelectedTxns, pids)
+  }
+  const excludedIds = excludedCategoryIds(cats as any[])
+  const filtered = filterExcludedTransactions(
+    profileRows.filter(
+      (row) =>
+        withinWindow(row, startDate, endDate) &&
+        (!row.transfer_group_id || !nettedGroups.has(String(row.transfer_group_id)))
+    ),
+    excludedIds,
+    includeExcluded
+  )
+  return { rows: filtered, tags }
 }
 
 /** Per-tag totals for the whole tag list — powers the Tags page overview. */

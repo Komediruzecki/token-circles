@@ -1,6 +1,8 @@
 /**
  * Transactions handlers — IndexedDB-backed implementations
  */
+import { internalTransferGroupIds } from '../../../../../shared/crossProfileTransfer'
+import { parseTagIdParam } from '../../../../../shared/tagFilter'
 import { transactionInvariantError } from '../../../../../shared/transactionInvariant'
 import {
   checkTransactionCreate,
@@ -10,6 +12,7 @@ import {
 import { localTransactionDefaults } from '../../validation'
 import { ensureBaseCurrency } from '../baseCurrency'
 import { getDB } from '../idb'
+import { excludedCategoryIds } from './dataScope'
 import { recalcGoalsByCategory } from './goals'
 import {
   adapter,
@@ -41,20 +44,53 @@ async function transactionDefaults(): Promise<TransactionDefaults> {
 const toCat = (v: unknown): number | null =>
   typeof v === 'number' ? v : typeof v === 'string' && v ? Number(v) : null
 
+const CROSS_PROFILE_LEG_CONFLICT =
+  'This transaction is part of a cross-profile transfer. Reverse both legs together via DELETE /api/transfers/cross-profile/:groupId (or in Settings > Household).'
+
+const CROSS_PROFILE_SAFE_EDIT_KEYS = new Set(['reconciled', 'notes'])
+
+function extractRowTagIds(row: Record<string, any>): number[] {
+  const out: number[] = []
+  if (Array.isArray(row.tag_ids)) {
+    for (const id of row.tag_ids) {
+      if (typeof id === 'number' && Number.isInteger(id)) out.push(id)
+    }
+  }
+  if (out.length === 0 && Array.isArray(row.tags)) {
+    for (const item of row.tags) {
+      if (typeof item === 'number' && Number.isInteger(item)) out.push(item)
+      else if (item && typeof item === 'object' && typeof item.id === 'number') out.push(item.id)
+    }
+  }
+  return out
+}
+
 /**
  * `GET /api/transactions`'s filters, by the names the app sends them under: the Worker's
- * (`startDate`, `endDate`, `category_ids`, `account_id`, `reconciled`, `limit`, `offset`;
- * core/api.ts getTransactions translates to them, and Analytics and Accounts write them by hand).
- * This handler used to read only `date_from`, `date_to` and `category_id`, which it still accepts,
- * so every filter the app sent was ignored here and a day's or an account's list came back whole.
+ * (`startDate`, `endDate`, `category_ids`, `account_id`, `reconciled`, `tagId`, `tag_ids`,
+ * `uncategorised`, `exclude_excluded`, `net_transfers`, `sort`, `order`, `limit`, `offset`).
  */
-function narrowList<T extends Record<string, any>>(rows: T[], query: URLSearchParams): T[] {
+function narrowList<T extends Record<string, any>>(
+  rows: T[],
+  query: URLSearchParams,
+  opts: {
+    pids: number[]
+    excludedCatIds: ReadonlySet<number>
+    validTagProfileById: ReadonlyMap<number, number>
+    nettedTransferGroups: ReadonlySet<string>
+  }
+): { rows: T[]; total: number; limit: number | null; offset: number } {
   let out = rows
-  const categoryIds = (query.get('category_ids') ?? query.get('category_id') ?? '')
-    .split(',')
-    .map((id) => parseInt(id, 10))
-    .filter((id) => !isNaN(id))
-  if (categoryIds.length > 0) out = out.filter((t) => categoryIds.includes(t.category_id))
+  const uncategorised = query.get('uncategorised') === '1' || query.get('uncategorised') === 'true'
+  if (uncategorised) {
+    out = out.filter((t) => t.category_id === null || t.category_id === undefined)
+  } else {
+    const categoryIds = (query.get('category_ids') ?? query.get('category_id') ?? '')
+      .split(',')
+      .map((id) => parseInt(id, 10))
+      .filter((id) => !isNaN(id))
+    if (categoryIds.length > 0) out = out.filter((t) => categoryIds.includes(t.category_id))
+  }
   const accountId = parseInt(query.get('account_id') ?? '', 10)
   if (!isNaN(accountId)) {
     out = out.filter((t) => t.account_id === accountId || t.transfer_account_id === accountId)
@@ -63,15 +99,69 @@ function narrowList<T extends Record<string, any>>(rows: T[], query: URLSearchPa
   if (reconciled === '0' || reconciled === 'false') out = out.filter((t) => !t.reconciled)
   if (reconciled === '1' || reconciled === 'true')
     out = out.filter((t) => Number(t.reconciled) === 1)
+
+  const singleTag = parseTagIdParam(query.get('tagId') ?? query.get('tag_id'))
+  const multiTags =
+    singleTag !== null
+      ? [singleTag]
+      : (query.get('tag_ids') ?? '')
+          .split(',')
+          .map((id) => parseInt(id, 10))
+          .filter((id) => Number.isInteger(id) && id > 0)
+  if (multiTags.length > 0) {
+    const wanted = new Set(multiTags)
+    out = out.filter((t) =>
+      extractRowTagIds(t).some(
+        (tid) => wanted.has(tid) && opts.validTagProfileById.get(tid) === t.profile_id
+      )
+    )
+  }
+
+  const excludeExcluded =
+    query.get('exclude_excluded') === '1' || query.get('exclude_excluded') === 'true'
+  if (excludeExcluded && opts.excludedCatIds.size > 0) {
+    out = out.filter(
+      (t) =>
+        t.category_id === null ||
+        t.category_id === undefined ||
+        !opts.excludedCatIds.has(Number(t.category_id))
+    )
+  }
+
+  const netTransfers = query.get('net_transfers') === '1' || query.get('net_transfers') === 'true'
+  if (netTransfers && opts.nettedTransferGroups.size > 0) {
+    out = out.filter(
+      (t) => !t.transfer_group_id || !opts.nettedTransferGroups.has(String(t.transfer_group_id))
+    )
+  }
+
+  const sort = query.get('sort')
+  const order = query.get('order') === 'asc' ? 1 : -1
+  if (sort === 'amount_abs') {
+    out = [...out].sort((a, b) => {
+      const diff = (Math.abs(getAmount(a)) - Math.abs(getAmount(b))) * order
+      if (diff !== 0) return diff
+      return (Number(a.id) - Number(b.id)) * order
+    })
+  } else if (sort === 'amount') {
+    out = [...out].sort((a, b) => {
+      const diff = (Number(a.amount) - Number(b.amount)) * order
+      if (diff !== 0) return diff
+      return (Number(a.id) - Number(b.id)) * order
+    })
+  }
+
+  const total = out.length
   // A window as the Worker cuts it: a limit that is not a number means 50, and no more than 1000.
-  const limit = query.get('limit')
+  const limitRaw = query.get('limit')
   const offset = parseInt(query.get('offset') ?? '', 10)
   const from = !isNaN(offset) && offset > 0 ? offset : 0
-  if (limit) {
-    const parsed = parseInt(limit, 10)
-    return out.slice(from, from + (isNaN(parsed) ? 50 : Math.min(parsed, 1000)))
+  if (limitRaw) {
+    const parsed = parseInt(limitRaw, 10)
+    const lim = isNaN(parsed) ? 50 : Math.min(parsed, 1000)
+    return { rows: out.slice(from, from + lim), total, limit: lim, offset: from }
   }
-  return from > 0 ? out.slice(from) : out
+  return { rows: from > 0 ? out.slice(from) : out, total, limit: null, offset: from }
 }
 
 export async function transactionsList(query: URLSearchParams): Promise<Response> {
@@ -84,38 +174,57 @@ export async function transactionsList(query: URLSearchParams): Promise<Response
   if (dt) filters.date_to = dt
   if (type) filters.type = type
   if (search) filters.search = search
-  const txns = narrowList(
-    await adapter.listTransactions(filters as Parameters<typeof adapter.listTransactions>[0]),
-    query
-  )
 
-  // Enrich transactions with category name/color and receipt id/name (like the
-  // backend SQL JOINs) so the table can render the category cell and receipt chip.
   const db = await getDB()
   // In household view the rows come from every selected profile, and each is enriched from its
   // own, as the Worker's joins do (`c.profile_id = t.profile_id`). Looking categories, receipts
   // and tags up in the active profile's alone left every other profile's rows with none.
   const pids = adapter.getCurrentProfileIds()
-  const cats = (
-    await Promise.all(pids.map((p) => db.getAllFromIndex('categories', 'by_profile', p)))
-  ).flat()
+  const needsNetting =
+    (query.get('net_transfers') === '1' || query.get('net_transfers') === 'true') && pids.length > 1
+  const [rawTxns, cats, receipts, tagRows, allProfileTxns] = await Promise.all([
+    adapter.listTransactions(filters as Parameters<typeof adapter.listTransactions>[0]),
+    Promise.all(pids.map((p) => db.getAllFromIndex('categories', 'by_profile', p))).then((a) =>
+      a.flat()
+    ),
+    Promise.all(pids.map((p) => db.getAllFromIndex('receipts', 'by_profile', p))).then((a) =>
+      a.flat()
+    ),
+    Promise.all(pids.map((p) => db.getAllFromIndex('tags', 'by_profile', p))).then(
+      (a) => a.flat() as Record<string, any>[]
+    ),
+    needsNetting
+      ? Promise.all(pids.map((p) => db.getAllFromIndex('transactions', 'by_profile', p))).then(
+          (a) => a.flat() as Array<{ profile_id: number; transfer_group_id?: string | null }>
+        )
+      : Promise.resolve([]),
+  ])
+
   const catMap = new Map(cats.map((c) => [c.id, c]))
-  const receipts = (
-    await Promise.all(pids.map((p) => db.getAllFromIndex('receipts', 'by_profile', p)))
-  ).flat()
+  const excludedCatIds = excludedCategoryIds(cats as any[])
+  const tagMap = new Map(tagRows.map((tag) => [tag.id as number, tag]))
+  const validTagProfileById = new Map(
+    tagRows.map((tag) => [tag.id as number, tag.profile_id as number])
+  )
+  // Compute internal transfer groups across ALL unfiltered transactions in `pids` so filtering
+  // by `type=expense` (which hides the counterpart `income` leg) still nets internal pairs.
+  const nettedTransferGroups = needsNetting
+    ? internalTransferGroupIds(allProfileTxns, pids)
+    : new Set<string>()
+
+  const narrowed = narrowList(rawTxns, query, {
+    pids,
+    excludedCatIds,
+    validTagProfileById,
+    nettedTransferGroups,
+  })
+  const txns = narrowed.rows
   const receiptKey = (profileId: unknown, transactionId: unknown) => `${profileId}:${transactionId}`
   const receiptByTx = new Map(
     receipts
       .filter((r) => typeof r.transaction_id === 'number')
       .map((r) => [receiptKey(r.profile_id, r.transaction_id), r])
   )
-  // Resolve tags from `tag_ids` rather than trusting each row's denormalized `tags` copy, so a
-  // renamed or recolored tag renders correctly everywhere without a data migration. Rows written
-  // before tag_ids existed fall back to whatever copy they carry.
-  const tagRows = (
-    await Promise.all(pids.map((p) => db.getAllFromIndex('tags', 'by_profile', p)))
-  ).flat() as Record<string, any>[]
-  const tagMap = new Map(tagRows.map((tag) => [tag.id as number, tag]))
   const enriched = txns.map((t) => {
     const linked = catMap.get(t.category_id)
     const cat = linked?.profile_id === t.profile_id ? linked : undefined
@@ -137,6 +246,14 @@ export async function transactionsList(query: URLSearchParams): Promise<Response
     })
   })
 
+  if (query.get('with_total') === '1') {
+    return json({
+      rows: enriched,
+      total: narrowed.total,
+      limit: narrowed.limit ?? narrowed.total,
+      offset: narrowed.offset,
+    })
+  }
   return json(enriched)
 }
 
@@ -223,6 +340,12 @@ export async function transactionsUpdate(
     return refuse(checked.fields)
   }
   const patch = checked.value
+  if (
+    before.transfer_group_id &&
+    Object.entries(patch).some(([k, v]) => v !== undefined && !CROSS_PROFILE_SAFE_EDIT_KEYS.has(k))
+  ) {
+    return json({ error: CROSS_PROFILE_LEG_CONFLICT }, 409)
+  }
   const foreign = await foreignLinks(patch, profileId)
   if (Object.keys(foreign).length > 0) return refuse(foreign)
   // Nothing to change: a save that changed only the tags, which go in a request of their own.
@@ -244,6 +367,9 @@ export async function transactionsDelete(
   const profileId = await writeProfileIdFromHeaders(headers)
   const before = await currentProfileRecord('transactions', id, profileId)
   if (!before) return notFound('Transaction')
+  if (before.transfer_group_id) {
+    return json({ error: CROSS_PROFILE_LEG_CONFLICT }, 409)
+  }
   await adapter.deleteTransaction(id)
   await recalcGoalsByCategory(toCat(before?.category_id))
   return ok()
@@ -346,7 +472,10 @@ export async function transactionsBulk(body: unknown, headers?: HeadersInit): Pr
       const owned: number[] = []
       for (const id of new Set(ids)) {
         const tx = await db.get('transactions', id)
-        if (tx && tx.profile_id === pid) owned.push(id)
+        if (tx && tx.profile_id === pid) {
+          if (tx.transfer_group_id) return json({ error: CROSS_PROFILE_LEG_CONFLICT }, 409)
+          owned.push(id)
+        }
       }
       if (owned.length > 0) await adapter.bulkDeleteTransactions(owned)
       return json({ ok: true, deleted: owned.length })
@@ -402,6 +531,12 @@ export async function transactionsBulk(body: unknown, headers?: HeadersInit): Pr
           }
         }
         if (Object.keys(patch).length > 0) {
+          if (
+            tx.transfer_group_id &&
+            Object.keys(patch).some((k) => !CROSS_PROFILE_SAFE_EDIT_KEYS.has(k))
+          ) {
+            return json({ error: CROSS_PROFILE_LEG_CONFLICT }, 409)
+          }
           if (patch.type !== undefined && tx.type === 'transfer') {
             patch.transfer_account_id = null
           }

@@ -35,6 +35,7 @@ import {
   onCleanup,
   Show,
 } from 'solid-js'
+import { daysOfWeek, weeksOfMonth, weeksOfYear } from '../../../shared/calendarWeeks'
 import { formatDate, monthName, MONTHS_LONG } from '../../../shared/dateFormat'
 import { parseTagIdParam } from '../../../shared/tagFilter'
 import { buildTransactionFilterHash } from '../../../shared/transactionFilterUrl'
@@ -134,13 +135,33 @@ export default function Analytics() {
     return parseTagIdParam(params.get('tag') ?? params.get('tagId'))
   }
   const [selectedTagId, setSelectedTagId] = createSignal<number | null>(readHashTagId())
+  const syncAnalyticsTagHash = (id: number | null) => {
+    const raw = window.location.hash.replace(/^#/, '')
+    const q = raw.indexOf('?')
+    const route = q < 0 ? raw : raw.slice(0, q)
+    if (route !== 'analytics') return
+    const next = id !== null ? `#analytics?tag=${id}` : '#analytics'
+    if (window.location.hash !== next) {
+      history.replaceState(history.state, '', next)
+    }
+  }
   const onHashChange = () => {
+    const raw = window.location.hash.replace(/^#/, '')
+    const q = raw.indexOf('?')
+    const route = q < 0 ? raw : raw.slice(0, q)
+    if (route !== 'analytics') {
+      setTrace(null)
+      return
+    }
     const fromHash = readHashTagId()
     if (fromHash !== null) setSelectedTagId(fromHash)
   }
   window.addEventListener('hashchange', onHashChange)
   onCleanup(() => {
     window.removeEventListener('hashchange', onHashChange)
+  })
+  createEffect(() => {
+    syncAnalyticsTagHash(selectedTagId())
   })
 
   const [tagsResource] = createResource(
@@ -354,7 +375,26 @@ export default function Analytics() {
     const categoryName = hit.datasetLabel.replace(/ \(\w+ ?\d{4}\)$| \(\d{4}\)$/, '')
     let bounds: { from: string; to: string }
     let windowLabel: string
-    if (stackedView() === 'year') {
+    const weekNum = selectedWeek() ? parseInt(selectedWeek(), 10) : NaN
+    if (!Number.isNaN(weekNum) && weekNum >= 1) {
+      const targetYear = isCompare && stackedView() === 'year' ? compareYear() : stackedYear()
+      const list =
+        stackedView() === 'year'
+          ? weeksOfYear(targetYear)
+          : weeksOfMonth(targetYear, isCompare ? compareMonth() : stackedMonth())
+      const wk = list.find((w) => w.week === weekNum)
+      const day = wk ? daysOfWeek(wk)[hit.index] : undefined
+      if (day) {
+        bounds = { from: day, to: day }
+        windowLabel = formatDate(day)
+      } else if (wk) {
+        bounds = { from: wk.start, to: wk.end }
+        windowLabel = `${formatDate(wk.start)} – ${formatDate(wk.end)}`
+      } else {
+        bounds = yearBounds(targetYear)
+        windowLabel = String(targetYear)
+      }
+    } else if (stackedView() === 'year') {
       const targetYear = isCompare ? compareYear() : stackedYear()
       const m = Math.max(1, Math.min(12, hit.index + 1))
       bounds = monthBounds(targetYear, m)
@@ -459,15 +499,24 @@ export default function Analytics() {
       const names = ds.excludedCategories.map((c) => c.name).join(', ')
       scope.push(`${ds.includeExcluded ? 'Including excluded' : 'Excluded'}: ${names}`)
     }
-    const attachTag = (f?: TransactionFilterParams) =>
-      f && tag && f.tag === undefined ? { ...f, tag: tag.id } : f
+    const shouldExclude = !includeExcluded()
+    const shouldNet = householdProfileIds().length > 1
+    const attachScope = (f?: TransactionFilterParams): TransactionFilterParams | undefined => {
+      if (!f) return f
+      return {
+        ...f,
+        ...(tag && f.tag === undefined ? { tag: tag.id } : {}),
+        ...(shouldExclude && f.excludeExcluded === undefined ? { excludeExcluded: true } : {}),
+        ...(shouldNet && f.netTransfers === undefined ? { netTransfers: true } : {}),
+      }
+    }
     return {
       ...raw,
       scope,
-      filter: attachTag(raw.filter),
+      filter: attachScope(raw.filter),
       breakdown: raw.breakdown?.map((item) => ({
         ...item,
-        filter: attachTag(item.filter),
+        filter: attachScope(item.filter),
       })),
     }
   })
@@ -928,7 +977,7 @@ export default function Analytics() {
                 ],
                 rows: monthRows(),
                 filter: yearBounds(stackedYear()),
-                note: 'Monthly totals come from /api/stats/monthly filtered to the selected year.',
+                note: 'Summed across all months with activity in the selected year.',
               }))}
             >
               <div class={styles.statLabel}>
@@ -963,7 +1012,7 @@ export default function Analytics() {
                 ],
                 rows: monthRows(),
                 filter: { ...yearBounds(stackedYear()), type: 'income' },
-                note: 'Monthly totals come from /api/stats/monthly filtered to the selected year.',
+                note: 'Summed across all months with activity in the selected year.',
               }))}
             >
               <div class={styles.statLabel}>
@@ -997,7 +1046,7 @@ export default function Analytics() {
                 breakdown: categoryType() === 'expense' ? categoryBreakdown() : undefined,
                 rows: monthRows(),
                 filter: { ...yearBounds(stackedYear()), type: 'expense' },
-                note: 'Monthly totals come from /api/stats/monthly filtered to the selected year.',
+                note: 'Summed across all months with activity in the selected year.',
               }))}
             >
               <div class={styles.statLabel}>
@@ -1113,7 +1162,7 @@ export default function Analytics() {
                       ...monthBounds(stackedYear(), monthlyMonth()),
                       ...(txType ? { type: txType } : {}),
                     },
-                    note: 'Totals come from /api/stats/monthly for the selected month.',
+                    note: 'Summed across all matching transactions in the selected month.',
                   })
                   return (
                     <>

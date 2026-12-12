@@ -1,6 +1,7 @@
 /**
  * Reports handlers — IndexedDB-backed implementations
  */
+import { internalTransferGroupIds } from '../../../../../shared/crossProfileTransfer'
 import {
   generateAnnualPdf,
   generateMonthlyPdf,
@@ -77,10 +78,15 @@ export async function reportHandler(ctx: {
 
       const includeExcluded = includeExcludedFromQuery(query)
       const excludedIds = excludedCategoryIds(cats)
+      const nettedGroups = internalTransferGroupIds(txns, pids)
       const startStr = `${year}-01-01`
       const endStr = `${year}-12-31`
       const periodRows = txns.filter(
-        (t) => t.type === 'expense' && t.date >= startStr && t.date <= endStr
+        (t) =>
+          t.type === 'expense' &&
+          t.date >= startStr &&
+          t.date <= endStr &&
+          (!t.transfer_group_id || !nettedGroups.has(String(t.transfer_group_id)))
       )
       const rows = filterExcludedTransactions(periodRows, excludedIds, includeExcluded)
       const catMap = new Map(cats.map((c) => [c.id, c]))
@@ -132,9 +138,15 @@ export async function reportHandler(ctx: {
 
       const includeExcluded = includeExcludedFromQuery(query)
       const excludedIds = excludedCategoryIds(cats)
+      const nettedGroups = internalTransferGroupIds(txns, pids)
       const startStr = `${year}-01-01`
       const endStr = `${year}-12-31`
-      const periodRows = txns.filter((t) => t.date >= startStr && t.date <= endStr)
+      const periodRows = txns.filter(
+        (t) =>
+          t.date >= startStr &&
+          t.date <= endStr &&
+          (!t.transfer_group_id || !nettedGroups.has(String(t.transfer_group_id)))
+      )
       const rows = filterExcludedTransactions(periodRows, excludedIds, includeExcluded)
       const catMap = new Map(cats.map((c) => [c.id, c]))
 
