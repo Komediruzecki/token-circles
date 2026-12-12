@@ -24,7 +24,8 @@ import { getLocalCurrency, toast } from '../../core/api'
 import { ApiError, apiErrorFrom } from '../../core/apiError'
 import { apiFetch } from '../../core/apiFetch'
 import {
-  DEFAULT_TRANSFER_RULES,
+  buildPersonalRulesSpec,
+  checkBankImportRulesSpec,
   detectBank,
   hasCustomLocalRules,
   loadCategoryRules,
@@ -428,9 +429,32 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
   // switch, and drafts loaded under the previous profile are that profile's rules: shown, they are
   // the wrong ones, and saved, they land under the new profile's key.
   let rulesLoadedFor: string | null = null
+  let localRulesDirty = false
   const [syncedRulesMeta, setSyncedRulesMeta] = createSignal<SyncedBankRulesMeta | null>(null)
   const [hasLegacyLocalRules, setHasLegacyLocalRules] = createSignal(false)
-  let legacyDismissedFor: string | null = null
+  const [rulesSyncError, setRulesSyncError] = createSignal<string | null>(null)
+  const [rulesConflict, setRulesConflict] = createSignal<{
+    serverData: ApiBankImportRulesResponse
+    localCategoryRuleCount: number
+    localKeywordCount: number
+  } | null>(null)
+
+  const legacyDismissKey = (scope: string) => `bankImportLegacyDismissed:${scope}`
+  const isLegacyDismissed = (scope: string): boolean => {
+    try {
+      return localStorage.getItem(legacyDismissKey(scope)) === '1'
+    } catch {
+      return false
+    }
+  }
+  const setLegacyDismissed = (scope: string, dismissed: boolean) => {
+    try {
+      if (dismissed) localStorage.setItem(legacyDismissKey(scope), '1')
+      else localStorage.removeItem(legacyDismissKey(scope))
+    } catch {
+      /* ignore storage errors */
+    }
+  }
   // Existing category names — powers the category-rule combobox (datalist).
   const [bankCategories, setBankCategories] = createSignal<string[]>([])
 
@@ -1245,7 +1269,18 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
     )
   }
 
-  const applySyncedRulesPayload = (data: ApiBankImportRulesResponse) => {
+  const applyServerRulesLocally = (data: ApiBankImportRulesResponse) => {
+    setRulesConflict(null)
+    setRulesSyncError(null)
+    setHasLegacyLocalRules(false)
+    localRulesDirty = false
+    saveRuleGroup(data.baseGroup)
+    saveCategoryRules(data.effectiveCategoryRules)
+    saveTransferRules(data.effectiveTransferRules)
+    loadBankRules()
+  }
+
+  const applySyncedRulesPayload = (data: ApiBankImportRulesResponse, forceAccept = false) => {
     setSyncedRulesMeta({
       mode: data.mode,
       baseGroup: data.baseGroup,
@@ -1257,14 +1292,30 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
       updatedAt: data.updatedAt,
     })
     if (data.hasStoredRules) {
-      setHasLegacyLocalRules(false)
-      saveRuleGroup(data.baseGroup)
-      saveCategoryRules(data.effectiveCategoryRules)
-      saveTransferRules(data.effectiveTransferRules)
-      loadBankRules()
-    } else if (legacyDismissedFor !== rulesScope() && hasCustomLocalRules()) {
+      if (!forceAccept && (localRulesDirty || hasCustomLocalRules())) {
+        const localCat = loadCategoryRules()
+        const localTransfer = loadTransferRules()
+        const localGroup = loadRuleGroup()
+        const differs =
+          localGroup !== data.baseGroup ||
+          !sameJson(localCat, data.effectiveCategoryRules) ||
+          !sameJson(localTransfer, data.effectiveTransferRules)
+        if (differs) {
+          setHasLegacyLocalRules(false)
+          setRulesConflict({
+            serverData: data,
+            localCategoryRuleCount: localCat.length,
+            localKeywordCount: localCat.reduce((sum, r) => sum + r.keywords.length, 0),
+          })
+          return
+        }
+      }
+      applyServerRulesLocally(data)
+    } else if (!isLegacyDismissed(rulesScope()) && hasCustomLocalRules()) {
+      setRulesConflict(null)
       setHasLegacyLocalRules(true)
     } else {
+      setRulesConflict(null)
       setHasLegacyLocalRules(false)
     }
   }
@@ -1332,11 +1383,12 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
     }
   }
 
-  // Build rule sets from the editor drafts, persist them, and return them so the
-  // caller (Save or Recalculate) can use the exact same values immediately.
+  // Build rule sets from the editor drafts, persist them locally, and return both the
+  // values and the server-sync promise so Save / Recalculate can await and surface failures.
   const persistBankRulesFromDraft = (): {
     categoryRules: CategoryRuleSet
     transferRules: TransferRuleSet
+    sync: Promise<{ ok: true } | { ok: false; error: string }>
   } => {
     // A rule keeps the names it gave before (CategoryRule.formerly) unless it is saved with
     // another category than it was loaded with (savedFormerNames). Rules saved unchanged equal the
@@ -1371,45 +1423,47 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
       counterparts,
     }
     saveTransferRules(transferRules)
-    void persistSyncedBankRules(categoryRules, transferRules, loadRuleGroup())
-    return { categoryRules, transferRules }
+    const sync = persistSyncedBankRules(categoryRules, transferRules, loadRuleGroup())
+    return { categoryRules, transferRules, sync }
   }
 
   const persistSyncedBankRules = async (
     categoryRules: CategoryRuleSet,
     transferRules: TransferRuleSet,
     group: string
-  ) => {
-    const matchesBuiltIn =
-      sameJson(categoryRules, rulesForGroup(group)) &&
-      sameJson(transferRules, DEFAULT_TRANSFER_RULES)
-    const body = matchesBuiltIn
-      ? {
-          version: 1,
-          mode: 'extend' as const,
-          baseGroup: group,
-          categoryRules: [],
-          transferRules: { ownAccounts: [], keywords: [], counterparts: {} },
-        }
-      : {
-          version: 1,
-          mode: 'replace' as const,
-          baseGroup: group,
-          categoryRules,
-          transferRules,
-        }
+  ): Promise<{ ok: true } | { ok: false; error: string }> => {
+    const spec = buildPersonalRulesSpec(categoryRules, transferRules, group)
+    const checked = checkBankImportRulesSpec(spec)
+    if (!checked.ok) {
+      const firstErr = Object.values(checked.fields)[0] || 'Rules could not be validated.'
+      localRulesDirty = true
+      setRulesSyncError(firstErr)
+      return { ok: false, error: firstErr }
+    }
     try {
       const res = await apiFetch('/api/import-rules', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json', ...profileHeaders() },
-        body: JSON.stringify(body),
+        body: JSON.stringify(checked.value),
       })
-      if (!res.ok) return
-      const data = (await res.json().catch(() => null)) as ApiBankImportRulesResponse | null
+      const data = (await res.json().catch(() => null)) as
+        ApiBankImportRulesResponse | { error?: string; fields?: Record<string, string> } | null
+      if (!res.ok) {
+        const fieldErr =
+          data && 'fields' in data && data.fields ? Object.values(data.fields)[0] : undefined
+        const errMsg =
+          fieldErr ||
+          (data && 'error' in data && typeof data.error === 'string' && data.error) ||
+          'Rules were saved locally, but syncing failed. Try again.'
+        localRulesDirty = true
+        setRulesSyncError(errMsg)
+        return { ok: false, error: errMsg }
+      }
       if (
         data &&
         typeof data === 'object' &&
         !Array.isArray(data) &&
+        'baseGroup' in data &&
         typeof data.baseGroup === 'string'
       ) {
         setSyncedRulesMeta({
@@ -1422,10 +1476,20 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
           effectiveKeywordCount: data.effectiveKeywordCount,
           updatedAt: data.updatedAt,
         })
-        setHasLegacyLocalRules(false)
       }
-    } catch {
-      // Best-effort sync: browser cache already saved the edit.
+      localRulesDirty = false
+      setRulesSyncError(null)
+      setRulesConflict(null)
+      setHasLegacyLocalRules(false)
+      return { ok: true }
+    } catch (err) {
+      const errMsg =
+        err instanceof Error
+          ? err.message
+          : 'Rules were saved locally, but syncing failed. Try again.'
+      localRulesDirty = true
+      setRulesSyncError(errMsg)
+      return { ok: false, error: errMsg }
     }
   }
 
@@ -1435,38 +1499,61 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
    * full screen above the click and was simply never seen. The editor confirms inline, beside
    * the button that was pressed.
    */
-  const saveBankRules = () => {
-    persistBankRulesFromDraft()
+  const saveBankRules = async (): Promise<{ ok: true } | { ok: false; error: string }> => {
+    const { sync } = persistBankRulesFromDraft()
     loadBankRules()
+    return sync
   }
 
-  const resetBankRules = () => {
+  const resetBankRules = async (): Promise<{ ok: true } | { ok: false; error: string }> => {
     resetBankImportRules()
     loadBankRules()
     setHasLegacyLocalRules(false)
-    void apiFetch('/api/import-rules', { method: 'DELETE', headers: profileHeaders() })
-      .then(async (res) => {
-        if (!res.ok) return
-        const data = (await res.json().catch(() => null)) as ApiBankImportRulesResponse | null
-        if (
-          data &&
-          typeof data === 'object' &&
-          !Array.isArray(data) &&
-          typeof data.baseGroup === 'string'
-        ) {
-          setSyncedRulesMeta({
-            mode: data.mode,
-            baseGroup: data.baseGroup,
-            hasStoredRules: data.hasStoredRules,
-            customCategoryRuleCount: data.customCategoryRuleCount,
-            customKeywordCount: data.customKeywordCount,
-            effectiveCategoryRuleCount: data.effectiveCategoryRuleCount,
-            effectiveKeywordCount: data.effectiveKeywordCount,
-            updatedAt: data.updatedAt,
-          })
-        }
+    setRulesConflict(null)
+    setLegacyDismissed(rulesScope(), false)
+    try {
+      const res = await apiFetch('/api/import-rules', {
+        method: 'DELETE',
+        headers: profileHeaders(),
       })
-      .catch(() => undefined)
+      const data = (await res.json().catch(() => null)) as
+        ApiBankImportRulesResponse | { error?: string } | null
+      if (!res.ok) {
+        const errMsg =
+          (data && 'error' in data && typeof data.error === 'string' && data.error) ||
+          'Rules reset locally, but syncing the reset failed.'
+        localRulesDirty = true
+        setRulesSyncError(errMsg)
+        return { ok: false, error: errMsg }
+      }
+      if (
+        data &&
+        typeof data === 'object' &&
+        !Array.isArray(data) &&
+        'baseGroup' in data &&
+        typeof data.baseGroup === 'string'
+      ) {
+        setSyncedRulesMeta({
+          mode: data.mode,
+          baseGroup: data.baseGroup,
+          hasStoredRules: data.hasStoredRules,
+          customCategoryRuleCount: data.customCategoryRuleCount,
+          customKeywordCount: data.customKeywordCount,
+          effectiveCategoryRuleCount: data.effectiveCategoryRuleCount,
+          effectiveKeywordCount: data.effectiveKeywordCount,
+          updatedAt: data.updatedAt,
+        })
+      }
+      localRulesDirty = false
+      setRulesSyncError(null)
+      return { ok: true }
+    } catch (err) {
+      const errMsg =
+        err instanceof Error ? err.message : 'Rules reset locally, but syncing the reset failed.'
+      localRulesDirty = true
+      setRulesSyncError(errMsg)
+      return { ok: false, error: errMsg }
+    }
   }
 
   const switchRuleGroup = (id: string) => {
@@ -1477,25 +1564,57 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
     void persistSyncedBankRules(rulesForGroup(id), loadTransferRules(), id)
   }
 
-  const syncLegacyLocalRules = async (): Promise<boolean> => {
+  const syncLegacyLocalRules = async (): Promise<{ ok: true } | { ok: false; error: string }> => {
     const group = loadRuleGroup()
     const categoryRules = loadCategoryRules()
     const transferRules = loadTransferRules()
-    await persistSyncedBankRules(categoryRules, transferRules, group)
-    setHasLegacyLocalRules(false)
-    return true
+    const outcome = await persistSyncedBankRules(categoryRules, transferRules, group)
+    if (outcome.ok) {
+      setHasLegacyLocalRules(false)
+    }
+    return outcome
   }
 
   const dismissLegacyLocalRules = () => {
-    legacyDismissedFor = rulesScope()
+    setLegacyDismissed(rulesScope(), true)
     setHasLegacyLocalRules(false)
   }
 
-  const exportBankRules = async (format: 'json' | 'csv'): Promise<boolean> => {
+  const keepServerRules = () => {
+    const conflict = rulesConflict()
+    if (!conflict) return
+    applyServerRulesLocally(conflict.serverData)
+  }
+
+  const mergeLocalRulesIntoServer = async (): Promise<
+    { ok: true } | { ok: false; error: string }
+  > => {
+    const group = loadRuleGroup()
+    const spec = buildPersonalRulesSpec(loadCategoryRules(), loadTransferRules(), group)
+    const outcome = await sendRulesImport(JSON.stringify(spec), 'local-rules.json', 'merge', false)
+    if (!outcome.ok) {
+      setRulesSyncError(outcome.error)
+      return { ok: false, error: outcome.error }
+    }
+    setRulesConflict(null)
+    setRulesSyncError(null)
+    localRulesDirty = false
+    return { ok: true }
+  }
+
+  const exportBankRules = async (
+    format: 'json' | 'csv'
+  ): Promise<{ ok: true } | { ok: false; error: string }> => {
     try {
       const qs = format === 'csv' ? '?format=csv' : ''
       const res = await apiFetch(`/api/import-rules/export${qs}`, { headers: profileHeaders() })
-      if (!res.ok) return false
+      if (!res.ok) {
+        const errData = (await res.json().catch(() => null)) as { error?: string } | null
+        return {
+          ok: false,
+          error: errData?.error || 'Could not export bank rules. Try again.',
+        }
+      }
       const text = await res.text()
       const mime = format === 'csv' ? 'text/csv;charset=utf-8' : 'application/json;charset=utf-8'
       const filename = format === 'csv' ? 'bank-import-rules.csv' : 'bank-import-rules.json'
@@ -1508,9 +1627,12 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
       a.click()
       a.remove()
       URL.revokeObjectURL(url)
-      return true
-    } catch {
-      return false
+      return { ok: true }
+    } catch (err) {
+      return {
+        ok: false,
+        error: err instanceof Error ? err.message : 'Could not export bank rules. Try again.',
+      }
     }
   }
 
@@ -1549,7 +1671,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
         }
       }
       if (!dryRun) {
-        applySyncedRulesPayload(data.rules)
+        applySyncedRulesPayload(data.rules, true)
       }
       return { ok: true, data }
     } catch (err) {
@@ -2197,6 +2319,10 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
     loadBankRules,
     syncBankRulesFromApi,
     syncedRulesMeta,
+    rulesSyncError,
+    rulesConflict,
+    keepServerRules,
+    mergeLocalRulesIntoServer,
     hasLegacyLocalRules,
     syncLegacyLocalRules,
     dismissLegacyLocalRules,

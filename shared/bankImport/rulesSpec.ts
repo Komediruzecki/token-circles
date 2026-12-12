@@ -488,6 +488,134 @@ export function resolveEffectiveRules(spec: BankImportRulesSpec): EffectiveBankI
   };
 }
 
+/**
+ * Build the minimal personal rules spec from a full effective rule set edited in the UI.
+ *
+ * Preserves `mode: 'extend'` whenever no built-in keywords or transfer rules were deleted,
+ * storing only personal additions and category reassignments so upstream built-in rule updates
+ * continue flowing into the profile. Falls back to `mode: 'replace'` only when built-in entries
+ * were explicitly deleted or when `preferredMode === 'replace'` is requested.
+ */
+export function buildPersonalRulesSpec(
+  effectiveCategoryRules: CategoryRuleSet,
+  effectiveTransferRules: TransferRuleSet,
+  baseGroup: string = DEFAULT_RULE_GROUP_ID,
+  preferredMode?: BankImportRulesMode
+): BankImportRulesSpec {
+  const group = VALID_GROUP_IDS.has(baseGroup) ? baseGroup : DEFAULT_RULE_GROUP_ID;
+  if (preferredMode === 'replace') {
+    return {
+      version: BANK_IMPORT_RULES_VERSION,
+      mode: 'replace',
+      baseGroup: group,
+      categoryRules: effectiveCategoryRules.map(cloneRule),
+      transferRules: {
+        ownAccounts: dedupeStrings(effectiveTransferRules.ownAccounts),
+        keywords: dedupeStrings(effectiveTransferRules.keywords),
+        counterparts: { ...effectiveTransferRules.counterparts },
+      },
+    };
+  }
+
+  const baseCategories = rulesForGroup(group);
+  const baseOwnerByKw = new Map<string, string>();
+  const baseKeywords = new Set<string>();
+  for (const rule of baseCategories) {
+    const id = ruleIdentity(rule);
+    for (const kw of rule.keywords) {
+      const k = fold(kw);
+      if (k && !baseOwnerByKw.has(k)) {
+        baseOwnerByKw.set(k, id);
+        baseKeywords.add(k);
+      }
+    }
+  }
+
+  const effectiveKeywords = new Set<string>();
+  for (const rule of effectiveCategoryRules) {
+    for (const kw of rule.keywords) {
+      const k = fold(kw);
+      if (k) effectiveKeywords.add(k);
+    }
+  }
+
+  const deletedBuiltInCategoryKw = [...baseKeywords].some((k) => !effectiveKeywords.has(k));
+
+  const baseOwnSet = new Set(DEFAULT_TRANSFER_RULES.ownAccounts.map(fold));
+  const effOwnSet = new Set(effectiveTransferRules.ownAccounts.map(fold));
+  const deletedBuiltInOwn = [...baseOwnSet].some((a) => !effOwnSet.has(a));
+
+  const baseTrKwSet = new Set(DEFAULT_TRANSFER_RULES.keywords.map(fold));
+  const effTrKwSet = new Set(effectiveTransferRules.keywords.map(fold));
+  const deletedBuiltInTrKw = [...baseTrKwSet].some((k) => !effTrKwSet.has(k));
+
+  const deletedBuiltInCounterpart = Object.keys(DEFAULT_TRANSFER_RULES.counterparts).some(
+    (sig) => !Object.prototype.hasOwnProperty.call(effectiveTransferRules.counterparts, sig)
+  );
+
+  if (
+    deletedBuiltInCategoryKw ||
+    deletedBuiltInOwn ||
+    deletedBuiltInTrKw ||
+    deletedBuiltInCounterpart
+  ) {
+    return {
+      version: BANK_IMPORT_RULES_VERSION,
+      mode: 'replace',
+      baseGroup: group,
+      categoryRules: effectiveCategoryRules.map(cloneRule),
+      transferRules: {
+        ownAccounts: dedupeStrings(effectiveTransferRules.ownAccounts),
+        keywords: dedupeStrings(effectiveTransferRules.keywords),
+        counterparts: { ...effectiveTransferRules.counterparts },
+      },
+    };
+  }
+
+  const deltaCategoryRules: CategoryRuleSet = [];
+  for (const rule of effectiveCategoryRules) {
+    const id = ruleIdentity(rule);
+    const personalKws = dedupeStrings(
+      rule.keywords.filter((kw) => {
+        const k = fold(kw);
+        return k && baseOwnerByKw.get(k) !== id;
+      })
+    );
+    if (personalKws.length > 0) {
+      deltaCategoryRules.push({
+        category: rule.category,
+        ...(rule.formerly && rule.formerly.length > 0 ? { formerly: [...rule.formerly] } : {}),
+        keywords: personalKws,
+      });
+    }
+  }
+
+  const deltaOwnAccounts = dedupeStrings(
+    effectiveTransferRules.ownAccounts.filter((a) => !baseOwnSet.has(fold(a)))
+  );
+  const deltaTrKeywords = dedupeStrings(
+    effectiveTransferRules.keywords.filter((k) => !baseTrKwSet.has(fold(k)))
+  );
+  const deltaCounterparts: Record<string, string> = {};
+  for (const [sig, acct] of Object.entries(effectiveTransferRules.counterparts)) {
+    if (DEFAULT_TRANSFER_RULES.counterparts[sig] !== acct) {
+      deltaCounterparts[sig] = acct;
+    }
+  }
+
+  return {
+    version: BANK_IMPORT_RULES_VERSION,
+    mode: 'extend',
+    baseGroup: group,
+    categoryRules: deltaCategoryRules,
+    transferRules: {
+      ownAccounts: deltaOwnAccounts,
+      keywords: deltaTrKeywords,
+      counterparts: deltaCounterparts,
+    },
+  };
+}
+
 /** Collect actionable warnings for a rule set (short substring risks and cross-category dupes). */
 export function collectRuleWarnings(categoryRules: CategoryRuleSet): string[] {
   const warnings: string[] = [];
@@ -667,6 +795,23 @@ export function mergeBankImportRulesSpec(
   }
 
   const warnings = collectRuleWarnings(next.categoryRules);
+  if (strategy === 'replace') {
+    const removedCounterparts = Object.keys(current.transferRules.counterparts).filter(
+      (sig) => !Object.prototype.hasOwnProperty.call(next.transferRules.counterparts, sig)
+    ).length;
+    if (removedCounterparts > 0) {
+      warnings.push(
+        `Replacing stored rules will remove ${removedCounterparts} existing transfer counterpart ${removedCounterparts === 1 ? 'mapping' : 'mappings'}.`
+      );
+    }
+    const nextTrKw = new Set(next.transferRules.keywords.map(fold));
+    const removedTrKw = current.transferRules.keywords.filter((k) => !nextTrKw.has(fold(k))).length;
+    if (removedTrKw > 0) {
+      warnings.push(
+        `Replacing stored rules will remove ${removedTrKw} existing transfer ${removedTrKw === 1 ? 'keyword' : 'keywords'}.`
+      );
+    }
+  }
 
   return {
     next,
@@ -700,6 +845,7 @@ export function parseCategoryRulesCsv(text: string): Checked<CategoryRuleSet> {
   const rows = splitDelimited(trimmed, delimiter);
 
   const byCategory = new Map<string, CategoryRule>();
+  const seenKwByCategory = new Map<string, Set<string>>();
   const fields: FieldErrors = {};
   let seenHeaderOrRow = false;
 
@@ -733,11 +879,16 @@ export function parseCategoryRulesCsv(text: string): Checked<CategoryRuleSet> {
     }
     const key = fold(col0);
     let rule = byCategory.get(key);
-    if (!rule) {
+    let kwSet = seenKwByCategory.get(key);
+    if (!rule || !kwSet) {
       rule = { category: col0, keywords: [] };
+      kwSet = new Set<string>();
       byCategory.set(key, rule);
+      seenKwByCategory.set(key, kwSet);
     }
-    if (!rule.keywords.some((existing) => fold(existing) === fold(col1))) {
+    const kwKey = fold(col1);
+    if (!kwSet.has(kwKey)) {
+      kwSet.add(kwKey);
       rule.keywords.push(col1);
     }
   }
@@ -750,8 +901,10 @@ export function parseCategoryRulesCsv(text: string): Checked<CategoryRuleSet> {
 }
 
 function escapeCsvCell(value: string): string {
-  if (/[",\r\n]/.test(value)) return `"${value.replace(/"/g, '""')}"`;
-  return value;
+  // Guard against spreadsheet formula injection when opened in Excel / Google Sheets.
+  const safe = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
+  if (/[",\r\n]/.test(safe)) return `"${safe.replace(/"/g, '""')}"`;
+  return safe;
 }
 
 /** Serialize category rules as a compact `category,keyword` CSV for spreadsheet workflows. */

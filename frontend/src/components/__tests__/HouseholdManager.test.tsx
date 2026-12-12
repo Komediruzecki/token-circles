@@ -2,6 +2,7 @@ import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getDB } from '../../core/storage/idb'
 import { removeToast, toasts } from '../../core/toastStore'
+import ConfirmDialog from '../ConfirmDialog'
 import HouseholdManager from '../HouseholdManager'
 
 let host: HTMLDivElement
@@ -57,7 +58,15 @@ describe('HouseholdManager cross-profile transfers UI', () => {
       { id: 1, name: 'Personal' },
       { id: 2, name: 'Joint' },
     ]
-    dispose = render(() => <HouseholdManager profiles={profiles} />, host)
+    dispose = render(
+      () => (
+        <>
+          <HouseholdManager profiles={profiles} />
+          <ConfirmDialog />
+        </>
+      ),
+      host
+    )
 
     await vi.waitFor(() => {
       expect(host.querySelector('[data-test-id="who-owes-whom-settled"]')?.textContent).toContain(
@@ -101,17 +110,79 @@ describe('HouseholdManager cross-profile transfers UI', () => {
       expect(
         host.querySelector('[data-test-id="cross-transfer-history-row"]')?.textContent
       ).toContain('Rent split')
+      expect(
+        host.querySelector('[data-test-id="cross-transfer-history-row"]')?.textContent
+      ).toContain('Borrowed')
     })
 
-    // Reverse the transfer and confirm balances return to settled.
+    // Reverse requires confirmation via ConfirmDialog, then returns balances to settled.
     const reverseBtn = Array.from(host.querySelectorAll<HTMLButtonElement>('button')).find(
       (b) => b.textContent?.trim() === 'Reverse'
     )!
+    expect(reverseBtn.getAttribute('aria-label')).toContain('Rent split')
     reverseBtn.click()
+
+    await vi.waitFor(() => {
+      const confirmBtn = Array.from(document.querySelectorAll<HTMLButtonElement>('button')).find(
+        (b) => b.textContent?.trim() === 'Reverse transfer'
+      )
+      expect(confirmBtn).toBeTruthy()
+      confirmBtn!.click()
+    })
 
     await vi.waitFor(() => {
       expect(host.querySelector('[data-test-id="who-owes-whom-settled"]')?.textContent).toContain(
         'All settled'
+      )
+    })
+  })
+
+  it('shows inline validation and currency-mismatch errors inside the transfer modal', async () => {
+    const db = await getDB()
+    await db.put('accounts', {
+      id: 20,
+      profile_id: 2,
+      name: 'Joint USD',
+      type: 'giro',
+      balance: 200,
+      currency: 'USD',
+      created_at: '2026-01-01T00:00:00.000Z',
+    })
+    const profiles = [
+      { id: 1, name: 'Personal' },
+      { id: 2, name: 'Joint' },
+    ]
+    dispose = render(() => <HouseholdManager profiles={profiles} />, host)
+    await vi.waitFor(() => {
+      expect(host.querySelector('[data-test-id="open-cross-transfer-btn"]')).toBeTruthy()
+    })
+    host.querySelector<HTMLButtonElement>('[data-test-id="open-cross-transfer-btn"]')!.click()
+    await vi.waitFor(() => {
+      expect(host.querySelector('[data-test-id="cross-transfer-modal"]')).toBeTruthy()
+    })
+
+    // Invalid amount -> inline field error under Amount
+    const amountInput = host.querySelector<HTMLInputElement>(
+      '[data-test-id="cross-transfer-amount"]'
+    )!
+    amountInput.value = '0'
+    amountInput.dispatchEvent(new Event('input', { bubbles: true }))
+    host.querySelector<HTMLButtonElement>('[data-test-id="cross-transfer-submit"]')!.click()
+
+    await vi.waitFor(() => {
+      expect(
+        host.querySelector('[data-test-id="cross-transfer-amount-error"]')?.textContent
+      ).toContain('greater than 0')
+    })
+
+    // Positive amount between EUR and USD -> inline server error inside modal
+    amountInput.value = '50'
+    amountInput.dispatchEvent(new Event('input', { bubbles: true }))
+    host.querySelector<HTMLButtonElement>('[data-test-id="cross-transfer-submit"]')!.click()
+
+    await vi.waitFor(() => {
+      expect(host.querySelector('[data-test-id="cross-transfer-error"]')?.textContent).toContain(
+        'same currency'
       )
     })
   })

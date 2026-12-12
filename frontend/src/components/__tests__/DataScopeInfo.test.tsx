@@ -135,4 +135,61 @@ describe('DataScopeInfo', () => {
     expect(panel.textContent).toContain('Account balances always include all transactions')
     expect(panel.querySelector('[data-test-id="data-scope-toggle-excluded"]')).toBeNull()
   })
+
+  it('allows keyboard users to Tab into the portalled toggle, activate it, and Tab or Escape back to trigger', async () => {
+    const onToggle = vi.fn()
+    host = document.createElement('div')
+    document.body.appendChild(host)
+    dispose = render(
+      () => (
+        <DataScopeInfo
+          text="Sum of expenses"
+          metricKind="expense"
+          scope={SAMPLE_SCOPE}
+          onToggleIncludeExcluded={onToggle}
+          testId="kb-tip"
+        />
+      ),
+      host
+    )
+
+    const trigger = host.querySelector<HTMLButtonElement>('[data-test-id="kb-tip"]')!
+    trigger.focus()
+    const panel = document.querySelector<HTMLElement>('[data-test-id="kb-tip-panel"]')!
+    expect(panel).toBeTruthy()
+
+    const toggleBtn = panel.querySelector<HTMLButtonElement>(
+      '[data-test-id="data-scope-toggle-excluded"]'
+    )!
+
+    // Pressing Tab on the focused trigger enters the portalled interactive panel.
+    const tabIn = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true })
+    trigger.dispatchEvent(tabIn)
+    expect(tabIn.defaultPrevented).toBe(true)
+    expect(document.activeElement).toBe(toggleBtn)
+
+    // Activating the button works while focus is inside the panel.
+    toggleBtn.click()
+    expect(onToggle).toHaveBeenCalledTimes(1)
+
+    // Pressing Tab from the last control inside the panel closes it and returns focus to trigger.
+    const tabOut = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true })
+    toggleBtn.dispatchEvent(tabOut)
+    expect(tabOut.defaultPrevented).toBe(true)
+    expect(document.activeElement).toBe(trigger)
+    expect(document.querySelector('[data-test-id="kb-tip-panel"]')).toBeNull()
+
+    // Keyboard activation (click with detail === 0) also moves focus straight into the panel.
+    trigger.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 0 }))
+    await Promise.resolve()
+    const reopenedToggle = document.querySelector<HTMLButtonElement>(
+      '[data-test-id="data-scope-toggle-excluded"]'
+    )!
+    expect(document.activeElement).toBe(reopenedToggle)
+
+    // Pressing Escape inside the panel closes it and returns focus to trigger.
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    expect(document.querySelector('[data-test-id="kb-tip-panel"]')).toBeNull()
+    expect(document.activeElement).toBe(trigger)
+  })
 })

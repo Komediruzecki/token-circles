@@ -31,6 +31,7 @@ import {
   saveRuleGroup,
 } from '../../core/bankImport'
 import { checkBankRuleDrafts } from '../../core/bankImport/rulesCheck'
+import { getStorageMode } from '../../core/storage/storageFactory'
 import styles from '../Import.module.css'
 import type { BankImportRulesStrategy } from '../../core/bankImport'
 import type { CategoryRuleDraft, CounterpartDraft } from '../../core/bankImport/rulesCheck'
@@ -52,9 +53,12 @@ const copyRule = (rule: CategoryRuleDraft): CategoryRuleDraft => ({
 
 export function BankRulesEditor(props: { flow: ImportFlow; onRecalculate?: () => void }) {
   const flow = props.flow
+  const isCloud = () => getStorageMode() === 'self-hosted'
   // Unique per instance: the Import page and the onboarding wizard can both be
   // mounted (keep-alive), and a shared datalist id would cross-wire the combobox.
-  const categoryListId = `bank-category-list-${createUniqueId()}`
+  const uid = createUniqueId()
+  const categoryListId = `bank-category-list-${uid}`
+  const mappingSelectId = `bank-mapping-select-${uid}`
 
   /*
    * Confirmation lives HERE, beside the buttons, not in the page-top banner. The editor sits far
@@ -103,9 +107,13 @@ export function BankRulesEditor(props: { flow: ImportFlow; onRecalculate?: () =>
     initial: drafts(),
     check: (values) => checkBankRuleDrafts(values),
     // The drafts are the form's values already: they are written through as they are typed.
-    send: () => {
-      flow.saveBankRules()
-      return afterSave
+    send: async () => {
+      const next = afterSave
+      const outcome = await flow.saveBankRules()
+      if (outcome && typeof outcome === 'object' && 'ok' in outcome && !outcome.ok) {
+        throw new Error(outcome.error)
+      }
+      return next
     },
     // Saving loads the rules back as the flow keeps them, without a rule left wholly empty and
     // with each list of keywords written out the same way: the form starts over from them.
@@ -216,10 +224,20 @@ export function BankRulesEditor(props: { flow: ImportFlow; onRecalculate?: () =>
 
   const meta = () => flow.syncedRulesMeta?.() ?? null
   const legacyLocal = () => flow.hasLegacyLocalRules?.() ?? false
+  const conflict = () => flow.rulesConflict?.() ?? null
+  const syncError = () => flow.rulesSyncError?.() ?? null
+
+  const handleExport = async (format: 'json' | 'csv') => {
+    setImportError(null)
+    const outcome = await flow.exportBankRules?.(format)
+    if (outcome && typeof outcome === 'object' && 'ok' in outcome && !outcome.ok) {
+      setImportError(outcome.error)
+    }
+  }
 
   return (
-    <div style={{ 'margin-top': '16px' }}>
-      <div style={{ display: 'flex', gap: '8px', 'flex-wrap': 'wrap', 'align-items': 'center' }}>
+    <div class={styles.rulesWrap}>
+      <div class={styles.rulesToolbar}>
         <button
           type="button"
           class={`${styles.btn} ${styles.btnOutline} ${styles.btnSm}`}
@@ -230,10 +248,7 @@ export function BankRulesEditor(props: { flow: ImportFlow; onRecalculate?: () =>
         </button>
         <Show when={meta()}>
           {(info) => (
-            <span
-              data-test-id="bank-rules-sync-summary"
-              style={{ 'font-size': '12px', color: 'var(--text-secondary)' }}
-            >
+            <span data-test-id="bank-rules-sync-summary" class={styles.rulesSyncSummary}>
               {info().baseGroup === 'worldwide' ? 'Worldwide' : 'Croatian'}
               {' · '}
               {info().mode === 'extend' ? 'Extend built-in' : 'Custom full set'}
@@ -246,37 +261,74 @@ export function BankRulesEditor(props: { flow: ImportFlow; onRecalculate?: () =>
         </Show>
       </div>
 
+      <Show when={conflict()}>
+        {(info) => (
+          <div data-test-id="bank-rules-conflict-banner" class={styles.rulesBanner} role="status">
+            <span class={styles.rulesBannerText}>
+              {isCloud()
+                ? `This browser has custom rules (${info().localCategoryRuleCount} rules) that differ from your synced account rules. Merge them or switch to the account copy?`
+                : `This browser has cached rules (${info().localCategoryRuleCount} rules) that differ from the stored profile rules. Merge them or use the stored copy?`}
+            </span>
+            <div class={styles.rulesBannerActions}>
+              <button
+                type="button"
+                class={`${styles.btn} ${styles.btnPrimary} ${styles.btnSm}`}
+                data-test-id="bank-rules-conflict-merge"
+                onClick={() => {
+                  setImportError(null)
+                  void flow.mergeLocalRulesIntoServer?.().then((outcome) => {
+                    if (outcome && !outcome.ok) {
+                      setImportError(outcome.error)
+                      return
+                    }
+                    confirm('Local rules merged.')
+                  })
+                }}
+              >
+                Merge local rules
+              </button>
+              <button
+                type="button"
+                class={`${styles.btn} ${styles.btnGhost} ${styles.btnSm}`}
+                data-test-id="bank-rules-conflict-server"
+                onClick={() => {
+                  flow.keepServerRules?.()
+                  confirm(isCloud() ? 'Loaded account rules.' : 'Loaded stored rules.')
+                }}
+              >
+                {isCloud() ? 'Use account rules' : 'Use stored rules'}
+              </button>
+            </div>
+          </div>
+        )}
+      </Show>
+
       <Show when={legacyLocal()}>
-        <div
-          data-test-id="bank-rules-legacy-banner"
-          style={{
-            'margin-top': '10px',
-            border: '1px solid var(--border)',
-            'border-radius': '8px',
-            padding: '10px 12px',
-            display: 'flex',
-            gap: '10px',
-            'flex-wrap': 'wrap',
-            'align-items': 'center',
-            'justify-content': 'space-between',
-          }}
-        >
-          <span style={{ 'font-size': '13px' }}>
-            Local browser rules found for this profile. Sync them to your account so they follow
-            every device and API import.
+        <div data-test-id="bank-rules-legacy-banner" class={styles.rulesBanner}>
+          <span class={styles.rulesBannerText}>
+            {isCloud()
+              ? 'Local browser rules found for this profile. Sync them to your account so they follow every device and API import.'
+              : 'Older browser-cached rules found for this profile. Save them to profile storage so export and import include them.'}
           </span>
-          <div style={{ display: 'flex', gap: '6px' }}>
+          <div class={styles.rulesBannerActions}>
             <button
               type="button"
               class={`${styles.btn} ${styles.btnPrimary} ${styles.btnSm}`}
               data-test-id="bank-rules-sync-legacy"
               onClick={() => {
-                void flow.syncLegacyLocalRules?.().then(() => {
-                  confirm('Local rules synced to account.')
+                setImportError(null)
+                void flow.syncLegacyLocalRules?.().then((outcome) => {
+                  if (outcome && typeof outcome === 'object' && 'ok' in outcome && !outcome.ok) {
+                    setImportError(outcome.error)
+                    return
+                  }
+                  confirm(
+                    isCloud() ? 'Local rules synced to account.' : 'Local rules saved to profile.'
+                  )
                 })
               }}
             >
-              Sync to account
+              {isCloud() ? 'Sync to account' : 'Save to profile'}
             </button>
             <button
               type="button"
@@ -292,43 +344,22 @@ export function BankRulesEditor(props: { flow: ImportFlow; onRecalculate?: () =>
       </Show>
 
       <Show when={flow.showBankRules()}>
-        <form
-          {...form.attrs}
-          data-test-id="bank-rules-form"
-          style={{
-            'margin-top': '10px',
-            border: '1px solid var(--border)',
-            'border-radius': '8px',
-            padding: '12px',
-            display: 'flex',
-            'flex-direction': 'column',
-            gap: '14px',
-          }}
-        >
+        <form {...form.attrs} data-test-id="bank-rules-form" class={styles.rulesForm}>
           <FormNotice form={form} />
           <Show when={flow.exportBankRules || flow.previewBankRulesImport}>
-            <div
-              data-test-id="bank-rules-io-bar"
-              style={{
-                display: 'flex',
-                gap: '8px',
-                'flex-wrap': 'wrap',
-                'align-items': 'center',
-                'justify-content': 'space-between',
-                'padding-bottom': '10px',
-                'border-bottom': '1px solid var(--border)',
-              }}
-            >
-              <span style={{ 'font-size': '12px', color: 'var(--text-secondary)' }}>
-                Rules sync per profile and apply to browser, API, and MCP statement imports.
+            <div data-test-id="bank-rules-io-bar" class={styles.rulesIoBar}>
+              <span class={styles.rulesSyncSummary}>
+                {isCloud()
+                  ? 'Rules sync per profile and apply to browser, API, and MCP statement imports.'
+                  : 'Rules are stored per profile in this browser and can be exported or imported as JSON or CSV.'}
               </span>
-              <div style={{ display: 'flex', gap: '6px', 'flex-wrap': 'wrap' }}>
+              <div class={styles.rulesIoActions}>
                 <input
                   ref={fileInputRef}
                   type="file"
                   accept=".json,.csv,application/json,text/csv"
                   data-test-id="bank-rules-import-input"
-                  style={{ display: 'none' }}
+                  class={styles.visuallyHidden}
                   onChange={(e) => {
                     const file = e.currentTarget.files?.[0]
                     e.currentTarget.value = ''
@@ -352,7 +383,7 @@ export function BankRulesEditor(props: { flow: ImportFlow; onRecalculate?: () =>
                     class={`${styles.btn} ${styles.btnOutline} ${styles.btnSm}`}
                     data-test-id="bank-rules-export-json"
                     onClick={() => {
-                      void flow.exportBankRules?.('json')
+                      void handleExport('json')
                     }}
                   >
                     Export JSON
@@ -362,7 +393,7 @@ export function BankRulesEditor(props: { flow: ImportFlow; onRecalculate?: () =>
                     class={`${styles.btn} ${styles.btnGhost} ${styles.btnSm}`}
                     data-test-id="bank-rules-export-csv"
                     onClick={() => {
-                      void flow.exportBankRules?.('csv')
+                      void handleExport('csv')
                     }}
                   >
                     Export CSV
@@ -370,51 +401,44 @@ export function BankRulesEditor(props: { flow: ImportFlow; onRecalculate?: () =>
                 </Show>
               </div>
             </div>
+            <details class={styles.rulesGuide} data-test-id="bank-rules-guide">
+              <summary class={styles.rulesGuideSummary}>How rules export &amp; import work</summary>
+              <div class={styles.rulesGuideBody}>
+                <p>
+                  <strong>Extend vs. Replace:</strong> By default (<em>Extend built-in</em>), only
+                  your added keywords and category overrides are saved on top of the selected
+                  built-in group, so future merchant updates keep arriving automatically. Removing
+                  built-in keywords switches to a standalone custom full set (<em>Replace</em>).
+                </p>
+                <p>
+                  <strong>JSON vs. CSV:</strong> Export JSON backs up the full profile rule set
+                  (mode, base group, category rules, and transfer counterparts). Export CSV creates
+                  a two-column <code>category,keyword</code> sheet for quick spreadsheet editing.
+                </p>
+                <p>
+                  <strong>Import preview:</strong> Uploading a file always previews changes before
+                  saving. <em>Merge with existing</em> adds new keywords and moves reassigned ones
+                  without removing your other rules; <em>Replace stored rules</em> replaces the
+                  entire saved set.
+                </p>
+              </div>
+            </details>
           </Show>
 
-          <Show when={importError()}>
-            <p
-              data-test-id="bank-rules-import-error"
-              role="alert"
-              style={{ margin: 0, 'font-size': '13px', color: 'var(--expense-text)' }}
-            >
-              {importError()}
+          <Show when={importError() || syncError()}>
+            <p data-test-id="bank-rules-import-error" role="alert" class={styles.rulesError}>
+              {importError() || syncError()}
             </p>
           </Show>
 
           <Show when={pendingImport()}>
             {(pending) => (
-              <div
-                data-test-id="bank-rules-import-preview"
-                style={{
-                  border: '1px solid var(--border)',
-                  'border-radius': '8px',
-                  padding: '10px 12px',
-                  display: 'flex',
-                  'flex-direction': 'column',
-                  gap: '8px',
-                }}
-              >
-                <div
-                  style={{
-                    display: 'flex',
-                    gap: '8px',
-                    'flex-wrap': 'wrap',
-                    'align-items': 'center',
-                    'justify-content': 'space-between',
-                  }}
-                >
-                  <strong style={{ 'font-size': '13px' }}>
+              <div data-test-id="bank-rules-import-preview" class={styles.rulesImportPreview}>
+                <div class={styles.rulesImportHeader}>
+                  <strong class={styles.rulesImportTitle}>
                     Preview import: {pending().filename}
                   </strong>
-                  <label
-                    style={{
-                      display: 'flex',
-                      gap: '6px',
-                      'align-items': 'center',
-                      'font-size': '12px',
-                    }}
-                  >
+                  <label class={styles.rulesStrategyLabel}>
                     Strategy
                     <select
                       class={styles.pageSize}
@@ -431,7 +455,7 @@ export function BankRulesEditor(props: { flow: ImportFlow; onRecalculate?: () =>
                     </select>
                   </label>
                 </div>
-                <p style={{ margin: 0, 'font-size': '12px', color: 'var(--text-secondary)' }}>
+                <p class={styles.rulesDiffSummary}>
                   +{pending().preview.diff.addedKeywords} keywords
                   {pending().preview.diff.addedCategories.length > 0
                     ? ` · New categories: ${pending().preview.diff.addedCategories.join(', ')}`
@@ -444,18 +468,11 @@ export function BankRulesEditor(props: { flow: ImportFlow; onRecalculate?: () =>
                     : ''}
                 </p>
                 <Show when={pending().preview.diff.warnings.length > 0}>
-                  <ul
-                    style={{
-                      margin: 0,
-                      'padding-left': '18px',
-                      'font-size': '12px',
-                      color: 'var(--text-secondary)',
-                    }}
-                  >
+                  <ul class={styles.rulesWarnings}>
                     <For each={pending().preview.diff.warnings}>{(w) => <li>{w}</li>}</For>
                   </ul>
                 </Show>
-                <div style={{ display: 'flex', gap: '8px' }}>
+                <div class={styles.rulesFooterActions}>
                   <button
                     type="button"
                     class={`${styles.btn} ${styles.btnPrimary} ${styles.btnSm}`}
@@ -480,10 +497,14 @@ export function BankRulesEditor(props: { flow: ImportFlow; onRecalculate?: () =>
             )}
           </Show>
           <div>
-            <label class={styles.mappingLabel} style={{ 'margin-bottom': '6px', display: 'block' }}>
+            <label
+              for={mappingSelectId}
+              class={`${styles.mappingLabel} ${styles.rulesSectionLabel}`}
+            >
               Mapping
             </label>
             <select
+              id={mappingSelectId}
               class={styles.pageSize}
               value={flow.ruleGroup()}
               onChange={(e) => {
@@ -515,21 +536,21 @@ export function BankRulesEditor(props: { flow: ImportFlow; onRecalculate?: () =>
             >
               <For each={RULE_GROUPS}>{(g) => <option value={g.id}>{g.label}</option>}</For>
             </select>
-            <p class={styles.dropzoneHint} style={{ 'margin-top': '6px' }}>
+            <p class={`${styles.dropzoneHint} ${styles.rulesMappingHint}`}>
               Choose the base rules: Croatian merchants, or a general Worldwide (English) set.
               Switching replaces the editable rules below with that set; refine them afterward.
             </p>
           </div>
           <div>
-            <p class={styles.mappingLabel} style={{ 'margin-bottom': '6px' }}>
+            <p class={`${styles.mappingLabel} ${styles.rulesSectionLabel}`}>
               Category keyword rules
             </p>
-            <p class={styles.dropzoneHint} style={{ 'margin-bottom': '8px' }}>
+            <p class={`${styles.dropzoneHint} ${styles.rulesSectionHint}`}>
               A transaction gets the category whose longest matching keyword appears in its
               description (most specific wins). Pick an existing category or type a new one;
               comma-separate keywords.
             </p>
-            <div style={{ display: 'flex', 'flex-direction': 'column', gap: '6px' }}>
+            <div class={styles.rulesStack}>
               <Index each={form.values.categoryRules}>
                 {(rule, i) => (
                   <div class={styles.ruleRow} data-test-id="bank-rule-row">
@@ -590,8 +611,7 @@ export function BankRulesEditor(props: { flow: ImportFlow; onRecalculate?: () =>
             </div>
             <button
               type="button"
-              class={`${styles.btn} ${styles.btnOutline} ${styles.btnSm}`}
-              style={{ 'margin-top': '8px' }}
+              class={`${styles.btn} ${styles.btnOutline} ${styles.btnSm} ${styles.rulesAddBtn}`}
               onClick={() => {
                 setRules([...form.values.categoryRules, { category: '', keywords: '' }])
               }}
@@ -601,10 +621,8 @@ export function BankRulesEditor(props: { flow: ImportFlow; onRecalculate?: () =>
           </div>
 
           <div>
-            <p class={styles.mappingLabel} style={{ 'margin-bottom': '6px' }}>
-              Transfer rules
-            </p>
-            <p class={styles.dropzoneHint} style={{ 'margin-bottom': '8px' }}>
+            <p class={`${styles.mappingLabel} ${styles.rulesSectionLabel}`}>Transfer rules</p>
+            <p class={`${styles.dropzoneHint} ${styles.rulesSectionHint}`}>
               A movement is treated as a transfer when its text contains one of these keywords or
               one of your account names. Map a counterpart signature (a keyword or a card's last 4
               digits) to the account it represents so both sides are linked.
@@ -619,8 +637,7 @@ export function BankRulesEditor(props: { flow: ImportFlow; onRecalculate?: () =>
               {(control) => (
                 <input
                   {...control}
-                  class={styles.ruleField}
-                  style={{ width: '100%' }}
+                  class={`${styles.ruleField} ${styles.ruleTransferInput}`}
                   placeholder="Transfer keywords: top-up, transfer, ibkr, ..."
                   value={form.values.transferKeywords}
                   onInput={(e) => {
@@ -633,7 +650,7 @@ export function BankRulesEditor(props: { flow: ImportFlow; onRecalculate?: () =>
                 />
               )}
             </Field>
-            <div style={{ display: 'flex', 'flex-direction': 'column', gap: '6px' }}>
+            <div class={styles.rulesStack}>
               <Index each={form.values.counterparts}>
                 {(counterpart, i) => (
                   <div class={styles.ruleRow} data-test-id="bank-counterpart-row">
@@ -701,8 +718,7 @@ export function BankRulesEditor(props: { flow: ImportFlow; onRecalculate?: () =>
             </div>
             <button
               type="button"
-              class={`${styles.btn} ${styles.btnOutline} ${styles.btnSm}`}
-              style={{ 'margin-top': '8px' }}
+              class={`${styles.btn} ${styles.btnOutline} ${styles.btnSm} ${styles.rulesAddBtn}`}
               onClick={() => {
                 setCounterparts([...form.values.counterparts, { signature: '', account: '' }])
               }}
@@ -711,9 +727,7 @@ export function BankRulesEditor(props: { flow: ImportFlow; onRecalculate?: () =>
             </button>
           </div>
 
-          <div
-            style={{ display: 'flex', gap: '8px', 'flex-wrap': 'wrap', 'align-items': 'center' }}
-          >
+          <div class={styles.rulesFooterActions}>
             <Show when={props.onRecalculate}>
               <button
                 type="button"
@@ -735,8 +749,14 @@ export function BankRulesEditor(props: { flow: ImportFlow; onRecalculate?: () =>
               type="button"
               class={`${styles.btn} ${styles.btnGhost} ${styles.btnSm}`}
               onClick={() => {
-                flow.resetBankRules()
-                confirm('Rules reset to defaults.')
+                setImportError(null)
+                void Promise.resolve(flow.resetBankRules()).then((outcome) => {
+                  if (outcome && typeof outcome === 'object' && 'ok' in outcome && !outcome.ok) {
+                    setImportError(outcome.error)
+                    return
+                  }
+                  confirm('Rules reset to defaults.')
+                })
               }}
             >
               Reset to defaults
