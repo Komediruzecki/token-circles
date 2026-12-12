@@ -39,7 +39,7 @@ const MANIFEST: SwPrecacheEntry[] = [
 const ALLOWED = new Set(MANIFEST.map((entry) => entry.url));
 
 /** Extra documents this app ships beside the shell, plus the API. */
-const STANDALONE = ['/export.html', '/export-monthly.html'];
+const STANDALONE = ['/print.html', '/legal.html'];
 
 function shellHtml(entry = ENTRY_JS): string {
   return [

@@ -6,7 +6,7 @@ import { VitePWA } from 'vite-plugin-pwa'
 import { pwaManifest } from './src/pwaManifest'
 import { crawlerPolicyPlugin } from './src/crawlerPolicy'
 import { redesignHeadPlugin } from './src/redesignHead'
-import { standaloneFilesPlugin, versionJsonPlugin } from './src/buildOutputFiles'
+import { versionJsonPlugin } from './src/buildOutputFiles'
 import solidPlugin from 'vite-plugin-solid'
 import { devtoolsPlugin as devtools } from 'solid-devtools/vite'
 import fs from 'fs'
@@ -124,9 +124,8 @@ export default defineConfig(({ command, mode }) => {
           )
         },
       },
-      // The export documents and version.json, written into the build's resolved outDir (so
-      // `vite build --outDir X` gets them too). See src/buildOutputFiles.ts.
-      standaloneFilesPlugin(__dirname),
+      // version.json, written into the build's resolved outDir (so `vite build --outDir X` gets it
+      // too). See src/buildOutputFiles.ts.
       versionJsonPlugin({ version: APP_VERSION, gitSha: GIT_SHA }),
       ...(shipsServiceWorker
         ? [
@@ -167,14 +166,7 @@ export default defineConfig(({ command, mode }) => {
                   'icon-192.png',
                   'icon-192.svg',
                 ],
-                globIgnores: [
-                  '**/*.map',
-                  'sw.js',
-                  'workbox-*.js',
-                  // Their own documents, with their own scripts — see STANDALONE_DOCUMENTS.
-                  'export*.html',
-                  'chart.umd.min.js',
-                ],
+                globIgnores: ['**/*.map', 'sw.js', 'workbox-*.js'],
                 // Above the default 2 MB cap Workbox silently drops a file from the manifest,
                 // which would mean the biggest chunk is the one asset never cached.
                 maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
