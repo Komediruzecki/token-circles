@@ -30,6 +30,9 @@ All notable changes to Token Circles are documented here. The format is based on
 - **Keyboard-accessible interactive `InfoTip` & `HouseholdManager` polish (`frontend/src/components/InfoTip.tsx`, `InfoTip.module.css`, `HouseholdManager.tsx`, `HouseholdManager.module.css`):**
   - Enabled keyboard Tab/ArrowDown/Enter focus transfer into portalled interactive panels (making `<DataScopeInfo />`'s `"Include excluded in this view"` toggle keyboard-reachable) with Shift+Tab/Tab/Escape return to trigger.
   - Added `household_summary` visibility helper text, accessible labels on all household forms, per-household invite state, `showConfirm` guards on Reverse/Leave/Remove, humanized role labels, and inline transfer modal validation/server errors.
+- **Phone shell & font-check parity (`frontend/src/components/OrbitRail/RailDrawer.module.css`, `frontend/tests/import.spec.ts`):**
+  - Offset top toasts under the 44 px phone top strip when the Orbit add fan is open (matching dialogs), preventing toasts from covering the drawer toggle.
+  - Updated `expectWordsApart` in `frontend/tests/import.spec.ts` to check loaded `FontFace` entries directly so ASCII headings pass when `latin-ext` remains intentionally unloaded.
 - **Tests:** `worker/test/household-access-integrity.test.ts`, `frontend/src/core/storage/__tests__/crossProfileIntegrity.test.ts`, plus expanded coverage in `transactionFilterUrl.test.ts`, `TraceDrawer.test.tsx`, `transactionsTraceFilter.test.tsx`, `DataScopeInfo.test.tsx`, `HouseholdManager.test.tsx`, and `bankRulesSync.test.tsx`.
 
 ### Orbit rail on phones and touch screens: polish and add-fan interplay
