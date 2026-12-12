@@ -89,6 +89,13 @@
   z-index: 113;
 }
 
+/* Under an open phone drawer and its scrim (99), even if the fan is still fading out as the drawer
+   opens. */
+:global([data-rail='drawer']:has(> [data-drawer='open'])) .button[data-raised],
+:global([data-rail='drawer']:has(> [data-drawer='open'])) .fan {
+  z-index: 90;
+}
+
 /* Open, it is the close: navy with the accent ring an open rail group wears, and the accent's
    glow under it. */
 .open[data-open] {

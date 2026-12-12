@@ -21,6 +21,7 @@
  */
 import { createEffect, createSignal, on, onCleanup, onMount } from 'solid-js'
 import { getIsQuickAddOpen, getSidebarCollapsed, setSidebarCollapsed } from '../../core/appStore'
+import { closeOrbitAdd } from '../../core/orbitAdd'
 import { lockDocumentScroll } from '../../core/scrollLock'
 import layoutStyles from '../Layout.module.css'
 import styles from './RailDrawer.module.css'
@@ -157,10 +158,12 @@ export function RailDrawer() {
       else button.removeAttribute('aria-expanded')
     })
 
-    // Open: the rest of the shell inert, the page still, focus in the drawer.
+    // Open: shut any open add fan, make the rest of the shell inert, hold the page still, and move
+    // focus into the drawer.
     createEffect(
       on(drawerState, (state) => {
         if (state !== 'open') return
+        closeOrbitAdd()
         const keep = new Set<Element | null>([scrim, column(), toggle()])
         const made: Element[] = []
         for (const el of shell()?.children ?? []) {

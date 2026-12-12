@@ -7,8 +7,10 @@
 import { createSignal } from 'solid-js'
 import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { setSidebarCollapsed } from '../../../core/appStore'
+import { provideOrbitAddClose } from '../../../core/orbitAdd'
 import layoutStyles from '../../Layout.module.css'
-import { RailStrip } from '../RailDrawer'
+import { RailDrawer, RailStrip } from '../RailDrawer'
 import { resetRailStateForTests } from '../railState'
 
 const disposers: (() => void)[] = []
@@ -151,5 +153,31 @@ describe("a phone's top strip", () => {
     mount('<div><h1>Transactions</h1></div>')
     expect(addSpy.mock.calls.map(([type]) => type)).not.toContain('scroll')
     addSpy.mockRestore()
+  })
+
+  it('shuts an open add fan when the phone drawer opens', () => {
+    setSidebarCollapsed(true)
+    const shut = vi.fn()
+    disposers.push(provideOrbitAddClose(shut))
+    const host = document.createElement('div')
+    document.body.append(host)
+    disposers.push(
+      render(
+        () => (
+          <div data-rail="drawer">
+            <button type="button" data-rail-toggle="" aria-label="Toggle sidebar" />
+            <RailDrawer />
+            <div data-drawer="open">
+              <a href="#dashboard">Dashboard</a>
+            </div>
+          </div>
+        ),
+        host
+      )
+    )
+    expect(shut).not.toHaveBeenCalled()
+    setSidebarCollapsed(false)
+    expect(shut).toHaveBeenCalledTimes(1)
+    setSidebarCollapsed(true)
   })
 })
