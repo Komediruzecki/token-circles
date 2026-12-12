@@ -71,14 +71,18 @@ import { txBaseValue } from '../core/currency'
 import { asOneWrite, entityVersion } from '../core/dataVersions'
 import { handFocusTo } from '../core/domFocus'
 import { takeHashFlag } from '../core/hashRoute'
-import { refetchOnActive } from '../core/pageVisibility'
+import { headerAddsShown, openQuickEntry } from '../core/orbitAdd'
+import { refetchOnActive, usePageActive } from '../core/pageVisibility'
 import { setPeriod, usePeriod } from '../core/periodStore'
 import { rowsOfProfile } from '../core/quickEntryLists'
+import { REDESIGN_CAN_OPEN } from '../core/redesignGate'
+import { takeTransactionDraft, transactionDraftWaiting } from '../core/transactionDraft'
 import { dialogFocus, dialogFocusWhile } from '../utils/dialogFocus'
 import { fromPill, toRange } from '../utils/period'
 import {
   blankTransaction,
   checkTransactionForm,
+  draftValues,
   savedMessage,
   TRANSACTION_FORM_MESSAGES,
   transactionBody,
@@ -89,6 +93,38 @@ import type { TransactionFilterParams } from '../../../shared/transactionFilterU
 import type { Category, Receipt, Tag, Transaction, TransactionType } from '../types/models'
 import type { Period } from '../utils/period'
 import type { TransactionFormValues } from './transactionForm'
+
+/**
+ * A first read of the transactions that failed, with the redesign gate open. "Try again" reads
+ * again; it goes as the read starts, so focus, if it was on it, goes to `focusTarget`.
+ */
+function TransactionsDidNotLoad(props: {
+  onRetry: () => void
+  focusTarget: () => HTMLElement | undefined
+}) {
+  let retry: HTMLButtonElement | undefined
+  onCleanup(() => {
+    handFocusTo(props.focusTarget(), retry)
+  })
+  return (
+    <div class={styles.emptyStart} role="alert" data-test-id="transactions-load-failed">
+      <p class={styles.emptyStartTitle}>Transactions did not load.</p>
+      <p class={styles.emptyStartText}>Check your connection and try again.</p>
+      <div class={styles.emptyStartActions}>
+        <button
+          ref={retry}
+          type="button"
+          class={styles.btnPrimary}
+          onClick={() => {
+            props.onRetry()
+          }}
+        >
+          Try again
+        </button>
+      </div>
+    </div>
+  )
+}
 
 /**
  * The add form's account field when the account list did not load: says so, and offers to read it
@@ -903,6 +939,10 @@ export default function Transactions() {
   // removed, so an answer is shown only if nothing asked for after it is on screen already.
   let listAsked = 0
   let listShown = 0
+  // Whether no read has come back yet and the last one failed: then the page has nothing true to
+  // show, and an empty list would claim there are no transactions. Only the open gate draws it, so
+  // only where the gate can open is it written.
+  const [firstReadFailed, setFirstReadFailed] = createSignal(false)
 
   // Refresh transactions handler — keeps existing data visible during background
   // re-fetches so mutations feel instant instead of replacing content with a spinner.
@@ -914,11 +954,31 @@ export default function Transactions() {
       listShown = asked
       const transactionsData: any[] = Array.isArray(data) ? data : (data?.rows ?? [])
       setTransactions(transactionsData as unknown as Transaction[])
+      if (REDESIGN_CAN_OPEN) setFirstReadFailed(false)
     } catch (error) {
       console.error('Failed to reload transactions:', error)
+      if (REDESIGN_CAN_OPEN && listShown === 0) setFirstReadFailed(true)
     } finally {
       setInitialLoad(false)
     }
+  }
+
+  /** The page's heading: where focus goes when "Try again" leaves with focus on it. */
+  let heading: HTMLHeadingElement | undefined
+  /**
+   * The heading, focusable from script from the moment focus may have to go there. It carries no
+   * tabindex before that, so with the gate closed, where "Try again" is never drawn, it is as it was.
+   */
+  const headingForFocus = () => {
+    if (heading && !heading.hasAttribute('tabindex')) heading.tabIndex = -1
+    return heading
+  }
+
+  /** "Try again" after a first read that failed: the loading look while it reads. */
+  const retryFirstRead = () => {
+    setFirstReadFailed(false)
+    setInitialLoad(true)
+    void refreshTransactions()
   }
 
   // Apply date preset — recalculates date range from preset
@@ -1023,6 +1083,25 @@ export default function Transactions() {
       { defer: true }
     )
   )
+  // The quick entry's "Transfer or more fields" leaves what was entered as a draft and comes here
+  // (core/transactionDraft.ts): the form opens with it as a new entry once this page shows, and
+  // the values count as the person's own changes. An account from the draft is a choice, which the
+  // late prefill above must not overwrite.
+  if (REDESIGN_CAN_OPEN) {
+    const pageShown = usePageActive('transactions')
+    createEffect(() => {
+      if (!transactionDraftWaiting() || !pageShown()) return
+      const draft = takeTransactionDraft()
+      if (!draft) return
+      untrack(() => {
+        openTransactionModal()
+        const values = draftValues(draft, txForm.values, activeId())
+        if (values.account_id !== null) accountToPreselect = false
+        txForm.reset(values)
+      })
+    })
+  }
+
   // Create a starter "Cash" account inline when the user has none, then select it. A failure is
   // said under the account field, where the button is: the form is still open in front of it.
   const createCashAccount = async () => {
@@ -1550,69 +1629,197 @@ export default function Transactions() {
     }
   )
 
+  // The list under the period bar: its notes, its totals, the table and its pages. With the
+  // redesign gate open it gives way to the two starting states (a first read that failed, a
+  // profile with nothing in it yet); a production build with the gate closed draws it as it
+  // always has, and has none of those states.
+  const transactionList = () => (
+    <>
+      {/* We changed the focus period on the user's behalf when they arrived from a tag with
+          nothing in the current month. Silently showing a different window than the period bar
+          last said would be worse than saying so. */}
+      <Show when={periodWidenedFor()}>
+        {(tagName) => (
+          <div class={styles.periodWidenedNote} data-test-id="period-widened-note">
+            <span>
+              No <strong>{tagName()}</strong> transactions in that month — showing{' '}
+              <strong>all time</strong>.
+            </span>
+            <button
+              class={styles.periodWidenedDismiss}
+              type="button"
+              onClick={() => setPeriodWidenedFor(null)}
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
+      </Show>
+
+      <Show when={traceBannerLabel()}>
+        {(label) => (
+          <div
+            class={styles.periodWidenedNote}
+            data-test-id="transactions-trace-banner"
+            role="status"
+          >
+            <span>
+              Filtered from Trace: <strong>{label()}</strong>
+            </span>
+            <button
+              class={styles.periodWidenedDismiss}
+              type="button"
+              data-test-id="transactions-trace-clear"
+              onClick={clearTraceFilters}
+            >
+              Clear
+            </button>
+          </div>
+        )}
+      </Show>
+
+      <Show when={uncategorisedOnly()}>
+        <div class={styles.periodWidenedNote} data-test-id="uncategorised-note">
+          <span>{uncategorisedNote(filteredTransactions().length)}</span>
+          <button
+            class={styles.periodWidenedDismiss}
+            type="button"
+            data-test-id="uncategorised-show-all"
+            onClick={() => {
+              setUncategorisedOnly(false)
+              setCurrentPage(1)
+            }}
+          >
+            Show every entry
+          </button>
+        </div>
+      </Show>
+
+      {/* Page Summary (top) */}
+      <TransactionSummaryBar
+        totalAmount={pageTotal()}
+        totalIncome={pageIncome()}
+        totalExpenses={pageExpenses()}
+        netBalance={pageIncome() - pageExpenses()}
+        transactionCount={paginatedTransactions().length}
+        label={`Page ${currentPage()} of ${totalPages()}`}
+        variant="page"
+      />
+
+      {/* Top Pagination */}
+      {totalPages() > 1 && (
+        <div data-test-id="transactions-pagination">
+          <Pagination
+            currentPage={currentPage()}
+            totalPages={totalPages()}
+            itemsPerPage={itemsPerPage()}
+            totalItems={filteredTransactions().length}
+            onPageChange={handlePageChange}
+          />
+        </div>
+      )}
+      <TransactionTable
+        transactions={paginatedTransactions()}
+        accounts={accounts()}
+        // The id every write goes out as, so a row is editable here exactly when its save can land.
+        activeProfileId={activeId()}
+        selectedTransactions={selectedTransactions()}
+        onSelectionChange={handleSelectionChange}
+        onSort={handleSortChange}
+        sortField={sortField()}
+        sortOrder={sortOrder()}
+        onEdit={handleEditTransaction}
+        onCopy={handleCopyTransaction}
+        onDelete={handleDeleteTransaction}
+        onViewReceipt={(t) => void openReceiptForTransaction(t)}
+      />
+      {/* Page Summary (bottom) */}
+      <TransactionSummaryBar
+        totalAmount={pageTotal()}
+        totalIncome={pageIncome()}
+        totalExpenses={pageExpenses()}
+        netBalance={pageIncome() - pageExpenses()}
+        transactionCount={paginatedTransactions().length}
+        label={`Page ${currentPage()} of ${totalPages()}`}
+        variant="page"
+      />
+      {totalPages() > 1 && (
+        <Pagination
+          currentPage={currentPage()}
+          totalPages={totalPages()}
+          itemsPerPage={itemsPerPage()}
+          totalItems={filteredTransactions().length}
+          onPageChange={handlePageChange}
+        />
+      )}
+    </>
+  )
+
   return (
     <div
       class={`page page-transactions page-enter ${styles.transactionsPage}`}
       data-test-id="page-transactions"
     >
       <div class={styles.pageHeader}>
-        <h1 data-test-id="transactions-header" data-tour="transactions-header">
+        <h1 ref={heading} data-test-id="transactions-header" data-tour="transactions-header">
           Transactions
         </h1>
-        <div class={styles.tableActions} data-test-id="transactions-actions">
-          <button
-            class={`${styles.btnPrimary} ${styles.btnSm}`}
-            onClick={openTransactionModal}
-            data-test-id="add-transaction-btn"
-            data-tour="transactions-add"
-          >
-            <svg
-              width="16"
-              height="16"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              viewBox="0 0 24 24"
+        <Show when={!REDESIGN_CAN_OPEN || headerAddsShown()}>
+          <div class={styles.tableActions} data-test-id="transactions-actions">
+            <button
+              class={`${styles.btnPrimary} ${styles.btnSm}`}
+              onClick={openTransactionModal}
+              data-test-id="add-transaction-btn"
+              data-tour="transactions-add"
             >
-              <path d="M12 5v14M5 12h14" />
-            </svg>
-            Add
-          </button>
-          <button
-            class={`${styles.btnSecondary} ${styles.btnSm}`}
-            onClick={() => setAutoCategorizeModalOpen(true)}
-          >
-            <svg
-              width="16"
-              height="16"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              viewBox="0 0 24 24"
+              <svg
+                width="16"
+                height="16"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                viewBox="0 0 24 24"
+              >
+                <path d="M12 5v14M5 12h14" />
+              </svg>
+              Add
+            </button>
+            <button
+              class={`${styles.btnSecondary} ${styles.btnSm}`}
+              onClick={() => setAutoCategorizeModalOpen(true)}
             >
-              <path d="M13 10V3L4 14h7v7l9-11h-7z" />
-            </svg>
-            Auto
-          </button>
-          <button
-            class={`${styles.btnSecondary} ${styles.btnSm}`}
-            onClick={() => setReconciliationModalOpen(true)}
-            disabled={selectedTransactions().length === 0}
-          >
-            <svg
-              width="16"
-              height="16"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              viewBox="0 0 24 24"
+              <svg
+                width="16"
+                height="16"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                viewBox="0 0 24 24"
+              >
+                <path d="M13 10V3L4 14h7v7l9-11h-7z" />
+              </svg>
+              Auto
+            </button>
+            <button
+              class={`${styles.btnSecondary} ${styles.btnSm}`}
+              onClick={() => setReconciliationModalOpen(true)}
+              disabled={selectedTransactions().length === 0}
             >
-              <path d="M16 4h2a2 2 0 012 2v14a2 2 0 01-2 2H6a2 2 0 01-2-2V6a2 2 0 012-2h2" />
-              <rect x="8" y="2" width="8" height="4" rx="1" />
-            </svg>
-            Reconcile
-          </button>
-        </div>
+              <svg
+                width="16"
+                height="16"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                viewBox="0 0 24 24"
+              >
+                <path d="M16 4h2a2 2 0 012 2v14a2 2 0 01-2 2H6a2 2 0 01-2-2V6a2 2 0 012-2h2" />
+                <rect x="8" y="2" width="8" height="4" rx="1" />
+              </svg>
+              Reconcile
+            </button>
+          </div>
+        </Show>
       </div>
 
       {/* Global period navigator */}
@@ -1647,6 +1854,14 @@ export default function Transactions() {
           setFilterType(t)
           setCurrentPage(1)
         }}
+        // With the redesign gate open the header's tools are gone: Auto-categorize comes here,
+        // and Reconcile stays on the selection bar ("Mark Reconciled" opens the same dialog).
+        onAutoCategorize={
+          REDESIGN_CAN_OPEN && !headerAddsShown()
+            ? () => setAutoCategorizeModalOpen(true)
+            : undefined
+        }
+        labelledTools={REDESIGN_CAN_OPEN && !headerAddsShown()}
         onChange={handleFilterChange}
       />
 
@@ -2537,126 +2752,50 @@ export default function Transactions() {
 
       {initialLoad() && transactions().length === 0 ? (
         <SkeletonTable rows={8} cols={5} />
+      ) : REDESIGN_CAN_OPEN ? (
+        <Switch fallback={transactionList()}>
+          {/* A first read that failed says so: an empty list here would tell someone with a full
+              ledger that it is empty. */}
+          <Match when={!headerAddsShown() && firstReadFailed()}>
+            <TransactionsDidNotLoad onRetry={retryFirstRead} focusTarget={headingForFocus} />
+          </Match>
+          {/* A profile with no transactions at all says so, with the two ways in: by hand (the
+              quick entry, as the add button opens it here) or from a statement. */}
+          <Match when={!headerAddsShown() && transactions().length === 0}>
+            <div class={styles.emptyStart} data-test-id="transactions-empty">
+              <p class={styles.emptyStartTitle}>No transactions yet</p>
+              <p class={styles.emptyStartText}>
+                Add one by hand, or import a statement from your bank.
+              </p>
+              <div class={styles.emptyStartActions}>
+                <button
+                  type="button"
+                  class={styles.btnPrimary}
+                  data-test-id="transactions-empty-add"
+                  onClick={openQuickEntry}
+                >
+                  Add transaction
+                </button>
+                <button
+                  type="button"
+                  class={styles.btnSecondary}
+                  data-test-id="transactions-empty-import"
+                  onClick={() => {
+                    // BANK_IMPORT_HASH (shared/importRoute.ts), written out: importing that file
+                    // here would move it out of the chunk it shares with the Import page, and pages
+                    // would ask for one more file with the gate closed. The page's test holds the
+                    // two equal.
+                    window.location.hash = '#import/bank'
+                  }}
+                >
+                  Import a statement
+                </button>
+              </div>
+            </div>
+          </Match>
+        </Switch>
       ) : (
-        <>
-          {/* We changed the focus period on the user's behalf when they arrived from a tag with
-              nothing in the current month. Silently showing a different window than the period bar
-              last said would be worse than saying so. */}
-          <Show when={periodWidenedFor()}>
-            {(tagName) => (
-              <div class={styles.periodWidenedNote} data-test-id="period-widened-note">
-                <span>
-                  No <strong>{tagName()}</strong> transactions in that month — showing{' '}
-                  <strong>all time</strong>.
-                </span>
-                <button
-                  class={styles.periodWidenedDismiss}
-                  type="button"
-                  onClick={() => setPeriodWidenedFor(null)}
-                >
-                  Dismiss
-                </button>
-              </div>
-            )}
-          </Show>
-
-          <Show when={traceBannerLabel()}>
-            {(label) => (
-              <div
-                class={styles.periodWidenedNote}
-                data-test-id="transactions-trace-banner"
-                role="status"
-              >
-                <span>
-                  Filtered from Trace: <strong>{label()}</strong>
-                </span>
-                <button
-                  class={styles.periodWidenedDismiss}
-                  type="button"
-                  data-test-id="transactions-trace-clear"
-                  onClick={clearTraceFilters}
-                >
-                  Clear
-                </button>
-              </div>
-            )}
-          </Show>
-
-          <Show when={uncategorisedOnly()}>
-            <div class={styles.periodWidenedNote} data-test-id="uncategorised-note">
-              <span>{uncategorisedNote(filteredTransactions().length)}</span>
-              <button
-                class={styles.periodWidenedDismiss}
-                type="button"
-                data-test-id="uncategorised-show-all"
-                onClick={() => {
-                  setUncategorisedOnly(false)
-                  setCurrentPage(1)
-                }}
-              >
-                Show every entry
-              </button>
-            </div>
-          </Show>
-
-          {/* Page Summary (top) */}
-          <TransactionSummaryBar
-            totalAmount={pageTotal()}
-            totalIncome={pageIncome()}
-            totalExpenses={pageExpenses()}
-            netBalance={pageIncome() - pageExpenses()}
-            transactionCount={paginatedTransactions().length}
-            label={`Page ${currentPage()} of ${totalPages()}`}
-            variant="page"
-          />
-
-          {/* Top Pagination */}
-          {totalPages() > 1 && (
-            <div data-test-id="transactions-pagination">
-              <Pagination
-                currentPage={currentPage()}
-                totalPages={totalPages()}
-                itemsPerPage={itemsPerPage()}
-                totalItems={filteredTransactions().length}
-                onPageChange={handlePageChange}
-              />
-            </div>
-          )}
-          <TransactionTable
-            transactions={paginatedTransactions()}
-            accounts={accounts()}
-            // The id every write goes out as, so a row is editable here exactly when its save can land.
-            activeProfileId={activeId()}
-            selectedTransactions={selectedTransactions()}
-            onSelectionChange={handleSelectionChange}
-            onSort={handleSortChange}
-            sortField={sortField()}
-            sortOrder={sortOrder()}
-            onEdit={handleEditTransaction}
-            onCopy={handleCopyTransaction}
-            onDelete={handleDeleteTransaction}
-            onViewReceipt={(t) => void openReceiptForTransaction(t)}
-          />
-          {/* Page Summary (bottom) */}
-          <TransactionSummaryBar
-            totalAmount={pageTotal()}
-            totalIncome={pageIncome()}
-            totalExpenses={pageExpenses()}
-            netBalance={pageIncome() - pageExpenses()}
-            transactionCount={paginatedTransactions().length}
-            label={`Page ${currentPage()} of ${totalPages()}`}
-            variant="page"
-          />
-          {totalPages() > 1 && (
-            <Pagination
-              currentPage={currentPage()}
-              totalPages={totalPages()}
-              itemsPerPage={itemsPerPage()}
-              totalItems={filteredTransactions().length}
-              onPageChange={handlePageChange}
-            />
-          )}
-        </>
+        transactionList()
       )}
 
       {/* Auto Categorize Modal */}

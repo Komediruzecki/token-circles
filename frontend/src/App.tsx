@@ -27,6 +27,7 @@ import layoutStyles from './components/Layout.module.css'
 import LoginModal from './components/LoginModal'
 import LoginScreen from './components/LoginScreen'
 import { LogoMark } from './components/Logo'
+import { LazyOrbitAdd } from './components/OrbitAdd/lazyOrbitAdd'
 import { LazyOrbitRail } from './components/OrbitRail/lazyOrbitRail'
 import { RailDrawer, RailHeld, RailStrip } from './components/OrbitRail/RailDrawer'
 import { RailFailed } from './components/OrbitRail/RailFailed'
@@ -69,6 +70,15 @@ import {
   onboardingOwnerFor,
   setOnboardingOwner,
 } from './core/onboardingStore'
+import {
+  closeOrbitAdd,
+  ORBIT_ADD_BUTTON_ID,
+  orbitAddOpen,
+  pressOrbitAdd,
+  provideQuickEntry,
+  setOrbitAddFailed,
+} from './core/orbitAdd'
+import { PAGE_ADDS } from './core/pageAdds'
 import { initPeriodSync, orbitOpen, stepPeriod } from './core/periodStore'
 import { clearPlanIntent, setHighlightedPlan, storedPlanIntent } from './core/planIntent'
 import { createQuickEntryList } from './core/quickEntryLists'
@@ -77,6 +87,8 @@ import { applyScreenTheme } from './core/screenTheme'
 import { lockDocumentScroll } from './core/scrollLock'
 import { setSettingsTab } from './core/settingsStore'
 import { setShowShortcuts, showShortcuts } from './core/shortcutsStore'
+import { singleKey } from './core/singleKeys'
+import { singleKeyShortcuts } from './core/singleKeySwitch'
 import {
   setShowTourSelection,
   showTourSelection,
@@ -86,6 +98,8 @@ import {
 } from './core/spotlightStore'
 import { getStorageMode, setStorageMode } from './core/storage/storageFactory'
 import { pages as allPages } from './router.tsx'
+import { dialogOpen } from './utils/dialogFocus'
+import { handFocusOn } from './utils/returnFocus'
 import type { SignedInAccount } from './core/api.js'
 import type { Screen } from './core/screenTheme'
 import type { PageName } from './router.tsx'
@@ -157,6 +171,8 @@ export function App() {
   }
   // Touch-friendly quick entry (Guided Orbit), opened by the floating + button.
   const [isGuidedOpen, setIsGuidedOpen] = createSignal(false)
+  // A page opens it too (core/orbitAdd.ts): the empty Transactions page, behind the redesign gate.
+  if (REDESIGN_CAN_OPEN) onCleanup(provideQuickEntry(() => setIsGuidedOpen(true)))
 
   // What both quick entries offer an entry: the ACTIVE profile's categories and accounts, read
   // while one is open and again whenever the profile or that entity changes, newest answer wins.
@@ -164,6 +180,13 @@ export function App() {
   // refused, and a list kept from before a switch offered the previous profile's. See
   // core/quickEntryLists.ts. Cloud mode needs a session before it can read (avoids a 401).
   const quickEntryOpen = () => isQuickAddOpen() || isGuidedOpen()
+  // The add fan and a quick entry are never open together: one opening shuts the fan, focus left
+  // to the entry (core/orbitAdd.ts). The open fan keeps N and T to itself.
+  if (REDESIGN_CAN_OPEN) {
+    createEffect(() => {
+      if (quickEntryOpen()) closeOrbitAdd()
+    })
+  }
   const quickEntryReadable = () => !serverMode || isAuthenticated()
   const quickCategories = createQuickEntryList<Category>({
     isOpen: quickEntryOpen,
@@ -544,15 +567,37 @@ export function App() {
       document.removeEventListener('keydown', handleQuickAddKey)
     })
 
-    // "?" opens the keyboard-shortcuts guide (skipped while typing in a field).
-    const handleHelpKey = (e: KeyboardEvent) => {
-      if (e.key !== '?' || e.ctrlKey || e.metaKey || e.altKey) return
+    // Where the redesign gate can open, the single-key shortcuts (core/singleKeys.ts): "?" opens
+    // the keyboard-shortcuts guide, and with the gate open N presses the add button and T opens the
+    // quick entry; Settings can turn all three off. None fires while typing in a field or over App's
+    // own modals and menus. N and T also stand aside for any dialog, a running tour and the
+    // period's orbit. The open add fan hears N and T first.
+    const handleSingleKeys = (e: KeyboardEvent) => {
+      const shortcut = singleKey(e, redesignShown(), singleKeyShortcuts())
+      if (shortcut === null) return
       if (isEditableTarget(document.activeElement)) return
       // Don't stack on top of an already-open modal/menu.
       if (isQuickAddOpen() || isLoginModalOpen() || isProfileModalOpen() || showDropdown()) return
+      if (shortcut !== 'help' && (dialogOpen() || spotlightActive() || orbitOpen())) return
       e.preventDefault()
-      setShowShortcuts(true)
+      if (shortcut === 'help') setShowShortcuts(true)
+      else if (shortcut === 'add') pressOrbitAdd()
+      else setIsGuidedOpen(true)
     }
+    // A production build with the gate closed has only "?", which opens the keyboard-shortcuts
+    // guide (skipped while typing in a field), as it always has.
+    const handleHelpKey = REDESIGN_CAN_OPEN
+      ? handleSingleKeys
+      : (e: KeyboardEvent) => {
+          if (e.key !== '?' || e.ctrlKey || e.metaKey || e.altKey) return
+          if (isEditableTarget(document.activeElement)) return
+          // Don't stack on top of an already-open modal/menu.
+          if (isQuickAddOpen() || isLoginModalOpen() || isProfileModalOpen() || showDropdown()) {
+            return
+          }
+          e.preventDefault()
+          setShowShortcuts(true)
+        }
     document.addEventListener('keydown', handleHelpKey)
     lateTeardowns.push(() => {
       document.removeEventListener('keydown', handleHelpKey)
@@ -565,6 +610,8 @@ export function App() {
       if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
       if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return
       if (orbitOpen()) return
+      // The open add fan owns the arrows: they walk its chips.
+      if (REDESIGN_CAN_OPEN && orbitAddOpen()) return
       // A running tour owns ←/→ (Spotlight registers its own handler on window). Both used to
       // fire on one keypress, so the focus period drifted a month for every step walked and
       // the user came out of the tour on a different period than they went in.
@@ -637,6 +684,7 @@ export function App() {
   const onSwipeEnd = (e: TouchEvent) => {
     if (swipeGuarded) return
     if (orbitOpen() || isQuickAddOpen() || isLoginModalOpen() || isProfileModalOpen()) return
+    if (REDESIGN_CAN_OPEN && orbitAddOpen()) return
     const t = e.changedTouches[0]
     const dx = t.clientX - swipeX
     const dy = t.clientY - swipeY
@@ -911,6 +959,92 @@ export function App() {
   // REDESIGN_CAN_OPEN folds to false in a production build with the gate closed, and the column
   // goes from it with all it draws: the boundary, the drawer, RailFailed and its glyph.
   const railShown = REDESIGN_CAN_OPEN && redesignShown()
+
+  // The floating quick-add button: the way in with the gate closed, and where it can open, what
+  // holds the add button's place until its chunk is in, or for good if it never comes.
+  const quickAddButton = () => (
+    <button
+      class={layoutStyles.fab}
+      onClick={() => setIsGuidedOpen(true)}
+      aria-label="Quick add entry"
+      title="Quick add (or ⌘K for the command bar)"
+    >
+      <svg
+        width="24"
+        height="24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2.2"
+        viewBox="0 0 24 24"
+      >
+        <path stroke-linecap="round" d="M12 5v14M5 12h14" />
+      </svg>
+    </button>
+  )
+
+  // The quick-add button for good: the add button's chunk did not arrive (a failed request, or
+  // offline after an update). While it stands, the pages draw their own add buttons again and the
+  // tours point at those (core/orbitAdd.ts, headerAddsShown).
+  function AddFailed() {
+    onMount(() => {
+      setOrbitAddFailed(true)
+    })
+    onCleanup(() => {
+      // The add button has come after all, and the pages' own adds go. Focus on one of them, or a
+      // dialog one opened, goes to the add button rather than to the page.
+      const addButton = () => document.getElementById(ORBIT_ADD_BUTTON_ID)
+      const ids = new Set([
+        ...Object.values(PAGE_ADDS).flatMap((adds) => adds.map((add) => add.testId)),
+        'add-transaction-btn',
+      ])
+      const own = Array.from(document.querySelectorAll('main [data-test-id]')).filter((el) =>
+        ids.has(el.getAttribute('data-test-id') ?? '')
+      )
+      const hadFocus = own.some((el) => el.contains(document.activeElement))
+      for (const el of own) handFocusOn(el, addButton)
+      setOrbitAddFailed(false)
+      if (hadFocus) {
+        queueMicrotask(() => {
+          const at = document.activeElement
+          if (!at || at === document.body) addButton()?.focus()
+        })
+      }
+    })
+    return quickAddButton()
+  }
+
+  // With the gate open, the add button and its fan (OrbitAdd/lazyOrbitAdd.ts), a chunk of its own
+  // that index.tsx asks for as the app starts. Its own boundary keeps a late or failed chunk to the
+  // button: the quick-add button holds its place, the same size and place, and a press opens the
+  // quick entry on every page. The root boundary would put a crash screen in place of the app.
+  // `request` is the same request index.tsx made, so a chunk that stalls past CHUNK_WAIT_MS still
+  // takes its place when it comes, and one that fails after that reloads nothing by itself. Focus on
+  // the quick-add button moves to the add button as it arrives, never to a chip of the shut fan.
+  //
+  // REDESIGN_CAN_OPEN folds to false in a production build with the gate closed, which draws the
+  // quick-add button alone and has none of the rest: the boundary, the fan's chunk and its keys.
+  const orbitAddShown = REDESIGN_CAN_OPEN && redesignShown()
+  const addButton = REDESIGN_CAN_OPEN
+    ? () =>
+        orbitAddShown ? (
+          <ChunkBoundary
+            part="add"
+            held={quickAddButton()}
+            failed={<AddFailed />}
+            request={LazyOrbitAdd.preload}
+            focusOnArrival={`#${ORBIT_ADD_BUTTON_ID}`}
+          >
+            <LazyOrbitAdd
+              page={activePage}
+              onAddTransaction={() => {
+                setIsGuidedOpen(true)
+              }}
+            />
+          </ChunkBoundary>
+        ) : (
+          quickAddButton()
+        )
+    : quickAddButton
   const orbitRail = REDESIGN_CAN_OPEN
     ? () => [
         <RailStrip name={() => navByName[activePage()]?.label} page={activePage} />,
@@ -1456,24 +1590,9 @@ export function App() {
               />
 
               {/* Floating quick-add — the universal way in (works on touch, where
-                the ⌘K command bar has no shortcut). Opens the Guided Orbit. */}
-              <button
-                class={layoutStyles.fab}
-                onClick={() => setIsGuidedOpen(true)}
-                aria-label="Quick add entry"
-                title="Quick add (or ⌘K for the command bar)"
-              >
-                <svg
-                  width="24"
-                  height="24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2.2"
-                  viewBox="0 0 24 24"
-                >
-                  <path stroke-linecap="round" d="M12 5v14M5 12h14" />
-                </svg>
-              </button>
+                the ⌘K command bar has no shortcut). Opens the Guided Orbit. Behind the redesign
+                gate the add button and its fan take its place (addButton above). */}
+              {addButton()}
 
               <GuidedOrbit
                 isOpen={isGuidedOpen}

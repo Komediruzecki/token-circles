@@ -199,8 +199,11 @@
      instead, above its overlay, with the drawer open too. A dialog says it is open with
      aria-modal="true"; the seven that stay in the page while closed (GuidedOrbit, CommandBar,
      Transactions' form, Auto Categorize, Reconciliation, Bills' subscription catalog and scan)
-     carry it only while open. */
-  html:has([aria-modal='true']) .toastContainer {
+     carry it only while open. The add button's fan (OrbitAdd, under the redesign gate) holds the
+     bottom of the screen too while it is open: its chips stand where the toasts would. Its button
+     says so with aria-expanded, on the control of the menu ORBIT_ADD_MENU_ID names. */
+  html:has([aria-modal='true']) .toastContainer,
+  html:has([aria-controls='orbit-add-menu'][aria-expanded='true']) .toastContainer {
     top: calc(env(safe-area-inset-top, 0px) + 0.5rem);
     bottom: auto;
     z-index: 10000;

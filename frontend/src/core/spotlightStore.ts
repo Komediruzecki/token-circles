@@ -22,6 +22,8 @@ import {
   readAccountState,
   writeAccountState,
 } from './accountState'
+import { REDESIGN_CAN_OPEN } from './redesignGate'
+import type { Accessor, Signal } from 'solid-js'
 
 export interface SpotlightStep {
   title: string
@@ -563,7 +565,42 @@ export const SPOTLIGHT_TOURS: SpotlightTour[] = [
 
 export const [spotlightActive, setSpotlightActive] = createSignal(false)
 export const [spotlightStep, setSpotlightStep] = createSignal(0)
-export const [tourSteps, setTourSteps] = createSignal<SpotlightStep[]>([])
+/** A step as the page on screen needs it: where it points and what it says. */
+export type Restep = (step: SpotlightStep) => SpotlightStep
+
+/*
+ * Where the page differs from the one the steps were written for, a component that draws the
+ * difference says how each step reads. The add button at the bottom right (components/OrbitAdd,
+ * behind the redesign gate) provides one while it is drawn: no page header has an add button then,
+ * so the steps that pointed at one point at the button. Nothing provides one with the gate closed,
+ * and the steps read as written. Made with a pure call: a production build with the gate closed
+ * drops it, and its tours read their steps straight from the signal.
+ */
+const restepState = /* @__PURE__ */ createSignal<Restep | null>(null)
+
+/** The running tour's steps as the page on screen reads them, through the restep if one is given. */
+function resteppedSteps(): Signal<SpotlightStep[]> {
+  const [started, setStarted] = createSignal<SpotlightStep[]>([])
+  const read: Accessor<SpotlightStep[]> = () => {
+    const steps = started()
+    const restep = restepState[0]()
+    return restep ? steps.map(restep) : steps
+  }
+  return [read, setStarted]
+}
+
+/** The running tour's steps, as the page on screen reads them. Reactive. */
+export const [tourSteps, setTourSteps] = REDESIGN_CAN_OPEN
+  ? resteppedSteps()
+  : createSignal<SpotlightStep[]>([])
+
+/** Have tours read their steps through `read`. Returns what takes it back; a newer one stays. */
+export function provideRestep(read: Restep): () => void {
+  restepState[1](() => read)
+  return () => {
+    if (restepState[0]() === read) restepState[1](null)
+  }
+}
 export const [activeTourId, setActiveTourId] = createSignal<string | null>(null)
 export const [showTourSelection, setShowTourSelection] = createSignal(false)
 

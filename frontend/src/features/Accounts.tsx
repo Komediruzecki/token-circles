@@ -51,7 +51,10 @@ import {
 import { apiDelete, apiGet, formatCurrency, getLocalCurrency, showToast } from '../core/api'
 import { useAppState } from '../core/appStore'
 import { entityVersion } from '../core/dataVersions'
+import { headerAddsShown } from '../core/orbitAdd'
+import { usePageAdds } from '../core/pageAddsRegistry'
 import { gatedSource } from '../core/pageVisibility'
+import { REDESIGN_CAN_OPEN } from '../core/redesignGate'
 import { normalizedTransactionAmount } from '../core/transactionAmount'
 import { dialogFocus } from '../utils/dialogFocus'
 import { createAccountForm } from './accountForm'
@@ -128,6 +131,7 @@ export default function Accounts() {
     accountForm.open(null)
     setModalMode('add')
   }
+  if (REDESIGN_CAN_OPEN) usePageAdds('accounts', { account: openAddModal })
 
   const openEditModal = (account: Account) => {
     accountForm.open(account)
@@ -236,17 +240,19 @@ export default function Accounts() {
           <h1 data-test-id="accounts-header" data-tour="accounts-header">
             Accounts
           </h1>
-          <button
-            data-test-id="add-account-btn"
-            data-tour="accounts-add"
-            class={`${styles.btn} ${styles.btnPrimary}`}
-            onClick={openAddModal}
-          >
-            <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
-            </svg>
-            Add Account
-          </button>
+          <Show when={!REDESIGN_CAN_OPEN || headerAddsShown()}>
+            <button
+              data-test-id="add-account-btn"
+              data-tour="accounts-add"
+              class={`${styles.btn} ${styles.btnPrimary}`}
+              onClick={openAddModal}
+            >
+              <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
+              </svg>
+              Add Account
+            </button>
+          </Show>
         </div>
         <p data-test-id="accounts-subtitle" class={styles.pageSubtitle}>
           Manage your bank accounts and track balances

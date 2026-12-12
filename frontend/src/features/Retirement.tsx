@@ -45,7 +45,10 @@ import { formatCurrency } from '../core/api'
 import { apiDelete, apiGet, showToast } from '../core/api'
 import { useAppState } from '../core/appStore'
 import { entityVersion } from '../core/dataVersions'
+import { headerAddsShown } from '../core/orbitAdd'
+import { usePageAdds } from '../core/pageAddsRegistry'
 import { refetchOnActive } from '../core/pageVisibility'
+import { REDESIGN_CAN_OPEN } from '../core/redesignGate'
 import { dialogFocus } from '../utils/dialogFocus'
 import { createRetirementGoalForm } from './retirementGoalForm'
 import styles from './RetirementPage.module.css'
@@ -82,6 +85,13 @@ export default function Retirement() {
     setEditingGoal(goal)
     goalForm.open(goal)
     setShowAddModal(true)
+  }
+  if (REDESIGN_CAN_OPEN) {
+    usePageAdds('retirement', {
+      'retirement-goal': () => {
+        openGoalModal(null)
+      },
+    })
   }
 
   function closeGoalModal() {
@@ -175,19 +185,21 @@ export default function Retirement() {
           <h1 data-test-id="retirement-header" data-tour="retirement-header">
             Retirement Planning
           </h1>
-          <button
-            data-test-id="add-retirement-goal-btn"
-            data-tour="retirement-add"
-            class={styles.btnPrimary}
-            onClick={() => {
-              openGoalModal(null)
-            }}
-          >
-            <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
-            </svg>
-            Add Goal
-          </button>
+          <Show when={!REDESIGN_CAN_OPEN || headerAddsShown()}>
+            <button
+              data-test-id="add-retirement-goal-btn"
+              data-tour="retirement-add"
+              class={styles.btnPrimary}
+              onClick={() => {
+                openGoalModal(null)
+              }}
+            >
+              <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
+              </svg>
+              Add Goal
+            </button>
+          </Show>
         </div>
         <p data-test-id="retirement-subtitle" class={styles.pageSubtitle}>
           Plan your retirement and track your savings progress

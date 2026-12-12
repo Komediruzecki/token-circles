@@ -1,6 +1,8 @@
 import { createSignal, onMount, Show } from 'solid-js'
 import { toast } from '../core/api'
 import { apiFetch } from '../core/apiFetch'
+import { orbitAddOpen } from '../core/orbitAdd'
+import { REDESIGN_CAN_OPEN } from '../core/redesignGate'
 import { consumePasskeyNudge, passkeysSupported, registerPasskey } from '../core/webauthn'
 import layoutStyles from './Layout.module.css'
 import styles from './PasskeyNudge.module.css'
@@ -47,7 +49,8 @@ export default function PasskeyNudge() {
   }
 
   return (
-    <Show when={visible()}>
+    // Off the screen while the add fan is open: it sits just above the button, where the chips go.
+    <Show when={REDESIGN_CAN_OPEN ? visible() && !orbitAddOpen() : visible()}>
       <div data-test-id="passkey-nudge" class={styles.nudge}>
         <div class={styles.title}>Sign in faster next time</div>
         <p class={styles.text}>

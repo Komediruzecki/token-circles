@@ -26,7 +26,7 @@
  * Housing Component
  * Manages housing-related expenses and property information
  */
-import { createMemo, createSignal, For } from 'solid-js'
+import { createMemo, createSignal, For, Show } from 'solid-js'
 import { formatDate, MONTHS_LONG } from '../../../shared/dateFormat'
 import Badge from '../components/Badge'
 import ConfirmButton from '../components/ConfirmButton'
@@ -41,7 +41,10 @@ import { plainMessage } from '../core/apiError'
 import { useAppState } from '../core/appStore'
 import { paletteColor } from '../core/brandPalette'
 import { entityVersion } from '../core/dataVersions'
+import { headerAddsShown } from '../core/orbitAdd'
+import { usePageAdds } from '../core/pageAddsRegistry'
 import { refetchOnActive } from '../core/pageVisibility'
+import { REDESIGN_CAN_OPEN } from '../core/redesignGate'
 import { dialogFocus } from '../utils/dialogFocus'
 import { createHousingForm } from './housingForm'
 import styles from './HousingPage.module.css'
@@ -78,6 +81,7 @@ export default function HousingForm() {
     housingForm.open()
     setShowAddModal(true)
   }
+  if (REDESIGN_CAN_OPEN) usePageAdds('housing', { 'housing-cost': openAdd })
 
   // Subscriptions tracker
   interface SubBill {
@@ -219,12 +223,14 @@ export default function HousingForm() {
           <h1 data-test-id="housing-header" data-tour="calc-housing">
             Housing
           </h1>
-          <button data-test-id="add-housing-btn" class={styles.btnPrimary} onClick={openAdd}>
-            <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
-            </svg>
-            Add Expense
-          </button>
+          <Show when={!REDESIGN_CAN_OPEN || headerAddsShown()}>
+            <button data-test-id="add-housing-btn" class={styles.btnPrimary} onClick={openAdd}>
+              <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
+              </svg>
+              Add Expense
+            </button>
+          </Show>
         </div>
         <p data-test-id="housing-subtitle" class={styles.pageSubtitle}>
           Track all your housing-related expenses

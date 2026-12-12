@@ -112,6 +112,8 @@ interface OrbitalActionProps {
   variant?: 'default' | 'primary'
   icon?: JSX.Element
   testId?: string
+  /** The guided tour's anchor (data-tour), for an action a tour step points at. */
+  tour?: string
   children: JSX.Element
 }
 
@@ -128,6 +130,7 @@ export function OrbitalAction(props: OrbitalActionProps) {
       disabled={props.disabled}
       title={props.title}
       data-test-id={props.testId}
+      data-tour={props.tour}
     >
       <Show when={props.icon} fallback={<span class={styles.actionDot} aria-hidden="true" />}>
         <span class={styles.actionIcon} aria-hidden="true">

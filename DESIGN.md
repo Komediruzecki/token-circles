@@ -336,6 +336,66 @@ floating `Toggle sidebar` button.
   the period. Focus ring: 2 px `--sidebar-focus`, offset 2 px, on `:focus-visible` only.
 - The logo is not a heading; the page title is the page's `h1`.
 
+### Behind the redesign gate: the add button
+
+One button at the bottom right of every page, at the quick-add button's size and place (56 px, 22 px
+from the edges; 52 px and 16 px at 620 px and below), drawn as the rail's lit token: the accent
+disc, a dark plus, a 6 px halo, and one satellite on its rim for each choice it holds. It takes
+the place of every add button in the page headers. What sat beside an add moved next to what it
+acts on: Auto-categorize to the Transactions filter row, Scan transactions and Browse catalog to a
+row on the Subscriptions tab, Refresh Prices beside the Holdings heading.
+
+- **Two kinds of page.** A page with adds of its own (Bills, Accounts, Categories, Savings Goals,
+  Loans, Housing, Portfolio, Retirement, Tags, Budgets) names the button "Add", and a press opens
+  the fan: the page dims, the button turns into the close, and the choices sit as chips on a
+  quarter orbit from straight above the button round to its left. Every other page names it "Add
+  transaction", and a press opens the quick entry at once. The list lives in one place,
+  `frontend/src/core/pageAdds.ts`.
+- **"Add transaction" has one place:** the last chip, straight left of the button, on every page
+  with a fan. The page's own adds come first, the first of them lit.
+- **Three chips at most:** a page offers two adds of its own, and "Add transaction".
+- **Labels start with a verb** and name the thing: "Add bill", "Add subscription", "Add holding".
+  Sentence case, no ellipsis.
+- **Keys:** N does what a press does, T opens the quick entry from any page, and in the fan the
+  arrows move, Enter picks and Escape closes. Settings, Appearance turns N, T and "?" off
+  ("Single-key shortcuts"). The "Add transaction" chip shows its T on mouse layouts.
+- **One thing open at a time.** While the fan is open, Escape shuts it wherever focus is and puts
+  focus back on the button, N shuts it, and T shuts it and opens the quick entry, as the "Add
+  transaction" chip does. A press on a toast's action does what it says and shuts the fan. The fan
+  and a quick entry (or the command bar) are never open together.
+- **The full form:** the quick entry's "Transfer or more fields" opens the Transactions form with
+  what was entered so far. It is the way to a transfer, tags and exchange rates.
+- **On a phone with a home indicator** the button stands above the indicator, as the quick-add
+  button does, and the fan opens round it there: one value, `--fab-bottom` on the app shell, places
+  both. Under a status bar the dimming reaches the top of the screen: the status bar's flat ground
+  (`body::before`) fades out with the fan and back in as it shuts, so the page's own ground, the
+  dark theme's glow included, runs on to the top edge, dimmed like the rest.
+- **While it loads,** the quick-add button holds its place, and the add button arrives in the same
+  box, with focus if the quick-add button had it. **If it never arrives,** the page reloads once on
+  its own; after that the quick-add button stays, the page headers draw their own adds again, and
+  the tours point at those. **A request still away after 12 s** gets the same, but it is not given
+  up: the add button takes its place if it comes, with focus if one of the page's own adds had it
+  (or a dialog one opened, once it shuts), and if it fails then, the page does not reload by
+  itself.
+- **Toasts on a phone** go across the top while the fan is open, where they go for a dialog: no
+  toast covers a chip.
+- **A fingertip on a phone or a touch screen:** the Recurring list's add row and "Transfer or more
+  fields" are 44 px tall there.
+
+### The add button never sits on the page's data
+
+- **From 769 px up, a lane:** a page's content ends 8 px left of the button and its halo at every
+  width, 92 px from the screen's right edge. Row tools stay on the right.
+- **At 768 px and below, no lane.** A row's tools start at its left: a Bills card's actions under
+  the amount, a subscription's amount and tools under its name, the Recurring rows' tools after
+  the date, Accounts' "View all" beside its heading and a card's edit and delete in a row under
+  its name. A list that runs past the screen ends with room for its last row to scroll clear of
+  the button, and a table that scrolls sideways ends with the same room after its last column.
+- **Checked by a sweep:** every 2 px of scroll, the resting button with its halo against every
+  control and every line of text. From 769 px: nothing under it at any position. Phones: no
+  control under it at any position, and nothing under it at the end of the scroll; text may pass
+  under it in between.
+
 ### Rules for every width
 
 - **The tour button is labelled "Tours"**, because it opens the tour menu. Target: the label

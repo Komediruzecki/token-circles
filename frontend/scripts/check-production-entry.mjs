@@ -1,6 +1,8 @@
 // ============================================================
-// check-production-entry — fail when a production build's entry carries the Orbit rail, or the
-// column that stands in for it, or its page names the rail's chunk for the service worker.
+// check-production-entry — fail when a production build's entry carries the Orbit rail or the
+// add fan, or what only the open gate draws (the column that stands in for the rail, the add
+// button's pieces outside its chunk), or its page names the gate-open chunks for the service
+// worker.
 //
 //   node scripts/check-production-entry.mjs [dist]
 //
@@ -11,13 +13,16 @@
 //
 // CI runs it right after `pnpm run build` (.github/workflows/e2e.yml). The build must be a
 // production one with the gate closed: a dev-mode build opens the redesign gate and keeps its
-// overrides, and any build whose gate can open keeps the failed column in its entry.
+// overrides, and any build whose gate can open keeps the failed column and the gate-only code in
+// its entry.
 // ============================================================
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import {
   checkEntry,
   FAILED_COLUMN_MARKERS,
+  FAN_MARKERS,
+  GATE_ONLY_MARKERS,
   pageLoads,
   RAIL_MARKERS,
 } from './lib/production-entry.mjs'
@@ -58,8 +63,9 @@ console.log(
   [
     `check-production-entry: no rail code in what the page loads first, ` +
       `and all ${RAIL_MARKERS.length} markers found elsewhere in the build; ` +
-      `none of the failed column's ${FAILED_COLUMN_MARKERS.length} markers in it either, ` +
-      `and the page names no gate-open chunks:`,
+      `none of the add fan's ${FAN_MARKERS.length} markers, the failed column's ` +
+      `${FAILED_COLUMN_MARKERS.length} or the gate-only code's ${GATE_ONLY_MARKERS.length} ` +
+      `in it either, and the page names no gate-open chunks:`,
     ...sizes.map((line) => `  ${line}`),
   ].join('\n')
 )

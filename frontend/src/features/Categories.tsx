@@ -49,7 +49,10 @@ import { plainMessage } from '../core/apiError'
 import { useAppState } from '../core/appStore'
 import { CATEGORY_PALETTE } from '../core/brandPalette'
 import { entityVersion } from '../core/dataVersions'
+import { headerAddsShown } from '../core/orbitAdd'
+import { usePageAdds } from '../core/pageAddsRegistry'
 import { gatedSource } from '../core/pageVisibility'
+import { REDESIGN_CAN_OPEN } from '../core/redesignGate'
 import { dialogFocus } from '../utils/dialogFocus'
 import { localMonth } from '../utils/period'
 import { createBudgetForm } from './budgetForm'
@@ -183,6 +186,13 @@ export default function Categories() {
     categoryForm.open(category)
     setShowAddModal(true)
   }
+  if (REDESIGN_CAN_OPEN) {
+    usePageAdds('categories', {
+      category: () => {
+        openCategoryModal(null)
+      },
+    })
+  }
 
   // Delete category. One deleted in another tab or on another device first answers 404: gone is
   // what was asked, so the page says so and drops the row, as Bills does for a bill.
@@ -259,19 +269,21 @@ export default function Categories() {
           <h1 data-test-id="categories-header" data-tour="categories-header">
             Categories
           </h1>
-          <button
-            data-test-id="add-category-btn"
-            data-tour="categories-add"
-            class={styles.addCategoryBtn}
-            onClick={() => {
-              openCategoryModal(null)
-            }}
-          >
-            <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
-            </svg>
-            Add Category
-          </button>
+          <Show when={!REDESIGN_CAN_OPEN || headerAddsShown()}>
+            <button
+              data-test-id="add-category-btn"
+              data-tour="categories-add"
+              class={styles.addCategoryBtn}
+              onClick={() => {
+                openCategoryModal(null)
+              }}
+            >
+              <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
+              </svg>
+              Add Category
+            </button>
+          </Show>
         </div>
         <p data-test-id="categories-subtitle" class={styles.pageSubtitle}>
           Organize your transactions with expense and income categories

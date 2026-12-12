@@ -3,6 +3,7 @@
  * Single-line filter bar with categories, tags, search, date presets, reconcile
  */
 import { createMemo, createSignal, For } from 'solid-js'
+import { REDESIGN_CAN_OPEN } from '../core/redesignGate'
 import { monthPeriod, parseLocalDate, toRange } from '../utils/period'
 import styles from './FilterBar.module.css'
 
@@ -62,6 +63,16 @@ interface FilterBarProps {
   onFilterTypeChange?: (type: string) => void
   /** Hide the built-in date presets/month-year/custom-range UI (the page owns date via PeriodBar). */
   hideDateControls?: boolean
+  /**
+   * Given, the row starts with "Auto-categorize", which runs this. With the redesign gate open the
+   * Transactions header has no buttons, and the tool sits in the row of the list it works on.
+   */
+  onAutoCategorize?: () => void
+  /**
+   * The reconciled toggle and the clear control say what they do (a name and a tooltip), and on a
+   * phone they follow the search on the left instead of sitting at the right edge. Redesign gate.
+   */
+  labelledTools?: boolean
   onChange: (filters: FilterState) => void
 }
 
@@ -224,9 +235,42 @@ export default function FilterBar(props: FilterBarProps) {
     })
   }
 
+  /** The reconciled toggle's name: what a press does, and how many reconciled entries there are. */
+  const reconciledName = () => {
+    const count = props.reconciledCount ?? 0
+    const what = props.showReconciled ? 'Hide reconciled' : 'Show reconciled'
+    return count > 0 ? `${what}, ${count} ${count === 1 ? 'entry' : 'entries'}` : what
+  }
+
   return (
-    <div class={styles.filterBar} data-test-id="filter-bar" data-tour="transactions-filters">
+    <div
+      class={styles.filterBar}
+      classList={{ [styles.toolsLeft]: REDESIGN_CAN_OPEN && props.labelledTools === true }}
+      data-test-id="filter-bar"
+      data-tour="transactions-filters"
+    >
       <div class={styles.filterRow}>
+        {REDESIGN_CAN_OPEN && props.onAutoCategorize && (
+          <button
+            type="button"
+            class={`${styles.filterBtn} ${styles.autoCategorize}`}
+            data-test-id="auto-categorize-btn"
+            onClick={() => props.onAutoCategorize?.()}
+          >
+            <svg
+              width="12"
+              height="12"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              viewBox="0 0 24 24"
+              aria-hidden="true"
+            >
+              <path d="M13 10V3L4 14h7v7l9-11h-7z" />
+            </svg>
+            <span class={styles.filterLabel}>Auto-categorize</span>
+          </button>
+        )}
         {/* Category dropdown */}
         <div class={styles.filterDropdown}>
           <button
@@ -458,6 +502,10 @@ export default function FilterBar(props: FilterBarProps) {
               class={`${styles.reconcileToggle} ${props.showReconciled ? '' : styles.reconcileToggleActive}`}
               onClick={props.onToggleReconciled}
               title={props.showReconciled ? 'Hide reconciled' : 'Show reconciled'}
+              aria-label={REDESIGN_CAN_OPEN && props.labelledTools ? reconciledName() : undefined}
+              data-test-id={
+                REDESIGN_CAN_OPEN && props.labelledTools ? 'reconciled-toggle' : undefined
+              }
             >
               <svg
                 width="12"
@@ -474,7 +522,15 @@ export default function FilterBar(props: FilterBarProps) {
               )}
             </button>
           )}
-          <button class={styles.clearBtn} onClick={clearFilters}>
+          <button
+            class={styles.clearBtn}
+            onClick={clearFilters}
+            title={REDESIGN_CAN_OPEN && props.labelledTools ? 'Clear filters' : undefined}
+            aria-label={REDESIGN_CAN_OPEN && props.labelledTools ? 'Clear filters' : undefined}
+            data-test-id={
+              REDESIGN_CAN_OPEN && props.labelledTools ? 'clear-filters-btn' : undefined
+            }
+          >
             <svg
               width="12"
               height="12"

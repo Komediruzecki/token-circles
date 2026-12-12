@@ -16,6 +16,9 @@ test.describe('Dashboard @smoke', () => {
   test('renders the page header and subtitle', async ({ page }) => {
     await expect(page.getByTestId('dashboard-header')).toBeVisible()
     await expect(page.getByTestId('dashboard-subtitle')).toBeVisible()
+    // The scripts that ran before the app (theme-init.js) left the browser's own globals alone:
+    // window.screen is still the Screen object, which accessibility checkers read.
+    expect(await page.evaluate(() => typeof window.screen.width)).toBe('number')
   })
 
   test('shows the net worth, income and expense metric cards', async ({ page }) => {

@@ -70,6 +70,38 @@
   padding: 8px 0;
 }
 
+/* The list's last row, with the redesign gate open: the add the header held. As wide as its words,
+   so on a phone it stays clear of the add button at the bottom right. */
+.addRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  min-height: 40px;
+  margin: 0 4px;
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: none;
+  border: 0;
+  color: var(--primary-text);
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.addRow:hover {
+  background: var(--bg-secondary);
+}
+
+/* A fingertip needs 44px on a phone or a touch screen, as the quick entry's own buttons have there
+   (GuidedOrbit.module.css). */
+@media (max-width: 768px), (pointer: coarse) {
+  .addRow {
+    min-height: 44px;
+  }
+}
+
 .emptyState {
   display: flex;
   flex-direction: column;
@@ -326,5 +358,30 @@
 @media (max-width: 768px) {
   .formRow {
     grid-template-columns: 1fr;
+  }
+
+  /* Under the redesign gate the add button sits at the bottom right with no lane on a phone, so a
+     row wraps: its name first, then its amount, date and tools from the left, under the name. */
+  :root[data-redesign] .item {
+    flex-wrap: wrap;
+    gap: 4px 16px;
+    padding: 8px 12px;
+  }
+
+  :root[data-redesign] .itemRight {
+    width: 100%;
+    justify-content: flex-start;
+    gap: 12px;
+    padding-left: 16px;
+  }
+
+  :root[data-redesign] .itemAmount,
+  :root[data-redesign] .itemNext {
+    min-width: 0;
+    text-align: left;
+  }
+
+  :root[data-redesign] .addRow {
+    margin: 0;
   }
 }

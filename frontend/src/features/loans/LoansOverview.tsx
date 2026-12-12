@@ -12,7 +12,9 @@ import { createEffect, createMemo, For, Match, onCleanup, Show, Switch } from 's
 import OverflowMenu from '../../components/OverflowMenu'
 import { formatCurrency } from '../../core/api'
 import { showConfirm } from '../../core/confirmStore'
+import { headerAddsShown } from '../../core/orbitAdd'
 import { usePageActive } from '../../core/pageVisibility'
+import { REDESIGN_CAN_OPEN } from '../../core/redesignGate'
 import LoanChartPanel from './LoanChartPanel'
 import { monthLong } from './loanCopy'
 import LoanRing from './LoanRing'
@@ -248,28 +250,30 @@ export default function LoansOverview(props: Props) {
             Track loans: what is left on each, when it ends, and what paying extra would change.
           </p>
         </div>
-        <button
-          type="button"
-          class={styles.buttonPrimary}
-          data-test-id="add-loan-btn"
-          data-tour="loans-add"
-          onClick={() => {
-            props.onAdd()
-          }}
-        >
-          <svg
-            width="16"
-            height="16"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            viewBox="0 0 24 24"
-            aria-hidden="true"
+        <Show when={!REDESIGN_CAN_OPEN || headerAddsShown()}>
+          <button
+            type="button"
+            class={styles.buttonPrimary}
+            data-test-id="add-loan-btn"
+            data-tour="loans-add"
+            onClick={() => {
+              props.onAdd()
+            }}
           >
-            <path d="M12 6v12M6 12h12" />
-          </svg>
-          Add loan
-        </button>
+            <svg
+              width="16"
+              height="16"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              viewBox="0 0 24 24"
+              aria-hidden="true"
+            >
+              <path d="M12 6v12M6 12h12" />
+            </svg>
+            Add loan
+          </button>
+        </Show>
       </header>
 
       <Show when={props.loans.length > 0}>

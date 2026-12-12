@@ -32,7 +32,9 @@ import { plainMessage } from '../core/apiError'
 import { activeProfileId } from '../core/apiProfileScope'
 import { useAppState } from '../core/appStore'
 import { entityVersion, invalidateEntity } from '../core/dataVersions'
+import { usePageAdds } from '../core/pageAddsRegistry'
 import { refetchOnActive } from '../core/pageVisibility'
+import { REDESIGN_CAN_OPEN } from '../core/redesignGate'
 import { spotlightActive, spotlightStep, tourSteps } from '../core/spotlightStore'
 import { localToday } from '../utils/period'
 import { formatsFor } from './loans/loanCopy'
@@ -59,6 +61,7 @@ export default function Loans() {
   /** Add an extra payment from a card's menu: the Extra payments tab focuses its amount box. */
   const [pendingExtra, setPendingExtra] = createSignal<number | null>(null)
   const [form, setForm] = createSignal<FormState | null>(null)
+  if (REDESIGN_CAN_OPEN) usePageAdds('loans', { loan: () => setForm({ loan: null }) })
   /**
    * The loan whose chart is open under its card. Kept here rather than in the overview, so a
    * card's menu can open the loan's own page and Back finds the chart still open.

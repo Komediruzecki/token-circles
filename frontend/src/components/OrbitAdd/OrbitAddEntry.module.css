@@ -1,0 +1,62 @@
+/* What the app's entry styles of the add button with the redesign gate open, outside the fan's own
+   chunk: the quick entry's way to the full form (GuidedOrbit.tsx), the shortcuts guide's note for
+   switched-off keys (KeyboardShortcutsModal.tsx), and the add button's lane beside the pages.
+
+   Only code that tests REDESIGN_CAN_OPEN (core/redesignGate.ts) reads this sheet, so a production
+   build with the gate closed has none of it. A build that keeps the sheet keeps it whole, so the
+   lane below comes with the classes the link and the note use. */
+
+/* The way to the full form, under the quick entry's steps: a text button, quieter than Back and
+   Next. */
+.more-fields {
+  display: block;
+  min-height: 40px;
+  margin: 6px auto 0;
+  padding: 8px 12px;
+  background: none;
+  border: 0;
+  color: var(--text-secondary);
+  font-family: var(--font-mono, monospace);
+  font-size: 13px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.more-fields:hover {
+  color: var(--text);
+}
+
+/* A fingertip needs 44px, as the quick entry's own buttons have there (GuidedOrbit.module.css). */
+@media (max-width: 768px), (pointer: coarse) {
+  .more-fields {
+    min-height: 44px;
+  }
+}
+
+/* The shortcuts guide's line when Settings has turned the single-key shortcuts off. */
+.single-keys-off {
+  margin: 0 0 16px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+/* The add button's lane. From 769 px up a page's content ends --fab-lane-gap left of the button and
+   its halo at every width, so the button never sits on a row's figures or its tools, and those
+   tools stay on the right. Phones have no lane: their rows keep their tools on the left (each
+   page's sheet), and the room at the end of every page (.main in Layout.module.css) lets the last
+   row scroll clear. The fan draws its halo from --fab-halo too (OrbitAdd.module.css). The shell
+   (Layout.module.css) sets the button's size and offset; the one <main> is App's. */
+:global(:root[data-redesign]) {
+  --fab-halo: 6px;
+  --fab-lane-gap: 8px;
+}
+
+@media (min-width: 769px) {
+  :global(:root[data-redesign] main) {
+    padding-right: calc(
+      var(--fab-offset) + var(--fab-size) + var(--fab-halo) + var(--fab-lane-gap)
+    );
+  }
+}

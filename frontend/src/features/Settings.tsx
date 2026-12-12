@@ -67,8 +67,10 @@ import { entityVersion } from '../core/dataVersions'
 import { startOnboarding } from '../core/onboardingStore'
 import { refetchOnActive } from '../core/pageVisibility'
 import { period } from '../core/periodStore'
+import { REDESIGN_CAN_OPEN, redesignShown } from '../core/redesignGate'
 import { isTabVisible, setSettingsTab, settingsTab } from '../core/settingsStore'
 import { setShowShortcuts } from '../core/shortcutsStore'
+import { setSingleKeyShortcuts, singleKeyShortcuts } from '../core/singleKeySwitch'
 import {
   getStorageAdapter,
   getStorageMode,
@@ -1344,6 +1346,25 @@ export default function Settings() {
                     aria-label="Keep the period bar in view"
                   />
                 </div>
+                {REDESIGN_CAN_OPEN && (
+                  <Show when={redesignShown()}>
+                    <div class={styles.row}>
+                      <span class={styles.rowLabel}>
+                        Single-key shortcuts
+                        <small class={styles.rowHint}>
+                          N presses the add button, T adds a transaction and ? lists the shortcuts.
+                          Turn them off if you use speech input or keys get pressed by accident.
+                        </small>
+                      </span>
+                      <OrbitalToggle
+                        id="setting-single-keys"
+                        checked={singleKeyShortcuts}
+                        onChange={setSingleKeyShortcuts}
+                        aria-label="Single-key shortcuts"
+                      />
+                    </div>
+                  </Show>
+                )}
               </div>
 
               <div class={styles.card} data-tour="settings-currency">

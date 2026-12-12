@@ -30,7 +30,7 @@
  * Goals Component
  * Handles savings goals with progress tracking
  */
-import { createMemo, createSignal, For } from 'solid-js'
+import { createMemo, createSignal, For, Show } from 'solid-js'
 import { formatDate } from '../../../shared/dateFormat'
 import Chart from '../components/Chart'
 import ConfirmButton from '../components/ConfirmButton'
@@ -43,7 +43,10 @@ import { plainMessage } from '../core/apiError'
 import { useAppState } from '../core/appStore'
 import { CATEGORY_PALETTE } from '../core/brandPalette'
 import { entityVersion } from '../core/dataVersions'
+import { headerAddsShown } from '../core/orbitAdd'
+import { usePageAdds } from '../core/pageAddsRegistry'
 import { refetchOnActive } from '../core/pageVisibility'
+import { REDESIGN_CAN_OPEN } from '../core/redesignGate'
 import { theme } from '../core/theme'
 import { dialogFocus } from '../utils/dialogFocus'
 import { localToday } from '../utils/period'
@@ -106,6 +109,7 @@ export default function Goals() {
     goalForm.open()
     setShowAddModal(true)
   }
+  if (REDESIGN_CAN_OPEN) usePageAdds('goals', { goal: openNewGoal })
 
   // Load goals
   const loadGoals = async () => {
@@ -253,17 +257,19 @@ export default function Goals() {
           <h1 data-test-id="goals-header" data-tour="goals-header">
             Savings Goals
           </h1>
-          <button
-            data-test-id="add-goal-btn"
-            data-tour="goals-add"
-            class={styles.btnPrimary}
-            onclick={openNewGoal}
-          >
-            <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
-            </svg>
-            New Goal
-          </button>
+          <Show when={!REDESIGN_CAN_OPEN || headerAddsShown()}>
+            <button
+              data-test-id="add-goal-btn"
+              data-tour="goals-add"
+              class={styles.btnPrimary}
+              onclick={openNewGoal}
+            >
+              <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
+              </svg>
+              New Goal
+            </button>
+          </Show>
         </div>
         <p data-test-id="goals-subtitle" class={styles.pageSubtitle}>
           Track your savings progress towards financial goals

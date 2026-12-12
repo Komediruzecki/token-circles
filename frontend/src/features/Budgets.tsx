@@ -30,7 +30,7 @@
  * Budgets Component
  * Includes traditional budgeting view, zero-based budgeting (envelope-style), and forecasting
  */
-import { createMemo, createResource, createSignal, For } from 'solid-js'
+import { createEffect, createMemo, createResource, createSignal, For, untrack } from 'solid-js'
 import { formatDate } from '../../../shared/dateFormat'
 import Badge from '../components/Badge'
 import Button from '../components/Button'
@@ -59,8 +59,10 @@ import { useAppState } from '../core/appStore'
 import { CATEGORY_PALETTE } from '../core/brandPalette'
 import { showConfirm } from '../core/confirmStore'
 import { entityVersion } from '../core/dataVersions'
-import { gatedSource, refetchOnActive } from '../core/pageVisibility'
+import { usePageAdds } from '../core/pageAddsRegistry'
+import { gatedSource, refetchOnActive, usePageActive } from '../core/pageVisibility'
 import { usePeriod } from '../core/periodStore'
+import { REDESIGN_CAN_OPEN } from '../core/redesignGate'
 import { theme } from '../core/theme'
 import { dialogFocus } from '../utils/dialogFocus'
 import { toYYYYMM } from '../utils/period'
@@ -394,6 +396,37 @@ export default function Budgets() {
     )
     setBudgetMessage('')
     setShowAllocateModal(true)
+  }
+  if (REDESIGN_CAN_OPEN) {
+    // The add button's "Add allocation" opens what the section's button opens: the first category
+    // without a budget, which the dialog's picker can change. With no category to allocate to there
+    // is nothing to open, and the section's button is disabled, so the chip says why.
+    const addAllocation = () => {
+      const target = allocations().find((a) => !a.is_budgeted && a.can_allocate) ?? allocations()[0]
+      if (target) openAllocateModal(target)
+      else showToast('Add an expense category first, then give it a budget here.', 'info')
+    }
+    // Pressed before the month has loaded, the chip waits for it: until then the page cannot know
+    // whether there is a category to give a budget to. A load that fails, or a page left meanwhile,
+    // drops it; the page says what went wrong.
+    const budgetsShown = usePageActive('budgets')
+    const [allocationWaits, setAllocationWaits] = createSignal(false)
+    createEffect(() => {
+      if (!allocationWaits()) return
+      const loaded = budgetResource.state
+      if (!budgetsShown() || loaded === 'errored') setAllocationWaits(false)
+      else if (loaded === 'ready' || loaded === 'refreshing') {
+        setAllocationWaits(false)
+        untrack(addAllocation)
+      }
+    })
+    usePageAdds('budgets', {
+      allocation: () => {
+        const loaded = budgetResource.state
+        if (loaded === 'ready' || loaded === 'refreshing') addAllocation()
+        else setAllocationWaits(true)
+      },
+    })
   }
 
   // Load categories

@@ -508,10 +508,14 @@
 
 /* The floating button's box: its size, and the gap it keeps from the screen's edges. `.fab` and
    `.main` both read these, so the button cannot grow or move without every page making room for
-   it. They are set on the shell, which holds both. */
+   it. They are set on the shell, which holds both. --fab-bottom is how far the button stands off
+   the bottom of the screen: the gap, counted from above the home indicator on a phone with one
+   (viewport-fit=cover lets the page run under it). Everything placed from the button's bottom
+   edge reads it: `.fab`, and the add button and its fan under the redesign gate (OrbitAdd). */
 .shell {
   --fab-size: 56px;
   --fab-offset: 22px;
+  --fab-bottom: calc(var(--fab-offset) + env(safe-area-inset-bottom, 0px));
 }
 @media (max-width: 620px) {
   .shell {
@@ -529,8 +533,7 @@
 .fab {
   position: fixed;
   right: var(--fab-offset);
-  /* Above the home indicator on a phone with one (viewport-fit=cover lets the page run under it). */
-  bottom: calc(var(--fab-offset) + env(safe-area-inset-bottom, 0px));
+  bottom: var(--fab-bottom);
   z-index: 90;
   width: var(--fab-size);
   height: var(--fab-size);

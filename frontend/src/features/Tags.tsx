@@ -32,8 +32,11 @@ import { plainMessage } from '../core/apiError'
 import { bumpTagsVersion, useAppState } from '../core/appStore'
 import { CATEGORY_PALETTE } from '../core/brandPalette'
 import { entityVersion } from '../core/dataVersions'
+import { headerAddsShown } from '../core/orbitAdd'
+import { usePageAdds } from '../core/pageAddsRegistry'
 import { gatedSource } from '../core/pageVisibility'
 import { usePeriod } from '../core/periodStore'
+import { REDESIGN_CAN_OPEN } from '../core/redesignGate'
 import { toRange } from '../utils/period'
 import { createTagForm } from './tagForm'
 import styles from './TagsPage.module.css'
@@ -217,6 +220,17 @@ export default function Tags() {
   /** A new tag starts on the colour the runtimes give one sent without any: the palette's next. */
   const openNewTag = () => {
     tagForm.openNew(defaultTagColor(tags().length))
+  }
+  // The name field focuses itself as it mounts. When the form was open already it stays mounted,
+  // so the add button's "Add tag" focuses it here.
+  let tagNameInput: HTMLInputElement | undefined
+  if (REDESIGN_CAN_OPEN) {
+    usePageAdds('tags', {
+      tag: () => {
+        openNewTag()
+        queueMicrotask(() => tagNameInput?.focus())
+      },
+    })
   }
 
   const openEditTag = (tag: Models.TagSummary) => {
@@ -556,6 +570,7 @@ export default function Tags() {
               // refuses autofocus when something already holds focus (the button that opened this
               // form) and logs a console warning every time.
               ref={(el) => {
+                tagNameInput = el
                 queueMicrotask(() => {
                   el.focus()
                 })
@@ -612,9 +627,12 @@ export default function Tags() {
             number of categories, then chart it.
           </p>
         </div>
-        <button class={styles.primaryButton} onClick={openNewTag} type="button">
-          + New tag
-        </button>
+        {/* With the redesign gate open the add button's "Add tag" takes its place. */}
+        <Show when={!REDESIGN_CAN_OPEN || headerAddsShown()}>
+          <button class={styles.primaryButton} onClick={openNewTag} type="button">
+            + New tag
+          </button>
+        </Show>
       </div>
 
       <PeriodBar showPills />
