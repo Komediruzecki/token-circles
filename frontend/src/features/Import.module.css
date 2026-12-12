@@ -433,6 +433,12 @@
     align-items: stretch;
   }
 
+  .rulesToolbar .btn,
+  .rulesAddBtn,
+  .rulesForm .pageSize {
+    min-height: 44px;
+  }
+
   .rulesIoActions .btn,
   .rulesBannerActions .btn,
   .rulesFooterActions .btn {

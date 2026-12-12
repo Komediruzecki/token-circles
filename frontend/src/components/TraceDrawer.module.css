@@ -387,4 +387,9 @@
     max-height: 86dvh;
     border-radius: 16px 16px 0 0;
   }
+
+  .closeBtn {
+    min-width: 44px;
+    min-height: 44px;
+  }
 }
