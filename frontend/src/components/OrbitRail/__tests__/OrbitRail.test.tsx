@@ -836,6 +836,62 @@ describe("the rail as a phone's drawer", () => {
     expect(document.activeElement).toBe(planning)
   })
 
+  it('scrolls a group unfolded behind the sticky foot just enough to show its first page, and leaves visible groups still', () => {
+    const { host, q } = mount({ drawerOpen: () => true })
+    const scroll = q('nav > div')
+    const foot = q(`.${styles.foot}`)
+    const rect = (top: number, height: number) => ({
+      x: 0,
+      y: top,
+      left: 0,
+      right: 280,
+      top,
+      bottom: top + height,
+      width: 280,
+      height,
+      toJSON: () => ({}),
+    })
+    Object.defineProperty(scroll, 'getBoundingClientRect', {
+      configurable: true,
+      value: () => rect(100, 450),
+    })
+    Object.defineProperty(foot, 'getBoundingClientRect', {
+      configurable: true,
+      value: () => rect(450, 100),
+    })
+
+    // Planning has room above the foot: unfolding does not scroll.
+    const planning = groupButton(host, 'Planning')
+    const budgets = q('[data-test-id="nav-link-budgets"]')
+    Object.defineProperty(planning, 'getBoundingClientRect', {
+      configurable: true,
+      value: () => rect(300, 44),
+    })
+    Object.defineProperty(budgets, 'getBoundingClientRect', {
+      configurable: true,
+      value: () => rect(346, 44),
+    })
+    scroll.scrollTop = 0
+    click(planning, 1)
+    expect(scroll.scrollTop).toBe(0)
+
+    // Tools sits flush on the foot so its first page unfolds behind it: scrolls by the least
+    // amount (46 px) to reveal Housing while keeping Tools on screen.
+    const tools = groupButton(host, 'Tools')
+    const firstToolLink = q('[data-test-id="nav-link-housing"]')
+    Object.defineProperty(tools, 'getBoundingClientRect', {
+      configurable: true,
+      value: () => rect(406, 44),
+    })
+    Object.defineProperty(firstToolLink, 'getBoundingClientRect', {
+      configurable: true,
+      value: () => rect(452, 44),
+    })
+    scroll.scrollTop = 10
+    click(tools, 1)
+    expect(scroll.scrollTop).toBe(56)
+  })
+
   it('takes no drawer marks on a wider window', () => {
     vi.stubGlobal('matchMedia', (query: string) => ({
       matches: false,

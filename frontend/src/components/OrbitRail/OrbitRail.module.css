@@ -116,9 +116,8 @@
 }
 
 /* Settings and Tours stay at the list's foot, over whatever scrolls under them, with the household
-   right below: the list scrolls, they never do. While more of the list waits below, its last rows
-   fade into the rail's ground above them. A fade drawn in the ground, not a mask: a mask on the list
-   would also hide every pill and flyout that opens out of it. */
+   right below: the list scrolls, they never do. While more of the list waits below, a hairline at
+   the foot's top edge marks the boundary without dimming the rows above it. */
 .foot {
   position: sticky;
   bottom: 0;
@@ -131,11 +130,11 @@
 .foot::before {
   content: '';
   position: absolute;
+  top: 0;
   right: 0;
-  bottom: 100%;
   left: 0;
-  height: 44px;
-  background: linear-gradient(to bottom, transparent, var(--sidebar-bg));
+  height: 1px;
+  background: var(--sidebar-line);
   pointer-events: none;
   opacity: 0;
 }

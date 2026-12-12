@@ -107,21 +107,41 @@ for (const viewport of PHONES) {
       for (const row of rows) expect(row.width, row.name ?? '').toBeGreaterThanOrEqual(261)
     })
 
-    test('opens a group in place without moving the tapped row', async ({ page }) => {
+    test('opens a group in place without moving it when its first page fits, and reveals its first page when hidden behind the foot', async ({
+      page,
+    }) => {
       await openGate(page, { insets: PORTRAIT_INSETS })
       await openDrawer(page)
+      const foot = drawer(page).locator('[class*="_foot_"]')
       for (const id of ['planning', 'calculators', 'reports', 'tools']) {
         const header = groupToken(page, id)
         // Tapped where it is: a tap through Playwright's locator would scroll it first.
         await clearOfFoot(header)
         const before = await box(header)
+        const footTop = (await box(foot)).y
+        const roomBelow = footTop - (before.y + before.height)
         const at = { x: before.x + before.width / 2, y: before.y + before.height / 2 }
         await page.touchscreen.tap(at.x, at.y)
         await expect(header).toHaveAttribute('aria-expanded', 'true')
-        expect((await box(header)).y, id).toBe(before.y)
-        await page.touchscreen.tap(at.x, at.y)
+        const afterOpen = await box(header)
+        const firstPage = await box(page.locator(`#rail-group-${id} a`).first())
+        if (roomBelow >= 2) {
+          expect(afterOpen.y, id).toBe(before.y)
+        } else {
+          // None of the group's pages were visible above the sticky foot: scroll just enough to
+          // show the first page while keeping the header on screen.
+          expect(firstPage.y + firstPage.height, id).toBeLessThanOrEqual(footTop + 1)
+          expect(afterOpen.y, id).toBeGreaterThanOrEqual(0)
+        }
+        const closeAt = {
+          x: afterOpen.x + afterOpen.width / 2,
+          y: afterOpen.y + afterOpen.height / 2,
+        }
+        await page.touchscreen.tap(closeAt.x, closeAt.y)
         await expect(header).toHaveAttribute('aria-expanded', 'false')
-        expect((await box(header)).y, id).toBe(before.y)
+        const afterClose = await box(header)
+        expect(afterClose.y, id).toBeGreaterThanOrEqual(0)
+        expect(afterClose.y + afterClose.height, id).toBeLessThanOrEqual(footTop + 1)
       }
     })
 
