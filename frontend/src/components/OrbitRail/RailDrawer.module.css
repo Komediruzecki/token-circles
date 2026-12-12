@@ -43,12 +43,17 @@
 }
 
 /* The status bar's ground (body::before in index.css) sits above everything at z-index 10002, so
-   on a notched phone it paints an undimmed band above the open drawer and its scrim. While the
-   drawer is open, lower it under the scrim and fade it out so the drawer and scrim reach the top
-   edge cleanly. This sheet loads only where the gate can open: a closed build keeps body::before
-   as is. */
-:global(body:has([data-rail='drawer'] > [data-drawer='open']))::before {
+   on a notched phone it paints an undimmed band above the open drawer and its scrim. On a phone
+   shell it sits at z-index 98 (above the strip at 95 and resting add button at 90, under the scrim
+   at 99 and drawer at 100) and fades out while the drawer is open, matching the add fan's own
+   fade so neither closing nor opening flashes an undimmed strip at the top. This sheet loads only
+   where the gate can open: a closed build keeps body::before as is. */
+:global(body:has([data-rail='drawer']))::before {
   z-index: 98;
+  transition: opacity var(--motion-base) var(--ease-exit);
+}
+
+:global(body:has([data-rail='drawer'] > [data-drawer='open']))::before {
   opacity: 0;
   transition: opacity var(--motion-base) var(--ease-standard);
 }
@@ -159,6 +164,7 @@ html:has([data-rail='drawer']):has([aria-modal='true']) [data-toast-container] {
       visibility 0s;
   }
 
+  :global(body:has([data-rail='drawer']))::before,
   :global(body:has([data-rail='drawer'] > [data-drawer='open']))::before {
     transition: opacity var(--motion-fast) linear;
   }

@@ -623,7 +623,7 @@
 }
 
 .shell[data-rail='captioned'] {
-  --rail-offset: calc(88px + env(safe-area-inset-left, 0px));
+  --rail-offset: calc(96px + env(safe-area-inset-left, 0px));
 }
 
 .shell[data-rail='open'] {

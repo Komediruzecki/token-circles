@@ -7,6 +7,7 @@ import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { orbitAddOpen, pressOrbitAdd } from '../../../core/orbitAdd'
 import { registerPageAdds } from '../../../core/pageAddsRegistry'
+import { lockDocumentScroll } from '../../../core/scrollLock'
 import { resetSingleKeySwitch, setSingleKeyShortcuts } from '../../../core/singleKeySwitch'
 import { setTourSteps, SPOTLIGHT_TOURS, tourSteps } from '../../../core/spotlightStore'
 import { ORBIT_ADD_MENU_ID, OrbitAdd } from '../OrbitAdd'
@@ -240,6 +241,19 @@ describe('on a page with adds of its own', () => {
     setPage('accounts')
     expect(button.getAttribute('aria-expanded')).toBe('false')
     expect(orbitAddOpen()).toBe(false)
+  })
+
+  it('locks document scroll while open and shares the counted lock with other overlays', () => {
+    const { button } = setup('bills')
+    expect(document.documentElement.style.overflow).toBe('')
+    click(button)
+    expect(document.documentElement.style.overflow).toBe('hidden')
+    const releaseOther = lockDocumentScroll()
+    key('Escape')
+    // Another holder is still active, so document scroll stays locked until it releases.
+    expect(document.documentElement.style.overflow).toBe('hidden')
+    releaseOther()
+    expect(document.documentElement.style.overflow).toBe('')
   })
 })
 

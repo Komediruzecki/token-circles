@@ -29,6 +29,7 @@ import {
 } from '../../core/orbitAdd'
 import { ADD_TRANSACTION } from '../../core/pageAdds'
 import { pageAdds } from '../../core/pageAddsRegistry'
+import { lockDocumentScroll } from '../../core/scrollLock'
 import { singleKey } from '../../core/singleKeys'
 import { singleKeyShortcuts } from '../../core/singleKeySwitch'
 import { provideRestep } from '../../core/spotlightStore'
@@ -154,6 +155,12 @@ export function OrbitAdd(props: OrbitAddProps) {
 
   createEffect(() => {
     setOrbitAddOpen(isOpen())
+  })
+  // Hold the page still while the fan is open, on desktop and phone alike (counted scroll lock).
+  createEffect(() => {
+    if (!isOpen()) return
+    const release = lockDocumentScroll()
+    onCleanup(release)
   })
   onCleanup(() => {
     window.clearTimeout(closeTimer)

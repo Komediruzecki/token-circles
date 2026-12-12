@@ -7,7 +7,7 @@
  * Three layouts (railState.ts), each with main offset by the rail's width (Layout.module.css):
  * - 'rail', 76 px: a token's label opens as a pill on hover or focus; a group opens a flyout on
  *   hover, a click, or Enter, Space or Right.
- * - 'captioned', 88 px, tablet widths and wherever nothing hovers: captions under the tokens; a tap
+ * - 'captioned', 96 px, tablet widths and wherever nothing hovers: captions under the tokens; a tap
  *   opens a group. On a touch screen of desktop width it keeps the pin.
  * - 'open', 248 px, pinned: labels beside the tokens; groups unfold in place.
  *
@@ -194,13 +194,57 @@ export function OrbitRail(props: OrbitRailProps) {
   const expanded = (group: RailGroup) =>
     layout() === 'open' ? unfolded(group) : openId() === group.id
   const firstLink = (group: RailGroup) => part(group, 'list')?.querySelector('a')
+  const revealFirstPage = (group: RailGroup) => {
+    const foot = scrollEl.querySelector<HTMLElement>(`.${styles.foot}`)
+    const first = firstLink(group)
+    const header = part(group, 'token')
+    if (!foot || !first || !header) return
+    const footTop = foot.getBoundingClientRect().top
+    const firstBox = first.getBoundingClientRect()
+    // Only scroll when none of the newly unfolded pages sit above the sticky foot.
+    if (firstBox.height === 0 || firstBox.top < footTop - 1) return
+    const scrollBox = scrollEl.getBoundingClientRect()
+    const headerBox = header.getBoundingClientRect()
+    const needed = Math.ceil(firstBox.bottom - footTop)
+    const maxShift = Math.max(0, Math.floor(headerBox.top - scrollBox.top))
+    const shift = Math.min(needed, maxShift)
+    if (shift > 0) {
+      scrollEl.scrollTop += shift
+      updateMore()
+      placeMoon(true)
+    }
+  }
+  const keepHeaderInView = (group: RailGroup) => {
+    const foot = scrollEl.querySelector<HTMLElement>(`.${styles.foot}`)
+    const header = part(group, 'token')
+    if (!foot || !header) return
+    const headerBox = header.getBoundingClientRect()
+    if (headerBox.height === 0) return
+    const scrollBox = scrollEl.getBoundingClientRect()
+    const footTop = foot.getBoundingClientRect().top
+    if (headerBox.top < scrollBox.top) {
+      scrollEl.scrollTop = Math.max(
+        0,
+        scrollEl.scrollTop - Math.ceil(scrollBox.top - headerBox.top)
+      )
+      updateMore()
+      placeMoon(true)
+    } else if (headerBox.bottom > footTop) {
+      scrollEl.scrollTop += Math.ceil(headerBox.bottom - footTop)
+      updateMore()
+      placeMoon(true)
+    }
+  }
   const expand = (group: RailGroup, how: OpenHow) => {
-    if (layout() === 'open') setUnfolded(group, true)
-    else openFlyout(group, how)
+    if (layout() === 'open') {
+      setUnfolded(group, true)
+      revealFirstPage(group)
+    } else openFlyout(group, how)
   }
   const collapse = (group: RailGroup, returnFocus: boolean) => {
     if (layout() === 'open') {
       setUnfolded(group, false)
+      keepHeaderInView(group)
       if (returnFocus) part(group, 'token')?.focus()
     } else closeFlyout(returnFocus)
   }
@@ -418,7 +462,7 @@ export function OrbitRail(props: OrbitRailProps) {
     )
   )
 
-  // More of the list waits below the foot: its last rows fade into the ground.
+  // More of the list waits below the foot: a top hairline marks the scrolling edge.
   const [more, setMore] = createSignal(false)
   const updateMore = () => {
     setMore(scrollEl.scrollHeight - scrollEl.scrollTop - scrollEl.clientHeight > 1)

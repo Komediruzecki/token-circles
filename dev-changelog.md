@@ -9,6 +9,12 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
+### Orbit rail on phones and touch screens: polish and add-fan interplay
+
+- **Phone drawer and Orbit add fan interplay (`RailDrawer.tsx`, `RailDrawer.module.css`, `OrbitAdd.tsx`, `OrbitAdd.module.css`, `App.tsx`):** Opening the phone drawer closes an open add fan and keeps both the add button and any closing fan under the drawer's scrim (`z-index: 90` under `99`); single-key `N`/`T` shortcuts stand aside while the drawer is open; opening the add fan holds the document still with the counted `lockDocumentScroll()` lock on desktop and phone alike; the status-bar inset (`body::before`) fades consistently across both overlays without flashing on close.
+- **Sticky foot hairline and unfolded bottom-group reveal (`OrbitRail.tsx`, `OrbitRail.module.css`):** Replaced the 44 px bottom fade above Settings/Tours (which made the last visible row look disabled) with a 1 px hairline shown only when more rows sit below; unfolding a group whose pages would open behind the sticky foot scrolls the list just enough to show its first page while keeping the header on screen.
+- **Drawer popover, failed column reload, and tablet captioned rail spacing (`RailHousehold.tsx`, `RailHousehold.module.css`, `RailFailed.module.css`, `OrbitRail.module.css`, `Layout.module.css`):** Positioned the drawer's profile popover flush above the household chip (no Tours sliver peeking below, at least 8 px clear below the drawer head, softened nav list behind it); styled the failed column's Reload control with solid accent recovery-button emphasis; widened the tablet captioned rail from 88 px to 96 px with 8 px horizontal token padding and wider satellite radius so long captions like "Transactions" stay at least 8 px inside both edges at 12 px and group dots stay well clear of their disc.
+
 ### Multi-User Households, Profile Visibility & Cross-Profile Transfers
 
 - **D1 migration `0043_households.sql`:** Added `households`, `household_members`, and `household_invites` (storing SHA-256 `token_hash`, expiry, and acceptance state), `profiles.household_id` + `profiles.visibility` (`'private' | 'household_shared' | 'household_summary'`), and `transactions.transfer_group_id` + `transactions.transfer_role` (`'standard' | 'borrowed' | 'reimbursement'`).
