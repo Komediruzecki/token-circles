@@ -22,9 +22,18 @@ async function expectWordsApart(heading: Locator) {
     const range = document.createRange()
     range.setStart(text, at)
     range.setEnd(text, at + 1)
+    const loadedFraunces = [...document.fonts].some(
+      (face) =>
+        face.family.replace(/^['"]|['"]$/g, '') === 'Fraunces' &&
+        face.weight === style.fontWeight &&
+        face.status === 'loaded'
+    )
     return {
       // Set in Fraunces, so a fallback face with a wider space cannot pass for the fix.
-      fraunces: document.fonts.check(`${style.fontWeight} ${style.fontSize} Fraunces`),
+      // Check loaded FontFace entries directly rather than document.fonts.check(): the
+      // latin-ext subset stylesheet has no unicode-range and intentionally stays unloaded
+      // on ASCII headings now that latin is imported after latin-ext.
+      fraunces: style.fontFamily.includes('Fraunces') && loadedFraunces,
       text: range.toString(),
       em: range.getBoundingClientRect().width / parseFloat(style.fontSize),
     }

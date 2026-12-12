@@ -6,6 +6,7 @@ import { createEffect, createMemo, createSignal, For, on, Show } from 'solid-js'
 import { formatCurrency, formatDate, getLocalCurrency, toast } from '../core/api'
 import { apiFetch } from '../core/apiFetch'
 import { bumpProfileVersion, getProfileVersion } from '../core/appStore'
+import { showConfirm } from '../core/confirmStore'
 import { entityVersion } from '../core/dataVersions'
 import { getStorageMode } from '../core/storage/storageFactory'
 import { dialogFocus } from '../utils/dialogFocus'
@@ -80,6 +81,12 @@ const ROLE_LABELS: Record<CrossProfileTransferRole, string> = {
   standard: 'Standard transfer (no IOU)',
 }
 
+const HISTORY_ROLE_LABELS: Record<string, string> = {
+  borrowed: 'Borrowed',
+  reimbursement: 'Reimbursement',
+  standard: 'Standard transfer',
+}
+
 export default function HouseholdManager(props: HouseholdManagerProps) {
   const isCloud = () => getStorageMode() === 'self-hosted'
   const money = (amount: number, currency?: string) =>
@@ -88,11 +95,18 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
   // ── Multi-user households (cloud mode) ──
   const [households, setHouseholds] = createSignal<HouseholdSummary[]>([])
   const [newHouseholdName, setNewHouseholdName] = createSignal('')
-  const [inviteEmail, setInviteEmail] = createSignal('')
-  const [inviteRole, setInviteRole] = createSignal<'member' | 'admin'>('member')
+  const [inviteEmails, setInviteEmails] = createSignal<Record<number, string>>({})
+  const [inviteRoles, setInviteRoles] = createSignal<Record<number, 'member' | 'admin'>>({})
   const [issuedToken, setIssuedToken] = createSignal<{ email: string; token: string } | null>(null)
   const [acceptToken, setAcceptToken] = createSignal('')
   const [busy, setBusy] = createSignal(false)
+
+  const inviteEmailFor = (hid: number) => inviteEmails()[hid] ?? ''
+  const setInviteEmailFor = (hid: number, val: string) =>
+    setInviteEmails((prev) => ({ ...prev, [hid]: val }))
+  const inviteRoleFor = (hid: number): 'member' | 'admin' => inviteRoles()[hid] ?? 'member'
+  const setInviteRoleFor = (hid: number, val: 'member' | 'admin') =>
+    setInviteRoles((prev) => ({ ...prev, [hid]: val }))
 
   // ── Cross-profile transfers & "Who owes whom" (cloud + local-first) ──
   const [balances, setBalances] = createSignal<InterProfileDebt[]>([])
@@ -108,6 +122,8 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
   const [date, setDate] = createSignal(localToday())
   const [role, setRole] = createSignal<CrossProfileTransferRole>('borrowed')
   const [description, setDescription] = createSignal('')
+  const [amountError, setAmountError] = createSignal<string | null>(null)
+  const [transferError, setTransferError] = createSignal<string | null>(null)
 
   const loadHouseholds = async () => {
     if (!isCloud()) return
@@ -197,6 +213,8 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
     setDate(localToday())
     setRole('borrowed')
     setDescription('')
+    setAmountError(null)
+    setTransferError(null)
     setShowTransferModal(true)
   }
 
@@ -227,7 +245,7 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
 
   const handleSendInvite = async (householdId: number, e: Event) => {
     e.preventDefault()
-    const email = inviteEmail().trim()
+    const email = inviteEmailFor(householdId).trim()
     if (!email) return
     setBusy(true)
     try {
@@ -235,7 +253,7 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, role: inviteRole() }),
+        body: JSON.stringify({ email, role: inviteRoleFor(householdId) }),
       })
       const data = (await res.json().catch(() => ({}))) as {
         error?: string
@@ -246,7 +264,7 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
         toast(data.error || 'Could not create invite', 'error')
         return
       }
-      setInviteEmail('')
+      setInviteEmailFor(householdId, '')
       if (data.token) {
         setIssuedToken({ email: data.invited_email || email, token: data.token })
       }
@@ -284,7 +302,23 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
     }
   }
 
-  const handleRemoveMember = async (householdId: number, targetUserId: number) => {
+  const handleRemoveMember = async (
+    householdId: number,
+    householdName: string,
+    targetUserId: number,
+    memberLabel: string,
+    isSelf: boolean
+  ) => {
+    const confirmed = await showConfirm(
+      isSelf
+        ? `Leave household "${householdName}"? Your shared profiles in this household will become private.`
+        : `Remove ${memberLabel} from "${householdName}"? They will lose access to shared household profiles.`,
+      {
+        danger: true,
+        confirmText: isSelf ? 'Leave' : 'Remove',
+      }
+    )
+    if (!confirmed) return
     setBusy(true)
     try {
       const res = await apiFetch(`/api/households/${householdId}/members/${targetUserId}`, {
@@ -308,7 +342,9 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
   const handleUpdateVisibility = async (
     profileId: number,
     visibility: ProfileVisibility,
-    householdId: number | null
+    householdId: number | null,
+    selectEl?: HTMLSelectElement,
+    previousValue?: string
   ) => {
     setBusy(true)
     try {
@@ -320,6 +356,9 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
       })
       const data = (await res.json().catch(() => ({}))) as { error?: string }
       if (!res.ok) {
+        if (selectEl && previousValue !== undefined) {
+          selectEl.value = previousValue
+        }
         toast(data.error || 'Could not update profile visibility', 'error')
         return
       }
@@ -334,9 +373,11 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
 
   const handleSubmitTransfer = async (e: Event) => {
     e.preventDefault()
+    setAmountError(null)
+    setTransferError(null)
     const numericAmount = Number(amount())
     if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
-      toast('Enter a positive amount', 'error')
+      setAmountError('Enter an amount greater than 0.')
       return
     }
     setBusy(true)
@@ -358,7 +399,7 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
       })
       const data = (await res.json().catch(() => ({}))) as { error?: string }
       if (!res.ok) {
-        toast(data.error || 'Could not record cross-profile transfer', 'error')
+        setTransferError(data.error || 'Could not record cross-profile transfer.')
         return
       }
       setShowTransferModal(false)
@@ -370,13 +411,24 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
     }
   }
 
-  const handleDeleteTransfer = async (groupId: string) => {
+  const handleDeleteTransfer = async (group: CrossProfileTransferGroupSummary) => {
+    const confirmed = await showConfirm(
+      `Reverse "${group.description}" (${money(group.amount, group.currency)} from ${group.fromProfileName} to ${group.toProfileName})? Both transfer legs and account balance changes will be undone.`,
+      {
+        danger: true,
+        confirmText: 'Reverse transfer',
+      }
+    )
+    if (!confirmed) return
     setBusy(true)
     try {
-      const res = await apiFetch(`/api/transfers/cross-profile/${encodeURIComponent(groupId)}`, {
-        method: 'DELETE',
-        credentials: 'include',
-      })
+      const res = await apiFetch(
+        `/api/transfers/cross-profile/${encodeURIComponent(group.transferGroupId)}`,
+        {
+          method: 'DELETE',
+          credentials: 'include',
+        }
+      )
       const data = (await res.json().catch(() => ({}))) as { error?: string }
       if (!res.ok) {
         toast(data.error || 'Could not reverse cross-profile transfer', 'error')
@@ -450,14 +502,16 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
                       <strong>{g.description}</strong> · {g.fromProfileName} → {g.toProfileName}
                     </div>
                     <div class={styles.muted}>
-                      {formatDate(g.date)} · {g.role} · {money(g.amount, g.currency)}
+                      {formatDate(g.date)} · {HISTORY_ROLE_LABELS[g.role] ?? g.role} ·{' '}
+                      {money(g.amount, g.currency)}
                     </div>
                   </div>
                   <button
                     type="button"
                     class={styles.btnDanger}
                     disabled={busy()}
-                    onClick={() => void handleDeleteTransfer(g.transferGroupId)}
+                    aria-label={`Reverse transfer ${g.description}`}
+                    onClick={() => void handleDeleteTransfer(g)}
                   >
                     Reverse
                   </button>
@@ -484,6 +538,7 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
             <input
               type="text"
               class={`${styles.input} ${styles.inputGrow}`}
+              aria-label="New household name"
               placeholder="New household name (e.g. Home)"
               value={newHouseholdName()}
               onInput={(e) => setNewHouseholdName(e.currentTarget.value)}
@@ -504,6 +559,7 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
             <input
               type="text"
               class={`${styles.input} ${styles.inputGrow}`}
+              aria-label="Household invite token"
               placeholder="Paste invite token"
               value={acceptToken()}
               onInput={(e) => setAcceptToken(e.currentTarget.value)}
@@ -531,29 +587,45 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
 
                   <div class={styles.list}>
                     <For each={h.members}>
-                      {(m) => (
-                        <div class={styles.listRow}>
-                          <span>
-                            {m.email || m.username || `User #${m.user_id}`} ({m.role})
-                          </span>
-                          <Show
-                            when={
-                              m.is_self ||
-                              h.role === 'owner' ||
-                              (h.role === 'admin' && m.role !== 'owner')
-                            }
-                          >
-                            <button
-                              type="button"
-                              class={styles.btnDanger}
-                              disabled={busy()}
-                              onClick={() => void handleRemoveMember(h.id, m.user_id)}
+                      {(m) => {
+                        const memberLabel = m.email || m.username || `User #${m.user_id}`
+                        return (
+                          <div class={styles.listRow}>
+                            <span>
+                              {memberLabel} ({m.role})
+                            </span>
+                            <Show
+                              when={
+                                m.is_self ||
+                                h.role === 'owner' ||
+                                (h.role === 'admin' && m.role !== 'owner')
+                              }
                             >
-                              {m.is_self ? 'Leave' : 'Remove'}
-                            </button>
-                          </Show>
-                        </div>
-                      )}
+                              <button
+                                type="button"
+                                class={styles.btnDanger}
+                                disabled={busy()}
+                                aria-label={
+                                  m.is_self
+                                    ? `Leave ${h.name}`
+                                    : `Remove ${memberLabel} from ${h.name}`
+                                }
+                                onClick={() =>
+                                  void handleRemoveMember(
+                                    h.id,
+                                    h.name,
+                                    m.user_id,
+                                    memberLabel,
+                                    m.is_self
+                                  )
+                                }
+                              >
+                                {m.is_self ? 'Leave' : 'Remove'}
+                              </button>
+                            </Show>
+                          </div>
+                        )
+                      }}
                     </For>
                   </div>
 
@@ -566,15 +638,19 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
                       <input
                         type="email"
                         class={`${styles.input} ${styles.inputGrow}`}
+                        aria-label={`Invite email for ${h.name}`}
                         placeholder="partner@example.com"
-                        value={inviteEmail()}
-                        onInput={(e) => setInviteEmail(e.currentTarget.value)}
+                        value={inviteEmailFor(h.id)}
+                        onInput={(e) => setInviteEmailFor(h.id, e.currentTarget.value)}
                         data-test-id="household-invite-email"
                       />
                       <select
                         class={styles.select}
-                        value={inviteRole()}
-                        onChange={(e) => setInviteRole(e.currentTarget.value as 'member' | 'admin')}
+                        aria-label={`Invite role for ${h.name}`}
+                        value={inviteRoleFor(h.id)}
+                        onChange={(e) =>
+                          setInviteRoleFor(h.id, e.currentTarget.value as 'member' | 'admin')
+                        }
                       >
                         <option value="member">Member</option>
                         <option value="admin">Admin</option>
@@ -582,7 +658,7 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
                       <button
                         type="submit"
                         class={styles.btnPrimary}
-                        disabled={busy() || !inviteEmail().trim()}
+                        disabled={busy() || !inviteEmailFor(h.id).trim()}
                         data-test-id="household-invite-submit"
                       >
                         Create invite
@@ -604,6 +680,10 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
 
             <Show when={ownedProfiles().length > 0}>
               <div class={styles.subHeading}>Profile visibility</div>
+              <p class={styles.muted} data-test-id="household-visibility-help">
+                Household shared gives members read and write access. Household summary shares
+                aggregate totals and charts only, never individual transactions or accounts.
+              </p>
               <div class={styles.list}>
                 <For each={ownedProfiles()}>
                   {(prof) => {
@@ -626,9 +706,16 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
                             value={currentVis()}
                             disabled={busy()}
                             onChange={(e) => {
+                              const prevVis = currentVis()
                               const nextVis = e.currentTarget.value as ProfileVisibility
                               const nextHid = nextVis === 'private' ? null : defaultHouseholdId()
-                              void handleUpdateVisibility(prof.id, nextVis, nextHid)
+                              void handleUpdateVisibility(
+                                prof.id,
+                                nextVis,
+                                nextHid,
+                                e.currentTarget,
+                                prevVis
+                              )
                             }}
                           >
                             {(Object.keys(VISIBILITY_LABELS) as ProfileVisibility[]).map((v) => (
@@ -644,9 +731,16 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
                               value={String(defaultHouseholdId() ?? '')}
                               disabled={busy()}
                               onChange={(e) => {
+                                const prevHid = String(defaultHouseholdId() ?? '')
                                 const hid = Number(e.currentTarget.value)
                                 if (Number.isInteger(hid) && hid > 0) {
-                                  void handleUpdateVisibility(prof.id, currentVis(), hid)
+                                  void handleUpdateVisibility(
+                                    prof.id,
+                                    currentVis(),
+                                    hid,
+                                    e.currentTarget,
+                                    prevHid
+                                  )
                                 }
                               }}
                             >
@@ -708,7 +802,12 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
               </button>
             </div>
 
-            <form class={styles.formGrid} onSubmit={(e) => void handleSubmitTransfer(e)}>
+            <form class={styles.formGrid} novalidate onSubmit={(e) => void handleSubmitTransfer(e)}>
+              <Show when={transferError()}>
+                <div class={styles.inlineError} role="alert" data-test-id="cross-transfer-error">
+                  {transferError()}
+                </div>
+              </Show>
               <div class={styles.fieldRow}>
                 <label class={styles.field}>
                   <span class={styles.fieldLabel}>From profile</span>
@@ -800,10 +899,23 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
                     min="0.01"
                     class={styles.input}
                     value={amount()}
-                    onInput={(e) => setAmount(e.currentTarget.value)}
+                    aria-invalid={amountError() ? 'true' : undefined}
+                    onInput={(e) => {
+                      setAmount(e.currentTarget.value)
+                      if (amountError()) setAmountError(null)
+                    }}
                     required
                     data-test-id="cross-transfer-amount"
                   />
+                  <Show when={amountError()}>
+                    <span
+                      class={styles.fieldError}
+                      role="alert"
+                      data-test-id="cross-transfer-amount-error"
+                    >
+                      {amountError()}
+                    </span>
+                  </Show>
                 </label>
 
                 <label class={styles.field}>

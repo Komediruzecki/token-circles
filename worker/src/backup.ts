@@ -859,20 +859,52 @@ export async function restoreBackup(
       );
     await runChunks(DB, parentUpdates);
 
+    // Remap cross-profile transfer_group_id values to fresh UUIDs when at least two restored
+    // profiles share a group; strip transfer_group_id/transfer_role otherwise so restoring a
+    // backup can never attach legs to another user's live transfer group.
+    const groupProfiles = new Map<string, Set<number>>();
+    for (const row of data.transactions) {
+      if (typeof row.transfer_group_id === 'string' && row.transfer_group_id.trim()) {
+        const mappedPid = mapped(profileMap, row.profile_id, 'transactions.profile_id', false);
+        if (typeof mappedPid === 'number') {
+          let set = groupProfiles.get(row.transfer_group_id);
+          if (!set) {
+            set = new Set<number>();
+            groupProfiles.set(row.transfer_group_id, set);
+          }
+          set.add(mappedPid);
+        }
+      }
+    }
+    const remappedGroups = new Map<string, string>();
+    for (const [oldGroupId, pidsInGroup] of groupProfiles) {
+      if (pidsInGroup.size >= 2) {
+        remappedGroups.set(oldGroupId, crypto.randomUUID());
+      }
+    }
+
     const transactionMap = await insertMappedRows(
       'transactions',
       data.transactions,
-      (row, index) => ({
-        ...withProfile(row, `transactions[${index}]`),
-        category_id: mapped(categoryMap, row.category_id, `transactions[${index}].category_id`),
-        account_id: mapped(accountMap, row.account_id, `transactions[${index}].account_id`),
-        transfer_account_id: mapped(
-          accountMap,
-          row.transfer_account_id,
-          `transactions[${index}].transfer_account_id`
-        ),
-        receipt_id: null,
-      })
+      (row, index) => {
+        const newGroupId =
+          typeof row.transfer_group_id === 'string'
+            ? remappedGroups.get(row.transfer_group_id)
+            : undefined;
+        return {
+          ...withProfile(row, `transactions[${index}]`),
+          category_id: mapped(categoryMap, row.category_id, `transactions[${index}].category_id`),
+          account_id: mapped(accountMap, row.account_id, `transactions[${index}].account_id`),
+          transfer_account_id: mapped(
+            accountMap,
+            row.transfer_account_id,
+            `transactions[${index}].transfer_account_id`
+          ),
+          transfer_group_id: newGroupId ?? null,
+          transfer_role: newGroupId ? (row.transfer_role ?? null) : null,
+          receipt_id: null,
+        };
+      }
     );
 
     await insertRows('budgets', data.budgets, (row, index) => ({

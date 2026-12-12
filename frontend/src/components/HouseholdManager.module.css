@@ -261,6 +261,21 @@
   gap: 4px;
 }
 
+.fieldError {
+  font-size: 12px;
+  color: var(--expense-text, var(--danger));
+}
+
+.inlineError {
+  padding: 9px 11px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in oklab, var(--expense-text, var(--danger)) 40%, var(--border));
+  background: color-mix(in oklab, var(--expense-text, var(--danger)) 10%, transparent);
+  color: var(--expense-text, var(--danger));
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+
 .fieldLabel {
   font-size: 12px;
   font-weight: 500;

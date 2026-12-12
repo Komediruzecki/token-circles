@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import type { AppEnv } from '../index';
 import { requireAuth } from '../auth';
-import { getProfileIds } from '../profile';
+import { getDetailProfileIds, getSummaryProfileIds } from '../profile';
 import * as db from '../db';
 import { localNow, localToday } from '../local-date';
 import {
@@ -42,8 +42,10 @@ interface AccountRow {
 
 // ── GET /api/dashboard ────────────────────────────────────────────────────────
 dashboardRoutes.get('/api/dashboard', requireAuth, async (c) => {
-  const pids = await getProfileIds(c);
+  const pids = await getSummaryProfileIds(c);
+  const detailPids = await getDetailProfileIds(c);
   const inClause = pids.map(() => '?').join(',');
+  const detailInClause = detailPids.map(() => '?').join(',');
   const includeExcluded = includeExcludedFromRequest(c);
   const exclSql = excludeCategorySql(includeExcluded, 'c');
   const tagId = tagIdFromRequest(c);
@@ -140,14 +142,18 @@ dashboardRoutes.get('/api/dashboard', requireAuth, async (c) => {
   const momIncomeDelta = windowed ? null : summary.income - prevSummary.income;
   const momExpenseDelta = windowed ? null : summary.expense - prevSummary.expense;
 
-  const recent = await db.all(
-    c.env.DB,
-    `SELECT t.*, c.name as category_name, c.color as category_color, c.icon as category_icon FROM transactions t LEFT JOIN categories c ON t.category_id = c.id AND c.profile_id = t.profile_id WHERE t.profile_id IN (${inClause}) AND t.date >= ? AND t.date <= ?${tagFilter.sql} ORDER BY t.date DESC, t.id DESC LIMIT 10`,
-    ...pids,
-    startDate,
-    endDate,
-    ...tagFilter.params
-  );
+  const detailTagFilter = tagFilterClause(tagId, detailPids, 't');
+  const recent =
+    detailPids.length === 0
+      ? []
+      : await db.all(
+          c.env.DB,
+          `SELECT t.*, c.name as category_name, c.color as category_color, c.icon as category_icon FROM transactions t LEFT JOIN categories c ON t.category_id = c.id AND c.profile_id = t.profile_id WHERE t.profile_id IN (${detailInClause}) AND t.date >= ? AND t.date <= ?${detailTagFilter.sql} ORDER BY t.date DESC, t.id DESC LIMIT 10`,
+          ...detailPids,
+          startDate,
+          endDate,
+          ...detailTagFilter.params
+        );
 
   // Category breakdown for expenses.
   const expenseByCategory = await db.all(
@@ -201,11 +207,14 @@ dashboardRoutes.get('/api/dashboard', requireAuth, async (c) => {
   // rule for when a bill falls due next (shared/billSchedule.ts), five at most. It read the due date
   // a bill was saved with, which marking it paid never moves, so a monthly bill left the card for
   // good once that first date had passed; and it listed paused bills.
-  const bills = await db.all<ScheduledBill & Record<string, unknown>>(
-    c.env.DB,
-    `SELECT b.*, p.name as profile_name FROM bills b LEFT JOIN profiles p ON b.profile_id = p.id WHERE b.profile_id IN (${inClause})`,
-    ...pids
-  );
+  const bills =
+    detailPids.length === 0
+      ? []
+      : await db.all<ScheduledBill & Record<string, unknown>>(
+          c.env.DB,
+          `SELECT b.*, p.name as profile_name FROM bills b LEFT JOIN profiles p ON b.profile_id = p.id WHERE b.profile_id IN (${detailInClause})`,
+          ...detailPids
+        );
   const upcomingBills = dueWithin(bills, localToday(c), 30).slice(0, 5);
 
   const dataScope = await queryDataScopeSummary(
@@ -233,8 +242,10 @@ dashboardRoutes.get('/api/dashboard', requireAuth, async (c) => {
 // ── GET /api/dashboard/summary ────────────────────────────────────────────────
 // Registered before nothing dynamic, but kept ordered with the rest for clarity.
 dashboardRoutes.get('/api/dashboard/summary', requireAuth, async (c) => {
-  const pids = await getProfileIds(c);
+  const pids = await getSummaryProfileIds(c);
+  const detailPids = await getDetailProfileIds(c);
   const inClause = pids.map(() => '?').join(',');
+  const detailInClause = detailPids.map(() => '?').join(',');
   const includeExcluded = includeExcludedFromRequest(c);
   const exclSql = excludeCategorySql(includeExcluded, 'c');
   const tagId = tagIdFromRequest(c);
@@ -291,21 +302,25 @@ dashboardRoutes.get('/api/dashboard/summary', requireAuth, async (c) => {
   }
   summary.balance = summary.income - summary.expense;
 
-  const recent = await db.all(
-    c.env.DB,
-    `
+  const detailTagFilter = tagFilterClause(tagId, detailPids, 't');
+  const recent =
+    detailPids.length === 0
+      ? []
+      : await db.all(
+          c.env.DB,
+          `
     SELECT t.*, c.name as category_name, c.color as category_color, c.icon as category_icon
     FROM transactions t
     LEFT JOIN categories c ON t.category_id = c.id AND c.profile_id = t.profile_id
-    WHERE t.profile_id IN (${inClause}) AND t.date >= ? AND t.date < ?${tagFilter.sql}
+    WHERE t.profile_id IN (${detailInClause}) AND t.date >= ? AND t.date < ?${detailTagFilter.sql}
     ORDER BY t.date DESC, t.id DESC
     LIMIT 10
     `,
-    ...pids,
-    startDate,
-    endDate,
-    ...tagFilter.params
-  );
+          ...detailPids,
+          startDate,
+          endDate,
+          ...detailTagFilter.params
+        );
 
   const yearStart = `${y}-01-01`;
   const ytd = await db.all<TypeTotalRow>(
@@ -395,7 +410,7 @@ dashboardRoutes.get('/api/dashboard/summary', requireAuth, async (c) => {
 
 // ── GET /api/dashboard/charts ─────────────────────────────────────────────────
 dashboardRoutes.get('/api/dashboard/charts', requireAuth, async (c) => {
-  const pids = await getProfileIds(c);
+  const pids = await getSummaryProfileIds(c);
   const inClause = pids.map(() => '?').join(',');
   const includeExcluded = includeExcludedFromRequest(c);
   const exclSql = excludeCategorySql(includeExcluded, 'c');
@@ -490,16 +505,21 @@ dashboardRoutes.get('/api/dashboard/charts', requireAuth, async (c) => {
 
 // ── GET /api/dashboard/net-worth ──────────────────────────────────────────────
 dashboardRoutes.get('/api/dashboard/net-worth', requireAuth, async (c) => {
-  const pids = await getProfileIds(c);
+  const pids = await getSummaryProfileIds(c);
+  const detailPids = await getDetailProfileIds(c);
   const inClause = pids.map(() => '?').join(',');
+  const detailSet = new Set(detailPids);
 
-  // Account balances.
-  const accounts = await db.all<AccountRow>(
+  // Account balances: sum across summaryPids for totalNetWorth, expose individual rows only for detailPids.
+  const allAccounts = await db.all<AccountRow & { profile_id: number }>(
     c.env.DB,
-    `SELECT id, name, type, currency, balance FROM accounts WHERE profile_id IN (${inClause})`,
+    `SELECT id, name, type, currency, balance, profile_id FROM accounts WHERE profile_id IN (${inClause})`,
     ...pids
   );
-  const totalNetWorth = accounts.reduce((sum, a) => sum + (a.balance || 0), 0);
+  const totalNetWorth = allAccounts.reduce((sum, a) => sum + (a.balance || 0), 0);
+  const accounts: AccountRow[] = allAccounts
+    .filter((a) => detailSet.has(a.profile_id))
+    .map(({ id, name, type, currency, balance }) => ({ id, name, type, currency, balance }));
 
   // Monthly net flow (income - expense) across all transactions.
   const net = internalTransferNettingSql('', pids);

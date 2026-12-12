@@ -9,6 +9,32 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
+### Security, Parity, and UX Hardening (Households, Trace Drawer, Bank Rules, InfoTip)
+
+- **Household authorization & destructive-route isolation (`worker/src/profile.ts`, `worker/src/routes/profiles.ts`, `worker/src/routes/transactions.ts`, `worker/src/routes/account.ts`, `worker/src/routes/households.ts`, `worker/src/routes/dashboard.ts`, `worker/src/routes/analytics.ts`, `worker/src/routes/reports.ts`, `worker/src/backup.ts`):**
+  - Scoped `DELETE /api/transactions` balance reset strictly to the active write profile (`pid`) and unlinked counterpart cross-profile legs before deletion.
+  - Restricted `DELETE /api/profile/data` strictly to the profile owner (`403` for non-owner shared household members).
+  - Enforced `household_summary` visibility on the backend via `'summary'` vs `'read'` access modes: summary profiles contribute to aggregate routes (Dashboard, Analytics, P&L/Annual/Monthly reports) with empty detail lists (`recentTransactions`, `upcomingBills`, `accounts`), while raw-record routes reject direct `household_summary` access with `403`.
+  - Scoped orphan household cleanup during account deletion and last-member removal strictly to the user's own households after clearing lingering profile links; enforced membership atomically inside `PUT /api/profiles/:id/visibility` and household creation batches.
+  - Remapped multi-profile `transfer_group_id` values on backup restore and stripped unmatched/forged group IDs.
+- **Cross-profile transfer integrity & combined-view parity (`worker/src/routes/transfers.ts`, `worker/src/routes/transactions.ts`, `worker/src/routes/reports.ts`, `worker/src/routes/tags.ts`, `worker/src/tag-filter.ts`, `worker/src/cross-profile-netting.ts`, `frontend/src/core/storage/handlers/transfers.ts`, `transactions.ts`, `reports.ts`, `tagRules.ts`):**
+  - Rejected cross-currency transfers (`400`) and single-leg edits/deletes/bulk mutations on `transfer_group_id` rows (`409 Conflict`) in both Worker and local-first runtimes.
+  - Added server-side and local-first `tagId`/`tag_ids`, `exclude_excluded`, `net_transfers`, `uncategorised`, `sort=amount_abs`, and `with_total=1` support to `GET /api/transactions`, plus combined-view netting on Reports and exclusion/netting parity on Tags summaries.
+  - Reduced bound-parameter growth on multi-profile queries via `tg.profile_id = t.profile_id` and `json_each(?)`.
+- **TraceDrawer & deep-link polish (`shared/transactionFilterUrl.ts`, `frontend/src/components/TraceDrawer.tsx`, `TraceDrawer.module.css`, `Dashboard.tsx`, `Analytics.tsx`, `Transactions.tsx`, `OverviewDeck.tsx`, `CategoryOrbits.tsx`):**
+  - Propagated `excludeExcluded` and `netTransfers` scope flags into Trace queries and `#transactions` deep-links so top contributors and entry counts match traced metrics across both runtimes.
+  - Applied trace date windows locally in `Transactions.tsx` without mutating global `periodStore`; fixed Analytics week-view bar traces using `weeksOfMonth`/`daysOfWeek`; synced Dashboard/Analytics tag filters to the URL hash and closed `TraceDrawer` on route change; removed API paths and em dashes from user-facing trace text.
+- **Bank import rules sync & editor polish (`shared/bankImport/rulesSpec.ts`, `frontend/src/core/bankImport/rulesCheck.ts`, `frontend/src/features/import/importFlow.ts`, `BankRulesEditor.tsx`, `Import.module.css`):**
+  - Added `buildPersonalRulesSpec` so browser edits preserve `mode: 'extend'` (storing only personal deltas unless built-in keywords were deleted).
+  - Enforced server length/count limits in client checks, surfaced sync/reset/export errors inline, persisted legacy-banner dismissals, added conflict detection with merge/keep-server choices, added a collapsible `"How rules export & import work"` guide, guarded CSV exports against spreadsheet formula injection, and stacked `.ruleRow` vertically on phones with >= 44 px touch targets.
+- **Keyboard-accessible interactive `InfoTip` & `HouseholdManager` polish (`frontend/src/components/InfoTip.tsx`, `InfoTip.module.css`, `HouseholdManager.tsx`, `HouseholdManager.module.css`):**
+  - Enabled keyboard Tab/ArrowDown/Enter focus transfer into portalled interactive panels (making `<DataScopeInfo />`'s `"Include excluded in this view"` toggle keyboard-reachable) with Shift+Tab/Tab/Escape return to trigger.
+  - Added `household_summary` visibility helper text, accessible labels on all household forms, per-household invite state, `showConfirm` guards on Reverse/Leave/Remove, humanized role labels, and inline transfer modal validation/server errors.
+- **Phone shell & font-check parity (`frontend/src/components/OrbitRail/RailDrawer.module.css`, `frontend/tests/import.spec.ts`):**
+  - Offset top toasts under the 44 px phone top strip when the Orbit add fan is open (matching dialogs), preventing toasts from covering the drawer toggle.
+  - Updated `expectWordsApart` in `frontend/tests/import.spec.ts` to check loaded `FontFace` entries directly so ASCII headings pass when `latin-ext` remains intentionally unloaded.
+- **Tests:** `worker/test/household-access-integrity.test.ts`, `frontend/src/core/storage/__tests__/crossProfileIntegrity.test.ts`, plus expanded coverage in `transactionFilterUrl.test.ts`, `TraceDrawer.test.tsx`, `transactionsTraceFilter.test.tsx`, `DataScopeInfo.test.tsx`, `HouseholdManager.test.tsx`, and `bankRulesSync.test.tsx`.
+
 ### Orbit rail on phones and touch screens: polish and add-fan interplay
 
 - **Phone drawer and Orbit add fan interplay (`RailDrawer.tsx`, `RailDrawer.module.css`, `OrbitAdd.tsx`, `OrbitAdd.module.css`, `App.tsx`):** Opening the phone drawer closes an open add fan and keeps both the add button and any closing fan under the drawer's scrim (`z-index: 90` under `99`); single-key `N`/`T` shortcuts stand aside while the drawer is open; opening the add fan holds the document still with the counted `lockDocumentScroll()` lock on desktop and phone alike; the status-bar inset (`body::before`) fades consistently across both overlays without flashing on close.

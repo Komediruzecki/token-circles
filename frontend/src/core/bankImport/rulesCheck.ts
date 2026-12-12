@@ -7,6 +7,15 @@
  * otherwise. Now it is marked at the part that is missing, and nothing is saved until it is filled
  * in or removed. A row left wholly empty is still dropped: it says nothing to keep.
  */
+import {
+  BANK_IMPORT_RULES_MESSAGES,
+  MAX_CATEGORY_NAME_LEN,
+  MAX_CATEGORY_RULES,
+  MAX_COUNTERPARTS,
+  MAX_KEYWORD_LEN,
+  MAX_KEYWORDS_PER_RULE,
+  MAX_TRANSFER_KEYWORDS,
+} from '../../../../shared/bankImport/rulesSpec'
 import type { FieldErrors } from '../../../../shared/refusal'
 
 /** A category rule as the editor holds it: the keywords as the person typed them. */
@@ -57,25 +66,68 @@ export function keywordsOf(text: string): string[] {
     .filter(Boolean)
 }
 
-/** Each rule's missing part, as `categoryRules.<i>.<field>` or `counterparts.<i>.<field>`. */
+/** Each rule's missing part or server-limit violation, as `categoryRules.<i>.<field>` or `counterparts.<i>.<field>`. */
 export function checkBankRuleDrafts(drafts: {
   categoryRules: readonly CategoryRuleDraft[]
+  transferKeywords?: string
   counterparts: readonly CounterpartDraft[]
 }): FieldErrors {
   const fields: FieldErrors = {}
+  const activeRules = drafts.categoryRules.filter(
+    (r) => r.category.trim() !== '' || keywordsOf(r.keywords).length > 0
+  )
+  if (activeRules.length > MAX_CATEGORY_RULES) {
+    fields['categoryRules.0.category'] = BANK_IMPORT_RULES_MESSAGES.tooManyRules
+  }
   drafts.categoryRules.forEach((rule, index) => {
-    const named = rule.category.trim() !== ''
-    const matched = keywordsOf(rule.keywords).length > 0
-    if (named === matched) return
-    if (named) fields[`categoryRules.${index}.keywords`] = BANK_RULE_MESSAGES.keywords
-    else fields[`categoryRules.${index}.category`] = BANK_RULE_MESSAGES.category
+    const category = rule.category.trim()
+    const keywords = keywordsOf(rule.keywords)
+    const named = category !== ''
+    const matched = keywords.length > 0
+    if (named !== matched) {
+      if (named) fields[`categoryRules.${index}.keywords`] = BANK_RULE_MESSAGES.keywords
+      else fields[`categoryRules.${index}.category`] = BANK_RULE_MESSAGES.category
+      return
+    }
+    if (!named) return
+    if (category.length > MAX_CATEGORY_NAME_LEN) {
+      fields[`categoryRules.${index}.category`] = BANK_IMPORT_RULES_MESSAGES.category
+    }
+    if (keywords.length > MAX_KEYWORDS_PER_RULE) {
+      fields[`categoryRules.${index}.keywords`] = BANK_IMPORT_RULES_MESSAGES.keywords
+    } else if (keywords.some((kw) => kw.length > MAX_KEYWORD_LEN)) {
+      fields[`categoryRules.${index}.keywords`] = BANK_IMPORT_RULES_MESSAGES.keyword
+    }
   })
+
+  if (drafts.transferKeywords !== undefined) {
+    const trKeywords = keywordsOf(drafts.transferKeywords)
+    if (
+      trKeywords.length > MAX_TRANSFER_KEYWORDS ||
+      trKeywords.some((kw) => kw.length > MAX_KEYWORD_LEN)
+    ) {
+      fields.transferKeywords = BANK_IMPORT_RULES_MESSAGES.transferKeywords
+    }
+  }
+
+  const activeCounterparts = drafts.counterparts.filter(
+    (c) => c.signature.trim() !== '' || c.account !== ''
+  )
+  if (activeCounterparts.length > MAX_COUNTERPARTS) {
+    fields['counterparts.0.signature'] = BANK_IMPORT_RULES_MESSAGES.counterparts
+  }
   drafts.counterparts.forEach((counterpart, index) => {
-    const signed = counterpart.signature.trim() !== ''
+    const sig = counterpart.signature.trim()
+    const signed = sig !== ''
     const chosen = counterpart.account !== ''
-    if (signed === chosen) return
-    if (signed) fields[`counterparts.${index}.account`] = BANK_RULE_MESSAGES.account
-    else fields[`counterparts.${index}.signature`] = BANK_RULE_MESSAGES.signature
+    if (signed !== chosen) {
+      if (signed) fields[`counterparts.${index}.account`] = BANK_RULE_MESSAGES.account
+      else fields[`counterparts.${index}.signature`] = BANK_RULE_MESSAGES.signature
+      return
+    }
+    if (signed && sig.length > MAX_KEYWORD_LEN) {
+      fields[`counterparts.${index}.signature`] = BANK_IMPORT_RULES_MESSAGES.keyword
+    }
   })
   return fields
 }

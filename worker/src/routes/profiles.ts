@@ -179,10 +179,20 @@ profilesRoutes.delete('/api/profiles/:id', requireAuth, async (c) => {
 });
 
 // DELETE — wipe the active profile's data, keep the profile, reseed default categories.
+// Strictly owner-only: a shared household member cannot wipe the owner's entire profile.
 profilesRoutes.delete('/api/profile/data', requireAuth, async (c) => {
   const rl = await enforce(c, `destroy:${c.get('userId')}`, 10, 3600);
   if (rl) return rl;
   const pid = await getProfileId(c);
+  const owned = await db.first(
+    c.env.DB,
+    'SELECT id FROM profiles WHERE id = ? AND user_id = ?',
+    pid,
+    c.get('userId')
+  );
+  if (!owned) {
+    throw new HttpError(403, 'Only the profile owner can reset all data for this profile');
+  }
   await clearProfileData(c.env, [pid]);
   return c.json({ ok: true, message: 'Profile data reset successfully' });
 });

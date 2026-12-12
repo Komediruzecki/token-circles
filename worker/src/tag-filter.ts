@@ -13,13 +13,12 @@ export function tagIdFromRequest(c: Context): number | null {
 
 export function tagFilterClause(
   tagId: number | null,
-  pids: readonly number[],
+  _pids: readonly number[],
   txAlias = 't'
 ): { sql: string; params: unknown[] } {
   if (tagId === null) return { sql: '', params: [] };
-  const inClause = pids.map(() => '?').join(',');
   return {
-    sql: ` AND EXISTS (SELECT 1 FROM transaction_tags tt JOIN tags tg ON tg.id = tt.tag_id WHERE tt.transaction_id = ${txAlias}.id AND tt.tag_id = ? AND tg.profile_id IN (${inClause}))`,
-    params: [tagId, ...pids],
+    sql: ` AND EXISTS (SELECT 1 FROM transaction_tags tt JOIN tags tg ON tg.id = tt.tag_id WHERE tt.transaction_id = ${txAlias}.id AND tt.tag_id = ? AND tg.profile_id = ${txAlias}.profile_id)`,
+    params: [tagId],
   };
 }

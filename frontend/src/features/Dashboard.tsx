@@ -9,9 +9,11 @@ import {
   createResource,
   createSignal,
   For,
+  onCleanup,
   Show,
   untrack,
 } from 'solid-js'
+import { parseTagIdParam } from '../../../shared/tagFilter'
 import BadgeRail from '../components/BadgeRail'
 import { getCategorySvg } from '../components/CategoryIcon'
 import { ChartErrorBoundary } from '../components/ChartErrorBoundary'
@@ -95,7 +97,44 @@ export default function Dashboard() {
   const [sankeyScope, setSankeyScope] = createSignal<DataScopeSummary | null>(null)
   const [includeExcluded, setIncludeExcluded] = createSignal(false)
   const toggleIncludeExcluded = () => setIncludeExcluded((v) => !v)
-  const [selectedTagId, setSelectedTagId] = createSignal<number | null>(null)
+  const readDashboardHashTagId = (): number | null => {
+    const raw = window.location.hash.replace(/^#/, '')
+    const q = raw.indexOf('?')
+    const route = q < 0 ? raw : raw.slice(0, q)
+    if (route !== '' && route !== 'dashboard') return null
+    if (q < 0) return null
+    const params = new URLSearchParams(raw.slice(q + 1))
+    return parseTagIdParam(params.get('tag') ?? params.get('tagId'))
+  }
+  const [selectedTagId, setSelectedTagId] = createSignal<number | null>(readDashboardHashTagId())
+  const syncDashboardTagHash = (id: number | null) => {
+    const raw = window.location.hash.replace(/^#/, '')
+    const q = raw.indexOf('?')
+    const route = q < 0 ? raw : raw.slice(0, q)
+    if (route !== '' && route !== 'dashboard') return
+    const next = id !== null ? `#dashboard?tag=${id}` : '#dashboard'
+    if (window.location.hash !== next) {
+      history.replaceState(history.state, '', next)
+    }
+  }
+  const onDashboardHashChange = () => {
+    const raw = window.location.hash.replace(/^#/, '')
+    const q = raw.indexOf('?')
+    const route = q < 0 ? raw : raw.slice(0, q)
+    if (route !== '' && route !== 'dashboard') {
+      setTrace(null)
+      return
+    }
+    const fromHash = readDashboardHashTagId()
+    if (fromHash !== null) setSelectedTagId(fromHash)
+  }
+  window.addEventListener('hashchange', onDashboardHashChange)
+  onCleanup(() => {
+    window.removeEventListener('hashchange', onDashboardHashChange)
+  })
+  createEffect(() => {
+    syncDashboardTagHash(selectedTagId())
+  })
   const [tagsResource] = createResource(
     gatedSource('dashboard', () => [state.profileVersion, entityVersion('tags')].join('|')),
     async () => api.getTags().catch(() => [] as { id: number; name: string; color: string }[])
@@ -261,7 +300,7 @@ export default function Dashboard() {
       { label: 'Scope', value: 'All accounts in the selected profiles' },
     ],
     filter: { period: 'all' },
-    note: 'From /api/dashboard — account balances are maintained per transaction and not filtered by the selected period.',
+    note: 'Account balances update with every transaction and are not filtered by the selected period.',
   })
 
   const buildIncomeTrace = (): CalcTrace => ({
@@ -274,7 +313,7 @@ export default function Dashboard() {
       { label: 'Total', value: money(metrics()!.totalIncome) },
     ],
     filter: { ...periodFilter(), type: 'income' },
-    note: 'From /api/dashboard for the selected period.',
+    note: 'Includes income transactions in the selected period and active scope.',
   })
 
   const buildExpensesTrace = (): CalcTrace => ({
@@ -288,7 +327,7 @@ export default function Dashboard() {
     ],
     breakdown: expenseBreakdown(),
     filter: { ...periodFilter(), type: 'expense' },
-    note: 'From /api/dashboard for the selected period.',
+    note: 'Includes expense transactions in the selected period and active scope.',
   })
 
   const buildBalanceTrace = (): CalcTrace => {
@@ -334,15 +373,24 @@ export default function Dashboard() {
       const names = ds.excludedCategories.map((c) => c.name).join(', ')
       scope.push(`${ds.includeExcluded ? 'Including excluded' : 'Excluded'}: ${names}`)
     }
-    const attachTag = (f?: TransactionFilterParams) =>
-      f && tag && f.tag === undefined ? { ...f, tag: tag.id } : f
+    const shouldExclude = !includeExcluded()
+    const shouldNet = householdProfileIds().length > 1
+    const attachScope = (f?: TransactionFilterParams): TransactionFilterParams | undefined => {
+      if (!f) return f
+      return {
+        ...f,
+        ...(tag && f.tag === undefined ? { tag: tag.id } : {}),
+        ...(shouldExclude && f.excludeExcluded === undefined ? { excludeExcluded: true } : {}),
+        ...(shouldNet && f.netTransfers === undefined ? { netTransfers: true } : {}),
+      }
+    }
     return {
       ...raw,
       scope,
-      filter: attachTag(raw.filter),
+      filter: attachScope(raw.filter),
       breakdown: raw.breakdown?.map((item) => ({
         ...item,
-        filter: attachTag(item.filter),
+        filter: attachScope(item.filter),
       })),
     }
   })

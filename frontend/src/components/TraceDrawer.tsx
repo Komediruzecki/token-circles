@@ -6,7 +6,7 @@
  * account/profile breakdown, top contributing transactions (loaded on demand),
  * and a one-click CTA to open the matching filtered Transactions view.
  */
-import { createEffect, createMemo, createSignal, For, Show } from 'solid-js'
+import { createEffect, createMemo, createSignal, createUniqueId, For, Show } from 'solid-js'
 import {
   buildTransactionFilterHash,
   buildTransactionsApiQuery,
@@ -121,16 +121,14 @@ function matchesClientSideFilter(tx: Transaction, filter: TransactionFilterParam
 
 function needsClientNarrowing(filter: TransactionFilterParams): boolean {
   return Boolean(
-    filter.uncategorised ||
     (filter.category && filter.categoryId === undefined) ||
-    (filter.accountIds && filter.accountIds.length > 1) ||
-    filter.tag !== undefined ||
-    (filter.tagIds && filter.tagIds.length > 0)
+    (filter.accountIds && filter.accountIds.length > 1)
   )
 }
 
 export default function TraceDrawer(props: TraceDrawerProps) {
   const state = useAppState()
+  const headingId = createUniqueId()
   const [contributors, setContributors] = createSignal<Transaction[]>([])
   const [totalEntries, setTotalEntries] = createSignal<number | null>(null)
   const [loadingTx, setLoadingTx] = createSignal(false)
@@ -156,7 +154,10 @@ export default function TraceDrawer(props: TraceDrawerProps) {
     setContributors([])
     setTotalEntries(null)
 
-    const url = buildTransactionsApiQuery(filter, 200)
+    const url = buildTransactionsApiQuery(filter, 200, {
+      sortByAmountAbs: true,
+      withTotal: true,
+    })
     void apiHouseholdGet(url)
       .then((res) => {
         if (seq !== fetchSeq) return
@@ -258,7 +259,7 @@ export default function TraceDrawer(props: TraceDrawerProps) {
             class={styles.sheet}
             role="dialog"
             aria-modal="true"
-            aria-labelledby="trace-drawer-heading"
+            aria-labelledby={headingId}
             data-test-id="trace-drawer"
             onClick={(e) => {
               e.stopPropagation()
@@ -267,11 +268,7 @@ export default function TraceDrawer(props: TraceDrawerProps) {
             <div class={styles.header}>
               <div class={styles.headerMeta}>
                 <div class={styles.eyebrow}>Calculation trace</div>
-                <h2
-                  id="trace-drawer-heading"
-                  class={styles.title}
-                  data-test-id="trace-drawer-title"
-                >
+                <h2 id={headingId} class={styles.title} data-test-id="trace-drawer-title">
                   {trace().title}
                 </h2>
                 <Show when={trace().subtitle}>

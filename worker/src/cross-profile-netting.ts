@@ -14,12 +14,11 @@
 export function internalTransferNettingSql(
   tableAlias: string,
   pids: readonly number[]
-): { clause: string; params: number[] } {
+): { clause: string; params: unknown[] } {
   if (pids.length <= 1) return { clause: '', params: [] };
   const prefix = tableAlias ? `${tableAlias}.` : '';
-  const inClause = pids.map(() => '?').join(',');
   return {
-    clause: ` AND (${prefix}transfer_group_id IS NULL OR ${prefix}transfer_group_id NOT IN (SELECT transfer_group_id FROM transactions WHERE transfer_group_id IS NOT NULL AND profile_id IN (${inClause}) GROUP BY transfer_group_id HAVING COUNT(DISTINCT profile_id) > 1))`,
-    params: [...pids],
+    clause: ` AND (${prefix}transfer_group_id IS NULL OR ${prefix}transfer_group_id NOT IN (SELECT transfer_group_id FROM transactions WHERE transfer_group_id IS NOT NULL AND profile_id IN (SELECT value FROM json_each(?)) GROUP BY transfer_group_id HAVING COUNT(DISTINCT profile_id) > 1))`,
+    params: [JSON.stringify(pids)],
   };
 }

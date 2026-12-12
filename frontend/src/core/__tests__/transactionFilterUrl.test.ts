@@ -86,6 +86,44 @@ describe('shared/transactionFilterUrl', () => {
     expect(buildTransactionsApiQuery({ period: 'all', type: 'income' }, 200)).toBe(
       '/api/transactions?type=income&limit=200'
     )
+
+    expect(
+      buildTransactionsApiQuery(
+        {
+          from: '2026-03-01',
+          to: '2026-03-31',
+          type: 'expense',
+          tag: 7,
+          excludeExcluded: true,
+          netTransfers: true,
+        },
+        200,
+        { sortByAmountAbs: true, withTotal: true }
+      )
+    ).toBe(
+      '/api/transactions?startDate=2026-03-01&endDate=2026-03-31&type=expense&tagId=7&exclude_excluded=1&net_transfers=1&sort=amount_abs&order=desc&with_total=1&limit=200'
+    )
+  })
+
+  it('round-trips excludeExcluded and netTransfers flags in hash URLs', () => {
+    const hash = buildTransactionFilterHash({
+      from: '2026-03-01',
+      to: '2026-03-31',
+      type: 'expense',
+      excludeExcluded: true,
+      netTransfers: true,
+      trace: 'Expenses',
+    })
+    expect(hash).toContain('excludeExcluded=1')
+    expect(hash).toContain('netTransfers=1')
+    expect(parseTransactionFilterHash(hash)).toEqual({
+      from: '2026-03-01',
+      to: '2026-03-31',
+      type: 'expense',
+      excludeExcluded: true,
+      netTransfers: true,
+      trace: 'Expenses',
+    })
   })
 
   it('reports whether filter criteria are present', () => {

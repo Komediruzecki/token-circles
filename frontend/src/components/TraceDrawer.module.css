@@ -328,7 +328,7 @@
 }
 
 .footer {
-  padding: 14px 20px;
+  padding: 14px 20px calc(14px + env(safe-area-inset-bottom, 0px));
   border-top: 1px solid var(--border);
   display: flex;
   align-items: center;
@@ -343,6 +343,7 @@
   align-items: center;
   justify-content: center;
   gap: 8px;
+  min-height: 44px;
   padding: 10px 16px;
   background: var(--primary);
   color: var(--on-primary);
@@ -358,6 +359,7 @@
 }
 
 .secondaryBtn {
+  min-height: 44px;
   padding: 10px 14px;
   background: transparent;
   color: var(--text);
@@ -382,6 +384,12 @@
     width: 100%;
     height: auto;
     max-height: 86vh;
+    max-height: 86dvh;
     border-radius: 16px 16px 0 0;
+  }
+
+  .closeBtn {
+    min-width: 44px;
+    min-height: 44px;
   }
 }

@@ -23,6 +23,8 @@ export type {
   ProcessResult,
 } from '../../../../shared/bankImport'
 export {
+  buildPersonalRulesSpec,
+  checkBankImportRulesSpec,
   categorize,
   DEFAULT_CATEGORY_RULES,
   DEFAULT_CATEGORY_RULES_WORLDWIDE,

@@ -31,7 +31,16 @@ export interface TransactionFilterParams {
   tag?: number;
   tagIds?: number[];
   uncategorised?: boolean;
+  excludeExcluded?: boolean;
+  netTransfers?: boolean;
   trace?: string;
+}
+
+export interface TransactionsApiQueryOptions {
+  /** Sort by absolute base-currency amount descending (used by TraceDrawer top contributors). */
+  sortByAmountAbs?: boolean;
+  /** Request `{ rows, total }` envelope in local-first mode as well as Worker mode. */
+  withTotal?: boolean;
 }
 
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -105,6 +114,14 @@ export function buildTransactionFilterHash(params: TransactionFilterParams): str
 
   if (params.uncategorised) {
     qs.set('uncategorised', '1');
+  }
+
+  if (params.excludeExcluded) {
+    qs.set('excludeExcluded', '1');
+  }
+
+  if (params.netTransfers) {
+    qs.set('netTransfers', '1');
   }
 
   if (typeof params.trace === 'string' && params.trace.trim().length > 0) {
@@ -182,6 +199,18 @@ export function parseTransactionFilterHash(rawHash: string): TransactionFilterPa
     found = true;
   }
 
+  const excl = qs.get('excludeExcluded');
+  if (excl === '1' || excl === 'true') {
+    out.excludeExcluded = true;
+    found = true;
+  }
+
+  const net = qs.get('netTransfers');
+  if (net === '1' || net === 'true') {
+    out.netTransfers = true;
+    found = true;
+  }
+
   const trace = qs.get('trace')?.trim();
   if (trace) {
     out.trace = trace.slice(0, MAX_TRACE_LABEL_LEN);
@@ -192,12 +221,16 @@ export function parseTransactionFilterHash(rawHash: string): TransactionFilterPa
 }
 
 /**
- * Build a `/api/transactions?...` URL matching the subset of filter params
- * supported server-side by both the Worker and local-first handlers.
- * Callers can apply any remaining client-side filters (`category` by name,
- * `tagIds`, `uncategorised`) on the returned rows.
+ * Build a `/api/transactions?...` URL matching the filter params supported
+ * server-side by both the Worker and local-first handlers.
+ * Callers only need client-side narrowing for `category` by name (when
+ * `categoryId` is omitted) or multi-account selections (`accountIds.length > 1`).
  */
-export function buildTransactionsApiQuery(params: TransactionFilterParams, limit = 200): string {
+export function buildTransactionsApiQuery(
+  params: TransactionFilterParams,
+  limit = 200,
+  opts: TransactionsApiQueryOptions = {}
+): string {
   const qs = new URLSearchParams();
   if (params.period !== 'all' && isIsoDate(params.from) && isIsoDate(params.to)) {
     qs.set('startDate', params.from);
@@ -206,9 +239,13 @@ export function buildTransactionsApiQuery(params: TransactionFilterParams, limit
   if (params.type && VALID_TYPES.has(params.type)) {
     qs.set('type', params.type);
   }
-  const catId = toPositiveInt(params.categoryId);
-  if (catId !== null) {
-    qs.set('category_ids', String(catId));
+  if (params.uncategorised) {
+    qs.set('uncategorised', '1');
+  } else {
+    const catId = toPositiveInt(params.categoryId);
+    if (catId !== null) {
+      qs.set('category_ids', String(catId));
+    }
   }
   const singleAcc =
     toPositiveInt(params.accountId) ??
@@ -217,6 +254,31 @@ export function buildTransactionsApiQuery(params: TransactionFilterParams, limit
       : null);
   if (singleAcc !== null) {
     qs.set('account_id', String(singleAcc));
+  }
+  const tagIds = new Set<number>();
+  const singleTag = toPositiveInt(params.tag);
+  if (singleTag !== null) tagIds.add(singleTag);
+  for (const id of params.tagIds ?? []) {
+    const valid = toPositiveInt(id);
+    if (valid !== null) tagIds.add(valid);
+  }
+  if (tagIds.size === 1) {
+    qs.set('tagId', String([...tagIds][0]));
+  } else if (tagIds.size > 1) {
+    qs.set('tag_ids', [...tagIds].join(','));
+  }
+  if (params.excludeExcluded) {
+    qs.set('exclude_excluded', '1');
+  }
+  if (params.netTransfers) {
+    qs.set('net_transfers', '1');
+  }
+  if (opts.sortByAmountAbs) {
+    qs.set('sort', 'amount_abs');
+    qs.set('order', 'desc');
+  }
+  if (opts.withTotal) {
+    qs.set('with_total', '1');
   }
   if (Number.isInteger(limit) && limit > 0) {
     qs.set('limit', String(Math.min(limit, 1000)));

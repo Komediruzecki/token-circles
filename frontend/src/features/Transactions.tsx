@@ -44,6 +44,8 @@ import {
   Switch,
   untrack,
 } from 'solid-js'
+import { internalTransferGroupIds } from '../../../shared/crossProfileTransfer'
+import { isExcludedCategory } from '../../../shared/dataScope'
 import { formatMoment } from '../../../shared/dateFormat'
 import { parseTransactionFilterHash } from '../../../shared/transactionFilterUrl'
 import { isUncategorised } from '../../../shared/uncategorised'
@@ -63,7 +65,7 @@ import { accountTypeBadge } from '../core/accountTypes'
 import { api, errorStatus, getLocalCurrency, toast } from '../core/api'
 import { apiPut } from '../core/api'
 import { plainMessage } from '../core/apiError'
-import { activeProfileId, profileReadScope } from '../core/apiProfileScope'
+import { activeProfileId, householdProfileIds, profileReadScope } from '../core/apiProfileScope'
 import { bumpTagsVersion, useAppState } from '../core/appStore'
 import { receiptsLocked } from '../core/billingStore'
 import { showConfirm } from '../core/confirmStore'
@@ -91,7 +93,6 @@ import {
 import styles from './TransactionsPage.module.css'
 import type { TransactionFilterParams } from '../../../shared/transactionFilterUrl'
 import type { Category, Receipt, Tag, Transaction, TransactionType } from '../types/models'
-import type { Period } from '../utils/period'
 import type { TransactionFormValues } from './transactionForm'
 
 /**
@@ -187,13 +188,33 @@ export default function Transactions() {
   const [periodWidenedFor, setPeriodWidenedFor] = createSignal<string | null>(null)
   // Set when navigated here from TraceDrawer (`#transactions?...&trace=<label>`).
   const [traceBannerLabel, setTraceBannerLabel] = createSignal<string | null>(null)
-  let periodBeforeTrace: Period | null = null
+  // Local date-range override for Trace deep-links so following a trace never overwrites the
+  // global periodStore shared with Dashboard and Analytics.
+  const [traceRangeOverride, setTraceRangeOverride] = createSignal<
+    { from: string; to: string } | 'all' | null
+  >(null)
+  const [traceExcludeExcluded, setTraceExcludeExcluded] = createSignal(false)
+  const [traceNetTransfers, setTraceNetTransfers] = createSignal(false)
   let pendingHashFilter: TransactionFilterParams | null = null
   // On when the page was opened from Getting started's step for entries with no category
   // (`#transactions?uncategorised=1`, below): the list shows those entries alone.
   const [uncategorisedOnly, setUncategorisedOnly] = createSignal(false)
-  // The global focus period drives the date filter (any mode → a range; "all" → no bound).
-  const periodRange = () => (period().preset === 'all' ? null : toRange(period()))
+  // The global focus period drives the date filter unless a Trace deep-link provides a local window.
+  const periodRange = () => {
+    const override = traceRangeOverride()
+    if (override === 'all') return null
+    if (override) return override
+    return period().preset === 'all' ? null : toRange(period())
+  }
+  createEffect(
+    on(
+      period,
+      () => {
+        setTraceRangeOverride(null)
+      },
+      { defer: true }
+    )
+  )
   const [transactions, setTransactions] = createSignal<Transaction[]>([])
   const [initialLoad, setInitialLoad] = createSignal(true)
   const [selectedTransactions, setSelectedTransactions] = createSignal<number[]>([])
@@ -784,8 +805,31 @@ export default function Transactions() {
   // Calculate filtered results
   const filteredTransactions = createMemo(() => {
     const allTransactions = transactions()
+    const excludedCatIds = traceExcludeExcluded()
+      ? new Set(
+          categories()
+            .filter((c) => isExcludedCategory(c))
+            .map((c) => c.id)
+        )
+      : null
+    const selectedPids = traceNetTransfers() ? householdProfileIds() : []
+    const nettedGroups =
+      selectedPids.length > 1
+        ? internalTransferGroupIds(
+            allTransactions as Array<{ profile_id: number; transfer_group_id?: string | null }>,
+            selectedPids
+          )
+        : null
     const filtered = allTransactions.filter((tx) => {
       if (uncategorisedOnly() && !isUncategorisedEntry(tx)) return false
+
+      if (excludedCatIds && tx.category_id && excludedCatIds.has(tx.category_id)) {
+        return false
+      }
+
+      if (nettedGroups && tx.transfer_group_id && nettedGroups.has(tx.transfer_group_id)) {
+        return false
+      }
 
       // Filter by type
       if (filterType() !== 'all' && tx.type !== filterType()) {
@@ -1329,15 +1373,12 @@ export default function Transactions() {
    * Apply standardized deep-link filters (`#transactions?from=...&to=...&type=...&categoryId=...&accountId=...&tag=...&trace=...`).
    * Runs both at mount and on `hashchange` (because keep-alive keeps Transactions mounted across navigations).
    */
-  const applyStandardHashFilters = (fromHashChange: boolean) => {
+  const applyStandardHashFilters = (_fromHashChange: boolean) => {
     const parsed = parseTransactionFilterHash(window.location.hash)
     if (!parsed) return
     pendingHashFilter = parsed
 
     const isTrace = Boolean(parsed.trace)
-    if (isTrace && fromHashChange && periodBeforeTrace === null) {
-      periodBeforeTrace = period()
-    }
 
     batch(() => {
       if (isTrace) {
@@ -1346,6 +1387,8 @@ export default function Transactions() {
         setPeriodWidenedFor(null)
         setFilterType(parsed.type ?? 'all')
         setUncategorisedOnly(Boolean(parsed.uncategorised))
+        setTraceExcludeExcluded(Boolean(parsed.excludeExcluded))
+        setTraceNetTransfers(Boolean(parsed.netTransfers))
         setTraceBannerLabel(parsed.trace ?? null)
         setCurrentPage(1)
 
@@ -1366,7 +1409,18 @@ export default function Transactions() {
         } else if (tags().length > 0) {
           setSelectedTags(resolveTagFilter(parsed, tags()) ?? [])
         }
+
+        if (parsed.period === 'all') {
+          setTraceRangeOverride('all')
+        } else if (parsed.from && parsed.to) {
+          setTraceRangeOverride({ from: parsed.from, to: parsed.to })
+        } else {
+          setTraceRangeOverride(null)
+        }
       } else {
+        setTraceRangeOverride(null)
+        setTraceExcludeExcluded(false)
+        setTraceNetTransfers(false)
         if (parsed.type) setFilterType(parsed.type)
         if (categories().length > 0) {
           const catIds = resolveCategoryFilter(parsed, categories())
@@ -1385,25 +1439,22 @@ export default function Transactions() {
             }
           }
         }
-      }
-
-      if (parsed.period === 'all') {
-        setPeriod(fromPill('all'))
-      } else if (parsed.from && parsed.to) {
-        setPeriod({
-          mode: 'range',
-          year: Number(parsed.from.slice(0, 4)),
-          from: parsed.from,
-          to: parsed.to,
-          preset: 'custom',
-        })
+        if (parsed.period === 'all') {
+          setPeriod(fromPill('all'))
+        } else if (parsed.from && parsed.to) {
+          setPeriod({
+            mode: 'range',
+            year: Number(parsed.from.slice(0, 4)),
+            from: parsed.from,
+            to: parsed.to,
+            preset: 'custom',
+          })
+        }
       }
     })
   }
 
   const clearTraceFilters = () => {
-    const restorePeriod = periodBeforeTrace
-    periodBeforeTrace = null
     pendingHashFilter = null
     batch(() => {
       setFilterType('all')
@@ -1411,15 +1462,15 @@ export default function Transactions() {
       setSelectedAccountIds([])
       setSelectedTags([])
       setUncategorisedOnly(false)
+      setTraceRangeOverride(null)
+      setTraceExcludeExcluded(false)
+      setTraceNetTransfers(false)
       setSearchTerm('')
       setPeriodWidenedFor(null)
       setTraceBannerLabel(null)
       setCurrentPage(1)
     })
     history.replaceState(history.state, '', '#transactions')
-    if (restorePeriod) {
-      setPeriod(restorePeriod)
-    }
   }
 
   /**

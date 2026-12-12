@@ -49,6 +49,7 @@ export {
   BANK_IMPORT_RULES_MODES,
   BANK_IMPORT_RULES_MESSAGES,
   defaultBankImportRulesSpec,
+  buildPersonalRulesSpec,
   exportBankImportRulesJson,
   checkBankImportRulesSpec,
   resolveEffectiveRules,

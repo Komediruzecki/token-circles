@@ -139,8 +139,11 @@ html:has([data-rail='drawer']) {
   scroll-padding-top: calc(env(safe-area-inset-top, 0px) + 44px);
 }
 
-/* A toast across the top, while a dialog is open, lands under the strip, clear of the toggle. */
-html:has([data-rail='drawer']):has([aria-modal='true']) [data-toast-container] {
+/* A toast across the top, while a dialog or the add fan is open, lands under the strip, clear of
+   the toggle. */
+html:has([data-rail='drawer']):has([aria-modal='true']) [data-toast-container],
+html:has([data-rail='drawer']):has([aria-controls='orbit-add-menu'][aria-expanded='true'])
+  [data-toast-container] {
   top: calc(env(safe-area-inset-top, 0px) + 44px + 0.5rem);
 }
 

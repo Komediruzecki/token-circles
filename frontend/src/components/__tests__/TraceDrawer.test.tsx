@@ -196,6 +196,102 @@ describe('TraceDrawer', () => {
     })
   })
 
+  it('honors excludeExcluded and netTransfers so trace rows and counts match dashboard metrics', async () => {
+    const db = await getDB()
+    await db.add('profiles', { id: 2, name: 'Joint', created_at: '2026-01-01T00:00:00.000Z' })
+    await db.add('accounts', {
+      id: 2,
+      profile_id: 2,
+      name: 'Joint Checking',
+      type: 'checking',
+      balance: 0,
+      currency: 'EUR',
+      created_at: '2026-01-01T00:00:00.000Z',
+    })
+    await db.add('categories', {
+      id: 12,
+      profile_id: 1,
+      name: 'Investments',
+      type: 'expense',
+      color: '#6366f1',
+      icon: 'trending-up',
+      parent_id: null,
+      tax_deductible: false,
+      exclude_from_totals: true,
+      created_at: '2026-01-01T00:00:00.000Z',
+    })
+    await db.add('transactions', {
+      id: 4,
+      profile_id: 1,
+      account_id: 1,
+      category_id: 12,
+      type: 'expense',
+      amount: 900,
+      currency: 'EUR',
+      description: 'ETF Investment',
+      date: '2026-03-19',
+      reconciled: false,
+      created_at: '2026-03-19T10:00:00.000Z',
+    })
+    await db.add('transactions', {
+      id: 5,
+      profile_id: 1,
+      account_id: 1,
+      category_id: 10,
+      type: 'expense',
+      amount: 500,
+      currency: 'EUR',
+      description: 'Rent float',
+      date: '2026-03-20',
+      transfer_group_id: 'grp-1',
+      transfer_role: 'borrowed',
+      reconciled: false,
+      created_at: '2026-03-20T10:00:00.000Z',
+    })
+    await db.add('transactions', {
+      id: 6,
+      profile_id: 2,
+      account_id: 2,
+      category_id: null,
+      type: 'income',
+      amount: 500,
+      currency: 'EUR',
+      description: 'Rent float',
+      date: '2026-03-20',
+      transfer_group_id: 'grp-1',
+      transfer_role: 'borrowed',
+      reconciled: false,
+      created_at: '2026-03-20T10:00:00.000Z',
+    })
+    localStorage.setItem('selectedProfileIds', JSON.stringify([1, 2]))
+
+    const trace: CalcTrace = {
+      title: 'Expenses',
+      formula: 'Sum of non-excluded, netted expenses = 245.00',
+      inputs: [{ label: 'Total', value: '245.00' }],
+      filter: {
+        from: '2026-03-01',
+        to: '2026-03-31',
+        type: 'expense',
+        excludeExcluded: true,
+        netTransfers: true,
+      },
+    }
+
+    dispose = render(() => <TraceDrawer trace={trace} onClose={() => {}} />, host)
+
+    await vi.waitFor(() => {
+      const rows = host.querySelectorAll('[data-test-id="trace-drawer-tx-row"]')
+      expect(rows.length).toBe(3)
+      const text = host.textContent ?? ''
+      expect(text).not.toContain('ETF Investment')
+      expect(text).not.toContain('Rent float')
+      expect(
+        host.querySelector('[data-test-id="trace-drawer-open-transactions"]')?.textContent
+      ).toBe('Open in Transactions (3 entries)')
+    })
+  })
+
   it('closes when clicking the close button or pressing Escape', () => {
     const [active, setActive] = createSignal<CalcTrace | null>({
       title: 'Balance',

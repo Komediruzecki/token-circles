@@ -56,6 +56,14 @@ interface InfoTipProps {
 /** Keeps the panel inside the viewport with a margin, whichever edge it runs at. */
 const clamp = (value: number, min: number, max: number) => Math.min(Math.max(value, min), max)
 
+const FOCUSABLE_SELECTOR =
+  'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+
+function focusablesIn(container: HTMLElement | undefined): HTMLElement[] {
+  if (!container) return []
+  return Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR))
+}
+
 export default function InfoTip(props: InfoTipProps) {
   const panelId = createUniqueId()
   const [open, setOpen] = createSignal(false)
@@ -151,13 +159,21 @@ export default function InfoTip(props: InfoTipProps) {
     hide()
   }
 
+  const focusFirstInPanel = () => {
+    const targets = focusablesIn(panel)
+    if (targets.length > 0) targets[0]!.focus()
+  }
+
+  const returnFocusToTrigger = () => {
+    hide()
+    suppressFocusOpen = true
+    trigger.focus()
+  }
+
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.key === 'Escape' && open()) {
-      hide()
-      suppressFocusOpen = true
-      trigger.focus()
-      // When focus was already on the trigger no focus event fires to clear the flag;
-      // the eventual blur does.
+      e.preventDefault()
+      returnFocusToTrigger()
     }
   }
 
@@ -204,7 +220,8 @@ export default function InfoTip(props: InfoTipProps) {
         data-active={props.active ? 'true' : undefined}
         aria-label={props.label ?? props.text}
         aria-expanded={open()}
-        aria-describedby={open() ? panelId : undefined}
+        aria-describedby={!props.interactive && open() ? panelId : undefined}
+        aria-controls={props.interactive && open() ? panelId : undefined}
         onPointerEnter={(e) => {
           if (e.pointerType === 'mouse') show()
         }}
@@ -225,6 +242,17 @@ export default function InfoTip(props: InfoTipProps) {
           if (props.interactive && next && panel?.contains(next)) return
           setOpen(false)
         }}
+        onKeyDown={(e) => {
+          if (!props.interactive || !open()) return
+          if ((e.key === 'Tab' && !e.shiftKey) || e.key === 'ArrowDown') {
+            const targets = focusablesIn(panel)
+            if (targets.length > 0) {
+              e.preventDefault()
+              pinned = true
+              targets[0]!.focus()
+            }
+          }
+        }}
         onClick={(e) => {
           e.stopPropagation()
           if (open() && pinned) {
@@ -233,6 +261,11 @@ export default function InfoTip(props: InfoTipProps) {
           }
           pinned = true
           show()
+          // Keyboard activation (Enter / Space yields detail === 0): move focus into the
+          // portalled interactive panel so keyboard users can reach controls inside it.
+          if (props.interactive && e.detail === 0) {
+            queueMicrotask(focusFirstInPanel)
+          }
         }}
       >
         <svg
@@ -247,7 +280,14 @@ export default function InfoTip(props: InfoTipProps) {
           <circle cx="12" cy="12" r="10" />
           <path stroke-linecap="round" d="M12 16v-4m0-4h.01" />
           <Show when={props.active}>
-            <circle cx="20" cy="4" r="4" fill="var(--accent-warm, var(--primary))" stroke="none" />
+            <circle
+              cx="19.5"
+              cy="4.5"
+              r="4.5"
+              fill="var(--accent-warm, var(--primary))"
+              stroke="var(--card-bg, var(--bg))"
+              stroke-width="1.5"
+            />
           </Show>
         </svg>
       </button>
@@ -269,6 +309,25 @@ export default function InfoTip(props: InfoTipProps) {
               }}
               onPointerLeave={(e) => {
                 if (props.interactive && e.pointerType === 'mouse' && !pinned) scheduleHoverClose()
+              }}
+              onKeyDown={(e) => {
+                if (!props.interactive || e.key !== 'Tab') return
+                const targets = focusablesIn(panel)
+                if (targets.length === 0) return
+                const active = document.activeElement
+                if (e.shiftKey && active === targets[0]) {
+                  e.preventDefault()
+                  returnFocusToTrigger()
+                } else if (!e.shiftKey && active === targets[targets.length - 1]) {
+                  e.preventDefault()
+                  returnFocusToTrigger()
+                }
+              }}
+              onFocusOut={(e) => {
+                if (!props.interactive) return
+                const next = e.relatedTarget as Node | null
+                if (next && (panel?.contains(next) || trigger.contains(next))) return
+                hide()
               }}
               onClick={(e) => {
                 if (props.interactive) e.stopPropagation()

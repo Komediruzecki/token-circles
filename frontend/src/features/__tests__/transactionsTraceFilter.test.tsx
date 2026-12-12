@@ -1,8 +1,10 @@
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setPage } from '../../core/appStore'
+import { period as globalPeriod, setPeriod } from '../../core/periodStore'
 import { getDB } from '../../core/storage/idb'
 import { removeToast, toasts } from '../../core/toastStore'
+import { monthPeriod } from '../../utils/period'
 import Transactions from '../Transactions'
 
 let host: HTMLDivElement
@@ -117,7 +119,11 @@ afterEach(() => {
 })
 
 describe('Transactions trace deep-link banner and filter reset', () => {
-  it('applies standardized trace URL filters, shows the Trace banner, and clears cleanly', async () => {
+  it('applies standardized trace URL filters without mutating the global period, and clears cleanly', async () => {
+    // User starts with March 2026 selected globally (monthPeriod uses 0-based JS month index).
+    const initial = monthPeriod(2026, 2)
+    setPeriod(initial)
+
     window.location.hash =
       '#transactions?from=2026-03-01&to=2026-03-31&type=expense&categoryId=10&trace=Groceries'
     setPage('transactions')
@@ -131,20 +137,7 @@ describe('Transactions trace deep-link banner and filter reset', () => {
       expect(host.textContent).not.toContain('April Market')
     })
 
-    const clearBtn = host.querySelector<HTMLButtonElement>(
-      '[data-test-id="transactions-trace-clear"]'
-    )
-    expect(clearBtn).toBeTruthy()
-    clearBtn!.click()
-
-    await vi.waitFor(() => {
-      expect(host.querySelector('[data-test-id="transactions-trace-banner"]')).toBeNull()
-      // Same March date range stays active, but type & category filters are cleared so income shows too.
-      expect(host.textContent).toContain('Grocery Basket')
-      expect(host.textContent).toContain('March Paycheck')
-    })
-
-    // Navigating via hashchange while Transactions remains mounted applies the new trace filters.
+    // Opening a trace for another month (April) must NOT overwrite the global periodStore.
     window.location.hash =
       '#transactions?from=2026-04-01&to=2026-04-30&type=expense&trace=April+Spend'
     window.dispatchEvent(new HashChangeEvent('hashchange'))
@@ -154,6 +147,21 @@ describe('Transactions trace deep-link banner and filter reset', () => {
       expect(banner?.textContent).toContain('Filtered from Trace: April Spend')
       expect(host.textContent).toContain('April Market')
       expect(host.textContent).not.toContain('Grocery Basket')
+    })
+    expect(globalPeriod()).toEqual(initial)
+
+    const clearBtn = host.querySelector<HTMLButtonElement>(
+      '[data-test-id="transactions-trace-clear"]'
+    )
+    expect(clearBtn).toBeTruthy()
+    clearBtn!.click()
+
+    await vi.waitFor(() => {
+      expect(host.querySelector('[data-test-id="transactions-trace-banner"]')).toBeNull()
+      // Global March period remained untouched, and type/category filters are cleared so both March entries show.
+      expect(host.textContent).toContain('Grocery Basket')
+      expect(host.textContent).toContain('March Paycheck')
+      expect(host.textContent).not.toContain('April Market')
     })
   })
 })

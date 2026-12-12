@@ -198,6 +198,189 @@
   min-width: 0;
 }
 
+/* Bank rules editor layout, guide, banners, and mobile stacking. */
+.rulesWrap {
+  margin-top: 16px;
+}
+
+.rulesToolbar {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.rulesSyncSummary {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.rulesBanner {
+  margin-top: 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 12px;
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.rulesBannerText {
+  font-size: 13px;
+  line-height: 1.45;
+  flex: 1 1 240px;
+}
+
+.rulesBannerActions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.rulesForm {
+  margin-top: 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.rulesIoBar {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border);
+}
+
+.rulesIoActions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.rulesGuide {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 12px;
+  background: color-mix(in oklab, var(--bg-secondary) 45%, transparent);
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+
+.rulesGuideSummary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--text);
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.rulesGuideSummary::-webkit-details-marker {
+  display: none;
+}
+
+.rulesGuideBody {
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  line-height: 1.45;
+}
+
+.rulesGuideBody p {
+  margin: 0;
+}
+
+.rulesGuideBody strong {
+  color: var(--text);
+}
+
+.rulesError {
+  margin: 0;
+  font-size: 13px;
+  color: var(--expense-text, var(--danger-text));
+}
+
+.rulesImportPreview {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.rulesImportHeader {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.rulesImportTitle {
+  font-size: 13px;
+}
+
+.rulesStrategyLabel {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  font-size: 12px;
+}
+
+.rulesDiffSummary {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.rulesWarnings {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.rulesStack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.rulesSectionLabel {
+  margin: 0 0 6px;
+  display: block;
+}
+
+.rulesSectionHint {
+  margin: 0 0 8px;
+}
+
+.rulesMappingHint {
+  margin: 6px 0 0;
+}
+
+.rulesAddBtn {
+  margin-top: 8px;
+}
+
+.rulesFooterActions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
 /* A Bank Imports rule: its fields side by side, each with its message under it. */
 .ruleRow {
   display: flex;
@@ -235,9 +418,64 @@
   margin-bottom: 8px;
 }
 
+.ruleTransferInput {
+  width: 100%;
+}
+
 .ruleArrow {
   align-self: center;
   color: var(--text-secondary);
+}
+
+@media (max-width: 768px) {
+  .rulesIoBar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .rulesToolbar .btn,
+  .rulesAddBtn,
+  .rulesForm .pageSize {
+    min-height: 44px;
+  }
+
+  .rulesIoActions .btn,
+  .rulesBannerActions .btn,
+  .rulesFooterActions .btn {
+    min-height: 44px;
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+
+  .ruleRow {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    padding: 10px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: color-mix(in oklab, var(--bg-secondary) 35%, transparent);
+  }
+
+  .ruleCategoryField,
+  .ruleKeywordsField,
+  .ruleSignatureField,
+  .ruleAccountField {
+    flex: 1 1 auto;
+    width: 100%;
+  }
+
+  .ruleArrow {
+    display: none;
+  }
+
+  .ruleField,
+  .ruleRow .mappingSelect,
+  .ruleRow .btn {
+    min-height: 44px;
+    width: 100%;
+    justify-content: center;
+  }
 }
 
 .visuallyHidden {
