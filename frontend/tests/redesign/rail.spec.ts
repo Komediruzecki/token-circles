@@ -638,7 +638,7 @@ test.describe('the Orbit rail at 1280 x 720', () => {
     await expect(shell(page)).toHaveAttribute('data-rail', 'rail')
     await page.setViewportSize({ width: 900, height: 1000 })
     await expect(shell(page)).toHaveAttribute('data-rail', 'captioned')
-    await expect(page.locator('main')).toHaveCSS('margin-left', '88px')
+    await expect(page.locator('main')).toHaveCSS('margin-left', '96px')
     // A phone's width makes the rail its drawer, shut, and gives the page the whole width.
     await page.setViewportSize({ width: 700, height: 900 })
     await expect(shell(page)).toHaveAttribute('data-rail', 'drawer')
@@ -1788,7 +1788,7 @@ test.describe('the captioned rail on a tablet', () => {
   test('opens a group on a tap and reaches every page by touch', async ({ page }) => {
     await openRail(page)
     await expect(shell(page)).toHaveAttribute('data-rail', 'captioned')
-    await expect(page.locator('main')).toHaveCSS('margin-left', '88px')
+    await expect(page.locator('main')).toHaveCSS('margin-left', '96px')
     await expect(page.getByRole('button', { name: 'Keep the sidebar open' })).toHaveCount(0)
     for (const id of EVERYDAY) {
       const token = page.getByTestId(`nav-link-${id}`)

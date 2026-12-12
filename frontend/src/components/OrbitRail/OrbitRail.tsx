@@ -7,7 +7,7 @@
  * Three layouts (railState.ts), each with main offset by the rail's width (Layout.module.css):
  * - 'rail', 76 px: a token's label opens as a pill on hover or focus; a group opens a flyout on
  *   hover, a click, or Enter, Space or Right.
- * - 'captioned', 88 px, tablet widths and wherever nothing hovers: captions under the tokens; a tap
+ * - 'captioned', 96 px, tablet widths and wherever nothing hovers: captions under the tokens; a tap
  *   opens a group. On a touch screen of desktop width it keeps the pin.
  * - 'open', 248 px, pinned: labels beside the tokens; groups unfold in place.
  *

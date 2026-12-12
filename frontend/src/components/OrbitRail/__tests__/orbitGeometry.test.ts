@@ -44,7 +44,7 @@ describe('layoutOrbit', () => {
     ['centred on its token', base],
     ['pushed down from the top edge', { ...base, tokenY: 40 }],
     ['pushed up from the bottom edge', { ...base, tokenY: 690, count: 3 }],
-    ['on a touch screen', { ...base, tokenX: 44, railRight: 88, rowHeight: 44, touch: true }],
+    ['on a touch screen', { ...base, tokenX: 48, railRight: 96, rowHeight: 44, touch: true }],
   ])('puts every node on the arc, %s', (_case, input) => {
     const o = layoutOrbit(input)
     for (const node of o.nodes) {
@@ -99,11 +99,11 @@ describe('layoutOrbit', () => {
     ['three rows, pushed up from the bottom edge', { ...base, tokenY: 690, count: 3 }],
     [
       'four rows on a touch screen',
-      { ...base, tokenX: 44, railRight: 88, rowHeight: 44, touch: true },
+      { ...base, tokenX: 48, railRight: 96, rowHeight: 44, touch: true },
     ],
     [
       'three rows on a touch screen',
-      { ...base, tokenX: 44, railRight: 88, rowHeight: 44, touch: true, count: 3 },
+      { ...base, tokenX: 48, railRight: 96, rowHeight: 44, touch: true, count: 3 },
     ],
   ])('runs the arc past the inner rounded edge at both ends, %s', (_case, input) => {
     const o = layoutOrbit(input)

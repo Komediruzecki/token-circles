@@ -236,11 +236,17 @@ for (const viewport of PHONES) {
       await chip.tap()
       const menu = page.locator('#rail-household')
       await expect(menu).toBeVisible()
+      await menu.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)))
       const pop = await box(menu)
       const at = await box(chip)
+      const tours = await box(drawer(page).getByTestId('whats-new-btn'))
+      const head = await box(drawer(page).locator('[class*="_head_"]'))
       expect(pop.x).toBeGreaterThanOrEqual(0)
       expect(pop.x + pop.width).toBeLessThanOrEqual(304)
       expect(pop.y + pop.height).toBeLessThanOrEqual(at.y)
+      // Covers Tours cleanly without a sliver peeking below, and stays at least 8 px below head.
+      expect(pop.y + pop.height).toBeGreaterThanOrEqual(tours.y + tours.height - 0.5)
+      expect(pop.y).toBeGreaterThanOrEqual(head.y + head.height + 8)
       // The drawer shutting takes it along.
       await page.touchscreen.tap(viewport.width - 10, viewport.height / 2)
       await expect(drawer(page)).toHaveAttribute('data-drawer', 'shut')
@@ -259,6 +265,28 @@ test.describe('the drawer and what else can close it', () => {
     await expect(page.getByRole('dialog', { name: 'Quick entry command bar' })).toBeVisible()
     await expect(drawer(page)).toHaveAttribute('data-drawer', 'shut')
     expect(await page.locator('main').evaluate((el) => (el as HTMLElement).inert)).toBe(false)
+  })
+
+  test('closes an open add fan when the drawer opens and keeps the add button under the scrim', async ({
+    page,
+  }) => {
+    await openGate(page, { insets: PORTRAIT_INSETS, hash: 'bills' })
+    const addBtn = page.getByTestId('orbit-add-btn')
+    await expect(addBtn).toHaveAttribute('aria-haspopup', 'menu', { timeout: 20000 })
+    await addBtn.tap()
+    await expect(addBtn).toHaveAttribute('aria-expanded', 'true')
+    await expect(page.locator('html')).toHaveCSS('overflow', 'hidden')
+    // Closing the fan releases the scroll lock; opening the drawer puts the add button under the scrim.
+    await page.keyboard.press('Escape')
+    await expect(addBtn).toHaveAttribute('aria-expanded', 'false')
+    await expect(page.locator('html')).not.toHaveCSS('overflow', 'hidden')
+    await openDrawer(page)
+    const hit = await addBtn.evaluate((el) => {
+      const r = el.getBoundingClientRect()
+      const top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)
+      return top?.className.toString() ?? ''
+    })
+    expect(hit).toContain('_scrim_')
   })
 
   test('closes when the window widens past a phone', async ({ page }) => {

@@ -5,7 +5,7 @@ import type { Page } from '@playwright/test'
 /**
  * The Orbit rail on a touch screen wider than a phone, with the gate open. The 76 px rail names a
  * token only on hover or keyboard focus, which a finger never gives, so where `(hover: none)`
- * matches it draws the captioned rail instead: 88 px, 44 px tokens, a caption under each. The pin
+ * matches it draws the captioned rail instead: 96 px, 44 px tokens, a caption under each. The pin
  * stays where the 76 px rail has it (1024 px and up). Chromium's touch emulation answers
  * `(hover: none)`; turning it off stands in for a trackpad attached to the tablet.
  */
@@ -45,8 +45,9 @@ for (const viewport of [
       await openGate(page)
       await expect(shell(page)).toHaveAttribute('data-rail', 'captioned')
       await expect(railBox(page)).toHaveAttribute('data-layout', 'captioned')
-      await expect(page.locator('main')).toHaveCSS('margin-left', '88px')
-      expect((await railBox(page).boundingBox())?.width).toBe(88)
+      await expect(page.locator('main')).toHaveCSS('margin-left', '96px')
+      expect((await railBox(page).boundingBox())?.width).toBe(96)
+      const railRect = (await railBox(page).boundingBox())!
       for (const token of await captions(page)) {
         expect(token.height, token.id).toBeGreaterThanOrEqual(44)
         expect(token.disc, token.id).toBe(44)
@@ -55,6 +56,45 @@ for (const viewport of [
         expect(token.under, token.id).toBe(true)
         expect(token.fontSize, token.id).toBeGreaterThanOrEqual(12)
       }
+      // Captions stay at least 8 px inside both edges and group dots sit at least 4 px off their disc.
+      const spacing = await page.evaluate(() => {
+        const rail = document.querySelector('[data-layout="captioned"]') as HTMLElement
+        const r = rail.getBoundingClientRect()
+        const txPill = rail.querySelector(
+          '[data-test-id="nav-link-transactions"] [class*="_pill_"]'
+        ) as HTMLElement
+        const range = document.createRange()
+        range.selectNodeContents(txPill)
+        const textBox = range.getBoundingClientRect()
+        const satGaps = [...rail.querySelectorAll('button[aria-controls^="rail-group-"]')].flatMap(
+          (btn) => {
+            const disc = (
+              btn.querySelector('[class*="_disc_"]') as HTMLElement
+            ).getBoundingClientRect()
+            const cx = disc.x + disc.width / 2
+            const cy = disc.y + disc.height / 2
+            return [...btn.querySelectorAll('[data-sat]')].map((sat) => {
+              const s = sat.getBoundingClientRect()
+              return (
+                Math.hypot(s.x + s.width / 2 - cx, s.y + s.height / 2 - cy) -
+                disc.width / 2 -
+                s.width / 2
+              )
+            })
+          }
+        )
+        return {
+          leftGap: textBox.left - r.left,
+          rightGap: r.right - textBox.right,
+          truncated: txPill.scrollWidth > txPill.clientWidth + 1,
+          minSatGap: Math.min(...satGaps),
+        }
+      })
+      expect(railRect.width).toBe(96)
+      expect(spacing.truncated).toBe(false)
+      expect(spacing.leftGap).toBeGreaterThanOrEqual(8)
+      expect(spacing.rightGap).toBeGreaterThanOrEqual(8)
+      expect(spacing.minSatGap).toBeGreaterThanOrEqual(4)
       // A tap opens a group, as on the captioned rail of a narrower tablet.
       await groupToken(page, 'reports').tap()
       await expect(groupToken(page, 'reports')).toHaveAttribute('aria-expanded', 'true')
@@ -87,7 +127,7 @@ for (const viewport of [
       await expect(page.locator('main')).toHaveCSS('margin-left', '248px')
       await page.getByRole('button', { name: 'Collapse the sidebar' }).tap()
       await expect(shell(page)).toHaveAttribute('data-rail', 'captioned')
-      await expect(page.locator('main')).toHaveCSS('margin-left', '88px')
+      await expect(page.locator('main')).toHaveCSS('margin-left', '96px')
     })
   })
 }
@@ -108,7 +148,7 @@ test.describe('a touch tablet whose pointer changes, 1180 x 820', () => {
     await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 })
     expect(await page.evaluate(() => window.matchMedia('(hover: none)').matches)).toBe(true)
     await expect(shell(page)).toHaveAttribute('data-rail', 'captioned')
-    await expect(page.locator('main')).toHaveCSS('margin-left', '88px')
+    await expect(page.locator('main')).toHaveCSS('margin-left', '96px')
   })
 })
 

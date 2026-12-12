@@ -21,6 +21,18 @@
   animation: pop-in var(--motion-fast) var(--ease-standard);
 }
 
+:global([data-drawer]) .popover {
+  padding: 6px 8px;
+  animation-name: pop-in-drawer;
+}
+
+@keyframes pop-in-drawer {
+  from {
+    opacity: 0;
+    transform: translateY(2px);
+  }
+}
+
 @keyframes pop-in {
   from {
     opacity: 0;

@@ -230,10 +230,11 @@ function Popover(
       const edge = parseFloat(window.getComputedStyle(column).paddingLeft) || 0
       const room = rail.width - edge - el.offsetWidth
       el.style.setProperty('--pop-x', `${rail.left + edge + Math.max(0, room / 2)}px`)
-      el.style.setProperty('--pop-bottom', `${window.innerHeight - box.top + 8}px`)
-      // Up to the drawer's head, never over it.
+      // Align with the foot's bottom (2 px above the chip) so no sliver of Tours peeks below.
+      el.style.setProperty('--pop-bottom', `${window.innerHeight - box.top + 2}px`)
+      // Keep at least 8 px clear below the drawer's head.
       const head = column.firstElementChild?.getBoundingClientRect().bottom ?? rail.top
-      el.style.setProperty('--pop-max', `${Math.max(0, box.top - 16 - head)}px`)
+      el.style.setProperty('--pop-max', `${Math.max(0, box.top - 10 - head)}px`)
       return
     }
     el.style.setProperty('--pop-x', `${(rail?.right ?? box.right) + 8}px`)
