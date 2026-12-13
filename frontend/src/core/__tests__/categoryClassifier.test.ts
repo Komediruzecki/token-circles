@@ -7,8 +7,8 @@ describe('classifyCategory', () => {
   })
 
   // A person's own abbreviations belong in their rule set (owner decision, 13 Dec 2026). The rows
-  // still make WRev an account when they use it as one (shared/importCategoryTypes.ts).
-  it.each(['WRev', 'Rev', 'IB'])('takes %s for no account by its name alone', (name) => {
+  // still make HomeRev an account when they use it as one (shared/importCategoryTypes.ts).
+  it.each(['HomeRev', 'Rev', 'IB'])('takes %s for no account by its name alone', (name) => {
     expect(classifyCategory(name)).toBe('expense')
   })
 

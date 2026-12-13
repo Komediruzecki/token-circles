@@ -10,7 +10,7 @@
  *
  * The lists hold words that mean the same for anyone. A person's own names (an abbreviation for
  * their bank, a name they gave an account) belong in their rule set, not here: "Investments" is
- * also the income category every profile starts with, and "IB" or "WRev" mean nothing on their
+ * also the income category every profile starts with, and "IB" or "Rev" mean nothing on their
  * own. The rows' own use decides the rest (shared/importCategoryTypes.ts).
  *
  * Plurals and other forms are spelled out rather than matched by stem: the lists below are

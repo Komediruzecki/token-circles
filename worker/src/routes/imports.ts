@@ -415,7 +415,7 @@ export async function executeImport(
   }
 
   // name(lowercased, trimmed) -> accountId: the row side trims its values, so a stored name with
-  // stray whitespace ("Revolut ") must key on the trimmed form.
+  // stray whitespace ("Card ") must key on the trimmed form.
   const accountIdByKey = new Map<string, number>();
   for (const a of accounts) {
     const key = a.name.trim().toLowerCase();
