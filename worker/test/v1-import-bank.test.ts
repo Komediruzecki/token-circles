@@ -263,6 +263,49 @@ describe('POST /api/v1/import - bank adapters first', () => {
     expect(total?.n).toBe(2);
   });
 
+  it("a statement's transfer line records its own account's side, so the other account's line links to it", async () => {
+    for (const name of ['Test Giro', 'Test Jar']) {
+      await env.DB.prepare(
+        "INSERT INTO accounts (name, type, currency, balance, profile_id) VALUES (?, 'giro', 'EUR', 0, ?)"
+      )
+        .bind(name, PROFILE_ID)
+        .run();
+    }
+    const header =
+      'Type,Product,Started Date,Completed Date,Description,Amount,Fee,Currency,State,Balance';
+    // A statement of nothing but the move: no income or expense row says whose statement it is.
+    const giro = [
+      header,
+      'TRANSFER,Current,2026-02-05 09:00:00,2026-02-05 09:00:05,To Test Jar,-50.00,0.00,EUR,COMPLETED,0.00',
+    ].join('\n');
+    const jar = [
+      header,
+      'TRANSFER,Savings,2026-02-05 09:00:00,2026-02-05 09:00:07,From Test Giro,50.00,0.00,EUR,COMPLETED,0.00',
+    ].join('\n');
+
+    const first = await post({ body: giro, filename: 'giro.csv', query: { account: 'Test Giro' } });
+    expect(first.status).toBe(200);
+    expect((await first.json()) as Record<string, any>).toMatchObject({ imported: 1, linked: 0 });
+    const second = await post({ body: jar, filename: 'jar.csv', query: { account: 'Test Jar' } });
+    expect(second.status).toBe(200);
+    expect((await second.json()) as Record<string, any>).toMatchObject({
+      imported: 0,
+      linked: 1,
+      mirrorsLeftOut: [0],
+    });
+
+    const sources = await env.DB.prepare(
+      'SELECT raw_description, side, transaction_id FROM transaction_sources WHERE profile_id = ? ORDER BY id'
+    )
+      .bind(PROFILE_ID)
+      .all<{ raw_description: string; side: string; transaction_id: number }>();
+    expect(sources.results.map((s) => [s.raw_description, s.side])).toEqual([
+      ['To Test Jar', 'from'],
+      ['From Test Giro', 'to'],
+    ]);
+    expect(sources.results[0]!.transaction_id).toBe(sources.results[1]!.transaction_id);
+  });
+
   it('a preview writes nothing', async () => {
     const res = await post({
       body: erste(),
