@@ -51,9 +51,9 @@ const CROSS_PROFILE_SAFE_EDIT_KEYS = new Set(['reconciled', 'notes'])
 
 /**
  * The groups among these halves whose other half is still on this device. Their transfer can be
- * reversed under Who owes whom, so the halves stay locked. A half whose partner is gone can never
+ * reversed under Who owes whom, so both halves stay locked. A half whose partner is gone can never
  * be reversed: it is the person's to edit or delete, and an edit drops its link. The Worker frees
- * every half whose other half is out of reach the same way (worker/src/transfer-halves.ts);
+ * both halves the same way once nobody can reverse their transfer (worker/src/transfer-halves.ts);
  * local-first holds every profile, so a missing partner is the only way a half gets there.
  */
 async function reversibleGroups(

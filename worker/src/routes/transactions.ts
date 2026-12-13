@@ -56,8 +56,8 @@ const CROSS_PROFILE_SAFE_EDIT_KEYS = new Set(['reconciled', 'notes']);
 
 /**
  * Before these rows are edited (beyond notes and reconciled) or deleted: a 409 when one of them
- * is a transfer half the person can still reverse, and otherwise the groups whose link the write
- * drops. A half whose transfer can no longer be reversed is the person's to change
+ * is a transfer half that anyone can still reverse, and otherwise the groups whose link the write
+ * drops. A half whose transfer nobody can reverse any more is its side's to change
  * (transfer-halves.ts).
  */
 async function halvesToUnlink(c: Context<AppEnv>, rows: readonly TxRow[]): Promise<string[]> {
@@ -65,7 +65,6 @@ async function halvesToUnlink(c: Context<AppEnv>, rows: readonly TxRow[]): Promi
   if (linked.length === 0) return [];
   const reversible = await reversibleTransferGroups(
     c.env.DB,
-    c.get('userId'),
     linked.map((row) => ({ id: Number(row.id), transfer_group_id: row.transfer_group_id }))
   );
   if (reversible.size > 0) throw new HttpError(409, CROSS_PROFILE_LEG_CONFLICT);
@@ -568,7 +567,7 @@ transactionsRoutes.put('/api/transactions/bulk', requireAuth, async (c) => {
   const idChunks = chunkIds(ids, Math.max(1, 90 - pids.length));
 
   if (typeof action === 'string' && action.toLowerCase() === 'delete') {
-    // Pass 1: inspect every chunk before mutating so a single transfer half the person can still
+    // Pass 1: inspect every chunk before mutating so a single transfer half that anyone can still
     // reverse, in any chunk, rejects the entire bulk delete atomically with 409 Conflict.
     const chunkBatches: D1PreparedStatement[][] = [];
     const affectedCategories = new Set<number>();

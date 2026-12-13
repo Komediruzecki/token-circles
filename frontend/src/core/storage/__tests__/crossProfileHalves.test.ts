@@ -165,9 +165,9 @@ describe('a transfer is written and reversed whole', () => {
 })
 
 // A half whose partner is gone (a wipe before the unlink above left some) can never be reversed:
-// Who owes whom lists only whole transfers. The Worker frees such a half, and every half whose
-// other half is out of reach (worker/src/transfer-halves.ts); local-first holds every profile, so
-// a missing partner is the only way a half gets there.
+// Who owes whom lists only whole transfers. The Worker frees such a half, and both halves of a
+// transfer that nobody can reverse any more (worker/src/transfer-halves.ts); local-first holds
+// every profile, so a missing partner is the only way a half gets there.
 describe('a half whose other half is gone', () => {
   async function orphan(): Promise<number> {
     const t = await recordTransfer()
