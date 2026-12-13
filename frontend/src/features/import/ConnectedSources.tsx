@@ -85,6 +85,7 @@ export function ConnectedSources(props: {
 
   function prime(src: ImportSource) {
     flow.resetForm()
+    flow.setConnectionRef(String(src.id))
     flow.setActiveImportTab('google-sheets')
     flow.setSheetUrl(src.config?.url ?? '')
     flow.setSelectedSheet(src.config?.sheetName ?? '')

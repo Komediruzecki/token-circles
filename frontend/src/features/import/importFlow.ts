@@ -429,6 +429,10 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
   const [pastedText, setPastedText] = createSignal('')
   const [pasteDelimiter, setPasteDelimiter] = createSignal<'auto' | 'comma' | 'tab'>('auto')
 
+  // The saved connection the rows come from, when Connected sources drives the flow: its id names
+  // the source of every row, as the Worker's daily sync names it (shared/transactionSources.ts).
+  const [connectionRef, setConnectionRef] = createSignal<string | null>(null)
+
   // Bank Imports state
   const [bankFiles, setBankFiles] = createSignal<BankFileRow[]>([])
   /**
@@ -836,6 +840,24 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
     await fetchDryRunPreview()
   }
 
+  /**
+   * Where the rows came from, sent with every execute so each imported row keeps its source: a
+   * Google Sheet is `sheet`, anything else a file, named when one file was read. A bank statement
+   * read by an adapter is one account's rows, so each records one side of a move.
+   */
+  const importSource = () => {
+    const tab = activeImportTab()
+    if (tab === 'google-sheets') return { kind: 'sheet', ref: connectionRef() }
+    const statements = bankFiles().filter((r) => r.bankId)
+    const ref =
+      tab === 'file-upload'
+        ? (uploadedFile()?.name ?? null)
+        : tab === 'bank-imports' && statements.length === 1
+          ? statements[0].file.name
+          : null
+    return { kind: 'csv', ref, statement: tab === 'bank-imports' }
+  }
+
   // Dry-run the import so the preview can warn honestly: which category-column
   // values would be newly created (B5, user confirms), and how many rows the
   // dedup pass will skip because they already exist — so a re-import of the
@@ -861,6 +883,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
           accountBalanceDates: accountBalanceDates(),
           defaultCurrency: getLocalCurrency(),
           handling: importHandling(),
+          source: importSource(),
           dry_run: true,
         }),
       })
@@ -980,6 +1003,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
     setError(null)
     setResultMessage(null)
     setImportId('')
+    setConnectionRef(null)
     // The starting balances and dates belong to the file they were offered or typed for. Kept,
     // they went to the next file's accounts of the same name, and blocked that file's own offer
     // (offerStartingBalances fills only empty fields), where setup shows no field to check.
@@ -2105,6 +2129,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
           mapping,
           categoryTypes: types,
           defaultCurrency: getLocalCurrency(),
+          source: importSource(),
           dry_run: true,
         }),
       })
@@ -2179,6 +2204,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
           defaultCurrency: getLocalCurrency(),
           importId: iid,
           handling: importHandling(),
+          source: importSource(),
           // Only gate category creation when the preview surfaced new categories to
           // confirm; otherwise omit the field to keep auto-create-all (B5 backward-compat).
           ...(newCategories().length > 0 ? { approvedCategories: [...approvedCategories()] } : {}),
@@ -2364,6 +2390,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
     setSelectedSheet,
     sheetUrl,
     setSheetUrl,
+    setConnectionRef,
     sheetResult,
     sheetNames,
     pastedText,

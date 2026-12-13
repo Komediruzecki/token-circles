@@ -217,3 +217,23 @@ describe('Fetch and preview error surfacing', () => {
     expect(rowError()).toBeNull()
   })
 })
+
+describe('Auto sync names its source', () => {
+  // The saved source is the connection its rows came from, so the next sync recognises a row that
+  // was edited or deleted since by its source record (shared/transactionSources.ts).
+  it('sends the saved source with the rows it imports', async () => {
+    await mount()
+    await sync()
+    const executes = apiFetch.mock.calls.filter(
+      ([url, init]) => url === '/api/import/execute' && init?.method === 'POST'
+    )
+    expect(executes.length).toBeGreaterThan(0)
+    for (const [, init] of executes) {
+      const body = typeof init?.body === 'string' ? init.body : '{}'
+      expect(JSON.parse(body).source).toEqual({
+        kind: 'sheet',
+        ref: String(source.id),
+      })
+    }
+  })
+})
