@@ -49,7 +49,19 @@ export default function DangerZone(props: DangerZoneProps) {
           'X-Profile-Id': selectedProfileId().toString(),
         },
       })
-      if (!res.ok) throw new Error('Operation failed')
+      if (!res.ok) {
+        // The server says why it refused, for example that only the profile's owner can delete
+        // all of its transactions. Show that; keep the general message for an answer with none.
+        const body: unknown = await res.json().catch(() => null)
+        const reason =
+          body &&
+          typeof body === 'object' &&
+          typeof (body as { error?: unknown }).error === 'string'
+            ? (body as { error: string }).error
+            : ''
+        toast(reason || 'Failed to complete the operation', 'error')
+        return
+      }
       toast(successMsg, 'success')
       window.location.reload()
     } catch {

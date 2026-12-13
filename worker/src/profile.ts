@@ -85,6 +85,23 @@ export async function getAccessibleProfileIds(
   return (rows.results ?? []).map((r) => r.id);
 }
 
+/**
+ * Whether `userId` owns the profile, not just reaches it through a household. The actions that
+ * empty a whole profile (resetting its data, deleting all its transactions, resetting its
+ * categories) are the owner's alone; a member with write access works one record at a time.
+ */
+export async function ownsProfile(
+  d1: D1Database,
+  userId: number,
+  profileId: number
+): Promise<boolean> {
+  const row = await d1
+    .prepare('SELECT 1 AS ok FROM profiles WHERE id = ? AND user_id = ?')
+    .bind(profileId, userId)
+    .first<{ ok: number }>();
+  return Boolean(row);
+}
+
 /** The user's first profile, lazily creating a default one if they have none. Accounts created
  *  before profile-seeding (and any edge case) get a profile here instead of 403-ing every route. */
 export async function ensureProfile(c: Context<AppEnv>): Promise<number> {

@@ -14,7 +14,7 @@ import type { FieldErrors } from '../../../shared/refusal';
 import type { TransactionDefaults } from '../../../shared/transactionSchema';
 import type { AppEnv } from '../index';
 import { requireAuth } from '../auth';
-import { getProfileId, getProfileIds } from '../profile';
+import { getProfileId, getProfileIds, ownsProfile } from '../profile';
 import { accept, HttpError, refuse } from '../http';
 import { recalcGoalsByCategory } from '../recalc-goals';
 import { normalizedTransactionAmountSql } from '../transaction-amount';
@@ -1275,6 +1275,11 @@ transactionsRoutes.delete('/api/transactions/:id', requireAuth, async (c) => {
 // ── DELETE /api/transactions — delete all for the active profile ──────────────
 transactionsRoutes.delete('/api/transactions', requireAuth, async (c) => {
   const pid = await getProfileId(c);
+  // Owner-only, as resetting all of a profile's data is: a household member with write access
+  // edits and deletes one transaction at a time, but does not empty the owner's profile.
+  if (!(await ownsProfile(c.env.DB, c.get('userId'), pid))) {
+    throw new HttpError(403, 'Only the profile owner can delete all transactions in this profile');
+  }
 
   // Unlink counterpart legs in other profiles, delete this profile's rows, and reset ONLY this
   // profile's account balances atomically (never touch other profiles selected in X-Profile-Ids).
