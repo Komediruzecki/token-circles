@@ -22,8 +22,6 @@ import BadgeMedallion from '../../components/BadgeMedallion'
 import BadgeRail, { streakLabel } from '../../components/BadgeRail'
 import { getCategorySvg } from '../../components/CategoryIcon'
 import { HeatGrid, LineChart, RankedBars } from '../../components/charts'
-import BudgetAlertsCard from '../../components/Dashboard/BudgetAlertsCard'
-import RecurringInsightsCard from '../../components/Dashboard/RecurringInsightsCard'
 import SavingsGauge from '../../components/Dashboard/SavingsGauge'
 import DataScopeInfo from '../../components/DataScopeInfo'
 import DashboardNextStep from '../../components/guidance/DashboardNextStep'
@@ -67,6 +65,8 @@ import {
 import DashboardHeader from './DashboardHeader'
 import styles from './DashboardRedesign.module.css'
 import OverviewHero from './OverviewHero'
+import SpendingView from './SpendingView'
+import SubscriptionsView from './SubscriptionsView'
 import SummaryCard, { loadSavedSummaryMetric, saveSummaryMetric } from './SummaryCard'
 import type { DataScopeSummary } from '../../../../shared/dataScope'
 import type { TransactionFilterParams } from '../../../../shared/transactionFilterUrl'
@@ -865,61 +865,22 @@ export default function DashboardRedesign() {
   )
 
   const renderSpending = () => (
-    <div class={styles.grid}>
-      <DashboardCard
-        title="Budget pace"
-        sentence={`Category spending against monthly limits in ${periodText()}.`}
-        class={`${styles.span12} ${styles.heroCard}`}
-      >
-        <Show
-          when={!activeIsTotalsOnly()}
-          fallback={<TotalsOnlyNote id="budget-alerts" title="Budget pace" />}
-        >
-          <BudgetAlertsCard />
-        </Show>
-      </DashboardCard>
-    </div>
+    <SpendingView
+      period={period()}
+      periodLabel={periodText()}
+      year={focusYm().year}
+      month={focusYm().month}
+      includeExcluded={includeExcluded()}
+      tagId={selectedTagId()}
+      metrics={metrics()}
+      yearHeatmapDays={heatmapResource.latest?.days ?? []}
+      loadingMetrics={loadingMetrics()}
+      onCategoryTrace={openCategoryTrace}
+      onDayTrace={openDayTrace}
+    />
   )
 
-  const renderSubscriptions = () => (
-    <div class={styles.grid}>
-      <DashboardCard
-        title="Recurring payments"
-        sentence="Active subscriptions and regular bills."
-        class={`${styles.span8} ${styles.heroLeft} ${styles.heroCard}`}
-      >
-        <Show
-          when={!activeIsTotalsOnly()}
-          fallback={<TotalsOnlyNote id="recurring-insights" title="Recurring payments" />}
-        >
-          <RecurringInsightsCard />
-        </Show>
-      </DashboardCard>
-
-      <DashboardCard
-        title="Upcoming bills"
-        sentence="Scheduled bills ordered by due date."
-        loading={loadingMetrics()}
-        empty={!loadingMetrics() && upcomingBills().length === 0}
-        emptyMessage="No recurring bills scheduled."
-        class={`${styles.span4} ${styles.heroRight}`}
-      >
-        <div class={styles.listRows}>
-          <For each={upcomingBills()}>
-            {(bill) => (
-              <div class={styles.listRow}>
-                <div style={{ 'min-width': 0 }}>
-                  <div class={styles.rowPrimary}>{bill.name}</div>
-                  <div class={styles.rowMeta}>{dueDateLabel(nextDue(bill))}</div>
-                </div>
-                <span class={styles.rowAmount}>{money(bill.amount)}</span>
-              </div>
-            )}
-          </For>
-        </div>
-      </DashboardCard>
-    </div>
-  )
+  const renderSubscriptions = () => <SubscriptionsView />
 
   const renderWealth = () => (
     <div class={styles.grid}>
