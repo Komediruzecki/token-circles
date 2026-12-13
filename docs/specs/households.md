@@ -5,6 +5,8 @@
 **Status:** Draft for review
 **Date:** 13 Dec 2026
 **Checked against:** `main` at c9fad314, and PR #752 where a part says so
+**Updated:** 13 Dec 2026 for the Totals only views (PR #NNN): 2.5, 6.5, 6.6, HH-205, HH-206 and HH-208
+to HH-212
 
 Every part below carries one of three marks:
 
@@ -76,7 +78,13 @@ one device can still record transfers between them and track who owes whom.
 | ------------------- | ------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
 | `private`           | Private (only you)              | Nothing. The profile is not listed to them. This is the default.                                                     |
 | `household_shared`  | Household shared (read & write) | Every record, to read and to change.                                                                                 |
-| `household_summary` | Household summary (read-only)   | The profile counts in totals and charts. Record lists leave it out, and asking for its records directly answers 403. |
+| `household_summary` | Totals only                     | The profile counts in totals and charts. Record lists leave it out, and asking for its records directly answers 403. |
+
+- The label said "Household summary (read-only)" until PR #NNN. maff, 13 Dec 2026: "if its read
+  only? thats weird, the whole dashboard is read only". What the visibility keeps back is single
+  records, so the label names what the others get. The help line under it reads: "Household
+  shared: members see and change everything in the profile. Totals only: members see its totals
+  and charts, never its single transactions, accounts or bills."
 
 - Only the profile's owner changes it, and only into a household they belong to
   (`households.ts`, visibility route).
@@ -128,7 +136,7 @@ one device can still record transfers between them and track who owes whom.
   Reversing needs write access to every profile the transfer touches (2.5), so it stays possible
   while one person can write all of them. That holds for a member who could never reverse it
   themselves too: the link is still connected. Once nobody can (the last person who could write
-  both sides left the household or was removed, or a profile went private or summary only so that
+  both sides left the household or was removed, or a profile went private or totals only so that
   no one writes both, or the other half is gone), editing or deleting your own half goes through,
   and the link is dropped on both halves. The other half keeps every other value, so nothing else
   in the other profile changes.
@@ -181,7 +189,7 @@ that profile the only one in view and the primary. New entries go to the primary
 ### 3.2 The household view: Today
 
 - Two or more profiles in view make the household view. Lists and totals combine them, transfers
-  inside the selection are netted (2.9), and a summary-only profile adds to totals and charts but
+  inside the selection are netted (2.9), and a totals-only profile adds to totals and charts but
   never to a record list.
 - Settings > Exports also has a Household view card ("Combine data across multiple profiles")
   with Select All (`frontend/src/features/Settings.tsx:1822`).
@@ -283,7 +291,7 @@ same room without typing (for example over Bluetooth or NFC).
 ### 5.1 Choosing visibility for each profile: Today
 
 Under Profile visibility, each profile you own gets a visibility and a household. Personal
-profiles usually stay Private. Household summary suits a profile whose totals the others may see
+profiles usually stay Private. Totals only suits a profile whose totals the others may see
 but not its records, such as a business profile.
 
 ### 5.2 A joint profile: Today
@@ -295,7 +303,7 @@ the person who created it.
 ### 5.3 Changing your mind later: Today, with a Pending #752 change
 
 - The owner can switch a profile's visibility at any time. Private or another household cuts the
-  others off at once; Household summary narrows them to totals.
+  others off at once; Totals only narrows them to its totals and charts.
 - Transfers already recorded stay, and stay locked while anyone can still reverse them. With #752,
   once a visibility change leaves nobody who can write both profiles, the transfer stops being
   locked: either side may edit or delete their own half, and the link is dropped on both halves.
@@ -304,11 +312,11 @@ the person who created it.
 
 ### 5.4 What the other person sees: Today
 
-| Your profile is   | The other person                                                                        |
-| ----------------- | --------------------------------------------------------------------------------------- |
-| Private           | Does not see it.                                                                        |
-| Household shared  | Sees it in their profile list and household view, and can read and change every record. |
-| Household summary | Sees it count in totals and charts. Its records, accounts and bills stay hidden.        |
+| Your profile is  | The other person                                                                        |
+| ---------------- | --------------------------------------------------------------------------------------- |
+| Private          | Does not see it.                                                                        |
+| Household shared | Sees it in their profile list and household view, and can read and change every record. |
+| Totals only      | Sees it count in totals and charts. Its records, accounts and bills stay hidden.        |
 
 ## 6. Rules and security
 
@@ -352,13 +360,46 @@ A link is dropped on both halves, and nothing else changes on the other half, wh
 - The last owner cannot leave or be removed while others remain.
 - A household with no members left is deleted.
 
-### 6.5 Privacy of summary-only profiles: Today
+### 6.5 Privacy of totals-only profiles: Today
 
-- A summary-only profile adds to aggregate figures (dashboard, analytics, reports) with empty
+- A totals-only profile adds to aggregate figures (dashboard, analytics, reports) with empty
   detail lists (recent transactions, upcoming bills, accounts). Asking for its records answers
-  403 (`worker/src/profile.ts`, `getProfileId`; test `household-access-integrity.test.ts`).
-- The CSV export follows the profiles you can read, so a summary-only profile is not in it. A full
-  backup covers only your own profiles (`exports.ts`).
+  403 with the sentence in `shared/householdAccess.ts` (`worker/src/profile.ts`, `getProfileId`;
+  tests `household-access-integrity.test.ts`, `households-totals-only.test.ts`).
+- Its budgets reach a member as one pair of figures: `GET /api/budgets/alerts` answers them the
+  month's total budgeted and total spent in budgeted categories, with no single budget or category
+  (`worker/src/routes/budgets.ts`). The Dashboard's budget radar reads that pair.
+- The CSV export follows the profiles you can read, so a totals-only profile is not in it. A full
+  backup covers only your own profiles (`exports.ts`). With such a profile active, Settings >
+  Exports shows the reason and Switch to in place of the record exports.
+
+### 6.6 What a member sees on a totals-only profile: Today
+
+The app reads `visibility` and `is_owner` from the profile list, so it knows before it asks
+(`frontend/src/core/profileAccess.ts`).
+
+- **Dashboard and Analytics.** Every widget built from totals shows them. Each widget made of single
+  records (recent transactions, upcoming bills, budget alerts, recurring payments, the portfolio
+  list, the transactions strip, the savings gauge, Analytics' recent transactions) shows a note in
+  its place: "The owner shares totals only for this profile, so single transactions stay with
+  them." Your next step, which is about the person's own setup, is left out. The profile menu
+  tags the profile "totals only".
+- **Pages made of records** (Transactions, Budgets, Loans, Goals, Bills, Import, Accounts,
+  Categories, Retirement, Housing, Counterparties, Portfolio, Tags, Emergency fund, and Progress,
+  whose badges and circles are worked out from the records) show the same reason, "Switch to" the
+  person's first own profile, and a link to the Dashboard, instead of asking for records the
+  Worker refuses (`TOTALS_ONLY_PAGES` in `frontend/src/App.tsx`).
+- **Settings.** The record exports, and About this space with the owner's answers, show the reason
+  and "Switch to" in place of their buttons and answers.
+- **Drill-downs.** A heatmap day and the calculation details give the reason instead of an empty
+  list.
+- **Failures.** Each Dashboard widget and Analytics section loads on its own, inside its own
+  boundary (`frontend/src/components/WidgetBoundary.tsx`). A read that fails (refused, not found, a
+  server error, no network, a timeout, an answer that cannot be read) or a widget that throws shows
+  a plain sentence in that widget's place, with Try again where it can help, and the rest of the
+  page renders. A page that fails as a whole says "This page didn't load", offers Try again and the
+  Dashboard, and keeps the technical detail behind Details. A refusal of single records anywhere
+  shows the totals-only page. A failed request never raises the app's crash screen.
 
 ## 7. Requirements
 
@@ -412,15 +453,20 @@ Written in EARS. Pattern: **U** ubiquitous, **E** event-driven (When), **S** sta
 
 ### 7.4 Visibility and access
 
-| ID     | Pattern | Requirement                                                                                                                               | Status |
-| ------ | ------- | ----------------------------------------------------------------------------------------------------------------------------------------- | ------ |
-| HH-201 | U       | The system shall make every new profile private.                                                                                          | Today  |
-| HH-202 | X       | If anyone but a profile's owner changes its visibility, then the system shall refuse.                                                     | Today  |
-| HH-203 | X       | If an owner links a profile to a household they do not belong to, then the system shall refuse with 403.                                  | Today  |
-| HH-204 | S       | While a profile is Household shared, the system shall let every member of its household read and change its records.                      | Today  |
-| HH-205 | S       | While a profile is Household summary, the system shall include it in totals and charts for members and leave it out of every record list. | Today  |
-| HH-206 | X       | If a member asks for the records of a summary-only profile, then the system shall refuse with 403.                                        | Today  |
-| HH-207 | U       | The system shall give API tokens and the MCP server access to the token owner's own profiles only.                                        | Today  |
+| ID     | Pattern | Requirement                                                                                                                                                                                          | Status |
+| ------ | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| HH-201 | U       | The system shall make every new profile private.                                                                                                                                                     | Today  |
+| HH-202 | X       | If anyone but a profile's owner changes its visibility, then the system shall refuse.                                                                                                                | Today  |
+| HH-203 | X       | If an owner links a profile to a household they do not belong to, then the system shall refuse with 403.                                                                                             | Today  |
+| HH-204 | S       | While a profile is Household shared, the system shall let every member of its household read and change its records.                                                                                 | Today  |
+| HH-205 | S       | While a profile is Totals only, the system shall include it in totals and charts for members and leave it out of every record list.                                                                  | Today  |
+| HH-206 | X       | If a member asks for the records of a totals-only profile, then the system shall refuse with 403.                                                                                                    | Today  |
+| HH-207 | U       | The system shall give API tokens and the MCP server access to the token owner's own profiles only.                                                                                                   | Today  |
+| HH-208 | S       | While a member's active profile is Totals only, the system shall show its totals and charts on the Dashboard and in Analytics, and a note saying why in place of each widget made of single records. | Today  |
+| HH-209 | S       | While a member's active profile is Totals only, the system shall show on each page made of single records why it is empty and a way to switch to the member's own profile.                           | Today  |
+| HH-210 | E       | When a member asks for the budget alerts of a totals-only profile, the system shall answer the month's budgeted and spent totals and no single budget.                                               | Today  |
+| HH-211 | X       | If one read of the Dashboard or Analytics fails, then the system shall show the failure in plain words in the widgets built from that read only, and render the rest of the page.                    | Today  |
+| HH-212 | U       | The system shall keep raw API and exception text off the screen, behind a Details toggle at most.                                                                                                    | Today  |
 
 ### 7.5 Transfers between profiles
 
@@ -492,7 +538,7 @@ And the same token used again answers that it was already accepted.
 Given Ana and Ben are in Linden Street 4
 When Ana sets her profile Joint to Household shared in Linden Street 4
 Then Ben sees Joint in his profile list and can add an expense to Joint bills
-And when Ana switches Joint to Household summary, Ben sees Joint only in totals and charts.
+And when Ana switches Joint to Totals only, Ben sees Joint only in totals and charts.
 
 **HH-S07 Record a transfer between you** (HH-301, HH-403)
 Given Ana can write her profile and Joint, both in EUR
@@ -583,7 +629,7 @@ marked unverified. Honeydue's pages are from August 2019.
 
 | Product                | Shared unit             | Whose money                                                                                                                                     | Hiding                                                                                                                  |
 | ---------------------- | ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| Token Circles          | Profile                 | Each profile has one owner. No labels.                                                                                                          | Per profile: Private, Household shared or Household summary (2.5).                                                      |
+| Token Circles          | Profile                 | Each profile has one owner. No labels.                                                                                                          | Per profile: Private, Household shared or Totals only (2.5).                                                            |
 | Copilot                | Account and transaction | An account belongs to a member or to the household. A transaction takes its account's owner and can be changed one at a time or in bulk.        | None: "You can't hide specific accounts or transactions from anyone in the household."                                  |
 | Monarch (unverified)   | Account and transaction | You, partner or shared. An account's label carries to its transactions, rules can set labels, and an Owners filter covers accounts and reports. | None: the labels show whose an account is and do not hide it.                                                           |
 | Honeydue (August 2019) | Account                 | No labels.                                                                                                                                      | Per account: balances and transactions, balances only, or nothing. A single transaction can be hidden from the partner. |
