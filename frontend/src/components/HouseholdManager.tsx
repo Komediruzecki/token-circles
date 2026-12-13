@@ -154,27 +154,34 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
     }
   }
 
+  // One request per profile. The Worker's GET /api/accounts answers for X-Profile-Id alone and
+  // never reads X-Profile-Ids, so a single request for every profile listed only the first one's
+  // accounts in a cloud session, and the dialog could never offer a destination account. A
+  // profile this account may not read (summary only) answers 403 and adds nothing; a profile id
+  // the Worker does not recognise is answered with the person's first profile, so rows are kept
+  // only when they belong to the profile asked for.
   const loadAllProfileAccounts = async () => {
     const pids = props.profiles.map((p) => p.id)
     if (pids.length === 0) {
       setAllAccounts([])
       return
     }
-    try {
-      const res = await apiFetch('/api/accounts', {
-        credentials: 'include',
-        headers: {
-          'X-Profile-Id': String(pids[0]),
-          'X-Profile-Ids': JSON.stringify(pids),
-        },
+    const perProfile = await Promise.all(
+      pids.map(async (pid): Promise<AccountRow[]> => {
+        try {
+          const res = await apiFetch('/api/accounts', {
+            credentials: 'include',
+            headers: { 'X-Profile-Id': String(pid) },
+          })
+          if (!res.ok) return []
+          const rows = (await res.json()) as AccountRow[]
+          return Array.isArray(rows) ? rows.filter((row) => row.profile_id === pid) : []
+        } catch {
+          return []
+        }
       })
-      if (res.ok) {
-        const rows = (await res.json()) as AccountRow[]
-        setAllAccounts(Array.isArray(rows) ? rows : [])
-      }
-    } catch {
-      /* non-critical */
-    }
+    )
+    setAllAccounts(perProfile.flat())
   }
 
   createEffect(
