@@ -28,6 +28,16 @@ const FILE = [
 
 const PARKING = ['2026-05-04', 'Parking', '-1.50', 'Everyday'];
 
+/** A wider file: date, payee, memo, amount, account. Either text column can be the description. */
+const BY_PAYEE = { date: 0, description: 1, amount: 3, means_of_payment: 4 };
+const BY_MEMO = { ...BY_PAYEE, description: 2 };
+const WIDE_FILE = [
+  ['2026-06-01', 'Bakery Ltd', 'Morning bread', '-3.80', 'Everyday'],
+  ['2026-06-02', 'City Transit', 'Bus ticket', '-2.10', 'Everyday'],
+  ['2026-06-04', 'Garage One', 'Parking', '-1.50', 'Everyday'],
+  ['2026-06-04', 'Garage One', 'Parking', '-1.50', 'Everyday'],
+];
+
 async function run(
   api: ContractApi,
   expect: Expect,
@@ -367,10 +377,67 @@ export const sourceRecords = [
 
       const back = await restoreWhole(api, expect, file);
       expect(await sourcesOf(api, back.profile)).toBe(3);
+      // The restored sources are backfilled from the rows: no line was kept, so no raw
+      // fingerprint, and the key (PR 2's source key) is what finds them.
       const bakery = await rowNamed(back, expect, 'Bakery');
       await edit(back, expect, bakery, { description: 'Bakery on the corner', amount: 4.1 });
       expect(await run(back, expect, FILE)).toMatchObject({ imported: 0, duplicates: 3 });
       expect(await listTransactions(back, expect)).toHaveLength(4);
+    }
+  ),
+
+  scenario(
+    'a file read again with another column as the description is matched by its rows',
+    async (api, expect) => {
+      await account(api, expect, 'Everyday', 1000);
+      const first = await run(api, expect, WIDE_FILE, {
+        mapping: BY_PAYEE,
+        importId: 'sources-remap-1',
+      });
+      // Two identical lines are two rows, told apart by their place in the file.
+      expect(first).toMatchObject({ imported: 4, duplicates: 0 });
+
+      // The same file with the memo as the description: every key changes, no row does.
+      const again = await run(api, expect, WIDE_FILE, {
+        mapping: BY_MEMO,
+        importId: 'sources-remap-2',
+      });
+      expect(again).toMatchObject({ imported: 0, duplicates: 4 });
+      expect(await listTransactions(api, expect)).toHaveLength(4);
+      expect(await sourcesOf(api)).toBe(4);
+    }
+  ),
+
+  scenario('a file that gains a column is matched by its key', async (api, expect) => {
+    await account(api, expect, 'Everyday', 1000);
+    await run(api, expect, FILE, { importId: 'sources-wider-1' });
+    // A new column changes every line's fingerprint; the key still reads each row as before.
+    const wider = FILE.map((cells) => [...cells, 'Checked']);
+    const again = await run(api, expect, wider, { importId: 'sources-wider-2' });
+    expect(again).toMatchObject({ imported: 0, duplicates: 3 });
+    expect(await listTransactions(api, expect)).toHaveLength(3);
+  }),
+
+  scenario(
+    "a line the page left out keeps its place among the file's identical lines",
+    async (api, expect) => {
+      await account(api, expect, 'Everyday', 1000);
+      // Of two identical lines only the second was picked; the page counts it as the second.
+      const picked = await run(api, expect, [PARKING], {
+        occurrences: [2],
+        importId: 'sources-place-1',
+      });
+      expect(picked).toMatchObject({ imported: 1 });
+      const parking = await rowNamed(api, expect, 'Parking');
+      expectOk(expect, await api.delete(`/api/transactions/${parking.id}`), 'DELETE the row');
+
+      // The whole file: the first line was never imported, the second stays deleted.
+      const whole = await run(api, expect, [PARKING, PARKING], { importId: 'sources-place-2' });
+      expect(whole).toMatchObject({ imported: 1, duplicates: 1 });
+      expect(whole.issues).toContainEqual(
+        expect.objectContaining({ kind: 'deleted_before', rows: [1] })
+      );
+      expect(await listTransactions(api, expect)).toHaveLength(1);
     }
   ),
 ];

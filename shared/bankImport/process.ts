@@ -7,6 +7,7 @@
  * preview → execute flow. Per-file results and warnings are returned so the UI
  * can show what was detected and where it needs the user's input.
  */
+import { rawOccurrencesOf } from '../transactionSources';
 import { txnsToTable } from './canonical';
 import { DEFAULT_CATEGORY_RULES } from './categoryRules';
 import { decodeText } from './parse';
@@ -63,6 +64,16 @@ export interface ProcessResult {
   warnings: string[];
   /** Indices of `rows` that duplicate an earlier row (by per-transaction dedup key). */
   duplicateIndices: number[];
+  /**
+   * The statement line each row of `rows` was read from (CanonicalTxn.sourceLine), or the row
+   * itself where the adapter kept none. A row's source record keeps it and fingerprints it.
+   */
+  sourceRows: string[][];
+  /**
+   * Each row's occurrence among the identical lines of its own file, 1, 2, 3 in file order,
+   * counted over every row the file gave before any is left out (planImport `occurrences`).
+   */
+  occurrences: (number | null)[];
 }
 
 /** Build the signature-matching input for detection from raw bytes. */
@@ -108,6 +119,8 @@ export async function processFiles(
 
   const allRows: string[][] = [];
   const allKeys: string[] = []; // per-row dedup key, aligned with allRows
+  const allLines: string[][] = []; // the statement line of each row, aligned with allRows
+  const allOccurrences: (number | null)[] = [];
   const perFile: FileResult[] = [];
   const warnings: string[] = [];
   let headers: string[] = [];
@@ -180,6 +193,9 @@ export async function processFiles(
       // balance so distinct same-day transactions aren't confused), or the
       // canonical row as a fallback.
       allKeys.push(...txns.map((t, i) => t.dedupKey ?? rowKey(table.rows[i])));
+      const lines = txns.map((t, i) => t.sourceLine ?? table.rows[i]);
+      allLines.push(...lines);
+      allOccurrences.push(...rawOccurrencesOf(lines));
       perFile.push({
         filename: file.filename,
         bankId: adapter.id,
@@ -210,5 +226,7 @@ export async function processFiles(
     perFile,
     warnings,
     duplicateIndices: duplicatesFromKeys(allKeys),
+    sourceRows: allLines,
+    occurrences: allOccurrences,
   };
 }

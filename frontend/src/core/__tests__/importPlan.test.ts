@@ -10,6 +10,7 @@ import {
   REVERTED_WITHOUT_PENDING,
 } from '../../../../shared/importPlan'
 import { MISSING_DATE_WARNING } from '../../../../shared/importRowChecks'
+import { rawFingerprint } from '../../../../shared/transactionSources'
 import type {
   ExistingImportSource,
   ExistingImportTransaction,
@@ -896,6 +897,8 @@ describe('source records', () => {
         rawAccount: 'Checking',
         rawCounterparty: '',
         rawRow: JSON.stringify(raw),
+        rawFingerprint: rawFingerprint(raw),
+        occurrence: 1,
         rowNumber: 1,
       },
       expect.objectContaining({ side: 'to', state: null, rowNumber: 2 }),

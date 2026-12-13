@@ -306,6 +306,16 @@ export interface ExecuteImportInput {
    * file from the Import page.
    */
   source?: SourceConnection | null;
+  /**
+   * The line each row was read from, where it is not the row itself (a bank statement's own line),
+   * by index. It makes the row's raw fingerprint and its source's raw_row (planImport).
+   */
+  sourceRows?: unknown;
+  /**
+   * Each row's occurrence among the identical lines of its file, by index, from a caller that sends
+   * only some of the file's rows. Absent: counted over the rows sent.
+   */
+  occurrences?: unknown;
   dryRun?: boolean;
   approvedCategories?: any;
   defaultCurrency?: any;
@@ -418,7 +428,7 @@ export async function executeImport(
   const sources = await db.all<ExistingImportSource>(
     DB,
     `SELECT id, transaction_id, kind, source_ref, external_id, posted_date, raw_amount,
-            raw_currency, raw_description, raw_account, state, status
+            raw_currency, raw_description, raw_account, raw_fingerprint, occurrence, state, status
        FROM transaction_sources
       WHERE profile_id = ?`,
     pid
@@ -458,6 +468,8 @@ export async function executeImport(
       ruleRoles: fromRules.ruleRoles,
       source,
       rawRows: rowsArr,
+      sourceRows: Array.isArray(input.sourceRows) ? (input.sourceRows as unknown[]) : null,
+      occurrences: Array.isArray(input.occurrences) ? (input.occurrences as unknown[]) : null,
     }
   );
   const warnings: Array<ImportRowWarning | ImportNote> = [...plan.rowWarnings];
@@ -642,8 +654,8 @@ export async function executeImport(
       DB.prepare(
         `UPDATE transaction_sources
             SET state = ?, posted_date = ?, raw_amount = ?, raw_currency = ?, raw_description = ?,
-                raw_account = ?, raw_counterparty = ?, raw_row = ?,
-                external_id = IFNULL(external_id, ?), updated_at = datetime('now')
+                raw_account = ?, raw_counterparty = ?, raw_row = ?, raw_fingerprint = ?,
+                occurrence = ?, external_id = IFNULL(external_id, ?), updated_at = datetime('now')
           WHERE id = ? AND profile_id = ?`
       ).bind(
         u.state,
@@ -654,6 +666,8 @@ export async function executeImport(
         u.rawAccount,
         u.rawCounterparty,
         u.rawRow,
+        u.rawFingerprint,
+        u.occurrence,
         u.externalId,
         u.sourceId,
         pid
@@ -688,8 +702,9 @@ export async function executeImport(
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
   const SOURCE_SQL = `INSERT INTO transaction_sources (profile_id, transaction_id, side, kind,
         source_ref, external_id, posted_date, raw_amount, raw_currency, raw_description,
-        raw_account, raw_counterparty, raw_row, state, status, import_id, row_number)
-      VALUES (?, last_insert_rowid(), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?)`;
+        raw_account, raw_counterparty, raw_row, raw_fingerprint, occurrence, state, status,
+        import_id, row_number)
+      VALUES (?, last_insert_rowid(), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?)`;
   const rowStatements = plan.rows.map((r) => [
     DB.prepare(TX_SQL).bind(
       r.description,
@@ -722,6 +737,8 @@ export async function executeImport(
       r.source.rawAccount,
       r.source.rawCounterparty,
       r.source.rawRow,
+      r.source.rawFingerprint,
+      r.source.occurrence,
       r.source.state,
       importId,
       r.source.rowNumber
@@ -774,8 +791,11 @@ importRoutes.post('/api/import/execute', requireAuth, async (c) => {
     accountBalances: b.accountBalances,
     accountBalanceDates: b.accountBalanceDates,
     importId,
-    // The Import page names the connection the rows came from (importPageSourceOf).
+    // The Import page names the connection the rows came from (importPageSourceOf), the line each
+    // bank row was read from, and each row's occurrence among its file's identical lines.
     source: importPageSourceOf(b.source),
+    sourceRows: b.sourceRows,
+    occurrences: b.occurrences,
     dryRun: Boolean(b.dry_run ?? b.dryRun),
     approvedCategories: b.approvedCategories ?? b.createCategories,
     defaultCurrency: b.defaultCurrency,

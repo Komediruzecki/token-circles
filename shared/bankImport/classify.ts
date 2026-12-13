@@ -31,6 +31,8 @@ export interface RawTxn {
    * coarse canonical row, whose date is only yyyy-mm-dd.
    */
   dedupKey?: string;
+  /** The statement line the row was read from (CanonicalTxn.sourceLine). */
+  sourceLine?: string[];
 }
 
 /** Scope the raw-row dedup signature to the statement's account. */
@@ -81,6 +83,7 @@ export function transferTxn(raw: RawTxn, ctx: TransformContext, counterpart: str
     payor: raw.payor,
     notes: raw.notes,
     dedupKey: dedupKeyOf(raw, ctx),
+    sourceLine: raw.sourceLine,
   };
 }
 
@@ -101,5 +104,6 @@ function incomeExpense(raw: RawTxn, ctx: TransformContext, notes?: string): Cano
     payor: raw.payor,
     notes,
     dedupKey: dedupKeyOf(raw, ctx),
+    sourceLine: raw.sourceLine,
   };
 }

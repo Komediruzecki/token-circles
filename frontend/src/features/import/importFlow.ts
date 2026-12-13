@@ -23,6 +23,7 @@ import { issueMessagesForLog, skippedRowsForLog } from '../../../../shared/impor
 import { readImportHandling } from '../../../../shared/importPlan'
 import { readSheetUrl, SHEET_EMPTY } from '../../../../shared/importSourceSchema'
 import { IMPORT_UPLOAD_MESSAGES } from '../../../../shared/importUpload'
+import { rawOccurrencesOf } from '../../../../shared/transactionSources'
 import { getLocalCurrency, toast } from '../../core/api'
 import { ApiError, apiErrorFrom } from '../../core/apiError'
 import { apiFetch } from '../../core/apiFetch'
@@ -112,6 +113,9 @@ export interface UploadResult {
   totalRows: number
   duplicateCount?: number
   duplicateIndices?: number[]
+  /** A bank upload's statement line for each row, and its occurrence in its file (processFiles). */
+  sourceRows?: string[][]
+  occurrences?: (number | null)[]
 }
 
 export interface SheetResult {
@@ -121,6 +125,16 @@ export interface SheetResult {
   selectedSheet: string
   duplicateCount?: number
   duplicateIndices?: number[]
+}
+
+/** The fields an import request carries for rowIdentities: the lines only for a bank upload. */
+function withIdentities(identities: {
+  sourceRows: string[][] | null
+  occurrences: (number | null)[]
+}): { sourceRows?: string[][]; occurrences: (number | null)[] } {
+  return identities.sourceRows
+    ? { sourceRows: identities.sourceRows, occurrences: identities.occurrences }
+    : { occurrences: identities.occurrences }
 }
 
 export type ImportStep = 'upload' | 'mapping' | 'preview' | 'importing' | 'done'
@@ -638,6 +652,27 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
     return []
   }
 
+  /**
+   * What each row's source record is matched by (shared/transactionSources.ts): the line it was
+   * read from, a bank statement's own line where the upload kept one (the row itself otherwise),
+   * and its occurrence among the identical lines of its file. Counted here over every row, so a
+   * row the import leaves out (not picked, a copy, out of the date range) never shifts another's.
+   */
+  const rowIdentities = (): { sourceRows: string[][] | null; occurrences: (number | null)[] } => {
+    const rows = currentRows()
+    const upload = uploadResult()
+    if (upload?.sourceRows && upload.rows === rows && upload.sourceRows.length === rows.length) {
+      return {
+        sourceRows: upload.sourceRows,
+        occurrences:
+          upload.occurrences?.length === rows.length
+            ? upload.occurrences
+            : rawOccurrencesOf(upload.sourceRows),
+      }
+    }
+    return { sourceRows: null, occurrences: rawOccurrencesOf(rows) }
+  }
+
   // Rows flagged as within-batch duplicates (identical to an earlier row in this
   // import), memoized as a Set for O(1) lookup in the preview table.
   const duplicateSet = createMemo(() => new Set(duplicateIndices()))
@@ -876,6 +911,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
         headers: { 'Content-Type': 'application/json', ...profileHeaders() },
         body: JSON.stringify({
           rows: currentRows(),
+          ...withIdentities(rowIdentities()),
           mapping: columnMapping(),
           categoryTypes: categoryTypes(),
           accountTypes: accountTypes(),
@@ -1316,7 +1352,13 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
   }
 
   const bankUploadResult = (
-    result: { headers: string[]; rows: string[][]; duplicateIndices: number[] },
+    result: {
+      headers: string[]
+      rows: string[][]
+      duplicateIndices: number[]
+      sourceRows: string[][]
+      occurrences: (number | null)[]
+    },
     filename: string
   ) => ({
     headers: result.headers,
@@ -1328,6 +1370,8 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
     totalRows: result.rows.length,
     duplicateCount: result.duplicateIndices.length,
     duplicateIndices: result.duplicateIndices,
+    sourceRows: result.sourceRows,
+    occurrences: result.occurrences,
   })
 
   /**
@@ -2182,6 +2226,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
         })
       }
       const rowsToImport = sent.map((i) => allRows[i])
+      const identities = rowIdentities()
 
       // Reuse a stable id across retries so the worker can de-dupe a re-run of the same import.
       let iid = importId()
@@ -2194,6 +2239,10 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
         headers: { 'Content-Type': 'application/json', ...profileHeaders() },
         body: JSON.stringify({
           rows: rowsToImport,
+          ...withIdentities({
+            sourceRows: identities.sourceRows && sent.map((i) => identities.sourceRows![i]),
+            occurrences: sent.map((i) => identities.occurrences[i] ?? null),
+          }),
           mapping,
           categoryTypes: types,
           accountTypes: accountTypes(),

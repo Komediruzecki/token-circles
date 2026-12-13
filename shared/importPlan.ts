@@ -30,9 +30,12 @@
  * creates.
  *
  * Duplicates are matched by source first (shared/transactionSources.ts): a row is a repeat when its
- * external id matches a source of the same connection, or its key (date, description, currency and
- * Means of Payment, with the amount within a cent) matches any source of the profile, active or
- * deleted, whatever the transaction looks like now. So an imported row edited or deleted since
+ * external id matches a source of the same connection, or its raw fingerprint (every cell of the
+ * row as the source gave it) and its occurrence among identical lines match a source, or its key
+ * (date, description, currency and Means of Payment, with the amount within a cent) matches any
+ * source of the profile, active or deleted, whatever the transaction looks like now. The key stays
+ * the second matcher for every source: a backfilled source has nothing else, and a source that
+ * adds or moves a column changes every raw fingerprint. So an imported row edited or deleted since
  * stays as it is. Transactions without a source (rows typed in the app, and imported rows a
  * runtime has no source for) are matched as before: by the row as read now (date, description,
  * account, type and currency), then, for imported ones, by the cells the row came from. That
@@ -64,6 +67,9 @@ import {
   bookedWithinPending,
   DEFAULT_SOURCE_CONNECTION,
   PENDING_BOOKING_DAYS,
+  rawCellsOf,
+  rawFingerprint,
+  rawOccurrences,
   readExternalId,
   readSourceState,
   sourceAmountOf,
@@ -130,6 +136,10 @@ export interface ExistingImportSource {
   raw_currency: unknown;
   raw_description: unknown;
   raw_account: unknown;
+  /** The row's raw fingerprint (rawFingerprint); none on a backfilled source. */
+  raw_fingerprint?: unknown;
+  /** Which copy of identical lines in its file the row was. */
+  occurrence?: unknown;
   state: unknown;
   status: unknown;
 }
@@ -179,6 +189,18 @@ export interface ImportPlanOptions {
   source?: SourceConnection | null;
   /** The rows as the caller received them, each kept as its source's `raw_row`, by index. */
   rawRows?: ReadonlyArray<unknown> | null;
+  /**
+   * The line each row was read from, by index, where it is not the row itself: a bank statement's
+   * own line, which an adapter turned into the row. Its cells make the row's raw fingerprint and
+   * its source's `raw_row`. Absent, or null for a row: the row as received.
+   */
+  sourceRows?: ReadonlyArray<unknown> | null;
+  /**
+   * Each row's occurrence among the identical lines of its file, by index, for a caller that left
+   * rows of the file out before sending (the Import page sends only the rows picked), so a row left
+   * out does not shift another's. Absent: counted over the rows sent.
+   */
+  occurrences?: ReadonlyArray<unknown> | null;
 }
 
 /**
@@ -299,6 +321,10 @@ export interface PlannedSource {
   rawCounterparty: string;
   /** The row's cells as JSON. */
   rawRow: string;
+  /** The raw fingerprint of those cells (rawFingerprint); null when the row came with none. */
+  rawFingerprint: string | null;
+  /** Which copy of identical lines in its file the row is, from 1. */
+  occurrence: number | null;
   /** The row's place among the rows the import was sent, from 1. */
   rowNumber: number;
 }
@@ -321,6 +347,8 @@ export interface PlannedSourceUpdate {
   rawAccount: string;
   rawCounterparty: string;
   rawRow: string;
+  rawFingerprint: string | null;
+  occurrence: number | null;
   /**
    * For a booked row whose source still has its transaction: that transaction's new date and
    * amounts. Null otherwise.
@@ -619,6 +647,9 @@ interface SourceEntry {
   transaction: ExistingImportTransaction | null;
   connection: string;
   externalId: string | null;
+  /** The raw fingerprint and occurrence, both or neither. */
+  fingerprint: string | null;
+  occurrence: number | null;
   state: SourceState | null;
   key: string;
   amount: number;
@@ -627,6 +658,21 @@ interface SourceEntry {
   currency: string;
   mop: string;
   used: boolean;
+}
+
+/** A stored source's raw fingerprint and occurrence, both or neither. */
+function storedRaw(source: ExistingImportSource): {
+  fingerprint: string | null;
+  occurrence: number | null;
+} {
+  const fingerprint =
+    typeof source.raw_fingerprint === 'string' && source.raw_fingerprint !== ''
+      ? source.raw_fingerprint
+      : null;
+  const occurrence = Number(source.occurrence);
+  return fingerprint !== null && Number.isSafeInteger(occurrence) && occurrence > 0
+    ? { fingerprint, occurrence }
+    : { fingerprint: null, occurrence: null };
 }
 
 /** Why a reverted row is not imported when the app holds nothing it reverts. */
@@ -973,8 +1019,27 @@ export function planImport(
   // What a row's source record holds: the row as it came (shared/transactionSources.ts).
   const connection = options.source ?? DEFAULT_SOURCE_CONNECTION;
   const ownConnection = sourceConnectionKey(connection.kind, connection.ref);
+  // The line a row was read from: a bank statement's own line where the caller sent one, else the
+  // row as received.
+  const lineOf = (index: number): unknown => {
+    const line = options.sourceRows?.[index];
+    return rawCellsOf(line) ? line : options.rawRows?.[index];
+  };
+  const fingerprints = rows.map((_, index) => rawFingerprint(rawCellsOf(lineOf(index))));
+  const counted = rawOccurrences(fingerprints);
+  const sentOccurrences =
+    Array.isArray(options.occurrences) && options.occurrences.length === rows.length
+      ? options.occurrences
+      : null;
+  const occurrenceOf = (index: number): number | null => {
+    if (fingerprints[index] === null) return null;
+    const sent = sentOccurrences?.[index];
+    return typeof sent === 'number' && Number.isSafeInteger(sent) && sent > 0
+      ? sent
+      : counted[index];
+  };
   const rawRowOf = (row: ReadableRow): string => {
-    const given = options.rawRows?.[row.index];
+    const given = lineOf(row.index);
     try {
       return JSON.stringify(given === undefined ? row.row : given) ?? 'null';
     } catch {
@@ -989,13 +1054,16 @@ export function planImport(
     rawAccount: text(row.row.means_of_payment),
     rawCounterparty: sourceCounterparty(row.type, row.row.beneficiary, row.row.payor),
     rawRow: rawRowOf(row),
+    rawFingerprint: fingerprints[row.index] ?? null,
+    occurrence: occurrenceOf(row.index),
   });
 
   // 4. Duplicates. Matches are consumed one for one, so repeats within the sheet all import and a
   // re-import still finds each stored copy once.
   //
-  // Sources first. A row's external id finds a source of the same connection; then its key finds
-  // any source of the profile, active or deleted. In the key match every row tries a source whose
+  // Sources first. A row's external id finds a source of the same connection; then its raw
+  // fingerprint and occurrence find a source with the same, exactly; then its key finds any source
+  // of the profile, active or deleted. In the key match every row tries a source whose
   // transaction reads as the row does before any row takes one that reads differently, so a loose
   // match never takes a source another row matches exactly. A booked or reverted row that matches
   // no source tries the profile's pending sources last.
@@ -1010,6 +1078,7 @@ export function planImport(
   };
   const sourced = new Set<number>();
   const byExternalId = new Map<string, SourceEntry[]>();
+  const byRaw = new Map<string, SourceEntry[]>();
   const byKey = new Map<string, SourceEntry[]>();
   const pendingSources: SourceEntry[] = [];
   for (const source of catalog.sources ?? []) {
@@ -1024,6 +1093,7 @@ export function planImport(
       transaction: transactionId === null ? null : (transactionById.get(transactionId) ?? null),
       connection: sourceConnectionKey(source.kind, source.source_ref),
       externalId: readExternalId(source.external_id),
+      ...storedRaw(source),
       state: storedSourceState(source.state),
       key: sourceKey(
         {
@@ -1043,6 +1113,9 @@ export function planImport(
     };
     if (entry.externalId !== null) {
       bucketPush(byExternalId, `${entry.connection}\x00${entry.externalId}`, entry);
+    }
+    if (entry.fingerprint !== null) {
+      bucketPush(byRaw, `${entry.fingerprint}\x00${entry.occurrence}`, entry);
     }
     bucketPush(byKey, entry.key, entry);
     if (entry.state === 'pending') pendingSources.push(entry);
@@ -1081,6 +1154,22 @@ export function planImport(
     }
   }
   const open = (row: ResolvedRow) => !matched.has(row.index) && !repeatsInFile.has(row.index);
+  // The row as the source gave it: its raw fingerprint and its occurrence, exactly. A statement's
+  // line does not name the account it is a statement of, and two accounts at one bank can have the
+  // same line (the same fee on the same day), so a statement row matches only a source of its own
+  // account (its Means of Payment), as the adapters' own duplicate key is scoped to it.
+  for (const row of resolved) {
+    if (!open(row)) continue;
+    const fingerprint = fingerprints[row.index];
+    if (fingerprint === null) continue;
+    const entry = byRaw
+      .get(`${fingerprint}\x00${occurrenceOf(row.index)}`)
+      ?.find((e) => !e.used && idsAgree(e, row) && (!connection.statement || e.mop === row.mop));
+    if (entry) {
+      entry.used = true;
+      matched.set(row.index, entry);
+    }
+  }
   for (const exact of [true, false]) {
     for (const row of resolved) {
       if (!open(row)) continue;

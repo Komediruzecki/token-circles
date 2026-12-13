@@ -120,6 +120,7 @@ export const dkbAdapter: BankAdapter = {
         // distinct same-day/payee/amount rows can collide — the preview flags
         // them as duplicates (deselected) for the user to re-check.
         dedupKey: r.join('\x01'),
+        sourceLine: r,
       };
       out.push(buildTxn(raw, ctx));
     }

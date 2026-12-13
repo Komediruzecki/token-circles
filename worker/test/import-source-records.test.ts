@@ -9,7 +9,7 @@ import { env, SELF } from 'cloudflare:test';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { mintApiToken } from '../src/apitoken';
 import { signCapability } from '../src/signed-url';
-import { backfillSourceOf } from '../../shared/transactionSources';
+import { backfillSourceOf, rawFingerprint } from '../../shared/transactionSources';
 import { apiTokenRow } from './helpers/capability';
 import { sessionCookie } from './helpers/session';
 
@@ -36,6 +36,8 @@ interface SourceRow {
   raw_account: string;
   raw_counterparty: string;
   raw_row: string | null;
+  raw_fingerprint: string | null;
+  occurrence: number | null;
   state: string | null;
   status: string;
   import_id: string | null;
@@ -178,6 +180,23 @@ describe('what an import writes', () => {
       ['Refund', 'csv', 'statement-feb.csv', 'to'],
       ['Claims a bank', 'csv', null, 'both'],
     ]);
+  });
+
+  it('stores the fingerprint of each row as it came, and its place among identical lines', async () => {
+    const bakery = ['2026-02-06', 'Bakery', '-3.80', 'Everyday'];
+    const parking = ['2026-02-06', 'Parking', '-1.50', 'Everyday'];
+    const bus = ['2026-02-07', 'Bus', '-2.10', 'Everyday'];
+    await execute({ rows: [bakery, parking, parking] });
+    // The Import page sends only the rows picked, each with its place in the whole file.
+    await execute({ rows: [bus], occurrences: [3] });
+    const sources = await sourcesOf();
+    expect(sources.map((s) => [s.raw_fingerprint, s.occurrence])).toEqual([
+      [rawFingerprint(bakery), 1],
+      [rawFingerprint(parking), 1],
+      [rawFingerprint(parking), 2],
+      [rawFingerprint(bus), 3],
+    ]);
+    expect(JSON.parse(sources[1].raw_row!)).toEqual(parking);
   });
 
   it('writes nothing on a preview', async () => {
@@ -357,6 +376,9 @@ describe('the backfill of migration 0045', () => {
       raw_currency: 'EUR',
       raw_account: 'Everyday',
       raw_row: null,
+      // No line was kept before source records: the key is all a backfilled source matches by.
+      raw_fingerprint: null,
+      occurrence: null,
       state: null,
       status: 'active',
       import_id: 'old-batch',
@@ -402,7 +424,11 @@ describe('the backfill of migration 0045', () => {
 });
 
 describe('the callers that name a source', () => {
-  async function upload(tokenId: string, csv: string): Promise<any> {
+  async function upload(
+    tokenId: string,
+    csv: string,
+    query: Record<string, string> = {}
+  ): Promise<any> {
     await apiTokenRow(tokenId, USER_ID);
     const sig = await signCapability(
       { tokenId, userId: USER_ID, profileId: PROFILE_ID, purpose: 'import' },
@@ -411,7 +437,7 @@ describe('the callers that name a source', () => {
     const form = new FormData();
     form.append('file', new File([csv], 'export.csv', { type: 'text/csv' }));
     const res = await SELF.fetch(
-      `https://api.example.com/api/v1/import?${new URLSearchParams({ sig, mode: 'commit' })}`,
+      `https://api.example.com/api/v1/import?${new URLSearchParams({ sig, mode: 'commit', ...query })}`,
       { method: 'POST', body: form }
     );
     const answer = (await res.json()) as any;
@@ -449,6 +475,38 @@ describe('the callers that name a source', () => {
       posted_date: '2026-06-03',
       raw_amount: -123.4,
       raw_description: 'HOTEL BOOKING LTD',
+      // The booked line is the one the next upload is matched by.
+      raw_fingerprint: rawFingerprint([
+        '2026-06-03',
+        'HOTEL BOOKING LTD',
+        '-123.40',
+        'Everyday',
+        'booked',
+        'BK-1001',
+      ]),
+      occurrence: 1,
+    });
+  });
+
+  it("a v1 bank statement keeps the bank's own line, and finds it again", async () => {
+    const header =
+      'Type,Product,Started Date,Completed Date,Description,Amount,Fee,Currency,State,Balance';
+    const line =
+      'Card Payment,Current,2026-06-12 08:00:00,2026-06-12 08:01:00,Parking,-1.5,0.00,EUR,COMPLETED,60.00';
+    const csv = [header, line, line].join('\n');
+    expect(await upload('tok-l1-bank', csv, { account: 'Everyday' })).toMatchObject({
+      imported: 2,
+      parsedBy: 'bank:revolut',
+    });
+    const sources = await sourcesOf();
+    expect(sources.map((s) => JSON.parse(s.raw_row!))).toEqual([line.split(','), line.split(',')]);
+    expect(sources.map((s) => [s.raw_fingerprint, s.occurrence])).toEqual([
+      [rawFingerprint(line.split(',')), 1],
+      [rawFingerprint(line.split(',')), 2],
+    ]);
+    expect(await upload('tok-l1-bank', csv, { account: 'Everyday' })).toMatchObject({
+      imported: 0,
+      duplicates: 2,
     });
   });
 

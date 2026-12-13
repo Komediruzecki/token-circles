@@ -164,6 +164,7 @@ export const ynabAdapter: BankAdapter = {
         // distinct same-day/payee/amount rows collide — the preview flags
         // them as duplicates (deselected) for the user to re-check.
         dedupKey: row.cells.join('\x01'),
+        sourceLine: row.cells,
       };
       const txn = buildTxn(raw, ctx);
       // The file's own Category (minus a "Group: " prefix) beats keyword rules, unless it is an
@@ -369,6 +370,7 @@ function transformRegister(file: ReadFile, ctx: TransformContext): CanonicalTxn[
       currency: '',
       description: row.memo || row.payee,
       counterparty: row.payee,
+      sourceLine: row.cells,
     };
 
     const other = row.payee.match(TRANSFER_PAYEE)?.[1]?.trim();

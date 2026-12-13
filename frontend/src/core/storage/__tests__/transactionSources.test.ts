@@ -7,7 +7,7 @@
  */
 import { deleteDB, openDB } from 'idb'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { backfillSourceOf } from '../../../../../shared/transactionSources'
+import { backfillSourceOf, rawFingerprint } from '../../../../../shared/transactionSources'
 import { adapter } from '../handlers/helpers'
 import { getDB, SOURCES_STORE } from '../idb.js'
 import { crossProfileTransferDelete, importExecute, importLogsDelete } from '../localHandlers.js'
@@ -111,6 +111,9 @@ describe('the v14 upgrade', () => {
       raw_currency: 'EUR',
       raw_account: 'Everyday',
       raw_row: null,
+      // No line was kept before source records: the key is all a backfilled source matches by.
+      raw_fingerprint: null,
+      occurrence: null,
       state: null,
       status: 'active',
       import_id: 'old-batch',
@@ -212,6 +215,49 @@ describe('sources in local-first', () => {
       ['Refund', 'csv', 'statement-feb.csv', 'to'],
       ['Claimed bank row', 'csv', 'conn-1', 'both'],
     ])
+  })
+
+  it('stores the fingerprint of each row as it came, and its place among identical lines', async () => {
+    const bakery = ['2026-02-06', 'Bakery', '-3.80', 'Everyday']
+    const parking = ['2026-02-06', 'Parking', '-1.50', 'Everyday']
+    const bus = ['2026-02-07', 'Bus', '-2.10', 'Everyday']
+    await run({ rows: [bakery, parking, parking] })
+    // The Import page sends only the rows picked, each with its place in the whole file.
+    await run({ rows: [bus], occurrences: [3] })
+    const sources = await rowsOf(SOURCES_STORE)
+    expect(sources.map((s) => [s.raw_fingerprint, s.occurrence])).toEqual([
+      [rawFingerprint(bakery), 1],
+      [rawFingerprint(parking), 1],
+      [rawFingerprint(parking), 2],
+      [rawFingerprint(bus), 3],
+    ])
+  })
+
+  it("keeps a bank statement's own line where the page sends it", async () => {
+    const line = ['Card Payment', '2026-02-08 08:00:00', 'Parking', '-1.5', 'COMPLETED', '60.00']
+    await run({
+      rows: [['2026-02-08', 'Parking', '-1.50', 'Everyday']],
+      sourceRows: [line],
+      source: { kind: 'csv', ref: 'statement.csv', statement: true },
+    })
+    const [source] = await rowsOf(SOURCES_STORE)
+    expect(JSON.parse(source.raw_row)).toEqual(line)
+    expect(source).toMatchObject({ raw_fingerprint: rawFingerprint(line), occurrence: 1 })
+  })
+
+  it("a pending row that books takes the booked line's fingerprint", async () => {
+    const mapping = { ...MAPPING, state: 4 }
+    const pending = ['2026-02-09', 'Hotel deposit', '-80.00', 'Everyday', 'pending']
+    const booked = ['2026-02-11', 'Hotel deposit', '-84.50', 'Everyday', 'booked']
+    await run({ rows: [pending], mapping })
+    expect(await run({ rows: [booked], mapping })).toMatchObject({ imported: 0, booked: 1 })
+    const [source] = await rowsOf(SOURCES_STORE)
+    expect(source).toMatchObject({
+      state: 'booked',
+      raw_fingerprint: rawFingerprint(booked),
+      occurrence: 1,
+    })
+    expect(JSON.parse(source.raw_row)).toEqual(booked)
   })
 
   it('a preview writes no source', async () => {

@@ -18,12 +18,20 @@
 -- posted_date, raw_*  The row as it came: the date it was read as, the amount with the sign the
 --              row gave it, the currency it was read in, the description, the Means of Payment
 --              cell (raw_account), the other party, and the row's cells as JSON (raw_row).
+-- raw_fingerprint  A hash of every cell of the row as the source gave it, normalised only for
+--              white space and the way a number is written (rawFingerprint). It does not change
+--              when the mapping does. NULL on a backfilled source: no row was kept before.
+-- occurrence   Which copy of identical lines in its file the row was: 1, 2, 3 in file order,
+--              counted before any row was left out. Two equal lines import twice, and the file
+--              read again matches each once. NULL where raw_fingerprint is.
 -- state        'pending', 'booked' or 'reverted' where the source says; NULL where it does not.
 -- status       'active' or 'deleted'.
 -- row_number   The row's place among the rows its import was sent, from 1.
 --
--- No key is stored: both runtimes compute a row's key from these columns with one function
--- (sourceKey), so the backfill below needs no copy of that normalisation in SQL.
+-- A row matches a source by its external id within the connection, then by raw_fingerprint and
+-- occurrence exactly, then by its key. No key is stored: both runtimes compute a row's key from
+-- these columns with one function (sourceKey), so the backfill below needs no copy of that
+-- normalisation in SQL.
 CREATE TABLE IF NOT EXISTS transaction_sources (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   profile_id INTEGER NOT NULL,
@@ -39,6 +47,8 @@ CREATE TABLE IF NOT EXISTS transaction_sources (
   raw_account TEXT NOT NULL DEFAULT '',
   raw_counterparty TEXT NOT NULL DEFAULT '',
   raw_row TEXT,
+  raw_fingerprint TEXT,
+  occurrence INTEGER,
   state TEXT,
   status TEXT NOT NULL DEFAULT 'active',
   import_id TEXT,

@@ -164,6 +164,9 @@ v1Routes.post('/api/v1/import', async (c) => {
 
   const outcome = await executeImport(c.env.DB, cap.profileId, {
     rows: table.rows,
+    ...(parsed.sourceRows
+      ? { sourceRows: parsed.sourceRows, occurrences: parsed.occurrences }
+      : {}),
     mapping,
     importId,
     // The API token the upload link came from is the connection: an External ID matches only rows
@@ -264,6 +267,13 @@ interface ParsedUpload {
   startingBalances?: Record<string, { amount: number; date: string }>;
   withinBatchDuplicates: number;
   warnings: string[];
+  /**
+   * On the bank path, the statement line each row was read from and its occurrence among the
+   * file's identical lines (processFiles): the row's source record keeps and fingerprints the
+   * bank's own line, not the canonical row made of it.
+   */
+  sourceRows?: string[][];
+  occurrences?: (number | null)[];
 }
 
 /**
@@ -348,6 +358,8 @@ async function parseViaBank(
     ...(meta.startingBalances ? { startingBalances: meta.startingBalances } : {}),
     withinBatchDuplicates: result.duplicateIndices.length,
     warnings: result.warnings,
+    sourceRows: result.sourceRows,
+    occurrences: result.occurrences,
   };
 }
 

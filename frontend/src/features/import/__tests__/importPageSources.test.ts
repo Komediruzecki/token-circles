@@ -141,5 +141,43 @@ describe('the Import page names the source of each row it imports', () => {
         side: 'to',
       },
     ])
+    // Each keeps the line the bank wrote, not the canonical row the adapter made of it.
+    const kept = (await (await getDB()).getAll(SOURCES_STORE)) as Record<string, unknown>[]
+    expect(kept.map((s) => JSON.parse(String(s.raw_row)))).toEqual([
+      'CARD_PAYMENT,Current,2026-02-03 09:00:00,2026-02-03 09:00:05,KONZUM TEST STORE 0000,-12.00,0.00,EUR,COMPLETED,0.00'.split(
+        ','
+      ),
+      'CARD_REFUND,Current,2026-02-04 09:00:00,2026-02-04 09:00:05,TEST SHOP REFUND 0000,7.50,0.00,EUR,COMPLETED,0.00'.split(
+        ','
+      ),
+    ])
+  })
+
+  it('a row picked on its own keeps its place among the identical lines of its file', async () => {
+    const flow = await open('file-upload')
+    const file = [
+      'Date,Description,Amount',
+      '2026-02-05,Parking,-1.50',
+      '2026-02-05,Parking,-1.50',
+      '2026-02-06,Bakery,-3.80',
+    ].join('\n')
+    flow.handleFileSelect({
+      target: { files: [new File([file], 'parking.csv', { type: 'text/csv' })] },
+    } as unknown as Event)
+    await vi.waitFor(() => {
+      expect(flow.activeStep()).toBe('mapping')
+      expect(flow.loading()).toBe(false)
+    })
+    await flow.goToPreview()
+    flow.toggleAll(false)
+    flow.toggleRow(1)
+    await flow.handleImport('selected')
+    await vi.waitFor(() => {
+      expect(flow.loading()).toBe(false)
+    })
+
+    expect(flow.error()).toBeNull()
+    const kept = (await (await getDB()).getAll(SOURCES_STORE)) as Record<string, unknown>[]
+    expect(kept.map((s) => [s.raw_description, s.occurrence])).toEqual([['Parking', 2]])
   })
 })
