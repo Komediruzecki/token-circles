@@ -25,7 +25,11 @@ import {
   splitLocalProfileSettingKey,
 } from '../../../../shared/profileSettings'
 import { editedLocalAmount } from '../../../../shared/transactionSchema'
-import { backfillSourceOf } from '../../../../shared/transactionSources'
+import {
+  backfillSourceOf,
+  minimalTombstone,
+  needsMinimizing,
+} from '../../../../shared/transactionSources'
 import { transferPairKey } from '../../../../shared/transferLinks'
 import { householdProfileIds } from '../apiProfileScope'
 import {
@@ -63,7 +67,7 @@ import type {
 } from '../../types/storage'
 
 const DB_NAME = 'finance-manager'
-const DB_VERSION = 15
+const DB_VERSION = 16
 
 /** The store of source records (shared/transactionSources.ts), the Worker's transaction_sources. */
 export const SOURCES_STORE = 'transaction_sources'
@@ -77,8 +81,9 @@ export const REVIEWS_STORE = 'transfer_reviews'
 /**
  * Within a readwrite transaction on the reviews store: the open items naming transactions being
  * deleted go (there is no pair left to decide), and every decision stays, without their ids, as
- * the Worker's AFTER DELETE trigger does (migration 0046). Every local delete of a transaction runs
- * this beside keepSourcesOfDeleted.
+ * the Worker's AFTER DELETE trigger does (migration 0046). Every local delete that keeps the rows'
+ * sources (keepSourcesOfDeleted) runs this beside it; one that removes the sources removes the
+ * reviews keyed by them too (purgeSourcesOfProfiles; an undo runs undoLinksOfImport first).
  */
 export async function settleReviewsOfDeleted(
   store: {
@@ -101,9 +106,11 @@ export async function settleReviewsOfDeleted(
 
 /**
  * Within a readwrite transaction on the sources store: the sources of transactions being deleted
- * stay, marked deleted and naming no transaction, so the next import leaves those rows out. Every
- * local delete of a transaction runs this, as the Worker's AFTER DELETE trigger does (migration
- * 0045). An undo, a profile clear and a profile deletion remove the sources instead.
+ * stay, marked deleted and naming no transaction, so the next import leaves those rows out. Each
+ * keeps only what matching and the list of deleted rows read (minimalTombstone). A delete of
+ * one transaction or a selection runs this, as the Worker's AFTER DELETE trigger does (migrations
+ * 0045 and 0047). Deleting every transaction of a profile, an undo, a profile clear and a profile
+ * deletion remove the sources instead.
  */
 export async function keepSourcesOfDeleted(
   store: {
@@ -115,7 +122,39 @@ export async function keepSourcesOfDeleted(
   const now = new Date().toISOString()
   for (const transactionId of transactionIds) {
     for (const source of await store.index('by_transaction').getAll(transactionId)) {
-      await store.put({ ...source, status: 'deleted', transaction_id: null, updated_at: now })
+      await store.put({
+        ...minimalTombstone(source),
+        status: 'deleted',
+        transaction_id: null,
+        updated_at: now,
+      })
+    }
+  }
+}
+
+/**
+ * Within a readwrite transaction on the sources and reviews stores: every source record of the
+ * given profiles goes, deleted rows' tombstones included, and every transfer review and decision,
+ * which name those sources. Deleting every transaction of a profile runs this, as the Worker's
+ * DELETE /api/transactions does, so the next import brings the rows back.
+ */
+export async function purgeSourcesOfProfiles(
+  sources: {
+    index(name: 'by_profile'): { getAll(query: IDBValidKey): Promise<any[]> }
+    delete(key: IDBValidKey): Promise<unknown>
+  },
+  reviews: {
+    index(name: 'by_profile'): { getAll(query: IDBValidKey): Promise<any[]> }
+    delete(key: IDBValidKey): Promise<unknown>
+  },
+  profileIds: Iterable<number>
+): Promise<void> {
+  for (const profileId of profileIds) {
+    for (const review of await reviews.index('by_profile').getAll(profileId)) {
+      await reviews.delete(review.id)
+    }
+    for (const source of await sources.index('by_profile').getAll(profileId)) {
+      await sources.delete(source.id)
     }
   }
 }
@@ -449,6 +488,16 @@ async function upgradeSchema(
         raw_type: typeof source.raw_type === 'string' ? source.raw_type : '',
         raw_category: typeof source.raw_category === 'string' ? source.raw_category : '',
       })
+    }
+  }
+
+  // v16: the tombstones of rows deleted before keep only what matching and the list of deleted
+  // rows read, as worker migration 0047 clears them (minimalTombstone). updated_at stays: it says
+  // when the row was deleted.
+  if (oldVersion < 16 && oldVersion >= 14 && tx && db.objectStoreNames.contains(SOURCES_STORE)) {
+    const sources = tx.objectStore(SOURCES_STORE)
+    for (const source of (await sources.getAll()) as Record<string, unknown>[]) {
+      if (needsMinimizing(source)) await sources.put(minimalTombstone(source))
     }
   }
 }
@@ -1255,8 +1304,10 @@ export class IndexedDBAdapter implements StorageAdapter {
     const db = await getDB()
     const targets = pids && pids.length > 0 ? pids : this.getCurrentProfileIds()
     // One transaction, so the balances, the other halves of transfers and the rows go together.
-    // The rows' sources stay, marked deleted, as for any other delete: only clearing the profile's
-    // data removes them (clearProfileData).
+    // The rows' sources go too, deleted rows' tombstones included, with the transfer reviews and
+    // decisions keyed by them: unlike a delete of some rows, deleting them all forgets where they
+    // came from, as clearing the profile does, so the next import brings them back (the Worker's
+    // DELETE /api/transactions).
     const t = db.transaction(
       ['accounts', 'transactions', SOURCES_STORE, REVIEWS_STORE],
       'readwrite'
@@ -1264,7 +1315,11 @@ export class IndexedDBAdapter implements StorageAdapter {
     const accounts = t.objectStore('accounts')
     const transactions = t.objectStore('transactions')
     await unlinkTransferHalvesOutside(transactions, new Set(targets))
-    const deleted: number[] = []
+    await purgeSourcesOfProfiles(
+      t.objectStore(SOURCES_STORE),
+      t.objectStore(REVIEWS_STORE),
+      targets
+    )
     for (const pid of targets) {
       for (const a of await accounts.index('by_profile').getAll(pid)) {
         a.balance = a.starting_balance ?? 0
@@ -1272,11 +1327,8 @@ export class IndexedDBAdapter implements StorageAdapter {
       }
       for (const row of await transactions.index('by_profile').getAll(pid)) {
         await transactions.delete(row.id)
-        deleted.push(row.id)
       }
     }
-    await keepSourcesOfDeleted(t.objectStore(SOURCES_STORE), deleted)
-    await settleReviewsOfDeleted(t.objectStore(REVIEWS_STORE), deleted)
     await t.done
   }
 
@@ -2046,7 +2098,11 @@ export class IndexedDBAdapter implements StorageAdapter {
                   : (transactionIdMap.get(Number(fileTransactionId)) ?? null),
             }
             delete row.id
-            const storedId = (await sourceStore.add(row)) as number
+            // A deleted row's source keeps only what a tombstone keeps, as on the Worker: a file
+            // made before IndexedDB version 16 still carries the whole row.
+            const storedId = (await sourceStore.add(
+              row.status === 'deleted' ? minimalTombstone(row) : row
+            )) as number
             sourceIdMap.set(Number(source.id), storedId)
           }
         } else {

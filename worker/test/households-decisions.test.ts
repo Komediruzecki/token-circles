@@ -540,7 +540,7 @@ describe('source records through the household decisions', () => {
     ]);
   });
 
-  it("the owner's Delete all marks every source deleted; a member's refused one changes none", async () => {
+  it("the owner's Delete all removes every source; a member's refused one changes none", async () => {
     const { alice, bob } = await household();
     await bobImports(bob);
 
@@ -552,18 +552,26 @@ describe('source records through the household decisions', () => {
     expect((await req(bob, 'DELETE', '/api/transactions', { profileId: BOB.profile })).status).toBe(
       200
     );
-    expect(await sourcesOf(BOB.profile)).toEqual([
-      { transaction_id: null, status: 'deleted', raw_description: 'Window cleaner' },
-      { transaction_id: null, status: 'deleted', raw_description: 'Bike lock' },
-    ]);
+    // Deleting every row forgets where they came from, so the next import brings them back.
+    expect(await sourcesOf(BOB.profile)).toEqual([]);
   });
 
   it('restoring takes the write access a delete takes: a member with it may, summary only may not', async () => {
     const { alice, bob, householdId } = await household();
     await bobImports(bob);
-    expect((await req(bob, 'DELETE', '/api/transactions', { profileId: BOB.profile })).status).toBe(
-      200
-    );
+    const { results: bobsRows } = await env.DB.prepare(
+      'SELECT id FROM transactions WHERE profile_id = ? ORDER BY id'
+    )
+      .bind(BOB.profile)
+      .all<{ id: number }>();
+    expect(
+      (
+        await req(bob, 'PUT', '/api/transactions/bulk', {
+          profileId: BOB.profile,
+          body: { ids: bobsRows.map((row) => row.id), action: 'delete' },
+        })
+      ).status
+    ).toBe(200);
     const [first] = (
       (await (
         await req(alice, 'GET', '/api/transaction-sources/deleted', { profileId: BOB.profile })

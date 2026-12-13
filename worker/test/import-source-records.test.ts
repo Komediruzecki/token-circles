@@ -35,6 +35,8 @@ interface SourceRow {
   raw_description: string;
   raw_account: string;
   raw_counterparty: string;
+  raw_type: string;
+  raw_category: string;
   raw_row: string | null;
   raw_fingerprint: string | null;
   occurrence: number | null;
@@ -91,7 +93,13 @@ function backfillStatement(): string {
 }
 
 beforeEach(async () => {
-  for (const table of ['transaction_sources', 'transactions', 'import_logs', 'accounts']) {
+  for (const table of [
+    'transfer_reviews',
+    'transaction_sources',
+    'transactions',
+    'import_logs',
+    'accounts',
+  ]) {
     await env.DB.prepare(`DELETE FROM ${table} WHERE profile_id IN (?, ?)`)
       .bind(PROFILE_ID, OTHER_PROFILE_ID)
       .run();
@@ -264,10 +272,24 @@ describe('what an import writes', () => {
   });
 });
 
+/** The statement of migration 0047 that clears the records rows deleted before it left. */
+function minimizeStatement(): string {
+  const migration = env.TEST_MIGRATIONS.find((m) => m.name.startsWith('0047_'));
+  const statement = migration?.queries.find((q) =>
+    q.trimStart().startsWith('UPDATE transaction_sources')
+  );
+  if (!statement) throw new Error('migration 0047 has no statement for earlier tombstones');
+  return statement;
+}
+
 describe('deletes', () => {
-  it('keeps the source of a deleted transaction, marked deleted and naming no transaction', async () => {
-    await execute({ rows: [['2026-03-01', 'Gone', '-4', 'Everyday']], importId: 'l1-trigger' });
+  it('keeps the source of a deleted transaction, marked deleted, naming no transaction, and minimal', async () => {
+    const wide = { ...MAPPING, beneficiary: 4, type: 5, category: 6 };
+    const line = ['2026-03-01', 'Gone', '-4', 'Everyday', 'Shop Ltd', 'Expense', 'Food'];
+    await execute({ rows: [line], mapping: wide, importId: 'l1-trigger' });
     const [row] = await transactionsOf();
+    const [before] = await sourcesOf();
+    expect(before).toMatchObject({ raw_counterparty: 'Shop Ltd', raw_category: 'Food' });
     // Any delete: the trigger runs for SQL the routes never wrote, too.
     await env.DB.prepare('DELETE FROM transactions WHERE id = ?').bind(row.id).run();
 
@@ -276,9 +298,103 @@ describe('deletes', () => {
       transaction_id: null,
       status: 'deleted',
       import_id: 'l1-trigger',
+      // Cleared (migration 0047): the matcher never reads them for a deleted row.
+      raw_row: null,
+      raw_type: '',
+      raw_category: '',
+      raw_counterparty: '',
+      // Kept: everything matching and the list of deleted rows read.
+      kind: before.kind,
+      source_ref: before.source_ref,
+      external_id: before.external_id,
+      posted_date: '2026-03-01',
+      raw_amount: before.raw_amount,
+      raw_currency: 'EUR',
+      raw_description: 'Gone',
+      raw_account: 'Everyday',
+      raw_fingerprint: before.raw_fingerprint,
+      occurrence: 1,
+      state: before.state,
+      row_number: 1,
+      side: 'both',
+      created_at: before.created_at,
     });
-    const again = await execute({ rows: [['2026-03-01', 'Gone', '-4', 'Everyday']] });
+    const again = await execute({ rows: [line], mapping: wide });
     expect(again).toMatchObject({ imported: 0, duplicates: 1 });
+  });
+
+  it('migration 0047 clears the records rows deleted before it left, and only those', async () => {
+    await execute({
+      rows: [
+        ['2026-03-05', 'Kept', '-6', 'Everyday'],
+        ['2026-03-06', 'Old delete', '-7', 'Everyday'],
+      ],
+      importId: 'l1-old-delete',
+    });
+    // As a row deleted before migration 0047 left it: the whole row, the day it was deleted.
+    await env.DB.prepare(
+      `UPDATE transaction_sources
+          SET status = 'deleted', transaction_id = NULL, raw_counterparty = 'Old Shop',
+              raw_type = 'Expense', raw_category = 'Food', updated_at = '2026-03-07 08:00:00'
+        WHERE profile_id = ? AND raw_description = 'Old delete'`
+    )
+      .bind(PROFILE_ID)
+      .run();
+    const before = await sourcesOf();
+    expect(before.find((s) => s.raw_description === 'Old delete')?.raw_row).not.toBeNull();
+
+    await env.DB.prepare(minimizeStatement()).run();
+    const after = await sourcesOf();
+    const old = after.find((s) => s.raw_description === 'Old delete')!;
+    expect(old).toEqual({
+      ...before.find((s) => s.raw_description === 'Old delete'),
+      raw_row: null,
+      raw_type: '',
+      raw_category: '',
+      raw_counterparty: '',
+    });
+    expect(old.updated_at).toBe('2026-03-07 08:00:00');
+    expect(after.find((s) => s.raw_description === 'Kept')).toEqual(
+      before.find((s) => s.raw_description === 'Kept')
+    );
+    // Still deleted, still kept out.
+    const again = await execute({ rows: [['2026-03-06', 'Old delete', '-7', 'Everyday']] });
+    expect(again).toMatchObject({ imported: 0, duplicates: 1 });
+  });
+
+  it('Delete all transactions removes the profile’s sources and the reviews keyed by them, and no other profile’s', async () => {
+    await execute({ rows: [['2026-03-08', 'Mine', '-4', 'Everyday']], importId: 'l1-purge' });
+    await execute({ rows: [['2026-03-08', 'Theirs', '-4', 'Everyday']] }, OTHER_PROFILE_ID);
+    const [mine] = await sourcesOf();
+    const [theirs] = await sourcesOf(OTHER_PROFILE_ID);
+    // A decision of each profile, keyed by its own source.
+    for (const [profile, source] of [
+      [PROFILE_ID, mine],
+      [OTHER_PROFILE_ID, theirs],
+    ] as const) {
+      await env.DB.prepare(
+        `INSERT INTO transfer_reviews (profile_id, kind, status, first_source_id, second_source_id,
+                                       pair_key)
+         VALUES (?, 'pair', 'kept_apart', ?, ?, ?)`
+      )
+        .bind(profile, source.id, source.id + 1000, `${source.id}:${source.id + 1000}`)
+        .run();
+    }
+    const res = await SELF.fetch('https://example.com/api/transactions', {
+      method: 'DELETE',
+      headers: { Cookie: cookie, 'X-Profile-Id': String(PROFILE_ID) },
+    });
+    expect(res.status).toBe(200);
+    expect(await sourcesOf()).toEqual([]);
+    const reviews = async (profile: number) =>
+      (
+        await env.DB.prepare('SELECT COUNT(*) AS n FROM transfer_reviews WHERE profile_id = ?')
+          .bind(profile)
+          .first<{ n: number }>()
+      )?.n;
+    expect(await reviews(PROFILE_ID)).toBe(0);
+    expect(await sourcesOf(OTHER_PROFILE_ID)).toHaveLength(1);
+    expect(await reviews(OTHER_PROFILE_ID)).toBe(1);
   });
 
   it('deleting a profile deletes its sources', async () => {
