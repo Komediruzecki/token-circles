@@ -408,7 +408,7 @@ export async function importExecute(body: unknown): Promise<Response> {
     }
 
     // Trim as well as lowercase: the row side trims its values, so an account stored as
-    // "Revolut " must key on the trimmed form or a transfer loses its destination leg.
+    // "Card " must key on the trimmed form or a transfer loses its destination leg.
     const accountIdByKey = new Map<string, number>()
     for (const a of existingAccounts) {
       const key = toStr(a.name).toLowerCase().trim()
