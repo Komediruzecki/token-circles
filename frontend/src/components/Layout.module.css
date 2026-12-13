@@ -474,38 +474,6 @@
   font-size: 1rem;
 }
 
-.pageError {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: 3rem 2rem;
-  text-align: center;
-  gap: 1rem;
-}
-
-.pageError h3 {
-  color: #ef4444;
-  margin: 0;
-  font-size: 1.25rem;
-}
-
-.pageError p {
-  color: var(--text-secondary, #6b7280);
-  font-size: 0.875rem;
-  max-width: 400px;
-  overflow-wrap: break-word;
-}
-
-.pageError button {
-  padding: 0.5rem 1.5rem;
-  background: var(--primary);
-  color: var(--on-primary);
-  border: none;
-  border-radius: 4px;
-  cursor: pointer;
-}
-
 /* The floating button's box: its size, and the gap it keeps from the screen's edges. `.fab` and
    `.main` both read these, so the button cannot grow or move without every page making room for
    it. They are set on the shell, which holds both. --fab-bottom is how far the button stands off

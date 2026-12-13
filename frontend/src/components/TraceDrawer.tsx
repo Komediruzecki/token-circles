@@ -22,6 +22,7 @@ import {
 import { householdProfileIds } from '../core/apiProfileScope'
 import { useAppState } from '../core/appStore'
 import { txBaseValue } from '../core/currency'
+import { isTotalsOnlyRefusal, TOTALS_ONLY_REASON } from '../core/loadFailure'
 import { dialogFocus } from '../utils/dialogFocus'
 import styles from './TraceDrawer.module.css'
 import type { TransactionFilterParams } from '../../../shared/transactionFilterUrl'
@@ -183,12 +184,17 @@ export default function TraceDrawer(props: TraceDrawerProps) {
         setTotalEntries(count)
         setLoadingTx(false)
       })
-      .catch(() => {
+      .catch((error: unknown) => {
         if (seq !== fetchSeq) return
         setContributors([])
         setTotalEntries(null)
         setLoadingTx(false)
-        setTxError('Could not load contributing transactions.')
+        // On a profile shared as totals only, the transactions behind a figure stay with its owner.
+        setTxError(
+          isTotalsOnlyRefusal(error)
+            ? TOTALS_ONLY_REASON
+            : 'Could not load contributing transactions.'
+        )
       })
   })
 

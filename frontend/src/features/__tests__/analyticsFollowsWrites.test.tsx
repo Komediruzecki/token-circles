@@ -35,8 +35,6 @@ function rawRead(url: string): unknown {
       return { nodes: [], links: [], hasBudgets: true }
     case '/api/analytics/weeks':
       return { weeks: [] }
-    case '/api/transactions/summary':
-      return {}
     default:
       return []
   }
@@ -63,19 +61,17 @@ vi.mock('../../core/api', async (importOriginal) => {
 /**
  * One counter per reader on the page. The summary resource and the stacked chart both read
  * category trends; they differ in their query (the resource sends `type` first). The summary and
- * the month card both read monthly stats; only the summary also reads the transaction summary.
+ * the month card both read the dashboard summary; only the month card asks it for a month.
  */
 const READERS = [
   {
     reader: 'the year summary',
-    reads: () => count((u) => pathOf(u) === '/api/transactions/summary'),
+    reads: () => count((u) => u.startsWith('/api/analytics/category-trends?type=')),
     follows: ['analytics'],
   },
   {
     reader: 'the month card',
-    reads: () =>
-      count((u) => pathOf(u) === '/api/stats/monthly') -
-      count((u) => pathOf(u) === '/api/transactions/summary'),
+    reads: () => count((u) => pathOf(u) === '/api/dashboard/summary' && u.includes('&month=')),
     follows: ['analytics'],
   },
   {

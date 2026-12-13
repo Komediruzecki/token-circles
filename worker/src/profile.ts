@@ -2,6 +2,7 @@ import type { Context } from 'hono';
 import type { AppEnv } from './index';
 import { HttpError } from './http';
 import { defaultCategoryInserts } from './profileData';
+import { SUMMARY_ONLY_REFUSAL } from '../../shared/householdAccess';
 
 // Worker analog of backend/middleware/profile.js. Data is scoped by profile_id;
 // the active profile comes from the X-Profile-Id header and MUST be accessible to
@@ -10,8 +11,9 @@ import { defaultCategoryInserts } from './profileData';
 
 export type ProfileAccessMode = 'summary' | 'read' | 'write';
 
-const SUMMARY_ONLY_FORBIDDEN =
-  'Summary-only household profiles only expose aggregate totals and charts, not individual records';
+// The app recognises this refusal by its words (frontend/src/core/loadFailure.ts), so both read
+// them from shared/householdAccess.ts.
+const SUMMARY_ONLY_FORBIDDEN = SUMMARY_ONLY_REFUSAL;
 
 function visibilityClause(mode: ProfileAccessMode): string {
   return mode === 'summary'

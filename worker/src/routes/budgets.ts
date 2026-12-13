@@ -12,7 +12,7 @@ import { addCalendarMonths } from '../../../shared/calendarMonths';
 import { toCents } from '../../../shared/money';
 import type { AppEnv } from '../index';
 import { requireAuth } from '../auth';
-import { getProfileId, getProfileIds } from '../profile';
+import { canAccessProfile, getProfileId, getProfileIds } from '../profile';
 import { accept, HttpError, refuse } from '../http';
 import * as db from '../db';
 import { localMonth, localNow } from '../local-date';
@@ -300,8 +300,12 @@ budgetsRoutes.get('/api/budgets/improvements', requireAuth, async (c) => {
 });
 
 // GET /api/budgets/alerts — categories at/over a spend threshold (camelCase keys, literal).
+// A household member on a profile its owner shares as totals only (`household_summary`) gets the
+// month's totals, budgeted and spent, and no single budget: the Dashboard's budget radar reads the
+// totals, and the budget rows stay with the owner.
 budgetsRoutes.get('/api/budgets/alerts', requireAuth, async (c) => {
-  const pid = await getProfileId(c);
+  const pid = await getProfileId(c, 'summary');
+  const totalsOnly = !(await canAccessProfile(c.env.DB, c.get('userId'), pid, 'read'));
   const threshold = c.req.query('threshold') ?? 80;
   const year = c.req.query('year');
   const month = c.req.query('month');
@@ -351,6 +355,17 @@ budgetsRoutes.get('/api/budgets/alerts', requireAuth, async (c) => {
 
   const spentMap: Record<number, number> = {};
   for (const s of spent) spentMap[s.category_id] = Math.abs(s.total);
+
+  if (totalsOnly) {
+    const totals = budgets.reduce(
+      (sum, b) => ({
+        budget: sum.budget + b.amount,
+        spent: sum.spent + (spentMap[b.category_id] || 0),
+      }),
+      { budget: 0, spent: 0 }
+    );
+    return c.json({ alerts: [], totals, threshold: alertThreshold, startDate, endDate });
+  }
 
   const alerts = budgets
     .map((b) => {

@@ -31,14 +31,8 @@ import PageTitle from '../components/PageTitle'
 import PeriodBar from '../components/PeriodBar'
 import { SkeletonCard, SkeletonChart } from '../components/Skeleton'
 import TraceDrawer from '../components/TraceDrawer'
-import {
-  api,
-  apiHouseholdGet,
-  formatCurrency,
-  formatDate,
-  getLocalCurrency,
-  toast,
-} from '../core/api'
+import { TotalsOnlyNote, WidgetBoundary } from '../components/WidgetBoundary'
+import { api, apiHouseholdGet, formatCurrency, formatDate, getLocalCurrency } from '../core/api'
 import { householdProfileIds } from '../core/apiProfileScope'
 import { getProfileVersion, useAppState } from '../core/appStore'
 import { circlesProfileName } from '../core/circlesProfile'
@@ -46,8 +40,10 @@ import { gaugeInTail, hasFixedSpot, loadWidgetPrefs } from '../core/dashboardWid
 import { entityVersion } from '../core/dataVersions'
 import { gettingStartedKnown, gettingStartedRecord } from '../core/gettingStarted'
 import { useGuidance } from '../core/guidance'
+import { withinTime } from '../core/loadFailure'
 import { gatedSource, refetchOnActive } from '../core/pageVisibility'
 import { usePeriod } from '../core/periodStore'
+import { activeIsTotalsOnly } from '../core/profileAccess'
 import { adoptBrowserGoal } from '../core/savingsGoal'
 import { spotlightActive, spotlightStep, tourSteps } from '../core/spotlightStore'
 import { theme } from '../core/theme'
@@ -62,6 +58,7 @@ import {
   takeWeekOneMonth,
 } from './dashboardMonth'
 import styles from './DashboardPage.module.css'
+import { widgetTitle } from './dashboardWidgetTitles'
 import { matchBrand } from './subscriptionBrands'
 import type { DataScopeSummary } from '../../../shared/dataScope'
 import type { TransactionFilterParams } from '../../../shared/transactionFilterUrl'
@@ -81,6 +78,14 @@ const money = (amount: number) => formatCurrency(amount, getLocalCurrency())
 // top of the page, rendered by OverviewDeck); they support show/hide but not
 // reordering. Everything after them is the scroll-down tail, reorderable as
 // before.
+/** The widgets under Show more built from /api/dashboard: Try again reloads it for them. */
+const METRICS_WIDGETS = new Set([
+  'category-chart',
+  'recent-transactions',
+  'upcoming-bills',
+  'income-vs-expenses',
+])
+
 export default function Dashboard() {
   const state = useAppState()
   const { period, helpers, setPeriod } = usePeriod()
@@ -92,7 +97,17 @@ export default function Dashboard() {
   const month = () => focus().month
   const year = () => focus().year
   const [metrics, setMetrics] = createSignal<Models.DashboardMetrics | null>(null)
+  // What each of the page's own reads failed with, for the widgets built from it to show in their
+  // place (WidgetBoundary). Null while it holds.
+  const [metricsError, setMetricsError] = createSignal<unknown>(null)
+  const [chartsError, setChartsError] = createSignal<unknown>(null)
+  const [netWorthError, setNetWorthError] = createSignal<unknown>(null)
+  const [sankeyError, setSankeyError] = createSignal<unknown>(null)
   const [monthlyData, setMonthlyData] = createSignal<Models.DashboardChartData | null>(null)
+  /** Load the figures again: Try again in a widget built from them. */
+  const retryMetrics = () => {
+    void refreshDashboard()
+  }
   const [chartsScope, setChartsScope] = createSignal<DataScopeSummary | null>(null)
   const [sankeyScope, setSankeyScope] = createSignal<DataScopeSummary | null>(null)
   const [includeExcluded, setIncludeExcluded] = createSignal(false)
@@ -147,7 +162,6 @@ export default function Dashboard() {
       setSelectedTagId(null)
     }
   })
-  const [initialLoad, setInitialLoad] = createSignal(true)
   /** The charts' months, each present once it holds an entry: what the week-one month reads. */
   const [chartMonths, setChartMonths] = createSignal<ChartMonth[] | null>(null)
 
@@ -499,25 +513,35 @@ export default function Dashboard() {
   )
 
   // Fetch both halves, then commit the signals together — a single visual wave across
-  // the deck instead of each widget repainting whenever its own fetch happens to land.
+  // the deck instead of each widget repainting whenever its own fetch happens to land. A read that
+  // fails leaves its error for the widgets built from it; the others render what they got.
+  // Each read lands on its own as it answers: a slow one holds back only the widgets built from it.
   const refreshDashboard = async () => {
     const p = period()
     const chartRange = p.mode === 'range' && p.preset !== 'all' ? toRange(p) : undefined
-    const [dash, monthly] = await Promise.all([
-      fetchDashboardMetrics(),
-      fetchMonthlyData(chartRange?.from, chartRange?.to),
+    await Promise.all([
+      fetchDashboardMetrics().then((dash) => {
+        batch(() => {
+          if (dash.ok) setMetrics(dash.value)
+          setMetricsError(dash.ok ? null : dash.error)
+        })
+      }),
+      fetchMonthlyData(chartRange?.from, chartRange?.to).then((monthly) => {
+        batch(() => {
+          if (monthly.data) {
+            setMonthlyData(monthly.data)
+            setChartMonths(monthly.data.months ?? null)
+          }
+          setChartsError(monthly.chartsError)
+          setNetWorthError(monthly.netWorthError)
+        })
+      }),
     ])
-    batch(() => {
-      if (dash) setMetrics(dash)
-      if (monthly) {
-        setMonthlyData(monthly)
-        setChartMonths(monthly.months ?? null)
-      }
-      setInitialLoad(false)
-    })
   }
 
-  const fetchDashboardMetrics = async (): Promise<Models.DashboardMetrics | null> => {
+  const fetchDashboardMetrics = async (): Promise<
+    { ok: true; value: Models.DashboardMetrics } | { ok: false; error: unknown }
+  > => {
     try {
       const p = period()
       const isAll = p.preset === 'all'
@@ -530,32 +554,49 @@ export default function Dashboard() {
         dateFrom = r.from
         dateTo = r.to
       }
-      return await api.getDashboard(
-        month(),
-        year(),
-        dateFrom,
-        dateTo,
-        isAll,
-        includeExcluded(),
-        selectedTagId()
+      const value = await withinTime(
+        api.getDashboard(
+          month(),
+          year(),
+          dateFrom,
+          dateTo,
+          isAll,
+          includeExcluded(),
+          selectedTagId()
+        )
       )
-    } catch {
-      toast('Failed to load dashboard', 'error')
-      return null
+      return { ok: true, value }
+    } catch (error) {
+      return { ok: false, error }
     }
   }
 
+  /**
+   * The charts' series: monthly income and expenses (/api/dashboard/charts) and the net-worth
+   * timeline (/api/dashboard/net-worth). Read apart, so one failing leaves the other's charts up.
+   */
   const fetchMonthlyData = async (
     dateFrom?: string,
     dateTo?: string
-  ): Promise<Models.DashboardChartData | null> => {
-    try {
-      const [chartsData, netWorthData] = await Promise.all([
-        api.getDashboardCharts(12, includeExcluded(), selectedTagId()),
-        api.getNetWorth(),
-      ])
-      setChartsScope(chartsData.dataScope ?? null)
-      let timeline = netWorthData.timeline
+  ): Promise<{
+    data: Models.DashboardChartData | null
+    chartsError: unknown
+    netWorthError: unknown
+  }> => {
+    const [chartsRead, netWorthRead] = await Promise.allSettled([
+      withinTime(api.getDashboardCharts(12, includeExcluded(), selectedTagId())),
+      withinTime(api.getNetWorth()),
+    ])
+    const chartsData = chartsRead.status === 'fulfilled' ? chartsRead.value : null
+    const netWorthData = netWorthRead.status === 'fulfilled' ? netWorthRead.value : null
+    let chartsError: unknown = chartsRead.status === 'rejected' ? chartsRead.reason : null
+    let netWorthError: unknown = netWorthRead.status === 'rejected' ? netWorthRead.reason : null
+    setChartsScope(chartsData?.dataScope ?? null)
+    let timeline: { month: string; balance: number }[] = []
+    if (netWorthData && !Array.isArray(netWorthData.timeline)) {
+      netWorthError = new Error('API Response Validation failed for /dashboard/net-worth')
+    } else if (netWorthData) {
+      timeline = netWorthData.timeline
       if (dateFrom && dateTo) {
         timeline = timeline.filter((t) => {
           const [y, m] = t.month.split('-')
@@ -565,22 +606,30 @@ export default function Dashboard() {
           return tDate >= fromKey && tDate <= toKey
         })
       }
-      const fmtMonth = (month: string) => formatDate(month, 'month')
-      const labels = timeline.map((t) => fmtMonth(t.month))
-      const netWorth = timeline.map((t) => t.balance)
-      // Real monthly income/expense stats (the net-worth timeline only knows
-      // net change, which zeroes out whichever side is smaller).
-      const monthly = chartsData.monthly || []
-      return {
+    }
+    let monthly: NonNullable<Models.DashboardChartData['months']> = []
+    if (chartsData && chartsData.monthly !== undefined && !Array.isArray(chartsData.monthly)) {
+      chartsError = new Error('API Response Validation failed for /dashboard/charts')
+    } else {
+      monthly = chartsData?.monthly ?? []
+    }
+    if (chartsError !== null && netWorthError !== null) {
+      return { data: null, chartsError, netWorthError }
+    }
+    const fmtMonth = (month: string) => formatDate(month, 'month')
+    // Real monthly income/expense stats (the net-worth timeline only knows
+    // net change, which zeroes out whichever side is smaller).
+    return {
+      data: {
         months: monthly,
-        labels,
+        labels: timeline.map((t) => fmtMonth(t.month)),
         monthlyLabels: monthly.map((m) => fmtMonth(m.month)),
         income: monthly.map((m) => m.income || 0),
         expenses: monthly.map((m) => m.expense || 0),
-        netWorth,
-      }
-    } catch {
-      return null /* optional */
+        netWorth: timeline.map((t) => t.balance),
+      },
+      chartsError,
+      netWorthError,
     }
   }
 
@@ -634,6 +683,31 @@ export default function Dashboard() {
   // Cash-flow Sankey (income → categories) for the selected month — the same
   // instrument as on Analytics, following the dashboard's period navigator.
   const [sankeyData, setSankeyData] = createSignal<SankeyData | null>(null)
+  // The sankey read, kept per URL so an answer for an older month cannot land over a newer one.
+  let sankeyUrl = ''
+
+  function loadSankey(url: string) {
+    sankeyUrl = url
+    withinTime(
+      apiHouseholdGet<{
+        nodes: SankeyData['nodes']
+        links: SankeyData['links']
+        dataScope?: DataScopeSummary
+      }>(url)
+    )
+      .then((res) => {
+        if (url !== sankeyUrl) return
+        setSankeyData({ nodes: res.nodes || [], links: res.links || [] })
+        setSankeyScope(res.dataScope ?? null)
+        setSankeyError(null)
+      })
+      .catch((error: unknown) => {
+        if (url !== sankeyUrl) return
+        setSankeyData(null)
+        setSankeyScope(null)
+        setSankeyError(error)
+      })
+  }
   // Sankey follows the focus month + profile, gated on visibility like the rest, and
   // every write it draws: spending (through the `analytics` fan-out) and the budgets it
   // splits that spending against.
@@ -653,19 +727,7 @@ export default function Dashboard() {
       const m = month()
       const excl = includeExcluded() ? '&include_excluded=1' : ''
       const tagQ = selectedTagId() ? `&tagId=${selectedTagId()}` : ''
-      apiHouseholdGet<{
-        nodes: SankeyData['nodes']
-        links: SankeyData['links']
-        dataScope?: DataScopeSummary
-      }>(`/api/analytics/sankey?year=${y}&month=${m}${excl}${tagQ}`)
-        .then((res) => {
-          setSankeyData({ nodes: res.nodes || [], links: res.links || [] })
-          setSankeyScope(res.dataScope ?? null)
-        })
-        .catch(() => {
-          setSankeyData(null)
-          setSankeyScope(null)
-        })
+      loadSankey(`/api/analytics/sankey?year=${y}&month=${m}${excl}${tagQ}`)
     }
   )
 
@@ -673,10 +735,14 @@ export default function Dashboard() {
     switch (id) {
       // Here only where the order puts it among these widgets; otherwise under the metrics.
       case 'savings-gauge':
-        return gaugeInTail(widgetOrder()) ? (
-          <SavingsGauge view={guidance()} profile={circlesProfile()} />
-        ) : null
+        if (!gaugeInTail(widgetOrder())) return null
+        // The gauge works its months out from single transactions, which the owner keeps.
+        if (activeIsTotalsOnly()) return <TotalsOnlyNote id={id} title={widgetTitle(id)} />
+        return <SavingsGauge view={guidance()} profile={circlesProfile()} />
       case 'budget-alerts':
+        // Each alert is one budget of the owner's: on a profile shared as totals only, the budget
+        // radar above shows the totals, and the rows stay with the owner.
+        if (activeIsTotalsOnly()) return <TotalsOnlyNote id={id} title={widgetTitle(id)} />
         return (
           <div class={styles.widgetCard}>
             <div class={styles.widgetHeader}>
@@ -712,6 +778,7 @@ export default function Dashboard() {
           </div>
         )
       case 'recent-transactions':
+        if (activeIsTotalsOnly()) return <TotalsOnlyNote id={id} title={widgetTitle(id)} />
         return (
           <Show when={(metrics()!.recentTransactions?.length ?? 0) > 0}>
             <div class={styles.card}>
@@ -753,6 +820,7 @@ export default function Dashboard() {
           </Show>
         )
       case 'upcoming-bills':
+        if (activeIsTotalsOnly()) return <TotalsOnlyNote id={id} title={widgetTitle(id)} />
         return (
           <Show when={(metrics()!.upcomingBills?.length ?? 0) > 0}>
             <div class={styles.card}>
@@ -822,6 +890,7 @@ export default function Dashboard() {
           </Show>
         )
       case 'recurring-insights':
+        if (activeIsTotalsOnly()) return <TotalsOnlyNote id={id} title={widgetTitle(id)} />
         return (
           <div class={styles.card}>
             <div class={styles.cardHeader}>
@@ -991,23 +1060,31 @@ export default function Dashboard() {
           </p>
         )}
       </Show>
-      <DashboardNextStep view={guidance} profile={circlesProfile} />
+      {/* Your next step is about setting up a profile of your own: not one shared as totals only. */}
+      <Show when={!activeIsTotalsOnly()}>
+        <WidgetBoundary id="next-step" title={widgetTitle('next-step')}>
+          <DashboardNextStep view={guidance} profile={circlesProfile} />
+        </WidgetBoundary>
+      </Show>
       <Show when={isWidgetVisible('badges')}>
-        <BadgeRail />
+        <WidgetBoundary id="badges" title={widgetTitle('badges')}>
+          <BadgeRail />
+        </WidgetBoundary>
       </Show>
 
-      {initialLoad() && !metrics() ? (
-        // Mirrors the real first paint: a metrics row above a chart. The header and period bar
-        // are already rendered above, so this is not a SkeletonPage — spacing comes from the
-        // page's own module rather than an inline style.
-        <div class={styles.skeletonStack}>
-          <SkeletonCard count={4} />
-          <SkeletonChart />
-        </div>
-      ) : metrics() ? (
-        <>
-          {/* Metrics Grid: hideable in Views, shown for the tour's Summary metrics step */}
-          <Show when={isWidgetVisible('metrics') || tourOnMetrics()}>
+      {/* No page-wide skeleton: the widgets render at once, each with its own loading state, so a
+          read that is slow or fails holds back only the widgets built from it. Every widget from
+          here down sits in its own WidgetBoundary: a read that fails, or a widget that throws,
+          shows a note in that widget's place and the rest still render. The metrics grid is
+          hideable in Views, and shown for the tour's Summary metrics step. */}
+      <Show when={isWidgetVisible('metrics') || tourOnMetrics()}>
+        <WidgetBoundary
+          id="metrics"
+          title={widgetTitle('metrics')}
+          error={metricsError()}
+          onRetry={retryMetrics}
+        >
+          <Show when={metrics()} fallback={<SkeletonCard count={4} />}>
             <div
               class={styles.metricsGrid}
               data-test-id="dashboard-metrics"
@@ -1143,242 +1220,281 @@ export default function Dashboard() {
               </div>
             </div>
           </Show>
+        </WidgetBoundary>
+      </Show>
 
-          {/* The savings rate over the last 12 months, at its own spot like the metrics: it reads
+      {/* The savings rate over the last 12 months, at its own spot like the metrics: it reads
               the circles' facts, not the period above. Placed among the widgets under Show more,
               as a layout saved with the old Savings rate card has it, it is drawn there. */}
-          <Show when={isWidgetVisible('savings-gauge') && !gaugeInTail(widgetOrder())}>
+      <Show when={isWidgetVisible('savings-gauge') && !gaugeInTail(widgetOrder())}>
+        <WidgetBoundary id="savings-gauge" title={widgetTitle('savings-gauge')}>
+          {/* It works its months out from single transactions, which the owner keeps. */}
+          <Show
+            when={!activeIsTotalsOnly()}
+            fallback={<TotalsOnlyNote id="savings-gauge" title={widgetTitle('savings-gauge')} />}
+          >
             <SavingsGauge view={guidance()} profile={circlesProfile()} />
           </Show>
+        </WidgetBoundary>
+      </Show>
 
-          {/* Direction A overview deck — the default "mission control" view.
+      {/* Direction A overview deck — the default "mission control" view.
               Panels are individually hideable via Views; the classic widgets
               and charts continue below the fold. */}
-          <OverviewDeck
-            visible={isWidgetVisible}
-            year={year()}
-            month={month()}
-            periodText={periodText()}
-            sankeyData={sankeyData()}
-            sankeyScope={sankeyScope()}
-            monthlyData={monthlyData()}
-            totalIncome={metrics()!.totalIncome || 0}
-            totalExpenses={metrics()!.totalExpenses || 0}
-            recentTransactions={metrics()!.recentTransactions || []}
-            includeExcluded={includeExcluded()}
-            onToggleIncludeExcluded={toggleIncludeExcluded}
-            profiles={selectedProfileNames()}
-            tagId={selectedTagId()}
-            tagName={activeTag()?.name ?? null}
-            onTraceSankeyNode={openSankeyNodeTrace}
-            onTraceHeatmapCell={openHeatmapCellTrace}
-            onTraceTrend={(metric) => {
-              if (metric === 'networth') setTrace(buildNetWorthTrace())
-              else if (metric === 'income') setTrace(buildIncomeTrace())
-              else setTrace(buildExpensesTrace())
-            }}
-          />
+      <OverviewDeck
+        visible={isWidgetVisible}
+        year={year()}
+        month={month()}
+        periodText={periodText()}
+        sankeyData={sankeyData()}
+        sankeyScope={sankeyScope()}
+        sankeyError={sankeyError()}
+        onRetrySankey={() => {
+          loadSankey(sankeyUrl)
+        }}
+        monthlyData={monthlyData()}
+        chartsError={chartsError() ?? netWorthError()}
+        metricsError={metricsError()}
+        onRetryMetrics={retryMetrics}
+        totalsOnly={activeIsTotalsOnly()}
+        totalIncome={metrics()?.totalIncome || 0}
+        totalExpenses={metrics()?.totalExpenses || 0}
+        recentTransactions={metrics()?.recentTransactions || []}
+        includeExcluded={includeExcluded()}
+        onToggleIncludeExcluded={toggleIncludeExcluded}
+        profiles={selectedProfileNames()}
+        tagId={selectedTagId()}
+        tagName={activeTag()?.name ?? null}
+        onTraceSankeyNode={openSankeyNodeTrace}
+        onTraceHeatmapCell={openHeatmapCellTrace}
+        onTraceTrend={(metric) => {
+          if (metric === 'networth') setTrace(buildNetWorthTrace())
+          else if (metric === 'income') setTrace(buildIncomeTrace())
+          else setTrace(buildExpensesTrace())
+        }}
+      />
 
-          {/* Show more — reveals the classic charts + widget tail below the deck. */}
-          <button
-            type="button"
-            class={styles.showMoreToggle}
-            data-test-id="dashboard-show-more"
-            onClick={toggleShowMore}
-            aria-expanded={showMore()}
+      {/* Show more — reveals the classic charts + widget tail below the deck. */}
+      <button
+        type="button"
+        class={styles.showMoreToggle}
+        data-test-id="dashboard-show-more"
+        onClick={toggleShowMore}
+        aria-expanded={showMore()}
+      >
+        {showMore() ? 'Show less' : 'Show more'}
+        <svg
+          viewBox="0 0 16 16"
+          class={styles.showMoreChevron}
+          classList={{ [styles.showMoreChevronOpen]: showMore() }}
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.6"
+          aria-hidden="true"
+        >
+          <path d="M4 6l4 4 4-4" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+      </button>
+
+      <Show when={showMore()}>
+        {/* Charts Section */}
+        <div
+          class={styles.chartsGrid}
+          role="region"
+          aria-label="charts overview"
+          data-test-id="dashboard-charts"
+          data-tour="dashboard-charts"
+        >
+          <WidgetBoundary
+            id="chart-net-worth"
+            title={widgetTitle('chart-net-worth')}
+            error={netWorthError()}
+            onRetry={retryMetrics}
+            class={styles.card}
           >
-            {showMore() ? 'Show less' : 'Show more'}
-            <svg
-              viewBox="0 0 16 16"
-              class={styles.showMoreChevron}
-              classList={{ [styles.showMoreChevronOpen]: showMore() }}
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.6"
-              aria-hidden="true"
-            >
-              <path d="M4 6l4 4 4-4" stroke-linecap="round" stroke-linejoin="round" />
-            </svg>
-          </button>
-
-          <Show when={showMore()}>
-            {/* Charts Section */}
-            <div
-              class={styles.chartsGrid}
-              role="region"
-              aria-label="charts overview"
-              data-test-id="dashboard-charts"
-              data-tour="dashboard-charts"
-            >
-              <div class={styles.card}>
-                <div class={styles.cardHeader}>
-                  <div class={styles.cardTitle}>Net Worth Over Time</div>
-                </div>
-                <div class={styles.chartContainerTall}>
-                  {monthlyData() ? (
-                    <ChartErrorBoundary title="Net Worth chart">
-                      <ChartWrapper
-                        type="line"
-                        data={{
-                          labels: monthlyData()!.labels,
-                          datasets: [
-                            {
-                              label: 'Net Worth',
-                              data: monthlyData()!.netWorth,
-                              borderColor: theme.getChartColors().primary,
-                              backgroundColor: theme.getChartColors().primaryBg,
-                              fill: true,
-                              tension: 0.4,
-                            },
-                          ],
-                        }}
-                        height={320}
-                        showExport
-                        filename="net-worth-over-time"
-                      />
-                    </ChartErrorBoundary>
-                  ) : (
-                    <SkeletonChart />
-                  )}
-                </div>
+            <div class={styles.card}>
+              <div class={styles.cardHeader}>
+                <div class={styles.cardTitle}>Net Worth Over Time</div>
               </div>
-              <div class={styles.card}>
-                <div class={styles.cardHeader}>
-                  <div class={styles.cardTitle}>
-                    Cash Flow (12 Months)
-                    <DataScopeInfo
-                      text="Monthly income and expenses over the last 12 months"
-                      metricKind="all"
-                      scope={chartsScope()}
-                      profiles={selectedProfileNames()}
-                      tagName={activeTag()?.name ?? null}
-                      onToggleIncludeExcluded={toggleIncludeExcluded}
-                      alwaysShow={false}
-                      testId="dashboard-scope-cashflow"
+              <div class={styles.chartContainerTall}>
+                {monthlyData() ? (
+                  <ChartErrorBoundary title="Net Worth chart">
+                    <ChartWrapper
+                      type="line"
+                      data={{
+                        labels: monthlyData()!.labels,
+                        datasets: [
+                          {
+                            label: 'Net Worth',
+                            data: monthlyData()!.netWorth,
+                            borderColor: theme.getChartColors().primary,
+                            backgroundColor: theme.getChartColors().primaryBg,
+                            fill: true,
+                            tension: 0.4,
+                          },
+                        ],
+                      }}
+                      height={320}
+                      showExport
+                      filename="net-worth-over-time"
                     />
-                  </div>
-                </div>
-                <div class={styles.chartContainerMedium}>
-                  {monthlyData() ? (
-                    <ChartErrorBoundary title="Cash Flow chart">
-                      <ChartWrapper
-                        type="line"
-                        data={{
-                          labels: monthlyData()!.monthlyLabels,
-                          datasets: [
-                            {
-                              label: 'Income',
-                              data: monthlyData()!.income,
-                              borderColor: theme.getChartColors().income,
-                              backgroundColor: theme.getChartColors().incomeBg,
-                              fill: true,
-                              tension: 0.4,
-                            },
-                            {
-                              label: 'Expenses',
-                              data: monthlyData()!.expenses,
-                              borderColor: theme.getChartColors().expense,
-                              backgroundColor: theme.getChartColors().expenseBg,
-                              fill: true,
-                              tension: 0.4,
-                            },
-                          ],
-                        }}
-                        height={300}
-                        showExport
-                        filename="cash-flow-12months"
-                        onElementClick={openCashFlowHitTrace}
-                      />
-                    </ChartErrorBoundary>
-                  ) : (
-                    <SkeletonChart />
-                  )}
-                </div>
+                  </ChartErrorBoundary>
+                ) : (
+                  <SkeletonChart />
+                )}
               </div>
             </div>
-
-            {/* Dynamic Widgets — rendered in saved order, only visible widgets shown. The ones
-                with a fixed spot are placed above, so the order skips them (and Views gives
-                them no drag handle). The savings gauge is drawn here only in a layout whose
-                order keeps it among these (gaugeInTail). */}
-            <For each={widgetOrder()}>
-              {(widgetId) => (
-                <>
-                  {isWidgetVisible(widgetId) && !hasFixedSpot(widgetId, widgetOrder())
-                    ? renderWidget(widgetId)
-                    : null}
-                </>
-              )}
-            </For>
-          </Show>
-
-          {/* Widget Settings Modal */}
-          <Show when={showSettingsModal()}>
-            <div class={styles.modalOverlay} onClick={() => setShowSettingsModal(false)}>
-              <div
-                ref={(el) => {
-                  dialogFocus(el, { onEscape: () => setShowSettingsModal(false) })
-                }}
-                class={`${styles.modal} ${styles.modalMd}`}
-                role="dialog"
-                aria-modal="true"
-                aria-labelledby="dashboard-views-heading"
-                onClick={(e) => {
-                  e.stopPropagation()
-                }}
-              >
-                <div class={styles.modalHeader}>
-                  <div id="dashboard-views-heading" class={styles.modalTitle}>
-                    Dashboard Views
-                  </div>
-                  <div class={styles.modalHeaderActions}>
-                    <button class={styles.headerResetBtn} onClick={() => resetViews()?.()}>
-                      Reset Default
-                    </button>
-                    <button
-                      class={`${styles.btnPrimary} ${styles.headerSaveBtn}`}
-                      onClick={() => saveViews()?.()}
-                      data-test-id="dashboard-views-save-header"
-                    >
-                      Save &amp; Close
-                    </button>
-                    <button
-                      class={styles.modalClose}
-                      onClick={() => setShowSettingsModal(false)}
-                      aria-label="Close"
-                    >
-                      <svg
-                        width="20"
-                        height="20"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2"
-                        viewBox="0 0 24 24"
-                      >
-                        <path
-                          stroke-linecap="round"
-                          stroke-linejoin="round"
-                          d="M6 18L18 6M6 6l12 12"
-                        />
-                      </svg>
-                    </button>
-                  </div>
-                </div>
-                <div class={styles.modalBody}>
-                  <DashboardSettings
-                    onSave={handleSettingsSave}
-                    registerReset={(fn) => setResetViews(() => fn)}
-                    registerSave={(fn) => setSaveViews(() => fn)}
+          </WidgetBoundary>
+          <WidgetBoundary
+            id="chart-cash-flow"
+            title={widgetTitle('chart-cash-flow')}
+            error={chartsError()}
+            onRetry={retryMetrics}
+            class={styles.card}
+          >
+            <div class={styles.card}>
+              <div class={styles.cardHeader}>
+                <div class={styles.cardTitle}>
+                  Cash Flow (12 Months)
+                  <DataScopeInfo
+                    text="Monthly income and expenses over the last 12 months"
+                    metricKind="all"
+                    scope={chartsScope()}
+                    profiles={selectedProfileNames()}
+                    tagName={activeTag()?.name ?? null}
+                    onToggleIncludeExcluded={toggleIncludeExcluded}
+                    alwaysShow={false}
+                    testId="dashboard-scope-cashflow"
                   />
                 </div>
               </div>
+              <div class={styles.chartContainerMedium}>
+                {monthlyData() ? (
+                  <ChartErrorBoundary title="Cash Flow chart">
+                    <ChartWrapper
+                      type="line"
+                      data={{
+                        labels: monthlyData()!.monthlyLabels,
+                        datasets: [
+                          {
+                            label: 'Income',
+                            data: monthlyData()!.income,
+                            borderColor: theme.getChartColors().income,
+                            backgroundColor: theme.getChartColors().incomeBg,
+                            fill: true,
+                            tension: 0.4,
+                          },
+                          {
+                            label: 'Expenses',
+                            data: monthlyData()!.expenses,
+                            borderColor: theme.getChartColors().expense,
+                            backgroundColor: theme.getChartColors().expenseBg,
+                            fill: true,
+                            tension: 0.4,
+                          },
+                        ],
+                      }}
+                      height={300}
+                      showExport
+                      filename="cash-flow-12months"
+                      onElementClick={openCashFlowHitTrace}
+                    />
+                  </ChartErrorBoundary>
+                ) : (
+                  <SkeletonChart />
+                )}
+              </div>
             </div>
-          </Show>
-        </>
-      ) : (
-        <div class={styles.emptyState}>Failed to load data</div>
-      )}
-      <TraceDrawer trace={activeTrace()} onClose={() => setTrace(null)} />
+          </WidgetBoundary>
+        </div>
+
+        {/* Dynamic Widgets — rendered in saved order, only visible widgets shown. The ones
+                with a fixed spot are placed above, so the order skips them (and Views gives
+                them no drag handle). The savings gauge is drawn here only in a layout whose
+                order keeps it among these (gaugeInTail). */}
+        <For each={widgetOrder()}>
+          {(widgetId) => (
+            <Show when={isWidgetVisible(widgetId) && !hasFixedSpot(widgetId, widgetOrder())}>
+              {/* Each in its own boundary: one failing shows its own note, never the page's. */}
+              <WidgetBoundary
+                id={widgetId}
+                title={widgetTitle(widgetId)}
+                error={METRICS_WIDGETS.has(widgetId) ? metricsError() : null}
+                onRetry={METRICS_WIDGETS.has(widgetId) ? retryMetrics : undefined}
+              >
+                <Show
+                  when={!METRICS_WIDGETS.has(widgetId) || metrics()}
+                  fallback={<SkeletonCard count={1} />}
+                >
+                  {renderWidget(widgetId)}
+                </Show>
+              </WidgetBoundary>
+            </Show>
+          )}
+        </For>
+      </Show>
+
+      {/* Widget Settings Modal */}
+      <Show when={showSettingsModal()}>
+        <div class={styles.modalOverlay} onClick={() => setShowSettingsModal(false)}>
+          <div
+            ref={(el) => {
+              dialogFocus(el, { onEscape: () => setShowSettingsModal(false) })
+            }}
+            class={`${styles.modal} ${styles.modalMd}`}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="dashboard-views-heading"
+            onClick={(e) => {
+              e.stopPropagation()
+            }}
+          >
+            <div class={styles.modalHeader}>
+              <div id="dashboard-views-heading" class={styles.modalTitle}>
+                Dashboard Views
+              </div>
+              <div class={styles.modalHeaderActions}>
+                <button class={styles.headerResetBtn} onClick={() => resetViews()?.()}>
+                  Reset Default
+                </button>
+                <button
+                  class={`${styles.btnPrimary} ${styles.headerSaveBtn}`}
+                  onClick={() => saveViews()?.()}
+                  data-test-id="dashboard-views-save-header"
+                >
+                  Save &amp; Close
+                </button>
+                <button
+                  class={styles.modalClose}
+                  onClick={() => setShowSettingsModal(false)}
+                  aria-label="Close"
+                >
+                  <svg
+                    width="20"
+                    height="20"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    viewBox="0 0 24 24"
+                  >
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                  </svg>
+                </button>
+              </div>
+            </div>
+            <div class={styles.modalBody}>
+              <DashboardSettings
+                onSave={handleSettingsSave}
+                registerReset={(fn) => setResetViews(() => fn)}
+                registerSave={(fn) => setSaveViews(() => fn)}
+              />
+            </div>
+          </div>
+        </div>
+      </Show>
+      <WidgetBoundary id="trace" title={widgetTitle('trace')}>
+        <TraceDrawer trace={activeTrace()} onClose={() => setTrace(null)} />
+      </WidgetBoundary>
     </div>
   )
 }

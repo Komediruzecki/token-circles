@@ -6,8 +6,10 @@ import {
   onMount,
   Show,
 } from 'solid-js'
+import { ApiError } from '../core/apiError'
 import { displayVersion } from '../core/appVersion'
 import { isChunkLoadError, isChunkRecoveryInFlight } from '../core/bootRecovery'
+import { describeFailure, LoadTimeoutError } from '../core/loadFailure'
 import type { Component, JSX } from 'solid-js'
 
 interface Props {
@@ -53,6 +55,9 @@ export const ErrorBoundary: Component<Props> = (props) => {
     // Shared by both handlers so the guard cannot drift between the two event paths.
     const escalate = (err: Error) => {
       if (isChunkLoadError(err) && isChunkRecoveryInFlight()) return
+      // A request that failed is not the app crashing: whatever made it shows its own failure (a
+      // widget's note, a page's), and a stray one is logged above. It never takes over the screen.
+      if (err instanceof ApiError || err instanceof LoadTimeoutError) return
       if (!fatalError()) {
         setFatalError(err)
       }
@@ -177,6 +182,12 @@ export const ErrorBoundary: Component<Props> = (props) => {
   )
 }
 
+/** What the crash screen says first: what went wrong, in plain words, never the error itself. */
+function crashSentence(error: Error): string {
+  const failure = describeFailure(error)
+  return failure.kind === 'broken' ? 'The app hit a problem on this screen.' : failure.message
+}
+
 function CrashModal(props: {
   error: Error
   logs: string[]
@@ -187,6 +198,7 @@ function CrashModal(props: {
   onClearIndexedDB: () => void
   onDismiss: () => void
 }) {
+  const [detailsOpen, setDetailsOpen] = createSignal(false)
   return (
     <div
       style={{
@@ -213,40 +225,62 @@ function CrashModal(props: {
         }}
       >
         <h2 style={{ 'margin-top': 0, color: props.isUpdateError ? '#3b82f6' : '#ef4444' }}>
-          {props.isUpdateError ? 'Update available' : 'App Crashed'}
+          {props.isUpdateError ? 'Update available' : 'Something went wrong'}
         </h2>
         <p style={{ 'margin-bottom': '1rem' }}>
           {props.isUpdateError
-            ? 'A new version was released and part of the app failed to load. Reload to get the latest — if that does not help, clear the app cache (your data is kept).'
-            : 'An unexpected error occurred. Try reloading, or clear the app cache. Clearing stored data is a last resort — it erases local accounts and transactions on this device.'}
+            ? 'A new version came out and part of the app failed to load. Reload to get it. If that does not help, clear the app cache: your data stays.'
+            : `${crashSentence(props.error)} Reload to carry on. If that does not help, clear the app cache: your data stays. Clearing stored data is the last resort, since it erases local accounts and transactions on this device.`}
         </p>
 
-        <div
+        {/* The technical detail stays out of sight until asked for: it helps a bug report, and
+            says nothing a person can act on. */}
+        <button
+          type="button"
+          onClick={() => setDetailsOpen((open) => !open)}
+          aria-expanded={detailsOpen()}
+          data-test-id="crash-details-toggle"
           style={{
-            background: 'var(--bg-body, #1f2937)',
-            color: '#f87171',
-            padding: '1rem',
-            'border-radius': '4px',
-            'font-family': 'monospace',
-            'font-size': '0.8rem',
-            'overflow-x': 'auto',
-            'margin-bottom': '1rem',
-            'max-height': '200px',
-            'overflow-y': 'auto',
-            'white-space': 'pre-wrap',
-            'word-break': 'break-all',
+            padding: '0.25rem 0',
+            'margin-bottom': '0.75rem',
+            background: 'none',
+            border: 'none',
+            color: 'var(--text-secondary, #6b7280)',
+            'text-decoration': 'underline',
+            cursor: 'pointer',
           }}
         >
-          <strong>Error:</strong> {props.error.toString()}
-          {props.logs.length > 0 && (
-            <>
-              <div style={{ margin: '8px 0', 'border-top': '1px solid #4b5563' }} />
-              <strong>Log:</strong>
-              {'\n'}
-              {props.logs.join('\n')}
-            </>
-          )}
-        </div>
+          {detailsOpen() ? 'Hide details' : 'Details'}
+        </button>
+        <Show when={detailsOpen()}>
+          <div
+            data-test-id="crash-details"
+            style={{
+              background: 'var(--bg-body, #1f2937)',
+              color: '#f87171',
+              padding: '1rem',
+              'border-radius': '4px',
+              'font-family': 'monospace',
+              'font-size': '0.8rem',
+              'overflow-x': 'auto',
+              'margin-bottom': '1rem',
+              'max-height': '200px',
+              'overflow-y': 'auto',
+              'white-space': 'pre-wrap',
+              'word-break': 'break-all',
+            }}
+          >
+            <strong>Error:</strong> {props.error.toString()}
+            {props.logs.length > 0 && (
+              <>
+                <div style={{ margin: '8px 0', 'border-top': '1px solid #4b5563' }} />
+                <strong>Log:</strong>
+                {'\n'}
+                {props.logs.join('\n')}
+              </>
+            )}
+          </div>
+        </Show>
 
         <p
           style={{
@@ -256,7 +290,7 @@ function CrashModal(props: {
           }}
         >
           Version: {displayVersion()}
-          {' — '}
+          {' · '}
           <a
             href="https://github.com/Komediruzecki/finance-manager/issues/new"
             target="_blank"

@@ -50,13 +50,16 @@ import OrbitalDivider from '../components/OrbitalDivider'
 import SankeyChart from '../components/SankeyChart'
 import SectionRail from '../components/SectionRail'
 import TraceDrawer from '../components/TraceDrawer'
+import { TotalsOnlyNote, WidgetBoundary } from '../components/WidgetBoundary'
 import { api, formatCurrency } from '../core/api'
-import { apiHouseholdGet, listRows, showToast } from '../core/api'
+import { apiHouseholdGet, listRows } from '../core/api'
 import { householdProfileIds } from '../core/apiProfileScope'
 import { getProfileVersion, useAppState } from '../core/appStore'
 import { entityVersion } from '../core/dataVersions'
+import { describeFailure, withinTime } from '../core/loadFailure'
 import { gatedSource, refetchOnActive } from '../core/pageVisibility'
 import { usePeriod } from '../core/periodStore'
+import { activeIsTotalsOnly } from '../core/profileAccess'
 import { theme } from '../core/theme'
 import { downloadBlob } from '../utils/chartExport'
 import { useTraceTrigger } from '../utils/useTraceTrigger'
@@ -184,7 +187,7 @@ export default function Analytics() {
   })
 
   // ── Resources (declarative data fetching, race-condition safe) ──────────
-  const [analyticsData] = createResource(
+  const [analyticsData, { refetch: refetchAnalytics }] = createResource(
     // Gated on visibility: period (→ stackedYear), profile and data changes refetch now only
     // while Analytics is visible; hidden, it is deferred and refetched once on show. Every
     // write that moves spending reaches `analytics` through the fan-out table.
@@ -202,14 +205,21 @@ export default function Analytics() {
       const months = Math.max(24, monthsNeeded)
       const excl = inc ? '&include_excluded=1' : ''
       const tagQ = tagId ? `&tagId=${tagId}` : ''
-      const [categoryRes, , monthlyRes, summaryRes] = await Promise.all([
-        apiHouseholdGet<{ datasets: CategoryTrendsRow[]; dataScope?: DataScopeSummary }>(
-          `/api/analytics/category-trends?type=${type}&year=${year}${excl}${tagQ}`
+      // Aggregates only, so a profile its owner shares as totals only reads all of them too.
+      // The scope note's summary is optional: failed or slow, the sections go without it.
+      const [categoryRes, monthlyRes, summaryRes] = await Promise.all([
+        withinTime(
+          apiHouseholdGet<{ datasets: CategoryTrendsRow[]; dataScope?: DataScopeSummary }>(
+            `/api/analytics/category-trends?type=${type}&year=${year}${excl}${tagQ}`
+          )
         ),
-        apiHouseholdGet<Record<string, unknown>>('/api/transactions/summary'),
-        apiHouseholdGet<MonthlyStatsRow[]>(`/api/stats/monthly?months=${months}${excl}${tagQ}`),
-        apiHouseholdGet<{ dataScope?: DataScopeSummary }>(
-          `/api/dashboard/summary?year=${year}${excl}${tagQ}`
+        withinTime(
+          apiHouseholdGet<MonthlyStatsRow[]>(`/api/stats/monthly?months=${months}${excl}${tagQ}`)
+        ),
+        withinTime(
+          apiHouseholdGet<{ dataScope?: DataScopeSummary }>(
+            `/api/dashboard/summary?year=${year}${excl}${tagQ}`
+          )
         ).catch(() => ({ dataScope: undefined })),
       ])
 
@@ -246,18 +256,25 @@ export default function Analytics() {
     }
   )
 
-  // Derived: loading when resource is in initial fetch and no data yet
-  // `.latest` keeps the previous value during a refetch and never re-triggers the page-level
-  // <Suspense>, so period/profile changes update in place instead of flashing the fallback.
-  const loading = () => analyticsData.loading && !analyticsData.latest
+  // Loading until the first answer. `.latest` keeps the previous value during a refetch and never
+  // re-triggers the page-level <Suspense>, so period/profile changes update in place instead of
+  // flashing the fallback.
+  const loading = () => analyticsData.state === 'unresolved' || analyticsData.state === 'pending'
+  // A failed load does not stop the page. Reading `data()` throws it, and every section built
+  // from it reads it inside its own WidgetBoundary, so each of those shows the failure in its own
+  // place while the charts with their own loads still render. Readers outside a section use
+  // `dataOrNull`.
   const data = () => analyticsData.latest ?? null
-
-  // Surface fetch errors to the user (restores toast lost during createResource migration)
-  createEffect(() => {
-    if (analyticsData.error) {
-      console.error('Failed to load analytics', analyticsData.error)
-      showToast('Failed to load analytics data', 'error')
+  const dataOrNull = () => {
+    try {
+      return data()
+    } catch {
+      return null
     }
+  }
+
+  createEffect(() => {
+    if (analyticsData.error) console.error('Failed to load analytics', analyticsData.error)
   })
 
   const [heatmapYear, setHeatmapYear] = createSignal(new Date().getFullYear())
@@ -302,6 +319,8 @@ export default function Analytics() {
     amount: number
     transactions: Transaction[]
     loading: boolean
+    /** Why the day's transactions are not listed, when they could not be read. */
+    note?: string
   } | null>(null)
   const [stackedChart, setStackedChart] = createSignal<ChartJS | undefined>(undefined)
   // Trends chart category focus: '' = all visible. Kept in a signal so the mobile-friendly
@@ -321,14 +340,14 @@ export default function Analytics() {
   }
   const monthRows = () => ({
     columns: ['Month', 'Income', 'Expense'],
-    data: (data()?.byMonth ?? []).map((m) => [
+    data: (dataOrNull()?.byMonth ?? []).map((m) => [
       m.month,
       formatAmount(m.income),
       formatAmount(m.expense),
     ]),
   })
   const categoryBreakdown = (): TraceBreakdownItem[] => {
-    const rows = data()?.byCategory ?? []
+    const rows = dataOrNull()?.byCategory ?? []
     const total = rows.reduce((s, r) => s + r.amount, 0)
     const bounds = yearBounds(stackedYear())
     const txType = categoryType()
@@ -427,7 +446,7 @@ export default function Analytics() {
   }
 
   const openMonthlyChartHitTrace = (hit: ChartElementHit) => {
-    const row = data()?.byMonth?.[hit.index]
+    const row = dataOrNull()?.byMonth?.[hit.index]
     if (!row) return
     const [yStr, mStr] = row.month.split('-')
     const bounds = monthBounds(Number(yStr), Number(mStr))
@@ -490,7 +509,7 @@ export default function Analytics() {
     const raw = trace()
     if (!raw) return null
     const tag = activeTag()
-    const ds = data()?.dataScope ?? stackedScope() ?? heatmapScope() ?? sankeyScope()
+    const ds = dataOrNull()?.dataScope ?? stackedScope() ?? heatmapScope() ?? sankeyScope()
     const scope = [...(raw.scope ?? [])]
     if (tag && !scope.some((s) => s.startsWith('Tag:'))) {
       scope.push(`Tag: #${tag.name}`)
@@ -568,7 +587,7 @@ export default function Analytics() {
 
   // Monthly stats resource — auto-fetches when year/month change, on a profile switch, and
   // on any write that moves spending
-  const [monthlyStatsResource] = createResource(
+  const [monthlyStatsResource, { refetch: refetchMonthlyStats }] = createResource(
     gatedSource('analytics', () => ({
       year: stackedYear(),
       month: monthlyMonth(),
@@ -584,11 +603,15 @@ export default function Analytics() {
       const excl = inc ? '&include_excluded=1' : ''
       const tagQ = tagId ? `&tagId=${tagId}` : ''
       const [monthlyRes, summaryRes] = await Promise.all([
-        apiHouseholdGet<MonthlyStatsRow[]>(
-          `/api/stats/monthly?months=${Math.max(24, monthsNeeded)}${excl}${tagQ}`
+        withinTime(
+          apiHouseholdGet<MonthlyStatsRow[]>(
+            `/api/stats/monthly?months=${Math.max(24, monthsNeeded)}${excl}${tagQ}`
+          )
         ),
-        apiHouseholdGet<{ dataScope?: DataScopeSummary }>(
-          `/api/dashboard/summary?year=${year}&month=${month}${excl}${tagQ}`
+        withinTime(
+          apiHouseholdGet<{ dataScope?: DataScopeSummary }>(
+            `/api/dashboard/summary?year=${year}&month=${month}${excl}${tagQ}`
+          )
         ).catch(() => ({ dataScope: undefined })),
       ])
       const months = Array.isArray(monthlyRes) ? monthlyRes : []
@@ -615,7 +638,11 @@ export default function Analytics() {
       [state.profileVersion, entityVersion('analytics'), selectedTagId() ?? ''].join('|')
     ),
     async () => {
-      const { years } = await api.getTransactionYears(selectedTagId())
+      // A failed read leaves the year pickers on this year. It is read in an effect outside every
+      // section, so a throw here would take the whole page instead of one box.
+      const { years } = await api
+        .getTransactionYears(selectedTagId())
+        .catch(() => ({ years: [] as number[] }))
       if (years.length > 0) return [...years].sort((a, b) => b - a)
       return [new Date().getFullYear()]
     }
@@ -661,21 +688,31 @@ export default function Analytics() {
         `/api/transactions?startDate=${dateStr}&endDate=${dateStr}&type=${type}${tagQ}&limit=20`
       )
       setHeatmapModal({ dateStr, amount, transactions: listRows<Transaction>(res), loading: false })
-    } catch (_e) {
-      console.error('Failed to load day transactions')
-      setHeatmapModal({ dateStr, amount, transactions: [], loading: false })
+    } catch (e) {
+      console.error('Failed to load day transactions', e)
+      // On a profile shared as totals only this says why, instead of claiming an empty day.
+      const note = describeFailure(e).message
+      setHeatmapModal({ dateStr, amount, transactions: [], loading: false, note })
     }
   }
 
   const closeHeatmapModal = () => setHeatmapModal(null)
+
+  // What each chart's own load failed with, shown in that chart's place (WidgetBoundary). Null
+  // while it holds.
+  const [heatmapError, setHeatmapError] = createSignal<unknown>(null)
+  const [sankeyError, setSankeyError] = createSignal<unknown>(null)
+  const [stackedError, setStackedError] = createSignal<unknown>(null)
 
   // Load heatmap data
   const loadHeatmapData = async () => {
     try {
       const excl = includeExcluded() ? '&include_excluded=1' : ''
       const tagQ = selectedTagId() ? `&tagId=${selectedTagId()}` : ''
-      const res = await apiHouseholdGet<HeatmapResponse>(
-        `/api/analytics/daily-heatmap?year=${heatmapYear()}&type=${heatmapType()}${excl}${tagQ}`
+      const res = await withinTime(
+        apiHouseholdGet<HeatmapResponse>(
+          `/api/analytics/daily-heatmap?year=${heatmapYear()}&type=${heatmapType()}${excl}${tagQ}`
+        )
       )
       const dataMap = new Map<string, number>()
       if (res.dates) {
@@ -688,8 +725,10 @@ export default function Analytics() {
       }
       setHeatmapData(dataMap)
       setHeatmapScope(res.dataScope ?? null)
+      setHeatmapError(null)
     } catch (err) {
       console.error('Failed to load heatmap', err)
+      setHeatmapError(err)
     }
   }
 
@@ -707,15 +746,19 @@ export default function Analytics() {
     try {
       const excl = includeExcluded() ? '&include_excluded=1' : ''
       const tagQ = selectedTagId() ? `&tagId=${selectedTagId()}` : ''
-      const res = await apiHouseholdGet<SankeyResponse>(
-        `/api/analytics/sankey?year=${sankeyYear()}&month=${sankeyMonth()}${excl}${tagQ}`
+      const res = await withinTime(
+        apiHouseholdGet<SankeyResponse>(
+          `/api/analytics/sankey?year=${sankeyYear()}&month=${sankeyMonth()}${excl}${tagQ}`
+        )
       )
       setSankeyData({ nodes: res.nodes || [], links: res.links || [] })
       setSankeyScope(res.dataScope ?? null)
       // Older responses omit the flag; assume budgeted so we don't nag wrongly.
       setSankeyHasBudgets(res.hasBudgets !== false)
+      setSankeyError(null)
     } catch (err) {
       console.error('Failed to load sankey data', err)
+      setSankeyError(err)
       setSankeyData({ nodes: [], links: [] })
       setSankeyScope(null)
       setSankeyHasBudgets(true)
@@ -739,8 +782,10 @@ export default function Analytics() {
       if (week) params.set('week', week)
       if (includeExcluded()) params.set('include_excluded', '1')
       if (selectedTagId() !== null) params.set('tagId', String(selectedTagId()))
-      const res = await apiHouseholdGet<CategoryTrendsResponse>(
-        `/api/analytics/category-trends?${params.toString()}`
+      const res = await withinTime(
+        apiHouseholdGet<CategoryTrendsResponse>(
+          `/api/analytics/category-trends?${params.toString()}`
+        )
       )
       setStackedData({
         labels: res.labels || [],
@@ -748,6 +793,7 @@ export default function Analytics() {
         numDays: res.numDays || 0,
       })
       setStackedScope(res.dataScope ?? null)
+      setStackedError(null)
 
       if (compareEnabled()) {
         const cmpParams = new URLSearchParams({
@@ -778,6 +824,7 @@ export default function Analytics() {
       }
     } catch (err) {
       console.error('Failed to load stacked data', err)
+      setStackedError(err)
       setStackedData({ labels: [], datasets: [], numDays: 0 })
       setCompareData(null)
     }
@@ -785,12 +832,12 @@ export default function Analytics() {
 
   // Get total income
   const totalIncome = createMemo(() => {
-    return data()?.byMonth.reduce((sum, m) => sum + m.income, 0) || 0
+    return dataOrNull()?.byMonth.reduce((sum, m) => sum + m.income, 0) || 0
   })
 
   // Get total expense
   const totalExpense = createMemo(() => {
-    return data()?.byMonth.reduce((sum, m) => sum + m.expense, 0) || 0
+    return dataOrNull()?.byMonth.reduce((sum, m) => sum + m.expense, 0) || 0
   })
 
   // Format currency
@@ -934,186 +981,187 @@ export default function Analytics() {
         ]}
       />
 
-      {loading() && !data() ? (
+      {loading() ? (
         <div class={styles.emptyState}>Loading analytics...</div>
-      ) : !data() ? (
-        <div class={styles.emptyState}>
-          <p>No data available</p>
-          <p>Add some transactions to see analytics.</p>
-        </div>
       ) : (
         <>
           {/* Summary Stats */}
-          <div
-            id="analytics-sec-overview"
-            class={styles.analyticsStats}
-            style={{ 'scroll-margin-top': '18px' }}
+          <WidgetBoundary
+            id="analytics-overview"
+            title="Overview"
+            onRetry={() => void refetchAnalytics()}
           >
             <div
-              class={styles.statCard}
-              {...traceCardProps(() => ({
-                title: 'Savings Rate',
-                subtitle: String(stackedYear()),
-                formula: `(Total income − Total expenses) ÷ Total income × 100\n= (${formatAmount(totalIncome())} − ${formatAmount(totalExpense())}) ÷ ${formatAmount(totalIncome())} × 100\n= ${formatPercent(data()!.savingsRate)}`,
-                scope: [`Year: ${stackedYear()}`, 'Includes income and expenses'],
-                inputs: [
-                  { label: 'Year', value: stackedYear() },
-                  { label: 'Total income', value: formatAmount(totalIncome()) },
-                  { label: 'Total expenses', value: formatAmount(totalExpense()) },
-                ],
-                breakdown: [
-                  {
-                    label: 'Total income',
-                    value: formatAmount(totalIncome()),
-                    dotColor: 'var(--income)',
-                    filter: { ...yearBounds(stackedYear()), type: 'income' },
-                  },
-                  {
-                    label: 'Total expenses',
-                    value: formatAmount(totalExpense()),
-                    dotColor: 'var(--expense)',
-                    filter: { ...yearBounds(stackedYear()), type: 'expense' },
-                  },
-                ],
-                rows: monthRows(),
-                filter: yearBounds(stackedYear()),
-                note: 'Summed across all months with activity in the selected year.',
-              }))}
+              id="analytics-sec-overview"
+              class={styles.analyticsStats}
+              style={{ 'scroll-margin-top': '18px' }}
             >
-              <div class={styles.statLabel}>
-                Savings Rate
-                <DataScopeInfo
-                  text={`(Income − Expenses) ÷ Income × 100, across ${stackedYear()}`}
-                  metricKind="net"
-                  scope={data()?.dataScope}
-                  profiles={selectedProfileNames()}
-                  tagName={activeTag()?.name ?? null}
-                  onToggleIncludeExcluded={toggleIncludeExcluded}
-                  testId="analytics-scope-savings-rate"
-                />
+              <div
+                class={styles.statCard}
+                {...traceCardProps(() => ({
+                  title: 'Savings Rate',
+                  subtitle: String(stackedYear()),
+                  formula: `(Total income − Total expenses) ÷ Total income × 100\n= (${formatAmount(totalIncome())} − ${formatAmount(totalExpense())}) ÷ ${formatAmount(totalIncome())} × 100\n= ${formatPercent(data()!.savingsRate)}`,
+                  scope: [`Year: ${stackedYear()}`, 'Includes income and expenses'],
+                  inputs: [
+                    { label: 'Year', value: stackedYear() },
+                    { label: 'Total income', value: formatAmount(totalIncome()) },
+                    { label: 'Total expenses', value: formatAmount(totalExpense()) },
+                  ],
+                  breakdown: [
+                    {
+                      label: 'Total income',
+                      value: formatAmount(totalIncome()),
+                      dotColor: 'var(--income)',
+                      filter: { ...yearBounds(stackedYear()), type: 'income' },
+                    },
+                    {
+                      label: 'Total expenses',
+                      value: formatAmount(totalExpense()),
+                      dotColor: 'var(--expense)',
+                      filter: { ...yearBounds(stackedYear()), type: 'expense' },
+                    },
+                  ],
+                  rows: monthRows(),
+                  filter: yearBounds(stackedYear()),
+                  note: 'Summed across all months with activity in the selected year.',
+                }))}
+              >
+                <div class={styles.statLabel}>
+                  Savings Rate
+                  <DataScopeInfo
+                    text={`(Income − Expenses) ÷ Income × 100, across ${stackedYear()}`}
+                    metricKind="net"
+                    scope={data()?.dataScope}
+                    profiles={selectedProfileNames()}
+                    tagName={activeTag()?.name ?? null}
+                    onToggleIncludeExcluded={toggleIncludeExcluded}
+                    testId="analytics-scope-savings-rate"
+                  />
+                </div>
+                <div
+                  class={`${styles.statValue} ${data()!.savingsRate >= 20 ? styles.positive : data()!.savingsRate >= 10 ? styles.warning : styles.negative}`}
+                >
+                  {formatPercent(data()!.savingsRate)}
+                </div>
+                <div class={styles.statDesc}>{stackedYear()}</div>
               </div>
               <div
-                class={`${styles.statValue} ${data()!.savingsRate >= 20 ? styles.positive : data()!.savingsRate >= 10 ? styles.warning : styles.negative}`}
+                class={styles.statCard}
+                {...traceCardProps(() => ({
+                  title: 'Total Income',
+                  subtitle: String(stackedYear()),
+                  formula: `Sum of monthly income totals in ${stackedYear()}\n= ${formatAmount(totalIncome())}`,
+                  scope: [`Year: ${stackedYear()}`, 'Type: income'],
+                  inputs: [
+                    { label: 'Year', value: stackedYear() },
+                    { label: 'Months with data', value: data()!.byMonth.length },
+                  ],
+                  rows: monthRows(),
+                  filter: { ...yearBounds(stackedYear()), type: 'income' },
+                  note: 'Summed across all months with activity in the selected year.',
+                }))}
               >
-                {formatPercent(data()!.savingsRate)}
+                <div class={styles.statLabel}>
+                  Total Income
+                  <DataScopeInfo
+                    text={`Sum of all income transactions in ${stackedYear()}`}
+                    metricKind="income"
+                    scope={data()?.dataScope}
+                    profiles={selectedProfileNames()}
+                    tagName={activeTag()?.name ?? null}
+                    onToggleIncludeExcluded={toggleIncludeExcluded}
+                    testId="analytics-scope-income"
+                  />
+                </div>
+                <div class={`${styles.statValue} ${styles.positive}`}>
+                  {formatAmount(totalIncome())}
+                </div>
+                <div class={styles.statDesc}>{stackedYear()}</div>
               </div>
-              <div class={styles.statDesc}>{stackedYear()}</div>
+              <div
+                class={styles.statCard}
+                {...traceCardProps(() => ({
+                  title: 'Total Expense',
+                  subtitle: String(stackedYear()),
+                  formula: `Sum of monthly expense totals in ${stackedYear()}\n= ${formatAmount(totalExpense())}`,
+                  scope: [`Year: ${stackedYear()}`, 'Type: expense'],
+                  inputs: [
+                    { label: 'Year', value: stackedYear() },
+                    { label: 'Months with data', value: data()!.byMonth.length },
+                  ],
+                  breakdown: categoryType() === 'expense' ? categoryBreakdown() : undefined,
+                  rows: monthRows(),
+                  filter: { ...yearBounds(stackedYear()), type: 'expense' },
+                  note: 'Summed across all months with activity in the selected year.',
+                }))}
+              >
+                <div class={styles.statLabel}>
+                  Total Expense
+                  <DataScopeInfo
+                    text={`Sum of all expense transactions in ${stackedYear()}`}
+                    metricKind="expense"
+                    scope={data()?.dataScope}
+                    profiles={selectedProfileNames()}
+                    tagName={activeTag()?.name ?? null}
+                    onToggleIncludeExcluded={toggleIncludeExcluded}
+                    testId="analytics-scope-expense"
+                  />
+                </div>
+                <div class={`${styles.statValue} ${styles.negative}`}>
+                  {formatAmount(totalExpense())}
+                </div>
+                <div class={styles.statDesc}>{stackedYear()}</div>
+              </div>
+              <div
+                class={styles.statCard}
+                {...traceCardProps(() => ({
+                  title: 'Net Savings',
+                  subtitle: String(stackedYear()),
+                  formula: `Total income − Total expenses\n= ${formatAmount(totalIncome())} − ${formatAmount(totalExpense())}\n= ${formatAmount(totalIncome() - totalExpense())}`,
+                  scope: [`Year: ${stackedYear()}`, 'Includes income and expenses'],
+                  inputs: [
+                    { label: 'Year', value: stackedYear() },
+                    { label: 'Total income', value: formatAmount(totalIncome()) },
+                    { label: 'Total expenses', value: formatAmount(totalExpense()) },
+                  ],
+                  breakdown: [
+                    {
+                      label: 'Total income',
+                      value: formatAmount(totalIncome()),
+                      dotColor: 'var(--income)',
+                      filter: { ...yearBounds(stackedYear()), type: 'income' },
+                    },
+                    {
+                      label: 'Total expenses',
+                      value: formatAmount(totalExpense()),
+                      dotColor: 'var(--expense)',
+                      filter: { ...yearBounds(stackedYear()), type: 'expense' },
+                    },
+                  ],
+                  rows: monthRows(),
+                  filter: yearBounds(stackedYear()),
+                }))}
+              >
+                <div class={styles.statLabel}>
+                  Net Savings
+                  <DataScopeInfo
+                    text={`Total income − total expenses in ${stackedYear()}`}
+                    metricKind="net"
+                    scope={data()?.dataScope}
+                    profiles={selectedProfileNames()}
+                    tagName={activeTag()?.name ?? null}
+                    onToggleIncludeExcluded={toggleIncludeExcluded}
+                    testId="analytics-scope-net"
+                  />
+                </div>
+                <div class={`${styles.statValue} ${styles.positive}`}>
+                  {formatAmount(totalIncome() - totalExpense())}
+                </div>
+                <div class={styles.statDesc}>Income - Expenses</div>
+              </div>
             </div>
-            <div
-              class={styles.statCard}
-              {...traceCardProps(() => ({
-                title: 'Total Income',
-                subtitle: String(stackedYear()),
-                formula: `Sum of monthly income totals in ${stackedYear()}\n= ${formatAmount(totalIncome())}`,
-                scope: [`Year: ${stackedYear()}`, 'Type: income'],
-                inputs: [
-                  { label: 'Year', value: stackedYear() },
-                  { label: 'Months with data', value: data()!.byMonth.length },
-                ],
-                rows: monthRows(),
-                filter: { ...yearBounds(stackedYear()), type: 'income' },
-                note: 'Summed across all months with activity in the selected year.',
-              }))}
-            >
-              <div class={styles.statLabel}>
-                Total Income
-                <DataScopeInfo
-                  text={`Sum of all income transactions in ${stackedYear()}`}
-                  metricKind="income"
-                  scope={data()?.dataScope}
-                  profiles={selectedProfileNames()}
-                  tagName={activeTag()?.name ?? null}
-                  onToggleIncludeExcluded={toggleIncludeExcluded}
-                  testId="analytics-scope-income"
-                />
-              </div>
-              <div class={`${styles.statValue} ${styles.positive}`}>
-                {formatAmount(totalIncome())}
-              </div>
-              <div class={styles.statDesc}>{stackedYear()}</div>
-            </div>
-            <div
-              class={styles.statCard}
-              {...traceCardProps(() => ({
-                title: 'Total Expense',
-                subtitle: String(stackedYear()),
-                formula: `Sum of monthly expense totals in ${stackedYear()}\n= ${formatAmount(totalExpense())}`,
-                scope: [`Year: ${stackedYear()}`, 'Type: expense'],
-                inputs: [
-                  { label: 'Year', value: stackedYear() },
-                  { label: 'Months with data', value: data()!.byMonth.length },
-                ],
-                breakdown: categoryType() === 'expense' ? categoryBreakdown() : undefined,
-                rows: monthRows(),
-                filter: { ...yearBounds(stackedYear()), type: 'expense' },
-                note: 'Summed across all months with activity in the selected year.',
-              }))}
-            >
-              <div class={styles.statLabel}>
-                Total Expense
-                <DataScopeInfo
-                  text={`Sum of all expense transactions in ${stackedYear()}`}
-                  metricKind="expense"
-                  scope={data()?.dataScope}
-                  profiles={selectedProfileNames()}
-                  tagName={activeTag()?.name ?? null}
-                  onToggleIncludeExcluded={toggleIncludeExcluded}
-                  testId="analytics-scope-expense"
-                />
-              </div>
-              <div class={`${styles.statValue} ${styles.negative}`}>
-                {formatAmount(totalExpense())}
-              </div>
-              <div class={styles.statDesc}>{stackedYear()}</div>
-            </div>
-            <div
-              class={styles.statCard}
-              {...traceCardProps(() => ({
-                title: 'Net Savings',
-                subtitle: String(stackedYear()),
-                formula: `Total income − Total expenses\n= ${formatAmount(totalIncome())} − ${formatAmount(totalExpense())}\n= ${formatAmount(totalIncome() - totalExpense())}`,
-                scope: [`Year: ${stackedYear()}`, 'Includes income and expenses'],
-                inputs: [
-                  { label: 'Year', value: stackedYear() },
-                  { label: 'Total income', value: formatAmount(totalIncome()) },
-                  { label: 'Total expenses', value: formatAmount(totalExpense()) },
-                ],
-                breakdown: [
-                  {
-                    label: 'Total income',
-                    value: formatAmount(totalIncome()),
-                    dotColor: 'var(--income)',
-                    filter: { ...yearBounds(stackedYear()), type: 'income' },
-                  },
-                  {
-                    label: 'Total expenses',
-                    value: formatAmount(totalExpense()),
-                    dotColor: 'var(--expense)',
-                    filter: { ...yearBounds(stackedYear()), type: 'expense' },
-                  },
-                ],
-                rows: monthRows(),
-                filter: yearBounds(stackedYear()),
-              }))}
-            >
-              <div class={styles.statLabel}>
-                Net Savings
-                <DataScopeInfo
-                  text={`Total income − total expenses in ${stackedYear()}`}
-                  metricKind="net"
-                  scope={data()?.dataScope}
-                  profiles={selectedProfileNames()}
-                  tagName={activeTag()?.name ?? null}
-                  onToggleIncludeExcluded={toggleIncludeExcluded}
-                  testId="analytics-scope-net"
-                />
-              </div>
-              <div class={`${styles.statValue} ${styles.positive}`}>
-                {formatAmount(totalIncome() - totalExpense())}
-              </div>
-              <div class={styles.statDesc}>Income - Expenses</div>
-            </div>
-          </div>
+          </WidgetBoundary>
 
           {/* Monthly Savings Card */}
           <div class={styles.analyticsStats} style="margin-bottom:24px">
@@ -1139,489 +1187,216 @@ export default function Analytics() {
                 </select>
               </div>
             </div>
-            {monthlyStats() && (
-              <>
-                {(() => {
-                  const monthLabel = () =>
-                    formatDate(new Date(stackedYear(), monthlyMonth() - 1), 'monthLong')
-                  const monthTrace = (
-                    title: string,
-                    formulaLine: string,
-                    txType?: 'income' | 'expense'
-                  ): CalcTrace => ({
-                    title,
-                    subtitle: monthLabel(),
-                    formula: formulaLine,
-                    scope: [`Month: ${monthLabel()}`, ...(txType ? [`Type: ${txType}`] : [])],
-                    inputs: [
-                      { label: 'Month', value: monthLabel() },
-                      { label: 'Income', value: formatAmount(monthlyStats()!.income) },
-                      { label: 'Expenses', value: formatAmount(monthlyStats()!.expense) },
-                    ],
-                    filter: {
-                      ...monthBounds(stackedYear(), monthlyMonth()),
-                      ...(txType ? { type: txType } : {}),
-                    },
-                    note: 'Summed across all matching transactions in the selected month.',
-                  })
-                  return (
-                    <>
-                      <div
-                        class={styles.statCard}
-                        data-test-id="analytics-monthly-income"
-                        {...traceCardProps(() =>
-                          monthTrace(
-                            'Monthly Income',
-                            `Sum of income transactions in ${monthLabel()}\n= ${formatAmount(monthlyStats()!.income)}`,
-                            'income'
-                          )
-                        )}
-                      >
-                        <div class={styles.statLabel}>
-                          Monthly Income
-                          <DataScopeInfo
-                            text={`Sum of income transactions in ${monthLabel()}`}
-                            metricKind="income"
-                            scope={monthlyStats()?.dataScope}
-                            profiles={selectedProfileNames()}
-                            tagName={activeTag()?.name ?? null}
-                            onToggleIncludeExcluded={toggleIncludeExcluded}
-                            testId="analytics-scope-monthly-income"
-                          />
-                        </div>
-                        <div class={`${styles.statValue} ${styles.positive}`}>
-                          {formatAmount(monthlyStats()!.income)}
-                        </div>
-                      </div>
-                      <div
-                        class={styles.statCard}
-                        data-test-id="analytics-monthly-expense"
-                        {...traceCardProps(() =>
-                          monthTrace(
-                            'Monthly Expense',
-                            `Sum of expense transactions in ${monthLabel()}\n= ${formatAmount(monthlyStats()!.expense)}`,
-                            'expense'
-                          )
-                        )}
-                      >
-                        <div class={styles.statLabel}>
-                          Monthly Expense
-                          <DataScopeInfo
-                            text={`Sum of expense transactions in ${monthLabel()}`}
-                            metricKind="expense"
-                            scope={monthlyStats()?.dataScope}
-                            profiles={selectedProfileNames()}
-                            tagName={activeTag()?.name ?? null}
-                            onToggleIncludeExcluded={toggleIncludeExcluded}
-                            testId="analytics-scope-monthly-expense"
-                          />
-                        </div>
-                        <div class={`${styles.statValue} ${styles.negative}`}>
-                          {formatAmount(monthlyStats()!.expense)}
-                        </div>
-                      </div>
-                      <div
-                        class={styles.statCard}
-                        {...traceCardProps(() =>
-                          monthTrace(
-                            'Monthly Net',
-                            `Income − Expenses\n= ${formatAmount(monthlyStats()!.income)} − ${formatAmount(monthlyStats()!.expense)}\n= ${formatAmount(monthlyStats()!.income - monthlyStats()!.expense)}`
-                          )
-                        )}
-                      >
-                        <div class={styles.statLabel}>
-                          Monthly Net
-                          <DataScopeInfo
-                            text={`Income − expenses in ${monthLabel()}`}
-                            metricKind="net"
-                            scope={monthlyStats()?.dataScope}
-                            profiles={selectedProfileNames()}
-                            tagName={activeTag()?.name ?? null}
-                            onToggleIncludeExcluded={toggleIncludeExcluded}
-                            testId="analytics-scope-monthly-net"
-                          />
+            <WidgetBoundary
+              id="analytics-month"
+              title="Monthly savings"
+              class={styles.statCard}
+              onRetry={() => void refetchMonthlyStats()}
+            >
+              {monthlyStats() && (
+                <>
+                  {(() => {
+                    const monthLabel = () =>
+                      formatDate(new Date(stackedYear(), monthlyMonth() - 1), 'monthLong')
+                    const monthTrace = (
+                      title: string,
+                      formulaLine: string,
+                      txType?: 'income' | 'expense'
+                    ): CalcTrace => ({
+                      title,
+                      subtitle: monthLabel(),
+                      formula: formulaLine,
+                      scope: [`Month: ${monthLabel()}`, ...(txType ? [`Type: ${txType}`] : [])],
+                      inputs: [
+                        { label: 'Month', value: monthLabel() },
+                        { label: 'Income', value: formatAmount(monthlyStats()!.income) },
+                        { label: 'Expenses', value: formatAmount(monthlyStats()!.expense) },
+                      ],
+                      filter: {
+                        ...monthBounds(stackedYear(), monthlyMonth()),
+                        ...(txType ? { type: txType } : {}),
+                      },
+                      note: 'Summed across all matching transactions in the selected month.',
+                    })
+                    return (
+                      <>
+                        <div
+                          class={styles.statCard}
+                          data-test-id="analytics-monthly-income"
+                          {...traceCardProps(() =>
+                            monthTrace(
+                              'Monthly Income',
+                              `Sum of income transactions in ${monthLabel()}\n= ${formatAmount(monthlyStats()!.income)}`,
+                              'income'
+                            )
+                          )}
+                        >
+                          <div class={styles.statLabel}>
+                            Monthly Income
+                            <DataScopeInfo
+                              text={`Sum of income transactions in ${monthLabel()}`}
+                              metricKind="income"
+                              scope={monthlyStats()?.dataScope}
+                              profiles={selectedProfileNames()}
+                              tagName={activeTag()?.name ?? null}
+                              onToggleIncludeExcluded={toggleIncludeExcluded}
+                              testId="analytics-scope-monthly-income"
+                            />
+                          </div>
+                          <div class={`${styles.statValue} ${styles.positive}`}>
+                            {formatAmount(monthlyStats()!.income)}
+                          </div>
                         </div>
                         <div
-                          class={`${styles.statValue} ${monthlyStats()!.income - monthlyStats()!.expense >= 0 ? styles.positive : styles.negative}`}
+                          class={styles.statCard}
+                          data-test-id="analytics-monthly-expense"
+                          {...traceCardProps(() =>
+                            monthTrace(
+                              'Monthly Expense',
+                              `Sum of expense transactions in ${monthLabel()}\n= ${formatAmount(monthlyStats()!.expense)}`,
+                              'expense'
+                            )
+                          )}
                         >
-                          {formatAmount(monthlyStats()!.income - monthlyStats()!.expense)}
-                        </div>
-                      </div>
-                      <div
-                        class={styles.statCard}
-                        {...traceCardProps(() =>
-                          monthTrace(
-                            'Monthly Savings Rate',
-                            `(Income − Expenses) ÷ Income × 100\n= (${formatAmount(monthlyStats()!.income)} − ${formatAmount(monthlyStats()!.expense)}) ÷ ${formatAmount(monthlyStats()!.income)} × 100\n= ${formatPercent(monthlyStats()!.savingsRate)}`
-                          )
-                        )}
-                      >
-                        <div class={styles.statLabel}>
-                          Monthly Savings Rate
-                          <DataScopeInfo
-                            text={`(Income − Expenses) ÷ Income × 100, for ${monthLabel()}`}
-                            metricKind="net"
-                            scope={monthlyStats()?.dataScope}
-                            profiles={selectedProfileNames()}
-                            tagName={activeTag()?.name ?? null}
-                            onToggleIncludeExcluded={toggleIncludeExcluded}
-                            testId="analytics-scope-monthly-rate"
-                          />
+                          <div class={styles.statLabel}>
+                            Monthly Expense
+                            <DataScopeInfo
+                              text={`Sum of expense transactions in ${monthLabel()}`}
+                              metricKind="expense"
+                              scope={monthlyStats()?.dataScope}
+                              profiles={selectedProfileNames()}
+                              tagName={activeTag()?.name ?? null}
+                              onToggleIncludeExcluded={toggleIncludeExcluded}
+                              testId="analytics-scope-monthly-expense"
+                            />
+                          </div>
+                          <div class={`${styles.statValue} ${styles.negative}`}>
+                            {formatAmount(monthlyStats()!.expense)}
+                          </div>
                         </div>
                         <div
-                          class={`${styles.statValue} ${monthlyStats()!.savingsRate >= 20 ? styles.positive : monthlyStats()!.savingsRate >= 10 ? styles.warning : styles.negative}`}
+                          class={styles.statCard}
+                          {...traceCardProps(() =>
+                            monthTrace(
+                              'Monthly Net',
+                              `Income − Expenses\n= ${formatAmount(monthlyStats()!.income)} − ${formatAmount(monthlyStats()!.expense)}\n= ${formatAmount(monthlyStats()!.income - monthlyStats()!.expense)}`
+                            )
+                          )}
                         >
-                          {formatPercent(monthlyStats()!.savingsRate)}
+                          <div class={styles.statLabel}>
+                            Monthly Net
+                            <DataScopeInfo
+                              text={`Income − expenses in ${monthLabel()}`}
+                              metricKind="net"
+                              scope={monthlyStats()?.dataScope}
+                              profiles={selectedProfileNames()}
+                              tagName={activeTag()?.name ?? null}
+                              onToggleIncludeExcluded={toggleIncludeExcluded}
+                              testId="analytics-scope-monthly-net"
+                            />
+                          </div>
+                          <div
+                            class={`${styles.statValue} ${monthlyStats()!.income - monthlyStats()!.expense >= 0 ? styles.positive : styles.negative}`}
+                          >
+                            {formatAmount(monthlyStats()!.income - monthlyStats()!.expense)}
+                          </div>
                         </div>
-                        <div class={styles.statDesc}>Target: 20%+</div>
-                      </div>
-                    </>
-                  )
-                })()}
-              </>
-            )}
+                        <div
+                          class={styles.statCard}
+                          {...traceCardProps(() =>
+                            monthTrace(
+                              'Monthly Savings Rate',
+                              `(Income − Expenses) ÷ Income × 100\n= (${formatAmount(monthlyStats()!.income)} − ${formatAmount(monthlyStats()!.expense)}) ÷ ${formatAmount(monthlyStats()!.income)} × 100\n= ${formatPercent(monthlyStats()!.savingsRate)}`
+                            )
+                          )}
+                        >
+                          <div class={styles.statLabel}>
+                            Monthly Savings Rate
+                            <DataScopeInfo
+                              text={`(Income − Expenses) ÷ Income × 100, for ${monthLabel()}`}
+                              metricKind="net"
+                              scope={monthlyStats()?.dataScope}
+                              profiles={selectedProfileNames()}
+                              tagName={activeTag()?.name ?? null}
+                              onToggleIncludeExcluded={toggleIncludeExcluded}
+                              testId="analytics-scope-monthly-rate"
+                            />
+                          </div>
+                          <div
+                            class={`${styles.statValue} ${monthlyStats()!.savingsRate >= 20 ? styles.positive : monthlyStats()!.savingsRate >= 10 ? styles.warning : styles.negative}`}
+                          >
+                            {formatPercent(monthlyStats()!.savingsRate)}
+                          </div>
+                          <div class={styles.statDesc}>Target: 20%+</div>
+                        </div>
+                      </>
+                    )
+                  })()}
+                </>
+              )}
+            </WidgetBoundary>
           </div>
 
           {/* Stacked Trends - Full Width */}
-          <div class={styles.chartsFullWidth}>
-            <OrbitalDivider
-              id="analytics-sec-trends"
-              label="Category Trends"
-              meta={`${
-                stackedView() === 'year'
-                  ? stackedYear()
-                  : formatDate(new Date(stackedYear(), stackedMonth() - 1), 'monthLong')
-              }${
-                compareEnabled()
-                  ? stackedView() === 'year'
-                    ? ` vs ${compareYear()}`
-                    : ` vs ${formatDate(new Date(stackedYear(), compareMonth() - 1), 'monthLong')}`
-                  : ''
-              }`}
-            />
-            <div class={styles.analyticsChart}>
-              <div class={`${styles.heatmapHeader} ${styles.heatmapHeaderEnd}`}>
-                <div class={styles.heatmapControls}>
-                  <DataScopeInfo
-                    text={`Category trends for ${stackedYear()}`}
-                    metricKind={categoryType()}
-                    scope={stackedScope()}
-                    profiles={selectedProfileNames()}
-                    tagName={activeTag()?.name ?? null}
-                    onToggleIncludeExcluded={toggleIncludeExcluded}
-                    alwaysShow={false}
-                    testId="analytics-scope-trends"
-                  />
-                  <ExportChartButton
-                    chart={stackedChart()}
-                    filename="category-trends"
-                    variant="inline"
-                  />
-                  {stackedData().datasets.length > 0 && (
-                    <select
-                      class={styles.heatmapTypeSelect}
-                      value={soloCategory()}
-                      onchange={(e) => {
-                        applySoloCategory(e.currentTarget.value)
-                      }}
-                      title="Focus the chart on a single category"
-                    >
-                      <option value="">All categories</option>
-                      <For each={stackedData().datasets}>
-                        {(d) => (
-                          <option value={d.category} selected={d.category === soloCategory()}>
-                            {d.category}
-                          </option>
-                        )}
-                      </For>
-                    </select>
-                  )}
-                  <select
-                    class={styles.heatmapTypeSelect}
-                    value={categoryType()}
-                    onchange={(e) => {
-                      setCategoryType(e.currentTarget.value as 'expense' | 'income')
-                      loadStackedData()
-                    }}
-                  >
-                    <option value="expense">Expenses</option>
-                    <option value="income">Income</option>
-                  </select>
-                  <select
-                    class={styles.heatmapTypeSelect}
-                    value={stackedView()}
-                    onchange={(e) => {
-                      setStackedView(e.currentTarget.value as 'year' | 'month')
-                      loadStackedData()
-                    }}
-                  >
-                    <option value="year">Year View</option>
-                    <option value="month">Month View</option>
-                  </select>
-                  <select
-                    class={styles.heatmapYearSelect}
-                    value={stackedYear()}
-                    onchange={(e) => {
-                      setStackedYear(Number(e.currentTarget.value))
-                      // As a new month does: the weeks are the month's of this year, and the
-                      // week picked in another year may not be one of them.
-                      setSelectedWeek('')
-                      loadStackedData()
-                      loadWeeks()
-                    }}
-                    data-test-id="analytics-trends-year"
-                  >
-                    <For each={availableYears()}>
-                      {(year) => <option value={year}>{year}</option>}
-                    </For>
-                  </select>
-                  {stackedView() === 'month' && (
-                    <>
-                      <select
-                        class={styles.heatmapTypeSelect}
-                        value={stackedMonth()}
-                        onchange={(e) => {
-                          setStackedMonth(Number(e.currentTarget.value))
-                          setSelectedWeek('')
-                          loadStackedData()
-                          loadWeeks()
-                        }}
-                      >
-                        {Array.from({ length: 12 }, (_, i) => (
-                          <option value={i + 1}>{MONTHS_LONG[i]}</option>
-                        ))}
-                      </select>
-                      {weeks().length > 0 && (
-                        <select
-                          class={styles.heatmapTypeSelect}
-                          value={selectedWeek()}
-                          onchange={(e) => {
-                            setSelectedWeek(e.currentTarget.value)
-                            loadStackedData()
-                          }}
-                        >
-                          <option value="">All Weeks</option>
-                          <For each={weeks()}>
-                            {(w) => (
-                              <option value={w.week} selected={String(w.week) === selectedWeek()}>
-                                {w.label}
-                              </option>
-                            )}
-                          </For>
-                        </select>
-                      )}
-                    </>
-                  )}
-                  <button
-                    class={styles.compareBtn}
-                    classList={{ [styles.compareActive!]: compareEnabled() }}
-                    onclick={() => {
-                      setCompareEnabled(!compareEnabled())
-                      loadStackedData()
-                    }}
-                    title={
-                      stackedView() === 'year'
-                        ? 'Compare category spending with another year'
-                        : 'Compare category spending with another month'
-                    }
-                  >
-                    {compareEnabled() ? 'Hide Compare' : 'Compare'}
-                  </button>
-                  {compareEnabled() && stackedView() === 'year' && (
-                    <select
-                      class={styles.heatmapTypeSelect}
-                      value={compareYear()}
-                      onchange={(e) => {
-                        setCompareYear(Number(e.currentTarget.value))
-                        loadStackedData()
-                      }}
-                      title="Select year to compare against"
-                    >
-                      <For each={availableYears().filter((y) => y !== stackedYear())}>
-                        {(year) => <option value={year}>{year}</option>}
-                      </For>
-                    </select>
-                  )}
-                  {compareEnabled() && stackedView() === 'month' && (
-                    <select
-                      class={styles.heatmapTypeSelect}
-                      value={compareMonth()}
-                      onchange={(e) => {
-                        setCompareMonth(Number(e.currentTarget.value))
-                        loadStackedData()
-                      }}
-                      title="Select month to compare against"
-                    >
-                      {Array.from({ length: 12 }, (_, i) => (
-                        <option value={i + 1}>{MONTHS_LONG[i]}</option>
-                      ))}
-                    </select>
-                  )}
-                </div>
-              </div>
-              {compareEnabled() && compareData() && (
-                <div style="font-size:12px;color:var(--text-secondary);margin-bottom:12px;padding:0 4px;">
-                  Dashed outlines show{' '}
-                  {stackedView() === 'year'
-                    ? compareYear()
-                    : formatDate(new Date(stackedYear(), compareMonth() - 1), 'monthLong')}{' '}
-                  data for comparison
-                </div>
-              )}
-              <div class={styles.chartContainer} data-tour="analytics-trends">
-                {stackedData().datasets.length === 0 ? (
-                  <div class={styles.emptyState}>No category trend data available</div>
-                ) : (
-                  <Chart
-                    type="bar"
-                    onReady={setStackedChart}
-                    onElementClick={openStackedHitTrace}
-                    data={{
-                      labels:
-                        compareEnabled() && stackedView() === 'year'
-                          ? stackedData().labels.map((l: string) => l.replace(/\s+\d{4}$/, ''))
-                          : stackedData().labels,
-                      datasets: [
-                        ...stackedData().datasets.map((ds) => ({
-                          label:
-                            compareEnabled() && stackedView() === 'year'
-                              ? `${ds.category} (${stackedYear()})`
-                              : compareEnabled()
-                                ? `${ds.category} (${formatDate(new Date(stackedYear(), stackedMonth() - 1), 'month')})`
-                                : ds.category,
-                          data: ds.data,
-                          backgroundColor: ds.color || '#6366f1',
-                          borderWidth: 0,
-                        })),
-                        ...(compareData()
-                          ? compareData()!.datasets.map((ds) => ({
-                              label:
-                                stackedView() === 'year'
-                                  ? `${ds.category} (${compareYear()})`
-                                  : `${ds.category} (${formatDate(new Date(stackedYear(), compareMonth() - 1), 'month')})`,
-                              data: ds.data,
-                              backgroundColor: ds.color ? `${ds.color}66` : '#6366f166',
-                              borderColor: ds.color || '#6366f1',
-                              borderWidth: 2,
-                              borderDash: [4, 4],
-                            }))
-                          : []),
-                      ],
-                    }}
-                    options={{
-                      responsive: true,
-                      maintainAspectRatio: false,
-                      scales: {
-                        x: {
-                          stacked: true,
-                          ticks: mobileXTicks(chartColors().text),
-                          grid: { color: chartColors().border },
-                        },
-                        y: {
-                          stacked: true,
-                          beginAtZero: true,
-                          ticks: {
-                            callback: (value: string | number) => formatCurrency(value as number),
-                            color: chartColors().text,
-                          },
-                          grid: { color: chartColors().border },
-                        },
-                      },
-                      plugins: {
-                        legend: {
-                          position: 'bottom',
-                          onClick: (_e, legendItem) => {
-                            if (legendItem.datasetIndex !== undefined)
-                              handleLegendClick(legendItem.datasetIndex)
-                          },
-                          labels: compactLegendLabels(chartColors().text),
-                        },
-                        tooltip: {
-                          callbacks: {
-                            label: (ctx) =>
-                              `${ctx.dataset.label}: ${formatCurrency(ctx.raw as number)}`,
-                          },
-                        },
-                      },
-                    }}
-                    height={350}
-                    width="100%"
-                  />
-                )}
-              </div>
-              {stackedData().datasets.length > 0 && (
-                <div style="font-size:12px;color:var(--text-secondary);margin-top:6px;padding:0 4px;">
-                  Tip: click a category in the legend to hide it, double-click to show only that
-                  category. On small screens use the category dropdown above.
-                </div>
-              )}
-              {/* Averages below stacked chart */}
-              {stackedData().numDays > 0 && (
-                <div class={styles.averages}>
-                  <div class={styles.avgCard}>
-                    <div class={styles.avgLabel}>
-                      Daily Average
-                      <InfoTip
-                        text={`Chart total ÷ ${stackedData().numDays} days in the selected period`}
-                      />
-                    </div>
-                    <div class={styles.avgValue}>
-                      {formatAmount(
-                        stackedData().datasets.reduce(
-                          (sum, ds) => sum + ds.data.reduce((a, b) => a + b, 0),
-                          0
-                        ) / stackedData().numDays
-                      )}
-                    </div>
-                  </div>
-                  <div class={styles.avgCard}>
-                    <div class={styles.avgLabel}>
-                      Weekly Average
-                      <InfoTip text="Daily average × 7" />
-                    </div>
-                    <div class={styles.avgValue}>
-                      {formatAmount(
-                        (stackedData().datasets.reduce(
-                          (sum, ds) => sum + ds.data.reduce((a, b) => a + b, 0),
-                          0
-                        ) /
-                          stackedData().numDays) *
-                          7
-                      )}
-                    </div>
-                  </div>
-                  <div class={styles.avgCard}>
-                    <div class={styles.avgLabel}>
-                      Monthly Average
-                      <InfoTip text="Daily average × 30" />
-                    </div>
-                    <div class={styles.avgValue}>
-                      {formatAmount(
-                        (stackedData().datasets.reduce(
-                          (sum, ds) => sum + ds.data.reduce((a, b) => a + b, 0),
-                          0
-                        ) /
-                          stackedData().numDays) *
-                          30
-                      )}
-                    </div>
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* Two Column: Category Doughnut + Monthly Trends */}
-          <div class={styles.chartsTwoCol}>
-            <div class={styles.chartCol}>
+          <WidgetBoundary
+            id="analytics-trends"
+            title="Category trends"
+            error={stackedError()}
+            onRetry={() => void loadStackedData()}
+          >
+            <div class={styles.chartsFullWidth}>
               <OrbitalDivider
-                id="analytics-sec-by-category"
-                label={categoryType() === 'expense' ? 'Spending by Category' : 'Income by Category'}
-                meta={String(stackedYear())}
+                id="analytics-sec-trends"
+                label="Category Trends"
+                meta={`${
+                  stackedView() === 'year'
+                    ? stackedYear()
+                    : formatDate(new Date(stackedYear(), stackedMonth() - 1), 'monthLong')
+                }${
+                  compareEnabled()
+                    ? stackedView() === 'year'
+                      ? ` vs ${compareYear()}`
+                      : ` vs ${formatDate(new Date(stackedYear(), compareMonth() - 1), 'monthLong')}`
+                    : ''
+                }`}
               />
               <div class={styles.analyticsChart}>
                 <div class={`${styles.heatmapHeader} ${styles.heatmapHeaderEnd}`}>
                   <div class={styles.heatmapControls}>
+                    <DataScopeInfo
+                      text={`Category trends for ${stackedYear()}`}
+                      metricKind={categoryType()}
+                      scope={stackedScope()}
+                      profiles={selectedProfileNames()}
+                      tagName={activeTag()?.name ?? null}
+                      onToggleIncludeExcluded={toggleIncludeExcluded}
+                      alwaysShow={false}
+                      testId="analytics-scope-trends"
+                    />
+                    <ExportChartButton
+                      chart={stackedChart()}
+                      filename="category-trends"
+                      variant="inline"
+                    />
+                    {stackedData().datasets.length > 0 && (
+                      <select
+                        class={styles.heatmapTypeSelect}
+                        value={soloCategory()}
+                        onchange={(e) => {
+                          applySoloCategory(e.currentTarget.value)
+                        }}
+                        title="Focus the chart on a single category"
+                      >
+                        <option value="">All categories</option>
+                        <For each={stackedData().datasets}>
+                          {(d) => (
+                            <option value={d.category} selected={d.category === soloCategory()}>
+                              {d.category}
+                            </option>
+                          )}
+                        </For>
+                      </select>
+                    )}
                     <select
                       class={styles.heatmapTypeSelect}
                       value={categoryType()}
@@ -1633,67 +1408,165 @@ export default function Analytics() {
                       <option value="expense">Expenses</option>
                       <option value="income">Income</option>
                     </select>
+                    <select
+                      class={styles.heatmapTypeSelect}
+                      value={stackedView()}
+                      onchange={(e) => {
+                        setStackedView(e.currentTarget.value as 'year' | 'month')
+                        loadStackedData()
+                      }}
+                    >
+                      <option value="year">Year View</option>
+                      <option value="month">Month View</option>
+                    </select>
+                    <select
+                      class={styles.heatmapYearSelect}
+                      value={stackedYear()}
+                      onchange={(e) => {
+                        setStackedYear(Number(e.currentTarget.value))
+                        // As a new month does: the weeks are the month's of this year, and the
+                        // week picked in another year may not be one of them.
+                        setSelectedWeek('')
+                        loadStackedData()
+                        loadWeeks()
+                      }}
+                      data-test-id="analytics-trends-year"
+                    >
+                      <For each={availableYears()}>
+                        {(year) => <option value={year}>{year}</option>}
+                      </For>
+                    </select>
+                    {stackedView() === 'month' && (
+                      <>
+                        <select
+                          class={styles.heatmapTypeSelect}
+                          value={stackedMonth()}
+                          onchange={(e) => {
+                            setStackedMonth(Number(e.currentTarget.value))
+                            setSelectedWeek('')
+                            loadStackedData()
+                            loadWeeks()
+                          }}
+                        >
+                          {Array.from({ length: 12 }, (_, i) => (
+                            <option value={i + 1}>{MONTHS_LONG[i]}</option>
+                          ))}
+                        </select>
+                        {weeks().length > 0 && (
+                          <select
+                            class={styles.heatmapTypeSelect}
+                            value={selectedWeek()}
+                            onchange={(e) => {
+                              setSelectedWeek(e.currentTarget.value)
+                              loadStackedData()
+                            }}
+                          >
+                            <option value="">All Weeks</option>
+                            <For each={weeks()}>
+                              {(w) => (
+                                <option value={w.week} selected={String(w.week) === selectedWeek()}>
+                                  {w.label}
+                                </option>
+                              )}
+                            </For>
+                          </select>
+                        )}
+                      </>
+                    )}
+                    <button
+                      class={styles.compareBtn}
+                      classList={{ [styles.compareActive!]: compareEnabled() }}
+                      onclick={() => {
+                        setCompareEnabled(!compareEnabled())
+                        loadStackedData()
+                      }}
+                      title={
+                        stackedView() === 'year'
+                          ? 'Compare category spending with another year'
+                          : 'Compare category spending with another month'
+                      }
+                    >
+                      {compareEnabled() ? 'Hide Compare' : 'Compare'}
+                    </button>
+                    {compareEnabled() && stackedView() === 'year' && (
+                      <select
+                        class={styles.heatmapTypeSelect}
+                        value={compareYear()}
+                        onchange={(e) => {
+                          setCompareYear(Number(e.currentTarget.value))
+                          loadStackedData()
+                        }}
+                        title="Select year to compare against"
+                      >
+                        <For each={availableYears().filter((y) => y !== stackedYear())}>
+                          {(year) => <option value={year}>{year}</option>}
+                        </For>
+                      </select>
+                    )}
+                    {compareEnabled() && stackedView() === 'month' && (
+                      <select
+                        class={styles.heatmapTypeSelect}
+                        value={compareMonth()}
+                        onchange={(e) => {
+                          setCompareMonth(Number(e.currentTarget.value))
+                          loadStackedData()
+                        }}
+                        title="Select month to compare against"
+                      >
+                        {Array.from({ length: 12 }, (_, i) => (
+                          <option value={i + 1}>{MONTHS_LONG[i]}</option>
+                        ))}
+                      </select>
+                    )}
                   </div>
                 </div>
-                <div class={styles.chartContainer}>
-                  {data()!.byCategory.length === 0 ? (
-                    <div class={styles.emptyState}>No {categoryType()} data</div>
-                  ) : (
-                    <CategoryOrbits
-                      categories={data()!.byCategory}
-                      periodText={String(stackedYear())}
-                      label={categoryType() === 'income' ? 'earned' : 'spent'}
-                      maxRings={7}
-                      onSelectCategory={openCategoryOrbitTrace}
-                    />
-                  )}
-                </div>
-              </div>
-            </div>
-
-            <div class={styles.chartCol}>
-              <OrbitalDivider
-                id="analytics-sec-monthly"
-                label="Monthly Income vs Expense"
-                meta={String(stackedYear())}
-              />
-              <div class={styles.analyticsChart}>
-                <div class={`${styles.heatmapHeader} ${styles.heatmapHeaderEnd}`}>
-                  <div class={styles.heatmapControls}>
-                    <ExportChartButton
-                      chart={monthlyChart()}
-                      filename="monthly-trends"
-                      variant="inline"
-                    />
+                {compareEnabled() && compareData() && (
+                  <div style="font-size:12px;color:var(--text-secondary);margin-bottom:12px;padding:0 4px;">
+                    Dashed outlines show{' '}
+                    {stackedView() === 'year'
+                      ? compareYear()
+                      : formatDate(new Date(stackedYear(), compareMonth() - 1), 'monthLong')}{' '}
+                    data for comparison
                   </div>
-                </div>
-                <div class={styles.chartContainer}>
-                  {data()!.byMonth.length === 0 ? (
-                    <div class={styles.emptyState}>No data available</div>
+                )}
+                <div class={styles.chartContainer} data-tour="analytics-trends">
+                  {stackedData().datasets.length === 0 ? (
+                    <div class={styles.emptyState}>No category trend data available</div>
                   ) : (
                     <Chart
-                      type="line"
-                      onReady={setMonthlyChart}
-                      onElementClick={openMonthlyChartHitTrace}
+                      type="bar"
+                      onReady={setStackedChart}
+                      onElementClick={openStackedHitTrace}
                       data={{
-                        labels: data()!.byMonth.map((item) => monthName(item.month)),
+                        labels:
+                          compareEnabled() && stackedView() === 'year'
+                            ? stackedData().labels.map((l: string) => l.replace(/\s+\d{4}$/, ''))
+                            : stackedData().labels,
                         datasets: [
-                          {
-                            label: 'Income',
-                            data: data()!.byMonth.map((item) => item.income),
-                            borderColor: '#22c55e',
-                            backgroundColor: 'rgba(34, 197, 94, 0.1)',
-                            fill: true,
-                            tension: 0.4,
-                          },
-                          {
-                            label: 'Expense',
-                            data: data()!.byMonth.map((item) => item.expense),
-                            borderColor: '#dc2626',
-                            backgroundColor: 'rgba(220, 38, 38, 0.1)',
-                            fill: true,
-                            tension: 0.4,
-                          },
+                          ...stackedData().datasets.map((ds) => ({
+                            label:
+                              compareEnabled() && stackedView() === 'year'
+                                ? `${ds.category} (${stackedYear()})`
+                                : compareEnabled()
+                                  ? `${ds.category} (${formatDate(new Date(stackedYear(), stackedMonth() - 1), 'month')})`
+                                  : ds.category,
+                            data: ds.data,
+                            backgroundColor: ds.color || '#6366f1',
+                            borderWidth: 0,
+                          })),
+                          ...(compareData()
+                            ? compareData()!.datasets.map((ds) => ({
+                                label:
+                                  stackedView() === 'year'
+                                    ? `${ds.category} (${compareYear()})`
+                                    : `${ds.category} (${formatDate(new Date(stackedYear(), compareMonth() - 1), 'month')})`,
+                                data: ds.data,
+                                backgroundColor: ds.color ? `${ds.color}66` : '#6366f166',
+                                borderColor: ds.color || '#6366f1',
+                                borderWidth: 2,
+                                borderDash: [4, 4],
+                              }))
+                            : []),
                         ],
                       }}
                       options={{
@@ -1701,10 +1574,12 @@ export default function Analytics() {
                         maintainAspectRatio: false,
                         scales: {
                           x: {
-                            ticks: { color: chartColors().text },
+                            stacked: true,
+                            ticks: mobileXTicks(chartColors().text),
                             grid: { color: chartColors().border },
                           },
                           y: {
+                            stacked: true,
                             beginAtZero: true,
                             ticks: {
                               callback: (value: string | number) => formatCurrency(value as number),
@@ -1715,108 +1590,319 @@ export default function Analytics() {
                         },
                         plugins: {
                           legend: {
-                            position: 'top',
-                            labels: {
-                              usePointStyle: true,
-                              padding: 15,
-                              font: { size: 12 },
-                              color: chartColors().text,
+                            position: 'bottom',
+                            onClick: (_e, legendItem) => {
+                              if (legendItem.datasetIndex !== undefined)
+                                handleLegendClick(legendItem.datasetIndex)
+                            },
+                            labels: compactLegendLabels(chartColors().text),
+                          },
+                          tooltip: {
+                            callbacks: {
+                              label: (ctx) =>
+                                `${ctx.dataset.label}: ${formatCurrency(ctx.raw as number)}`,
                             },
                           },
                         },
                       }}
-                      height={300}
+                      height={350}
                       width="100%"
+                    />
+                  )}
+                </div>
+                {stackedData().datasets.length > 0 && (
+                  <div style="font-size:12px;color:var(--text-secondary);margin-top:6px;padding:0 4px;">
+                    Tip: click a category in the legend to hide it, double-click to show only that
+                    category. On small screens use the category dropdown above.
+                  </div>
+                )}
+                {/* Averages below stacked chart */}
+                {stackedData().numDays > 0 && (
+                  <div class={styles.averages}>
+                    <div class={styles.avgCard}>
+                      <div class={styles.avgLabel}>
+                        Daily Average
+                        <InfoTip
+                          text={`Chart total ÷ ${stackedData().numDays} days in the selected period`}
+                        />
+                      </div>
+                      <div class={styles.avgValue}>
+                        {formatAmount(
+                          stackedData().datasets.reduce(
+                            (sum, ds) => sum + ds.data.reduce((a, b) => a + b, 0),
+                            0
+                          ) / stackedData().numDays
+                        )}
+                      </div>
+                    </div>
+                    <div class={styles.avgCard}>
+                      <div class={styles.avgLabel}>
+                        Weekly Average
+                        <InfoTip text="Daily average × 7" />
+                      </div>
+                      <div class={styles.avgValue}>
+                        {formatAmount(
+                          (stackedData().datasets.reduce(
+                            (sum, ds) => sum + ds.data.reduce((a, b) => a + b, 0),
+                            0
+                          ) /
+                            stackedData().numDays) *
+                            7
+                        )}
+                      </div>
+                    </div>
+                    <div class={styles.avgCard}>
+                      <div class={styles.avgLabel}>
+                        Monthly Average
+                        <InfoTip text="Daily average × 30" />
+                      </div>
+                      <div class={styles.avgValue}>
+                        {formatAmount(
+                          (stackedData().datasets.reduce(
+                            (sum, ds) => sum + ds.data.reduce((a, b) => a + b, 0),
+                            0
+                          ) /
+                            stackedData().numDays) *
+                            30
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          </WidgetBoundary>
+
+          {/* Two Column: Category Doughnut + Monthly Trends */}
+          <div class={styles.chartsTwoCol}>
+            <WidgetBoundary
+              id="analytics-by-category"
+              title="By category"
+              class={styles.chartCol}
+              onRetry={() => void refetchAnalytics()}
+            >
+              <div class={styles.chartCol}>
+                <OrbitalDivider
+                  id="analytics-sec-by-category"
+                  label={
+                    categoryType() === 'expense' ? 'Spending by Category' : 'Income by Category'
+                  }
+                  meta={String(stackedYear())}
+                />
+                <div class={styles.analyticsChart}>
+                  <div class={`${styles.heatmapHeader} ${styles.heatmapHeaderEnd}`}>
+                    <div class={styles.heatmapControls}>
+                      <select
+                        class={styles.heatmapTypeSelect}
+                        value={categoryType()}
+                        onchange={(e) => {
+                          setCategoryType(e.currentTarget.value as 'expense' | 'income')
+                          loadStackedData()
+                        }}
+                      >
+                        <option value="expense">Expenses</option>
+                        <option value="income">Income</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div class={styles.chartContainer}>
+                    {data()!.byCategory.length === 0 ? (
+                      <div class={styles.emptyState}>No {categoryType()} data</div>
+                    ) : (
+                      <CategoryOrbits
+                        categories={data()!.byCategory}
+                        periodText={String(stackedYear())}
+                        label={categoryType() === 'income' ? 'earned' : 'spent'}
+                        maxRings={7}
+                        onSelectCategory={openCategoryOrbitTrace}
+                      />
+                    )}
+                  </div>
+                </div>
+              </div>
+            </WidgetBoundary>
+
+            <WidgetBoundary
+              id="analytics-monthly"
+              title="Monthly income vs expense"
+              class={styles.chartCol}
+              onRetry={() => void refetchAnalytics()}
+            >
+              <div class={styles.chartCol}>
+                <OrbitalDivider
+                  id="analytics-sec-monthly"
+                  label="Monthly Income vs Expense"
+                  meta={String(stackedYear())}
+                />
+                <div class={styles.analyticsChart}>
+                  <div class={`${styles.heatmapHeader} ${styles.heatmapHeaderEnd}`}>
+                    <div class={styles.heatmapControls}>
+                      <ExportChartButton
+                        chart={monthlyChart()}
+                        filename="monthly-trends"
+                        variant="inline"
+                      />
+                    </div>
+                  </div>
+                  <div class={styles.chartContainer}>
+                    {data()!.byMonth.length === 0 ? (
+                      <div class={styles.emptyState}>No data available</div>
+                    ) : (
+                      <Chart
+                        type="line"
+                        onReady={setMonthlyChart}
+                        onElementClick={openMonthlyChartHitTrace}
+                        data={{
+                          labels: data()!.byMonth.map((item) => monthName(item.month)),
+                          datasets: [
+                            {
+                              label: 'Income',
+                              data: data()!.byMonth.map((item) => item.income),
+                              borderColor: '#22c55e',
+                              backgroundColor: 'rgba(34, 197, 94, 0.1)',
+                              fill: true,
+                              tension: 0.4,
+                            },
+                            {
+                              label: 'Expense',
+                              data: data()!.byMonth.map((item) => item.expense),
+                              borderColor: '#dc2626',
+                              backgroundColor: 'rgba(220, 38, 38, 0.1)',
+                              fill: true,
+                              tension: 0.4,
+                            },
+                          ],
+                        }}
+                        options={{
+                          responsive: true,
+                          maintainAspectRatio: false,
+                          scales: {
+                            x: {
+                              ticks: { color: chartColors().text },
+                              grid: { color: chartColors().border },
+                            },
+                            y: {
+                              beginAtZero: true,
+                              ticks: {
+                                callback: (value: string | number) =>
+                                  formatCurrency(value as number),
+                                color: chartColors().text,
+                              },
+                              grid: { color: chartColors().border },
+                            },
+                          },
+                          plugins: {
+                            legend: {
+                              position: 'top',
+                              labels: {
+                                usePointStyle: true,
+                                padding: 15,
+                                font: { size: 12 },
+                                color: chartColors().text,
+                              },
+                            },
+                          },
+                        }}
+                        height={300}
+                        width="100%"
+                      />
+                    )}
+                  </div>
+                </div>
+              </div>
+            </WidgetBoundary>
+          </div>
+
+          {/* Heatmap - Full Width */}
+          <WidgetBoundary
+            id="analytics-heatmap"
+            title="Spending heatmap"
+            error={heatmapError()}
+            onRetry={() => void loadHeatmapData()}
+          >
+            <div class={styles.chartsFullWidth}>
+              <OrbitalDivider id="analytics-sec-heatmap" label="Spending Heatmap" />
+              <div class={styles.analyticsChart}>
+                <div class={`${styles.heatmapHeader} ${styles.heatmapHeaderEnd}`}>
+                  <div class={styles.heatmapControls}>
+                    <DataScopeInfo
+                      text={`Daily ${heatmapType()} totals for ${heatmapYear()}`}
+                      metricKind={heatmapType()}
+                      scope={heatmapScope()}
+                      profiles={selectedProfileNames()}
+                      tagName={activeTag()?.name ?? null}
+                      onToggleIncludeExcluded={toggleIncludeExcluded}
+                      alwaysShow={false}
+                      testId="analytics-scope-heatmap"
+                    />
+                    <button
+                      class={styles.exportButton}
+                      onClick={() => {
+                        exportSvgAsPng(heatmapContainer(), 'spending-heatmap')
+                      }}
+                      title="Export as PNG"
+                    >
+                      <svg
+                        width="14"
+                        height="14"
+                        fill="none"
+                        stroke="currentColor"
+                        viewBox="0 0 24 24"
+                      >
+                        <path
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          stroke-width={2}
+                          d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"
+                        />
+                      </svg>
+                    </button>
+                    <select
+                      class={styles.heatmapYearSelect}
+                      value={heatmapYear()}
+                      onchange={(e) => {
+                        setHeatmapYear(Number(e.currentTarget.value))
+                        loadHeatmapData()
+                      }}
+                    >
+                      <For each={availableYears()}>
+                        {(year) => <option value={year}>{year}</option>}
+                      </For>
+                    </select>
+                    <select
+                      class={styles.heatmapTypeSelect}
+                      value={heatmapType()}
+                      onchange={(e) => {
+                        setHeatmapType(e.currentTarget.value as 'income' | 'expense')
+                        loadHeatmapData()
+                      }}
+                    >
+                      <option value="expense">Expenses</option>
+                      <option value="income">Income</option>
+                    </select>
+                  </div>
+                </div>
+                <div
+                  class={styles.chartContainer}
+                  ref={setHeatmapContainer}
+                  data-tour="analytics-heatmap"
+                >
+                  {heatmapData().size === 0 ? (
+                    <div class={styles.emptyState}>No data available for this year</div>
+                  ) : (
+                    <D3HeatmapChart
+                      data={heatmapData()}
+                      year={heatmapYear()}
+                      type={heatmapType()}
+                      height={180}
+                      onDayClick={handleHeatmapDayClick}
+                      onDayTrace={openHeatmapDayTrace}
                     />
                   )}
                 </div>
               </div>
             </div>
-          </div>
-
-          {/* Heatmap - Full Width */}
-          <div class={styles.chartsFullWidth}>
-            <OrbitalDivider id="analytics-sec-heatmap" label="Spending Heatmap" />
-            <div class={styles.analyticsChart}>
-              <div class={`${styles.heatmapHeader} ${styles.heatmapHeaderEnd}`}>
-                <div class={styles.heatmapControls}>
-                  <DataScopeInfo
-                    text={`Daily ${heatmapType()} totals for ${heatmapYear()}`}
-                    metricKind={heatmapType()}
-                    scope={heatmapScope()}
-                    profiles={selectedProfileNames()}
-                    tagName={activeTag()?.name ?? null}
-                    onToggleIncludeExcluded={toggleIncludeExcluded}
-                    alwaysShow={false}
-                    testId="analytics-scope-heatmap"
-                  />
-                  <button
-                    class={styles.exportButton}
-                    onClick={() => {
-                      exportSvgAsPng(heatmapContainer(), 'spending-heatmap')
-                    }}
-                    title="Export as PNG"
-                  >
-                    <svg
-                      width="14"
-                      height="14"
-                      fill="none"
-                      stroke="currentColor"
-                      viewBox="0 0 24 24"
-                    >
-                      <path
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                        stroke-width={2}
-                        d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"
-                      />
-                    </svg>
-                  </button>
-                  <select
-                    class={styles.heatmapYearSelect}
-                    value={heatmapYear()}
-                    onchange={(e) => {
-                      setHeatmapYear(Number(e.currentTarget.value))
-                      loadHeatmapData()
-                    }}
-                  >
-                    <For each={availableYears()}>
-                      {(year) => <option value={year}>{year}</option>}
-                    </For>
-                  </select>
-                  <select
-                    class={styles.heatmapTypeSelect}
-                    value={heatmapType()}
-                    onchange={(e) => {
-                      setHeatmapType(e.currentTarget.value as 'income' | 'expense')
-                      loadHeatmapData()
-                    }}
-                  >
-                    <option value="expense">Expenses</option>
-                    <option value="income">Income</option>
-                  </select>
-                </div>
-              </div>
-              <div
-                class={styles.chartContainer}
-                ref={setHeatmapContainer}
-                data-tour="analytics-heatmap"
-              >
-                {heatmapData().size === 0 ? (
-                  <div class={styles.emptyState}>No data available for this year</div>
-                ) : (
-                  <D3HeatmapChart
-                    data={heatmapData()}
-                    year={heatmapYear()}
-                    type={heatmapType()}
-                    height={180}
-                    onDayClick={handleHeatmapDayClick}
-                    onDayTrace={openHeatmapDayTrace}
-                  />
-                )}
-              </div>
-            </div>
-          </div>
+          </WidgetBoundary>
 
           {/* Heatmap Day Detail Modal */}
           {heatmapModal() && (
@@ -1833,7 +1919,14 @@ export default function Analytics() {
                       {formatDate(heatmapModal()!.dateStr, 'dayLong')} &mdash;{' '}
                       {formatAmount(heatmapModal()!.amount)}
                     </div>
-                    {heatmapModal()!.transactions.length === 0 ? (
+                    {heatmapModal()!.note ? (
+                      <p
+                        style="color:var(--text-secondary);font-size:13px;"
+                        data-test-id="analytics-day-note"
+                      >
+                        {heatmapModal()!.note}
+                      </p>
+                    ) : heatmapModal()!.transactions.length === 0 ? (
                       <p style="color:var(--text-secondary);font-size:13px;">
                         No {heatmapType()} transactions for this day
                       </p>
@@ -1906,383 +1999,414 @@ export default function Analytics() {
           )}
 
           {/* Budget Flow Diagram - Full Width */}
-          <div class={styles.chartsFullWidth}>
-            <OrbitalDivider id="analytics-sec-flow" label="Budget Flow Diagram" />
-            <div class={styles.analyticsChart}>
-              <div class={`${styles.heatmapHeader} ${styles.heatmapHeaderEnd}`}>
-                <div class={styles.heatmapControls}>
-                  <DataScopeInfo
-                    text={`Budget vs actual spending flow for ${sankeyMonthLabel()}`}
-                    metricKind="expense"
-                    scope={sankeyScope()}
-                    profiles={selectedProfileNames()}
-                    tagName={activeTag()?.name ?? null}
-                    onToggleIncludeExcluded={toggleIncludeExcluded}
-                    alwaysShow={false}
-                    testId="analytics-scope-sankey"
-                  />
-                  <button
-                    class={styles.exportButton}
-                    onclick={() => {
-                      exportSvgAsPng(sankeyContainer(), 'budget-flow')
-                    }}
-                    title="Export as PNG"
-                  >
-                    <svg
-                      width="14"
-                      height="14"
-                      fill="none"
-                      stroke="currentColor"
-                      viewBox="0 0 24 24"
-                    >
-                      <path
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                        stroke-width={2}
-                        d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"
-                      />
-                    </svg>
-                  </button>
-                  <select
-                    class={styles.heatmapYearSelect}
-                    value={sankeyYear()}
-                    onchange={(e) => {
-                      setSankeyYear(Number(e.currentTarget.value))
-                      loadSankeyData()
-                    }}
-                  >
-                    <For each={availableYears()}>
-                      {(year) => <option value={year}>{year}</option>}
-                    </For>
-                  </select>
-                  <select
-                    class={styles.heatmapTypeSelect}
-                    value={sankeyMonth()}
-                    onchange={(e) => {
-                      setSankeyMonth(Number(e.currentTarget.value))
-                      loadSankeyData()
-                    }}
-                  >
-                    {Array.from({ length: 12 }, (_, i) => (
-                      <option value={i + 1}>{MONTHS_LONG[i]}</option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-              <div
-                class={styles.chartContainer}
-                ref={setSankeyContainer}
-                data-tour="analytics-sankey"
-              >
-                {sankeyData().nodes.length === 0 ? (
-                  <div style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:32px;color:var(--text-secondary);text-align:center;">
-                    <span>No transactions for {sankeyMonthLabel()}.</span>
-                    <button
-                      style="padding:8px 16px;background:var(--primary);color:var(--on-primary);border:none;border-radius:8px;cursor:pointer;font-size:13px;font-weight:500;"
-                      onClick={goToBudgets}
-                    >
-                      Set budgets
-                    </button>
-                  </div>
-                ) : (
-                  <>
-                    <SankeyChart
-                      data={sankeyData()}
-                      height={400}
-                      onNodeClick={openSankeyNodeTrace}
-                    />
-                    <Show when={!sankeyHasBudgets()}>
-                      <div style="margin-top:10px;padding:10px 14px;background:var(--bg-secondary,rgba(99,102,241,0.08));border:1px solid var(--border);border-radius:8px;color:var(--text-secondary);font-size:13px;display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
-                        <span>
-                          No budgets set for {sankeyMonthLabel()} — showing this month's spending as
-                          the budget.
-                        </span>
-                        <button
-                          style="padding:4px 10px;background:var(--primary);color:var(--on-primary);border:none;border-radius:6px;cursor:pointer;font-size:12px;font-weight:500;"
-                          onClick={goToBudgets}
-                        >
-                          Set budgets
-                        </button>
-                      </div>
-                    </Show>
-                  </>
-                )}
-              </div>
-            </div>
-          </div>
-
-          {/* Savings Rate - Full Width */}
-          <div class={styles.chartsFullWidth}>
-            <OrbitalDivider id="analytics-sec-savings" label="Savings Rate" />
-            <div class={styles.analyticsChart}>
-              <div class={styles.chartContainer}>
-                <div class={styles.savingsRateDisplay}>
-                  {/* Hero stat: big value with the label + period stacked beneath it — the
-                      old 100px "circle" crammed the % and label side by side and wrapped. */}
-                  <div class={styles.rateHero}>
-                    <span class={styles.rateHeroValue}>{formatPercent(data()!.savingsRate)}</span>
-                    <span class={styles.rateHeroLabel}>Savings Rate</span>
-                    <span class={styles.rateHeroPeriod}>across {stackedYear()}</span>
-                  </div>
-                  <div class={styles.rateInfo}>
-                    <div class={styles.rateRow}>
-                      <span>Period Income</span>
-                      <span>{formatAmount(totalIncome())}</span>
-                    </div>
-                    <div class={styles.rateRow}>
-                      <span>Period Expenses</span>
-                      <span>{formatAmount(totalExpense())}</span>
-                    </div>
-                    <div class={styles.rateRow}>
-                      <span>Period Savings</span>
-                      <span
-                        class={
-                          data()!.savingsRate >= 20
-                            ? styles.good
-                            : data()!.savingsRate >= 10
-                              ? styles.fair
-                              : styles.poor
-                        }
-                      >
-                        {formatAmount(totalIncome() - totalExpense())}
-                      </span>
-                    </div>
-                    <div class={styles.rateRow}>
-                      <span>Avg Monthly Savings</span>
-                      <span>
-                        {formatAmount(
-                          (totalIncome() - totalExpense()) /
-                            Math.max((data()?.byMonth || []).length, 1)
-                        )}
-                      </span>
-                    </div>
-                    <div class={styles.rateRow}>
-                      <span>Projected Annual Savings</span>
-                      <span class={styles.rateValue}>
-                        {formatAmount(
-                          ((totalIncome() - totalExpense()) /
-                            Math.max((data()?.byMonth || []).length, 1)) *
-                            12
-                        )}
-                      </span>
-                    </div>
-                    <div class={styles.rateRow}>
-                      <span>Status vs 20% Target</span>
-                      <span
-                        class={`${styles.rateStatus} ${data()!.savingsRate >= 20 ? styles.good : data()!.savingsRate >= 10 ? styles.fair : styles.poor}`}
-                      >
-                        {data()!.savingsRate >= 20
-                          ? 'Above target'
-                          : data()!.savingsRate >= 10
-                            ? 'Below target'
-                            : 'Critical'}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-                <div class={styles.savingsTips}>
-                  <h4>Tips to Improve Savings</h4>
-                  <ul>
-                    {data()!.savingsRate < 20 && (
-                      <li>
-                        <strong>Reduce discretionary spending:</strong> Review subscriptions and
-                        optional expenses
-                      </li>
-                    )}
-                    {data()!.savingsRate < 10 && (
-                      <>
-                        <li>
-                          <strong>Increase income:</strong> Consider side gigs or ask for a raise
-                        </li>
-                        <li>
-                          <strong>Lower bills:</strong> Compare insurance rates and reduce energy
-                          usage
-                        </li>
-                      </>
-                    )}
-                    <li>
-                      <strong>Use the 50/30/20 rule:</strong> 50% needs, 30% wants, 20% savings
-                    </li>
-                    <li>
-                      <strong>Build an emergency fund:</strong> Start with 3-6 months of expenses
-                    </li>
-                  </ul>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Top Categories Breakdown - Full Width */}
-          {data()!.byCategory.length > 0 && (
+          <WidgetBoundary
+            id="analytics-flow"
+            title="Budget flow"
+            error={sankeyError()}
+            onRetry={() => void loadSankeyData()}
+          >
             <div class={styles.chartsFullWidth}>
-              <OrbitalDivider
-                id="analytics-sec-top-categories"
-                label="Top Categories Breakdown"
-                meta={String(stackedYear())}
-                info={`Top ${data()!.byCategory.length} ${categoryType()} categories of ${stackedYear()}, ranked by yearly total. Follows the year selected on the Category Trends chart.`}
-              />
+              <OrbitalDivider id="analytics-sec-flow" label="Budget Flow Diagram" />
               <div class={styles.analyticsChart}>
-                <div class={styles.chartContainer}>
-                  <div class={styles.categoryBars}>
-                    {(() => {
-                      const total =
-                        data()!.byCategory.reduce(
-                          (s: number, c: { amount: number }) => s + c.amount,
-                          0
-                        ) || 1
-                      return (
-                        <For each={data()!.byCategory}>
-                          {(item) => {
-                            const pct = ((item.amount / total) * 100).toFixed(1)
-                            return (
-                              <div
-                                class={styles.categoryBarItem}
-                                {...useTraceTrigger({
-                                  onTrace: () => {
-                                    openCategoryOrbitTrace({
-                                      name: item.category_name,
-                                      amount: item.amount,
-                                      share: item.amount / total,
-                                      color: item.category_color || 'var(--primary)',
-                                      isOther: false,
-                                    })
-                                  },
-                                  title: `Trace ${item.category_name}`,
-                                })}
-                              >
-                                <div class={styles.barInfo}>
-                                  <div class={styles.barName}>{item.category_name}</div>
-                                  <div class={styles.barPercent}>{pct}%</div>
-                                </div>
-                                <div class={styles.barTrack}>
-                                  <div
-                                    class={styles.barFill}
-                                    style={{ width: `${Math.min(Number(pct), 100)}%` }}
-                                  />
-                                </div>
-                                <div class={styles.barAmount}>{formatAmount(item.amount)}</div>
-                              </div>
-                            )
-                          }}
-                        </For>
-                      )
-                    })()}
-                  </div>
-                  {/* Averages */}
-                  <div
-                    style={{
-                      margin: '20px 0 0',
-                      display: 'flex',
-                      gap: '20px',
-                      'flex-wrap': 'wrap',
-                      'border-top': '1px solid var(--border)',
-                      'padding-top': '16px',
-                    }}
-                  >
-                    {(() => {
-                      const total = data()!.byCategory.reduce(
-                        (s: number, c: { amount: number }) => s + c.amount,
-                        0
-                      )
-                      const count = data()!.byCategory.length
-                      const avg = count > 0 ? total / count : 0
-                      // Divide by the period the data actually covers: full months/days
-                      // for past years, elapsed months/days for the current year
-                      // (the old hardcoded /6 and /30 were wrong for any year view).
-                      const year = stackedYear()
-                      const now = new Date()
-                      const isCurrentYear = year === now.getFullYear()
-                      const isLeap = (y: number) => (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0
-                      const dayOfYear = Math.floor(
-                        (now.getTime() - new Date(year, 0, 0).getTime()) / 86400000
-                      )
-                      const monthsCovered = Math.max(1, isCurrentYear ? now.getMonth() + 1 : 12)
-                      const daysCovered = Math.max(
-                        1,
-                        isCurrentYear ? dayOfYear : isLeap(year) ? 366 : 365
-                      )
-                      const monthly = total / monthsCovered
-                      const daily = total / daysCovered
-                      return (
-                        <>
-                          <div>
-                            <div class={styles.statLabel}>
-                              Total {categoryType()}
-                              <InfoTip
-                                text={`Sum of the top ${count} ${categoryType()} categories in ${year}`}
-                              />
-                            </div>
-                            <div class={styles.statValue}>{formatAmount(total)}</div>
-                          </div>
-                          <div>
-                            <div class={styles.statLabel}>
-                              Monthly Average
-                              <InfoTip
-                                text={`Total ÷ ${monthsCovered} month${monthsCovered === 1 ? '' : 's'}${isCurrentYear ? ` elapsed in ${year}` : ` of ${year}`}`}
-                              />
-                            </div>
-                            <div class={styles.statValue}>{formatAmount(monthly)}</div>
-                          </div>
-                          <div>
-                            <div class={styles.statLabel}>
-                              Daily Average
-                              <InfoTip
-                                text={`Total ÷ ${daysCovered} day${daysCovered === 1 ? '' : 's'}${isCurrentYear ? ` elapsed in ${year}` : ` of ${year}`}`}
-                              />
-                            </div>
-                            <div class={styles.statValue}>{formatAmount(daily)}</div>
-                          </div>
-                          <div>
-                            <div class={styles.statLabel}>
-                              Per-Category Avg
-                              <InfoTip text={`Total ÷ ${count} categories shown`} />
-                            </div>
-                            <div class={styles.statValue}>{formatAmount(avg)}</div>
-                          </div>
-                        </>
-                      )
-                    })()}
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* Recent Transactions */}
-          <div class={styles.analyticsRecent}>
-            <OrbitalDivider id="analytics-sec-recent" label="Recent Transactions" />
-            <div class={styles.transactionList}>
-              <For each={data()!.recentTransactions}>
-                {(tx: Transaction) => (
-                  <div class={styles.transactionItem}>
-                    <div
-                      class={styles.transactionIcon}
-                      style={{
-                        background: tx.type === 'expense' ? 'var(--danger)' : 'var(--income)',
+                <div class={`${styles.heatmapHeader} ${styles.heatmapHeaderEnd}`}>
+                  <div class={styles.heatmapControls}>
+                    <DataScopeInfo
+                      text={`Budget vs actual spending flow for ${sankeyMonthLabel()}`}
+                      metricKind="expense"
+                      scope={sankeyScope()}
+                      profiles={selectedProfileNames()}
+                      tagName={activeTag()?.name ?? null}
+                      onToggleIncludeExcluded={toggleIncludeExcluded}
+                      alwaysShow={false}
+                      testId="analytics-scope-sankey"
+                    />
+                    <button
+                      class={styles.exportButton}
+                      onclick={() => {
+                        exportSvgAsPng(sankeyContainer(), 'budget-flow')
+                      }}
+                      title="Export as PNG"
+                    >
+                      <svg
+                        width="14"
+                        height="14"
+                        fill="none"
+                        stroke="currentColor"
+                        viewBox="0 0 24 24"
+                      >
+                        <path
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          stroke-width={2}
+                          d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"
+                        />
+                      </svg>
+                    </button>
+                    <select
+                      class={styles.heatmapYearSelect}
+                      value={sankeyYear()}
+                      onchange={(e) => {
+                        setSankeyYear(Number(e.currentTarget.value))
+                        loadSankeyData()
                       }}
                     >
-                      {tx.type === 'expense' ? '↓' : '↑'}
+                      <For each={availableYears()}>
+                        {(year) => <option value={year}>{year}</option>}
+                      </For>
+                    </select>
+                    <select
+                      class={styles.heatmapTypeSelect}
+                      value={sankeyMonth()}
+                      onchange={(e) => {
+                        setSankeyMonth(Number(e.currentTarget.value))
+                        loadSankeyData()
+                      }}
+                    >
+                      {Array.from({ length: 12 }, (_, i) => (
+                        <option value={i + 1}>{MONTHS_LONG[i]}</option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+                <div
+                  class={styles.chartContainer}
+                  ref={setSankeyContainer}
+                  data-tour="analytics-sankey"
+                >
+                  {sankeyData().nodes.length === 0 ? (
+                    <div style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:32px;color:var(--text-secondary);text-align:center;">
+                      <span>No transactions for {sankeyMonthLabel()}.</span>
+                      <button
+                        style="padding:8px 16px;background:var(--primary);color:var(--on-primary);border:none;border-radius:8px;cursor:pointer;font-size:13px;font-weight:500;"
+                        onClick={goToBudgets}
+                      >
+                        Set budgets
+                      </button>
                     </div>
-                    <div class={styles.transactionDetails}>
-                      <div class={styles.transactionName}>{tx.description}</div>
-                      <div class={styles.transactionMeta}>
-                        {formatDate(tx.date)} • {tx.category_name || 'No category'}
+                  ) : (
+                    <>
+                      <SankeyChart
+                        data={sankeyData()}
+                        height={400}
+                        onNodeClick={openSankeyNodeTrace}
+                      />
+                      <Show when={!sankeyHasBudgets()}>
+                        <div style="margin-top:10px;padding:10px 14px;background:var(--bg-secondary,rgba(99,102,241,0.08));border:1px solid var(--border);border-radius:8px;color:var(--text-secondary);font-size:13px;display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
+                          <span>
+                            No budgets set for {sankeyMonthLabel()} — showing this month's spending
+                            as the budget.
+                          </span>
+                          <button
+                            style="padding:4px 10px;background:var(--primary);color:var(--on-primary);border:none;border-radius:6px;cursor:pointer;font-size:12px;font-weight:500;"
+                            onClick={goToBudgets}
+                          >
+                            Set budgets
+                          </button>
+                        </div>
+                      </Show>
+                    </>
+                  )}
+                </div>
+              </div>
+            </div>
+          </WidgetBoundary>
+
+          {/* Savings Rate - Full Width */}
+          <WidgetBoundary
+            id="analytics-savings"
+            title="Savings rate"
+            onRetry={() => void refetchAnalytics()}
+          >
+            <div class={styles.chartsFullWidth}>
+              <OrbitalDivider id="analytics-sec-savings" label="Savings Rate" />
+              <div class={styles.analyticsChart}>
+                <div class={styles.chartContainer}>
+                  <div class={styles.savingsRateDisplay}>
+                    {/* Hero stat: big value with the label + period stacked beneath it — the
+                      old 100px "circle" crammed the % and label side by side and wrapped. */}
+                    <div class={styles.rateHero}>
+                      <span class={styles.rateHeroValue}>{formatPercent(data()!.savingsRate)}</span>
+                      <span class={styles.rateHeroLabel}>Savings Rate</span>
+                      <span class={styles.rateHeroPeriod}>across {stackedYear()}</span>
+                    </div>
+                    <div class={styles.rateInfo}>
+                      <div class={styles.rateRow}>
+                        <span>Period Income</span>
+                        <span>{formatAmount(totalIncome())}</span>
+                      </div>
+                      <div class={styles.rateRow}>
+                        <span>Period Expenses</span>
+                        <span>{formatAmount(totalExpense())}</span>
+                      </div>
+                      <div class={styles.rateRow}>
+                        <span>Period Savings</span>
+                        <span
+                          class={
+                            data()!.savingsRate >= 20
+                              ? styles.good
+                              : data()!.savingsRate >= 10
+                                ? styles.fair
+                                : styles.poor
+                          }
+                        >
+                          {formatAmount(totalIncome() - totalExpense())}
+                        </span>
+                      </div>
+                      <div class={styles.rateRow}>
+                        <span>Avg Monthly Savings</span>
+                        <span>
+                          {formatAmount(
+                            (totalIncome() - totalExpense()) /
+                              Math.max((data()?.byMonth || []).length, 1)
+                          )}
+                        </span>
+                      </div>
+                      <div class={styles.rateRow}>
+                        <span>Projected Annual Savings</span>
+                        <span class={styles.rateValue}>
+                          {formatAmount(
+                            ((totalIncome() - totalExpense()) /
+                              Math.max((data()?.byMonth || []).length, 1)) *
+                              12
+                          )}
+                        </span>
+                      </div>
+                      <div class={styles.rateRow}>
+                        <span>Status vs 20% Target</span>
+                        <span
+                          class={`${styles.rateStatus} ${data()!.savingsRate >= 20 ? styles.good : data()!.savingsRate >= 10 ? styles.fair : styles.poor}`}
+                        >
+                          {data()!.savingsRate >= 20
+                            ? 'Above target'
+                            : data()!.savingsRate >= 10
+                              ? 'Below target'
+                              : 'Critical'}
+                        </span>
                       </div>
                     </div>
+                  </div>
+                  <div class={styles.savingsTips}>
+                    <h4>Tips to Improve Savings</h4>
+                    <ul>
+                      {data()!.savingsRate < 20 && (
+                        <li>
+                          <strong>Reduce discretionary spending:</strong> Review subscriptions and
+                          optional expenses
+                        </li>
+                      )}
+                      {data()!.savingsRate < 10 && (
+                        <>
+                          <li>
+                            <strong>Increase income:</strong> Consider side gigs or ask for a raise
+                          </li>
+                          <li>
+                            <strong>Lower bills:</strong> Compare insurance rates and reduce energy
+                            usage
+                          </li>
+                        </>
+                      )}
+                      <li>
+                        <strong>Use the 50/30/20 rule:</strong> 50% needs, 30% wants, 20% savings
+                      </li>
+                      <li>
+                        <strong>Build an emergency fund:</strong> Start with 3-6 months of expenses
+                      </li>
+                    </ul>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </WidgetBoundary>
+
+          {/* Top Categories Breakdown - Full Width */}
+          <WidgetBoundary
+            id="analytics-top-categories"
+            title="Top categories"
+            onRetry={() => void refetchAnalytics()}
+          >
+            {data()!.byCategory.length > 0 && (
+              <div class={styles.chartsFullWidth}>
+                <OrbitalDivider
+                  id="analytics-sec-top-categories"
+                  label="Top Categories Breakdown"
+                  meta={String(stackedYear())}
+                  info={`Top ${data()!.byCategory.length} ${categoryType()} categories of ${stackedYear()}, ranked by yearly total. Follows the year selected on the Category Trends chart.`}
+                />
+                <div class={styles.analyticsChart}>
+                  <div class={styles.chartContainer}>
+                    <div class={styles.categoryBars}>
+                      {(() => {
+                        const total =
+                          data()!.byCategory.reduce(
+                            (s: number, c: { amount: number }) => s + c.amount,
+                            0
+                          ) || 1
+                        return (
+                          <For each={data()!.byCategory}>
+                            {(item) => {
+                              const pct = ((item.amount / total) * 100).toFixed(1)
+                              return (
+                                <div
+                                  class={styles.categoryBarItem}
+                                  {...useTraceTrigger({
+                                    onTrace: () => {
+                                      openCategoryOrbitTrace({
+                                        name: item.category_name,
+                                        amount: item.amount,
+                                        share: item.amount / total,
+                                        color: item.category_color || 'var(--primary)',
+                                        isOther: false,
+                                      })
+                                    },
+                                    title: `Trace ${item.category_name}`,
+                                  })}
+                                >
+                                  <div class={styles.barInfo}>
+                                    <div class={styles.barName}>{item.category_name}</div>
+                                    <div class={styles.barPercent}>{pct}%</div>
+                                  </div>
+                                  <div class={styles.barTrack}>
+                                    <div
+                                      class={styles.barFill}
+                                      style={{ width: `${Math.min(Number(pct), 100)}%` }}
+                                    />
+                                  </div>
+                                  <div class={styles.barAmount}>{formatAmount(item.amount)}</div>
+                                </div>
+                              )
+                            }}
+                          </For>
+                        )
+                      })()}
+                    </div>
+                    {/* Averages */}
                     <div
-                      class={`${styles.transactionAmount} ${tx.type === 'expense' ? styles.expense : styles.income}`}
+                      style={{
+                        margin: '20px 0 0',
+                        display: 'flex',
+                        gap: '20px',
+                        'flex-wrap': 'wrap',
+                        'border-top': '1px solid var(--border)',
+                        'padding-top': '16px',
+                      }}
                     >
-                      {tx.type === 'expense' ? '-' : '+'}
-                      {formatAmount(tx.amount)}
+                      {(() => {
+                        const total = data()!.byCategory.reduce(
+                          (s: number, c: { amount: number }) => s + c.amount,
+                          0
+                        )
+                        const count = data()!.byCategory.length
+                        const avg = count > 0 ? total / count : 0
+                        // Divide by the period the data actually covers: full months/days
+                        // for past years, elapsed months/days for the current year
+                        // (the old hardcoded /6 and /30 were wrong for any year view).
+                        const year = stackedYear()
+                        const now = new Date()
+                        const isCurrentYear = year === now.getFullYear()
+                        const isLeap = (y: number) =>
+                          (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0
+                        const dayOfYear = Math.floor(
+                          (now.getTime() - new Date(year, 0, 0).getTime()) / 86400000
+                        )
+                        const monthsCovered = Math.max(1, isCurrentYear ? now.getMonth() + 1 : 12)
+                        const daysCovered = Math.max(
+                          1,
+                          isCurrentYear ? dayOfYear : isLeap(year) ? 366 : 365
+                        )
+                        const monthly = total / monthsCovered
+                        const daily = total / daysCovered
+                        return (
+                          <>
+                            <div>
+                              <div class={styles.statLabel}>
+                                Total {categoryType()}
+                                <InfoTip
+                                  text={`Sum of the top ${count} ${categoryType()} categories in ${year}`}
+                                />
+                              </div>
+                              <div class={styles.statValue}>{formatAmount(total)}</div>
+                            </div>
+                            <div>
+                              <div class={styles.statLabel}>
+                                Monthly Average
+                                <InfoTip
+                                  text={`Total ÷ ${monthsCovered} month${monthsCovered === 1 ? '' : 's'}${isCurrentYear ? ` elapsed in ${year}` : ` of ${year}`}`}
+                                />
+                              </div>
+                              <div class={styles.statValue}>{formatAmount(monthly)}</div>
+                            </div>
+                            <div>
+                              <div class={styles.statLabel}>
+                                Daily Average
+                                <InfoTip
+                                  text={`Total ÷ ${daysCovered} day${daysCovered === 1 ? '' : 's'}${isCurrentYear ? ` elapsed in ${year}` : ` of ${year}`}`}
+                                />
+                              </div>
+                              <div class={styles.statValue}>{formatAmount(daily)}</div>
+                            </div>
+                            <div>
+                              <div class={styles.statLabel}>
+                                Per-Category Avg
+                                <InfoTip text={`Total ÷ ${count} categories shown`} />
+                              </div>
+                              <div class={styles.statValue}>{formatAmount(avg)}</div>
+                            </div>
+                          </>
+                        )
+                      })()}
                     </div>
                   </div>
-                )}
-              </For>
-            </div>
-            <div class={styles.viewAllLink}>
-              <a href="#transactions">View All Transactions →</a>
-            </div>
-          </div>
+                </div>
+              </div>
+            )}
+          </WidgetBoundary>
+
+          {/* Recent Transactions */}
+          <WidgetBoundary
+            id="analytics-recent"
+            title="Recent transactions"
+            onRetry={() => void refetchAnalytics()}
+          >
+            <Show
+              when={!activeIsTotalsOnly()}
+              fallback={<TotalsOnlyNote id="analytics-recent" title="Recent transactions" />}
+            >
+              <div class={styles.analyticsRecent}>
+                <OrbitalDivider id="analytics-sec-recent" label="Recent Transactions" />
+                <div class={styles.transactionList}>
+                  <For each={data()!.recentTransactions}>
+                    {(tx: Transaction) => (
+                      <div class={styles.transactionItem}>
+                        <div
+                          class={styles.transactionIcon}
+                          style={{
+                            background: tx.type === 'expense' ? 'var(--danger)' : 'var(--income)',
+                          }}
+                        >
+                          {tx.type === 'expense' ? '↓' : '↑'}
+                        </div>
+                        <div class={styles.transactionDetails}>
+                          <div class={styles.transactionName}>{tx.description}</div>
+                          <div class={styles.transactionMeta}>
+                            {formatDate(tx.date)} • {tx.category_name || 'No category'}
+                          </div>
+                        </div>
+                        <div
+                          class={`${styles.transactionAmount} ${tx.type === 'expense' ? styles.expense : styles.income}`}
+                        >
+                          {tx.type === 'expense' ? '-' : '+'}
+                          {formatAmount(tx.amount)}
+                        </div>
+                      </div>
+                    )}
+                  </For>
+                </div>
+                <div class={styles.viewAllLink}>
+                  <a href="#transactions">View All Transactions →</a>
+                </div>
+              </div>
+            </Show>
+          </WidgetBoundary>
         </>
       )}
       <TraceDrawer trace={activeTrace()} onClose={() => setTrace(null)} />

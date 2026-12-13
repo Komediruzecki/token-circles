@@ -45,6 +45,7 @@ import SignedInDevices from '../components/SignedInDevices'
 import SupportContact from '../components/SupportContact'
 import Toggle from '../components/Toggle'
 import TokenOrbitLink from '../components/TokenOrbitLink'
+import { SwitchToOwnProfile } from '../components/TotalsOnlyPage'
 import TwofaSettings from '../components/TwofaSettings'
 import { apiGet, apiPut, getLocalCurrency, toast } from '../core/api.js'
 import { ApiError, apiErrorFrom, plainMessage } from '../core/apiError'
@@ -64,9 +65,11 @@ import { emailAlertsLocked, setCurrentPlan } from '../core/billingStore'
 import { showConfirm } from '../core/confirmStore'
 import { CURRENCY_OPTIONS } from '../core/currencies'
 import { entityVersion } from '../core/dataVersions'
+import { isTotalsOnlyRefusal, TOTALS_ONLY_REASON } from '../core/loadFailure'
 import { startOnboarding } from '../core/onboardingStore'
 import { refetchOnActive } from '../core/pageVisibility'
 import { period } from '../core/periodStore'
+import { activeIsTotalsOnly } from '../core/profileAccess'
 import { REDESIGN_CAN_OPEN, redesignShown } from '../core/redesignGate'
 import { isTabVisible, setSettingsTab, settingsTab } from '../core/settingsStore'
 import { setShowShortcuts } from '../core/shortcutsStore'
@@ -1042,7 +1045,7 @@ export default function Settings() {
         credentials: 'include',
         headers: exportProfileHeaders(),
       })
-      if (!response.ok) throw new Error('Export failed')
+      if (!response.ok) throw await apiErrorFrom(response)
       const blob = await response.blob()
       const url = URL.createObjectURL(blob)
       const a = document.createElement('a')
@@ -1050,8 +1053,10 @@ export default function Settings() {
       a.download = `${type}-${profileFileLabel()}-${localToday()}.${fmt}`
       a.click()
       URL.revokeObjectURL(url)
-    } catch {
-      toast(`Failed to export ${type}`, 'error')
+    } catch (error) {
+      // A selection that takes in a profile shared as totals only: say why, not just that it failed.
+      if (isTotalsOnlyRefusal(error)) toast(TOTALS_ONLY_REASON, 'info')
+      else toast(`Failed to export ${type}`, 'error')
     } finally {
       setCsvExporting(null)
     }
@@ -1415,7 +1420,28 @@ export default function Settings() {
                   title="About this space"
                   desc="Each space keeps its own answers."
                 />
-                <AboutThisSpace />
+                {/* The answers are the owner's, and their reads are refused on a profile shared
+                    as totals only: the reason and the way back instead of a failed load. */}
+                <Show
+                  when={!activeIsTotalsOnly()}
+                  fallback={
+                    <div
+                      style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px;"
+                      data-test-id="about-space-totals-only"
+                    >
+                      <span style="font-size: 13px; color: var(--text-secondary);">
+                        The owner shares totals only for this profile, so its answers stay with
+                        them.
+                      </span>
+                      <SwitchToOwnProfile
+                        class={styles.btnSecondary}
+                        testId="about-space-totals-only-switch"
+                      />
+                    </div>
+                  }
+                >
+                  <AboutThisSpace />
+                </Show>
               </div>
 
               <div class={styles.card} data-tour="settings-storage">
@@ -2117,25 +2143,43 @@ export default function Settings() {
                     >
                       {restoringBackup() ? 'Restoring...' : 'Restore Backup'}
                     </button>
-                    {[
-                      { type: 'transactions', label: 'Transactions' },
-                      { type: 'categories', label: 'Categories' },
-                      { type: 'budgets', label: 'Budgets' },
-                      { type: 'accounts', label: 'Accounts' },
-                      { type: 'loans', label: 'Loans' },
-                      { type: 'recurring', label: 'Recurring' },
-                    ].map(({ type, label }) => (
-                      <button
-                        class={styles.btnSecondary}
-                        onclick={() => handleCsvExport(type)}
-                        disabled={csvExporting() === type}
-                      >
-                        {csvExporting() === type
-                          ? 'Exporting...'
-                          : `${label} (${exportFormat().toUpperCase()})`}
-                      </button>
-                    ))}
+                    <Show when={!activeIsTotalsOnly()}>
+                      {[
+                        { type: 'transactions', label: 'Transactions' },
+                        { type: 'categories', label: 'Categories' },
+                        { type: 'budgets', label: 'Budgets' },
+                        { type: 'accounts', label: 'Accounts' },
+                        { type: 'loans', label: 'Loans' },
+                        { type: 'recurring', label: 'Recurring' },
+                      ].map(({ type, label }) => (
+                        <button
+                          class={styles.btnSecondary}
+                          onclick={() => handleCsvExport(type)}
+                          disabled={csvExporting() === type}
+                        >
+                          {csvExporting() === type
+                            ? 'Exporting...'
+                            : `${label} (${exportFormat().toUpperCase()})`}
+                        </button>
+                      ))}
+                    </Show>
                   </div>
+                  {/* The resource exports are single records, which a profile shared as totals
+                      only keeps with its owner: the reason and the way back instead. */}
+                  <Show when={activeIsTotalsOnly()}>
+                    <div
+                      style="margin-top: 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px;"
+                      data-test-id="export-totals-only"
+                    >
+                      <span style="font-size: 13px; color: var(--text-secondary);">
+                        {TOTALS_ONLY_REASON}
+                      </span>
+                      <SwitchToOwnProfile
+                        class={styles.btnSecondary}
+                        testId="export-totals-only-switch"
+                      />
+                    </div>
+                  </Show>
                 </div>
               </div>
               <HouseholdManager

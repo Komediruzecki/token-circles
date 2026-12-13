@@ -7,7 +7,9 @@ import { formatDate } from '../../../../shared/dateFormat'
 import { api, getLocalCurrency } from '../../core/api'
 import { useAppState } from '../../core/appStore'
 import { entityVersion } from '../../core/dataVersions'
+import { withinTime } from '../../core/loadFailure'
 import { refetchOnActive } from '../../core/pageVisibility'
+import { rethrow } from '../WidgetBoundary'
 import styles from './RecurringInsightsCard.module.css'
 
 interface RecurringItem {
@@ -24,13 +26,17 @@ interface RecurringItem {
 export default function RecurringInsightsCard() {
   const [items, setItems] = createSignal<RecurringItem[]>([])
   const [loading, setLoading] = createSignal(true)
+  // A failed read is shown in the card's place by its WidgetBoundary (Dashboard.tsx), not as
+  // "No recurring transactions found", which said something untrue.
+  const [error, setError] = createSignal<unknown>(null)
 
   const load = async () => {
     try {
-      const data = await api.getRecurring()
+      const data = await withinTime(api.getRecurring())
       setItems(Array.isArray(data) ? data : [])
-    } catch {
-      // items remain empty
+      setError(null)
+    } catch (failure) {
+      setError(failure)
     } finally {
       setLoading(false)
     }
@@ -71,6 +77,7 @@ export default function RecurringInsightsCard() {
 
   return (
     <div class={styles.card}>
+      {rethrow(error())}
       {loading() ? (
         <div class={styles.emptyState}>Loading...</div>
       ) : items().length === 0 ? (
