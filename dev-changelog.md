@@ -147,6 +147,15 @@ All notable changes to Token Circles are documented here. The format is based on
 - **The single-half refusal names the place in the app.** The 409 for editing or deleting one half
   named `DELETE /api/transfers/cross-profile/:groupId` and "Settings > Household", which does not
   exist. In both runtimes it now points to Who owes whom in Settings (Exports tab).
+- **Two reversals of one transfer move the balances back once.** The reversal route
+  (`worker/src/routes/transfers.ts`) read both halves and then wrote, so two reversals racing (two
+  tabs or devices) both moved the balances and the accounts ended a whole transfer out. Every
+  statement now checks the halves are still linked, the DELETE goes last, and the reversal that
+  loses answers 409. Local-first reads the halves inside its write transaction, so it never had the
+  race.
+- **Accounts with more than 50 profiles can be deleted and restored.** `unlinkTransferHalvesOutside`
+  bound every profile id twice, over D1's limit of 100 variables a statement from the 51st profile.
+  It binds one JSON array now (`json_each`).
 - Tests: `worker/test/households-review.test.ts`,
   `frontend/src/components/__tests__/HouseholdManager.cloud.test.tsx`,
   `frontend/src/core/storage/__tests__/crossProfileHalves.test.ts`.
