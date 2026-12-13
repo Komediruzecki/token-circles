@@ -2093,7 +2093,7 @@ export default function Analytics() {
                       <Show when={!sankeyHasBudgets()}>
                         <div style="margin-top:10px;padding:10px 14px;background:var(--bg-secondary,rgba(99,102,241,0.08));border:1px solid var(--border);border-radius:8px;color:var(--text-secondary);font-size:13px;display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
                           <span>
-                            No budgets set for {sankeyMonthLabel()} — showing this month's spending
+                            No budgets set for {sankeyMonthLabel()}. Showing this month's spending
                             as the budget.
                           </span>
                           <button
