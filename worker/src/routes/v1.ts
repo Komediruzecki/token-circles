@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import type { Context } from 'hono';
-import { autoDetectMapping } from '../../../shared/importMapping';
+import { autoDetectMapping, sourceColumnsOf } from '../../../shared/importMapping';
 import { detectBank, getAdapter, processFiles, toDetectInput } from '../../../shared/bankImport';
 import type { BankId } from '../../../shared/bankImport';
 import { storedBankFormats } from '../../../shared/bankFormats';
@@ -92,7 +92,9 @@ v1Routes.post('/api/v1/import', async (c) => {
   const parsed =
     (await parseViaBank(c, file.name, bytes, cap.profileId)) ?? parseViaGenericCsv(file, bytes);
 
-  const mapping = autoDetectMapping(parsed.headers);
+  // A file may also carry State and External ID columns: a pending row that books later stays one
+  // transaction, and an id matches only rows uploaded with this API token (shared/importPlan.ts).
+  const mapping = { ...autoDetectMapping(parsed.headers), ...sourceColumnsOf(parsed.headers) };
   const table = { headers: parsed.headers, rows: parsed.rows };
   const gate = assessImport(table.rows, mapping);
   if (!gate.ok) {
@@ -113,10 +115,10 @@ v1Routes.post('/api/v1/import', async (c) => {
   }
 
   const mode = c.req.query('mode') === 'preview' ? 'preview' : 'commit';
-  // Fresh by default. A stable importId makes executeImport delete the prior batch and reinsert,
-  // which churns transaction ids and drops any categorization applied since; a fresh one falls
-  // through to content dedup, which adds only genuinely new rows. See import-sync.ts for the
-  // same reasoning on the daily sheet sync.
+  // Fresh by default. Either way the duplicate check adds only rows not already in the app: a
+  // retry under a stable importId finds the rows its first attempt landed through their source
+  // records and leaves them, and their categorization, as they are. The id names the batch an
+  // undo removes.
   const importId = c.req.query('importId') ?? crypto.randomUUID();
   const autoCreateCategories = c.req.query('autoCreateCategories') === 'true';
 
@@ -164,6 +166,13 @@ v1Routes.post('/api/v1/import', async (c) => {
     rows: table.rows,
     mapping,
     importId,
+    // The API token the upload link came from is the connection: an External ID matches only rows
+    // it uploaded. A file a bank's adapter read is one account's statement.
+    source: {
+      kind: 'v1',
+      ref: `token:${cap.tokenId}`,
+      statement: parsed.parsedBy.startsWith('bank:'),
+    },
     dryRun: mode === 'preview',
     ...(accountNames.size ? { categoryTypes } : {}),
     ...(opening.length ? { accountBalances, accountBalanceDates } : {}),
@@ -209,6 +218,12 @@ v1Routes.post('/api/v1/import', async (c) => {
     mode,
     imported,
     duplicates,
+    // Rows that booked a pending transaction already in the app, and transactions a reverted row
+    // names: listed for the person to remove, never deleted.
+    booked: Number(body.booked ?? 0),
+    revertedTransactions: Array.isArray(body.reverted_transactions)
+      ? body.reverted_transactions
+      : [],
     accountsCreated: Number(body.accounts_created ?? 0),
     categoriesCreated: Number(body.categories_created ?? 0),
     // executeImport calls these "skipped": rows it could not turn into a transaction.

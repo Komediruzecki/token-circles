@@ -63,6 +63,29 @@ importLogsRoutes.post('/api/import-logs', requireAuth, async (c) => {
   return c.json(row, 201);
 });
 
+/**
+ * Undo one import batch: its source records, then its transactions, in one batch. The sources go
+ * as well, unlike any other delete (which keeps a deleted row's sources, so the row stays out of
+ * the next import): an undo is a purge, and importing the file again brings the rows back. The
+ * second result is the transactions' delete. The MCP's undo_import runs the same.
+ */
+export function importBatchDeletes(
+  DB: D1Database,
+  profileId: number,
+  importId: string
+): Promise<D1Result[]> {
+  return DB.batch([
+    DB.prepare('DELETE FROM transaction_sources WHERE profile_id = ? AND import_id = ?').bind(
+      profileId,
+      importId
+    ),
+    DB.prepare('DELETE FROM transactions WHERE profile_id = ? AND import_id = ?').bind(
+      profileId,
+      importId
+    ),
+  ]);
+}
+
 // ── DELETE /api/import-logs/:id — undo an import: delete its transactions + the log ──
 // Only imports whose transactions carry an import_id can be undone (older imports predate
 // batch stamping) — those delete 0 rows and just clear the log entry.
@@ -80,13 +103,8 @@ importLogsRoutes.delete('/api/import-logs/:id', requireAuth, async (c) => {
 
   let deleted = 0;
   if (log.import_id) {
-    const res = await db.run(
-      c.env.DB,
-      'DELETE FROM transactions WHERE profile_id = ? AND import_id = ?',
-      pid,
-      log.import_id
-    );
-    deleted = res.meta?.changes ?? 0;
+    const [, res] = await importBatchDeletes(c.env.DB, pid, log.import_id);
+    deleted = res?.meta?.changes ?? 0;
     if (deleted > 0) {
       const accts = await db.all<{ id: number }>(
         c.env.DB,

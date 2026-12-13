@@ -179,6 +179,9 @@ export const PROFILE_TABLES = [
   'savings_goals',
   'bills',
   'recurring_transactions',
+  // A cleared profile's source records go with its rows, before them: kept, every row would read
+  // as deleted, and importing again into the cleared profile would skip them all.
+  'transaction_sources',
   'transactions',
   'categories',
   'accounts',

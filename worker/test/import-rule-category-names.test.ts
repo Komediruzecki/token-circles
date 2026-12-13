@@ -65,6 +65,7 @@ const MAPPING = { date: 0, type: 1, category: 3, amount: 4, description: 6 };
 
 beforeEach(async () => {
   for (const t of [
+    'transaction_sources',
     'transactions',
     'account_balance_history',
     'import_logs',
@@ -399,6 +400,8 @@ describe('worker import: a restaurant', () => {
     await appImport(RESTAURANT_LINES, false);
     expect(await filedUnder()).toEqual({ 'RESTORAN TEST 0000': 'Restaurant' });
 
+    // The lines' sources go too, or the API's import would leave the deleted rows out.
+    await env.DB.prepare('DELETE FROM transaction_sources').run();
     await env.DB.prepare('DELETE FROM transactions').run();
     expect((await apiImport(RESTAURANT_LINES, 'preview')).newCategories).toEqual([]);
     await apiImport(RESTAURANT_LINES, 'commit');

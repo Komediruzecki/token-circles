@@ -277,6 +277,36 @@ describe('daily sheet sync — importing', () => {
     expect(new Set(tx.map((t) => t.import_id))).toEqual(new Set([logs[0].import_id]));
   });
 
+  it("keeps each synced row's source, so a row edited or deleted in the app stays as it is", async () => {
+    const id = await addSource({ sheetId: 'KEPT', body: csv(ROW_COFFEE, ROW_RENT) });
+    await runScheduledSheetSyncs(DAILY_CRON, env);
+
+    const [log] = await logsFor();
+    const { results: sources } = await env.DB.prepare(
+      'SELECT kind, source_ref, side, import_id FROM transaction_sources WHERE profile_id = ? ORDER BY id'
+    )
+      .bind(PROFILE_ID)
+      .all();
+    // Each names the saved source it came from, as the Import page's Sync of it does.
+    expect(sources).toEqual([
+      { kind: 'sheet', source_ref: String(id), side: 'both', import_id: log.import_id },
+      { kind: 'sheet', source_ref: String(id), side: 'both', import_id: log.import_id },
+    ]);
+
+    await env.DB.prepare(
+      "UPDATE transactions SET description = 'Coffee beans', amount = 6 WHERE profile_id = ? AND description = 'Coffee'"
+    )
+      .bind(PROFILE_ID)
+      .run();
+    await env.DB.prepare("DELETE FROM transactions WHERE profile_id = ? AND description = 'Rent'")
+      .bind(PROFILE_ID)
+      .run();
+    await runScheduledSheetSyncs(DAILY_CRON, env);
+
+    expect((await txFor()).map((t) => t.description)).toEqual(['Coffee beans']);
+    expect(await logsFor()).toHaveLength(1);
+  });
+
   it('re-running an unchanged sheet imports nothing and does not spam Recent Imports', async () => {
     await addSource({ sheetId: 'STEADY', body: csv(ROW_COFFEE, ROW_RENT) });
 

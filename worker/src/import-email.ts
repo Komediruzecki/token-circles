@@ -4,6 +4,7 @@ import { autoDetectMapping } from '../../shared/importMapping';
 import type { Env } from './index';
 import * as db from './db';
 import { readUploadedSheet } from '../../shared/importUpload';
+import { readSourceRef } from '../../shared/transactionSources';
 import { executeImport } from './routes/imports';
 
 // Cloudflare Email Routing → Worker email-in (Ask 3). A bank statement forwarded to
@@ -102,6 +103,8 @@ export async function handleIngestEmail(message: ForwardableEmailMessage, env: E
         rows: table.rows,
         mapping,
         importId,
+        // Each row's source record names the attachment it came in.
+        source: { kind: 'email', ref: readSourceRef(att.filename) },
       });
       const body = outcome.body as Record<string, unknown>;
       const imp = Number(body.imported ?? 0);

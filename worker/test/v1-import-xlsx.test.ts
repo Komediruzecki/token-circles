@@ -54,6 +54,10 @@ const pbzXls = (): Uint8Array =>
   );
 
 async function seed(): Promise<void> {
+  // Their sources too: a row deleted here would otherwise stay out of the next test's import.
+  await env.DB.prepare('DELETE FROM transaction_sources WHERE profile_id = ?')
+    .bind(PROFILE_ID)
+    .run();
   await env.DB.prepare('DELETE FROM transactions WHERE profile_id = ?').bind(PROFILE_ID).run();
   await env.DB.prepare('DELETE FROM import_logs WHERE profile_id = ?').bind(PROFILE_ID).run();
   await env.DB.prepare('DELETE FROM accounts WHERE profile_id = ?').bind(PROFILE_ID).run();

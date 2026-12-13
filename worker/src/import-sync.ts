@@ -10,8 +10,10 @@ import { executeImport, fetchGoogleSheetRows } from './routes/imports';
 // Daily cron: auto-sync saved Google-Sheet sources flagged schedule='daily' (Ask 3). Each source
 // is fetched server-side, its saved (by-header) mapping resolved against the current header row,
 // and the SHARED executeImport is run with a FRESH importId — so the execute-side dedup lands only
-// genuinely new rows, never duplicates, and never disturbs previously-imported transactions. This
-// is the "no hardware, no credentials" runner for public sheets; private sheets are out of scope.
+// genuinely new rows, never duplicates, and never disturbs previously-imported transactions. Each
+// row it adds gets a source record of kind 'sheet' naming the saved source, so a row edited or
+// deleted in the app since stays as it is. This is the "no hardware, no credentials" runner for
+// public sheets; private sheets are out of scope.
 
 interface SourceRow {
   id: number;
@@ -110,6 +112,7 @@ export async function runScheduledSheetSyncs(cron: string, env: Env): Promise<vo
           mapping
         ),
         importId,
+        source: { kind: 'sheet', ref: String(src.id) },
       });
 
       const body = outcome.body as Record<string, unknown>;
