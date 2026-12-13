@@ -478,16 +478,30 @@ function labelDate(raw: unknown, read: string): string {
   return read || cell;
 }
 
-/** A row's type: its Type column, then the type its category is set to, then its amount's sign. */
+const MONEY_OUT = /expense|debit|spent/;
+const MONEY_IN = /income|credit|received/;
+
+/**
+ * A row's type: its Type column; then a negative amount is money out, unless the Type column says
+ * money came in or the rule set chose the role of the row's category (`chosen`); then the type its
+ * category is set to; then its amount's sign.
+ *
+ * Map columns sets a type for every name, most of them by default (shared/importCategoryTypes.ts),
+ * and that default beat the sign: on a sheet with no Type column, a present of -30 under Gifts, a
+ * default Income name, came in as income of 30. A positive amount still takes its category's type,
+ * as an unsigned sheet needs: 12.00 under Pharmacy is an expense.
+ */
 function typeOfRow(
   rawType: string,
   categoryType: string | undefined,
-  amount: number
+  amount: number,
+  chosen: boolean
 ): 'income' | 'expense' | 'transfer' {
   if (rawType === 'income' || rawType === 'expense' || rawType === 'transfer') return rawType;
+  if (amount < 0 && !chosen && !MONEY_IN.test(rawType)) return 'expense';
   if (categoryType === 'income' || categoryType === 'expense') return categoryType;
-  if (amount < 0 || /expense|debit|spent/.test(rawType)) return 'expense';
-  if (amount > 0 || /income|credit|received/.test(rawType)) return 'income';
+  if (amount < 0 || MONEY_OUT.test(rawType)) return 'expense';
+  if (amount > 0 || MONEY_IN.test(rawType)) return 'income';
   return 'expense';
 }
 
@@ -788,10 +802,18 @@ export function planImport(
   // guard against a guessed type; a name the rule set calls an account (`ruleRoles`) is not a
   // guess, so an expense into it books into it, and a category of the same name does not stop it.
   const ruleAccounts = new Set<string>();
+  const ruleIncome = new Set<string>();
   for (const [name, role] of Object.entries(options.ruleRoles ?? {})) {
     if (keyOf(role) === 'account' && keyOf(name)) ruleAccounts.add(keyOf(name));
+    if (keyOf(role) === 'income' && keyOf(name)) ruleIncome.add(keyOf(name));
   }
   const namedAccount = (key: string): boolean => ruleAccounts.has(key) && typeOf(key) === 'account';
+  // Income the rule set gives a name, and the mapping step still does, is the person's choice (see
+  // section 6). Map columns sends no sign of which types the person picked there, so a pill picked
+  // by hand counts as a default.
+  const namedIncome = (key: string): boolean => ruleIncome.has(key) && typeOf(key) === 'income';
+  const rowTypeOf = (row: ReadableRow) =>
+    typeOfRow(row.rawType, typeOf(row.cat), row.amountRaw, namedIncome(row.cat));
   const usedAsAccount = new Set<string>();
   const categoryOfPaidRows = new Set<string>();
   const namesInRows = new Set<string>();
@@ -806,7 +828,7 @@ export function planImport(
       else if (
         namedAccount(row.cat) &&
         handling.accountInCategory === 'transfer' &&
-        typeOfRow(row.rawType, typeOf(row.cat), row.amountRaw) === 'expense'
+        rowTypeOf(row) === 'expense'
       ) {
         usedAsAccount.add(row.cat);
       }
@@ -880,7 +902,7 @@ export function planImport(
   // 3. What each row becomes.
   const resolved: ResolvedRow[] = [];
   for (const row of readable) {
-    let type = typeOfRow(row.rawType, typeOf(row.cat), row.amountRaw);
+    let type = rowTypeOf(row);
     let account: string | null = null;
     let transferAccount: string | null = null;
     let categoryName = '';
@@ -1472,11 +1494,6 @@ export function planImport(
   // keeps the expense rows too (Reimbursements: money paid out that comes back), one category, not
   // two. A name no category has gets one, of the type the mapping step sets, or with none set, the
   // rows' type (Expense when they use it both ways).
-  const ruleIncome = new Set<string>();
-  for (const [name, role] of Object.entries(options.ruleRoles ?? {})) {
-    if (keyOf(role) === 'income' && keyOf(name)) ruleIncome.add(keyOf(name));
-  }
-  const namedIncome = (key: string): boolean => ruleIncome.has(key) && typeOf(key) === 'income';
   const approvedRaw = options.approvedCategories;
   const gated = approvedRaw !== undefined;
   const approved = new Set(
