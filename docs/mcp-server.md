@@ -137,6 +137,20 @@ import as a pile of transactions dated today.
 New categories are not created unless you pass `autoCreateCategories: true`. Rows import
 uncategorized instead, which is the safer default when nobody is watching.
 
+The response's `issues` lists what the import did that the file did not spell out, one entry per
+kind, each with a `message`, the `rows` it is about (indices into the file's rows) and the
+`names` involved:
+
+- read differently from the Type column (`group: "read_differently"`): an expense into one of your
+  accounts imports as a transfer, a transfer to a category as an expense in it, a refund with its
+  columns swapped as income into its account;
+- the same move recorded twice, once from each account (`kind: "mirrored_move"`): two rows with
+  the same accounts and amount, dated at most 2 days apart. `pairs` gives each pair's rows, which
+  row would be kept, the accounts, the amount and both dates. Both rows import, since two equal
+  moves also happen; `mirrorsLeftOut` lists rows left out when one row of each pair is kept;
+- notes (`group: "notes"`): rows skipped as imported before under an older reading, and Means of
+  Payment values that name no account.
+
 **Leave `importId` unset on a repeating routine.** A fresh id relies on content deduplication and
 adds only genuinely new rows, leaving previously-imported transactions and any categorization
 you applied since alone. Pinning a stable id makes a re-run _replace_ that batch: the old rows

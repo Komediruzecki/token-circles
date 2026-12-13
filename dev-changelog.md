@@ -9,6 +9,70 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
+### Import: one planner for both runtimes, rows read as the sheet means them, moves recorded twice
+
+- **`shared/importPlan.ts` decides what every row becomes, for the Worker and local-first.**
+  `executeImport` (`worker/src/routes/imports.ts`: the Import page, v1/MCP, the sheet-sync cron,
+  email-in) and `importExecute` (`frontend/src/core/storage/handlers/importFlow.ts`) each had their
+  own resolution, dedup and creation rules, and the preview could promise a category the import
+  then did not make. Both are now thin adapters over `planImport(rows, catalog, options)`, which
+  returns the accounts and categories to create, the planned rows, held rows, warnings, notes,
+  duplicates and `issues`. The two runtimes still differ on one documented point, a row with no
+  Means of Payment whose Category names an account (`noMeansOfPayment`).
+- **Reading rules (owner decisions, 13 Dec 2026).** An Expense whose Category is an account the
+  profile has, or one the mapping sets to Account, is a transfer into it (`expense_into_account`);
+  a Transfer to a category is an expense in it and one from a category income in it
+  (`transfer_to_category`, `transfer_from_category`); a category in Means of Payment with an
+  account in Category is booked to the account (`refund_swapped`, `swapped_columns`). Each comes
+  back as an issue, and each can be switched off through `handling`
+  (`accountInCategory`, `transferWithCategory`, `swappedColumns`), which the execute route now reads
+  from the request, filtered by `readImportHandling` to the switches and choices it knows. An
+  expense files under an income category of its name only when the name's role is `income`, so a
+  present bought still gets an expense category beside income Gifts.
+- **Moves recorded twice (`mirrored_move`).** A ledger fed from several accounts' statements holds
+  one move between two of them twice, once from each statement. The planner pairs rows that record
+  the same move (same two accounts in either typing: Transfer rows, Expense rows read as transfers,
+  Income rows from an account), the same amount and currency, dates at most `MIRROR_WINDOW_DAYS`
+  (2) apart, and not the same line twice (same text and Means of Payment). Each row pairs once,
+  nearest dates first; a row already in the app pairs with an incoming one, so a re-import finds a
+  half that was left out. Both rows import by default (`mirroredMoves: 'keep-both'`); `keep-one`
+  imports one row of each pair, kept in this order: the row already in the app, the one that books
+  both accounts, the row typed Transfer, the earlier date. The issue carries `pairs` (rows,
+  accounts, amount, dates) and responses carry `mirrors_left_out`. On the real-data harness (601
+  moves between own accounts) it finds 140 pairs, the same 140 an independent count finds; with
+  `keep-one` every account's net flow matches the one-row-per-move reading.
+- **Dedup.** Pass one matches the row as read now (date, description, account, type, currency,
+  amount within a cent) for every row before pass two matches rows an earlier import stored by
+  the cells they came from (date, description, currency, Means of Payment, with a fallback to an
+  empty one for local-first rows stored without it). Matches are consumed one for one, so repeats
+  within a sheet all import.
+- **Dates (`shared/importDate.ts`).** One reader for both runtimes: Excel serials, Visualization
+  API `Date(y,m,d)`, ISO and day-first dates, every day checked. An unreadable date imports with
+  today's date and says so.
+- **Typing from the profile (`shared/importCategoryTypes.ts`).** `freshImportTypes` and `syncTypes`
+  take hints: a rule set's roles, the profile's accounts and its categories come before the
+  keyword guess. `shared/categoryClassifier.ts` drops the personal names it guessed by (`ib`,
+  `rev`, `investment(s)`, the camel-case split); `investments` also clashed with the default income
+  category. The browser no longer auto-detects an IB account.
+- **Preview (`frontend/src/features/import/ImportFindings.tsx`).** One "What the import found"
+  panel replaces the invalid-values, notes, imported-with-changes, already-in-the-app, new
+  categories, new accounts and transfers-with-no-destination boxes: Waiting for you, Read
+  differently, Moves recorded twice (Keep one row of each pair re-runs the dry run with
+  `handling.mirroredMoves`, lists each left-out row with its date, amount, accounts and the row
+  kept, and switches back), Will be created, Notes. 24px above and 16px below, measured headless.
+  The table's filter follows the groups (`previewFilter.ts`). "Import only new" is offered for bank
+  statements only: elsewhere a repeated row is a real repeat and imports. The after-import card
+  says how many moves came in twice and how to fix them (`mirroredAfterImport`).
+- **Import log.** The page, the cron and v1 write `skipped_rows` (row in the source, label,
+  reason; at most 50, `shared/importLogDetails.ts`), `rows_left_out_mirrored` and the issue
+  messages into `import_logs.details`; Recent imports shows them. No migration.
+- **Tests:** `frontend/src/core/__tests__/importPlan.test.ts` (every row shape, holds, creation,
+  dedup tiers, dates, switches, moves recorded twice), `importDate.test.ts`,
+  `importLogDetails.test.ts`; `worker/test/import-mirrored-moves.test.ts` and
+  `frontend/src/core/storage/__tests__/importFlow.mirroredMoves.test.ts` (both runtimes, preview and
+  import); `frontend/src/features/import/__tests__/mirroredMovesPanel.test.tsx` (the panel, the
+  switch and back, through the local-first router); updated import tests for the new readings.
+
 ### Import: a value's type follows how the rows use it
 
 - **`freshImportTypes` no longer makes every Means of Payment value an account (`shared/importCategoryTypes.ts`).**
