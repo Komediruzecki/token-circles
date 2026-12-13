@@ -107,6 +107,12 @@ async function balances(): Promise<Record<string, number>> {
 }
 
 describe('a move recorded from both accounts, on the preview', () => {
+  it('reads link before a preview answers, as the importer does', () => {
+    // A preview that fails leaves the page with no handling from the importer: what it shows and
+    // what the import does must still agree.
+    expect(flow.mirroredMoves()).toBe('link')
+  })
+
   it('links the pair into one transfer, lists it, and imports that', async () => {
     const { root, unmount } = await preview()
     try {
