@@ -99,6 +99,7 @@ import {
   sourceCurrencyOf,
   sourceKey,
   storedSourceState,
+  TOMBSTONE_CLEARED,
 } from './transactionSources';
 import type { AccountType } from './accountSchema';
 import type { ImportNote, ImportRowWarning } from './importRowChecks';
@@ -470,7 +471,11 @@ export interface PlannedSourceUpdate {
   rawCounterparty: string;
   rawType: string;
   rawCategory: string;
-  rawRow: string;
+  /**
+   * The row's cells as JSON. Null, with the other party, Type and Category empty, when the source
+   * is a deleted row's tombstone: it keeps only what matching reads (TOMBSTONE_CLEARED).
+   */
+  rawRow: string | null;
   rawFingerprint: string | null;
   occurrence: number | null;
   /**
@@ -920,6 +925,8 @@ interface SourceEntry {
   transactionId: number | null;
   /** That transaction, while it is in the app. */
   transaction: ExistingImportTransaction | null;
+  /** A deleted row's tombstone: an update keeps it minimal (TOMBSTONE_CLEARED). */
+  deleted: boolean;
   connection: string;
   externalId: string | null;
   /** The raw fingerprint and occurrence, both or neither. */
@@ -1416,6 +1423,7 @@ export function planImport(
       id: source.id,
       transactionId,
       transaction: transactionId === null ? null : (transactionById.get(transactionId) ?? null),
+      deleted: source.status === 'deleted',
       connection: sourceConnectionKey(source.kind, source.source_ref),
       externalId: readExternalId(source.external_id),
       ...storedRaw(source),
@@ -1556,17 +1564,31 @@ export function planImport(
     entry: SourceEntry,
     state: SourceState,
     transaction: PlannedSourceUpdate['transaction']
-  ): PlannedSourceUpdate => ({
-    index: row.index,
-    sourceId: entry.id,
-    state,
-    externalId:
-      entry.externalId === null && row.externalId !== null && entry.connection === ownConnection
-        ? row.externalId
-        : null,
-    ...rawOf(row),
-    transaction,
-  });
+  ): PlannedSourceUpdate => {
+    // A deleted row's pending source that books stays a tombstone: it takes the booked line's
+    // date, amount and fingerprint, which the next import matches, and none of the cells it
+    // no longer keeps.
+    const raw = rawOf(row);
+    return {
+      index: row.index,
+      sourceId: entry.id,
+      state,
+      externalId:
+        entry.externalId === null && row.externalId !== null && entry.connection === ownConnection
+          ? row.externalId
+          : null,
+      ...raw,
+      ...(entry.deleted
+        ? {
+            rawRow: TOMBSTONE_CLEARED.raw_row,
+            rawType: TOMBSTONE_CLEARED.raw_type,
+            rawCategory: TOMBSTONE_CLEARED.raw_category,
+            rawCounterparty: TOMBSTONE_CLEARED.raw_counterparty,
+          }
+        : {}),
+      transaction,
+    };
+  };
   for (const row of resolved) {
     const entry = matched.get(row.index);
     if (!entry) continue;

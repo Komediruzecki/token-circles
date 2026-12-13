@@ -66,8 +66,9 @@ importLogsRoutes.post('/api/import-logs', requireAuth, async (c) => {
 
 /**
  * Undo one import batch: its source records, then its transactions, in one batch. The sources go
- * as well, unlike any other delete (which keeps a deleted row's sources, so the row stays out of
- * the next import): an undo is a purge, and importing the file again brings the rows back. Before
+ * as well, deleted rows' records included, unlike a delete of one row or a selection (which keeps a
+ * minimal record, so the row stays out of the next import): an undo is a purge, as Delete all
+ * transactions is, and importing the file again brings the rows back. Before
  * that, every link the batch took part in comes apart and the review items and decisions naming
  * its sources go (transfer-reviews.ts undoLinksOfImport), so a row of another import stays as it
  * was before linking. `deleted` counts the transactions deleted; `changed` says whether any

@@ -12,9 +12,11 @@
  *     of the profile, active or deleted, in that order;
  *   - matches are consumed one for one, so two identical lines in one file import twice, and that
  *     file imported again adds nothing;
- *   - deleting a transaction keeps its sources, marked `deleted`, so the row stays out. Undoing an
- *     import, clearing a profile and deleting a profile remove the sources instead (a purge), so
- *     importing again brings the rows back.
+ *   - deleting one transaction, or a selection, keeps its sources, marked `deleted`, so the row
+ *     stays out. Such a source is a tombstone and keeps only what matching and the list of deleted
+ *     rows read (`minimalTombstone`). Deleting every transaction of a profile, undoing an import,
+ *     clearing a profile and deleting a profile remove the sources instead (a purge), so importing
+ *     again brings the rows back.
  *
  * Both runtimes compute a key with the one function here, for a stored source and for an incoming
  * row alike, so the two can never disagree. No key is stored.
@@ -36,6 +38,44 @@ export type SourceState = 'pending' | 'booked' | 'reverted';
 
 /** `deleted`: its transaction was deleted, and the source stays so the row stays out. */
 export type SourceStatus = 'active' | 'deleted';
+
+/**
+ * What a deleted row's source no longer keeps, and the value each column is cleared to (D1
+ * migration 0047; IndexedDB version 16). The source of a deleted row stays so the next import
+ * leaves the row out, and it keeps only the columns matching and the list of deleted rows read:
+ *
+ *   - kind, source_ref, external_id: the external-id pass (an id matches within its connection);
+ *   - raw_fingerprint, occurrence: the raw pass (a hash of the line, never the line itself);
+ *   - posted_date, raw_description, raw_currency, raw_account, raw_amount: the key pass
+ *     (sourceKey and the amount), the pending-booking pass, and the list of deleted rows;
+ *   - state: the pending-booking pass;
+ *   - import_id, row_number: the list of deleted rows, and undoing the import, which removes the
+ *     batch's sources by import_id;
+ *   - side, status, created_at, updated_at: bookkeeping (updated_at says when the row was deleted).
+ *
+ * The matcher reads none of the columns below for a deleted source (the linking pass skips it),
+ * and the list shows none of them, so they go: the row as the source gave it, its Type and
+ * Category cells, and the other party it named.
+ */
+export const TOMBSTONE_CLEARED = {
+  raw_row: null,
+  raw_type: '',
+  raw_category: '',
+  raw_counterparty: '',
+} as const;
+
+/** A source as a deleted row's tombstone keeps it: the columns in TOMBSTONE_CLEARED cleared. */
+export function minimalTombstone<T extends object>(source: T): T & typeof TOMBSTONE_CLEARED {
+  return { ...source, ...TOMBSTONE_CLEARED };
+}
+
+/** A stored source a deleted row left that still holds a column TOMBSTONE_CLEARED clears. */
+export function needsMinimizing(source: Record<string, unknown>): boolean {
+  if (source.status !== 'deleted') return false;
+  return (Object.keys(TOMBSTONE_CLEARED) as Array<keyof typeof TOMBSTONE_CLEARED>).some(
+    (column) => source[column] !== TOMBSTONE_CLEARED[column]
+  );
+}
 
 /** A source as both runtimes store it, column for column. */
 export interface TransactionSourceRecord {
@@ -387,7 +427,9 @@ export function backfillSourceOf(
 // again with a fresh source, as undoing its import would. A status the matcher skips would keep the
 // old record, but it would hold on to its external id (one source per id within a connection, so
 // the fresh source could not be written) and add a third status to the matcher, to backups and to
-// their checks on restore. This is also how rows come back after "Delete all transactions".
+// their checks on restore. The transfer reviews and decisions that name a restored source go with
+// it: the row's next source is a new one, which no pair key names. "Delete all transactions"
+// leaves no source to restore: it removes them, so the next import brings every row back.
 
 /** How many deleted sources one page of the list holds by default, and at most. */
 export const DELETED_SOURCES_PAGE = 100;
@@ -465,7 +507,17 @@ export function readDeletedSourcesPage(
   };
 }
 
-/** A deleted row's source as the list shows it, the same in both runtimes. */
+/**
+ * The name of the Import page's list of deleted rows (frontend/src/features/import/DeletedRows.tsx),
+ * where Import again lets a row back in. Every message that points to it uses this name.
+ */
+export const DELETED_ROWS_LIST = 'Deleted rows your imports skip';
+
+/**
+ * A deleted row's source as the list shows it, the same in both runtimes. Only columns a
+ * tombstone keeps (TOMBSTONE_CLEARED): the other party the row named is cleared when the row is
+ * deleted, so the list no longer carries it.
+ */
 export interface DeletedSourceItem {
   id: number;
   kind: string;
@@ -476,7 +528,6 @@ export interface DeletedSourceItem {
   raw_currency: string;
   raw_description: string;
   raw_account: string;
-  raw_counterparty: string;
   state: SourceState | null;
   import_id: string | null;
   row_number: number | null;
@@ -498,7 +549,6 @@ export function deletedSourceItem(row: Record<string, unknown>): DeletedSourceIt
     raw_currency: text(row.raw_currency),
     raw_description: text(row.raw_description),
     raw_account: text(row.raw_account),
-    raw_counterparty: text(row.raw_counterparty),
     state: storedSourceState(row.state),
     import_id: nullable(row.import_id),
     row_number: Number.isSafeInteger(rowNumber) && rowNumber > 0 ? rowNumber : null,

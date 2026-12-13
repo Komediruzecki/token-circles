@@ -288,13 +288,15 @@ describe('the sources of transfer halves', () => {
     })
   })
 
-  it("Delete all transactions marks the profile's half deleted, and the freed other half keeps its own", async () => {
+  it("Delete all transactions removes the profile's half's source, and the freed other half keeps its own", async () => {
     const t = await recordTransfer()
     const mine = await plant(1, t.from_transaction_id)
     const theirs = await plant(2, t.to_transaction_id)
 
     expect((await deleteAllTransactions({ 'X-Profile-Id': '1' })).status).toBe(200)
-    expect(await source(mine)).toMatchObject({ status: 'deleted', transaction_id: null })
+    // Deleting every row of a profile forgets where they came from, so the next import brings
+    // them back.
+    expect(await source(mine)).toBeUndefined()
     expect(await source(theirs)).toMatchObject({
       status: 'active',
       transaction_id: t.to_transaction_id,

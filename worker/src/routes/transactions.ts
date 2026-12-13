@@ -1300,6 +1300,11 @@ transactionsRoutes.delete('/api/transactions', requireAuth, async (c) => {
 
   // Unlink counterpart legs in other profiles, delete this profile's rows, and reset ONLY this
   // profile's account balances atomically (never touch other profiles selected in X-Profile-Ids).
+  // The rows' source records go too, deleted rows' tombstones included, and with them the transfer
+  // reviews and decisions keyed by those sources: unlike a delete of some rows, deleting them all
+  // forgets where they came from, as clearing the profile does, so the next import brings them
+  // back. Both go before the rows, so the delete triggers (migrations 0046 and 0047) find nothing
+  // to keep.
   await c.env.DB.batch([
     c.env.DB.prepare(
       `UPDATE transactions
@@ -1310,6 +1315,8 @@ transactionsRoutes.delete('/api/transactions', requireAuth, async (c) => {
              WHERE profile_id = ? AND transfer_group_id IS NOT NULL
           )`
     ).bind(pid, pid),
+    c.env.DB.prepare('DELETE FROM transfer_reviews WHERE profile_id = ?').bind(pid),
+    c.env.DB.prepare('DELETE FROM transaction_sources WHERE profile_id = ?').bind(pid),
     c.env.DB.prepare('DELETE FROM transactions WHERE profile_id = ?').bind(pid),
     // Reset only the active write profile's account balances to starting_balance.
     c.env.DB.prepare(

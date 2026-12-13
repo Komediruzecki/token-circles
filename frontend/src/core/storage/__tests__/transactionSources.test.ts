@@ -94,7 +94,7 @@ describe('the v14 upgrade', () => {
     ])
 
     const upgraded = await openWithTodaysCode()
-    expect(upgraded.version).toBe(15)
+    expect(upgraded.version).toBe(16)
     const sources = (await upgraded.getAll(SOURCES_STORE)) as Row[]
     expect(sources.map((s) => [s.transaction_id, s.raw_description, s.raw_counterparty])).toEqual([
       [1, 'Old import', 'Corner shop'],
@@ -268,45 +268,56 @@ describe('sources in local-first', () => {
     expect(await rowsOf(SOURCES_STORE)).toEqual([])
   })
 
-  it('every delete keeps the sources of the rows it removes, marked deleted', async () => {
-    await run({
-      rows: [
-        ['2026-03-01', 'One', '-1', 'Everyday'],
-        ['2026-03-02', 'Two', '-2', 'Everyday'],
-        ['2026-03-03', 'Three', '-3', 'Everyday'],
-        ['2026-03-04', 'Four', '-4', 'Everyday'],
-      ],
-      importId: 'local-deletes',
-    })
+  it('a delete of one row or a selection keeps a minimal record; Delete all removes every record', async () => {
+    const mapping = { ...MAPPING, beneficiary: 4, type: 5, category: 6 }
+    const rows = [
+      ['2026-04-11', 'One', '-1', 'Everyday', 'Shop One', 'Expense', 'Food'],
+      ['2026-04-12', 'Two', '-2', 'Everyday', 'Shop Two', 'Expense', 'Food'],
+      ['2026-04-13', 'Three', '-3', 'Everyday', 'Shop Three', 'Expense', 'Food'],
+      ['2026-04-14', 'Four', '-4', 'Everyday', 'Shop Four', 'Expense', 'Food'],
+    ]
+    await run({ rows, mapping, importId: 'local-deletes' })
     const id = async (description: string) =>
       (await rowsOf('transactions')).find((t) => t.description === description)!.id as number
-    const statusOf = async () =>
-      Object.fromEntries(
-        (await rowsOf(SOURCES_STORE)).map((s) => [s.raw_description, [s.status, s.transaction_id]])
-      )
+    const sourceOf = async (description: string) =>
+      (await rowsOf(SOURCES_STORE)).find((s) => s.raw_description === description)!
 
     await adapter.deleteTransaction(await id('One'))
     await adapter.bulkDeleteTransactions([await id('Two')])
-    expect(await statusOf()).toMatchObject({
-      One: ['deleted', null],
-      Two: ['deleted', null],
-      Three: ['active', await id('Three')],
+    for (const text of ['One', 'Two']) {
+      const tombstone = await sourceOf(text)
+      expect(tombstone).toMatchObject({
+        status: 'deleted',
+        transaction_id: null,
+        // Cleared: the matcher never reads them for a deleted row.
+        raw_row: null,
+        raw_type: '',
+        raw_category: '',
+        raw_counterparty: '',
+        // Kept: what the key, raw, external-id and pending passes and the list read.
+        kind: 'csv',
+        raw_account: 'Everyday',
+        raw_currency: 'EUR',
+        occurrence: 1,
+        import_id: 'local-deletes',
+      })
+      expect(typeof tombstone.raw_fingerprint).toBe('string')
+    }
+    expect(await sourceOf('Three')).toMatchObject({
+      status: 'active',
+      transaction_id: await id('Three'),
+      raw_counterparty: 'Shop Three',
+      raw_type: 'Expense',
+      raw_category: 'Food',
     })
+    // The minimal record still keeps the rows out.
+    expect(await run({ rows, mapping })).toMatchObject({ imported: 0, duplicates: 4 })
 
+    // Deleting every transaction of the profile forgets them all, tombstones included, so the
+    // next import brings every row back.
     await adapter.deleteAllTransactions([1])
-    expect(await statusOf()).toEqual({
-      One: ['deleted', null],
-      Two: ['deleted', null],
-      Three: ['deleted', null],
-      Four: ['deleted', null],
-    })
-    const again = await run({
-      rows: [
-        ['2026-03-01', 'One', '-1', 'Everyday'],
-        ['2026-03-04', 'Four', '-4', 'Everyday'],
-      ],
-    })
-    expect(again).toMatchObject({ imported: 0, duplicates: 2 })
+    expect(await rowsOf(SOURCES_STORE)).toEqual([])
+    expect(await run({ rows, mapping })).toMatchObject({ imported: 4, duplicates: 0 })
   })
 
   it("deleting a cross-profile transfer keeps its legs' sources, marked deleted", async () => {

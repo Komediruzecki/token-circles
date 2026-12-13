@@ -18,7 +18,7 @@ import {
   plannerRulesOf,
   storedPlannerRules,
 } from '../../shared/bankImport/rulesSpec';
-import { backfillSourceOf } from '../../shared/transactionSources';
+import { backfillSourceOf, minimalTombstone } from '../../shared/transactionSources';
 import { transferPairKey } from '../../shared/transferLinks';
 import { readReviewDetail, writeReviewDetail } from '../../shared/transferReviews';
 
@@ -1080,22 +1080,27 @@ export async function restoreBackup(
       tag_id: mapped(tagMap, row.tag_id, `transactionTags[${index}].tag_id`, false),
     }));
     // Source records follow their transactions to the new ids; a deleted row's name none, and stay
-    // deleted. A backup made before sources carries none: each imported row it puts back gets the
-    // source migration 0045 gave every imported row (backfillSourceOf). Those are made, not
-    // restored, so rows_restored leaves them out, as local-first counts only the file's rows.
+    // deleted, keeping only what a tombstone keeps (minimalTombstone): a file made before
+    // migration 0047 still carries the whole row. A backup made before sources carries none: each
+    // imported row it puts back gets the source migration 0045 gave every imported row
+    // (backfillSourceOf). Those are made, not restored, so rows_restored leaves them out, as
+    // local-first counts only the file's rows.
     let sourceMap = new Map<number, number>();
     if (data.carriesSources) {
       sourceMap = await insertMappedRows(
         'transaction_sources',
         data.transactionSources,
-        (row, index) => ({
-          ...withProfile(row, `transactionSources[${index}]`),
-          transaction_id: mapped(
-            transactionMap,
-            row.transaction_id,
-            `transactionSources[${index}].transaction_id`
-          ),
-        })
+        (row, index) => {
+          const restored = {
+            ...withProfile(row, `transactionSources[${index}]`),
+            transaction_id: mapped(
+              transactionMap,
+              row.transaction_id,
+              `transactionSources[${index}].transaction_id`
+            ),
+          };
+          return row.status === 'deleted' ? minimalTombstone(restored) : restored;
+        }
       );
     } else {
       const now = new Date().toISOString();

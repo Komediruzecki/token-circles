@@ -163,7 +163,7 @@ defineTool({
   name: 'list_deleted_sources',
   title: 'List rows deleted after an import',
   description:
-    'Imported rows whose transactions were deleted in the app, most recently deleted first. Each keeps a source record, so importing its file or syncing its sheet again leaves the row out. Use this before restore_deleted_sources, to see which rows would come back and to get their ids.',
+    'Imported rows whose transactions were deleted in the app one at a time or as a selection, most recently deleted first. Each keeps a source record with only what matching reads (date, description, amount, currency, account, the line fingerprint and any external id), so importing its file or syncing its sheet again leaves the row out. Deleting all transactions of a profile keeps no records, so those rows are not listed: the next import brings them back. Use this before restore_deleted_sources, to see which rows would come back and to get their ids.',
   scope: 'import',
   input: z
     .object({
@@ -182,7 +182,7 @@ defineTool({
   name: 'restore_deleted_sources',
   title: 'Let deleted rows come back with the next import',
   description:
-    'Restore the source records of imported rows that were deleted in the app, by id from list_deleted_sources, or all of them with all: true. The next import of the file or sync of the sheet then brings those rows back as new transactions; nothing is imported now. An id of a row that was not deleted, or of another profile, refuses the whole call. This is also the way back after deleting all transactions of a profile.',
+    'Restore the source records of imported rows that were deleted in the app, by id from list_deleted_sources, or all of them with all: true. The next import of the file or sync of the sheet then brings those rows back as new transactions; nothing is imported now. Transfer decisions that name a restored row go with its record, so the next import can pair it afresh. An id of a row that was not deleted, or of another profile, refuses the whole call.',
   scope: 'import',
   input: z
     .object({

@@ -720,10 +720,52 @@ export const transferLinks = [
         { status: 'kept_apart', first: null, second: savingsSecond },
       ]);
 
-      // Every transaction deleted: the decision still stays.
+      // Every transaction deleted: the rows' sources go, and the decision keyed by them with them.
       expectOk(expect, await api.delete('/api/transactions'), 'DELETE /api/transactions');
       expect(await listTransactions(api, expect)).toEqual([]);
-      expect(await decided()).toEqual([{ status: 'kept_apart', first: null, second: null }]);
+      expect(await decided()).toEqual([]);
+      expect(await sourcesOf(api)).toBe(0);
+    }
+  ),
+
+  scenario(
+    'restoring a deleted row lets its next import pair afresh: the decisions naming it go',
+    async (api, expect) => {
+      await accountsFor(api, expect, ['Checking', 'Jar', 'Savings']);
+      const rows = [
+        ['2026-10-01', 'To the jar', '70.00', 'Jar', 'Checking', 'Transfer', ''],
+        ['2026-10-04', 'From checking', '70.00', 'Jar', 'Checking', 'Transfer', ''],
+        ['2026-10-10', 'To savings', '80.00', 'Savings', 'Checking', 'Transfer', ''],
+        ['2026-10-14', 'From checking', '80.00', 'Savings', 'Checking', 'Transfer', ''],
+      ];
+      await run(api, expect, rows);
+      const [jar, savings] = (await toCheck(api, expect)).items;
+      await decide(api, expect, jar.id, { action: 'keep_apart' });
+      await decide(api, expect, savings.id, { action: 'keep_apart' });
+      // One row of each pair deleted: as L2 keeps it, each decision stays.
+      for (const item of [jar, savings]) {
+        const id = item.rows[1].transaction_id as number;
+        expectOk(expect, await api.delete(`/api/transactions/${id}`), 'DELETE a row of the pair');
+      }
+      expect(await reviewsOf(api)).toBe(2);
+      const deleted = await api.get('/api/transaction-sources/deleted');
+      expectOk(expect, deleted, 'GET /api/transaction-sources/deleted');
+      expect(deleted.body.total).toBe(2);
+      // The jar's pair is dated before the 5th, the savings pair after it.
+      const jarSource = (deleted.body.sources as Json[]).find(
+        (s) => String(s.posted_date) < '2026-10-05'
+      );
+
+      // Restoring one row's source takes the decision that names it, and leaves the other.
+      const one = await api.post('/api/transaction-sources/restore', { ids: [jarSource.id] });
+      expectOk(expect, one, 'POST /api/transaction-sources/restore');
+      expect(await reviewsOf(api)).toBe(1);
+      // Restoring the rest takes the other.
+      const rest = await api.post('/api/transaction-sources/restore', { all: true });
+      expectOk(expect, rest, 'POST /api/transaction-sources/restore');
+      expect(rest.body).toEqual({ restored: 1 });
+      expect(await reviewsOf(api)).toBe(0);
+      expect(await sourcesOf(api)).toBe(2);
     }
   ),
 
