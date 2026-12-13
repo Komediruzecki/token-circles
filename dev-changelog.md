@@ -9,6 +9,59 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
+### Households: a View only sharing level, and one write gate (PR #762)
+
+maff, 13 Dec 2026, 20:45: "view (read only), then read and write, then totals only as a special
+share". The levels an owner picks are now Private, Totals only, View only and View and edit.
+
+- **Worker.** `profiles.visibility` takes `household_view` (View only). The column is plain `TEXT`
+  with no check (migration 0043), so no migration; existing rows keep their values. Access by
+  level lives in one map, `MEMBER_VISIBILITIES` in `worker/src/profile.ts`: `summary` for Totals
+  only, View only and View and edit, `read` for View only and View and edit, `write` for View and
+  edit only. `visibilityClause`, `canAccessProfile`, `getProfileIds` and the profile and household
+  listings (`routes/profiles.ts`, `routes/households.ts`) follow it. Budget alerts answer a View
+  only member in full; transfer halves count a View only member as one who cannot reverse
+  (`transfer-halves.ts` asks for `write`). `PUT /api/profiles/:id/visibility` accepts
+  `household_view` (`shared/householdSchema.ts`, `PROFILE_VISIBILITIES`).
+- **Refusals.** A write through `getProfileId` to a profile shared as View only answers 403 with
+  `VIEW_ONLY_REFUSAL`, and to one shared as Totals only with `TOTALS_ONLY_WRITE_REFUSAL`, both in
+  `shared/householdAccess.ts`. A Totals only write used to answer "Profile does not belong to this
+  user, or is invalid", which Quick add showed after the entry was filled in. A profile the user
+  cannot see still answers that sentence. The two transfer routes keep their own sentences, since
+  a transfer names two profiles.
+- **One write gate** (`frontend/src/components/WriteGate.tsx`, reading
+  `frontend/src/core/profileAccess.ts`): `Writable` draws its children only where the active
+  profile can change, `WriteFieldset` keeps a form's values on screen with its fields disabled,
+  `ViewOnlyBanner` tops a records page with the reason and Switch to, `ReadOnlyPage` stands in for
+  Import, and `showReadOnlyNotice` answers a shortcut with the Worker's sentence and Switch to. It
+  covers the add buttons in the header and the empty states, row actions and bulk selection
+  (`TransactionTable` takes `readOnlyReason`), record forms, the retirement plan, Bills'
+  subscription tools and cards, the bill calendar's Pay, Budgets' allocation tools, Tags' rules,
+  Analytics' Set budgets prompts, and About this space in Settings.
+- **App.** `RECORD_PAGES` (was `TOTALS_ONLY_PAGES`) gets the banner on View only, and Import gets
+  `ReadOnlyPage`. The quick entries open through `openQuickAdd` and `openGuided`, which answer a
+  View only or Totals only profile with the notice: the add button (dimmed, `aria-disabled`),
+  Ctrl/Cmd+K, Ctrl/Cmd+Shift+T, N, T and the empty Transactions page's button. An entry left open
+  shuts on a switch to such a profile. The redesign's add fan is not drawn there. The profile menu
+  tags the profile "view only".
+- **Who owes whom.** The transfer form lists only profiles the person can change (own, or View and
+  edit), and Reverse shows only where both sides are such profiles. The balance logic is
+  unchanged.
+- **Local-first** has no households: local profiles carry no `visibility`, so the gate never
+  engages there.
+- **Tests.** `worker/test/households-view-only.test.ts` (the access matrix, 4 levels by 3 modes,
+  for owner, member and outsider; the refusals and their sentences; budget alerts; transfers),
+  `frontend/src/features/__tests__/readOnlyWriteGate.test.tsx` (every records, totals and charts
+  page, in both layouts, offers no change on View only and its changes on the person's own
+  profile), `frontend/src/__tests__/readOnlyProfileApp.test.tsx` (tag, banner, Import, the add
+  button and its shortcuts on View only and Totals only),
+  `frontend/src/core/__tests__/profileAccess.test.ts`,
+  `frontend/src/features/__tests__/settingsViewOnly.test.tsx`,
+  `frontend/src/components/__tests__/HouseholdManager.sharing.test.tsx`, and the Playwright
+  smoke test `frontend/tests/households-view-only.spec.ts`.
+- **Docs.** `docs/specs/households.md` (2.5 levels and access table, 6.7, HH-213 to HH-219,
+  HH-308, HH-S11, HH-S12) and `docs/guides/households.md`.
+
 ### Import: linked transfers (L2)
 
 - **D1 migration `0046_linked_transfers.sql`** adds `transactions.transfer_date` (the day the money

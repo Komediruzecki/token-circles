@@ -40,18 +40,21 @@ household.
 
 ## Share a profile
 
-Under **Profile visibility**, choose for each profile you own:
+Under **Profile visibility**, choose for each profile you own. Each step down opens it a little
+further:
 
-| Choice                              | What the household gets                                                  |
-| ----------------------------------- | ------------------------------------------------------------------------ |
-| **Private (only you)**              | Nothing. Every profile starts here.                                      |
-| **Household shared (read & write)** | Everything in the profile, to see and to change.                         |
-| **Totals only**                     | Its totals and charts. Its transactions, accounts and bills stay hidden. |
+| Choice            | What the household gets                                                               |
+| ----------------- | ------------------------------------------------------------------------------------- |
+| **Private**       | Nothing. Every profile starts here.                                                   |
+| **Totals only**   | Its totals and charts. Its transactions, accounts and bills stay hidden.              |
+| **View only**     | Every record in it, to see. Nobody else can change a thing.                           |
+| **View and edit** | Every record in it, to see and to change. Renaming, emptying and deleting stay yours. |
 
 Then pick the household it goes to.
 
 A good start: create a profile called Joint, add the account you both pay into, and share it as
-Household shared. Keep your personal profiles Private.
+View and edit. Keep your personal profiles Private, or View only when the others should see your
+spending without touching it.
 
 You can change this any time. Switch a profile back to Private and the others lose it at once.
 
@@ -66,6 +69,20 @@ says that the owner shares totals only for this profile, so single transactions 
 Pages made of records, such as Transactions, Budgets, Accounts or Progress, say the same and offer
 **Switch to** your own profile. So do the record exports in **Settings** > **Exports**, and
 **About this space** in **Settings** > **General**, whose answers stay with the owner too.
+
+## A profile shared with you as view only
+
+It carries a **view only** tag in the profile menu. Pick it and you see everything: every
+transaction, budget, bill and account, the Dashboard and Analytics.
+
+Nothing in it changes from your side. Pages made of records say "The owner shares this profile
+with you as View only, so you can see everything and change nothing." and offer **Switch to** your
+own profile. The add buttons, the edit and delete buttons on each row, and Import aren't there.
+
+The quick-add button stays in its corner, dimmed. Press it, or Ctrl+K, and the app tells you
+"This profile is shared with you as View only. Ask its owner for View and edit.", with **Switch
+to** your own profile, instead of opening an entry it couldn't save. On a profile shared with you
+as totals only, it says the same with Totals only.
 
 ## See everything together
 
@@ -92,7 +109,7 @@ The **Household view** card under **Settings** > **Exports** does the same, and 
 4. Choose **Save transfer**.
 
 Both accounts need the same currency. You need to be able to change both profiles: your own, or
-one shared with you as Household shared.
+one shared with you as View and edit. The form lists only those.
 
 ## Settle up
 
@@ -111,11 +128,12 @@ recent transfers.
 A transfer between profiles is two linked transactions, one in each profile. Reversing it takes
 someone who can change both profiles. While anyone in the household still can, nobody can edit or
 delete one side on its own: reverse it instead, or ask the person who can. Say Ana's profile is
-Private and Ben's is Household shared. Ana can reverse a transfer between them and Ben can't, so
-Ben asks Ana.
+Private and Ben's is View and edit. Ana can reverse a transfer between them and Ben can't, so
+Ben asks Ana. Where you can't, the row says "Reversing it needs View and edit on both profiles."
+instead of offering **Reverse**.
 
 Once nobody can reverse it any more, because the other person left the household or was removed,
-or neither profile is Household shared now, you can edit or delete your side like any other
+or neither profile is View and edit now, you can edit or delete your side like any other
 transaction. The other side stays in its profile, no longer linked to yours.
 
 ## Leave, or remove someone
@@ -141,13 +159,15 @@ In a household:
 In a profile, only its owner can:
 
 - change who sees it;
+- rename it;
 - delete it, or reset all of its data;
 - delete all of its transactions;
 - reset its categories.
 
-Someone you share a profile with as Household shared can add, edit and delete its transactions,
-but can't delete them all at once or reset its categories. Someone you share it with as Totals
-only sees its totals and charts, and changes nothing in it.
+Someone you share a profile with as View and edit can add, edit and delete its transactions,
+but can't delete them all at once or reset its categories. Someone you share it with as View only
+sees every record and changes nothing. Someone you share it with as Totals only sees its totals
+and charts, and changes nothing in it.
 
 ## When something doesn't load
 
