@@ -43,6 +43,18 @@
   font-variant-numeric: tabular-nums;
 }
 
+.endLabelFade {
+  opacity: 0;
+  animation: chartEndLabelFade var(--motion-fast, 120ms)
+    var(--ease-standard, cubic-bezier(0.22, 1, 0.36, 1)) var(--motion-slow, 320ms) forwards;
+}
+
+@keyframes chartEndLabelFade {
+  to {
+    opacity: 1;
+  }
+}
+
 .secondaryLabel {
   fill: var(--text-secondary);
   font-family: var(--font-inter);
@@ -463,6 +475,11 @@
   .barDraw {
     animation: none;
     clip-path: none;
+  }
+
+  .endLabelFade {
+    animation: none;
+    opacity: 1;
   }
 
   .pointDot,

@@ -45,6 +45,7 @@ import { entityVersion } from '../../core/dataVersions'
 import { gettingStartedKnown, gettingStartedRecord } from '../../core/gettingStarted'
 import { useGuidance } from '../../core/guidance'
 import { withinTime } from '../../core/loadFailure'
+import { signalPageReady } from '../../core/pageTransition'
 import { gatedSource, refetchOnActive } from '../../core/pageVisibility'
 import { usePeriod } from '../../core/periodStore'
 import { activeIsTotalsOnly } from '../../core/profileAccess'
@@ -114,6 +115,7 @@ export default function DashboardRedesign() {
   const [metrics, setMetrics] = createSignal<Models.DashboardMetrics | null>(null)
   const [monthlyData, setMonthlyData] = createSignal<Models.DashboardChartData | null>(null)
   const [loadingMetrics, setLoadingMetrics] = createSignal(true)
+  const [periodRefetching, setPeriodRefetching] = createSignal(false)
   const [loadingCharts, setLoadingCharts] = createSignal(true)
   const [metricsError, setMetricsError] = createSignal<string | null>(null)
   const [chartsError, setChartsError] = createSignal<string | null>(null)
@@ -251,7 +253,9 @@ export default function DashboardRedesign() {
       dateTo = range.to
     }
 
-    setLoadingMetrics(metrics() === null)
+    const hadMetrics = metrics() !== null
+    setLoadingMetrics(!hadMetrics)
+    setPeriodRefetching(hadMetrics)
     setLoadingCharts(monthlyData() === null)
 
     const metricsPromise = withinTime(
@@ -262,13 +266,17 @@ export default function DashboardRedesign() {
           setMetrics(value)
           setMetricsError(null)
           setLoadingMetrics(false)
+          setPeriodRefetching(false)
         })
+        signalPageReady('dashboard')
       })
       .catch(() => {
         batch(() => {
           setMetricsError("Couldn't load this. Try again.")
           setLoadingMetrics(false)
+          setPeriodRefetching(false)
         })
+        signalPageReady('dashboard')
       })
 
     const chartsPromise = Promise.allSettled([
@@ -656,6 +664,7 @@ export default function DashboardRedesign() {
             tagName={activeTag()?.name ?? null}
             onToggleIncludeExcluded={toggleIncludeExcluded}
             loading={loadingMetrics()}
+            waitingPeriod={periodRefetching()}
             error={metricsError()}
             empty={summaryEmpty()}
             offline={offline()}
@@ -998,13 +1007,25 @@ export default function DashboardRedesign() {
         )}
       </Show>
 
-      <Switch>
-        <Match when={focus() === 'overview'}>{renderOverview()}</Match>
-        <Match when={focus() === 'spending'}>{renderSpending()}</Match>
-        <Match when={focus() === 'subscriptions'}>{renderSubscriptions()}</Match>
-        <Match when={focus() === 'wealth'}>{renderWealth()}</Match>
-        <Match when={focus() === 'progress'}>{renderProgress()}</Match>
-      </Switch>
+      <div class={styles.focusBody} data-focus={focus()}>
+        <Switch>
+          <Match when={focus() === 'overview'}>
+            <div class={styles.focusFade}>{renderOverview()}</div>
+          </Match>
+          <Match when={focus() === 'spending'}>
+            <div class={styles.focusFade}>{renderSpending()}</div>
+          </Match>
+          <Match when={focus() === 'subscriptions'}>
+            <div class={styles.focusFade}>{renderSubscriptions()}</div>
+          </Match>
+          <Match when={focus() === 'wealth'}>
+            <div class={styles.focusFade}>{renderWealth()}</div>
+          </Match>
+          <Match when={focus() === 'progress'}>
+            <div class={styles.focusFade}>{renderProgress()}</div>
+          </Match>
+        </Switch>
+      </div>
 
       <TraceDrawer
         trace={activeTrace()}

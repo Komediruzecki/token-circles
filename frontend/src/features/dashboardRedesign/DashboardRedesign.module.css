@@ -10,6 +10,28 @@
   max-width: 100%;
 }
 
+.focusBody {
+  min-width: 0;
+}
+
+.focusFade {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+  animation: focusLayoutFade var(--motion-fast, 120ms)
+    var(--ease-standard, cubic-bezier(0.22, 1, 0.36, 1)) both;
+}
+
+@keyframes focusLayoutFade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
 .banner {
   display: flex;
   align-items: center;

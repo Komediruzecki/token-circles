@@ -278,3 +278,31 @@ h2 {
     animation: none;
   }
 }
+
+/* View Transitions page wipe (DESIGN.md section 8, behind core/redesignGate.ts).
+   Chrome names (tc-rail, tc-add, tc-strip, tc-toasts) are only attached transiently while a
+   transition runs and removed on finish, so nothing gains a stacking context at rest. */
+:root[data-redesign]::view-transition {
+  pointer-events: none;
+}
+
+:root[data-redesign]::view-transition-old(root),
+:root[data-redesign]::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+:root[data-redesign]::view-transition-group(tc-rail),
+:root[data-redesign]::view-transition-old(tc-rail),
+:root[data-redesign]::view-transition-new(tc-rail),
+:root[data-redesign]::view-transition-group(tc-add),
+:root[data-redesign]::view-transition-old(tc-add),
+:root[data-redesign]::view-transition-new(tc-add),
+:root[data-redesign]::view-transition-group(tc-strip),
+:root[data-redesign]::view-transition-old(tc-strip),
+:root[data-redesign]::view-transition-new(tc-strip),
+:root[data-redesign]::view-transition-group(tc-toasts),
+:root[data-redesign]::view-transition-old(tc-toasts),
+:root[data-redesign]::view-transition-new(tc-toasts) {
+  animation: none;
+}

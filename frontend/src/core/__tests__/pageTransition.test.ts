@@ -1,0 +1,175 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  EDGE_FADE_MS,
+  isWipeDisabledForSession,
+  resetPageTransitionState,
+  signalPageReady,
+  transitionToPage,
+  WIPE_DURATION_MS,
+} from '../pageTransition'
+
+type MockVT = (cb: () => void | Promise<void>) => {
+  ready: Promise<void>
+  finished: Promise<void>
+}
+
+function setStartViewTransition(fn: MockVT | undefined) {
+  if (fn === undefined) {
+    Reflect.deleteProperty(document, 'startViewTransition')
+    return
+  }
+  Object.defineProperty(document, 'startViewTransition', {
+    configurable: true,
+    writable: true,
+    value: fn,
+  })
+}
+
+function mockMatchMedia(reduced: boolean) {
+  Object.defineProperty(window, 'matchMedia', {
+    writable: true,
+    configurable: true,
+    value: vi.fn().mockImplementation((query: string) => ({
+      matches: reduced && query.includes('prefers-reduced-motion'),
+      media: query,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    })),
+  })
+}
+
+beforeEach(() => {
+  resetPageTransitionState()
+  mockMatchMedia(false)
+  document.body.innerHTML = ''
+})
+
+afterEach(() => {
+  setStartViewTransition(undefined)
+  vi.restoreAllMocks()
+  vi.useRealTimers()
+  document.body.innerHTML = ''
+})
+
+describe('pageTransition (PR 4)', () => {
+  it('never calls startViewTransition under prefers-reduced-motion: reduce', async () => {
+    mockMatchMedia(true)
+    const vtSpy = vi.fn<MockVT>()
+    setStartViewTransition(vtSpy)
+    const apply = vi.fn()
+
+    await transitionToPage('transactions', apply)
+
+    expect(vtSpy).not.toHaveBeenCalled()
+    expect(apply).toHaveBeenCalledTimes(1)
+  })
+
+  it('swaps cleanly when startViewTransition is unavailable or triggered from the phone drawer', async () => {
+    setStartViewTransition(undefined)
+    const apply1 = vi.fn()
+    await transitionToPage('budgets', apply1)
+    expect(apply1).toHaveBeenCalledTimes(1)
+
+    const vtSpy = vi.fn<MockVT>()
+    setStartViewTransition(vtSpy)
+    const apply2 = vi.fn()
+    await transitionToPage('bills', apply2, { fromDrawer: true })
+    expect(vtSpy).not.toHaveBeenCalled()
+    expect(apply2).toHaveBeenCalledTimes(1)
+  })
+
+  it('applies temporary view-transition-name only during the wipe, animates clipPath/transform/opacity, and cleans up', async () => {
+    const rail = document.createElement('div')
+    rail.setAttribute('data-orbit-rail', '')
+    const disc = document.createElement('span')
+    disc.setAttribute('data-disc', 'transactions')
+    disc.getBoundingClientRect = () => new DOMRect(16, 100, 44, 44)
+    rail.appendChild(disc)
+    const addBtn = document.createElement('button')
+    addBtn.id = 'orbit-add-btn'
+    const toasts = document.createElement('div')
+    toasts.setAttribute('data-toast-container', '')
+    document.body.append(rail, addBtn, toasts)
+
+    let releaseFinished!: () => void
+    const finishedPromise = new Promise<void>((resolve) => {
+      releaseFinished = resolve
+    })
+
+    const observedNamesWhileRunning: Record<string, string> = {}
+    const rootAnimateCalls: Array<{ frames: Keyframe[]; opts: KeyframeAnimationOptions }> = []
+    document.documentElement.animate = vi.fn((frames, opts) => {
+      rootAnimateCalls.push({
+        frames: frames as Keyframe[],
+        opts: opts as KeyframeAnimationOptions,
+      })
+      return { cancel: vi.fn() } as unknown as Animation
+    })
+
+    setStartViewTransition(
+      vi.fn<MockVT>((cb) => {
+        observedNamesWhileRunning.rail = rail.style.viewTransitionName
+        observedNamesWhileRunning.add = addBtn.style.viewTransitionName
+        observedNamesWhileRunning.toasts = toasts.style.viewTransitionName
+        const ready = Promise.resolve(cb())
+        return { ready, finished: finishedPromise }
+      })
+    )
+
+    const apply = vi.fn(() => {
+      // Simulate fast (<100 ms) page readiness so hold resolves immediately.
+      signalPageReady('transactions')
+    })
+
+    const pending = transitionToPage('transactions', apply)
+    await vi.waitFor(() => {
+      expect(rootAnimateCalls.length).toBe(1)
+    })
+
+    expect(observedNamesWhileRunning).toEqual({
+      rail: 'tc-rail',
+      add: 'tc-add',
+      toasts: 'tc-toasts',
+    })
+    expect(rootAnimateCalls[0]!.opts.duration).toBe(WIPE_DURATION_MS)
+    expect(rootAnimateCalls[0]!.opts.pseudoElement).toBe('::view-transition-new(root)')
+    expect(Object.keys(rootAnimateCalls[0]!.frames[0]!)).toEqual(['clipPath'])
+
+    releaseFinished()
+    await pending
+
+    // Zero view-transition-name left at rest.
+    expect(rail.style.viewTransitionName).toBe('')
+    expect(addBtn.style.viewTransitionName).toBe('')
+    expect(toasts.style.viewTransitionName).toBe('')
+    expect(EDGE_FADE_MS).toBe(120)
+  })
+
+  it('disables the wipe for the session after two consecutive slow wipes (<14 frames)', async () => {
+    let now = 0
+    vi.spyOn(window.performance, 'now').mockImplementation(() => now)
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation(() => 1)
+    vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(() => undefined)
+    document.documentElement.animate = vi.fn(() => ({ cancel: vi.fn() }) as unknown as Animation)
+
+    const vtSpy = vi.fn<MockVT>((cb) => {
+      const ready = Promise.resolve(cb())
+      const finished = ready.then(() => {
+        // Advance clock past 320 ms while zero rAF frames fired -> slow wipe.
+        now += 350
+      })
+      return { ready, finished }
+    })
+    setStartViewTransition(vtSpy)
+
+    expect(isWipeDisabledForSession()).toBe(false)
+    await transitionToPage('pageA', () => undefined, { holdMs: 0 })
+    expect(isWipeDisabledForSession()).toBe(false)
+    await transitionToPage('pageB', () => undefined, { holdMs: 0 })
+    expect(isWipeDisabledForSession()).toBe(true)
+
+    const callsBefore = vtSpy.mock.calls.length
+    await transitionToPage('pageC', () => undefined, { holdMs: 0 })
+    expect(vtSpy.mock.calls.length).toBe(callsBefore)
+  })
+})

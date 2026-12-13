@@ -31,6 +31,7 @@ export interface RailTokenProps {
   readonly page?: string
   readonly testId?: string
   readonly title?: string
+  readonly onPreload?: () => void
   readonly onClick?: (e: MouseEvent) => void
 }
 
@@ -79,7 +80,13 @@ export function RailToken(props: RailTokenProps) {
           aria-current={props.current ? 'page' : undefined}
           data-test-id={props.testId}
           onPointerEnter={place}
-          onFocus={place}
+          onPointerDown={() => {
+            props.onPreload?.()
+          }}
+          onFocus={() => {
+            place()
+            props.onPreload?.()
+          }}
           onClick={(e) => props.onClick?.(e)}
         >
           {inside()}

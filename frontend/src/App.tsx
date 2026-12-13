@@ -66,6 +66,7 @@ import { entityVersion } from './core/dataVersions'
 import { DEMO_PROFILE_NAME, getDemoTier } from './core/demoMode'
 import { isEditableTarget, isInMainNav } from './core/domFocus'
 import { resolvePageFromHash } from './core/hashRoute.js'
+import { navigateWithTransition, preloadPageTransition } from './core/lazyPageTransition'
 import { logger } from './core/logger.js'
 import {
   maybeOfferOnboarding,
@@ -167,7 +168,21 @@ export function App() {
   createEffect(() => {
     if (onboardingOpen()) onCleanup(lockDocumentScroll())
   })
-  const setActivePage = (p: PageName) => {
+  if (REDESIGN_CAN_OPEN && redesignShown()) {
+    preloadPageTransition(activePage())
+  }
+  const setActivePage = (p: PageName, opts?: { fromDrawer?: boolean }) => {
+    if (p === activePage()) return
+    if (REDESIGN_CAN_OPEN && redesignShown()) {
+      navigateWithTransition(
+        p,
+        () => {
+          setPage(p)
+        },
+        opts
+      )
+      return
+    }
     setPage(p)
   }
   const _isLoading = () => state.loading
@@ -1143,8 +1158,13 @@ export function App() {
             drawerOpen={() => !sidebarCollapsed()}
             items={navItems}
             activePage={activePage}
+            onPreload={(page) => {
+              const target = allPages[page] as { preload?: () => Promise<unknown> } | undefined
+              void target?.preload?.()
+            }}
             onNavigate={(page) => {
-              setActivePage(page)
+              const fromDrawer = railMode() === 'drawer' && !sidebarCollapsed()
+              setActivePage(page, { fromDrawer })
               setSidebarCollapsed(true)
               window.location.hash = page
             }}

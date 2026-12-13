@@ -58,6 +58,7 @@ export interface OrbitRailProps {
   readonly items: readonly RailNavItem[]
   readonly activePage: () => string
   readonly onNavigate: (page: RailPage) => void
+  readonly onPreload?: (page: RailPage) => void
   readonly onTours: () => void
   readonly household: RailHouseholdProps
   /** On a phone, whether the drawer is open. Shut, the rail is off screen and inert. */
@@ -529,6 +530,7 @@ export function OrbitRail(props: OrbitRailProps) {
     <div
       ref={railEl}
       class={styles.rail}
+      data-orbit-rail=""
       data-layout={layout()}
       data-drawer={drawer()}
       inert={drawer() === 'shut'}
@@ -573,6 +575,9 @@ export function OrbitRail(props: OrbitRailProps) {
                     href={`#${page}`}
                     testId={`nav-link-${page}`}
                     current={props.activePage() === page}
+                    onPreload={() => {
+                      props.onPreload?.(page)
+                    }}
                     onClick={go(page)}
                   />
                 </li>
@@ -602,6 +607,9 @@ export function OrbitRail(props: OrbitRailProps) {
                     href={`#${page}`}
                     testId={`nav-link-${page}`}
                     current={props.activePage() === page}
+                    onPreload={() => {
+                      props.onPreload?.(page)
+                    }}
                     onClick={go(page)}
                   />
                 </li>

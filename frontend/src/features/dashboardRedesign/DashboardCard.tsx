@@ -1,6 +1,9 @@
-import { For, Show } from 'solid-js'
+import { createEffect, createSignal, For, onCleanup, Show } from 'solid-js'
 import styles from './DashboardCard.module.css'
 import type { JSX } from 'solid-js'
+
+export const CARD_LOADING_HOLD_MS = 100
+export const CARD_LOADING_STALL_MS = 12_000
 
 export interface DashboardCardProps {
   title: string
@@ -24,6 +27,40 @@ export interface DashboardCardProps {
 }
 
 export default function DashboardCard(props: DashboardCardProps) {
+  const [showBlocks, setShowBlocks] = createSignal(false)
+  const [stalled, setStalled] = createSignal(false)
+  const [landed, setLanded] = createSignal(false)
+
+  let wasLoading = Boolean(props.loading)
+
+  createEffect(() => {
+    const isLoading = Boolean(props.loading) && !props.error
+    if (isLoading) {
+      wasLoading = true
+      setLanded(false)
+      setStalled(false)
+      const holdTimer = window.setTimeout(() => {
+        setShowBlocks(true)
+      }, CARD_LOADING_HOLD_MS)
+      const stallTimer = window.setTimeout(() => {
+        setStalled(true)
+      }, CARD_LOADING_STALL_MS)
+      onCleanup(() => {
+        window.clearTimeout(holdTimer)
+        window.clearTimeout(stallTimer)
+      })
+      return
+    }
+
+    const cameFromLoading = wasLoading
+    wasLoading = false
+    setShowBlocks(false)
+    setStalled(false)
+    if (cameFromLoading && !props.error) {
+      setLanded(true)
+    }
+  })
+
   const bodyStyle = () =>
     props.minBodyHeight ? { 'min-height': `${props.minBodyHeight}px` } : undefined
 
@@ -54,7 +91,13 @@ export default function DashboardCard(props: DashboardCardProps) {
               <p class={styles.stateTitle}>Could not load this.</p>
               <p class={styles.stateText}>{props.error}</p>
               <Show when={props.onRetry}>
-                <button type="button" class={styles.retryBtn} onClick={() => props.onRetry?.()}>
+                <button
+                  type="button"
+                  class={styles.retryBtn}
+                  onClick={() => {
+                    props.onRetry?.()
+                  }}
+                >
                   Try again
                 </button>
               </Show>
@@ -64,23 +107,58 @@ export default function DashboardCard(props: DashboardCardProps) {
           <Show
             when={!props.loading}
             fallback={
-              <div
-                class={styles.loadingWrap}
-                style={bodyStyle()}
-                aria-busy="true"
-                aria-label={`Loading ${props.title}`}
+              <Show
+                when={!stalled()}
+                fallback={
+                  <div class={styles.stateBox} role="status" data-test-id="card-stalled-note">
+                    <p class={styles.stateText}>
+                      Still loading. Check your connection, or try again.
+                    </p>
+                    <Show when={props.onRetry}>
+                      <button
+                        type="button"
+                        class={styles.retryBtn}
+                        onClick={() => {
+                          props.onRetry?.()
+                        }}
+                      >
+                        Retry
+                      </button>
+                    </Show>
+                  </div>
+                }
               >
                 <Show
-                  when={props.loadingVariant === 'plot'}
+                  when={showBlocks()}
                   fallback={
-                    <For each={[85, 65, 78, 55]}>
-                      {(w) => <div class={styles.loadingBlock} style={{ width: `${w}%` }} />}
-                    </For>
+                    <div
+                      class={styles.loadingHold}
+                      style={bodyStyle()}
+                      aria-busy="true"
+                      data-loading-hold="true"
+                    />
                   }
                 >
-                  <div class={styles.loadingPlot} />
+                  <div
+                    class={styles.loadingWrap}
+                    style={bodyStyle()}
+                    aria-busy="true"
+                    aria-label={`Loading ${props.title}`}
+                    data-loading-blocks="true"
+                  >
+                    <Show
+                      when={props.loadingVariant === 'plot'}
+                      fallback={
+                        <For each={[85, 65, 78, 55]}>
+                          {(w) => <div class={styles.loadingBlock} style={{ width: `${w}%` }} />}
+                        </For>
+                      }
+                    >
+                      <div class={styles.loadingPlot} />
+                    </Show>
+                  </div>
                 </Show>
-              </div>
+              </Show>
             }
           >
             <Show
@@ -96,7 +174,7 @@ export default function DashboardCard(props: DashboardCardProps) {
                 </div>
               }
             >
-              {props.children}
+              <div class={landed() ? styles.bodyLanded : undefined}>{props.children}</div>
             </Show>
           </Show>
         </Show>
