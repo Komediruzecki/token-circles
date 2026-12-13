@@ -1,5 +1,6 @@
 import { ACCOUNT_MESSAGES, importedAccountTypeError } from '../../accountSchema';
 import { BANK_IMPORT_RULES_SCHEMA } from '../../bankImport/rulesSpec';
+import { freshImportTypes } from '../../importCategoryTypes';
 import { IMPORT_UPLOAD_MESSAGES } from '../../importUpload';
 import { IMPORT_SOURCE_MESSAGES, SHEET_UNREADABLE } from '../../importSourceSchema';
 import { addCategory, balanceOf, expectMoney, listTransactions, rowsOf } from '../helpers';
@@ -121,6 +122,56 @@ export const imports = [
         kind: 'gifts',
       });
       expect(after.filter((c) => c.name === 'Groceries')).toHaveLength(1);
+    }
+  ),
+
+  scenario(
+    'a present under Gifts gets an expense category, though Map columns types Gifts as Income',
+    async (api, expect) => {
+      // Map columns types a name the profile has only as an income category as Income
+      // (shared/importCategoryTypes.ts), so a new profile's Gifts arrives typed Income though
+      // nobody chose it. The present bought is still spending: it gets an expense Gifts.
+      const made = await api.post('/api/profiles', { name: 'Household' });
+      expectOk(expect, made, 'POST /api/profiles');
+      const house = api.as(made.body.id as number);
+      const categoriesOf = async () => {
+        const reply = await house.get('/api/categories');
+        expectOk(expect, reply, 'GET /api/categories');
+        return reply.body as Json[];
+      };
+      const rows = [
+        ['2026-12-01', 'Birthday present', '30', 'Gifts', 'Expense'],
+        ['2026-12-02', 'From grandma', '50', 'Gifts', 'Income'],
+      ];
+      const mapping = { date: 0, description: 1, amount: 2, category: 3, type: 4 };
+      const categoryTypes = freshImportTypes(rows, mapping, {
+        categories: (await categoriesOf()).map((c) => ({ name: c.name, type: c.type })),
+      });
+      expect(categoryTypes).toEqual({ Gifts: 'income' });
+      const body = { rows, mapping, categoryTypes, defaultCurrency: 'EUR' };
+
+      const preview = await house.post('/api/import/execute', { ...body, dry_run: true });
+      expectOk(expect, preview, 'POST /api/import/execute (preview)');
+      expect(preview.body.new_categories).toEqual(['Gifts']);
+
+      const ran = await house.post('/api/import/execute', {
+        ...body,
+        approvedCategories: ['Gifts'],
+      });
+      expectOk(expect, ran, 'POST /api/import/execute');
+      expect(ran.body).toMatchObject({ imported: 2, categories_created: 1 });
+
+      const after = await categoriesOf();
+      const filed = Object.fromEntries(
+        (await listTransactions(house, expect)).map((row) => {
+          const category = after.find((c) => c.id === row.category_id);
+          return [row.description, `${row.type} in ${category?.type} ${category?.name}`];
+        })
+      );
+      expect(filed).toEqual({
+        'Birthday present': 'expense in expense Gifts',
+        'From grandma': 'income in income Gifts',
+      });
     }
   ),
 
