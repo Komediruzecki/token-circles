@@ -1,8 +1,8 @@
-import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { deleteAllTransactions } from '../handlers/importExport'
 import { profileResetData, profilesDelete } from '../handlers/profiles'
 import { transactionsDelete } from '../handlers/transactions'
-import { crossProfileTransferCreate } from '../handlers/transfers'
+import { crossProfileTransferCreate, crossProfileTransferDelete } from '../handlers/transfers'
 import { getDB } from '../idb'
 
 // Local-first: a transfer between two profiles is two rows sharing a transfer_group_id. These
@@ -44,6 +44,10 @@ beforeEach(async () => {
   })
 })
 
+afterEach(() => {
+  vi.restoreAllMocks()
+})
+
 async function recordTransfer(): Promise<{
   transfer_group_id: string
   from_transaction_id: number
@@ -77,6 +81,28 @@ async function expectOrdinaryAndDeletable(transactionId: number): Promise<void> 
   expect(del.status).toBe(200)
 }
 
+async function balances(): Promise<number[]> {
+  const db = await getDB()
+  return [(await db.get('accounts', 1))!.balance, (await db.get('accounts', 2))!.balance]
+}
+
+/** Make the Nth call of `method` on the transactions store throw, as a full disk or a closed tab would. */
+function failNthTransactionsCall(method: 'add' | 'delete', n: number): void {
+  const proto = IDBObjectStore.prototype as unknown as Record<
+    string,
+    (...args: unknown[]) => unknown
+  >
+  const original = proto[method]!
+  let calls = 0
+  vi.spyOn(proto, method).mockImplementation(function (this: IDBObjectStore, ...args: unknown[]) {
+    if (this.name === 'transactions') {
+      calls += 1
+      if (calls === n) throw new DOMException('The disk is full', 'QuotaExceededError')
+    }
+    return original.apply(this, args)
+  })
+}
+
 describe('wiping one profile leaves the other half of a transfer as an ordinary transaction', () => {
   it('when the profile data is reset', async () => {
     const t = await recordTransfer()
@@ -94,5 +120,46 @@ describe('wiping one profile leaves the other half of a transfer as an ordinary 
     const t = await recordTransfer()
     expect((await deleteAllTransactions({ 'X-Profile-Id': '1' })).status).toBe(200)
     await expectOrdinaryAndDeletable(t.to_transaction_id)
+  })
+})
+
+describe('a transfer is written and reversed whole', () => {
+  it('saves neither half, and moves no balance, when the second half cannot be saved', async () => {
+    failNthTransactionsCall('add', 2)
+    await expect(
+      crossProfileTransferCreate({
+        from_profile_id: 1,
+        from_account_id: 1,
+        to_profile_id: 2,
+        to_account_id: 2,
+        amount: 250,
+        date: '2026-04-02',
+        role: 'borrowed',
+      })
+    ).rejects.toThrow()
+    vi.restoreAllMocks()
+
+    const db = await getDB()
+    expect(await db.count('transactions')).toBe(0)
+    expect(await balances()).toEqual([1000, 200])
+  })
+
+  it('keeps both halves and both balances when a reversal stops part way', async () => {
+    const t = await recordTransfer()
+    expect(await balances()).toEqual([750, 450])
+
+    failNthTransactionsCall('delete', 2)
+    await expect(crossProfileTransferDelete({ p1: t.transfer_group_id })).rejects.toThrow()
+    vi.restoreAllMocks()
+
+    const db = await getDB()
+    expect(await db.get('transactions', t.from_transaction_id)).toBeTruthy()
+    expect(await db.get('transactions', t.to_transaction_id)).toBeTruthy()
+    expect(await balances()).toEqual([750, 450])
+
+    // And the reversal still works once nothing gets in its way.
+    expect((await crossProfileTransferDelete({ p1: t.transfer_group_id })).status).toBe(200)
+    expect(await db.count('transactions')).toBe(0)
+    expect(await balances()).toEqual([1000, 200])
   })
 })
