@@ -366,9 +366,10 @@ describe("the card's Save sheet offer", () => {
     expect(row.textContent).toContain('That includes the one row this import left out.')
   }, 40_000)
 
-  it('counts a copy Import only new left out, as the first Sync brings it in', async () => {
-    // Two coffees on one day, written the same: the import dedupes one for one, so Sync books
-    // the second.
+  it('counts a repeat left unticked, as the first Sync brings it in', async () => {
+    // Two coffees on one day, written the same: a sheet lists real repeats this way, so both are
+    // ticked and Import only new is not offered. One left unticked is a row Sync books later: the
+    // import dedupes one for one.
     sheet =
       'Date,Description,Amount,Category\n' +
       '2026-08-01,Example coffee,-5.00,Coffee\n' +
@@ -388,15 +389,18 @@ describe("the card's Save sheet offer", () => {
       { timeout: 8_000 }
     )
     byTestId('import-continue-preview')!.click()
-    const onlyNew = await vi.waitFor(
+    const secondCoffee = await vi.waitFor(
       () => {
-        const found = byTestId('import-execute-new')
+        const found = document.querySelector<HTMLInputElement>('input[aria-label^="Import row 3:"]')
         expect(found).not.toBeNull()
         return found!
       },
       { timeout: 8_000 }
     )
-    onlyNew.click()
+    expect(byTestId('import-execute-new')).toBeNull()
+    expect(secondCoffee.checked).toBe(true)
+    secondCoffee.click()
+    byTestId('import-execute-selected')!.click()
     await vi.waitFor(
       () => {
         expect(byTestId('import-result')?.textContent).toContain('Imported 2 transactions')

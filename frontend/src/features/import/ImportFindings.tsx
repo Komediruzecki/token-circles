@@ -1,0 +1,335 @@
+/**
+ * "What the import found": one panel on the preview for everything the dry run noticed, in the
+ * order a person acts on it. Rows waiting for a fix in the sheet, rows read differently from their
+ * Type column, moves recorded twice (once from each account), what the import will create, and
+ * notes. It replaces the separate boxes the preview stacked before (invalid values, notes, rows
+ * imported with changes, rows already in the app, new categories, new accounts).
+ *
+ * Every choice here changes only the preview and the import that follows it.
+ */
+import { createSignal, For, Show } from 'solid-js'
+import { formatDate } from '../../../../shared/dateFormat'
+import styles from '../Import.module.css'
+import { sourceRowNumber } from './importFlow'
+import type { ImportIssue, ImportMirrorPair } from '../../../../shared/importPlan'
+import type { ImportFlow } from './importFlow'
+
+/** Rows named in one finding before the rest go behind "and N more". */
+const CHIPS_SHOWN = 6
+/** Lines of a list shown before "Show all". */
+const LINES_SHOWN = 8
+
+const amountText = (amount: number, currency: string) =>
+  `${new Intl.NumberFormat('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(amount)} ${currency}`
+
+/** One pair, as the panel lists it while both rows import. */
+export function pairLine(pair: ImportMirrorPair): string {
+  const [a, b] =
+    pair.kept < pair.other
+      ? [
+          { row: pair.kept, date: pair.keptDate },
+          { row: pair.other, date: pair.otherDate },
+        ]
+      : [
+          { row: pair.other, date: pair.otherDate },
+          { row: pair.kept, date: pair.keptDate },
+        ]
+  const dates =
+    a.date === b.date ? formatDate(a.date) : `${formatDate(a.date)} and ${formatDate(b.date)}`
+  const inApp = pair.keptInApp ? ` Row ${sourceRowNumber(pair.kept)} is already in the app.` : ''
+  return `Rows ${sourceRowNumber(a.row)} and ${sourceRowNumber(b.row)}: ${dates}, ${amountText(pair.amount, pair.currency)} from ${pair.from} to ${pair.to}.${inApp}`
+}
+
+/** One left-out row, as the panel lists it while one row of each pair imports. */
+export function leftOutLine(pair: ImportMirrorPair): string {
+  const kept = pair.keptInApp
+    ? `The same move from row ${sourceRowNumber(pair.kept)} is already in the app.`
+    : `Row ${sourceRowNumber(pair.kept)} imports.`
+  return `Row ${sourceRowNumber(pair.other)} (${formatDate(pair.otherDate)}, ${amountText(pair.amount, pair.currency)} from ${pair.from} to ${pair.to}) stays out. ${kept}`
+}
+
+function RowChips(props: { rows: readonly number[] }) {
+  const shown = () => props.rows.slice(0, CHIPS_SHOWN)
+  const more = () => props.rows.length - shown().length
+  return (
+    <ul class={styles.rowChips}>
+      <For each={shown()}>
+        {(index) => <li class={styles.rowChip}>Row {sourceRowNumber(index)}</li>}
+      </For>
+      <Show when={more() > 0}>
+        <li class={styles.rowChip}>+{more()} more</li>
+      </Show>
+    </ul>
+  )
+}
+
+export function ImportFindings(props: { flow: ImportFlow }) {
+  const flow = props.flow
+  const [showAllPairs, setShowAllPairs] = createSignal(false)
+  const [switching, setSwitching] = createSignal(false)
+
+  const waiting = () => flow.previewValidationIssues()
+  const issues = () => flow.previewIssues()
+  const readDifferently = () => issues().filter((issue) => issue.group === 'read_differently')
+  const issueNotes = () => issues().filter((issue) => issue.group === 'notes')
+  const mirrored = (): ImportIssue | undefined =>
+    issues().find((issue) => issue.kind === 'mirrored_move')
+  const pairs = () => mirrored()?.pairs ?? []
+  const keepingOne = () => flow.mirroredMoves() === 'keep-one'
+  const shownPairs = () => (showAllPairs() ? pairs() : pairs().slice(0, LINES_SHOWN))
+  // A warning with a row index is about that row; one without is about the import as a whole.
+  const rowWarnings = () => flow.previewWarnings().filter((w) => typeof w.index === 'number')
+  const importNotes = () => flow.previewWarnings().filter((w) => typeof w.index !== 'number')
+  const total = () => flow.currentRows().length
+  const existing = () => flow.existingDuplicates() ?? 0
+  const repeats = () => flow.duplicateIndices().length
+  const toCreate = () => flow.newCategories().length + flow.newAccounts().length
+
+  const readDifferentlyRows = () => new Set(readDifferently().flatMap((issue) => issue.rows)).size
+  const noteCount = () =>
+    (existing() > 0 ? 1 : 0) +
+    (repeats() > 0 ? 1 : 0) +
+    issueNotes().length +
+    importNotes().length +
+    rowWarnings().length
+
+  const summary = () => {
+    const parts: string[] = []
+    const n = (count: number, one: string, many: string) =>
+      `${count.toLocaleString('en-GB')} ${count === 1 ? one : many}`
+    if (waiting().length > 0)
+      parts.push(n(waiting().length, 'row waiting for you', 'rows waiting for you'))
+    if (readDifferentlyRows() > 0)
+      parts.push(n(readDifferentlyRows(), 'row read differently', 'rows read differently'))
+    if (pairs().length > 0)
+      parts.push(n(pairs().length, 'move recorded twice', 'moves recorded twice'))
+    if (flow.newCategories().length > 0)
+      parts.push(n(flow.newCategories().length, 'new category', 'new categories'))
+    if (flow.newAccounts().length > 0)
+      parts.push(n(flow.newAccounts().length, 'new account', 'new accounts'))
+    if (noteCount() > 0) parts.push(n(noteCount(), 'note', 'notes'))
+    return parts
+  }
+
+  const switchMirrored = async () => {
+    setSwitching(true)
+    try {
+      await flow.setMirroredMovesAndPreview(keepingOne() ? 'keep-both' : 'keep-one')
+    } finally {
+      setSwitching(false)
+    }
+  }
+
+  return (
+    <Show when={summary().length > 0}>
+      <section
+        class={styles.findings}
+        aria-labelledby="import-findings-title"
+        data-test-id="import-findings"
+      >
+        <header class={styles.findingsHead}>
+          <h3 id="import-findings-title" class={styles.findingsTitle}>
+            What the import found
+          </h3>
+          <p class={styles.findingsSummary}>{summary().join(' · ')}</p>
+        </header>
+
+        <Show when={waiting().length > 0}>
+          <div class={styles.findingsGroup} data-test-id="import-validation-errors">
+            <h4 class={styles.findingsGroupTitle}>
+              Waiting for you<small>these rows stay out until they are fixed in the sheet</small>
+            </h4>
+            <div class={`${styles.finding} ${styles.findingHold}`}>
+              <For each={waiting().slice(0, LINES_SHOWN)}>
+                {(issue) => (
+                  <p class={styles.findingText}>
+                    {/* The row's own date and description beside its number: the number alone means
+                        counting through a multi-thousand-line sheet. */}
+                    {typeof issue.index === 'number'
+                      ? `Row ${sourceRowNumber(issue.index)}${issue.label ? ` (${issue.label})` : ''}: `
+                      : issue.field
+                        ? `${issue.field}: `
+                        : ''}
+                    {issue.reason}
+                  </p>
+                )}
+              </For>
+              <Show when={waiting().length > LINES_SHOWN}>
+                <p class={styles.findingText}>And {waiting().length - LINES_SHOWN} more.</p>
+              </Show>
+            </div>
+          </div>
+        </Show>
+
+        <Show when={readDifferently().length > 0}>
+          <div class={styles.findingsGroup} data-test-id="import-read-differently">
+            <h4 class={styles.findingsGroupTitle}>
+              Read differently from the Type column
+              <small>the preview and the import both do this</small>
+            </h4>
+            <For each={readDifferently()}>
+              {(issue) => (
+                <div class={styles.finding}>
+                  <p class={styles.findingText}>{issue.message}</p>
+                  <RowChips rows={issue.rows} />
+                </div>
+              )}
+            </For>
+          </div>
+        </Show>
+
+        <Show when={mirrored()}>
+          {(issue) => (
+            <div class={styles.findingsGroup} data-test-id="import-mirrored">
+              <h4 class={styles.findingsGroupTitle}>
+                Moves recorded twice<small>once from each account</small>
+              </h4>
+              <div class={`${styles.finding} ${styles.findingWarn}`}>
+                <p class={styles.findingText}>{issue().message}</p>
+                <ul class={styles.pairList} data-test-id="import-mirrored-rows">
+                  <For each={shownPairs()}>
+                    {(pair) => <li>{keepingOne() ? leftOutLine(pair) : pairLine(pair)}</li>}
+                  </For>
+                </ul>
+                <div class={styles.findingActions}>
+                  <Show when={pairs().length > LINES_SHOWN}>
+                    <button
+                      type="button"
+                      class={`${styles.btn} ${styles.btnSm} ${styles.btnGhost}`}
+                      onClick={() => setShowAllPairs(!showAllPairs())}
+                    >
+                      {showAllPairs() ? 'Show fewer' : `Show all ${pairs().length}`}
+                    </button>
+                  </Show>
+                  <button
+                    type="button"
+                    class={`${styles.btn} ${styles.btnSm} ${keepingOne() ? styles.btnGhost : styles.btnSecondary}`}
+                    data-test-id={
+                      keepingOne() ? 'import-mirrored-keep-both' : 'import-mirrored-keep-one'
+                    }
+                    disabled={switching()}
+                    onClick={() => void switchMirrored()}
+                  >
+                    {keepingOne() ? 'Import both rows of each pair' : 'Keep one row of each pair'}
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+        </Show>
+
+        <Show when={toCreate() > 0}>
+          <div class={styles.findingsGroup} data-test-id="import-will-create">
+            <h4 class={styles.findingsGroupTitle}>
+              Will be created<small>untick a category you do not want</small>
+            </h4>
+            <Show when={flow.newCategories().length > 0}>
+              <div class={styles.finding} data-test-id="import-new-categories">
+                <p class={styles.findingText}>
+                  New categories. A row whose category you untick imports without one.
+                </p>
+                <div class={styles.createList}>
+                  <For each={flow.newCategories()}>
+                    {(name) => (
+                      <label class={styles.createItem}>
+                        <input
+                          type="checkbox"
+                          checked={flow.approvedCategories().has(name)}
+                          onChange={(e) => {
+                            flow.toggleApprovedCategory(name, e.currentTarget.checked)
+                          }}
+                        />
+                        <span>{name}</span>
+                      </label>
+                    )}
+                  </For>
+                </div>
+              </div>
+            </Show>
+            <Show when={flow.newAccounts().length > 0}>
+              <div class={styles.finding} data-test-id="import-new-accounts">
+                <p class={styles.findingText}>
+                  New accounts: the values set to Account that no account of yours has yet.
+                </p>
+                <ul class={styles.rowChips}>
+                  <For each={flow.newAccounts()}>
+                    {(name) => <li class={styles.rowChip}>{name}</li>}
+                  </For>
+                </ul>
+              </div>
+            </Show>
+          </div>
+        </Show>
+
+        <Show when={noteCount() > 0}>
+          <div class={styles.findingsGroup} data-test-id="import-findings-notes">
+            <h4 class={styles.findingsGroupTitle}>Notes</h4>
+            <Show when={existing() > 0}>
+              <div class={styles.finding} data-test-id="import-existing-dups">
+                <p class={styles.findingText}>
+                  <Show
+                    when={existing() < total()}
+                    fallback={`Everything here was already imported: all ${total()} rows match transactions in the app, so importing again adds nothing.`}
+                  >
+                    {existing()} of {total()} rows are already in the app, so they are skipped.
+                    Importing again never adds a second copy.
+                  </Show>
+                </p>
+              </div>
+            </Show>
+            <Show when={repeats() > 0}>
+              <div class={styles.finding} data-test-id="import-repeats">
+                <p class={styles.findingText}>
+                  {repeats()} {repeats() === 1 ? 'row repeats' : 'rows repeat'} an earlier row of
+                  this import exactly.{' '}
+                  {flow.repeatsAreCopies()
+                    ? 'They are unticked, since overlapping statements repeat rows. Tick a row to include it.'
+                    : 'They all import, because a sheet lists real repeats this way, like two card fees on one day. Untick a row that is a copy.'}
+                </p>
+              </div>
+            </Show>
+            <For each={issueNotes()}>
+              {(issue) => (
+                <div class={styles.finding} data-test-id="import-issue-notes">
+                  <p class={styles.findingText}>{issue.message}</p>
+                  <RowChips rows={issue.rows} />
+                </div>
+              )}
+            </For>
+            <Show when={importNotes().length > 0}>
+              <div class={styles.finding} data-test-id="import-notes">
+                <strong class={styles.findingText}>About this import</strong>
+                <For each={importNotes().slice(0, LINES_SHOWN)}>
+                  {(note) => <p class={styles.findingText}>{note.reason}</p>}
+                </For>
+                <Show when={importNotes().length > LINES_SHOWN}>
+                  <p class={styles.findingText}>And {importNotes().length - LINES_SHOWN} more.</p>
+                </Show>
+              </div>
+            </Show>
+            {/* Imported anyway, but worth a look: a rounded amount, a date the sheet did not give.
+                These rows stay selected. */}
+            <Show when={rowWarnings().length > 0}>
+              <div class={styles.finding} data-test-id="import-warnings">
+                <strong class={styles.findingText}>Imported with changes: check these rows</strong>
+                <For each={rowWarnings().slice(0, LINES_SHOWN)}>
+                  {(warning) => (
+                    <p class={styles.findingText}>
+                      {typeof warning.index === 'number'
+                        ? `Row ${sourceRowNumber(warning.index)}${warning.label ? ` (${warning.label})` : ''}: `
+                        : ''}
+                      {warning.reason}
+                    </p>
+                  )}
+                </For>
+                <Show when={rowWarnings().length > LINES_SHOWN}>
+                  <p class={styles.findingText}>And {rowWarnings().length - LINES_SHOWN} more.</p>
+                </Show>
+              </div>
+            </Show>
+          </div>
+        </Show>
+      </section>
+    </Show>
+  )
+}

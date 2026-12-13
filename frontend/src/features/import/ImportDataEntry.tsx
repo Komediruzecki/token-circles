@@ -269,7 +269,7 @@ export function ImportDataEntry(props: {
                     <tr>
                       <td>Means of Payment</td>
                       <td>No</td>
-                      <td>Erste Current (the account the money left)</td>
+                      <td>Main Card (the account the money left)</td>
                     </tr>
                     <tr>
                       <td>Amount Local</td>

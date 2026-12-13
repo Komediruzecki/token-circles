@@ -18,6 +18,7 @@ import {
   freshImportTypes,
   syncTypes,
 } from '../../../../shared/importCategoryTypes'
+import { issueMessagesForLog, skippedRowsForLog } from '../../../../shared/importLogDetails'
 import { readSheetUrl, SHEET_EMPTY } from '../../../../shared/importSourceSchema'
 import { IMPORT_UPLOAD_MESSAGES } from '../../../../shared/importUpload'
 import { getLocalCurrency, toast } from '../../core/api'
@@ -46,11 +47,11 @@ import { loadBankImportMemory, rememberBankImportChoice } from '../../core/bankI
 import { savedFormerNames } from '../../core/bankImport/rulesCheck'
 import { autoDetectMapping, resolveHeaderMapping } from '../../core/importMapping'
 import {
-  isTransferToVoid as isTransferToVoidPure,
+  filterCounts as filterCountsPure,
   visibleRowIndices as visibleRowIndicesPure,
-  voidTransferDestinations,
 } from './previewFilter'
 import type { ImportTypeHints } from '../../../../shared/importCategoryTypes'
+import type { ImportHandling, ImportIssue } from '../../../../shared/importPlan'
 import type {
   BankId,
   BankImportRulesDiff,
@@ -61,7 +62,7 @@ import type {
   TransferRuleSet,
 } from '../../core/bankImport'
 import type { CategoryRuleDraft } from '../../core/bankImport/rulesCheck'
-import type { PreviewFilter, VoidTransferContext } from './previewFilter'
+import type { PreviewFilter, PreviewRowSets } from './previewFilter'
 
 /** Said when the sheet could not be read for a reason the answer did not name. */
 export const SHEET_UNREAD =
@@ -216,6 +217,12 @@ export interface ImportSummary {
    * the import's dedupe would not skip. Counted by a dry run over every row (round 4).
    */
   leftOut: number
+  /**
+   * What the import said about moves between the person's accounts recorded twice, once from each
+   * account, and how to fix them; '' when there were none. A Sync has no preview, so its card is
+   * where this is said.
+   */
+  mirrored?: string
 }
 
 /**
@@ -260,6 +267,37 @@ export function namesItsAccounts(row: { meta?: Pick<StatementMeta, 'accounts'> }
 
 export function sourceRowNumber(index: number): number {
   return index + 2
+}
+
+/** Up to three names, then how many more: "A, B and C", "A, B, C and 2 more". */
+function namesList(names: readonly string[]): string {
+  const shown = names.slice(0, 3)
+  const more = names.length - shown.length
+  if (more > 0) return `${shown.join(', ')} and ${more} more`
+  if (shown.length <= 1) return shown[0] ?? ''
+  return `${shown.slice(0, -1).join(', ')} and ${shown.at(-1)}`
+}
+
+/**
+ * What an import's card says about moves between the person's accounts that the sheet records
+ * twice, once from each account (shared/importPlan.ts, mirrored_move): how many, and how to fix it
+ * when both rows came in. '' when the import found none.
+ */
+export function mirroredAfterImport(issues: unknown, leftOut: number): string {
+  const issue = Array.isArray(issues)
+    ? (issues as ImportIssue[]).find((found) => found?.kind === 'mirrored_move')
+    : undefined
+  const pairs = issue?.pairs?.length ?? 0
+  if (!issue || pairs === 0) return ''
+  const accounts = namesList(issue.names ?? [])
+  if (leftOut > 0) {
+    return pairs === 1
+      ? `1 move between your accounts was in the sheet twice, once from each account (${accounts}). One row came in and the other was left out.`
+      : `${pairs} moves between your accounts were in the sheet twice, once from each account (${accounts}). One row of each pair came in and the other was left out.`
+  }
+  return pairs === 1
+    ? `1 move between your accounts looks like it came in twice, once from each account (${accounts}). If so, it counts twice in your balances. To fix it, delete this import under Recent imports, import again and choose Keep one row of each pair in the preview, or list the move once in the sheet.`
+    : `${pairs} moves between your accounts look like they came in twice, once from each account (${accounts}). If so, they count twice in your balances. To fix it, delete this import under Recent imports, import again and choose Keep one row of each pair in the preview, or list each move once in the sheet.`
 }
 
 /**
@@ -512,6 +550,15 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
   // deselect the row: the transaction lands either way, and the note is how the user knows to
   // look at it.
   const [previewWarnings, setPreviewWarnings] = createSignal<ImportValidationIssue[]>([])
+  // What the dry run read differently from the Type column, the moves it found recorded from both
+  // accounts, and its notes (shared/importPlan.ts). Row indices are into currentRows().
+  const [previewIssues, setPreviewIssues] = createSignal<ImportIssue[]>([])
+  // Rows the dry run leaves out as the second record of a move (keep one of each pair).
+  const [mirrorsLeftOut, setMirrorsLeftOut] = createSignal<number[]>([])
+  // Whether both records of such a move import, or one. Only this import: the preview and the
+  // import send the same choice, so the import does what the preview showed.
+  const [mirroredMoves, setMirroredMoves] =
+    createSignal<ImportHandling['mirroredMoves']>('keep-both')
   const invalidRowSet = createMemo(
     () =>
       new Set(
@@ -764,6 +811,8 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
   const fetchDryRunPreview = async () => {
     setExistingDuplicates(null)
     setExistingDuplicateIndices([])
+    setPreviewIssues([])
+    setMirrorsLeftOut([])
     try {
       // `dry_run` in the body is what the server reads. The same flag in the URL is for the
       // client: apiFetch never sees a body, and without it every preview counted as an import and
@@ -779,6 +828,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
           accountBalances: accountBalances(),
           accountBalanceDates: accountBalanceDates(),
           defaultCurrency: getLocalCurrency(),
+          handling: importHandling(),
           dry_run: true,
         }),
       })
@@ -827,6 +877,14 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
             )
           : []
       )
+      setPreviewIssues(Array.isArray(data?.issues) ? (data.issues as ImportIssue[]) : [])
+      setMirrorsLeftOut(
+        Array.isArray(data?.mirrors_left_out)
+          ? data.mirrors_left_out.filter(
+              (index: unknown): index is number => typeof index === 'number'
+            )
+          : []
+      )
     } catch {
       // Non-fatal: fall back to auto-create-all (no approvedCategories sent on
       // import) and no duplicate claim.
@@ -836,6 +894,19 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
       setExistingDuplicates(null)
       setPreviewValidationIssues([])
     }
+  }
+
+  // The handling this import sends: only what the person changed on the preview, so a rule set's
+  // or the importer's defaults decide the rest.
+  const importHandling = (): Partial<ImportHandling> =>
+    mirroredMoves() === 'keep-one' ? { mirroredMoves: 'keep-one' } : {}
+
+  // "Keep one row of each pair" and back. Changes only this preview, which is asked again, and the
+  // import that follows it; nothing is saved.
+  const setMirroredMovesAndPreview = async (choice: ImportHandling['mirroredMoves']) => {
+    if (choice === mirroredMoves()) return
+    setMirroredMoves(choice)
+    await fetchDryRunPreview()
   }
 
   const toggleApprovedCategory = (name: string, checked: boolean) => {
@@ -863,6 +934,9 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
     setExistingDuplicates(null)
     setExistingDuplicateIndices([])
     setPreviewValidationIssues([])
+    setPreviewIssues([])
+    setMirrorsLeftOut([])
+    setMirroredMoves('keep-both')
     setRows([])
     setHeaders([])
     setSelectedRows(new Set<number>())
@@ -1934,38 +2008,33 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
     return currentRows().reduce((n, row) => n + (isDateOutOfRange(row[dateIdx]) ? 1 : 0), 0)
   }
 
-  // Snapshot of the column mapping + account/type context the void-transfer check
-  // needs, rebuilt reactively from signals and passed to the pure helpers.
-  const voidCtx = (): VoidTransferContext => ({
-    typeIdx: columnMapping().type,
-    categoryIdx: columnMapping().category,
-    categoryTypes: categoryTypes(),
-    accountNames: bankAccounts().map((a) => a.name),
+  // The rows behind each group of "What the import found", from the dry run and the preview's
+  // own repeat check, for the table's filter.
+  const previewRowSets = createMemo<PreviewRowSets>(() => {
+    const issues = previewIssues()
+    const rowsOf = (wanted: (issue: ImportIssue) => boolean) =>
+      issues.filter(wanted).flatMap((issue) => issue.rows)
+    return {
+      waiting: [...invalidRowSet()],
+      'read-differently': rowsOf((issue) => issue.group === 'read_differently'),
+      mirrored: rowsOf((issue) => issue.kind === 'mirrored_move'),
+      existing: existingDuplicateIndices(),
+      duplicates: duplicateIndices(),
+    }
   })
 
-  // Transfer rows whose destination category is NOT (and won't become) a real account —
-  // the money would route into nothing. Uses existing accounts + values marked as account.
-  const transferVoidDestinations = (): { names: string[]; count: number } =>
-    voidTransferDestinations(currentRows(), voidCtx())
-
-  // Indices into currentRows() shown by the active preview filter. 'all' -> every row;
-  // 'duplicates' -> within-batch dups; 'no-account-transfer' -> the void-transfer warning.
+  // Indices into currentRows() shown by the active preview filter.
   const visibleRowIndices = createMemo<number[]>(() =>
-    visibleRowIndicesPure(previewFilter(), currentRows(), duplicateIndices(), voidCtx())
+    visibleRowIndicesPure(previewFilter(), currentRows().length, previewRowSets())
   )
 
-  // Row counts per filter, for the filter selector's badges.
-  const filterCounts = () => {
-    const ctx = voidCtx()
-    return {
-      all: currentRows().length,
-      duplicates: duplicateIndices().length,
-      noAccountTransfer: currentRows().reduce(
-        (n, row) => n + (isTransferToVoidPure(row, ctx) ? 1 : 0),
-        0
-      ),
-    }
-  }
+  // Row counts per filter, for the filter selector's buttons.
+  const filterCounts = () => filterCountsPure(currentRows().length, previewRowSets())
+
+  // A bank statement's repeat of an earlier row is a copy from an overlapping statement, so
+  // "Import only new" leaves it out. Any other source lists real repeats that way (two card fees
+  // on one day), so they all import, and stored copies are skipped one for one.
+  const repeatsAreCopies = () => bankFiles().length > 0
 
   // Switch the preview filter and jump back to page 1 (the old page may not exist
   // in the smaller filtered set).
@@ -2026,13 +2095,14 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
         sent = sent.filter((i) => selectedRows().has(i))
       }
 
-      // "Import only new" skips the within-batch duplicate rows detected on preview.
-      // (Duplicates against already-imported data are skipped by the server on execute
-      // regardless of mode.)
-      const dupCount = duplicateIndices().length
-      if (mode === 'new' && dupCount > 0) {
+      // "Import only new" leaves out a bank statement's copies of its own rows (repeatsAreCopies).
+      // Rows already in the app are skipped by the import itself, whatever the mode.
+      let repeatsLeftOut = 0
+      if (mode === 'new' && repeatsAreCopies() && duplicateIndices().length > 0) {
         const dupSet = duplicateSet()
+        const before = sent.length
         sent = sent.filter((i) => !dupSet.has(i))
+        repeatsLeftOut = before - sent.length
       }
 
       // Date-range filter: drop rows whose date falls outside the selected window.
@@ -2067,6 +2137,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
           // (Settings; EUR by default) instead of a hard-coded USD.
           defaultCurrency: getLocalCurrency(),
           importId: iid,
+          handling: importHandling(),
           // Only gate category creation when the preview surfaced new categories to
           // confirm; otherwise omit the field to keep auto-create-all (B5 backward-compat).
           ...(newCategories().length > 0 ? { approvedCategories: [...approvedCategories()] } : {}),
@@ -2091,6 +2162,9 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
       const importedCount: number = data.imported ?? 0
       const alreadyExisted: number = data.duplicates ?? 0
       const invalidSkipped: number = data.skipped ?? 0
+      const mirrorsLeftOutCount: number = Array.isArray(data.mirrors_left_out)
+        ? data.mirrors_left_out.length
+        : 0
       let text: string
       if (importedCount === 0 && alreadyExisted > 0) {
         text =
@@ -2101,6 +2175,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
         const parts: string[] = []
         if (alreadyExisted > 0) parts.push(`${alreadyExisted} already imported, skipped`)
         if (invalidSkipped > 0) parts.push(`${invalidSkipped} invalid`)
+        if (mirrorsLeftOutCount > 0) parts.push(`${mirrorsLeftOutCount} recorded twice, left out`)
         if (dateSkipped > 0) parts.push(`${dateSkipped} outside date range`)
         text = `Imported ${importedCount} transaction${importedCount === 1 ? '' : 's'}${parts.length > 0 ? ` (${parts.join(', ')})` : ''}`
       }
@@ -2120,7 +2195,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
       // 'new' filters them out client-side) + rows the execute-side dedup
       // skipped as already imported. Without the latter, a repeat import logged
       // "0 imported, 0 duplicates" and looked like data loss.
-      const totalDuplicatesSkipped = alreadyExisted + (mode === 'new' ? dupCount : 0)
+      const totalDuplicatesSkipped = alreadyExisted + repeatsLeftOut
       // Nothing reloads the history after this: the write bumps its counter, which the page showing
       // the history follows. A reload here as well fetched it twice, and only ever refreshed this
       // flow's own copy — not the page's, when the import ran in Connected sources' flow.
@@ -2139,6 +2214,13 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
             created_accounts: data.created_accounts ?? [],
             created_categories: data.created_categories ?? [],
             rows_skipped_invalid: invalidSkipped,
+            // Which rows, by their row in the source: the import numbers the rows it was sent,
+            // which are a subset when rows were unticked or a date range was set.
+            skipped_rows: skippedRowsForLog(data.skipped_items, sent),
+            rows_left_out_mirrored: Array.isArray(data.mirrors_left_out)
+              ? data.mirrors_left_out.length
+              : 0,
+            issues: issueMessagesForLog(data.issues),
             // Rows only: a warning without a row index is a note about the import as a whole
             // (a starting balance left alone), not a row imported with a change.
             rows_with_warnings: Array.isArray(data.warnings)
@@ -2196,6 +2278,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
         text,
         importId: iid,
         leftOut,
+        mirrored: mirroredAfterImport(data.issues, mirrorsLeftOutCount),
         statements: statementRows.map((row) => ({
           bankId: row.bankId as BankId,
           currency: (row.meta.currency || getLocalCurrency()).toUpperCase(),
@@ -2301,7 +2384,12 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
     detectCategories,
     mappingValues,
     dateSkippedCount,
-    transferVoidDestinations,
+    previewIssues,
+    mirrorsLeftOut,
+    mirroredMoves,
+    setMirroredMovesAndPreview,
+    repeatsAreCopies,
+    previewRowSets,
     previewFilter,
     visibleRowIndices,
     filterCounts,
