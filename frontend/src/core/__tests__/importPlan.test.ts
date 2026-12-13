@@ -293,12 +293,32 @@ describe('what an import creates', () => {
     )
   })
 
-  it('files an expense under the income category of a name set to Income', () => {
+  it('files an expense under the income category of a name the rule set sets to Income', () => {
     const result = plan([row('Gifts', 'Checking', 'Income'), row('Gifts', 'Checking', 'Expense')], {
       categoryTypes: { Gifts: 'income' },
+      ruleRoles: { Gifts: 'income' },
     })
     expect(result.categories).toEqual([])
     expect(result.rows.map((r) => r.category)).toEqual([{ id: GIFTS }, { id: GIFTS }])
+  })
+
+  it('gives a present bought an expense category where Map columns types Gifts Income by default', () => {
+    // Map columns types a name the profile has only as an income category as Income
+    // (shared/importCategoryTypes.ts), so Gifts arrives as Income without anyone choosing it.
+    const result = plan([row('Gifts', 'Checking', 'Income'), row('Gifts', 'Checking', 'Expense')], {
+      categoryTypes: { Gifts: 'income' },
+    })
+    expect(result.categories).toEqual([{ name: 'Gifts', key: 'gifts', type: 'expense' }])
+    expect(result.rows.map((r) => r.category)).toEqual([{ id: GIFTS }, { make: 'gifts' }])
+  })
+
+  it('follows the mapping step over the rule set: Gifts set to Expense there is an expense category', () => {
+    const result = plan([row('Gifts', 'Checking', 'Expense')], {
+      categoryTypes: { Gifts: 'expense' },
+      ruleRoles: { Gifts: 'income' },
+    })
+    expect(result.categories).toEqual([{ name: 'Gifts', key: 'gifts', type: 'expense' }])
+    expect(result.rows[0].category).toEqual({ make: 'gifts' })
   })
 
   it('gives a present bought its own expense category beside income Gifts', () => {
