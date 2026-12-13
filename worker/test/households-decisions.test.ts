@@ -5,9 +5,10 @@
  * owner only, as resetting all of its data already was. A member with write access still edits
  * and deletes one transaction at a time.
  *
- * A transfer half stays locked while the person can reverse the transfer, which needs write
- * access to the other half's profile. Once the other half is out of reach (its owner left or was
- * removed, the profile went private or summary only, or the other half is gone), the person may
+ * Both halves of a transfer stay locked while anyone can still reverse it, which needs write
+ * access to every profile holding a half: the link is still connected, for the person who could
+ * never reverse it too. Once nobody can (the last person who could write both sides left or was
+ * removed, a profile went private or summary only, or the other half is gone), either side may
  * edit or delete their own half. The server then drops the link on both halves, and the other
  * half keeps everything else.
  *
@@ -237,7 +238,7 @@ describe("deleting every transaction or resetting the categories of someone else
   });
 });
 
-describe('a transfer half while the other half is in reach', () => {
+describe('a transfer half while someone can still reverse the transfer', () => {
   it('stays locked, and reversing stays the way to undo it', async () => {
     const { alice, aliceAccount, bobAccount } = await household();
     const transfer = await aliceLendsBob(alice, aliceAccount, bobAccount);
@@ -262,9 +263,31 @@ describe('a transfer half while the other half is in reach', () => {
     );
     expect([await balance(aliceAccount), await balance(bobAccount)]).toEqual([900, 1100]);
   });
+
+  it('stays locked for a member who cannot reverse it, while someone else can', async () => {
+    // Alice's profile is private, so Bob writes only his own half and can never reverse the
+    // transfer. Alice can, so the link is still connected and Bob's half is locked too.
+    const { alice, bob, aliceAccount, bobAccount } = await household();
+    const transfer = await aliceLendsBob(alice, aliceAccount, bobAccount);
+
+    const del = await req(bob, 'DELETE', `/api/transactions/${transfer.to_transaction_id}`, {
+      profileId: BOB.profile,
+    });
+    expect(del.status).toBe(409);
+    const edit = await req(bob, 'PUT', `/api/transactions/${transfer.to_transaction_id}`, {
+      profileId: BOB.profile,
+      body: { amount: 60 },
+    });
+    expect(edit.status).toBe(409);
+
+    expect((await row(transfer.from_transaction_id))?.transfer_group_id).toBe(
+      transfer.transfer_group_id
+    );
+    expect([await balance(aliceAccount), await balance(bobAccount)]).toEqual([900, 1100]);
+  });
 });
 
-describe('a transfer half once the other half is out of reach', () => {
+describe('a transfer half once nobody can reverse the transfer', () => {
   it('can be deleted after the other person leaves, and the other half only loses its link', async () => {
     const { alice, bob, householdId, aliceAccount, bobAccount } = await household();
     const transfer = await aliceLendsBob(alice, aliceAccount, bobAccount);
@@ -384,18 +407,36 @@ describe('a transfer half once the other half is out of reach', () => {
     expect(await balance(aliceAccount)).toBe(1000);
   });
 
-  it('is free for a member who could never reverse it, from a profile they cannot write', async () => {
-    // Alice's profile is private, so Bob can write only his own half. He could never reverse
-    // the transfer, so his half is his to change, while Alice can still reverse it.
+  it('frees both halves once the last person who could reverse it loses access', async () => {
+    // Only Alice can reverse this one: Bob cannot write her private profile. When Bob takes his
+    // profile private, Alice loses write access to his half, and nobody can reverse it.
     const { alice, bob, aliceAccount, bobAccount } = await household();
     const transfer = await aliceLendsBob(alice, aliceAccount, bobAccount);
     const aliceHalf = await row(transfer.from_transaction_id);
+    expect(
+      (
+        await req(bob, 'PUT', `/api/profiles/${BOB.profile}/visibility`, {
+          body: { visibility: 'private', household_id: null },
+        })
+      ).status
+    ).toBe(200);
 
-    const del = await req(bob, 'DELETE', `/api/transactions/${transfer.to_transaction_id}`, {
+    const edit = await req(bob, 'PUT', `/api/transactions/${transfer.to_transaction_id}`, {
       profileId: BOB.profile,
+      body: { amount: 60 },
+    });
+    expect(edit.status).toBe(200);
+    expect(await row(transfer.to_transaction_id)).toMatchObject({
+      amount: 60,
+      transfer_group_id: null,
+      transfer_role: null,
+    });
+    expect(await row(transfer.from_transaction_id)).toEqual(unlinked(aliceHalf!));
+
+    const del = await req(alice, 'DELETE', `/api/transactions/${transfer.from_transaction_id}`, {
+      profileId: ALICE.profile,
     });
     expect(del.status).toBe(200);
-    expect(await row(transfer.from_transaction_id)).toEqual(unlinked(aliceHalf!));
-    expect([await balance(aliceAccount), await balance(bobAccount)]).toEqual([900, 1000]);
+    expect([await balance(aliceAccount), await balance(bobAccount)]).toEqual([1000, 1060]);
   });
 });
