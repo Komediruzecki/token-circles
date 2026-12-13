@@ -37,6 +37,7 @@ import ConfirmButton from '../components/ConfirmButton'
 import { Field, FormNotice, SubmitButton } from '../components/form'
 import GoalRing from '../components/GoalRing'
 import OrbitalDivider from '../components/OrbitalDivider'
+import { Writable } from '../components/WriteGate'
 import { formatCurrency } from '../core/api'
 import { apiDelete, apiHouseholdGet, errorStatus, showToast } from '../core/api'
 import { plainMessage } from '../core/apiError'
@@ -46,6 +47,7 @@ import { entityVersion } from '../core/dataVersions'
 import { headerAddsShown } from '../core/orbitAdd'
 import { usePageAdds } from '../core/pageAddsRegistry'
 import { refetchOnActive } from '../core/pageVisibility'
+import { activeIsReadOnly } from '../core/profileAccess'
 import { REDESIGN_CAN_OPEN } from '../core/redesignGate'
 import { theme } from '../core/theme'
 import { dialogFocus } from '../utils/dialogFocus'
@@ -257,7 +259,7 @@ export default function Goals() {
           <h1 data-test-id="goals-header" data-tour="goals-header">
             Savings Goals
           </h1>
-          <Show when={!REDESIGN_CAN_OPEN || headerAddsShown()}>
+          <Show when={(!REDESIGN_CAN_OPEN || headerAddsShown()) && !activeIsReadOnly()}>
             <button
               data-test-id="add-goal-btn"
               data-tour="goals-add"
@@ -322,69 +324,75 @@ export default function Goals() {
                         </p>
                       </div>
                       <div data-test-id="goal-actions" class={styles.goalActions}>
-                        <button
-                          data-test-id="goal-edit-btn"
-                          class={styles.btnSm}
-                          onclick={() => {
-                            editGoal(goal)
-                          }}
-                        >
-                          <svg
-                            width="16"
-                            height="16"
-                            fill="none"
-                            stroke="currentColor"
-                            viewBox="0 0 24 24"
-                          >
-                            <path d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-                          </svg>
-                        </button>
-                        <span data-test-id="goal-delete-btn">
-                          <ConfirmButton
+                        <Writable>
+                          <button
+                            data-test-id="goal-edit-btn"
                             class={styles.btnSm}
-                            onConfirm={() => deleteGoal(goal.id)}
-                            message="Delete this savings goal? This can’t be undone."
-                            aria-label="Delete goal"
-                            label={
-                              <svg
-                                width="16"
-                                height="16"
-                                fill="none"
-                                stroke="currentColor"
-                                viewBox="0 0 24 24"
-                              >
-                                <path d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                              </svg>
-                            }
-                          />
-                        </span>
+                            onclick={() => {
+                              editGoal(goal)
+                            }}
+                          >
+                            <svg
+                              width="16"
+                              height="16"
+                              fill="none"
+                              stroke="currentColor"
+                              viewBox="0 0 24 24"
+                            >
+                              <path d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                            </svg>
+                          </button>
+                        </Writable>
+                        <Writable>
+                          <span data-test-id="goal-delete-btn">
+                            <ConfirmButton
+                              class={styles.btnSm}
+                              onConfirm={() => deleteGoal(goal.id)}
+                              message="Delete this savings goal? This can’t be undone."
+                              aria-label="Delete goal"
+                              label={
+                                <svg
+                                  width="16"
+                                  height="16"
+                                  fill="none"
+                                  stroke="currentColor"
+                                  viewBox="0 0 24 24"
+                                >
+                                  <path d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                                </svg>
+                              }
+                            />
+                          </span>
+                        </Writable>
                       </div>
                     </div>
                     {/* The CTA lives on its own row — inside the header it squeezed the
                         title/date column into vertical slivers on narrow cards. */}
                     {!goal.category_id && contributingGoalId() !== goal.id && (
                       <div class={styles.goalCta}>
-                        <button
-                          data-test-id="goal-contribute-btn"
-                          class={`${styles.btnPrimary} ${styles.btnSm} ${styles.goalCtaBtn}`}
-                          title="Add money toward this goal"
-                          onclick={() => {
-                            startContribute(goal)
-                          }}
-                        >
-                          <svg
-                            width="14"
-                            height="14"
-                            fill="none"
-                            stroke="currentColor"
-                            stroke-width="2"
-                            viewBox="0 0 24 24"
-                            style="margin-right:4px;vertical-align:middle"
+                        <Writable>
+                          <button
+                            data-test-id="goal-contribute-btn"
+                            class={`${styles.btnPrimary} ${styles.btnSm} ${styles.goalCtaBtn}`}
+                            title="Add money toward this goal"
+                            onclick={() => {
+                              startContribute(goal)
+                            }}
                           >
-                            <path d="M12 5v14M5 12h14" />
-                          </svg>
-                          Add Funds
-                        </button>
+                            <svg
+                              width="14"
+                              height="14"
+                              fill="none"
+                              stroke="currentColor"
+                              stroke-width="2"
+                              viewBox="0 0 24 24"
+                              style="margin-right:4px;vertical-align:middle"
+                            >
+                              <path d="M12 5v14M5 12h14" />
+                            </svg>
+                            Add Funds
+                          </button>
+                        </Writable>
                       </div>
                     )}
                     {contributingGoalId() === goal.id && (

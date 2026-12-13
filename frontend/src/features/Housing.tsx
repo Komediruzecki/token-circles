@@ -35,6 +35,7 @@ import OrbitalAccent from '../components/OrbitalAccent'
 import OrbitalDivider from '../components/OrbitalDivider'
 import RenewalCycle from '../components/RenewalCycle'
 import ToggleField from '../components/ToggleField'
+import { Writable } from '../components/WriteGate'
 import { formatCurrency } from '../core/api'
 import { apiDelete, apiGet, errorStatus, showToast } from '../core/api'
 import { plainMessage } from '../core/apiError'
@@ -44,6 +45,7 @@ import { entityVersion } from '../core/dataVersions'
 import { headerAddsShown } from '../core/orbitAdd'
 import { usePageAdds } from '../core/pageAddsRegistry'
 import { refetchOnActive } from '../core/pageVisibility'
+import { activeIsReadOnly } from '../core/profileAccess'
 import { REDESIGN_CAN_OPEN } from '../core/redesignGate'
 import { dialogFocus } from '../utils/dialogFocus'
 import { createHousingForm } from './housingForm'
@@ -223,7 +225,7 @@ export default function HousingForm() {
           <h1 data-test-id="housing-header" data-tour="calc-housing">
             Housing
           </h1>
-          <Show when={!REDESIGN_CAN_OPEN || headerAddsShown()}>
+          <Show when={(!REDESIGN_CAN_OPEN || headerAddsShown()) && !activeIsReadOnly()}>
             <button data-test-id="add-housing-btn" class={styles.btnPrimary} onClick={openAdd}>
               <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
@@ -316,9 +318,11 @@ export default function HousingForm() {
         <div class={styles.emptyState} data-test-id="housing-empty">
           <p>No housing expenses yet</p>
           <p>Add your first housing expense to start tracking your housing costs.</p>
-          <button class={styles.btnPrimary} onClick={openAdd}>
-            Add Expense
-          </button>
+          <Writable>
+            <button class={styles.btnPrimary} onClick={openAdd}>
+              Add Expense
+            </button>
+          </Writable>
         </div>
       ) : (
         <div class={styles.housingList} data-test-id="housing-list">
@@ -343,25 +347,27 @@ export default function HousingForm() {
                         <Badge status="default">Manual</Badge>
                       )}
                     </span>
-                    <span data-test-id="housing-card-delete">
-                      <ConfirmButton
-                        class={`${styles.btnSm} ${styles.btnGhost}`}
-                        onConfirm={() => deleteHousing(housing.id)}
-                        message="Delete this housing entry? This can’t be undone."
-                        aria-label="Delete housing entry"
-                        label={
-                          <svg
-                            width="16"
-                            height="16"
-                            fill="none"
-                            stroke="currentColor"
-                            viewBox="0 0 24 24"
-                          >
-                            <path d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                          </svg>
-                        }
-                      />
-                    </span>
+                    <Writable>
+                      <span data-test-id="housing-card-delete">
+                        <ConfirmButton
+                          class={`${styles.btnSm} ${styles.btnGhost}`}
+                          onConfirm={() => deleteHousing(housing.id)}
+                          message="Delete this housing entry? This can’t be undone."
+                          aria-label="Delete housing entry"
+                          label={
+                            <svg
+                              width="16"
+                              height="16"
+                              fill="none"
+                              stroke="currentColor"
+                              viewBox="0 0 24 24"
+                            >
+                              <path d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                            </svg>
+                          }
+                        />
+                      </span>
+                    </Writable>
                   </div>
                 </div>
                 <div class={styles.housingAmount}>

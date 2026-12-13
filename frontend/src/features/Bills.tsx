@@ -75,6 +75,7 @@ import SubscriptionCard from '../components/SubscriptionCard'
 import SubscriptionCatalogModal from '../components/SubscriptionCatalogModal'
 import { SubscriptionScanModal } from '../components/SubscriptionScan'
 import ToggleField from '../components/ToggleField'
+import { Writable } from '../components/WriteGate'
 import { formatCurrency } from '../core/api'
 import { apiDelete, apiHouseholdGet, apiPost, apiPut, errorStatus, showToast } from '../core/api'
 import { plainMessage } from '../core/apiError'
@@ -84,6 +85,7 @@ import { takeHashFlag } from '../core/hashRoute'
 import { headerAddsShown } from '../core/orbitAdd'
 import { usePageAdds } from '../core/pageAddsRegistry'
 import { gatedSource } from '../core/pageVisibility'
+import { activeIsReadOnly } from '../core/profileAccess'
 import { REDESIGN_CAN_OPEN } from '../core/redesignGate'
 import { monthlyEquivalent } from '../core/subscriptionMath'
 import { dialogFocus } from '../utils/dialogFocus'
@@ -386,7 +388,7 @@ export default function Bills() {
               Track upcoming payments and never miss a due date
             </p>
           </div>
-          <Show when={!REDESIGN_CAN_OPEN || headerAddsShown()}>
+          <Show when={(!REDESIGN_CAN_OPEN || headerAddsShown()) && !activeIsReadOnly()}>
             <div class={styles.headerActions}>
               <Show when={billTab() === 'subscriptions'}>
                 <button
@@ -512,7 +514,7 @@ export default function Bills() {
       {/* With the redesign gate open the header has no buttons: the adds are in the add button's
           fan, and the subscription tools sit under the tabs, by the list they fill. */}
       {REDESIGN_CAN_OPEN && (
-        <Show when={!headerAddsShown() && billTab() === 'subscriptions'}>
+        <Show when={!headerAddsShown() && billTab() === 'subscriptions' && !activeIsReadOnly()}>
           <div class={styles.subTools} data-test-id="subscription-tools">
             <button
               data-test-id="scan-subscriptions-btn"
@@ -647,14 +649,16 @@ export default function Bills() {
             <div class={styles.emptyState}>
               <p>No subscriptions yet</p>
               <p>Add streaming services, software subscriptions, and other recurring services.</p>
-              <button
-                class={styles.btnPrimary}
-                onClick={() => {
-                  openAddModal('subscription')
-                }}
-              >
-                Add Subscription
-              </button>
+              <Writable>
+                <button
+                  class={styles.btnPrimary}
+                  onClick={() => {
+                    openAddModal('subscription')
+                  }}
+                >
+                  Add Subscription
+                </button>
+              </Writable>
             </div>
           )}
         </div>
@@ -662,15 +666,17 @@ export default function Bills() {
         <div data-test-id="bills-empty" class={styles.emptyState}>
           <p>No bills yet</p>
           <p>Add your first bill to start tracking your payments.</p>
-          <button
-            data-test-id="bills-add-btn-empty"
-            class={styles.btnPrimary}
-            onClick={() => {
-              openAddModal('bill')
-            }}
-          >
-            Add Bill
-          </button>
+          <Writable>
+            <button
+              data-test-id="bills-add-btn-empty"
+              class={styles.btnPrimary}
+              onClick={() => {
+                openAddModal('bill')
+              }}
+            >
+              Add Bill
+            </button>
+          </Writable>
         </div>
       ) : (
         <div class={styles.billsGrid}>
@@ -735,26 +741,28 @@ export default function Bills() {
                         <div data-test-id="bill-amount" class={styles.amountValue}>
                           {formatCurrency(bill.amount)}
                         </div>
-                        <div class={styles.billActions}>
-                          <button
-                            data-test-id="bill-mark-paid-btn"
-                            class={`${styles.btnPrimary} ${styles.btnSm}`}
-                            onClick={() => markPaid(bill.id)}
-                            disabled={markingPaid().has(bill.id)}
-                          >
-                            {markingPaid().has(bill.id) ? 'Paying...' : 'Mark Paid'}
-                          </button>
-                          <button
-                            data-test-id="bill-edit-btn"
-                            class={`${styles.btnGhost} ${styles.btnSm}`}
-                            onClick={() => {
-                              openEditModal(bill)
-                            }}
-                            title="Edit bill"
-                          >
-                            Edit
-                          </button>
-                        </div>
+                        <Writable>
+                          <div class={styles.billActions}>
+                            <button
+                              data-test-id="bill-mark-paid-btn"
+                              class={`${styles.btnPrimary} ${styles.btnSm}`}
+                              onClick={() => markPaid(bill.id)}
+                              disabled={markingPaid().has(bill.id)}
+                            >
+                              {markingPaid().has(bill.id) ? 'Paying...' : 'Mark Paid'}
+                            </button>
+                            <button
+                              data-test-id="bill-edit-btn"
+                              class={`${styles.btnGhost} ${styles.btnSm}`}
+                              onClick={() => {
+                                openEditModal(bill)
+                              }}
+                              title="Edit bill"
+                            >
+                              Edit
+                            </button>
+                          </div>
+                        </Writable>
                       </div>
                     </div>
                   )}
@@ -828,52 +836,54 @@ export default function Bills() {
                         <div data-test-id="bill-amount" class={styles.amountValue}>
                           {formatCurrency(bill.amount)}
                         </div>
-                        <div class={styles.billActions}>
-                          <button
-                            data-test-id="bill-edit-btn"
-                            class={`${styles.btnGhost} ${styles.btnSm}`}
-                            onClick={() => {
-                              openEditModal(bill)
-                            }}
-                            title="Edit bill"
-                          >
-                            Edit
-                          </button>
-                          {!bill.paid ? (
+                        <Writable>
+                          <div class={styles.billActions}>
                             <button
-                              data-test-id="bill-mark-paid-btn"
-                              class={`${styles.btnPrimary} ${styles.btnSm}`}
-                              onClick={() => markPaid(bill.id)}
-                              disabled={markingPaid().has(bill.id)}
+                              data-test-id="bill-edit-btn"
+                              class={`${styles.btnGhost} ${styles.btnSm}`}
+                              onClick={() => {
+                                openEditModal(bill)
+                              }}
+                              title="Edit bill"
                             >
-                              {markingPaid().has(bill.id)
-                                ? 'Paying...'
-                                : isOverdue(bill)
-                                  ? 'Mark as Paid (Overdue)'
-                                  : 'Mark Paid'}
+                              Edit
                             </button>
-                          ) : (
-                            <span data-test-id="bill-delete-btn">
-                              <ConfirmButton
-                                class={`${styles.btnSm} ${styles.btnGhost}`}
-                                onConfirm={() => deleteBill(bill.id)}
-                                message="Delete this bill? This can’t be undone."
-                                aria-label="Delete bill"
-                                label={
-                                  <svg
-                                    width="16"
-                                    height="16"
-                                    fill="none"
-                                    stroke="currentColor"
-                                    viewBox="0 0 24 24"
-                                  >
-                                    <path d="M6 18L18 6M6 6l12 12" />
-                                  </svg>
-                                }
-                              />
-                            </span>
-                          )}
-                        </div>
+                            {!bill.paid ? (
+                              <button
+                                data-test-id="bill-mark-paid-btn"
+                                class={`${styles.btnPrimary} ${styles.btnSm}`}
+                                onClick={() => markPaid(bill.id)}
+                                disabled={markingPaid().has(bill.id)}
+                              >
+                                {markingPaid().has(bill.id)
+                                  ? 'Paying...'
+                                  : isOverdue(bill)
+                                    ? 'Mark as Paid (Overdue)'
+                                    : 'Mark Paid'}
+                              </button>
+                            ) : (
+                              <span data-test-id="bill-delete-btn">
+                                <ConfirmButton
+                                  class={`${styles.btnSm} ${styles.btnGhost}`}
+                                  onConfirm={() => deleteBill(bill.id)}
+                                  message="Delete this bill? This can’t be undone."
+                                  aria-label="Delete bill"
+                                  label={
+                                    <svg
+                                      width="16"
+                                      height="16"
+                                      fill="none"
+                                      stroke="currentColor"
+                                      viewBox="0 0 24 24"
+                                    >
+                                      <path d="M6 18L18 6M6 6l12 12" />
+                                    </svg>
+                                  }
+                                />
+                              </span>
+                            )}
+                          </div>
+                        </Writable>
                       </div>
                     </div>
                   )}
@@ -1199,13 +1209,17 @@ export default function Bills() {
 
       {/* View Bill Modal - disabled as unused - kept for future use */}
 
-      <SubscriptionCatalogModal
-        isOpen={showCatalog}
-        onClose={() => setShowCatalog(false)}
-        categories={categories}
-      />
+      <Writable>
+        <SubscriptionCatalogModal
+          isOpen={showCatalog}
+          onClose={() => setShowCatalog(false)}
+          categories={categories}
+        />
+      </Writable>
 
-      <SubscriptionScanModal isOpen={showScan} onClose={() => setShowScan(false)} />
+      <Writable>
+        <SubscriptionScanModal isOpen={showScan} onClose={() => setShowScan(false)} />
+      </Writable>
     </div>
   )
 }

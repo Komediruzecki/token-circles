@@ -39,6 +39,7 @@ import Badge from '../components/Badge'
 import ConfirmButton from '../components/ConfirmButton'
 import { Field, FormNotice, SubmitButton } from '../components/form'
 import OrbitalDivider from '../components/OrbitalDivider'
+import { Writable } from '../components/WriteGate'
 import { accountActivityPresentation } from '../core/accountActivity'
 import {
   ACCOUNT_TYPE_NAMES,
@@ -54,6 +55,7 @@ import { entityVersion } from '../core/dataVersions'
 import { headerAddsShown } from '../core/orbitAdd'
 import { usePageAdds } from '../core/pageAddsRegistry'
 import { gatedSource } from '../core/pageVisibility'
+import { activeIsReadOnly } from '../core/profileAccess'
 import { REDESIGN_CAN_OPEN } from '../core/redesignGate'
 import { normalizedTransactionAmount } from '../core/transactionAmount'
 import { dialogFocus } from '../utils/dialogFocus'
@@ -240,7 +242,7 @@ export default function Accounts() {
           <h1 data-test-id="accounts-header" data-tour="accounts-header">
             Accounts
           </h1>
-          <Show when={!REDESIGN_CAN_OPEN || headerAddsShown()}>
+          <Show when={(!REDESIGN_CAN_OPEN || headerAddsShown()) && !activeIsReadOnly()}>
             <button
               data-test-id="add-account-btn"
               data-tour="accounts-add"
@@ -319,9 +321,11 @@ export default function Accounts() {
           <div class={styles.emptyState}>
             <p>No accounts yet</p>
             <p>Add your first account to start tracking your finances.</p>
-            <button class={`${styles.btn} ${styles.btnPrimary}`} onClick={openAddModal}>
-              Add Account
-            </button>
+            <Writable>
+              <button class={`${styles.btn} ${styles.btnPrimary}`} onClick={openAddModal}>
+                Add Account
+              </button>
+            </Writable>
           </div>
         ) : (
           <For each={accountsByProfile()}>
@@ -356,44 +360,51 @@ export default function Accounts() {
                                 {accountTypeBadge(account.type)}
                               </Badge>
                             </span>
-                            <button
-                              data-test-id="account-edit-btn"
-                              class={`${styles.btn} ${styles.btnSm} ${styles.btnGhost}`}
-                              title="Edit account"
-                              aria-label="Edit account"
-                              onClick={() => {
-                                openEditModal(account)
-                              }}
-                            >
-                              <svg
-                                width="16"
-                                height="16"
-                                fill="none"
-                                stroke="currentColor"
-                                viewBox="0 0 24 24"
-                              >
-                                <path d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-                              </svg>
-                            </button>
-                            <span data-test-id="account-delete-btn" style={{ display: 'contents' }}>
-                              <ConfirmButton
+                            <Writable>
+                              <button
+                                data-test-id="account-edit-btn"
                                 class={`${styles.btn} ${styles.btnSm} ${styles.btnGhost}`}
-                                onConfirm={() => deleteAccount(account.id)}
-                                message="Delete this account? This also removes all of its transactions."
-                                aria-label="Delete account"
-                                label={
-                                  <svg
-                                    width="16"
-                                    height="16"
-                                    fill="none"
-                                    stroke="currentColor"
-                                    viewBox="0 0 24 24"
-                                  >
-                                    <path d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                                  </svg>
-                                }
-                              />
-                            </span>
+                                title="Edit account"
+                                aria-label="Edit account"
+                                onClick={() => {
+                                  openEditModal(account)
+                                }}
+                              >
+                                <svg
+                                  width="16"
+                                  height="16"
+                                  fill="none"
+                                  stroke="currentColor"
+                                  viewBox="0 0 24 24"
+                                >
+                                  <path d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                                </svg>
+                              </button>
+                            </Writable>
+                            <Writable>
+                              <span
+                                data-test-id="account-delete-btn"
+                                style={{ display: 'contents' }}
+                              >
+                                <ConfirmButton
+                                  class={`${styles.btn} ${styles.btnSm} ${styles.btnGhost}`}
+                                  onConfirm={() => deleteAccount(account.id)}
+                                  message="Delete this account? This also removes all of its transactions."
+                                  aria-label="Delete account"
+                                  label={
+                                    <svg
+                                      width="16"
+                                      height="16"
+                                      fill="none"
+                                      stroke="currentColor"
+                                      viewBox="0 0 24 24"
+                                    >
+                                      <path d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                                    </svg>
+                                  }
+                                />
+                              </span>
+                            </Writable>
                           </div>
                         </div>
                         <div data-test-id="current-balance-card" class={styles.accountBalance}>

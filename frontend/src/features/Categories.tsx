@@ -43,6 +43,7 @@ import CategoryIcon, { getCategorySvg } from '../components/CategoryIcon'
 import ConfirmButton from '../components/ConfirmButton'
 import { Field, FormNotice, SubmitButton } from '../components/form'
 import IconPicker from '../components/IconPicker'
+import { Writable } from '../components/WriteGate'
 import { formatCurrency } from '../core/api'
 import { apiDelete, apiHouseholdGet, apiPut, errorStatus, showToast } from '../core/api'
 import { plainMessage } from '../core/apiError'
@@ -52,6 +53,7 @@ import { entityVersion } from '../core/dataVersions'
 import { headerAddsShown } from '../core/orbitAdd'
 import { usePageAdds } from '../core/pageAddsRegistry'
 import { gatedSource } from '../core/pageVisibility'
+import { activeIsReadOnly } from '../core/profileAccess'
 import { REDESIGN_CAN_OPEN } from '../core/redesignGate'
 import { dialogFocus } from '../utils/dialogFocus'
 import { localMonth } from '../utils/period'
@@ -269,7 +271,7 @@ export default function Categories() {
           <h1 data-test-id="categories-header" data-tour="categories-header">
             Categories
           </h1>
-          <Show when={!REDESIGN_CAN_OPEN || headerAddsShown()}>
+          <Show when={(!REDESIGN_CAN_OPEN || headerAddsShown()) && !activeIsReadOnly()}>
             <button
               data-test-id="add-category-btn"
               data-tour="categories-add"
@@ -323,14 +325,16 @@ export default function Categories() {
           <div class={styles.emptyState}>
             <p>No categories yet</p>
             <p>Create your first category to start organizing your transactions.</p>
-            <button
-              class={styles.addCategoryBtn}
-              onClick={() => {
-                openCategoryModal(null)
-              }}
-            >
-              Add Category
-            </button>
+            <Writable>
+              <button
+                class={styles.addCategoryBtn}
+                onClick={() => {
+                  openCategoryModal(null)
+                }}
+              >
+                Add Category
+              </button>
+            </Writable>
           </div>
         ) : (
           <div data-test-id="categories-grid" class={styles.categoriesGrid}>
@@ -391,30 +395,15 @@ export default function Categories() {
                           </svg>
                           Budget
                         </button>
-                        <button
-                          data-test-id="edit-category-btn"
-                          class={`${styles.btnSm} ${styles.btnGhost}`}
-                          aria-label={`Edit ${category.name}`}
-                          onClick={() => {
-                            editCategory(category)
-                          }}
-                        >
-                          <svg
-                            width="16"
-                            height="16"
-                            fill="none"
-                            stroke="currentColor"
-                            viewBox="0 0 24 24"
+                        <Writable>
+                          <button
+                            data-test-id="edit-category-btn"
+                            class={`${styles.btnSm} ${styles.btnGhost}`}
+                            aria-label={`Edit ${category.name}`}
+                            onClick={() => {
+                              editCategory(category)
+                            }}
                           >
-                            <path d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-                          </svg>
-                        </button>
-                        <ConfirmButton
-                          class={`${styles.btnSm} ${styles.btnGhost}`}
-                          onConfirm={() => deleteCategory(category.id)}
-                          message="Delete this category? This can’t be undone."
-                          aria-label={`Delete the ${category.name} category`}
-                          label={
                             <svg
                               width="16"
                               height="16"
@@ -422,10 +411,29 @@ export default function Categories() {
                               stroke="currentColor"
                               viewBox="0 0 24 24"
                             >
-                              <path d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                              <path d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
                             </svg>
-                          }
-                        />
+                          </button>
+                        </Writable>
+                        <Writable>
+                          <ConfirmButton
+                            class={`${styles.btnSm} ${styles.btnGhost}`}
+                            onConfirm={() => deleteCategory(category.id)}
+                            message="Delete this category? This can’t be undone."
+                            aria-label={`Delete the ${category.name} category`}
+                            label={
+                              <svg
+                                width="16"
+                                height="16"
+                                fill="none"
+                                stroke="currentColor"
+                                viewBox="0 0 24 24"
+                              >
+                                <path d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                              </svg>
+                            }
+                          />
+                        </Writable>
                       </div>
                     </div>
                     <div data-test-id="category-spending" class={styles.categorySpending}>

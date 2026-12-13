@@ -20,6 +20,7 @@
 import { createEffect, createMemo, createResource, createSignal, For, Show } from 'solid-js'
 import { formatDate } from '../../../shared/dateFormat'
 import PeriodBar from '../components/PeriodBar'
+import { Writable } from '../components/WriteGate'
 import { apiHouseholdGet, apiPost, formatCurrency, showToast } from '../core/api'
 import { plainMessage } from '../core/apiError'
 import { useAppState } from '../core/appStore'
@@ -390,13 +391,15 @@ const BillCalendar: Component = () => {
                       {formatCurrency(bill.amount)}
                     </span>
                     {!bill.paid && (
-                      <button
-                        class={styles.popoverMarkPaid}
-                        onClick={() => markPaid(bill.id)}
-                        disabled={markingPaid().has(bill.id)}
-                      >
-                        {markingPaid().has(bill.id) ? '...' : 'Pay'}
-                      </button>
+                      <Writable>
+                        <button
+                          class={styles.popoverMarkPaid}
+                          onClick={() => markPaid(bill.id)}
+                          disabled={markingPaid().has(bill.id)}
+                        >
+                          {markingPaid().has(bill.id) ? '...' : 'Pay'}
+                        </button>
+                      </Writable>
                     )}
                     {bill.paid && <span class={styles.popoverPaidCheck}>✓</span>}
                   </div>

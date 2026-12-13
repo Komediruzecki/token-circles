@@ -27,6 +27,7 @@ import { Field, FormNotice, SubmitButton } from '../components/form'
 import OrbitalDivider from '../components/OrbitalDivider'
 import PageTitle from '../components/PageTitle'
 import PeriodBar from '../components/PeriodBar'
+import { Writable } from '../components/WriteGate'
 import { api, errorStatus, formatCurrency, showToast } from '../core/api'
 import { plainMessage } from '../core/apiError'
 import { bumpTagsVersion, useAppState } from '../core/appStore'
@@ -36,6 +37,7 @@ import { headerAddsShown } from '../core/orbitAdd'
 import { usePageAdds } from '../core/pageAddsRegistry'
 import { gatedSource } from '../core/pageVisibility'
 import { usePeriod } from '../core/periodStore'
+import { activeIsReadOnly } from '../core/profileAccess'
 import { REDESIGN_CAN_OPEN } from '../core/redesignGate'
 import { toRange } from '../utils/period'
 import { createTagForm } from './tagForm'
@@ -481,29 +483,31 @@ export default function Tags() {
         {/* The rule count used to be a pill inside the card's main button — it looked
                       like a badge, so nobody clicked it, and editing a rule meant discovering
                       that the whole card selects. This is the affordance. */}
-        <button
-          class={styles.rulesButton}
-          type="button"
-          data-test-id={`tag-rules-${tag.id}`}
-          onClick={() => {
-            // With rules, this is "go read them". With none, "Add rule" has to actually add one:
-            // it used to only select and scroll, landing you on "No rules yet for this tag" and a
-            // second Add rule button — which, on a tag you had just created and were already
-            // looking at, was indistinguishable from the button doing nothing.
-            if (tag.rule_count > 0) setSelectedTagId(tag.id)
-            else startNewRule(tag.id)
-            queueMicrotask(() => {
-              document
-                .getElementById('tags-sec-rules')
-                ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-            })
-          }}
-        >
-          {tag.rule_count > 0
-            ? `${tag.rule_count} rule${tag.rule_count === 1 ? '' : 's'}`
-            : 'Add rule'}
-          <span aria-hidden="true">→</span>
-        </button>
+        <Show when={tag.rule_count > 0 || !activeIsReadOnly()}>
+          <button
+            class={styles.rulesButton}
+            type="button"
+            data-test-id={`tag-rules-${tag.id}`}
+            onClick={() => {
+              // With rules, this is "go read them". With none, "Add rule" has to actually add one:
+              // it used to only select and scroll, landing you on "No rules yet for this tag" and a
+              // second Add rule button — which, on a tag you had just created and were already
+              // looking at, was indistinguishable from the button doing nothing.
+              if (tag.rule_count > 0) setSelectedTagId(tag.id)
+              else startNewRule(tag.id)
+              queueMicrotask(() => {
+                document
+                  .getElementById('tags-sec-rules')
+                  ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+              })
+            }}
+          >
+            {tag.rule_count > 0
+              ? `${tag.rule_count} rule${tag.rule_count === 1 ? '' : 's'}`
+              : 'Add rule'}
+            <span aria-hidden="true">→</span>
+          </button>
+        </Show>
         <button
           class={styles.ghostButton}
           type="button"
@@ -523,21 +527,25 @@ export default function Tags() {
         >
           Analytics
         </button>
-        <button
-          class={styles.ghostButton}
-          type="button"
-          onClick={() => {
-            openEditTag(tag)
-          }}
-        >
-          Edit
-        </button>
-        <ConfirmButton
-          class={styles.dangerButton}
-          label="Delete"
-          message={`Delete tag "${tag.name}"? It will be removed from ${tag.count} transaction(s); the transactions themselves are kept.`}
-          onConfirm={() => void deleteTag(tag)}
-        />
+        <Writable>
+          <button
+            class={styles.ghostButton}
+            type="button"
+            onClick={() => {
+              openEditTag(tag)
+            }}
+          >
+            Edit
+          </button>
+        </Writable>
+        <Writable>
+          <ConfirmButton
+            class={styles.dangerButton}
+            label="Delete"
+            message={`Delete tag "${tag.name}"? It will be removed from ${tag.count} transaction(s); the transactions themselves are kept.`}
+            onConfirm={() => void deleteTag(tag)}
+          />
+        </Writable>
       </div>
     </>
   )
@@ -628,7 +636,7 @@ export default function Tags() {
           </p>
         </div>
         {/* With the redesign gate open the add button's "Add tag" takes its place. */}
-        <Show when={!REDESIGN_CAN_OPEN || headerAddsShown()}>
+        <Show when={(!REDESIGN_CAN_OPEN || headerAddsShown()) && !activeIsReadOnly()}>
           <button class={styles.primaryButton} onClick={openNewTag} type="button">
             + New tag
           </button>
@@ -811,21 +819,25 @@ export default function Tags() {
                         <Show when={rule.auto_apply}>
                           <span class={styles.autoPill}>auto</span>
                         </Show>
-                        <button
-                          class={styles.ghostButton}
-                          type="button"
-                          onClick={() => {
-                            startEditRule(rule)
-                          }}
-                        >
-                          Edit
-                        </button>
-                        <ConfirmButton
-                          class={styles.dangerButton}
-                          label="Delete"
-                          message="Delete this rule? Transactions it already tagged keep the tag."
-                          onConfirm={() => void deleteRule(rule)}
-                        />
+                        <Writable>
+                          <button
+                            class={styles.ghostButton}
+                            type="button"
+                            onClick={() => {
+                              startEditRule(rule)
+                            }}
+                          >
+                            Edit
+                          </button>
+                        </Writable>
+                        <Writable>
+                          <ConfirmButton
+                            class={styles.dangerButton}
+                            label="Delete"
+                            message="Delete this rule? Transactions it already tagged keep the tag."
+                            onConfirm={() => void deleteRule(rule)}
+                          />
+                        </Writable>
                       </li>
                     )}
                   </For>
@@ -834,25 +846,29 @@ export default function Tags() {
 
               <div class={styles.ruleActions}>
                 <Show when={!draft()}>
-                  <button
-                    class={styles.primaryButton}
-                    type="button"
-                    onClick={() => {
-                      startNewRule(tag().id)
-                    }}
-                  >
-                    + Add rule
-                  </button>
+                  <Writable>
+                    <button
+                      class={styles.primaryButton}
+                      type="button"
+                      onClick={() => {
+                        startNewRule(tag().id)
+                      }}
+                    >
+                      + Add rule
+                    </button>
+                  </Writable>
                 </Show>
                 <Show when={selectedRules().length > 0 && !draft()}>
-                  <button
-                    class={styles.secondaryButton}
-                    type="button"
-                    disabled={applying()}
-                    onClick={() => void applyRules(false)}
-                  >
-                    {applying() ? 'Applying…' : 'Apply all rules to existing transactions'}
-                  </button>
+                  <Writable>
+                    <button
+                      class={styles.secondaryButton}
+                      type="button"
+                      disabled={applying()}
+                      onClick={() => void applyRules(false)}
+                    >
+                      {applying() ? 'Applying…' : 'Apply all rules to existing transactions'}
+                    </button>
+                  </Writable>
                 </Show>
               </div>
 

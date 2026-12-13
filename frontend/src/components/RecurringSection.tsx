@@ -17,11 +17,13 @@ import { showConfirm } from '../core/confirmStore'
 import { entityVersion } from '../core/dataVersions'
 import { headerAddsShown } from '../core/orbitAdd'
 import { refetchOnActive } from '../core/pageVisibility'
+import { activeIsReadOnly } from '../core/profileAccess'
 import { REDESIGN_CAN_OPEN } from '../core/redesignGate'
 import { createRecurringForm, ruleName } from '../features/recurringForm'
 import { dialogFocus } from '../utils/dialogFocus'
 import { Field, FormNotice, SubmitButton } from './form'
 import styles from './RecurringSection.module.css'
+import { Writable } from './WriteGate'
 import type { Category, RecurringTransaction } from '../types/models'
 
 /**
@@ -188,7 +190,7 @@ export default function RecurringSection(props: RecurringSectionProps) {
         </svg>
         <h2 class={styles.sectionTitle}>Recurring Transactions</h2>
         <span class={styles.count}>{items().length}</span>
-        <Show when={!REDESIGN_CAN_OPEN || headerAddsShown()}>
+        <Show when={(!REDESIGN_CAN_OPEN || headerAddsShown()) && !activeIsReadOnly()}>
           <button
             class={styles.addBtn}
             onClick={(e) => {
@@ -248,58 +250,64 @@ export default function RecurringSection(props: RecurringSectionProps) {
                     <span class={styles.itemNext}>
                       {item.next_date ? formatDate(item.next_date) : '-'}
                     </span>
-                    <button
-                      class={styles.itemAction}
-                      onClick={() => handlePopulate(item)}
-                      title="Add to transactions"
-                      aria-disabled={populating().has(item.id) ? 'true' : undefined}
-                    >
-                      <svg
-                        width="14"
-                        height="14"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2"
-                        viewBox="0 0 24 24"
+                    <Writable>
+                      <button
+                        class={styles.itemAction}
+                        onClick={() => handlePopulate(item)}
+                        title="Add to transactions"
+                        aria-disabled={populating().has(item.id) ? 'true' : undefined}
                       >
-                        <path d="M12 5v14M5 12h14" />
-                      </svg>
-                    </button>
-                    <button
-                      class={styles.itemAction}
-                      onClick={() => {
-                        ruleForm.openEdit(item)
-                      }}
-                      title="Edit"
-                    >
-                      <svg
-                        width="14"
-                        height="14"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2"
-                        viewBox="0 0 24 24"
+                        <svg
+                          width="14"
+                          height="14"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="2"
+                          viewBox="0 0 24 24"
+                        >
+                          <path d="M12 5v14M5 12h14" />
+                        </svg>
+                      </button>
+                    </Writable>
+                    <Writable>
+                      <button
+                        class={styles.itemAction}
+                        onClick={() => {
+                          ruleForm.openEdit(item)
+                        }}
+                        title="Edit"
                       >
-                        <path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7" />
-                        <path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z" />
-                      </svg>
-                    </button>
-                    <button
-                      class={`${styles.itemAction} ${styles.itemActionDanger}`}
-                      onClick={() => handleDelete(item)}
-                      title="Delete"
-                    >
-                      <svg
-                        width="14"
-                        height="14"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2"
-                        viewBox="0 0 24 24"
+                        <svg
+                          width="14"
+                          height="14"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="2"
+                          viewBox="0 0 24 24"
+                        >
+                          <path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7" />
+                          <path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z" />
+                        </svg>
+                      </button>
+                    </Writable>
+                    <Writable>
+                      <button
+                        class={`${styles.itemAction} ${styles.itemActionDanger}`}
+                        onClick={() => handleDelete(item)}
+                        title="Delete"
                       >
-                        <path d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                      </svg>
-                    </button>
+                        <svg
+                          width="14"
+                          height="14"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="2"
+                          viewBox="0 0 24 24"
+                        >
+                          <path d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                        </svg>
+                      </button>
+                    </Writable>
                   </div>
                 </div>
               )}
@@ -307,27 +315,29 @@ export default function RecurringSection(props: RecurringSectionProps) {
           )}
           {REDESIGN_CAN_OPEN && (
             <Show when={!headerAddsShown()}>
-              <button
-                type="button"
-                class={styles.addRow}
-                data-test-id="recurring-add-row"
-                onClick={() => {
-                  ruleForm.openNew()
-                }}
-              >
-                <svg
-                  width="14"
-                  height="14"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2"
-                  viewBox="0 0 24 24"
-                  aria-hidden="true"
+              <Writable>
+                <button
+                  type="button"
+                  class={styles.addRow}
+                  data-test-id="recurring-add-row"
+                  onClick={() => {
+                    ruleForm.openNew()
+                  }}
                 >
-                  <path d="M12 5v14M5 12h14" />
-                </svg>
-                Add recurring transaction
-              </button>
+                  <svg
+                    width="14"
+                    height="14"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    viewBox="0 0 24 24"
+                    aria-hidden="true"
+                  >
+                    <path d="M12 5v14M5 12h14" />
+                  </svg>
+                  Add recurring transaction
+                </button>
+              </Writable>
             </Show>
           )}
         </div>

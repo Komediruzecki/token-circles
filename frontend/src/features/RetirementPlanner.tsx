@@ -40,6 +40,7 @@ import OrbitalDivider from '../components/OrbitalDivider'
 import RangeField from '../components/RangeField'
 import Toggle from '../components/Toggle'
 import ToggleField from '../components/ToggleField'
+import { WriteForm } from '../components/WriteGate'
 import { apiGet, apiPut, formatCurrency, showToast } from '../core/api'
 import { useAppState } from '../core/appStore'
 import { entityVersion } from '../core/dataVersions'
@@ -472,7 +473,9 @@ export default function RetirementPlanner() {
         </Show>
 
         <div class={styles.plannerLayout}>
-          <form
+          {/* The plan is saved to the profile: on a View only or Totals only profile its fields
+              show the owner's numbers and take no input. */}
+          <WriteForm
             class={styles.assumptions}
             data-test-id="retirement-assumptions"
             {...form.attrs}
@@ -1275,7 +1278,7 @@ export default function RetirementPlanner() {
                 </span>
               </Show>
             </div>
-          </form>
+          </WriteForm>
 
           <div class={styles.results} data-test-id="retirement-results">
             <div class={styles.projectionRow}>
@@ -1337,7 +1340,9 @@ export default function RetirementPlanner() {
 
             {/* The app's own switch rather than three native checkboxes, in its compact
                 size: these annotate the chart and should not out-shout it. */}
-            <div class={styles.chartControls}>
+            {/* Display options: they change the chart, never the plan, so they stay on
+                where the plan is read only. */}
+            <div class={styles.chartControls} data-read-only-ok>
               <Toggle
                 size="compact"
                 checked={showNominal()}
@@ -1385,6 +1390,7 @@ export default function RetirementPlanner() {
                 <button
                   type="button"
                   class={styles.zoomReset}
+                  data-read-only-ok
                   data-test-id="retirement-zoom-reset"
                   onClick={zoom.reset}
                 >

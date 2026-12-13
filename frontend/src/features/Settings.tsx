@@ -47,6 +47,7 @@ import Toggle from '../components/Toggle'
 import TokenOrbitLink from '../components/TokenOrbitLink'
 import { SwitchToOwnProfile } from '../components/TotalsOnlyPage'
 import TwofaSettings from '../components/TwofaSettings'
+import { WriteFieldset } from '../components/WriteGate'
 import { apiGet, apiPut, getLocalCurrency, toast } from '../core/api.js'
 import { ApiError, apiErrorFrom, plainMessage } from '../core/apiError'
 import { apiFetch } from '../core/apiFetch'
@@ -69,7 +70,7 @@ import { isTotalsOnlyRefusal, TOTALS_ONLY_REASON } from '../core/loadFailure'
 import { startOnboarding } from '../core/onboardingStore'
 import { refetchOnActive } from '../core/pageVisibility'
 import { period } from '../core/periodStore'
-import { activeIsTotalsOnly } from '../core/profileAccess'
+import { activeIsTotalsOnly, activeIsViewOnly } from '../core/profileAccess'
 import { REDESIGN_CAN_OPEN, redesignShown } from '../core/redesignGate'
 import { isTabVisible, setSettingsTab, settingsTab } from '../core/settingsStore'
 import { setShowShortcuts } from '../core/shortcutsStore'
@@ -1440,7 +1441,25 @@ export default function Settings() {
                     </div>
                   }
                 >
-                  <AboutThisSpace />
+                  {/* As View only the answers show and stay the owner's to change. */}
+                  <Show when={activeIsViewOnly()}>
+                    <div
+                      style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px;"
+                      data-test-id="about-space-view-only"
+                    >
+                      <span style="font-size: 13px; color: var(--text-secondary);">
+                        The owner shares this profile as View only, so its answers are theirs to
+                        change.
+                      </span>
+                      <SwitchToOwnProfile
+                        class={styles.btnSecondary}
+                        testId="about-space-view-only-switch"
+                      />
+                    </div>
+                  </Show>
+                  <WriteFieldset>
+                    <AboutThisSpace />
+                  </WriteFieldset>
                 </Show>
               </div>
 

@@ -61,6 +61,7 @@ import RecurringSection from '../components/RecurringSection'
 import { SkeletonTable } from '../components/Skeleton'
 import TransactionSummaryBar from '../components/TransactionSummaryBar'
 import TransactionTable from '../components/TransactionTable'
+import { showReadOnlyNotice, Writable } from '../components/WriteGate'
 import { accountTypeBadge } from '../core/accountTypes'
 import { api, errorStatus, getLocalCurrency, toast } from '../core/api'
 import { apiPut } from '../core/api'
@@ -76,6 +77,7 @@ import { takeHashFlag } from '../core/hashRoute'
 import { headerAddsShown, openQuickEntry } from '../core/orbitAdd'
 import { refetchOnActive, usePageActive } from '../core/pageVisibility'
 import { setPeriod, usePeriod } from '../core/periodStore'
+import { activeIsReadOnly, readOnlyReason } from '../core/profileAccess'
 import { rowsOfProfile } from '../core/quickEntryLists'
 import { REDESIGN_CAN_OPEN } from '../core/redesignGate'
 import { takeTransactionDraft, transactionDraftWaiting } from '../core/transactionDraft'
@@ -1066,6 +1068,13 @@ export default function Transactions() {
   })
 
   const openTransactionModal = () => {
+    // The form writes to the active profile: on one shared with the person as View only or Totals
+    // only, say why instead (components/WriteGate.tsx). A quick entry's draft waiting for this
+    // page lands here too.
+    if (activeIsReadOnly()) {
+      showReadOnlyNotice()
+      return
+    }
     setFormProfileId(activeId())
     setFormId(null)
     openedRow = null
@@ -1167,6 +1176,10 @@ export default function Transactions() {
   }
 
   const handleEditTransaction = (transaction: Transaction) => {
+    if (activeIsReadOnly()) {
+      showReadOnlyNotice()
+      return
+    }
     setFormProfileId(transaction.profile_id ?? activeId())
     accountToPreselect = false
     setFormId(transaction.id.toString())
@@ -1203,6 +1216,10 @@ export default function Transactions() {
   // category, since they describe the kind of transaction; the copy has none of them until Save
   // attaches them.
   const handleCopyTransaction = (transaction: Transaction) => {
+    if (activeIsReadOnly()) {
+      showReadOnlyNotice()
+      return
+    }
     setFormProfileId(activeId())
     accountToPreselect = false
     setFormId(null)
@@ -1774,6 +1791,7 @@ export default function Transactions() {
         accounts={accounts()}
         // The id every write goes out as, so a row is editable here exactly when its save can land.
         activeProfileId={activeId()}
+        readOnlyReason={readOnlyReason()}
         selectedTransactions={selectedTransactions()}
         onSelectionChange={handleSelectionChange}
         onSort={handleSortChange}
@@ -1815,7 +1833,7 @@ export default function Transactions() {
         <h1 ref={heading} data-test-id="transactions-header" data-tour="transactions-header">
           Transactions
         </h1>
-        <Show when={!REDESIGN_CAN_OPEN || headerAddsShown()}>
+        <Show when={(!REDESIGN_CAN_OPEN || headerAddsShown()) && !activeIsReadOnly()}>
           <div class={styles.tableActions} data-test-id="transactions-actions">
             <button
               class={`${styles.btnPrimary} ${styles.btnSm}`}
@@ -1908,7 +1926,7 @@ export default function Transactions() {
         // With the redesign gate open the header's tools are gone: Auto-categorize comes here,
         // and Reconcile stays on the selection bar ("Mark Reconciled" opens the same dialog).
         onAutoCategorize={
-          REDESIGN_CAN_OPEN && !headerAddsShown()
+          REDESIGN_CAN_OPEN && !headerAddsShown() && !activeIsReadOnly()
             ? () => setAutoCategorizeModalOpen(true)
             : undefined
         }
@@ -2819,28 +2837,32 @@ export default function Transactions() {
                 Add one by hand, or import a statement from your bank.
               </p>
               <div class={styles.emptyStartActions}>
-                <button
-                  type="button"
-                  class={styles.btnPrimary}
-                  data-test-id="transactions-empty-add"
-                  onClick={openQuickEntry}
-                >
-                  Add transaction
-                </button>
-                <button
-                  type="button"
-                  class={styles.btnSecondary}
-                  data-test-id="transactions-empty-import"
-                  onClick={() => {
-                    // BANK_IMPORT_HASH (shared/importRoute.ts), written out: importing that file
-                    // here would move it out of the chunk it shares with the Import page, and pages
-                    // would ask for one more file with the gate closed. The page's test holds the
-                    // two equal.
-                    window.location.hash = '#import/bank'
-                  }}
-                >
-                  Import a statement
-                </button>
+                <Writable>
+                  <button
+                    type="button"
+                    class={styles.btnPrimary}
+                    data-test-id="transactions-empty-add"
+                    onClick={openQuickEntry}
+                  >
+                    Add transaction
+                  </button>
+                </Writable>
+                <Writable>
+                  <button
+                    type="button"
+                    class={styles.btnSecondary}
+                    data-test-id="transactions-empty-import"
+                    onClick={() => {
+                      // BANK_IMPORT_HASH (shared/importRoute.ts), written out: importing that file
+                      // here would move it out of the chunk it shares with the Import page, and pages
+                      // would ask for one more file with the gate closed. The page's test holds the
+                      // two equal.
+                      window.location.hash = '#import/bank'
+                    }}
+                  >
+                    Import a statement
+                  </button>
+                </Writable>
               </div>
             </div>
           </Match>
@@ -2850,21 +2872,25 @@ export default function Transactions() {
       )}
 
       {/* Auto Categorize Modal */}
-      <AutoCategorizeModal
-        isOpen={isAutoCategorizeModalOpen}
-        onClose={() => setAutoCategorizeModalOpen(false)}
-        uncategorizedTransactions={uncategorizedTransactions}
-        categories={activeCategories}
-        accountName={(id) => accounts().find((a) => a.id === id)?.name}
-        onApply={handleAutoApplyCategory}
-      />
+      <Writable>
+        <AutoCategorizeModal
+          isOpen={isAutoCategorizeModalOpen}
+          onClose={() => setAutoCategorizeModalOpen(false)}
+          uncategorizedTransactions={uncategorizedTransactions}
+          categories={activeCategories}
+          accountName={(id) => accounts().find((a) => a.id === id)?.name}
+          onApply={handleAutoApplyCategory}
+        />
+      </Writable>
 
       {/* Reconciliation Modal */}
-      <ReconciliationModal
-        isOpen={isReconciliationModalOpen}
-        onClose={() => setReconciliationModalOpen(false)}
-        selectedTransactionIds={selectedTransactions()}
-      />
+      <Writable>
+        <ReconciliationModal
+          isOpen={isReconciliationModalOpen}
+          onClose={() => setReconciliationModalOpen(false)}
+          selectedTransactionIds={selectedTransactions()}
+        />
+      </Writable>
     </div>
   )
 }

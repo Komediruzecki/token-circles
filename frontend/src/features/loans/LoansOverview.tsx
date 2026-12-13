@@ -14,6 +14,7 @@ import { formatCurrency } from '../../core/api'
 import { showConfirm } from '../../core/confirmStore'
 import { headerAddsShown } from '../../core/orbitAdd'
 import { usePageActive } from '../../core/pageVisibility'
+import { activeIsReadOnly } from '../../core/profileAccess'
 import { REDESIGN_CAN_OPEN } from '../../core/redesignGate'
 import LoanChartPanel from './LoanChartPanel'
 import { monthLong } from './loanCopy'
@@ -250,7 +251,7 @@ export default function LoansOverview(props: Props) {
             Track loans: what is left on each, when it ends, and what paying extra would change.
           </p>
         </div>
-        <Show when={!REDESIGN_CAN_OPEN || headerAddsShown()}>
+        <Show when={(!REDESIGN_CAN_OPEN || headerAddsShown()) && !activeIsReadOnly()}>
           <button
             type="button"
             class={styles.buttonPrimary}
