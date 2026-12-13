@@ -5,7 +5,7 @@
 **Status:** Draft for review
 **Date:** 13 Dec 2026
 **Checked against:** `main` at c9fad314, and PR #752 where a part says so
-**Updated:** 13 Dec 2026 for the Totals only views (PR #NNN): 2.5, 6.5, 6.6, HH-205, HH-206 and HH-208
+**Updated:** 13 Dec 2026 for the Totals only views (PR #756): 2.5, 6.5, 6.6, HH-205, HH-206 and HH-208
 to HH-212
 
 Every part below carries one of three marks:
@@ -80,7 +80,7 @@ one device can still record transfers between them and track who owes whom.
 | `household_shared`  | Household shared (read & write) | Every record, to read and to change.                                                                                 |
 | `household_summary` | Totals only                     | The profile counts in totals and charts. Record lists leave it out, and asking for its records directly answers 403. |
 
-- The label said "Household summary (read-only)" until PR #NNN. maff, 13 Dec 2026: "if its read
+- The label said "Household summary (read-only)" until PR #756. maff, 13 Dec 2026: "if its read
   only? thats weird, the whole dashboard is read only". What the visibility keeps back is single
   records, so the label names what the others get. The help line under it reads: "Household
   shared: members see and change everything in the profile. Totals only: members see its totals
