@@ -136,6 +136,35 @@ All notable changes to Token Circles are documented here. The format is based on
   that name with rows filed under it (a new profile's default income category Investments), and an
   expense moving money into it counts as booking into it. Without a rule set both guards stay.
 
+### Import: Tracking start date, Gifts, expenses under an income category (walkthrough, 13 Dec 2026)
+
+- **Tracking start date reaches every account** (`frontend/src/features/import/importFlow.ts`).
+  `applyUniversalStartDate` looped over `detectCategories()`, the category column alone, so an
+  account that appears only as a Means of Payment kept no date, and the import dated its starting
+  balance on the import day, after the rows it comes before. It now loops over `mappingValues()`,
+  every name the Category types table lists, and `handleCategoryTypeToggle` gives the date to a
+  name set to Account after it was chosen, unless that name has a date of its own. Test:
+  `features/import/__tests__/trackingStartDate.test.ts`; without the fix only the category
+  column's account gets the date.
+- **An expense row files under an income category of its name only when the rule set sets the name
+  to Income** (`categoryOf`, `namedIncome`), and the mapping step still does, as `ruleRoles` names
+  an account. Map columns types a name the profile has only as an income category as Income
+  (`freshImportTypes`, rule 3), so a new profile's Gifts arrived typed Income without anyone
+  choosing it, and a present bought was stored as an expense inside income Gifts, the opposite of
+  `shared/importCategories.ts`. It now gets an expense Gifts. Transfer rows into Investments, read
+  as expenses in it, likewise get an expense Investments instead of the income one. On the
+  walkthrough's sheet with every default kept, the present (row 64) and the three ETF buys (rows
+  11, 40, 63) move from income Gifts and Investments to new expense categories of those names,
+  which the preview now lists for approval. Tests: the contract scenario "a present under Gifts
+  gets an expense category, though Map columns types Gifts as Income", on D1 and IndexedDB
+  (without the fix both fail at the preview: `new_categories` is empty), and `importPlan.test.ts`.
+- **A note for expense rows that still file under an income category**
+  (`expense_in_income_category`, group `notes`): a name typed Income that the import makes a
+  category for (Interest, an income word to the keyword guess), or a name the rule set keeps in its
+  income category. It names the categories and says to set them to Expense in the mapping step, or
+  after an import to delete it and import again. Test: the contract scenario "the preview names
+  expense rows that would file under an income category", on D1 and IndexedDB.
+
 ### Import: one planner for both runtimes, rows read as the sheet means them, moves recorded twice
 
 - **`shared/importPlan.ts` decides what every row becomes, for the Worker and local-first.**
@@ -154,8 +183,9 @@ All notable changes to Token Circles are documented here. The format is based on
   back as an issue, and each can be switched off through `handling`
   (`accountInCategory`, `transferWithCategory`, `swappedColumns`), which the execute route now reads
   from the request, filtered by `readImportHandling` to the switches and choices it knows. An
-  expense files under an income category of its name only when the name's role is `income`, so a
-  present bought still gets an expense category beside income Gifts.
+  expense files under an income category of its name only when the rule set sets the name to
+  `income` and the mapping step still does (`namedIncome`), so a present bought still gets an
+  expense category beside income Gifts, which Map columns types `income` by default.
 - **Moves recorded twice (`mirrored_move`).** A ledger fed from several accounts' statements holds
   one move between two of them twice, once from each statement. The planner pairs rows that record
   the same move (same two accounts in either typing: Transfer rows, Expense rows read as transfers,

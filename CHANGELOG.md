@@ -31,6 +31,7 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Three short articles answer the why behind a step.** Getting started, Your next step, the circles and Worth a look on Progress link to them on about.tokencircles.com, in a new tab: Getting a year out of your bank under the import step (the day-2 mail links it too), Why one month lies under a month in the red and the months on file, and Your first cushion under the cushion step and its check.
 - **A loan's payments on a chart, right under its card.** Click a loan card to see what you owe from the first payment to the last, with today, your extra payments and the month of the last payment marked on the line.
 - **Add an extra payment from a loan's card.** Its three-dot menu opens the loan's Extra payments with the amount box ready to type in.
+- **The import preview names expense rows headed for an income category**, like interest a card charged under a new category Interest, which Map columns sets to Income from its name. It says which categories they are and how to change them.
 
 ### Changed
 
@@ -56,6 +57,8 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **A present bought under Gifts imports as spending.** Every new profile starts with Gifts and Investments as income categories, so Map columns set both to Income, and the import filed a present bought, or an ETF buy recorded under Investments, inside the income category. Each now gets an expense category of that name. To keep a name's expenses in its income category, like reimbursements, set the name to Income in your import rules.
+- **Tracking start date reaches every account on Map columns.** An account that appears only under Means of Payment kept no start date, so its starting balance was dated on the day of the import, after the rows it comes before. A name you set to Account after choosing the date takes it too.
 - **An expense into one of your own accounts imports as a transfer.** A row typed Expense whose Category is one of your accounts, like a savings pocket, moved money to yourself, so it now moves it from the Means of Payment into that account instead of counting it as spending.
 - **A transfer to a category imports as spending in it**, and a transfer from a category as income in it, where the import held such rows back before. A refund with Means of Payment and Category the wrong way round lands in its account, as money back in its category.
 - **Import only new keeps a sheet's repeated rows.** Two identical rows on one day, like two card fees, are real repeats in a sheet, so they all import, and rows already in the app are still skipped one for one. Bank statements still leave out the rows that overlapping statements repeat.
