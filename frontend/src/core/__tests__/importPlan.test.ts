@@ -369,6 +369,70 @@ describe('what an import creates', () => {
   })
 })
 
+describe('expense rows filed under an income category', () => {
+  const found = (result: ReturnType<typeof plan>) =>
+    result.issues.find((issue) => issue.kind === 'expense_in_income_category')
+
+  it('names them where a name set to Income makes an income category for them', () => {
+    // "Interest" is an income word, so Map columns types it Income: card interest paid would
+    // land in an income category, and nothing said so.
+    const result = plan(
+      [
+        row('Interest', 'Card', 'Expense'),
+        row('Interest', 'Card', 'Expense', { date: '2026-04-01' }),
+        row('Groceries', 'Card', 'Expense'),
+      ],
+      { categoryTypes: { Interest: 'income', Groceries: 'expense' } }
+    )
+    expect(result.categories).toEqual([{ name: 'Interest', key: 'interest', type: 'income' }])
+    expect(found(result)).toEqual({
+      kind: 'expense_in_income_category',
+      group: 'notes',
+      rows: [0, 1],
+      names: ['Interest'],
+      message:
+        '2 Expense rows file under Interest, an income category. To give them an expense category instead, set Interest to Expense in the mapping step.',
+    })
+  })
+
+  it('names them where the rule set keeps them in its income category', () => {
+    const result = plan(
+      [row('Gifts', 'Checking', 'Expense'), row('Salary', 'Checking', 'Expense')],
+      {
+        categoryTypes: { Gifts: 'income', Salary: 'income' },
+        ruleRoles: { Gifts: 'income', Salary: 'income' },
+      }
+    )
+    expect(found(result)).toMatchObject({ rows: [0, 1], names: ['Gifts', 'Salary'] })
+    expect(found(result)?.message).toBe(
+      '2 Expense rows file under Gifts and Salary, which are income categories. To give them expense categories instead, set Gifts and Salary to Expense in the mapping step.'
+    )
+  })
+
+  it('says how to undo it once the rows are in', () => {
+    const result = plan([row('Interest', 'Card', 'Expense')], {
+      categoryTypes: { Interest: 'income' },
+      preview: false,
+    })
+    expect(found(result)?.message).toBe(
+      '1 Expense row was filed under Interest, an income category. To give it an expense category instead, delete this import under Recent imports and import again with Interest set to Expense in the mapping step.'
+    )
+  })
+
+  it('says nothing of an expense that gets an expense category, or none', () => {
+    const result = plan(
+      [
+        row('Gifts', 'Checking', 'Expense'),
+        row('Interest', 'Card', 'Expense'),
+        row('Salary', 'Checking', 'Income'),
+      ],
+      { categoryTypes: { Gifts: 'income', Interest: 'income' }, approvedCategories: ['gifts'] }
+    )
+    expect(result.rows.map((r) => r.category)).toEqual([{ make: 'gifts' }, null, { id: SALARY }])
+    expect(found(result)).toBeUndefined()
+  })
+})
+
 describe('duplicates', () => {
   const stored = (over: Partial<ExistingImportTransaction>): ExistingImportTransaction => ({
     date: '2026-03-01',

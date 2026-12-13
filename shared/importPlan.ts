@@ -371,6 +371,7 @@ export interface ImportRevertedRow {
 }
 
 export type ImportIssueKind =
+  | 'expense_in_income_category'
   | 'expense_into_account'
   | 'income_from_account'
   | 'transfer_to_category'
@@ -529,6 +530,13 @@ export function importIssueMessage(
       : 'they were imported';
   const n = `${rows} ${one ? 'row' : 'rows'}`;
   switch (kind) {
+    case 'expense_in_income_category': {
+      const where = single ? `${list}, an income category` : `${list}, which are income categories`;
+      const instead = `To give ${one ? 'it' : 'them'} ${single ? 'an expense category' : 'expense categories'} instead`;
+      return preview
+        ? `${rows} Expense ${one ? 'row files' : 'rows file'} under ${where}. ${instead}, set ${list} to Expense in the mapping step.`
+        : `${rows} Expense ${one ? 'row was' : 'rows were'} filed under ${where}. ${instead}, delete this import under Recent imports and import again with ${list} set to Expense in the mapping step.`;
+    }
     case 'expense_into_account':
       return `${rows} Expense ${one ? 'row' : 'rows'} ${has} an account as ${its} Category (${list}), so ${imports} as ${one ? 'a transfer' : 'transfers'} from the Means of Payment into that account.`;
     case 'income_from_account':
@@ -582,6 +590,7 @@ export function importIssueMessage(
 }
 
 const ISSUE_GROUP: Record<ImportIssueKind, ImportIssueGroup> = {
+  expense_in_income_category: 'notes',
   expense_into_account: 'read_differently',
   income_from_account: 'read_differently',
   transfer_to_category: 'read_differently',
@@ -1525,6 +1534,21 @@ export function planImport(
       if (row.type === pass) categoryByIndex.set(row.index, categoryOf(row));
     }
   }
+  // Expense rows that still file under an income category: a name typed Income that the import
+  // makes a category for, or one the rule set keeps in its income category. Named in section 7,
+  // as Income is often a default nobody chose.
+  const expenseInIncome = { rows: [] as number[], names: [] as string[] };
+  for (const row of survivors) {
+    const ref = row.type === 'expense' ? (categoryByIndex.get(row.index) ?? null) : null;
+    if (ref === null) continue;
+    const filed =
+      'id' in ref
+        ? catalog.categories.find((category) => category.id === ref.id)
+        : toMake.find((made) => made.key === ref.make);
+    if (filed?.type !== 'income') continue;
+    expenseInIncome.rows.push(row.index);
+    if (!expenseInIncome.names.includes(filed.name)) expenseInIncome.names.push(filed.name);
+  }
 
   const refOf = (key: string | null, id: number | null): AccountRef | null => {
     if (key !== null && plannedByKey.has(key)) return { planned: key };
@@ -1619,6 +1643,20 @@ export function planImport(
         keptDate: kept.date,
         otherDate: other.date,
       })),
+    });
+  }
+  if (expenseInIncome.rows.length > 0) {
+    issues.push({
+      kind: 'expense_in_income_category',
+      group: ISSUE_GROUP.expense_in_income_category,
+      rows: expenseInIncome.rows,
+      names: expenseInIncome.names,
+      message: importIssueMessage(
+        'expense_in_income_category',
+        expenseInIncome.rows.length,
+        expenseInIncome.names,
+        preview
+      ),
     });
   }
 

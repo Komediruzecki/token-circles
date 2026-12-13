@@ -175,6 +175,32 @@ export const imports = [
     }
   ),
 
+  scenario(
+    'the preview names expense rows that would file under an income category',
+    async (api, expect) => {
+      // "Interest" is an income word, so Map columns types it Income, and the interest a card
+      // charged would go into an income category the import makes.
+      await account(api, expect, 'Everyday', 1000);
+      const rows = [
+        ['2026-11-30', 'Card interest', '-4.20', 'Interest', 'Everyday', 'expense'],
+        ['2026-12-01', 'Market', '-20', 'Food', 'Everyday', 'expense'],
+      ];
+      const categoryTypes = freshImportTypes(rows, MAPPING, { accounts: ['Everyday'] });
+      expect(categoryTypes).toMatchObject({ Interest: 'income', Food: 'expense' });
+      const preview = await api.post('/api/import/execute', {
+        rows,
+        mapping: MAPPING,
+        categoryTypes,
+        defaultCurrency: 'EUR',
+        dry_run: true,
+      });
+      expectOk(expect, preview, 'POST /api/import/execute (preview)');
+      expect(
+        (preview.body.issues as Json[]).find((i) => i.kind === 'expense_in_income_category')
+      ).toMatchObject({ group: 'notes', rows: [0], names: ['Interest'] });
+    }
+  ),
+
   scenario('an import previews what it would create, and writes nothing', async (api, expect) => {
     await account(api, expect, 'Everyday', 1000);
     await addCategory(api, expect, 'Food');
