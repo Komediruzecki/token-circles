@@ -132,6 +132,10 @@ due, a budget about to run over. The logo's satellite is its one fixed place. Ta
 today it has 48 declarations outside the themes, many decorative (orbital dividers, pills,
 toggles, the branded scrollbar's gradient) and on the circle being worked on (`--circle-now`).
 
+When several things in a view are time-sensitive, the soonest takes the accent and the rest say it
+in words. A panel that opens over a page counts as its own view. A badge's face is artwork and
+keeps its band's metal; nothing beside it takes the warm accent.
+
 **Status badges are solid fills.** On Track, Over, Warning and the savings badges are a solid,
 darker fill with text in `--on-fill`. Today they are solid fills with white text; `--on-fill` and
 the darker fills arrive with the open accessibility fix (#694).
@@ -166,19 +170,21 @@ Rules:
 - At most one moving orbit on screen at a time.
 - Every orbit has a text equivalent for screen readers, or is `aria-hidden` beside text that says
   the same.
+- A share is drawn as bars, not as a ring.
 
 The orbit components that exist today, and what each one means:
 
-| Component                                                                    | Meaning                            |
-| ---------------------------------------------------------------------------- | ---------------------------------- |
-| `PeriodOrbit` (the period picker: months on a ring around the year)          | A cycle in time                    |
-| `GuidedOrbit` (quick entry; its ring fills as you answer)                    | Progress                           |
-| `Dashboard/OrbitGauge` (a ring gauge with a goal tick)                       | Progress                           |
-| `guidance/CircleGlyph` (one of the seven circles, filling)                   | Progress                           |
-| `AccountConstellation` (net worth as a core, accounts as satellites)         | Membership                         |
-| `SectionRail` (a page's sections as planets on the right edge, desktop only) | A place                            |
-| `OrbitSpinner`, `OrbitBootScreen`                                            | Loading, the one allowed exception |
-| `Logo` (`LogoMark`: core, dashed ring, warm satellite)                       | The mark itself                    |
+| Component                                                                                               | Meaning                            |
+| ------------------------------------------------------------------------------------------------------- | ---------------------------------- |
+| `PeriodOrbit` (the period picker: months on a ring around the year)                                     | A cycle in time                    |
+| `GuidedOrbit` (quick entry; its ring fills as you answer)                                               | Progress                           |
+| `Dashboard/OrbitGauge` (a ring gauge with a goal tick)                                                  | Progress                           |
+| `Dashboard` budget orbit (outer ring: the month, with today and the bills due; inner arc: spent budget) | A cycle in time, and progress      |
+| `guidance/CircleGlyph` (one of the seven circles, filling)                                              | Progress                           |
+| `AccountConstellation` (net worth as a core, accounts as satellites)                                    | Membership                         |
+| `SectionRail` (a page's sections as planets on the right edge, desktop only)                            | A place                            |
+| `OrbitSpinner`, `OrbitBootScreen`                                                                       | Loading, the one allowed exception |
+| `Logo` (`LogoMark`: core, dashed ring, warm satellite)                                                  | The mark itself                    |
 
 Behind the redesign gate, the rail adds two: its tokens and the moon (A place) and the household
 chip, the primary profile's token with a satellite for each other profile in view (Membership).
@@ -405,6 +411,25 @@ row on the Subscriptions tab, Refresh Prices beside the Holdings heading.
   drawer, so none lies over its rows or the toggle. A dialog opened from the drawer closes the
   drawer first, so focus returns to the toggle afterwards and no toast ever sits over a drawer row.
 
+### Target, phase two: the Dashboard's header and focus
+
+- **One row:** the page's `h1`, the period, the focus pills, then three icon buttons: search,
+  notifications, views. No app name (the rail carries the mark) and no profile (the household chip
+  is in the rail's foot). From 769 to 1199 px the pills take a second row. On a phone there are
+  three rows: title and buttons, period, pills.
+- **The period** is a stepper and a label. The label opens the period picker, which holds the quick
+  periods.
+- **Focus** is one of five presets: Overview, Spending, Subscriptions, Wealth, Progress. Each is an
+  ordered layout with one hero and answers one question. The pills are filter chips, so they are
+  fully round; the lit one is filled with `--primary` and its label takes `--on-primary`. The choice
+  is kept on the device and in the link. Arrow keys move between pills and never step the period.
+- **Icon buttons** are 36 px with an 8 px corner, 44 px to a fingertip. They are not discs: a disc
+  is a place or a person. Each opens a panel under itself, 400 px wide, on the floating surface,
+  which ends above the add button. Escape closes it and returns focus to its button.
+- **A placeholder says so.** Until search and the activity centre are built, their panels say what
+  will be there and link to what exists. The bell shows no dot. Before the gate opens for everyone,
+  a placeholder works or is removed.
+
 ## 8. Motion
 
 Motion explains something or it does not ship. CSS transitions or the Web Animations API only; no
@@ -426,9 +451,9 @@ four places with a fallback and never defined.
 
 ### Rules
 
-- Animate `transform`, `opacity` and `clip-path` only. Never `width`, `height` or layout.
-  Target: the rail in phase one, every page in phase two. Today 99 transitions name a layout
-  property or `all` (85 of them `all`, 12 `width`).
+- Animate `transform`, `opacity` and `clip-path` only, and `stroke-dashoffset` to draw one line or
+  one arc. Never `width`, `height` or layout. A colour or a shadow may ease at `--motion-fast` as
+  hover feedback: that is a state, not a movement.
 - One moving thing at a time. Target, checked page by page in phase two.
 - With `prefers-reduced-motion: reduce`, every duration is 0 except opacity fades of up to 120 ms.
   Today 21 stylesheets have a reduced-motion block; several moving parts, the sidebar among them,
@@ -436,17 +461,42 @@ four places with a fallback and never defined.
 
 ### What moves, and why (behind the redesign gate)
 
-| Element       | Motion                                                                             | Why                                       |
-| ------------- | ---------------------------------------------------------------------------------- | ----------------------------------------- |
-| Rail token    | after a 120 ms dwell a pill is revealed by `clip-path` in 200 ms                   | shows what the token is before you commit |
-| Satellites    | fade out with their token's pill, at its pace, and back as it goes                 | no dot sits on the pill                   |
-| Orbit flyout  | opens from its token by `clip-path: circle()`, 280 ms; closes after a 250 ms grace | the group reads as one set                |
-| The moon      | travels to the new page's token in one 320 ms move                                 | tells you where you went                  |
-| Lit token     | `clip-path: circle()` from the moon's side: out in 120 ms, while in takes 320 ms   | never fades or blinks, never all dark     |
-| Pin and unpin | labels fade; the column changes width in one step                                  | no per-frame layout                       |
+| Element       | Motion                                                                                                                                                          | Why                                               |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
+| Rail token    | after a 120 ms dwell a pill is revealed by `clip-path` in 200 ms                                                                                                | shows what the token is before you commit         |
+| Satellites    | fade out with their token's pill, at its pace, and back as it goes                                                                                              | no dot sits on the pill                           |
+| Orbit flyout  | opens from its token by `clip-path: circle()`, 280 ms; closes after a 250 ms grace                                                                              | the group reads as one set                        |
+| The moon      | travels to the new page's token in one 320 ms move                                                                                                              | tells you where you went                          |
+| Lit token     | `clip-path: circle()` from the moon's side: out in 120 ms, while in takes 320 ms                                                                                | never fades or blinks, never all dark             |
+| Pin and unpin | labels fade; the column changes width in one step                                                                                                               | no per-frame layout                               |
+| The page      | opens through `clip-path: circle()` from the destination's token, 320 ms, on the moon's clock; a 1.5 px accent line rides the edge and fades in the last 120 ms | tells you where you went, and from where          |
+| Focus pill    | the lit pill travels by `clip-path: inset()` in 200 ms; the layout below swaps with a 120 ms fade                                                               | one control, five layouts                         |
+| Summary mark  | travels to the chosen row in 200 ms; the hero's plot, title and sentence cross-fade in 120 ms                                                                   | shows which figure the chart draws                |
+| Hero chart    | draws once when it first has data in a visit, 320 ms                                                                                                            | shows the direction of time; no other chart draws |
+| A figure      | cross-fades in place in 120 ms when its value changes; an unchanged figure does not move                                                                        | shows which numbers changed                       |
+| Header panel  | opens from its button by `clip-path: circle()`, 200 ms; closes by a 120 ms fade                                                                                 | the panel belongs to that button                  |
+| Earned badge  | lit once by the token's circle wipe, 320 ms, the first time it is on screen                                                                                     | shows which badge is new                          |
 
 Phase two adds: a comparison's figures cross-fade when a template changes (shows which numbers
 changed), and a balance chart's lines draw once on first view.
+
+**The page change (Target, phase two).** One move: the moon leaves, the token lights and the page
+opens on the same frame, for `--motion-slow`, with `--ease-standard`. Nothing else moves until it
+ends. It uses the View Transitions API, with the rail, the add button, the phone strip and toasts
+lifted out of the snapshot; a browser without the API swaps the page at once. The old page stays up
+to 100 ms for the new page's code and first figures. On a phone, a page chosen in the drawer is
+swapped under the scrim, and the drawer's slide is the move. Two page changes in a row under 45
+frames a second turn the wipe off for the session. Under reduced motion the page swaps at once.
+
+**Loading (Target, phase two).** A card is drawn at its size before its figures come: its frame,
+title and sentence are real, and blocks stand where figures and plots will be. Nothing moves when
+they land: the blocks give way in a 120 ms fade, all that arrived together at once. After 400 ms of
+waiting the blocks pulse in opacity on one clock, the one loop besides the spinner; under reduced
+motion they do not. After 12 s the pulse stops, and the card says so and offers Retry.
+
+**A figure that changes (Target, phase two).** When the period or the data changes, a figure whose
+value changed cross-fades in place. It never counts, rolls or slides. If the new value is not there
+after 100 ms, a block takes its place: an old figure never stands under a new period's name.
 
 ### Never
 
@@ -466,6 +516,16 @@ Target, phase two: the page audit checks every chart against these.
 - Charts are set in the app's text face. Today the charts on pages use Chart.js's default family;
   behind the redesign gate they use the text face. The charts inside PDF reports follow the
   report's own fonts (section 2).
+- **The Summary drives the hero (Target, phase two).** The Summary card lists Net worth, Income,
+  Expenses and Kept. The chosen row drives the chart beside it: the chart draws that figure by
+  month over the 12 months ending with the period, and its sentence names the figure, the change
+  and the period. One row is always chosen; Kept is chosen first.
+- A line chart labels its scale: at least the lowest and the highest gridline, in the app's amount
+  format. Points are joined by straight segments. An area is filled only when the axis starts at
+  zero.
+- A ranked list of bars uses one hue, the accent. A category is named by its label and icon.
+- The Dashboard's charts are SVG, drawn from the theme's tokens, with a tooltip in HTML. Chart.js
+  stays on Analytics and the calculators until their audit.
 
 ## 10. States
 
@@ -532,3 +592,16 @@ None of these appear in the app, on the about site or in a film:
 | 2026-12-11 | Rail code that stalled takes the column when it comes, also after the rail is drawn again                    | A stall is not a failure: the same request is still on its way, and the column only stands in for it                                            |
 | 2026-12-11 | A rail request that stalls and then fails reloads nothing by itself                                          | The column already offers Reload, and a reload of its own could take what the person is typing in the page                                      |
 | 2026-12-11 | With profiles but none in view, the chip says "No profile selected"                                          | "Not Logged In" is wrong for someone who keeps their data in the browser and is logged in to nothing                                            |
+| 2026-12-13 | The Dashboard's header is one row: title, period, focus, then search, notifications and views                | The rail shows the mark and the household chip the profile; two rows of controls stood above the first figure                                   |
+| 2026-12-13 | Five focus presets: Overview, Spending, Subscriptions, Wealth, Progress                                      | One page answered every question at once, and its first figure came 45% down the first screen                                                   |
+| 2026-12-13 | The Summary card takes the place of the four metric cards, and its chosen row drives the hero chart          | The four sparklines had no scale: a 2% move and a 50% drop looked the same                                                                      |
+| 2026-12-13 | Kept is the row chosen first                                                                                 | Net worth does not follow the period, so the hero would not answer to the period control                                                        |
+| 2026-12-13 | A page change is one circle wipe from the destination's token, on the moon's clock                           | It tells where you went with the rail's own move; a dissolve into tokens needs an animated mask and adds a stage to every navigation            |
+| 2026-12-13 | The old page waits up to 100 ms for the new page's figures                                                   | Figures that come in 50 ms never show a loading state                                                                                           |
+| 2026-12-13 | A changed figure cross-fades in place; digits never roll                                                     | Rolling digits delay reading the figure, as counting up does                                                                                    |
+| 2026-12-13 | `stroke-dashoffset` may draw one line or arc                                                                 | Section 8 promised that a balance chart's line draws once, and the three allowed properties cannot draw a stroke                                |
+| 2026-12-13 | The Dashboard's charts are SVG; Chart.js stays elsewhere for now                                             | Chart.js animates with its own engine, plays under reduced motion, and cannot follow forced colours or the keyboard                             |
+| 2026-12-13 | A share is drawn as bars; the category orbits leave the Dashboard                                            | A ring means a cycle, progress, membership or a place                                                                                           |
+| 2026-12-13 | Ranked bars use one hue                                                                                      | Five category hues read as income, expense and the warm accent                                                                                  |
+| 2026-12-13 | The Sankey leaves the Dashboard and the budget radar is hidden                                               | With two categories the Sankey spent two thirds of a row on three numbers; the radar's sweep loops                                              |
+| 2026-12-13 | Levels and points stay in mockups                                                                            | A level drawn for a real profile is a figure the app did not work out                                                                           |

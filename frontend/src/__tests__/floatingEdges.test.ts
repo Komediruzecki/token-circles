@@ -40,6 +40,11 @@ const FLOATING: ReadonlyArray<readonly [file: string, selector: string, what: st
   ['components/SectionRail.module.css', '.rail', 'the section rail down the right edge'],
   ['components/SectionRail.module.css', '.tip', "the section rail's labels"],
   ['components/PasskeyNudge.module.css', '.nudge', 'the passkey offer after a sign-in'],
+  [
+    'features/dashboardRedesign/HeaderPanel.module.css',
+    '.panel',
+    'the redesigned dashboard header panels',
+  ],
 ]
 
 /**
@@ -193,6 +198,7 @@ const TEXT_ON_FLOATING: ReadonlyArray<readonly [file: string, inside: RegExp]> =
   ['components/Toast.module.css', /^\.(?!toastContainer\b)/],
   ['components/SectionRail.module.css', /\.tip\b/],
   ['components/PasskeyNudge.module.css', /^\./],
+  ['features/dashboardRedesign/HeaderPanel.module.css', /^\./],
 ]
 
 /** Text needs 4.5:1 on whatever it is painted on (WCAG 1.4.3). */

@@ -1,0 +1,269 @@
+/* Redesigned Dashboard header (DESIGN.md section 7):
+   - 1200 px and up: one compact 48 px row (title, period, focus pills, 3 icon buttons).
+   - 769 to 1199 px: two rows (focus pills take the second row).
+   - 768 px and below: three rows (title + icon buttons, period, horizontally scrollable pills). */
+
+.header {
+  display: grid;
+  grid-template-columns: auto auto 1fr auto;
+  grid-template-areas: 'title period focus actions';
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  margin-bottom: 16px;
+  position: relative;
+  background: var(--bg);
+}
+
+.headerSticky {
+  position: sticky;
+  top: 0;
+  z-index: 25;
+  padding: 8px 0;
+  margin-top: -8px;
+  border-bottom: 1px solid transparent;
+}
+
+.headerStuck {
+  border-bottom-color: var(--border);
+}
+
+.titleWrap {
+  grid-area: title;
+  min-width: 0;
+}
+
+.titleWrap h1 {
+  margin: 0;
+  font-size: 24px;
+  line-height: 1.2;
+}
+
+.periodWrap {
+  grid-area: period;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 36px;
+  padding: 0 4px;
+  background: var(--card-bg);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+}
+
+.stepBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.stepBtn:hover {
+  background: var(--surface-hover, var(--bg-secondary));
+  color: var(--text-primary, var(--text));
+}
+
+.stepBtn:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.periodLabelBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-primary, var(--text));
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.periodLabelBtn:hover {
+  background: var(--surface-hover, var(--bg-secondary));
+}
+
+.periodLabelBtn:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.focusWrap {
+  grid-area: focus;
+  display: flex;
+  justify-content: center;
+  min-width: 0;
+}
+
+.focusList {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  background: var(--card-bg);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.focusList::-webkit-scrollbar {
+  display: none;
+}
+
+.focusPill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 30px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.focusPill:hover {
+  color: var(--text-primary, var(--text));
+  background: var(--surface-hover, var(--bg-secondary));
+}
+
+.focusPill:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.focusPillActive {
+  background: var(--primary);
+  color: var(--on-primary);
+  font-weight: 600;
+}
+
+.focusPillActive:hover {
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
+.actionsWrap {
+  grid-area: actions;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  justify-self: end;
+}
+
+.iconBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--card-bg);
+  color: var(--text-secondary);
+  cursor: pointer;
+  position: relative;
+}
+
+.iconBtn:hover {
+  background: var(--surface-hover, var(--bg-secondary));
+  color: var(--text-primary, var(--text));
+}
+
+.iconBtn:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.iconBtnActive {
+  border-color: var(--primary);
+  color: var(--text-primary, var(--text));
+}
+
+@media (max-width: 1199px) and (min-width: 769px) {
+  .header {
+    grid-template-columns: auto auto 1fr;
+    grid-template-areas:
+      'title period actions'
+      'focus focus focus';
+    row-gap: 10px;
+  }
+
+  .focusWrap {
+    justify-content: flex-start;
+  }
+}
+
+@media (max-width: 768px) {
+  .header {
+    grid-template-columns: 1fr auto;
+    grid-template-areas:
+      'title actions'
+      'period period'
+      'focus focus';
+    row-gap: 10px;
+  }
+
+  .headerSticky {
+    top: var(--rail-strip, 44px);
+  }
+
+  .periodWrap {
+    justify-self: stretch;
+    justify-content: space-between;
+    height: 44px;
+  }
+
+  .stepBtn {
+    width: 36px;
+    height: 36px;
+  }
+
+  .periodLabelBtn {
+    height: 36px;
+  }
+
+  .focusWrap {
+    justify-content: flex-start;
+  }
+
+  .focusPill {
+    height: 38px;
+    padding: 0 14px;
+  }
+
+  .iconBtn {
+    width: 44px;
+    height: 44px;
+  }
+}
+
+@media (pointer: coarse) {
+  .iconBtn {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .stepBtn {
+    min-width: 36px;
+    min-height: 36px;
+  }
+}
