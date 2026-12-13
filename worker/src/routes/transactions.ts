@@ -17,6 +17,7 @@ import { requireAuth } from '../auth';
 import { getProfileId, getProfileIds, ownsProfile } from '../profile';
 import { accept, HttpError, refuse } from '../http';
 import { recalcGoalsByCategory } from '../recalc-goals';
+import { reversibleTransferGroups, unlinkTransferGroups } from '../transfer-halves';
 import { normalizedTransactionAmountSql } from '../transaction-amount';
 import { autoApplyTagRules } from '../tag-rules';
 import { excludeCategorySql } from '../category-exclusion';
@@ -52,6 +53,24 @@ const CROSS_PROFILE_LEG_CONFLICT =
   'This transaction is one half of a transfer between two profiles. Reverse the transfer under Who owes whom in Settings (Exports tab), which removes both halves together.';
 
 const CROSS_PROFILE_SAFE_EDIT_KEYS = new Set(['reconciled', 'notes']);
+
+/**
+ * Before these rows are edited (beyond notes and reconciled) or deleted: a 409 when one of them
+ * is a transfer half the person can still reverse, and otherwise the groups whose link the write
+ * drops. A half whose transfer can no longer be reversed is the person's to change
+ * (transfer-halves.ts).
+ */
+async function halvesToUnlink(c: Context<AppEnv>, rows: readonly TxRow[]): Promise<string[]> {
+  const linked = rows.filter((row) => row.transfer_group_id);
+  if (linked.length === 0) return [];
+  const reversible = await reversibleTransferGroups(
+    c.env.DB,
+    c.get('userId'),
+    linked.map((row) => ({ id: Number(row.id), transfer_group_id: row.transfer_group_id }))
+  );
+  if (reversible.size > 0) throw new HttpError(409, CROSS_PROFILE_LEG_CONFLICT);
+  return [...new Set(linked.map((row) => String(row.transfer_group_id)))];
+}
 
 /** Base-currency value used for all account-balance math (amount_local first). */
 export function baseAmount(tx: { amount: number; amount_local?: number | null }): number {
@@ -549,8 +568,8 @@ transactionsRoutes.put('/api/transactions/bulk', requireAuth, async (c) => {
   const idChunks = chunkIds(ids, Math.max(1, 90 - pids.length));
 
   if (typeof action === 'string' && action.toLowerCase() === 'delete') {
-    // Pass 1: inspect every chunk before mutating so a single cross-profile transfer leg in any
-    // chunk rejects the entire bulk delete atomically with 409 Conflict.
+    // Pass 1: inspect every chunk before mutating so a single transfer half the person can still
+    // reverse, in any chunk, rejects the entire bulk delete atomically with 409 Conflict.
     const chunkBatches: D1PreparedStatement[][] = [];
     const affectedCategories = new Set<number>();
     for (const chunk of idChunks) {
@@ -565,9 +584,7 @@ transactionsRoutes.put('/api/transactions/bulk', requireAuth, async (c) => {
         ...pids,
         ...chunk
       );
-      if (txRows.some((tx) => tx.transfer_group_id)) {
-        throw new HttpError(409, CROSS_PROFILE_LEG_CONFLICT);
-      }
+      const unlink = await halvesToUnlink(c, txRows);
       const stmts: D1PreparedStatement[] = [];
       for (const tx of txRows) {
         if (tx.category_id) affectedCategories.add(tx.category_id);
@@ -604,6 +621,7 @@ transactionsRoutes.put('/api/transactions/bulk', requireAuth, async (c) => {
           );
         }
       }
+      if (unlink.length > 0) stmts.push(unlinkTransferGroups(c.env.DB, unlink));
       // Reversals and the delete for this chunk commit atomically; the DELETE is pushed last so its
       // changes count is the final result in the batch.
       stmts.push(
@@ -723,9 +741,7 @@ transactionsRoutes.put('/api/transactions/bulk', requireAuth, async (c) => {
         ...pids,
         ...chunk
       );
-      if (touchesCrossProfileField && rows.some((row) => row.transfer_group_id)) {
-        throw new HttpError(409, CROSS_PROFILE_LEG_CONFLICT);
-      }
+      const unlink = touchesCrossProfileField ? await halvesToUnlink(c, rows) : [];
       for (const row of rows) {
         // Validate the row AS IT WILL BE after this update. Among invariant-relevant fields
         // only `type` is bulk-editable (amount/account ids are not), and a type change clears
@@ -745,6 +761,7 @@ transactionsRoutes.put('/api/transactions/bulk', requireAuth, async (c) => {
           stmts.push(...typeChangeBalanceStmts(c.env.DB, inClause, pids, row, newType));
         }
       }
+      if (unlink.length > 0) stmts.push(unlinkTransferGroups(c.env.DB, unlink));
       // Balance corrections and the row UPDATE for this chunk commit atomically; the UPDATE is
       // pushed last so its changes count is the final result in the batch.
       stmts.push(
@@ -1064,12 +1081,11 @@ transactionsRoutes.put('/api/transactions/:id', requireAuth, async (c) => {
   if (!oldTx) throw new HttpError(404, 'Not found');
 
   const patch = accept(checkTransactionEdit(body, oldTx, await transactionDefaults(c, pid)));
-  if (
-    oldTx.transfer_group_id &&
-    Object.entries(patch).some(([k, v]) => v !== undefined && !CROSS_PROFILE_SAFE_EDIT_KEYS.has(k))
-  ) {
-    throw new HttpError(409, CROSS_PROFILE_LEG_CONFLICT);
-  }
+  const unlink = Object.entries(patch).some(
+    ([k, v]) => v !== undefined && !CROSS_PROFILE_SAFE_EDIT_KEYS.has(k)
+  )
+    ? await halvesToUnlink(c, [oldTx])
+    : [];
   // Only the links the edit changes: an unchanged link on a legacy row must not block it.
   await refuseForeignLinks(c.env.DB, pid, patch);
 
@@ -1179,6 +1195,8 @@ transactionsRoutes.put('/api/transactions/:id', requireAuth, async (c) => {
   if (!newAccountId && newTransferAccountId && newType === 'transfer') {
     stmts.push(bal(newAmountLocal, newTransferAccountId));
   }
+  // A half whose transfer can no longer be reversed: the edit drops the link on both halves.
+  if (unlink.length > 0) stmts.push(unlinkTransferGroups(c.env.DB, unlink, guard));
 
   // The row itself goes LAST, so every balance statement above still matched the pre-state.
   stmts.push(
@@ -1224,9 +1242,7 @@ transactionsRoutes.delete('/api/transactions/:id', requireAuth, async (c) => {
   // The pre-fetched row shares the DELETE's WHERE clause, so a missing row means 404 — check it
   // up front so the balance reversal and the delete can commit as one atomic batch.
   if (!tx) throw new HttpError(404, 'Not found');
-  if (tx.transfer_group_id) {
-    throw new HttpError(409, CROSS_PROFILE_LEG_CONFLICT);
-  }
+  const unlink = await halvesToUnlink(c, [{ ...tx, id: Number(id) }]);
 
   const v = baseAmount(tx);
   // Same guard as the edit path: the reversal below is computed from a row read before the write,
@@ -1254,6 +1270,8 @@ transactionsRoutes.delete('/api/transactions/:id', requireAuth, async (c) => {
   if (tx.transfer_account_id && tx.type === 'transfer' && !tx.account_id) {
     stmts.push(bal(-v, tx.transfer_account_id));
   }
+  // A half whose transfer can no longer be reversed: the other half stays, without its link.
+  if (unlink.length > 0) stmts.push(unlinkTransferGroups(c.env.DB, unlink, guard));
 
   // The DELETE goes last, so the reversals above still saw the row they were computed from.
   stmts.push(

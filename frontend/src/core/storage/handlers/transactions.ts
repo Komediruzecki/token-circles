@@ -49,6 +49,40 @@ const CROSS_PROFILE_LEG_CONFLICT =
 
 const CROSS_PROFILE_SAFE_EDIT_KEYS = new Set(['reconciled', 'notes'])
 
+/**
+ * The groups among these halves whose other half is still on this device. Their transfer can be
+ * reversed under Who owes whom, so the halves stay locked. A half whose partner is gone can never
+ * be reversed: it is the person's to edit or delete, and an edit drops its link. The Worker frees
+ * every half whose other half is out of reach the same way (worker/src/transfer-halves.ts);
+ * local-first holds every profile, so a missing partner is the only way a half gets there.
+ */
+async function reversibleGroups(
+  halves: readonly { id: unknown; transfer_group_id?: unknown }[]
+): Promise<Set<string>> {
+  const groups = new Set(
+    halves
+      .map((half) => half.transfer_group_id)
+      .filter((group): group is string => typeof group === 'string' && group !== '')
+  )
+  if (groups.size === 0) return new Set()
+  const own = new Set(halves.map((half) => Number(half.id)))
+  const reversible = new Set<string>()
+  for (const row of await (await getDB()).getAll('transactions')) {
+    const group: unknown = row.transfer_group_id
+    if (typeof group === 'string' && groups.has(group) && !own.has(Number(row.id))) {
+      reversible.add(group)
+    }
+  }
+  return reversible
+}
+
+/** A patch that also drops the row's link to a transfer that can no longer be reversed. */
+const unlinkedPatch = <T extends object>(patch: T) => ({
+  ...patch,
+  transfer_group_id: null,
+  transfer_role: null,
+})
+
 function extractRowTagIds(row: Record<string, any>): number[] {
   const out: number[] = []
   if (Array.isArray(row.tag_ids)) {
@@ -340,9 +374,12 @@ export async function transactionsUpdate(
     return refuse(checked.fields)
   }
   const patch = checked.value
-  if (
-    before.transfer_group_id &&
+  const unlink =
+    Boolean(before.transfer_group_id) &&
     Object.entries(patch).some(([k, v]) => v !== undefined && !CROSS_PROFILE_SAFE_EDIT_KEYS.has(k))
+  if (
+    unlink &&
+    (await reversibleGroups([{ id, transfer_group_id: before.transfer_group_id }])).size > 0
   ) {
     return json({ error: CROSS_PROFILE_LEG_CONFLICT }, 409)
   }
@@ -350,7 +387,10 @@ export async function transactionsUpdate(
   if (Object.keys(foreign).length > 0) return refuse(foreign)
   // Nothing to change: a save that changed only the tags, which go in a request of their own.
   if (Object.keys(patch).length === 0) return ok()
-  await adapter.updateTransaction(id, patch as Parameters<typeof adapter.updateTransaction>[1])
+  await adapter.updateTransaction(
+    id,
+    (unlink ? unlinkedPatch(patch) : patch) as Parameters<typeof adapter.updateTransaction>[1]
+  )
   // Recompute both the previous and new category (an edit may re-categorize the tx).
   const oldCat = toCat(before.category_id)
   const newCat = patch.category_id !== undefined ? patch.category_id : oldCat
@@ -367,7 +407,7 @@ export async function transactionsDelete(
   const profileId = await writeProfileIdFromHeaders(headers)
   const before = await currentProfileRecord('transactions', id, profileId)
   if (!before) return notFound('Transaction')
-  if (before.transfer_group_id) {
+  if ((await reversibleGroups([{ id, transfer_group_id: before.transfer_group_id }])).size > 0) {
     return json({ error: CROSS_PROFILE_LEG_CONFLICT }, 409)
   }
   await adapter.deleteTransaction(id)
@@ -470,12 +510,16 @@ export async function transactionsBulk(body: unknown, headers?: HeadersInit): Pr
       // committed, so a repeated id read back undefined and was skipped. Checking ownership
       // up front instead would otherwise count the same row twice.
       const owned: number[] = []
+      const halves: { id: number; transfer_group_id?: unknown }[] = []
       for (const id of new Set(ids)) {
         const tx = await db.get('transactions', id)
         if (tx && tx.profile_id === pid) {
-          if (tx.transfer_group_id) return json({ error: CROSS_PROFILE_LEG_CONFLICT }, 409)
+          if (tx.transfer_group_id) halves.push(tx)
           owned.push(id)
         }
+      }
+      if ((await reversibleGroups(halves)).size > 0) {
+        return json({ error: CROSS_PROFILE_LEG_CONFLICT }, 409)
       }
       if (owned.length > 0) await adapter.bulkDeleteTransactions(owned)
       return json({ ok: true, deleted: owned.length })
@@ -507,6 +551,7 @@ export async function transactionsBulk(body: unknown, headers?: HeadersInit): Pr
       // partially apply and leave earlier rows mutated (audit H-02). Mirrors the Worker bulk
       // path and the single-update handler, which validate the resulting row too.
       const staged: { id: number; patch: Record<string, unknown> }[] = []
+      const halves: { id: number; transfer_group_id?: unknown }[] = []
       for (const id of ids) {
         const tx = await db.get('transactions', id)
         if (!tx || tx.profile_id !== pid) continue
@@ -531,19 +576,21 @@ export async function transactionsBulk(body: unknown, headers?: HeadersInit): Pr
           }
         }
         if (Object.keys(patch).length > 0) {
-          if (
-            tx.transfer_group_id &&
-            Object.keys(patch).some((k) => !CROSS_PROFILE_SAFE_EDIT_KEYS.has(k))
-          ) {
-            return json({ error: CROSS_PROFILE_LEG_CONFLICT }, 409)
-          }
           if (patch.type !== undefined && tx.type === 'transfer') {
             patch.transfer_account_id = null
           }
           const invariantError = transactionInvariantError({ ...tx, ...patch })
           if (invariantError) return json({ error: invariantError }, 400)
-          staged.push({ id, patch })
+          const unlink =
+            Boolean(tx.transfer_group_id) &&
+            Object.keys(patch).some((k) => !CROSS_PROFILE_SAFE_EDIT_KEYS.has(k))
+          if (unlink) halves.push(tx)
+          staged.push({ id, patch: unlink ? unlinkedPatch(patch) : patch })
         }
+      }
+      // A half whose transfer can still be reversed refuses the whole request, before any write.
+      if ((await reversibleGroups(halves)).size > 0) {
+        return json({ error: CROSS_PROFILE_LEG_CONFLICT }, 409)
       }
       // Pass 2 — every staged row passed validation, so apply them.
       let updated = 0
