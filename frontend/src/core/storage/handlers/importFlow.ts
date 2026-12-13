@@ -14,17 +14,24 @@ import {
 import { checkSheetFetch, SHEET_UNREADABLE } from '../../../../../shared/importSourceSchema'
 import { IMPORT_UPLOAD_MESSAGES, uploadRefusal } from '../../../../../shared/importUpload'
 import { refusalOf } from '../../../../../shared/refusal'
+import { importPageSourceOf } from '../../../../../shared/transactionSources'
 import { localToday } from '../../../utils/period'
 import { getLocalCurrency } from '../../api'
 import { normalizeCurrencyCode } from '../../currencies'
 import { parseImportNumber } from '../../importNumber'
 import { BaseCurrencyConflictError, ensureBaseCurrency } from '../baseCurrency'
-import { computeBalanceDeltas, getDB } from '../idb'
+import { computeBalanceDeltas, getDB, SOURCES_STORE } from '../idb'
 import { adapter, json, refuse } from './helpers'
 import { localBankImportRules } from './importRules'
 import { readUploadWithin, uploadReader } from './uploadRead'
-import type { AccountRef, ImportRowFields } from '../../../../../shared/importPlan'
+import type {
+  AccountRef,
+  ExistingImportSource,
+  ImportRowFields,
+  PlannedRow,
+} from '../../../../../shared/importPlan'
 import type { ImportNote, ImportRowWarning } from '../../../../../shared/importRowChecks'
+import type { TransactionSourceRecord } from '../../../../../shared/transactionSources'
 
 /** Parse a spreadsheet amount cell that may be numeric or locale-formatted text
  *  ("1.234,56", "1,234.56", "1234,56"). Bare parseFloat truncated these — a 1000x
@@ -348,6 +355,15 @@ export async function importExecute(body: unknown): Promise<Response> {
       'by_profile',
       profileId
     )) as Record<string, unknown>[]
+    // Active and deleted alike, as on the Worker: a row whose transaction was deleted stays out,
+    // and a retry under the same importId finds the first attempt's rows through their sources.
+    const existingSources = (await db.getAllFromIndex(
+      SOURCES_STORE,
+      'by_profile',
+      profileId
+    )) as Record<string, unknown>[]
+    // The connection the rows came from, as the Import page names it.
+    const source = importPageSourceOf(data.source)
     const importId =
       typeof data.importId === 'string'
         ? data.importId
@@ -373,6 +389,7 @@ export async function importExecute(body: unknown): Promise<Response> {
           type: typeof c.type === 'string' ? c.type : null,
         })),
         transactions: existingTxns.map((t) => ({
+          id: typeof t.id === 'number' ? t.id : null,
           date: t.date,
           description: t.description,
           amount: t.amount,
@@ -382,6 +399,23 @@ export async function importExecute(body: unknown): Promise<Response> {
           imported: typeof t.import_id === 'string' && t.import_id !== '',
           means_of_payment: t.means_of_payment,
         })),
+        sources: existingSources
+          .filter((row) => typeof row.id === 'number')
+          .map((row): ExistingImportSource => ({
+            ...row,
+            id: row.id as number,
+            transaction_id: typeof row.transaction_id === 'number' ? row.transaction_id : null,
+            kind: row.kind,
+            source_ref: row.source_ref,
+            external_id: row.external_id,
+            posted_date: row.posted_date,
+            raw_amount: row.raw_amount,
+            raw_currency: row.raw_currency,
+            raw_description: row.raw_description,
+            raw_account: row.raw_account,
+            state: row.state,
+            status: row.status,
+          })),
       },
       {
         categoryTypes,
@@ -397,6 +431,8 @@ export async function importExecute(body: unknown): Promise<Response> {
         defaultAccountId: data.account_id ? Number(data.account_id) : null,
         handling: fromRules.handling,
         ruleRoles: fromRules.ruleRoles,
+        source,
+        rawRows: data.rows as unknown[],
       }
     )
     const warnings: Array<ImportRowWarning | ImportNote> = [...plan.rowWarnings]
@@ -553,36 +589,103 @@ export async function importExecute(body: unknown): Promise<Response> {
         created_at: new Date().toISOString(),
       }))
 
-      if (toInsert.length > 0) {
-        // Insert every row and apply all account-balance adjustments inside ONE atomic IndexedDB
-        // transaction. Balances are applied per delta in row order against a lazily seeded
-        // in-memory cache, and each touched account is written back exactly once.
-        const tx = db.transaction(['transactions', 'accounts'], 'readwrite')
+      const now = new Date().toISOString()
+      // The source a planned row was read from, naming the transaction it became, as the Worker
+      // writes it beside the row (executeImport).
+      const sourceOf = (
+        row: PlannedRow,
+        transactionId: number
+      ): Omit<TransactionSourceRecord, 'id'> => ({
+        profile_id: profileId,
+        transaction_id: transactionId,
+        side: row.source.side,
+        kind: source.kind,
+        source_ref: source.ref,
+        external_id: row.source.externalId,
+        posted_date: row.source.postedDate,
+        raw_amount: row.source.rawAmount,
+        raw_currency: row.source.rawCurrency,
+        raw_description: row.source.rawDescription,
+        raw_account: row.source.rawAccount,
+        raw_counterparty: row.source.rawCounterparty,
+        raw_row: row.source.rawRow,
+        state: row.source.state,
+        status: 'active',
+        import_id: importId,
+        row_number: row.source.rowNumber,
+        created_at: now,
+        updated_at: now,
+      })
+
+      if (toInsert.length > 0 || plan.sourceUpdates.length > 0) {
+        // Insert every row with its source, update the sources (and transactions) of pending rows
+        // that booked, and apply all account-balance adjustments inside ONE atomic IndexedDB
+        // transaction. Balances are applied per delta in order against a lazily seeded in-memory
+        // cache, and each touched account is written back exactly once.
+        const tx = db.transaction(['transactions', 'accounts', SOURCES_STORE], 'readwrite')
         const txStore = tx.objectStore('transactions')
         const acctStore = tx.objectStore('accounts')
+        const sourceStore = tx.objectStore(SOURCES_STORE)
+        const deltas: Array<{ accountId: number; delta: number }> = []
 
-        for (const record of toInsert) {
+        // A pending row that booked updates its source and its transaction together; a reverted
+        // one updates its source and leaves the transaction to the person.
+        for (const update of plan.sourceUpdates) {
+          const stored = (await sourceStore.get(update.sourceId)) as
+            Record<string, unknown> | undefined
+          if (!stored || stored.profile_id !== profileId) continue
+          await sourceStore.put({
+            ...stored,
+            state: update.state,
+            posted_date: update.postedDate,
+            raw_amount: update.rawAmount,
+            raw_currency: update.rawCurrency,
+            raw_description: update.rawDescription,
+            raw_account: update.rawAccount,
+            raw_counterparty: update.rawCounterparty,
+            raw_row: update.rawRow,
+            external_id: stored.external_id ?? update.externalId,
+            updated_at: now,
+          })
+          if (!update.transaction) continue
+          const old = await txStore.get(update.transaction.id)
+          if (!old || old.profile_id !== profileId) continue
+          const next = {
+            ...old,
+            date: update.transaction.date,
+            amount: update.transaction.amount,
+            amount_local: update.transaction.amountLocal,
+            exchange_rate: update.transaction.exchangeRate,
+          }
+          for (const adj of computeBalanceDeltas(old)) {
+            deltas.push({ accountId: adj.accountId, delta: -adj.delta })
+          }
+          deltas.push(...computeBalanceDeltas(next))
+          await txStore.put(next)
+        }
+
+        for (const [index, record] of toInsert.entries()) {
           const id = (await txStore.add(record)) as number
           imported.push(id)
+          await sourceStore.add(sourceOf(plan.rows[index], id))
+          deltas.push(...computeBalanceDeltas(record))
         }
 
         const balances = new Map<number, number>()
         const missing = new Set<number>()
-        for (const record of toInsert) {
-          for (const adj of computeBalanceDeltas(record)) {
-            if (missing.has(adj.accountId)) continue
-            let bal = balances.get(adj.accountId)
-            if (bal === undefined) {
-              const acct = await acctStore.get(adj.accountId)
-              if (!acct) {
-                // Account not found: skip the adjustment, as _adjustAccountBalance does.
-                missing.add(adj.accountId)
-                continue
-              }
-              bal = (acct.balance as number) ?? 0
+        for (const adj of deltas) {
+          if (missing.has(adj.accountId)) continue
+          let bal = balances.get(adj.accountId)
+          if (bal === undefined) {
+            const acct = await acctStore.get(adj.accountId)
+            if (!acct) {
+              // Account not found: skip the adjustment, as _adjustAccountBalance does.
+              missing.add(adj.accountId)
+              continue
             }
-            balances.set(adj.accountId, bal + adj.delta)
+            bal = (acct.balance as number) ?? 0
           }
+          balances.set(adj.accountId, bal + adj.delta)
         }
 
         for (const [accountId, balance] of balances) {
@@ -609,6 +712,14 @@ export async function importExecute(body: unknown): Promise<Response> {
       // Rows that match a transaction already stored (audit A2).
       duplicates: plan.duplicates.length,
       duplicate_indices: plan.duplicates,
+      // Rows that booked a pending transaction, and transactions a reverted row names for the
+      // person to remove (shared/importPlan.ts). Neither adds a row.
+      booked: plan.booked.length,
+      booked_indices: plan.booked,
+      reverted_transactions: plan.reverted.map((r) => ({
+        index: r.index,
+        transaction_id: r.transactionId,
+      })),
       // Second records of a move another row records, left out by `handling.mirroredMoves`.
       mirrors_left_out: plan.mirrorsLeftOut,
       // The handling the rows were read with: the request's, the rule set's, then the defaults.

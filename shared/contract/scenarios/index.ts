@@ -21,6 +21,7 @@ import { reports } from './reports';
 import { retirement } from './retirement';
 import { session } from './session';
 import { settings } from './settings';
+import { sourceRecords } from './sourceRecords';
 import { tags } from './tags';
 import { transactions } from './transactions';
 import { transfers } from './transfers';
@@ -49,6 +50,7 @@ export const SCENARIOS: Readonly<Record<string, readonly Scenario[]>> = {
   retirement,
   session,
   settings,
+  sourceRecords,
   tags,
   transactions,
   transfers,

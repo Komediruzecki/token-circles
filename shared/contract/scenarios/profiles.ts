@@ -1,4 +1,4 @@
-import { addCategory, addTransaction } from '../helpers';
+import { addCategory, addTransaction, listTransactions } from '../helpers';
 import { added, expectOk, scenario, STORED_KINDS } from '../types';
 import type { ContractApi, Expect, Json, Owned, StoredKind } from '../types';
 import { account } from './accounts';
@@ -58,6 +58,19 @@ export async function fillProfile(api: ContractApi, expect: Expect): Promise<Own
     category_id: food,
     account_id: everyday,
   });
+  // An imported row keeps where it came from, and keeps it once the row is deleted, so the next
+  // import leaves the row out (shared/transactionSources.ts).
+  const imported = await api.post('/api/import/execute', {
+    rows: [['2026-03-04', 'Corner bakery', '-4.20', 'Everyday']],
+    mapping: { date: 0, description: 1, amount: 2, means_of_payment: 3 },
+    importId: 'contract-fill-1',
+    defaultCurrency: 'EUR',
+  });
+  expectOk(expect, imported, 'POST the import');
+  const bakery = (await listTransactions(api, expect)).find(
+    (row) => row.description === 'Corner bakery'
+  );
+  expectOk(expect, await api.delete(`/api/transactions/${bakery?.id}`), 'DELETE the imported row');
   const receipt = new FormData();
   receipt.append('receipt', new File(['%PDF-1.4\n'], 'groceries.pdf', { type: 'application/pdf' }));
   receipt.append('transaction_id', String(groceries));

@@ -81,6 +81,7 @@ export const STORED_KINDS = [
   'retirement settings',
   'tag rules',
   'tags',
+  'transaction sources',
   'transaction tags',
   'transactions',
 ] as const;

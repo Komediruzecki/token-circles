@@ -224,6 +224,11 @@ export interface ExportData {
   loanRatePeriods?: Record<string, unknown>[]
   loanPrepayments?: Record<string, unknown>[]
   transactionTags?: Record<string, unknown>[]
+  /**
+   * Where each imported row came from (shared/transactionSources.ts), deleted rows' sources
+   * included. Files made before source records have none; a restore then backfills them.
+   */
+  transactionSources?: Record<string, unknown>[]
   customReports?: Record<string, unknown>[]
   settingsRows?: Record<string, unknown>[]
 
