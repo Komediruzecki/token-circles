@@ -171,11 +171,29 @@ const transferRulesInputSchema = z
   })
   .strict();
 
+// The sheet parts (shared/bankImport/rulesSpec.ts ImportPlannerRules). Values are checked by
+// checkBankImportRulesSpec, which names each refused one, so these stay loose here.
+const nameRolesInputSchema = z
+  .record(z.string().min(1).max(120), z.string())
+  .describe(
+    'What a value in a sheet\'s Category or Means of Payment column is, by name: "account", "income" or "expense". The answers the Map columns step asks for, saved; the profile\'s imports and syncs type these names this way. Names match without case.'
+  );
+const accountTypesInputSchema = z
+  .record(z.string().min(1).max(120), z.string())
+  .describe(
+    'The type an account the import creates gets, by name: giro, savings, ib (an investment account), cash or credit.'
+  );
+const handlingInputSchema = z
+  .record(z.string(), z.string())
+  .describe(
+    "How rows a Type column does not describe are read. accountInCategory: transfer | category. transferWithCategory: reread | hold. swappedColumns: reread | as-written. mirroredMoves: keep-both | keep-one (keep-one imports one row of each move recorded from both accounts' statements). Unset settings keep the defaults."
+  );
+
 defineTool({
   name: 'get_bank_import_rules',
   title: 'Get bank import categorization and transfer rules',
   description:
-    'Read the profile’s account-synced personal bank-import rules (baseGroup, mode, categoryRules, transferRules) plus effective rule counts. Pass includeEffective: true to include the full merged rule set.',
+    'Read the profile’s account-synced personal bank-import rules (baseGroup, mode, categoryRules, transferRules, and the sheet parts nameRoles, accountTypes and handling when set) plus effective rule counts. Pass includeEffective: true to include the full merged rule set.',
   scope: 'read',
   input: z
     .object({
@@ -199,7 +217,7 @@ defineTool({
   name: 'upsert_bank_import_rules',
   title: 'Create, merge, or replace bank import rules',
   description:
-    'Update the profile’s account-synced bank-import category and transfer rules. Defaults to strategy "merge" and mode "extend" so personal keywords layer onto built-in rules without losing upstream improvements. Pass dryRun: true to preview the diff without saving.',
+    'Update the profile’s account-synced bank-import category and transfer rules, and the sheet parts: nameRoles, accountTypes and handling. Defaults to strategy "merge" and mode "extend" so personal keywords layer onto built-in rules without losing upstream improvements. A sheet part you leave out keeps its stored value; with merge, a part you send wins for the names and settings it gives, and an empty part with replace clears it. Pass dryRun: true to preview the diff without saving.',
   scope: 'write',
   input: z
     .object({
@@ -215,6 +233,9 @@ defineTool({
         ),
       categoryRules: z.array(categoryRuleInputSchema).max(500).optional(),
       transferRules: transferRulesInputSchema.optional(),
+      nameRoles: nameRolesInputSchema.optional(),
+      accountTypes: accountTypesInputSchema.optional(),
+      handling: handlingInputSchema.optional(),
       dryRun: z
         .boolean()
         .default(false)
@@ -239,6 +260,9 @@ defineTool({
           keywords: args.transferRules?.keywords ?? [],
           counterparts: args.transferRules?.counterparts ?? {},
         },
+        ...(args.nameRoles !== undefined ? { nameRoles: args.nameRoles } : {}),
+        ...(args.accountTypes !== undefined ? { accountTypes: args.accountTypes } : {}),
+        ...(args.handling !== undefined ? { handling: args.handling } : {}),
       })
     );
     const { next, diff } = mergeBankImportRulesSpec(current.spec, incoming, args.strategy);

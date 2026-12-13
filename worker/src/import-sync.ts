@@ -3,6 +3,7 @@ import { resolveHeaderMapping } from '../../shared/importMapping';
 import { issueMessagesForLog, skippedRowsForLog } from '../../shared/importLogDetails';
 import type { Env } from './index';
 import { notWaitingForConfirmLinkSql } from './auth';
+import { loadProfileBankImportRules } from './bank-import-rules';
 import * as db from './db';
 import { executeImport, fetchGoogleSheetRows } from './routes/imports';
 
@@ -46,7 +47,8 @@ async function categoryTypesFor(
   mapping: Record<string, number>
 ): Promise<Record<string, ImportValueType> | undefined> {
   if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return undefined;
-  // What Sync knows on the page: the profile's accounts and categories (ImportTypeHints).
+  // What Sync knows on the page: the profile's accounts and categories, and the roles its rule set
+  // gives names (ImportTypeHints).
   const accounts = await db.all<{ name: string }>(
     DB,
     'SELECT name FROM accounts WHERE profile_id = ?',
@@ -57,10 +59,12 @@ async function categoryTypesFor(
     'SELECT name, type FROM categories WHERE profile_id = ?',
     profileId
   );
+  const rules = await loadProfileBankImportRules(DB, profileId);
   return (
     syncTypes(rows, mapping, saved as Record<string, ImportValueType>, {
       accounts: accounts.map((a) => a.name),
       categories,
+      roles: rules.spec.nameRoles,
     }) ?? undefined
   );
 }
