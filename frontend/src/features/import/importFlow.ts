@@ -578,7 +578,8 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
 
   /**
    * Every distinct Means-of-Payment value, and the Category value of every row the sheet calls a
-   * transfer. These name ACCOUNTS, not categories.
+   * transfer: the values the rows use where an account goes. Most name accounts; freshImportTypes
+   * decides which (a refund row often carries its category in Means of Payment).
    *
    * `detectCategories` reads the category column alone, and `categoryTypes` is built from what it
    * returns — so a Means-of-Payment value was never enumerated, never classified, never shown in
