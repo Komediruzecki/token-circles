@@ -46,7 +46,7 @@ Under **Profile visibility**, choose for each profile you own:
 | ----------------------------------- | ------------------------------------------------------------------------ |
 | **Private (only you)**              | Nothing. Every profile starts here.                                      |
 | **Household shared (read & write)** | Everything in the profile, to see and to change.                         |
-| **Household summary (read-only)**   | Its totals and charts. Its transactions, accounts and bills stay hidden. |
+| **Totals only**                     | Its totals and charts. Its transactions, accounts and bills stay hidden. |
 
 Then pick the household it goes to.
 
@@ -54,6 +54,18 @@ A good start: create a profile called Joint, add the account you both pay into, 
 Household shared. Keep your personal profiles Private.
 
 You can change this any time. Switch a profile back to Private and the others lose it at once.
+
+## A profile shared with you as totals only
+
+Pick it in the profile menu, where it carries a **totals only** tag, and you get its Dashboard and
+Analytics: the totals, the charts, and its budgets as one figure, spent against budgeted.
+
+Where a card is made of single records (recent transactions, upcoming bills, budget alerts,
+recurring payments, holdings, and the savings gauge, which works its months out from them), it
+says that the owner shares totals only for this profile, so single transactions stay with them.
+Pages made of records, such as Transactions, Budgets, Accounts or Progress, say the same and offer
+**Switch to** your own profile. So do the record exports in **Settings** > **Exports**, and
+**About this space** in **Settings** > **General**, whose answers stay with the owner too.
 
 ## See everything together
 
@@ -134,7 +146,15 @@ In a profile, only its owner can:
 - reset its categories.
 
 Someone you share a profile with as Household shared can add, edit and delete its transactions,
-but can't delete them all at once or reset its categories.
+but can't delete them all at once or reset its categories. Someone you share it with as Totals
+only sees its totals and charts, and changes nothing in it.
+
+## When something doesn't load
+
+Each card on the Dashboard and each section in Analytics loads on its own. If one can't load, it
+says so in its own place, with **Try again** where that can help, and the rest of the page carries
+on. A page that can't load at all says so in plain words, offers **Try again** and the Dashboard,
+and keeps the technical detail under **Details** for a bug report.
 
 ## Planned
 
