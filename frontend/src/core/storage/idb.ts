@@ -570,6 +570,36 @@ function profileOfSettingKey(key: string): number | null {
   return splitLocalProfileSettingKey(key)?.profileId ?? null
 }
 
+/**
+ * Before the given profiles' transactions go: the other half of each transfer between profiles
+ * that lives in a profile staying behind becomes an ordinary transaction, as the Worker does
+ * (worker/src/profileData.ts, unlinkTransferHalvesOutside). Left linked, it points at a group
+ * with one half, which no screen lists and the single-half guard refuses to edit or delete.
+ * Runs inside the caller's readwrite transaction on the transactions store.
+ */
+async function unlinkTransferHalvesOutside(
+  store: { getAll(): Promise<unknown[]>; put(value: any): Promise<unknown> },
+  wipedProfileIds: ReadonlySet<number>
+): Promise<void> {
+  const rows = (await store.getAll()) as Array<Record<string, unknown>>
+  const groupOf = (row: Record<string, unknown>): string | null =>
+    typeof row.transfer_group_id === 'string' && row.transfer_group_id !== ''
+      ? row.transfer_group_id
+      : null
+  const groups = new Set<string>()
+  for (const row of rows) {
+    const group = groupOf(row)
+    if (group !== null && wipedProfileIds.has(row.profile_id as number)) groups.add(group)
+  }
+  if (groups.size === 0) return
+  for (const row of rows) {
+    const group = groupOf(row)
+    if (group !== null && groups.has(group) && !wipedProfileIds.has(row.profile_id as number)) {
+      await store.put({ ...row, transfer_group_id: null, transfer_role: null })
+    }
+  }
+}
+
 export class IndexedDBAdapter implements StorageAdapter {
   private getProfileId(): number {
     const stored = localStorage.getItem('currentProfileId')
@@ -693,6 +723,10 @@ export class IndexedDBAdapter implements StorageAdapter {
           accountIds.add(account.id)
         }
       }
+    }
+
+    if (profileStores.includes('transactions')) {
+      await unlinkTransferHalvesOutside(tx.objectStore('transactions'), pidSet)
     }
 
     for (const storeName of profileStores) {
@@ -1076,17 +1110,21 @@ export class IndexedDBAdapter implements StorageAdapter {
   async deleteAllTransactions(pids?: number[]): Promise<void> {
     const db = await getDB()
     const targets = pids && pids.length > 0 ? pids : this.getCurrentProfileIds()
+    // One transaction, so the balances, the other halves of transfers and the rows go together.
+    const t = db.transaction(['accounts', 'transactions'], 'readwrite')
+    const accounts = t.objectStore('accounts')
+    const transactions = t.objectStore('transactions')
+    await unlinkTransferHalvesOutside(transactions, new Set(targets))
     for (const pid of targets) {
-      const accts = await db.getAllFromIndex('accounts', 'by_profile', pid)
-      for (const a of accts) {
+      for (const a of await accounts.index('by_profile').getAll(pid)) {
         a.balance = a.starting_balance ?? 0
-        await db.put('accounts', a)
+        await accounts.put(a)
       }
-      const txns = await db.getAllFromIndex('transactions', 'by_profile', pid)
-      for (const t of txns) {
-        await db.delete('transactions', t.id)
+      for (const row of await transactions.index('by_profile').getAll(pid)) {
+        await transactions.delete(row.id)
       }
     }
+    await t.done
   }
 
   /**
