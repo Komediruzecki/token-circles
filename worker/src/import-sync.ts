@@ -1,5 +1,6 @@
 import { syncTypes, type ImportValueType } from '../../shared/importCategoryTypes';
 import { resolveHeaderMapping } from '../../shared/importMapping';
+import { issueMessagesForLog, skippedRowsForLog } from '../../shared/importLogDetails';
 import type { Env } from './index';
 import { notWaitingForConfirmLinkSql } from './auth';
 import * as db from './db';
@@ -149,6 +150,12 @@ export async function runScheduledSheetSyncs(cron: string, env: Env): Promise<vo
             mode: 'daily-sync',
             source_id: src.id,
             rows_skipped_invalid: skipped,
+            // Which rows, by their row in the sheet: a sync sends every row.
+            skipped_rows: skippedRowsForLog(body.skipped_items),
+            rows_left_out_mirrored: Array.isArray(body.mirrors_left_out)
+              ? body.mirrors_left_out.length
+              : 0,
+            issues: issueMessagesForLog(body.issues),
             rows_with_warnings: warned,
           }),
           // A sheet is no bank's statement.
