@@ -202,6 +202,9 @@ export {
 
 // Import session logs
 export { importLogsCreate, importLogsDelete, importLogsList } from './handlers/importLogs'
+
+// The sources of deleted rows: listed, and restored so the next import brings the rows back
+export { transactionSourcesDeleted, transactionSourcesRestore } from './handlers/transactionSources'
 export {
   importSourcesCreate,
   importSourcesDelete,

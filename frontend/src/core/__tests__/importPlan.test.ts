@@ -748,6 +748,10 @@ describe('source records', () => {
     expect(result.duplicates).toEqual([0])
     expect(result.rows).toEqual([])
     expect(result.issues.map((i) => [i.kind, i.rows])).toEqual([['deleted_before', [0]]])
+    // Both ways back: the import's undo, or restoring the source (after Delete all, the only one).
+    expect(result.issues[0].message).toMatch(
+      /To bring it back, delete the import it came from under Recent imports, or restore its source with restore_deleted_sources on the MCP server, then import again\.$/
+    )
   })
 
   it('takes each source once, so a third copy of a line imports', () => {

@@ -729,6 +729,20 @@ const routes: RouteDef[] = [
     }),
   },
   {
+    pattern: /^\/transaction-sources\/deleted$/,
+    methods: ['GET'],
+    handler: dispatch({
+      GET: (ctx) => h.transactionSourcesDeleted(ctx.query, ctx.headers),
+    }),
+  },
+  {
+    pattern: /^\/transaction-sources\/restore$/,
+    methods: ['POST'],
+    handler: dispatch({
+      POST: (ctx) => h.transactionSourcesRestore(ctx.body, ctx.headers),
+    }),
+  },
+  {
     pattern: /^\/import-sources$/,
     methods: ['GET', 'POST'],
     handler: dispatch({

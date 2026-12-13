@@ -3,6 +3,12 @@ import { defineTool, guardSize, MAX_ROWS } from './registry';
 import { signCapability, CAPABILITY_TTL_SECONDS } from '../signed-url';
 import { recomputeBalancesForAccounts } from '../recompute-balances';
 import { importBatchDeletes } from '../routes/import-logs';
+import { listDeletedSources, restoreDeletedSources } from '../routes/transaction-sources';
+import {
+  DELETED_SOURCES_MAX_PAGE,
+  DELETED_SOURCES_PAGE,
+  RESTORE_MAX_IDS,
+} from '../../../shared/transactionSources';
 import { HttpError, accept } from '../http';
 import * as db from '../db';
 import {
@@ -151,6 +157,52 @@ defineTool({
       args.importId
     );
     return { importId: args.importId, deleted };
+  },
+});
+
+defineTool({
+  name: 'list_deleted_sources',
+  title: 'List rows deleted after an import',
+  description:
+    'Imported rows whose transactions were deleted in the app, most recently deleted first. Each keeps a source record, so importing its file or syncing its sheet again leaves the row out. Use this before restore_deleted_sources, to see which rows would come back and to get their ids.',
+  scope: 'import',
+  input: z
+    .object({
+      ...profileArg,
+      limit: z.number().int().min(1).max(DELETED_SOURCES_MAX_PAGE).default(DELETED_SOURCES_PAGE),
+      offset: z.number().int().min(0).default(0),
+    })
+    .strict(),
+  handler: async (c, args, profileId) =>
+    guardSize(
+      await listDeletedSources(c.env.DB, profileId, { limit: args.limit, offset: args.offset })
+    ),
+});
+
+defineTool({
+  name: 'restore_deleted_sources',
+  title: 'Let deleted rows come back with the next import',
+  description:
+    'Restore the source records of imported rows that were deleted in the app, by id from list_deleted_sources, or all of them with all: true. The next import of the file or sync of the sheet then brings those rows back as new transactions; nothing is imported now. An id of a row that was not deleted, or of another profile, refuses the whole call. This is also the way back after deleting all transactions of a profile.',
+  scope: 'import',
+  input: z
+    .object({
+      ...profileArg,
+      ids: z.array(z.number().int().positive()).min(1).max(RESTORE_MAX_IDS).optional(),
+      all: z.literal(true).optional(),
+    })
+    .strict()
+    .refine((args) => (args.ids === undefined) !== (args.all === undefined), {
+      message: 'Give either ids or all: true.',
+    }),
+  handler: async (c, args, profileId) => {
+    const { status, body } = await restoreDeletedSources(
+      c.env.DB,
+      profileId,
+      args.all ? { all: true } : { ids: [...new Set(args.ids ?? [])] }
+    );
+    if (status !== 200) throw new HttpError(status, String(body.error));
+    return body;
   },
 });
 

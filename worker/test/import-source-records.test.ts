@@ -321,6 +321,95 @@ describe('deletes', () => {
   });
 });
 
+describe('restoring deleted sources through the MCP', () => {
+  async function call(secret: string, name: string, args: Record<string, unknown>): Promise<any> {
+    const res = await SELF.fetch('https://api.example.com/mcp', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${secret}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'tools/call',
+        params: { name, arguments: args },
+      }),
+    });
+    return ((await res.json()) as any).result;
+  }
+
+  async function deleteRow(id: number): Promise<void> {
+    const res = await SELF.fetch(`https://example.com/api/transactions/${id}`, {
+      method: 'DELETE',
+      headers: { Cookie: cookie, 'X-Profile-Id': String(PROFILE_ID) },
+    });
+    expect(res.status).toBe(200);
+  }
+
+  const ROWS = [
+    ['2026-03-10', 'Bakery', '-3.80', 'Everyday'],
+    ['2026-03-11', 'Bus ticket', '-2.10', 'Everyday'],
+  ];
+
+  it('lists the rows that stay out, then restores one, and the next import brings it back', async () => {
+    const token = await mintApiToken(env.DB, USER_ID, {
+      name: 'restore',
+      scopes: ['import'],
+      defaultProfileId: PROFILE_ID,
+    });
+    await execute({ rows: ROWS, importId: 'l1-restore' });
+    const [bakery] = await transactionsOf();
+    await deleteRow(bakery.id);
+
+    const listed = await call(token.secret, 'list_deleted_sources', {});
+    expect(listed.isError).toBeUndefined();
+    expect(listed.structuredContent).toMatchObject({
+      total: 1,
+      sources: [{ raw_description: 'Bakery', posted_date: '2026-03-10', import_id: 'l1-restore' }],
+    });
+    const id = listed.structuredContent.sources[0].id;
+
+    const restored = await call(token.secret, 'restore_deleted_sources', { ids: [id] });
+    expect(restored.structuredContent).toEqual({ restored: 1 });
+    expect((await sourcesOf()).map((s) => s.raw_description)).toEqual(['Bus ticket']);
+    expect(await execute({ rows: ROWS, importId: 'l1-restore-2' })).toMatchObject({
+      imported: 1,
+      duplicates: 1,
+    });
+  });
+
+  it('refuses a row still there, ids and all together, and a token without the import scope', async () => {
+    const token = await mintApiToken(env.DB, USER_ID, {
+      name: 'restore',
+      scopes: ['import'],
+      defaultProfileId: PROFILE_ID,
+    });
+    const readOnly = await mintApiToken(env.DB, USER_ID, {
+      name: 'read only',
+      scopes: ['read'],
+      defaultProfileId: PROFILE_ID,
+    });
+    await execute({ rows: ROWS, importId: 'l1-refuse' });
+    const [bakery] = await transactionsOf();
+    await deleteRow(bakery.id);
+    const [deleted, active] = await sourcesOf();
+    expect([deleted.status, active.status]).toEqual(['deleted', 'active']);
+
+    const still = await call(token.secret, 'restore_deleted_sources', { ids: [active.id] });
+    expect(still.isError).toBe(true);
+    expect(still.content[0].text).toBe(
+      `Source ${active.id} still has its transaction, so there is nothing to restore.`
+    );
+    const both = await call(token.secret, 'restore_deleted_sources', {
+      ids: [deleted.id],
+      all: true,
+    });
+    expect(both.isError).toBe(true);
+    const scoped = await call(readOnly.secret, 'restore_deleted_sources', { all: true });
+    expect(scoped.isError).toBe(true);
+    expect((await call(readOnly.secret, 'list_deleted_sources', {})).isError).toBe(true);
+    expect((await sourcesOf()).map((s) => s.status)).toEqual(['deleted', 'active']);
+  });
+});
+
 describe('the backfill of migration 0045', () => {
   async function plant(fields: Record<string, unknown>): Promise<number> {
     const row = {
