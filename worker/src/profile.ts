@@ -2,7 +2,11 @@ import type { Context } from 'hono';
 import type { AppEnv } from './index';
 import { HttpError } from './http';
 import { defaultCategoryInserts } from './profileData';
-import { SUMMARY_ONLY_REFUSAL } from '../../shared/householdAccess';
+import {
+  SUMMARY_ONLY_REFUSAL,
+  TOTALS_ONLY_WRITE_REFUSAL,
+  VIEW_ONLY_REFUSAL,
+} from '../../shared/householdAccess';
 
 // Worker analog of backend/middleware/profile.js. Data is scoped by profile_id;
 // the active profile comes from the X-Profile-Id header and MUST be accessible to
@@ -15,10 +19,15 @@ export type ProfileAccessMode = 'summary' | 'read' | 'write';
 // them from shared/householdAccess.ts.
 const SUMMARY_ONLY_FORBIDDEN = SUMMARY_ONLY_REFUSAL;
 
+/** The visibilities that give a member of the profile's household each kind of access. */
+const MEMBER_VISIBILITIES: Record<ProfileAccessMode, readonly string[]> = {
+  summary: ['household_summary', 'household_view', 'household_shared'],
+  read: ['household_view', 'household_shared'],
+  write: ['household_shared'],
+};
+
 function visibilityClause(mode: ProfileAccessMode): string {
-  return mode === 'summary'
-    ? "p.visibility IN ('household_shared', 'household_summary')"
-    : "p.visibility = 'household_shared'";
+  return `p.visibility IN (${MEMBER_VISIBILITIES[mode].map((v) => `'${v}'`).join(', ')})`;
 }
 
 /**
@@ -26,8 +35,13 @@ function visibilityClause(mode: ProfileAccessMode): string {
  * - Owner (`profiles.user_id = userId`) always has `'summary'`, `'read'`, and `'write'` access.
  * - A member of the profile's household (`household_members`) has:
  *     - `'summary'`, `'read'`, and `'write'` access when `profiles.visibility = 'household_shared'`
+ *       (View and edit)
+ *     - `'summary'` and `'read'` access when `profiles.visibility = 'household_view'` (View only:
+ *       every record, no change)
  *     - `'summary'` access ONLY (aggregate totals/charts) when `profiles.visibility = 'household_summary'`
+ *       (Totals only)
  *     - NO access when `profiles.visibility = 'private'` (or `household_id IS NULL`).
+ * The actions that empty a whole profile stay with its owner whatever it gives (`ownsProfile`).
  */
 export async function canAccessProfile(
   d1: D1Database,
@@ -135,8 +149,10 @@ export async function ensureProfile(c: Context<AppEnv>): Promise<number> {
 /** Resolve + authorize the active profile. An ABSENT X-Profile-Id gracefully falls back to the
  *  user's first profile (created if needed) — a stale/missing id in the browser must never 403 the
  *  whole app on read. A write (POST/PUT/PATCH/DELETE) that names a profile the user cannot write to
- *  is rejected with 403. A raw-record read (`readMode = 'read'`) targeting a `household_summary`
- *  profile is explicitly rejected with 403 instead of silently falling back to another profile. */
+ *  is rejected with 403: with VIEW_ONLY_REFUSAL on a profile shared with them as View only, and
+ *  TOTALS_ONLY_WRITE_REFUSAL on one shared as Totals only. A raw-record read
+ *  (`readMode = 'read'`) targeting a `household_summary` profile is explicitly rejected with 403
+ *  instead of silently falling back to another profile. */
 export async function getProfileId(
   c: Context<AppEnv>,
   readMode: 'read' | 'summary' = 'read'
@@ -160,8 +176,15 @@ export async function getProfileId(
         throw new HttpError(403, SUMMARY_ONLY_FORBIDDEN);
       }
     }
-    // Header is present but malformed or names a profile this user cannot access.
+    // Header is present but malformed or names a profile this user cannot write.
     if (isWrite) {
+      // A member who sees the profile, but may not change it, is told so and what to ask for.
+      if (Number.isFinite(id) && (await canAccessProfile(c.env.DB, userId, id, 'read'))) {
+        throw new HttpError(403, VIEW_ONLY_REFUSAL);
+      }
+      if (Number.isFinite(id) && (await canAccessProfile(c.env.DB, userId, id, 'summary'))) {
+        throw new HttpError(403, TOTALS_ONLY_WRITE_REFUSAL);
+      }
       throw new HttpError(403, 'Profile does not belong to this user, or is invalid');
     }
   }
@@ -186,7 +209,8 @@ function parseProfileIdsHeader(header: string | undefined): number[] {
 }
 
 /** Multiple profiles (X-Profile-Ids JSON array) for cross-profile reads; deduplicated.
- *  Defaults to `'read'` (owned + `household_shared`), blocking raw reads on `household_summary`.
+ *  Defaults to `'read'` (owned, `household_view` and `household_shared`), blocking raw reads on
+ *  `household_summary`.
  *  Aggregate/summary endpoints pass `'summary'` (or call `getSummaryProfileIds`). */
 export async function getProfileIds(
   c: Context<AppEnv>,
@@ -214,14 +238,15 @@ export async function getProfileIds(
 }
 
 /** Cross-profile IDs for aggregate/summary routes (Dashboard, Analytics, P&L Reports). Includes
- *  `household_summary` profiles alongside owned and `household_shared` profiles. */
+ *  `household_summary` profiles alongside owned, `household_view` and `household_shared` ones. */
 export async function getSummaryProfileIds(c: Context<AppEnv>): Promise<number[]> {
   return getProfileIds(c, 'summary');
 }
 
-/** Subset of requested profile IDs that permit reading individual records (owned + `household_shared`,
- *  excluding `household_summary`). Returns `[]` when only summary profiles are selected so mixed
- *  summary endpoints (like `/api/dashboard`) can still return aggregates with empty detail lists. */
+/** Subset of requested profile IDs that permit reading individual records (owned, `household_view`
+ *  and `household_shared`, excluding `household_summary`). Returns `[]` when only summary profiles
+ *  are selected so mixed summary endpoints (like `/api/dashboard`) can still return aggregates with
+ *  empty detail lists. */
 export async function getDetailProfileIds(c: Context<AppEnv>): Promise<number[]> {
   const userId = c.get('userId');
   const ids = parseProfileIdsHeader(c.req.header('X-Profile-Ids'));

@@ -5,8 +5,8 @@
  * one person can write every profile it touches, which is what the reversal route asks for. That
  * holds for a member who could never reverse it themselves too, because the link is still
  * connected. Reversing then undoes both halves together. Once nobody can (the last person who
- * could write both sides left the household or was removed, a profile went private or summary
- * only, or the other half is gone), either side may edit or delete their own half, and the link is
+ * could write both sides left the household or was removed, a profile went private, View only or
+ * Totals only, or the other half is gone), either side may edit or delete their own half, and the link is
  * dropped on both halves. The other half keeps everything but its group and role.
  */
 import { canAccessProfile } from './profile';

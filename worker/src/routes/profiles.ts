@@ -60,7 +60,7 @@ profilesRoutes.get('/api/profiles', requireAuth, async (c) => {
      WHERE p.user_id = ?
         OR (
           p.household_id IS NOT NULL
-          AND p.visibility IN ('household_shared', 'household_summary')
+          AND p.visibility IN ('household_shared', 'household_view', 'household_summary')
           AND EXISTS (
             SELECT 1 FROM household_members hm
              WHERE hm.household_id = p.household_id AND hm.user_id = ?

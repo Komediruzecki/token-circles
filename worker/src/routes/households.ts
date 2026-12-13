@@ -108,7 +108,7 @@ householdsRoutes.get('/api/households', requireAuth, async (c) => {
       `SELECT id, name, user_id, household_id, visibility
          FROM profiles
         WHERE household_id IN (${inClause})
-          AND (user_id = ? OR visibility IN ('household_shared', 'household_summary'))
+          AND (user_id = ? OR visibility IN ('household_shared', 'household_view', 'household_summary'))
         ORDER BY id`,
       ...hIds,
       userId
