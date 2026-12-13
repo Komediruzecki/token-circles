@@ -54,9 +54,10 @@ const REWRITES: { where: string; file: string; old: string; now: string }[] = [
   },
   {
     where: 'the preview new categories',
-    file: 'features/import/ImportPreviewStep.tsx',
+    // The preview's boxes became one panel, What the import found (ImportFindings.tsx).
+    file: 'features/import/ImportFindings.tsx',
     old: "Uncheck any you don't want created — rows with an unchecked category import without a category.",
-    now: "These category values don't match an existing category. Untick any you don't want created. Their rows import without a category.",
+    now: 'New categories. A row whose category you untick imports without one.',
   },
   {
     where: 'Settings in Local mode',

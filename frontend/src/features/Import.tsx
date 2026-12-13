@@ -63,6 +63,7 @@ import { handedImportFile, takeHandedImportFile } from './import/importHandoff'
 import { ImportMappingStep } from './import/ImportMappingStep'
 import { ImportPreviewStep } from './import/ImportPreviewStep'
 import { SetupStrip } from './import/SetupStrip'
+import type { LoggedSkippedRow } from '../../../shared/importLogDetails'
 import type { StoredAccount } from '../core/balanceToday'
 import type { TypedBalance } from '../core/setupTypedBalances'
 import type { AfterImport } from './import/ImportAfter'
@@ -131,6 +132,7 @@ export default function Import() {
       sheet,
       importId: summary.importId,
       leftOut: summary.leftOut,
+      mirrored: summary.mirrored ?? '',
     })
     const before = heldBefore
     heldBefore = null
@@ -399,6 +401,9 @@ export default function Import() {
                           created_accounts?: string[]
                           created_categories?: string[]
                           rows_skipped_invalid?: number
+                          skipped_rows?: LoggedSkippedRow[]
+                          rows_left_out_mirrored?: number
+                          issues?: string[]
                           rows_with_warnings?: number
                         })
                       : null
@@ -474,6 +479,37 @@ export default function Import() {
                       {(details?.rows_skipped_invalid ?? 0) > 0 && (
                         <span>Rows skipped as invalid: {details!.rows_skipped_invalid}</span>
                       )}
+                      {/* Which rows, by their row in the source, so they can be fixed there. */}
+                      <Show when={(details?.skipped_rows?.length ?? 0) > 0}>
+                        <ul class={styles.logRows} data-test-id="import-log-skipped-rows">
+                          <For each={details!.skipped_rows}>
+                            {(skippedRow) => (
+                              <li>
+                                Row {skippedRow.row}
+                                {skippedRow.label ? ` (${skippedRow.label})` : ''}:{' '}
+                                {skippedRow.reason}
+                              </li>
+                            )}
+                          </For>
+                        </ul>
+                        <Show
+                          when={
+                            (details!.rows_skipped_invalid ?? 0) > details!.skipped_rows!.length
+                          }
+                        >
+                          <span>
+                            And {details!.rows_skipped_invalid! - details!.skipped_rows!.length}{' '}
+                            more.
+                          </span>
+                        </Show>
+                      </Show>
+                      {(details?.rows_left_out_mirrored ?? 0) > 0 && (
+                        <span>
+                          Rows left out as the second record of a move between your accounts:{' '}
+                          {details!.rows_left_out_mirrored}
+                        </span>
+                      )}
+                      <For each={details?.issues ?? []}>{(message) => <span>{message}</span>}</For>
                       {(details?.rows_with_warnings ?? 0) > 0 && (
                         <span>
                           Rows imported with a warning: {details!.rows_with_warnings} (a missing

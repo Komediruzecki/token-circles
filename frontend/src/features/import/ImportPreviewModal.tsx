@@ -89,7 +89,7 @@ export function ImportPreviewModal(props: {
             >
               Cancel
             </button>
-            <Show when={duplicates() > 0}>
+            <Show when={duplicates() > 0 && props.flow.repeatsAreCopies()}>
               <button
                 class={`${importStyles.btn} ${importStyles.btnSecondary}`}
                 type="button"

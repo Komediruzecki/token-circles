@@ -950,35 +950,134 @@
   font-weight: 600;
 }
 
-.validationWarning {
+/* What the import found: one panel under the preview's command bar for everything the dry run
+   noticed, grouped by what the person does about it. 24px above it and 16px below keep it apart
+   from the command bar and from the table's filter. */
+.findings {
+  margin: 24px 0 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--card-bg);
+}
+
+.findingsHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 16px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.findingsTitle {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.findingsSummary {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.findingsGroup {
   display: grid;
-  gap: 4px;
-  margin: 4px 0 14px;
+  gap: 10px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.findingsGroup:last-child {
+  border-bottom: none;
+}
+
+.findingsGroupTitle {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.findingsGroupTitle small {
+  margin-left: 8px;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--text-secondary);
+}
+
+.finding {
+  display: grid;
+  gap: 6px;
   padding: 10px 12px;
-  border: 1px solid color-mix(in srgb, var(--danger) 45%, var(--border));
-  border-radius: 6px;
-  background: color-mix(in srgb, var(--danger) 7%, transparent);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: 13px;
+}
+
+/* Rows held back: nothing imports for them until the sheet is fixed. */
+.findingHold {
+  border-color: color-mix(in srgb, var(--danger) 45%, var(--border));
+  background: color-mix(in srgb, var(--danger) 6%, transparent);
+}
+
+/* Rows that import but may count a move twice. */
+.findingWarn {
+  border-color: color-mix(in srgb, var(--warning, #d9a441) 45%, var(--border));
+}
+
+.findingText {
+  margin: 0;
+  color: var(--text);
+}
+
+.rowChips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rowChip {
+  padding: 2px 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg);
   color: var(--text);
   font-size: 12px;
 }
 
-/* Rows that DO import but carry something to look at — a rounded amount, an invented date.
-   Same shape as .validationWarning, in the advisory colour rather than the danger one, because
-   nothing here blocks the import. */
-.infoNote {
+.pairList {
   display: grid;
   gap: 4px;
-  margin: 4px 0 14px;
-  padding: 10px 12px;
-  border: 1px solid color-mix(in srgb, var(--warning, #d9a441) 45%, var(--border));
-  border-radius: 6px;
-  background: color-mix(in srgb, var(--warning, #d9a441) 7%, transparent);
-  color: var(--text);
-  font-size: 12px;
+  margin: 0;
+  padding-left: 18px;
+  color: var(--text-secondary);
+  font-size: 12.5px;
 }
 
-/* Preview row filter — a segmented control above the table for switching the view
-   between all rows, within-batch duplicates, and the no-account-transfer warning. */
+.findingActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.createList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+
+.createItem {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+/* The table's filter, under the findings: one button per group with rows behind it. */
 .filterBar {
   display: flex;
   align-items: center;
@@ -1473,6 +1572,14 @@ details[open] > .logSummary .logArrow {
 .logMeta {
   color: var(--text-secondary);
   margin-left: 8px;
+}
+
+/* Recent Imports: the rows an import held back, by their row in the source. */
+.logRows {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding-left: 18px;
 }
 
 @media (prefers-reduced-motion: reduce) {
