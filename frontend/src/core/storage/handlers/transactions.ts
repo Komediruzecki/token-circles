@@ -45,7 +45,7 @@ const toCat = (v: unknown): number | null =>
   typeof v === 'number' ? v : typeof v === 'string' && v ? Number(v) : null
 
 const CROSS_PROFILE_LEG_CONFLICT =
-  'This transaction is part of a cross-profile transfer. Reverse both legs together via DELETE /api/transfers/cross-profile/:groupId (or in Settings > Household).'
+  'This transaction is one half of a transfer between two profiles. Reverse the transfer under Who owes whom in Settings (Exports tab), which removes both halves together.'
 
 const CROSS_PROFILE_SAFE_EDIT_KEYS = new Set(['reconciled', 'notes'])
 
