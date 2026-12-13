@@ -18,6 +18,7 @@ import {
   plannerRulesOf,
   storedPlannerRules,
 } from '../../shared/bankImport/rulesSpec';
+import { backfillSourceOf } from '../../shared/transactionSources';
 import { specFromRow, type BankImportRulesRow } from './bank-import-rules';
 import { unlinkTransferHalvesOutside } from './profileData';
 
@@ -54,6 +55,12 @@ export interface BackupData {
   tags: Row[];
   tagRules: Row[];
   transactionTags: Row[];
+  /**
+   * Source records (migration 0045), deleted ones included, each naming its transaction by the
+   * backup's id. A backup made before sources has none: its restore gives each imported row one,
+   * as the migration did.
+   */
+  transactionSources: Row[];
   categoryMappings: Row[];
   receipts: Row[];
   receiptFiles: ReceiptFileBackup[];
@@ -85,11 +92,14 @@ export interface SkippedReceipt {
 
 interface NormalizedBackup extends Omit<BackupData, 'receiptFiles'> {
   receiptFiles: ReceiptFileBackup[];
+  /** The file carries source records (made after migration 0045), even if none. */
+  carriesSources: boolean;
 }
 
 const PROFILE_SCOPED_KEYS = [
   'categories',
   'transactions',
+  'transactionSources',
   'accounts',
   'budgets',
   'budgetsZeroBased',
@@ -126,6 +136,7 @@ const PROFILE_TABLES = [
   'retirement_goals',
   'emergency_fund_config',
   'portfolio_holdings',
+  'transaction_sources',
   'transactions',
   'tag_rules',
   'tags',
@@ -306,6 +317,8 @@ function normalizeBackup(input: unknown): NormalizedBackup {
     tags: rows(data.tags, 'tags'),
     tagRules: rows(data.tagRules, 'tagRules'),
     transactionTags,
+    transactionSources: rows(data.transactionSources, 'transactionSources'),
+    carriesSources: Array.isArray(data.transactionSources),
     categoryMappings: rows(data.categoryMappings, 'categoryMappings'),
     receipts: rows(data.receipts, 'receipts'),
     receiptFiles,
@@ -402,6 +415,10 @@ function validateBackup(data: NormalizedBackup): Map<number, Uint8Array> {
     requireReference(row, 'transaction_id', transactionIds, `transactionTags[${index}]`, false);
     requireReference(row, 'tag_id', tagIds, `transactionTags[${index}]`, false);
   });
+  // A deleted transaction's sources name none.
+  data.transactionSources.forEach((row, index) =>
+    requireReference(row, 'transaction_id', transactionIds, `transactionSources[${index}]`)
+  );
   data.tagRules.forEach((row, index) =>
     requireReference(row, 'tag_id', tagIds, `tagRules[${index}]`, false)
   );
@@ -427,6 +444,25 @@ function validateBackup(data: NormalizedBackup): Map<number, Uint8Array> {
       throw new HttpError(422, `Duplicate receipt for transaction ${transactionId}`);
     }
     receiptTransactions.add(transactionId);
+  }
+  // One source per external id within a connection (idx_transaction_sources_external).
+  const externalIds = new Set<string>();
+  for (const row of data.transactionSources) {
+    const externalId = row.external_id;
+    if (externalId === null || externalId === undefined || externalId === '') continue;
+    const key = JSON.stringify([
+      Number(row.profile_id),
+      String(row.kind ?? ''),
+      String(row.source_ref ?? ''),
+      String(externalId),
+    ]);
+    if (externalIds.has(key)) {
+      throw new HttpError(
+        422,
+        `Duplicate external id "${String(externalId)}" in profile ${row.profile_id}`
+      );
+    }
+    externalIds.add(key);
   }
   const taggings = new Set<string>();
   for (const row of data.transactionTags) {
@@ -514,6 +550,7 @@ export async function exportBackup(env: Env, userId: number, pids: number[]): Pr
     tags,
     tagRules,
     transactionTags,
+    transactionSources,
     categoryMappings,
     receipts,
     balanceHistoryRows,
@@ -554,6 +591,7 @@ export async function exportBackup(env: Env, userId: number, pids: number[]): Pr
        WHERE t.profile_id IN (${inClause})`,
       ...pids
     ),
+    scoped('transaction_sources', 'ORDER BY id'),
     scoped('category_mappings'),
     scoped('receipts'),
     child('account_balance_history', 'accounts', 'account_id'),
@@ -663,6 +701,7 @@ export async function exportBackup(env: Env, userId: number, pids: number[]): Pr
     tags,
     tagRules,
     transactionTags,
+    transactionSources,
     categoryMappings,
     receipts: includedReceipts,
     receiptFiles,
@@ -992,6 +1031,37 @@ export async function restoreBackup(
       ),
       tag_id: mapped(tagMap, row.tag_id, `transactionTags[${index}].tag_id`, false),
     }));
+    // Source records follow their transactions to the new ids; a deleted row's name none, and stay
+    // deleted. A backup made before sources carries none: each imported row it puts back gets the
+    // source migration 0045 gave every imported row (backfillSourceOf). Those are made, not
+    // restored, so rows_restored leaves them out, as local-first counts only the file's rows.
+    if (data.carriesSources) {
+      await insertRows('transaction_sources', data.transactionSources, (row, index) => ({
+        ...withProfile(row, `transactionSources[${index}]`),
+        transaction_id: mapped(
+          transactionMap,
+          row.transaction_id,
+          `transactionSources[${index}].transaction_id`
+        ),
+      }));
+    } else {
+      const now = new Date().toISOString();
+      const made = data.transactions.flatMap((row) => {
+        const made = backfillSourceOf(
+          {
+            ...row,
+            id: transactionMap.get(Number(row.id)),
+            profile_id: profileMap.get(Number(row.profile_id)),
+          },
+          now
+        );
+        return made ? [made as unknown as Row] : [];
+      });
+      await runChunks(
+        DB,
+        await Promise.all(made.map((row) => prepareInsert(DB, 'transaction_sources', row)))
+      );
+    }
     await insertRows('tag_rules', data.tagRules, (row, index) => ({
       ...withProfile(row, `tagRules[${index}]`),
       tag_id: mapped(tagMap, row.tag_id, `tagRules[${index}].tag_id`, false),

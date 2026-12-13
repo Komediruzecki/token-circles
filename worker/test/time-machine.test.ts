@@ -89,6 +89,8 @@ function fixture(user: number): string[] {
      VALUES (${b}, ${b}, ${b}, -12.5, '2026-10-29', '2026-10-30 09:18:00', '2026-10-31T08:00:00.123Z', '2026-10-31 08:00:00', 'import-${user}')`,
     `INSERT INTO transactions (id, profile_id, account_id, amount, date, created_at, updated_at, reconciled_at)
      VALUES (${b + 1}, ${b}, ${b}, -3, '2026-10-30', '2026-10-30 09:18:00', '2026-10-30 09:18:00', NULL)`,
+    `INSERT INTO transaction_sources (id, profile_id, transaction_id, kind, posted_date, import_id, created_at, updated_at)
+     VALUES (${b}, ${b}, ${b}, 'csv', '2026-10-29', 'import-${user}', '2026-10-30 09:18:00', '2026-10-31T08:00:00.123Z')`,
     `INSERT INTO budgets (id, profile_id, category_id, amount, start_date, end_date, created_at)
      VALUES (${b}, ${b}, ${b}, 300, '2026-10-01', '2026-10-31', '2026-10-30 09:19:00')`,
     `INSERT INTO budgets_zero_based (id, profile_id, category_id, amount, month, created_at)
@@ -138,6 +140,7 @@ function removal(user: number): string[] {
     `DELETE FROM category_mappings WHERE ${p}`,
     `DELETE FROM budgets_zero_based WHERE ${p}`,
     ...[
+      'transaction_sources',
       'transactions',
       'budgets',
       'savings_goals',

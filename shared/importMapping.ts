@@ -66,6 +66,32 @@ export function autoDetectMapping(headers: string[]): Record<string, number> {
   return mapping;
 }
 
+/** The headers a file names its source columns with, compared without case, spaces or punctuation. */
+const SOURCE_COLUMN_HEADERS: Readonly<Record<'state' | 'external_id', readonly string[]>> = {
+  state: ['state'],
+  external_id: ['externalid'],
+};
+
+/**
+ * The optional source columns of an API upload (`/api/v1/import`): State (pending; booked or
+ * completed; reverted, declined or failed) and External ID (the source's own id for the row).
+ * Matched by the whole header, not a part of it as `autoDetectMapping` matches, so a "Statement
+ * date" column is never read as a state. Returns `{ field → column index }` for those found.
+ */
+export function sourceColumnsOf(headers: readonly string[]): Record<string, number> {
+  const mapping: Record<string, number> = {};
+  const squashed = headers.map((h) =>
+    String(h)
+      .toLowerCase()
+      .replace(/[^a-z0-9]/g, '')
+  );
+  for (const [field, names] of Object.entries(SOURCE_COLUMN_HEADERS)) {
+    const idx = squashed.findIndex((h) => names.includes(h));
+    if (idx !== -1) mapping[field] = idx;
+  }
+  return mapping;
+}
+
 /**
  * Persist a live column mapping (`{ field → column index }`) as `{ field → header name }`, so a
  * saved import source survives the sheet owner reordering columns — indices are re-resolved at

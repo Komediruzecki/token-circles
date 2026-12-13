@@ -38,6 +38,7 @@ beforeEach(async () => {
     })
   );
   for (const table of [
+    'transaction_sources',
     'transactions',
     'import_logs',
     'import_sources',
@@ -140,6 +141,8 @@ describe("a saved sheet's rows, synced by hand and by the cron", () => {
     ];
     for (const { name, csv, saved } of cases) {
       sheets.set(name, csv);
+      // The sources go with the rows, or the next sync would leave the deleted rows out.
+      await env.DB.prepare('DELETE FROM transaction_sources').run();
       await env.DB.prepare('DELETE FROM transactions').run();
       await env.DB.prepare('DELETE FROM accounts').run();
       await env.DB.prepare('DELETE FROM categories').run();
@@ -209,7 +212,13 @@ describe("a saved sheet's rows, synced by hand and by the cron", () => {
     ];
     for (const { name, csv, byHand, byCron } of cases) {
       sheets.set(name, csv);
-      for (const table of ['transactions', 'accounts', 'categories', 'import_sources']) {
+      for (const table of [
+        'transaction_sources',
+        'transactions',
+        'accounts',
+        'categories',
+        'import_sources',
+      ]) {
         await env.DB.prepare(`DELETE FROM ${table}`).run();
       }
       await syncByHand(name, null);

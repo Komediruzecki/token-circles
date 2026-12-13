@@ -131,10 +131,13 @@ defineTool({
       t.notes ?? '',
     ]);
 
+    const tokenId = c.get('token')?.tokenId;
     const outcome = await executeImport(c.env.DB, profileId, {
       rows,
       mapping,
       importId: crypto.randomUUID(),
+      // Each row's source record says an agent added it, and with which API token.
+      source: { kind: 'mcp', ref: tokenId ? `token:${tokenId}` : null },
       // Categories must already exist: an agent inventing a taxonomy row by row is exactly
       // what the import gate refuses, and the same reasoning applies here.
       approvedCategories: [],

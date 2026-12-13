@@ -29,11 +29,20 @@
  * The preview and the import run this same plan, so a preview lists exactly what the import
  * creates.
  *
- * Duplicates are matched twice. First by the row as read now: date, description, account, type
- * and currency, with the amount within a cent. Then, for rows an earlier import stored, by the
- * cells the row came from: date, description, currency and Means of Payment. The second match is
- * what keeps a re-import from adding again the rows an older version of the importer read
- * differently.
+ * Duplicates are matched by source first (shared/transactionSources.ts): a row is a repeat when its
+ * external id matches a source of the same connection, or its key (date, description, currency and
+ * Means of Payment, with the amount within a cent) matches any source of the profile, active or
+ * deleted, whatever the transaction looks like now. So an imported row edited or deleted since
+ * stays as it is. Transactions without a source (rows typed in the app, and imported rows a
+ * runtime has no source for) are matched as before: by the row as read now (date, description,
+ * account, type and currency), then, for imported ones, by the cells the row came from. That
+ * second match is what keeps a re-import from adding again the rows an older version of the
+ * importer read differently.
+ *
+ * A row can carry a state (pending, booked, reverted) and an external id. A booked row that
+ * matches nothing but exactly one pending source of the same account books that source's
+ * transaction instead of adding a second one; a reverted row flags the transaction its pending
+ * source made, and deletes nothing.
  *
  * A ledger fed from several accounts' statements can hold one move between two of them twice,
  * once from each statement. Such pairs are found and named, and both rows import unless the rules
@@ -51,8 +60,23 @@ import {
 } from './importRowChecks';
 import { importRowLabel } from './importRowLabel';
 import { transactionInvariantError } from './transactionInvariant';
+import {
+  bookedWithinPending,
+  DEFAULT_SOURCE_CONNECTION,
+  PENDING_BOOKING_DAYS,
+  readExternalId,
+  readSourceState,
+  sourceAmountOf,
+  sourceAmountsMatch,
+  sourceConnectionKey,
+  sourceCounterparty,
+  sourceCurrencyOf,
+  sourceKey,
+  storedSourceState,
+} from './transactionSources';
 import type { AccountType } from './accountSchema';
 import type { ImportNote, ImportRowWarning } from './importRowChecks';
+import type { SourceConnection, SourceSide, SourceState } from './transactionSources';
 
 /** One sheet row, by field. Cells keep the shape the sheet gave them. */
 export type ImportRowFields = Partial<
@@ -68,13 +92,19 @@ export type ImportRowFields = Partial<
     | 'type'
     | 'beneficiary'
     | 'payor'
-    | 'notes',
+    | 'notes'
+    /** pending; booked or completed; reverted, declined or failed (readSourceState). */
+    | 'state'
+    /** The source's own id for the row: a bank's transaction id, a mail's id. */
+    | 'external_id',
     unknown
   >
 >;
 
 /** A transaction already in the profile, as duplicate matching reads it. */
 export interface ExistingImportTransaction {
+  /** Its id, so a source can name it. A transaction a source names is matched by that source. */
+  id?: number | null;
   date: unknown;
   description: unknown;
   amount: unknown;
@@ -87,10 +117,29 @@ export interface ExistingImportTransaction {
   means_of_payment?: unknown;
 }
 
+/** A source record already in the profile (shared/transactionSources.ts), as matching reads it. */
+export interface ExistingImportSource {
+  id: number;
+  /** The transaction it became; null once that transaction is deleted. */
+  transaction_id: number | null;
+  kind: unknown;
+  source_ref: unknown;
+  external_id: unknown;
+  posted_date: unknown;
+  raw_amount: unknown;
+  raw_currency: unknown;
+  raw_description: unknown;
+  raw_account: unknown;
+  state: unknown;
+  status: unknown;
+}
+
 export interface ImportCatalog {
   accounts: ReadonlyArray<{ id: number; name: string }>;
   categories: ReadonlyArray<{ id: number; name: string; type?: string | null }>;
   transactions: ReadonlyArray<ExistingImportTransaction>;
+  /** The profile's source records. None: every stored transaction is matched as it reads now. */
+  sources?: ReadonlyArray<ExistingImportSource>;
 }
 
 export interface ImportPlanOptions {
@@ -123,6 +172,13 @@ export interface ImportPlanOptions {
   noMeansOfPayment: 'credit-destination' | 'book-into-account';
   /** The account a row with none of its own books to (a bank file imported into one account). */
   defaultAccountId?: number | null;
+  /**
+   * The connection the rows come from: an external id matches a source of this connection only,
+   * and a statement's rows each record one side. Absent: a file from the Import page.
+   */
+  source?: SourceConnection | null;
+  /** The rows as the caller received them, each kept as its source's `raw_row`, by index. */
+  rawRows?: ReadonlyArray<unknown> | null;
 }
 
 /**
@@ -222,6 +278,67 @@ export interface PlannedRow {
   beneficiary: string;
   payor: string;
   notes: string;
+  /** The source record the row gets, written with its transaction. */
+  source: PlannedSource;
+}
+
+/** A new row's source record, as both runtimes write it (shared/transactionSources.ts). */
+export interface PlannedSource {
+  side: SourceSide;
+  externalId: string | null;
+  state: SourceState | null;
+  /** The date the row was read as: its key's date. */
+  postedDate: string;
+  /** The amount as the row gave it, sign included. */
+  rawAmount: number;
+  /** The currency the row was read in. */
+  rawCurrency: string;
+  rawDescription: string;
+  /** The Means of Payment cell. */
+  rawAccount: string;
+  rawCounterparty: string;
+  /** The row's cells as JSON. */
+  rawRow: string;
+  /** The row's place among the rows the import was sent, from 1. */
+  rowNumber: number;
+}
+
+/**
+ * A source an incoming row changes rather than adding a row: a pending row that booked, or one a
+ * reverted row says never went through.
+ */
+export interface PlannedSourceUpdate {
+  /** The incoming row, as an index into the rows. */
+  index: number;
+  sourceId: number;
+  state: SourceState;
+  /** Set when the source has none and the row's connection is the source's own. */
+  externalId: string | null;
+  postedDate: string;
+  rawAmount: number;
+  rawCurrency: string;
+  rawDescription: string;
+  rawAccount: string;
+  rawCounterparty: string;
+  rawRow: string;
+  /**
+   * For a booked row whose source still has its transaction: that transaction's new date and
+   * amounts. Null otherwise.
+   */
+  transaction: {
+    id: number;
+    date: string;
+    amount: number;
+    amountLocal: number;
+    exchangeRate: number;
+  } | null;
+}
+
+/** A transaction an incoming row says was reverted: listed for the person, never deleted. */
+export interface ImportRevertedRow {
+  /** The incoming row, as an index into the rows. */
+  index: number;
+  transactionId: number;
 }
 
 export type ImportIssueKind =
@@ -233,7 +350,10 @@ export type ImportIssueKind =
   | 'swapped_columns'
   | 'resolution_changed'
   | 'unknown_account'
-  | 'mirrored_move';
+  | 'mirrored_move'
+  | 'deleted_before'
+  | 'pending_booked'
+  | 'reverted';
 
 /**
  * Rows read differently from what their Type column says, and notes about the import. Rows held
@@ -294,6 +414,12 @@ export interface ImportPlan {
   duplicates: number[];
   /** Rows left out as the second record of a move another row records (`mirroredMoves`). */
   mirrorsLeftOut: number[];
+  /** Sources the rows change instead of adding rows: pending rows that booked, reverted ones. */
+  sourceUpdates: PlannedSourceUpdate[];
+  /** Rows that booked a pending transaction already in the app, as indices. */
+  booked: number[];
+  /** Transactions a reverted row names, for the person to remove. Nothing deletes them. */
+  reverted: ImportRevertedRow[];
   issues: ImportIssue[];
   /** The handling the rows were read with: the request's, the rule set's, then the defaults. */
   handling: ImportHandling;
@@ -311,12 +437,7 @@ const text = (value: unknown): string => {
 const keyOf = (value: unknown): string => text(value).trim().toLowerCase();
 
 /** The worker's and the browser's normalizeCurrencyCode, which are the same function. */
-function currencyOf(value: unknown, fallback: string): string {
-  const code = typeof value === 'string' ? value.trim().toUpperCase() : '';
-  if (/^[A-Z]{3}$/.test(code)) return code;
-  const fallbackCode = fallback.trim().toUpperCase();
-  return /^[A-Z]{3}$/.test(fallbackCode) ? fallbackCode : 'EUR';
-}
+const currencyOf = sourceCurrencyOf;
 
 const LEADING_DATE = /^(\d{4}-\d{1,2}-\d{1,2}|\d{1,2}[/.-]\d{1,2}[/.-]\d{4})/;
 
@@ -393,6 +514,14 @@ export function importIssueMessage(
       return `${rows} Expense ${one ? 'row' : 'rows'} ${has} a category in Means of Payment (${list}) and an account in Category, so ${imports} as ${one ? 'an expense' : 'expenses'} from that account, in that category.`;
     case 'resolution_changed':
       return `${n} ${one ? 'was' : 'were'} imported before and booked the way the importer used to read ${one ? 'it' : 'them'}, so ${one ? 'it is' : 'they are'} skipped as already imported. To book ${one ? 'it' : 'them'} as this import reads ${one ? 'it' : 'them'}, delete that import under Recent imports and import again.`;
+    case 'deleted_before':
+      return `${n} ${one ? 'was' : 'were'} imported before and then deleted, so ${one ? 'it stays' : 'they stay'} out. To bring ${one ? 'it' : 'them'} back, delete the import ${one ? 'it' : 'they'} came from under Recent imports and import again.`;
+    case 'pending_booked':
+      return preview
+        ? `${n} ${one ? 'books a pending payment' : 'book pending payments'} already in the app, so ${one ? 'that transaction takes its' : 'those transactions take their'} booked date and amount instead of a second copy.`
+        : `${n} booked ${one ? 'a pending payment' : 'pending payments'} already in the app, so ${one ? 'that transaction took its' : 'those transactions took their'} booked date and amount instead of a second copy.`;
+    case 'reverted':
+      return `${n} ${one ? 'says a pending payment was' : 'say pending payments were'} reverted. ${one ? 'Its transaction is' : 'Their transactions are'} still in the app: delete ${one ? 'it' : 'them'} if the money never moved.`;
     case 'unknown_account':
       return `${n} ${has} ${list} as ${its} Means of Payment, which ${single ? 'is not an account' : 'are not accounts'}, so ${imports} with no account. To create ${single ? 'it' : 'them'}, set ${list} to Account in the mapping step.`;
     case 'mirrored_move': {
@@ -430,6 +559,9 @@ const ISSUE_GROUP: Record<ImportIssueKind, ImportIssueGroup> = {
   resolution_changed: 'notes',
   unknown_account: 'notes',
   mirrored_move: 'mirrored',
+  deleted_before: 'notes',
+  pending_booked: 'notes',
+  reverted: 'notes',
 };
 
 interface ReadableRow {
@@ -448,6 +580,10 @@ interface ReadableRow {
   catRaw: string;
   mop: string;
   cat: string;
+  /** The row's External ID cell, or null. */
+  externalId: string | null;
+  /** The row's State cell as a state, or null when it gives none. */
+  state: SourceState | null;
 }
 
 interface ResolvedRow extends ReadableRow {
@@ -473,6 +609,29 @@ interface Entry {
   amount: number;
   used: boolean;
 }
+
+/** A stored source, as duplicate matching reads it. */
+interface SourceEntry {
+  id: number;
+  /** The transaction it names; null once deleted. */
+  transactionId: number | null;
+  /** That transaction, while it is in the app. */
+  transaction: ExistingImportTransaction | null;
+  connection: string;
+  externalId: string | null;
+  state: SourceState | null;
+  key: string;
+  amount: number;
+  date: string;
+  description: string;
+  currency: string;
+  mop: string;
+  used: boolean;
+}
+
+/** Why a reverted row is not imported when the app holds nothing it reverts. */
+export const REVERTED_WITHOUT_PENDING =
+  'This row says the payment was reverted, and the app has no pending payment it reverts, so it was not imported.';
 
 export function planImport(
   rows: ReadonlyArray<ImportRowFields>,
@@ -559,6 +718,8 @@ export function planImport(
       catRaw,
       mop: mopRaw.toLowerCase(),
       cat: catRaw.toLowerCase(),
+      externalId: readExternalId(row.external_id),
+      state: readSourceState(row.state),
     });
   }
 
@@ -809,24 +970,241 @@ export function planImport(
     });
   }
 
+  // What a row's source record holds: the row as it came (shared/transactionSources.ts).
+  const connection = options.source ?? DEFAULT_SOURCE_CONNECTION;
+  const ownConnection = sourceConnectionKey(connection.kind, connection.ref);
+  const rawRowOf = (row: ReadableRow): string => {
+    const given = options.rawRows?.[row.index];
+    try {
+      return JSON.stringify(given === undefined ? row.row : given) ?? 'null';
+    } catch {
+      return JSON.stringify(row.row) ?? 'null';
+    }
+  };
+  const rawOf = (row: ResolvedRow) => ({
+    postedDate: row.date,
+    rawAmount: row.amountRaw,
+    rawCurrency: row.currency,
+    rawDescription: row.description,
+    rawAccount: text(row.row.means_of_payment),
+    rawCounterparty: sourceCounterparty(row.type, row.row.beneficiary, row.row.payor),
+    rawRow: rawRowOf(row),
+  });
+
   // 4. Duplicates. Matches are consumed one for one, so repeats within the sheet all import and a
-  // re-import still finds each stored copy once. Every row tries the reading-based match before
-  // any row tries the source-based one, so a loose match never takes a stored row that another
-  // incoming row matches exactly.
+  // re-import still finds each stored copy once.
+  //
+  // Sources first. A row's external id finds a source of the same connection; then its key finds
+  // any source of the profile, active or deleted. In the key match every row tries a source whose
+  // transaction reads as the row does before any row takes one that reads differently, so a loose
+  // match never takes a source another row matches exactly. A booked or reverted row that matches
+  // no source tries the profile's pending sources last.
+  const transactionById = new Map<number, ExistingImportTransaction>();
+  for (const stored of catalog.transactions) {
+    if (typeof stored.id === 'number') transactionById.set(stored.id, stored);
+  }
+  const bucketPush = <T>(map: Map<string, T[]>, key: string, item: T) => {
+    const bucket = map.get(key);
+    if (bucket) bucket.push(item);
+    else map.set(key, [item]);
+  };
+  const sourced = new Set<number>();
+  const byExternalId = new Map<string, SourceEntry[]>();
+  const byKey = new Map<string, SourceEntry[]>();
+  const pendingSources: SourceEntry[] = [];
+  for (const source of catalog.sources ?? []) {
+    const transactionId =
+      source.status !== 'deleted' && typeof source.transaction_id === 'number'
+        ? source.transaction_id
+        : null;
+    if (transactionId !== null) sourced.add(transactionId);
+    const entry: SourceEntry = {
+      id: source.id,
+      transactionId,
+      transaction: transactionId === null ? null : (transactionById.get(transactionId) ?? null),
+      connection: sourceConnectionKey(source.kind, source.source_ref),
+      externalId: readExternalId(source.external_id),
+      state: storedSourceState(source.state),
+      key: sourceKey(
+        {
+          date: source.posted_date,
+          description: source.raw_description,
+          currency: source.raw_currency,
+          meansOfPayment: source.raw_account,
+        },
+        defaultCurrency
+      ),
+      amount: sourceAmountOf(source.raw_amount),
+      date: readImportDate(source.posted_date) || text(source.posted_date),
+      description: keyOf(source.raw_description),
+      currency: currencyOf(source.raw_currency, defaultCurrency),
+      mop: keyOf(source.raw_account),
+      used: false,
+    };
+    if (entry.externalId !== null) {
+      bucketPush(byExternalId, `${entry.connection}\x00${entry.externalId}`, entry);
+    }
+    bucketPush(byKey, entry.key, entry);
+    if (entry.state === 'pending') pendingSources.push(entry);
+  }
+  const rowKey = (row: ResolvedRow, meansOfPayment: string) =>
+    sourceKey(
+      { date: row.date, description: row.description, currency: row.currency, meansOfPayment },
+      defaultCurrency
+    );
+  // Two different ids from one connection are two transactions, whatever their keys say.
+  const idsAgree = (entry: SourceEntry, row: ResolvedRow) =>
+    row.externalId === null ||
+    entry.externalId === null ||
+    entry.connection !== ownConnection ||
+    entry.externalId === row.externalId;
+  const readsAsStored = (entry: SourceEntry, row: ResolvedRow) =>
+    entry.transaction !== null &&
+    (entry.transaction.account_id ?? null) === row.accountId &&
+    text(entry.transaction.type) === row.type;
+
+  const matched = new Map<number, SourceEntry>();
+  // A second row with an id already seen in this file is the same row twice: one source per id.
+  const repeatsInFile = new Set<number>();
+  const seenIds = new Set<string>();
+  for (const row of resolved) {
+    if (row.externalId === null) continue;
+    if (seenIds.has(row.externalId)) {
+      repeatsInFile.add(row.index);
+      continue;
+    }
+    seenIds.add(row.externalId);
+    const entry = byExternalId.get(`${ownConnection}\x00${row.externalId}`)?.find((e) => !e.used);
+    if (entry) {
+      entry.used = true;
+      matched.set(row.index, entry);
+    }
+  }
+  const open = (row: ResolvedRow) => !matched.has(row.index) && !repeatsInFile.has(row.index);
+  for (const exact of [true, false]) {
+    for (const row of resolved) {
+      if (!open(row)) continue;
+      // A source stored with no Means of Payment matches a row that has one, as before sources.
+      const keys = row.mop === '' ? [rowKey(row, '')] : [rowKey(row, row.mopRaw), rowKey(row, '')];
+      let found: SourceEntry | undefined;
+      for (const key of keys) {
+        found = byKey
+          .get(key)
+          ?.find(
+            (e) =>
+              !e.used &&
+              sourceAmountsMatch(e.amount, row.amount) &&
+              idsAgree(e, row) &&
+              (!exact || readsAsStored(e, row))
+          );
+        if (found) break;
+      }
+      if (found) {
+        found.used = true;
+        matched.set(row.index, found);
+      }
+    }
+  }
+  // A booked row with no match books the one pending source of the same account it can be: the
+  // same description and currency, an amount within bookedWithinPending, dated from the pending
+  // date up to PENDING_BOOKING_DAYS later. Two candidates or none: no match.
+  for (const row of resolved) {
+    if (!open(row) || (row.state !== 'booked' && row.state !== 'reverted')) continue;
+    const day = dayNumber(row.date);
+    const description = keyOf(row.description);
+    const candidates = pendingSources.filter((e) => {
+      if (e.used || e.mop !== row.mop || e.currency !== row.currency) return false;
+      if (e.description !== description || !idsAgree(e, row)) return false;
+      if (!bookedWithinPending(e.amount, row.amount)) return false;
+      const days = day - dayNumber(e.date);
+      return days >= 0 && days <= PENDING_BOOKING_DAYS;
+    });
+    const [only] = candidates;
+    if (only && candidates.length === 1) {
+      only.used = true;
+      matched.set(row.index, only);
+    }
+  }
+
+  const duplicates: number[] = [];
+  const resolutionChanged: number[] = [];
+  const deletedBefore: number[] = [];
+  const booked: number[] = [];
+  const reverted: ImportRevertedRow[] = [];
+  const sourceUpdates: PlannedSourceUpdate[] = [];
+  const updateOf = (
+    row: ResolvedRow,
+    entry: SourceEntry,
+    state: SourceState,
+    transaction: PlannedSourceUpdate['transaction']
+  ): PlannedSourceUpdate => ({
+    index: row.index,
+    sourceId: entry.id,
+    state,
+    externalId:
+      entry.externalId === null && row.externalId !== null && entry.connection === ownConnection
+        ? row.externalId
+        : null,
+    ...rawOf(row),
+    transaction,
+  });
+  for (const row of resolved) {
+    const entry = matched.get(row.index);
+    if (!entry) continue;
+    const live = entry.transaction !== null ? entry.transactionId : null;
+    if (row.state === 'booked' && entry.state === 'pending') {
+      // The pending row booked: its source and its transaction take the booked date and amount.
+      sourceUpdates.push(
+        updateOf(
+          row,
+          entry,
+          'booked',
+          live === null
+            ? null
+            : {
+                id: live,
+                date: row.date,
+                amount: row.amount,
+                amountLocal: row.amountLocal,
+                exchangeRate: row.exchangeRate,
+              }
+        )
+      );
+      if (live !== null) {
+        booked.push(row.index);
+      } else {
+        duplicates.push(row.index);
+        deletedBefore.push(row.index);
+      }
+      continue;
+    }
+    duplicates.push(row.index);
+    if (row.state === 'reverted' && entry.state !== 'reverted') {
+      // Nothing is deleted without the person: the source says reverted, and the result lists
+      // the transaction.
+      sourceUpdates.push(updateOf(row, entry, 'reverted', null));
+      if (live !== null) reverted.push({ index: row.index, transactionId: live });
+      else deletedBefore.push(row.index);
+      continue;
+    }
+    if (live === null) deletedBefore.push(row.index);
+    else if (!readsAsStored(entry, row)) resolutionChanged.push(row.index);
+  }
+
+  // Then the transactions no source names (rows typed in the app, and imported rows a runtime
+  // has no source for): by the row as read now, then, for imported ones, by the cells the row
+  // came from. Every row tries the reading-based match before any row tries the cells, so a loose
+  // match never takes a stored row that another incoming row matches exactly.
   const byReading = new Map<string, Entry[]>();
   const bySource = new Map<string, Entry[]>();
-  const add = (map: Map<string, Entry[]>, key: string, entry: Entry) => {
-    const bucket = map.get(key);
-    if (bucket) bucket.push(entry);
-    else map.set(key, [entry]);
-  };
   for (const stored of catalog.transactions) {
+    if (typeof stored.id === 'number' && sourced.has(stored.id)) continue;
     const entry: Entry = { amount: Math.abs(Number(stored.amount)), used: false };
     const date = readImportDate(stored.date) || text(stored.date);
     const description = keyOf(stored.description);
     const currency = currencyOf(stored.currency, defaultCurrency);
     const accountId = stored.account_id ?? null;
-    add(
+    bucketPush(
       byReading,
       dedupKey(
         date,
@@ -838,19 +1216,39 @@ export function planImport(
       entry
     );
     if (stored.imported) {
-      add(bySource, dedupKey(date, description, currency, keyOf(stored.means_of_payment)), entry);
+      bucketPush(
+        bySource,
+        sourceKey(
+          {
+            date: stored.date,
+            description: stored.description,
+            currency: stored.currency,
+            meansOfPayment: stored.means_of_payment,
+          },
+          defaultCurrency
+        ),
+        entry
+      );
     }
   }
   const take = (bucket: Entry[] | undefined, amount: number): boolean => {
-    const entry = bucket?.find((e) => !e.used && Math.abs(e.amount - amount) < 0.01);
+    const entry = bucket?.find((e) => !e.used && sourceAmountsMatch(e.amount, amount));
     if (!entry) return false;
     entry.used = true;
     return true;
   };
-  const duplicates: number[] = [];
-  const resolutionChanged: number[] = [];
   const unmatched: ResolvedRow[] = [];
   for (const row of resolved) {
+    if (matched.has(row.index)) continue;
+    if (repeatsInFile.has(row.index)) {
+      duplicates.push(row.index);
+      continue;
+    }
+    if (row.state === 'reverted') {
+      // A reversal of nothing the app holds: the money never moved, so nothing is imported.
+      skipped.push({ index: row.index, reason: REVERTED_WITHOUT_PENDING, label: row.label });
+      continue;
+    }
     const key = dedupKey(
       row.date,
       row.description.toLowerCase().trim(),
@@ -863,12 +1261,10 @@ export function planImport(
   }
   const survivors: ResolvedRow[] = [];
   for (const row of unmatched) {
-    const description = row.description.toLowerCase().trim();
-    const matched =
-      take(bySource.get(dedupKey(row.date, description, row.currency, row.mop)), row.amount) ||
-      (row.mop !== '' &&
-        take(bySource.get(dedupKey(row.date, description, row.currency, '')), row.amount));
-    if (matched) {
+    const found =
+      take(bySource.get(rowKey(row, row.mopRaw)), row.amount) ||
+      (row.mop !== '' && take(bySource.get(rowKey(row, '')), row.amount));
+    if (found) {
       duplicates.push(row.index);
       resolutionChanged.push(row.index);
     } else {
@@ -881,10 +1277,13 @@ export function planImport(
   // dates at most MIRROR_WINDOW_DAYS apart. Each row pairs at most once, nearest dates first, and
   // the same line twice (same text, same Means of Payment) is a repeat, never a pair. A row already
   // in the app pairs with an incoming one, so a re-import finds the half that was left out; two
-  // rows already in the app change nothing and are not named.
-  const duplicateSet = new Set(duplicates);
+  // rows already in the app change nothing and are not named. A row that booked a pending
+  // transaction is in the app; a reversal of nothing the app holds is neither, and pairs with none.
+  const duplicateSet = new Set([...duplicates, ...booked]);
+  const considered = new Set([...duplicateSet, ...survivors.map((row) => row.index)]);
   const moves = new Map<string, ResolvedRow[]>();
   for (const row of resolved) {
+    if (!considered.has(row.index)) continue;
     if (row.moveFrom === null || row.moveTo === null || row.moveFrom === row.moveTo) continue;
     const key = dedupKey(
       String(row.moveFrom),
@@ -1033,6 +1432,18 @@ export function planImport(
     beneficiary: text(row.row.beneficiary),
     payor: text(row.row.payor),
     notes: text(row.row.notes),
+    source: {
+      // A statement row records one side: an outflow from the account, an inflow to it.
+      side: connection.statement
+        ? row.amountRaw < 0 || row.type === 'expense'
+          ? 'from'
+          : 'to'
+        : 'both',
+      externalId: row.externalId,
+      state: row.state,
+      ...rawOf(row),
+      rowNumber: row.index + 1,
+    },
   }));
 
   // 7. What the person should know. One issue per kind of reading, counted over the rows that
@@ -1050,6 +1461,9 @@ export function planImport(
     if (row.unknownMop) note('unknown_account', row.index, row.unknownMop);
   }
   for (const index of resolutionChanged) note('resolution_changed', index, '');
+  for (const index of deletedBefore) note('deleted_before', index, '');
+  for (const index of booked) note('pending_booked', index, '');
+  for (const { index } of reverted) note('reverted', index, '');
   const issues: ImportIssue[] = [];
   for (const [kind, { rows: indices, names }] of grouped) {
     issues.push({
@@ -1143,6 +1557,9 @@ export function planImport(
     notes,
     duplicates,
     mirrorsLeftOut,
+    sourceUpdates,
+    booked,
+    reverted,
     issues,
     handling,
     namesInRows,

@@ -25,6 +25,10 @@ const PROFILE_ID = 9201;
 const SECRET = 'test-jwt-secret-not-for-prod';
 
 async function seed(): Promise<void> {
+  // Their sources too: a row deleted here would otherwise stay out of the next test's import.
+  await env.DB.prepare('DELETE FROM transaction_sources WHERE profile_id = ?')
+    .bind(PROFILE_ID)
+    .run();
   await env.DB.prepare('DELETE FROM transactions WHERE profile_id = ?').bind(PROFILE_ID).run();
   await env.DB.prepare('DELETE FROM import_logs WHERE profile_id = ?').bind(PROFILE_ID).run();
   await env.DB.prepare(
@@ -133,14 +137,23 @@ describe('POST /api/v1/import', () => {
     expect(await txCount()).toBe(4);
   });
 
-  it('a re-run with a STABLE importId replaces that batch instead', async () => {
+  it('a re-run with a STABLE importId keeps the rows of the first run, ids and all', async () => {
     await post({ file: 'statement-clean.csv', mode: 'commit', importId: 'batch-jan' });
     expect(await txCount()).toBe(4);
+    const ids = async () =>
+      (
+        await env.DB.prepare('SELECT id FROM transactions WHERE profile_id = ? ORDER BY id')
+          .bind(PROFILE_ID)
+          .all<{ id: number }>()
+      ).results.map((row) => row.id);
+    const first = await ids();
+    // A retry finds the rows its first run landed through their sources: nothing is deleted and
+    // written again, so their ids, and anything filed against them, stay.
     const again = (await (
       await post({ file: 'statement-clean.csv', mode: 'commit', importId: 'batch-jan' })
-    ).json()) as { imported: number };
-    expect(again.imported).toBe(4);
-    expect(await txCount()).toBe(4);
+    ).json()) as { imported: number; duplicates: number };
+    expect(again).toMatchObject({ imported: 0, duplicates: 4 });
+    expect(await ids()).toEqual(first);
   });
 
   it('GATE: refuses a file whose date column is not dates, and mutates nothing', async () => {

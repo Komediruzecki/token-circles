@@ -4,9 +4,14 @@
  * Every name and amount here is invented.
  */
 import { describe, expect, it } from 'vitest'
-import { planImport, readImportHandling } from '../../../../shared/importPlan'
+import {
+  planImport,
+  readImportHandling,
+  REVERTED_WITHOUT_PENDING,
+} from '../../../../shared/importPlan'
 import { MISSING_DATE_WARNING } from '../../../../shared/importRowChecks'
 import type {
+  ExistingImportSource,
   ExistingImportTransaction,
   ImportCatalog,
   ImportPlanOptions,
@@ -665,5 +670,237 @@ describe('rule switches', () => {
     })
     expect(result.rows[0]).toMatchObject({ type: 'income', account: null })
     expect(result.issues).toEqual([])
+  })
+})
+
+describe('source records', () => {
+  /** A stored transaction an import wrote, as the person may have edited it since. */
+  const stored = (
+    id: number,
+    over: Partial<ExistingImportTransaction> = {}
+  ): ExistingImportTransaction => ({
+    id,
+    date: '2026-05-10',
+    description: 'Hotel',
+    amount: 80,
+    type: 'expense',
+    currency: 'EUR',
+    account_id: CHECKING,
+    imported: true,
+    means_of_payment: 'Checking',
+    ...over,
+  })
+  /** The row that transaction came from, as it came. */
+  const source = (
+    id: number,
+    transactionId: number | null,
+    over: Partial<ExistingImportSource> = {}
+  ): ExistingImportSource => ({
+    id,
+    transaction_id: transactionId,
+    kind: 'csv',
+    source_ref: null,
+    external_id: null,
+    posted_date: '2026-05-10',
+    raw_amount: -80,
+    raw_currency: 'EUR',
+    raw_description: 'Hotel',
+    raw_account: 'Checking',
+    state: null,
+    status: transactionId === null ? 'deleted' : 'active',
+    ...over,
+  })
+  const line = (
+    date: string,
+    description: string,
+    amount: string,
+    extra: Partial<ImportRowFields> = {}
+  ): ImportRowFields => ({ date, description, amount, means_of_payment: 'Checking', ...extra })
+  const run = (
+    rows: ImportRowFields[],
+    transactions: ExistingImportTransaction[],
+    sources: ExistingImportSource[],
+    options: Partial<ImportPlanOptions> = {}
+  ) =>
+    planImport(
+      rows,
+      { ...catalog(transactions), sources },
+      {
+        today: '2026-12-13',
+        defaultCurrency: 'EUR',
+        preview: true,
+        noMeansOfPayment: 'credit-destination',
+        ...options,
+      }
+    )
+
+  it('matches a row to its source however its transaction reads now', () => {
+    const edited = stored(7, { description: 'Hotel by the sea', amount: 95, date: '2026-05-12' })
+    const result = run([line('2026-05-10', 'Hotel', '-80')], [edited], [source(1, 7)])
+    expect(result.duplicates).toEqual([0])
+    expect(result.rows).toEqual([])
+    expect(result.issues).toEqual([])
+  })
+
+  it('keeps a row whose transaction was deleted out, and says why', () => {
+    const result = run([line('2026-05-10', 'Hotel', '-80')], [], [source(1, null)])
+    expect(result.duplicates).toEqual([0])
+    expect(result.rows).toEqual([])
+    expect(result.issues.map((i) => [i.kind, i.rows])).toEqual([['deleted_before', [0]]])
+  })
+
+  it('takes each source once, so a third copy of a line imports', () => {
+    const lines = [0, 1, 2].map(() => line('2026-05-10', 'Hotel', '-80'))
+    const result = run(
+      lines,
+      [stored(7, { description: 'Renamed' }), stored(8, { description: 'Renamed too' })],
+      [source(1, 7), source(2, 8)]
+    )
+    expect(result.duplicates).toEqual([0, 1])
+    expect(result.rows.map((r) => r.index)).toEqual([2])
+  })
+
+  it('matches an amount to the cent, and leaves a source-matched row out of the old keys', () => {
+    const result = run([line('2026-05-10', 'Hotel', '-80.02')], [stored(7)], [source(1, 7)])
+    expect(result.duplicates).toEqual([])
+    expect(result.rows).toHaveLength(1)
+  })
+
+  it('matches an external id within its own connection only', () => {
+    const sources = [source(1, 7, { kind: 'v1', source_ref: 'token:a', external_id: 'TX-9' })]
+    const renamed = [line('2026-05-11', 'HOTEL LTD', '-81', { external_id: 'TX-9' })]
+    const own = run(renamed, [stored(7)], sources, { source: { kind: 'v1', ref: 'token:a' } })
+    expect(own.duplicates).toEqual([0])
+    const other = run(renamed, [stored(7)], sources, { source: { kind: 'v1', ref: 'token:b' } })
+    expect(other.duplicates).toEqual([])
+    expect(other.rows).toHaveLength(1)
+  })
+
+  it('takes two ids of one connection for two payments, whatever their key', () => {
+    const sources = [source(1, 7, { kind: 'v1', source_ref: 'token:a', external_id: 'TX-1' })]
+    const result = run(
+      [line('2026-05-10', 'Hotel', '-80', { external_id: 'TX-2' })],
+      [stored(7)],
+      sources,
+      { source: { kind: 'v1', ref: 'token:a' } }
+    )
+    expect(result.duplicates).toEqual([])
+    expect(result.rows[0].source.externalId).toBe('TX-2')
+  })
+
+  it('books the one pending payment of the account with the booked row', () => {
+    const result = run(
+      [line('2026-05-13', 'Hotel', '-84.50', { state: 'booked' })],
+      [stored(7)],
+      [source(1, 7, { state: 'pending' })]
+    )
+    expect(result.rows).toEqual([])
+    expect(result.duplicates).toEqual([])
+    expect(result.booked).toEqual([0])
+    expect(result.sourceUpdates).toEqual([
+      expect.objectContaining({
+        index: 0,
+        sourceId: 1,
+        state: 'booked',
+        postedDate: '2026-05-13',
+        rawAmount: -84.5,
+        transaction: expect.objectContaining({ id: 7, date: '2026-05-13', amount: 84.5 }),
+      }),
+    ])
+    expect(result.issues.map((i) => i.kind)).toEqual(['pending_booked'])
+  })
+
+  it('books by 1.00 or by 10%, whichever is more, and from the pending day to 7 days on', () => {
+    const books = (pending: number, booked: string, date = '2026-05-13') =>
+      run(
+        [line(date, 'Hotel', booked, { state: 'booked' })],
+        [stored(7, { amount: pending })],
+        [source(1, 7, { state: 'pending', raw_amount: -pending })]
+      ).booked.length === 1
+    expect(books(5, '-6.00')).toBe(true)
+    expect(books(5, '-6.01')).toBe(false)
+    expect(books(80, '-88.00')).toBe(true)
+    expect(books(80, '-88.01')).toBe(false)
+    expect(books(80, '-72.00')).toBe(true)
+    expect(books(80, '-80', '2026-05-10')).toBe(true)
+    expect(books(80, '-80', '2026-05-17')).toBe(true)
+    expect(books(80, '-80', '2026-05-18')).toBe(false)
+    expect(books(80, '-80', '2026-05-09')).toBe(false)
+  })
+
+  it('books nothing when two pending payments could be the one', () => {
+    const result = run(
+      [line('2026-05-13', 'Hotel', '-80', { state: 'booked' })],
+      [stored(7), stored(8, { date: '2026-05-11' })],
+      [
+        source(1, 7, { state: 'pending' }),
+        source(2, 8, { state: 'pending', posted_date: '2026-05-11' }),
+      ]
+    )
+    expect(result.booked).toEqual([])
+    expect(result.rows).toHaveLength(1)
+  })
+
+  it('books nothing on another account', () => {
+    const result = run(
+      [line('2026-05-13', 'Hotel', '-80', { state: 'booked', means_of_payment: 'Card' })],
+      [stored(7)],
+      [source(1, 7, { state: 'pending' })]
+    )
+    expect(result.booked).toEqual([])
+    expect(result.rows).toHaveLength(1)
+  })
+
+  it('flags the transaction a reverted row names, and deletes nothing', () => {
+    const result = run(
+      [line('2026-05-11', 'Hotel', '-80', { state: 'reverted' })],
+      [stored(7)],
+      [source(1, 7, { state: 'pending' })]
+    )
+    expect(result.rows).toEqual([])
+    expect(result.reverted).toEqual([{ index: 0, transactionId: 7 }])
+    expect(result.sourceUpdates).toEqual([
+      expect.objectContaining({ sourceId: 1, state: 'reverted', transaction: null }),
+    ])
+    expect(result.issues.map((i) => i.kind)).toEqual(['reverted'])
+  })
+
+  it('leaves out a reverted row that names no pending payment, saying why', () => {
+    const result = run([line('2026-05-11', 'Hotel', '-80', { state: 'declined' })], [], [])
+    expect(result.rows).toEqual([])
+    expect(result.skipped).toEqual([
+      expect.objectContaining({ index: 0, reason: REVERTED_WITHOUT_PENDING }),
+    ])
+  })
+
+  it('keeps the row as it came, and records one side for a statement row', () => {
+    const raw = ['10/05/2026', 'Hotel', '-80', 'Checking', 'Pending']
+    const result = run(
+      [
+        line('10/05/2026', 'Hotel', '-80', { state: 'Pending' }),
+        line('2026-05-11', 'Refund', '12'),
+      ],
+      [],
+      [],
+      { source: { kind: 'csv', ref: 'may.csv', statement: true }, rawRows: [raw, ['x']] }
+    )
+    expect(result.rows.map((r) => r.source)).toEqual([
+      {
+        side: 'from',
+        externalId: null,
+        state: 'pending',
+        postedDate: '2026-05-10',
+        rawAmount: -80,
+        rawCurrency: 'EUR',
+        rawDescription: 'Hotel',
+        rawAccount: 'Checking',
+        rawCounterparty: '',
+        rawRow: JSON.stringify(raw),
+        rowNumber: 1,
+      },
+      expect.objectContaining({ side: 'to', state: null, rowNumber: 2 }),
+    ])
+    const sheet = run([line('2026-05-11', 'Refund', '12')], [], [])
+    expect(sheet.rows[0].source.side).toBe('both')
   })
 })

@@ -89,6 +89,7 @@ export const MOVED: ReadonlyArray<{ table: string; owner: Owner; columns: readon
   { table: 'savings_goals', owner: 'profile', columns: ['created_at'] },
   { table: 'tag_rules', owner: 'profile', columns: ['created_at'] },
   { table: 'tags', owner: 'profile', columns: ['created_at'] },
+  { table: 'transaction_sources', owner: 'profile', columns: ['created_at', 'updated_at'] },
   {
     table: 'transactions',
     owner: 'profile',
@@ -127,6 +128,8 @@ export const KEPT: Readonly<Record<string, { columns: readonly string[]; why: st
 /** Dates a person or their bank chose. Never moved: a date cannot be re-keyed. */
 export const CHOSEN: Readonly<Record<string, readonly string[]>> = {
   transactions: ['date'],
+  // The date the bank or the file gave the row, as a transaction's date is.
+  transaction_sources: ['posted_date'],
   accounts: ['starting_date'],
   bills: ['day_of_month', 'due_date', 'next_due_date', 'last_paid', 'last_paid_date'],
   budgets: ['start_date', 'end_date'],

@@ -5,13 +5,16 @@ import { parseImportCsv } from '../../../shared/importCsv';
 import { kindForName } from '../../../shared/guidance/kinds';
 import { planImport, readImportHandling } from '../../../shared/importPlan';
 import { importOptionsWithRules } from '../../../shared/bankImport/rulesSpec';
+import { DEFAULT_SOURCE_CONNECTION, importPageSourceOf } from '../../../shared/transactionSources';
 import { loadProfileBankImportRules } from '../bank-import-rules';
 import type {
   AccountRef,
   CategoryRef,
+  ExistingImportSource,
   ImportHandling,
   ImportRowFields,
 } from '../../../shared/importPlan';
+import type { SourceConnection } from '../../../shared/transactionSources';
 import type { AppEnv } from '../index';
 import { requireAuth } from '../auth';
 import { getProfileId } from '../profile';
@@ -291,7 +294,18 @@ export interface ExecuteImportInput {
   accountTypes?: any;
   accountBalances?: any;
   accountBalanceDates?: any;
+  /**
+   * The batch the rows are stamped with, for undo. A retry under the same id adds only the rows
+   * the first attempt did not land: its rows are found again, through their sources (or as stored
+   * rows, when they have none), and never deleted.
+   */
   importId?: string | null;
+  /**
+   * Where the rows come from (shared/transactionSources.ts): each row's source record takes its
+   * kind and reference, and an external id matches only a source of this connection. Absent: a
+   * file from the Import page.
+   */
+  source?: SourceConnection | null;
   dryRun?: boolean;
   approvedCategories?: any;
   defaultCurrency?: any;
@@ -328,7 +342,29 @@ const IMPORT_ROW_FIELDS = [
   'beneficiary',
   'payor',
   'notes',
+  'state',
+  'external_id',
 ] as const;
+
+/** How many rows go in one D1 batch: each is two statements, the transaction and its source. */
+const ROWS_PER_BATCH = 50;
+
+/** Statement groups in D1 batches of at most `limit` statements, never splitting a group. */
+async function batchInGroups(
+  DB: D1Database,
+  groups: D1PreparedStatement[][],
+  limit = 2 * ROWS_PER_BATCH
+): Promise<void> {
+  let batch: D1PreparedStatement[] = [];
+  for (const group of groups) {
+    if (batch.length > 0 && batch.length + group.length > limit) {
+      await DB.batch(batch);
+      batch = [];
+    }
+    batch.push(...group);
+  }
+  if (batch.length > 0) await DB.batch(batch);
+}
 
 export async function executeImport(
   DB: D1Database,
@@ -338,9 +374,10 @@ export async function executeImport(
   const rows = input.rows;
   const mapping = input.mapping;
   if (!rows || !mapping) return { status: 400, body: { error: 'Missing data' } };
-  // Stable client-supplied id for this import; stamped on every row so a retry is idempotent
-  // (the prior attempt's rows are deleted first). Null → unchanged behaviour.
+  // Stable client-supplied id for this import, stamped on every row and its source so the batch
+  // can be undone. A retry under it adds only the rows the first attempt did not land.
   const importId = input.importId ?? null;
+  const source = input.source ?? DEFAULT_SOURCE_CONNECTION;
   // Preview mode: report what the import would do WITHOUT mutating (B5/A2).
   const dryRun = Boolean(input.dryRun);
   const todayStr = input.today ?? calendarDateIn('UTC');
@@ -358,9 +395,10 @@ export async function executeImport(
     'SELECT id, name, type FROM categories WHERE profile_id = ?',
     pid
   );
-  // Rows of this importId are left out: a retry deletes and re-inserts them, so they must not
-  // count as their own duplicates.
+  // Every stored row counts, this import's own included: a retry finds the first attempt's rows
+  // through their sources (a row stored without one, by the row itself) and adds only the rest.
   const stored = await db.all<{
+    id: number;
     date: string;
     description: string | null;
     amount: number;
@@ -371,10 +409,19 @@ export async function executeImport(
     means_of_payment: string | null;
   }>(
     DB,
-    `SELECT date, description, amount, type, currency, account_id, import_id, means_of_payment
+    `SELECT id, date, description, amount, type, currency, account_id, import_id, means_of_payment
        FROM transactions
-      WHERE profile_id = ?${importId ? ' AND (import_id IS NULL OR import_id != ?)' : ''}`,
-    ...(importId ? [pid, importId] : [pid])
+      WHERE profile_id = ?`,
+    pid
+  );
+  // Active and deleted alike: a row whose transaction was deleted stays out.
+  const sources = await db.all<ExistingImportSource>(
+    DB,
+    `SELECT id, transaction_id, kind, source_ref, external_id, posted_date, raw_amount,
+            raw_currency, raw_description, raw_account, state, status
+       FROM transaction_sources
+      WHERE profile_id = ?`,
+    pid
   );
 
   // The profile's rule set gives the account types and handling the request leaves out, so the
@@ -395,6 +442,7 @@ export async function executeImport(
         ...t,
         imported: typeof t.import_id === 'string' && t.import_id !== '',
       })),
+      sources,
     },
     {
       categoryTypes: input.categoryTypes,
@@ -408,6 +456,8 @@ export async function executeImport(
       noMeansOfPayment: 'credit-destination',
       handling: fromRules.handling,
       ruleRoles: fromRules.ruleRoles,
+      source,
+      rawRows: rowsArr,
     }
   );
   const warnings: Array<ImportRowWarning | ImportNote> = [...plan.rowWarnings];
@@ -471,6 +521,16 @@ export async function executeImport(
   warnings.push(...plan.notes);
 
   const newAccounts = plan.accounts.map((a) => a.name);
+  // Rows that booked a pending transaction, and transactions a reverted row names for the person
+  // to remove (shared/importPlan.ts). Neither adds a row.
+  const sourceOutcome = {
+    booked: plan.booked.length,
+    booked_indices: plan.booked,
+    reverted_transactions: plan.reverted.map((r) => ({
+      index: r.index,
+      transaction_id: r.transactionId,
+    })),
+  };
   if (dryRun) {
     return {
       status: 200,
@@ -483,6 +543,7 @@ export async function executeImport(
         dry_run: true,
         duplicates: plan.duplicates.length,
         duplicate_indices: plan.duplicates,
+        ...sourceOutcome,
         mirrors_left_out: plan.mirrorsLeftOut,
         handling: plan.handling,
         new_categories: plan.newCategories,
@@ -573,12 +634,63 @@ export async function executeImport(
   const categoryIdOf = (ref: CategoryRef | null): number | null =>
     ref === null ? null : 'id' in ref ? ref.id : (madeCategoryIds.get(ref.make) ?? null);
 
-  // Build all transaction inserts, then flush in chunks — one D1 round-trip per chunk instead of
-  // one per row (the old per-row loop was the hang for large imports).
+  // A pending row that booked updates its source and its transaction together; a reverted one
+  // updates its source and leaves the transaction to the person.
+  await batchInGroups(
+    DB,
+    plan.sourceUpdates.map((u) => [
+      DB.prepare(
+        `UPDATE transaction_sources
+            SET state = ?, posted_date = ?, raw_amount = ?, raw_currency = ?, raw_description = ?,
+                raw_account = ?, raw_counterparty = ?, raw_row = ?,
+                external_id = IFNULL(external_id, ?), updated_at = datetime('now')
+          WHERE id = ? AND profile_id = ?`
+      ).bind(
+        u.state,
+        u.postedDate,
+        u.rawAmount,
+        u.rawCurrency,
+        u.rawDescription,
+        u.rawAccount,
+        u.rawCounterparty,
+        u.rawRow,
+        u.externalId,
+        u.sourceId,
+        pid
+      ),
+      ...(u.transaction
+        ? [
+            DB.prepare(
+              `UPDATE transactions
+                  SET date = ?, amount = ?, amount_local = ?, exchange_rate = ?,
+                      updated_at = datetime('now')
+                WHERE id = ? AND profile_id = ?`
+            ).bind(
+              u.transaction.date,
+              u.transaction.amount,
+              u.transaction.amountLocal,
+              u.transaction.exchangeRate,
+              u.transaction.id,
+              pid
+            ),
+          ]
+        : []),
+    ])
+  );
+
+  // Each transaction and its source go in one batch, the source naming the row just inserted
+  // (last_insert_rowid), so neither lands without the other. Batches of ROWS_PER_BATCH rows: one
+  // D1 round-trip per batch instead of one per row (the old per-row loop was the hang for large
+  // imports). Nothing of an earlier attempt under this importId is deleted: the planner found
+  // those rows, through their sources or as stored rows, and left them out.
   const TX_SQL = `INSERT INTO transactions (description, amount, date, beneficiary, payor, category_id,
         currency, amount_local, means_of_payment, exchange_rate, type, notes, profile_id, account_id, transfer_account_id, import_id)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
-  const txStmts = plan.rows.map((r) =>
+  const SOURCE_SQL = `INSERT INTO transaction_sources (profile_id, transaction_id, side, kind,
+        source_ref, external_id, posted_date, raw_amount, raw_currency, raw_description,
+        raw_account, raw_counterparty, raw_row, state, status, import_id, row_number)
+      VALUES (?, last_insert_rowid(), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?)`;
+  const rowStatements = plan.rows.map((r) => [
     DB.prepare(TX_SQL).bind(
       r.description,
       r.amount,
@@ -596,24 +708,27 @@ export async function executeImport(
       accountIdOf(r.account),
       accountIdOf(r.transferAccount),
       importId
-    )
-  );
-
-  // Idempotent retry: drop any rows a prior (partial) run of THIS import created before re-inserting,
-  // so a retry can't duplicate transactions. Balances are recomputed from the survivors below.
-  if (importId) {
-    await db.run(
-      DB,
-      'DELETE FROM transactions WHERE profile_id = ? AND import_id = ?',
+    ),
+    DB.prepare(SOURCE_SQL).bind(
       pid,
-      importId
-    );
-  }
-  const CHUNK = 100;
-  for (let i = 0; i < txStmts.length; i += CHUNK) {
-    await DB.batch(txStmts.slice(i, i + CHUNK));
-  }
-  const imported = txStmts.length;
+      r.source.side,
+      source.kind,
+      source.ref,
+      r.source.externalId,
+      r.source.postedDate,
+      r.source.rawAmount,
+      r.source.rawCurrency,
+      r.source.rawDescription,
+      r.source.rawAccount,
+      r.source.rawCounterparty,
+      r.source.rawRow,
+      r.source.state,
+      importId,
+      r.source.rowNumber
+    ),
+  ]);
+  await batchInGroups(DB, rowStatements);
+  const imported = rowStatements.length;
 
   // Recompute balances for ALL the profile's accounts (preserves the original's self-healing pass),
   // via the shared recompute routine (also used by POST /api/accounts/recompute-balances) so the
@@ -630,6 +745,7 @@ export async function executeImport(
       issues: plan.issues,
       duplicates: plan.duplicates.length,
       duplicate_indices: plan.duplicates,
+      ...sourceOutcome,
       mirrors_left_out: plan.mirrorsLeftOut,
       handling: plan.handling,
       new_categories: plan.newCategories,
@@ -658,6 +774,8 @@ importRoutes.post('/api/import/execute', requireAuth, async (c) => {
     accountBalances: b.accountBalances,
     accountBalanceDates: b.accountBalanceDates,
     importId,
+    // The Import page names the connection the rows came from (importPageSourceOf).
+    source: importPageSourceOf(b.source),
     dryRun: Boolean(b.dry_run ?? b.dryRun),
     approvedCategories: b.approvedCategories ?? b.createCategories,
     defaultCurrency: b.defaultCurrency,

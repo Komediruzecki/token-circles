@@ -196,6 +196,16 @@ describe('handleIngestEmail', () => {
         .bind(INGEST_PROFILE)
         .first();
       expect(log).toEqual({ source: 'Email import (statement.csv)', imported: 2 });
+      // Each row keeps its source, naming the attachment it came in.
+      const sources = await env.DB.prepare(
+        'SELECT kind, source_ref FROM transaction_sources WHERE profile_id = ? ORDER BY id'
+      )
+        .bind(INGEST_PROFILE)
+        .all();
+      expect(sources.results).toEqual([
+        { kind: 'email', source_ref: 'statement.csv' },
+        { kind: 'email', source_ref: 'statement.csv' },
+      ]);
     }
   );
 });

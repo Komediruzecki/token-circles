@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { defineTool, guardSize, MAX_ROWS } from './registry';
 import { signCapability, CAPABILITY_TTL_SECONDS } from '../signed-url';
 import { recomputeBalancesForAccounts } from '../recompute-balances';
+import { importBatchDeletes } from '../routes/import-logs';
 import { HttpError, accept } from '../http';
 import * as db from '../db';
 import {
@@ -41,7 +42,7 @@ defineTool({
         .max(100)
         .optional()
         .describe(
-          'Leave unset for a routine. A fresh id relies on content dedup and adds only new rows; a stable id REPLACES that batch, which discards categorization applied since.'
+          'Leave unset for a routine: a fresh id per run. Either way rows already in the app are skipped, edited and deleted ones included. A stable id retries one batch: it adds only the rows an earlier attempt did not land, and undo_import removes the batch as one.'
         ),
       autoCreateCategories: z
         .boolean()
@@ -85,7 +86,7 @@ defineTool({
       guidance:
         args.importId === undefined
           ? 'This importId is fresh, which is what a repeating routine wants: re-running the same statement adds only genuinely new rows and leaves existing ones (and their categories) alone.'
-          : 'You pinned an importId. Committing again with it REPLACES that batch: the previous rows are deleted and reinserted, so any categorization applied to them since is lost.',
+          : 'You pinned an importId. Committing again with it retries that batch: rows its earlier attempt landed stay as they are, categorization included, and only the missing rows are added.',
     };
   },
 });
@@ -120,17 +121,15 @@ defineTool({
   name: 'undo_import',
   title: 'Undo an import batch',
   description:
-    'Delete every transaction that came from one import batch, identified by its importId, and remove the log entry. Scoped to this profile - an id belonging to another profile deletes nothing. This is the only delete this server offers.',
+    'Delete every transaction that came from one import batch, identified by its importId, and remove the log entry. Importing the same file again brings the rows back. Scoped to this profile - an id belonging to another profile deletes nothing. This is the only delete this server offers.',
   scope: 'import',
   input: z.object({ ...profileArg, importId: z.string().min(1).max(100) }).strict(),
   handler: async (c, args, profileId) => {
-    const removed = await db.run(
-      c.env.DB,
-      'DELETE FROM transactions WHERE profile_id = ? AND import_id = ?',
-      profileId,
-      args.importId
-    );
-    const deleted = removed.meta.changes ?? 0;
+    // The batch's source records go with its rows, as the Import page's undo removes them
+    // (routes/import-logs.ts): kept, they would mark every row deleted, and importing the file
+    // again would skip them all.
+    const [, removed] = await importBatchDeletes(c.env.DB, profileId, args.importId);
+    const deleted = removed?.meta.changes ?? 0;
     // Account balances are stored, not derived, so deleting rows without this leaves every
     // touched account silently wrong. routes/import-logs.ts does exactly the same after its
     // own batch delete; this mirrors it.
