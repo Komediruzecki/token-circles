@@ -30,8 +30,9 @@ import {
 import { parseImportNumber } from '../import-number';
 import { importedAccountTypeError } from '../../../shared/accountSchema';
 import {
-  existingAccountStartingBalance,
+  existingAccountStart,
   startingBalanceKeptNote,
+  startingBalancesGiven,
 } from '../../../shared/importRowChecks';
 import type { ImportNote, ImportRowWarning } from '../../../shared/importRowChecks';
 import { enforce } from '../ratelimit';
@@ -498,19 +499,21 @@ export async function executeImport(
     if (!accountIdByKey.has(key)) accountIdByKey.set(key, a.id);
   }
 
-  // A starting balance given for an account that already exists: an unused one takes it, one in
-  // use keeps its own and the import says so (existingAccountStartingBalance). A value that does
-  // not read as a number is left alone here, as it always was for existing accounts.
-  const accountBalances = (input.accountBalances || {}) as Record<string, unknown>;
-  const accountBalanceDates = (input.accountBalanceDates || {}) as Record<string, string>;
+  // A starting balance and date given for an account that already exists, read by name without
+  // case, as local-first reads them (startingBalancesGiven): an unused account takes them, one in
+  // use keeps its own and the import says so (existingAccountStart). A balance that does not read
+  // as a number leaves the account alone, as it always did.
   const startingBalanceUpdates: Array<{ id: number; amount: number; date: string }> = [];
-  for (const [rawName, rawBalance] of Object.entries(accountBalances)) {
-    const name = String(rawName).trim();
-    const id = accountIdByKey.get(name.toLowerCase());
-    if (id === undefined || String(rawBalance ?? '').trim() === '') continue;
-    if (rowsArr.length > 0 && !plan.namesInRows.has(name.toLowerCase())) continue;
-    const amount = parseImportNumber(String(rawBalance).trim());
-    if (amount === null) continue;
+  for (const [key, given] of startingBalancesGiven(
+    input.accountBalances,
+    input.accountBalanceDates
+  )) {
+    const id = accountIdByKey.get(key);
+    if (id === undefined) continue;
+    if (rowsArr.length > 0 && !plan.namesInRows.has(key)) continue;
+    const amount = given.balance === '' ? null : parseImportNumber(given.balance);
+    if (given.balance !== '' && amount === null) continue;
+    if (amount === null && given.date === '') continue;
     const account = await db.first<{ starting_balance: number | null; n: number }>(
       DB,
       `SELECT starting_balance,
@@ -520,13 +523,15 @@ export async function executeImport(
       id
     );
     if (!account) continue;
-    const outcome = existingAccountStartingBalance(
+    const start = existingAccountStart(
       { startingBalance: account.starting_balance, hasTransactions: account.n > 0 },
-      amount
+      { balance: amount, date: given.date },
+      todayStr
     );
-    if (outcome === 'keep') warnings.push({ reason: startingBalanceKeptNote(name, amount) });
-    if (outcome === 'apply') {
-      startingBalanceUpdates.push({ id, amount, date: accountBalanceDates[rawName] || todayStr });
+    if (start === 'keep' && amount !== null) {
+      warnings.push({ reason: startingBalanceKeptNote(given.name, amount) });
+    } else if (start !== null && start !== 'keep') {
+      startingBalanceUpdates.push({ id, amount: start.balance, date: start.date });
     }
   }
   // Values set to Account that rows with a Means of Payment use as their category: one note each.

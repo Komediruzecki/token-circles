@@ -38,6 +38,68 @@ export function existingAccountStartingBalance(
   return current === 0 && !account.hasTransactions ? 'apply' : 'keep';
 }
 
+/** A starting balance and date as an import gives them for one account, by its name. */
+export interface StartingBalanceGiven {
+  /** The name as the import first spells it. */
+  name: string;
+  /** The balance as given, trimmed; '' when none is. */
+  balance: string;
+  /** The date as given, trimmed; '' when none is. */
+  date: string;
+}
+
+/**
+ * The starting balance and date an import gives each account it names (`accountBalances` and
+ * `accountBalanceDates`), by name without case or surrounding spaces, as the planner reads them for
+ * the accounts it creates. A name given in more than one spelling takes the first value that is not
+ * blank. Both runtimes read them here: the Worker read a date by the exact name its balance was
+ * given under, so a date given for "everyday" never reached the balance of "Everyday".
+ */
+export function startingBalancesGiven(
+  balances: unknown,
+  dates: unknown
+): Map<string, StartingBalanceGiven> {
+  const given = new Map<string, StartingBalanceGiven>();
+  const read = (values: unknown, field: 'balance' | 'date') => {
+    if (!values || typeof values !== 'object' || Array.isArray(values)) return;
+    for (const [rawName, value] of Object.entries(values)) {
+      const name = rawName.trim();
+      const key = name.toLowerCase();
+      if (key === '') continue;
+      const entry = given.get(key) ?? { name, balance: '', date: '' };
+      if (entry[field] === '' && (typeof value === 'string' || typeof value === 'number')) {
+        entry[field] = String(value).trim();
+      }
+      given.set(key, entry);
+    }
+  };
+  read(balances, 'balance');
+  read(dates, 'date');
+  return given;
+}
+
+/**
+ * What an import writes to an account that already exists, from the starting balance and date it
+ * gives that account. An unused account (starting balance 0, no transactions) takes a balance
+ * given, dated with the date given, or the import day when none is; given a date and no other
+ * balance, it takes the date. Both runtimes left such a date out, and the account kept the start
+ * date it had, often the day an earlier import made it. An account in use keeps its own: 'keep'
+ * when the balance given differs from its own (startingBalanceKeptNote). Null: nothing to write.
+ */
+export function existingAccountStart(
+  account: { startingBalance: number | null; hasTransactions: boolean },
+  given: { balance: number | null; date: string },
+  today: string
+): { balance: number; date: string } | 'keep' | null {
+  if (given.balance !== null) {
+    const outcome = existingAccountStartingBalance(account, given.balance);
+    if (outcome === 'keep') return 'keep';
+    if (outcome === 'apply') return { balance: given.balance, date: given.date || today };
+  }
+  const unused = (account.startingBalance ?? 0) === 0 && !account.hasTransactions;
+  return unused && given.date !== '' ? { balance: 0, date: given.date } : null;
+}
+
 export function startingBalanceKeptNote(name: string, amount: number): string {
   return `${name} already has a starting balance or transactions, so the starting balance of ${amount.toFixed(2)} in this import was not applied to it.`;
 }
