@@ -125,6 +125,32 @@ All notable changes to Token Circles are documented here. The format is based on
     "Clothes" before). `markedAccountCategory.test.ts` gains a second transfer into Vacation so the
     rows still mark it as an account under the new rule.
 
+### Households: the two halves of a transfer between profiles stay together
+
+- **The cloud transfer dialog lists every profile's accounts.** `HouseholdManager` asked
+  `GET /api/accounts` once with `X-Profile-Ids`, but the Worker route answers for `X-Profile-Id`
+  alone (`worker/src/routes/accounts.ts`), so in a cloud session the dialog offered no destination
+  account and Save stayed disabled. It now asks once per profile and keeps only the rows of the
+  profile asked for. Local-first was not affected: its handler reads `X-Profile-Ids`.
+- **A backup restore unlinks the other half in someone else's profile.** The restore cutover
+  (`worker/src/backup.ts`) deleted the old profiles' transactions without the unlink that
+  `profileRowDeletes` runs, so a half in another person's profile kept a group id with no partner:
+  missing from Who owes whom, and refused by the single-half guard (409). Both paths now use
+  `unlinkTransferHalvesOutside` (`worker/src/profileData.ts`).
+- **Local-first wipes unlink the other half too.** `clearProfileData` (reset or delete a profile)
+  and `deleteAllTransactions` (`frontend/src/core/storage/idb.ts`) turn the other half into an
+  ordinary transaction inside the same IndexedDB transaction, as the Worker does.
+  `deleteAllTransactions` now runs in one transaction.
+- **Local-first records and reverses a transfer in one IndexedDB transaction**
+  (`frontend/src/core/storage/handlers/transfers.ts`), as the Worker does in one batch. A failure
+  part way used to leave one half without its partner and one balance moved.
+- **The single-half refusal names the place in the app.** The 409 for editing or deleting one half
+  named `DELETE /api/transfers/cross-profile/:groupId` and "Settings > Household", which does not
+  exist. In both runtimes it now points to Who owes whom in Settings (Exports tab).
+- Tests: `worker/test/households-review.test.ts`,
+  `frontend/src/components/__tests__/HouseholdManager.cloud.test.tsx`,
+  `frontend/src/core/storage/__tests__/crossProfileHalves.test.ts`.
+
 ### Security, Parity, and UX Hardening (Households, Trace Drawer, Bank Rules, InfoTip)
 
 - **Household authorization & destructive-route isolation (`worker/src/profile.ts`, `worker/src/routes/profiles.ts`, `worker/src/routes/transactions.ts`, `worker/src/routes/account.ts`, `worker/src/routes/households.ts`, `worker/src/routes/dashboard.ts`, `worker/src/routes/analytics.ts`, `worker/src/routes/reports.ts`, `worker/src/backup.ts`):**
