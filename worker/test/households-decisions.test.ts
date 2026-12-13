@@ -440,3 +440,161 @@ describe('a transfer half once nobody can reverse the transfer', () => {
     expect([await balance(aliceAccount), await balance(bobAccount)]).toEqual([1000, 1060]);
   });
 });
+
+// Source records (migration 0045) through the same decisions: a deleted half keeps its sources,
+// marked deleted, so its row stays out of the next import; a freed half is edited, not deleted,
+// so its sources stay as they were; the owner's Delete all marks every source deleted. Restoring
+// a deleted source takes the write access deleting a transaction takes.
+describe('source records through the household decisions', () => {
+  /** A source as an import writes it beside a row, for a half no import wrote. */
+  async function plantSource(profileId: number, transactionId: number, description: string) {
+    await env.DB.prepare(
+      `INSERT INTO transaction_sources
+         (profile_id, transaction_id, kind, posted_date, raw_amount, raw_description, raw_account,
+          status)
+       VALUES (?, ?, 'csv', '2026-05-04', -100, ?, 'Statement', 'active')`
+    )
+      .bind(profileId, transactionId, description)
+      .run();
+  }
+
+  const sourcesOf = async (profileId: number) =>
+    (
+      await env.DB.prepare(
+        'SELECT transaction_id, status, raw_description FROM transaction_sources WHERE profile_id = ? ORDER BY id'
+      )
+        .bind(profileId)
+        .all<{ transaction_id: number | null; status: string; raw_description: string }>()
+    ).results;
+
+  /** Bob imports two rows into his own profile, each with its source. */
+  async function bobImports(bob: string) {
+    const res = await req(bob, 'POST', '/api/import/execute', {
+      profileId: BOB.profile,
+      body: {
+        rows: [
+          ['2026-05-06', 'Window cleaner', '-40', 'Bob Giro'],
+          ['2026-05-07', 'Bike lock', '-25', 'Bob Giro'],
+        ],
+        mapping: { date: 0, description: 1, amount: 2, means_of_payment: 3 },
+        defaultCurrency: 'EUR',
+      },
+    });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ imported: 2 });
+  }
+
+  it("deleting a freed half marks that half's sources deleted, and the other half keeps its own", async () => {
+    const { alice, bob, householdId, aliceAccount, bobAccount } = await household();
+    const transfer = await aliceLendsBob(alice, aliceAccount, bobAccount);
+    await plantSource(ALICE.profile, transfer.from_transaction_id, 'Lent to Bob');
+    await plantSource(BOB.profile, transfer.to_transaction_id, 'From Alice');
+    expect(
+      (await req(bob, 'DELETE', `/api/households/${householdId}/members/${BOB.id}`)).status
+    ).toBe(200);
+
+    const del = await req(alice, 'DELETE', `/api/transactions/${transfer.from_transaction_id}`, {
+      profileId: ALICE.profile,
+    });
+    expect(del.status).toBe(200);
+    expect(await sourcesOf(ALICE.profile)).toEqual([
+      { transaction_id: null, status: 'deleted', raw_description: 'Lent to Bob' },
+    ]);
+    // Bob's half lost only its link: it is still his transaction, and its source still names it.
+    expect(await sourcesOf(BOB.profile)).toEqual([
+      {
+        transaction_id: transfer.to_transaction_id,
+        status: 'active',
+        raw_description: 'From Alice',
+      },
+    ]);
+  });
+
+  it('a half freed by an edit keeps its sources, and so does the other half', async () => {
+    const { alice, householdId, aliceAccount, bobAccount } = await household();
+    const transfer = await aliceLendsBob(alice, aliceAccount, bobAccount);
+    await plantSource(ALICE.profile, transfer.from_transaction_id, 'Lent to Bob');
+    await plantSource(BOB.profile, transfer.to_transaction_id, 'From Alice');
+    expect(
+      (await req(alice, 'DELETE', `/api/households/${householdId}/members/${BOB.id}`)).status
+    ).toBe(200);
+
+    const edit = await req(alice, 'PUT', `/api/transactions/${transfer.from_transaction_id}`, {
+      profileId: ALICE.profile,
+      body: { amount: 60 },
+    });
+    expect(edit.status).toBe(200);
+    expect(await sourcesOf(ALICE.profile)).toEqual([
+      {
+        transaction_id: transfer.from_transaction_id,
+        status: 'active',
+        raw_description: 'Lent to Bob',
+      },
+    ]);
+    expect(await sourcesOf(BOB.profile)).toEqual([
+      {
+        transaction_id: transfer.to_transaction_id,
+        status: 'active',
+        raw_description: 'From Alice',
+      },
+    ]);
+  });
+
+  it("the owner's Delete all marks every source deleted; a member's refused one changes none", async () => {
+    const { alice, bob } = await household();
+    await bobImports(bob);
+
+    expect(
+      (await req(alice, 'DELETE', '/api/transactions', { profileId: BOB.profile })).status
+    ).toBe(403);
+    expect((await sourcesOf(BOB.profile)).map((s) => s.status)).toEqual(['active', 'active']);
+
+    expect((await req(bob, 'DELETE', '/api/transactions', { profileId: BOB.profile })).status).toBe(
+      200
+    );
+    expect(await sourcesOf(BOB.profile)).toEqual([
+      { transaction_id: null, status: 'deleted', raw_description: 'Window cleaner' },
+      { transaction_id: null, status: 'deleted', raw_description: 'Bike lock' },
+    ]);
+  });
+
+  it('restoring takes the write access a delete takes: a member with it may, summary only may not', async () => {
+    const { alice, bob, householdId } = await household();
+    await bobImports(bob);
+    expect((await req(bob, 'DELETE', '/api/transactions', { profileId: BOB.profile })).status).toBe(
+      200
+    );
+    const [first] = (
+      (await (
+        await req(alice, 'GET', '/api/transaction-sources/deleted', { profileId: BOB.profile })
+      ).json()) as { sources: Array<{ id: number }> }
+    ).sources;
+
+    // Alice writes Bob's shared profile, as she may delete one of his transactions.
+    const restored = await req(alice, 'POST', '/api/transaction-sources/restore', {
+      profileId: BOB.profile,
+      body: { ids: [first.id] },
+    });
+    expect(restored.status).toBe(200);
+    expect(await restored.json()).toEqual({ restored: 1 });
+
+    // Summary only: no write access, so no restore, and the list stays closed too.
+    expect(
+      (
+        await req(bob, 'PUT', `/api/profiles/${BOB.profile}/visibility`, {
+          body: { visibility: 'household_summary', household_id: householdId },
+        })
+      ).status
+    ).toBe(200);
+    const refused = await req(alice, 'POST', '/api/transaction-sources/restore', {
+      profileId: BOB.profile,
+      body: { all: true },
+    });
+    expect(refused.status).toBe(403);
+    expect(
+      (await req(alice, 'GET', '/api/transaction-sources/deleted', { profileId: BOB.profile }))
+        .status
+    ).toBe(403);
+    expect((await sourcesOf(BOB.profile)).map((s) => s.status)).toEqual(['deleted']);
+  });
+});

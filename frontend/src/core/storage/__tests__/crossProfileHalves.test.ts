@@ -3,7 +3,7 @@ import { deleteAllTransactions } from '../handlers/importExport'
 import { profileResetData, profilesDelete } from '../handlers/profiles'
 import { transactionsBulk, transactionsDelete, transactionsUpdate } from '../handlers/transactions'
 import { crossProfileTransferCreate, crossProfileTransferDelete } from '../handlers/transfers'
-import { getDB } from '../idb'
+import { getDB, SOURCES_STORE } from '../idb'
 
 // Local-first: a transfer between two profiles is two rows sharing a transfer_group_id. These
 // tests hold the two rules the Worker already keeps: wiping one profile turns the other half into
@@ -219,5 +219,102 @@ describe('a half whose other half is gone', () => {
     )
     expect(del.status).toBe(409)
     expect(await balances()).toEqual([750, 450])
+  })
+})
+
+// Source records (the v14 store) on transfer halves: a deleted half keeps its sources, marked
+// deleted, so its row stays out of the next import; a freed half is edited, not deleted, so its
+// sources stay as they were. As on the Worker (households-decisions.test.ts).
+describe('the sources of transfer halves', () => {
+  /** A source as an import writes it beside a row, for a half no import wrote. */
+  async function plant(profileId: number, transactionId: number): Promise<number> {
+    const db = await getDB()
+    return (await db.add(SOURCES_STORE, {
+      profile_id: profileId,
+      transaction_id: transactionId,
+      side: 'both',
+      kind: 'csv',
+      source_ref: null,
+      external_id: null,
+      posted_date: '2026-04-02',
+      raw_amount: -250,
+      raw_currency: 'EUR',
+      raw_description: 'Deposit share',
+      raw_account: 'Everyday',
+      raw_counterparty: '',
+      raw_row: null,
+      raw_fingerprint: null,
+      occurrence: null,
+      state: null,
+      status: 'active',
+      import_id: 'halves',
+      row_number: 1,
+      created_at: '2026-04-02T00:00:00.000Z',
+      updated_at: '2026-04-02T00:00:00.000Z',
+    })) as number
+  }
+
+  async function source(id: number): Promise<Record<string, unknown>> {
+    return (await (await getDB()).get(SOURCES_STORE, id)) as Record<string, unknown>
+  }
+
+  it('deleting a half whose other half is gone marks its sources deleted', async () => {
+    const t = await recordTransfer()
+    const kept = await plant(1, t.from_transaction_id)
+    await (await getDB()).delete('transactions', t.to_transaction_id)
+
+    const del = await transactionsDelete(
+      { p1: String(t.from_transaction_id) },
+      { 'X-Profile-Id': '1' }
+    )
+    expect(del.status).toBe(200)
+    expect(await source(kept)).toMatchObject({ status: 'deleted', transaction_id: null })
+  })
+
+  it('a half freed by an edit keeps its sources', async () => {
+    const t = await recordTransfer()
+    const kept = await plant(1, t.from_transaction_id)
+    await (await getDB()).delete('transactions', t.to_transaction_id)
+
+    const edit = await transactionsUpdate(
+      { p1: String(t.from_transaction_id) },
+      { amount: 100 },
+      { 'X-Profile-Id': '1' }
+    )
+    expect(edit.status).toBe(200)
+    expect(await source(kept)).toMatchObject({
+      status: 'active',
+      transaction_id: t.from_transaction_id,
+    })
+  })
+
+  it("Delete all transactions marks the profile's half deleted, and the freed other half keeps its own", async () => {
+    const t = await recordTransfer()
+    const mine = await plant(1, t.from_transaction_id)
+    const theirs = await plant(2, t.to_transaction_id)
+
+    expect((await deleteAllTransactions({ 'X-Profile-Id': '1' })).status).toBe(200)
+    expect(await source(mine)).toMatchObject({ status: 'deleted', transaction_id: null })
+    expect(await source(theirs)).toMatchObject({
+      status: 'active',
+      transaction_id: t.to_transaction_id,
+    })
+    expect(await (await getDB()).get('transactions', t.to_transaction_id)).toMatchObject({
+      transfer_group_id: null,
+    })
+  })
+
+  it('a locked half keeps its sources when its delete is refused', async () => {
+    const t = await recordTransfer()
+    const kept = await plant(1, t.from_transaction_id)
+    const del = await transactionsDelete(
+      { p1: String(t.from_transaction_id) },
+      { 'X-Profile-Id': '1' }
+    )
+    expect(del.status).toBe(409)
+    expect(await source(kept)).toMatchObject({
+      status: 'active',
+      transaction_id: t.from_transaction_id,
+    })
   })
 })
