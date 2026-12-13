@@ -9,6 +9,69 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
+### Import: source records (L1)
+
+- **D1 migration `0045_transaction_sources.sql`** adds `transaction_sources`, one row per imported
+  row: `profile_id` (deleting the profile deletes them), `transaction_id`, `side` (`from`, `to`,
+  `both`), `kind` (`sheet`, `csv`, `v1`, `email`, `mcp`, `bank_api`, `backfill`), `source_ref`,
+  `external_id`, the row as it came (`posted_date`, `raw_amount`, `raw_currency`,
+  `raw_description`, `raw_account`, `raw_counterparty`, `raw_row`), `state` (`pending`, `booked`,
+  `reverted` or NULL), `status` (`active`, `deleted`), `import_id`, `row_number`. Indexes: unique on
+  `(profile_id, kind, IFNULL(source_ref, ''), external_id)` where `external_id` is set,
+  `(profile_id)`, `(transaction_id)`, `(profile_id, import_id)`. The AFTER DELETE trigger
+  `transaction_sources_keep_when_deleted` on `transactions` sets a deleted row's sources to
+  `deleted` with no transaction. The backfill gives every stored transaction with an `import_id`
+  one `backfill` source from its stored columns, and adds nothing when run again.
+- **Local-first IndexedDB version 14** adds the `transaction_sources` store (`by_profile`,
+  `by_transaction`); the upgrade backfills with `backfillSourceOf`
+  (`shared/transactionSources.ts`), which a Worker test checks the SQL backfill against.
+- **The planner matches sources first** (`shared/importPlan.ts`): an external id within its own
+  connection, then the source key (`sourceKey`: date, description lowercased and trimmed,
+  currency, Means of Payment) with the amount within 0.01, active and deleted sources alike, one
+  for one. PR 2's two keys stay the fallback for transactions with no source. A row matching a
+  deleted source stays out, with the note `deleted_before`. `ImportCatalog.sources`,
+  `ImportPlanOptions.source` and `rawRows`, `PlannedRow.source`, and `ImportPlan.sourceUpdates`,
+  `booked` and `reverted` are new.
+- **Pending, booked, reverted.** A row may carry a mapped `state`. A booked row with no id or key
+  match that matches exactly one pending source of the same Means of Payment and currency (same
+  description, amount within 1.00 or 10% of it, dated from the pending day to 7 days later) updates
+  that source and its transaction's date and amounts (`pending_booked`). A reverted row sets its
+  source to `reverted` and lists the transaction in `reverted_transactions` (`reverted`); nothing is
+  deleted. A reverted row that matches nothing is left out with a reason.
+- **Writes.** `executeImport` writes each transaction and its source in the same D1 batch (the
+  source names `last_insert_rowid()`), 50 rows per batch. A retry under the same `importId` no
+  longer deletes the batch, and the batch is no longer left out of the duplicate check: the rows of
+  the first attempt are found through their sources, or as stored rows when they have none (a row
+  stored between the migration and the deploy). Local-first `importExecute` writes rows,
+  sources and balance changes in one IndexedDB transaction. The answer adds `booked`,
+  `booked_indices` and `reverted_transactions`; `/api/v1/import` adds `booked` and
+  `revertedTransactions`.
+- **Who names a source.** The Import page sends `source: { kind, ref, statement }`
+  (`importPageSourceOf`): `sheet` for a Google Sheet, with the saved source's id when Connected
+  sources drives it, else `csv` with the file name, and `statement` for Bank Imports, whose rows
+  each record one side. The daily sheet sync writes `sheet` with the import source's id; the v1
+  upload `v1` with `token:<id>`, and reads optional State and External ID columns
+  (`sourceColumnsOf`); email-in `email` with the attachment's name; the MCP's
+  `create_transactions` `mcp` with `token:<id>`. The bank adapters still skip pending rows.
+- **Deletes and purges.** Every delete keeps a row's sources, marked deleted: the trigger in the
+  Worker, `keepSourcesOfDeleted` in local-first's single, bulk and delete-all deletes and the
+  cross-profile transfer delete. Undoing an import (Recent imports and the MCP's `undo_import`,
+  both through `importBatchDeletes`) deletes the batch's sources with its rows; clearing a
+  profile's data, clearing all local data (a restore), deleting a profile and deleting the user
+  (whose profiles go with them) delete them all. A bank account cannot be deleted while
+  transactions name it, so its rows are deleted first and their sources stay `deleted`; whether
+  deleting an account should purge them, as an undo does, is still open.
+- **Backup and restore** carry `transactionSources` in both runtimes, deleted rows' sources
+  included, with transaction ids remapped on restore; a source must name a transaction the file
+  carries, and one external id per connection. A file made before source records restores with a
+  `backfill` source for each imported row, not counted in `rows_restored`.
+- **Tests.** The Worker's contract runner hands each request to the Worker's fetch handler instead
+  of `SELF.fetch`: `@cloudflare/vitest-pool-workers` 0.23 wraps the entrypoint's prototype in one
+  more Proxy for every request `SELF` delivers, and a probe test overflowed the stack after 1,777
+  of them in one file. The contract file ran about 440 s that way and runs about 6 s now.
+  `worker/scripts/time-machine.ts` moves the sources' `created_at` and `updated_at` and keeps
+  `posted_date`.
+
 ### Import rules: the sheet parts (names, account types, handling)
 
 - **`BankImportRulesSpec` gains three optional parts** (`shared/bankImport/rulesSpec.ts`

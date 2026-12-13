@@ -167,10 +167,18 @@ Every import of the profile reads `accountTypes` and `handling`, this one and `c
 included; a value the request gives wins. A part you leave out of `upsert_bank_import_rules` keeps
 its stored value, and an empty part sent with `strategy: "replace"` clears it.
 
-**Leave `importId` unset on a repeating routine.** A fresh id relies on content deduplication and
-adds only genuinely new rows, leaving previously-imported transactions and any categorization
-you applied since alone. Pinning a stable id makes a re-run _replace_ that batch: the old rows
-are deleted and reinserted, and the categorization goes with them.
+**Leave `importId` unset on a repeating routine.** Every imported row keeps a source record of the
+row it came from, so a re-run adds only rows the app has not seen: a row edited in the app since
+stays as it is, and a row deleted in the app stays deleted. A stable `importId` names one batch: a
+retry under it adds only the rows an earlier attempt did not land, and `undo_import` removes the
+batch, sources included, so importing the same file again brings its rows back.
+
+An uploaded file may carry two more columns. `State` (`pending`, `booked` or `completed`,
+`reverted`, `declined` or `failed`) lets a pending payment that books later, with its final date
+and amount, stay one transaction; a reverted one is listed in the answer for you to remove, never
+deleted. `External ID` is the source's own id for the row (a bank's transaction id, a message id):
+a row is found by its id among the rows uploaded with the same API token, and two rows with
+different ids from one token are never taken for each other.
 
 Supported formats are CSV and XLSX. For a PDF statement, parse it yourself and call
 `create_transactions` with the rows.
