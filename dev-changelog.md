@@ -73,7 +73,12 @@ All notable changes to Token Circles are documented here. The format is based on
   order: external id within its connection; raw fingerprint and occurrence, exactly (a statement
   row only against a source of the same Means of Payment, since its line does not name the
   account); the source key, one for one, for every source; then PR 2's keys on transactions with
-  no source. A booked row's source update takes the booked line's fingerprint.
+  no source. The key match and the pending-booking match skip a source whose fingerprint is the
+  row's own: a line with no stored copy at its occurrence is one more identical line, so a new
+  row. A booked row's source update takes the booked line's fingerprint. Known limit, as before
+  sources: when an export is cut inside a day, a later line of that day that reads like an earlier
+  one by its key (a time column apart) is taken for it; whole-day exports avoid it, and a source's
+  own ids tell the two apart.
 - **The raw row per path.** Sheet sync, the Import page's sheet and file tabs, the v1 generic path
   and email-in fingerprint the row as received. Bank statements fingerprint the bank's own line:
   `CanonicalTxn.sourceLine` (each adapter sets it; Erste leaves out its per-statement sequence

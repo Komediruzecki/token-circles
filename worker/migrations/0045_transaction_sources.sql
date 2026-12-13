@@ -29,9 +29,10 @@
 -- row_number   The row's place among the rows its import was sent, from 1.
 --
 -- A row matches a source by its external id within the connection, then by raw_fingerprint and
--- occurrence exactly, then by its key. No key is stored: both runtimes compute a row's key from
--- these columns with one function (sourceKey), so the backfill below needs no copy of that
--- normalisation in SQL.
+-- occurrence exactly, then by its key. The key leaves a source with the row's own raw_fingerprint
+-- to the exact match: a line that finds no stored copy at its occurrence is one more identical
+-- line, so a new row. No key is stored: both runtimes compute a row's key from these columns with
+-- one function (sourceKey), so the backfill below needs no copy of that normalisation in SQL.
 CREATE TABLE IF NOT EXISTS transaction_sources (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   profile_id INTEGER NOT NULL,
