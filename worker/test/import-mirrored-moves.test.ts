@@ -87,7 +87,11 @@ describe('the same move recorded from both accounts', () => {
     expect(body.imported).toBe(3);
     expect(body.mirrors_left_out).toEqual([]);
     const issue = body.issues.find((i: { kind: string }) => i.kind === 'mirrored_move');
-    expect(issue).toMatchObject({ group: 'mirrored', rows: [0, 1], pairs: [[1, 0]] });
+    expect(issue).toMatchObject({
+      group: 'mirrored',
+      rows: [0, 1],
+      pairs: [{ kept: 1, other: 0, from: 'Checking', to: 'Jar', amount: 50 }],
+    });
 
     const res = await execute({ rows: SHEET, mapping: MAPPING, categoryTypes: TYPES });
     expect(res.status).toBe(200);

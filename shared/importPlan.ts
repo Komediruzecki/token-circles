@@ -242,8 +242,26 @@ export interface ImportIssue {
   /** The values it names, as the sheet spells them. */
   names: string[];
   message: string;
-  /** For `mirrored_move`: each pair as [the row kept, the other row], as row indices. */
-  pairs?: Array<[number, number]>;
+  /** For `mirrored_move`: each pair of rows, in the sheet's order. */
+  pairs?: ImportMirrorPair[];
+}
+
+/** Two rows that look like one move between two accounts, recorded once from each account. */
+export interface ImportMirrorPair {
+  /** The row that imports when one row of each pair is kept, as an index into the rows. */
+  kept: number;
+  /** The other row: left out when one row of each pair is kept. */
+  other: number;
+  /** The kept row is already in the app, so the other row is a second copy of a stored move. */
+  keptInApp: boolean;
+  /** The accounts the money moves from and to, as the profile or the mapping step names them. */
+  from: string;
+  to: string;
+  amount: number;
+  currency: string;
+  /** Each row's date, YYYY-MM-DD. */
+  keptDate: string;
+  otherDate: string;
 }
 
 export interface ImportAccountError {
@@ -370,15 +388,25 @@ export function importIssueMessage(
       return `${n} ${has} ${list} as ${its} Means of Payment, which ${single ? 'is not an account' : 'are not accounts'}, so ${imports} with no account. To create ${single ? 'it' : 'them'}, set ${list} to Account in the mapping step.`;
     case 'mirrored_move': {
       const onePair = pairing.pairs === 1;
-      const found = `${pairing.pairs} ${onePair ? 'pair of rows looks' : 'pairs of rows look'} like the same move recorded from both accounts (${list}): the same accounts and amount, dates at most ${MIRROR_WINDOW_DAYS} days apart.`;
+      const found = `${pairing.pairs} ${onePair ? 'pair of rows looks' : 'pairs of rows look'} like the same move recorded twice, once from each account (${list}): same accounts, same amount, dates at most ${MIRROR_WINDOW_DAYS} days apart.`;
       if (pairing.leftOut) {
-        return preview
-          ? `${found} One row of each pair imports and the other stays out.`
+        if (preview) {
+          return onePair
+            ? `${found} One row imports and the other stays out. If they are really two moves, import both.`
+            : `${found} One row of each pair imports and the other stays out. If a pair is really two moves, import both rows.`;
+        }
+        return onePair
+          ? `${found} One row was imported and the other left out.`
           : `${found} One row of each pair was imported and the other left out.`;
       }
-      return preview
-        ? `${found} Both rows of each pair import. If each pair is one move, keep one row of each.`
-        : `${found} Both rows of each pair were imported.`;
+      if (preview) {
+        return onePair
+          ? `${found} Both rows import, so the move counts twice. If they are one move, keep one of them.`
+          : `${found} Both rows of each pair import, so each of these moves counts twice. If a pair is one move, keep one row of each pair.`;
+      }
+      return onePair
+        ? `${found} Both rows were imported, so the move counts twice. To fix it, delete this import under Recent imports and import again keeping one of them, or list the move once in the sheet.`
+        : `${found} Both rows of each pair were imported, so each of these moves counts twice. To fix it, delete this import under Recent imports and import again keeping one row of each pair, or list each move once in the sheet.`;
     }
   }
 }
@@ -1029,7 +1057,17 @@ export function planImport(
         pairs: mirrorPairs.length,
         leftOut: keepOne,
       }),
-      pairs: mirrorPairs.map(([kept, other]) => [kept.index, other.index]),
+      pairs: mirrorPairs.map(([kept, other]) => ({
+        kept: kept.index,
+        other: other.index,
+        keptInApp: duplicateSet.has(kept.index),
+        from: kept.moveFrom === null ? '' : (nameById.get(kept.moveFrom) ?? ''),
+        to: kept.moveTo === null ? '' : (nameById.get(kept.moveTo) ?? ''),
+        amount: kept.amount,
+        currency: kept.currency,
+        keptDate: kept.date,
+        otherDate: other.date,
+      })),
     });
   }
 
