@@ -9,6 +9,61 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
+### Households: Totals only views, and a Dashboard that renders whatever fails
+
+From maff's test on dev, 13 Dec 2026: on a profile shared with him as summary only, the Dashboard
+was replaced by a full-page "Page Error" over the raw text "ApiError: Summary-only household
+profiles only expose aggregate totals and charts, not individual records", with only a Reload
+button. And his requirement: the Dashboard must always show, whichever API fails.
+
+- **Each Dashboard widget and Analytics section sits in its own boundary**
+  (`frontend/src/components/WidgetBoundary.tsx`). A failed read (refused, not found, a server
+  error, no network, a timeout after 20 s, an answer that cannot be read) or an exception while it
+  renders shows a box in that widget's place, in plain words from `describeFailure`
+  (`frontend/src/core/loadFailure.ts`), with Try again where it can help. The rest of the page
+  renders. The boundary keeps the first error, not the TypeError that a failed read sets off
+  downstream (Solid's own ErrorBoundary keeps the last), and mounts the widget afresh on a profile
+  switch, or when the active profile turns out to be totals only.
+- **The Dashboard no longer waits for every read.** The page-wide skeleton held everything back
+  until both `/api/dashboard` and the chart reads answered, and "Failed to load data" replaced
+  every card when `/api/dashboard` failed. Now each read lands on its own, and only the widgets
+  built from a failed read show it (`refreshDashboard` in `frontend/src/features/Dashboard.tsx`).
+  The deck's resources and the recurring and budget cards are wrapped the same way.
+- **Analytics read the transaction summary it never used** (`/api/transactions/summary`, discarded
+  in the year summary's `Promise.all`). On a totals-only profile that read is refused, so the whole
+  page failed there every time. It is gone, and each section is wrapped; the year pickers fall back
+  to this year when their read fails, since that read sits in an effect outside every section.
+- **Records pages on a totals-only profile** show `TotalsOnlyPage` in place of the page
+  (`TOTALS_ONLY_PAGES` in `frontend/src/App.tsx`): the reason, "Switch to <own profile>" (the
+  `profile:select` event, applied as a pick in the profile menu) and the Dashboard. Progress is one
+  of them: its badges, circles and advice are worked out from the profile's records. Settings >
+  Exports shows the same in place of the record exports, and Settings > General in place of About
+  this space, which read the profile's import logs, got the refusal and said "Couldn't load your
+  answers. Reload the page to try again." A heatmap day and the calculation details give the
+  reason instead of an empty list, and the profile menu tags such a profile "totals only".
+- **The page boundary and the crash screen never show raw error text.** `PageFailure` maps a
+  failure to plain words with Try again and the Dashboard, keeps the detail behind Details, logs it,
+  and tries again on a profile switch. The crash screen's error and log moved behind Details, and a
+  failed request (`ApiError`, `LoadTimeoutError`) no longer raises it.
+- **`GET /api/budgets/alerts` answers a totals-only member the month's totals**, as
+  `{ alerts: [], totals: { budget, spent } }`: summed over the profile's budgets and their
+  categories' spending, with no single budget (`worker/src/routes/budgets.ts`). It refused them
+  with 403, so the budget radar could only fail. The refusal sentence moved to
+  `shared/householdAccess.ts`, where the Worker and the app read it.
+- **The visibility label "Household summary (read-only)" is now "Totals only"**, with a help line
+  that says what each choice gives (`frontend/src/components/HouseholdManager.tsx`); the guide and
+  the spec follow (`docs/guides/households.md`, `docs/specs/households.md` 2.5, 6.5, 6.6, HH-208 to
+  HH-212).
+- Tests: `dashboardWidgetFailures.cloud.test.tsx` (each of ten reads failing seven ways, through the
+  real client against a stubbed Worker), `dashboardWidgetFailures.local.test.tsx` (each handler
+  throwing, through the real local router), `dashboardWidgetBoundaries.test.tsx` (the structural
+  guard), `dashboardWidgetThrows.test.tsx`, `dashboardTotalsOnly.test.tsx`,
+  `analyticsWidgetFailures.test.tsx`, `totalsOnlyRecordsPage.test.tsx`,
+  `settingsTotalsOnly.test.tsx`, `WidgetBoundary.test.tsx`, `PageFailure.test.tsx`,
+  `loadFailure.test.ts`, `ErrorBoundary.test.tsx`,
+  `worker/test/households-totals-only.test.ts`, and the Playwright
+  `frontend/tests/dashboard-resilience.spec.ts`, which blocks each Dashboard route in turn.
+
 ### Import: source records (L1)
 
 - **D1 migration `0045_transaction_sources.sql`** adds `transaction_sources`, one row per imported
