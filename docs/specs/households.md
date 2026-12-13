@@ -84,6 +84,7 @@ one device can still record transfers between them and track who owes whom.
   that household (`worker/src/profile.ts`, `canAccessProfile`).
 - API tokens and the MCP server reach only the token owner's own profiles, never a shared one
   (`worker/src/mcp/rpc.ts`, `resolveProfile`; `worker/src/routes/v1.ts`, `capabilityRefused`).
+- How this compares with owner labels and per-account hiding in other finance apps: 11.1.
 
 ### 2.6 Joint accounts: Today, an account inside a shared profile
 
@@ -93,7 +94,11 @@ one device can still record transfers between them and track who owes whom.
   profile called Joint with an account called Joint bills. Every member reads and writes it. The
   profile still has one owner, who alone can delete it or reset its data.
 - **Proposed, open:** sharing one account apart from its profile, or owning it jointly. See
-  section 9.
+  section 9 and open question 7.
+- **Proposed, an option:** an owner label per account (mine, yours or ours). Each transaction takes
+  its account's label and can be given another one by hand, so a household view can be filtered by
+  whose money it is. Copilot works this way, and Monarch is reported to (unverified). A label hides
+  nothing, so it would sit beside visibility, never stand in for it (11.1).
 
 ### 2.7 Transfers between profiles: Today, with a Pending #752 change
 
@@ -142,6 +147,14 @@ one device can still record transfers between them and track who owes whom.
 - Limits today: amounts are labelled in the active profile's currency, even for a pair in another
   currency; and the list of transfers you can reverse shows the 8 most recent
   (`HouseholdManager.tsx`, `groups().slice(0, 8)`).
+- Who owes whom stores nothing of its own. The Worker and local-first work it out from the transfer
+  rows on every request (`worker/src/routes/transfers.ts`,
+  `frontend/src/core/storage/handlers/transfers.ts`), so a reversal or a dropped link shows at once.
+  A row derived later, such as a settle-up entry or a balance adjustment, has to name the rows it
+  came from and change with them. Splitwise's balancing entries do not, and go stale when the
+  payment behind them is edited (11.3).
+- A Borrowed transfer does what YNAB's tracking account for a loan to a person does: it keeps a
+  running balance per pair, and zero means paid (11.3).
 
 ### 2.9 Netting in the household view: Today
 
@@ -152,6 +165,9 @@ one device can still record transfers between them and track who owes whom.
 - The Worker applies this in the dashboard, analytics, reports, tag totals and transaction routes;
   local-first in its reports, tag rules and transactions handlers, and the Transactions page.
 - In a view of one profile, its half counts as that profile's spending or income.
+- None of the other finance apps we checked documents netting a transfer between two partners'
+  profiles. This part of households is our own design, with no product to copy. Test it early
+  (11.2).
 
 ## 3. Views
 
@@ -316,6 +332,10 @@ Today on `main`, a linked half is always locked. Pending #752, both halves are l
 can still reverse the transfer, also for a member who cannot; reversing is then the way to undo it
 (2.7). The rule, decided on 13 Dec 2026: while the link is connected in the household, the
 restrictions apply; once it is broken, either side may change their half.
+
+Sure, an open-source finance app, holds its automatic transfer matcher to the same idea: it pairs
+accounts of different owners only when one family member can write every owned side, "so someone
+can always unlink the match" (11.2).
 
 ### 6.3 Broken links free both halves
 
@@ -521,7 +541,8 @@ Open questions where the two meet:
 
 1. Linking two statement rows into a group writes to both profiles. Should the matcher link only
    when the person importing can write both profiles (as recording a transfer needs), and only
-   suggest otherwise?
+   suggest otherwise? Sure asks for any one family member who can write every owned side, not
+   only the person importing (11.2), which is close to the test behind the lock in 6.2.
 2. When a link is dropped (a wipe, or with #752 an edit of a half nobody can reverse any more),
    each half keeps its own source records. Should a later import be allowed to link the same two
    rows again?
@@ -547,8 +568,68 @@ Open questions where the two meet:
    reverse it. A half is freed only once nobody in the household can reverse the transfer (2.7,
    6.2, HH-305, HH-306, HH-S10).
 6. Who owes whom across currencies: one figure per currency, or none until both sides share one?
+7. Per-account sharing: should a person be able to share one account of a profile and keep the
+   rest private, as Honeydue offers (balances and transactions, balances only, or nothing, plus
+   hiding a single transaction)? Or does visibility stay per profile, with an owner label per
+   account as the lighter option (2.6, 11.1)? This is section 9's question 5 seen from privacy.
 
-## 11. Sources
+## 11. How other finance apps do it
+
+From the products' own help pages and code, read on 13 Dec 2026. Nothing was tried in the apps.
+Monarch's household pages could not be fetched, so its rows rest on a search summary and are
+marked unverified. Honeydue's pages are from August 2019.
+
+### 11.1 Whose money, and who sees it
+
+| Product                | Shared unit             | Whose money                                                                                                                                     | Hiding                                                                                                                  |
+| ---------------------- | ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| Token Circles          | Profile                 | Each profile has one owner. No labels.                                                                                                          | Per profile: Private, Household shared or Household summary (2.5).                                                      |
+| Copilot                | Account and transaction | An account belongs to a member or to the household. A transaction takes its account's owner and can be changed one at a time or in bulk.        | None: "You can't hide specific accounts or transactions from anyone in the household."                                  |
+| Monarch (unverified)   | Account and transaction | You, partner or shared. An account's label carries to its transactions, rules can set labels, and an Owners filter covers accounts and reports. | None: the labels show whose an account is and do not hide it.                                                           |
+| Honeydue (August 2019) | Account                 | No labels.                                                                                                                                      | Per account: balances and transactions, balances only, or nothing. A single transaction can be hidden from the partner. |
+| YNAB Together          | Plan                    | No labels. Members of a shared plan edit every account and transaction.                                                                         | All or nothing per plan.                                                                                                |
+
+Labels and hiding come from different products. Copilot says outright that nothing can be hidden
+from household members, and Monarch's labels are reported to hide nothing (unverified). Token
+Circles has visibility per profile and no labels. An owner label per account is a proposed option
+(2.6); per-account sharing is open question 7.
+
+Sources: [Copilot, Households overview](https://help.copilot.money/en/articles/16543806-households-overview);
+[Monarch, Shared Views](https://www.monarch.com/blog/shared-views) and
+[Shared Views in Monarch](https://help.monarch.com/hc/en-us/articles/42228648365076-Shared-Views-in-Monarch)
+(unverified);
+[Honeydue, Will my partner see my bank account balances and transactions?](https://support.honeydue.com/en/articles/3179542-will-my-partner-see-my-bank-account-balances-and-transactions)
+and [How to change what my partner can see](https://support.honeydue.com/en/articles/3283211-how-to-change-what-my-partner-can-see);
+[YNAB Together](https://support.ynab.com/en_us/ynab-together-B1nS78Cki).
+
+### 11.2 Transfers between partners, and netting
+
+- No product documents netting a transfer between two partners' profiles in a combined view, as
+  2.9 does. The nearest is one shared plan or household view in which transfers stay out of
+  spending (YNAB; Monarch, unverified). Netting is the new part of households.
+- Sure pairs a transfer across owners automatically only when one family member can write to at
+  least one side and to every side that has an owner, "so someone can always unlink the match".
+  An account with no owner does not block the pairing. This is the rule of 6.2 seen from the
+  matcher: a link stays while someone can still undo it.
+
+Sources: [Sure, auto_transfer_matchable.rb](https://github.com/we-promise/sure/blob/main/app/models/family/auto_transfer_matchable.rb)
+(code comment above `common_writer_condition_sql`).
+
+### 11.3 Loans and settling up
+
+- YNAB suggests a tracking (asset) account for money lent to family and friends: it opens with
+  the amount lent, each repayment is a transfer out of it, and a zero balance means the loan is
+  paid in full. A Borrowed transfer between profiles keeps the same running balance per pair, and
+  Who owes whom shows it (2.8).
+- When a payment settles up, Splitwise writes balancing entries in every group the two people
+  share, and "Deleting or editing the payment won't automatically update the balancing entries."
+  Who owes whom stores no derived rows today; any added later must name their cause and follow it
+  (2.8).
+
+Sources: [YNAB, Tracking loans to family and friends](https://support.ynab.com/en_us/tracking-loans-to-family-and-friends-rkOkPvYPgx);
+[Splitwise, What does it mean if I'm fully settled up with my friend?](https://kb.splitwise.com/balances-and-expenses/what-does-it-mean-if-im-fully-settled-up-with-my-friend).
+
+## 12. Sources
 
 - Code on `main` at c9fad314: `worker/src/routes/households.ts`, `worker/src/profile.ts`,
   `worker/src/routes/transfers.ts`, `worker/src/routes/transactions.ts`,
@@ -561,3 +642,4 @@ Open questions where the two meet:
   freed halves).
 - [RFC 8628, OAuth 2.0 Device Authorization Grant](https://www.rfc-editor.org/rfc/rfc8628):
   sections 3.2, 3.3.1, 5.1, 5.4 and 6.1.
+- Section 11: the product pages and code linked there, read on 13 Dec 2026.
