@@ -66,6 +66,14 @@ function getMockDB() {
           return id
         },
         get: async (id: number) => mockStores[storeName]?.get(id) ?? undefined,
+        getAll: async () => Array.from(mockStores[storeName]?.values() ?? []),
+        // The only index the adapter reads inside a transaction is by_profile.
+        index: () => ({
+          getAll: async (profileId: number) =>
+            Array.from(mockStores[storeName]?.values() ?? []).filter(
+              (row) => (row as { profile_id?: number }).profile_id === profileId
+            ),
+        }),
         put: async (value: unknown) => {
           const record = value as { id: number }
           if (!mockStores[storeName]) mockStores[storeName] = new Map()
