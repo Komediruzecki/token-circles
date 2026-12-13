@@ -1,0 +1,149 @@
+/**
+ * A ledger fed from several accounts' statements records a move between two of them twice: once
+ * from each statement, with its own text and a date a day or two apart. The import names such
+ * pairs and imports both rows, since two equal moves a day apart also happen; `handling:
+ * { mirroredMoves: 'keep-one' }` keeps one row of each (shared/importPlan.ts). The local-first
+ * mirror is frontend/src/core/storage/__tests__/importFlow.mirroredMoves.test.ts. Every name and
+ * amount here is invented.
+ */
+import { env, SELF } from 'cloudflare:test';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { sessionCookie } from './helpers/session';
+
+const PROFILE = 985;
+let cookie = '';
+let checking = 0;
+let jar = 0;
+
+beforeEach(async () => {
+  for (const table of [
+    'transactions',
+    'account_balance_history',
+    'accounts',
+    'categories',
+    'profiles',
+    'users',
+  ]) {
+    await env.DB.prepare(`DELETE FROM ${table}`).run();
+  }
+  await env.DB.batch([
+    env.DB.prepare(
+      "INSERT INTO users (id, email, auth_provider, token_version) VALUES (97, 'mirrored@example.com', 'password', 1)"
+    ),
+    env.DB.prepare(`INSERT INTO profiles (id, user_id, name) VALUES (${PROFILE}, 97, 'Main')`),
+  ]);
+  const insert = (name: string) =>
+    env.DB.prepare(
+      'INSERT INTO accounts (name, type, currency, balance, starting_balance, profile_id) VALUES (?, ?, ?, 0, 0, ?) RETURNING id'
+    )
+      .bind(name, 'giro', 'EUR', PROFILE)
+      .first<{ id: number }>();
+  checking = (await insert('Checking'))!.id;
+  jar = (await insert('Jar'))!.id;
+  cookie = (await sessionCookie(97, 'password', env)).split(';')[0];
+});
+
+function execute(body: Record<string, unknown>): Promise<Response> {
+  return SELF.fetch('https://example.com/api/import/execute', {
+    method: 'POST',
+    headers: {
+      Cookie: cookie,
+      'Content-Type': 'application/json',
+      'X-Profile-Id': String(PROFILE),
+    },
+    body: JSON.stringify(body),
+  });
+}
+
+const MAPPING = { date: 0, description: 1, amount: 2, category: 3, means_of_payment: 4, type: 5 };
+
+// The move from Checking's statement (an Expense into an account, read as a transfer) and from
+// Jar's statement (a Transfer), a day apart, then a coffee that pairs with nothing.
+const SHEET: string[][] = [
+  ['2026-03-01', 'Card payment JAR', '-50.00', 'Jar', 'Checking', 'Expense'],
+  ['2026-03-02', 'Top-up from Checking', '50.00', 'Jar', 'Checking', 'Transfer'],
+  ['2026-03-03', 'Coffee', '-3.00', 'Cafes', 'Checking', 'Expense'],
+];
+const TYPES = { Jar: 'account', Checking: 'account', Cafes: 'expense' };
+
+async function balances(): Promise<Record<string, number>> {
+  const { results } = await env.DB.prepare(
+    'SELECT name, balance FROM accounts WHERE profile_id = ? ORDER BY name'
+  )
+    .bind(PROFILE)
+    .all<{ name: string; balance: number }>();
+  return Object.fromEntries(results.map((r) => [r.name, r.balance]));
+}
+
+describe('the same move recorded from both accounts', () => {
+  it('names the pair and imports both rows by default', async () => {
+    const preview = await execute({
+      rows: SHEET,
+      mapping: MAPPING,
+      categoryTypes: TYPES,
+      dry_run: true,
+    });
+    const body = (await preview.json()) as Record<string, any>;
+    expect(body.imported).toBe(3);
+    expect(body.mirrors_left_out).toEqual([]);
+    const issue = body.issues.find((i: { kind: string }) => i.kind === 'mirrored_move');
+    expect(issue).toMatchObject({ group: 'mirrored', rows: [0, 1], pairs: [[1, 0]] });
+
+    const res = await execute({ rows: SHEET, mapping: MAPPING, categoryTypes: TYPES });
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as Record<string, any>).imported).toBe(3);
+    expect(await balances()).toEqual({ Checking: -103, Jar: 100 });
+  });
+
+  it('keeps one row of each pair when the request says so, in the preview and the import', async () => {
+    const handling = { mirroredMoves: 'keep-one' };
+    const preview = await execute({
+      rows: SHEET,
+      mapping: MAPPING,
+      categoryTypes: TYPES,
+      dry_run: true,
+      handling,
+    });
+    const previewBody = (await preview.json()) as Record<string, any>;
+    expect(previewBody.imported).toBe(2);
+    expect(previewBody.mirrors_left_out).toEqual([0]);
+
+    const res = await execute({ rows: SHEET, mapping: MAPPING, categoryTypes: TYPES, handling });
+    const body = (await res.json()) as Record<string, any>;
+    expect(body.imported).toBe(2);
+    expect(body.mirrors_left_out).toEqual([0]);
+    expect(await balances()).toEqual({ Checking: -53, Jar: 50 });
+    const { results } = await env.DB.prepare(
+      'SELECT description, type, account_id, transfer_account_id FROM transactions WHERE profile_id = ? ORDER BY date'
+    )
+      .bind(PROFILE)
+      .all();
+    expect(results).toEqual([
+      {
+        description: 'Top-up from Checking',
+        type: 'transfer',
+        account_id: checking,
+        transfer_account_id: jar,
+      },
+      { description: 'Coffee', type: 'expense', account_id: checking, transfer_account_id: null },
+    ]);
+
+    // Importing the sheet again finds the row it left out as the other half of the stored move.
+    const again = await execute({ rows: SHEET, mapping: MAPPING, categoryTypes: TYPES, handling });
+    const againBody = (await again.json()) as Record<string, any>;
+    expect(againBody.imported).toBe(0);
+    expect(againBody.duplicates).toBe(2);
+    expect(againBody.mirrors_left_out).toEqual([0]);
+  });
+
+  it('ignores a handling value it does not know', async () => {
+    const res = await execute({
+      rows: SHEET,
+      mapping: MAPPING,
+      categoryTypes: TYPES,
+      dry_run: true,
+      handling: { mirroredMoves: 'drop-all', somethingElse: 'x' },
+    });
+    expect(((await res.json()) as Record<string, any>).imported).toBe(3);
+  });
+});

@@ -5,7 +5,7 @@ import { importedAccountTypeError } from '../../../../../shared/accountSchema'
 import { kindForName } from '../../../../../shared/guidance/kinds'
 import { parseImportCsv } from '../../../../../shared/importCsv'
 import { readImportDate } from '../../../../../shared/importDate'
-import { planImport } from '../../../../../shared/importPlan'
+import { planImport, readImportHandling } from '../../../../../shared/importPlan'
 import {
   existingAccountStartingBalance,
   startingBalanceKeptNote,
@@ -21,7 +21,7 @@ import { BaseCurrencyConflictError, ensureBaseCurrency } from '../baseCurrency'
 import { computeBalanceDeltas, getDB } from '../idb'
 import { adapter, json, refuse } from './helpers'
 import { readUploadWithin, uploadReader } from './uploadRead'
-import type { AccountRef, ImportHandling, ImportRowFields } from '../../../../../shared/importPlan'
+import type { AccountRef, ImportRowFields } from '../../../../../shared/importPlan'
 import type { ImportNote, ImportRowWarning } from '../../../../../shared/importRowChecks'
 
 /** Parse a spreadsheet amount cell that may be numeric or locale-formatted text
@@ -387,7 +387,7 @@ export async function importExecute(body: unknown): Promise<Response> {
         preview: dryRun,
         noMeansOfPayment: 'book-into-account',
         defaultAccountId: data.account_id ? Number(data.account_id) : null,
-        handling: data.handling as Partial<ImportHandling> | undefined,
+        handling: readImportHandling(data.handling),
       }
     )
     const warnings: Array<ImportRowWarning | ImportNote> = [...plan.rowWarnings]
@@ -600,6 +600,8 @@ export async function importExecute(body: unknown): Promise<Response> {
       // Rows that match a transaction already stored (audit A2).
       duplicates: plan.duplicates.length,
       duplicate_indices: plan.duplicates,
+      // Second records of a move another row records, left out by `handling.mirroredMoves`.
+      mirrors_left_out: plan.mirrorsLeftOut,
       // Every category the import would make, approved or not (audit B5).
       new_categories: plan.newCategories,
       // The accounts the import creates: the same list the preview shows.
