@@ -203,3 +203,24 @@ describe('a backup restore and the other half of a transfer', () => {
     expect(halves.results[0]!.transfer_group_id).not.toBe(oldGroup);
   });
 });
+
+describe('what a refused edit of one half says', () => {
+  it('names the place in the app, not an API path', async () => {
+    const { ownerCookie, ownerAccount, memberAccount } = await sharedHousehold();
+    const transfer = await recordTransfer(ownerCookie, ownerAccount, memberAccount);
+
+    const del = await req(
+      ownerCookie,
+      'DELETE',
+      `/api/transactions/${transfer.from_transaction_id}`,
+      {
+        profileId: OWNER.profile,
+      }
+    );
+    expect(del.status).toBe(409);
+    const { error } = (await del.json()) as { error: string };
+    expect(error).not.toMatch(/\/api\//);
+    expect(error).not.toMatch(/:groupId/);
+    expect(error).toContain('Who owes whom');
+  });
+});
