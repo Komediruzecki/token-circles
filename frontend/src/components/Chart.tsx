@@ -2,10 +2,11 @@
  * Chart Component
  * Wrapper for Chart.js integration with SolidJS
  */
-import { createEffect, ErrorBoundary, onCleanup } from 'solid-js'
+import { createEffect, createSignal, ErrorBoundary, onCleanup } from 'solid-js'
 import { createLongPressController } from '../utils/useTraceTrigger'
 import { paintTooltipsAsFloating } from './chartFloatingTooltip'
 import { setChartFontForGate } from './chartFontDefaults'
+import { applyReducedMotion, prefersReducedMotion } from './chartHygiene'
 import type * as ChartJS from 'chart.js/auto'
 
 export interface ChartElementHit {
@@ -58,6 +59,14 @@ export default function Chart(props: ChartProps) {
   let chart: ChartJS.Chart | undefined
   let chartType: ChartProps['type'] | undefined
 
+  const [reducedMotion, setReducedMotion] = createSignal(prefersReducedMotion())
+  const motionQuery =
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(prefers-reduced-motion: reduce)')
+      : null
+  const onMotionChange = (event: MediaQueryListEvent) => setReducedMotion(event.matches)
+  motionQuery?.addEventListener?.('change', onMotionChange)
+
   const longPress = createLongPressController<ChartElementHit>((hit) => {
     props.onElementClick?.(hit)
   })
@@ -80,6 +89,7 @@ export default function Chart(props: ChartProps) {
     const chartPlugins = props.plugins
     const onReady = props.onReady
     const onElementClick = props.onElementClick
+    const reduced = reducedMotion()
 
     let cancelled = false
 
@@ -91,24 +101,27 @@ export default function Chart(props: ChartProps) {
         setChartFontForGate(ChartJSCtor)
 
         const callerOnClick = chartOptions?.onClick
-        const mergedOptions: ChartJS.ChartOptions = {
-          responsive: true,
-          maintainAspectRatio: false,
-          ...chartOptions,
-          onClick:
-            onElementClick || callerOnClick
-              ? (event, elements, instance) => {
-                  callerOnClick?.(event, elements, instance)
-                  if (longPress.consumeFired()) return
-                  if (onElementClick && elements.length > 0) {
-                    const first = elements[0]!
-                    onElementClick(
-                      extractChartElementHit(instance, first.datasetIndex, first.index)
-                    )
+        const mergedOptions: ChartJS.ChartOptions = applyReducedMotion(
+          {
+            responsive: true,
+            maintainAspectRatio: false,
+            ...chartOptions,
+            onClick:
+              onElementClick || callerOnClick
+                ? (event, elements, instance) => {
+                    callerOnClick?.(event, elements, instance)
+                    if (longPress.consumeFired()) return
+                    if (onElementClick && elements.length > 0) {
+                      const first = elements[0]!
+                      onElementClick(
+                        extractChartElementHit(instance, first.datasetIndex, first.index)
+                      )
+                    }
                   }
-                }
-              : undefined,
-        }
+                : undefined,
+          },
+          reduced
+        )
 
         // Same chart type → update the live instance in place. Destroy/recreate blanked
         // the canvas (plus an async-import gap) on every data change, so stepping the
@@ -147,6 +160,7 @@ export default function Chart(props: ChartProps) {
 
   // Component disposal: tear the chart down once.
   onCleanup(() => {
+    motionQuery?.removeEventListener?.('change', onMotionChange)
     longPress.cancel()
     chart?.destroy()
     chart = undefined
