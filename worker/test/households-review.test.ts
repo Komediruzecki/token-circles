@@ -1,6 +1,6 @@
 /**
- * Review of the households feature: transfer halves that outlive their partner, reversals that
- * race, and what a refused single-half edit tells the person.
+ * Review of the households feature: transfer halves that outlive their partner, accounts with more
+ * than fifty profiles, and what a refused single-half edit tells the person.
  *
  * Every name, address and amount here is invented.
  */
@@ -99,6 +99,17 @@ async function recordTransfer(
     from_transaction_id: number;
     to_transaction_id: number;
   };
+}
+
+/** `count` more empty profiles for the owner, named Spare 1 to Spare `count`. */
+async function addSpareProfiles(count: number) {
+  await env.DB.batch(
+    Array.from({ length: count }, (_, i) =>
+      env.DB.prepare(
+        "INSERT INTO profiles (id, user_id, name, visibility) VALUES (?, ?, ?, 'private')"
+      ).bind(98100 + i, OWNER.id, `Spare ${i + 1}`)
+    )
+  );
 }
 
 beforeEach(async () => {
@@ -201,6 +212,37 @@ describe('a backup restore and the other half of a transfer', () => {
     expect(halves.results.map((h) => h.type)).toEqual(['expense', 'income']);
     expect(halves.results[0]!.transfer_group_id).toBe(halves.results[1]!.transfer_group_id);
     expect(halves.results[0]!.transfer_group_id).not.toBe(oldGroup);
+  });
+
+  it('replaces more than fifty profiles in one restore', async () => {
+    // D1 refuses a statement that binds more than 100 variables. An unlink that bound every
+    // profile id twice failed the restore at its last step from the 51st profile on.
+    const ownerCookie = await signIn(OWNER.email);
+    await addSpareProfiles(59);
+
+    const backup = await (await req(ownerCookie, 'GET', '/api/export')).json();
+    const restored = await req(ownerCookie, 'POST', '/api/import', { body: backup });
+    expect(restored.status).toBe(200);
+    const owned = await env.DB.prepare('SELECT COUNT(*) AS n FROM profiles WHERE user_id = ?')
+      .bind(OWNER.id)
+      .first<{ n: number }>();
+    expect(owned?.n).toBe(60);
+  });
+});
+
+describe('deleting a sign-in account', () => {
+  it('works for an account with more than fifty profiles', async () => {
+    const ownerCookie = await signIn(OWNER.email);
+    await addSpareProfiles(59);
+
+    const deleted = await req(ownerCookie, 'DELETE', '/api/account', {
+      body: { confirm: 'delete' },
+    });
+    expect(deleted.status).toBe(200);
+    const owned = await env.DB.prepare('SELECT COUNT(*) AS n FROM profiles WHERE user_id = ?')
+      .bind(OWNER.id)
+      .first<{ n: number }>();
+    expect(owned?.n).toBe(0);
   });
 });
 
