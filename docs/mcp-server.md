@@ -60,6 +60,8 @@ Every tool takes an optional `profileId`, defaulting to the token's profile.
 | `prepare_import`           | import | Signed upload URL plus a curl command                                            |
 | `list_imports`             | import | Recent import batches                                                            |
 | `undo_import`              | import | Delete one import batch                                                          |
+| `list_deleted_sources`     | import | Imported rows deleted in the app, which the next import leaves out               |
+| `restore_deleted_sources`  | import | Let deleted rows come back with the next import                                  |
 | `get_bank_import_rules`    | read   | Read account-synced bank-import category and transfer rules, and the sheet parts |
 | `upsert_bank_import_rules` | write  | Merge or replace bank-import rules and sheet parts (with dry-run preview)        |
 | `test_bank_import_rules`   | read   | Dry-run rules against samples or recent uncategorized rows                       |
@@ -172,6 +174,17 @@ row it came from, so a re-run adds only rows the app has not seen: a row edited 
 stays as it is, and a row deleted in the app stays deleted. A stable `importId` names one batch: a
 retry under it adds only the rows an earlier attempt did not land, and `undo_import` removes the
 batch, sources included, so importing the same file again brings its rows back.
+
+A row is recognised by every cell of the line it came from, so a file read with a different column
+mapping is still matched row by row; identical lines are told apart by their place in the file.
+When a file gains or moves a column, its rows are matched by date, description, currency, Means of
+Payment and amount instead.
+
+To bring back rows that were deleted in the app without undoing their whole import (or after
+deleting every transaction of a profile), call `list_deleted_sources` to see them and their ids,
+then `restore_deleted_sources` with `ids`, or with `all: true`. Nothing is imported then: the next
+import of the file, or sync of the sheet, brings those rows back as new transactions. An id of a
+row that was not deleted, or of another profile, refuses the whole call.
 
 An uploaded file may carry two more columns. `State` (`pending`, `booked` or `completed`,
 `reverted`, `declined` or `failed`) lets a pending payment that books later, with its final date

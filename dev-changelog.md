@@ -65,6 +65,32 @@ All notable changes to Token Circles are documented here. The format is based on
   included, with transaction ids remapped on restore; a source must name a transaction the file
   carries, and one external id per connection. A file made before source records restores with a
   `backfill` source for each imported row, not counted in `rows_restored`.
+- **Raw fingerprint first.** `transaction_sources` gains `raw_fingerprint` (`rawFingerprint`:
+  every cell of the row as the source gave it, white space trimmed and collapsed, a number in
+  1.234,56 or 1,234.56 style written one way, trailing empty cells left out, hashed as `r1:` and
+  28 hex digits) and `occurrence` (1, 2, 3 among identical lines in file order, counted over every
+  row before any is left out). Both are NULL on a backfilled source. The planner matches in this
+  order: external id within its connection; raw fingerprint and occurrence, exactly (a statement
+  row only against a source of the same Means of Payment, since its line does not name the
+  account); the source key, one for one, for every source; then PR 2's keys on transactions with
+  no source. A booked row's source update takes the booked line's fingerprint.
+- **The raw row per path.** Sheet sync, the Import page's sheet and file tabs, the v1 generic path
+  and email-in fingerprint the row as received. Bank statements fingerprint the bank's own line:
+  `CanonicalTxn.sourceLine` (each adapter sets it; Erste leaves out its per-statement sequence
+  number and the YNAB register its copy counter, as their duplicate keys do), returned by
+  `processFiles` as `sourceRows`, with `occurrences` counted per file. `/api/import/execute` and
+  local `importExecute` take optional `sourceRows` (the line each row was read from) and
+  `occurrences` (each row's place among its file's identical lines, so the Import page, which sends
+  only the rows picked, counts over the whole file). `/api/v1/import` passes the bank path's lines.
+  The source's `raw_row` is that line.
+- **Restore.** `GET /api/transaction-sources/deleted` (`limit` 1 to 500, default 100, `offset`)
+  lists the profile's deleted sources, most recently deleted first, as `{ sources, total }`.
+  `POST /api/transaction-sources/restore` takes `{ ids }` (1 to 500) or `{ all: true }` and deletes
+  those sources, so the next import of their rows writes fresh ones; an id the profile does not
+  have answers 404, one still naming a transaction 409, all or none. Both take the access deleting
+  a transaction takes (write, for the POST). Local-first serves both through the local API router.
+  The MCP adds `list_deleted_sources` and `restore_deleted_sources` (scope `import`). The
+  `deleted_before` note names restore beside undoing the import.
 - **Tests.** The Worker's contract runner hands each request to the Worker's fetch handler instead
   of `SELF.fetch`: `@cloudflare/vitest-pool-workers` 0.23 wraps the entrypoint's prototype in one
   more Proxy for every request `SELF` delivers, and a probe test overflowed the stack after 1,777
