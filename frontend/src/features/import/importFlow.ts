@@ -711,14 +711,19 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
     return [...cats, ...extras]
   }
 
+  /**
+   * The Tracking start date goes to every account in the table, the Means of Payment ones too. It
+   * read the category column alone, so an account that appears only as a Means of Payment kept no
+   * date, and its starting balance was dated on the import day, after the rows it comes before.
+   */
   const applyUniversalStartDate = (date: string) => {
     setUniversalStartDate(date)
     if (!date) return
     const types = categoryTypes()
     const dates = { ...accountBalanceDates() }
-    for (const cat of detectCategories()) {
-      if (types[cat] === 'account') {
-        dates[cat] = date
+    for (const name of mappingValues()) {
+      if (types[name] === 'account') {
+        dates[name] = date
       }
     }
     setAccountBalanceDates(dates)
@@ -2045,11 +2050,16 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
     }
   }
 
-  // Category type toggle
+  // Category type toggle. A name set to Account after the Tracking start date was chosen takes
+  // that date too, unless it has a date of its own.
   const handleCategoryTypeToggle = (category: string, type: 'income' | 'expense' | 'account') => {
     const types = { ...categoryTypes() }
     types[category] = type
     setCategoryTypes(types)
+    const start = universalStartDate()
+    if (type === 'account' && start && !accountBalanceDates()[category]) {
+      setAccountBalanceDates({ ...accountBalanceDates(), [category]: start })
+    }
   }
 
   // Preview actions
