@@ -68,3 +68,29 @@ describe("the types a fresh import gives a sheet's values", () => {
     expect(types?.['Main Card']).toBe('account')
   })
 })
+
+describe('what the import knows before it reads a row', () => {
+  const tie: string[][] = [
+    ['2026-03-01', 'Trip', '80.00', 'Vacation', 'Main Card', 'Expense'],
+    ['2026-03-02', 'Save', '200.00', 'Vacation', 'Main Card', 'Transfer'],
+  ]
+
+  it('types an account the profile has as an account', () => {
+    expect(freshImportTypes(tie, MAPPING).Vacation).toBe('expense')
+    expect(freshImportTypes(tie, MAPPING, { accounts: ['vacation '] }).Vacation).toBe('account')
+  })
+
+  it('gives a category the profile has under one type that type', () => {
+    const rows = [['2026-03-01', 'Dividend', '12.00', 'Investments', 'Main Card', '']]
+    const categories = [{ name: 'Investments', type: 'income' }]
+    expect(freshImportTypes(rows, MAPPING, { categories }).Investments).toBe('income')
+    const both = [...categories, { name: 'Investments', type: 'expense' }]
+    expect(freshImportTypes(rows, MAPPING, { categories: both }).Investments).toBe('expense')
+  })
+
+  it("lets a rule set's role win over the profile, and a saved sheet's type over both", () => {
+    const hints = { accounts: ['Vacation'], roles: { vacation: 'expense' as const } }
+    expect(freshImportTypes(tie, MAPPING, hints).Vacation).toBe('expense')
+    expect(syncTypes(tie, MAPPING, { Vacation: 'account' }, hints)?.Vacation).toBe('account')
+  })
+})

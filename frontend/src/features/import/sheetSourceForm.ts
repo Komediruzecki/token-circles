@@ -78,7 +78,7 @@ export function createSheetSourceForm(options: {
               // The types a fresh import gives its values, as the card's Save sheet keeps the
               // import's: with saved types the daily sync types the rows as Sync does, where a
               // sheet saved with none keeps its amounts' signs (worker/src/import-sync.ts).
-              category_types: freshImportTypes(flow.currentRows(), mapping),
+              category_types: freshImportTypes(flow.currentRows(), mapping, flow.typeHints()),
             }
           )
         )

@@ -6,8 +6,10 @@ describe('classifyCategory', () => {
     expect(classifyCategory('Revolut')).toBe('account')
   })
 
-  it('classifies WRev (abbreviation) as account: read split at its capitals, it holds "rev"', () => {
-    expect(classifyCategory('WRev')).toBe('account')
+  // A person's own abbreviations belong in their rule set (owner decision, 13 Dec 2026). The rows
+  // still make WRev an account when they use it as one (shared/importCategoryTypes.ts).
+  it.each(['WRev', 'Rev', 'IB'])('takes %s for no account by its name alone', (name) => {
+    expect(classifyCategory(name)).toBe('expense')
   })
 
   it('classifies PBZ as account', () => {
@@ -70,9 +72,12 @@ describe('classifyCategory', () => {
     expect(classifyCategory('Savings')).toBe('account')
   })
 
-  it('classifies "Investments" as account (asset that counts toward net worth)', () => {
-    expect(classifyCategory('Investments')).toBe('account')
-    expect(classifyCategory('Investment')).toBe('account')
+  // Every profile starts with an income category called Investments, so the name alone cannot
+  // make an account: the profile's categories and the rows decide (importCategoryTypes.ts).
+  it('takes "Investments" for no account by its name alone', () => {
+    expect(classifyCategory('Investments')).toBe('expense')
+    expect(classifyCategory('Investment')).toBe('expense')
+    expect(classifyCategory('Investment account')).toBe('account')
   })
 
   it('classifies "Wallet" as account', () => {
@@ -102,12 +107,10 @@ describe('classifyCategory matches whole words, not parts of words', () => {
   )
 
   it.each([
-    'IB',
     'IB account',
     'IBKR',
     'Interactive Brokers',
     'Revolut',
-    'Rev',
     'Wise',
     'N26',
     'Checking account',
@@ -115,10 +118,6 @@ describe('classifyCategory matches whole words, not parts of words', () => {
     'Trading212',
     'Girokonto',
   ])('%s is an account', (name) => {
-    expect(classifyCategory(name)).toBe('account')
-  })
-
-  it.each(['Investments', 'Investment'])('%s stays an account', (name) => {
     expect(classifyCategory(name)).toBe('account')
   })
 

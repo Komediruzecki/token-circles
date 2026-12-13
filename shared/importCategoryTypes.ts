@@ -7,6 +7,20 @@ import { classifyCategory } from './categoryClassifier';
 
 export type ImportValueType = 'income' | 'expense' | 'account';
 
+/**
+ * What the import knows before it reads a row: the profile's accounts and categories, and the
+ * roles a rule set gives by name. Each is optional; without them the rows and the keyword guess
+ * decide.
+ */
+export interface ImportTypeHints {
+  /** The names of the profile's accounts: each is an account. */
+  accounts?: readonly string[];
+  /** The profile's categories: a name only one type has takes that type. */
+  categories?: ReadonlyArray<{ name: string; type?: string | null }>;
+  /** Roles a rule set gives by name. They win over everything but a saved sheet's own types. */
+  roles?: Readonly<Record<string, ImportValueType>>;
+}
+
 /** Rows as read from the sheet, and the column each field was matched to. */
 type Rows = readonly (readonly (string | undefined)[])[];
 type Mapping = Readonly<Record<string, number | undefined>>;
@@ -43,16 +57,37 @@ export function accountValues(rows: Rows, mapping: Mapping): string[] {
 }
 
 /**
- * The types a fresh import gives the rows' values. A value the keyword guess reads as an account
- * is one. Otherwise the rows decide: a value they use more often as an account (a Means of
- * Payment, a transfer's destination) than as the Category of an expense or income is an account,
- * and every other value takes the keyword guess.
+ * The types a fresh import gives the rows' values, first rule that applies:
+ *   1. the role a rule set gives the name;
+ *   2. an account the profile has is an account;
+ *   3. a category the profile has under one type keeps that type;
+ *   4. a value the keyword guess reads as an account is one;
+ *   5. a value the rows use more often as an account (a Means of Payment, a transfer's
+ *      destination) than as the Category of an expense or income is an account;
+ *   6. every other value takes the keyword guess.
  *
  * Being a Means of Payment somewhere is not enough on its own. A refund row often carries the
  * category it refunds in Means of Payment and the account in Category, and typing every Means of
  * Payment value as an account made an account of each category that had a refund.
  */
-export function freshImportTypes(rows: Rows, mapping: Mapping): Record<string, ImportValueType> {
+export function freshImportTypes(
+  rows: Rows,
+  mapping: Mapping,
+  hints: ImportTypeHints = {}
+): Record<string, ImportValueType> {
+  const fold = (name: string) => name.trim().toLowerCase();
+  const roles = new Map<string, ImportValueType>();
+  for (const [name, role] of Object.entries(hints.roles ?? {})) {
+    if (!roles.has(fold(name))) roles.set(fold(name), role);
+  }
+  const accounts = new Set((hints.accounts ?? []).map(fold));
+  const categoryTypes = new Map<string, Set<string>>();
+  for (const { name, type } of hints.categories ?? []) {
+    if (type !== 'income' && type !== 'expense') continue;
+    const types = categoryTypes.get(fold(name)) ?? new Set<string>();
+    types.add(type);
+    categoryTypes.set(fold(name), types);
+  }
   const asAccount = new Map<string, number>();
   const asCategory = new Map<string, number>();
   const count = (uses: Map<string, number>, name: string) =>
@@ -69,11 +104,19 @@ export function freshImportTypes(rows: Rows, mapping: Mapping): Record<string, I
   const types: Record<string, ImportValueType> = {};
   for (const name of [...categoryValues(rows, mapping), ...accountValues(rows, mapping)]) {
     if (name in types) continue;
+    const key = fold(name);
+    const role = roles.get(key);
+    const known = categoryTypes.get(key);
     const guess = classifyCategory(name);
     types[name] =
-      guess === 'account' || (asAccount.get(name) ?? 0) > (asCategory.get(name) ?? 0)
+      role ??
+      (accounts.has(key)
         ? 'account'
-        : guess;
+        : known?.size === 1
+          ? ([...known][0] as ImportValueType)
+          : guess === 'account' || (asAccount.get(name) ?? 0) > (asCategory.get(name) ?? 0)
+            ? 'account'
+            : guess);
   }
   return types;
 }
@@ -89,10 +132,11 @@ export function freshImportTypes(rows: Rows, mapping: Mapping): Record<string, I
 export function syncTypes(
   rows: Rows,
   mapping: Mapping,
-  saved: Readonly<Record<string, ImportValueType>> | null | undefined
+  saved: Readonly<Record<string, ImportValueType>> | null | undefined,
+  hints: ImportTypeHints = {}
 ): Record<string, ImportValueType> | null {
   if (saved && Object.keys(saved).length > 0) {
-    return { ...freshImportTypes(rows, mapping), ...saved };
+    return { ...freshImportTypes(rows, mapping, hints), ...saved };
   }
-  return mapping.category !== undefined ? freshImportTypes(rows, mapping) : null;
+  return mapping.category !== undefined ? freshImportTypes(rows, mapping, hints) : null;
 }

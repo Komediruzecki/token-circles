@@ -37,13 +37,31 @@ const parseJson = (v: string | null): any => {
  * has always typed them. Typing them as Sync does would retype a signed sheet's refunds and pay,
  * which is the owner's decision (worker/test/sheet-sync-types.test.ts pins both rules).
  */
-function categoryTypesFor(
+async function categoryTypesFor(
+  DB: D1Database,
+  profileId: number,
   saved: unknown,
   rows: string[][],
   mapping: Record<string, number>
-): Record<string, ImportValueType> | undefined {
+): Promise<Record<string, ImportValueType> | undefined> {
   if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return undefined;
-  return syncTypes(rows, mapping, saved as Record<string, ImportValueType>) ?? undefined;
+  // What Sync knows on the page: the profile's accounts and categories (ImportTypeHints).
+  const accounts = await db.all<{ name: string }>(
+    DB,
+    'SELECT name FROM accounts WHERE profile_id = ?',
+    profileId
+  );
+  const categories = await db.all<{ name: string; type: string | null }>(
+    DB,
+    'SELECT name, type FROM categories WHERE profile_id = ?',
+    profileId
+  );
+  return (
+    syncTypes(rows, mapping, saved as Record<string, ImportValueType>, {
+      accounts: accounts.map((a) => a.name),
+      categories,
+    }) ?? undefined
+  );
 }
 
 // Best-effort per source: one failing sheet must not stop the rest. Runs only on the daily trigger
@@ -79,7 +97,13 @@ export async function runScheduledSheetSyncs(cron: string, env: Env): Promise<vo
       const outcome = await executeImport(env.DB, src.profile_id, {
         rows,
         mapping,
-        categoryTypes: categoryTypesFor(parseJson(src.category_types), rows, mapping),
+        categoryTypes: await categoryTypesFor(
+          env.DB,
+          src.profile_id,
+          parseJson(src.category_types),
+          rows,
+          mapping
+        ),
         importId,
       });
 
