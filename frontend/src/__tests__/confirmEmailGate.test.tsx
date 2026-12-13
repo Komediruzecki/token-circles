@@ -12,7 +12,9 @@ import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { onboardingDecided } from '../../tests/onboarding-decided'
 import {
+  getCurrentProfile,
   getIsAuthenticated,
+  getProfiles,
   setCurrentProfile,
   setIsAuthenticated,
   setIsLoginModalOpen,
@@ -21,6 +23,7 @@ import {
   setShowDropdown,
 } from '../core/appStore'
 import type { StorageMode } from '../core/storage/storageFactory'
+import type { Profile } from '../types/models'
 
 // The pages are not under test, and the real Dashboard would cost more to load than all of this.
 vi.mock('../router', () => ({ pages: { dashboard: () => null } }))
@@ -42,8 +45,10 @@ const GOOGLE = { ...WAITING, email: 'google@example.com', auth_provider: 'google
 const worker = vi.hoisted(() => ({
   me: null as Record<string, unknown> | null,
   sent: [] as string[],
-  /** When set, /api/auth/me answers only once this settles: a slow network. */
-  meHeld: null as Promise<void> | null,
+  /** A path held here answers only once its promise settles: a slow network. */
+  held: new Map<string, Promise<void>>(),
+  /** What a path answers an account the Worker lets in, in place of its usual answer. */
+  answers: new Map<string, unknown>(),
 }))
 
 function workerStandIn() {
@@ -51,7 +56,8 @@ function workerStandIn() {
     const path = new URL(url, 'http://localhost').pathname
     const method = init.method ?? 'GET'
     if (path.startsWith('/api/')) worker.sent.push(`${method} ${path}`)
-    if (path === '/api/auth/me' && worker.meHeld) await worker.meHeld
+    const held = worker.held.get(path)
+    if (held) await held
     const me = worker.me
     if (path === '/api/auth/me') return me ? json(me) : json({ error: 'Unauthorized' }, 401)
     if (path === '/api/auth/logout') {
@@ -59,9 +65,17 @@ function workerStandIn() {
       return json({ ok: true })
     }
     if (me && me.auth_provider === 'password' && !me.email_verified) return json(UNCONFIRMED, 403)
+    if (worker.answers.has(path)) return json(worker.answers.get(path))
     if (path === '/api/profiles') return json([{ id: 1, name: 'Personal', created_at: '' }])
     return json([])
   }
+}
+
+/** Hold `path` until the returned function is called, which lets it answer. */
+function hold(path: string): () => void {
+  let answer!: () => void
+  worker.held.set(path, new Promise<void>((resolve) => (answer = resolve)))
+  return answer
 }
 
 const byTestId = (id: string) => document.querySelector<HTMLElement>(`[data-test-id="${id}"]`)
@@ -85,7 +99,8 @@ beforeEach(() => {
   sessionStorage.clear()
   worker.me = null
   worker.sent.length = 0
-  worker.meHeld = null
+  worker.held.clear()
+  worker.answers.clear()
   setIsAuthenticated(false)
   setIsLoginModalOpen(false)
   setShowDropdown(false)
@@ -250,9 +265,41 @@ describe('whose setup decision the app reads', () => {
 })
 
 describe('an App closed before its start-up answers', () => {
+  // A rejection nobody handles, such as a late answer that reaches for a page already gone.
+  let unhandled: unknown[] = []
+  const onUnhandled = (reason: unknown) => {
+    unhandled.push(reason)
+  }
+  beforeEach(() => {
+    unhandled = []
+    process.on('unhandledRejection', onUnhandled)
+  })
+  afterEach(() => {
+    process.off('unhandledRejection', onUnhandled)
+    vi.restoreAllMocks()
+  })
+
+  // The next task. By then every promise an answer set off has run, and a rejection nobody handled
+  // has been reported.
+  const nextTask = () => new Promise((resolve) => setTimeout(resolve, 0))
+
+  /** Hold api.getProfiles: `asked()` says an App has asked for the list, `answer()` gives it one. */
+  async function holdProfileList() {
+    const { api } = await import('../core/api')
+    let answer!: (profiles: Profile[]) => void
+    const getProfileList = vi
+      .spyOn(api, 'getProfiles')
+      .mockImplementation(() => new Promise<Profile[]>((resolve) => (answer = resolve)))
+    return {
+      asked: () => getProfileList.mock.calls.length > 0,
+      answer: (profiles: Profile[]) => {
+        answer(profiles)
+      },
+    }
+  }
+
   it('leaves who is signed in to the App that is still open', async () => {
-    let answer!: () => void
-    worker.meHeld = new Promise<void>((resolve) => (answer = resolve))
+    const answer = hold('/api/auth/me')
     worker.me = CONFIRMED
     await mountApp()
     await vi.waitFor(() => {
@@ -269,5 +316,115 @@ describe('an App closed before its start-up answers', () => {
 
     expect(getIsAuthenticated()).toBe(false)
     expect(apiSent()).toEqual([])
+  })
+
+  it('leaves the profile list and the chosen profile to the App that is still open', async () => {
+    const list = await holdProfileList()
+    worker.me = CONFIRMED
+    await mountApp()
+    await vi.waitFor(() => {
+      expect(list.asked()).toBe(true)
+    }, waitLong)
+    dispose?.()
+    dispose = undefined
+
+    // The App that is open has a list of its own, with Household chosen.
+    const household: Profile = { id: 2, name: 'Household', created_at: '' }
+    setProfiles([household])
+    setCurrentProfile(household)
+    localStorage.setItem('currentProfileId', '2')
+    localStorage.setItem('selectedProfileIds', '[2]')
+
+    list.answer([{ id: 1, name: 'Personal', created_at: '' }])
+    await nextTask()
+
+    expect(getProfiles()).toEqual([household])
+    expect(getCurrentProfile()).toEqual(household)
+    expect(localStorage.getItem('currentProfileId')).toBe('2')
+    expect(localStorage.getItem('selectedProfileIds')).toBe('[2]')
+  })
+
+  it('throws nothing when the answer comes after its page is gone', async () => {
+    const list = await holdProfileList()
+    worker.me = CONFIRMED
+    await mountApp()
+    await vi.waitFor(() => {
+      expect(list.asked()).toBe(true)
+    }, waitLong)
+    dispose?.()
+    dispose = undefined
+
+    // A test file's page goes when the file ends, and its localStorage with it: on CI's Node 22 the
+    // name is then not defined at all. A late answer that still reads it rejects, and nobody waits
+    // for that start-up to catch it: every test passes and the run fails.
+    const reached: string[] = []
+    const gone = (name: string) => () => {
+      reached.push(name)
+      throw new ReferenceError('localStorage is not defined')
+    }
+    vi.stubGlobal('localStorage', {
+      getItem: gone('getItem'),
+      setItem: gone('setItem'),
+      removeItem: gone('removeItem'),
+      clear: gone('clear'),
+    })
+
+    list.answer([{ id: 1, name: 'Personal', created_at: '' }])
+    await nextTask()
+
+    expect(unhandled).toEqual([])
+    expect(reached).toEqual([])
+  })
+
+  it('leaves the plan to the App that is still open', async () => {
+    const { receiptsLocked, setCurrentPlan } = await import('../core/billingStore')
+    setCurrentPlan(null)
+    worker.answers.set('/api/billing/status', { plan: 'free' })
+    const answer = hold('/api/billing/status')
+    worker.me = CONFIRMED
+    await mountApp()
+    await vi.waitFor(() => {
+      expect(worker.sent).toContain('GET /api/billing/status')
+    }, waitLong)
+    dispose?.()
+    dispose = undefined
+
+    answer()
+    // Ask for the plan again: this answer comes after the closed App's.
+    const { apiFetch } = await import('../core/apiFetch')
+    await (await apiFetch('/api/billing/status')).json()
+    await nextTask()
+
+    // Still unknown, so nothing is locked: the closed App's Free did not land.
+    expect(receiptsLocked()).toBe(false)
+  })
+
+  it('leaves setup closed for the App that is still open', async () => {
+    const { onboardingOpen } = await import('../core/onboardingStore')
+    // An account new to this browser (mountApp marks account 1 decided, not 2), whose record holds
+    // no setup decision: its start-up check would open the setup wizard.
+    worker.answers.set('/api/account/state', {})
+    const answer = hold('/api/account/state')
+    worker.me = { ...CONFIRMED, id: 2, email: 'new@example.com' }
+    await mountApp()
+    await vi.waitFor(() => {
+      expect(worker.sent).toContain('GET /api/account/state')
+    }, waitLong)
+    dispose?.()
+    dispose = undefined
+
+    answer()
+    // The check reads the settings next, and decides once they answer. Ask for them again: that
+    // answer comes after the closed App's.
+    await vi.waitFor(() => {
+      expect(worker.sent).toContain('GET /api/settings')
+    }, waitLong)
+    const { apiFetch } = await import('../core/apiFetch')
+    await (await apiFetch('/api/settings')).json()
+    await nextTask()
+
+    expect(onboardingOpen()).toBe(false)
+    // Nor does it record a step on the account, which opening the wizard does.
+    expect(worker.sent).not.toContain('PUT /api/account/state/onboarding')
   })
 })

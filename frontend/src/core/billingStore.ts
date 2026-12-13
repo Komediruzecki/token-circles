@@ -25,13 +25,16 @@ const isKnownFree = (): boolean => planId() === 'free'
 export const receiptsLocked = isKnownFree
 export const emailAlertsLocked = isKnownFree
 
-/** Fetch the current plan once (server mode). Safe no-op on failure / demo / signed out. */
-export async function loadBillingPlan(): Promise<void> {
+/**
+ * Fetch the current plan once (server mode). Safe no-op on failure / demo / signed out. An App
+ * that closed while it waited (`closed`) leaves the plan to the App that is open.
+ */
+export async function loadBillingPlan(closed: () => boolean = () => false): Promise<void> {
   try {
     const res = await apiFetch('/api/billing/status', { credentials: 'include' })
     if (!res.ok) return
     const data = (await res.json()) as { plan?: string }
-    if (typeof data.plan === 'string') setCurrentPlan(data.plan)
+    if (typeof data.plan === 'string' && !closed()) setCurrentPlan(data.plan)
   } catch {
     /* leave unknown -> nothing locked */
   }
