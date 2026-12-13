@@ -174,6 +174,8 @@ export const CONTRACT_ROUTES: readonly RouteKey[] = [
   'PUT /api/tags/rules/:ruleId',
   'POST /api/tags/rules/preview',
   'GET /api/tags/summary',
+  'GET /api/transaction-sources/deleted',
+  'POST /api/transaction-sources/restore',
   'DELETE /api/transactions',
   'GET /api/transactions',
   'POST /api/transactions',

@@ -371,3 +371,129 @@ export function backfillSourceOf(
     updated_at: now,
   };
 }
+
+// ---- Restoring a deleted row's source ----------------------------------------------------------
+//
+// A deleted row's source keeps the row out of every later import: deleted stays deleted. Restoring
+// the source is the way back. It deletes the source, so the next import of that row brings it in
+// again with a fresh source, as undoing its import would. A status the matcher skips would keep the
+// old record, but it would hold on to its external id (one source per id within a connection, so
+// the fresh source could not be written) and add a third status to the matcher, to backups and to
+// their checks on restore. This is also how rows come back after "Delete all transactions".
+
+/** How many deleted sources one page of the list holds by default, and at most. */
+export const DELETED_SOURCES_PAGE = 100;
+export const DELETED_SOURCES_MAX_PAGE = 500;
+
+/** How many sources one restore names, at most. */
+export const RESTORE_MAX_IDS = 500;
+
+/** What a restore names: some deleted sources of the profile, or every one. */
+export type RestoreRequest = { all: true } | { ids: number[] };
+
+/** A restore request as both runtimes read it, or the sentence that refuses it. */
+export function readRestoreRequest(body: unknown): RestoreRequest | { error: string } {
+  const sent =
+    body && typeof body === 'object' && !Array.isArray(body)
+      ? (body as Record<string, unknown>)
+      : {};
+  if (sent.all === true && sent.ids === undefined) return { all: true };
+  if (Array.isArray(sent.ids) && sent.all === undefined) {
+    if (sent.ids.length === 0 || sent.ids.length > RESTORE_MAX_IDS) {
+      return { error: `Name between 1 and ${RESTORE_MAX_IDS} sources to restore.` };
+    }
+    const ids: number[] = [];
+    for (const id of sent.ids) {
+      if (typeof id !== 'number' || !Number.isSafeInteger(id) || id <= 0) {
+        return { error: 'A source id is a positive whole number.' };
+      }
+      if (!ids.includes(id)) ids.push(id);
+    }
+    return { ids };
+  }
+  return {
+    error:
+      'Send { "ids": [...] } to restore some deleted sources, or { "all": true } to restore every one.',
+  };
+}
+
+/** Why a restore naming a source the profile does not have is refused. */
+export const restoreNotFound = (id: number): string => `This profile has no source ${id}.`;
+
+/** Why a restore naming a source whose transaction is still there is refused. */
+export const restoreActive = (id: number): string =>
+  `Source ${id} still has its transaction, so there is nothing to restore.`;
+
+/**
+ * Which of `ids` a restore refuses, given the sources the profile has among them, or null when it
+ * may restore them all: the first id the profile does not have (404), else the first whose
+ * transaction is still there (409). All or nothing.
+ */
+export function restoreRefusal(
+  ids: readonly number[],
+  found: ReadonlyArray<{ id: unknown; status: unknown }>
+): { status: 404 | 409; error: string } | null {
+  const statusById = new Map(found.map((s) => [Number(s.id), s.status]));
+  const missing = ids.find((id) => !statusById.has(id));
+  if (missing !== undefined) return { status: 404, error: restoreNotFound(missing) };
+  const active = ids.find((id) => statusById.get(id) !== 'deleted');
+  if (active !== undefined) return { status: 409, error: restoreActive(active) };
+  return null;
+}
+
+/** The page of deleted sources a list asks for: limit 1 to DELETED_SOURCES_MAX_PAGE, offset 0 up. */
+export function readDeletedSourcesPage(
+  limit: unknown,
+  offset: unknown
+): { limit: number; offset: number } {
+  const asked = Number(limit);
+  const from = Number(offset);
+  return {
+    limit:
+      Number.isSafeInteger(asked) && asked > 0
+        ? Math.min(asked, DELETED_SOURCES_MAX_PAGE)
+        : DELETED_SOURCES_PAGE,
+    offset: Number.isSafeInteger(from) && from > 0 ? from : 0,
+  };
+}
+
+/** A deleted row's source as the list shows it, the same in both runtimes. */
+export interface DeletedSourceItem {
+  id: number;
+  kind: string;
+  source_ref: string | null;
+  external_id: string | null;
+  posted_date: string;
+  raw_amount: number;
+  raw_currency: string;
+  raw_description: string;
+  raw_account: string;
+  raw_counterparty: string;
+  state: SourceState | null;
+  import_id: string | null;
+  row_number: number | null;
+  /** When its transaction was deleted. */
+  deleted_at: string;
+}
+
+export function deletedSourceItem(row: Record<string, unknown>): DeletedSourceItem {
+  const amount = Number(row.raw_amount);
+  const rowNumber = Number(row.row_number);
+  const nullable = (value: unknown) => (typeof value === 'string' && value !== '' ? value : null);
+  return {
+    id: Number(row.id),
+    kind: text(row.kind),
+    source_ref: nullable(row.source_ref),
+    external_id: nullable(row.external_id),
+    posted_date: text(row.posted_date),
+    raw_amount: Number.isFinite(amount) ? amount : 0,
+    raw_currency: text(row.raw_currency),
+    raw_description: text(row.raw_description),
+    raw_account: text(row.raw_account),
+    raw_counterparty: text(row.raw_counterparty),
+    state: storedSourceState(row.state),
+    import_id: nullable(row.import_id),
+    row_number: Number.isSafeInteger(rowNumber) && rowNumber > 0 ? rowNumber : null,
+    deleted_at: text(row.updated_at),
+  };
+}

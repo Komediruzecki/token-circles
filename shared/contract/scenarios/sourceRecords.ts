@@ -92,6 +92,13 @@ async function edit(
   expectOk(expect, reply, `PUT /api/transactions/${row.id}`);
 }
 
+/** The profile's deleted sources, as the list of rows that stay out of the next import shows them. */
+async function deletedSources(api: ContractApi, expect: Expect): Promise<Json> {
+  const reply = await api.get('/api/transaction-sources/deleted');
+  expectOk(expect, reply, 'GET /api/transaction-sources/deleted');
+  return reply.body;
+}
+
 async function restoreWhole(api: ContractApi, expect: Expect, file: Json): Promise<ContractApi> {
   expectOk(expect, await api.unscoped.post('/api/import', file), 'POST /api/import');
   const me = (await profileList(api.unscoped, expect)).find((p) => p.name === 'Me')!;
@@ -438,6 +445,131 @@ export const sourceRecords = [
         expect.objectContaining({ kind: 'deleted_before', rows: [1] })
       );
       expect(await listTransactions(api, expect)).toHaveLength(1);
+    }
+  ),
+
+  scenario(
+    'a restored source lets the next import bring its deleted row back, with a fresh source',
+    async (api, expect) => {
+      const everyday = await account(api, expect, 'Everyday', 1000);
+      await run(api, expect, FILE, { importId: 'sources-restore-1' });
+      const bakery = await rowNamed(api, expect, 'Bakery');
+      expectOk(expect, await api.delete(`/api/transactions/${bakery.id}`), 'DELETE the row');
+      // Deleted stays deleted.
+      expect(await run(api, expect, FILE, { importId: 'sources-restore-2' })).toMatchObject({
+        imported: 0,
+        duplicates: 3,
+      });
+
+      const listed = await deletedSources(api, expect);
+      expect(listed.total).toBe(1);
+      expect(listed.sources).toEqual([
+        expect.objectContaining({
+          kind: 'csv',
+          external_id: null,
+          posted_date: '2026-05-01',
+          raw_description: 'Bakery',
+          raw_account: 'Everyday',
+          import_id: 'sources-restore-1',
+        }),
+      ]);
+      expectMoney(expect, listed.sources[0].raw_amount, -3.8, 'the raw amount');
+
+      const restored = await api.post('/api/transaction-sources/restore', {
+        ids: [listed.sources[0].id],
+      });
+      expectOk(expect, restored, 'POST /api/transaction-sources/restore');
+      expect(restored.body).toEqual({ restored: 1 });
+      expect(await deletedSources(api, expect)).toEqual({ sources: [], total: 0 });
+      expect(await sourcesOf(api)).toBe(2);
+      // Nothing is imported until the next import.
+      expect(await descriptions(api, expect)).toEqual(['Bus ticket', 'Refund from shop']);
+
+      const back = await run(api, expect, FILE, { importId: 'sources-restore-3' });
+      expect(back).toMatchObject({ imported: 1, duplicates: 2 });
+      expect(await descriptions(api, expect)).toEqual(['Bakery', 'Bus ticket', 'Refund from shop']);
+      expect(await sourcesOf(api)).toBe(3);
+      expectMoney(expect, await balanceOf(api, expect, everyday), 1009.1, 'Everyday');
+      // Its source is a fresh one: deleting the row again keeps it out again.
+      const again = await rowNamed(api, expect, 'Bakery');
+      expectOk(expect, await api.delete(`/api/transactions/${again.id}`), 'DELETE the row');
+      expect((await deletedSources(api, expect)).sources).toEqual([
+        expect.objectContaining({ raw_description: 'Bakery', import_id: 'sources-restore-3' }),
+      ]);
+    }
+  ),
+
+  scenario(
+    "restoring refuses a source whose row is still there, and another profile's",
+    async (api, expect) => {
+      await account(api, expect, 'Everyday', 1000);
+      await run(api, expect, FILE, { importId: 'sources-refuse-1' });
+      const bakery = await rowNamed(api, expect, 'Bakery');
+      expectOk(expect, await api.delete(`/api/transactions/${bakery.id}`), 'DELETE the row');
+      const [deleted] = (await deletedSources(api, expect)).sources as Json[];
+      const taken = await api.unscoped.get('/api/export');
+      expectOk(expect, taken, 'GET /api/export');
+      const active = (taken.body.transactionSources as Json[]).find(
+        (s) => s.raw_description === 'Bus ticket'
+      )!;
+
+      const refused = await api.post('/api/transaction-sources/restore', { ids: [active.id] });
+      expect(refused.status).toBe(409);
+      expect(refused.body.error).toBe(
+        `Source ${active.id} still has its transaction, so there is nothing to restore.`
+      );
+      // All or none: the deleted one named beside it stays deleted.
+      const mixed = await api.post('/api/transaction-sources/restore', {
+        ids: [deleted.id, active.id],
+      });
+      expect(mixed.status).toBe(409);
+      expect((await deletedSources(api, expect)).total).toBe(1);
+
+      // The second profile has no source of that id, whoever owns both.
+      const foreign = await api.other.post('/api/transaction-sources/restore', {
+        ids: [deleted.id],
+      });
+      expect(foreign.status).toBe(404);
+      expect(foreign.body.error).toBe(`This profile has no source ${deleted.id}.`);
+      expect(await deletedSources(api.other, expect)).toEqual({ sources: [], total: 0 });
+      expect((await deletedSources(api, expect)).total).toBe(1);
+
+      const empty = await api.post('/api/transaction-sources/restore', { ids: [] });
+      expect(empty.status).toBe(400);
+      expect(await run(api, expect, FILE, { importId: 'sources-refuse-2' })).toMatchObject({
+        imported: 0,
+        duplicates: 3,
+      });
+    }
+  ),
+
+  scenario(
+    'restoring every deleted source is the way back after Delete all transactions',
+    async (api, expect) => {
+      await account(api, expect, 'Everyday', 1000);
+      await run(api, expect, FILE, { importId: 'sources-all-1' });
+      // The second profile has a deleted row of its own, which stays deleted.
+      await account(api.other, expect, 'Everyday', 0);
+      await run(api.other, expect, [PARKING], { importId: 'sources-all-other' });
+      const parking = await rowNamed(api.other, expect, 'Parking');
+      expectOk(expect, await api.other.delete(`/api/transactions/${parking.id}`), 'DELETE');
+
+      expectOk(expect, await api.delete('/api/transactions'), 'DELETE /api/transactions');
+      expect(await run(api, expect, FILE, { importId: 'sources-all-2' })).toMatchObject({
+        imported: 0,
+        duplicates: 3,
+      });
+      expect((await deletedSources(api, expect)).total).toBe(3);
+
+      const restored = await api.post('/api/transaction-sources/restore', { all: true });
+      expectOk(expect, restored, 'POST /api/transaction-sources/restore');
+      expect(restored.body).toEqual({ restored: 3 });
+      expect((await deletedSources(api.other, expect)).total).toBe(1);
+      expect(await run(api, expect, FILE, { importId: 'sources-all-3' })).toMatchObject({
+        imported: 3,
+        duplicates: 0,
+      });
+      expect(await run(api.other, expect, [PARKING])).toMatchObject({ imported: 0, duplicates: 1 });
     }
   ),
 ];

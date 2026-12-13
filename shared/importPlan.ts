@@ -543,7 +543,10 @@ export function importIssueMessage(
     case 'resolution_changed':
       return `${n} ${one ? 'was' : 'were'} imported before and booked the way the importer used to read ${one ? 'it' : 'them'}, so ${one ? 'it is' : 'they are'} skipped as already imported. To book ${one ? 'it' : 'them'} as this import reads ${one ? 'it' : 'them'}, delete that import under Recent imports and import again.`;
     case 'deleted_before':
-      return `${n} ${one ? 'was' : 'were'} imported before and then deleted, so ${one ? 'it stays' : 'they stay'} out. To bring ${one ? 'it' : 'them'} back, delete the import ${one ? 'it' : 'they'} came from under Recent imports and import again.`;
+      // Deleted one by one or with Delete all transactions: either way the sources stay, marked
+      // deleted, and restoring them (restore_deleted_sources) is the way back that keeps the rest
+      // of the import.
+      return `${n} ${one ? 'was' : 'were'} imported before and then deleted, so ${one ? 'it stays' : 'they stay'} out. To bring ${one ? 'it' : 'them'} back, delete the import ${one ? 'it' : 'they'} came from under Recent imports, or restore ${one ? 'its source' : 'their sources'} with restore_deleted_sources on the MCP server, then import again.`;
     case 'pending_booked':
       return preview
         ? `${n} ${one ? 'books a pending payment' : 'book pending payments'} already in the app, so ${one ? 'that transaction takes its' : 'those transactions take their'} booked date and amount instead of a second copy.`

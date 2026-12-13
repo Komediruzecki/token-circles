@@ -29,6 +29,8 @@ const ARGS: Record<string, Record<string, unknown>> = {
   prepare_import: { mode: 'preview' },
   list_imports: {},
   undo_import: { importId: 'a-batch' },
+  list_deleted_sources: {},
+  restore_deleted_sources: { all: true },
   get_bank_import_rules: {},
   upsert_bank_import_rules: {
     categoryRules: [{ category: 'Intruder', keywords: ['evil'] }],
