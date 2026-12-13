@@ -1,0 +1,129 @@
+/* Wealth focus preset (DESIGN.md sections 7 and 9):
+   Wide: Net worth line (8) + Accounts (4); Savings rate (6) + Holdings (6).
+   1024: Net worth (12); Accounts (6) + Savings rate (6); Holdings (12).
+   Phone: single column stack. */
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 16px;
+  min-width: 0;
+}
+
+.nwCol {
+  grid-column: span 8;
+}
+
+.accountsCol {
+  grid-column: span 4;
+}
+
+.savingsCol {
+  grid-column: span 6;
+}
+
+.holdingsCol {
+  grid-column: span 6;
+}
+
+.totalBand {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 10px;
+  margin-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+}
+
+.totalLabel {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.totalValue {
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary, var(--text));
+}
+
+.listRows {
+  display: flex;
+  flex-direction: column;
+}
+
+.listRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 13px;
+}
+
+.listRow:last-child {
+  border-bottom: 0;
+}
+
+.rowPrimary {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-primary, var(--text));
+  font-weight: 500;
+}
+
+.rowMeta {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.rowAmount {
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  color: var(--text-primary, var(--text));
+}
+
+.rowNegative {
+  color: var(--text-negative);
+}
+
+.ctaLink {
+  display: inline-flex;
+  align-items: center;
+  margin-top: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--primary-text);
+  text-decoration: none;
+}
+
+.ctaLink:hover {
+  text-decoration: underline;
+}
+
+@media (max-width: 1199px) and (min-width: 769px) {
+  .nwCol,
+  .holdingsCol {
+    grid-column: span 12;
+  }
+
+  .accountsCol,
+  .savingsCol {
+    grid-column: span 6;
+  }
+}
+
+@media (max-width: 768px) {
+  .nwCol,
+  .accountsCol,
+  .savingsCol,
+  .holdingsCol {
+    grid-column: span 12;
+  }
+}
