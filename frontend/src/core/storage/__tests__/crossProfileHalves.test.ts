@@ -1,7 +1,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { deleteAllTransactions } from '../handlers/importExport'
 import { profileResetData, profilesDelete } from '../handlers/profiles'
-import { transactionsDelete } from '../handlers/transactions'
+import { transactionsBulk, transactionsDelete, transactionsUpdate } from '../handlers/transactions'
 import { crossProfileTransferCreate, crossProfileTransferDelete } from '../handlers/transfers'
 import { getDB } from '../idb'
 
@@ -161,5 +161,63 @@ describe('a transfer is written and reversed whole', () => {
     expect((await crossProfileTransferDelete({ p1: t.transfer_group_id })).status).toBe(200)
     expect(await db.count('transactions')).toBe(0)
     expect(await balances()).toEqual([1000, 200])
+  })
+})
+
+// A half whose partner is gone (a wipe before the unlink above left some) can never be reversed:
+// Who owes whom lists only whole transfers. The Worker frees such a half, and every half whose
+// other half is out of reach (worker/src/transfer-halves.ts); local-first holds every profile, so
+// a missing partner is the only way a half gets there.
+describe('a half whose other half is gone', () => {
+  async function orphan(): Promise<number> {
+    const t = await recordTransfer()
+    const db = await getDB()
+    await db.delete('transactions', t.to_transaction_id)
+    return t.from_transaction_id
+  }
+
+  it('can be deleted, which puts its own balance back', async () => {
+    const id = await orphan()
+    const del = await transactionsDelete({ p1: String(id) }, { 'X-Profile-Id': '1' })
+    expect(del.status).toBe(200)
+    expect(await balances()).toEqual([1000, 450])
+  })
+
+  it('can be edited, and the edit drops its link', async () => {
+    const id = await orphan()
+    const edit = await transactionsUpdate(
+      { p1: String(id) },
+      { amount: 100 },
+      { 'X-Profile-Id': '1' }
+    )
+    expect(edit.status).toBe(200)
+    const db = await getDB()
+    const row = (await db.get('transactions', id)) as Record<string, unknown>
+    expect(row).toMatchObject({ amount: 100, transfer_group_id: null, transfer_role: null })
+    expect(await balances()).toEqual([900, 450])
+  })
+
+  it('goes through a bulk edit and a bulk delete', async () => {
+    const id = await orphan()
+    const edit = await transactionsBulk(
+      { ids: [id], action: 'update', data: { description: 'Deposit share, settled' } },
+      { 'X-Profile-Id': '1' }
+    )
+    expect(edit.status).toBe(200)
+    const db = await getDB()
+    expect(await db.get('transactions', id)).toMatchObject({ transfer_group_id: null })
+    const del = await transactionsBulk({ ids: [id], action: 'delete' }, { 'X-Profile-Id': '1' })
+    expect(del.status).toBe(200)
+    expect(await balances()).toEqual([1000, 450])
+  })
+
+  it('stays locked while the other half is there', async () => {
+    const t = await recordTransfer()
+    const del = await transactionsDelete(
+      { p1: String(t.from_transaction_id) },
+      { 'X-Profile-Id': '1' }
+    )
+    expect(del.status).toBe(409)
+    expect(await balances()).toEqual([750, 450])
   })
 })

@@ -1,9 +1,15 @@
 /**
- * Household decisions of 13 Dec 2026.
+ * Two household decisions of 13 Dec 2026.
  *
  * Deleting every transaction in a profile, or resetting its categories, is for the profile's
  * owner only, as resetting all of its data already was. A member with write access still edits
  * and deletes one transaction at a time.
+ *
+ * A transfer half stays locked while the person can reverse the transfer, which needs write
+ * access to the other half's profile. Once the other half is out of reach (its owner left or was
+ * removed, the profile went private or summary only, or the other half is gone), the person may
+ * edit or delete their own half. The server then drops the link on both halves, and the other
+ * half keeps everything else.
  *
  * Every name, address and amount here is invented.
  */
@@ -93,12 +99,44 @@ async function household() {
   return { alice, bob, householdId, aliceAccount, bobAccount };
 }
 
+/** Alice moves 100 from her account to Bob's, as Borrowed. Balances: 900 and 1100. */
+async function aliceLendsBob(alice: string, aliceAccount: number, bobAccount: number) {
+  const res = await req(alice, 'POST', '/api/transfers/cross-profile', {
+    body: {
+      from_profile_id: ALICE.profile,
+      from_account_id: aliceAccount,
+      to_profile_id: BOB.profile,
+      to_account_id: bobAccount,
+      amount: 100,
+      date: '2026-05-04',
+      role: 'borrowed',
+      description: 'Boiler repair share',
+    },
+  });
+  expect(res.status).toBe(201);
+  return (await res.json()) as {
+    transfer_group_id: string;
+    from_transaction_id: number;
+    to_transaction_id: number;
+  };
+}
+
+const row = (id: number) =>
+  env.DB.prepare('SELECT * FROM transactions WHERE id = ?')
+    .bind(id)
+    .first<Record<string, unknown>>();
+
 const balance = async (accountId: number) =>
   (
     await env.DB.prepare('SELECT balance FROM accounts WHERE id = ?')
       .bind(accountId)
       .first<{ balance: number }>()
   )?.balance;
+
+/** The other half after the link is dropped: the same row, with no group and no role. */
+function unlinked(before: Record<string, unknown>) {
+  return { ...before, transfer_group_id: null, transfer_role: null };
+}
 
 beforeEach(async () => {
   for (const t of [
@@ -196,5 +234,168 @@ describe("deleting every transaction or resetting the categories of someone else
     const del = await req(alice, 'DELETE', `/api/transactions/${two}`, { profileId: BOB.profile });
     expect(del.status).toBe(200);
     expect(await balance(bobAccount)).toBe(970);
+  });
+});
+
+describe('a transfer half while the other half is in reach', () => {
+  it('stays locked, and reversing stays the way to undo it', async () => {
+    const { alice, aliceAccount, bobAccount } = await household();
+    const transfer = await aliceLendsBob(alice, aliceAccount, bobAccount);
+
+    const del = await req(alice, 'DELETE', `/api/transactions/${transfer.from_transaction_id}`, {
+      profileId: ALICE.profile,
+    });
+    expect(del.status).toBe(409);
+    const edit = await req(alice, 'PUT', `/api/transactions/${transfer.from_transaction_id}`, {
+      profileId: ALICE.profile,
+      body: { amount: 60 },
+    });
+    expect(edit.status).toBe(409);
+    const bulk = await req(alice, 'PUT', '/api/transactions/bulk', {
+      profileId: ALICE.profile,
+      body: { ids: [transfer.from_transaction_id], action: 'delete' },
+    });
+    expect(bulk.status).toBe(409);
+
+    expect((await row(transfer.to_transaction_id))?.transfer_group_id).toBe(
+      transfer.transfer_group_id
+    );
+    expect([await balance(aliceAccount), await balance(bobAccount)]).toEqual([900, 1100]);
+  });
+});
+
+describe('a transfer half once the other half is out of reach', () => {
+  it('can be deleted after the other person leaves, and the other half only loses its link', async () => {
+    const { alice, bob, householdId, aliceAccount, bobAccount } = await household();
+    const transfer = await aliceLendsBob(alice, aliceAccount, bobAccount);
+    const bobHalf = await row(transfer.to_transaction_id);
+    expect(
+      (await req(bob, 'DELETE', `/api/households/${householdId}/members/${BOB.id}`)).status
+    ).toBe(200);
+
+    const del = await req(alice, 'DELETE', `/api/transactions/${transfer.from_transaction_id}`, {
+      profileId: ALICE.profile,
+    });
+    expect(del.status).toBe(200);
+    expect(await row(transfer.from_transaction_id)).toBeNull();
+    expect(await row(transfer.to_transaction_id)).toEqual(unlinked(bobHalf!));
+    expect([await balance(aliceAccount), await balance(bobAccount)]).toEqual([1000, 1100]);
+  });
+
+  it('can be edited after the owner removes the other person, and the link goes from both', async () => {
+    const { alice, householdId, aliceAccount, bobAccount } = await household();
+    const transfer = await aliceLendsBob(alice, aliceAccount, bobAccount);
+    const bobHalf = await row(transfer.to_transaction_id);
+    expect(
+      (await req(alice, 'DELETE', `/api/households/${householdId}/members/${BOB.id}`)).status
+    ).toBe(200);
+
+    const edit = await req(alice, 'PUT', `/api/transactions/${transfer.from_transaction_id}`, {
+      profileId: ALICE.profile,
+      body: { amount: 60 },
+    });
+    expect(edit.status).toBe(200);
+    const aliceHalf = await row(transfer.from_transaction_id);
+    expect(aliceHalf).toMatchObject({ amount: 60, transfer_group_id: null, transfer_role: null });
+    expect(await row(transfer.to_transaction_id)).toEqual(unlinked(bobHalf!));
+    expect([await balance(aliceAccount), await balance(bobAccount)]).toEqual([940, 1100]);
+  });
+
+  it.each(['private', 'household_summary'])(
+    'can be deleted once the other profile goes %s',
+    async (visibility) => {
+      const { alice, bob, householdId, aliceAccount, bobAccount } = await household();
+      const transfer = await aliceLendsBob(alice, aliceAccount, bobAccount);
+      const bobHalf = await row(transfer.to_transaction_id);
+      const changed = await req(bob, 'PUT', `/api/profiles/${BOB.profile}/visibility`, {
+        body: { visibility, household_id: visibility === 'private' ? null : householdId },
+      });
+      expect(changed.status).toBe(200);
+
+      const del = await req(alice, 'DELETE', `/api/transactions/${transfer.from_transaction_id}`, {
+        profileId: ALICE.profile,
+      });
+      expect(del.status).toBe(200);
+      expect(await row(transfer.to_transaction_id)).toEqual(unlinked(bobHalf!));
+      expect([await balance(aliceAccount), await balance(bobAccount)]).toEqual([1000, 1100]);
+    }
+  );
+
+  it('frees the other side the same way', async () => {
+    const { alice, bob, householdId, aliceAccount, bobAccount } = await household();
+    const transfer = await aliceLendsBob(alice, aliceAccount, bobAccount);
+    const aliceHalf = await row(transfer.from_transaction_id);
+    expect(
+      (await req(bob, 'DELETE', `/api/households/${householdId}/members/${BOB.id}`)).status
+    ).toBe(200);
+
+    const del = await req(bob, 'DELETE', `/api/transactions/${transfer.to_transaction_id}`, {
+      profileId: BOB.profile,
+    });
+    expect(del.status).toBe(200);
+    expect(await row(transfer.from_transaction_id)).toEqual(unlinked(aliceHalf!));
+    expect([await balance(aliceAccount), await balance(bobAccount)]).toEqual([900, 1000]);
+  });
+
+  it('lets a bulk delete and a bulk edit through, and drops the link', async () => {
+    const { alice, bob, householdId, aliceAccount, bobAccount } = await household();
+    const lent = await aliceLendsBob(alice, aliceAccount, bobAccount);
+    const again = await aliceLendsBob(alice, aliceAccount, bobAccount);
+    const bobHalves = [await row(lent.to_transaction_id), await row(again.to_transaction_id)];
+    expect(
+      (await req(bob, 'DELETE', `/api/households/${householdId}/members/${BOB.id}`)).status
+    ).toBe(200);
+
+    const edited = await req(alice, 'PUT', '/api/transactions/bulk', {
+      profileId: ALICE.profile,
+      body: { ids: [again.from_transaction_id], action: 'update', data: { type: 'income' } },
+    });
+    expect(edited.status).toBe(200);
+    const deleted = await req(alice, 'PUT', '/api/transactions/bulk', {
+      profileId: ALICE.profile,
+      body: { ids: [lent.from_transaction_id], action: 'delete' },
+    });
+    expect(deleted.status).toBe(200);
+
+    expect(await row(lent.to_transaction_id)).toEqual(unlinked(bobHalves[0]!));
+    expect(await row(again.to_transaction_id)).toEqual(unlinked(bobHalves[1]!));
+    expect(await row(again.from_transaction_id)).toMatchObject({
+      type: 'income',
+      transfer_group_id: null,
+      transfer_role: null,
+    });
+    // 1000, less two transfers of 100, the first deleted (+100) and the second turned into
+    // income of 100 (+200). Bob keeps both incoming amounts.
+    expect([await balance(aliceAccount), await balance(bobAccount)]).toEqual([1100, 1200]);
+  });
+
+  it('can be deleted when the other half is gone', async () => {
+    const { alice, aliceAccount, bobAccount } = await household();
+    const transfer = await aliceLendsBob(alice, aliceAccount, bobAccount);
+    // What a wipe without the unlink left behind before the households review.
+    await env.DB.prepare('DELETE FROM transactions WHERE id = ?')
+      .bind(transfer.to_transaction_id)
+      .run();
+
+    const del = await req(alice, 'DELETE', `/api/transactions/${transfer.from_transaction_id}`, {
+      profileId: ALICE.profile,
+    });
+    expect(del.status).toBe(200);
+    expect(await balance(aliceAccount)).toBe(1000);
+  });
+
+  it('is free for a member who could never reverse it, from a profile they cannot write', async () => {
+    // Alice's profile is private, so Bob can write only his own half. He could never reverse
+    // the transfer, so his half is his to change, while Alice can still reverse it.
+    const { alice, bob, aliceAccount, bobAccount } = await household();
+    const transfer = await aliceLendsBob(alice, aliceAccount, bobAccount);
+    const aliceHalf = await row(transfer.from_transaction_id);
+
+    const del = await req(bob, 'DELETE', `/api/transactions/${transfer.to_transaction_id}`, {
+      profileId: BOB.profile,
+    });
+    expect(del.status).toBe(200);
+    expect(await row(transfer.from_transaction_id)).toEqual(unlinked(aliceHalf!));
+    expect([await balance(aliceAccount), await balance(bobAccount)]).toEqual([900, 1000]);
   });
 });
