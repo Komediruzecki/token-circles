@@ -1,12 +1,13 @@
 /**
  * Review of the households feature: transfer halves that outlive their partner, accounts with more
- * than fifty profiles, and what a refused single-half edit tells the person.
+ * than fifty profiles, reversals that race, and what a refused single-half edit tells the person.
  *
  * Every name, address and amount here is invented.
  */
 import { env, SELF } from 'cloudflare:test';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { hashPassword } from '../src/auth';
+import { dbWithStep, realDb, withDb } from './helpers/racing-db';
 
 const PASSWORD = 'correct horse battery staple';
 const OWNER = { id: 9800, email: 'owner-review@example.com', profile: 98001 };
@@ -243,6 +244,43 @@ describe('deleting a sign-in account', () => {
       .bind(OWNER.id)
       .first<{ n: number }>();
     expect(owned?.n).toBe(0);
+  });
+});
+
+describe('two reversals of the same transfer', () => {
+  it('move the balances back once, and the one that loses says so', async () => {
+    const { ownerCookie, ownerAccount, memberAccount } = await sharedHousehold();
+    const transfer = await recordTransfer(ownerCookie, ownerAccount, memberAccount, 100);
+    const path = `/api/transfers/cross-profile/${transfer.transfer_group_id}`;
+
+    // A second tab reverses the same transfer right after the first one has read both halves
+    // and before it writes.
+    let second: { status: number; body: unknown } | undefined;
+    const racing = dbWithStep(
+      realDb,
+      /FROM transactions\s+WHERE transfer_group_id = \?/,
+      async () => {
+        const res = await req(ownerCookie, 'DELETE', path);
+        second = { status: res.status, body: await res.json() };
+      }
+    );
+    const first = await withDb(racing.db, () => req(ownerCookie, 'DELETE', path));
+    expect(racing.ran()).toBe(true);
+
+    expect(second?.status).toBe(200);
+    expect(first.status).toBe(409);
+    const balances = await env.DB.prepare(
+      'SELECT balance FROM accounts WHERE id IN (?, ?) ORDER BY id'
+    )
+      .bind(ownerAccount, memberAccount)
+      .all<{ balance: number }>();
+    expect(balances.results.map((row) => row.balance)).toEqual([1000, 1000]);
+    const left = await env.DB.prepare(
+      'SELECT COUNT(*) AS n FROM transactions WHERE transfer_group_id = ?'
+    )
+      .bind(transfer.transfer_group_id)
+      .first<{ n: number }>();
+    expect(left?.n).toBe(0);
   });
 });
 

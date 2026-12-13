@@ -22,6 +22,30 @@ import {
 
 export const transfersRoutes = new Hono<AppEnv>();
 
+const CONCURRENT_REVERSAL =
+  'This transfer was changed or reversed on another device. Reload and try again.';
+
+/**
+ * "Every half read is still in this transfer", as SQL. A reversal moves balances by amounts read
+ * before the write, so two reversals of one transfer (two tabs, two devices) each moved both
+ * balances back, and the second one's deletes matched nothing: the accounts ended a whole
+ * transfer out. Every statement of the reversal carries this guard and the one DELETE goes last,
+ * so the reversal that loses sees the other one's committed delete, writes nothing and answers
+ * 409. unchangedSince in routes/transactions.ts does the same for one transaction.
+ *
+ * Membership is enough here: the balance fields of a half cannot change while it is linked
+ * (editing one is refused), so what can change under a reversal is that another reversal deleted
+ * the halves, or that wiping the other profile unlinked one. The ids go in as one JSON array, so
+ * the guard binds three values however many halves a group holds.
+ */
+function halvesStillLinked(groupId: string, legs: readonly CrossProfileLeg[]) {
+  return {
+    sql: `(SELECT COUNT(*) FROM transactions
+            WHERE transfer_group_id = ? AND id IN (SELECT value FROM json_each(?))) = ?`,
+    binds: [groupId, JSON.stringify(legs.map((leg) => leg.id)), legs.length] as const,
+  };
+}
+
 async function ensureRoleCategory(
   d1: D1Database,
   profileId: number,
@@ -254,6 +278,7 @@ transfersRoutes.delete('/api/transfers/cross-profile/:groupId', requireAuth, asy
     throw new HttpError(403, 'Write access to all profiles in this transfer is required');
   }
 
+  const guard = halvesStillLinked(groupId, legs);
   const stmts: D1PreparedStatement[] = [];
   for (const leg of legs) {
     const val = typeof leg.amount_local === 'number' ? leg.amount_local : leg.amount;
@@ -262,19 +287,24 @@ transfersRoutes.delete('/api/transfers/cross-profile/:groupId', requireAuth, asy
       if (reverseDelta !== 0) {
         stmts.push(
           c.env.DB.prepare(
-            'UPDATE accounts SET balance = balance + ? WHERE id = ? AND profile_id = ?'
-          ).bind(reverseDelta, leg.account_id, leg.profile_id)
+            `UPDATE accounts SET balance = balance + ? WHERE id = ? AND profile_id = ? AND ${guard.sql}`
+          ).bind(reverseDelta, leg.account_id, leg.profile_id, ...guard.binds)
         );
       }
     }
-    stmts.push(
-      c.env.DB.prepare('DELETE FROM transactions WHERE id = ? AND profile_id = ?').bind(
-        leg.id,
-        leg.profile_id
-      )
-    );
   }
+  // Last, and one statement for every half: the balance moves above still saw the halves they
+  // were computed from, and a DELETE per half would fail the guard for the second half.
+  stmts.push(
+    c.env.DB.prepare(
+      `DELETE FROM transactions
+        WHERE transfer_group_id = ? AND id IN (SELECT value FROM json_each(?)) AND ${guard.sql}`
+    ).bind(groupId, JSON.stringify(legs.map((leg) => leg.id)), ...guard.binds)
+  );
 
-  await db.batch(c.env.DB, stmts);
+  const results = await db.batch(c.env.DB, stmts);
+  if ((results[results.length - 1]?.meta?.changes ?? 0) === 0) {
+    throw new HttpError(409, CONCURRENT_REVERSAL);
+  }
   return c.json({ ok: true, deleted: legs.length });
 });
