@@ -125,7 +125,7 @@ All notable changes to Token Circles are documented here. The format is based on
     "Clothes" before). `markedAccountCategory.test.ts` gains a second transfer into Vacation so the
     rows still mark it as an account under the new rule.
 
-### Households: owner-only bulk deletes, and transfer halves that can no longer be reversed
+### Households: owner-only bulk deletes, and transfer halves that nobody can reverse any more
 
 Two decisions of 13 Dec 2026 on the households review (P1-C and P1-B).
 
@@ -139,13 +139,15 @@ Two decisions of 13 Dec 2026 on the households review (P1-C and P1-B).
 - **The Danger Zone shows why the server refused.** It showed "Failed to complete the operation"
   for every refusal; it now shows the server's reason, such as "Only the profile owner can delete
   all transactions in this profile" (`frontend/src/components/DangerZone.tsx`).
-- **A transfer half is locked only while its transfer can be reversed.** Reversing needs write
-  access to every other half's profile. When that is gone (the other half's owner left the
-  household or was removed, the profile went private or summary only, or the other half no longer
-  exists), editing or deleting your own half goes through, and the link is dropped on both halves:
-  the other half loses its `transfer_group_id` and `transfer_role` and keeps everything else
-  (`worker/src/transfer-halves.ts`). PUT, DELETE and both bulk actions follow the rule. In the edit
-  and delete routes the unlink carries the `unchangedSince` guard, so a write that loses a race
+- **Both halves of a transfer stay locked while anyone can still reverse it.** Reversing needs write
+  access to every profile the transfer touches, so the halves are locked while one person still has
+  that, even for a member who could never reverse it themselves. Once nobody has it (the last person
+  who could write both sides left the household or was removed, a profile went private or summary
+  only, or the other half no longer exists), editing or deleting your own half goes through, and the
+  link is dropped on both halves: the other half loses its `transfer_group_id` and `transfer_role`
+  and keeps everything else (`worker/src/transfer-halves.ts`, which asks `canAccessProfile` for each
+  profile's owner and household members). PUT, DELETE and both bulk actions follow the rule. In the
+  edit and delete routes the unlink carries the `unchangedSince` guard, so a write that loses a race
   drops no link. Local-first holds every profile, so a half whose partner is gone is the only case
   it frees (`frontend/src/core/storage/handlers/transactions.ts`).
 - Tests: `worker/test/households-decisions.test.ts`,
