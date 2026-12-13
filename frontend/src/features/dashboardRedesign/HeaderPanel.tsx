@@ -26,13 +26,32 @@ const PANEL_TITLE: Record<HeaderPanelKind, string> = {
 
 export default function HeaderPanel(props: HeaderPanelProps) {
   let panelRef: HTMLDivElement | undefined
+  let closing = false
+
+  const closeWithFade = () => {
+    if (closing) return
+    closing = true
+    const el = panelRef
+    if (el && typeof el.animate === 'function') {
+      const anim = el.animate([{ opacity: 1 }, { opacity: 0 }], {
+        duration: 120,
+        easing: 'cubic-bezier(0.4, 0, 1, 1)',
+        fill: 'forwards',
+      })
+      void anim.finished.finally(() => {
+        props.onClose()
+      })
+      return
+    }
+    props.onClose()
+  }
 
   onMount(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault()
         e.stopPropagation()
-        props.onClose()
+        closeWithFade()
       }
     }
     const onPointerDown = (e: PointerEvent) => {
@@ -41,7 +60,7 @@ export default function HeaderPanel(props: HeaderPanelProps) {
       if (panelRef.contains(target)) return
       const button = (target as HTMLElement).closest?.('[data-header-panel-trigger]')
       if (button) return
-      props.onClose()
+      closeWithFade()
     }
     document.addEventListener('keydown', onKeyDown, true)
     document.addEventListener('pointerdown', onPointerDown)

@@ -2,6 +2,7 @@ import { For, Show } from 'solid-js'
 import DataScopeInfo from '../../components/DataScopeInfo'
 import { formatCurrency, getLocalCurrency } from '../../core/api'
 import { createLongPressController } from '../../utils/useTraceTrigger'
+import AnimatedFigure from './AnimatedFigure'
 import DashboardCard from './DashboardCard'
 import styles from './SummaryCard.module.css'
 import type { DataScopeSummary } from '../../../../shared/dataScope'
@@ -49,6 +50,8 @@ export interface SummaryCardProps {
   tagName: string | null
   onToggleIncludeExcluded: () => void
   loading: boolean
+  /** True while a new period or filter fetch is in flight for period-bound figures. */
+  waitingPeriod?: boolean
   error: string | null
   empty: boolean
   offline: boolean
@@ -237,16 +240,18 @@ export default function SummaryCard(props: SummaryCardProps) {
                       )}
                     </Show>
                   </span>
-                  <span
-                    class={styles.value}
-                    classList={{
-                      [styles.valueIncome]: row.tone === 'income',
-                      [styles.valueExpense]: row.tone === 'expense',
-                    }}
-                    data-test-id={row.valueTestId}
-                  >
-                    {money(row.amount)}
-                  </span>
+                  <AnimatedFigure
+                    value={money(row.amount)}
+                    waiting={row.id !== 'networth' && Boolean(props.waitingPeriod)}
+                    class={`${styles.value}${
+                      row.tone === 'income'
+                        ? ` ${styles.valueIncome}`
+                        : row.tone === 'expense'
+                          ? ` ${styles.valueExpense}`
+                          : ''
+                    }`}
+                    testId={row.valueTestId}
+                  />
                 </button>
 
                 <DataScopeInfo

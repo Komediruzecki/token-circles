@@ -1,4 +1,4 @@
-import { createSignal, For, onCleanup, onMount, Show } from 'solid-js'
+import { createEffect, createSignal, For, onCleanup, onMount, Show } from 'solid-js'
 import PageTitle from '../../components/PageTitle'
 import PeriodOrbit from '../../components/PeriodOrbit'
 import { usePeriod } from '../../core/periodStore'
@@ -27,14 +27,44 @@ export default function DashboardHeader(props: DashboardHeaderProps) {
   const [orbitOpen, setOrbitOpen] = createSignal(false)
   const [openPanel, setOpenPanel] = createSignal<HeaderPanelKind | null>(null)
   const [stuck, setStuck] = createSignal(false)
+  const [clipInset, setClipInset] = createSignal<string | null>(null)
 
   let headerRef: HTMLElement | undefined
+  let focusListRef: HTMLDivElement | undefined
   let searchBtn: HTMLButtonElement | undefined
   let activityBtn: HTMLButtonElement | undefined
   let viewsBtn: HTMLButtonElement | undefined
   const pillRefs: Partial<Record<DashboardFocus, HTMLButtonElement>> = {}
 
+  const measureFocusClip = (activeFocus: DashboardFocus = props.focus) => {
+    const list = focusListRef
+    const activeEl = pillRefs[activeFocus]
+    if (!list || !activeEl) return
+    const totalW = list.scrollWidth
+    if (totalW <= 0 || activeEl.offsetWidth <= 0) {
+      setClipInset(null)
+      return
+    }
+    const left = Math.max(0, activeEl.offsetLeft)
+    const right = Math.max(0, totalW - (activeEl.offsetLeft + activeEl.offsetWidth))
+    setClipInset(`inset(3px ${right.toFixed(1)}px 3px ${left.toFixed(1)}px round 999px)`)
+  }
+
+  createEffect(() => {
+    measureFocusClip(props.focus)
+  })
+
   onMount(() => {
+    measureFocusClip()
+    if (typeof ResizeObserver !== 'undefined' && focusListRef) {
+      const ro = new ResizeObserver(() => {
+        measureFocusClip()
+      })
+      ro.observe(focusListRef)
+      onCleanup(() => {
+        ro.disconnect()
+      })
+    }
     if (typeof IntersectionObserver === 'undefined' || !headerRef) return
     const top = parseFloat(window.getComputedStyle(headerRef).top)
     const observer = new IntersectionObserver(
@@ -156,10 +186,12 @@ export default function DashboardHeader(props: DashboardHeaderProps) {
 
       <div class={styles.focusWrap}>
         <div
+          ref={focusListRef}
           class={styles.focusList}
           role="tablist"
           aria-label="Dashboard focus"
           data-test-id="dashboard-focus-list"
+          data-clip-ready={clipInset() !== null ? 'true' : undefined}
         >
           <For each={FOCUS_ITEMS}>
             {(item, index) => {
@@ -188,6 +220,20 @@ export default function DashboardHeader(props: DashboardHeaderProps) {
               )
             }}
           </For>
+          <Show when={clipInset()}>
+            {(clip) => (
+              <div
+                class={styles.focusLitLayer}
+                aria-hidden="true"
+                data-test-id="dashboard-focus-lit"
+                style={{ 'clip-path': clip() }}
+              >
+                <For each={FOCUS_ITEMS}>
+                  {(item) => <span class={styles.focusLitItem}>{item.label}</span>}
+                </For>
+              </div>
+            )}
+          </Show>
         </div>
       </div>
 

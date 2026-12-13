@@ -1,0 +1,28 @@
+/* In-place figure value cross-fade and waiting block (DESIGN.md section 8).
+   Figures never count, roll, or slide; unchanged figures do not animate at all. */
+
+.figure {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  min-height: 24px;
+}
+
+.waitingBlock {
+  display: inline-block;
+  width: 76px;
+  height: 18px;
+  border-radius: 6px;
+  background: var(--surface-hover, var(--bg-secondary));
+  animation: figureWaitIn var(--motion-fast, 120ms)
+    var(--ease-standard, cubic-bezier(0.22, 1, 0.36, 1)) both;
+}
+
+@keyframes figureWaitIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 0.85;
+  }
+}

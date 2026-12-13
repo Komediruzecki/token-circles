@@ -62,11 +62,18 @@
   background: transparent;
   color: var(--text-secondary);
   cursor: pointer;
+  transition: background-color var(--motion-fast, 120ms)
+    var(--ease-standard, cubic-bezier(0.22, 1, 0.36, 1));
 }
 
 .stepBtn:hover {
   background: var(--surface-hover, var(--bg-secondary));
   color: var(--text-primary, var(--text));
+}
+
+.stepBtn:active {
+  background: var(--bg-secondary);
+  transition-duration: 0ms;
 }
 
 .stepBtn:focus-visible {
@@ -107,6 +114,7 @@
 }
 
 .focusList {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 2px;
@@ -117,6 +125,33 @@
   max-width: 100%;
   overflow-x: auto;
   scrollbar-width: none;
+}
+
+.focusLitLayer {
+  position: absolute;
+  inset: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  pointer-events: none;
+  background: var(--primary);
+  border-radius: 999px;
+  transition: clip-path var(--motion-base, 200ms)
+    var(--ease-standard, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+.focusLitItem {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 30px;
+  padding: 0 12px;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+  color: var(--on-primary);
 }
 
 .focusList::-webkit-scrollbar {
@@ -138,11 +173,18 @@
   white-space: nowrap;
   cursor: pointer;
   flex-shrink: 0;
+  transition: background-color var(--motion-fast, 120ms)
+    var(--ease-standard, cubic-bezier(0.22, 1, 0.36, 1));
 }
 
 .focusPill:hover {
   color: var(--text-primary, var(--text));
   background: var(--surface-hover, var(--bg-secondary));
+}
+
+.focusPill:active {
+  background: var(--bg-secondary);
+  transition-duration: 0ms;
 }
 
 .focusPill:focus-visible {
@@ -156,9 +198,19 @@
   font-weight: 600;
 }
 
+.focusList[data-clip-ready='true'] .focusPillActive {
+  background: transparent;
+  color: transparent;
+}
+
 .focusPillActive:hover {
   background: var(--primary);
   color: var(--on-primary);
+}
+
+.focusList[data-clip-ready='true'] .focusPillActive:hover {
+  background: transparent;
+  color: transparent;
 }
 
 .actionsWrap {
@@ -181,11 +233,18 @@
   color: var(--text-secondary);
   cursor: pointer;
   position: relative;
+  transition: background-color var(--motion-fast, 120ms)
+    var(--ease-standard, cubic-bezier(0.22, 1, 0.36, 1));
 }
 
 .iconBtn:hover {
   background: var(--surface-hover, var(--bg-secondary));
   color: var(--text-primary, var(--text));
+}
+
+.iconBtn:active {
+  background: var(--bg-secondary);
+  transition-duration: 0ms;
 }
 
 .iconBtn:focus-visible {
@@ -245,7 +304,8 @@
     justify-content: flex-start;
   }
 
-  .focusPill {
+  .focusPill,
+  .focusLitItem {
     height: 38px;
     padding: 0 14px;
   }
@@ -253,6 +313,15 @@
   .iconBtn {
     width: 44px;
     height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .focusLitLayer,
+  .focusPill,
+  .stepBtn,
+  .iconBtn {
+    transition: none;
   }
 }
 

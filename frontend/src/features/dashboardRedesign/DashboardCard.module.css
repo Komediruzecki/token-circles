@@ -1,5 +1,7 @@
-/* Flat card frame for the redesigned Dashboard (DESIGN.md sections 5 and 10).
-   No glassmorphism, no backdrop-filter, no glow blobs, no hover lift. */
+/* Flat card frame for the redesigned Dashboard (DESIGN.md sections 5, 8 and 10).
+   No glassmorphism, no backdrop-filter, no glow blobs, no hover lift.
+   Loading: 100 ms hold before blocks, shared 400 ms-delayed opacity pulse (1 -> 0.55, 1600 ms
+   loop, stopped under reduced motion), 120 ms landing fade kept under reduced motion. */
 
 .card {
   display: flex;
@@ -55,6 +57,24 @@
   position: relative;
 }
 
+.bodyLanded {
+  animation: cardLandFade var(--motion-fast, 120ms)
+    var(--ease-standard, cubic-bezier(0.22, 1, 0.36, 1)) both;
+}
+
+@keyframes cardLandFade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.loadingHold {
+  width: 100%;
+}
+
 .loadingWrap {
   display: flex;
   flex-direction: column;
@@ -66,7 +86,7 @@
   height: 20px;
   border-radius: 8px;
   background: var(--surface-hover, var(--bg-secondary));
-  opacity: 0.9;
+  animation: cardLoadingPulse 1600ms ease-in-out 400ms infinite;
 }
 
 .loadingPlot {
@@ -74,7 +94,17 @@
   min-height: 140px;
   border-radius: 8px;
   background: var(--surface-hover, var(--bg-secondary));
-  opacity: 0.75;
+  animation: cardLoadingPulse 1600ms ease-in-out 400ms infinite;
+}
+
+@keyframes cardLoadingPulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.55;
+  }
 }
 
 .stateBox {
@@ -110,11 +140,29 @@
   font-size: 14px;
   font-weight: 600;
   cursor: pointer;
+  transition: background-color var(--motion-fast, 120ms)
+    var(--ease-standard, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+.retryBtn:active {
+  transition-duration: 0ms;
 }
 
 .retryBtn:focus-visible {
   outline: 2px solid var(--primary);
   outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .loadingBlock,
+  .loadingPlot {
+    animation: none;
+    opacity: 0.85;
+  }
+
+  .retryBtn {
+    transition: none;
+  }
 }
 
 @media (max-width: 768px), (pointer: coarse) {

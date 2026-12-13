@@ -1,0 +1,5 @@
+/* Hero plot cross-fade wrapper (DESIGN.md section 8). */
+
+.plotWrap {
+  min-width: 0;
+}

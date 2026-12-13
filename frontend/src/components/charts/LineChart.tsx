@@ -301,7 +301,9 @@ export default function LineChart(props: LineChartProps) {
               x={end().x + 8}
               y={end().y + 4}
               text-anchor="start"
-              class={styles.endLabel}
+              class={
+                props.animateDraw ? `${styles.endLabel} ${styles.endLabelFade}` : styles.endLabel
+              }
               data-test-id="svg-line-end-label"
             >
               {formatAxisAmount(end().point.value)}

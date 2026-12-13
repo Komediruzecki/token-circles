@@ -124,7 +124,7 @@ export function RailStrip(props: { name: () => string | undefined; page: () => s
   })
 
   return (
-    <div ref={strip} class={styles.strip} aria-hidden="true">
+    <div ref={strip} class={styles.strip} data-rail-strip="" aria-hidden="true">
       <span class={styles.stripName} data-shown={named() && props.name() ? '' : undefined}>
         {props.name()}
       </span>

@@ -1,8 +1,16 @@
-import { createMemo, Show } from 'solid-js'
+import { createEffect, createMemo, createSignal, on, Show } from 'solid-js'
 import { BarChart, formatAxisAmount, LineChart } from '../../components/charts'
 import DashboardCard from './DashboardCard'
+import styles from './OverviewHero.module.css'
 import type * as Models from '../../types/models'
 import type { SummaryMetric } from './SummaryCard'
+
+let heroDrawnOnce = false
+
+/** Reset the once-per-visit hero draw flag (for tests). */
+export function resetHeroDrawState(): void {
+  heroDrawnOnce = false
+}
 
 export interface OverviewHeroProps {
   metric: SummaryMetric
@@ -21,6 +29,9 @@ export interface OverviewHeroProps {
 }
 
 export default function OverviewHero(props: OverviewHeroProps) {
+  let plotWrapRef: HTMLDivElement | undefined
+  const [firstVisitDraw, setFirstVisitDraw] = createSignal(false)
+
   const title = () => {
     if (props.metric === 'networth') return 'Net worth'
     if (props.metric === 'income') return 'Income each month'
@@ -79,6 +90,34 @@ export default function OverviewHero(props: OverviewHeroProps) {
     return props.metric === 'networth' ? netWorthPoints().length === 0 : monthlyBars().length === 0
   }
 
+  // Hero chart draws once when it first receives real data in a visit (320 ms).
+  createEffect(() => {
+    if (props.loading || isEmpty()) return
+    if (!heroDrawnOnce) {
+      heroDrawnOnce = true
+      setFirstVisitDraw(true)
+    }
+  })
+
+  // Row switches cross-fade in place over 120 ms instead of replaying the first-visit draw.
+  createEffect(
+    on(
+      () => props.metric,
+      () => {
+        setFirstVisitDraw(false)
+        if (plotWrapRef && typeof plotWrapRef.animate === 'function') {
+          plotWrapRef.animate([{ opacity: 0 }, { opacity: 1 }], {
+            duration: 120,
+            easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+          })
+        }
+      },
+      { defer: true }
+    )
+  )
+
+  const shouldDraw = () => Boolean(props.animateDraw) || firstVisitDraw()
+
   return (
     <DashboardCard
       title={title()}
@@ -94,44 +133,54 @@ export default function OverviewHero(props: OverviewHeroProps) {
       tourAnchor="dashboard-charts"
       class={props.class}
     >
-      <Show
-        when={props.metric === 'networth'}
-        fallback={
-          <BarChart
+      <div
+        ref={plotWrapRef}
+        class={styles.plotWrap}
+        data-hero-animate-draw={shouldDraw() ? 'true' : 'false'}
+      >
+        <Show
+          when={props.metric === 'networth'}
+          fallback={
+            <BarChart
+              sentence={sentence()}
+              seriesLabel={
+                props.metric === 'income'
+                  ? 'Income'
+                  : props.metric === 'expenses'
+                    ? 'Expenses'
+                    : 'Kept'
+              }
+              tone={
+                props.metric === 'income'
+                  ? 'income'
+                  : props.metric === 'expenses'
+                    ? 'expense'
+                    : 'ink'
+              }
+              bars={monthlyBars()}
+              animateDraw={shouldDraw()}
+              height={240}
+              testId="overview-hero-bars"
+              onBarTrace={(bar, idx) => {
+                props.onMonthTrace(props.metric, bar.label, bar.value, monthlyBars()[idx]?.monthIso)
+              }}
+            />
+          }
+        >
+          <LineChart
             sentence={sentence()}
-            seriesLabel={
-              props.metric === 'income'
-                ? 'Income'
-                : props.metric === 'expenses'
-                  ? 'Expenses'
-                  : 'Kept'
-            }
-            tone={
-              props.metric === 'income' ? 'income' : props.metric === 'expenses' ? 'expense' : 'ink'
-            }
-            bars={monthlyBars()}
-            animateDraw={props.animateDraw}
+            seriesLabel="Net worth"
+            points={netWorthPoints()}
+            includeZero={false}
+            animateDraw={shouldDraw()}
             height={240}
-            testId="overview-hero-bars"
-            onBarTrace={(bar, idx) => {
-              props.onMonthTrace(props.metric, bar.label, bar.value, monthlyBars()[idx]?.monthIso)
+            testId="overview-hero-line"
+            onPointTrace={(pt) => {
+              props.onMonthTrace('networth', pt.label, pt.value)
             }}
           />
-        }
-      >
-        <LineChart
-          sentence={sentence()}
-          seriesLabel="Net worth"
-          points={netWorthPoints()}
-          includeZero={false}
-          animateDraw={props.animateDraw}
-          height={240}
-          testId="overview-hero-line"
-          onPointTrace={(pt) => {
-            props.onMonthTrace('networth', pt.label, pt.value)
-          }}
-        />
-      </Show>
+        </Show>
+      </div>
     </DashboardCard>
   )
 }
