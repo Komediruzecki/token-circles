@@ -45,6 +45,7 @@ const FLOATING: ReadonlyArray<readonly [file: string, selector: string, what: st
     '.panel',
     'the redesigned dashboard header panels',
   ],
+  ['components/charts/charts.module.css', '.tooltip', 'the SVG dashboard chart tooltip'],
 ]
 
 /**
@@ -199,6 +200,7 @@ const TEXT_ON_FLOATING: ReadonlyArray<readonly [file: string, inside: RegExp]> =
   ['components/SectionRail.module.css', /\.tip\b/],
   ['components/PasskeyNudge.module.css', /^\./],
   ['features/dashboardRedesign/HeaderPanel.module.css', /^\./],
+  ['components/charts/charts.module.css', /^\.tooltip/],
 ]
 
 /** Text needs 4.5:1 on whatever it is painted on (WCAG 1.4.3). */
