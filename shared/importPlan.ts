@@ -34,6 +34,10 @@
  * cells the row came from: date, description, currency and Means of Payment. The second match is
  * what keeps a re-import from adding again the rows an older version of the importer read
  * differently.
+ *
+ * A ledger fed from several accounts' statements can hold one move between two of them twice,
+ * once from each statement. Such pairs are found and named, and both rows import unless the rules
+ * say to keep one of each pair: two equal moves a day apart also happen.
  */
 import { ACCOUNT_MESSAGES, DEFAULT_ACCOUNT_TYPE, readAccountType } from './accountSchema';
 import { categoryForImportRow } from './importCategories';
@@ -133,13 +137,47 @@ export interface ImportHandling {
   transferWithCategory: 'reread' | 'hold';
   /** A category in Means of Payment and an account in Category: booked to the account, in it. */
   swappedColumns: 'reread' | 'as-written';
+  /**
+   * Two rows that look like one move recorded from both accounts' statements: the same two
+   * accounts, amount and currency, dates at most MIRROR_WINDOW_DAYS apart, and not the same line
+   * twice. `keep-both` imports both and names the pairs; `keep-one` imports one row of each.
+   */
+  mirroredMoves: 'keep-both' | 'keep-one';
 }
 
 export const DEFAULT_IMPORT_HANDLING: ImportHandling = {
   accountInCategory: 'transfer',
   transferWithCategory: 'reread',
   swappedColumns: 'reread',
+  mirroredMoves: 'keep-both',
 };
+
+/** How far apart, in days, the two records of one move between accounts can be dated. */
+export const MIRROR_WINDOW_DAYS = 2;
+
+/** The choices each part of the handling takes. */
+export const IMPORT_HANDLING_CHOICES: {
+  readonly [K in keyof ImportHandling]: ReadonlyArray<ImportHandling[K]>;
+} = {
+  accountInCategory: ['transfer', 'category'],
+  transferWithCategory: ['reread', 'hold'],
+  swappedColumns: ['reread', 'as-written'],
+  mirroredMoves: ['keep-both', 'keep-one'],
+};
+
+/** The parts of a request's or a rule set's handling the planner knows. Anything else is dropped. */
+export function readImportHandling(value: unknown): Partial<ImportHandling> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+  const given = value as Record<string, unknown>;
+  const out: Record<string, string> = {};
+  for (const [key, choices] of Object.entries(IMPORT_HANDLING_CHOICES)) {
+    const choice = given[key];
+    if (typeof choice === 'string' && (choices as readonly string[]).includes(choice)) {
+      out[key] = choice;
+    }
+  }
+  return out as Partial<ImportHandling>;
+}
 
 export type AccountRef = { id: number } | { planned: string };
 export type CategoryRef = { id: number } | { make: string };
@@ -187,13 +225,14 @@ export type ImportIssueKind =
   | 'refund_swapped'
   | 'swapped_columns'
   | 'resolution_changed'
-  | 'unknown_account';
+  | 'unknown_account'
+  | 'mirrored_move';
 
 /**
  * Rows read differently from what their Type column says, and notes about the import. Rows held
  * back stay in `skipped_items` and per-row changes in `warnings`, as before.
  */
-export type ImportIssueGroup = 'read_differently' | 'notes';
+export type ImportIssueGroup = 'read_differently' | 'mirrored' | 'notes';
 
 export interface ImportIssue {
   kind: ImportIssueKind;
@@ -203,6 +242,8 @@ export interface ImportIssue {
   /** The values it names, as the sheet spells them. */
   names: string[];
   message: string;
+  /** For `mirrored_move`: each pair as [the row kept, the other row], as row indices. */
+  pairs?: Array<[number, number]>;
 }
 
 export interface ImportAccountError {
@@ -226,6 +267,8 @@ export interface ImportPlan {
   rowWarnings: ImportRowWarning[];
   notes: ImportNote[];
   duplicates: number[];
+  /** Rows left out as the second record of a move another row records (`mirroredMoves`). */
+  mirrorsLeftOut: number[];
   issues: ImportIssue[];
   /** Every Category and Means of Payment value of a readable row, lower case. */
   namesInRows: Set<string>;
@@ -272,6 +315,12 @@ function typeOfRow(
 
 const dedupKey = (...parts: string[]): string => parts.join('\x00');
 
+/** Days since 1970 for an ISO date, to compare how far apart two rows are dated. */
+function dayNumber(iso: string): number {
+  const [y, m, d] = iso.split('-').map(Number);
+  return Date.UTC(y ?? NaN, (m ?? NaN) - 1, d ?? NaN) / 86_400_000;
+}
+
 function listOf(names: readonly string[]): string {
   const shown = names.slice(0, 3);
   const more = names.length - shown.length;
@@ -285,7 +334,9 @@ export function importIssueMessage(
   kind: ImportIssueKind,
   rows: number,
   names: readonly string[],
-  preview: boolean
+  preview: boolean,
+  /** For `mirrored_move`: how many pairs, and whether one row of each was left out. */
+  pairing: { pairs: number; leftOut: boolean } = { pairs: 0, leftOut: false }
 ): string {
   const one = rows === 1;
   const list = listOf(names);
@@ -317,6 +368,18 @@ export function importIssueMessage(
       return `${n} ${one ? 'was' : 'were'} imported before and booked the way the importer used to read ${one ? 'it' : 'them'}, so ${one ? 'it is' : 'they are'} skipped as already imported. To book ${one ? 'it' : 'them'} as this import reads ${one ? 'it' : 'them'}, delete that import under Recent imports and import again.`;
     case 'unknown_account':
       return `${n} ${has} ${list} as ${its} Means of Payment, which ${single ? 'is not an account' : 'are not accounts'}, so ${imports} with no account. To create ${single ? 'it' : 'them'}, set ${list} to Account in the mapping step.`;
+    case 'mirrored_move': {
+      const onePair = pairing.pairs === 1;
+      const found = `${pairing.pairs} ${onePair ? 'pair of rows looks' : 'pairs of rows look'} like the same move recorded from both accounts (${list}): the same accounts and amount, dates at most ${MIRROR_WINDOW_DAYS} days apart.`;
+      if (pairing.leftOut) {
+        return preview
+          ? `${found} One row of each pair imports and the other stays out.`
+          : `${found} One row of each pair was imported and the other left out.`;
+      }
+      return preview
+        ? `${found} Both rows of each pair import. If each pair is one move, keep one row of each.`
+        : `${found} Both rows of each pair were imported.`;
+    }
   }
 }
 
@@ -329,6 +392,7 @@ const ISSUE_GROUP: Record<ImportIssueKind, ImportIssueGroup> = {
   swapped_columns: 'read_differently',
   resolution_changed: 'notes',
   unknown_account: 'notes',
+  mirrored_move: 'mirrored',
 };
 
 interface ReadableRow {
@@ -363,6 +427,9 @@ interface ResolvedRow extends ReadableRow {
   /** Its Category is set to Account but names no account: the note about that applies. */
   markedCategory: boolean;
   unknownMop: string;
+  /** The move between two accounts the row records, if it records one: account ids, from and to. */
+  moveFrom: number | null;
+  moveTo: number | null;
 }
 
 interface Entry {
@@ -663,6 +730,16 @@ export function planImport(
       });
       continue;
     }
+    // A transfer moves money between its two accounts. An income whose Category names an account
+    // records the money arriving from that account, though it books only the arriving side.
+    const moveFrom =
+      type === 'transfer'
+        ? accountId
+        : issue === 'income_from_account'
+          ? (idByKey.get(row.cat) ?? null)
+          : null;
+    const moveTo =
+      type === 'transfer' ? transferAccountId : issue === 'income_from_account' ? accountId : null;
     resolved.push({
       ...row,
       type,
@@ -676,6 +753,8 @@ export function planImport(
       issueName,
       markedCategory,
       unknownMop,
+      moveFrom,
+      moveTo,
     });
   }
 
@@ -747,7 +826,85 @@ export function planImport(
   }
   duplicates.sort((a, b) => a - b);
 
-  // 5. Categories, for the rows that will be imported. A row files under the category of its name
+  // 5. The same move recorded from both accounts: the same two accounts, amount and currency,
+  // dates at most MIRROR_WINDOW_DAYS apart. Each row pairs at most once, nearest dates first, and
+  // the same line twice (same text, same Means of Payment) is a repeat, never a pair. A row already
+  // in the app pairs with an incoming one, so a re-import finds the half that was left out; two
+  // rows already in the app change nothing and are not named.
+  const duplicateSet = new Set(duplicates);
+  const moves = new Map<string, ResolvedRow[]>();
+  for (const row of resolved) {
+    if (row.moveFrom === null || row.moveTo === null || row.moveFrom === row.moveTo) continue;
+    const key = dedupKey(
+      String(row.moveFrom),
+      String(row.moveTo),
+      row.currency,
+      String(Math.round(row.amount * 100))
+    );
+    const bucket = moves.get(key);
+    if (bucket) bucket.push(row);
+    else moves.set(key, [row]);
+  }
+  // Kept first: the row in the app, then one that books both accounts, then the row the sheet
+  // types Transfer, then the earlier date, then the earlier row.
+  const keepRank = (row: ResolvedRow): number[] => [
+    duplicateSet.has(row.index) ? 0 : 1,
+    row.type === 'transfer' ? 0 : 1,
+    row.rawType === 'transfer' ? 0 : 1,
+    dayNumber(row.date),
+    row.index,
+  ];
+  const keptFirst = (a: ResolvedRow, b: ResolvedRow): [ResolvedRow, ResolvedRow] => {
+    const ra = keepRank(a);
+    const rb = keepRank(b);
+    for (let i = 0; i < ra.length; i++) {
+      if (ra[i] !== rb[i]) return (ra[i] ?? 0) < (rb[i] ?? 0) ? [a, b] : [b, a];
+    }
+    return [a, b];
+  };
+  const mirrorPairs: Array<[ResolvedRow, ResolvedRow]> = [];
+  for (const bucket of moves.values()) {
+    const candidates: Array<{ gap: number; sameMop: boolean; a: ResolvedRow; b: ResolvedRow }> = [];
+    for (let i = 0; i < bucket.length; i++) {
+      for (let j = i + 1; j < bucket.length; j++) {
+        const a = bucket[i]!;
+        const b = bucket[j]!;
+        if (duplicateSet.has(a.index) && duplicateSet.has(b.index)) continue;
+        const gap = Math.abs(dayNumber(a.date) - dayNumber(b.date));
+        if (!(gap <= MIRROR_WINDOW_DAYS)) continue;
+        const sameMop = a.mop === b.mop;
+        if (sameMop && keyOf(a.description) === keyOf(b.description)) continue;
+        candidates.push({ gap, sameMop, a, b });
+      }
+    }
+    candidates.sort(
+      (x, y) =>
+        x.gap - y.gap ||
+        Number(x.sameMop) - Number(y.sameMop) ||
+        x.b.index - x.a.index - (y.b.index - y.a.index) ||
+        x.a.index - y.a.index
+    );
+    const paired = new Set<number>();
+    for (const { a, b } of candidates) {
+      if (paired.has(a.index) || paired.has(b.index)) continue;
+      paired.add(a.index);
+      paired.add(b.index);
+      mirrorPairs.push(keptFirst(a, b));
+    }
+  }
+  mirrorPairs.sort((x, y) => Math.min(x[0].index, x[1].index) - Math.min(y[0].index, y[1].index));
+  const keepOne = handling.mirroredMoves === 'keep-one';
+  const mirrorsLeftOut: number[] = [];
+  if (keepOne && mirrorPairs.length > 0) {
+    // The other row of a pair is never one already in the app: that one is always kept.
+    const leftOut = new Set(mirrorPairs.map(([, other]) => other.index));
+    for (let i = survivors.length - 1; i >= 0; i--) {
+      if (leftOut.has(survivors[i]!.index)) survivors.splice(i, 1);
+    }
+    mirrorsLeftOut.push(...[...leftOut].sort((a, b) => a - b));
+  }
+
+  // 6. Categories, for the rows that will be imported. A row files under the category of its name
   // and type; an income row with none files under the expense category of its name, as money
   // back. A name set to Income keeps its expense rows too (Reimbursements: money paid out that
   // comes back), so it gets one category, not two. A name no category has gets one, of the type
@@ -827,8 +984,9 @@ export function planImport(
     notes: text(row.row.notes),
   }));
 
-  // 6. What the person should know. One issue per kind of reading, counted over the rows that
-  // will be imported, and one note per value set to Account that rows use as their category.
+  // 7. What the person should know. One issue per kind of reading, counted over the rows that
+  // will be imported, one for the moves recorded twice, and one note per value set to Account
+  // that rows use as their category.
   const grouped = new Map<ImportIssueKind, { rows: number[]; names: string[] }>();
   const note = (kind: ImportIssueKind, index: number, name: string) => {
     const seen = grouped.get(kind) ?? { rows: [], names: [] };
@@ -849,6 +1007,29 @@ export function planImport(
       rows: indices,
       names,
       message: importIssueMessage(kind, indices.length, names, preview),
+    });
+  }
+  if (mirrorPairs.length > 0) {
+    const inPairs = [...new Set(mirrorPairs.flatMap(([a, b]) => [a.index, b.index]))].sort(
+      (a, b) => a - b
+    );
+    const names: string[] = [];
+    for (const [kept] of mirrorPairs) {
+      for (const id of [kept.moveFrom, kept.moveTo]) {
+        const name = id === null ? undefined : nameById.get(id);
+        if (name !== undefined && !names.includes(name)) names.push(name);
+      }
+    }
+    issues.push({
+      kind: 'mirrored_move',
+      group: ISSUE_GROUP.mirrored_move,
+      rows: inPairs,
+      names,
+      message: importIssueMessage('mirrored_move', inPairs.length, names, preview, {
+        pairs: mirrorPairs.length,
+        leftOut: keepOne,
+      }),
+      pairs: mirrorPairs.map(([kept, other]) => [kept.index, other.index]),
     });
   }
 
@@ -900,6 +1081,7 @@ export function planImport(
     rowWarnings,
     notes,
     duplicates,
+    mirrorsLeftOut,
     issues,
     namesInRows,
   };

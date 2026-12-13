@@ -3,7 +3,7 @@ import * as XLSX from 'xlsx';
 import { calendarDateIn } from '../../../shared/calendarDate';
 import { parseImportCsv } from '../../../shared/importCsv';
 import { kindForName } from '../../../shared/guidance/kinds';
-import { planImport } from '../../../shared/importPlan';
+import { planImport, readImportHandling } from '../../../shared/importPlan';
 import type {
   AccountRef,
   CategoryRef,
@@ -469,6 +469,7 @@ export async function executeImport(
         dry_run: true,
         duplicates: plan.duplicates.length,
         duplicate_indices: plan.duplicates,
+        mirrors_left_out: plan.mirrorsLeftOut,
         new_categories: plan.newCategories,
         new_accounts: newAccounts,
         accounts_created: 0,
@@ -614,6 +615,7 @@ export async function executeImport(
       issues: plan.issues,
       duplicates: plan.duplicates.length,
       duplicate_indices: plan.duplicates,
+      mirrors_left_out: plan.mirrorsLeftOut,
       new_categories: plan.newCategories,
       new_accounts: newAccounts,
       accounts_created: plan.accounts.length,
@@ -644,6 +646,7 @@ importRoutes.post('/api/import/execute', requireAuth, async (c) => {
     approvedCategories: b.approvedCategories ?? b.createCategories,
     defaultCurrency: b.defaultCurrency,
     today: localToday(c),
+    handling: readImportHandling(b.handling),
   });
   return c.json(body, status as 200);
 });
