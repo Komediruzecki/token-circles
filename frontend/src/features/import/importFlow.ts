@@ -560,6 +560,14 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
   const [categoryTypes, setCategoryTypes] = createSignal<
     Record<string, 'income' | 'expense' | 'account'>
   >({})
+  // The names whose Category type pill the person picked by hand. The import reads each one's type
+  // as their choice, as it reads a role the rule set gives (shared/importPlan.ts); every other type
+  // is the default Map columns set. Typed afresh, a file starts with none picked.
+  const [pickedTypes, setPickedTypes] = createSignal<ReadonlySet<string>>(new Set<string>())
+  const typesAfresh = (types: Record<string, 'income' | 'expense' | 'account'>) => {
+    setPickedTypes(new Set<string>())
+    setCategoryTypes(types)
+  }
   const [accountTypes, setAccountTypes] = createSignal<Record<string, string>>({})
   const [accountBalances, setAccountBalances] = createSignal<Record<string, string>>({})
   const [accountBalanceDates, setAccountBalanceDates] = createSignal<Record<string, string>>({})
@@ -863,7 +871,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
     // Type the rows' values when the category column is auto-detected. New rows start from their
     // own types: without the column found, the last file's stayed, and picking the column keeps the
     // types it finds (handleColumnMappingChange).
-    setCategoryTypes(mapping['category'] !== undefined ? classifyAfresh() : {})
+    typesAfresh(mapping['category'] !== undefined ? classifyAfresh() : {})
   }
 
   // Apply a saved source's column mapping (persisted BY HEADER NAME) to the freshly fetched
@@ -887,7 +895,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
      * so a row comes in the same whichever syncs it.
      */
     const types = syncTypes(currentRows(), resolved, savedCategoryTypes, typeHints())
-    if (types) setCategoryTypes(types)
+    if (types) typesAfresh(types)
   }
 
   const goToPreview = async () => {
@@ -959,6 +967,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
           ...withIdentities(rowIdentities()),
           mapping: columnMapping(),
           categoryTypes: categoryTypes(),
+          pickedCategoryTypes: [...pickedTypes()],
           accountTypes: accountTypes(),
           accountBalances: accountBalances(),
           accountBalanceDates: accountBalanceDates(),
@@ -1066,7 +1075,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
     // link after an import, and choosing it said the link was missing (maff, 19 Nov).
     setSheetNames([])
     setColumnMapping({})
-    setCategoryTypes({})
+    typesAfresh({})
     setNewCategories([])
     setNewAccounts([])
     setApprovedCategories(new Set<string>())
@@ -2092,12 +2101,14 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
     if (field === 'category') setCategoryTypes({ ...classifyAfresh(), ...categoryTypes() })
   }
 
-  // Category type toggle. A name set to Account after the Tracking start date was chosen takes
-  // that date too, unless it has a date of its own.
+  // Category type toggle: the person's pick, which the import reads as their choice. A name set to
+  // Account after the Tracking start date was chosen takes that date too, unless it has a date of
+  // its own.
   const handleCategoryTypeToggle = (category: string, type: 'income' | 'expense' | 'account') => {
     const types = { ...categoryTypes() }
     types[category] = type
     setCategoryTypes(types)
+    setPickedTypes(new Set([...pickedTypes(), category]))
     const start = universalStartDate()
     if (type === 'account' && start && !accountBalanceDates()[category]) {
       setAccountBalanceDates({ ...accountBalanceDates(), [category]: start })
@@ -2300,6 +2311,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
           }),
           mapping,
           categoryTypes: types,
+          pickedCategoryTypes: [...pickedTypes()],
           accountTypes: accountTypes(),
           accountBalances: accountBalances(),
           accountBalanceDates: accountBalanceDates(),

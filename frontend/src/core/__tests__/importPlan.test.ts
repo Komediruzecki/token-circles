@@ -326,6 +326,93 @@ describe('what an import creates', () => {
     expect(result.rows[0].category).toEqual({ make: 'gifts' })
   })
 
+  describe('a type the person picked by hand in Map columns', () => {
+    const on = (date: string) => ({ date })
+
+    it('files an expense under the income category of a name picked as Income', () => {
+      const result = plan(
+        [
+          row('Gifts', 'Checking', 'Income', on('2026-06-16')),
+          row('Gifts', 'Checking', 'Expense', on('2026-06-17')),
+        ],
+        { categoryTypes: { Gifts: 'income' }, pickedCategoryTypes: ['gifts'] }
+      )
+      expect(result.categories).toEqual([])
+      expect(result.rows.map((r) => r.category)).toEqual([{ id: GIFTS }, { id: GIFTS }])
+    })
+
+    it('leaves a pill nobody touched a default, beside one that was picked', () => {
+      const result = plan(
+        [
+          row('Gifts', 'Checking', 'Expense', on('2026-06-17')),
+          row('Salary', 'Checking', 'Expense', on('2026-06-18')),
+        ],
+        { categoryTypes: { Gifts: 'income', Salary: 'income' }, pickedCategoryTypes: ['Salary'] }
+      )
+      expect(result.categories).toEqual([{ name: 'Gifts', key: 'gifts', type: 'expense' }])
+      expect(result.rows.map((r) => r.category)).toEqual([{ make: 'gifts' }, { id: SALARY }])
+    })
+
+    it('reads a negative amount under a name picked as Income as income, as the rule set does', () => {
+      const picked = plan([row('Gifts', 'Checking', '', { ...on('2026-06-19'), amount: '-30' })], {
+        categoryTypes: { Gifts: 'income' },
+        pickedCategoryTypes: ['Gifts'],
+      })
+      const ruled = plan([row('Gifts', 'Checking', '', { ...on('2026-06-19'), amount: '-30' })], {
+        categoryTypes: { Gifts: 'income' },
+        ruleRoles: { Gifts: 'income' },
+      })
+      const left = plan([row('Gifts', 'Checking', '', { ...on('2026-06-19'), amount: '-30' })], {
+        categoryTypes: { Gifts: 'income' },
+      })
+      expect(picked.rows.map((r) => [r.type, r.category])).toEqual([['income', { id: GIFTS }]])
+      expect(ruled.rows.map((r) => [r.type, r.category])).toEqual([['income', { id: GIFTS }]])
+      expect(left.rows.map((r) => [r.type, r.category])).toEqual([['expense', { make: 'gifts' }]])
+    })
+
+    it('creates an account picked as Account beside a category of the same name', () => {
+      const rows = [
+        row('Groceries', 'Checking', 'Expense', on('2026-06-20')),
+        row('Groceries', 'Checking', 'Transfer', on('2026-06-21')),
+      ]
+      const options = {
+        categoryTypes: { Groceries: 'account' },
+        handling: { mirroredMoves: 'keep-both' as const },
+      }
+      const picked = plan(rows, { ...options, pickedCategoryTypes: ['Groceries'] })
+      expect(picked.accounts.map((a) => a.name)).toEqual(['Groceries'])
+      expect(picked.rows.map((r) => [r.type, r.transferAccount])).toEqual([
+        ['transfer', { planned: 'groceries' }],
+        ['transfer', { planned: 'groceries' }],
+      ])
+      // Left as Map columns set it, Account is a guess, and the category of the name wins.
+      const left = plan(rows, options)
+      expect(left.accounts).toEqual([])
+      expect(left.rows.map((r) => [r.type, r.category])).toEqual([
+        ['expense', { id: GROCERIES }],
+        ['expense', { id: GROCERIES }],
+      ])
+    })
+
+    it('follows the type the pill shows: a name picked as Expense is an expense category', () => {
+      const result = plan([row('Gifts', 'Checking', 'Expense', on('2026-06-22'))], {
+        categoryTypes: { Gifts: 'expense' },
+        ruleRoles: { Gifts: 'income' },
+        pickedCategoryTypes: ['Gifts'],
+      })
+      expect(result.categories).toEqual([{ name: 'Gifts', key: 'gifts', type: 'expense' }])
+      expect(result.rows[0].category).toEqual({ make: 'gifts' })
+    })
+
+    it('ignores a field that is not a list of names', () => {
+      const result = plan([row('Gifts', 'Checking', 'Expense', on('2026-06-23'))], {
+        categoryTypes: { Gifts: 'income' },
+        pickedCategoryTypes: 'Gifts',
+      })
+      expect(result.categories).toEqual([{ name: 'Gifts', key: 'gifts', type: 'expense' }])
+    })
+  })
+
   it('gives a present bought its own expense category beside income Gifts', () => {
     const result = plan([row('Gifts', 'Checking', 'Income'), row('Gifts', 'Checking', 'Expense')])
     expect(result.categories).toEqual([{ name: 'Gifts', key: 'gifts', type: 'expense' }])

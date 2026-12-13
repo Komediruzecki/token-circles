@@ -449,6 +449,8 @@ export async function importExecute(body: unknown): Promise<Response> {
       },
       {
         categoryTypes,
+        // The names whose type the person picked by hand: their choice, as the rule set's roles.
+        pickedCategoryTypes: data.pickedCategoryTypes,
         accountTypes: fromRules.accountTypes,
         accountBalances,
         accountBalanceDates,

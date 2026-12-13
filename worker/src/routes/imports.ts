@@ -297,6 +297,12 @@ export interface ExecuteImportInput {
   rows: any;
   mapping: any;
   categoryTypes?: any;
+  /**
+   * The names whose type in `categoryTypes` the person picked by hand (the Import page's Category
+   * type pills): each counts as their choice, as a role the rule set gives does
+   * (shared/importPlan.ts ImportPlanOptions.pickedCategoryTypes). Absent: every type is a default.
+   */
+  pickedCategoryTypes?: unknown;
   accountTypes?: any;
   accountBalances?: any;
   accountBalanceDates?: any;
@@ -490,6 +496,7 @@ export async function executeImport(
     },
     {
       categoryTypes: input.categoryTypes,
+      pickedCategoryTypes: input.pickedCategoryTypes,
       accountTypes: fromRules.accountTypes,
       accountBalances: input.accountBalances,
       accountBalanceDates: input.accountBalanceDates,
@@ -1013,6 +1020,7 @@ importRoutes.post('/api/import/execute', requireAuth, async (c) => {
     rows: b.rows,
     mapping: b.mapping,
     categoryTypes: b.categoryTypes,
+    pickedCategoryTypes: b.pickedCategoryTypes,
     accountTypes: b.accountTypes,
     accountBalances: b.accountBalances,
     accountBalanceDates: b.accountBalanceDates,
