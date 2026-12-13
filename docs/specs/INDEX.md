@@ -11,6 +11,12 @@ specs/
 └── INDEX.md           # Module mapping
 ```
 
+## Across the app
+
+| Module     | File                           | Status |
+| ---------- | ------------------------------ | ------ |
+| Households | [households.md](households.md) | Draft  |
+
 ## Frontend Modules
 
 | Module            | File                                                  | Status         |

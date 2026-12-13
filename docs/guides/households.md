@@ -1,0 +1,140 @@
+# Households: share your money with the people you live with
+
+A household lets you and someone else work on the same profiles: the rent, the groceries, the
+account you both pay into. Your personal profiles stay yours. You decide which profiles the
+household sees, and how much of each.
+
+The names in this guide are examples.
+
+## Before you start
+
+- Households work in the cloud version, when you're signed in. If you keep your data only on
+  this device, you can still move money between your own profiles and track who owes whom.
+- Everyone who joins needs their own sign-in account, with an email address.
+
+## Set up a household
+
+1. Open **Settings** and go to the **Exports** tab.
+2. Under **Multi-user households & sharing**, type a name, such as "Linden Street 4".
+3. Choose **Create household**.
+
+You're its owner. Nothing is shared yet.
+
+## Invite someone
+
+1. Under **Your households**, find **Invite member**.
+2. Enter their email address, pick **Member** or **Admin**, and choose **Create invite**.
+3. The app shows a token: "Share this one-time invite token with ...". Copy it and send it to
+   them yourself. The app doesn't email it.
+
+The token works once, for 7 days, and only for the sign-in account with that email address.
+
+## Join a household
+
+1. Sign in with the email address the invite was sent to.
+2. Go to **Settings**, then **Exports**, and paste the token under **Accept an invite token**.
+3. Choose **Join household**.
+
+Joining shares nothing of yours. You'll see the profiles the others have shared with the
+household.
+
+## Share a profile
+
+Under **Profile visibility**, choose for each profile you own:
+
+| Choice                              | What the household gets                                                  |
+| ----------------------------------- | ------------------------------------------------------------------------ |
+| **Private (only you)**              | Nothing. Every profile starts here.                                      |
+| **Household shared (read & write)** | Everything in the profile, to see and to change.                         |
+| **Household summary (read-only)**   | Its totals and charts. Its transactions, accounts and bills stay hidden. |
+
+Then pick the household it goes to.
+
+A good start: create a profile called Joint, add the account you both pay into, and share it as
+Household shared. Keep your personal profiles Private.
+
+You can change this any time. Switch a profile back to Private and the others lose it at once.
+
+## See everything together
+
+The household chip sits at the bottom of the side rail. Open it and tick the profiles you want in
+view. Lists and totals then combine them. New entries go to the primary profile, the one the chip
+names.
+
+Money moving between two profiles in view counts as neither spending nor income, because it never
+left the household. Each account still shows its real balance.
+
+The **Household view** card under **Settings** > **Exports** does the same, and has **Select All**.
+
+## Move money between profiles
+
+1. In **Settings** > **Exports**, under **Who owes whom**, choose **Record cross-profile
+   transfer**. The button shows once you have two or more profiles.
+2. Fill in **From profile**, **From account**, **To profile**, **To account**, **Amount** and
+   **Date**.
+3. Pick the **Transfer type**:
+   - **Standard transfer (no IOU)**: money moves and nobody owes anything, like topping up the
+     joint account.
+   - **Borrowed (creates IOU)**: the receiving profile now owes the sending one.
+   - **Reimbursement (settles IOU)**: paying back what you owe.
+4. Choose **Save transfer**.
+
+Both accounts need the same currency. You need to be able to change both profiles: your own, or
+one shared with you as Household shared.
+
+## Settle up
+
+**Who owes whom** adds up the Borrowed and Reimbursement transfers between each pair of profiles.
+
+Say Ana's profile lends Ben's 300 as Borrowed, and Ben pays back 120 as Reimbursement. Who owes
+whom shows: Ben owes Ana 180. To settle, Ben records a Reimbursement of 180 from his profile to
+Ana's. The card then says "All settled between profiles."
+
+## Undo a transfer
+
+Under **Recent cross-profile transfers**, choose **Reverse** next to the transfer, then
+**Reverse transfer**. Both sides of it go, and both balances move back.
+
+A transfer between profiles is two linked transactions, one in each profile. While you can still
+reverse it, you can't edit or delete one side on its own: reverse it instead. The list shows the 8
+most recent transfers.
+
+If you can't reverse it any more, because the other person left the household or their profile is
+now Private or Household summary, you can edit or delete your side like any other transaction.
+Their side stays in their profile, no longer linked to yours.
+
+## Leave, or remove someone
+
+- **Leave**: under **Your households**, choose **Leave** next to your name. Your profiles in that
+  household go back to Private.
+- **Remove** (owners and admins): choose **Remove** next to the person. Their shared profiles go
+  private, and the household loses access to them.
+
+Transfers you already recorded stay where they are. The last owner can't leave while other people
+are still in the household. When the last person leaves, the household is gone.
+
+## Who can do what
+
+In a household:
+
+|               | Owner                                               | Admin      | Member |
+| ------------- | --------------------------------------------------- | ---------- | ------ |
+| Invite people | Yes                                                 | Yes        | No     |
+| Remove people | Anyone                                              | Not owners | No     |
+| Leave         | Yes, unless you're the last owner and others remain | Yes        | Yes    |
+
+In a profile, only its owner can:
+
+- change who sees it;
+- delete it, or reset all of its data;
+- delete all of its transactions;
+- reset its categories.
+
+Someone you share a profile with as Household shared can add, edit and delete its transactions,
+but can't delete them all at once or reset its categories.
+
+## Planned
+
+Joining with a QR code scanned in person, a short code read aloud, or a link sent by message, with
+the inviter approving each person before they get in. Until then, use the invite token. The design
+is in [specs/households.md](../specs/households.md).
