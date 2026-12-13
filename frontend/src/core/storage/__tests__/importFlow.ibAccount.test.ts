@@ -1,10 +1,11 @@
 /**
- * Local-first takes a category called "IB" or "Interactive Brokers", sent without a type, as an
- * investment account, and names it as the sheet spells it.
+ * An account an import creates is named as the sheet spells it, once per name.
  *
- * It named the account in lower case: the detection keyed it by its lowercased name, and the
- * account was created from that key, so a sheet's "IB" became an account called "ib" and
- * "Interactive Brokers" one called "interactive brokers".
+ * It was named in lower case: the detection keyed it by its lowercased name, and the account was
+ * created from that key, so a sheet's "IB" became an account called "ib". Local-first also took a
+ * category called "IB" or "Interactive Brokers", sent without a type, as an investment account on
+ * its own. No name is special now (owner decision, 13 Dec 2026: personal rules belong in a rule
+ * set): the type comes from Map columns, a saved sheet or a rule set.
  */
 import { beforeEach, describe, expect, it } from 'vitest'
 import { getDB } from '../idb.js'
@@ -25,7 +26,7 @@ async function accounts(): Promise<{ name: string; type: string }[]> {
   return rows.map(({ name, type }) => ({ name, type }))
 }
 
-describe('an investment account an import detects in local-first', () => {
+describe('an account an import creates in local-first', () => {
   it('is named as the sheet spells it', async () => {
     const res = await importExecute({
       rows: [
@@ -33,6 +34,8 @@ describe('an investment account an import detects in local-first', () => {
         ['2026-03-02', 'Top-up', '-250', 'Interactive Brokers'],
       ],
       mapping: { date: 0, description: 1, amount: 2, category: 3 },
+      categoryTypes: { IB: 'account', 'Interactive Brokers': 'account' },
+      accountTypes: { IB: 'ib', 'Interactive Brokers': 'ib' },
     })
     expect(res.status).toBe(200)
     expect(await accounts()).toEqual([
@@ -48,7 +51,16 @@ describe('an investment account an import detects in local-first', () => {
         ['2026-03-02', 'Top-up', '-250', 'ib'],
       ],
       mapping: { date: 0, description: 1, amount: 2, category: 3 },
+      categoryTypes: { IB: 'account', ib: 'account' },
     })
-    expect(await accounts()).toEqual([{ name: 'IB', type: 'ib' }])
+    expect(await accounts()).toEqual([{ name: 'IB', type: 'giro' }])
+  })
+
+  it('takes no name as an account without a type', async () => {
+    await importExecute({
+      rows: [['2026-03-01', 'Monthly deposit', '-500', 'IB']],
+      mapping: { date: 0, description: 1, amount: 2, category: 3 },
+    })
+    expect(await accounts()).toEqual([])
   })
 })
