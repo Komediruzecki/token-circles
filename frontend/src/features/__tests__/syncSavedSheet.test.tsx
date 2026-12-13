@@ -284,7 +284,10 @@ describe('the card after an import', () => {
       expect(confirmRequests()).toHaveLength(1)
       return confirmRequests()[0]
     })
-    expect(asked.message).toContain('(1 transaction)')
+    // The earlier import's: its one transaction.
+    expect(asked.message).toContain(
+      'This removes the 1 transaction it created and recomputes balances.'
+    )
     await acceptConfirm(asked.id)
 
     await vi.waitFor(() => {

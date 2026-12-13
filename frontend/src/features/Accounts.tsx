@@ -52,6 +52,7 @@ import {
 import { apiDelete, apiGet, formatCurrency, getLocalCurrency, showToast } from '../core/api'
 import { useAppState } from '../core/appStore'
 import { entityVersion } from '../core/dataVersions'
+import { ACCOUNT_DELETE_LINE } from '../core/deleteDisclosure'
 import { headerAddsShown } from '../core/orbitAdd'
 import { usePageAdds } from '../core/pageAddsRegistry'
 import { gatedSource } from '../core/pageVisibility'
@@ -389,7 +390,8 @@ export default function Accounts() {
                                 <ConfirmButton
                                   class={`${styles.btn} ${styles.btnSm} ${styles.btnGhost}`}
                                   onConfirm={() => deleteAccount(account.id)}
-                                  message="Delete this account? This also removes all of its transactions."
+                                  title="Delete this account?"
+                                  message={ACCOUNT_DELETE_LINE}
                                   aria-label="Delete account"
                                   label={
                                     <svg

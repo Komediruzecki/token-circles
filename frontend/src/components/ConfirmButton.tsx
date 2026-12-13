@@ -6,8 +6,10 @@ export interface ConfirmButtonProps {
   onConfirm: () => void | Promise<void>
   /** Trigger content (an icon or short text). Defaults to "Delete". */
   label?: JSX.Element
-  /** Question shown in the confirm modal. */
-  message?: string
+  /** Question shown in the confirm modal, or with `title`, what it means: a paragraph or lines. */
+  message?: string | readonly string[]
+  /** The question, as the modal's heading, when `message` says what it means. */
+  title?: string
   /** Confirm-button text in the modal (default "Delete"). */
   confirmText?: string
   /** Style the modal's confirm as destructive (red). Default true. */
@@ -26,6 +28,7 @@ export interface ConfirmButtonProps {
 export default function ConfirmButton(props: ConfirmButtonProps) {
   const handleClick = async () => {
     const ok = await showConfirm(props.message ?? 'Are you sure? This can’t be undone.', {
+      title: props.title,
       confirmText: props.confirmText ?? 'Delete',
       danger: props.danger ?? true,
     })
