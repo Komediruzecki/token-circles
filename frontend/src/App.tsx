@@ -243,11 +243,23 @@ export function App() {
     })
   })
 
+  // An App closed before its start-up answers (a test that ends, a remount) must leave the shared
+  // stores to the App that is open: past each await, a closed one stops. That holds in the start-up
+  // (onMount), in loadProfiles, and in the plan and setup reads the start-up sets off. Its late
+  // answer once signed the next App's user back in after they had signed out. Its late profile list
+  // wrote over the open App's list and chosen profile, and threw when it came after a test's page
+  // was gone.
+  let disposed = false
+  onCleanup(() => {
+    disposed = true
+  })
+
   /**
    * Read the profile list. A failed read keeps the list and the selection as they are: it says
    * nothing about which profiles exist. It used to empty the list, which blanked the sidebar and
    * the header ("Not Logged In") until the next good read, and the repair below then dropped every
-   * selected profile as gone.
+   * selected profile as gone. An App that closed while it waited leaves the list and the selection
+   * to the App that is open.
    */
   const loadProfiles = async (autoSelect = false) => {
     let data: Profile[]
@@ -256,6 +268,7 @@ export function App() {
     } catch {
       return
     }
+    if (disposed) return
     // Deduplicate profiles by ID (can happen after clear + reseed with stale state)
     const seen = new Set<number>()
     const unique = data.filter((p) => {
@@ -516,14 +529,7 @@ export function App() {
       for (const teardown of lateTeardowns.splice(0)) teardown()
     })
 
-    // An App closed before its start-up answers (a test that ends, a remount) must leave the
-    // shared stores to the App that is open: past each await below, a closed one stops. Its late
-    // answer once signed the next App's user back in after they had signed out.
-    let disposed = false
-    onCleanup(() => {
-      disposed = true
-    })
-
+    // Past each await below, a closed App stops (`disposed`, above loadProfiles).
     const account = await api.signedInAccount()
     if (disposed) return
     // A password account whose address is not confirmed gets Confirm your email and none of the
@@ -557,7 +563,7 @@ export function App() {
     if (loggedIn) {
       await loadProfiles(true)
       if (disposed) return
-      void loadBillingPlan()
+      void loadBillingPlan(() => disposed)
     } else if (!serverMode) {
       // Client-only (serverless) mode: no login required — load local/demo profiles.
       await loadProfiles(false)
@@ -695,7 +701,7 @@ export function App() {
     // an account whose record is not finished, from one GET of /api/account/state; local-first,
     // a workspace with no accounts, transactions or bills and no decision. Runs after the loading
     // gate clears so it never delays app start.
-    if (loggedIn || !serverMode) void maybeOfferOnboarding()
+    if (loggedIn || !serverMode) void maybeOfferOnboarding(() => disposed)
   })
 
   // Swipe left/right (mobile/tablet) steps the focus period — like 1Money, but the

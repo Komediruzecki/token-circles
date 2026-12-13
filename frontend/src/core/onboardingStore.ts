@@ -732,8 +732,11 @@ async function shouldOfferLocally(asking: string): Promise<boolean> {
   }
 }
 
-/** Check-and-open, used from the app bootstrap and post-login hooks. */
-export async function maybeOfferOnboarding(): Promise<void> {
+/**
+ * Check-and-open, used from the app bootstrap and post-login hooks. An App that closed while it
+ * waited (`closed`) opens nothing.
+ */
+export async function maybeOfferOnboarding(closed: () => boolean = () => false): Promise<void> {
   const step = await whereToOfferOnboarding()
-  if (step !== null) startOnboarding(step)
+  if (step !== null && !closed()) startOnboarding(step)
 }
