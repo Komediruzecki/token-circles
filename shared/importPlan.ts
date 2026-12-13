@@ -749,11 +749,11 @@ export function planImport(
 
   // 5. Categories, for the rows that will be imported. A row files under the category of its name
   // and type; an income row with none files under the expense category of its name, as money
-  // back. An expense row files under an income category of its name when this import also files
-  // income there (Reimbursements), so a name gets one category, not two. A name no category has
-  // gets one: Income when the mapping step says so and the rows use it both ways, otherwise the
-  // rows' type. An expense under a name only an income category has (every profile starts with
-  // income Gifts) still gets its own expense category.
+  // back. A name set to Income keeps its expense rows too (Reimbursements: money paid out that
+  // comes back), so it gets one category, not two. A name no category has gets one, of the type
+  // the mapping step sets, or with none set, the rows' type (Expense when they use it both ways).
+  // An expense under a name only an income category has, and not set to Income, still gets its own
+  // expense category: every profile starts with income Gifts, and a present bought is not one.
   const approvedRaw = options.approvedCategories;
   const gated = approvedRaw !== undefined;
   const approved = new Set(
@@ -781,16 +781,17 @@ export function planImport(
     const expense = existingOf(key, 'expense');
     const income = existingOf(key, 'income');
     const kinds = usage.get(key)?.kinds ?? new Set<string>();
+    const role = typeOf(key);
     if (row.type === 'expense') {
       if (expense) return { id: expense.id };
-      if (income && kinds.has('income')) return { id: income.id };
+      if (income && role === 'income') return { id: income.id };
     } else {
       if (income) return { id: income.id };
       if (expense) return { id: expense.id };
     }
     if (!madeKeys.has(key)) {
-      const bothWays = !expense && !income && kinds.has('income') && kinds.has('expense');
-      const type = bothWays ? (typeOf(key) === 'income' ? 'income' : 'expense') : row.type;
+      const bothWays = kinds.has('income') && kinds.has('expense');
+      const type = role === 'income' || role === 'expense' ? role : bothWays ? 'expense' : row.type;
       toMake.push({ name: usage.get(key)?.name ?? row.categoryName, key, type });
       madeKeys.add(key);
     }
