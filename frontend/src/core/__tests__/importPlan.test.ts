@@ -252,10 +252,18 @@ describe('what an import creates', () => {
     )
   })
 
-  it('files an expense under an income category of its name when the import files income there', () => {
-    const result = plan([row('Gifts', 'Checking', 'Income'), row('Gifts', 'Checking', 'Expense')])
+  it('files an expense under the income category of a name set to Income', () => {
+    const result = plan([row('Gifts', 'Checking', 'Income'), row('Gifts', 'Checking', 'Expense')], {
+      categoryTypes: { Gifts: 'income' },
+    })
     expect(result.categories).toEqual([])
     expect(result.rows.map((r) => r.category)).toEqual([{ id: GIFTS }, { id: GIFTS }])
+  })
+
+  it('gives a present bought its own expense category beside income Gifts', () => {
+    const result = plan([row('Gifts', 'Checking', 'Income'), row('Gifts', 'Checking', 'Expense')])
+    expect(result.categories).toEqual([{ name: 'Gifts', key: 'gifts', type: 'expense' }])
+    expect(result.rows.map((r) => r.category)).toEqual([{ id: GIFTS }, { make: 'gifts' }])
   })
 
   it('still makes an expense category for an expense under a name only income has', () => {
