@@ -55,6 +55,16 @@ function makeGroupId(): string {
   return `xfer-${Date.now()}-${fallbackSeq}`
 }
 
+/** Roll back a transaction that failed part way; its `done` rejects, which is expected here. */
+function abandon(tx: { abort(): void; done: Promise<void> }): void {
+  tx.done.catch(() => {})
+  try {
+    tx.abort()
+  } catch {
+    /* already finished or aborting */
+  }
+}
+
 export async function crossProfileTransferCreate(body: unknown): Promise<Response> {
   const check = validateCrossProfileTransferInput(body, localToday())
   if (!check.ok) return json({ error: check.error }, 400)
@@ -110,50 +120,56 @@ export async function crossProfileTransferCreate(body: unknown): Promise<Respons
   const groupId = makeGroupId()
   const now = new Date().toISOString()
 
-  const outId = await db.add('transactions', {
+  const leg = (
+    side: 'expense' | 'income',
+    accountId: number,
+    profileId: number,
+    categoryId: number | null
+  ) => ({
     description: input.description,
     amount: input.amount,
     date: input.date,
     beneficiary: toProfile.name,
     payor: fromProfile.name,
-    category_id: fromCatId,
+    category_id: categoryId,
     currency,
     amount_local: input.amount,
     exchange_rate: 1.0,
-    type: 'expense',
+    type: side,
     notes: input.notes ?? '',
     reconciled: false,
-    account_id: input.fromAccountId,
-    profile_id: input.fromProfileId,
+    account_id: accountId,
+    profile_id: profileId,
     transfer_group_id: groupId,
     transfer_role: input.role,
     created_at: now,
     updated_at: now,
-  } as never)
+  })
 
-  const inId = await db.add('transactions', {
-    description: input.description,
-    amount: input.amount,
-    date: input.date,
-    beneficiary: toProfile.name,
-    payor: fromProfile.name,
-    category_id: toCatId,
-    currency,
-    amount_local: input.amount,
-    exchange_rate: 1.0,
-    type: 'income',
-    notes: input.notes ?? '',
-    reconciled: false,
-    account_id: input.toAccountId,
-    profile_id: input.toProfileId,
-    transfer_group_id: groupId,
-    transfer_role: input.role,
-    created_at: now,
-    updated_at: now,
-  } as never)
-
-  await db.put('accounts', { ...fromAcct, balance: (fromAcct.balance || 0) - input.amount })
-  await db.put('accounts', { ...toAcct, balance: (toAcct.balance || 0) + input.amount })
+  // Both halves and both balances in one transaction, as the Worker writes them in one batch: a
+  // failure part way (a full disk, a tab closed mid-save) leaves nothing behind, never one half
+  // without its partner. The balances are read inside it, so a write in between is not lost.
+  const tx = db.transaction(['transactions', 'accounts'], 'readwrite')
+  let outId: IDBValidKey
+  let inId: IDBValidKey
+  try {
+    const transactions = tx.objectStore('transactions')
+    outId = await transactions.add(
+      leg('expense', input.fromAccountId, input.fromProfileId, fromCatId) as never
+    )
+    inId = await transactions.add(
+      leg('income', input.toAccountId, input.toProfileId, toCatId) as never
+    )
+    const accounts = tx.objectStore('accounts')
+    const from = (await accounts.get(input.fromAccountId)) ?? fromAcct
+    const to = (await accounts.get(input.toAccountId)) ?? toAcct
+    await accounts.put({ ...from, balance: (from.balance || 0) - input.amount })
+    await accounts.put({ ...to, balance: (to.balance || 0) + input.amount })
+    await tx.done
+  } catch (err) {
+    abandon(tx)
+    throw err
+  }
 
   return json(
     {
@@ -188,24 +204,35 @@ export async function crossProfileTransferDelete(
   const groupId = (params.p1 ?? '').trim()
   if (!groupId) return json({ error: 'Transfer group id is required' }, 400)
 
+  // Both halves and both balances in one transaction, as the Worker reverses them in one batch.
   const db = await getDB()
-  const allTxns = (await db.getAll('transactions')) as unknown as CrossProfileLeg[]
-  const legs = allTxns.filter((t) => t.transfer_group_id === groupId)
-  if (legs.length === 0) return json({ error: 'Cross-profile transfer not found' }, 404)
-
-  for (const leg of legs) {
-    const val = typeof leg.amount_local === 'number' ? leg.amount_local : leg.amount
-    if (leg.account_id) {
-      const acct = await db.get('accounts', leg.account_id)
-      if (acct && acct.profile_id === leg.profile_id) {
-        const reverseDelta = leg.type === 'expense' ? val : leg.type === 'income' ? -val : 0
-        if (reverseDelta !== 0) {
-          await db.put('accounts', { ...acct, balance: (acct.balance || 0) + reverseDelta })
+  const tx = db.transaction(['transactions', 'accounts'], 'readwrite')
+  let legs: CrossProfileLeg[]
+  try {
+    const transactions = tx.objectStore('transactions')
+    const accounts = tx.objectStore('accounts')
+    legs = ((await transactions.getAll()) as unknown as CrossProfileLeg[]).filter(
+      (t) => t.transfer_group_id === groupId
+    )
+    for (const leg of legs) {
+      const val = typeof leg.amount_local === 'number' ? leg.amount_local : leg.amount
+      if (leg.account_id) {
+        const acct = await accounts.get(leg.account_id)
+        if (acct && acct.profile_id === leg.profile_id) {
+          const reverseDelta = leg.type === 'expense' ? val : leg.type === 'income' ? -val : 0
+          if (reverseDelta !== 0) {
+            await accounts.put({ ...acct, balance: (acct.balance || 0) + reverseDelta })
+          }
         }
       }
+      await transactions.delete(leg.id)
     }
-    await db.delete('transactions', leg.id)
+    await tx.done
+  } catch (err) {
+    abandon(tx)
+    throw err
   }
+  if (legs.length === 0) return json({ error: 'Cross-profile transfer not found' }, 404)
 
   return json({ ok: true, deleted: legs.length })
 }
