@@ -9,6 +9,80 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
+### Import: linked transfers (L2)
+
+- **D1 migration `0046_linked_transfers.sql`** adds `transactions.transfer_date` (the day the money
+  reached `transfer_account_id`, NULL when it is `date`), `transactions.transfer_reconciled` and
+  `transfer_reconciled_at` (the arriving leg's own cleared state; `reconciled` stays the leaving
+  leg's), `transaction_sources.raw_type` and `raw_category` (the Type and Category cells as the row
+  gave them, which unlinking reads), and `transfer_reviews`: `kind` (`pair`, `card_wallet`,
+  `waiting`), `status` (`open`, `linked`, `kept_apart`, `dismissed`), the transaction and source of
+  each side, `pair_key` (the two source ids, smaller first), the proposed transfer (from, to,
+  amount, currency, date, transfer_date, description), `reason`, `detail` (JSON: reason codes, gap,
+  shape, card wallets, and for a linked pair the kept row before linking), `created_at`,
+  `decided_at`. Unique on `(profile_id, pair_key)`. The trigger
+  `transfer_reviews_when_transaction_deleted` deletes open items naming a deleted transaction and
+  clears its id in decided ones. `kind = 'waiting'` is not written yet (it needs a per-account
+  statements setting, L4).
+- **Local-first IndexedDB version 15** adds the `transfer_reviews` store (`by_profile`, unique
+  `by_pair` on `[profile_id, pair_key]`, `by_first`, `by_second`) and gives stored sources
+  `raw_type` and `raw_category` of `''`. Deleting transactions settles reviews as the trigger does
+  (`settleReviewsOfDeleted`); clearing a profile or all data clears the store.
+- **The matcher (`shared/transferLinks.ts`)** replaces PR 2's step 5. Candidates: different
+  accounts, same currency, amounts within 0.01, dates at most `reviewWindowDays` apart, never the
+  same line or two lines of one statement (the same `statementAccount`). Shapes b (two rows
+  reading A to B), a (an outflow on A and an inflow on B, signalled by a keyword, own account or
+  card fragment from the transfer rules, by no category on either row, or by one category
+  excluded from totals on both; the same counted category sends the pair to review; a move
+  against one leg of it counts too and links unless that leg has a counted category) and c (an A
+  to B and an A to C: a card top-up booked to one wallet while another wallet's statement shows it
+  arriving; always review, with a suggested wallet only when a row's side is known). A pair links when both rows are each other's
+  only candidate inside `linkWindowDays`, neither could chain to a third row, both are on or after
+  `autoLinkFrom`, and no decision is stored; everything else within the review window becomes an
+  open item with reasons in words. `kept_apart` and `linked` decisions are never proposed again,
+  `dismissed` only when the proposal digest changed, an open item is not proposed twice. Settings
+  `linkWindowDays` (2), `reviewWindowDays` (5), 0 to 14, and `autoLinkFrom` (unset) are handling
+  settings in the request and the rule set; `mirroredMoves` takes `link` (new default) and
+  `keep-both`, and `keep-one` is read as `link`.
+- **Linking (`shared/importPlan.ts`, both runtimes).** The row already in the app is kept, else the
+  row PR 2's order keeps; the other row is not inserted and its source points at the kept row with
+  its own side. The description is the kept row's unless it is a bank's generic phrase and the
+  other leg has a memo (`isGenericBankText`), the other leg's text is added to the notes as `<account> statement: ...` or `<account> side:
+...` when it still differs after normalising case, spaces and long digit runs, notes already on
+  the row stay, `transfer_date` comes from the arriving leg, and the cleared state moves with the
+  legs. Every link writes a `linked` record whose `detail.restore` holds the kept row before
+  linking. Only pairs with at least one incoming row are proposed at import; stored pairs are left
+  for the cleanup pass (L4), which the matcher already supports. A statement row's side comes from
+  `statementAccounts` (the account each row's statement is of: the Bank Imports tab sends the
+  file's target account from `processFiles`, v1 the file's account), else the one account every
+  income and expense row books to.
+- **Responses.** `linked`, `linked_indices` and `to_check` replace `mirrors_left_out`; v1 answers
+  `mirrorsLeftOut` (the linked indices), `linked` and `toCheck`; `create_transactions` answers
+  `linked` and `toCheck`. Import logs write `rows_linked` and `transfers_to_check` (Recent imports
+  still shows `rows_left_out_mirrored` of older logs), and the sheet sync and mail import log a
+  session that only linked rows.
+- **Review API.** `GET /api/transfer-reviews` (open items with reasons, sections `pair` and
+  `card_wallet`, `suggested` and `same_route`), `POST /api/transfer-reviews/:id/decide` (`link`,
+  `keep_apart`, `dismiss`; `to` and `sameRoute` for a card top-up; `dryRun`),
+  `POST /api/transfer-reviews/decide-all` (one section as suggested), and
+  `POST /api/transactions/:id/unlink`. Linking an item keeps the first row, moves the second row's
+  active sources and tags onto it, closes other open items naming either row and deletes the
+  second row. Unlinking restores each field of the kept row still as linking left it, removes the
+  note line, rebuilds the second row from its source's raw fields with today's rules
+  (`planImport`, no categories created; refused with 422 when an account is gone) and stores
+  `kept_apart`. MCP: `list_transfer_reviews`, `decide_transfer_review`, `unlink_transfer`, dry run
+  by default.
+- **Undo, clear, backup.** Undoing an import takes its links apart first (a kept row of another
+  import is restored, a second row of another import rebuilt) and deletes the reviews naming its
+  sources; clearing a profile deletes its reviews. Backups carry `transfer_date`, both cleared
+  states, `raw_type`, `raw_category` and `transferReviews`; restore maps sources and accounts,
+  recomputes `pair_key`, drops reviews whose sources are not in the file and restores a proposed
+  account that no longer exists as NULL. The time machine moves the new dates.
+- **Import page.** Linking is the default: the findings panel lists Linked moves with Import both
+  rows of each pair (and Link each pair into one transfer back), a linked row carries a link badge,
+  the result line and the card after an import say how many rows were linked and how many pairs
+  wait in the transfers to check.
+
 ### Households: Totals only views, and a Dashboard that renders whatever fails
 
 From maff's test on dev, 13 Dec 2026: on a profile shared with him as summary only, the Dashboard

@@ -62,6 +62,9 @@ Every tool takes an optional `profileId`, defaulting to the token's profile.
 | `undo_import`              | import | Delete one import batch                                                          |
 | `list_deleted_sources`     | import | Imported rows deleted in the app, which the next import leaves out               |
 | `restore_deleted_sources`  | import | Let deleted rows come back with the next import                                  |
+| `list_transfer_reviews`    | read   | Pairs of rows an import may have recorded twice, waiting for a decision          |
+| `decide_transfer_review`   | write  | Link, keep apart or dismiss one pair, or a section as suggested (dry run first)  |
+| `unlink_transfer`          | write  | Split a linked transfer back into two rows (dry run first)                       |
 | `get_bank_import_rules`    | read   | Read account-synced bank-import category and transfer rules, and the sheet parts |
 | `upsert_bank_import_rules` | write  | Merge or replace bank-import rules and sheet parts (with dry-run preview)        |
 | `test_bank_import_rules`   | read   | Dry-run rules against samples or recent uncategorized rows                       |
@@ -146,10 +149,19 @@ kind, each with a `message`, the `rows` it is about (indices into the file's row
 - read differently from the Type column (`group: "read_differently"`): an expense into one of your
   accounts imports as a transfer, a transfer to a category as an expense in it, a refund with its
   columns swapped as income into its account;
-- the same move recorded twice, once from each account (`kind: "mirrored_move"`): two rows with
-  the same accounts and amount, dated at most 2 days apart. `pairs` gives each pair's rows, which
-  row would be kept, the accounts, the amount and both dates. Both rows import, since two equal
-  moves also happen; `mirrorsLeftOut` lists rows left out when one row of each pair is kept;
+- linked moves, the same move recorded twice, once from each account (`kind: "mirrored_move"`):
+  two rows with the same accounts, currency and amount, dated at most 2 days apart, each the
+  other's only candidate. They become one transfer that keeps both rows' source records: the
+  kept row's description, unless it is a bank's generic phrase and the other row has a memo; the
+  other row's text added to the notes under its account's name when it differs; and
+  `transfer_date`, the day the money reached the second account, when it differs from `date`.
+  `pairs` gives each pair's rows, the row kept, the accounts, the amount and both dates.
+  `mirrorsLeftOut` lists the rows that joined another row's transfer instead of coming in, and
+  `linked` counts them;
+- pairs the import was not sure of (`kind: "transfer_review"`): rows 3 to 5 days apart, a row
+  that could pair with more than one other, a pair filed under a category that counts in totals,
+  card top-ups, and pairs before `autoLinkFrom`. Both rows import as they are, `toCheck` counts
+  the pairs, and `list_transfer_reviews` lists them;
 - notes (`group: "notes"`): rows skipped as imported before under an older reading, and Means of
   Payment values that name no account.
 
@@ -163,7 +175,11 @@ profile's rule set can hold three parts a sheet import reads, set with `upsert_b
 - `accountTypes`: the type an account the import creates gets (`giro`, `savings`, `ib`, `cash`,
   `credit`);
 - `handling`: the settings above (`accountInCategory`, `transferWithCategory`, `swappedColumns`,
-  `mirroredMoves`).
+  `mirroredMoves`), and how pairs link: `mirroredMoves` is `link` (the default) or `keep-both`,
+  which imports both rows of every pair and only names them (`keep-one`, the setting before
+  linking, is read as `link`); `linkWindowDays` (default 2) and `reviewWindowDays` (default 5),
+  0 to 14 days; `autoLinkFrom`, a day as YYYY-MM-DD before which pairs wait for review instead
+  of linking on their own.
 
 Every import of the profile reads `accountTypes` and `handling`, this one and `create_transactions`
 included; a value the request gives wins. A part you leave out of `upsert_bank_import_rules` keeps
@@ -179,6 +195,30 @@ A row is recognised by every cell of the line it came from, so a file read with 
 mapping is still matched row by row; identical lines are told apart by their place in the file.
 When a file gains or moves a column, its rows are matched by date, description, currency, Means of
 Payment and amount instead.
+
+### Transfers to check
+
+`list_transfer_reviews` lists the pairs waiting for a decision, in two sections: `pair` (two rows
+that may be one move) and `card_wallet` (a card top-up the bank booked to one account while a
+wallet recorded the money arriving). Each item names both rows, the transfer linking would make,
+the reason in words, and whether it is `suggested`, which is what deciding a section "as
+suggested" takes.
+
+`decide_transfer_review` decides one item by `id`, or every suggested item of a `section`:
+
+- `link` makes the two rows one transfer. The first row is kept and takes the other row's source
+  records and tags; the other row is deleted. A card top-up needs `to`, the account that got the
+  money, unless it has a suggested one, and `sameRoute: true` links the other open top-ups from
+  the same account to the same wallets the same way;
+- `keep_apart` stores that the rows are two moves: no import proposes the pair again;
+- `dismiss` closes the item without a decision. The cleanup pass that comes with the review page
+  can propose the pair again if either row changes.
+
+`unlink_transfer` splits a transfer that holds two source records back into two rows: the kept
+row as it was before linking, wherever it still reads as linking left it, and the second row read
+again from its source with today's rules. The pair is then kept apart. Both tools run as a dry run
+unless `dryRun: false` is sent. Undoing an import takes its links apart first, so the other
+import's row stays whole.
 
 To bring back rows that were deleted in the app without undoing their whole import (or after
 deleting every transaction of a profile), call `list_deleted_sources` to see them and their ids,
