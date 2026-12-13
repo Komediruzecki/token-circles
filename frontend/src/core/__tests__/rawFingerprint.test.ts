@@ -2,7 +2,8 @@
  * The raw fingerprint (shared/transactionSources.ts): a row is matched first as the source gave
  * it, every cell, so a new mapping or an edit in the app does not make it new; identical lines are
  * told apart by their occurrence in the file. The key (date, description, currency, Means of
- * Payment, amount) stays the second matcher. Every name and amount here is invented.
+ * Payment, amount) stays the second matcher, for a source whose line is not the row's own: one
+ * more identical line is a new row. Every name and amount here is invented.
  */
 import { describe, expect, it } from 'vitest'
 import { planImport } from '../../../../shared/importPlan'
@@ -224,6 +225,17 @@ describe('matching by the raw fingerprint', () => {
     expect(again.rows).toEqual([])
   })
 
+  it('takes one more identical line as a new row, not a stored copy found by its key', () => {
+    // Line 1 of three identical lines was imported; line 3 is then picked on its own.
+    const first = planOf([PARKING], BY_PAYEE)
+    const third = planOf([PARKING], BY_PAYEE, store(first), { occurrences: [3] })
+    expect(third.duplicates).toEqual([])
+    expect(third.rows.map((r) => r.source.occurrence)).toEqual([3])
+    // A source with no fingerprint, as a backfilled one, is still found by its key.
+    const backfilled = store(first, { kind: 'backfill', raw_fingerprint: null, occurrence: null })
+    expect(planOf([PARKING], BY_PAYEE, backfilled, { occurrences: [3] }).duplicates).toEqual([0])
+  })
+
   it("counts a line's occurrence over the whole file, so a line left out shifts nothing", () => {
     // The second of two identical lines was picked on its own, then deleted in the app.
     const picked = planOf([PARKING], BY_PAYEE, undefined, { occurrences: [2] })
@@ -286,5 +298,48 @@ describe('matching by the raw fingerprint', () => {
       rawFingerprint: rawFingerprint(booked),
       occurrence: 1,
     })
+  })
+
+  it("books no pending source whose line is the booked row's own", () => {
+    // A source keeps the state it was read with. This one was read as pending under an earlier
+    // mapping; the same line now reads as booked, and comes as the second of two.
+    const WITH_STATE = { ...BY_PAYEE, state: 5 }
+    const line = ['2026-05-10', 'Hotel', 'Deposit', '-80.00', 'Everyday', 'booked']
+    const stored = store(planOf([line], WITH_STATE), { state: 'pending' })
+    const second = planOf([line], WITH_STATE, stored, { occurrences: [2] })
+    expect(second.booked).toEqual([])
+    expect(second.duplicates).toEqual([])
+    expect(second.rows.map((r) => r.source.occurrence)).toEqual([2])
+  })
+
+  it('takes a line from a day cut in two for one that reads alike: a known limit', () => {
+    // Two coffees on one day, at 09:00 and 15:00, come in two exports, the first cut inside the
+    // day. Their lines differ by the time, so the raw match finds neither; the key reads only the
+    // day, so the 15:00 line takes the 09:00 line's source, as it did before sources. Exports of
+    // whole days avoid it, and the bank's own ids, where a source gives them, tell the two apart.
+    const line = (time: string) => [
+      'Card Payment',
+      `2026-05-08 ${time}`,
+      'Coffee Bar',
+      '-3.00',
+      'COMPLETED',
+    ]
+    const coffee = ['2026-05-08', 'Coffee Bar', '', '-3.00', 'Everyday']
+    const morning = planOf([coffee], BY_PAYEE, undefined, { sourceRows: [line('09:00:00')] })
+    const afternoon = planOf([coffee], BY_PAYEE, store(morning), {
+      sourceRows: [line('15:00:00')],
+    })
+    expect(afternoon.duplicates).toEqual([0])
+    expect(afternoon.rows).toEqual([])
+
+    const BY_ID = { ...BY_PAYEE, external_id: 5 }
+    const morningById = planOf([[...coffee, 'tx-0900']], BY_ID, undefined, {
+      sourceRows: [line('09:00:00')],
+    })
+    const afternoonById = planOf([[...coffee, 'tx-1500']], BY_ID, store(morningById), {
+      sourceRows: [line('15:00:00')],
+    })
+    expect(afternoonById.duplicates).toEqual([])
+    expect(afternoonById.rows).toHaveLength(1)
   })
 })

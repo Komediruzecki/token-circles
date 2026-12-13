@@ -220,16 +220,19 @@ describe('sources in local-first', () => {
   it('stores the fingerprint of each row as it came, and its place among identical lines', async () => {
     const bakery = ['2026-02-06', 'Bakery', '-3.80', 'Everyday']
     const parking = ['2026-02-06', 'Parking', '-1.50', 'Everyday']
-    const bus = ['2026-02-07', 'Bus', '-2.10', 'Everyday']
     await run({ rows: [bakery, parking, parking] })
-    // The Import page sends only the rows picked, each with its place in the whole file.
-    await run({ rows: [bus], occurrences: [3] })
+    // The Import page sends only the rows picked, each with its place in the whole file. The third
+    // of three identical lines is one more parking, not either of the two stored.
+    expect(await run({ rows: [parking], occurrences: [3] })).toMatchObject({
+      imported: 1,
+      duplicates: 0,
+    })
     const sources = await rowsOf(SOURCES_STORE)
     expect(sources.map((s) => [s.raw_fingerprint, s.occurrence])).toEqual([
       [rawFingerprint(bakery), 1],
       [rawFingerprint(parking), 1],
       [rawFingerprint(parking), 2],
-      [rawFingerprint(bus), 3],
+      [rawFingerprint(parking), 3],
     ])
   })
 

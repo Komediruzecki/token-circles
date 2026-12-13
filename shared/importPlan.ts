@@ -36,11 +36,12 @@
  * source of the profile, active or deleted, whatever the transaction looks like now. The key stays
  * the second matcher for every source: a backfilled source has nothing else, and a source that
  * adds or moves a column changes every raw fingerprint. So an imported row edited or deleted since
- * stays as it is. Transactions without a source (rows typed in the app, and imported rows a
- * runtime has no source for) are matched as before: by the row as read now (date, description,
- * account, type and currency), then, for imported ones, by the cells the row came from. That
- * second match is what keeps a re-import from adding again the rows an older version of the
- * importer read differently.
+ * stays as it is. A source whose line is the row's own is the raw match's alone: a row that match
+ * did not pair with it is one more identical line than were stored, so a new row. Transactions
+ * without a source (rows typed in the app, and imported rows a runtime has no source for) are
+ * matched as before: by the row as read now (date, description, account, type and currency),
+ * then, for imported ones, by the cells the row came from. That second match is what keeps a
+ * re-import from adding again the rows an older version of the importer read differently.
  *
  * A row can carry a state (pending, booked, reverted) and an external id. A booked row that
  * matches nothing but exactly one pending source of the same account books that source's
@@ -1069,7 +1070,8 @@ export function planImport(
   // of the profile, active or deleted. In the key match every row tries a source whose
   // transaction reads as the row does before any row takes one that reads differently, so a loose
   // match never takes a source another row matches exactly. A booked or reverted row that matches
-  // no source tries the profile's pending sources last.
+  // no source tries the profile's pending sources last. Neither of those two takes a source whose
+  // line is the row's own: only the raw match pairs those (sameLine).
   const transactionById = new Map<number, ExistingImportTransaction>();
   for (const stored of catalog.transactions) {
     if (typeof stored.id === 'number') transactionById.set(stored.id, stored);
@@ -1138,6 +1140,10 @@ export function planImport(
     entry.transaction !== null &&
     (entry.transaction.account_id ?? null) === row.accountId &&
     text(entry.transaction.type) === row.type;
+  // Identical lines differ only by their occurrence, so a row the raw match left unpaired with a
+  // source of its own line is one more such line than were stored: a new row, not that source.
+  const sameLine = (entry: SourceEntry, row: ResolvedRow) =>
+    entry.fingerprint !== null && entry.fingerprint === fingerprints[row.index];
 
   const matched = new Map<number, SourceEntry>();
   // A second row with an id already seen in this file is the same row twice: one source per id.
@@ -1185,6 +1191,7 @@ export function planImport(
           ?.find(
             (e) =>
               !e.used &&
+              !sameLine(e, row) &&
               sourceAmountsMatch(e.amount, row.amount) &&
               idsAgree(e, row) &&
               (!exact || readsAsStored(e, row))
@@ -1206,7 +1213,7 @@ export function planImport(
     const description = keyOf(row.description);
     const candidates = pendingSources.filter((e) => {
       if (e.used || e.mop !== row.mop || e.currency !== row.currency) return false;
-      if (e.description !== description || !idsAgree(e, row)) return false;
+      if (e.description !== description || !idsAgree(e, row) || sameLine(e, row)) return false;
       if (!bookedWithinPending(e.amount, row.amount)) return false;
       const days = day - dayNumber(e.date);
       return days >= 0 && days <= PENDING_BOOKING_DAYS;
