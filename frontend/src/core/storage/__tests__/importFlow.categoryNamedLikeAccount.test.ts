@@ -193,34 +193,33 @@ describe('a category named like an account, on a row with a Means of Payment, in
     ])
   })
 
-  it('keeps the category of a row paid from an account when the same name is also a transfer target', async () => {
-    const preview = await importExecute({
-      rows: [
-        ['2026-01-10', 'Travel Agent', '-80', 'Vacation', 'Checking', 'Expense'],
-        ['2026-01-13', 'Save', '200', 'Vacation', 'Checking', 'Transfer'],
-      ],
-      mapping: MAPPING,
-      categoryTypes: { Vacation: 'account', Checking: 'account' },
-      dry_run: true,
-    })
-    expect(((await preview.json()) as Body).new_categories).toEqual(['Vacation'])
-    await importExecute({
-      rows: [
-        ['2026-01-10', 'Travel Agent', '-80', 'Vacation', 'Checking', 'Expense'],
-        ['2026-01-13', 'Save', '200', 'Vacation', 'Checking', 'Transfer'],
-      ],
-      mapping: MAPPING,
-      categoryTypes: { Vacation: 'account', Checking: 'account' },
-      approvedCategories: ['Vacation'],
-    })
+  // Owner decision, 13 Dec 2026: an Expense row whose Category is one of the person's accounts
+  // moves the money into that account. Before it, the row kept Vacation as its category and
+  // Vacation never moved. The Worker mirror pins the same.
+  it('makes a transfer of an expense whose Category is an account that is also a transfer target', async () => {
+    const rows = [
+      ['2026-01-10', 'Travel Agent', '-80', 'Vacation', 'Checking', 'Expense'],
+      ['2026-01-13', 'Save', '200', 'Vacation', 'Checking', 'Transfer'],
+    ]
+    const categoryTypes = { Vacation: 'account', Checking: 'account' }
+    const preview = (await (
+      await importExecute({ rows, mapping: MAPPING, categoryTypes, dry_run: true })
+    ).json()) as Body & { issues: Array<{ kind: string; rows: number[] }> }
+    expect(preview.new_categories).toEqual([])
+    expect(preview.issues.map(({ kind, rows: at }) => [kind, at])).toEqual([
+      ['expense_into_account', [0]],
+    ])
+    await importExecute({ rows, mapping: MAPPING, categoryTypes })
     const txns = (await (await getDB()).getAllFromIndex('transactions', 'by_profile', 1)) as {
       type: string
-      category_id?: number
+      category_id?: number | null
     }[]
-    const expense = txns.find((t) => t.type === 'expense')!
-    expect(await categoryName(expense.category_id)).toBe('Vacation')
+    expect(txns.map((t) => [t.type, t.category_id ?? null])).toEqual([
+      ['transfer', null],
+      ['transfer', null],
+    ])
     expect(await balance(checking)).toBe(-280)
-    expect(await balance(vacation)).toBe(200)
+    expect(await balance(vacation)).toBe(280)
   })
 
   it('makes categories, not accounts, of names set to Account that only rows paid from Checking use', async () => {
@@ -337,19 +336,36 @@ describe('a category named like an account, on a row with a Means of Payment, in
     expect(await balance(vacation)).toBe(100)
   })
 
-  it('offers the category as new in the preview, so an approved import creates it', async () => {
-    const res = await importExecute({
-      rows: [
-        ['2026-01-10', 'Travel Agent', '-80', 'Vacation', 'Checking', 'Expense'],
-        ['2026-01-13', 'Save', '100', 'Savings', 'Checking', 'Transfer'],
-      ],
-      mapping: MAPPING,
-      categoryTypes: { Vacation: 'expense', Checking: 'account' },
-      dry_run: true,
-    })
-    const body = (await res.json()) as Body
-    expect(body.new_categories).toEqual(['Vacation'])
-    expect(body.new_accounts).toEqual(['Savings'])
+  // The preview offers what the import creates, by the same rule: an account only for a value set
+  // to Account. It used to offer every transfer destination, which the import then did not create.
+  it('offers the category as new in the preview, and an account only where one is created', async () => {
+    const rows = [
+      ['2026-01-10', 'Travel Agent', '-80', 'Vacation', 'Checking', 'Expense'],
+      ['2026-01-13', 'Save', '100', 'Savings', 'Checking', 'Transfer'],
+    ]
+    const held = (await (
+      await importExecute({
+        rows,
+        mapping: MAPPING,
+        categoryTypes: { Vacation: 'expense', Checking: 'account' },
+        dry_run: true,
+      })
+    ).json()) as Body & { skipped_items: Array<{ index: number; reason: string }> }
+    expect(held.new_categories).toEqual(['Vacation'])
+    expect(held.new_accounts).toEqual([])
+    expect(held.skipped_items.map((s) => s.index)).toEqual([1])
+    expect(held.skipped_items[0].reason).toContain(
+      'no account named "Savings" (Category, the destination)'
+    )
+    const offered = (await (
+      await importExecute({
+        rows,
+        mapping: MAPPING,
+        categoryTypes: { Vacation: 'expense', Checking: 'account', Savings: 'account' },
+        dry_run: true,
+      })
+    ).json()) as Body
+    expect(offered.new_accounts).toEqual(['Savings'])
   })
 })
 
@@ -495,10 +511,14 @@ describe('a row with no Means of Payment, in local-first', () => {
       categoryTypes: { Savings: 'account' },
     })
     expect(await balanceOf('Savings')).toBe(200)
-    // As main resolves it: an ungated run also gives the row a Savings category.
-    expect(await categoryName((await onlyTransaction()).category_id)).toBe('Savings')
+    // A row booked into an account gets no category named after it: the import makes categories
+    // by the rule its preview shows, and that rule never names one after an account.
+    expect((await onlyTransaction()).category_id ?? null).toBeNull()
   })
 
+  // The name comes with a type, as Map columns or a rule set gives it. Local-first used to take a
+  // category called IB as an account on its own; no name is special now (owner decision, 13 Dec
+  // 2026: personal rules belong in a rule set, not in code).
   it('books a sheet of IB rows into IB', async () => {
     await importExecute({
       rows: [
@@ -507,6 +527,7 @@ describe('a row with no Means of Payment, in local-first', () => {
         ['2026-03-20', 'Fee', '-5', 'IB'],
       ],
       mapping: { date: 0, description: 1, amount: 2, category: 3 },
+      categoryTypes: { IB: 'account' },
     })
     expect(await balanceOf('IB')).toBe(1025)
   })

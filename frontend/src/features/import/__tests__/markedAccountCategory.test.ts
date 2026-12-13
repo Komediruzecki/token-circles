@@ -1,9 +1,11 @@
 /**
- * A value the mapping step marks as an account (a transfer's destination, or a name
- * classifyCategory reads as one, like "Savings") is still the category of a row paid from another
- * account. The preview offered it as a category to create and then dropped it on the page, so when
- * any other category was new the run was gated, it was not approved, and the row imported with no
- * category. The page now offers what the importer offers, through the real local-first router.
+ * A value the mapping step marks as an account but that no row books into or from (here
+ * "Savings", which classifyCategory reads as an account) is still the category of a row paid from
+ * another account. The preview offered it as a category to create and then dropped it on the
+ * page, so when any other category was new the run was gated, it was not approved, and the row
+ * imported with no category. The page now offers what the importer offers, through the real
+ * local-first router. (A value that IS an account, like Vacation here, makes the row a transfer
+ * into it: owner decision, 13 Dec 2026.)
  */
 import { createRoot } from 'solid-js'
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
@@ -50,14 +52,11 @@ async function waitUntil(predicate: () => boolean, what: string): Promise<void> 
   throw new Error(`timed out waiting for ${what}`)
 }
 
-// Two transfers into Vacation and one expense under it: the rows use it more often as an account
-// than as a category, so the mapping step marks it as one (shared/importCategoryTypes.ts).
 const CSV = [
   'Date,Description,Amount,Category,Means of Payment,Type',
-  '2026-01-10,Travel Agent,-80,Vacation,Checking,Expense',
+  '2026-01-10,Monthly saving,-50,Savings,Checking,Expense',
   '2026-01-11,Coffee,-3,Cafes,Checking,Expense',
   '2026-01-13,Save,200,Vacation,Checking,Transfer',
-  '2026-01-20,Save more,100,Vacation,Checking,Transfer',
 ].join('\n')
 
 describe('a value marked as an account, used as a category on a row paid from another', () => {
@@ -67,10 +66,10 @@ describe('a value marked as an account, used as a category on a row paid from an
     } as unknown as Event)
     await new Promise((resolve) => setTimeout(resolve, 0))
     await waitUntil(() => !flow.loading(), 'the upload')
-    expect(flow.categoryTypes()).toMatchObject({ Vacation: 'account' })
+    expect(flow.categoryTypes()).toMatchObject({ Savings: 'account', Vacation: 'account' })
 
     await flow.goToPreview()
-    expect([...flow.newCategories()].sort()).toEqual(['Cafes', 'Vacation'])
+    expect([...flow.newCategories()].sort()).toEqual(['Cafes', 'Savings'])
     await flow.handleImport('all')
     await waitUntil(() => !flow.loading(), 'the import')
     expect(flow.error()).toBeNull()
@@ -84,7 +83,7 @@ describe('a value marked as an account, used as a category on a row paid from an
         description: string
         category_id?: number
       }[]
-    ).find((t) => t.description === 'Travel Agent')
-    expect(categories.get(expense?.category_id ?? -1)).toBe('Vacation')
+    ).find((t) => t.description === 'Monthly saving')
+    expect(categories.get(expense?.category_id ?? -1)).toBe('Savings')
   })
 })

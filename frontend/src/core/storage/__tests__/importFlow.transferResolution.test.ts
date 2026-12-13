@@ -216,14 +216,22 @@ describe('a first import, before any account exists', () => {
   ]
   const mapping = { date: 0, description: 1, amount: 2, category: 3, means_of_payment: 4, type: 5 }
 
-  it('offers BOTH sides of the transfer as accounts to create', async () => {
-    const res = await importExecute({ rows, mapping, dry_run: true })
+  // The preview offers what the import creates, by one rule: an account for a value set to
+  // Account (Map columns sets both sides of a transfer). Unmarked, it offers none and holds the
+  // row, naming both cells (the test below).
+  it('offers BOTH sides of the transfer as accounts to create once they are set to Account', async () => {
+    const unmarked = await importExecute({ rows, mapping, dry_run: true })
+    expect(((await unmarked.json()) as { new_accounts?: string[] }).new_accounts).toEqual([])
+
+    const res = await importExecute({
+      rows,
+      mapping,
+      categoryTypes: { Revolut: 'account', 'Erste Current': 'account', Food: 'expense' },
+      dry_run: true,
+    })
     const body = (await res.json()) as { new_accounts?: string[] }
     const offered = (body.new_accounts ?? []).map((n) => n.toLowerCase())
-
-    // The source comes from Means of Payment — the column nothing used to read.
     expect(offered).toContain('erste current')
-    // The destination is an account by construction: the row's own type says transfer.
     expect(offered).toContain('revolut')
     // The expense row's category stays a category.
     expect(offered).not.toContain('food')
