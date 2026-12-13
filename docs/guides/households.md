@@ -93,15 +93,18 @@ Ana's. The card then says "All settled between profiles."
 ## Undo a transfer
 
 Under **Recent cross-profile transfers**, choose **Reverse** next to the transfer, then
-**Reverse transfer**. Both sides of it go, and both balances move back.
+**Reverse transfer**. Both sides of it go, and both balances move back. The list shows the 8 most
+recent transfers.
 
-A transfer between profiles is two linked transactions, one in each profile. While you can still
-reverse it, you can't edit or delete one side on its own: reverse it instead. The list shows the 8
-most recent transfers.
+A transfer between profiles is two linked transactions, one in each profile. Reversing it takes
+someone who can change both profiles. While anyone in the household still can, nobody can edit or
+delete one side on its own: reverse it instead, or ask the person who can. Say Ana's profile is
+Private and Ben's is Household shared. Ana can reverse a transfer between them and Ben can't, so
+Ben asks Ana.
 
-If you can't reverse it any more, because the other person left the household or their profile is
-now Private or Household summary, you can edit or delete your side like any other transaction.
-Their side stays in their profile, no longer linked to yours.
+Once nobody can reverse it any more, because the other person left the household or was removed,
+or neither profile is Household shared now, you can edit or delete your side like any other
+transaction. The other side stays in its profile, no longer linked to yours.
 
 ## Leave, or remove someone
 
