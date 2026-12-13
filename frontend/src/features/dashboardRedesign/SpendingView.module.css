@@ -1,0 +1,159 @@
+/* Spending focus preset (DESIGN.md sections 4, 7, 9).
+   5+7 hero (Budget orbit + Pace), 8+4 second row (By category + Month calendar), 12 entries.
+   Zero filled money pills; plain ink or positive/negative text only. */
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 16px;
+  min-width: 0;
+}
+
+.orbitCol {
+  grid-column: span 5;
+}
+
+.paceCol {
+  grid-column: span 7;
+}
+
+.catCol {
+  grid-column: span 8;
+}
+
+.calCol {
+  grid-column: span 4;
+}
+
+.entriesCol {
+  grid-column: span 12;
+}
+
+.periodNote {
+  margin: 0 0 10px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.paceStats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 14px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.statItem {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.statLabel {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.statValue {
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary, var(--text));
+}
+
+.statDelta {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+}
+
+.statDeltaUnder {
+  color: var(--text-positive);
+}
+
+.statDeltaOver {
+  color: var(--text-negative);
+}
+
+.listRows {
+  display: flex;
+  flex-direction: column;
+}
+
+.listRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 13px;
+}
+
+.listRow:last-child {
+  border-bottom: 0;
+}
+
+.rowPrimary {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-primary, var(--text));
+  font-weight: 500;
+}
+
+.rowMeta {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.rowAmount {
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  color: var(--text-negative);
+}
+
+.ctaLink {
+  display: inline-flex;
+  align-items: center;
+  margin-top: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--primary-text);
+  text-decoration: none;
+}
+
+.ctaLink:hover {
+  text-decoration: underline;
+}
+
+@media (max-width: 1199px) and (min-width: 769px) {
+  .catCol {
+    grid-column: span 12;
+  }
+
+  .calCol,
+  .entriesCol {
+    grid-column: span 6;
+  }
+}
+
+@media (max-width: 768px) {
+  .orbitCol,
+  .paceCol,
+  .catCol,
+  .calCol,
+  .entriesCol {
+    grid-column: span 12;
+  }
+
+  .paceStats {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+}

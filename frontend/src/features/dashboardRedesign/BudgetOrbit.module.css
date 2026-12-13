@@ -1,0 +1,158 @@
+/* Budget orbit (DESIGN.md section 4 & 8):
+   Outer thin ring = cycle of days in the month (today + due bills).
+   Inner thick azure arc = spent share of the monthly budget, drawing once via stroke-dashoffset. */
+
+.wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.svgWrap {
+  position: relative;
+  width: 100%;
+  max-width: 240px;
+}
+
+.svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.outerTrack {
+  fill: none;
+  stroke: var(--border);
+  stroke-width: 2;
+}
+
+.innerTrack {
+  fill: none;
+  stroke: var(--surface-hover, var(--bg-secondary));
+  stroke-width: 12;
+}
+
+.innerArc {
+  fill: none;
+  stroke: var(--primary);
+  stroke-width: 12;
+  stroke-linecap: round;
+}
+
+.innerArcDraw {
+  animation: orbitDrawArc var(--motion-slow, 320ms)
+    var(--ease-standard, cubic-bezier(0.22, 1, 0.36, 1)) both;
+}
+
+@keyframes orbitDrawArc {
+  from {
+    stroke-dashoffset: var(--orbit-circ);
+  }
+  to {
+    stroke-dashoffset: var(--orbit-offset);
+  }
+}
+
+.todayDot {
+  fill: var(--text-primary, var(--text));
+  stroke: var(--card-bg);
+  stroke-width: 2;
+}
+
+.billGroup {
+  cursor: pointer;
+  outline: none;
+}
+
+.billHit {
+  fill: transparent;
+}
+
+.billDot {
+  fill: var(--text-secondary);
+  stroke: var(--card-bg);
+  stroke-width: 2;
+}
+
+.billDotWarm {
+  fill: var(--accent-warm);
+  stroke: var(--card-bg);
+  stroke-width: 2;
+}
+
+.billGroup:focus-visible .billDot,
+.billGroup:focus-visible .billDotWarm {
+  stroke: var(--primary);
+  stroke-width: 2.5;
+}
+
+.centerValue {
+  fill: var(--text-primary, var(--text));
+  font-family: var(--font-display);
+  font-size: 24px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.centerOver {
+  fill: var(--text-negative);
+}
+
+.centerSub {
+  fill: var(--text-secondary);
+  font-family: var(--font-inter);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.markerNote {
+  min-height: 20px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.markerStrong {
+  color: var(--text-primary, var(--text));
+  font-weight: 600;
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .innerArcDraw {
+    animation: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .outerTrack,
+  .innerTrack {
+    stroke: CanvasText;
+  }
+
+  .innerArc {
+    stroke: Highlight;
+  }
+
+  .todayDot,
+  .billDot,
+  .billDotWarm {
+    fill: Highlight;
+    stroke: Canvas;
+  }
+}

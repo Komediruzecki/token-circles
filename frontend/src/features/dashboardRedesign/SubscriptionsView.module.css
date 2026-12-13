@@ -1,0 +1,288 @@
+/* Subscriptions focus preset (DESIGN.md sections 4, 7, 9).
+   No donut chart. 8+4 hero (Next 30 days timeline + Every month ranked bars), 12-col table.
+   Multiple charges on one day collapse into an accessible cluster button; phone uses a dated list. */
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 16px;
+  min-width: 0;
+}
+
+.nextCol {
+  grid-column: span 8;
+}
+
+.monthlyCol {
+  grid-column: span 4;
+}
+
+.tableCol {
+  grid-column: span 12;
+}
+
+.timelineDesktop {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.timelineTrackWrap {
+  position: relative;
+  padding: 28px 20px 28px;
+}
+
+.timelineAxis {
+  position: relative;
+  height: 2px;
+  background: var(--border);
+  border-radius: 999px;
+}
+
+.timelineTicks {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 12px;
+  font-size: 11px;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.tokenWrap {
+  position: absolute;
+  top: 50%;
+  transform: translate(-50%, -50%);
+}
+
+.tokenBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 34px;
+  height: 34px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--card-bg);
+  color: var(--text-primary, var(--text));
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color var(--motion-fast, 120ms)
+    var(--ease-standard, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+.tokenBtn:hover {
+  background: var(--surface-hover, var(--bg-secondary));
+}
+
+.tokenBtn:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.tokenBtnSelected {
+  border-color: var(--primary);
+  background: var(--surface-hover, var(--bg-secondary));
+}
+
+.warmDot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent-warm);
+  flex-shrink: 0;
+}
+
+.clusterDetail {
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-secondary);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.clusterHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.clusterClose {
+  min-height: 28px;
+  padding: 2px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.clusterClose:hover {
+  background: var(--surface-hover, var(--card-bg));
+  color: var(--text-primary, var(--text));
+}
+
+.timelinePhone {
+  display: none;
+  flex-direction: column;
+}
+
+.monthlyHero {
+  margin-bottom: 14px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.monthlyValue {
+  font-family: var(--font-display);
+  font-size: 26px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary, var(--text));
+  line-height: 1.2;
+}
+
+.monthlySub {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.listRows {
+  display: flex;
+  flex-direction: column;
+}
+
+.listRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 13px;
+}
+
+.listRow:last-child {
+  border-bottom: 0;
+}
+
+.rowPrimary {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-primary, var(--text));
+  font-weight: 500;
+}
+
+.rowMeta {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.rowAmount {
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  color: var(--text-primary, var(--text));
+}
+
+.tableWrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.table th {
+  text-align: left;
+  padding: 8px 10px 8px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.table td {
+  padding: 10px 10px 10px 0;
+  border-bottom: 1px solid var(--border);
+  color: var(--text-primary, var(--text));
+  vertical-align: middle;
+}
+
+.table tr:last-child td {
+  border-bottom: 0;
+}
+
+.numCol {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.table th.numCol {
+  text-align: right;
+}
+
+.ctaLink {
+  display: inline-flex;
+  align-items: center;
+  margin-top: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--primary-text);
+  text-decoration: none;
+}
+
+.ctaLink:hover {
+  text-decoration: underline;
+}
+
+@media (max-width: 1199px) and (min-width: 769px) {
+  .nextCol {
+    grid-column: span 7;
+  }
+
+  .monthlyCol {
+    grid-column: span 5;
+  }
+}
+
+@media (max-width: 768px) {
+  .nextCol,
+  .monthlyCol,
+  .tableCol {
+    grid-column: span 12;
+  }
+
+  .timelineDesktop {
+    display: none;
+  }
+
+  .timelinePhone {
+    display: flex;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tokenBtn {
+    transition: none;
+  }
+}
