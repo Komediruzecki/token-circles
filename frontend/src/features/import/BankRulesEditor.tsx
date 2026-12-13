@@ -51,6 +51,23 @@ const copyRule = (rule: CategoryRuleDraft): CategoryRuleDraft => ({
   ...(rule.loadedCategory !== undefined ? { loadedCategory: rule.loadedCategory } : {}),
 })
 
+/**
+ * What a rule file changes in the sheet parts the editor does not show: names given a type,
+ * account types and handling settings. Empty when it changes none, or the answer has no counts.
+ */
+export function sheetPartsSummary(diff: BankRulesImportPreview['diff']): string {
+  const names = diff.nameRolesChanged ?? 0
+  const accounts = diff.accountTypesChanged ?? 0
+  const settings = diff.handlingChanged ?? []
+  return [
+    names > 0 ? ` · Types for ${names} ${names === 1 ? 'name' : 'names'}` : '',
+    accounts > 0
+      ? ` · Account types for ${accounts} ${accounts === 1 ? 'account' : 'accounts'}`
+      : '',
+    settings.length > 0 ? ` · Handling: ${settings.join(', ')}` : '',
+  ].join('')
+}
+
 export function BankRulesEditor(props: { flow: ImportFlow; onRecalculate?: () => void }) {
   const flow = props.flow
   const isCloud = () => getStorageMode() === 'self-hosted'
@@ -412,8 +429,9 @@ export function BankRulesEditor(props: { flow: ImportFlow; onRecalculate?: () =>
                 </p>
                 <p>
                   <strong>JSON vs. CSV:</strong> Export JSON backs up the full profile rule set
-                  (mode, base group, category rules, and transfer counterparts). Export CSV creates
-                  a two-column <code>category,keyword</code> sheet for quick spreadsheet editing.
+                  (mode, base group, category rules, transfer counterparts, and how a sheet import
+                  reads names, account types and rows). Export CSV creates a two-column{' '}
+                  <code>category,keyword</code> sheet for quick spreadsheet editing.
                 </p>
                 <p>
                   <strong>Import preview:</strong> Uploading a file always previews changes before
@@ -466,6 +484,7 @@ export function BankRulesEditor(props: { flow: ImportFlow; onRecalculate?: () =>
                   {pending().preview.diff.addedCounterparts > 0
                     ? ` · +${pending().preview.diff.addedCounterparts} counterparts`
                     : ''}
+                  {sheetPartsSummary(pending().preview.diff)}
                 </p>
                 <Show when={pending().preview.diff.warnings.length > 0}>
                   <ul class={styles.rulesWarnings}>

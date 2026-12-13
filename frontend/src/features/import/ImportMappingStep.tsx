@@ -232,7 +232,7 @@ export function ImportMappingStep(props: { flow: ImportFlow; embedded?: boolean 
                             <div class={styles.accountConfig}>
                               <select
                                 class={styles.accountTypeSelect}
-                                value={flow.accountTypes()[category] || 'giro'}
+                                value={flow.accountTypeOf(category)}
                                 onchange={(e) => {
                                   const v = { ...flow.accountTypes() }
                                   v[category] = e.currentTarget.value
@@ -243,9 +243,7 @@ export function ImportMappingStep(props: { flow: ImportFlow; embedded?: boolean 
                                   {(choice) => (
                                     <option
                                       value={choice.value}
-                                      selected={
-                                        choice.value === (flow.accountTypes()[category] || 'giro')
-                                      }
+                                      selected={choice.value === flow.accountTypeOf(category)}
                                     >
                                       {choice.label}
                                     </option>
