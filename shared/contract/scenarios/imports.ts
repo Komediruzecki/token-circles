@@ -428,6 +428,48 @@ export const imports = [
   }),
 
   scenario(
+    'an account nobody has used takes the start date the import gives it, in any case',
+    async (api, expect) => {
+      // Accounts the profile has, with no starting balance and no transactions yet. The Worker read
+      // a date only under the exact name the balance was given under, and neither runtime wrote a
+      // date that came with no other balance: the account kept the start date it had.
+      for (const name of ['Everyday', 'Pocket', 'Jar']) await account(api, expect, name, 0);
+      // An account with a starting balance of its own keeps its start.
+      await account(api, expect, 'Held', 100);
+      const names = ['Everyday', 'Pocket', 'Jar', 'Held'];
+      await execute(api, expect, {
+        rows: names.map((name) => ['2026-03-05', 'Coffee', '-3', 'Food', name, 'expense']),
+        categoryTypes: {
+          Food: 'expense',
+          Everyday: 'account',
+          Pocket: 'account',
+          Jar: 'account',
+          Held: 'account',
+        },
+        accountTypes: {},
+        accountBalances: { Everyday: '500', pocket: '200' },
+        accountBalanceDates: {
+          everyday: '2026-01-31',
+          Pocket: '2026-02-28',
+          ' JAR ': '2026-03-01',
+          Held: '2026-03-01',
+        },
+      });
+      const starts: Record<string, unknown> = {};
+      for (const name of names) {
+        const found = await accountNamed(api, expect, name);
+        starts[name] = [Number(found.starting_balance), found.starting_date];
+      }
+      expect(starts).toEqual({
+        Everyday: [500, '2026-01-31'],
+        Pocket: [200, '2026-02-28'],
+        Jar: [0, '2026-03-01'],
+        Held: [100, null],
+      });
+    }
+  ),
+
+  scenario(
     'an import log keeps the bank formats its session read, and drops any the app does not read',
     async (api, expect) => {
       const sent = [

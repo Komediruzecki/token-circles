@@ -8,8 +8,9 @@ import { parseImportCsv } from '../../../../../shared/importCsv'
 import { readImportDate } from '../../../../../shared/importDate'
 import { planImport } from '../../../../../shared/importPlan'
 import {
-  existingAccountStartingBalance,
+  existingAccountStart,
   startingBalanceKeptNote,
+  startingBalancesGiven,
 } from '../../../../../shared/importRowChecks'
 import { checkSheetFetch, SHEET_UNREADABLE } from '../../../../../shared/importSourceSchema'
 import { IMPORT_UPLOAD_MESSAGES, uploadRefusal } from '../../../../../shared/importUpload'
@@ -464,32 +465,25 @@ export async function importExecute(body: unknown): Promise<Response> {
       }
     }
 
-    // A starting balance given for an account that already exists: an unused one takes it, one in
-    // use keeps its own and the import says so. Mirrors the Worker (existingAccountStartingBalance).
-    // A value that does not read as a number is left alone, as it always was for existing accounts.
-    const balanceDateOf = (name: string): string => {
-      const lower = name.toLowerCase()
-      for (const [k, v] of Object.entries(accountBalanceDates)) {
-        if (k.trim().toLowerCase() === lower && v) return v
-      }
-      return localToday()
-    }
+    // A starting balance and date given for an account that already exists, read by name without
+    // case, as the Worker reads them (startingBalancesGiven): an unused account takes them, one in
+    // use keeps its own and the import says so (existingAccountStart). A balance that does not read
+    // as a number leaves the account alone, as it always did.
     const startingBalanceUpdates: Array<{
       record: Record<string, unknown>
       amount: number
       date: string
     }> = []
-    for (const [rawName, rawBalance] of Object.entries(accountBalances)) {
-      const name = rawName.trim()
-      const lower = name.toLowerCase()
-      const id = accountIdByKey.get(lower)
-      if (id === undefined || !toStr(rawBalance).trim()) continue
-      if (rows.length > 0 && !plan.namesInRows.has(lower)) continue
-      const amount = parseImportNumber(toStr(rawBalance).trim())
-      if (amount === null) continue
+    for (const [key, given] of startingBalancesGiven(accountBalances, accountBalanceDates)) {
+      const id = accountIdByKey.get(key)
+      if (id === undefined) continue
+      if (rows.length > 0 && !plan.namesInRows.has(key)) continue
+      const amount = given.balance === '' ? null : parseImportNumber(given.balance)
+      if (given.balance !== '' && amount === null) continue
+      if (amount === null && given.date === '') continue
       const record = existingAccounts.find((a) => a.id === id)
       if (!record) continue
-      const outcome = existingAccountStartingBalance(
+      const start = existingAccountStart(
         {
           startingBalance:
             typeof record.starting_balance === 'number' ? record.starting_balance : 0,
@@ -497,11 +491,13 @@ export async function importExecute(body: unknown): Promise<Response> {
             (t) => t.account_id === id || t.transfer_account_id === id
           ),
         },
-        amount
+        { balance: amount, date: given.date },
+        localToday()
       )
-      if (outcome === 'keep') warnings.push({ reason: startingBalanceKeptNote(name, amount) })
-      if (outcome === 'apply') {
-        startingBalanceUpdates.push({ record, amount, date: balanceDateOf(name) })
+      if (start === 'keep' && amount !== null) {
+        warnings.push({ reason: startingBalanceKeptNote(given.name, amount) })
+      } else if (start !== null && start !== 'keep') {
+        startingBalanceUpdates.push({ record, amount: start.balance, date: start.date })
       }
     }
     // Values set to Account that rows with a Means of Payment use as their category: one note each.
