@@ -397,6 +397,7 @@ export interface PlannedAccount {
   key: string;
   type: AccountType;
   balance: number;
+  /** The date given for it, else the day before its first row in the import (`startDates`). */
   balanceDate: string;
 }
 
@@ -700,6 +701,14 @@ export interface ImportPlan {
   handling: ImportHandling;
   /** Every Category and Means of Payment value of a readable row, lower case. */
   namesInRows: Set<string>;
+  /**
+   * The start date an account takes when the import gives it none, by name in lower case: the day
+   * before the first row that books into or from it (owner decision 6, 13 Dec 2026), so its
+   * starting balance comes before its rows rather than on the import day after them. A name no row
+   * books with is not here: its account starts on the import day. The accounts the import creates
+   * take it, and both runtimes give it to an unused account they give a starting balance.
+   */
+  startDates: Map<string, string>;
 }
 
 const text = (value: unknown): string => {
@@ -756,6 +765,12 @@ const dedupKey = (...parts: string[]): string => parts.join('\x00');
 function dayNumber(iso: string): number {
   const [y, m, d] = iso.split('-').map(Number);
   return Date.UTC(y ?? NaN, (m ?? NaN) - 1, d ?? NaN) / 86_400_000;
+}
+
+/** The ISO date of the day before `iso`, or '' when there is no date to go by. */
+function dayBefore(iso: string | undefined): string {
+  const day = iso ? dayNumber(iso) : NaN;
+  return Number.isFinite(day) ? new Date((day - 1) * 86_400_000).toISOString().slice(0, 10) : '';
 }
 
 function listOf(names: readonly string[]): string {
@@ -1090,25 +1105,38 @@ export function planImport(
   const rowTypeOf = (row: ReadableRow) =>
     typeOfRow(row.rawType, typeOf(row.cat), row.amountRaw, namedIncome(row.cat));
   const usedAsAccount = new Set<string>();
+  // The first row each name books into or from: an account given no start date starts the day
+  // before it (`startDates`).
+  const firstRows = new Map<string, string>();
+  const useAsAccount = (key: string, date: string) => {
+    usedAsAccount.add(key);
+    const first = firstRows.get(key);
+    if (first === undefined || date < first) firstRows.set(key, date);
+  };
   const categoryOfPaidRows = new Set<string>();
   const namesInRows = new Set<string>();
   for (const row of readable) {
     if (row.mop) {
-      usedAsAccount.add(row.mop);
+      useAsAccount(row.mop, row.date);
       namesInRows.add(row.mop);
     }
     if (row.cat) {
       namesInRows.add(row.cat);
-      if (row.rawType === 'transfer' || !row.mop) usedAsAccount.add(row.cat);
+      if (row.rawType === 'transfer' || !row.mop) useAsAccount(row.cat, row.date);
       else if (
         namedAccount(row.cat) &&
         handling.accountInCategory === 'transfer' &&
         rowTypeOf(row) === 'expense'
       ) {
-        usedAsAccount.add(row.cat);
+        useAsAccount(row.cat, row.date);
       }
       if (row.mop && row.rawType !== 'transfer') categoryOfPaidRows.add(row.cat);
     }
+  }
+  const startDates = new Map<string, string>();
+  for (const [key, first] of firstRows) {
+    const start = dayBefore(first);
+    if (start) startDates.set(key, start);
   }
   const accountErrors: ImportAccountError[] = [];
   const accounts: PlannedAccount[] = [];
@@ -1143,7 +1171,7 @@ export function planImport(
       key,
       type: accountType ?? DEFAULT_ACCOUNT_TYPE,
       balance: balance ?? 0,
-      balanceDate: text(balanceDates.get(key)).trim() || today,
+      balanceDate: text(balanceDates.get(key)).trim() || startDates.get(key) || today,
     };
     accounts.push(planned);
     plannedByKey.set(key, planned);
@@ -2354,5 +2382,6 @@ export function planImport(
     issues,
     handling,
     namesInRows,
+    startDates,
   };
 }

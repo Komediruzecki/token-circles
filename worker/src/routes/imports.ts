@@ -338,8 +338,9 @@ export interface ExecuteImportInput {
   defaultCurrency?: any;
   /**
    * Today on the importing person's calendar, YYYY-MM-DD: the date a row without one is given, and
-   * an account's starting-balance date. The UTC date when absent, for the imports nobody is
-   * watching (the sheet-sync cron, email-in).
+   * the starting-balance date of an account no row books with (one a row books with starts the day
+   * before its first row, shared/importPlan.ts startDates). The UTC date when absent, for the
+   * imports nobody is watching (the sheet-sync cron, email-in).
    */
   today?: string;
   /**
@@ -570,7 +571,7 @@ export async function executeImport(
     const start = existingAccountStart(
       { startingBalance: account.starting_balance, hasTransactions: account.n > 0 },
       { balance: amount, date: given.date },
-      todayStr
+      plan.startDates.get(key) ?? todayStr
     );
     if (start === 'keep' && amount !== null) {
       warnings.push({ reason: startingBalanceKeptNote(given.name, amount) });

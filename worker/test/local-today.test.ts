@@ -137,6 +137,15 @@ async function bill(name: string, dueDate: string, extra: Record<string, unknown
   return res.meta.last_row_id as number;
 }
 
+async function startingDateOf(account: string): Promise<string | undefined> {
+  const row = await env.DB.prepare(
+    'SELECT starting_date FROM accounts WHERE profile_id = ? AND name = ?'
+  )
+    .bind(PROFILE, account)
+    .first<{ starting_date: string }>();
+  return row?.starting_date;
+}
+
 async function storedDates(): Promise<string[]> {
   const rows = await env.DB.prepare(
     'SELECT date FROM transactions WHERE profile_id = ? ORDER BY id'
@@ -700,7 +709,7 @@ describe('more routes that answer on the person’s calendar', () => {
     expect(utc.status).toBe(400);
   });
 
-  it('an account an /api/v1 upload creates opens on the uploader’s today (/api/v1/import)', async () => {
+  it('an account an /api/v1 upload creates starts the day before its first row (/api/v1/import)', async () => {
     await at(LATE_ON_THE_7TH);
     // The API token the capability names: the route reads it when the capability is used.
     await apiTokenRow('tok-today', USER);
@@ -720,12 +729,31 @@ describe('more routes that answer on the person’s calendar', () => {
       });
     };
     expect((await upload(TOKYO)).status).toBe(200);
-    const opened = await env.DB.prepare(
-      "SELECT starting_date FROM accounts WHERE profile_id = ? AND name = 'Wallet'"
-    )
-      .bind(PROFILE)
-      .first<{ starting_date: string }>();
-    expect(opened?.starting_date).toBe('2026-10-08');
+    // Owner decision 6 (13 Dec 2026): the day before the row, not the uploader's today, so its
+    // starting balance comes before the row on any calendar.
+    expect(await startingDateOf('Wallet')).toBe('2026-09-30');
+  });
+
+  it('an account whose only row has no date starts the day before the person’s today (/api/import/execute)', async () => {
+    await at(LATE_ON_THE_7TH);
+    const dateless = (description: string, account: string) => ({
+      rows: [{ date: '', description, amount: '-3.50', paid: account }],
+      mapping: {
+        date: 'date',
+        description: 'description',
+        amount: 'amount',
+        means_of_payment: 'paid',
+      },
+      categoryTypes: { [account]: 'account' },
+      dry_run: false,
+    });
+    // In Tokyo it is already the 8th: the row is dated the 8th, and its account starts the 7th.
+    await json('POST', '/api/import/execute', TOKYO, dateless('Coffee', 'Wallet'));
+    // On the UTC calendar it is still the 7th: the row is dated the 7th, its account starts the 6th.
+    await json('POST', '/api/import/execute', undefined, dateless('Tea', 'Purse'));
+    expect(await storedDates()).toEqual(['2026-10-08', '2026-10-07']);
+    expect(await startingDateOf('Wallet')).toBe('2026-10-07');
+    expect(await startingDateOf('Purse')).toBe('2026-10-06');
   });
 
   it('a saved retirement plan derives the birth month from the local month (PUT /api/retirement/settings)', async () => {

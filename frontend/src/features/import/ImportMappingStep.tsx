@@ -267,7 +267,7 @@ export function ImportMappingStep(props: { flow: ImportFlow; embedded?: boolean 
                                 type="date"
                                 class={styles.accountDateInput}
                                 placeholder="Start date"
-                                title="Date the account was opened or when tracking began"
+                                title="Date the account was opened or when tracking began. Left empty, it starts the day before its first row in this import."
                                 value={flow.accountBalanceDates()[category] || ''}
                                 onchange={(e) => {
                                   const v = { ...flow.accountBalanceDates() }

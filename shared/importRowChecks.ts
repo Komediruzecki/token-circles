@@ -81,20 +81,22 @@ export function startingBalancesGiven(
 /**
  * What an import writes to an account that already exists, from the starting balance and date it
  * gives that account. An unused account (starting balance 0, no transactions) takes a balance
- * given, dated with the date given, or the import day when none is; given a date and no other
- * balance, it takes the date. Both runtimes left such a date out, and the account kept the start
- * date it had, often the day an earlier import made it. An account in use keeps its own: 'keep'
- * when the balance given differs from its own (startingBalanceKeptNote). Null: nothing to write.
+ * given, dated with the date given, or when none is, with `startDefault`: the day before the
+ * account's first row in the import (shared/importPlan.ts startDates), or the import day when no
+ * row books with it. Given a date and no other balance, it takes the date. Both runtimes left such
+ * a date out, and the account kept the start date it had, often the day an earlier import made it.
+ * An account in use keeps its own: 'keep' when the balance given differs from its own
+ * (startingBalanceKeptNote). Null: nothing to write.
  */
 export function existingAccountStart(
   account: { startingBalance: number | null; hasTransactions: boolean },
   given: { balance: number | null; date: string },
-  today: string
+  startDefault: string
 ): { balance: number; date: string } | 'keep' | null {
   if (given.balance !== null) {
     const outcome = existingAccountStartingBalance(account, given.balance);
     if (outcome === 'keep') return 'keep';
-    if (outcome === 'apply') return { balance: given.balance, date: given.date || today };
+    if (outcome === 'apply') return { balance: given.balance, date: given.date || startDefault };
   }
   const unused = (account.startingBalance ?? 0) === 0 && !account.hasTransactions;
   return unused && given.date !== '' ? { balance: 0, date: given.date } : null;
