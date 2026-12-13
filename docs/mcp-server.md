@@ -130,7 +130,8 @@ Two query parameters tune it:
   give nothing away. An unknown id is rejected rather than silently falling through.
 
 The account named by `account=` is created if it does not exist yet, so the rows always belong to
-something. On the generic CSV path, where the means-of-payment values are whatever the file says
+something. An account an upload creates starts the day before its first row in the file. On the
+generic CSV path, where the means-of-payment values are whatever the file says
 rather than a name you chose, creating accounts from them stays opt-in behind
 `autoCreateAccounts=true`; without it those rows import unattached, and the response lists them
 under `newAccounts`.
@@ -191,6 +192,14 @@ stays as it is, and a row deleted in the app stays deleted. A stable `importId` 
 retry under it adds only the rows an earlier attempt did not land, and `undo_import` removes the
 batch, sources included, so importing the same file again brings its rows back.
 
+What a delete leaves behind depends on the delete. A row deleted on its own, or with a selection,
+keeps a record holding only what matching reads: its date, description, amount, currency, account,
+the fingerprint of its line, any external id, and where it came from. The line itself, its Type
+and Category cells and its counterparty are cleared. Deleting every transaction of a profile keeps
+no records, and neither do `undo_import`, clearing the profile's data or deleting the profile: the
+next import brings those rows back. The transfer decisions keyed by the records go with them; a
+single delete keeps the decisions already taken.
+
 A row is recognised by every cell of the line it came from, so a file read with a different column
 mapping is still matched row by row; identical lines are told apart by their place in the file.
 When a file gains or moves a column, its rows are matched by date, description, currency, Means of
@@ -220,11 +229,13 @@ again from its source with today's rules. The pair is then kept apart. Both tool
 unless `dryRun: false` is sent. Undoing an import takes its links apart first, so the other
 import's row stays whole.
 
-To bring back rows that were deleted in the app without undoing their whole import (or after
-deleting every transaction of a profile), call `list_deleted_sources` to see them and their ids,
-then `restore_deleted_sources` with `ids`, or with `all: true`. Nothing is imported then: the next
-import of the file, or sync of the sheet, brings those rows back as new transactions. An id of a
-row that was not deleted, or of another profile, refuses the whole call.
+To bring back rows that were deleted in the app without undoing their whole import, call
+`list_deleted_sources` to see them and their ids, then `restore_deleted_sources` with `ids`, or
+with `all: true`. The Import page does the same under Deleted rows your imports skip, with Import
+again. Nothing is imported then: the next import of the file, or sync of the sheet, brings those
+rows back as new transactions. A transfer decision naming a restored row goes with its record, so
+the next import can pair the row afresh. An id of a row that was not deleted, or of another
+profile, refuses the whole call.
 
 An uploaded file may carry two more columns. `State` (`pending`, `booked` or `completed`,
 `reverted`, `declined` or `failed`) lets a pending payment that books later, with its final date

@@ -9,6 +9,53 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
+### Import: what a delete leaves behind (F3)
+
+- **D1 migration `0047_minimal_tombstones.sql`** recreates `transaction_sources_keep_when_deleted`:
+  a source whose transaction is deleted turns `deleted`, loses `transaction_id`, and keeps only what
+  matching and the restore list read. It sets `raw_row` to NULL and `raw_type`, `raw_category` and
+  `raw_counterparty` to `''` (`TOMBSTONE_CLEARED`, `shared/transactionSources.ts`). It keeps `kind`,
+  `source_ref` and `external_id` (the external-id pass, within its connection), `raw_fingerprint`
+  and `occurrence` (the fingerprint pass), `posted_date`, `raw_description`, `raw_currency`,
+  `raw_account` and `raw_amount` (`sourceKey` and the amount check, the pending-booking pass, the
+  restore list), `state` (the pending-booking pass), `import_id` (an undo purges its batch), and
+  `row_number`, `side`, `status`, `created_at` and `updated_at` (no content; `side` is NOT NULL).
+  The migration clears the same columns on every source already deleted, leaving `updated_at`.
+- **Local-first IndexedDB version 16.** `keepSourcesOfDeleted` writes the same minimal record
+  (`minimalTombstone`), and the upgrade minimizes every stored deleted source (`needsMinimizing`).
+- **Delete all transactions purges** (`DELETE /api/transactions`, local `deleteAllTransactions`):
+  the profile's `transfer_reviews` and `transaction_sources` are deleted before its transactions, so
+  the triggers find nothing to keep and the next import brings every row back. A single or bulk
+  delete keeps the minimal record and the decided reviews, as L2 does. Undo, clearing a profile,
+  deleting a profile, clearing all data and deleting the user already purged both tables; a
+  contract scenario now counts both after Delete all, clearing a profile, deleting a profile and
+  clearing all data, in both runtimes. Deleting an account keeps its
+  deleted rows' records (owner decision 3); an account with transactions still answers 409.
+- **Restore** (`POST /api/transaction-sources/restore`, local and MCP) also deletes the transfer
+  reviews naming a restored source, decisions included, so the next import pairs the row afresh.
+  `GET /api/transaction-sources/deleted` items no longer carry `raw_counterparty`.
+- **A pending row that books after its row was deleted** keeps the record minimal: the planner's
+  source update for a deleted source writes `TOMBSTONE_CLEARED` (`PlannedSourceUpdate.rawRow` may
+  be null). A backup made before 0047 restores its deleted sources minimal, in both runtimes.
+- **`pickedCategoryTypes`** (owner decision 5): `/api/import/execute`, local `importExecute` and
+  `ExecuteImportInput` take the names whose type the person picked by hand. In the planner a name
+  picked as Account counts as one `ruleRoles` calls an account, and a name picked as Income as one
+  it sets to Income; an untouched pill stays a default. The Import page records each pick in
+  `handleCategoryTypeToggle`, forgets them when a file is typed afresh, and sends them with the dry
+  run and the import. Saved sheets do not store picks, so Sync, the daily sync and the Sync
+  estimate (`rowsASyncBringsIn`) read saved types as defaults; v1 and the MCP send none.
+- **Start dates** (owner decision 6): `ImportPlan.startDates` holds, by name, the day before the
+  first row that books into or from it. An account the import creates takes the date given, else
+  that day, else the import day (a name no row books with). Both runtimes give an unused existing
+  account the same default when the import gives it a balance and no date
+  (`existingAccountStart`'s `startDefault`); a date given still wins, as F2 made it.
+- **UI.** The Import page lists deleted sources under Deleted rows your imports skip
+  (`features/import/DeletedRows.tsx`), with Import again per row and for all; rows wrap on a
+  360 px screen and each button is 44 px tall. The delete confirmations take their lines from
+  `core/deleteDisclosure.ts`: single and bulk transaction deletes, Delete all transactions, clear
+  and delete profile, reset all, undo an import and delete an account (`ConfirmButton` takes a
+  `title`; `Transaction.import_id` is typed). The `deleted_before` note names Import again first.
+
 ### Households: a View only sharing level, and one write gate (PR #762)
 
 maff, 13 Dec 2026, 20:45: "view (read only), then read and write, then totals only as a special
@@ -237,7 +284,8 @@ button. And his requirement: the Dashboard must always show, whichever API fails
   `create_transactions` `mcp` with `token:<id>`. The bank adapters still skip pending rows.
 - **Deletes and purges.** Every delete keeps a row's sources, marked deleted: the trigger in the
   Worker, `keepSourcesOfDeleted` in local-first's single, bulk and delete-all deletes and the
-  cross-profile transfer delete. Undoing an import (Recent imports and the MCP's `undo_import`,
+  cross-profile transfer delete (F3 above: Delete all transactions now purges, and a kept record
+  is minimal). Undoing an import (Recent imports and the MCP's `undo_import`,
   both through `importBatchDeletes`) deletes the batch's sources with its rows; clearing a
   profile's data, clearing all local data (a restore), deleting a profile and deleting the user
   (whose profiles go with them) delete them all. A bank account cannot be deleted while
