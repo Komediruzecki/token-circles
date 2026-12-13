@@ -207,14 +207,48 @@ describe('what each row becomes', () => {
 
 describe('what an import creates', () => {
   it('creates an account set to Account that a row books into, and lists it', () => {
-    const result = plan([row('Pot', 'Checking', 'Transfer')], {
+    const result = plan([row('Pot', 'Checking', 'Transfer', { date: '2026-05-12' })], {
       categoryTypes: { Pot: 'account' },
       accountTypes: { Pot: 'savings' },
     })
     expect(result.accounts).toEqual([
-      { name: 'Pot', key: 'pot', type: 'savings', balance: 0, balanceDate: '2026-12-13' },
+      { name: 'Pot', key: 'pot', type: 'savings', balance: 0, balanceDate: '2026-05-11' },
     ])
     expect(result.rows[0].transferAccount).toEqual({ planned: 'pot' })
+  })
+
+  it('starts an account it creates the day before its first row, unless a date is given', () => {
+    const result = plan(
+      [
+        row('Pot', 'Checking', 'Transfer', { date: '2026-05-20' }),
+        row('Groceries', 'Pot', 'Expense', { date: '2026-05-14' }),
+        row('Tin', 'Checking', 'Transfer', { date: '2026-01-01' }),
+        row('Box', 'Checking', 'Transfer', { date: '2026-02-09' }),
+      ],
+      {
+        categoryTypes: { Pot: 'account', Tin: 'account', Box: 'account' },
+        accountBalanceDates: { Box: '2025-06-30' },
+      }
+    )
+    expect(result.accounts.map((a) => [a.name, a.balanceDate])).toEqual([
+      ['Pot', '2026-05-13'],
+      ['Tin', '2025-12-31'],
+      ['Box', '2025-06-30'],
+    ])
+    // The same date for an account the profile has, for an unused one that takes a balance.
+    expect(result.startDates.get('checking')).toBe('2025-12-31')
+    // With no rows there is no first row: the account starts on the import day.
+    const rowless = plan([], { categoryTypes: { Pot: 'account' } })
+    expect(rowless.accounts.map((a) => a.balanceDate)).toEqual(['2026-12-13'])
+    expect(rowless.startDates.size).toBe(0)
+  })
+
+  it('starts an account the day before a row with no date, which is dated the import day', () => {
+    const result = plan([row('Pot', 'Checking', 'Transfer', { date: '' })], {
+      categoryTypes: { Pot: 'account' },
+    })
+    expect(result.rows[0].date).toBe('2026-12-13')
+    expect(result.accounts.map((a) => a.balanceDate)).toEqual(['2026-12-12'])
   })
 
   it('creates no account for a value set to Account that rows only use as a category', () => {

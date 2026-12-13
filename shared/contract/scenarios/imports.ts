@@ -530,6 +530,47 @@ export const imports = [
   ),
 
   scenario(
+    'an account an import starts with no date given starts the day before its first row',
+    async (api, expect) => {
+      // Dated on the import day, a starting balance came after the rows it comes before (owner
+      // decision 6, 13 Dec 2026). An account the import creates and an unused one it gives a
+      // balance both start the day before their first row; a date given still wins.
+      await account(api, expect, 'Everyday', 1000);
+      await account(api, expect, 'Spare', 0);
+      await execute(api, expect, {
+        rows: [
+          ['2026-08-19', 'To pocket', '20', 'Pocket', 'Everyday', 'transfer'],
+          ['2026-08-14', 'To pocket', '30', 'Pocket', 'Everyday', 'transfer'],
+          ['2026-08-16', 'To jar', '10', 'Jar', 'Everyday', 'transfer'],
+          ['2026-08-17', 'Bakery', '-4', 'Food', 'Spare', 'expense'],
+        ],
+        categoryTypes: {
+          Pocket: 'account',
+          Jar: 'account',
+          Food: 'expense',
+          Everyday: 'account',
+          Spare: 'account',
+        },
+        accountTypes: {},
+        accountBalances: { Pocket: '50', Spare: '75' },
+        accountBalanceDates: { Jar: '2026-07-31' },
+      });
+      const starts: Record<string, unknown> = {};
+      for (const name of ['Pocket', 'Jar', 'Spare', 'Everyday']) {
+        const found = await accountNamed(api, expect, name);
+        starts[name] = [Number(found.starting_balance), found.starting_date];
+      }
+      expect(starts).toEqual({
+        Pocket: [50, '2026-08-13'],
+        Jar: [0, '2026-07-31'],
+        Spare: [75, '2026-08-16'],
+        // In use before the import, with nothing given for it: it keeps its own start.
+        Everyday: [1000, null],
+      });
+    }
+  ),
+
+  scenario(
     'an import log keeps the bank formats its session read, and drops any the app does not read',
     async (api, expect) => {
       const sent = [

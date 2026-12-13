@@ -527,7 +527,7 @@ export async function importExecute(body: unknown): Promise<Response> {
           ),
         },
         { balance: amount, date: given.date },
-        localToday()
+        plan.startDates.get(key) ?? localToday()
       )
       if (start === 'keep' && amount !== null) {
         warnings.push({ reason: startingBalanceKeptNote(given.name, amount) })
