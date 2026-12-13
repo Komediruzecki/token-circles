@@ -822,8 +822,10 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
     const mapping = autoDetectMapping(headers)
     setColumnMapping(mapping)
 
-    // Initialize category types when category column is auto-detected
-    if (mapping['category'] !== undefined) setCategoryTypes(classifyAfresh())
+    // Type the rows' values when the category column is auto-detected. New rows start from their
+    // own types: without the column found, the last file's stayed, and picking the column keeps the
+    // types it finds (handleColumnMappingChange).
+    setCategoryTypes(mapping['category'] !== undefined ? classifyAfresh() : {})
   }
 
   // Apply a saved source's column mapping (persisted BY HEADER NAME) to the freshly fetched
@@ -2039,15 +2041,15 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
     mapping[field] = index
     setColumnMapping(mapping)
 
-    // Detect category types when category column changes
-    if (field === 'category') {
-      const newCategoryTypes: Record<string, 'income' | 'expense' | 'account'> = {}
-      const allCategories = detectCategories()
-      allCategories.forEach((cat) => {
-        newCategoryTypes[cat] = classifyCategory(cat)
-      })
-      setCategoryTypes(newCategoryTypes)
-    }
+    /*
+     * Another Category column. Every name typed before keeps its type, whoever gave it: the person,
+     * the profile or the rule set. Only a name new to the column is typed, the way a fresh import
+     * types it. The types were rebuilt from the keyword guess alone, which dropped the Means of
+     * Payment accounts (shown as Expense from then on) and every role the person, the profile or
+     * the rule set had given. A name the new column lacks keeps its type for when it comes back:
+     * picking the same column again means picking another one first.
+     */
+    if (field === 'category') setCategoryTypes({ ...classifyAfresh(), ...categoryTypes() })
   }
 
   // Category type toggle. A name set to Account after the Tracking start date was chosen takes
