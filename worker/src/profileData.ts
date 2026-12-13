@@ -226,6 +226,31 @@ async function deleteReceiptObjects(bucket: R2Bucket | undefined, keys: string[]
   }
 }
 
+/**
+ * Before the given profiles' transactions are deleted: the other half of each transfer between
+ * profiles that lives in a profile NOT being deleted becomes an ordinary transaction. Left linked,
+ * it points at a group with one half, which no screen lists and the single-half guard refuses to
+ * edit or delete. The paths that delete a profile's transactions wholesale run this first:
+ * clearing or deleting a profile and deleting the whole sign-in account (profileRowDeletes), and
+ * the cutover of a backup restore (backup.ts). DELETE /api/transactions does the same inline.
+ */
+export function unlinkTransferHalvesOutside(
+  DB: D1Database,
+  profileIds: readonly number[]
+): D1PreparedStatement {
+  const ph = placeholders(profileIds.length);
+  return DB.prepare(
+    `UPDATE transactions
+        SET transfer_group_id = NULL, transfer_role = NULL
+      WHERE profile_id NOT IN (${ph})
+        AND transfer_group_id IN (
+          SELECT transfer_group_id
+            FROM transactions
+           WHERE profile_id IN (${ph}) AND transfer_group_id IS NOT NULL
+        )`
+  ).bind(...profileIds, ...profileIds);
+}
+
 // The deletes that remove every row the given profiles own: child rows first, then each table in
 // PROFILE_TABLES, then the profiles' settings when asked. They do not depend on a foreign key's
 // cascade to reach any of them.
@@ -263,18 +288,7 @@ export function profileRowDeletes(
   );
   // Unlink any surviving counterpart transfer legs in other profiles before deleting transactions
   // so another profile is never left with an orphaned transfer_group_id.
-  add(
-    `UPDATE transactions
-        SET transfer_group_id = NULL, transfer_role = NULL
-      WHERE profile_id NOT IN (${ph})
-        AND transfer_group_id IN (
-          SELECT transfer_group_id
-            FROM transactions
-           WHERE profile_id IN (${ph}) AND transfer_group_id IS NOT NULL
-        )`,
-    ...profileIds,
-    ...profileIds
-  );
+  statements.push(unlinkTransferHalvesOutside(DB, profileIds));
   for (const table of PROFILE_TABLES) {
     add(`DELETE FROM ${table} WHERE profile_id IN (${ph})`, ...profileIds);
   }
