@@ -23,7 +23,14 @@ beforeEach(async () => {
   localStorage.clear()
   localStorage.setItem('currentProfileId', '1')
   const db = await getDB()
-  for (const store of ['profiles', 'transactions', 'categories', 'accounts', 'settings']) {
+  for (const store of [
+    'profiles',
+    'transactions',
+    'transaction_sources',
+    'categories',
+    'accounts',
+    'settings',
+  ]) {
     await db.clear(store)
   }
   await db.add('profiles', { id: 1, name: 'Test', created_at: '2026-01-01' })
@@ -479,6 +486,7 @@ describe('a re-import over rows an earlier import booked against the category ac
       ).json()) as Body
       expect(body).toMatchObject({ imported: 1, duplicates: 0 })
       await (await getDB()).clear('transactions')
+      await (await getDB()).clear('transaction_sources')
     }
   })
 

@@ -25,6 +25,7 @@ import {
   splitLocalProfileSettingKey,
 } from '../../../../shared/profileSettings'
 import { editedLocalAmount } from '../../../../shared/transactionSchema'
+import { backfillSourceOf } from '../../../../shared/transactionSources'
 import { householdProfileIds } from '../apiProfileScope'
 import {
   BACKUP_EXTENSION_SETTINGS_KEY,
@@ -61,7 +62,53 @@ import type {
 } from '../../types/storage'
 
 const DB_NAME = 'finance-manager'
-const DB_VERSION = 13
+const DB_VERSION = 14
+
+/** The store of source records (shared/transactionSources.ts), the Worker's transaction_sources. */
+export const SOURCES_STORE = 'transaction_sources'
+
+/**
+ * Within a readwrite transaction on the sources store: the sources of transactions being deleted
+ * stay, marked deleted and naming no transaction, so the next import leaves those rows out. Every
+ * local delete of a transaction runs this, as the Worker's AFTER DELETE trigger does (migration
+ * 0045). An undo, a profile clear and a profile deletion remove the sources instead.
+ */
+export async function keepSourcesOfDeleted(
+  store: {
+    index(name: 'by_transaction'): { getAll(query: IDBValidKey): Promise<any[]> }
+    put(value: any): Promise<unknown>
+  },
+  transactionIds: Iterable<number>
+): Promise<void> {
+  const now = new Date().toISOString()
+  for (const transactionId of transactionIds) {
+    for (const source of await store.index('by_transaction').getAll(transactionId)) {
+      await store.put({ ...source, status: 'deleted', transaction_id: null, updated_at: now })
+    }
+  }
+}
+
+/**
+ * Within a readwrite transaction on the sources store: remove the sources one import wrote, as
+ * undoing it does on the Worker (importBatchDeletes), so importing the same file again brings the
+ * rows back.
+ */
+export async function removeSourcesOfImport(
+  store: {
+    index(name: 'by_profile'): { getAll(query: IDBValidKey): Promise<any[]> }
+    delete(key: IDBValidKey): Promise<unknown>
+  },
+  profileId: number,
+  importId: string
+): Promise<number> {
+  let removed = 0
+  for (const source of await store.index('by_profile').getAll(profileId)) {
+    if (source.import_id !== importId) continue
+    await store.delete(source.id)
+    removed++
+  }
+  return removed
+}
 
 /** Thrown by deleteAccount when transactions still reference the account.
  *  The accounts handler maps this to a 409 JSON response. */
@@ -223,6 +270,14 @@ async function upgradeSchema(
     rg.createIndex('by_profile', 'profile_id')
   }
 
+  // v14: source records, one per row an import brought in (mirrors worker migration 0045). Created
+  // here, above the first `await`; the backfill runs at the end of this function.
+  if (oldVersion < 14) {
+    const sources = db.createObjectStore(SOURCES_STORE, { keyPath: 'id', autoIncrement: true })
+    sources.createIndex('by_profile', 'profile_id')
+    sources.createIndex('by_transaction', 'transaction_id')
+  }
+
   // v10: unify the account starting-date field name (audit D7). The same concept was
   // written under three names — canonical `starting_date` (read by the UI + worker), plus
   // legacy `starting_balance_date` (demo seed) and `balance_date` (CSV/bank import). Only
@@ -322,6 +377,22 @@ async function upgradeSchema(
     for (const key of movedKeys) await tx.objectStore('goals').delete(key)
     if (settings && parkedRows.length > 0) {
       await settings.put({ ...parked, value: { ...parked.value, retirementGoals: [] } })
+    }
+  }
+
+  // v14: every stored transaction with an import id gets one source of kind 'backfill' from its
+  // stored columns, as worker migration 0045 does (backfillSourceOf), so an imported row edited or
+  // deleted after this upgrade stays as it is on the next import. Rows typed in the app get none.
+  if (oldVersion < 14 && oldVersion >= 1 && tx && db.objectStoreNames.contains('transactions')) {
+    const now = new Date().toISOString()
+    const transactions = (await tx.objectStore('transactions').getAll()) as Record<
+      string,
+      unknown
+    >[]
+    const sources = tx.objectStore(SOURCES_STORE)
+    for (const transaction of transactions) {
+      const source = backfillSourceOf(transaction, now)
+      if (source) await sources.add(source)
     }
   }
 }
@@ -690,6 +761,9 @@ export class IndexedDBAdapter implements StorageAdapter {
 
     const profileStores = [
       'transactions',
+      // Clearing the data is the one delete that also forgets where the rows came from, so the
+      // same files import again afterwards (shared/transactionSources.ts).
+      SOURCES_STORE,
       'categories',
       'accounts',
       'budgets',
@@ -1071,7 +1145,7 @@ export class IndexedDBAdapter implements StorageAdapter {
 
   async deleteTransaction(id: number): Promise<void> {
     const db = await getDB()
-    const t = db.transaction(['transactions', 'accounts'], 'readwrite')
+    const t = db.transaction(['transactions', 'accounts', SOURCES_STORE], 'readwrite')
     const txStore = t.objectStore('transactions')
     const old = await txStore.get(id)
     if (old) {
@@ -1080,6 +1154,7 @@ export class IndexedDBAdapter implements StorageAdapter {
         delta: -adj.delta,
       }))
       await txStore.delete(id)
+      await keepSourcesOfDeleted(t.objectStore(SOURCES_STORE), [id])
       await this._applyDeltasInTx(t, deltas, old.profile_id)
     }
     await t.done
@@ -1087,9 +1162,10 @@ export class IndexedDBAdapter implements StorageAdapter {
 
   async bulkDeleteTransactions(ids: number[]): Promise<void> {
     const db = await getDB()
-    const t = db.transaction(['transactions', 'accounts'], 'readwrite')
+    const t = db.transaction(['transactions', 'accounts', SOURCES_STORE], 'readwrite')
     const txStore = t.objectStore('transactions')
     const deltasByProfile = new Map<number, { accountId: number; delta: number }[]>()
+    const deleted: number[] = []
     for (const id of ids) {
       const old = await txStore.get(id)
       if (old) {
@@ -1099,8 +1175,10 @@ export class IndexedDBAdapter implements StorageAdapter {
         }
         deltasByProfile.set(old.profile_id, deltas)
         await txStore.delete(id)
+        deleted.push(id)
       }
     }
+    await keepSourcesOfDeleted(t.objectStore(SOURCES_STORE), deleted)
     for (const [profileId, deltas] of deltasByProfile) {
       await this._applyDeltasInTx(t, deltas, profileId)
     }
@@ -1111,10 +1189,13 @@ export class IndexedDBAdapter implements StorageAdapter {
     const db = await getDB()
     const targets = pids && pids.length > 0 ? pids : this.getCurrentProfileIds()
     // One transaction, so the balances, the other halves of transfers and the rows go together.
-    const t = db.transaction(['accounts', 'transactions'], 'readwrite')
+    // The rows' sources stay, marked deleted, as for any other delete: only clearing the profile's
+    // data removes them (clearProfileData).
+    const t = db.transaction(['accounts', 'transactions', SOURCES_STORE], 'readwrite')
     const accounts = t.objectStore('accounts')
     const transactions = t.objectStore('transactions')
     await unlinkTransferHalvesOutside(transactions, new Set(targets))
+    const deleted: number[] = []
     for (const pid of targets) {
       for (const a of await accounts.index('by_profile').getAll(pid)) {
         a.balance = a.starting_balance ?? 0
@@ -1122,8 +1203,10 @@ export class IndexedDBAdapter implements StorageAdapter {
       }
       for (const row of await transactions.index('by_profile').getAll(pid)) {
         await transactions.delete(row.id)
+        deleted.push(row.id)
       }
     }
+    await keepSourcesOfDeleted(t.objectStore(SOURCES_STORE), deleted)
     await t.done
   }
 
@@ -1564,6 +1647,7 @@ export class IndexedDBAdapter implements StorageAdapter {
       balanceHistoryRows,
       importLogs,
       importSources,
+      transactionSources,
       profiles,
       rawSettings,
       settings,
@@ -1586,6 +1670,7 @@ export class IndexedDBAdapter implements StorageAdapter {
       db.getAll('balanceHistory'),
       db.getAll('import_logs'),
       db.objectStoreNames.contains('import_sources') ? db.getAll('import_sources') : [],
+      db.objectStoreNames.contains(SOURCES_STORE) ? db.getAll(SOURCES_STORE) : [],
       db.getAll('profiles'),
       db.getAll('settings'),
       this.getSettings(),
@@ -1724,6 +1809,7 @@ export class IndexedDBAdapter implements StorageAdapter {
       balanceHistoryRows: exportedBalanceHistory,
       importLogs: filterByProfile(importLogs),
       importSources: filterByProfile(importSources),
+      transactionSources: filterByProfile(transactionSources),
       bankImportRules,
       budgetsZeroBased: filterExtensionByProfile(extensions.budgetsZeroBased),
       retirementGoals: filterByProfile(retirementGoals),
@@ -1785,6 +1871,7 @@ export class IndexedDBAdapter implements StorageAdapter {
       // A backup carries the profiles' saved import sources; older ones have none, and the
       // sources of the profiles being replaced go with those profiles either way.
       'import_sources',
+      SOURCES_STORE,
       'settings',
     ]
     const stores = requestedStores.filter((store) => db.objectStoreNames.contains(store))
@@ -1856,15 +1943,44 @@ export class IndexedDBAdapter implements StorageAdapter {
           )
         }
       }
+      const transactionIdMap = new Map<number, number>()
+      const restoredTransactions: Record<string, unknown>[] = []
       if (data.transactions) {
         for (const transaction of data.transactions) {
           const id = transaction.id
-          await tx.objectStore('transactions').add(
-            remap({
-              ...transaction,
-              tag_ids: tagsByTransaction.get(id) ?? transaction.tag_ids ?? [],
-            })
-          )
+          const row = remap({
+            ...transaction,
+            tag_ids: tagsByTransaction.get(id) ?? transaction.tag_ids ?? [],
+          })
+          const storedId = (await tx.objectStore('transactions').add(row)) as number
+          transactionIdMap.set(id, storedId)
+          restoredTransactions.push({ ...row, id: storedId })
+        }
+      }
+      if (stores.includes(SOURCES_STORE)) {
+        const sourceStore = tx.objectStore(SOURCES_STORE)
+        if (Array.isArray(data.transactionSources)) {
+          for (const source of data.transactionSources) {
+            const fileTransactionId = source.transaction_id
+            const row: Record<string, unknown> = {
+              ...remap(source),
+              transaction_id:
+                fileTransactionId === null || fileTransactionId === undefined
+                  ? null
+                  : (transactionIdMap.get(Number(fileTransactionId)) ?? null),
+            }
+            // Nothing points at a source's id, so the store numbers them afresh.
+            delete row.id
+            await sourceStore.add(row)
+          }
+        } else {
+          // A file made before source records: its imported rows get the source the v14 upgrade
+          // (and the Worker's migration 0045) gives every imported row.
+          const now = new Date().toISOString()
+          for (const transaction of restoredTransactions) {
+            const made = backfillSourceOf(transaction, now)
+            if (made) await sourceStore.add(made)
+          }
         }
       }
       if (data.portfolioHoldings)
@@ -2048,6 +2164,7 @@ export class IndexedDBAdapter implements StorageAdapter {
       'categoryMappings',
       'import_logs',
       'import_sources',
+      SOURCES_STORE,
     ]
     if (options.includeProfiles) stores.push('profiles')
     const existingStores = stores.filter((store) => db.objectStoreNames.contains(store))

@@ -168,6 +168,7 @@ const PROFILE_STORES: Partial<Record<StoredKind, string>> = {
   'retirement goals': 'retirement_goals',
   'tag rules': 'tagRules',
   tags: 'tags',
+  'transaction sources': 'transaction_sources',
   transactions: 'transactions',
 }
 

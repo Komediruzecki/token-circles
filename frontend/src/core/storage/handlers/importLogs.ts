@@ -4,7 +4,7 @@
  * formats the session read (shared/bankFormats.ts).
  */
 import { storedBankFormats } from '../../../../../shared/bankFormats'
-import { getDB } from '../idb'
+import { getDB, removeSourcesOfImport, SOURCES_STORE } from '../idb'
 import { adapter, idParam, json } from './helpers'
 
 export async function importLogsList(): Promise<Response> {
@@ -43,8 +43,9 @@ export async function importLogsCreate(body: unknown): Promise<Response> {
 }
 
 /**
- * Undo a whole import: delete every transaction stamped with the log's import_id, recompute
- * account balances, then remove the log row. Only imports whose transactions carry an
+ * Undo a whole import: delete every transaction stamped with the log's import_id and the sources
+ * the import wrote, recompute account balances, then remove the log row. With the sources gone,
+ * importing the same file again brings the rows back. Only imports whose transactions carry an
  * import_id can be undone (older imports predate batch stamping) — those delete 0 rows and
  * just clear the log entry. DELETE /api/import-logs/:id.
  */
@@ -58,16 +59,18 @@ export async function importLogsDelete(params: Record<string, string>): Promise<
   const importId = typeof log.import_id === 'string' ? log.import_id : ''
   let deleted = 0
   if (importId) {
-    const txns = (await db.getAllFromIndex('transactions', 'by_profile', pid)) as Record<
-      string,
-      unknown
-    >[]
+    // The rows and their sources go together, as the Worker deletes them in one batch.
+    const tx = db.transaction(['transactions', SOURCES_STORE], 'readwrite')
+    const transactions = tx.objectStore('transactions')
+    const txns = (await transactions.index('by_profile').getAll(pid)) as Record<string, unknown>[]
     for (const t of txns) {
       if (t.import_id === importId) {
-        await db.delete('transactions', t.id as number)
+        await transactions.delete(t.id as number)
         deleted++
       }
     }
+    await removeSourcesOfImport(tx.objectStore(SOURCES_STORE), pid, importId)
+    await tx.done
     if (deleted > 0) await adapter.recomputeBalances(pid)
   }
   await db.delete('import_logs', logId)

@@ -16,6 +16,7 @@ async function resetDb() {
   for (const store of [
     'profiles',
     'transactions',
+    'transaction_sources',
     'categories',
     'accounts',
     'budgets',

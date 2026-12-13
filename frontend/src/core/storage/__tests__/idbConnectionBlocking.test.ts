@@ -75,7 +75,7 @@ describe('another tab opening a newer build', () => {
     const tab = await loadTab()
     opened.push(await tab.getDB())
 
-    expect(await within(openInAnotherTab(14))).toBe('settled')
+    expect(await within(openInAnotherTab(15))).toBe('settled')
 
     const notice = tab.notice(UPDATE_CHANNEL)
     expect(notice?.message).toBe(
@@ -90,7 +90,7 @@ describe('another tab opening a newer build', () => {
   it('leaves later reads and writes waiting, and raises the notice again once it expired', async () => {
     const tab = await loadTab()
     opened.push(await tab.getDB())
-    await openInAnotherTab(14)
+    await openInAnotherTab(15)
 
     // A failure would reach the pages as empty lists, which read as lost data.
     expect(await within(tab.getDB(), 50)).toBe('waiting')
@@ -134,7 +134,7 @@ describe('an older tab holding the database open', () => {
     const db = await opening
     opened.push(db)
 
-    expect(db.version).toBe(13)
+    expect(db.version).toBe(14)
     expect(tab.notice(BLOCKED_CHANNEL)).toBeUndefined()
   })
 })

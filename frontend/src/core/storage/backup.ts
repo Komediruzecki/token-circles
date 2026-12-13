@@ -132,6 +132,7 @@ const OPTIONAL_ARRAYS = [
   'loanRatePeriods',
   'loanPrepayments',
   'transactionTags',
+  'transactionSources',
   'customReports',
   'settingsRows',
 ] as const
@@ -154,6 +155,7 @@ const PROFILE_SCOPED_ARRAYS = [
   'receipts',
   'importLogs',
   'importSources',
+  'transactionSources',
   'budgetsZeroBased',
   'emergencyFundConfig',
   'settingsRows',
@@ -164,6 +166,11 @@ function objectRow(value: unknown, context: string): Record<string, unknown> {
     throw new Error(`Backup ${context} must be an object`)
   }
   return value as Record<string, unknown>
+}
+
+/** A text or number cell as one part of a key; anything else is no part. */
+function keyPart(value: unknown): string {
+  return typeof value === 'string' || typeof value === 'number' ? String(value) : ''
 }
 
 function positiveId(value: unknown, context: string): number {
@@ -216,6 +223,40 @@ export function validateBackupForLocalRestore(value: unknown): asserts value is 
       }
     })
   }
+
+  // A source of a deleted row has no transaction; any other names one the file carries.
+  const transactionIds = new Set(
+    (data.transactions as unknown[]).map((value) => Number(objectRow(value, 'transaction').id))
+  )
+  // One source per external id within a connection, as the Worker's unique index keeps them.
+  const externalIds = new Set<string>()
+  const sources = (data.transactionSources ?? []) as unknown[]
+  sources.forEach((value, index) => {
+    const row = objectRow(value, `transactionSources[${index}]`)
+    const externalId = keyPart(row.external_id)
+    if (externalId !== '') {
+      const key = JSON.stringify([
+        Number(row.profile_id),
+        keyPart(row.kind),
+        keyPart(row.source_ref),
+        externalId,
+      ])
+      if (externalIds.has(key)) {
+        throw new Error(`transactionSources[${index}] repeats external id ${externalId}`)
+      }
+      externalIds.add(key)
+    }
+    if (row.transaction_id === null || row.transaction_id === undefined) return
+    const transactionId = positiveId(
+      row.transaction_id,
+      `transactionSources[${index}].transaction_id`
+    )
+    if (!transactionIds.has(transactionId)) {
+      throw new Error(
+        `transactionSources[${index}].transaction_id references missing transaction ${transactionId}`
+      )
+    }
+  })
 
   const receipts = (data.receipts ?? []) as unknown[]
   const receiptIds = new Set<number>()
