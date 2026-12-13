@@ -3,6 +3,7 @@
  * cross-profile Borrowed / Reimbursements transfers, and "Who owes whom" balances.
  */
 import { createEffect, createMemo, createSignal, For, on, Show } from 'solid-js'
+import { isProfileVisibility, PROFILE_VISIBILITIES } from '../../../shared/householdSchema'
 import { formatCurrency, formatDate, getLocalCurrency, toast } from '../core/api'
 import { apiFetch } from '../core/apiFetch'
 import { bumpProfileVersion, getProfileVersion } from '../core/appStore'
@@ -69,10 +70,24 @@ export interface HouseholdManagerProps {
   onProfilesChanged?: () => void
 }
 
-const VISIBILITY_LABELS: Record<ProfileVisibility, string> = {
-  private: 'Private (only you)',
-  household_shared: 'Household shared (read & write)',
-  household_summary: 'Totals only',
+/**
+ * The four sharing levels, in the order the picker lists them (PROFILE_VISIBILITIES): each opens
+ * the profile a step further to the household. The Worker holds them in worker/src/profile.ts.
+ */
+const VISIBILITY_LEVELS: Record<ProfileVisibility, { label: string; help: string }> = {
+  private: { label: 'Private', help: 'Only you see it.' },
+  household_summary: {
+    label: 'Totals only',
+    help: 'The household sees its totals and charts, never a single transaction, account or bill.',
+  },
+  household_view: {
+    label: 'View only',
+    help: 'The household sees every record and changes none.',
+  },
+  household_shared: {
+    label: 'View and edit',
+    help: 'The household sees and changes every record. Renaming, emptying, deleting and sharing it stay with you.',
+  },
 }
 
 const ROLE_LABELS: Record<CrossProfileTransferRole, string> = {
@@ -197,6 +212,17 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
   const ownedProfiles = createMemo(() =>
     props.profiles.filter((p) => p.is_owner === undefined || Boolean(p.is_owner))
   )
+  /**
+   * The profiles a cross-profile transfer can touch: the person's own, and those shared with them
+   * as View and edit. A transfer writes both sides, and the Worker refuses a write to a profile
+   * shared as View only or Totals only.
+   */
+  const transferProfiles = createMemo(() =>
+    props.profiles.filter(
+      (p) => p.is_owner === undefined || Boolean(p.is_owner) || p.visibility === 'household_shared'
+    )
+  )
+  const canChange = (profileId: number) => transferProfiles().some((p) => p.id === profileId)
 
   const fromAccounts = createMemo(() =>
     allAccounts().filter((a) => a.profile_id === fromProfileId())
@@ -205,7 +231,7 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
 
   const openTransferModal = async () => {
     await loadAllProfileAccounts()
-    const profs = props.profiles
+    const profs = transferProfiles()
     if (profs.length >= 2) {
       const firstId = profs[0]!.id
       const secondId = profs[1]!.id
@@ -461,7 +487,7 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
               automatically net internal pairs to zero.
             </p>
           </div>
-          <Show when={props.profiles.length >= 2}>
+          <Show when={transferProfiles().length >= 2}>
             <button
               type="button"
               class={styles.btnPrimary}
@@ -513,15 +539,24 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
                       {money(g.amount, g.currency)}
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    class={styles.btnDanger}
-                    disabled={busy()}
-                    aria-label={`Reverse transfer ${g.description}`}
-                    onClick={() => void handleDeleteTransfer(g)}
+                  <Show
+                    when={canChange(g.fromProfileId) && canChange(g.toProfileId)}
+                    fallback={
+                      <span class={styles.muted} data-test-id="cross-transfer-reverse-locked">
+                        Reversing it needs View and edit on both profiles.
+                      </span>
+                    }
                   >
-                    Reverse
-                  </button>
+                    <button
+                      type="button"
+                      class={styles.btnDanger}
+                      disabled={busy()}
+                      aria-label={`Reverse transfer ${g.description}`}
+                      onClick={() => void handleDeleteTransfer(g)}
+                    >
+                      Reverse
+                    </button>
+                  </Show>
                 </div>
               )}
             </For>
@@ -687,18 +722,21 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
 
             <Show when={ownedProfiles().length > 0}>
               <div class={styles.subHeading}>Profile visibility</div>
-              <p class={styles.muted} data-test-id="household-visibility-help">
-                Household shared: members see and change everything in the profile. Totals only:
-                members see its totals and charts, never its single transactions, accounts or bills.
-              </p>
+              <dl class={styles.levels} data-test-id="household-visibility-help">
+                <For each={PROFILE_VISIBILITIES}>
+                  {(level) => (
+                    <div class={styles.level}>
+                      <dt>{VISIBILITY_LEVELS[level].label}</dt>
+                      <dd>{VISIBILITY_LEVELS[level].help}</dd>
+                    </div>
+                  )}
+                </For>
+              </dl>
               <div class={styles.list}>
                 <For each={ownedProfiles()}>
                   {(prof) => {
                     const currentVis = (): ProfileVisibility =>
-                      prof.visibility === 'household_shared' ||
-                      prof.visibility === 'household_summary'
-                        ? prof.visibility
-                        : 'private'
+                      isProfileVisibility(prof.visibility) ? prof.visibility : 'private'
                     const defaultHouseholdId = () =>
                       prof.household_id ?? households()[0]?.id ?? null
                     return (
@@ -725,9 +763,9 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
                               )
                             }}
                           >
-                            {(Object.keys(VISIBILITY_LABELS) as ProfileVisibility[]).map((v) => (
+                            {PROFILE_VISIBILITIES.map((v) => (
                               <option value={v} selected={v === currentVis()}>
-                                {VISIBILITY_LABELS[v]}
+                                {VISIBILITY_LEVELS[v].label}
                               </option>
                             ))}
                           </select>
@@ -828,7 +866,7 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
                       setFromAccountId(firstAcc?.id ?? 0)
                     }}
                   >
-                    <For each={props.profiles}>
+                    <For each={transferProfiles()}>
                       {(p) => (
                         <option value={String(p.id)} selected={p.id === fromProfileId()}>
                           {p.name}
@@ -869,7 +907,7 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
                       setToAccountId(firstAcc?.id ?? 0)
                     }}
                   >
-                    <For each={props.profiles}>
+                    <For each={transferProfiles()}>
                       {(p) => (
                         <option value={String(p.id)} selected={p.id === toProfileId()}>
                           {p.name}

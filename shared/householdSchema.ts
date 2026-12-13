@@ -4,7 +4,18 @@
  * Pure and runtime-neutral: used by Worker routes and frontend UI.
  */
 
-export const PROFILE_VISIBILITIES = ['private', 'household_shared', 'household_summary'] as const;
+/**
+ * Who sees a profile, from the least to the most: only its owner; the household its totals and
+ * charts; the household every record, changing none; the household every record, changing them.
+ * The labels people see are Private, Totals only, View only and View and edit
+ * (frontend/src/components/HouseholdManager.tsx).
+ */
+export const PROFILE_VISIBILITIES = [
+  'private',
+  'household_summary',
+  'household_view',
+  'household_shared',
+] as const;
 
 export type ProfileVisibility = (typeof PROFILE_VISIBILITIES)[number];
 
@@ -67,7 +78,8 @@ export function validateProfileVisibilityPayload(
   if (!isProfileVisibility(obj.visibility)) {
     return {
       ok: false,
-      error: 'Visibility must be "private", "household_shared", or "household_summary"',
+      error:
+        'Visibility must be "private", "household_summary", "household_view" or "household_shared"',
     };
   }
   const rawHouseholdId = obj.household_id ?? obj.householdId;

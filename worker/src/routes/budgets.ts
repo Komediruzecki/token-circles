@@ -302,7 +302,8 @@ budgetsRoutes.get('/api/budgets/improvements', requireAuth, async (c) => {
 // GET /api/budgets/alerts — categories at/over a spend threshold (camelCase keys, literal).
 // A household member on a profile its owner shares as totals only (`household_summary`) gets the
 // month's totals, budgeted and spent, and no single budget: the Dashboard's budget radar reads the
-// totals, and the budget rows stay with the owner.
+// totals, and the budget rows stay with the owner. One who may read its records (View only, View
+// and edit) gets the alerts as the owner does.
 budgetsRoutes.get('/api/budgets/alerts', requireAuth, async (c) => {
   const pid = await getProfileId(c, 'summary');
   const totalsOnly = !(await canAccessProfile(c.env.DB, c.get('userId'), pid, 'read'));

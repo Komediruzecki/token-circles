@@ -1,3 +1,4 @@
+import { readOnlyLevel } from '../../householdAccess';
 import { addCategory, addTransaction, listTransactions } from '../helpers';
 import { added, expectOk, scenario, STORED_KINDS } from '../types';
 import type { ContractApi, Expect, Json, Owned, StoredKind } from '../types';
@@ -226,6 +227,24 @@ export const profiles = [
     }
   ),
 
+  scenario("a person's own profiles take their changes, in both runtimes", async (api, expect) => {
+    // The app's write gate (frontend/src/components/WriteGate.tsx) reads the profile list: a
+    // profile shared with the person as View only or Totals only takes no change. Their own is
+    // never one: in the Worker, which sends `visibility` and `is_owner`, and in local-first, which
+    // sends neither. Another person's profile needs a household, which only the Worker has
+    // (worker/test/households-view-only.test.ts).
+    const rows = await profileList(api, expect);
+    expect(rows.length).toBeGreaterThanOrEqual(2);
+    for (const row of rows) expect(readOnlyLevel(row), JSON.stringify(row)).toBeNull();
+    for (const own of [api, api.other]) {
+      const made = await own.post('/api/categories', {
+        name: 'Sample Own Change',
+        type: 'expense',
+        color: '#59d2a2',
+      });
+      expectOk(expect, made, 'POST /api/categories');
+    }
+  }),
   scenario("a profile's data is cleared, and the profile kept", async (api, expect) => {
     const mine = await fillProfile(api, expect);
     const theirs = await fillProfile(api.other, expect);

@@ -1,0 +1,227 @@
+/**
+ * The sharing picker and what a cross-profile transfer may touch, in a signed-in (cloud) session.
+ *
+ * The owner picks one of four levels for each profile of theirs: Private, Totals only, View only,
+ * View and edit, each with one line that says what the household gets. A transfer writes both of
+ * its sides, so the form offers only the profiles the person may change (their own, and those
+ * shared with them as View and edit), and Reverse shows only where both sides are such a profile.
+ * The Worker refuses the rest anyway (worker/src/routes/transfers.ts). Invented names.
+ */
+import { render } from 'solid-js/web'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { removeToast, toasts } from '../../core/toastStore'
+import HouseholdManager from '../HouseholdManager'
+
+const HOUSEHOLD = {
+  id: 9,
+  name: 'Elm Sample House',
+  role: 'owner',
+  created_at: '2026-01-01T00:00:00.000Z',
+  members: [],
+  pending_invites: [],
+  profiles: [],
+}
+const OWN = { id: 1, name: 'Sam Everyday', is_owner: 1, visibility: 'private', household_id: null }
+const VIEW_ONLY = {
+  id: 2,
+  name: 'Robin Sample',
+  is_owner: 0,
+  visibility: 'household_view',
+  household_id: 9,
+}
+const VIEW_AND_EDIT = {
+  id: 3,
+  name: 'Kim Sample',
+  is_owner: 0,
+  visibility: 'household_shared',
+  household_id: 9,
+}
+const ACCOUNTS = [
+  { id: 10, profile_id: 1, name: 'Sample Wallet', balance: 100, currency: 'EUR' },
+  { id: 20, profile_id: 2, name: 'Sample Savings', balance: 200, currency: 'EUR' },
+  { id: 30, profile_id: 3, name: 'Sample Kitty', balance: 300, currency: 'EUR' },
+]
+const group = (
+  id: string,
+  from: { id: number; name: string },
+  to: { id: number; name: string }
+) => ({
+  transferGroupId: id,
+  role: 'standard',
+  date: '2026-11-02',
+  description: `Sample ${id}`,
+  amount: 25,
+  currency: 'EUR',
+  fromProfileId: from.id,
+  fromProfileName: from.name,
+  toProfileId: to.id,
+  toProfileName: to.name,
+  fromTransactionId: 1,
+  toTransactionId: 2,
+})
+
+let host: HTMLDivElement
+let dispose: (() => void) | undefined
+let groups: unknown[] = []
+let saved: { path: string; body: Record<string, unknown> } | null
+
+function respond(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  })
+}
+
+const byTestId = (id: string) => host.querySelector<HTMLElement>(`[data-test-id="${id}"]`)
+
+function fieldSelect(label: string): HTMLSelectElement {
+  const field = Array.from(host.querySelectorAll('label')).find(
+    (l) => l.textContent?.trim().startsWith(label) && l.querySelector('select')
+  )
+  return field!.querySelector('select')!
+}
+
+beforeEach(() => {
+  localStorage.clear()
+  localStorage.setItem('finance_storage_mode', 'self-hosted')
+  localStorage.setItem('currentProfileId', '1')
+  groups = []
+  saved = null
+  for (const t of toasts()) removeToast(t.id)
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const raw = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+      const url = new URL(raw, 'http://localhost')
+      const method = (init?.method ?? 'GET').toUpperCase()
+      if (url.pathname === '/api/households') return respond([HOUSEHOLD])
+      if (url.pathname === '/api/transfers/balances') return respond({ balances: [], groups })
+      if (url.pathname === '/api/accounts' && method === 'GET') {
+        const pid = Number(new Headers(init?.headers).get('X-Profile-Id'))
+        return respond(ACCOUNTS.filter((a) => a.profile_id === pid))
+      }
+      if (url.pathname.endsWith('/visibility') && method === 'PUT') {
+        saved = {
+          path: url.pathname,
+          body: JSON.parse(typeof init?.body === 'string' ? init.body : '{}') as Record<
+            string,
+            unknown
+          >,
+        }
+        return respond({ ok: true })
+      }
+      return respond({ error: 'not stubbed' }, 404)
+    })
+  )
+  host = document.createElement('div')
+  document.body.appendChild(host)
+})
+
+afterEach(() => {
+  dispose?.()
+  dispose = undefined
+  host.remove()
+  vi.unstubAllGlobals()
+})
+
+describe('the sharing picker', () => {
+  it('lists the four levels in order, each with one line, and saves View only', async () => {
+    dispose = render(() => <HouseholdManager profiles={[OWN, VIEW_ONLY]} />, host)
+    const picker = await vi.waitFor(() => {
+      const el = host.querySelector<HTMLSelectElement>('[aria-label="Visibility for Sam Everyday"]')
+      expect(el).not.toBeNull()
+      return el!
+    })
+
+    expect(Array.from(picker.options).map((o) => [o.value, o.text])).toEqual([
+      ['private', 'Private'],
+      ['household_summary', 'Totals only'],
+      ['household_view', 'View only'],
+      ['household_shared', 'View and edit'],
+    ])
+    expect(picker.value).toBe('private')
+    const lines = Array.from(byTestId('household-visibility-help')!.querySelectorAll('div')).map(
+      (row) => [row.querySelector('dt')!.textContent, row.querySelector('dd')!.textContent]
+    )
+    expect(lines).toEqual([
+      ['Private', 'Only you see it.'],
+      [
+        'Totals only',
+        'The household sees its totals and charts, never a single transaction, account or bill.',
+      ],
+      ['View only', 'The household sees every record and changes none.'],
+      [
+        'View and edit',
+        'The household sees and changes every record. Renaming, emptying, deleting and sharing it stay with you.',
+      ],
+    ])
+    // A profile shared with Sam is its owner's to share: no picker for it.
+    expect(host.querySelector('[aria-label="Visibility for Robin Sample"]')).toBeNull()
+
+    picker.value = 'household_view'
+    picker.dispatchEvent(new Event('change', { bubbles: true }))
+    await vi.waitFor(() => {
+      expect(saved).toEqual({
+        path: '/api/profiles/1/visibility',
+        body: { visibility: 'household_view', household_id: 9 },
+      })
+    })
+  })
+
+  it('shows a profile already shared as View only at that level', async () => {
+    const shared = { ...OWN, visibility: 'household_view', household_id: 9 }
+    dispose = render(() => <HouseholdManager profiles={[shared]} />, host)
+    const picker = await vi.waitFor(() => {
+      const el = host.querySelector<HTMLSelectElement>('[aria-label="Visibility for Sam Everyday"]')
+      expect(el).not.toBeNull()
+      return el!
+    })
+    expect(picker.value).toBe('household_view')
+  })
+})
+
+describe('what a cross-profile transfer may touch', () => {
+  it('offers only the profiles the person may change', async () => {
+    dispose = render(() => <HouseholdManager profiles={[OWN, VIEW_ONLY, VIEW_AND_EDIT]} />, host)
+    await vi.waitFor(() => {
+      expect(byTestId('open-cross-transfer-btn')).not.toBeNull()
+    })
+    byTestId('open-cross-transfer-btn')!.click()
+    await vi.waitFor(() => {
+      expect(byTestId('cross-transfer-modal')).not.toBeNull()
+    })
+
+    for (const label of ['From profile', 'To profile']) {
+      expect(Array.from(fieldSelect(label).options).map((o) => o.text)).toEqual([
+        'Sam Everyday',
+        'Kim Sample',
+      ])
+    }
+  })
+
+  it('offers no transfer while only one profile can change', async () => {
+    dispose = render(() => <HouseholdManager profiles={[OWN, VIEW_ONLY]} />, host)
+    await vi.waitFor(() => {
+      expect(byTestId('who-owes-whom-card')).not.toBeNull()
+    })
+    expect(byTestId('open-cross-transfer-btn')).toBeNull()
+  })
+
+  it('offers Reverse only where both sides can change', async () => {
+    groups = [group('A', OWN, VIEW_AND_EDIT), group('B', OWN, VIEW_ONLY)]
+    dispose = render(() => <HouseholdManager profiles={[OWN, VIEW_ONLY, VIEW_AND_EDIT]} />, host)
+    const rows = await vi.waitFor(() => {
+      const found = host.querySelectorAll<HTMLElement>(
+        '[data-test-id="cross-transfer-history-row"]'
+      )
+      expect(found.length).toBe(2)
+      return Array.from(found)
+    })
+
+    expect(rows[0]!.querySelector('[aria-label="Reverse transfer Sample A"]')).not.toBeNull()
+    expect(rows[1]!.querySelector('[aria-label="Reverse transfer Sample B"]')).toBeNull()
+    expect(
+      rows[1]!.querySelector('[data-test-id="cross-transfer-reverse-locked"]')!.textContent
+    ).toBe('Reversing it needs View and edit on both profiles.')
+  })
+})
