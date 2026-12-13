@@ -79,55 +79,12 @@
   min-height: 336px;
 }
 
-.metricList {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.metricRow {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 10px 12px;
-  border-radius: 8px;
-  border-bottom: 1px solid var(--border);
-}
-
-.metricRow:last-child {
-  border-bottom: 0;
-}
-
-.metricLabel {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 13px;
-  color: var(--text-secondary);
-}
-
-.metricValue {
-  font-family: var(--font-display);
-  font-size: 20px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  color: var(--text-primary, var(--text));
-}
-
 .metricIncome {
   color: var(--text-positive);
 }
 
 .metricExpense {
   color: var(--text-negative);
-}
-
-.metricDelta {
-  display: block;
-  font-size: 12px;
-  color: var(--text-secondary);
-  font-variant-numeric: tabular-nums;
 }
 
 .listRows {
@@ -186,19 +143,77 @@
   flex-shrink: 0;
 }
 
-.barTrack {
-  width: 100%;
-  height: 6px;
-  border-radius: 999px;
-  background: var(--surface-hover, var(--bg-secondary));
-  overflow: hidden;
-  margin-top: 4px;
+.badgeStrip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 16px;
+  background: var(--card-bg);
+  border: 1px solid var(--border);
+  border-radius: 12px;
 }
 
-.barFill {
-  height: 100%;
-  border-radius: 999px;
-  background: var(--primary);
+.badgeStripLeft {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.badgeStreak {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary, var(--text));
+  font-variant-numeric: tabular-nums;
+}
+
+.badgeList {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.badgeItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.badgeName {
+  color: var(--text-primary, var(--text));
+  font-weight: 500;
+}
+
+.badgeEmpty {
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.badgeSeeAll {
+  min-height: 32px;
+  padding: 4px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--primary-text);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.badgeSeeAll:hover {
+  background: var(--surface-hover, var(--bg-secondary));
+}
+
+.badgeSeeAll:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
 }
 
 /* Tablet / narrow desktop (769..1199 px): 7+5 hero, 6+6 second row, 12 full rows. */
@@ -220,7 +235,7 @@
   }
 }
 
-/* Phone (<= 768 px): single column stack, Summary above hero chart. */
+/* Phone (<= 768 px): single column stack, Summary above hero chart, year grid hidden. */
 @media (max-width: 768px) {
   .span12,
   .span8,
@@ -235,6 +250,10 @@
     grid-column: span 12;
   }
 
+  .desktopOnly {
+    display: none;
+  }
+
   .heroCard {
     min-height: 0;
   }
@@ -247,7 +266,8 @@
     flex-wrap: wrap;
   }
 
-  .bannerBtn {
+  .bannerBtn,
+  .badgeSeeAll {
     min-height: 44px;
   }
 }
