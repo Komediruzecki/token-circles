@@ -15,6 +15,8 @@ import type { Period } from '../utils/period'
 
 interface Props {
   onClose: () => void
+  /** Emit `data-test-id="period-pill-*"` on quick-period pills when no PeriodBar pills are rendered. */
+  pillTestIds?: boolean
 }
 
 const RING_R = 104
@@ -378,6 +380,7 @@ export default function PeriodOrbit(props: Props) {
                   class={styles.pill}
                   classList={{ [styles.pillActive]: activePill() === pill.id }}
                   title={pill.title}
+                  data-test-id={props.pillTestIds ? `period-pill-${pill.id}` : undefined}
                   onClick={() => {
                     applyPill(pill.id)
                   }}

@@ -20,7 +20,7 @@ import { describe, expect, it } from 'vitest'
 const SRC = resolve(__dirname, '..')
 
 /** The redesigned surfaces, as files or folders under src/. Tests inside them are skipped. */
-const SCOPE = ['features/Loans.tsx', 'features/loans']
+const SCOPE = ['features/Loans.tsx', 'features/loans', 'features/dashboardRedesign']
 
 /** A literal use of a listed word, by file (relative to src/) and the exact text it appears in. */
 const ALLOWED: { file: string; text: string }[] = []

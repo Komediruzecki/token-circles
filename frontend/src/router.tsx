@@ -2,13 +2,23 @@
  * Router - Route-based code splitting with SolidJS lazy() + Suspense
  */
 import { lazy } from 'solid-js'
+import { redesignShown } from './core/redesignGate'
 import type { PageComponent, PageName } from './types/models.js'
 
 export type { PageName, PageComponent }
 
+// Spelled out in this file so Vite folds it at compile time and omits the redesigned dashboard
+// chunk altogether from a production build with the gate closed.
+const CAN_LOAD_REDESIGN =
+  import.meta.env.MODE !== 'production' || import.meta.env.VITE_ENABLE_REDESIGN === 'true'
+
 // Each page is its own chunk, loaded on demand
 export const pages: Record<PageName, PageComponent> = {
-  dashboard: lazy(() => import('./features/Dashboard.tsx')),
+  dashboard: lazy(() =>
+    CAN_LOAD_REDESIGN && redesignShown()
+      ? import('./features/dashboardRedesign/DashboardRedesign.tsx')
+      : import('./features/Dashboard.tsx')
+  ),
   transactions: lazy(() => import('./features/Transactions.tsx')),
   budgets: lazy(() => import('./features/Budgets.tsx')),
   loans: lazy(() => import('./features/Loans.tsx')),

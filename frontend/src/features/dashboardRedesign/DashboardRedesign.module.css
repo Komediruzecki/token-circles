@@ -1,0 +1,253 @@
+/* 12-column responsive layout for the redesigned Dashboard (DESIGN.md sections 5 and 7).
+   Content width is settled by the shell (rail + 32 px left + 92 px add-button lane from 769 px).
+   Zero backdrop-filter, zero glow blobs, zero sideways scroll. */
+
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  background: var(--card-bg);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.bannerStrong {
+  color: var(--text-primary, var(--text));
+  font-weight: 600;
+}
+
+.bannerBtn {
+  min-height: 32px;
+  padding: 4px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--primary-text);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.bannerBtn:hover {
+  background: var(--surface-hover, var(--bg-secondary));
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 16px;
+  min-width: 0;
+}
+
+.span12 {
+  grid-column: span 12;
+}
+
+.span8 {
+  grid-column: span 8;
+}
+
+.span7 {
+  grid-column: span 7;
+}
+
+.span6 {
+  grid-column: span 6;
+}
+
+.span5 {
+  grid-column: span 5;
+}
+
+.span4 {
+  grid-column: span 4;
+}
+
+.heroCard {
+  min-height: 336px;
+}
+
+.metricList {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.metricRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border-bottom: 1px solid var(--border);
+}
+
+.metricRow:last-child {
+  border-bottom: 0;
+}
+
+.metricLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.metricValue {
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary, var(--text));
+}
+
+.metricIncome {
+  color: var(--text-positive);
+}
+
+.metricExpense {
+  color: var(--text-negative);
+}
+
+.metricDelta {
+  display: block;
+  font-size: 12px;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.listRows {
+  display: flex;
+  flex-direction: column;
+}
+
+.listRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 13px;
+}
+
+.listRow:last-child {
+  border-bottom: 0;
+}
+
+.rowPrimary {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-primary, var(--text));
+  font-weight: 500;
+}
+
+.rowMeta {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.rowAmount {
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  color: var(--text-primary, var(--text));
+}
+
+.warmUrgent {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-primary, var(--text));
+  font-weight: 600;
+}
+
+.warmDot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent-warm);
+  flex-shrink: 0;
+}
+
+.barTrack {
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--surface-hover, var(--bg-secondary));
+  overflow: hidden;
+  margin-top: 4px;
+}
+
+.barFill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--primary);
+}
+
+/* Tablet / narrow desktop (769..1199 px): 7+5 hero, 6+6 second row, 12 full rows. */
+@media (max-width: 1199px) and (min-width: 769px) {
+  .heroLeft {
+    grid-column: span 7;
+  }
+
+  .heroRight {
+    grid-column: span 5;
+  }
+
+  .tabletHalf {
+    grid-column: span 6;
+  }
+
+  .tabletFull {
+    grid-column: span 12;
+  }
+}
+
+/* Phone (<= 768 px): single column stack, Summary above hero chart. */
+@media (max-width: 768px) {
+  .span12,
+  .span8,
+  .span7,
+  .span6,
+  .span5,
+  .span4,
+  .heroLeft,
+  .heroRight,
+  .tabletHalf,
+  .tabletFull {
+    grid-column: span 12;
+  }
+
+  .heroCard {
+    min-height: 0;
+  }
+
+  .phoneFirst {
+    order: -1;
+  }
+
+  .banner {
+    flex-wrap: wrap;
+  }
+
+  .bannerBtn {
+    min-height: 44px;
+  }
+}

@@ -1,0 +1,129 @@
+/* Flat card frame for the redesigned Dashboard (DESIGN.md sections 5 and 10).
+   No glassmorphism, no backdrop-filter, no glow blobs, no hover lift. */
+
+.card {
+  display: flex;
+  flex-direction: column;
+  background: var(--card-bg);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 20px;
+  min-width: 0;
+  color: var(--text);
+}
+
+.header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.heading {
+  min-width: 0;
+}
+
+.title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--text-primary, var(--text));
+  letter-spacing: normal;
+  word-spacing: var(--font-display-word-spacing);
+}
+
+.sentence {
+  margin: 4px 0 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+
+.headerAction {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.body {
+  flex: 1 1 auto;
+  min-width: 0;
+  position: relative;
+}
+
+.loadingWrap {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  justify-content: center;
+}
+
+.loadingBlock {
+  height: 20px;
+  border-radius: 8px;
+  background: var(--surface-hover, var(--bg-secondary));
+  opacity: 0.9;
+}
+
+.loadingPlot {
+  flex: 1 1 auto;
+  min-height: 140px;
+  border-radius: 8px;
+  background: var(--surface-hover, var(--bg-secondary));
+  opacity: 0.75;
+}
+
+.stateBox {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 8px;
+  min-height: 120px;
+  color: var(--text-secondary);
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.stateTitle {
+  margin: 0;
+  font-weight: 600;
+  color: var(--text-primary, var(--text));
+}
+
+.stateText {
+  margin: 0;
+}
+
+.retryBtn {
+  margin-top: 4px;
+  min-height: 36px;
+  padding: 6px 14px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--primary);
+  color: var(--on-primary);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.retryBtn:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+@media (max-width: 768px), (pointer: coarse) {
+  .card {
+    padding: 16px;
+  }
+
+  .retryBtn {
+    min-height: 44px;
+    padding: 10px 16px;
+  }
+}
