@@ -48,26 +48,26 @@ claude mcp add --transport http token-circles https://api.tokencircles.com/mcp \
 Call `whoami` first: it returns your profiles, their ids, and the scopes your token carries.
 Every tool takes an optional `profileId`, defaulting to the token's profile.
 
-| Tool                       | Scope  | What it does                                                |
-| -------------------------- | ------ | ----------------------------------------------------------- |
-| `whoami`                   | read   | Account, plan, profiles, token scopes                       |
-| `get_overview`             | read   | Balances, net worth, month totals, upcoming bills           |
-| `list_transactions`        | read   | Filtered, cursor-paginated transactions                     |
-| `summarize_spending`       | read   | Server-side totals by category, merchant, month or account  |
-| `list_reference_data`      | read   | Accounts, categories, tags, counterparties                  |
-| `get_budgets_and_goals`    | read   | Budgets with spend, savings goals, loans                    |
-| `export_snapshot`          | read   | Signed URL for a full JSON download                         |
-| `prepare_import`           | import | Signed upload URL plus a curl command                       |
-| `list_imports`             | import | Recent import batches                                       |
-| `undo_import`              | import | Delete one import batch                                     |
-| `get_bank_import_rules`    | read   | Read account-synced bank-import category and transfer rules |
-| `upsert_bank_import_rules` | write  | Merge or replace bank-import rules (with dry-run preview)   |
-| `test_bank_import_rules`   | read   | Dry-run rules against samples or recent uncategorized rows  |
-| `create_transactions`      | write  | Bulk add to existing accounts, duplicates skipped           |
-| `create_account`           | write  | Add an account                                              |
-| `categorize_transactions`  | write  | Set category and tags by id                                 |
-| `upsert_tag_rule`          | write  | Persist a categorization rule                               |
-| `upsert_budget`            | write  | Create or adjust a budget                                   |
+| Tool                       | Scope  | What it does                                                                     |
+| -------------------------- | ------ | -------------------------------------------------------------------------------- |
+| `whoami`                   | read   | Account, plan, profiles, token scopes                                            |
+| `get_overview`             | read   | Balances, net worth, month totals, upcoming bills                                |
+| `list_transactions`        | read   | Filtered, cursor-paginated transactions                                          |
+| `summarize_spending`       | read   | Server-side totals by category, merchant, month or account                       |
+| `list_reference_data`      | read   | Accounts, categories, tags, counterparties                                       |
+| `get_budgets_and_goals`    | read   | Budgets with spend, savings goals, loans                                         |
+| `export_snapshot`          | read   | Signed URL for a full JSON download                                              |
+| `prepare_import`           | import | Signed upload URL plus a curl command                                            |
+| `list_imports`             | import | Recent import batches                                                            |
+| `undo_import`              | import | Delete one import batch                                                          |
+| `get_bank_import_rules`    | read   | Read account-synced bank-import category and transfer rules, and the sheet parts |
+| `upsert_bank_import_rules` | write  | Merge or replace bank-import rules and sheet parts (with dry-run preview)        |
+| `test_bank_import_rules`   | read   | Dry-run rules against samples or recent uncategorized rows                       |
+| `create_transactions`      | write  | Bulk add to existing accounts, duplicates skipped                                |
+| `create_account`           | write  | Add an account                                                                   |
+| `categorize_transactions`  | write  | Set category and tags by id                                                      |
+| `upsert_tag_rule`          | write  | Persist a categorization rule                                                    |
+| `upsert_budget`            | write  | Create or adjust a budget                                                        |
 
 ### Dates are UTC
 
@@ -151,6 +151,22 @@ kind, each with a `message`, the `rows` it is about (indices into the file's row
 - notes (`group: "notes"`): rows skipped as imported before under an older reading, and Means of
   Payment values that name no account.
 
+`handling` in the response is how the rows were read. Next to its keyword and transfer rules, a
+profile's rule set can hold three parts a sheet import reads, set with `upsert_bank_import_rules`:
+
+- `nameRoles`: whether a value in the Category or Means of Payment column is an `account`, an
+  `income` or an `expense` category, as the Map columns step asks it. The Import page and a saved
+  sheet's Sync and daily sync type those names that way. A name it calls an account becomes one
+  when a row moves money into or out of it, even where the profile has a category of that name;
+- `accountTypes`: the type an account the import creates gets (`giro`, `savings`, `ib`, `cash`,
+  `credit`);
+- `handling`: the settings above (`accountInCategory`, `transferWithCategory`, `swappedColumns`,
+  `mirroredMoves`).
+
+Every import of the profile reads `accountTypes` and `handling`, this one and `create_transactions`
+included; a value the request gives wins. A part you leave out of `upsert_bank_import_rules` keeps
+its stored value, and an empty part sent with `strategy: "replace"` clears it.
+
 **Leave `importId` unset on a repeating routine.** A fresh id relies on content deduplication and
 adds only genuinely new rows, leaving previously-imported transactions and any categorization
 you applied since alone. Pinning a stable id makes a re-run _replace_ that batch: the old rows
@@ -159,9 +175,9 @@ are deleted and reinserted, and the categorization goes with them.
 Supported formats are CSV and XLSX. For a PDF statement, parse it yourself and call
 `create_transactions` with the rows.
 
-The Worker cannot see the category and transfer rules you edited in the browser — those live in
-that browser's local storage. API imports use the same defaults the app ships with, so a
-statement imported this way may categorize differently from the same file dragged into the tab.
+API imports read the profile's synced rules: the keyword and transfer rules the Import page's
+rules editor saves, and the sheet parts above. Rules a browser kept before rules were synced reach
+the Worker only once that browser saves them.
 
 ## Analysing locally
 

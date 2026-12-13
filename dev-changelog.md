@@ -9,6 +9,39 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
+### Import rules: the sheet parts (names, account types, handling)
+
+- **`BankImportRulesSpec` gains three optional parts** (`shared/bankImport/rulesSpec.ts`
+  `ImportPlannerRules`): `nameRoles` (name to `account` | `income` | `expense`, the Map columns
+  answers), `accountTypes` (name to an account type, legacy names read as `readAccountType` reads
+  them) and `handling` (`ImportHandling` settings). `checkBankImportRulesSpec` names each refused
+  name or setting (`nameRoles.<name>`, `accountTypes.<name>`, `handling.<setting>`); a v1 file
+  without the parts loads unchanged, and the export writes only parts that hold something.
+- **A write that does not send a part keeps the stored one** (`keepUnsentPlannerRules`): `PUT
+/api/import-rules` (the rules editor saves keyword rules only), `POST /api/import-rules/import`
+  with either strategy, and `upsert_bank_import_rules`. With `merge`, a sent part wins per name or
+  setting (names matched without case); with `replace`, it replaces the stored part, and an empty
+  one clears it. `DELETE /api/import-rules` (Reset to defaults) resets the keyword rules and keeps
+  the parts. The import diff adds `nameRolesChanged`, `accountTypesChanged` and `handlingChanged`,
+  and the editor's import preview lists them.
+- **D1 migration `0044_bank_import_rules_planner.sql`** adds
+  `bank_import_rules.planner_rules_json TEXT NOT NULL DEFAULT '{}'`. A row from before holds none.
+  `specFromRow` drops parts it cannot read and keeps the keyword rules. Local-first stores the parts
+  in the spec it already keeps in `settings`. Backups carry them on both runtimes
+  (`plannerRulesOf`, `storedPlannerRules`).
+- **Every import reads them.** `executeImport` and local-first `importExecute` load the profile's
+  rule set and fill the account types and handling the request leaves out
+  (`importOptionsWithRules`), so the Import page and its preview, a Sync, the daily sheet sync,
+  `/api/v1/import` and `create_transactions` read a sheet alike; the response returns `handling`.
+  The typing takes `nameRoles` as `ImportTypeHints.roles`: Map columns (`typeHints`) and the
+  cron's `categoryTypesFor`, where a saved sheet's own types still win. Map columns shows a rule
+  set's account type for a new account (`accountTypeOf`), and the preview starts from the rule
+  set's `mirroredMoves` until the person picks (`mirroredChoice`, `previewHandling`).
+- **A name the rule set calls an account is not a guess** (`ImportPlanOptions.ruleRoles`). Where
+  `categoryTypes` also says Account, the planner creates it even where the profile has a category of
+  that name with rows filed under it (a new profile's default income category Investments), and an
+  expense moving money into it counts as booking into it. Without a rule set both guards stay.
+
 ### Import: one planner for both runtimes, rows read as the sheet means them, moves recorded twice
 
 - **`shared/importPlan.ts` decides what every row becomes, for the Worker and local-first.**
