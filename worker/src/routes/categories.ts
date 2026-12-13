@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import type { AppEnv } from '../index';
 import { requireAuth } from '../auth';
-import { getProfileId, getProfileIds } from '../profile';
+import { getProfileId, getProfileIds, ownsProfile } from '../profile';
 import { accept, HttpError, refuse } from '../http';
 import * as db from '../db';
 import { deleteProfileCategory, resetProfileCategories } from '../profileData';
@@ -317,6 +317,10 @@ categoriesRoutes.post('/api/categories/apply-mappings', requireAuth, async (c) =
 // ── Category CRUD by id (registered after the literal routes above) ───────────
 categoriesRoutes.delete('/api/categories', requireAuth, async (c) => {
   const pid = await getProfileId(c);
+  // Owner-only, as resetting all of a profile's data is (ownsProfile).
+  if (!(await ownsProfile(c.env.DB, c.get('userId'), pid))) {
+    throw new HttpError(403, 'Only the profile owner can reset the categories in this profile');
+  }
   await resetProfileCategories(c.env.DB, pid);
   return c.json({ ok: true, message: 'Categories reset to defaults' });
 });
