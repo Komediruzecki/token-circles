@@ -1,0 +1,905 @@
+/**
+ * What an import does with each row, decided once for both runtimes.
+ *
+ * The Worker (worker/src/routes/imports.ts executeImport) and local-first
+ * (frontend/src/core/storage/handlers/importFlow.ts importExecute) each worked this out with their
+ * own copy, and the copies drifted: the browser made a category for a transfer row, created
+ * categories before it knew a row was a duplicate, and stored a date it could not read as the
+ * date. Both adapters now ask this planner what to create and what each row becomes, and keep
+ * only their storage: D1 statements and a balance recompute on the Worker, one IndexedDB
+ * transaction and balance deltas in the browser.
+ *
+ * How a row is read, from its Type, Means of Payment and Category:
+ *
+ *   - Transfer, both columns name accounts: a transfer from Means of Payment to Category.
+ *   - Transfer to a category (the destination is a category, not an account): an expense from the
+ *     Means of Payment in that category. From a category into an account: income into the
+ *     account in that category. Anything else that is not two accounts is held, naming the cell.
+ *   - Expense whose Category is one of the person's accounts: a transfer into that account (an
+ *     owner decision, 13 Dec 2026). An explicit Income or Expense type for the name in the
+ *     mapping step keeps it a category.
+ *   - Income whose Category is an account: income into the Means of Payment, with no category.
+ *   - A category in Means of Payment and an account in Category (the columns swapped, as a refund
+ *     row often is): the row books to the account, in that category.
+ *   - No Means of Payment: as each runtime always booked it (`noMeansOfPayment`).
+ *
+ * An account is created only for a name the mapping step sets to Account that some row books into
+ * or from, and never for a name that is already a category the rows file expenses or income
+ * under. A category is made only for a row that will be imported, and a transfer files under none.
+ * The preview and the import run this same plan, so a preview lists exactly what the import
+ * creates.
+ *
+ * Duplicates are matched twice. First by the row as read now: date, description, account, type
+ * and currency, with the amount within a cent. Then, for rows an earlier import stored, by the
+ * cells the row came from: date, description, currency and Means of Payment. The second match is
+ * what keeps a re-import from adding again the rows an older version of the importer read
+ * differently.
+ */
+import { ACCOUNT_MESSAGES, DEFAULT_ACCOUNT_TYPE, readAccountType } from './accountSchema';
+import { categoryForImportRow } from './importCategories';
+import { readImportDate, unreadableDateWarning } from './importDate';
+import { parseImportNumber } from './importNumber';
+import {
+  checkImportRowNumbers,
+  markedAccountUsedAsCategoryNote,
+  MISSING_DATE_WARNING,
+  unreadableNumbersReason,
+} from './importRowChecks';
+import { importRowLabel } from './importRowLabel';
+import { transactionInvariantError } from './transactionInvariant';
+import type { AccountType } from './accountSchema';
+import type { ImportNote, ImportRowWarning } from './importRowChecks';
+
+/** One sheet row, by field. Cells keep the shape the sheet gave them. */
+export type ImportRowFields = Partial<
+  Record<
+    | 'date'
+    | 'description'
+    | 'amount'
+    | 'amount_local'
+    | 'exchange_rate'
+    | 'currency'
+    | 'category'
+    | 'means_of_payment'
+    | 'type'
+    | 'beneficiary'
+    | 'payor'
+    | 'notes',
+    unknown
+  >
+>;
+
+/** A transaction already in the profile, as duplicate matching reads it. */
+export interface ExistingImportTransaction {
+  date: unknown;
+  description: unknown;
+  amount: unknown;
+  type: unknown;
+  currency: unknown;
+  account_id: number | null | undefined;
+  /** Whether an import wrote it (it carries an import id). Only those match by source cells. */
+  imported: boolean;
+  /** The Means of Payment cell it was imported from, where the runtime stored it. */
+  means_of_payment?: unknown;
+}
+
+export interface ImportCatalog {
+  accounts: ReadonlyArray<{ id: number; name: string }>;
+  categories: ReadonlyArray<{ id: number; name: string; type?: string | null }>;
+  transactions: ReadonlyArray<ExistingImportTransaction>;
+}
+
+export interface ImportPlanOptions {
+  categoryTypes?: Readonly<Record<string, unknown>> | null;
+  accountTypes?: Readonly<Record<string, unknown>> | null;
+  accountBalances?: Readonly<Record<string, unknown>> | null;
+  accountBalanceDates?: Readonly<Record<string, unknown>> | null;
+  /** Names the person approved for creation. Absent: every new category is made. */
+  approvedCategories?: unknown;
+  /** Today on the importing person's calendar: a row's date when its cell gave none. */
+  today: string;
+  defaultCurrency: string;
+  /** A dry run: messages say what will happen rather than what did. */
+  preview: boolean;
+  /** How the rows a Type column does not describe are read. Unset parts take the defaults. */
+  handling?: Partial<ImportHandling> | null;
+  /**
+   * A row with no Means of Payment whose Category names an account. The Worker records the
+   * account as the destination (recompute credits it for an income); local-first books the row
+   * into it, typed from that account's side when the value is set to Account. Kept as each
+   * runtime always did it: which rule such a row should follow is a separate decision.
+   */
+  noMeansOfPayment: 'credit-destination' | 'book-into-account';
+  /** The account a row with none of its own books to (a bank file imported into one account). */
+  defaultAccountId?: number | null;
+}
+
+/**
+ * A value's role in a sheet: an account, a category whose type follows its rows, or a category
+ * of that type. The mapping step, a saved sheet's types and a profile's rule set all give roles
+ * by name (`categoryTypes`).
+ */
+export type ImportRole = 'account' | 'category' | 'income' | 'expense';
+
+/** How rows that do not say what they are get read. A rule set can switch each part. */
+export interface ImportHandling {
+  /**
+   * A row whose Category names an account. `transfer`: an expense moves the money into that
+   * account, and an income comes in with no category. `category`: the Category is a category of
+   * that name, as the importer read it before.
+   */
+  accountInCategory: 'transfer' | 'category';
+  /** A Transfer row with a category on one side: read as an expense or income in it, or held. */
+  transferWithCategory: 'reread' | 'hold';
+  /** A category in Means of Payment and an account in Category: booked to the account, in it. */
+  swappedColumns: 'reread' | 'as-written';
+}
+
+export const DEFAULT_IMPORT_HANDLING: ImportHandling = {
+  accountInCategory: 'transfer',
+  transferWithCategory: 'reread',
+  swappedColumns: 'reread',
+};
+
+export type AccountRef = { id: number } | { planned: string };
+export type CategoryRef = { id: number } | { make: string };
+
+export interface PlannedAccount {
+  /** As the mapping step spells it. */
+  name: string;
+  /** Lower case, trimmed: how rows refer to it. */
+  key: string;
+  type: AccountType;
+  balance: number;
+  balanceDate: string;
+}
+
+export interface PlannedCategory {
+  name: string;
+  key: string;
+  type: 'income' | 'expense';
+}
+
+export interface PlannedRow {
+  index: number;
+  type: 'income' | 'expense' | 'transfer';
+  date: string;
+  description: string;
+  amount: number;
+  amountLocal: number;
+  exchangeRate: number;
+  currency: string;
+  account: AccountRef | null;
+  transferAccount: AccountRef | null;
+  category: CategoryRef | null;
+  /** The Means of Payment cell as the sheet gave it. Stored, so a later import can match it. */
+  meansOfPayment: string;
+  beneficiary: string;
+  payor: string;
+  notes: string;
+}
+
+export type ImportIssueKind =
+  | 'expense_into_account'
+  | 'income_from_account'
+  | 'transfer_to_category'
+  | 'transfer_from_category'
+  | 'refund_swapped'
+  | 'swapped_columns'
+  | 'resolution_changed'
+  | 'unknown_account';
+
+/**
+ * Rows read differently from what their Type column says, and notes about the import. Rows held
+ * back stay in `skipped_items` and per-row changes in `warnings`, as before.
+ */
+export type ImportIssueGroup = 'read_differently' | 'notes';
+
+export interface ImportIssue {
+  kind: ImportIssueKind;
+  group: ImportIssueGroup;
+  /** The rows it is about, as indices into the request's rows. */
+  rows: number[];
+  /** The values it names, as the sheet spells them. */
+  names: string[];
+  message: string;
+}
+
+export interface ImportAccountError {
+  name: string;
+  kind: 'balance' | 'type';
+  field: string;
+  reason: string;
+}
+
+export interface ImportPlan {
+  /** Starting balances or account types that cannot be used: nothing may be written. */
+  accountErrors: ImportAccountError[];
+  /** The accounts the import creates. */
+  accounts: PlannedAccount[];
+  /** The categories the import creates: the new ones the person approved. */
+  categories: PlannedCategory[];
+  /** Every category the import would make, approved or not: the preview asks about these. */
+  newCategories: string[];
+  rows: PlannedRow[];
+  skipped: Array<{ index: number; reason: string; label?: string }>;
+  rowWarnings: ImportRowWarning[];
+  notes: ImportNote[];
+  duplicates: number[];
+  issues: ImportIssue[];
+  /** Every Category and Means of Payment value of a readable row, lower case. */
+  namesInRows: Set<string>;
+}
+
+const text = (value: unknown): string => {
+  if (value === null || value === undefined) return '';
+  if (typeof value === 'string') return value;
+  if (typeof value === 'number' || typeof value === 'boolean') return String(value);
+  return '';
+};
+
+const keyOf = (value: unknown): string => text(value).trim().toLowerCase();
+
+/** The worker's and the browser's normalizeCurrencyCode, which are the same function. */
+function currencyOf(value: unknown, fallback: string): string {
+  const code = typeof value === 'string' ? value.trim().toUpperCase() : '';
+  if (/^[A-Z]{3}$/.test(code)) return code;
+  const fallbackCode = fallback.trim().toUpperCase();
+  return /^[A-Z]{3}$/.test(fallbackCode) ? fallbackCode : 'EUR';
+}
+
+const LEADING_DATE = /^(\d{4}-\d{1,2}-\d{1,2}|\d{1,2}[/.-]\d{1,2}[/.-]\d{4})/;
+
+/** The date a row's label quotes: the cell as the sheet shows it when it reads as a date there. */
+function labelDate(raw: unknown, read: string): string {
+  const cell = text(raw).trim();
+  if (LEADING_DATE.test(cell)) return cell;
+  return read || cell;
+}
+
+/** A row's type: its Type column, then the type its category is set to, then its amount's sign. */
+function typeOfRow(
+  rawType: string,
+  categoryType: string | undefined,
+  amount: number
+): 'income' | 'expense' | 'transfer' {
+  if (rawType === 'income' || rawType === 'expense' || rawType === 'transfer') return rawType;
+  if (categoryType === 'income' || categoryType === 'expense') return categoryType;
+  if (amount < 0 || /expense|debit|spent/.test(rawType)) return 'expense';
+  if (amount > 0 || /income|credit|received/.test(rawType)) return 'income';
+  return 'expense';
+}
+
+const dedupKey = (...parts: string[]): string => parts.join('\x00');
+
+function listOf(names: readonly string[]): string {
+  const shown = names.slice(0, 3);
+  const more = names.length - shown.length;
+  if (more > 0) return `${shown.join(', ')} and ${more} more`;
+  if (shown.length <= 1) return shown[0] ?? '';
+  return `${shown.slice(0, -1).join(', ')} and ${shown.at(-1)}`;
+}
+
+/** The sentence an issue shows. Counted rows, the values involved, and what the import does. */
+export function importIssueMessage(
+  kind: ImportIssueKind,
+  rows: number,
+  names: readonly string[],
+  preview: boolean
+): string {
+  const one = rows === 1;
+  const list = listOf(names);
+  const single = names.length === 1;
+  const has = one ? 'has' : 'have';
+  const its = one ? 'its' : 'their';
+  const imports = preview
+    ? one
+      ? 'it imports'
+      : 'they import'
+    : one
+      ? 'it was imported'
+      : 'they were imported';
+  const n = `${rows} ${one ? 'row' : 'rows'}`;
+  switch (kind) {
+    case 'expense_into_account':
+      return `${rows} Expense ${one ? 'row' : 'rows'} ${has} an account as ${its} Category (${list}), so ${imports} as ${one ? 'a transfer' : 'transfers'} from the Means of Payment into that account.`;
+    case 'income_from_account':
+      return `${rows} Income ${one ? 'row' : 'rows'} ${has} an account as ${its} Category (${list}), so ${imports} into the Means of Payment with no category.`;
+    case 'transfer_to_category':
+      return `${rows} Transfer ${one ? 'row goes' : 'rows go'} to ${list}, which ${single ? 'is a category' : 'are categories'}, not ${single ? 'an account' : 'accounts'}, so ${imports} as ${one ? 'an expense' : 'expenses'} in that category.`;
+    case 'transfer_from_category':
+      return `${rows} Transfer ${one ? 'row comes' : 'rows come'} from ${list}, which ${single ? 'is a category' : 'are categories'}, not ${single ? 'an account' : 'accounts'}, so ${imports} as income in that category.`;
+    case 'refund_swapped':
+      return `${rows} Income ${one ? 'row' : 'rows'} ${has} a category in Means of Payment (${list}) and an account in Category, so ${imports} as income into that account, in that category.`;
+    case 'swapped_columns':
+      return `${rows} Expense ${one ? 'row' : 'rows'} ${has} a category in Means of Payment (${list}) and an account in Category, so ${imports} as ${one ? 'an expense' : 'expenses'} from that account, in that category.`;
+    case 'resolution_changed':
+      return `${n} ${one ? 'was' : 'were'} imported before and booked the way the importer used to read ${one ? 'it' : 'them'}, so ${one ? 'it is' : 'they are'} skipped as already imported. To book ${one ? 'it' : 'them'} as this import reads ${one ? 'it' : 'them'}, delete that import under Recent imports and import again.`;
+    case 'unknown_account':
+      return `${n} ${has} ${list} as ${its} Means of Payment, which ${single ? 'is not an account' : 'are not accounts'}, so ${imports} with no account. To create ${single ? 'it' : 'them'}, set ${list} to Account in the mapping step.`;
+  }
+}
+
+const ISSUE_GROUP: Record<ImportIssueKind, ImportIssueGroup> = {
+  expense_into_account: 'read_differently',
+  income_from_account: 'read_differently',
+  transfer_to_category: 'read_differently',
+  transfer_from_category: 'read_differently',
+  refund_swapped: 'read_differently',
+  swapped_columns: 'read_differently',
+  resolution_changed: 'notes',
+  unknown_account: 'notes',
+};
+
+interface ReadableRow {
+  index: number;
+  row: ImportRowFields;
+  label: string;
+  date: string;
+  description: string;
+  amountRaw: number;
+  amount: number;
+  amountLocal: number;
+  exchangeRate: number;
+  currency: string;
+  rawType: string;
+  mopRaw: string;
+  catRaw: string;
+  mop: string;
+  cat: string;
+}
+
+interface ResolvedRow extends ReadableRow {
+  type: 'income' | 'expense' | 'transfer';
+  account: string | null;
+  transferAccount: string | null;
+  accountId: number | null;
+  transferAccountId: number | null;
+  categoryName: string;
+  /** Whether a missing category of that name may be made for the row. */
+  mayCreate: boolean;
+  issue: ImportIssueKind | null;
+  issueName: string;
+  /** Its Category is set to Account but names no account: the note about that applies. */
+  markedCategory: boolean;
+  unknownMop: string;
+}
+
+interface Entry {
+  amount: number;
+  used: boolean;
+}
+
+export function planImport(
+  rows: ReadonlyArray<ImportRowFields>,
+  catalog: ImportCatalog,
+  options: ImportPlanOptions
+): ImportPlan {
+  const { today, defaultCurrency, preview } = options;
+  const handling: ImportHandling = { ...DEFAULT_IMPORT_HANDLING, ...(options.handling ?? {}) };
+
+  // Names match without case or surrounding spaces. The first spelling of a name is its name.
+  const typing = new Map<string, { name: string; type: string }>();
+  for (const [name, type] of Object.entries(options.categoryTypes ?? {})) {
+    const key = keyOf(name);
+    if (key && !typing.has(key)) typing.set(key, { name: name.trim(), type: text(type) });
+  }
+  const typeOf = (key: string): string | undefined => typing.get(key)?.type;
+  const byName = (map: Readonly<Record<string, unknown>> | null | undefined) => {
+    const out = new Map<string, unknown>();
+    for (const [name, value] of Object.entries(map ?? {})) {
+      const key = keyOf(name);
+      if (key && !out.has(key)) out.set(key, value);
+    }
+    return out;
+  };
+  const accountTypes = byName(options.accountTypes);
+  const balances = byName(options.accountBalances);
+  const balanceDates = byName(options.accountBalanceDates);
+
+  const accountByKey = new Map<string, { id: number; name: string }>();
+  for (const account of catalog.accounts) {
+    const key = keyOf(account.name);
+    if (key && !accountByKey.has(key)) accountByKey.set(key, account);
+  }
+  const categoryKeys = new Set(catalog.categories.map((category) => keyOf(category.name)));
+
+  // 1. Read every row's numbers and date. A row whose numbers cannot be read is held back.
+  const skipped: ImportPlan['skipped'] = [];
+  const rowWarnings: ImportRowWarning[] = [];
+  const readable: ReadableRow[] = [];
+  for (let index = 0; index < rows.length; index++) {
+    const row = rows[index] ?? {};
+    const description = text(row.description);
+    const date = readImportDate(row.date);
+    const label = importRowLabel(labelDate(row.date, date), description);
+    const checked = checkImportRowNumbers({
+      amount: row.amount,
+      amountLocal: row.amount_local,
+      exchangeRate: row.exchange_rate,
+    });
+    const { amount, amountLocal, exchangeRate } = checked;
+    if (
+      checked.invalidFields.length > 0 ||
+      amount === null ||
+      amountLocal === null ||
+      exchangeRate === null
+    ) {
+      skipped.push({ index, reason: unreadableNumbersReason(checked.invalidFields), label });
+      continue;
+    }
+    for (const reason of checked.warnings) rowWarnings.push({ index, reason, label });
+    if (!date) {
+      const blank = text(row.date).trim() === '';
+      rowWarnings.push({
+        index,
+        reason: blank ? MISSING_DATE_WARNING : unreadableDateWarning(row.date),
+        label,
+      });
+    }
+    const mopRaw = text(row.means_of_payment).trim();
+    const catRaw = text(row.category).trim();
+    readable.push({
+      index,
+      row,
+      label,
+      date: date || today,
+      description,
+      amountRaw: amount,
+      amount: Math.abs(amount),
+      amountLocal: Math.abs(amountLocal),
+      exchangeRate,
+      currency: currencyOf(row.currency, defaultCurrency),
+      rawType: keyOf(row.type),
+      mopRaw,
+      catRaw,
+      mop: mopRaw.toLowerCase(),
+      cat: catRaw.toLowerCase(),
+    });
+  }
+
+  // 2. The accounts to create: names set to Account that some row books into or from (a Means of
+  // Payment, a transfer's destination, the Category of a row with no Means of Payment), that no
+  // account has, and that are not a category the rows file expenses or income under.
+  const usedAsAccount = new Set<string>();
+  const categoryOfPaidRows = new Set<string>();
+  const namesInRows = new Set<string>();
+  for (const row of readable) {
+    if (row.mop) {
+      usedAsAccount.add(row.mop);
+      namesInRows.add(row.mop);
+    }
+    if (row.cat) {
+      namesInRows.add(row.cat);
+      if (row.rawType === 'transfer' || !row.mop) usedAsAccount.add(row.cat);
+      if (row.mop && row.rawType !== 'transfer') categoryOfPaidRows.add(row.cat);
+    }
+  }
+  const accountErrors: ImportAccountError[] = [];
+  const accounts: PlannedAccount[] = [];
+  const plannedByKey = new Map<string, PlannedAccount>();
+  for (const [key, { name, type }] of typing) {
+    if (type !== 'account' || accountByKey.has(key) || plannedByKey.has(key)) continue;
+    if (rows.length > 0 && !usedAsAccount.has(key)) continue;
+    if (categoryKeys.has(key) && categoryOfPaidRows.has(key)) continue;
+    const rawBalance = text(balances.get(key)).trim();
+    const balance = rawBalance === '' ? 0 : parseImportNumber(rawBalance);
+    if (balance === null) {
+      accountErrors.push({
+        name,
+        kind: 'balance',
+        field: `accountBalances.${name}`,
+        reason: 'Use an unambiguous number such as 1234.56 or 1.234,56.',
+      });
+    }
+    // The type the Import page chose, read as the Accounts form reads it: none is a giro account,
+    // and a type the app does not have is refused at the account, before anything is written.
+    const accountType = readAccountType(accountTypes.get(key));
+    if (accountType === null) {
+      accountErrors.push({
+        name,
+        kind: 'type',
+        field: `accountTypes.${name}`,
+        reason: ACCOUNT_MESSAGES.type,
+      });
+    }
+    const planned: PlannedAccount = {
+      name,
+      key,
+      type: accountType ?? DEFAULT_ACCOUNT_TYPE,
+      balance: balance ?? 0,
+      balanceDate: text(balanceDates.get(key)).trim() || today,
+    };
+    accounts.push(planned);
+    plannedByKey.set(key, planned);
+  }
+
+  // Accounts this import creates have no id yet. Placeholders stand in for them so the invariant
+  // and duplicate matching can run: they count down from MAX_SAFE_INTEGER, so they are distinct,
+  // positive and never an id a stored transaction carries.
+  const idByKey = new Map<string, number>();
+  const nameById = new Map<number, string>();
+  for (const [key, account] of accountByKey) {
+    idByKey.set(key, account.id);
+    nameById.set(account.id, account.name);
+  }
+  let placeholder = Number.MAX_SAFE_INTEGER;
+  for (const account of accounts) {
+    idByKey.set(account.key, placeholder);
+    nameById.set(placeholder, account.name);
+    placeholder--;
+  }
+  const isAccount = (key: string): boolean => key !== '' && idByKey.has(key);
+  const setAsCategory = (key: string): boolean => {
+    const role = typeOf(key);
+    return role === 'income' || role === 'expense' || role === 'category';
+  };
+  const isCategoryName = (key: string): boolean =>
+    key !== '' && (categoryKeys.has(key) || setAsCategory(key));
+  const accountName = (key: string): string =>
+    accountByKey.get(key)?.name ?? plannedByKey.get(key)?.name ?? key;
+
+  // 3. What each row becomes.
+  const resolved: ResolvedRow[] = [];
+  for (const row of readable) {
+    let type = typeOfRow(row.rawType, typeOf(row.cat), row.amountRaw);
+    let account: string | null = null;
+    let transferAccount: string | null = null;
+    let categoryName = '';
+    let mayCreate = true;
+    let issue: ImportIssueKind | null = null;
+    let issueName = '';
+    let markedCategory = false;
+    let unknownMop = '';
+
+    if (type === 'transfer') {
+      const source = isAccount(row.mop);
+      const destination = isAccount(row.cat);
+      const reread = handling.transferWithCategory === 'reread';
+      if (reread && source && !destination && isCategoryName(row.cat)) {
+        type = 'expense';
+        account = row.mop;
+        categoryName = row.catRaw;
+        issue = 'transfer_to_category';
+        issueName = row.catRaw;
+      } else if (reread && !source && destination && isCategoryName(row.mop)) {
+        type = 'income';
+        account = row.cat;
+        categoryName = row.mopRaw;
+        issue = 'transfer_from_category';
+        issueName = row.mopRaw;
+      } else {
+        account = source ? row.mop : null;
+        transferAccount = destination ? row.cat : null;
+      }
+    } else if (row.mop) {
+      const paidFromAccount = isAccount(row.mop);
+      const intoAccount = !setAsCategory(row.cat) && isAccount(row.cat);
+      if (paidFromAccount && intoAccount && handling.accountInCategory === 'category') {
+        // Read as before: the Category is a category of that name, made if need be.
+        account = row.mop;
+        categoryName = row.catRaw;
+      } else if (paidFromAccount && intoAccount) {
+        account = row.mop;
+        issueName = accountName(row.cat);
+        if (type === 'expense') {
+          type = 'transfer';
+          transferAccount = row.cat;
+          issue = 'expense_into_account';
+        } else {
+          issue = 'income_from_account';
+        }
+      } else if (paidFromAccount) {
+        account = row.mop;
+        categoryName = row.catRaw;
+        markedCategory = row.cat !== '' && typeOf(row.cat) === 'account';
+      } else if (intoAccount && isCategoryName(row.mop) && handling.swappedColumns === 'reread') {
+        account = row.cat;
+        categoryName = row.mopRaw;
+        issue = type === 'income' ? 'refund_swapped' : 'swapped_columns';
+        issueName = row.mopRaw;
+      } else {
+        // The Means of Payment names no account: the row comes in with none, as it always did.
+        categoryName = row.catRaw;
+        mayCreate = !intoAccount;
+        markedCategory = row.cat !== '' && typeOf(row.cat) === 'account';
+        if (!markedCategory && !isCategoryName(row.mop)) unknownMop = row.mopRaw;
+      }
+    } else if (isAccount(row.cat)) {
+      categoryName = row.catRaw;
+      mayCreate = false;
+      if (options.noMeansOfPayment === 'book-into-account') {
+        account = row.cat;
+        if (typeOf(row.cat) === 'account') type = row.amountRaw > 0 ? 'income' : 'expense';
+      } else {
+        transferAccount = row.cat;
+      }
+    } else {
+      categoryName = row.catRaw;
+    }
+
+    const accountId =
+      (account !== null ? (idByKey.get(account) ?? null) : null) ??
+      (options.defaultAccountId ? Number(options.defaultAccountId) : null);
+    const transferAccountId =
+      transferAccount !== null ? (idByKey.get(transferAccount) ?? null) : null;
+    const invariantError = transactionInvariantError({
+      type,
+      amount: row.amount,
+      amount_local: row.amountLocal,
+      account_id: accountId,
+      transfer_account_id: transferAccountId,
+    });
+    if (invariantError) {
+      // The invariant only sees ids. Say which side failed and quote the cell that did not
+      // resolve, or a few hundred identical lines leave nothing to act on.
+      let detail: string | undefined;
+      if (type === 'transfer') {
+        if (accountId !== null && accountId === transferAccountId) {
+          detail = `both sides resolve to "${nameById.get(accountId) ?? row.mopRaw}" (source comes from Means of Payment, destination from Category)`;
+        } else {
+          const missing: string[] = [];
+          if (accountId === null) {
+            missing.push(
+              row.mopRaw
+                ? `no account named "${row.mopRaw}" (Means of Payment, the source)`
+                : 'the Means of Payment cell is empty, so there is no source account'
+            );
+          }
+          if (transferAccountId === null) {
+            missing.push(
+              row.catRaw
+                ? `no account named "${row.catRaw}" (Category, the destination)`
+                : 'the Category cell is empty, so there is no destination account'
+            );
+          }
+          if (missing.length) detail = missing.join('; ');
+        }
+      }
+      skipped.push({
+        index: row.index,
+        reason: detail ? `${invariantError}: ${detail}` : invariantError,
+        label: row.label,
+      });
+      continue;
+    }
+    resolved.push({
+      ...row,
+      type,
+      account,
+      transferAccount,
+      accountId,
+      transferAccountId,
+      categoryName: type === 'transfer' ? '' : categoryName,
+      mayCreate,
+      issue,
+      issueName,
+      markedCategory,
+      unknownMop,
+    });
+  }
+
+  // 4. Duplicates. Matches are consumed one for one, so repeats within the sheet all import and a
+  // re-import still finds each stored copy once. Every row tries the reading-based match before
+  // any row tries the source-based one, so a loose match never takes a stored row that another
+  // incoming row matches exactly.
+  const byReading = new Map<string, Entry[]>();
+  const bySource = new Map<string, Entry[]>();
+  const add = (map: Map<string, Entry[]>, key: string, entry: Entry) => {
+    const bucket = map.get(key);
+    if (bucket) bucket.push(entry);
+    else map.set(key, [entry]);
+  };
+  for (const stored of catalog.transactions) {
+    const entry: Entry = { amount: Math.abs(Number(stored.amount)), used: false };
+    const date = readImportDate(stored.date) || text(stored.date);
+    const description = keyOf(stored.description);
+    const currency = currencyOf(stored.currency, defaultCurrency);
+    const accountId = stored.account_id ?? null;
+    add(
+      byReading,
+      dedupKey(
+        date,
+        description,
+        accountId === null ? '' : String(accountId),
+        text(stored.type),
+        currency
+      ),
+      entry
+    );
+    if (stored.imported) {
+      add(bySource, dedupKey(date, description, currency, keyOf(stored.means_of_payment)), entry);
+    }
+  }
+  const take = (bucket: Entry[] | undefined, amount: number): boolean => {
+    const entry = bucket?.find((e) => !e.used && Math.abs(e.amount - amount) < 0.01);
+    if (!entry) return false;
+    entry.used = true;
+    return true;
+  };
+  const duplicates: number[] = [];
+  const resolutionChanged: number[] = [];
+  const unmatched: ResolvedRow[] = [];
+  for (const row of resolved) {
+    const key = dedupKey(
+      row.date,
+      row.description.toLowerCase().trim(),
+      row.accountId === null ? '' : String(row.accountId),
+      row.type,
+      row.currency
+    );
+    if (take(byReading.get(key), row.amount)) duplicates.push(row.index);
+    else unmatched.push(row);
+  }
+  const survivors: ResolvedRow[] = [];
+  for (const row of unmatched) {
+    const description = row.description.toLowerCase().trim();
+    const matched =
+      take(bySource.get(dedupKey(row.date, description, row.currency, row.mop)), row.amount) ||
+      (row.mop !== '' &&
+        take(bySource.get(dedupKey(row.date, description, row.currency, '')), row.amount));
+    if (matched) {
+      duplicates.push(row.index);
+      resolutionChanged.push(row.index);
+    } else {
+      survivors.push(row);
+    }
+  }
+  duplicates.sort((a, b) => a - b);
+
+  // 5. Categories, for the rows that will be imported. A row files under the category of its name
+  // and type; an income row with none files under the expense category of its name, as money
+  // back. An expense row files under an income category of its name when this import also files
+  // income there (Reimbursements), so a name gets one category, not two. A name no category has
+  // gets one: Income when the mapping step says so and the rows use it both ways, otherwise the
+  // rows' type. An expense under a name only an income category has (every profile starts with
+  // income Gifts) still gets its own expense category.
+  const approvedRaw = options.approvedCategories;
+  const gated = approvedRaw !== undefined;
+  const approved = new Set(
+    (Array.isArray(approvedRaw) ? approvedRaw : []).map((name: unknown) => keyOf(name))
+  );
+  const usage = new Map<string, { name: string; kinds: Set<string> }>();
+  for (const row of survivors) {
+    if (!row.categoryName || !row.mayCreate) continue;
+    const key = keyOf(row.categoryName);
+    const seen = usage.get(key) ?? { name: row.categoryName, kinds: new Set<string>() };
+    seen.kinds.add(row.type);
+    usage.set(key, seen);
+  }
+  const existingOf = (key: string, type: string) =>
+    catalog.categories.find((category) => keyOf(category.name) === key && category.type === type);
+  const toMake: PlannedCategory[] = [];
+  const madeKeys = new Set<string>();
+  const categoryOf = (row: ResolvedRow): CategoryRef | null => {
+    const key = keyOf(row.categoryName);
+    if (!key || row.type === 'transfer') return null;
+    if (!row.mayCreate) {
+      const found = categoryForImportRow(catalog.categories, row.categoryName, row.type);
+      return found ? { id: found.id } : null;
+    }
+    const expense = existingOf(key, 'expense');
+    const income = existingOf(key, 'income');
+    const kinds = usage.get(key)?.kinds ?? new Set<string>();
+    if (row.type === 'expense') {
+      if (expense) return { id: expense.id };
+      if (income && kinds.has('income')) return { id: income.id };
+    } else {
+      if (income) return { id: income.id };
+      if (expense) return { id: expense.id };
+    }
+    if (!madeKeys.has(key)) {
+      const bothWays = !expense && !income && kinds.has('income') && kinds.has('expense');
+      const type = bothWays ? (typeOf(key) === 'income' ? 'income' : 'expense') : row.type;
+      toMake.push({ name: usage.get(key)?.name ?? row.categoryName, key, type });
+      madeKeys.add(key);
+    }
+    return !gated || approved.has(key) ? { make: key } : null;
+  };
+  // Expense rows first, so the list of new categories reads expense names before income ones.
+  const categoryByIndex = new Map<number, CategoryRef | null>();
+  for (const pass of ['expense', 'income'] as const) {
+    for (const row of survivors) {
+      if (row.type === pass) categoryByIndex.set(row.index, categoryOf(row));
+    }
+  }
+
+  const refOf = (key: string | null, id: number | null): AccountRef | null => {
+    if (key !== null && plannedByKey.has(key)) return { planned: key };
+    return id === null ? null : { id };
+  };
+  const plannedRows: PlannedRow[] = survivors.map((row) => ({
+    index: row.index,
+    type: row.type,
+    date: row.date,
+    description: row.description,
+    amount: row.amount,
+    amountLocal: row.amountLocal,
+    exchangeRate: row.exchangeRate,
+    currency: row.currency,
+    account: refOf(row.account, row.accountId),
+    transferAccount: refOf(row.transferAccount, row.transferAccountId),
+    category: categoryByIndex.get(row.index) ?? null,
+    meansOfPayment: text(row.row.means_of_payment),
+    beneficiary: text(row.row.beneficiary),
+    payor: text(row.row.payor),
+    notes: text(row.row.notes),
+  }));
+
+  // 6. What the person should know. One issue per kind of reading, counted over the rows that
+  // will be imported, and one note per value set to Account that rows use as their category.
+  const grouped = new Map<ImportIssueKind, { rows: number[]; names: string[] }>();
+  const note = (kind: ImportIssueKind, index: number, name: string) => {
+    const seen = grouped.get(kind) ?? { rows: [], names: [] };
+    seen.rows.push(index);
+    if (name && !seen.names.includes(name)) seen.names.push(name);
+    grouped.set(kind, seen);
+  };
+  for (const row of survivors) {
+    if (row.issue) note(row.issue, row.index, row.issueName);
+    if (row.unknownMop) note('unknown_account', row.index, row.unknownMop);
+  }
+  for (const index of resolutionChanged) note('resolution_changed', index, '');
+  const issues: ImportIssue[] = [];
+  for (const [kind, { rows: indices, names }] of grouped) {
+    issues.push({
+      kind,
+      group: ISSUE_GROUP[kind],
+      rows: indices,
+      names,
+      message: importIssueMessage(kind, indices.length, names, preview),
+    });
+  }
+
+  const marked = new Map<
+    string,
+    {
+      name: string;
+      rows: number;
+      paidFrom: string[];
+      notAccounts: string[];
+      categorised: boolean;
+      types: string[];
+    }
+  >();
+  for (const row of survivors) {
+    if (!row.markedCategory) continue;
+    const seen = marked.get(row.cat) ?? {
+      name: row.catRaw,
+      rows: 0,
+      paidFrom: [] as string[],
+      notAccounts: [] as string[],
+      categorised: (categoryByIndex.get(row.index) ?? null) !== null,
+      types: [] as string[],
+    };
+    const paidFrom = row.accountId !== null ? nameById.get(row.accountId) : undefined;
+    const list = paidFrom !== undefined ? seen.paidFrom : seen.notAccounts;
+    const from = paidFrom ?? row.mopRaw;
+    seen.rows++;
+    if (!list.includes(from)) list.push(from);
+    if (!seen.types.includes(row.type)) seen.types.push(row.type);
+    marked.set(row.cat, seen);
+  }
+  const notes: ImportNote[] = [...marked.values()].map((found) => ({
+    reason: markedAccountUsedAsCategoryNote({
+      ...found,
+      // A preview offers the category for the import to make.
+      categorised: found.categorised || preview,
+      preview,
+    }),
+  }));
+
+  return {
+    accountErrors,
+    accounts,
+    categories: toMake.filter(({ key }) => !gated || approved.has(key)),
+    newCategories: toMake.map(({ name }) => name),
+    rows: plannedRows,
+    skipped,
+    rowWarnings,
+    notes,
+    duplicates,
+    issues,
+    namesInRows,
+  };
+}
