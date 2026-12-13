@@ -50,6 +50,7 @@ import {
   visibleRowIndices as visibleRowIndicesPure,
   voidTransferDestinations,
 } from './previewFilter'
+import type { ImportTypeHints } from '../../../../shared/importCategoryTypes'
 import type {
   BankId,
   BankImportRulesDiff,
@@ -457,6 +458,10 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
   }
   // Existing category names — powers the category-rule combobox (datalist).
   const [bankCategories, setBankCategories] = createSignal<string[]>([])
+  // The profile's categories with their types: a hint for the types Map columns gives a sheet.
+  const [knownCategories, setKnownCategories] = createSignal<
+    Array<{ name: string; type: string | null }>
+  >([])
 
   // Column mapping
   const [columnMapping, setColumnMapping] = createSignal<Record<string, number>>({})
@@ -674,9 +679,15 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
     }
   }
 
+  /** What the import knows before it reads a row: the profile's accounts and categories. */
+  const typeHints = (): ImportTypeHints => ({
+    accounts: bankAccounts().map((a) => a.name),
+    categories: knownCategories(),
+  })
+
   /** The types a fresh import gives the rows' values (shared/importCategoryTypes.ts). */
   const classifyAfresh = (): Record<string, 'income' | 'expense' | 'account'> =>
-    freshImportTypes(currentRows(), columnMapping())
+    freshImportTypes(currentRows(), columnMapping(), typeHints())
 
   // Step navigation
   const goToMapping = () => {
@@ -712,7 +723,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
      * fresh import types it. The same rule as the daily cron's (shared/importCategoryTypes.ts),
      * so a row comes in the same whichever syncs it.
      */
-    const types = syncTypes(currentRows(), resolved, savedCategoryTypes)
+    const types = syncTypes(currentRows(), resolved, savedCategoryTypes, typeHints())
     if (types) setCategoryTypes(types)
   }
 
@@ -1359,7 +1370,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
    * the list answers for every profile in the household. Throws when the list can't be read, so
    * no row is filed by a guess; no answer at all keeps apiFetch's own words (offline, out of reach).
    */
-  const importCategoryNames = async (): Promise<string[]> => {
+  const importCategoryList = async (): Promise<Array<{ name: string; type: string | null }>> => {
     const headers = profileHeaders()
     const profileId = Number(headers['X-Profile-Id'])
     const res = await apiFetch('/api/categories', { headers })
@@ -1370,14 +1381,22 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
         (c: Record<string, unknown>) =>
           c.profile_id === undefined || c.profile_id === null || Number(c.profile_id) === profileId
       )
-      .map((c: Record<string, unknown>) => c.name)
-      .filter((name): name is string => typeof name === 'string')
+      .filter((c: Record<string, unknown>) => typeof c.name === 'string')
+      .map((c: Record<string, unknown>) => ({
+        name: c.name as string,
+        type: typeof c.type === 'string' ? c.type : null,
+      }))
   }
+
+  const importCategoryNames = async (): Promise<string[]> =>
+    (await importCategoryList()).map((c) => c.name)
 
   // The names the rules editor suggests: the active profile's, the ones the import files into.
   const loadBankCategories = async () => {
     try {
-      const names = (await importCategoryNames()).filter(Boolean)
+      const list = await importCategoryList()
+      setKnownCategories(list)
+      const names = list.map((c) => c.name).filter(Boolean)
       setBankCategories([...new Set<string>(names)].sort((a, b) => a.localeCompare(b)))
     } catch {
       // Combobox simply offers no suggestions
@@ -2309,6 +2328,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
     handleDrop,
     addBankAccount,
     loadBankAccounts,
+    typeHints,
     loadBankCategories,
     addBankFiles,
     readFile,
