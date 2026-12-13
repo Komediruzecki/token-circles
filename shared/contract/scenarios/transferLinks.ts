@@ -813,16 +813,25 @@ export const transferLinks = [
     }
   ),
 
-  scenario("clearing a profile's data clears its transfers to check", async (api, expect) => {
-    await accountsFor(api, expect, ['Checking', 'Savings']);
-    await run(api, expect, [
-      ['2026-11-01', 'To savings', '90.00', 'Savings', 'Checking', 'Transfer', ''],
-      ['2026-11-04', 'From checking', '90.00', 'Savings', 'Checking', 'Transfer', ''],
-    ]);
-    expect(await reviewsOf(api)).toBe(1);
-    expectOk(expect, await api.delete('/api/profile/data'), 'DELETE /api/profile/data');
-    expect(await reviewsOf(api)).toBe(0);
-  }),
+  scenario(
+    "clearing a profile's data clears its transfers to check and every decision",
+    async (api, expect) => {
+      await accountsFor(api, expect, ['Checking', 'Jar', 'Savings', 'Pocket']);
+      // A link, a pair kept apart and a pair that waits: one record each.
+      await run(api, expect, TOP_UP);
+      await run(api, expect, [
+        ['2026-11-01', 'To savings', '90.00', 'Savings', 'Checking', 'Transfer', ''],
+        ['2026-11-04', 'From checking', '90.00', 'Savings', 'Checking', 'Transfer', ''],
+        ['2026-11-10', 'To the pocket', '15.00', 'Pocket', 'Checking', 'Transfer', ''],
+        ['2026-11-14', 'From checking', '15.00', 'Pocket', 'Checking', 'Transfer', ''],
+      ]);
+      const [, pocket] = (await toCheck(api, expect)).items;
+      await decide(api, expect, pocket.id, { action: 'keep_apart' });
+      expect(await reviewsOf(api)).toBe(3);
+      expectOk(expect, await api.delete('/api/profile/data'), 'DELETE /api/profile/data');
+      expect(await reviewsOf(api)).toBe(0);
+    }
+  ),
 
   scenario(
     'a backup carries the second leg date, each leg cleared state and the transfers to check',
