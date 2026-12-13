@@ -1077,6 +1077,16 @@
   cursor: pointer;
 }
 
+/* What the import found and the table's filter on a phone: each button and category tick a
+   fingertip, as the rules editor's controls are. */
+@media (pointer: coarse), (max-width: 768px) {
+  .findingActions .btn,
+  .filterBar .btn,
+  .createItem {
+    min-height: 44px;
+  }
+}
+
 /* The table's filter, under the findings: one button per group with rows behind it. */
 .filterBar {
   display: flex;
