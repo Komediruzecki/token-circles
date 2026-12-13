@@ -116,6 +116,8 @@ export interface UploadResult {
   /** A bank upload's statement line for each row, and its occurrence in its file (processFiles). */
   sourceRows?: string[][]
   occurrences?: (number | null)[]
+  /** A bank upload's account each row's statement is of, '' for none (processFiles). */
+  statementAccounts?: string[]
 }
 
 export interface SheetResult {
@@ -127,14 +129,27 @@ export interface SheetResult {
   duplicateIndices?: number[]
 }
 
-/** The fields an import request carries for rowIdentities: the lines only for a bank upload. */
-function withIdentities(identities: {
+/**
+ * The fields an import request carries for rowIdentities: the lines, and the account each line's
+ * statement is of, only for a bank upload.
+ */
+function withIdentities(identities: RowIdentities): {
+  sourceRows?: string[][]
+  occurrences: (number | null)[]
+  statementAccounts?: string[]
+} {
+  return {
+    ...(identities.sourceRows ? { sourceRows: identities.sourceRows } : {}),
+    occurrences: identities.occurrences,
+    ...(identities.statementAccounts ? { statementAccounts: identities.statementAccounts } : {}),
+  }
+}
+
+/** What each row's source record is matched by, and the statement it is a line of (rowIdentities). */
+interface RowIdentities {
   sourceRows: string[][] | null
   occurrences: (number | null)[]
-}): { sourceRows?: string[][]; occurrences: (number | null)[] } {
-  return identities.sourceRows
-    ? { sourceRows: identities.sourceRows, occurrences: identities.occurrences }
-    : { occurrences: identities.occurrences }
+  statementAccounts: string[] | null
 }
 
 export type ImportStep = 'upload' | 'mapping' | 'preview' | 'importing' | 'done'
@@ -236,8 +251,9 @@ export interface ImportSummary {
   leftOut: number
   /**
    * What the import said about moves between the person's accounts recorded twice, once from each
-   * account, and how to fix them; '' when there were none. A Sync has no preview, so its card is
-   * where this is said.
+   * account: the ones it linked into one transfer, how to fix them when both rows came in, and the
+   * pairs left in the transfers to check; '' when there were none. A Sync has no preview, so its
+   * card is where this is said.
    */
   mirrored?: string
 }
@@ -296,25 +312,42 @@ function namesList(names: readonly string[]): string {
 }
 
 /**
- * What an import's card says about moves between the person's accounts that the sheet records
- * twice, once from each account (shared/importPlan.ts, mirrored_move): how many, and how to fix it
- * when both rows came in. '' when the import found none.
+ * What an import's card says about moves between the person's accounts that came in twice, once
+ * from each account (shared/importPlan.ts, mirrored_move): that each pair was linked into one
+ * transfer, or how to fix it when both rows came in; and the pairs left in the transfers to check
+ * (transfer_review). '' when the import found neither.
  */
-export function mirroredAfterImport(issues: unknown, leftOut: number): string {
+export function mirroredAfterImport(issues: unknown, linked: number, toCheck: number): string {
   const issue = Array.isArray(issues)
     ? (issues as ImportIssue[]).find((found) => found?.kind === 'mirrored_move')
     : undefined
   const pairs = issue?.pairs?.length ?? 0
-  if (!issue || pairs === 0) return ''
-  const accounts = namesList(issue.names ?? [])
-  if (leftOut > 0) {
-    return pairs === 1
-      ? `1 move between your accounts was in the sheet twice, once from each account (${accounts}). One row came in and the other was left out.`
-      : `${pairs} moves between your accounts were in the sheet twice, once from each account (${accounts}). One row of each pair came in and the other was left out.`
+  const said: string[] = []
+  if (issue && pairs > 0) {
+    const accounts = namesList(issue.names ?? [])
+    if (linked > 0) {
+      said.push(
+        pairs === 1
+          ? `1 move between your accounts came in twice, once from each account (${accounts}). The two rows were linked into one transfer, so it counts once.`
+          : `${pairs} moves between your accounts came in twice, once from each account (${accounts}). Each pair was linked into one transfer, so each move counts once.`
+      )
+    } else {
+      said.push(
+        pairs === 1
+          ? `1 move between your accounts looks like it came in twice, once from each account (${accounts}). If so, it counts twice in your balances. To fix it, delete this import under Recent imports, import again and choose Link each pair into one transfer in the preview, or list the move once in the sheet.`
+          : `${pairs} moves between your accounts look like they came in twice, once from each account (${accounts}). If so, they count twice in your balances. To fix it, delete this import under Recent imports, import again and choose Link each pair into one transfer in the preview, or list each move once in the sheet.`
+      )
+    }
   }
-  return pairs === 1
-    ? `1 move between your accounts looks like it came in twice, once from each account (${accounts}). If so, it counts twice in your balances. To fix it, delete this import under Recent imports, import again and choose Keep one row of each pair in the preview, or list the move once in the sheet.`
-    : `${pairs} moves between your accounts look like they came in twice, once from each account (${accounts}). If so, they count twice in your balances. To fix it, delete this import under Recent imports, import again and choose Keep one row of each pair in the preview, or list each move once in the sheet.`
+  if (toCheck > 0) {
+    const more = said.length > 0 ? ' more' : ''
+    said.push(
+      toCheck === 1
+        ? `1${more} pair of rows may be one move recorded twice, but not surely enough to link on its own. Both rows came in as they are, and the pair waits in the transfers to check.`
+        : `${toCheck}${more} pairs of rows may each be one move recorded twice, but not surely enough to link on their own. The rows came in as they are, and the pairs wait in the transfers to check.`
+    )
+  }
+  return said.join(' ')
 }
 
 /**
@@ -574,19 +607,20 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
   // What the dry run read differently from the Type column, the moves it found recorded from both
   // accounts, and its notes (shared/importPlan.ts). Row indices are into currentRows().
   const [previewIssues, setPreviewIssues] = createSignal<ImportIssue[]>([])
-  // Rows the dry run leaves out as the second record of a move (keep one of each pair).
-  const [mirrorsLeftOut, setMirrorsLeftOut] = createSignal<number[]>([])
-  // Whether both records of such a move import, or one, as the person picked it on this preview.
-  // Null until they pick: then the profile's rule set decides, as the dry run reports it. Only
-  // this import: the preview and the import send the same choice, so the import does what the
-  // preview showed.
+  // Rows the dry run links into another row's transfer as the second record of the move: their
+  // source joins that transfer, and no transaction of their own comes in.
+  const [linkedRows, setLinkedRows] = createSignal<number[]>([])
+  // Whether the two records of such a move link into one transfer or both import, as the person
+  // picked it on this preview. Null until they pick: then the profile's rule set decides, as the
+  // dry run reports it. Only this import: the preview and the import send the same choice, so the
+  // import does what the preview showed.
   const [mirroredChoice, setMirroredChoice] = createSignal<ImportHandling['mirroredMoves'] | null>(
     null
   )
   // The handling the last dry run read the rows with: the request's, the rule set's, the defaults.
   const [previewHandling, setPreviewHandling] = createSignal<Partial<ImportHandling>>({})
   const mirroredMoves = (): ImportHandling['mirroredMoves'] =>
-    mirroredChoice() ?? previewHandling().mirroredMoves ?? 'keep-both'
+    mirroredChoice() ?? previewHandling().mirroredMoves ?? 'link'
   // The sheet parts of the profile's rule set (shared/bankImport/rulesSpec.ts): the roles it gives
   // names, which the typing takes, and the types of the accounts an import creates.
   const [ruleParts, setRuleParts] = createSignal<ImportPlannerRules>({})
@@ -657,8 +691,10 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
    * read from, a bank statement's own line where the upload kept one (the row itself otherwise),
    * and its occurrence among the identical lines of its file. Counted here over every row, so a
    * row the import leaves out (not picked, a copy, out of the date range) never shifts another's.
+   * A bank upload also says which account's statement each row is a line of: a transfer row names
+   * both accounts, and only that says which side of the move it records.
    */
-  const rowIdentities = (): { sourceRows: string[][] | null; occurrences: (number | null)[] } => {
+  const rowIdentities = (): RowIdentities => {
     const rows = currentRows()
     const upload = uploadResult()
     if (upload?.sourceRows && upload.rows === rows && upload.sourceRows.length === rows.length) {
@@ -668,9 +704,11 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
           upload.occurrences?.length === rows.length
             ? upload.occurrences
             : rawOccurrencesOf(upload.sourceRows),
+        statementAccounts:
+          upload.statementAccounts?.length === rows.length ? upload.statementAccounts : null,
       }
     }
-    return { sourceRows: null, occurrences: rawOccurrencesOf(rows) }
+    return { sourceRows: null, occurrences: rawOccurrencesOf(rows), statementAccounts: null }
   }
 
   // Rows flagged as within-batch duplicates (identical to an earlier row in this
@@ -908,7 +946,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
     setExistingDuplicates(null)
     setExistingDuplicateIndices([])
     setPreviewIssues([])
-    setMirrorsLeftOut([])
+    setLinkedRows([])
     try {
       // `dry_run` in the body is what the server reads. The same flag in the URL is for the
       // client: apiFetch never sees a body, and without it every preview counted as an import and
@@ -977,9 +1015,9 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
       )
       setPreviewIssues(Array.isArray(data?.issues) ? (data.issues as ImportIssue[]) : [])
       setPreviewHandling(readImportHandling(data?.handling))
-      setMirrorsLeftOut(
-        Array.isArray(data?.mirrors_left_out)
-          ? data.mirrors_left_out.filter(
+      setLinkedRows(
+        Array.isArray(data?.linked_indices)
+          ? data.linked_indices.filter(
               (index: unknown): index is number => typeof index === 'number'
             )
           : []
@@ -1002,8 +1040,8 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
     return choice ? { mirroredMoves: choice } : {}
   }
 
-  // "Keep one row of each pair" and back. Changes only this preview, which is asked again, and the
-  // import that follows it; nothing is saved.
+  // "Import both rows of each pair" and back to linking. Changes only this preview, which is asked
+  // again, and the import that follows it; nothing is saved.
   const setMirroredMovesAndPreview = async (choice: ImportHandling['mirroredMoves']) => {
     if (choice === mirroredMoves()) return
     setMirroredChoice(choice)
@@ -1036,7 +1074,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
     setExistingDuplicateIndices([])
     setPreviewValidationIssues([])
     setPreviewIssues([])
-    setMirrorsLeftOut([])
+    setLinkedRows([])
     setMirroredChoice(null)
     setPreviewHandling({})
     setRows([])
@@ -1365,6 +1403,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
       duplicateIndices: number[]
       sourceRows: string[][]
       occurrences: (number | null)[]
+      statementAccounts: string[]
     },
     filename: string
   ) => ({
@@ -1379,6 +1418,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
     duplicateIndices: result.duplicateIndices,
     sourceRows: result.sourceRows,
     occurrences: result.occurrences,
+    statementAccounts: result.statementAccounts,
   })
 
   /**
@@ -2254,6 +2294,9 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
           ...withIdentities({
             sourceRows: identities.sourceRows && sent.map((i) => identities.sourceRows![i]),
             occurrences: sent.map((i) => identities.occurrences[i] ?? null),
+            statementAccounts:
+              identities.statementAccounts &&
+              sent.map((i) => identities.statementAccounts![i] ?? ''),
           }),
           mapping,
           categoryTypes: types,
@@ -2290,11 +2333,13 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
       const importedCount: number = data.imported ?? 0
       const alreadyExisted: number = data.duplicates ?? 0
       const invalidSkipped: number = data.skipped ?? 0
-      const mirrorsLeftOutCount: number = Array.isArray(data.mirrors_left_out)
-        ? data.mirrors_left_out.length
+      // Rows linked into another row's transfer instead of coming in, and pairs left for review.
+      const linkedCount: number = Array.isArray(data.linked_indices)
+        ? data.linked_indices.length
         : 0
+      const toCheck: number = typeof data.to_check === 'number' ? data.to_check : 0
       let text: string
-      if (importedCount === 0 && alreadyExisted > 0) {
+      if (importedCount === 0 && alreadyExisted > 0 && linkedCount === 0) {
         text =
           alreadyExisted === 1
             ? 'No new transactions. Its one row was imported before, so it was skipped.'
@@ -2303,7 +2348,10 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
         const parts: string[] = []
         if (alreadyExisted > 0) parts.push(`${alreadyExisted} already imported, skipped`)
         if (invalidSkipped > 0) parts.push(`${invalidSkipped} invalid`)
-        if (mirrorsLeftOutCount > 0) parts.push(`${mirrorsLeftOutCount} recorded twice, left out`)
+        if (linkedCount > 0) {
+          parts.push(`${linkedCount} linked into ${linkedCount === 1 ? 'a transfer' : 'transfers'}`)
+        }
+        if (toCheck > 0) parts.push(`${toCheck} ${toCheck === 1 ? 'pair' : 'pairs'} to check`)
         if (dateSkipped > 0) parts.push(`${dateSkipped} outside date range`)
         text = `Imported ${importedCount} transaction${importedCount === 1 ? '' : 's'}${parts.length > 0 ? ` (${parts.join(', ')})` : ''}`
       }
@@ -2345,9 +2393,8 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
             // Which rows, by their row in the source: the import numbers the rows it was sent,
             // which are a subset when rows were unticked or a date range was set.
             skipped_rows: skippedRowsForLog(data.skipped_items, sent),
-            rows_left_out_mirrored: Array.isArray(data.mirrors_left_out)
-              ? data.mirrors_left_out.length
-              : 0,
+            rows_linked: linkedCount,
+            transfers_to_check: toCheck,
             issues: issueMessagesForLog(data.issues),
             // Rows only: a warning without a row index is a note about the import as a whole
             // (a starting balance left alone), not a row imported with a change.
@@ -2406,7 +2453,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
         text,
         importId: iid,
         leftOut,
-        mirrored: mirroredAfterImport(data.issues, mirrorsLeftOutCount),
+        mirrored: mirroredAfterImport(data.issues, linkedCount, toCheck),
         statements: statementRows.map((row) => ({
           bankId: row.bankId as BankId,
           currency: (row.meta.currency || getLocalCurrency()).toUpperCase(),
@@ -2514,7 +2561,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
     mappingValues,
     dateSkippedCount,
     previewIssues,
-    mirrorsLeftOut,
+    linkedRows,
     mirroredMoves,
     setMirroredMovesAndPreview,
     repeatsAreCopies,

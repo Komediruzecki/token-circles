@@ -229,6 +229,11 @@ export interface ExportData {
    * included. Files made before source records have none; a restore then backfills them.
    */
   transactionSources?: Record<string, unknown>[]
+  /**
+   * Transfers to check and decisions on pairs of rows (shared/transferReviews.ts), each naming its
+   * rows and their sources. Files made before them have none.
+   */
+  transferReviews?: Record<string, unknown>[]
   customReports?: Record<string, unknown>[]
   settingsRows?: Record<string, unknown>[]
 

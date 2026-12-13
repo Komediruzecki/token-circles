@@ -143,8 +143,10 @@ export async function runScheduledSheetSyncs(cron: string, env: Env): Promise<vo
       const warned = Array.isArray(body.warnings) ? body.warnings.length : 0;
       // Record the session so it shows in the Import page's Recent Imports (and is undoable).
       // Only when something actually imported — a daily re-sync of an unchanged sheet imports 0
-      // (every row already exists) and must not spam Recent Imports with an entry every day.
-      if (imported > 0) {
+      // (every row already exists) and must not spam Recent Imports with an entry every day. A row
+      // linked into a transfer already in the app adds no transaction but a source, which undo
+      // removes, so it counts.
+      if (imported > 0 || Number(body.linked ?? 0) > 0) {
         await db.insert(env.DB, 'import_logs', {
           profile_id: src.profile_id,
           import_id: importId,
@@ -159,9 +161,9 @@ export async function runScheduledSheetSyncs(cron: string, env: Env): Promise<vo
             rows_skipped_invalid: skipped,
             // Which rows, by their row in the sheet: a sync sends every row.
             skipped_rows: skippedRowsForLog(body.skipped_items),
-            rows_left_out_mirrored: Array.isArray(body.mirrors_left_out)
-              ? body.mirrors_left_out.length
-              : 0,
+            // Rows linked into a transfer another row records, and pairs left to check.
+            rows_linked: Number(body.linked ?? 0),
+            transfers_to_check: Number(body.to_check ?? 0),
             issues: issueMessagesForLog(body.issues),
             rows_with_warnings: warned,
           }),

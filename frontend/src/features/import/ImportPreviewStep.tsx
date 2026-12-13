@@ -31,7 +31,7 @@ export function ImportPreviewStep(props: { flow: ImportFlow; embedded?: boolean 
   const validationIssues = () => flow.previewValidationIssues()
   const existing = () => flow.existingDuplicates() ?? 0
   const selectableTotal = () => total() - invalidRows()
-  const leftOut = () => new Set(flow.mirrorsLeftOut())
+  const linked = () => new Set(flow.linkedRows())
   const counts = () => flow.filterCounts()
   // The table's filter: one button for each group of "What the import found" with rows behind it.
   const filters = (): Array<{ id: PreviewFilter; label: string }> =>
@@ -39,7 +39,10 @@ export function ImportPreviewStep(props: { flow: ImportFlow; embedded?: boolean 
       [
         { id: 'waiting', label: 'Waiting for you' },
         { id: 'read-differently', label: 'Read differently' },
-        { id: 'mirrored', label: 'Recorded twice' },
+        {
+          id: 'mirrored',
+          label: flow.mirroredMoves() === 'keep-both' ? 'Recorded twice' : 'Linked moves',
+        },
         { id: 'existing', label: 'Already in the app' },
         { id: 'duplicates', label: 'Repeats' },
       ] as Array<{ id: PreviewFilter; label: string }>
@@ -339,12 +342,12 @@ export function ImportPreviewStep(props: { flow: ImportFlow; embedded?: boolean 
                       <Show when={validationIssue()}>
                         <span class={styles.errorBadge}>err</span>
                       </Show>
-                      <Show when={leftOut().has(actualIndex)}>
+                      <Show when={linked().has(actualIndex)}>
                         <span
                           class={styles.dupBadge}
-                          title="Left out: the same move as another row, recorded from the other account"
+                          title="Linked: the same move as another row, recorded from the other account. It joins that row's transfer instead of coming in on its own."
                         >
-                          out
+                          link
                         </span>
                       </Show>
                     </td>

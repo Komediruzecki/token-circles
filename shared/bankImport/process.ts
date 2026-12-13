@@ -74,6 +74,13 @@ export interface ProcessResult {
    * counted over every row the file gave before any is left out (planImport `occurrences`).
    */
   occurrences: (number | null)[];
+  /**
+   * The account each row's statement is of, by name: the file's target account. '' for the rows of
+   * a file that names each row's account (YNAB's register), which is no one account's statement.
+   * A statement's transfer row names both accounts, and only this says which side it records
+   * (planImport `statementAccounts`).
+   */
+  statementAccounts: string[];
 }
 
 /** Build the signature-matching input for detection from raw bytes. */
@@ -121,6 +128,7 @@ export async function processFiles(
   const allKeys: string[] = []; // per-row dedup key, aligned with allRows
   const allLines: string[][] = []; // the statement line of each row, aligned with allRows
   const allOccurrences: (number | null)[] = [];
+  const allStatementAccounts: string[] = [];
   const perFile: FileResult[] = [];
   const warnings: string[] = [];
   let headers: string[] = [];
@@ -196,6 +204,8 @@ export async function processFiles(
       const lines = txns.map((t, i) => t.sourceLine ?? table.rows[i]);
       allLines.push(...lines);
       allOccurrences.push(...rawOccurrencesOf(lines));
+      const statementAccount = parsed.meta.accounts?.length ? '' : targetAccount;
+      allStatementAccounts.push(...txns.map(() => statementAccount));
       perFile.push({
         filename: file.filename,
         bankId: adapter.id,
@@ -228,5 +238,6 @@ export async function processFiles(
     duplicateIndices: duplicatesFromKeys(allKeys),
     sourceRows: allLines,
     occurrences: allOccurrences,
+    statementAccounts: allStatementAccounts,
   };
 }

@@ -134,12 +134,11 @@ defineTool({
     // The batch's source records go with its rows, as the Import page's undo removes them
     // (routes/import-logs.ts): kept, they would mark every row deleted, and importing the file
     // again would skip them all.
-    const [, removed] = await importBatchDeletes(c.env.DB, profileId, args.importId);
-    const deleted = removed?.meta.changes ?? 0;
+    const { deleted, changed } = await importBatchDeletes(c.env.DB, profileId, args.importId);
     // Account balances are stored, not derived, so deleting rows without this leaves every
     // touched account silently wrong. routes/import-logs.ts does exactly the same after its
     // own batch delete; this mirrors it.
-    if (deleted > 0) {
+    if (changed) {
       const accounts = await db.all<{ id: number }>(
         c.env.DB,
         'SELECT id FROM accounts WHERE profile_id = ?',
@@ -235,9 +234,9 @@ const accountTypesInputSchema = z
     'The type an account the import creates gets, by name: giro, savings, ib (an investment account), cash or credit.'
   );
 const handlingInputSchema = z
-  .record(z.string(), z.string())
+  .record(z.string(), z.union([z.string(), z.number(), z.null()]))
   .describe(
-    "How rows a Type column does not describe are read. accountInCategory: transfer | category. transferWithCategory: reread | hold. swappedColumns: reread | as-written. mirroredMoves: keep-both | keep-one (keep-one imports one row of each move recorded from both accounts' statements). Unset settings keep the defaults."
+    'How rows a Type column does not describe are read, and how a move recorded by both accounts links. accountInCategory: transfer | category. transferWithCategory: reread | hold. swappedColumns: reread | as-written. mirroredMoves: link | keep-both (link, the default, makes the two rows of one move one transfer with both sources; keep-both imports both; keep-one is read as link). linkWindowDays: rows at most this many days apart link on their own, 0 to 14, default 2. reviewWindowDays: rows at most this many days apart wait in the transfers to check, 0 to 14, default 5. autoLinkFrom: YYYY-MM-DD, pairs dated before it never link on their own; empty or null for none. Unset settings keep the defaults.'
   );
 
 defineTool({

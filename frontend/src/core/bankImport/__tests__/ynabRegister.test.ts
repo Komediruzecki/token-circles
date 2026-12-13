@@ -387,6 +387,8 @@ describe('processing a YNAB register export', () => {
     expect(result.perFile[0]).toMatchObject({ bankId: 'ynab', count: 5 })
     expect(result.warnings.filter((w) => w.includes('no target account'))).toEqual([])
     expect(result.perFile[0].meta.accounts).toEqual([CHECKING, SAVINGS])
+    // A register is no one account's statement: each row names its own account.
+    expect(result.statementAccounts).toEqual(['', '', '', '', ''])
   })
 })
 

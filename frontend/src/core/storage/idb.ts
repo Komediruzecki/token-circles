@@ -26,6 +26,7 @@ import {
 } from '../../../../shared/profileSettings'
 import { editedLocalAmount } from '../../../../shared/transactionSchema'
 import { backfillSourceOf } from '../../../../shared/transactionSources'
+import { transferPairKey } from '../../../../shared/transferLinks'
 import { householdProfileIds } from '../apiProfileScope'
 import {
   BACKUP_EXTENSION_SETTINGS_KEY,
@@ -62,10 +63,41 @@ import type {
 } from '../../types/storage'
 
 const DB_NAME = 'finance-manager'
-const DB_VERSION = 14
+const DB_VERSION = 15
 
 /** The store of source records (shared/transactionSources.ts), the Worker's transaction_sources. */
 export const SOURCES_STORE = 'transaction_sources'
+
+/**
+ * The store of transfers to check and decisions on pairs of rows (shared/transferReviews.ts), the
+ * Worker's transfer_reviews (migration 0046).
+ */
+export const REVIEWS_STORE = 'transfer_reviews'
+
+/**
+ * Within a readwrite transaction on the reviews store: the open items naming transactions being
+ * deleted go (there is no pair left to decide), and every decision stays, without their ids, as
+ * the Worker's AFTER DELETE trigger does (migration 0046). Every local delete of a transaction runs
+ * this beside keepSourcesOfDeleted.
+ */
+export async function settleReviewsOfDeleted(
+  store: {
+    index(name: 'by_first' | 'by_second'): { getAll(query: IDBValidKey): Promise<any[]> }
+    put(value: any): Promise<unknown>
+    delete(key: IDBValidKey): Promise<unknown>
+  },
+  transactionIds: Iterable<number>
+): Promise<void> {
+  for (const transactionId of transactionIds) {
+    for (const side of ['first', 'second'] as const) {
+      const index = side === 'first' ? 'by_first' : 'by_second'
+      for (const review of await store.index(index).getAll(transactionId)) {
+        if (review.status === 'open') await store.delete(review.id)
+        else await store.put({ ...review, [`${side}_transaction_id`]: null })
+      }
+    }
+  }
+}
 
 /**
  * Within a readwrite transaction on the sources store: the sources of transactions being deleted
@@ -278,6 +310,16 @@ async function upgradeSchema(
     sources.createIndex('by_transaction', 'transaction_id')
   }
 
+  // v15: transfers to check and decisions on pairs of rows (mirrors worker migration 0046). One
+  // record per pair of sources in a profile, as the Worker's unique (profile_id, pair_key).
+  if (oldVersion < 15) {
+    const reviews = db.createObjectStore(REVIEWS_STORE, { keyPath: 'id', autoIncrement: true })
+    reviews.createIndex('by_profile', 'profile_id')
+    reviews.createIndex('by_pair', ['profile_id', 'pair_key'], { unique: true })
+    reviews.createIndex('by_first', 'first_transaction_id')
+    reviews.createIndex('by_second', 'second_transaction_id')
+  }
+
   // v10: unify the account starting-date field name (audit D7). The same concept was
   // written under three names — canonical `starting_date` (read by the UI + worker), plus
   // legacy `starting_balance_date` (demo seed) and `balance_date` (CSV/bank import). Only
@@ -393,6 +435,20 @@ async function upgradeSchema(
     for (const transaction of transactions) {
       const source = backfillSourceOf(transaction, now)
       if (source) await sources.add(source)
+    }
+  }
+
+  // v15: sources made before keep the Type and Category cells empty, as the Worker's columns
+  // default (migration 0046).
+  if (oldVersion < 15 && oldVersion >= 14 && tx) {
+    const sources = tx.objectStore(SOURCES_STORE)
+    for (const source of (await sources.getAll()) as Record<string, unknown>[]) {
+      if (typeof source.raw_type === 'string' && typeof source.raw_category === 'string') continue
+      await sources.put({
+        ...source,
+        raw_type: typeof source.raw_type === 'string' ? source.raw_type : '',
+        raw_category: typeof source.raw_category === 'string' ? source.raw_category : '',
+      })
     }
   }
 }
@@ -764,6 +820,8 @@ export class IndexedDBAdapter implements StorageAdapter {
       // Clearing the data is the one delete that also forgets where the rows came from, so the
       // same files import again afterwards (shared/transactionSources.ts).
       SOURCES_STORE,
+      // And the transfers to check and decisions that name those rows and sources.
+      REVIEWS_STORE,
       'categories',
       'accounts',
       'budgets',
@@ -1145,7 +1203,10 @@ export class IndexedDBAdapter implements StorageAdapter {
 
   async deleteTransaction(id: number): Promise<void> {
     const db = await getDB()
-    const t = db.transaction(['transactions', 'accounts', SOURCES_STORE], 'readwrite')
+    const t = db.transaction(
+      ['transactions', 'accounts', SOURCES_STORE, REVIEWS_STORE],
+      'readwrite'
+    )
     const txStore = t.objectStore('transactions')
     const old = await txStore.get(id)
     if (old) {
@@ -1155,6 +1216,7 @@ export class IndexedDBAdapter implements StorageAdapter {
       }))
       await txStore.delete(id)
       await keepSourcesOfDeleted(t.objectStore(SOURCES_STORE), [id])
+      await settleReviewsOfDeleted(t.objectStore(REVIEWS_STORE), [id])
       await this._applyDeltasInTx(t, deltas, old.profile_id)
     }
     await t.done
@@ -1162,7 +1224,10 @@ export class IndexedDBAdapter implements StorageAdapter {
 
   async bulkDeleteTransactions(ids: number[]): Promise<void> {
     const db = await getDB()
-    const t = db.transaction(['transactions', 'accounts', SOURCES_STORE], 'readwrite')
+    const t = db.transaction(
+      ['transactions', 'accounts', SOURCES_STORE, REVIEWS_STORE],
+      'readwrite'
+    )
     const txStore = t.objectStore('transactions')
     const deltasByProfile = new Map<number, { accountId: number; delta: number }[]>()
     const deleted: number[] = []
@@ -1179,6 +1244,7 @@ export class IndexedDBAdapter implements StorageAdapter {
       }
     }
     await keepSourcesOfDeleted(t.objectStore(SOURCES_STORE), deleted)
+    await settleReviewsOfDeleted(t.objectStore(REVIEWS_STORE), deleted)
     for (const [profileId, deltas] of deltasByProfile) {
       await this._applyDeltasInTx(t, deltas, profileId)
     }
@@ -1191,7 +1257,10 @@ export class IndexedDBAdapter implements StorageAdapter {
     // One transaction, so the balances, the other halves of transfers and the rows go together.
     // The rows' sources stay, marked deleted, as for any other delete: only clearing the profile's
     // data removes them (clearProfileData).
-    const t = db.transaction(['accounts', 'transactions', SOURCES_STORE], 'readwrite')
+    const t = db.transaction(
+      ['accounts', 'transactions', SOURCES_STORE, REVIEWS_STORE],
+      'readwrite'
+    )
     const accounts = t.objectStore('accounts')
     const transactions = t.objectStore('transactions')
     await unlinkTransferHalvesOutside(transactions, new Set(targets))
@@ -1207,6 +1276,7 @@ export class IndexedDBAdapter implements StorageAdapter {
       }
     }
     await keepSourcesOfDeleted(t.objectStore(SOURCES_STORE), deleted)
+    await settleReviewsOfDeleted(t.objectStore(REVIEWS_STORE), deleted)
     await t.done
   }
 
@@ -1648,6 +1718,7 @@ export class IndexedDBAdapter implements StorageAdapter {
       importLogs,
       importSources,
       transactionSources,
+      transferReviews,
       profiles,
       rawSettings,
       settings,
@@ -1671,6 +1742,7 @@ export class IndexedDBAdapter implements StorageAdapter {
       db.getAll('import_logs'),
       db.objectStoreNames.contains('import_sources') ? db.getAll('import_sources') : [],
       db.objectStoreNames.contains(SOURCES_STORE) ? db.getAll(SOURCES_STORE) : [],
+      db.objectStoreNames.contains(REVIEWS_STORE) ? db.getAll(REVIEWS_STORE) : [],
       db.getAll('profiles'),
       db.getAll('settings'),
       this.getSettings(),
@@ -1810,6 +1882,7 @@ export class IndexedDBAdapter implements StorageAdapter {
       importLogs: filterByProfile(importLogs),
       importSources: filterByProfile(importSources),
       transactionSources: filterByProfile(transactionSources),
+      transferReviews: filterByProfile(transferReviews),
       bankImportRules,
       budgetsZeroBased: filterExtensionByProfile(extensions.budgetsZeroBased),
       retirementGoals: filterByProfile(retirementGoals),
@@ -1872,6 +1945,7 @@ export class IndexedDBAdapter implements StorageAdapter {
       // sources of the profiles being replaced go with those profiles either way.
       'import_sources',
       SOURCES_STORE,
+      REVIEWS_STORE,
       'settings',
     ]
     const stores = requestedStores.filter((store) => db.objectStoreNames.contains(store))
@@ -1957,6 +2031,8 @@ export class IndexedDBAdapter implements StorageAdapter {
           restoredTransactions.push({ ...row, id: storedId })
         }
       }
+      // The file's source ids, to the ids the store gives them afresh: review items name them.
+      const sourceIdMap = new Map<number, number>()
       if (stores.includes(SOURCES_STORE)) {
         const sourceStore = tx.objectStore(SOURCES_STORE)
         if (Array.isArray(data.transactionSources)) {
@@ -1969,9 +2045,9 @@ export class IndexedDBAdapter implements StorageAdapter {
                   ? null
                   : (transactionIdMap.get(Number(fileTransactionId)) ?? null),
             }
-            // Nothing points at a source's id, so the store numbers them afresh.
             delete row.id
-            await sourceStore.add(row)
+            const storedId = (await sourceStore.add(row)) as number
+            sourceIdMap.set(Number(source.id), storedId)
           }
         } else {
           // A file made before source records: its imported rows get the source the v14 upgrade
@@ -1981,6 +2057,29 @@ export class IndexedDBAdapter implements StorageAdapter {
             const made = backfillSourceOf(transaction, now)
             if (made) await sourceStore.add(made)
           }
+        }
+      }
+      // Review items and decisions follow their rows and sources to the new ids, the pair key made
+      // again from the new source ids, as on the Worker. One naming a source the file lacks is
+      // about rows that can no longer pair, and is left out.
+      if (stores.includes(REVIEWS_STORE) && Array.isArray(data.transferReviews)) {
+        const reviewStore = tx.objectStore(REVIEWS_STORE)
+        const transactionOf = (id: unknown) =>
+          id === null || id === undefined ? null : (transactionIdMap.get(Number(id)) ?? null)
+        for (const review of data.transferReviews) {
+          const first = sourceIdMap.get(Number(review.first_source_id))
+          const second = sourceIdMap.get(Number(review.second_source_id))
+          if (first === undefined || second === undefined) continue
+          const row: Record<string, unknown> = {
+            ...remap(review),
+            first_transaction_id: transactionOf(review.first_transaction_id),
+            second_transaction_id: transactionOf(review.second_transaction_id),
+            first_source_id: first,
+            second_source_id: second,
+            pair_key: transferPairKey(first, second),
+          }
+          delete row.id
+          await reviewStore.add(row)
         }
       }
       if (data.portfolioHoldings)
@@ -2165,6 +2264,7 @@ export class IndexedDBAdapter implements StorageAdapter {
       'import_logs',
       'import_sources',
       SOURCES_STORE,
+      REVIEWS_STORE,
     ]
     if (options.includeProfiles) stores.push('profiles')
     const existingStores = stores.filter((store) => db.objectStoreNames.contains(store))

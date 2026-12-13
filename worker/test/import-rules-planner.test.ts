@@ -222,8 +222,8 @@ const MOVE_TWICE = [
 ];
 
 describe('every import reads the rule set', () => {
-  it('leaves out one row of each pair when the rule set says keep-one, unless the request says otherwise', async () => {
-    await api('/api/import-rules', 'PUT', { version: 1, handling: { mirroredMoves: 'keep-one' } });
+  it('imports both rows of each pair when the rule set says keep-both, unless the request says otherwise', async () => {
+    await api('/api/import-rules', 'PUT', { version: 1, handling: { mirroredMoves: 'keep-both' } });
     const body = {
       rows: MOVE_TWICE,
       mapping: MAPPING,
@@ -231,18 +231,30 @@ describe('every import reads the rule set', () => {
       dry_run: true,
     };
     const preview = (await (await api('/api/import/execute', 'POST', body)).json()) as any;
-    expect(preview.mirrors_left_out).toEqual([1]);
-    expect(preview.imported).toBe(1);
-    expect(preview.handling.mirroredMoves).toBe('keep-one');
+    expect(preview).toMatchObject({ imported: 2, linked: 0, linked_indices: [] });
+    expect(preview.handling.mirroredMoves).toBe('keep-both');
 
-    const both = (await (
+    const linked = (await (
       await api('/api/import/execute', 'POST', {
         ...body,
-        handling: { mirroredMoves: 'keep-both' },
+        handling: { mirroredMoves: 'link' },
       })
     ).json()) as any;
-    expect(both.mirrors_left_out).toEqual([]);
-    expect(both.imported).toBe(2);
+    expect(linked).toMatchObject({ imported: 1, linked: 1, linked_indices: [1] });
+  });
+
+  it('reads keep-one in the rule set, the setting before linking, as link', async () => {
+    await api('/api/import-rules', 'PUT', { version: 1, handling: { mirroredMoves: 'keep-one' } });
+    const preview = (await (
+      await api('/api/import/execute', 'POST', {
+        rows: MOVE_TWICE,
+        mapping: MAPPING,
+        categoryTypes: { Checking: 'account', Jar: 'account' },
+        dry_run: true,
+      })
+    ).json()) as any;
+    expect(preview).toMatchObject({ imported: 1, linked: 1, linked_indices: [1] });
+    expect(preview.handling.mirroredMoves).toBe('link');
   });
 
   it('gives an account the import creates the type the rule set names, unless the request names one', async () => {
@@ -299,7 +311,7 @@ describe('the daily sheet sync reads the rule set', () => {
     vi.unstubAllGlobals();
   });
 
-  it('keeps one row of each pair, types names by their role and gives new accounts their type', async () => {
+  it('links the two rows of each pair, types names by their role and gives new accounts their type', async () => {
     await api('/api/import-rules', 'PUT', RULES);
     // Saved with types, as Save sheet saves it; Holdings is new since, so its role decides.
     await env.DB.prepare(
@@ -352,7 +364,7 @@ describe('the daily sheet sync reads the rule set', () => {
     const log = await env.DB.prepare('SELECT details FROM import_logs WHERE profile_id = ?')
       .bind(PROFILE)
       .first<{ details: string }>();
-    expect(JSON.parse(log!.details).rows_left_out_mirrored).toBe(1);
+    expect(JSON.parse(log!.details)).toMatchObject({ rows_linked: 1, transfers_to_check: 0 });
   });
 });
 

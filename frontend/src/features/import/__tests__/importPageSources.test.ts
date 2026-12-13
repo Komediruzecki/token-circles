@@ -153,6 +153,69 @@ describe('the Import page names the source of each row it imports', () => {
     ])
   })
 
+  it('two statements at once, each line the side of its own account, so a move between them links', async () => {
+    await (
+      await getDB()
+    ).add('accounts', {
+      id: 6,
+      profile_id: 1,
+      name: 'Test Jar',
+      type: 'savings',
+      currency: 'EUR',
+      balance: 0,
+    })
+    const flow = await open('bank-imports')
+    flow.init()
+    await vi.waitFor(() => {
+      expect(flow.bankAccounts().map((a) => a.name)).toEqual(
+        expect.arrayContaining(['Test Giro', 'Test Jar'])
+      )
+    })
+    const file = (name: string, rows: string[]) =>
+      new File([[REVOLUT_HEADER, ...rows].join('\n')], name, { type: 'text/csv' })
+    // The move out of the giro on its statement, and into the jar on the jar's.
+    const giro = file('giro-2026-02.csv', [
+      'TRANSFER,Current,2026-02-05 09:00:00,2026-02-05 09:00:05,To Test Jar,-50.00,0.00,EUR,COMPLETED,0.00',
+      'CARD_PAYMENT,Current,2026-02-06 09:00:00,2026-02-06 09:00:05,KONZUM TEST STORE 0000,-12.00,0.00,EUR,COMPLETED,0.00',
+    ])
+    const jar = file('jar-2026-02.csv', [
+      'TRANSFER,Savings,2026-02-05 09:00:00,2026-02-05 09:00:07,From Test Giro,50.00,0.00,EUR,COMPLETED,0.00',
+    ])
+    flow.handleBankFileSelect({ target: { files: [giro, jar], value: '' } } as unknown as Event)
+    await vi.waitFor(() => {
+      expect(flow.bankFiles().map((f) => f.bankId)).toEqual(['revolut', 'revolut'])
+      expect(flow.loading()).toBe(false)
+    })
+    flow.updateBankFile(0, { targetAccount: 'Test Giro' })
+    flow.updateBankFile(1, { targetAccount: 'Test Jar' })
+    await flow.processBankFiles()
+    expect(flow.error()).toBeNull()
+    await flow.goToPreview()
+    await flow.handleImport('all')
+    await vi.waitFor(() => {
+      expect(flow.loading()).toBe(false)
+    })
+
+    expect(flow.error()).toBeNull()
+    // The giro's line records the money leaving it and the jar's the money arriving, so the two
+    // lines are one move: one transfer that keeps both.
+    const kept = (await (await getDB()).getAll(SOURCES_STORE)) as Record<string, unknown>[]
+    expect(kept.map((s) => [s.raw_description, s.side])).toEqual([
+      ['To Test Jar', 'from'],
+      ['KONZUM TEST STORE 0000', 'from'],
+      ['From Test Giro', 'to'],
+    ])
+    expect(kept[0].transaction_id).toBe(kept[2].transaction_id)
+    const transactions = (await (await getDB()).getAll('transactions')) as Record<string, unknown>[]
+    expect(transactions.map((t) => [t.type, t.account_id, t.transfer_account_id ?? null])).toEqual(
+      expect.arrayContaining([
+        ['transfer', 5, 6],
+        ['expense', 5, null],
+      ])
+    )
+    expect(transactions).toHaveLength(2)
+  })
+
   it('a row picked on its own keeps its place among the identical lines of its file', async () => {
     const flow = await open('file-upload')
     const file = [

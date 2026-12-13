@@ -176,6 +176,9 @@ v1Routes.post('/api/v1/import', async (c) => {
       ref: `token:${cap.tokenId}`,
       statement: parsed.parsedBy.startsWith('bank:'),
     },
+    // Which account's statement each row is a line of: the account the file was read for, none
+    // for a file that names each row's account (processFiles).
+    ...(parsed.statementAccounts ? { statementAccounts: parsed.statementAccounts } : {}),
     dryRun: mode === 'preview',
     ...(accountNames.size ? { categoryTypes } : {}),
     ...(opening.length ? { accountBalances, accountBalanceDates } : {}),
@@ -235,7 +238,12 @@ v1Routes.post('/api/v1/import', async (c) => {
     // What the import read differently from the file's Type column, moves it found recorded twice
     // (once from each account), and notes (shared/importPlan.ts ImportIssue).
     issues: Array.isArray(body.issues) ? body.issues : [],
-    mirrorsLeftOut: Array.isArray(body.mirrors_left_out) ? body.mirrors_left_out : [],
+    // Rows not inserted because another row records the same move: each one's source joined that
+    // row's transfer (shared/transferLinks.ts). Pairs the import was not sure of wait in the
+    // transfers to check, both rows imported.
+    mirrorsLeftOut: Array.isArray(body.linked_indices) ? body.linked_indices : [],
+    linked: Number(body.linked ?? 0),
+    toCheck: Number(body.to_check ?? 0),
     newAccounts: Array.isArray(body.new_accounts) ? body.new_accounts : [],
     newCategories: Array.isArray(body.new_categories) ? body.new_categories : [],
     mapping,
@@ -274,6 +282,8 @@ interface ParsedUpload {
    */
   sourceRows?: string[][];
   occurrences?: (number | null)[];
+  /** A bank file's rows: the account each row's statement is of ('' for none). */
+  statementAccounts?: string[];
 }
 
 /**
@@ -360,6 +370,7 @@ async function parseViaBank(
     warnings: result.warnings,
     sourceRows: result.sourceRows,
     occurrences: result.occurrences,
+    statementAccounts: result.statementAccounts,
   };
 }
 

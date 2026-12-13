@@ -133,6 +133,7 @@ const OPTIONAL_ARRAYS = [
   'loanPrepayments',
   'transactionTags',
   'transactionSources',
+  'transferReviews',
   'customReports',
   'settingsRows',
 ] as const
@@ -156,6 +157,7 @@ const PROFILE_SCOPED_ARRAYS = [
   'importLogs',
   'importSources',
   'transactionSources',
+  'transferReviews',
   'budgetsZeroBased',
   'emergencyFundConfig',
   'settingsRows',
@@ -255,6 +257,21 @@ export function validateBackupForLocalRestore(value: unknown): asserts value is 
       throw new Error(
         `transactionSources[${index}].transaction_id references missing transaction ${transactionId}`
       )
+    }
+  })
+
+  // A review item or decision names rows the file carries, or none once a row was deleted.
+  const reviews = (data.transferReviews ?? []) as unknown[]
+  reviews.forEach((value, index) => {
+    const row = objectRow(value, `transferReviews[${index}]`)
+    for (const field of ['first_transaction_id', 'second_transaction_id'] as const) {
+      if (row[field] === null || row[field] === undefined) continue
+      const transactionId = positiveId(row[field], `transferReviews[${index}].${field}`)
+      if (!transactionIds.has(transactionId)) {
+        throw new Error(
+          `transferReviews[${index}].${field} references missing transaction ${transactionId}`
+        )
+      }
     }
   })
 

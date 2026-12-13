@@ -34,7 +34,7 @@ export interface AfterImport {
   importId: string
   /** Rows of the source it left out that a Sync of the sheet brings in (importFlow.ts). */
   leftOut: number
-  /** Moves between accounts it found recorded twice, and how to fix them (importFlow.ts). */
+  /** Moves between accounts it linked, or found recorded twice, and pairs to check (importFlow.ts). */
   mirrored?: string
 }
 
@@ -104,7 +104,7 @@ export function ImportAfter(props: {
         {(text) => (
           <div class={styles.afterRow} data-test-id="import-after-mirrored">
             <div class={styles.text}>
-              <h3 class={styles.rowLabel}>Moves recorded twice</h3>
+              <h3 class={styles.rowLabel}>Moves between your accounts</h3>
               <p class={styles.sub}>{text()}</p>
             </div>
           </div>

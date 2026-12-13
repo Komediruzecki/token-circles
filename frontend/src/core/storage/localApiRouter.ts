@@ -206,6 +206,11 @@ const routes: RouteDef[] = [
     }),
   },
   {
+    pattern: /^\/transactions\/(\d+)\/unlink$/,
+    methods: ['POST'],
+    handler: dispatch({ POST: (ctx) => h.transactionUnlink(ctx.params, ctx.body, ctx.headers) }),
+  },
+  {
     pattern: /^\/transactions\/(\d+)\/reconcile$/,
     methods: ['PATCH'],
     handler: dispatch({ PATCH: (ctx) => h.reconcileToggle(ctx.params, ctx.headers) }),
@@ -740,6 +745,23 @@ const routes: RouteDef[] = [
     methods: ['POST'],
     handler: dispatch({
       POST: (ctx) => h.transactionSourcesRestore(ctx.body, ctx.headers),
+    }),
+  },
+  {
+    pattern: /^\/transfer-reviews$/,
+    methods: ['GET'],
+    handler: dispatch({ GET: (ctx) => h.transferReviewsList(ctx.headers) }),
+  },
+  {
+    pattern: /^\/transfer-reviews\/decide-all$/,
+    methods: ['POST'],
+    handler: dispatch({ POST: (ctx) => h.transferReviewsDecideAll(ctx.body, ctx.headers) }),
+  },
+  {
+    pattern: /^\/transfer-reviews\/(\d+)\/decide$/,
+    methods: ['POST'],
+    handler: dispatch({
+      POST: (ctx) => h.transferReviewsDecide(ctx.params, ctx.body, ctx.headers),
     }),
   },
   {

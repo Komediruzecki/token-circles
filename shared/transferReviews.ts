@@ -1,0 +1,774 @@
+/**
+ * Transfers to check and linked transfers (L2): what both runtimes do with a review item or a
+ * linked transfer, apart from reading and writing their own store. The Worker (routes/
+ * transfer-reviews.ts, the MCP's transfer tools) and local-first (handlers/transferReviews.ts) load
+ * the rows, call these, and write what they return, so the two answer alike.
+ *
+ * A review item (D1 `transfer_reviews`, migration 0046; the IndexedDB store of the same name,
+ * version 15) names two rows that may be one move. Linking it makes the first row the transfer and
+ * moves the second row's source onto it, as an import links a pair (shared/importPlan.ts step 5);
+ * the second transaction is deleted. Every link, made by an import or a person, is recorded as a
+ * `linked` item holding the kept row as it was, so unlinking can put it back: the kept row returns
+ * to what it was wherever it still reads as linking left it, and the second row is read again from
+ * its source with the rules of the day. Unlinking and "Keep both" store `kept_apart`, which no
+ * import and no cleanup pass proposes again; "Dismiss" closes an item without a decision.
+ */
+import {
+  linkedDescription,
+  linkedNoteLabel,
+  linkedNoteLine,
+  linkedNotes,
+  notesWithoutLine,
+  suggestedLinks,
+  transferPairKey,
+  TRANSFER_REVIEW_MESSAGES,
+} from './transferLinks';
+import type { SuggestableItem, TransferDecision, TransferReviewReason } from './transferLinks';
+import type { ImportPlan, ImportRowFields, PlannedRow } from './importPlan';
+
+// ---- Stored shapes ----------------------------------------------------------------------------
+
+/** One review item or decision, as both runtimes store it. */
+export interface TransferReviewRow {
+  id: number;
+  profile_id?: number;
+  kind: string;
+  status: string;
+  first_transaction_id: number | null;
+  first_source_id: number | null;
+  second_transaction_id: number | null;
+  second_source_id: number | null;
+  pair_key: string;
+  proposed_from_account_id: number | null;
+  proposed_to_account_id: number | null;
+  proposed_amount: number;
+  proposed_currency: string;
+  proposed_date: string;
+  proposed_transfer_date: string | null;
+  proposed_description: string;
+  reason: string;
+  detail: string | null;
+  created_at?: string;
+  decided_at?: string | null;
+}
+
+/** The kept row's values before linking changed them. */
+export interface StoredLinkRestore {
+  type: string;
+  account_id: number | null;
+  transfer_account_id: number | null;
+  category_id: number | null;
+  /** An imported row's category by name, when it had no id yet: found again when unlinking. */
+  category_name: string;
+  date: string;
+  transfer_date: string | null;
+  description: string;
+  notes: string;
+  /** The labelled line linking added to the notes, if any. */
+  note_line: string | null;
+}
+
+/** A review item's `detail`, as JSON. */
+export interface TransferReviewDetail {
+  reasons: TransferReviewReason[];
+  gap: number;
+  shape: 'a' | 'b' | 'c';
+  bothMoves: boolean;
+  secondLeg: 'from' | 'to';
+  secondStatement: boolean;
+  /** For a card top-up: the destination the first row names, then the second's. */
+  destinations: Array<number | null>;
+  /** For a linked pair: the kept row before linking. */
+  restore: StoredLinkRestore | null;
+}
+
+const EMPTY_DETAIL: TransferReviewDetail = {
+  reasons: [],
+  gap: 0,
+  shape: 'b',
+  bothMoves: true,
+  secondLeg: 'to',
+  secondStatement: false,
+  destinations: [],
+  restore: null,
+};
+
+const idOrNull = (value: unknown): number | null =>
+  typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : null;
+const textOf = (value: unknown): string =>
+  value === null || value === undefined ? '' : String(value);
+
+/** A stored `detail`, read leniently: a field it lacks takes its default. */
+export function readReviewDetail(raw: unknown): TransferReviewDetail {
+  let parsed: unknown = raw;
+  if (typeof raw === 'string') {
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      parsed = null;
+    }
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return { ...EMPTY_DETAIL };
+  const d = parsed as Record<string, unknown>;
+  const restore =
+    d.restore && typeof d.restore === 'object' && !Array.isArray(d.restore)
+      ? (d.restore as Record<string, unknown>)
+      : null;
+  return {
+    reasons: Array.isArray(d.reasons)
+      ? (d.reasons.filter((r) => typeof r === 'string') as TransferReviewReason[])
+      : [],
+    gap: typeof d.gap === 'number' && Number.isFinite(d.gap) ? d.gap : 0,
+    shape: d.shape === 'a' || d.shape === 'c' ? d.shape : 'b',
+    bothMoves: d.bothMoves !== false,
+    secondLeg: d.secondLeg === 'from' ? 'from' : 'to',
+    secondStatement: d.secondStatement === true,
+    destinations: Array.isArray(d.destinations) ? d.destinations.map(idOrNull) : [],
+    restore: restore
+      ? {
+          type: textOf(restore.type),
+          account_id: idOrNull(restore.account_id),
+          transfer_account_id: idOrNull(restore.transfer_account_id),
+          category_id: idOrNull(restore.category_id),
+          category_name: textOf(restore.category_name),
+          date: textOf(restore.date),
+          transfer_date: textOf(restore.transfer_date) || null,
+          description: textOf(restore.description),
+          notes: textOf(restore.notes),
+          note_line: textOf(restore.note_line) || null,
+        }
+      : null,
+  };
+}
+
+export function writeReviewDetail(detail: TransferReviewDetail): string {
+  return JSON.stringify(detail);
+}
+
+/** The transaction fields a decision reads and writes. */
+export interface ReviewTransaction {
+  id: number;
+  date: string;
+  description: string | null;
+  amount: number;
+  currency: string | null;
+  type: string;
+  account_id: number | null;
+  transfer_account_id: number | null;
+  category_id: number | null;
+  notes: string | null;
+  transfer_date?: string | null;
+  import_id?: string | null;
+  reconciled?: number | null;
+  reconciled_at?: string | null;
+  transfer_reconciled?: number | null;
+  transfer_reconciled_at?: string | null;
+}
+
+// ---- Each leg's cleared state -----------------------------------------------------------------
+
+/** A leg's cleared state: `reconciled` for the leg leaving `date`'s account, `transfer_*` arriving. */
+export interface ClearedState {
+  reconciled: number;
+  reconciled_at: string | null;
+}
+
+export interface TransferClearedStates {
+  reconciled: number;
+  reconciled_at: string | null;
+  transfer_reconciled: number;
+  transfer_reconciled_at: string | null;
+}
+
+const clearedOf = (reconciled: unknown, at: unknown): ClearedState => ({
+  reconciled: Number(reconciled) === 1 ? 1 : 0,
+  reconciled_at: typeof at === 'string' && at !== '' ? at : null,
+});
+
+/** A row's own cleared state, as one leg. */
+export function ownClearedState(row: {
+  reconciled?: unknown;
+  reconciled_at?: unknown;
+}): ClearedState {
+  return clearedOf(row.reconciled, row.reconciled_at);
+}
+
+/**
+ * The linked transfer's two cleared states: the leaving leg's on `reconciled`, the arriving leg's
+ * on `transfer_reconciled`. Each row brings its own, so a cleared row stays cleared on its own leg
+ * whichever row is kept.
+ */
+export function linkedClearedStates(
+  keptLeg: 'from' | 'to',
+  kept: ClearedState,
+  other: ClearedState
+): TransferClearedStates {
+  const [leaving, arriving] = keptLeg === 'from' ? [kept, other] : [other, kept];
+  return {
+    reconciled: leaving.reconciled,
+    reconciled_at: leaving.reconciled_at,
+    transfer_reconciled: arriving.reconciled,
+    transfer_reconciled_at: arriving.reconciled_at,
+  };
+}
+
+/** Unlinking: each row takes back the cleared state of its own leg. */
+export function unlinkedClearedStates(
+  keptLeg: 'from' | 'to',
+  row: {
+    reconciled?: unknown;
+    reconciled_at?: unknown;
+    transfer_reconciled?: unknown;
+    transfer_reconciled_at?: unknown;
+  }
+): { kept: ClearedState; second: ClearedState } {
+  const leaving = clearedOf(row.reconciled, row.reconciled_at);
+  const arriving = clearedOf(row.transfer_reconciled, row.transfer_reconciled_at);
+  return keptLeg === 'from'
+    ? { kept: leaving, second: arriving }
+    : { kept: arriving, second: leaving };
+}
+
+/** The leg the kept row records, from the leg the second row records. */
+export function keptLegOf(detail: Pick<TransferReviewDetail, 'secondLeg'>): 'from' | 'to' {
+  return detail.secondLeg === 'from' ? 'to' : 'from';
+}
+
+/** The source fields unlinking reads. */
+export interface ReviewSource {
+  id: number;
+  transaction_id: number | null;
+  side?: string | null;
+  status?: string | null;
+  posted_date?: string | null;
+  raw_amount?: number | null;
+  raw_currency?: string | null;
+  raw_description?: string | null;
+  raw_account?: string | null;
+  raw_counterparty?: string | null;
+  raw_type?: string | null;
+  raw_category?: string | null;
+  import_id?: string | null;
+}
+
+// ---- The list ---------------------------------------------------------------------------------
+
+/** One row of a review item, as the list shows it. */
+export interface TransferReviewRowView {
+  transaction_id: number;
+  source_id: number | null;
+  date: string;
+  description: string;
+  amount: number;
+  currency: string;
+  type: string;
+  account_id: number | null;
+  account: string | null;
+  transfer_account_id: number | null;
+  transfer_account: string | null;
+}
+
+/** One open item, as the list and the MCP show it. */
+export interface TransferReviewItem {
+  id: number;
+  kind: string;
+  reason: string;
+  reasons: TransferReviewReason[];
+  /** Days between the two rows. */
+  gap: number;
+  rows: TransferReviewRowView[];
+  proposal: {
+    from_account_id: number | null;
+    from_account: string | null;
+    to_account_id: number | null;
+    to_account: string | null;
+    amount: number;
+    currency: string;
+    date: string;
+    transfer_date: string | null;
+    description: string;
+  };
+  /** For a card top-up: the accounts the money may have reached. */
+  destinations: Array<{ account_id: number; account: string | null }>;
+  /** Linking the section "as suggested" links this item. */
+  suggested: boolean;
+  /** For a card top-up: how many other open items share its route. */
+  same_route: number;
+  created_at: string;
+}
+
+/** An item as the "as suggested" pass reads it. */
+function suggestable(review: TransferReviewRow): SuggestableItem {
+  const detail = readReviewDetail(review.detail);
+  return {
+    id: review.id,
+    kind: review.kind,
+    firstTransactionId: review.first_transaction_id,
+    secondTransactionId: review.second_transaction_id,
+    gap: detail.gap,
+    bothMoves: detail.bothMoves,
+    suggestedTo: review.proposed_to_account_id,
+  };
+}
+
+/** The open items "as suggested" links in one section. */
+export function suggestedReviews(open: readonly TransferReviewRow[]): TransferReviewRow[] {
+  const byId = new Map(open.map((review) => [review.id, review]));
+  return suggestedLinks(open.map(suggestable)).map((item) => byId.get(item.id)!);
+}
+
+const routeKey = (review: TransferReviewRow): string => {
+  const destinations = readReviewDetail(review.detail)
+    .destinations.map((id) => String(id ?? ''))
+    .sort();
+  return `${review.proposed_from_account_id ?? ''}>${destinations.join(',')}`;
+};
+
+/**
+ * The other open card or wallet items on the same route as `review`: from the same account, to the
+ * same two accounts. "The N others like this" in the review list.
+ */
+export function sameRouteReviews(
+  open: readonly TransferReviewRow[],
+  review: TransferReviewRow
+): TransferReviewRow[] {
+  if (review.kind !== 'card_wallet') return [];
+  const key = routeKey(review);
+  return open.filter(
+    (other) =>
+      other.id !== review.id &&
+      other.kind === 'card_wallet' &&
+      other.status === 'open' &&
+      routeKey(other) === key
+  );
+}
+
+/** The profile's open items with the rows they name, the oldest first, and a count per section. */
+export function transferReviewList(
+  open: readonly TransferReviewRow[],
+  transactions: ReadonlyMap<number, ReviewTransaction>,
+  accountName: (id: number | null) => string | null
+): { items: TransferReviewItem[]; counts: { pair: number; card_wallet: number } } {
+  const live = open.filter(
+    (review) =>
+      review.status === 'open' &&
+      review.first_transaction_id !== null &&
+      review.second_transaction_id !== null &&
+      transactions.has(review.first_transaction_id) &&
+      transactions.has(review.second_transaction_id)
+  );
+  const suggested = new Set<number>([
+    ...suggestedReviews(live.filter((review) => review.kind === 'pair')).map((r) => r.id),
+    ...live
+      .filter((review) => review.kind === 'card_wallet' && review.proposed_to_account_id !== null)
+      .map((review) => review.id),
+  ]);
+  const rowView = (id: number, sourceId: number | null): TransferReviewRowView => {
+    const t = transactions.get(id)!;
+    return {
+      transaction_id: t.id,
+      source_id: sourceId,
+      date: t.date,
+      description: textOf(t.description),
+      amount: Number(t.amount) || 0,
+      currency: textOf(t.currency),
+      type: t.type,
+      account_id: t.account_id,
+      account: accountName(t.account_id),
+      transfer_account_id: t.transfer_account_id,
+      transfer_account: accountName(t.transfer_account_id),
+    };
+  };
+  const items = [...live]
+    .sort((a, b) => a.proposed_date.localeCompare(b.proposed_date) || a.id - b.id)
+    .map((review): TransferReviewItem => {
+      const detail = readReviewDetail(review.detail);
+      return {
+        id: review.id,
+        kind: review.kind,
+        reason: review.reason,
+        reasons: detail.reasons,
+        gap: detail.gap,
+        rows: [
+          rowView(review.first_transaction_id!, review.first_source_id),
+          rowView(review.second_transaction_id!, review.second_source_id),
+        ],
+        proposal: {
+          from_account_id: review.proposed_from_account_id,
+          from_account: accountName(review.proposed_from_account_id),
+          to_account_id: review.proposed_to_account_id,
+          to_account: accountName(review.proposed_to_account_id),
+          amount: Number(review.proposed_amount) || 0,
+          currency: review.proposed_currency,
+          date: review.proposed_date,
+          transfer_date: review.proposed_transfer_date,
+          description: review.proposed_description,
+        },
+        destinations: detail.destinations
+          .filter((id): id is number => id !== null)
+          .map((id) => ({ account_id: id, account: accountName(id) })),
+        suggested: suggested.has(review.id),
+        same_route: sameRouteReviews(live, review).length,
+        created_at: textOf(review.created_at),
+      };
+    });
+  return {
+    items,
+    counts: {
+      pair: items.filter((item) => item.kind === 'pair').length,
+      card_wallet: items.filter((item) => item.kind === 'card_wallet').length,
+    },
+  };
+}
+
+// ---- Linking a review item --------------------------------------------------------------------
+
+/** What linking one review item writes. */
+export interface ReviewLinkPlan {
+  reviewId: number;
+  /** The transaction that becomes the transfer. */
+  keptId: number;
+  /** The transaction whose sources move onto the kept one, and which is then deleted. */
+  otherId: number;
+  kept: {
+    type: 'transfer';
+    account_id: number;
+    transfer_account_id: number;
+    category_id: null;
+    date: string;
+    transfer_date: string | null;
+    description: string;
+    notes: string;
+  } & TransferClearedStates;
+  /** The item as it is stored once linked. */
+  record: {
+    status: 'linked';
+    first_transaction_id: number;
+    second_transaction_id: number;
+    proposed_from_account_id: number;
+    proposed_to_account_id: number;
+    proposed_amount: number;
+    proposed_currency: string;
+    proposed_date: string;
+    proposed_transfer_date: string | null;
+    proposed_description: string;
+    detail: string;
+  };
+  /** Accounts whose balance changes. */
+  accounts: number[];
+}
+
+export interface PlanRefusal {
+  status: 400 | 404 | 409 | 422;
+  error: string;
+}
+
+/**
+ * Linking an open item: the first row becomes the transfer from the proposed account to the
+ * proposed one (for a card top-up, to the account the person picked, one of the two the rows name),
+ * dated by its legs, with the description a bank phrase loses to the other row's memo and the other
+ * row's text added to the notes under its label. Refused when the item is decided, a row is gone,
+ * or a card top-up has no account picked.
+ */
+export function planReviewLink(args: {
+  review: TransferReviewRow;
+  first: ReviewTransaction | undefined;
+  second: ReviewTransaction | undefined;
+  /** For a card top-up: the account the money reached. Absent: the suggested one. */
+  to: number | null;
+  accountName: (id: number | null) => string | null;
+}): ReviewLinkPlan | PlanRefusal {
+  const { review, first, second } = args;
+  if (review.status !== 'open') {
+    return { status: 409, error: TRANSFER_REVIEW_MESSAGES.notOpen(review.id) };
+  }
+  if (!first || !second || first.id === second.id) {
+    return { status: 409, error: TRANSFER_REVIEW_MESSAGES.rowsGone(review.id) };
+  }
+  const detail = readReviewDetail(review.detail);
+  let to = review.proposed_to_account_id;
+  if (review.kind === 'card_wallet') {
+    const choices = detail.destinations.filter((id): id is number => id !== null);
+    const picked = args.to ?? to;
+    if (picked === null || !choices.includes(picked)) {
+      return { status: 400, error: TRANSFER_REVIEW_MESSAGES.pickAccount(review.id) };
+    }
+    to = picked;
+  }
+  const from = review.proposed_from_account_id;
+  if (from === null || to === null || from === to) {
+    return { status: 409, error: TRANSFER_REVIEW_MESSAGES.rowsGone(review.id) };
+  }
+  // Dated by the legs: the day the money left, and the day it arrived when that differs.
+  const leaving = detail.secondLeg === 'from' ? second : first;
+  const arriving = leaving === first ? second : first;
+  const date = leaving.date;
+  const transferDate = arriving.date !== date ? arriving.date : null;
+  const firstText = textOf(first.description);
+  const secondText = textOf(second.description);
+  const description = linkedDescription(firstText, secondText);
+  const label = linkedNoteLabel(
+    args.accountName(detail.secondLeg === 'from' ? from : to) ?? 'Other',
+    detail.secondStatement
+  );
+  const firstNotes = textOf(first.notes);
+  const notes = linkedNotes(firstNotes, description, label, secondText);
+  const restore: StoredLinkRestore = {
+    type: first.type,
+    account_id: first.account_id,
+    transfer_account_id: first.transfer_account_id,
+    category_id: first.category_id,
+    category_name: '',
+    date: first.date,
+    transfer_date: first.transfer_date ?? null,
+    description: firstText,
+    notes: firstNotes,
+    note_line: notes === firstNotes ? null : linkedNoteLine(description, label, secondText),
+  };
+  const amount = Math.abs(Number(first.amount) || 0);
+  return {
+    reviewId: review.id,
+    keptId: first.id,
+    otherId: second.id,
+    kept: {
+      type: 'transfer',
+      account_id: from,
+      transfer_account_id: to,
+      category_id: null,
+      date,
+      transfer_date: transferDate,
+      description,
+      notes,
+      ...linkedClearedStates(keptLegOf(detail), ownClearedState(first), ownClearedState(second)),
+    },
+    record: {
+      status: 'linked',
+      first_transaction_id: first.id,
+      second_transaction_id: first.id,
+      proposed_from_account_id: from,
+      proposed_to_account_id: to,
+      proposed_amount: amount,
+      proposed_currency: textOf(first.currency) || review.proposed_currency,
+      proposed_date: date,
+      proposed_transfer_date: transferDate,
+      proposed_description: description,
+      detail: writeReviewDetail({ ...detail, restore }),
+    },
+    accounts: [
+      ...new Set(
+        [
+          first.account_id,
+          first.transfer_account_id,
+          second.account_id,
+          second.transfer_account_id,
+          from,
+          to,
+        ].filter((id): id is number => id !== null)
+      ),
+    ],
+  };
+}
+
+/** The items one decision covers, and the account each card top-up is linked to. */
+export function decisionTargets(
+  open: readonly TransferReviewRow[],
+  review: TransferReviewRow,
+  decision: Pick<TransferDecision, 'action' | 'to' | 'sameRoute'>
+): Array<{ review: TransferReviewRow; to: number | null }> {
+  const targets = [{ review, to: decision.to }];
+  if (decision.sameRoute && review.kind === 'card_wallet') {
+    const to = decision.to ?? review.proposed_to_account_id;
+    for (const other of sameRouteReviews(open, review)) targets.push({ review: other, to });
+  }
+  return targets;
+}
+
+/** What a decision did, or would do on a dry run, as both runtimes answer it. */
+export interface TransferDecisionResult {
+  dry_run: boolean;
+  /** One entry per item linked: the transfer it became and the transaction merged into it. */
+  linked: Array<{ review_id: number; transaction_id: number; removed_transaction_id: number }>;
+  kept_apart: number[];
+  dismissed: number[];
+  /** Items of the same route or section that could not be decided, and why. */
+  skipped: Array<{ review_id: number; error: string }>;
+}
+
+export function emptyDecisionResult(dryRun: boolean): TransferDecisionResult {
+  return { dry_run: dryRun, linked: [], kept_apart: [], dismissed: [], skipped: [] };
+}
+
+// ---- Unlinking --------------------------------------------------------------------------------
+
+/** What unlinking a transfer writes, before the second row is read again. */
+export interface UnlinkPlan {
+  keptId: number;
+  /** The kept row's fields as unlinking leaves them. */
+  kept: {
+    type: string;
+    account_id: number | null;
+    transfer_account_id: number | null;
+    category_id: number | null;
+    /** A category to find by name and type when `category_id` is null. */
+    category_name: string;
+    date: string;
+    transfer_date: string | null;
+    description: string;
+    notes: string;
+  } & TransferClearedStates;
+  /** The second row's cleared state: the one its leg had in the transfer. */
+  secondCleared: ClearedState;
+  /** The source the second row is rebuilt from. */
+  secondSource: ReviewSource;
+  /** The kept row's own source. */
+  firstSource: ReviewSource;
+  /** The second row as an import row, to read with the rules of the day. */
+  row: ImportRowFields;
+  /** The linked record to turn into a kept-apart decision, or null to store a new one. */
+  recordId: number | null;
+  pairKey: string;
+}
+
+/**
+ * Unlinking a transfer that holds two sources: the record of its link names the second one (else
+ * the newer source is). Each field of the kept row that still reads as linking left it gets its
+ * value from before; a field changed since keeps the change. The labelled line linking added to
+ * the notes comes out.
+ */
+export function planUnlink(args: {
+  transaction: ReviewTransaction;
+  /** The transaction's active sources. */
+  sources: readonly ReviewSource[];
+  /** The record of its link, if one is stored. */
+  record: TransferReviewRow | null;
+}): UnlinkPlan | PlanRefusal {
+  const { transaction: t, record } = args;
+  const sources = [...args.sources].sort((a, b) => a.id - b.id);
+  if (sources.length < 2) {
+    return { status: 409, error: TRANSFER_REVIEW_MESSAGES.notLinked(t.id) };
+  }
+  const named =
+    record && record.second_source_id !== null
+      ? sources.find((source) => source.id === record.second_source_id)
+      : undefined;
+  const secondSource = named ?? sources[sources.length - 1]!;
+  const firstSource =
+    (record && sources.find((s) => s.id === record.first_source_id && s.id !== secondSource.id)) ||
+    sources.find((source) => source.id !== secondSource.id)!;
+  const detail = record ? readReviewDetail(record.detail) : null;
+  const restore = detail ? detail.restore : null;
+  // Without a record, the kept row is read as the leg leaving its account.
+  const cleared = unlinkedClearedStates(detail ? keptLegOf(detail) : 'from', t);
+  const kept: UnlinkPlan['kept'] = {
+    reconciled: cleared.kept.reconciled,
+    reconciled_at: cleared.kept.reconciled_at,
+    transfer_reconciled: 0,
+    transfer_reconciled_at: null,
+    type: t.type,
+    account_id: t.account_id,
+    transfer_account_id: t.transfer_account_id,
+    category_id: t.category_id,
+    category_name: '',
+    date: t.date,
+    transfer_date: t.transfer_date ?? null,
+    description: textOf(t.description),
+    notes: textOf(t.notes),
+  };
+  if (restore && record) {
+    const stillLinked =
+      t.type === 'transfer' &&
+      t.account_id === record.proposed_from_account_id &&
+      t.transfer_account_id === record.proposed_to_account_id;
+    if (stillLinked) {
+      kept.type = restore.type || t.type;
+      kept.account_id = restore.account_id;
+      kept.transfer_account_id = restore.transfer_account_id;
+      kept.category_id = restore.category_id;
+      kept.category_name = restore.category_id === null ? restore.category_name : '';
+    }
+    if (t.date === record.proposed_date) kept.date = restore.date || t.date;
+    if ((t.transfer_date ?? null) === (record.proposed_transfer_date ?? null)) {
+      kept.transfer_date = restore.transfer_date;
+    }
+    if (textOf(t.description) === record.proposed_description) {
+      kept.description = restore.description;
+    }
+    kept.notes = notesWithoutLine(textOf(t.notes), restore.note_line);
+  } else {
+    // No record of the link: the row keeps what it reads, without a second leg's date.
+    kept.transfer_date = null;
+  }
+  return {
+    keptId: t.id,
+    kept,
+    secondCleared: cleared.second,
+    secondSource,
+    firstSource,
+    row: sourceRowFields(secondSource),
+    recordId: record ? record.id : null,
+    pairKey: transferPairKey(firstSource.id, secondSource.id),
+  };
+}
+
+/** A source's row as an import row: the cells it was read from, as its raw fields keep them. */
+export function sourceRowFields(source: ReviewSource): ImportRowFields {
+  const type = textOf(source.raw_type).trim();
+  const counterparty = textOf(source.raw_counterparty);
+  const income = type.toLowerCase() === 'income';
+  return {
+    date: textOf(source.posted_date),
+    description: textOf(source.raw_description),
+    amount: Number(source.raw_amount) || 0,
+    currency: textOf(source.raw_currency),
+    type: type || undefined,
+    category: textOf(source.raw_category),
+    means_of_payment: textOf(source.raw_account),
+    beneficiary: income ? '' : counterparty,
+    payor: income ? counterparty : '',
+  };
+}
+
+/** Why the second row cannot be read again. */
+export const UNLINK_MESSAGES = {
+  unreadable: (id: number) =>
+    `The second row of transaction ${id} no longer reads as a row with the rules of today, so it cannot be split off.`,
+  accountGone: (id: number) =>
+    `The second row of transaction ${id} names an account that is no longer in the app, so it cannot be split off.`,
+} as const;
+
+/**
+ * The second row read again by the planner (planImport over `UnlinkPlan.row`, with no stored rows,
+ * no sources, nothing linked and no category made): its one planned row, or why there is none.
+ */
+export function rebuiltRow(plan: ImportPlan, transactionId: number): PlannedRow | PlanRefusal {
+  const row = plan.rows[0];
+  if (plan.rows.length !== 1 || !row) {
+    return { status: 422, error: UNLINK_MESSAGES.unreadable(transactionId) };
+  }
+  const planned = (ref: PlannedRow['account']) => ref !== null && 'planned' in ref;
+  if (planned(row.account) || planned(row.transferAccount) || row.account === null) {
+    return { status: 422, error: UNLINK_MESSAGES.accountGone(transactionId) };
+  }
+  return row;
+}
+
+/** What unlinking did, or would do on a dry run. */
+export interface UnlinkResult {
+  dry_run: boolean;
+  transaction_id: number;
+  /** The row split off: its new id, or null on a dry run. */
+  rebuilt_transaction_id: number | null;
+  /** The decision that keeps the pair apart from now on. */
+  review_id: number | null;
+  kept: UnlinkPlan['kept'];
+  rebuilt: {
+    type: string;
+    date: string;
+    description: string;
+    amount: number;
+    currency: string;
+    account_id: number | null;
+    transfer_account_id: number | null;
+    category_id: number | null;
+  };
+}

@@ -7,6 +7,7 @@ import { dispatch } from './rpc';
 import './tools-read';
 import './tools-import';
 import './tools-write';
+import './tools-transfers';
 
 export const mcpRoutes = new Hono<AppEnv>();
 

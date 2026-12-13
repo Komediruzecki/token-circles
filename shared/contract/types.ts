@@ -84,6 +84,7 @@ export const STORED_KINDS = [
   'transaction sources',
   'transaction tags',
   'transactions',
+  'transfer reviews',
 ] as const;
 export type StoredKind = (typeof STORED_KINDS)[number];
 
