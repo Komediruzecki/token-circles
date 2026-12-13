@@ -4,6 +4,7 @@
  */
 import { sankey, sankeyLinkHorizontal } from 'd3-sankey'
 import { createEffect, onCleanup, onMount } from 'solid-js'
+import { formatCurrency, getLocalCurrency } from '../core/api'
 import { createLongPressController } from '../utils/useTraceTrigger'
 import type * as D3 from 'd3'
 
@@ -167,7 +168,7 @@ export default function SankeyChart(props: Props) {
         typeof d.source === 'object' ? (d.source as SankeyNodeDatum).name : String(d.source)
       const tgtName =
         typeof d.target === 'object' ? (d.target as SankeyNodeDatum).name : String(d.target)
-      return `${srcName} → ${tgtName}\n${d3.format(',.2f')(d.value)}`
+      return `${srcName} → ${tgtName}\n${formatCurrency(d.value, getLocalCurrency())}`
     })
 
     const toHit = (d: SankeyNodeDatum): SankeyNodeHit => ({
@@ -215,7 +216,9 @@ export default function SankeyChart(props: Props) {
 
     node
       .append('title')
-      .text((d: SankeyNodeDatum) => `${d.name}\n${d3.format(',.2f')(d.value || 0)}`)
+      .text(
+        (d: SankeyNodeDatum) => `${d.name}\n${formatCurrency(d.value || 0, getLocalCurrency())}`
+      )
 
     // Draw labels
     svg

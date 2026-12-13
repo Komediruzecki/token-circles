@@ -8,6 +8,12 @@ import { extractChartElementHit } from './Chart'
 import ChartContainer from './ChartContainer.module.css'
 import { paintTooltipsAsFloating } from './chartFloatingTooltip'
 import { setChartFontForGate } from './chartFontDefaults'
+import {
+  applyReducedMotion,
+  formatChartCurrencyTick,
+  mergeChartOptions,
+  prefersReducedMotion,
+} from './chartHygiene'
 import ExportChartButton from './ExportChartButton'
 import type * as ChartJS from 'chart.js/auto'
 import type { ChartElementHit } from './Chart'
@@ -46,6 +52,7 @@ export default function ChartWrapper(props: ChartWrapperProps) {
   const [isDark, setIsDark] = createSignal(
     document.documentElement.getAttribute('data-theme') === 'dark'
   )
+  const [reducedMotion, setReducedMotion] = createSignal(prefersReducedMotion())
 
   const themeObserver = new MutationObserver(() => {
     const dark = document.documentElement.getAttribute('data-theme') === 'dark'
@@ -56,15 +63,25 @@ export default function ChartWrapper(props: ChartWrapperProps) {
     attributeFilter: ['data-theme'],
   })
 
+  const motionQuery =
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(prefers-reduced-motion: reduce)')
+      : null
+  const onMotionChange = (event: MediaQueryListEvent) => setReducedMotion(event.matches)
+  motionQuery?.addEventListener?.('change', onMotionChange)
+
   onCleanup(() => {
     themeObserver.disconnect()
+    motionQuery?.removeEventListener?.('change', onMotionChange)
   })
 
   createEffect(() => {
     const dark = isDark()
+    const reduced = reducedMotion()
     // Read props BEFORE async to track dependencies
     const chartType = props.type
     const chartData = props.data
+    const callerOptions = props.options
 
     if (canvasRef === null) return
 
@@ -84,8 +101,11 @@ export default function ChartWrapper(props: ChartWrapperProps) {
         const ctx = canvasRef?.getContext('2d')
         if (!ctx) return
 
-        const textColor = dark ? '#E5E7EB' : '#374151'
-        const gridColor = dark ? 'rgba(255, 255, 255, 0.1)' : 'rgba(0, 0, 0, 0.1)'
+        const computed = canvasRef ? window.getComputedStyle(canvasRef) : null
+        const tokenText = computed?.getPropertyValue('--chart-text').trim()
+        const tokenGrid = computed?.getPropertyValue('--chart-grid').trim()
+        const textColor = tokenText || (dark ? '#E5E7EB' : '#374151')
+        const gridColor = tokenGrid || (dark ? 'rgba(255, 255, 255, 0.1)' : 'rgba(0, 0, 0, 0.1)')
         const isPieOrDoughnut =
           chartType === 'doughnut' || chartType === 'pie' || chartType === 'polarArea'
         const defaultOptions = {
@@ -142,7 +162,7 @@ export default function ChartWrapper(props: ChartWrapperProps) {
                     },
                     ticks: {
                       color: textColor,
-                      callback: (value: number) => value.toLocaleString() as any,
+                      callback: (value: string | number) => formatChartCurrencyTick(value),
                     },
                   },
                 },
@@ -152,33 +172,39 @@ export default function ChartWrapper(props: ChartWrapperProps) {
           },
         }
 
-        // Always force responsive + maintainAspectRatio:false. A caller-provided options
-        // object often omits maintainAspectRatio; Chart.js then defaults it to true and the
-        // chart (esp. a doughnut) balloons to the full container width instead of filling the
-        // fixed-height container. Other option keys keep the caller's (or default) values.
-        const baseOptions = props.options ?? defaultOptions
-        const callerOnClick = (baseOptions as ChartJS.ChartOptions).onClick
+        // Merge caller options over defaults so partial overrides (such as
+        // `{ scales: { y: { grace: '10%' } } }`) retain themed tick/grid colours and currency
+        // formatting. Always force responsive + maintainAspectRatio:false so a caller omitting
+        // maintainAspectRatio cannot balloon the chart outside its fixed-height container.
+        const baseOptions = mergeChartOptions(
+          defaultOptions as Record<string, unknown>,
+          callerOptions as Record<string, unknown> | undefined
+        ) as ChartJS.ChartOptions
+        const callerOnClick = baseOptions.onClick
         const onElementClick = props.onElementClick
-        const options = {
-          ...baseOptions,
-          responsive: true,
-          maintainAspectRatio: false,
-          onClick:
-            onElementClick || callerOnClick
-              ? (
-                  event: ChartJS.ChartEvent,
-                  elements: ChartJS.ActiveElement[],
-                  inst: ChartJS.Chart
-                ) => {
-                  callerOnClick?.(event, elements, inst)
-                  if (longPress.consumeFired()) return
-                  if (onElementClick && elements.length > 0) {
-                    const first = elements[0]!
-                    onElementClick(extractChartElementHit(inst, first.datasetIndex, first.index))
+        const options = applyReducedMotion(
+          {
+            ...baseOptions,
+            responsive: true,
+            maintainAspectRatio: false,
+            onClick:
+              onElementClick || callerOnClick
+                ? (
+                    event: ChartJS.ChartEvent,
+                    elements: ChartJS.ActiveElement[],
+                    inst: ChartJS.Chart
+                  ) => {
+                    callerOnClick?.(event, elements, inst)
+                    if (longPress.consumeFired()) return
+                    if (onElementClick && elements.length > 0) {
+                      const first = elements[0]!
+                      onElementClick(extractChartElementHit(inst, first.datasetIndex, first.index))
+                    }
                   }
-                }
-              : undefined,
-        }
+                : undefined,
+          },
+          reduced
+        )
 
         const newChart = new ChartJS(ctx, {
           type: chartType,
