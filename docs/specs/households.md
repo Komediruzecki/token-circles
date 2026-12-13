@@ -4,15 +4,16 @@
 **Version:** 0.1
 **Status:** Draft for review
 **Date:** 13 Dec 2026
-**Checked against:** `main` at c9fad314, and PR #752 where a part says so
+**Checked against:** `main` at c9fad314, and PR #752 (merged on 13 Dec 2026 as 4ab8d3ac) where a part
+says so
 **Updated:** 13 Dec 2026 for the Totals only views (PR #756): 2.5, 6.5, 6.6, HH-205, HH-206 and HH-208
 to HH-212
 
 Every part below carries one of three marks:
 
 - **Today**: in the code on `main` at c9fad314, checked in the files named.
-- **Pending #752**: in PR #752 (owner-only bulk deletes, and transfer halves freed once nobody
-  can reverse them). Not merged when this was written.
+- **Today (#752)**: in PR #752 (owner-only bulk deletes, and transfer halves freed once nobody
+  can reverse them), merged on 13 Dec 2026 after this was first written.
 - **Proposed**: a design. Nothing of it is built.
 
 Every person, household, profile, account and amount in this document is invented. The how-to
@@ -108,7 +109,7 @@ one device can still record transfers between them and track who owes whom.
   whose money it is. Copilot works this way, and Monarch is reported to (unverified). A label hides
   nothing, so it would sit beside visibility, never stand in for it (11.1).
 
-### 2.7 Transfers between profiles: Today, with a Pending #752 change
+### 2.7 Transfers between profiles: Today
 
 - A transfer between two profiles is two rows sharing one `transfer_group_id`: an expense in the
   sender's profile and account, and an income in the receiver's. Both balances move in the same
@@ -130,9 +131,9 @@ one device can still record transfers between them and track who owes whom.
 - **Reversing** removes both rows and moves both balances back, all or nothing
   (`transfers.ts`, delete route). Two reversals of the same transfer racing each other move the
   balances once; the one that loses writes nothing and answers 409.
-- **One half on its own.** Today on `main`, editing a half (anything but its notes and the
-  reconciled mark) or deleting it is always refused with 409 and a message that points to Who owes
-  whom. **Pending #752:** both halves are refused while anyone can still reverse the transfer.
+- **One half on its own.** Editing a half (anything but its notes and the reconciled mark) or
+  deleting it is refused with 409 and a message that points to Who owes whom while anyone can still
+  reverse the transfer (#752; before it, always).
   Reversing needs write access to every profile the transfer touches (2.5), so it stays possible
   while one person can write all of them. That holds for a member who could never reverse it
   themselves too: the link is still connected. Once nobody can (the last person who could write
@@ -300,7 +301,7 @@ One person creates a profile (for example Joint), adds its accounts, and sets it
 shared in the household. Every member can then read and change everything in it. Its owner stays
 the person who created it.
 
-### 5.3 Changing your mind later: Today, with a Pending #752 change
+### 5.3 Changing your mind later: Today
 
 - The owner can switch a profile's visibility at any time. Private or another household cuts the
   others off at once; Totals only narrows them to its totals and charts.
@@ -328,17 +329,16 @@ the person who created it.
 | Delete a profile                     | Today (`profiles.ts`, `assertOwned`)                                      |
 | Clear all data                       | Today: reaches only the profiles you own (`worker/src/routes/exports.ts`) |
 | Change a profile's visibility        | Today (`households.ts`, visibility route)                                 |
-| Delete all transactions in a profile | Pending #752. Today on `main`, any member with write access can.          |
-| Reset a profile's categories         | Pending #752. Today on `main`, any member with write access can.          |
+| Delete all transactions in a profile | Today (#752): 403 for anyone but the owner                                |
+| Reset a profile's categories         | Today (#752): 403 for anyone but the owner                                |
 
 A member with write access still edits and deletes one transaction at a time. One owner per
 profile for now; several owners are for later (section 2.4).
 
 ### 6.2 Reverse only, while a transfer is linked
 
-Today on `main`, a linked half is always locked. Pending #752, both halves are locked while anyone
-can still reverse the transfer, also for a member who cannot; reversing is then the way to undo it
-(2.7). The rule, decided on 13 Dec 2026: while the link is connected in the household, the
+Both halves are locked while anyone can still reverse the transfer, also for a member who cannot;
+reversing is then the way to undo it (2.7). Before #752 a linked half was always locked. The rule, decided on 13 Dec 2026: while the link is connected in the household, the
 restrictions apply; once it is broken, either side may change their half.
 
 Sure, an open-source finance app, holds its automatic transfer matcher to the same idea: it pairs
@@ -350,7 +350,7 @@ can always unlink the match" (11.2).
 A link is dropped on both halves, and nothing else changes on the other half, when:
 
 - a profile holding one half is wiped (Today, 2.7);
-- with #752, a person edits or deletes their own half once nobody can reverse the transfer.
+- a person edits or deletes their own half once nobody can reverse the transfer (Today, #752).
 
 ### 6.4 Leaving or being removed: Today
 
@@ -477,7 +477,7 @@ Written in EARS. Pattern: **U** ubiquitous, **E** event-driven (When), **S** sta
 | HH-303 | E       | When a person reverses a transfer, the system shall delete both halves and move both balances back, all or nothing.                                                                                                                         | Today        |
 | HH-304 | X       | If two reversals of one transfer race, then the system shall move the balances once and answer 409 to the one that loses.                                                                                                                   | Today        |
 | HH-305 | S       | While anyone can still reverse a transfer (one person can write every profile it touches), the system shall refuse to edit (beyond notes and reconciled) or delete either of its halves, with 409, also for a person who cannot reverse it. | Today        |
-| HH-306 | E       | When a person edits or deletes their own half of a transfer that nobody can reverse any more, the system shall apply the change and drop the link on both halves, changing nothing else on the other half.                                  | Pending #752 |
+| HH-306 | E       | When a person edits or deletes their own half of a transfer that nobody can reverse any more, the system shall apply the change and drop the link on both halves, changing nothing else on the other half.                                  | Today (#752) |
 | HH-307 | E       | When a profile holding one half is reset, deleted, emptied of transactions or replaced by a restore, the system shall turn the other half into an ordinary transaction.                                                                     | Today        |
 
 ### 7.6 Who owes whom and netting
@@ -496,8 +496,8 @@ Written in EARS. Pattern: **U** ubiquitous, **E** event-driven (When), **S** sta
 | ID     | Pattern | Requirement                                                                                                                           | Status       |
 | ------ | ------- | ------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
 | HH-501 | X       | If anyone but its owner resets a profile's data, then the system shall refuse with 403.                                               | Today        |
-| HH-502 | X       | If anyone but its owner deletes all transactions in a profile, then the system shall refuse with 403 and say that only the owner can. | Pending #752 |
-| HH-503 | X       | If anyone but its owner resets a profile's categories, then the system shall refuse with 403 and say that only the owner can.         | Pending #752 |
+| HH-502 | X       | If anyone but its owner deletes all transactions in a profile, then the system shall refuse with 403 and say that only the owner can. | Today (#752) |
+| HH-503 | X       | If anyone but its owner resets a profile's categories, then the system shall refuse with 403 and say that only the owner can.         | Today (#752) |
 | HH-504 | U       | The system shall let a member with write access edit and delete single transactions in a shared profile.                              | Today        |
 
 ## 8. Scenarios
@@ -555,7 +555,7 @@ Then Who owes whom says "All settled between profiles."
 Given Ben shares his profile with Linden Street 4 and Ana lent it 300 as Borrowed
 When Ben chooses Leave
 Then his profile is private again, and Ana no longer sees it
-And with #752, nobody can reverse the loan any more, so either of them can edit or delete their
+And nobody can reverse the loan any more, so either of them can edit or delete their
 own half; if Ana deletes hers, Ben's half stays in his profile as an ordinary income.
 
 **HH-S10 A transfer only one of you can reverse** (HH-305, HH-306)
@@ -563,7 +563,7 @@ Given Ana's own profile is Private and Ben's is Household shared in Linden Stree
 And Ana lent Ben's profile 300 as Borrowed
 When Ben tries to delete his half
 Then the app refuses and points him to Who owes whom, because Ana can still reverse the loan
-And with #752, once Ben switches his profile to Private, nobody can reverse it, and either of
+And once Ben switches his profile to Private, nobody can reverse it, and either of
 them can edit or delete their own half.
 
 ## 9. The ledger link
@@ -589,7 +589,7 @@ Open questions where the two meet:
    when the person importing can write both profiles (as recording a transfer needs), and only
    suggest otherwise? Sure asks for any one family member who can write every owned side, not
    only the person importing (11.2), which is close to the test behind the lock in 6.2.
-2. When a link is dropped (a wipe, or with #752 an edit of a half nobody can reverse any more),
+2. When a link is dropped (a wipe, or an edit of a half nobody can reverse any more),
    each half keeps its own source records. Should a later import be allowed to link the same two
    rows again?
 3. Should a household transfer between two profiles of different people need both people's
