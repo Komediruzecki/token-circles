@@ -1,0 +1,515 @@
+/* Token-driven styles for the Dashboard SVG chart module (DESIGN.md sections 8 and 9).
+   Zero literal colours anywhere in this file. Every surface, ink, stroke and heat stop comes
+   from CSS theme tokens. Forced-colors and reduced-motion rules live beside each primitive. */
+
+.frame {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  font-family: var(--font-inter);
+  color: var(--text-primary);
+}
+
+.svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.gridLine {
+  stroke: var(--border);
+  stroke-width: 1;
+}
+
+.zeroLine {
+  stroke: var(--text-secondary);
+  stroke-width: 1;
+  opacity: 0.55;
+}
+
+.axisText {
+  fill: var(--text-secondary);
+  font-family: var(--font-inter);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.endLabel {
+  fill: var(--text-primary);
+  font-family: var(--font-inter);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.secondaryLabel {
+  fill: var(--text-secondary);
+  font-family: var(--font-inter);
+  font-size: 11px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.linePrimary {
+  fill: none;
+  stroke: var(--primary);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.lineSecondary {
+  fill: none;
+  stroke: var(--text-secondary);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 4;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.lineArea {
+  fill: var(--primary);
+  opacity: 0.14;
+}
+
+.lineDraw {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: chartDrawStroke var(--motion-slow) var(--ease-standard) forwards;
+}
+
+@keyframes chartDrawStroke {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.pointGroup {
+  cursor: pointer;
+  outline: none;
+}
+
+.pointHit {
+  fill: transparent;
+}
+
+.pointDot {
+  fill: var(--card-bg);
+  stroke: var(--primary);
+  stroke-width: 2;
+  transition: transform var(--motion-fast) var(--ease-standard);
+}
+
+.pointDotActive {
+  fill: var(--primary);
+  stroke: var(--card-bg);
+  stroke-width: 2;
+}
+
+.pointGroup:focus-visible .pointDot {
+  fill: var(--primary);
+  stroke: var(--text-primary);
+  stroke-width: 2.5;
+}
+
+.barGroup {
+  cursor: pointer;
+  outline: none;
+}
+
+.barRect {
+  transition: opacity var(--motion-fast) var(--ease-standard);
+}
+
+.barInk {
+  fill: var(--text-primary);
+}
+
+.barPrimary {
+  fill: var(--primary);
+}
+
+.barIncome {
+  fill: var(--income);
+}
+
+.barExpense {
+  fill: var(--expense);
+}
+
+.barMuted {
+  opacity: 0.45;
+}
+
+.barActive {
+  opacity: 1;
+}
+
+.barGroup:focus-visible .barRect {
+  stroke: var(--primary);
+  stroke-width: 2;
+}
+
+.barDraw {
+  clip-path: inset(100% 0 0 0);
+  animation: chartUnmaskBar var(--motion-slow) var(--ease-standard) forwards;
+}
+
+@keyframes chartUnmaskBar {
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+/* HTML floating tooltip painted from the floating surface and border pair (UI-28). */
+.tooltip {
+  position: absolute;
+  z-index: 20;
+  pointer-events: none;
+  min-width: 156px;
+  max-width: 260px;
+  padding: 8px 10px;
+  background: var(--surface-floating);
+  border: 1px solid var(--border-floating);
+  border-radius: 8px;
+  box-shadow: var(--shadow);
+  color: var(--text-primary);
+  font-size: 12px;
+  line-height: 1.4;
+  transform: translate(-50%, calc(-100% - 10px));
+}
+
+.tooltipTitle {
+  font-weight: 600;
+  color: var(--text-primary);
+  margin-bottom: 4px;
+}
+
+.tooltipRow {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.tooltipLabel {
+  color: var(--text-secondary);
+}
+
+.tooltipAmount {
+  font-weight: 600;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+}
+
+.tooltipAmountPositive {
+  color: var(--text-positive);
+}
+
+.tooltipAmountNegative {
+  color: var(--text-negative);
+}
+
+/* Ranked single-hue bars */
+.rankedList {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  position: relative;
+}
+
+.rankedGuideWrap {
+  position: relative;
+}
+
+.rankedGuideLine {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  border-left: 1px dashed var(--text-secondary);
+  opacity: 0.6;
+  pointer-events: none;
+}
+
+.rankedGuideLabel {
+  display: flex;
+  justify-content: flex-end;
+  font-size: 12px;
+  color: var(--text-secondary);
+  margin-bottom: 6px;
+}
+
+.rankedRow {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 4px 6px;
+  margin: 0 -6px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  text-align: left;
+  width: calc(100% + 12px);
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.rankedRow:hover {
+  background: var(--surface-hover);
+}
+
+.rankedRow:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.rankedHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 13px;
+}
+
+.rankedName {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-weight: 500;
+  color: var(--text-primary);
+}
+
+.rankedNameText {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rankedAmount {
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  color: var(--text-primary);
+  text-align: right;
+}
+
+.rankedSubAmount {
+  font-weight: 400;
+  color: var(--text-secondary);
+  margin-left: 4px;
+}
+
+.rankedOver {
+  color: var(--text-negative);
+  margin-left: 4px;
+}
+
+.rankedTrack {
+  position: relative;
+  width: 100%;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--surface-hover);
+  overflow: hidden;
+}
+
+.rankedFill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--primary);
+}
+
+/* Calendar heat grid (year and single-month modes) */
+.heatWrap {
+  position: relative;
+  width: 100%;
+  overflow-x: auto;
+}
+
+.heatLegend {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-bottom: 8px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.heatLegendSwatches {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.heatSwatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+}
+
+.heatYearMonths {
+  display: grid;
+  grid-template-columns: 28px repeat(53, minmax(10px, 1fr));
+  gap: 3px;
+  margin-bottom: 4px;
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.heatYearGrid {
+  display: grid;
+  grid-template-columns: 28px repeat(53, minmax(10px, 1fr));
+  grid-template-rows: repeat(7, 12px);
+  grid-auto-flow: column;
+  gap: 3px;
+}
+
+.heatDayLabel {
+  font-size: 10px;
+  line-height: 12px;
+  color: var(--text-secondary);
+}
+
+.heatMonthHead {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+  margin-bottom: 6px;
+  text-align: center;
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.heatMonthGrid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.heatCell {
+  border: 1px solid transparent;
+  border-radius: 3px;
+  padding: 0;
+  background: var(--surface-hover);
+  color: var(--text-primary);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.heatMonthCell {
+  height: 30px;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.heatCell:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+}
+
+.heatLevel0 {
+  background: var(--surface-hover);
+}
+
+.heatLevel1 {
+  background: color-mix(in oklab, var(--primary) 26%, var(--surface-hover));
+}
+
+.heatLevel2 {
+  background: color-mix(in oklab, var(--primary) 48%, var(--surface-hover));
+}
+
+.heatLevel3 {
+  background: color-mix(in oklab, var(--primary) 72%, var(--surface-hover));
+}
+
+.heatLevel4 {
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
+.heatFuture {
+  background: transparent;
+  border-color: var(--border);
+  opacity: 0.4;
+  color: var(--text-secondary);
+  cursor: default;
+}
+
+.heatToday {
+  border-color: var(--text-primary);
+}
+
+.heatEmptySlot {
+  visibility: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lineDraw {
+    animation: none;
+    stroke-dasharray: none;
+    stroke-dashoffset: 0;
+  }
+
+  .barDraw {
+    animation: none;
+    clip-path: none;
+  }
+
+  .pointDot,
+  .barRect {
+    transition: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .gridLine,
+  .zeroLine {
+    stroke: CanvasText;
+  }
+
+  .linePrimary {
+    stroke: Highlight;
+  }
+
+  .lineSecondary {
+    stroke: CanvasText;
+  }
+
+  .lineArea {
+    fill: Highlight;
+    opacity: 0.2;
+  }
+
+  .barRect,
+  .rankedFill {
+    fill: Highlight;
+    background: Highlight;
+    stroke: CanvasText;
+    stroke-width: 1;
+  }
+
+  .heatCell {
+    border-color: ButtonBorder;
+  }
+
+  .heatLevel2,
+  .heatLevel3,
+  .heatLevel4 {
+    background: Highlight;
+    color: HighlightText;
+  }
+
+  .heatToday {
+    border-color: CanvasText;
+  }
+}
