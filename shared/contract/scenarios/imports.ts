@@ -228,6 +228,66 @@ export const imports = [
   ),
 
   scenario(
+    'a Category type the person picked counts as their choice, and one they left stays a default',
+    async (api, expect) => {
+      // Map columns types Gifts and Investments Income by default on a new profile. The person
+      // picks Income for Gifts by hand: the present bought files under income Gifts, as it would
+      // with the rule set setting Gifts to Income, while the untouched Investments still gets an
+      // expense category for its fee.
+      const made = await api.post('/api/profiles', { name: 'Household' });
+      expectOk(expect, made, 'POST /api/profiles');
+      const house = api.as(made.body.id as number);
+      const categoriesOf = async () => {
+        const reply = await house.get('/api/categories');
+        expectOk(expect, reply, 'GET /api/categories');
+        return reply.body as Json[];
+      };
+      const rows = [
+        ['2026-11-03', 'Present for a friend', '25', 'Gifts', 'Expense'],
+        ['2026-11-04', 'Birthday money', '40', 'Gifts', 'Income'],
+        ['2026-11-05', 'Fund fee', '3', 'Investments', 'Expense'],
+      ];
+      const mapping = { date: 0, description: 1, amount: 2, category: 3, type: 4 };
+      const categoryTypes = freshImportTypes(rows, mapping, {
+        categories: (await categoriesOf()).map((c) => ({ name: c.name, type: c.type })),
+      });
+      expect(categoryTypes).toEqual({ Gifts: 'income', Investments: 'income' });
+      const body = {
+        rows,
+        mapping,
+        categoryTypes,
+        pickedCategoryTypes: ['Gifts'],
+        defaultCurrency: 'EUR',
+      };
+
+      const preview = await house.post('/api/import/execute', { ...body, dry_run: true });
+      expectOk(expect, preview, 'POST /api/import/execute (preview)');
+      expect(preview.body.new_categories).toEqual(['Investments']);
+
+      const ran = await house.post('/api/import/execute', {
+        ...body,
+        approvedCategories: ['Investments'],
+      });
+      expectOk(expect, ran, 'POST /api/import/execute');
+      expect(ran.body).toMatchObject({ imported: 3, categories_created: 1 });
+
+      const after = await categoriesOf();
+      const filed = Object.fromEntries(
+        (await listTransactions(house, expect)).map((row) => {
+          const category = after.find((c) => c.id === row.category_id);
+          return [row.description, `${row.type} in ${category?.type} ${category?.name}`];
+        })
+      );
+      expect(filed).toEqual({
+        'Present for a friend': 'expense in income Gifts',
+        'Birthday money': 'income in income Gifts',
+        'Fund fee': 'expense in expense Investments',
+      });
+      expect(after.filter((c) => c.name === 'Gifts')).toHaveLength(1);
+    }
+  ),
+
+  scenario(
     'the preview names expense rows that would file under an income category',
     async (api, expect) => {
       // "Interest" is an income word, so Map columns types it Income, and the interest a card

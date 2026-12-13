@@ -236,6 +236,13 @@ export interface ImportPlanOptions {
    */
   ruleRoles?: Readonly<Record<string, unknown>> | null;
   /**
+   * The names whose type the person picked by hand in Map columns (its Category type pills). A
+   * picked name's type in `categoryTypes` is their choice, as a role the rule set gives is: a name
+   * picked as Account counts as one `ruleRoles` calls an account, and a name picked as Income as
+   * one it sets to Income. A pill left as Map columns set it is a default. Absent: none was picked.
+   */
+  pickedCategoryTypes?: unknown;
+  /**
    * A row with no Means of Payment whose Category names an account. The Worker records the
    * account as the destination (recompute credits it for an income); local-first books the row
    * into it, typed from that account's side when the value is set to Account. Kept as each
@@ -721,8 +728,8 @@ const MONEY_IN = /income|credit|received/;
 
 /**
  * A row's type: its Type column; then a negative amount is money out, unless the Type column says
- * money came in or the rule set chose the role of the row's category (`chosen`); then the type its
- * category is set to; then its amount's sign.
+ * money came in or the rule set or the person chose the role of the row's category (`chosen`);
+ * then the type its category is set to; then its amount's sign.
  *
  * Map columns sets a type for every name, most of them by default (shared/importCategoryTypes.ts),
  * and that default beat the sign: on a sheet with no Type column, a present of -30 under Gifts, a
@@ -1058,19 +1065,28 @@ export function planImport(
   // 2. The accounts to create: names set to Account that some row books into or from (a Means of
   // Payment, a transfer's destination, the Category of a row with no Means of Payment), that no
   // account has, and that are not a category the rows file expenses or income under. Both limits
-  // guard against a guessed type; a name the rule set calls an account (`ruleRoles`) is not a
-  // guess, so an expense into it books into it, and a category of the same name does not stop it.
+  // guard against a guessed type; a name the rule set calls an account (`ruleRoles`), or the person
+  // picked as Account (`pickedCategoryTypes`), is not a guess, so an expense into it books into it,
+  // and a category of the same name does not stop it.
   const ruleAccounts = new Set<string>();
   const ruleIncome = new Set<string>();
   for (const [name, role] of Object.entries(options.ruleRoles ?? {})) {
     if (keyOf(role) === 'account' && keyOf(name)) ruleAccounts.add(keyOf(name));
     if (keyOf(role) === 'income' && keyOf(name)) ruleIncome.add(keyOf(name));
   }
-  const namedAccount = (key: string): boolean => ruleAccounts.has(key) && typeOf(key) === 'account';
-  // Income the rule set gives a name, and the mapping step still does, is the person's choice (see
-  // section 6). Map columns sends no sign of which types the person picked there, so a pill picked
-  // by hand counts as a default.
-  const namedIncome = (key: string): boolean => ruleIncome.has(key) && typeOf(key) === 'income';
+  // A pill the person picked by hand in Map columns is their choice too, of the type it shows. One
+  // left as Map columns set it is a default, whatever its type.
+  const picked = new Set(
+    (Array.isArray(options.pickedCategoryTypes) ? options.pickedCategoryTypes : [])
+      .map((name: unknown) => keyOf(name))
+      .filter(Boolean)
+  );
+  const namedAccount = (key: string): boolean =>
+    (ruleAccounts.has(key) || picked.has(key)) && typeOf(key) === 'account';
+  // Income the rule set gives a name, or the person picked, and the mapping step still does, is
+  // the person's choice (see section 6).
+  const namedIncome = (key: string): boolean =>
+    (ruleIncome.has(key) || picked.has(key)) && typeOf(key) === 'income';
   const rowTypeOf = (row: ReadableRow) =>
     typeOfRow(row.rawType, typeOf(row.cat), row.amountRaw, namedIncome(row.cat));
   const usedAsAccount = new Set<string>();
@@ -2069,8 +2085,9 @@ export function planImport(
   // back. An expense row with none gets an expense category of its name, even beside an income
   // category of that name (shared/importCategories.ts): every profile starts with income Gifts,
   // and a present bought is not one. Map columns types such a name Income by default, so Income in
-  // `categoryTypes` is no sign the person chose it. A name the rule set sets to Income, and the
-  // mapping step still does, is their choice, as `ruleRoles` names an account: its income category
+  // `categoryTypes` is no sign the person chose it. A name the rule set sets to Income, or the
+  // person picked as Income in Map columns (`pickedCategoryTypes`), and the mapping step still
+  // does, is their choice, as `ruleRoles` names an account: its income category
   // keeps the expense rows too (Reimbursements: money paid out that comes back), one category, not
   // two. A name no category has gets one, of the type the mapping step sets, or with none set, the
   // rows' type (Expense when they use it both ways).
