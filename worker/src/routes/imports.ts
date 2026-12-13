@@ -1,12 +1,15 @@
 import { Hono } from 'hono';
 import * as XLSX from 'xlsx';
-import { transactionInvariantError } from '../../../shared/transactionInvariant';
 import { calendarDateIn } from '../../../shared/calendarDate';
 import { parseImportCsv } from '../../../shared/importCsv';
 import { kindForName } from '../../../shared/guidance/kinds';
-import { categoriesToMake, categoryForImportRow } from '../../../shared/importCategories';
-import { MIN_YEAR, MAX_YEAR } from '../import-gate';
-import { importRowLabel } from '../../../shared/importRowLabel';
+import { planImport } from '../../../shared/importPlan';
+import type {
+  AccountRef,
+  CategoryRef,
+  ImportHandling,
+  ImportRowFields,
+} from '../../../shared/importPlan';
 import type { AppEnv } from '../index';
 import { requireAuth } from '../auth';
 import { getProfileId } from '../profile';
@@ -20,24 +23,14 @@ import {
   uploadRefusal,
 } from '../../../shared/importUpload';
 import { parseImportNumber } from '../import-number';
+import { importedAccountTypeError } from '../../../shared/accountSchema';
 import {
-  ACCOUNT_MESSAGES,
-  DEFAULT_ACCOUNT_TYPE,
-  importedAccountTypeError,
-  readAccountType,
-} from '../../../shared/accountSchema';
-import {
-  checkImportRowNumbers,
   existingAccountStartingBalance,
-  MISSING_DATE_WARNING,
   startingBalanceKeptNote,
-  markedAccountUsedAsCategoryNote,
-  unreadableNumbersReason,
 } from '../../../shared/importRowChecks';
 import type { ImportNote, ImportRowWarning } from '../../../shared/importRowChecks';
 import { enforce } from '../ratelimit';
 import * as db from '../db';
-import { normalizeCurrencyCode } from '../currency';
 import { resolveProfileBaseCurrency } from '../base-currency';
 import { recomputeBalancesForAccounts } from '../recompute-balances';
 import { localToday } from '../local-date';
@@ -109,77 +102,6 @@ function getCategoryIcon(name: string): string {
     if (pattern.test(lower)) return icon;
   }
   return 'tag';
-}
-
-// ── parseDateString — ported from importRoutes.parseDateString ────────────────
-// Ported with two audit fixes (I2):
-//   1. An out-of-range month/day no longer silently rolls into another month/year.
-//      The old `new Date(y, m-1, d)` turned "04/13/2026" into Jan 2027 (month index 12
-//      overflows to the next year); it now counts as unparseable and falls back to today().
-//   2. The final date is formatted from the explicit y/m/d integers as `${y}-${pad(m)}-${pad(d)}`
-//      rather than via `new Date(...).toISOString()`, so the runtime timezone can never shift
-//      the calendar day. For strings only the JS Date parser understands, UTC parts are used.
-//
-// The numeric Excel-serial branch is dropped: it relied on spreadsheetService and only fires for
-// binary-spreadsheet imports, which aren't supported on Workers.
-//
-// `todayStr` is the fallback, today on the importing person's calendar (ExecuteImportInput.today).
-function parseDateString(dateStr: unknown, todayStr: string): string {
-  const pad = (n: number) => String(n).padStart(2, '0');
-  const today = () => todayStr;
-  const inRange = (m: number, d: number) => m >= 1 && m <= 12 && d >= 1 && d <= 31;
-  const format = (y: number, m: number, d: number) => `${y}-${pad(m)}-${pad(d)}`;
-  if (dateStr === null || dateStr === undefined || dateStr === '') return today();
-  const s = String(dateStr).trim();
-
-  // ISO yyyy-mm-dd (the unambiguous, leading form): take the parts verbatim.
-  const isoMatch = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
-  if (isoMatch) {
-    const y = parseInt(isoMatch[1]!, 10);
-    const m = parseInt(isoMatch[2]!, 10);
-    const d = parseInt(isoMatch[3]!, 10);
-    return inRange(m, d) ? format(y, m, d) : today();
-  }
-
-  // nn[/.-]nn[/.-]yyyy — ambiguous day/month order. Resolve by range:
-  //   first > 12  → day-first;   second > 12 → month-first;
-  //   both <= 12  → day-first (this app targets EU banks);   both > 12 → invalid.
-  const dmyMatch = s.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/);
-  if (dmyMatch) {
-    const a = parseInt(dmyMatch[1]!, 10);
-    const b = parseInt(dmyMatch[2]!, 10);
-    const y = parseInt(dmyMatch[3]!, 10);
-    let d: number;
-    let m: number;
-    if (a > 12 && b <= 12) {
-      d = a;
-      m = b; // day-first
-    } else if (b > 12 && a <= 12) {
-      m = a;
-      d = b; // month-first
-    } else if (a <= 12 && b <= 12) {
-      d = a;
-      m = b; // ambiguous → day-first (EU default)
-    } else {
-      return today(); // both > 12 → unparseable
-    }
-    return inRange(m, d) ? format(y, m, d) : today();
-  }
-
-  // Anything else the JS Date parser understands (e.g. "Apr 13 2026", ISO datetimes).
-  // Format from UTC parts so a calendar day is never shifted by the runtime timezone
-  // (a bare Excel serial isn't handled here — that branch is intentionally dropped, above).
-  const date = new Date(s);
-  if (!isNaN(date.getTime())) {
-    // Bounded, because this parser does not fail on nonsense -- it scavenges. new Date('REF-88213')
-    // is not an error, it is the first of January, year 88213, so an unmapped bank reference column
-    // would land as a transaction dated eighty-six millennia out instead of falling back to today.
-    const y = date.getUTCFullYear();
-    if (y >= MIN_YEAR && y <= MAX_YEAR) {
-      return format(y, date.getUTCMonth() + 1, date.getUTCDate());
-    }
-  }
-  return today();
 }
 
 // Cap the uploaded file size BEFORE parsing (S8). /import/upload parses xlsx/csv entirely in
@@ -377,7 +299,31 @@ export interface ExecuteImportInput {
    * watching (the sheet-sync cron, email-in).
    */
   today?: string;
+  /** How rows a Type column does not describe are read (shared/importPlan.ts). Defaults when unset. */
+  handling?: Partial<ImportHandling> | null;
 }
+
+/** The fields a row's mapping names, read with the casing variants the Express code accepted. */
+function fieldsOf(row: Record<string, any>, mapping: Record<string, any>): ImportRowFields {
+  const fields: ImportRowFields = {};
+  for (const key of IMPORT_ROW_FIELDS) fields[key] = pick(row, mapping, key);
+  return fields;
+}
+
+const IMPORT_ROW_FIELDS = [
+  'date',
+  'description',
+  'amount',
+  'amount_local',
+  'exchange_rate',
+  'currency',
+  'category',
+  'means_of_payment',
+  'type',
+  'beneficiary',
+  'payor',
+  'notes',
+] as const;
 
 export async function executeImport(
   DB: D1Database,
@@ -387,178 +333,73 @@ export async function executeImport(
   const rows = input.rows;
   const mapping = input.mapping;
   if (!rows || !mapping) return { status: 400, body: { error: 'Missing data' } };
-  const pids = [pid];
-  const inClause = pids.map(() => '?').join(',');
-  const categoryTypes = input.categoryTypes;
-  const accountTypes = input.accountTypes;
-  const accountBalances = input.accountBalances;
-  const accountBalanceDates = input.accountBalanceDates;
   // Stable client-supplied id for this import; stamped on every row so a retry is idempotent
   // (the prior attempt's rows are deleted first). Null → unchanged behaviour.
   const importId = input.importId ?? null;
-  // Preview mode: compute new_categories + duplicate estimate WITHOUT mutating (B5/A2).
+  // Preview mode: report what the import would do WITHOUT mutating (B5/A2).
   const dryRun = Boolean(input.dryRun);
-  // Category-creation gating (audit B5): when `approvedCategories` is present — even as an empty
-  // array — a new category is only created when its name is in the approved list; unapproved rows
-  // import uncategorized. Absent (undefined) → auto-create-all (backward-compat).
-  const approvedRaw = input.approvedCategories;
-  const gateCategories = approvedRaw !== undefined;
-  const approvedCats = new Set(
-    (Array.isArray(approvedRaw) ? approvedRaw : []).map((s: unknown) =>
-      String(s).trim().toLowerCase()
-    )
-  );
-
   const todayStr = input.today ?? calendarDateIn('UTC');
-  const today = () => todayStr;
-
-  // name(lowercased) -> accountId, seeded with the profile(s)' existing accounts.
-  const accountIdMap = new Map<string, number>();
-  // id → display name, so a rejection can name the account rather than quote a bare id.
-  const accountNameById = new Map<number, string>();
-  const loadAccounts = async () => {
-    const accs = await db.all<{ id: number; name: string }>(
-      DB,
-      `SELECT id, name FROM accounts WHERE profile_id IN (${inClause})`,
-      ...pids
-    );
-    // Trim as well as lowercase: the row-side resolution trims the category /
-    // means_of_payment value, so a stored account name with stray whitespace (e.g.
-    // "Revolut ") must key on the trimmed form or the transfer's destination leg never
-    // resolves and shows "Erste Current -> —".
-    for (const a of accs) accountIdMap.set(a.name.trim().toLowerCase(), a.id);
-    for (const a of accs) accountNameById.set(a.id, a.name);
-  };
-  await loadAccounts();
 
   // Currency for accounts this import creates — the client's base currency (Settings; EUR by
   // default), falling back to EUR when the request does not contain a valid code.
-  const requestedCurrency = input.defaultCurrency;
-  const defaultCurrency = await resolveProfileBaseCurrency(DB, pid, requestedCurrency, !dryRun);
-  const rowsArr = rows as Array<Record<string, any>>;
-  const skippedItems: Array<{ index: number; reason: string; label?: string }> = [];
-  const warnings: Array<ImportRowWarning | ImportNote> = [];
-  const validatedRows: Array<{
-    index: number;
-    row: Record<string, any>;
-    amountRaw: number;
+  const defaultCurrency = await resolveProfileBaseCurrency(DB, pid, input.defaultCurrency, !dryRun);
+  const accounts = await db.all<{ id: number; name: string }>(
+    DB,
+    'SELECT id, name FROM accounts WHERE profile_id = ?',
+    pid
+  );
+  const categories = await db.all<{ id: number; name: string; type: string | null }>(
+    DB,
+    'SELECT id, name, type FROM categories WHERE profile_id = ?',
+    pid
+  );
+  // Rows of this importId are left out: a retry deletes and re-inserts them, so they must not
+  // count as their own duplicates.
+  const stored = await db.all<{
+    date: string;
+    description: string | null;
     amount: number;
-    amountLocal: number;
-    exchangeRate: number;
-  }> = [];
-  for (let index = 0; index < rowsArr.length; index++) {
-    const row = rowsArr[index]!;
-    const rawDate = pick(row, mapping, 'date');
-    const label = importRowLabel(rawDate, pick(row, mapping, 'description'));
-    const checked = checkImportRowNumbers({
-      amount: pick(row, mapping, 'amount'),
-      amountLocal: pick(row, mapping, 'amount_local'),
-      exchangeRate: pick(row, mapping, 'exchange_rate'),
-    });
-    const { amount: amountRaw, amountLocal, exchangeRate } = checked;
-    if (
-      checked.invalidFields.length > 0 ||
-      amountRaw === null ||
-      amountLocal === null ||
-      exchangeRate === null
-    ) {
-      skippedItems.push({
-        index,
-        reason: unreadableNumbersReason(checked.invalidFields),
-        label,
-      });
-      continue;
-    }
-    // A row that still imports but deserves a look: a rounded amount, or a date the sheet did not
-    // give (parseDateString falls back to today, which is a guess the user must be told about).
-    for (const reason of checked.warnings) warnings.push({ index, reason, label });
-    if (String(rawDate ?? '').trim() === '') {
-      warnings.push({ index, reason: MISSING_DATE_WARNING, label });
-    }
-    validatedRows.push({
-      index,
-      row,
-      amountRaw,
-      amount: Math.abs(amountRaw),
-      amountLocal: Math.abs(amountLocal),
-      exchangeRate,
-    });
-  }
-  const validRows = validatedRows.map(({ row }) => row);
+    type: string | null;
+    currency: string | null;
+    account_id: number | null;
+    import_id: string | null;
+    means_of_payment: string | null;
+  }>(
+    DB,
+    `SELECT date, description, amount, type, currency, account_id, import_id, means_of_payment
+       FROM transactions
+      WHERE profile_id = ?${importId ? ' AND (import_id IS NULL OR import_id != ?)' : ''}`,
+    ...(importId ? [pid, importId] : [pid])
+  );
 
-  // Batch-create accounts for the category names the user flagged as 'account' type (+ history).
-  // Skipped in dry-run (preview must not mutate).
-  let accountsCreated = 0;
-  const createdAccountNames: string[] = [];
-  const validAccountNames = new Set(
-    validRows
-      .flatMap((row) => [
-        String(pick(row, mapping, 'category') || ''),
-        String(pick(row, mapping, 'means_of_payment') || ''),
-      ])
-      .map((name) => name.trim().toLowerCase())
-      .filter(Boolean)
+  const rowsArr = rows as Array<Record<string, any>>;
+  const plan = planImport(
+    rowsArr.map((row) => fieldsOf(row, mapping)),
+    {
+      accounts,
+      categories,
+      transactions: stored.map((t) => ({
+        ...t,
+        imported: typeof t.import_id === 'string' && t.import_id !== '',
+      })),
+    },
+    {
+      categoryTypes: input.categoryTypes,
+      accountTypes: input.accountTypes,
+      accountBalances: input.accountBalances,
+      accountBalanceDates: input.accountBalanceDates,
+      approvedCategories: input.approvedCategories,
+      today: todayStr,
+      defaultCurrency,
+      preview: dryRun,
+      noMeansOfPayment: 'credit-destination',
+      handling: input.handling,
+    }
   );
-  // The values some row books into or from: every Means of Payment, a transfer's destination, and
-  // the Category of a row with no Means of Payment. A value set to Account that only rows paid
-  // from another account use is their category, and gets no empty account beside it.
-  const usedAsAccount = new Set(
-    validRows
-      .flatMap((row) => {
-        const mop = String(pick(row, mapping, 'means_of_payment') || '').trim();
-        const isTransfer =
-          mapping.type !== undefined &&
-          String(pick(row, mapping, 'type') || '')
-            .trim()
-            .toLowerCase() === 'transfer';
-        return [mop, isTransfer || !mop ? String(pick(row, mapping, 'category') || '') : ''];
-      })
-      .map((name) => name.trim().toLowerCase())
-      .filter(Boolean)
-  );
-  const accountValidationErrors: Array<{ field: string; reason: string }> = [];
-  // The first account whose type is refused: the refusal names it.
-  let refusedType: string | null = null;
-  const toCreate = Object.entries((categoryTypes || {}) as Record<string, string>)
-    .filter(
-      ([name, type]) =>
-        type === 'account' &&
-        (rowsArr.length === 0 || usedAsAccount.has(String(name).trim().toLowerCase())) &&
-        !accountIdMap.has(String(name).trim().toLowerCase())
-    )
-    .map(([name]) => {
-      const rawBalance = (accountBalances && accountBalances[name]) || '';
-      const balance =
-        String(rawBalance).trim() === '' ? 0 : parseImportNumber(String(rawBalance).trim());
-      if (balance === null) {
-        accountValidationErrors.push({
-          field: `accountBalances.${name}`,
-          reason: 'Use an unambiguous number such as 1234.56 or 1.234,56.',
-        });
-      }
-      // The type the Import page chose for it, read as the Accounts form's is: none is a giro
-      // account, and a type the app does not have is refused at the account, before anything is
-      // written. Stored, it once failed the app's whole account list.
-      const chosenType =
-        accountTypes && Object.prototype.hasOwnProperty.call(accountTypes, name)
-          ? accountTypes[name]
-          : undefined;
-      const accType = readAccountType(chosenType);
-      if (accType === null) {
-        refusedType ??= name.trim();
-        accountValidationErrors.push({
-          field: `accountTypes.${name}`,
-          reason: ACCOUNT_MESSAGES.type,
-        });
-      }
-      return {
-        name: name.trim(),
-        accType: accType ?? DEFAULT_ACCOUNT_TYPE,
-        balance: balance ?? 0,
-        balanceDate: (accountBalanceDates && accountBalanceDates[name]) || today(),
-      };
-    });
-  if (accountValidationErrors.length > 0) {
+  const warnings: Array<ImportRowWarning | ImportNote> = [...plan.rowWarnings];
+  if (plan.accountErrors.length > 0) {
+    // The first account whose type is refused: the refusal names it.
+    const refusedType = plan.accountErrors.find((e) => e.kind === 'type')?.name ?? null;
     return {
       status: 422,
       body: {
@@ -566,23 +407,32 @@ export async function executeImport(
           refusedType !== null
             ? importedAccountTypeError(refusedType)
             : 'One or more account starting balances are invalid or ambiguous.',
-        validation_errors: accountValidationErrors,
-        skipped_items: skippedItems,
+        validation_errors: plan.accountErrors.map(({ field, reason }) => ({ field, reason })),
+        skipped_items: plan.skipped,
         warnings,
       },
     };
   }
+
+  // name(lowercased, trimmed) -> accountId: the row side trims its values, so a stored name with
+  // stray whitespace ("Revolut ") must key on the trimmed form.
+  const accountIdByKey = new Map<string, number>();
+  for (const a of accounts) {
+    const key = a.name.trim().toLowerCase();
+    if (!accountIdByKey.has(key)) accountIdByKey.set(key, a.id);
+  }
+
   // A starting balance given for an account that already exists: an unused one takes it, one in
   // use keeps its own and the import says so (existingAccountStartingBalance). A value that does
   // not read as a number is left alone here, as it always was for existing accounts.
+  const accountBalances = (input.accountBalances || {}) as Record<string, unknown>;
+  const accountBalanceDates = (input.accountBalanceDates || {}) as Record<string, string>;
   const startingBalanceUpdates: Array<{ id: number; amount: number; date: string }> = [];
-  for (const [rawName, rawBalance] of Object.entries(
-    (accountBalances || {}) as Record<string, unknown>
-  )) {
+  for (const [rawName, rawBalance] of Object.entries(accountBalances)) {
     const name = String(rawName).trim();
-    const id = accountIdMap.get(name.toLowerCase());
+    const id = accountIdByKey.get(name.toLowerCase());
     if (id === undefined || String(rawBalance ?? '').trim() === '') continue;
-    if (rowsArr.length > 0 && !validAccountNames.has(name.toLowerCase())) continue;
+    if (rowsArr.length > 0 && !plan.namesInRows.has(name.toLowerCase())) continue;
     const amount = parseImportNumber(String(rawBalance).trim());
     if (amount === null) continue;
     const account = await db.first<{ starting_balance: number | null; n: number }>(
@@ -600,11 +450,37 @@ export async function executeImport(
     );
     if (outcome === 'keep') warnings.push({ reason: startingBalanceKeptNote(name, amount) });
     if (outcome === 'apply') {
-      const date = (accountBalanceDates && accountBalanceDates[rawName]) || today();
-      startingBalanceUpdates.push({ id, amount, date });
+      startingBalanceUpdates.push({ id, amount, date: accountBalanceDates[rawName] || todayStr });
     }
   }
-  if (!dryRun && startingBalanceUpdates.length > 0) {
+  // Values set to Account that rows with a Means of Payment use as their category: one note each.
+  warnings.push(...plan.notes);
+
+  const newAccounts = plan.accounts.map((a) => a.name);
+  if (dryRun) {
+    return {
+      status: 200,
+      body: {
+        imported: plan.rows.length,
+        skipped: plan.skipped.length,
+        skipped_items: plan.skipped,
+        warnings,
+        issues: plan.issues,
+        dry_run: true,
+        duplicates: plan.duplicates.length,
+        duplicate_indices: plan.duplicates,
+        new_categories: plan.newCategories,
+        new_accounts: newAccounts,
+        accounts_created: 0,
+        categories_created: 0,
+        created_accounts: [],
+        created_categories: [],
+        message: 'Dry run — no changes made',
+      },
+    };
+  }
+
+  if (startingBalanceUpdates.length > 0) {
     // The balance follows at the recompute below, which runs over every account of the profile.
     await DB.batch(
       startingBalanceUpdates.map((u) =>
@@ -617,423 +493,95 @@ export async function executeImport(
     );
   }
 
-  if (!dryRun && toCreate.length > 0) {
-    if (toCreate.length) {
-      await DB.batch(
-        toCreate.map((a) =>
-          DB.prepare(
-            'INSERT INTO accounts (name, type, currency, balance, notes, profile_id, starting_balance, starting_date) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
-          ).bind(a.name, a.accType, defaultCurrency, a.balance, '', pid, a.balance, a.balanceDate)
-        )
-      );
-      await loadAccounts(); // pick up the new ids
-      accountsCreated = toCreate.length;
-      createdAccountNames.push(...toCreate.map((a) => a.name));
-      const hist = toCreate
-        .map((a) => {
-          const id = accountIdMap.get(a.name.trim().toLowerCase());
-          return id
-            ? DB.prepare(
-                'INSERT INTO account_balance_history (account_id, balance, recorded_at) VALUES (?, ?, ?)'
-              ).bind(id, a.balance, a.balanceDate)
-            : null;
-        })
-        .filter((s): s is D1PreparedStatement => s !== null);
-      if (hist.length) await DB.batch(hist);
-    }
-  }
-
-  // The accounts this run creates. A dry run stands placeholders in for them just below, so its
-  // rows resolve; its preview must still list them as accounts to create, not as accounts there.
-  const plannedAccounts = new Set(toCreate.map((a) => a.name.trim().toLowerCase()));
-  if (dryRun && toCreate.length > 0) {
-    // A preview must answer for the state the import will PRODUCE, not the state before it
-    // runs. Nothing is inserted in a dry run, so these accounts still have no ids, and every
-    // transfer naming one is reported as `no account named "X"`. On a FIRST import -- where
-    // every account in the sheet is about to be created -- that is every transfer row in the
-    // file, so the user is told thousands of rows are broken when the real import accepts all
-    // of them (accounts are created above, before the row loop). Stand placeholder ids in for
-    // the rows the real run will insert. They count down from MAX_SAFE_INTEGER: distinct, so
-    // the "both sides resolve to the same account" check still fires, and positive, because
-    // the shared invariant rejects a non-positive account id. The dry run returns at the early
-    // exit below without ever writing a transaction or recomputing a balance with one.
-    let placeholder = Number.MAX_SAFE_INTEGER;
-    for (const a of toCreate) {
-      const lower = a.name.trim().toLowerCase();
-      if (!accountIdMap.has(lower)) accountIdMap.set(lower, placeholder--);
-    }
-  }
-
-  // A row's type (mirrors the Express precedence exactly): its Type column, then the type the
-  // import set for its category, then the sign of its amount.
-  const typeOfRow = (row: Record<string, any>, amountRaw: number): string => {
-    const catRaw = pick(row, mapping, 'category');
-    const catName = catRaw ? String(catRaw).trim() : '';
-    const catType = catName ? categoryTypes && categoryTypes[catName] : null;
-    if (mapping.type !== undefined) {
-      const rawType = String(pick(row, mapping, 'type') || '')
-        .trim()
-        .toLowerCase();
-      if (['income', 'expense', 'transfer'].includes(rawType)) return rawType;
-      if (catType && (catType === 'income' || catType === 'expense')) return catType;
-      return amountRaw < 0 ||
-        rawType.includes('expense') ||
-        rawType.includes('debit') ||
-        rawType.includes('spent')
-        ? 'expense'
-        : amountRaw > 0 ||
-            rawType.includes('income') ||
-            rawType.includes('credit') ||
-            rawType.includes('received')
-          ? 'income'
-          : 'expense';
-    }
-    if (catType && (catType === 'income' || catType === 'expense')) return catType;
-    return amountRaw < 0 ? 'expense' : amountRaw > 0 ? 'income' : 'expense';
-  };
-
-  // Existing categories, then the new ones this import makes. A row files under a category of
-  // its name and its type (shared/importCategories.ts).
-  let existingCategories: Array<{ id: number; name: string; type: string | null }> = [];
-  const loadCategories = async () => {
-    existingCategories = await db.all<{ id: number; name: string; type: string | null }>(
-      DB,
-      'SELECT id, name, type FROM categories WHERE profile_id = ?',
-      pid
-    );
-  };
-  await loadCategories();
-
-  // Account-typed values that don't already name an existing account — the accounts a run
-  // would CREATE. Surfaced so the preview can show new accounts (parity with the serverless
-  // detectNewAccounts). accountIdMap holds the existing accounts, so "not in it" == new.
-  //
-  // TWO columns, not one. A transfer's destination comes from Category and its SOURCE comes from
-  // Means of Payment, and this scanned only Category — so a Means-of-Payment value was
-  // enumerated nowhere, offered nowhere, and never created. On a profile with no accounts yet
-  // that rejects every single transfer row for a missing source, which is exactly what a first
-  // import looks like. A Means-of-Payment value needs no `categoryTypes` marking to qualify:
-  // it is the account the money moved from, by definition of the column.
-  const newAccts: string[] = [];
-  const seenAcct = new Set<string>();
-  const ctLower: Record<string, string> = {};
-  if (categoryTypes)
-    for (const [k, v] of Object.entries(categoryTypes)) ctLower[k.toLowerCase().trim()] = String(v);
-  const offerAccount = (raw: unknown) => {
-    if (!raw || !String(raw).trim()) return;
-    const name = String(raw).trim();
-    const lower = name.toLowerCase();
-    const exists = accountIdMap.has(lower) && !(dryRun && plannedAccounts.has(lower));
-    if (exists || seenAcct.has(lower)) return;
-    seenAcct.add(lower);
-    newAccts.push(name);
-  };
-  /*
-   * A row the sheet itself calls a transfer names an account in BOTH columns, whatever anyone
-   * marked. The destination of a transfer is an account by definition — there is no reading of
-   * "transfer to Groceries" that makes Groceries a category — so a `type` of transfer is enough
-   * to offer the Category value, without waiting for a `categoryTypes` marking that a first-time
-   * import has no way to have set yet.
-   */
-  const rowIsTransfer = (row: Record<string, unknown>) =>
-    mapping.type !== undefined &&
-    String(pick(row, mapping, 'type') || '')
-      .trim()
-      .toLowerCase() === 'transfer';
-  const rowHasMeansOfPayment = (row: Record<string, unknown>): boolean =>
-    String(pick(row, mapping, 'means_of_payment') || '').trim() !== '';
-
-  let colorIndex = 0;
-  const categoryValues: Array<{ name: string; type: string }> = [];
-  for (const { row, amountRaw } of validatedRows) {
-    const raw = pick(row, mapping, 'category');
-    if (!raw || !String(raw).trim()) continue;
-    const name = String(raw).trim();
-    const lower = name.toLowerCase();
-    // A transfer's Category is the account the money went to, not a category. On a row with a
-    // Means of Payment it is one, even when an account has that name or the import sets it to
-    // Account. On a row without one it is left out, as before, when it names an account.
-    if (rowIsTransfer(row)) continue;
-    if (!rowHasMeansOfPayment(row) && accountIdMap.has(lower)) continue;
-    categoryValues.push({ name, type: typeOfRow(row, amountRaw) });
-  }
-  const catsToMake = categoriesToMake(existingCategories, categoryValues);
-  // Each name once: the preview asks about a name, and approving it approves either type.
-  const newCats: string[] = [];
-  for (const { name } of catsToMake) {
-    if (!newCats.some((seen) => seen.toLowerCase() === name.toLowerCase())) newCats.push(name);
-  }
-
-  for (const row of validRows) {
-    const raw = pick(row, mapping, 'category');
-    const markedAccount =
-      raw && String(raw).trim() && ctLower[String(raw).trim().toLowerCase()] === 'account';
-    // A value set to Account is an account to create only where a row books into it (see
-    // usedAsAccount); a row paid from another account only uses it as its category.
-    if ((markedAccount && !rowHasMeansOfPayment(row)) || rowIsTransfer(row)) offerAccount(raw);
-    offerAccount(pick(row, mapping, 'means_of_payment'));
-  }
-  // Only create approved names when gating is on; unapproved values import uncategorized
-  // (category_id resolves to null below). Absent → create every new name (backward-compat).
-  const catsApproved = gateCategories
-    ? catsToMake.filter(({ name }) => approvedCats.has(name.toLowerCase()))
-    : catsToMake;
-  const catsToCreate = catsApproved.map(({ name }) => name);
-  if (!dryRun && catsApproved.length) {
+  if (plan.accounts.length > 0) {
     await DB.batch(
-      catsApproved.map(({ name, type: catType }) => {
-        const color = NEW_CATEGORY_COLORS[colorIndex % NEW_CATEGORY_COLORS.length];
-        colorIndex++;
+      plan.accounts.map((a) =>
+        DB.prepare(
+          'INSERT INTO accounts (name, type, currency, balance, notes, profile_id, starting_balance, starting_date) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+        ).bind(a.name, a.type, defaultCurrency, a.balance, '', pid, a.balance, a.balanceDate)
+      )
+    );
+    // Pick up the new ids. The planner never plans an account a name already has.
+    for (const a of await db.all<{ id: number; name: string }>(
+      DB,
+      'SELECT id, name FROM accounts WHERE profile_id = ?',
+      pid
+    )) {
+      const key = a.name.trim().toLowerCase();
+      if (!accountIdByKey.has(key)) accountIdByKey.set(key, a.id);
+    }
+    const history = plan.accounts.flatMap((a) => {
+      const id = accountIdByKey.get(a.key);
+      return id === undefined
+        ? []
+        : [
+            DB.prepare(
+              'INSERT INTO account_balance_history (account_id, balance, recorded_at) VALUES (?, ?, ?)'
+            ).bind(id, a.balance, a.balanceDate),
+          ];
+    });
+    if (history.length) await DB.batch(history);
+  }
+
+  const madeCategoryIds = new Map<string, number>();
+  if (plan.categories.length > 0) {
+    await DB.batch(
+      plan.categories.map(({ name, type }, i) => {
+        const color = NEW_CATEGORY_COLORS[i % NEW_CATEGORY_COLORS.length];
         // An expense category takes the kind its name suggests, as in local-first: "Restaurant"
         // is eating out (shared/guidance/kinds.ts). In the cloud, where a new account starts with
         // no categories, this is how most categories get one.
-        const kind = catType === 'expense' ? kindForName(name) : null;
+        const kind = type === 'expense' ? kindForName(name) : null;
         return DB.prepare(
           'INSERT INTO categories (name, type, color, icon, kind, profile_id) VALUES (?, ?, ?, ?, ?, ?)'
-        ).bind(name, catType, color, getCategoryIcon(name), kind, pid);
+        ).bind(name, type, color, getCategoryIcon(name), kind, pid);
       })
     );
-    await loadCategories();
+    // Pick up the new ids: the planner makes a category only where none of that name and type is.
+    const after = await db.all<{ id: number; name: string; type: string | null }>(
+      DB,
+      'SELECT id, name, type FROM categories WHERE profile_id = ? ORDER BY id',
+      pid
+    );
+    for (const c of plan.categories) {
+      const made = after.filter(
+        (row) => row.name.trim().toLowerCase() === c.key && row.type === c.type
+      );
+      const id = made.at(-1)?.id;
+      if (id !== undefined) madeCategoryIds.set(c.key, id);
+    }
   }
+
+  const accountIdOf = (ref: AccountRef | null): number | null =>
+    ref === null ? null : 'id' in ref ? ref.id : (accountIdByKey.get(ref.planned) ?? null);
+  const categoryIdOf = (ref: CategoryRef | null): number | null =>
+    ref === null ? null : 'id' in ref ? ref.id : (madeCategoryIds.get(ref.make) ?? null);
 
   // Build all transaction inserts, then flush in chunks — one D1 round-trip per chunk instead of
   // one per row (the old per-row loop was the hang for large imports).
   const TX_SQL = `INSERT INTO transactions (description, amount, date, beneficiary, payor, category_id,
         currency, amount_local, means_of_payment, exchange_rate, type, notes, profile_id, account_id, transfer_account_id, import_id)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
-  const txStmts: D1PreparedStatement[] = [];
-
-  // Resolution-aware duplicate detection (audit A2), matching the serverless import.
-  // Key on the RESOLVED (date, lowercased description, account_id, type, currency) with a
-  // ±0.01 amount tolerance; two rows that share only date+description+amount but differ in
-  // account/type/currency get different keys and both import. Dedup against existing stored
-  // transactions AND rows accepted earlier in THIS import. Rows belonging to the current
-  // importId are excluded from the existing set — a retry deletes and re-inserts them, so they
-  // must not count as their own duplicates.
-  const dedupKeyOf = (
-    date: string,
-    desc: string,
-    accountId: number | null,
-    type: string,
-    currency: string
-  ): string => `${date}\x00${desc}\x00${accountId ?? ''}\x00${type}\x00${currency}`;
-  const existingForDedup = await db.all<{
-    date: string;
-    description: string | null;
-    amount: number;
-    type: string | null;
-    currency: string | null;
-    account_id: number | null;
-  }>(
-    DB,
-    `SELECT date, description, amount, type, currency, account_id FROM transactions
-       WHERE profile_id = ?${importId ? ' AND (import_id IS NULL OR import_id != ?)' : ''}`,
-    ...(importId ? [pid, importId] : [pid])
+  const txStmts = plan.rows.map((r) =>
+    DB.prepare(TX_SQL).bind(
+      r.description,
+      r.amount,
+      r.date,
+      r.beneficiary,
+      r.payor,
+      categoryIdOf(r.category),
+      r.currency,
+      r.amountLocal,
+      r.meansOfPayment,
+      r.exchangeRate,
+      r.type,
+      r.notes,
+      pid,
+      accountIdOf(r.account),
+      accountIdOf(r.transferAccount),
+      importId
+    )
   );
-  const dedupBuckets = new Map<string, number[]>();
-  for (const t of existingForDedup) {
-    const k = dedupKeyOf(
-      String(t.date ?? ''),
-      String(t.description ?? '')
-        .toLowerCase()
-        .trim(),
-      t.account_id ?? null,
-      String(t.type ?? ''),
-      normalizeCurrencyCode(t.currency, defaultCurrency)
-    );
-    const amt = Math.abs(Number(t.amount));
-    const bucket = dedupBuckets.get(k);
-    if (bucket) bucket.push(amt);
-    else dedupBuckets.set(k, [amt]);
-  }
-  const duplicateIndices: number[] = [];
-  // Values set to Account that rows with a Means of Payment use as their category: one note each,
-  // after the rows (markedAccountUsedAsCategoryNote).
-  const usedAsCategory = new Map<
-    string,
-    {
-      name: string;
-      rows: number;
-      paidFrom: string[];
-      notAccounts: string[];
-      categorised: boolean;
-      types: string[];
-    }
-  >();
-
-  for (const validated of validatedRows) {
-    const { index: ri, row, amountRaw, amount, amountLocal, exchangeRate } = validated;
-    const catRaw = pick(row, mapping, 'category');
-    const catName = catRaw ? String(catRaw).trim() : '';
-    const catLower = catName.toLowerCase();
-
-    const dateRaw = pick(row, mapping, 'date') ?? today();
-    const currency = normalizeCurrencyCode(pick(row, mapping, 'currency'), defaultCurrency);
-    const validatedType = typeOfRow(row, amountRaw);
-
-    // account_id from Means of Payment (FROM), transfer_account_id from Category (TO). A row with
-    // a Means of Payment reads its Category as an account only when it is a transfer. On any other
-    // such row it is the category, even when an account has that name or the import sets it to
-    // Account: read as an account there, an expense in "Vacation" paid from Checking kept a stray
-    // transfer_account_id and no category. A row with no Means of Payment resolves as it always
-    // did (the Category's account as transfer_account_id, which recompute credits for an income);
-    // which rule it should follow is a separate decision.
-    const mopName = pick(row, mapping, 'means_of_payment') || '';
-    const hasMeansOfPayment = String(mopName).trim() !== '';
-    const accountId = hasMeansOfPayment
-      ? accountIdMap.get(String(mopName).trim().toLowerCase()) || null
-      : null;
-    const transferAccountId =
-      (validatedType === 'transfer' || !hasMeansOfPayment) && catLower
-        ? accountIdMap.get(catLower) || null
-        : null;
-    const categoryId = catLower
-      ? (categoryForImportRow(existingCategories, catName, validatedType)?.id ?? null)
-      : null;
-
-    const description = pick(row, mapping, 'description') || '';
-    const parsedDate = parseDateString(dateRaw, todayStr);
-    const invariantError = transactionInvariantError({
-      type: validatedType,
-      amount,
-      amount_local: amountLocal,
-      account_id: accountId,
-      transfer_account_id: transferAccountId,
-    });
-    if (invariantError) {
-      // The invariant lives in shared/ and only sees ids, so on its own it says "a transfer must
-      // have both source and destination accounts" — which names neither the side that is missing
-      // nor the cell to go and fix. Repeated over a few hundred rows that is unreadable, and it is
-      // the reported experience: 341 identical lines and nothing to act on. Say which side failed
-      // and quote the value that did not resolve.
-      const detail = (() => {
-        if (validatedType !== 'transfer') return undefined;
-        if (accountId !== null && accountId === transferAccountId) {
-          const name = accountNameById.get(accountId);
-          return `both sides resolve to "${name}" (source comes from Means of Payment, destination from Category)`;
-        }
-        const missing: string[] = [];
-        if (accountId === null) {
-          missing.push(
-            mopName
-              ? `no account named "${String(mopName).trim()}" (Means of Payment, the source)`
-              : 'the Means of Payment cell is empty, so there is no source account'
-          );
-        }
-        if (transferAccountId === null) {
-          const cat = pick(row, mapping, 'category');
-          missing.push(
-            cat && String(cat).trim()
-              ? `no account named "${String(cat).trim()}" (Category, the destination)`
-              : 'the Category cell is empty, so there is no destination account'
-          );
-        }
-        return missing.length ? missing.join('; ') : undefined;
-      })();
-      skippedItems.push({
-        index: ri,
-        reason: detail ? `${invariantError}: ${detail}` : invariantError,
-        label: importRowLabel(dateRaw, description),
-      });
-      continue;
-    }
-    // Multiplicity-aware duplicate check on the resolved fields: skip a row only when it
-    // matches a transaction that ALREADY EXISTED before this import, consuming one match per
-    // row. Accepted rows are never added back into the bucket, so genuine same-day repeats in
-    // this import all import (multiple bank fees, repeated top-ups) instead of collapsing to
-    // one. A re-import still dedupes: the existing copies consume the incoming ones one-for-one.
-    const dedupKey = dedupKeyOf(
-      parsedDate,
-      String(description).toLowerCase().trim(),
-      accountId,
-      validatedType,
-      currency
-    );
-    const dupBucket = dedupBuckets.get(dedupKey);
-    const matchAt = dupBucket ? dupBucket.findIndex((a) => Math.abs(a - amount) < 0.01) : -1;
-    if (matchAt !== -1) {
-      dupBucket!.splice(matchAt, 1);
-      duplicateIndices.push(ri);
-      continue;
-    }
-    if (
-      validatedType !== 'transfer' &&
-      hasMeansOfPayment &&
-      catLower !== '' &&
-      ctLower[catLower] === 'account'
-    ) {
-      const seen = usedAsCategory.get(catLower) ?? {
-        name: catName,
-        rows: 0,
-        paidFrom: [] as string[],
-        notAccounts: [] as string[],
-        categorised: categoryId !== null,
-        types: [] as string[],
-      };
-      const paidFrom = accountId !== null ? accountNameById.get(accountId) : undefined;
-      const list = paidFrom !== undefined ? seen.paidFrom : seen.notAccounts;
-      const from = paidFrom ?? String(mopName).trim();
-      seen.rows++;
-      if (!list.includes(from)) list.push(from);
-      if (!seen.types.includes(validatedType)) seen.types.push(validatedType);
-      usedAsCategory.set(catLower, seen);
-    }
-
-    txStmts.push(
-      DB.prepare(TX_SQL).bind(
-        description,
-        amount,
-        parsedDate,
-        pick(row, mapping, 'beneficiary') || '',
-        pick(row, mapping, 'payor') || '',
-        categoryId,
-        currency,
-        amountLocal,
-        mopName,
-        exchangeRate,
-        validatedType,
-        pick(row, mapping, 'notes') || '',
-        pid,
-        accountId,
-        transferAccountId,
-        importId
-      )
-    );
-  }
-
-  for (const found of usedAsCategory.values()) {
-    warnings.push({
-      reason: markedAccountUsedAsCategoryNote({
-        ...found,
-        // A preview offers the category for the import to make.
-        categorised: found.categorised || dryRun,
-        preview: dryRun,
-      }),
-    });
-  }
-
-  // Preview mode: report what WOULD be created without mutating anything (B5/A2).
-  if (dryRun) {
-    return {
-      status: 200,
-      body: {
-        imported: txStmts.length,
-        skipped: skippedItems.length,
-        skipped_items: skippedItems,
-        warnings,
-        dry_run: true,
-        duplicates: duplicateIndices.length,
-        duplicate_indices: duplicateIndices,
-        new_categories: newCats,
-        new_accounts: newAccts,
-        accounts_created: 0,
-        categories_created: 0,
-        created_accounts: [],
-        created_categories: [],
-        message: 'Dry run — no changes made',
-      },
-    };
-  }
 
   // Idempotent retry: drop any rows a prior (partial) run of THIS import created before re-inserting,
   // so a retry can't duplicate transactions. Balances are recomputed from the survivors below.
@@ -1054,23 +602,24 @@ export async function executeImport(
   // Recompute balances for ALL the profile's accounts (preserves the original's self-healing pass),
   // via the shared recompute routine (also used by POST /api/accounts/recompute-balances) so the
   // two never diverge.
-  await recomputeBalancesForAccounts(DB, [...accountIdMap.values()]);
+  await recomputeBalancesForAccounts(DB, [...accountIdByKey.values()]);
 
   return {
     status: 200,
     body: {
       imported,
-      skipped: skippedItems.length,
-      skipped_items: skippedItems,
+      skipped: plan.skipped.length,
+      skipped_items: plan.skipped,
       warnings,
-      duplicates: duplicateIndices.length,
-      duplicate_indices: duplicateIndices,
-      new_categories: newCats,
-      new_accounts: newAccts,
-      accounts_created: accountsCreated,
-      categories_created: catsToCreate.length,
-      created_accounts: createdAccountNames,
-      created_categories: catsToCreate,
+      issues: plan.issues,
+      duplicates: plan.duplicates.length,
+      duplicate_indices: plan.duplicates,
+      new_categories: plan.newCategories,
+      new_accounts: newAccounts,
+      accounts_created: plan.accounts.length,
+      categories_created: plan.categories.length,
+      created_accounts: newAccounts,
+      created_categories: plan.categories.map((c) => c.name),
       message: `Successfully imported ${imported} transactions`,
     },
   };

@@ -81,14 +81,32 @@ type ExecuteBody = {
 };
 
 describe('a transfer whose accounts do not exist yet', () => {
-  it('offers the Means-of-Payment value as an account to create, not just the category one', async () => {
-    const res = await execute({ rows: [TRANSFER_ROW], mapping: MAPPING, dry_run: true });
-    const body = (await res.json()) as ExecuteBody;
-    expect(res.status).toBe(200);
+  // The preview offers what the import creates, by the same rule: a value becomes an account when
+  // it is set to Account (Map columns sets both sides of a transfer). Unmarked, the preview names
+  // both cells before the run, as the row it holds.
+  it('names both sides of a transfer before the run, and offers them once set to Account', async () => {
+    const unmarked = await execute({ rows: [TRANSFER_ROW], mapping: MAPPING, dry_run: true });
+    const held = (await unmarked.json()) as ExecuteBody & {
+      skipped_items?: Array<{ reason: string }>;
+    };
+    expect(unmarked.status).toBe(200);
+    expect(held.new_accounts ?? []).toEqual([]);
+    expect(held.skipped_items?.[0]?.reason).toContain(
+      'no account named "Erste Current" (Means of Payment, the source)'
+    );
+    expect(held.skipped_items?.[0]?.reason).toContain(
+      'no account named "Revolut" (Category, the destination)'
+    );
 
-    const offered = (body.new_accounts ?? []).map((n) => n.toLowerCase());
-    // Both sides of a transfer name an account. The preview has to say so before the run, or
-    // the first the user hears of it is a rejected row.
+    const marked = await execute({
+      rows: [TRANSFER_ROW],
+      mapping: MAPPING,
+      categoryTypes: { Revolut: 'account', 'Erste Current': 'account' },
+      dry_run: true,
+    });
+    const offered = (((await marked.json()) as ExecuteBody).new_accounts ?? []).map((n) =>
+      n.toLowerCase()
+    );
     expect(offered).toContain('revolut');
     expect(offered).toContain('erste current');
   });

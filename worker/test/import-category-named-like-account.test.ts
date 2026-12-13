@@ -325,27 +325,37 @@ describe('a category named like an account, in the Worker import', () => {
     ]);
   });
 
-  it('keeps the category of a row paid from an account when the same name is also a transfer target', async () => {
+  // Owner decision, 13 Dec 2026: an Expense row whose Category is one of the person's accounts
+  // moves the money into that account. Before it, the row kept Vacation as its category and
+  // Vacation never moved.
+  it('makes a transfer of an expense whose Category is an account that is also a transfer target', async () => {
     const rows = [
       ['2026-01-10', 'Travel Agent', '-80', 'Vacation', 'Checking', 'Expense'],
       ['2026-01-13', 'Save', '200', 'Vacation', 'Checking', 'Transfer'],
     ];
     const categoryTypes = { Vacation: 'account', Checking: 'account' };
     const preview = await execute({ rows, mapping: MAPPING, categoryTypes, dryRun: true });
-    expect(((await preview.json()) as { new_categories: string[] }).new_categories).toEqual([
-      'Vacation',
+    const offered = (await preview.json()) as {
+      new_categories: string[];
+      issues: Array<{ kind: string; rows: number[] }>;
+    };
+    expect(offered.new_categories).toEqual([]);
+    expect(offered.issues.map(({ kind, rows }) => [kind, rows])).toEqual([
+      ['expense_into_account', [0]],
     ]);
-    await execute({ rows, mapping: MAPPING, categoryTypes, approvedCategories: ['Vacation'] });
+    await execute({ rows, mapping: MAPPING, categoryTypes });
 
-    const expense = await env.DB.prepare(
-      `SELECT c.name AS category FROM transactions t LEFT JOIN categories c ON c.id = t.category_id
-        WHERE t.profile_id = ? AND t.type = 'expense'`
+    const { results } = await env.DB.prepare(
+      'SELECT type, category_id FROM transactions WHERE profile_id = ? ORDER BY date'
     )
       .bind(PROFILE)
-      .first<{ category: string | null }>();
-    expect(expense?.category).toBe('Vacation');
+      .all<{ type: string; category_id: number | null }>();
+    expect(results).toEqual([
+      { type: 'transfer', category_id: null },
+      { type: 'transfer', category_id: null },
+    ]);
     expect(await balance(checking)).toBe(-280);
-    expect(await balance(vacation)).toBe(200);
+    expect(await balance(vacation)).toBe(280);
   });
 
   it('counts a row an earlier import credited through its category as a duplicate', async () => {
@@ -386,18 +396,39 @@ describe('a category named like an account, in the Worker import', () => {
     expect(await balance(vacation)).toBe(100);
   });
 
-  it('offers the category as new in the preview, and a transfer destination as an account', async () => {
-    const res = await execute({
-      rows: [
-        ['2026-01-10', 'Travel Agent', '-80', 'Vacation', 'Checking', 'Expense'],
-        ['2026-01-13', 'Save', '100', 'Savings', 'Checking', 'Transfer'],
-      ],
+  // The preview offers what the import creates, by the same rule: an account only for a value set
+  // to Account. It used to offer every transfer destination, which the import then did not create.
+  it('offers the category as new in the preview, and an account only where one is created', async () => {
+    const rows = [
+      ['2026-01-10', 'Travel Agent', '-80', 'Vacation', 'Checking', 'Expense'],
+      ['2026-01-13', 'Save', '100', 'Savings', 'Checking', 'Transfer'],
+    ];
+    const unmarked = await execute({
+      rows,
       mapping: MAPPING,
       categoryTypes: { Vacation: 'expense', Checking: 'account' },
       dryRun: true,
     });
-    const body = (await res.json()) as { new_categories: string[]; new_accounts: string[] };
-    expect(body.new_categories).toEqual(['Vacation']);
-    expect(body.new_accounts).toEqual(['Savings']);
+    const held = (await unmarked.json()) as {
+      new_categories: string[];
+      new_accounts: string[];
+      skipped_items: Array<{ index: number; reason: string }>;
+    };
+    expect(held.new_categories).toEqual(['Vacation']);
+    expect(held.new_accounts).toEqual([]);
+    expect(held.skipped_items.map((s) => s.index)).toEqual([1]);
+    expect(held.skipped_items[0].reason).toContain(
+      'no account named "Savings" (Category, the destination)'
+    );
+
+    const marked = await execute({
+      rows,
+      mapping: MAPPING,
+      categoryTypes: { Vacation: 'expense', Checking: 'account', Savings: 'account' },
+      dryRun: true,
+    });
+    const offered = (await marked.json()) as { new_accounts: string[]; skipped_items: unknown[] };
+    expect(offered.new_accounts).toEqual(['Savings']);
+    expect(offered.skipped_items).toEqual([]);
   });
 });

@@ -485,7 +485,9 @@ describe('POST /api/v1/import - YNAB review findings', () => {
 describe('POST /api/v1/import - a category named like an account', () => {
   beforeEach(seed);
 
-  it('books the row against its Means of Payment, in that category', async () => {
+  // Owner decision, 13 Dec 2026: an Expense row whose Category is one of the person's accounts
+  // moves the money into that account. Before it, the row kept Vacation as its category.
+  it('moves the money into the account the Category names', async () => {
     await env.DB.prepare(
       "INSERT INTO accounts (name, type, currency, balance, profile_id) VALUES ('Vacation', 'savings', 'EUR', 0, ?)"
     )
@@ -513,7 +515,7 @@ describe('POST /api/v1/import - a category named like an account', () => {
       .bind(PROFILE_ID)
       .all();
     expect(rows.results).toEqual([
-      { type: 'expense', account: 'Erste Current', destination: null, category: 'Vacation' },
+      { type: 'transfer', account: 'Erste Current', destination: 'Vacation', category: null },
     ]);
     const balances = await env.DB.prepare(
       'SELECT name, balance FROM accounts WHERE profile_id = ? ORDER BY name'
@@ -522,7 +524,7 @@ describe('POST /api/v1/import - a category named like an account', () => {
       .all();
     expect(balances.results).toEqual([
       { name: 'Erste Current', balance: -80 },
-      { name: 'Vacation', balance: 0 },
+      { name: 'Vacation', balance: 80 },
     ]);
   });
 });
