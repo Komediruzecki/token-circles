@@ -151,8 +151,8 @@ All notable changes to Token Circles are documented here. The format is based on
   (`worker/src/routes/transfers.ts`) read both halves and then wrote, so two reversals racing (two
   tabs or devices) both moved the balances and the accounts ended a whole transfer out. Every
   statement now checks the halves are still linked, the DELETE goes last, and the reversal that
-  loses answers 409. Local-first reads the halves inside its write transaction, so it never had the
-  race.
+  loses answers 409. Local-first had the same gap until it moved the reversal into one IndexedDB
+  transaction (above), which reads the halves inside the write.
 - **Accounts with more than 50 profiles can be deleted and restored.** `unlinkTransferHalvesOutside`
   bound every profile id twice, over D1's limit of 100 variables a statement from the 51st profile.
   It binds one JSON array now (`json_each`).
