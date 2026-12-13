@@ -55,6 +55,7 @@ import styles from './Import.module.css'
 import { BankImportSummary } from './import/BankImportSummary'
 import { summarises } from './import/bankSummary'
 import { ConnectedSources } from './import/ConnectedSources'
+import { DeletedRows } from './import/DeletedRows'
 import { ImportAfter } from './import/ImportAfter'
 import { balancesById, touchedSince } from './import/ImportBalances'
 import { ImportDataEntry } from './import/ImportDataEntry'
@@ -578,6 +579,11 @@ export default function Import() {
             </For>
           </div>
         </div>
+      </Show>
+
+      {/* Imported rows the person deleted, which every import leaves out, and Import again */}
+      <Show when={flow.activeStep() === 'upload'}>
+        <DeletedRows />
       </Show>
 
       <SubscriptionScanModal isOpen={showScan} onClose={() => setShowScan(false)} />

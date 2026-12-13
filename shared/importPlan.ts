@@ -86,6 +86,7 @@ import {
 import {
   bookedWithinPending,
   DEFAULT_SOURCE_CONNECTION,
+  DELETED_ROWS_LIST,
   PENDING_BOOKING_DAYS,
   rawCellsOf,
   rawFingerprint,
@@ -810,10 +811,10 @@ export function importIssueMessage(
     case 'resolution_changed':
       return `${n} ${one ? 'was' : 'were'} imported before and booked the way the importer used to read ${one ? 'it' : 'them'}, so ${one ? 'it is' : 'they are'} skipped as already imported. To book ${one ? 'it' : 'them'} as this import reads ${one ? 'it' : 'them'}, delete that import under Recent imports and import again.`;
     case 'deleted_before':
-      // Deleted one by one or with Delete all transactions: either way the sources stay, marked
-      // deleted, and restoring them (restore_deleted_sources) is the way back that keeps the rest
-      // of the import.
-      return `${n} ${one ? 'was' : 'were'} imported before and then deleted, so ${one ? 'it stays' : 'they stay'} out. To bring ${one ? 'it' : 'them'} back, delete the import ${one ? 'it' : 'they'} came from under Recent imports, or restore ${one ? 'its source' : 'their sources'} with restore_deleted_sources on the MCP server, then import again.`;
+      // Deleted one at a time or with a selection: the sources stay, marked deleted, and Import
+      // again on the Import page (restore_deleted_sources on the MCP server) is the way back that
+      // keeps the rest of the import. Delete all transactions keeps none, so its rows come back.
+      return `${n} ${one ? 'was' : 'were'} imported before and then deleted, so ${one ? 'it stays' : 'they stay'} out. To bring ${one ? 'it' : 'them'} back, choose Import again under ${DELETED_ROWS_LIST} on the Import page (restore_deleted_sources on the MCP server), or delete the import ${one ? 'it' : 'they'} came from under Recent imports, then import again.`;
     case 'pending_booked':
       return preview
         ? `${n} ${one ? 'books a pending payment' : 'book pending payments'} already in the app, so ${one ? 'that transaction takes its' : 'those transactions take their'} booked date and amount instead of a second copy.`

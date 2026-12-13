@@ -1184,9 +1184,9 @@ describe('source records', () => {
     expect(result.duplicates).toEqual([0])
     expect(result.rows).toEqual([])
     expect(result.issues.map((i) => [i.kind, i.rows])).toEqual([['deleted_before', [0]]])
-    // Both ways back: the import's undo, or restoring the source (after Delete all, the only one).
-    expect(result.issues[0].message).toMatch(
-      /To bring it back, delete the import it came from under Recent imports, or restore its source with restore_deleted_sources on the MCP server, then import again\.$/
+    // Both ways back: Import again in the list of deleted rows, or the import's undo.
+    expect(result.issues[0].message).toBe(
+      '1 row was imported before and then deleted, so it stays out. To bring it back, choose Import again under Deleted rows your imports skip on the Import page (restore_deleted_sources on the MCP server), or delete the import it came from under Recent imports, then import again.'
     )
   })
 
