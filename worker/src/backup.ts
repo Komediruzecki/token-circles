@@ -19,6 +19,7 @@ import {
   storedPlannerRules,
 } from '../../shared/bankImport/rulesSpec';
 import { specFromRow, type BankImportRulesRow } from './bank-import-rules';
+import { unlinkTransferHalvesOutside } from './profileData';
 
 export const BACKUP_VERSION = '3.0.0';
 
@@ -1159,7 +1160,10 @@ export async function restoreBackup(
         DB.prepare(
           `DELETE FROM loan_prepayments WHERE loan_id IN
            (SELECT id FROM loans WHERE profile_id IN (${placeholders}))`
-        ).bind(...oldProfileIds)
+        ).bind(...oldProfileIds),
+        // A transfer half in someone else's profile loses its partner here. The restored rows
+        // carry fresh group ids (or none), so this reaches only halves outside this account.
+        unlinkTransferHalvesOutside(DB, oldProfileIds)
       );
       for (const table of PROFILE_TABLES) {
         finalStatements.push(
