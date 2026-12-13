@@ -50,6 +50,7 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **A refund written the other way round no longer creates an account.** A sheet row that puts the category it refunds in Means of Payment and the account in Category had that category set to Account on Map columns, so the import made an empty account named after it and booked the refund there. A value is now an account when the rows use it more often as one than as a category, or when its name says so.
 - **Choose a workbook's other sheets on Map columns.** A file with several sheets opened on its first one, and the choice of sheet sat on the step the page had already left.
 - **Google Sheets imports no longer make up a tab called "Sheet1".** The Sheets tab stops offering it under the emptied link, a sheet saved without a name is called Google Sheet, and with your data kept in this browser a saved sheet is read at the tab its link opens rather than one called Sheet1.
 - **A "Publish to web" link says which link to paste.** The Google Sheets tab and Add a sheet no longer suggest publishing a sheet, a link the app can't read, and a published link now says to share the sheet as "Anyone with the link" and paste that link instead.

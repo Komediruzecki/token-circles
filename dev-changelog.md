@@ -9,6 +9,25 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
+### Import: a value's type follows how the rows use it
+
+- **`freshImportTypes` no longer makes every Means of Payment value an account (`shared/importCategoryTypes.ts`).**
+  It typed the category column by keyword and then set every Means of Payment value and transfer
+  destination to `account`, last so it won. A refund row often carries the category it refunds in
+  Means of Payment and the account in Category, so each category with such a refund became an
+  account, and `executeImport` (Worker and local-first) created it: an empty "Shopping" account
+  beside the category, with the refund booked into it. v5.17.6 did this on Map columns only; on main
+  `syncTypes` builds on `freshImportTypes`, so Sync and the daily cron would have done it on every
+  saved sheet, with no preview. A value is now `account` when the keyword guess says so or when the
+  rows use it more often in an account slot (a Means of Payment, a transfer's destination) than as
+  the Category of a non-transfer row; otherwise it takes the keyword guess. A tie keeps the guess.
+  - **Tests:** `frontend/src/core/__tests__/importCategoryTypes.test.ts` (the rule, ties, the keyword
+    account, saved types winning); `worker/test/import-refund-typing.test.ts` and
+    `frontend/src/core/storage/__tests__/importFlow.refundTyping.test.ts` import a sheet with a
+    swapped refund, typed fresh and by Sync, and create only the real accounts (each created
+    "Clothes" before). `markedAccountCategory.test.ts` gains a second transfer into Vacation so the
+    rows still mark it as an account under the new rule.
+
 ### Security, Parity, and UX Hardening (Households, Trace Drawer, Bank Rules, InfoTip)
 
 - **Household authorization & destructive-route isolation (`worker/src/profile.ts`, `worker/src/routes/profiles.ts`, `worker/src/routes/transactions.ts`, `worker/src/routes/account.ts`, `worker/src/routes/households.ts`, `worker/src/routes/dashboard.ts`, `worker/src/routes/analytics.ts`, `worker/src/routes/reports.ts`, `worker/src/backup.ts`):**

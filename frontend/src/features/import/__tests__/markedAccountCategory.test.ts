@@ -50,11 +50,14 @@ async function waitUntil(predicate: () => boolean, what: string): Promise<void> 
   throw new Error(`timed out waiting for ${what}`)
 }
 
+// Two transfers into Vacation and one expense under it: the rows use it more often as an account
+// than as a category, so the mapping step marks it as one (shared/importCategoryTypes.ts).
 const CSV = [
   'Date,Description,Amount,Category,Means of Payment,Type',
   '2026-01-10,Travel Agent,-80,Vacation,Checking,Expense',
   '2026-01-11,Coffee,-3,Cafes,Checking,Expense',
   '2026-01-13,Save,200,Vacation,Checking,Transfer',
+  '2026-01-20,Save more,100,Vacation,Checking,Transfer',
 ].join('\n')
 
 describe('a value marked as an account, used as a category on a row paid from another', () => {
