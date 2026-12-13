@@ -49,7 +49,7 @@ describe('the same move recorded from both accounts', () => {
     expect(body.mirrors_left_out).toEqual([])
     expect(body.issues.find((i: { kind: string }) => i.kind === 'mirrored_move')).toMatchObject({
       group: 'mirrored',
-      pairs: [[1, 0]],
+      pairs: [{ kept: 1, other: 0, from: 'Checking', to: 'Jar', amount: 50 }],
     })
     const res = await importExecute({ rows: SHEET, mapping: MAPPING, categoryTypes: TYPES })
     expect(((await res.json()) as Record<string, any>).imported).toBe(3)

@@ -380,6 +380,8 @@ describe('the same move recorded from both accounts', () => {
     row('Jar', 'Checking', 'Transfer', { date, description, amount: '50.00', ...extra })
   const mirrored = (result: ReturnType<typeof plan>) =>
     result.issues.find((issue) => issue.kind === 'mirrored_move')
+  const pairsOf = (result: ReturnType<typeof plan>) =>
+    mirrored(result)?.pairs?.map((pair) => [pair.kept, pair.other])
 
   it('flags the two rows as one pair and imports both unless the rules say keep one', () => {
     const rows = [move('2026-03-01', 'Transfer to Jar'), move('2026-03-02', 'From Checking')]
@@ -389,11 +391,26 @@ describe('the same move recorded from both accounts', () => {
     expect(mirrored(result)).toMatchObject({
       group: 'mirrored',
       rows: [0, 1],
-      pairs: [[0, 1]],
       names: ['Checking', 'Jar'],
+      pairs: [
+        {
+          kept: 0,
+          other: 1,
+          keptInApp: false,
+          from: 'Checking',
+          to: 'Jar',
+          amount: 50,
+          currency: 'EUR',
+          keptDate: '2026-03-01',
+          otherDate: '2026-03-02',
+        },
+      ],
     })
     expect(mirrored(result)?.message).toBe(
-      '1 pair of rows looks like the same move recorded from both accounts (Checking and Jar): the same accounts and amount, dates at most 2 days apart. Both rows of each pair import. If each pair is one move, keep one row of each.'
+      '1 pair of rows looks like the same move recorded twice, once from each account (Checking and Jar): same accounts, same amount, dates at most 2 days apart. Both rows import, so the move counts twice. If they are one move, keep one of them.'
+    )
+    expect(mirrored(plan(rows, { preview: false }))?.message).toBe(
+      '1 pair of rows looks like the same move recorded twice, once from each account (Checking and Jar): same accounts, same amount, dates at most 2 days apart. Both rows were imported, so the move counts twice. To fix it, delete this import under Recent imports and import again keeping one of them, or list the move once in the sheet.'
     )
   })
 
@@ -418,10 +435,10 @@ describe('the same move recorded from both accounts', () => {
       transferAccount: { id: JAR },
     })
     expect(result.mirrorsLeftOut).toEqual([0])
-    expect(mirrored(result)?.pairs).toEqual([[1, 0]])
+    expect(pairsOf(result)).toEqual([[1, 0]])
     expect(result.issues.map((issue) => issue.kind)).toEqual(['mirrored_move'])
     expect(mirrored(result)?.message).toBe(
-      '1 pair of rows looks like the same move recorded from both accounts (Checking and Jar): the same accounts and amount, dates at most 2 days apart. One row of each pair imports and the other stays out.'
+      '1 pair of rows looks like the same move recorded twice, once from each account (Checking and Jar): same accounts, same amount, dates at most 2 days apart. One row imports and the other stays out. If they are really two moves, import both.'
     )
   })
 
@@ -436,7 +453,39 @@ describe('the same move recorded from both accounts', () => {
     ]
     const result = plan(rows, { handling: { mirroredMoves: 'keep-one' } })
     expect(result.rows.map((r) => r.index)).toEqual([0])
-    expect(mirrored(result)?.pairs).toEqual([[0, 1]])
+    expect(pairsOf(result)).toEqual([[0, 1]])
+  })
+
+  it('keeps one row of each of several pairs and says so for them all', () => {
+    const rows = [
+      move('2026-03-01', 'Transfer to Jar'),
+      move('2026-03-02', 'From Checking'),
+      move('2026-04-01', 'Transfer to Jar'),
+      move('2026-04-01', 'From Checking'),
+      move('2026-05-01', 'Transfer to Jar'),
+    ]
+    const result = plan(rows, { handling: { mirroredMoves: 'keep-one' } })
+    expect(pairsOf(result)).toEqual([
+      [0, 1],
+      [2, 3],
+    ])
+    expect(result.rows.map((r) => r.index)).toEqual([0, 2, 4])
+    expect(result.mirrorsLeftOut).toEqual([1, 3])
+    expect(mirrored(result)?.message).toBe(
+      '2 pairs of rows look like the same move recorded twice, once from each account (Checking and Jar): same accounts, same amount, dates at most 2 days apart. One row of each pair imports and the other stays out. If a pair is really two moves, import both rows.'
+    )
+  })
+
+  it('does nothing for a sheet that lists each move once', () => {
+    const rows = [
+      move('2026-03-01', 'Transfer to Jar'),
+      move('2026-04-01', 'Transfer to Jar'),
+      row('Groceries', 'Checking', 'Expense', { date: '2026-03-01', amount: '-50.00' }),
+    ]
+    const result = plan(rows, { handling: { mirroredMoves: 'keep-one' } })
+    expect(mirrored(result)).toBeUndefined()
+    expect(result.mirrorsLeftOut).toEqual([])
+    expect(result.rows).toHaveLength(3)
   })
 
   it('pairs each row once, so a repeat of one line stays a row of its own', () => {
@@ -446,7 +495,7 @@ describe('the same move recorded from both accounts', () => {
       move('2026-03-02', 'From Checking'),
     ]
     const result = plan(rows, { handling: { mirroredMoves: 'keep-one' } })
-    expect(mirrored(result)?.pairs).toEqual([[1, 2]])
+    expect(pairsOf(result)).toEqual([[1, 2]])
     expect(result.rows.map((r) => r.index)).toEqual([0, 1])
     expect(result.mirrorsLeftOut).toEqual([2])
   })
@@ -488,7 +537,8 @@ describe('the same move recorded from both accounts', () => {
     const both = plan(rows, {}, [stored])
     expect(both.duplicates).toEqual([0])
     expect(both.rows.map((r) => r.index)).toEqual([1])
-    expect(mirrored(both)?.pairs).toEqual([[0, 1]])
+    expect(pairsOf(both)).toEqual([[0, 1]])
+    expect(mirrored(both)?.pairs?.[0]?.keptInApp).toBe(true)
     const one = plan(rows, { handling: { mirroredMoves: 'keep-one' } }, [stored])
     expect(one.rows).toEqual([])
     expect(one.mirrorsLeftOut).toEqual([1])
