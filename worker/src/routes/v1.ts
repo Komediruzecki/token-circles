@@ -4,6 +4,7 @@ import { autoDetectMapping } from '../../../shared/importMapping';
 import { detectBank, getAdapter, processFiles, toDetectInput } from '../../../shared/bankImport';
 import type { BankId } from '../../../shared/bankImport';
 import { storedBankFormats } from '../../../shared/bankFormats';
+import { issueMessagesForLog, skippedRowsForLog } from '../../../shared/importLogDetails';
 import type { AppEnv } from '../index';
 import { EMAIL_UNCONFIRMED, emailUnconfirmed } from '../auth';
 import { HttpError } from '../http';
@@ -194,6 +195,9 @@ v1Routes.post('/api/v1/import', async (c) => {
         tokenId: cap.tokenId,
         parsedBy: parsed.parsedBy,
         ...(parsed.bank ? { bank: parsed.bank.id } : {}),
+        rows_skipped_invalid: Array.isArray(body.skipped_items) ? body.skipped_items.length : 0,
+        skipped_rows: skippedRowsForLog(body.skipped_items),
+        issues: issueMessagesForLog(body.issues),
       }),
       // The adapter that read the file, or none for the generic CSV path.
       bank_formats: storedBankFormats(parsed.bank ? [parsed.bank.id] : []),
@@ -210,6 +214,10 @@ v1Routes.post('/api/v1/import', async (c) => {
     // executeImport calls these "skipped": rows it could not turn into a transaction.
     skipped: Number(body.skipped ?? 0),
     skippedItems: Array.isArray(body.skipped_items) ? body.skipped_items : [],
+    // What the import read differently from the file's Type column, moves it found recorded twice
+    // (once from each account), and notes (shared/importPlan.ts ImportIssue).
+    issues: Array.isArray(body.issues) ? body.issues : [],
+    mirrorsLeftOut: Array.isArray(body.mirrors_left_out) ? body.mirrors_left_out : [],
     newAccounts: Array.isArray(body.new_accounts) ? body.new_accounts : [],
     newCategories: Array.isArray(body.new_categories) ? body.new_categories : [],
     mapping,
