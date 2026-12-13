@@ -11,6 +11,7 @@
 
 import { createMemo, createSignal } from 'solid-js'
 import { createStore, reconcile } from 'solid-js/store'
+import { plannerRulesOf } from '../../../../shared/bankImport/rulesSpec'
 import { classifyCategory } from '../../../../shared/categoryClassifier'
 import {
   accountValues,
@@ -19,6 +20,7 @@ import {
   syncTypes,
 } from '../../../../shared/importCategoryTypes'
 import { issueMessagesForLog, skippedRowsForLog } from '../../../../shared/importLogDetails'
+import { readImportHandling } from '../../../../shared/importPlan'
 import { readSheetUrl, SHEET_EMPTY } from '../../../../shared/importSourceSchema'
 import { IMPORT_UPLOAD_MESSAGES } from '../../../../shared/importUpload'
 import { getLocalCurrency, toast } from '../../core/api'
@@ -50,6 +52,7 @@ import {
   filterCounts as filterCountsPure,
   visibleRowIndices as visibleRowIndicesPure,
 } from './previewFilter'
+import type { ImportPlannerRules } from '../../../../shared/bankImport/rulesSpec'
 import type { ImportTypeHints } from '../../../../shared/importCategoryTypes'
 import type { ImportHandling, ImportIssue } from '../../../../shared/importPlan'
 import type {
@@ -162,7 +165,7 @@ export interface BankRulesImportPreview {
   rules: SyncedBankRulesMeta
 }
 
-interface ApiBankImportRulesResponse extends SyncedBankRulesMeta {
+interface ApiBankImportRulesResponse extends SyncedBankRulesMeta, ImportPlannerRules {
   categoryRules: CategoryRuleSet
   transferRules: TransferRuleSet
   effectiveCategoryRules: CategoryRuleSet
@@ -555,10 +558,20 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
   const [previewIssues, setPreviewIssues] = createSignal<ImportIssue[]>([])
   // Rows the dry run leaves out as the second record of a move (keep one of each pair).
   const [mirrorsLeftOut, setMirrorsLeftOut] = createSignal<number[]>([])
-  // Whether both records of such a move import, or one. Only this import: the preview and the
-  // import send the same choice, so the import does what the preview showed.
-  const [mirroredMoves, setMirroredMoves] =
-    createSignal<ImportHandling['mirroredMoves']>('keep-both')
+  // Whether both records of such a move import, or one, as the person picked it on this preview.
+  // Null until they pick: then the profile's rule set decides, as the dry run reports it. Only
+  // this import: the preview and the import send the same choice, so the import does what the
+  // preview showed.
+  const [mirroredChoice, setMirroredChoice] = createSignal<ImportHandling['mirroredMoves'] | null>(
+    null
+  )
+  // The handling the last dry run read the rows with: the request's, the rule set's, the defaults.
+  const [previewHandling, setPreviewHandling] = createSignal<Partial<ImportHandling>>({})
+  const mirroredMoves = (): ImportHandling['mirroredMoves'] =>
+    mirroredChoice() ?? previewHandling().mirroredMoves ?? 'keep-both'
+  // The sheet parts of the profile's rule set (shared/bankImport/rulesSpec.ts): the roles it gives
+  // names, which the typing takes, and the types of the accounts an import creates.
+  const [ruleParts, setRuleParts] = createSignal<ImportPlannerRules>({})
   const invalidRowSet = createMemo(
     () =>
       new Set(
@@ -726,11 +739,30 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
     }
   }
 
-  /** What the import knows before it reads a row: the profile's accounts and categories. */
+  /**
+   * What the import knows before it reads a row: the profile's accounts and categories, and the
+   * roles its rule set gives names.
+   */
   const typeHints = (): ImportTypeHints => ({
     accounts: bankAccounts().map((a) => a.name),
     categories: knownCategories(),
+    roles: ruleParts().nameRoles,
   })
+
+  /**
+   * The type an account this import creates gets: the one chosen in Map columns, else the rule
+   * set's for that name, else giro. The import fills a type left out from the rule set the same
+   * way (shared/bankImport/rulesSpec.ts importOptionsWithRules), so Map columns shows what it gets.
+   */
+  const accountTypeOf = (name: string): string => {
+    const chosen = accountTypes()[name]
+    if (chosen) return chosen
+    const key = name.trim().toLowerCase()
+    for (const [ruleName, type] of Object.entries(ruleParts().accountTypes ?? {})) {
+      if (ruleName.trim().toLowerCase() === key) return type
+    }
+    return 'giro'
+  }
 
   /** The types a fresh import gives the rows' values (shared/importCategoryTypes.ts). */
   const classifyAfresh = (): Record<string, 'income' | 'expense' | 'account'> =>
@@ -878,6 +910,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
           : []
       )
       setPreviewIssues(Array.isArray(data?.issues) ? (data.issues as ImportIssue[]) : [])
+      setPreviewHandling(readImportHandling(data?.handling))
       setMirrorsLeftOut(
         Array.isArray(data?.mirrors_left_out)
           ? data.mirrors_left_out.filter(
@@ -896,16 +929,18 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
     }
   }
 
-  // The handling this import sends: only what the person changed on the preview, so a rule set's
-  // or the importer's defaults decide the rest.
-  const importHandling = (): Partial<ImportHandling> =>
-    mirroredMoves() === 'keep-one' ? { mirroredMoves: 'keep-one' } : {}
+  // The handling this import sends: only what the person picked on the preview, so the profile's
+  // rule set, then the importer's defaults, decide the rest.
+  const importHandling = (): Partial<ImportHandling> => {
+    const choice = mirroredChoice()
+    return choice ? { mirroredMoves: choice } : {}
+  }
 
   // "Keep one row of each pair" and back. Changes only this preview, which is asked again, and the
   // import that follows it; nothing is saved.
   const setMirroredMovesAndPreview = async (choice: ImportHandling['mirroredMoves']) => {
     if (choice === mirroredMoves()) return
-    setMirroredMoves(choice)
+    setMirroredChoice(choice)
     await fetchDryRunPreview()
   }
 
@@ -936,7 +971,8 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
     setPreviewValidationIssues([])
     setPreviewIssues([])
     setMirrorsLeftOut([])
-    setMirroredMoves('keep-both')
+    setMirroredChoice(null)
+    setPreviewHandling({})
     setRows([])
     setHeaders([])
     setSelectedRows(new Set<number>())
@@ -1367,6 +1403,9 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
   }
 
   const applySyncedRulesPayload = (data: ApiBankImportRulesResponse, forceAccept = false) => {
+    // The sheet parts never conflict with this device's keyword rules: they live only in the
+    // synced rules, so they take effect whatever the keyword rules below decide.
+    setRuleParts(plannerRulesOf(data))
     setSyncedRulesMeta({
       mode: data.mode,
       baseGroup: data.baseGroup,
@@ -1560,6 +1599,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
         'baseGroup' in data &&
         typeof data.baseGroup === 'string'
       ) {
+        setRuleParts(plannerRulesOf(data))
         setSyncedRulesMeta({
           mode: data.mode,
           baseGroup: data.baseGroup,
@@ -1627,6 +1667,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
         'baseGroup' in data &&
         typeof data.baseGroup === 'string'
       ) {
+        setRuleParts(plannerRulesOf(data))
         setSyncedRulesMeta({
           mode: data.mode,
           baseGroup: data.baseGroup,
@@ -2417,6 +2458,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
     addBankAccount,
     loadBankAccounts,
     typeHints,
+    accountTypeOf,
     loadBankCategories,
     addBankFiles,
     readFile,
