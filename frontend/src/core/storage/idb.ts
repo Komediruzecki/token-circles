@@ -6,6 +6,8 @@ import { openDB } from 'idb'
 import {
   checkBankImportRulesSpec,
   defaultBankImportRulesSpec,
+  plannerRulesOf,
+  storedPlannerRules,
 } from '../../../../shared/bankImport/rulesSpec'
 import { planCategoryReset, resetKeepsIcon } from '../../../../shared/defaultCategories'
 import {
@@ -1652,6 +1654,7 @@ export class IndexedDBAdapter implements StorageAdapter {
           ...(spec.notes ? { notes: spec.notes } : {}),
           categoryRules: spec.categoryRules,
           transferRules: spec.transferRules,
+          ...plannerRulesOf(spec),
           updated_at: typeof stored.updatedAt === 'string' ? stored.updatedAt : null,
         }
       })
@@ -1938,6 +1941,7 @@ export class IndexedDBAdapter implements StorageAdapter {
               (typeof row.transfer_rules_json === 'string'
                 ? sourceJsonObject(row.transfer_rules_json, {})
                 : {}),
+            ...storedPlannerRules(row),
           })
           const spec = parsed.ok ? parsed.value : defaultBankImportRulesSpec()
           await tx.objectStore('settings').put({

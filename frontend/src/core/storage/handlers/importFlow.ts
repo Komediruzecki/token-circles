@@ -2,10 +2,11 @@
  * Import handlers — IndexedDB-backed implementations
  */
 import { importedAccountTypeError } from '../../../../../shared/accountSchema'
+import { importOptionsWithRules } from '../../../../../shared/bankImport/rulesSpec'
 import { kindForName } from '../../../../../shared/guidance/kinds'
 import { parseImportCsv } from '../../../../../shared/importCsv'
 import { readImportDate } from '../../../../../shared/importDate'
-import { planImport, readImportHandling } from '../../../../../shared/importPlan'
+import { planImport } from '../../../../../shared/importPlan'
 import {
   existingAccountStartingBalance,
   startingBalanceKeptNote,
@@ -20,6 +21,7 @@ import { parseImportNumber } from '../../importNumber'
 import { BaseCurrencyConflictError, ensureBaseCurrency } from '../baseCurrency'
 import { computeBalanceDeltas, getDB } from '../idb'
 import { adapter, json, refuse } from './helpers'
+import { localBankImportRules } from './importRules'
 import { readUploadWithin, uploadReader } from './uploadRead'
 import type { AccountRef, ImportRowFields } from '../../../../../shared/importPlan'
 import type { ImportNote, ImportRowWarning } from '../../../../../shared/importRowChecks'
@@ -352,6 +354,12 @@ export async function importExecute(body: unknown): Promise<Response> {
         : typeof data.import_id === 'string'
           ? data.import_id
           : null
+    // The profile's rule set gives the account types and handling the request leaves out, as on
+    // the Worker (executeImport), so a sheet comes in the same in both runtimes.
+    const fromRules = importOptionsWithRules(await localBankImportRules(profileId), {
+      accountTypes,
+      handling: data.handling,
+    })
 
     const plan = planImport(
       rows as ImportRowFields[],
@@ -377,7 +385,7 @@ export async function importExecute(body: unknown): Promise<Response> {
       },
       {
         categoryTypes,
-        accountTypes,
+        accountTypes: fromRules.accountTypes,
         accountBalances,
         accountBalanceDates,
         // Category-creation gating (audit B5): present, even empty, makes only approved names.
@@ -387,7 +395,8 @@ export async function importExecute(body: unknown): Promise<Response> {
         preview: dryRun,
         noMeansOfPayment: 'book-into-account',
         defaultAccountId: data.account_id ? Number(data.account_id) : null,
-        handling: readImportHandling(data.handling),
+        handling: fromRules.handling,
+        ruleRoles: fromRules.ruleRoles,
       }
     )
     const warnings: Array<ImportRowWarning | ImportNote> = [...plan.rowWarnings]
@@ -602,6 +611,8 @@ export async function importExecute(body: unknown): Promise<Response> {
       duplicate_indices: plan.duplicates,
       // Second records of a move another row records, left out by `handling.mirroredMoves`.
       mirrors_left_out: plan.mirrorsLeftOut,
+      // The handling the rows were read with: the request's, the rule set's, then the defaults.
+      handling: plan.handling,
       // Every category the import would make, approved or not (audit B5).
       new_categories: plan.newCategories,
       // The accounts the import creates: the same list the preview shows.

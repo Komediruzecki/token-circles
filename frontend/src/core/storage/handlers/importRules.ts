@@ -1,6 +1,7 @@
 /**
  * Local-first bank-import rules handler — IndexedDB-backed (in the `settings` store under a
- * profile-scoped prefix), mirroring worker migration 0041 / routes/import-rules.ts.
+ * profile-scoped prefix), mirroring worker migrations 0041 and 0044 / routes/import-rules.ts.
+ * The stored spec carries the sheet parts (nameRoles, accountTypes, handling) as they are.
  */
 import {
   BANK_IMPORT_RULES_MESSAGES,
@@ -8,8 +9,10 @@ import {
   defaultBankImportRulesSpec,
   exportBankImportRulesJson,
   formatCategoryRulesCsv,
+  keepUnsentPlannerRules,
   mergeBankImportRulesSpec,
   parseCategoryRulesCsv,
+  plannerRulesOf,
   resolveEffectiveRules,
 } from '../../../../../shared/bankImport/rulesSpec'
 import { bankImportRulesKey, getDB } from '../idb'
@@ -39,12 +42,37 @@ async function loadLocal(profileId: number): Promise<{
       updatedAt: null,
     }
   }
-  const checked = checkBankImportRulesSpec(row.value.spec ?? row.value)
   return {
-    spec: checked.ok ? checked.value : defaultBankImportRulesSpec(),
+    spec: readStoredSpec(row.value.spec ?? row.value),
     hasStoredRules: true,
     updatedAt: typeof row.value.updatedAt === 'string' ? row.value.updatedAt : null,
   }
+}
+
+/**
+ * A stored spec, read as the Worker reads its row (worker/src/bank-import-rules.ts specFromRow):
+ * sheet parts a later release no longer reads are dropped on their own, so the keyword rules
+ * stay.
+ */
+function readStoredSpec(stored: unknown): BankImportRulesSpec {
+  const checked = checkBankImportRulesSpec(stored)
+  if (checked.ok) return checked.value
+  if (stored && typeof stored === 'object' && !Array.isArray(stored)) {
+    const {
+      nameRoles: _n,
+      accountTypes: _a,
+      handling: _h,
+      ...rest
+    } = stored as Record<string, unknown>
+    const withoutParts = checkBankImportRulesSpec(rest)
+    if (withoutParts.ok) return withoutParts.value
+  }
+  return defaultBankImportRulesSpec()
+}
+
+/** The active profile's stored rules, for the import engine (handlers/importFlow.ts importExecute). */
+export async function localBankImportRules(profileId: number): Promise<BankImportRulesSpec> {
+  return (await loadLocal(profileId)).spec
 }
 
 async function saveLocal(
@@ -85,6 +113,7 @@ function payloadFor(loaded: {
     ...(loaded.spec.notes ? { notes: loaded.spec.notes } : {}),
     categoryRules: loaded.spec.categoryRules,
     transferRules: loaded.spec.transferRules,
+    ...plannerRulesOf(loaded.spec),
     hasStoredRules: loaded.hasStoredRules,
     updatedAt: loaded.updatedAt,
     customCategoryRuleCount: loaded.spec.categoryRules.length,
@@ -102,16 +131,27 @@ export async function importRulesGet(headers?: HeadersInit): Promise<Response> {
   return json(payloadFor(loaded))
 }
 
+// A sheet part the body does not send keeps its stored value, as on the Worker: the rules editor
+// saves keyword rules only.
 export async function importRulesPut(body: unknown, headers?: HeadersInit): Promise<Response> {
   const checked = checkBankImportRulesSpec(body)
   if (!checked.ok) return refuse(checked.fields)
   const profileId = await writeProfileIdFromHeaders(headers)
-  const saved = await saveLocal(profileId, checked.value)
+  const current = await loadLocal(profileId)
+  const saved = await saveLocal(profileId, keepUnsentPlannerRules(current.spec, checked.value))
   return json(payloadFor(saved))
 }
 
+// Reset to defaults resets the keyword rules. The sheet parts have no defaults to go back to and
+// the editor does not show them, so they stay, as on the Worker.
 export async function importRulesDelete(headers?: HeadersInit): Promise<Response> {
   const profileId = await writeProfileIdFromHeaders(headers)
+  const kept = plannerRulesOf((await loadLocal(profileId)).spec)
+  if (Object.keys(kept).length > 0) {
+    return json(
+      payloadFor(await saveLocal(profileId, { ...defaultBankImportRulesSpec(), ...kept }))
+    )
+  }
   const db = await getDB()
   await db.delete('settings', bankImportRulesKey(profileId))
   return json(

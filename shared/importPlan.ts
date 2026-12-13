@@ -108,6 +108,13 @@ export interface ImportPlanOptions {
   /** How the rows a Type column does not describe are read. Unset parts take the defaults. */
   handling?: Partial<ImportHandling> | null;
   /**
+   * The roles the profile's rule set gives names (shared/bankImport/rulesSpec.ts nameRoles). A
+   * name the rule set calls an account, and `categoryTypes` too, is one the person named, not a
+   * guess: it is created even where the profile has a category of that name, and an expense
+   * moving money into it counts as booking into it.
+   */
+  ruleRoles?: Readonly<Record<string, unknown>> | null;
+  /**
    * A row with no Means of Payment whose Category names an account. The Worker records the
    * account as the destination (recompute credits it for an income); local-first books the row
    * into it, typed from that account's side when the value is set to Account. Kept as each
@@ -288,6 +295,8 @@ export interface ImportPlan {
   /** Rows left out as the second record of a move another row records (`mirroredMoves`). */
   mirrorsLeftOut: number[];
   issues: ImportIssue[];
+  /** The handling the rows were read with: the request's, the rule set's, then the defaults. */
+  handling: ImportHandling;
   /** Every Category and Means of Payment value of a readable row, lower case. */
   namesInRows: Set<string>;
 }
@@ -555,7 +564,14 @@ export function planImport(
 
   // 2. The accounts to create: names set to Account that some row books into or from (a Means of
   // Payment, a transfer's destination, the Category of a row with no Means of Payment), that no
-  // account has, and that are not a category the rows file expenses or income under.
+  // account has, and that are not a category the rows file expenses or income under. Both limits
+  // guard against a guessed type; a name the rule set calls an account (`ruleRoles`) is not a
+  // guess, so an expense into it books into it, and a category of the same name does not stop it.
+  const ruleAccounts = new Set<string>();
+  for (const [name, role] of Object.entries(options.ruleRoles ?? {})) {
+    if (keyOf(role) === 'account' && keyOf(name)) ruleAccounts.add(keyOf(name));
+  }
+  const namedAccount = (key: string): boolean => ruleAccounts.has(key) && typeOf(key) === 'account';
   const usedAsAccount = new Set<string>();
   const categoryOfPaidRows = new Set<string>();
   const namesInRows = new Set<string>();
@@ -567,6 +583,13 @@ export function planImport(
     if (row.cat) {
       namesInRows.add(row.cat);
       if (row.rawType === 'transfer' || !row.mop) usedAsAccount.add(row.cat);
+      else if (
+        namedAccount(row.cat) &&
+        handling.accountInCategory === 'transfer' &&
+        typeOfRow(row.rawType, typeOf(row.cat), row.amountRaw) === 'expense'
+      ) {
+        usedAsAccount.add(row.cat);
+      }
       if (row.mop && row.rawType !== 'transfer') categoryOfPaidRows.add(row.cat);
     }
   }
@@ -576,7 +599,7 @@ export function planImport(
   for (const [key, { name, type }] of typing) {
     if (type !== 'account' || accountByKey.has(key) || plannedByKey.has(key)) continue;
     if (rows.length > 0 && !usedAsAccount.has(key)) continue;
-    if (categoryKeys.has(key) && categoryOfPaidRows.has(key)) continue;
+    if (!namedAccount(key) && categoryKeys.has(key) && categoryOfPaidRows.has(key)) continue;
     const rawBalance = text(balances.get(key)).trim();
     const balance = rawBalance === '' ? 0 : parseImportNumber(rawBalance);
     if (balance === null) {
@@ -1121,6 +1144,7 @@ export function planImport(
     duplicates,
     mirrorsLeftOut,
     issues,
+    handling,
     namesInRows,
   };
 }

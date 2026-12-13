@@ -14,6 +14,7 @@ import {
   checkBankImportRulesSpec,
   exportBankImportRulesJson,
   formatCategoryRulesCsv,
+  keepUnsentPlannerRules,
   mergeBankImportRulesSpec,
   parseCategoryRulesCsv,
   resolveEffectiveRules,
@@ -34,10 +35,17 @@ importRulesRoutes.get('/api/import-rules', requireAuth, async (c) => {
   return c.json(bankImportRulesPayload(loaded));
 });
 
+// A part of the sheet rules the body does not send (nameRoles, accountTypes, handling) keeps its
+// stored value: the rules editor saves keyword rules only (shared/bankImport/rulesSpec.ts).
 importRulesRoutes.put('/api/import-rules', requireAuth, async (c) => {
   const pid = await getProfileId(c);
   const spec = accept(checkBankImportRulesSpec(await c.req.json()));
-  const saved = await saveProfileBankImportRules(c.env.DB, pid, spec);
+  const current = await loadProfileBankImportRules(c.env.DB, pid);
+  const saved = await saveProfileBankImportRules(
+    c.env.DB,
+    pid,
+    keepUnsentPlannerRules(current.spec, spec)
+  );
   return c.json(bankImportRulesPayload(saved));
 });
 

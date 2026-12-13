@@ -5,8 +5,20 @@
  * A user's stored spec defaults to `mode: 'extend'`, layering personal rules on top of the
  * selected built-in group (`croatian` or `worldwide`) so upstream built-in improvements keep
  * flowing in without overwriting personal mappings.
+ *
+ * Three optional parts tell a sheet import how to read the sheet, so a person's conventions live
+ * in their rule set and not in code: `nameRoles` (what a Category or Means of Payment value is, as
+ * Map columns asks it), `accountTypes` (the type of an account the import creates) and `handling`
+ * (shared/importPlan.ts ImportHandling). A rule file from before them loads unchanged. A write
+ * that does not send a part keeps the stored one, so the rules editor, which shows keyword rules
+ * only, never drops them (keepUnsentPlannerRules).
  */
+import { ACCOUNT_TYPES, readAccountType } from '../accountSchema';
 import { asRecord } from '../fieldReaders';
+import { IMPORT_HANDLING_CHOICES, readImportHandling } from '../importPlan';
+import type { AccountType } from '../accountSchema';
+import type { ImportValueType } from '../importCategoryTypes';
+import type { ImportHandling } from '../importPlan';
 import type { Checked, FieldErrors } from '../refusal';
 import {
   DEFAULT_RULE_GROUP_ID,
@@ -33,8 +45,25 @@ export const MAX_COUNTERPARTS = 300;
 export const MAX_CATEGORY_NAME_LEN = 120;
 export const MAX_KEYWORD_LEN = 200;
 export const MAX_NOTES_LEN = 1000;
+export const MAX_NAME_ROLES = 500;
+export const MAX_ACCOUNT_TYPES = 100;
 
-export interface BankImportRulesSpec {
+/** The roles a rule set gives names: the choices Map columns offers for a value. */
+export const NAME_ROLES: readonly ImportValueType[] = ['account', 'income', 'expense'];
+
+/** The parts of a rule set a sheet import reads. Each is optional; an absent part changes nothing. */
+export interface ImportPlannerRules {
+  /** What a value in the Category or Means of Payment column is: an account, an income or an expense category. */
+  nameRoles?: Record<string, ImportValueType>;
+  /** The type an account the import creates gets, by the account's name. */
+  accountTypes?: Record<string, AccountType>;
+  /** How the rows a Type column does not describe are read. Unset settings take the defaults. */
+  handling?: Partial<ImportHandling>;
+}
+
+export const PLANNER_RULE_PARTS = ['nameRoles', 'accountTypes', 'handling'] as const;
+
+export interface BankImportRulesSpec extends ImportPlannerRules {
   version: 1;
   mode: BankImportRulesMode;
   baseGroup: string;
@@ -61,6 +90,12 @@ export interface BankImportRulesDiff {
   addedCounterparts: number;
   addedOwnAccounts: number;
   addedTransferKeywords: number;
+  /** Names whose role is new, changed or removed. */
+  nameRolesChanged: number;
+  /** Account names whose type is new, changed or removed. */
+  accountTypesChanged: number;
+  /** The handling settings whose value changes. */
+  handlingChanged: string[];
   modeChanged: boolean;
   baseGroupChanged: boolean;
   warnings: string[];
@@ -116,9 +151,19 @@ export const BANK_IMPORT_RULES_MESSAGES = {
   strategy: 'Choose strategy "merge" or "replace".',
   csvEmpty: 'Provide at least one category,keyword row in the CSV.',
   csvRow: 'Each CSV row needs a category and a keyword (category,keyword).',
+  nameRoles: `Send nameRoles as an object of up to ${MAX_NAME_ROLES} names, each set to "account", "income" or "expense".`,
+  nameRole: 'Set each name in nameRoles to "account", "income" or "expense".',
+  accountTypes: `Send accountTypes as an object of up to ${MAX_ACCOUNT_TYPES} account names, each set to an account type.`,
+  accountType: `Set each account in accountTypes to one of: ${ACCOUNT_TYPES.join(', ')}.`,
+  handling: `Send handling as an object with any of: ${Object.keys(IMPORT_HANDLING_CHOICES).join(', ')}.`,
 } as const;
 
 const M = BANK_IMPORT_RULES_MESSAGES;
+
+/** The refusal for a handling setting given a value it does not take. */
+function handlingChoiceMessage(setting: string, choices: readonly string[]): string {
+  return `Choose ${choices.map((choice) => `"${choice}"`).join(' or ')} for handling.${setting}.`;
+}
 
 const VALID_GROUP_IDS = new Set(RULE_GROUPS.map((g) => g.id));
 const fold = (value: string): string => value.trim().toLowerCase();
@@ -154,6 +199,265 @@ function ruleIdentity(rule: CategoryRule): string {
   return `${fold(rule.category)}\x01${formerlySignature(rule.formerly)}`;
 }
 
+const hasOwn = (object: object, key: string): boolean =>
+  Object.prototype.hasOwnProperty.call(object, key);
+
+/** The parts of a spec that hold something, copied. An empty part is left out. */
+export function plannerRulesOf(spec: ImportPlannerRules): ImportPlannerRules {
+  const out: ImportPlannerRules = {};
+  if (spec.nameRoles && Object.keys(spec.nameRoles).length > 0) {
+    out.nameRoles = { ...spec.nameRoles };
+  }
+  if (spec.accountTypes && Object.keys(spec.accountTypes).length > 0) {
+    out.accountTypes = { ...spec.accountTypes };
+  }
+  if (spec.handling && Object.keys(spec.handling).length > 0) {
+    out.handling = { ...spec.handling };
+  }
+  return out;
+}
+
+/** The parts as the D1 column `bank_import_rules.planner_rules_json` stores them (migration 0044). */
+export function plannerRulesJson(spec: ImportPlannerRules): string {
+  return JSON.stringify(plannerRulesOf(spec));
+}
+
+/**
+ * The parts a stored row holds, for checkBankImportRulesSpec to read: a backup row's own fields,
+ * or else the D1 column `planner_rules_json`. An unreadable column holds none.
+ */
+export function storedPlannerRules(
+  row: Readonly<Record<string, unknown>>
+): Record<string, unknown> {
+  let column: Record<string, unknown> = {};
+  const raw = row.planner_rules_json;
+  if (typeof raw === 'string' && raw) {
+    try {
+      const parsed: unknown = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        column = parsed as Record<string, unknown>;
+      }
+    } catch {
+      column = {};
+    }
+  } else if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+    column = raw as Record<string, unknown>;
+  }
+  const out: Record<string, unknown> = {};
+  for (const part of PLANNER_RULE_PARTS) {
+    const value = row[part] !== undefined ? row[part] : column[part];
+    if (value !== undefined) out[part] = value;
+  }
+  return out;
+}
+
+/** `spec` with its parts replaced by `parts`, empty ones left out. */
+function withPlannerRules(
+  spec: BankImportRulesSpec,
+  parts: ImportPlannerRules
+): BankImportRulesSpec {
+  const { nameRoles: _n, accountTypes: _a, handling: _h, ...rest } = spec;
+  return { ...rest, ...plannerRulesOf(parts) };
+}
+
+/**
+ * `incoming`, with each part it does not send taken from `stored`. A part it sends replaces the
+ * stored one, and an empty part clears it. The rules editor saves keyword rules only, so its save
+ * keeps the names, account types and handling a rule file or the MCP set.
+ */
+export function keepUnsentPlannerRules(
+  stored: BankImportRulesSpec,
+  incoming: BankImportRulesSpec
+): BankImportRulesSpec {
+  const parts: ImportPlannerRules = {};
+  for (const part of PLANNER_RULE_PARTS) {
+    const value = incoming[part] !== undefined ? incoming[part] : stored[part];
+    if (value !== undefined) Object.assign(parts, { [part]: value });
+  }
+  return withPlannerRules(incoming, parts);
+}
+
+/**
+ * Name-keyed values merged without case or surrounding spaces, as the import matches names:
+ * `base` in its order, each name `over` gives taking `over`'s spelling and value, then the names
+ * only `over` has.
+ */
+function mergeByName<T>(
+  base: Readonly<Record<string, T>> | undefined,
+  over: Readonly<Record<string, T>> | undefined
+): Record<string, T> {
+  const overByKey = new Map<string, [string, T]>();
+  for (const [name, value] of Object.entries(over ?? {})) {
+    if (!overByKey.has(fold(name))) overByKey.set(fold(name), [name, value]);
+  }
+  const out: Record<string, T> = {};
+  const done = new Set<string>();
+  for (const [name, value] of Object.entries(base ?? {})) {
+    const key = fold(name);
+    if (done.has(key)) continue;
+    done.add(key);
+    const given = overByKey.get(key);
+    if (given) out[given[0]] = given[1];
+    else out[name] = value;
+  }
+  for (const [key, [name, value]] of overByKey) {
+    if (!done.has(key)) out[name] = value;
+  }
+  return out;
+}
+
+/** How many names differ between two name-keyed maps: added, removed or given another value. */
+function namesChanged<T>(
+  before: Readonly<Record<string, T>> | undefined,
+  after: Readonly<Record<string, T>> | undefined
+): number {
+  const byKey = (map: Readonly<Record<string, T>> | undefined) =>
+    new Map(Object.entries(map ?? {}).map(([name, value]) => [fold(name), value]));
+  const a = byKey(before);
+  const b = byKey(after);
+  let changed = 0;
+  for (const [key, value] of b) if (a.get(key) !== value) changed++;
+  for (const key of a.keys()) if (!b.has(key)) changed++;
+  return changed;
+}
+
+/**
+ * Read one name-keyed part (nameRoles or accountTypes). Names are trimmed and matched without
+ * case; the first spelling of a name is kept. Each name whose value `read` refuses is named.
+ */
+function readNamePart<T extends string>(
+  value: unknown,
+  part: 'nameRoles' | 'accountTypes',
+  max: number,
+  read: (raw: unknown) => T | null,
+  fields: FieldErrors
+): Record<string, T> | undefined {
+  const shapeMessage = part === 'nameRoles' ? M.nameRoles : M.accountTypes;
+  const valueMessage = part === 'nameRoles' ? M.nameRole : M.accountType;
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    fields[part] = shapeMessage;
+    return undefined;
+  }
+  const entries = Object.entries(value as Record<string, unknown>);
+  if (entries.length > max) {
+    fields[part] = shapeMessage;
+    return undefined;
+  }
+  const out: Record<string, T> = {};
+  const seen = new Set<string>();
+  for (const [rawName, rawValue] of entries) {
+    const name = rawName.trim();
+    if (!name || name.length > MAX_CATEGORY_NAME_LEN) {
+      fields[part] = shapeMessage;
+      continue;
+    }
+    const given = read(rawValue);
+    if (given === null) {
+      fields[`${part}.${name}`] = valueMessage;
+      continue;
+    }
+    if (seen.has(fold(name))) continue;
+    seen.add(fold(name));
+    out[name] = given;
+  }
+  return out;
+}
+
+const readNameRole = (raw: unknown): ImportValueType | null => {
+  const role = typeof raw === 'string' ? raw.trim().toLowerCase() : '';
+  return (NAME_ROLES as readonly string[]).includes(role) ? (role as ImportValueType) : null;
+};
+
+// A blank type is refused here, where an account writer reads it as giro: a rule file that names
+// an account says what it is.
+const readRuleAccountType = (raw: unknown): AccountType | null =>
+  typeof raw === 'string' && raw.trim() ? readAccountType(raw) : null;
+
+/** Read the handling part: known settings with a value they take, each other one named. */
+function readHandlingPart(
+  value: unknown,
+  fields: FieldErrors
+): Partial<ImportHandling> | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    fields.handling = M.handling;
+    return undefined;
+  }
+  const out: Record<string, string> = {};
+  for (const [setting, raw] of Object.entries(value as Record<string, unknown>)) {
+    if (!hasOwn(IMPORT_HANDLING_CHOICES, setting)) {
+      fields[`handling.${setting}`] = M.handling;
+      continue;
+    }
+    const choices = IMPORT_HANDLING_CHOICES[setting as keyof ImportHandling] as readonly string[];
+    const choice = typeof raw === 'string' ? raw.trim().toLowerCase() : '';
+    if (!choices.includes(choice)) {
+      fields[`handling.${setting}`] = handlingChoiceMessage(setting, choices);
+      continue;
+    }
+    out[setting] = choice;
+  }
+  return out as Partial<ImportHandling>;
+}
+
+/** The parts a body sends, read. A part the body leaves out stays out (keepUnsentPlannerRules). */
+function readPlannerParts(raw: Record<string, unknown>, fields: FieldErrors): ImportPlannerRules {
+  const parts: ImportPlannerRules = {};
+  if (raw.nameRoles !== undefined) {
+    const nameRoles = readNamePart(
+      raw.nameRoles,
+      'nameRoles',
+      MAX_NAME_ROLES,
+      readNameRole,
+      fields
+    );
+    if (nameRoles) parts.nameRoles = nameRoles;
+  }
+  if (raw.accountTypes !== undefined) {
+    const accountTypes = readNamePart(
+      raw.accountTypes,
+      'accountTypes',
+      MAX_ACCOUNT_TYPES,
+      readRuleAccountType,
+      fields
+    );
+    if (accountTypes) parts.accountTypes = accountTypes;
+  }
+  if (raw.handling !== undefined) {
+    const handling = readHandlingPart(raw.handling, fields);
+    if (handling) parts.handling = handling;
+  }
+  return parts;
+}
+
+/**
+ * What a profile's rule set adds to one import: the account types and handling the request does
+ * not set. The request wins for every name and setting it gives; its account types are passed on
+ * as sent, for the planner to refuse a type it does not have. Both runtimes' import engines call
+ * this, so a sheet comes in the same from the Import page, a Sync, the daily sync and the API.
+ * `ruleRoles` is the rule set's nameRoles, for the planner to tell an account the person named
+ * from a guessed one (shared/importPlan.ts ImportPlanOptions.ruleRoles).
+ */
+export function importOptionsWithRules(
+  rules: ImportPlannerRules,
+  request: { accountTypes?: unknown; handling?: unknown }
+): {
+  accountTypes: Record<string, unknown>;
+  handling: Partial<ImportHandling>;
+  ruleRoles: Record<string, ImportValueType>;
+} {
+  const given =
+    request.accountTypes &&
+    typeof request.accountTypes === 'object' &&
+    !Array.isArray(request.accountTypes)
+      ? (request.accountTypes as Record<string, unknown>)
+      : {};
+  return {
+    accountTypes: mergeByName<unknown>(rules.accountTypes, given),
+    handling: { ...(rules.handling ?? {}), ...readImportHandling(request.handling) },
+    ruleRoles: { ...(rules.nameRoles ?? {}) },
+  };
+}
+
 /** Empty personal override spec layered cleanly on top of a built-in rule group. */
 export function defaultBankImportRulesSpec(
   baseGroup: string = DEFAULT_RULE_GROUP_ID
@@ -186,6 +490,7 @@ export function exportBankImportRulesJson(spec: BankImportRulesSpec): BankImport
       keywords: [...spec.transferRules.keywords],
       counterparts: { ...spec.transferRules.counterparts },
     },
+    ...plannerRulesOf(spec),
   };
 }
 
@@ -377,6 +682,8 @@ export function checkBankImportRulesSpec(body: unknown): Checked<BankImportRules
     }
   }
 
+  const plannerRules = readPlannerParts(raw, fields);
+
   if (Object.keys(fields).length > 0) return { ok: false, fields };
   return {
     ok: true,
@@ -387,6 +694,7 @@ export function checkBankImportRulesSpec(body: unknown): Checked<BankImportRules
       ...(notes ? { notes } : {}),
       categoryRules,
       transferRules,
+      ...plannerRules,
     },
   };
 }
@@ -748,6 +1056,33 @@ export function mergeBankImportRulesSpec(
     };
   }
 
+  // The sheet parts: a part the file does not send stays as stored with either strategy. A sent
+  // part replaces the stored one, or with merge, wins for the names and settings it gives.
+  next = withPlannerRules(
+    next,
+    strategy === 'replace'
+      ? keepUnsentPlannerRules(current, incoming)
+      : {
+          nameRoles:
+            incoming.nameRoles === undefined
+              ? current.nameRoles
+              : mergeByName(current.nameRoles, incoming.nameRoles),
+          accountTypes:
+            incoming.accountTypes === undefined
+              ? current.accountTypes
+              : mergeByName(current.accountTypes, incoming.accountTypes),
+          handling:
+            incoming.handling === undefined
+              ? current.handling
+              : { ...(current.handling ?? {}), ...incoming.handling },
+        }
+  );
+  const handlingChanged = Object.keys(IMPORT_HANDLING_CHOICES).filter(
+    (setting) =>
+      current.handling?.[setting as keyof ImportHandling] !==
+      next.handling?.[setting as keyof ImportHandling]
+  );
+
   const beforeCats = new Map<string, CategoryRule>();
   for (const rule of current.categoryRules) beforeCats.set(ruleIdentity(rule), rule);
   const afterCats = new Map<string, CategoryRule>();
@@ -824,6 +1159,9 @@ export function mergeBankImportRulesSpec(
       addedCounterparts,
       addedOwnAccounts,
       addedTransferKeywords,
+      nameRolesChanged: namesChanged(current.nameRoles, next.nameRoles),
+      accountTypesChanged: namesChanged(current.accountTypes, next.accountTypes),
+      handlingChanged,
       modeChanged: current.mode !== next.mode,
       baseGroupChanged: current.baseGroup !== next.baseGroup,
       warnings,

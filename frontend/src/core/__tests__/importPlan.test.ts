@@ -231,6 +231,41 @@ describe('what an import creates', () => {
     ])
   })
 
+  it('creates an account the rule set names where the rows only move money into it', () => {
+    const named = plan([row('Pot', 'Checking', 'Expense')], {
+      categoryTypes: { Pot: 'account' },
+      ruleRoles: { pot: 'Account' },
+    })
+    expect(named.accounts.map((a) => a.name)).toEqual(['Pot'])
+    expect(named.rows[0]).toMatchObject({
+      type: 'transfer',
+      account: { id: CHECKING },
+      transferAccount: { planned: 'pot' },
+    })
+  })
+
+  it('creates an account the rule set names beside a category of the same name', () => {
+    // A new profile's default income category can share its name with the person's account.
+    const named = plan(
+      [row('Gifts', 'Checking', 'Expense'), row('Gifts', 'Checking', 'Transfer')],
+      { categoryTypes: { Gifts: 'account' }, ruleRoles: { Gifts: 'account' } }
+    )
+    expect(named.accounts.map((a) => a.name)).toEqual(['Gifts'])
+    expect(named.rows.map((r) => [r.type, r.transferAccount])).toEqual([
+      ['transfer', { planned: 'gifts' }],
+      ['transfer', { planned: 'gifts' }],
+    ])
+  })
+
+  it('follows the mapping step over the rule set: a name set to Expense there stays a category', () => {
+    const result = plan([row('Pot', 'Checking', 'Expense')], {
+      categoryTypes: { Pot: 'expense' },
+      ruleRoles: { Pot: 'account' },
+    })
+    expect(result.accounts).toEqual([])
+    expect(result.rows[0]).toMatchObject({ type: 'expense', transferAccount: null })
+  })
+
   it('offers no account for an unmarked transfer destination and holds the row', () => {
     const result = plan([row('Pot', 'Checking', 'Transfer')])
     expect(result.accounts).toEqual([])

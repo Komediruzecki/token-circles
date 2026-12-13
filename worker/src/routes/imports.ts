@@ -4,6 +4,8 @@ import { calendarDateIn } from '../../../shared/calendarDate';
 import { parseImportCsv } from '../../../shared/importCsv';
 import { kindForName } from '../../../shared/guidance/kinds';
 import { planImport, readImportHandling } from '../../../shared/importPlan';
+import { importOptionsWithRules } from '../../../shared/bankImport/rulesSpec';
+import { loadProfileBankImportRules } from '../bank-import-rules';
 import type {
   AccountRef,
   CategoryRef,
@@ -299,7 +301,10 @@ export interface ExecuteImportInput {
    * watching (the sheet-sync cron, email-in).
    */
   today?: string;
-  /** How rows a Type column does not describe are read (shared/importPlan.ts). Defaults when unset. */
+  /**
+   * How rows a Type column does not describe are read (shared/importPlan.ts). Each setting this
+   * leaves out comes from the profile's rule set, then the defaults.
+   */
   handling?: Partial<ImportHandling> | null;
 }
 
@@ -372,6 +377,14 @@ export async function executeImport(
     ...(importId ? [pid, importId] : [pid])
   );
 
+  // The profile's rule set gives the account types and handling the request leaves out, so the
+  // Import page, a Sync, the daily sheet sync, the v1 API and the MCP read a sheet alike.
+  const rules = await loadProfileBankImportRules(DB, pid);
+  const fromRules = importOptionsWithRules(rules.spec, {
+    accountTypes: input.accountTypes,
+    handling: input.handling,
+  });
+
   const rowsArr = rows as Array<Record<string, any>>;
   const plan = planImport(
     rowsArr.map((row) => fieldsOf(row, mapping)),
@@ -385,7 +398,7 @@ export async function executeImport(
     },
     {
       categoryTypes: input.categoryTypes,
-      accountTypes: input.accountTypes,
+      accountTypes: fromRules.accountTypes,
       accountBalances: input.accountBalances,
       accountBalanceDates: input.accountBalanceDates,
       approvedCategories: input.approvedCategories,
@@ -393,7 +406,8 @@ export async function executeImport(
       defaultCurrency,
       preview: dryRun,
       noMeansOfPayment: 'credit-destination',
-      handling: input.handling,
+      handling: fromRules.handling,
+      ruleRoles: fromRules.ruleRoles,
     }
   );
   const warnings: Array<ImportRowWarning | ImportNote> = [...plan.rowWarnings];
@@ -470,6 +484,7 @@ export async function executeImport(
         duplicates: plan.duplicates.length,
         duplicate_indices: plan.duplicates,
         mirrors_left_out: plan.mirrorsLeftOut,
+        handling: plan.handling,
         new_categories: plan.newCategories,
         new_accounts: newAccounts,
         accounts_created: 0,
@@ -616,6 +631,7 @@ export async function executeImport(
       duplicates: plan.duplicates.length,
       duplicate_indices: plan.duplicates,
       mirrors_left_out: plan.mirrorsLeftOut,
+      handling: plan.handling,
       new_categories: plan.newCategories,
       new_accounts: newAccounts,
       accounts_created: plan.accounts.length,

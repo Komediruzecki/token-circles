@@ -14,6 +14,9 @@ import { splitLocalProfileSettingKey } from '../../shared/profileSettings';
 import {
   checkBankImportRulesSpec,
   defaultBankImportRulesSpec,
+  plannerRulesJson,
+  plannerRulesOf,
+  storedPlannerRules,
 } from '../../shared/bankImport/rulesSpec';
 import { specFromRow, type BankImportRulesRow } from './bank-import-rules';
 
@@ -626,6 +629,7 @@ export async function exportBackup(env: Env, userId: number, pids: number[]): Pr
       ...(spec.notes ? { notes: spec.notes } : {}),
       categoryRules: spec.categoryRules,
       transferRules: spec.transferRules,
+      ...plannerRulesOf(spec),
       updated_at: row.updated_at ?? null,
     };
   });
@@ -1043,6 +1047,7 @@ export async function restoreBackup(
           (typeof row.transfer_rules_json === 'string'
             ? sourceJsonObject(row.transfer_rules_json, {})
             : {}),
+        ...storedPlannerRules(row),
       });
       const spec = parsed.ok ? parsed.value : defaultBankImportRulesSpec();
       return {
@@ -1057,6 +1062,7 @@ export async function restoreBackup(
         notes: spec.notes ?? '',
         category_rules_json: JSON.stringify(spec.categoryRules),
         transfer_rules_json: JSON.stringify(spec.transferRules),
+        planner_rules_json: plannerRulesJson(spec),
         updated_at:
           typeof row.updated_at === 'string' && row.updated_at
             ? row.updated_at
