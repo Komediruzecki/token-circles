@@ -1,12 +1,12 @@
 import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FOCUS_STORAGE_KEY } from '../dashboardFocus'
+import type * as ApiModule from '../../../core/api'
 
-vi.mock('../../../components/ChartWrapper', () => ({
-  default: () => <div data-test-id="mock-chart" />,
-}))
 vi.mock('../../../components/BadgeRail', () => ({
   default: () => <div data-test-id="badge-rail" />,
+  streakLabel: (n: number) =>
+    n === 0 ? 'Start a streak' : n === 1 ? '1 month in a row' : `${n} months in a row`,
 }))
 vi.mock('../../../components/guidance/DashboardNextStep', () => ({
   default: () => <div data-test-id="next-step" />,
@@ -20,6 +20,14 @@ vi.mock('../../../components/Dashboard/RecurringInsightsCard', () => ({
 vi.mock('../../../components/Dashboard/SavingsGauge', () => ({
   default: () => <div data-test-id="savings-gauge" />,
 }))
+
+vi.mock('../../../core/api', async (importOriginal) => {
+  const actual = await importOriginal<typeof ApiModule>()
+  return {
+    ...actual,
+    apiHouseholdGet: vi.fn().mockResolvedValue({ dates: {} }),
+  }
+})
 
 import { api } from '../../../core/api'
 import { setPage } from '../../../core/appStore'

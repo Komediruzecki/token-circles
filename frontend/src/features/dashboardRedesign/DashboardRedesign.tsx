@@ -1,9 +1,8 @@
 /**
  * Redesigned Dashboard (brand redesign, behind core/redesignGate.ts).
  *
- * PR 1 shell: one-row responsive header, five focus presets, 12-column grid, flat card frames with
- * in-place loading states, and real widgets placed per preset. Sankey and Budget Radar leave the
- * dashboard. PRs 2 to 6 replace the charts, Summary-driven hero, motion layer and preset details.
+ * Overview, five focus presets, SVG charts (zero chart.js / d3 imports), Summary-driven linked
+ * hero, flat card frames, real TraceDrawer integration, and responsive 12-column grid.
  */
 import {
   batch,
@@ -19,15 +18,20 @@ import {
   untrack,
 } from 'solid-js'
 import { parseTagIdParam } from '../../../../shared/tagFilter'
-import BadgeRail from '../../components/BadgeRail'
-import ChartWrapper from '../../components/ChartWrapper'
+import BadgeMedallion from '../../components/BadgeMedallion'
+import BadgeRail, { streakLabel } from '../../components/BadgeRail'
+import { getCategorySvg } from '../../components/CategoryIcon'
+import { HeatGrid, LineChart, RankedBars } from '../../components/charts'
 import BudgetAlertsCard from '../../components/Dashboard/BudgetAlertsCard'
 import RecurringInsightsCard from '../../components/Dashboard/RecurringInsightsCard'
 import SavingsGauge from '../../components/Dashboard/SavingsGauge'
 import DataScopeInfo from '../../components/DataScopeInfo'
 import DashboardNextStep from '../../components/guidance/DashboardNextStep'
+import TraceDrawer from '../../components/TraceDrawer'
 import { TotalsOnlyNote } from '../../components/WidgetBoundary'
-import { api, formatCurrency, formatDate, getLocalCurrency } from '../../core/api'
+import { achievementById } from '../../core/achievements/definitions'
+import { streak, unlocks } from '../../core/achievementsStore'
+import { api, apiHouseholdGet, formatCurrency, formatDate, getLocalCurrency } from '../../core/api'
 import { householdProfileIds } from '../../core/apiProfileScope'
 import { useAppState } from '../../core/appStore'
 import { circlesProfileName } from '../../core/circlesProfile'
@@ -44,7 +48,6 @@ import { withinTime } from '../../core/loadFailure'
 import { gatedSource, refetchOnActive } from '../../core/pageVisibility'
 import { usePeriod } from '../../core/periodStore'
 import { activeIsTotalsOnly } from '../../core/profileAccess'
-import { theme } from '../../core/theme'
 import { localToday, monthPeriod, periodsEqual, toRange, toYYYYMM } from '../../utils/period'
 import { daysToDue, dueDateLabel, dueInWords, nextDue } from '../billDue'
 import {
@@ -62,9 +65,16 @@ import {
 } from './dashboardFocus'
 import DashboardHeader from './DashboardHeader'
 import styles from './DashboardRedesign.module.css'
+import OverviewHero from './OverviewHero'
+import SummaryCard, { loadSavedSummaryMetric, saveSummaryMetric } from './SummaryCard'
+import type { DataScopeSummary } from '../../../../shared/dataScope'
+import type { TransactionFilterParams } from '../../../../shared/transactionFilterUrl'
+import type { HeatDay } from '../../components/charts'
+import type { CalcTrace, TraceBreakdownItem } from '../../components/TraceDrawer'
 import type * as Models from '../../types/models'
 import type { Period } from '../../utils/period'
 import type { DashboardFocus } from './dashboardFocus'
+import type { SummaryMetric } from './SummaryCard'
 
 const money = (amount: number) => formatCurrency(amount, getLocalCurrency())
 
@@ -78,14 +88,25 @@ function readHashTagId(): number | null {
   return parseTagIdParam(params.get('tag') ?? params.get('tagId'))
 }
 
+function monthBounds(y: number, m: number): { from: string; to: string } {
+  const mm = String(m).padStart(2, '0')
+  const lastDay = new Date(y, m, 0).getDate()
+  return { from: `${y}-${mm}-01`, to: `${y}-${mm}-${String(lastDay).padStart(2, '0')}` }
+}
+
 export default function DashboardRedesign() {
   const state = useAppState()
   const { period, setPeriod, helpers } = usePeriod()
   const guidance = useGuidance('dashboard')
 
   const [focus, setFocusSignal] = createSignal<DashboardFocus>(loadInitialFocus())
+  const [summaryMetric, setSummaryMetricSignal] =
+    createSignal<SummaryMetric>(loadSavedSummaryMetric())
   const [selectedTagId, setSelectedTagIdSignal] = createSignal<number | null>(readHashTagId())
   const [includeExcluded, setIncludeExcluded] = createSignal(false)
+  const [offline, setOffline] = createSignal(
+    typeof window !== 'undefined' ? !window.navigator.onLine : false
+  )
 
   const initialPrefs = loadWidgetPrefs()
   const [visibleWidgets, setVisibleWidgets] = createSignal<string[]>(initialPrefs.visible)
@@ -96,6 +117,20 @@ export default function DashboardRedesign() {
   const [loadingCharts, setLoadingCharts] = createSignal(true)
   const [metricsError, setMetricsError] = createSignal<string | null>(null)
   const [chartsError, setChartsError] = createSignal<string | null>(null)
+  const [trace, setTrace] = createSignal<CalcTrace | null>(null)
+
+  const handleOnline = () => {
+    setOffline(false)
+  }
+  const handleOffline = () => {
+    setOffline(true)
+  }
+  window.addEventListener('online', handleOnline)
+  window.addEventListener('offline', handleOffline)
+  onCleanup(() => {
+    window.removeEventListener('online', handleOnline)
+    window.removeEventListener('offline', handleOffline)
+  })
 
   const focusYm = () => {
     const [y, m] = toYYYYMM(period()).split('-').map(Number)
@@ -105,6 +140,11 @@ export default function DashboardRedesign() {
   const selectFocus = (next: DashboardFocus) => {
     setFocusSignal(next)
     persistFocus(next)
+  }
+
+  const selectSummaryMetric = (next: SummaryMetric) => {
+    setSummaryMetricSignal(next)
+    saveSummaryMetric(next)
   }
 
   const selectTag = (id: number | null) => {
@@ -146,7 +186,10 @@ export default function DashboardRedesign() {
     const raw = window.location.hash.replace(/^#/, '')
     const q = raw.indexOf('?')
     const route = q < 0 ? raw : raw.slice(0, q)
-    if (route !== '' && route !== 'dashboard') return
+    if (route !== '' && route !== 'dashboard') {
+      setTrace(null)
+      return
+    }
     const nextFocus = parseFocusFromHash(window.location.hash)
     if (nextFocus) setFocusSignal(nextFocus)
     const nextTag = readHashTagId()
@@ -170,6 +213,31 @@ export default function DashboardRedesign() {
       selectTag(null)
     }
   })
+
+  const [heatmapResource, { refetch: refetchHeatmap }] = createResource(
+    gatedSource('dashboard', () => ({
+      year: focusYm().year,
+      pv: state.profileVersion,
+      v: entityVersion('analytics'),
+      inc: includeExcluded(),
+      tagId: selectedTagId(),
+    })),
+    async ({ year, inc, tagId }) => {
+      const excl = inc ? '&include_excluded=1' : ''
+      const tagQ = tagId ? `&tagId=${tagId}` : ''
+      const res = await withinTime(
+        apiHouseholdGet<{
+          dates: Record<string, number>
+          dataScope?: DataScopeSummary
+        }>(`/api/analytics/daily-heatmap?year=${year}&type=expense${excl}${tagQ}`)
+      )
+      const days: HeatDay[] = Object.entries(res.dates || {}).map(([date, amount]) => ({
+        date,
+        amount: amount || 0,
+      }))
+      return { days, dataScope: res.dataScope ?? null }
+    }
+  )
 
   const refreshDashboard = async () => {
     const p = period()
@@ -198,7 +266,7 @@ export default function DashboardRedesign() {
       })
       .catch(() => {
         batch(() => {
-          setMetricsError('Check your connection and try again.')
+          setMetricsError("Couldn't load this. Try again.")
           setLoadingMetrics(false)
         })
       })
@@ -211,7 +279,7 @@ export default function DashboardRedesign() {
       const nwData = nwRead.status === 'fulfilled' ? nwRead.value : null
       if (!chartsData && !nwData) {
         batch(() => {
-          setChartsError('Check your connection and try again.')
+          setChartsError("Couldn't load this. Try again.")
           setLoadingCharts(false)
         })
         return
@@ -277,10 +345,19 @@ export default function DashboardRedesign() {
     return jumped && periodsEqual(period(), jumped.shown) ? jumped.note : null
   }
 
+  const periodFilter = (): TransactionFilterParams => {
+    const p = period()
+    if (p.preset === 'all') return { period: 'all' }
+    const range = toRange(p)
+    return { from: range.from, to: range.to }
+  }
+
   const expenseCategories = createMemo(() => {
     const raw = metrics()?.expenseByCategory ?? []
     return raw
       .map((item) => ({
+        id: item.category_id ?? item.category_name,
+        categoryId: typeof item.category_id === 'number' ? item.category_id : undefined,
         name: item.category_name || 'Uncategorised',
         amount: item.amount ?? 0,
       }))
@@ -289,7 +366,214 @@ export default function DashboardRedesign() {
       .slice(0, 6)
   })
 
-  const maxCategoryAmount = () => expenseCategories()[0]?.amount ?? 1
+  const rankedCategoryItems = createMemo(() =>
+    expenseCategories().map((cat) => ({
+      id: cat.id,
+      label: cat.name,
+      amount: cat.amount,
+      icon: getCategorySvg(cat.name, 16),
+    }))
+  )
+
+  const expenseBreakdown = (): TraceBreakdownItem[] => {
+    const rows = expenseCategories()
+    const total = rows.reduce((s, r) => s + r.amount, 0)
+    const pf = periodFilter()
+    return rows.map((cat) => ({
+      label: cat.name,
+      value: money(cat.amount),
+      share: total > 0 ? `${((cat.amount / total) * 100).toFixed(1)}%` : undefined,
+      filter: {
+        ...pf,
+        type: 'expense',
+        ...(cat.categoryId ? { categoryId: cat.categoryId } : { category: cat.name }),
+      },
+    }))
+  }
+
+  const openSummaryTrace = (metric: SummaryMetric) => {
+    const m = metrics()
+    if (!m) return
+    const pf = periodFilter()
+    if (metric === 'networth') {
+      setTrace({
+        title: 'Net Worth',
+        subtitle: 'Current balance across all accounts',
+        formula: `Sum of all account balances (current)\n= ${money(m.balance)}`,
+        scope: ['All accounts in the selected profiles', 'Current balances (not period-filtered)'],
+        inputs: [
+          { label: 'Value', value: money(m.balance) },
+          { label: 'Scope', value: 'All accounts in the selected profiles' },
+        ],
+        filter: { period: 'all' },
+        note: 'Account balances update with every transaction and are not filtered by the selected period.',
+      })
+      return
+    }
+    if (metric === 'income') {
+      setTrace({
+        title: 'Income',
+        subtitle: periodText(),
+        formula: `Sum of income transactions in ${periodText()}\n= ${money(m.totalIncome)}`,
+        scope: [`Period: ${periodText()}`, 'Type: income'],
+        inputs: [
+          { label: 'Period', value: periodText() },
+          { label: 'Total', value: money(m.totalIncome) },
+        ],
+        filter: { ...pf, type: 'income' },
+      })
+      return
+    }
+    if (metric === 'expenses') {
+      setTrace({
+        title: 'Expenses',
+        subtitle: periodText(),
+        formula: `Sum of expense transactions in ${periodText()}\n= ${money(m.totalExpenses)}`,
+        scope: [`Period: ${periodText()}`, 'Type: expense'],
+        inputs: [
+          { label: 'Period', value: periodText() },
+          { label: 'Total', value: money(m.totalExpenses) },
+        ],
+        breakdown: expenseBreakdown(),
+        filter: { ...pf, type: 'expense' },
+      })
+      return
+    }
+    setTrace({
+      title: 'Kept',
+      subtitle: periodText(),
+      formula: `Income − Expenses for ${periodText()}\n= ${money(m.totalIncome)} − ${money(m.totalExpenses)}\n= ${money(keptAmount())}`,
+      scope: [`Period: ${periodText()}`, 'Includes income and expenses'],
+      inputs: [
+        { label: 'Period', value: periodText() },
+        { label: 'Income', value: money(m.totalIncome) },
+        { label: 'Expenses', value: money(m.totalExpenses) },
+      ],
+      breakdown: [
+        {
+          label: 'Income',
+          value: money(m.totalIncome),
+          dotColor: 'var(--income)',
+          filter: { ...pf, type: 'income' },
+        },
+        {
+          label: 'Expenses',
+          value: money(m.totalExpenses),
+          dotColor: 'var(--expense)',
+          filter: { ...pf, type: 'expense' },
+        },
+      ],
+      filter: pf,
+    })
+  }
+
+  const openMonthTrace = (
+    metric: SummaryMetric,
+    label: string,
+    value: number,
+    monthIso?: string
+  ) => {
+    if (metric === 'networth') {
+      openSummaryTrace('networth')
+      return
+    }
+    const bounds =
+      monthIso && /^\d{4}-\d{2}/.test(monthIso)
+        ? monthBounds(Number(monthIso.slice(0, 4)), Number(monthIso.slice(5, 7)))
+        : periodFilter()
+    const titlePrefix = metric === 'income' ? 'Income' : metric === 'expenses' ? 'Expenses' : 'Kept'
+    const filter: TransactionFilterParams =
+      metric === 'income'
+        ? { ...bounds, type: 'income' }
+        : metric === 'expenses'
+          ? { ...bounds, type: 'expense' }
+          : bounds
+    setTrace({
+      title: `${titlePrefix} · ${label}`,
+      subtitle: 'Last 12 months',
+      formula: `${titlePrefix} in ${label}\n= ${money(value)}`,
+      scope: [`Month: ${label}`],
+      inputs: [
+        { label: 'Month', value: label },
+        { label: titlePrefix, value: money(value) },
+      ],
+      filter,
+    })
+  }
+
+  const openCategoryTrace = (item: { id: string | number; label: string; amount: number }) => {
+    const pf = periodFilter()
+    const cat = expenseCategories().find((c) => c.id === item.id)
+    const total = metrics()?.totalExpenses || 0
+    const share = total > 0 ? `${((item.amount / total) * 100).toFixed(1)}%` : null
+    setTrace({
+      title: item.label,
+      subtitle: `Spending in ${periodText()}`,
+      formula: `Sum of ${item.label} expenses in ${periodText()}\n= ${money(item.amount)}${share ? ` (${share} of period spending)` : ''}`,
+      scope: [`Period: ${periodText()}`, 'Type: expense', `Category: ${item.label}`],
+      inputs: [
+        { label: 'Category', value: item.label },
+        { label: 'Amount', value: money(item.amount) },
+        ...(share ? [{ label: 'Share', value: share }] : []),
+      ],
+      filter: {
+        ...pf,
+        type: 'expense',
+        ...(cat?.categoryId ? { categoryId: cat.categoryId } : { category: item.label }),
+      },
+    })
+  }
+
+  const openDayTrace = (day: HeatDay) => {
+    const label = formatDate(day.date)
+    setTrace({
+      title: `Spending on ${label}`,
+      subtitle: `${focusYm().year} daily spending`,
+      formula: `Sum of expense transactions on ${label}\n= ${money(day.amount)}`,
+      scope: [`Date: ${label}`, 'Type: expense'],
+      inputs: [
+        { label: 'Date', value: label },
+        { label: 'Spent', value: money(day.amount) },
+      ],
+      filter: { from: day.date, to: day.date, type: 'expense' },
+    })
+  }
+
+  const activeTrace = createMemo<CalcTrace | null>(() => {
+    const raw = trace()
+    if (!raw) return null
+    if (raw.title === 'Net Worth') return raw
+    const tag = activeTag()
+    const ds = metrics()?.dataScope
+    const scope = [...(raw.scope ?? [])]
+    if (tag && !scope.some((s) => s.startsWith('Tag:'))) {
+      scope.push(`Tag: #${tag.name}`)
+    }
+    if (ds?.excludedCategories?.length && !scope.some((s) => /excluded:/i.test(s))) {
+      const names = ds.excludedCategories.map((c) => c.name).join(', ')
+      scope.push(`${ds.includeExcluded ? 'Including excluded' : 'Excluded'}: ${names}`)
+    }
+    const shouldExclude = !includeExcluded()
+    const shouldNet = householdProfileIds().length > 1
+    const attachScope = (f?: TransactionFilterParams): TransactionFilterParams | undefined => {
+      if (!f) return f
+      return {
+        ...f,
+        ...(tag && f.tag === undefined ? { tag: tag.id } : {}),
+        ...(shouldExclude && f.excludeExcluded === undefined ? { excludeExcluded: true } : {}),
+        ...(shouldNet && f.netTransfers === undefined ? { netTransfers: true } : {}),
+      }
+    }
+    return {
+      ...raw,
+      scope,
+      filter: attachScope(raw.filter),
+      breakdown: raw.breakdown?.map((item) => ({
+        ...item,
+        filter: attachScope(item.filter),
+      })),
+    }
+  })
 
   const upcomingBills = createMemo(() => {
     const list = metrics()?.upcomingBills ?? []
@@ -298,153 +582,86 @@ export default function DashboardRedesign() {
 
   const recentEntries = createMemo(() => (metrics()?.recentTransactions ?? []).slice(0, 6))
 
+  const earnedBadges = createMemo(() =>
+    [...unlocks()].sort((a, b) => b.unlockedAt.localeCompare(a.unlockedAt)).slice(0, 5)
+  )
+
   const selectedProfileNames = () => state.profiles.map((p) => p.name)
   const circlesProfile = () =>
     circlesProfileName(state.currentProfile?.id ?? 0, householdProfileIds(), state.profiles)
   const toggleIncludeExcluded = () => setIncludeExcluded((v) => !v)
 
-  const netWorthDelta = () => {
-    const delta = metrics()?.momBalanceDelta
+  const buildDelta = (delta: number | null | undefined) => {
     if (delta === undefined || delta === null || period().mode !== 'month') return null
     return monthChange(delta, toYYYYMM(period()), getLocalCurrency())
   }
+  const netWorthDelta = () => buildDelta(metrics()?.momBalanceDelta)
+  const incomeDelta = () => buildDelta(metrics()?.momIncomeDelta)
+  const expenseDelta = () => buildDelta(metrics()?.momExpenseDelta)
+
+  const summaryEmpty = () => {
+    const m = metrics()
+    if (!m || loadingMetrics()) return false
+    return (
+      m.totalIncome === 0 &&
+      m.totalExpenses === 0 &&
+      m.balance === 0 &&
+      (m.recentTransactions?.length ?? 0) === 0
+    )
+  }
+
+  const netWorthLinePoints = createMemo(() => {
+    const data = monthlyData()
+    if (!data) return []
+    const labels = data.labels.slice(-12)
+    const values = data.netWorth.slice(-12)
+    return labels.map((label, i) => ({ label, value: values[i] ?? 0 }))
+  })
 
   const renderOverview = () => (
     <>
       <DashboardNextStep view={guidance} profile={circlesProfile} />
 
       <div class={styles.grid}>
-        <DashboardCard
-          title="Kept each month"
-          sentence={
-            metrics()
-              ? `You kept ${money(keptAmount())} of ${money(metrics()!.totalIncome || 0)} in ${periodText()}.`
-              : `Monthly income and expenses ending ${periodText()}.`
-          }
+        <OverviewHero
+          metric={summaryMetric()}
+          periodLabel={periodText()}
+          income={metrics()?.totalIncome ?? 0}
+          expenses={metrics()?.totalExpenses ?? 0}
+          kept={keptAmount()}
+          netWorth={metrics()?.balance ?? 0}
+          monthlyData={monthlyData()}
           loading={loadingCharts()}
-          loadingVariant="plot"
-          minBodyHeight={250}
           error={chartsError()}
           onRetry={() => void refreshDashboard()}
-          testId="dashboard-charts"
-          tourAnchor="dashboard-charts"
+          onMonthTrace={openMonthTrace}
           class={`${styles.span8} ${styles.heroLeft} ${styles.heroCard}`}
-        >
-          <Show when={monthlyData()}>
-            {(chart) => (
-              <ChartWrapper
-                type="bar"
-                height={250}
-                data={{
-                  labels: chart().monthlyLabels,
-                  datasets: [
-                    {
-                      label: 'Kept',
-                      data: chart().income.map((inc, i) => inc - (chart().expenses[i] ?? 0)),
-                      backgroundColor: theme.getChartColors().primary,
-                      borderRadius: 4,
-                    },
-                  ],
-                }}
-                options={{
-                  plugins: { legend: { display: false } },
-                }}
-              />
-            )}
-          </Show>
-        </DashboardCard>
+        />
 
         <Show when={isVisible('metrics')}>
-          <DashboardCard
-            title="Summary"
-            sentence={`Four figures for ${periodText()}.`}
+          <SummaryCard
+            selected={summaryMetric()}
+            onSelect={selectSummaryMetric}
+            onTrace={openSummaryTrace}
+            periodLabel={periodText()}
+            netWorth={metrics()?.balance ?? 0}
+            income={metrics()?.totalIncome ?? 0}
+            expenses={metrics()?.totalExpenses ?? 0}
+            kept={keptAmount()}
+            netWorthDelta={netWorthDelta()}
+            incomeDelta={incomeDelta()}
+            expenseDelta={expenseDelta()}
+            scope={metrics()?.dataScope ?? null}
+            profiles={selectedProfileNames()}
+            tagName={activeTag()?.name ?? null}
+            onToggleIncludeExcluded={toggleIncludeExcluded}
             loading={loadingMetrics()}
-            minBodyHeight={250}
             error={metricsError()}
+            empty={summaryEmpty()}
+            offline={offline()}
             onRetry={() => void refreshDashboard()}
-            testId="dashboard-metrics"
-            tourAnchor="dashboard-metrics"
             class={`${styles.span4} ${styles.heroRight} ${styles.heroCard} ${styles.phoneFirst}`}
-          >
-            <div class={styles.metricList}>
-              <div class={styles.metricRow} data-test-id="dashboard-metric-networth">
-                <div>
-                  <span class={styles.metricLabel}>
-                    Net worth
-                    <DataScopeInfo
-                      text="Sum of all account balances right now (not period-filtered)"
-                      metricKind="balance"
-                      scope={metrics()?.dataScope ?? null}
-                      profiles={selectedProfileNames()}
-                      testId="dashboard-scope-networth"
-                    />
-                  </span>
-                  <Show when={netWorthDelta()}>
-                    {(delta) => (
-                      <span class={styles.metricDelta} data-test-id="dashboard-metric-change">
-                        {delta().arrow} {delta().amount} {delta().against}
-                      </span>
-                    )}
-                  </Show>
-                </div>
-                <span class={styles.metricValue} data-test-id="dashboard-metric-networth-value">
-                  {money(metrics()?.balance ?? 0)}
-                </span>
-              </div>
-
-              <div class={styles.metricRow} data-test-id="dashboard-metric-income">
-                <span class={styles.metricLabel}>
-                  Income
-                  <DataScopeInfo
-                    text={`Sum of income transactions in ${periodText()}`}
-                    metricKind="income"
-                    scope={metrics()?.dataScope ?? null}
-                    profiles={selectedProfileNames()}
-                    tagName={activeTag()?.name ?? null}
-                    onToggleIncludeExcluded={toggleIncludeExcluded}
-                    testId="dashboard-scope-income"
-                  />
-                </span>
-                <span class={`${styles.metricValue} ${styles.metricIncome}`}>
-                  {money(metrics()?.totalIncome ?? 0)}
-                </span>
-              </div>
-
-              <div class={styles.metricRow} data-test-id="dashboard-metric-expenses">
-                <span class={styles.metricLabel}>
-                  Expenses
-                  <DataScopeInfo
-                    text={`Sum of expense transactions in ${periodText()}`}
-                    metricKind="expense"
-                    scope={metrics()?.dataScope ?? null}
-                    profiles={selectedProfileNames()}
-                    tagName={activeTag()?.name ?? null}
-                    onToggleIncludeExcluded={toggleIncludeExcluded}
-                    testId="dashboard-scope-expenses"
-                  />
-                </span>
-                <span class={`${styles.metricValue} ${styles.metricExpense}`}>
-                  {money(metrics()?.totalExpenses ?? 0)}
-                </span>
-              </div>
-
-              <div class={styles.metricRow} data-test-id="dashboard-metric-balance">
-                <span class={styles.metricLabel}>
-                  Kept
-                  <DataScopeInfo
-                    text={`Income minus expenses in ${periodText()}`}
-                    metricKind="all"
-                    scope={metrics()?.dataScope ?? null}
-                    profiles={selectedProfileNames()}
-                    tagName={activeTag()?.name ?? null}
-                    onToggleIncludeExcluded={toggleIncludeExcluded}
-                    testId="dashboard-scope-balance"
-                  />
-                </span>
-                <span class={styles.metricValue}>{money(keptAmount())}</span>
-              </div>
-            </div>
-          </DashboardCard>
+          />
         </Show>
 
         <div
@@ -456,30 +673,16 @@ export default function DashboardRedesign() {
             title="Where it went"
             sentence={`Spending by category in ${periodText()}.`}
             loading={loadingMetrics()}
-            empty={!loadingMetrics() && expenseCategories().length === 0}
+            empty={!loadingMetrics() && rankedCategoryItems().length === 0}
             emptyMessage={`No categorised expenses in ${periodText()} yet.`}
             class={`${styles.span4} ${styles.tabletHalf}`}
           >
-            <div class={styles.listRows}>
-              <For each={expenseCategories()}>
-                {(cat) => (
-                  <div class={styles.listRow}>
-                    <div style={{ flex: '1 1 auto', 'min-width': 0 }}>
-                      <div class={styles.rowPrimary}>{cat.name}</div>
-                      <div class={styles.barTrack}>
-                        <div
-                          class={styles.barFill}
-                          style={{
-                            width: `${Math.round((cat.amount / maxCategoryAmount()) * 100)}%`,
-                          }}
-                        />
-                      </div>
-                    </div>
-                    <span class={styles.rowAmount}>{money(cat.amount)}</span>
-                  </div>
-                )}
-              </For>
-            </div>
+            <RankedBars
+              sentence={`Spending by category in ${periodText()}.`}
+              items={rankedCategoryItems()}
+              testId="dashboard-where-it-went"
+              onItemTrace={openCategoryTrace}
+            />
           </DashboardCard>
 
           <Show when={isVisible('upcoming-bills')}>
@@ -507,7 +710,7 @@ export default function DashboardRedesign() {
                             <div class={styles.rowMeta}>
                               {dueDateLabel(nextDue(bill))}{' '}
                               <Show when={isSoonestUrgent()} fallback={dueInWords(days())}>
-                                <span class={styles.warmUrgent}>
+                                <span class={styles.warmUrgent} data-warm-touch="true">
                                   <span class={styles.warmDot} aria-hidden="true" />
                                   {dueInWords(days())}
                                 </span>
@@ -565,10 +768,88 @@ export default function DashboardRedesign() {
           </DashboardCard>
         </div>
 
+        <Show when={isVisible('deck-heatmap')}>
+          <DashboardCard
+            title={`Spending by day, ${focusYm().year}`}
+            sentence={`Daily spending intensity across ${focusYm().year}.`}
+            loading={heatmapResource.loading && !heatmapResource.latest}
+            loadingVariant="plot"
+            minBodyHeight={144}
+            error={heatmapResource.error ? "Couldn't load this. Try again." : null}
+            onRetry={() => void refetchHeatmap()}
+            headerAction={
+              <DataScopeInfo
+                text={`Daily spending across ${focusYm().year}`}
+                metricKind="expense"
+                scope={heatmapResource.latest?.dataScope ?? null}
+                profiles={selectedProfileNames()}
+                tagName={activeTag()?.name ?? null}
+                onToggleIncludeExcluded={toggleIncludeExcluded}
+                testId="dashboard-scope-heatmap"
+              />
+            }
+            testId="dashboard-year-grid"
+            class={`${styles.span12} ${styles.desktopOnly}`}
+          >
+            <HeatGrid
+              mode="year"
+              year={focusYm().year}
+              days={heatmapResource.latest?.days ?? []}
+              sentence={`Daily spending across ${focusYm().year}.`}
+              testId="dashboard-year-heatgrid"
+              onDaySelect={openDayTrace}
+            />
+          </DashboardCard>
+        </Show>
+
         <Show when={isVisible('badges')}>
-          <div class={styles.span12}>
-            <BadgeRail />
-          </div>
+          <section
+            class={`${styles.span12} ${styles.badgeStrip}`}
+            data-test-id="badge-rail"
+            aria-label="Badges"
+          >
+            <div class={styles.badgeStripLeft}>
+              <span class={styles.badgeStreak}>{streakLabel(streak())}</span>
+              <Show
+                when={earnedBadges().length > 0}
+                fallback={
+                  <span class={styles.badgeEmpty} data-test-id="badge-rail-empty">
+                    Your first badge lands after three entries in a month.
+                  </span>
+                }
+              >
+                <div class={styles.badgeList}>
+                  <For each={earnedBadges()}>
+                    {(rec) => {
+                      const def = achievementById(rec.id)
+                      return (
+                        <span class={styles.badgeItem}>
+                          <BadgeMedallion
+                            id={def.id}
+                            band={def.band}
+                            size={24}
+                            label={`${def.name}: ${def.rule}`}
+                          />
+                          <span class={styles.badgeName}>{def.name}</span>
+                          <span>{formatDate(rec.earnedOn.slice(0, 7), 'month')}</span>
+                        </span>
+                      )
+                    }}
+                  </For>
+                </div>
+              </Show>
+            </div>
+            <button
+              type="button"
+              class={styles.badgeSeeAll}
+              data-test-id="badges-see-all"
+              onClick={() => {
+                selectFocus('progress')
+              }}
+            >
+              See all
+            </button>
+          </section>
         </Show>
       </div>
     </>
@@ -641,29 +922,21 @@ export default function DashboardRedesign() {
         minBodyHeight={260}
         error={chartsError()}
         onRetry={() => void refreshDashboard()}
+        empty={!loadingCharts() && netWorthLinePoints().length === 0}
+        emptyMessage="No net worth history recorded yet."
         class={`${styles.span8} ${styles.heroLeft} ${styles.heroCard}`}
       >
-        <Show when={monthlyData()}>
-          {(chart) => (
-            <ChartWrapper
-              type="line"
-              height={260}
-              data={{
-                labels: chart().labels,
-                datasets: [
-                  {
-                    label: 'Net worth',
-                    data: chart().netWorth,
-                    borderColor: theme.getChartColors().primary,
-                    fill: false,
-                    tension: 0,
-                  },
-                ],
-              }}
-              options={{ plugins: { legend: { display: false } } }}
-            />
-          )}
-        </Show>
+        <LineChart
+          sentence={`Net worth trajectory ending ${periodText()}.`}
+          seriesLabel="Net worth"
+          points={netWorthLinePoints()}
+          includeZero={false}
+          height={240}
+          testId="wealth-networth-line"
+          onPointTrace={() => {
+            openSummaryTrace('networth')
+          }}
+        />
       </DashboardCard>
 
       <div class={`${styles.span4} ${styles.heroRight}`}>
@@ -732,6 +1005,13 @@ export default function DashboardRedesign() {
         <Match when={focus() === 'wealth'}>{renderWealth()}</Match>
         <Match when={focus() === 'progress'}>{renderProgress()}</Match>
       </Switch>
+
+      <TraceDrawer
+        trace={activeTrace()}
+        onClose={() => {
+          setTrace(null)
+        }}
+      />
     </div>
   )
 }
