@@ -51,6 +51,7 @@ import SankeyChart from '../components/SankeyChart'
 import SectionRail from '../components/SectionRail'
 import TraceDrawer from '../components/TraceDrawer'
 import { TotalsOnlyNote, WidgetBoundary } from '../components/WidgetBoundary'
+import { Writable } from '../components/WriteGate'
 import { api, formatCurrency } from '../core/api'
 import { apiHouseholdGet, listRows } from '../core/api'
 import { householdProfileIds } from '../core/apiProfileScope'
@@ -2076,12 +2077,14 @@ export default function Analytics() {
                   {sankeyData().nodes.length === 0 ? (
                     <div style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:32px;color:var(--text-secondary);text-align:center;">
                       <span>No transactions for {sankeyMonthLabel()}.</span>
-                      <button
-                        style="padding:8px 16px;background:var(--primary);color:var(--on-primary);border:none;border-radius:8px;cursor:pointer;font-size:13px;font-weight:500;"
-                        onClick={goToBudgets}
-                      >
-                        Set budgets
-                      </button>
+                      <Writable>
+                        <button
+                          style="padding:8px 16px;background:var(--primary);color:var(--on-primary);border:none;border-radius:8px;cursor:pointer;font-size:13px;font-weight:500;"
+                          onClick={goToBudgets}
+                        >
+                          Set budgets
+                        </button>
+                      </Writable>
                     </div>
                   ) : (
                     <>
@@ -2096,12 +2099,14 @@ export default function Analytics() {
                             No budgets set for {sankeyMonthLabel()}. Showing this month's spending
                             as the budget.
                           </span>
-                          <button
-                            style="padding:4px 10px;background:var(--primary);color:var(--on-primary);border:none;border-radius:6px;cursor:pointer;font-size:12px;font-weight:500;"
-                            onClick={goToBudgets}
-                          >
-                            Set budgets
-                          </button>
+                          <Writable>
+                            <button
+                              style="padding:4px 10px;background:var(--primary);color:var(--on-primary);border:none;border-radius:6px;cursor:pointer;font-size:12px;font-weight:500;"
+                              onClick={goToBudgets}
+                            >
+                              Set budgets
+                            </button>
+                          </Writable>
                         </div>
                       </Show>
                     </>

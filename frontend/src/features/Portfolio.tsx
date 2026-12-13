@@ -7,6 +7,7 @@ import { createMemo, createSignal, For, Show } from 'solid-js'
 import CategoryOrbits from '../components/Dashboard/CategoryOrbits'
 import { Field, FormNotice, SubmitButton } from '../components/form'
 import OrbitalDivider, { OrbitalAction } from '../components/OrbitalDivider'
+import { Writable } from '../components/WriteGate'
 import {
   apiDelete,
   apiHouseholdGet,
@@ -209,18 +210,20 @@ export default function Portfolio() {
                 </svg>
                 {priceLoading() ? 'Refreshing...' : 'Refresh Prices'}
               </button>
-              <button
-                data-test-id="add-holding-btn"
-                class={`${styles.btn} ${styles.btnPrimary}`}
-                onClick={() => {
-                  holdingForm.openNew()
-                }}
-              >
-                <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
-                </svg>
-                Add Holding
-              </button>
+              <Writable>
+                <button
+                  data-test-id="add-holding-btn"
+                  class={`${styles.btn} ${styles.btnPrimary}`}
+                  onClick={() => {
+                    holdingForm.openNew()
+                  }}
+                >
+                  <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
+                  </svg>
+                  Add Holding
+                </button>
+              </Writable>
             </div>
           </Show>
         </div>
@@ -265,14 +268,16 @@ export default function Portfolio() {
           <div class={styles.emptyState}>
             <p>No holdings yet</p>
             <p>Add your first stock or ETF to start tracking your portfolio.</p>
-            <button
-              class={`${styles.btn} ${styles.btnPrimary}`}
-              onClick={() => {
-                holdingForm.openNew()
-              }}
-            >
-              Add Holding
-            </button>
+            <Writable>
+              <button
+                class={`${styles.btn} ${styles.btnPrimary}`}
+                onClick={() => {
+                  holdingForm.openNew()
+                }}
+              >
+                Add Holding
+              </button>
+            </Writable>
           </div>
         ) : (
           <div class={styles.contentGrid}>
@@ -346,43 +351,47 @@ export default function Portfolio() {
                           </td>
                           <td class={styles.right}>
                             <div class={styles.actions}>
-                              <button
-                                class={`${styles.btn} ${styles.btnSm} ${styles.btnGhost}`}
-                                onClick={() => {
-                                  holdingForm.openEdit(h)
-                                }}
-                                title="Edit"
-                              >
-                                <svg
-                                  width="14"
-                                  height="14"
-                                  fill="none"
-                                  stroke="currentColor"
-                                  stroke-width="2"
-                                  viewBox="0 0 24 24"
+                              <Writable>
+                                <button
+                                  class={`${styles.btn} ${styles.btnSm} ${styles.btnGhost}`}
+                                  onClick={() => {
+                                    holdingForm.openEdit(h)
+                                  }}
+                                  title="Edit"
                                 >
-                                  <path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7" />
-                                  <path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z" />
-                                </svg>
-                              </button>
-                              <button
-                                class={`${styles.btn} ${styles.btnSm} ${styles.btnGhost}`}
-                                onClick={() => {
-                                  if (confirm(`Delete ${h.ticker} holding?`)) deleteHolding(h.id)
-                                }}
-                                title="Delete"
-                              >
-                                <svg
-                                  width="14"
-                                  height="14"
-                                  fill="none"
-                                  stroke="currentColor"
-                                  stroke-width="2"
-                                  viewBox="0 0 24 24"
+                                  <svg
+                                    width="14"
+                                    height="14"
+                                    fill="none"
+                                    stroke="currentColor"
+                                    stroke-width="2"
+                                    viewBox="0 0 24 24"
+                                  >
+                                    <path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7" />
+                                    <path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z" />
+                                  </svg>
+                                </button>
+                              </Writable>
+                              <Writable>
+                                <button
+                                  class={`${styles.btn} ${styles.btnSm} ${styles.btnGhost}`}
+                                  onClick={() => {
+                                    if (confirm(`Delete ${h.ticker} holding?`)) deleteHolding(h.id)
+                                  }}
+                                  title="Delete"
                                 >
-                                  <path d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                                </svg>
-                              </button>
+                                  <svg
+                                    width="14"
+                                    height="14"
+                                    fill="none"
+                                    stroke="currentColor"
+                                    stroke-width="2"
+                                    viewBox="0 0 24 24"
+                                  >
+                                    <path d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                                  </svg>
+                                </button>
+                              </Writable>
                             </div>
                           </td>
                         </tr>

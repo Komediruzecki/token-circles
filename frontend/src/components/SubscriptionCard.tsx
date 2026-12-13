@@ -17,6 +17,7 @@ import { matchBrand } from '../features/subscriptionBrands'
 import { subscriptionCategoryLabel } from '../features/subscriptionFilters'
 import OverflowMenu from './OverflowMenu'
 import styles from './SubscriptionCard.module.css'
+import { Writable } from './WriteGate'
 
 export interface SubscriptionCardBill {
   id: number
@@ -111,22 +112,36 @@ export default function SubscriptionCard(props: SubscriptionCardProps) {
 
         <div class={styles.actions}>
           <Show when={!sub().paid} fallback={<span class={styles.paidBadge}>Paid</span>}>
-            <button
-              class={styles.payBtn}
-              type="button"
-              data-test-id="sub-mark-paid"
-              aria-label={`Mark ${sub().name} paid`}
-              title="Mark paid"
-              disabled={isPaying()}
-              onClick={() => {
-                props.onMarkPaid(sub().id)
-              }}
-            >
-              <Show
-                when={!isPaying()}
-                fallback={
+            <Writable>
+              <button
+                class={styles.payBtn}
+                type="button"
+                data-test-id="sub-mark-paid"
+                aria-label={`Mark ${sub().name} paid`}
+                title="Mark paid"
+                disabled={isPaying()}
+                onClick={() => {
+                  props.onMarkPaid(sub().id)
+                }}
+              >
+                <Show
+                  when={!isPaying()}
+                  fallback={
+                    <svg
+                      class={styles.spin}
+                      width="16"
+                      height="16"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2"
+                      aria-hidden="true"
+                    >
+                      <path d="M12 3a9 9 0 1 0 9 9" stroke-linecap="round" />
+                    </svg>
+                  }
+                >
                   <svg
-                    class={styles.spin}
                     width="16"
                     height="16"
                     viewBox="0 0 24 24"
@@ -135,37 +150,57 @@ export default function SubscriptionCard(props: SubscriptionCardProps) {
                     stroke-width="2"
                     aria-hidden="true"
                   >
-                    <path d="M12 3a9 9 0 1 0 9 9" stroke-linecap="round" />
+                    <circle cx="12" cy="12" r="9" />
+                    <path
+                      d="m8.5 12.2 2.4 2.4 4.6-4.9"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    />
                   </svg>
-                }
-              >
-                <svg
-                  width="16"
-                  height="16"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2"
-                  aria-hidden="true"
-                >
-                  <circle cx="12" cy="12" r="9" />
-                  <path
-                    d="m8.5 12.2 2.4 2.4 4.6-4.9"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                  />
-                </svg>
-              </Show>
-            </button>
+                </Show>
+              </button>
+            </Writable>
           </Show>
 
-          <OverflowMenu
-            label={`More actions for ${sub().name}`}
-            items={[
-              {
-                label: isActive() ? 'Pause' : 'Resume',
-                icon: () =>
-                  isActive() ? (
+          <Writable>
+            <OverflowMenu
+              label={`More actions for ${sub().name}`}
+              items={[
+                {
+                  label: isActive() ? 'Pause' : 'Resume',
+                  icon: () =>
+                    isActive() ? (
+                      <svg
+                        width="15"
+                        height="15"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        aria-hidden="true"
+                      >
+                        <path d="M9 5v14M15 5v14" stroke-linecap="round" />
+                      </svg>
+                    ) : (
+                      <svg
+                        width="15"
+                        height="15"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        aria-hidden="true"
+                      >
+                        <path d="M7 5.5v13l11-6.5z" stroke-linejoin="round" />
+                      </svg>
+                    ),
+                  onSelect: () => {
+                    props.onPause(sub().id)
+                  },
+                },
+                {
+                  label: 'Edit',
+                  icon: () => (
                     <svg
                       width="15"
                       height="15"
@@ -175,74 +210,44 @@ export default function SubscriptionCard(props: SubscriptionCardProps) {
                       stroke-width="2"
                       aria-hidden="true"
                     >
-                      <path d="M9 5v14M15 5v14" stroke-linecap="round" />
-                    </svg>
-                  ) : (
-                    <svg
-                      width="15"
-                      height="15"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="2"
-                      aria-hidden="true"
-                    >
-                      <path d="M7 5.5v13l11-6.5z" stroke-linejoin="round" />
+                      <path
+                        d="M16.5 4.5l3 3L8 19l-4 1 1-4z"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                      />
                     </svg>
                   ),
-                onSelect: () => {
-                  props.onPause(sub().id)
+                  onSelect: () => {
+                    props.onEdit(sub().id)
+                  },
                 },
-              },
-              {
-                label: 'Edit',
-                icon: () => (
-                  <svg
-                    width="15"
-                    height="15"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    aria-hidden="true"
-                  >
-                    <path
-                      d="M16.5 4.5l3 3L8 19l-4 1 1-4z"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                    />
-                  </svg>
-                ),
-                onSelect: () => {
-                  props.onEdit(sub().id)
+                {
+                  label: 'Delete',
+                  danger: true,
+                  icon: () => (
+                    <svg
+                      width="15"
+                      height="15"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2"
+                      aria-hidden="true"
+                    >
+                      <path
+                        d="M4 7h16M9 7V5h6v2m-8 0 1 13h8l1-13"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                      />
+                    </svg>
+                  ),
+                  onSelect: () => {
+                    void confirmDelete()
+                  },
                 },
-              },
-              {
-                label: 'Delete',
-                danger: true,
-                icon: () => (
-                  <svg
-                    width="15"
-                    height="15"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    aria-hidden="true"
-                  >
-                    <path
-                      d="M4 7h16M9 7V5h6v2m-8 0 1 13h8l1-13"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                    />
-                  </svg>
-                ),
-                onSelect: () => {
-                  void confirmDelete()
-                },
-              },
-            ]}
-          />
+              ]}
+            />
+          </Writable>
         </div>
       </div>
     </div>

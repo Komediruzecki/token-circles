@@ -553,6 +553,16 @@
     transition: none;
   }
 }
+/* On a profile the person may not change: dimmed, still pressable, and a press says why. */
+.fabReadOnly {
+  filter: grayscale(0.7);
+  opacity: 0.55;
+}
+.fabReadOnly:hover {
+  filter: grayscale(0.7);
+  transform: none;
+  box-shadow: none;
+}
 
 /* Room at the end of every page for the button: its height, plus its gap from the screen edge
    once below it and once above. Without it a page's last row ended under the button: the content

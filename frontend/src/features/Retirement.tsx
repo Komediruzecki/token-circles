@@ -41,6 +41,7 @@ import Badge from '../components/Badge'
 import ConfirmButton from '../components/ConfirmButton'
 import { Field, FormNotice, SubmitButton } from '../components/form'
 import OrbitalDivider from '../components/OrbitalDivider'
+import { Writable } from '../components/WriteGate'
 import { formatCurrency } from '../core/api'
 import { apiDelete, apiGet, showToast } from '../core/api'
 import { useAppState } from '../core/appStore'
@@ -48,6 +49,7 @@ import { entityVersion } from '../core/dataVersions'
 import { headerAddsShown } from '../core/orbitAdd'
 import { usePageAdds } from '../core/pageAddsRegistry'
 import { refetchOnActive } from '../core/pageVisibility'
+import { activeIsReadOnly } from '../core/profileAccess'
 import { REDESIGN_CAN_OPEN } from '../core/redesignGate'
 import { dialogFocus } from '../utils/dialogFocus'
 import { createRetirementGoalForm } from './retirementGoalForm'
@@ -185,7 +187,7 @@ export default function Retirement() {
           <h1 data-test-id="retirement-header" data-tour="retirement-header">
             Retirement Planning
           </h1>
-          <Show when={!REDESIGN_CAN_OPEN || headerAddsShown()}>
+          <Show when={(!REDESIGN_CAN_OPEN || headerAddsShown()) && !activeIsReadOnly()}>
             <button
               data-test-id="add-retirement-goal-btn"
               data-tour="retirement-add"
@@ -224,14 +226,16 @@ export default function Retirement() {
             <div class={styles.emptyState}>
               <p>No retirement goals yet</p>
               <p>Add your first retirement goal to start planning.</p>
-              <button
-                class={styles.btnPrimary}
-                onClick={() => {
-                  openGoalModal(null)
-                }}
-              >
-                Add Goal
-              </button>
+              <Writable>
+                <button
+                  class={styles.btnPrimary}
+                  onClick={() => {
+                    openGoalModal(null)
+                  }}
+                >
+                  Add Goal
+                </button>
+              </Writable>
             </div>
           ) : (
             <div data-test-id="retirement-goals-grid" class={styles.goalsGrid}>
@@ -270,47 +274,49 @@ export default function Retirement() {
                             )}
                           </Show>
                         </div>
-                        <div class={styles.goalActions}>
-                          <button
-                            data-test-id="retirement-goal-edit-btn"
-                            class={`${styles.btnSm} ${styles.btnGhost}`}
-                            onClick={() => {
-                              openGoalModal(goal)
-                            }}
-                          >
-                            <svg
-                              width="16"
-                              height="16"
-                              fill="none"
-                              stroke="currentColor"
-                              viewBox="0 0 24 24"
-                            >
-                              <path d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-                            </svg>
-                          </button>
-                          <span
-                            data-test-id="retirement-goal-delete-btn"
-                            style={{ display: 'contents' }}
-                          >
-                            <ConfirmButton
+                        <Writable>
+                          <div class={styles.goalActions}>
+                            <button
+                              data-test-id="retirement-goal-edit-btn"
                               class={`${styles.btnSm} ${styles.btnGhost}`}
-                              onConfirm={() => deleteGoal(goal.id)}
-                              message="Delete this retirement goal? This can’t be undone."
-                              aria-label="Delete retirement goal"
-                              label={
-                                <svg
-                                  width="16"
-                                  height="16"
-                                  fill="none"
-                                  stroke="currentColor"
-                                  viewBox="0 0 24 24"
-                                >
-                                  <path d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                                </svg>
-                              }
-                            />
-                          </span>
-                        </div>
+                              onClick={() => {
+                                openGoalModal(goal)
+                              }}
+                            >
+                              <svg
+                                width="16"
+                                height="16"
+                                fill="none"
+                                stroke="currentColor"
+                                viewBox="0 0 24 24"
+                              >
+                                <path d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                              </svg>
+                            </button>
+                            <span
+                              data-test-id="retirement-goal-delete-btn"
+                              style={{ display: 'contents' }}
+                            >
+                              <ConfirmButton
+                                class={`${styles.btnSm} ${styles.btnGhost}`}
+                                onConfirm={() => deleteGoal(goal.id)}
+                                message="Delete this retirement goal? This can’t be undone."
+                                aria-label="Delete retirement goal"
+                                label={
+                                  <svg
+                                    width="16"
+                                    height="16"
+                                    fill="none"
+                                    stroke="currentColor"
+                                    viewBox="0 0 24 24"
+                                  >
+                                    <path d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                                  </svg>
+                                }
+                              />
+                            </span>
+                          </div>
+                        </Writable>
                       </div>
                       <div data-test-id="retirement-goal-balance" class={styles.goalBalance}>
                         <div class={styles.balanceLabel}>Current Amount</div>

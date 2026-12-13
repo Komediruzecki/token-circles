@@ -29,6 +29,9 @@ interface TransactionTableProps {
   // scoped to the active profile and would otherwise fail with "Transaction not found". When
   // omitted (e.g. single-profile callers), nothing is gated.
   activeProfileId?: number
+  // Why no row may change: the active profile is shared with this person as View only or Totals
+  // only (core/profileAccess.ts). Every row is then gated as a foreign one is, with this reason.
+  readOnlyReason?: string | null
 }
 
 // Shown on the disabled controls of a row owned by a different profile.
@@ -44,9 +47,12 @@ export default function TransactionTable(props: TransactionTableProps) {
     for (const a of props.accounts ?? []) m.set(a.id, a.name)
     return m
   })
-  // A row is gated when an active profile is known and the row is owned by a different profile.
+  // A row is gated when no row may change, or when an active profile is known and the row is
+  // owned by a different profile.
   const isForeignRow = (t: Transaction): boolean =>
-    props.activeProfileId !== undefined && t.profile_id !== props.activeProfileId
+    Boolean(props.readOnlyReason) ||
+    (props.activeProfileId !== undefined && t.profile_id !== props.activeProfileId)
+  const lockedHint = () => props.readOnlyReason || FOREIGN_ROW_HINT
   // Only rows the active profile owns can be (de)selected for bulk actions, so a bulk write can
   // never target a foreign-profile row.
   const selectableTransactions = createMemo(() =>
@@ -66,6 +72,7 @@ export default function TransactionTable(props: TransactionTableProps) {
               <input
                 type="checkbox"
                 class={styles.checkbox}
+                disabled={selectableTransactions().length === 0}
                 checked={
                   props.selectedTransactions.length === selectableTransactions().length &&
                   selectableTransactions().length > 0
@@ -150,7 +157,7 @@ export default function TransactionTable(props: TransactionTableProps) {
                     type="checkbox"
                     class={styles.checkbox}
                     disabled={isForeignRow(transaction)}
-                    title={isForeignRow(transaction) ? FOREIGN_ROW_HINT : undefined}
+                    title={isForeignRow(transaction) ? lockedHint() : undefined}
                     checked={props.selectedTransactions.includes(transaction.id)}
                     onChange={(e) => {
                       const checked = e.currentTarget.checked
@@ -314,8 +321,8 @@ export default function TransactionTable(props: TransactionTableProps) {
                   <button
                     class={styles.actionBtn}
                     disabled={isForeignRow(transaction)}
-                    title={isForeignRow(transaction) ? FOREIGN_ROW_HINT : 'Edit'}
-                    aria-label={isForeignRow(transaction) ? FOREIGN_ROW_HINT : 'Edit transaction'}
+                    title={isForeignRow(transaction) ? lockedHint() : 'Edit'}
+                    aria-label={isForeignRow(transaction) ? lockedHint() : 'Edit transaction'}
                     onClick={() => props.onEdit?.(transaction)}
                   >
                     <svg
@@ -336,10 +343,8 @@ export default function TransactionTable(props: TransactionTableProps) {
                   <button
                     class={styles.actionBtn}
                     disabled={isForeignRow(transaction)}
-                    title={isForeignRow(transaction) ? FOREIGN_ROW_HINT : 'Duplicate'}
-                    aria-label={
-                      isForeignRow(transaction) ? FOREIGN_ROW_HINT : 'Duplicate transaction'
-                    }
+                    title={isForeignRow(transaction) ? lockedHint() : 'Duplicate'}
+                    aria-label={isForeignRow(transaction) ? lockedHint() : 'Duplicate transaction'}
                     onClick={() => props.onCopy?.(transaction)}
                   >
                     <svg
@@ -361,8 +366,8 @@ export default function TransactionTable(props: TransactionTableProps) {
                   <button
                     class={styles.actionBtn}
                     disabled={isForeignRow(transaction)}
-                    title={isForeignRow(transaction) ? FOREIGN_ROW_HINT : 'Delete'}
-                    aria-label={isForeignRow(transaction) ? FOREIGN_ROW_HINT : 'Delete transaction'}
+                    title={isForeignRow(transaction) ? lockedHint() : 'Delete'}
+                    aria-label={isForeignRow(transaction) ? lockedHint() : 'Delete transaction'}
                     onClick={() => props.onDelete?.(transaction)}
                   >
                     <svg

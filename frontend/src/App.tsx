@@ -42,6 +42,7 @@ import Spotlight from './components/Spotlight'
 import TotalsOnlyPage from './components/TotalsOnlyPage'
 import TourSelectionModal from './components/TourSelectionModal'
 import { VerifyEmailBanner } from './components/VerifyEmailBanner'
+import { ReadOnlyPage, showReadOnlyNotice, ViewOnlyBanner } from './components/WriteGate'
 import { api, toast, waitsForConfirmLink } from './core/api.js'
 import { EMAIL_UNCONFIRMED_EVENT } from './core/apiFetch'
 import {
@@ -83,7 +84,15 @@ import {
 import { PAGE_ADDS } from './core/pageAdds'
 import { initPeriodSync, orbitOpen, stepPeriod } from './core/periodStore'
 import { clearPlanIntent, setHighlightedPlan, storedPlanIntent } from './core/planIntent'
-import { activeIsTotalsOnly, isTotalsOnly, PROFILE_SELECT_EVENT } from './core/profileAccess'
+import {
+  activeIsReadOnly,
+  activeIsTotalsOnly,
+  activeIsViewOnly,
+  isTotalsOnly,
+  isViewOnly,
+  PROFILE_SELECT_EVENT,
+  readOnlyReason,
+} from './core/profileAccess'
 import { createQuickEntryList } from './core/quickEntryLists'
 import { REDESIGN_CAN_OPEN, redesignShown } from './core/redesignGate'
 import { applyScreenTheme } from './core/screenTheme'
@@ -119,8 +128,12 @@ const OnboardingWizard = lazy(() => import('./components/onboarding/OnboardingWi
  * one: its badges, circles and advice are worked out from the profile's records. The Dashboard and
  * Analytics show the profile's totals. Settings keeps its two parts that belong to the profile
  * (About this space and the record exports) to the owner itself; the calculators read nothing.
+ *
+ * On a profile shared as View only each shows its records under ViewOnlyBanner, with every way to
+ * change one taken off the page (components/WriteGate.tsx). Import is made only of changes, so
+ * ReadOnlyPage stands in for it.
  */
-const TOTALS_ONLY_PAGES: ReadonlySet<string> = new Set([
+const RECORD_PAGES: ReadonlySet<string> = new Set([
   'progress',
   'transactions',
   'budgets',
@@ -199,8 +212,20 @@ export function App() {
   }
   // Touch-friendly quick entry (Guided Orbit), opened by the floating + button.
   const [isGuidedOpen, setIsGuidedOpen] = createSignal(false)
+  // Both quick entries write to the active profile. On a profile shared with this person as View
+  // only or Totals only, every way in (the add button, Ctrl/Cmd+K, N and T, a page's own button)
+  // says why instead, with a press back to their own profile (components/WriteGate.tsx). The
+  // Worker would refuse the save; this saves them filling in an entry first.
+  const openQuickAdd = () => {
+    if (activeIsReadOnly()) showReadOnlyNotice()
+    else setIsQuickAddOpen(true)
+  }
+  const openGuided = () => {
+    if (activeIsReadOnly()) showReadOnlyNotice()
+    else setIsGuidedOpen(true)
+  }
   // A page opens it too (core/orbitAdd.ts): the empty Transactions page, behind the redesign gate.
-  if (REDESIGN_CAN_OPEN) onCleanup(provideQuickEntry(() => setIsGuidedOpen(true)))
+  if (REDESIGN_CAN_OPEN) onCleanup(provideQuickEntry(openGuided))
 
   // What both quick entries offer an entry: the ACTIVE profile's categories and accounts, read
   // while one is open and again whenever the profile or that entity changes, newest answer wins.
@@ -208,6 +233,13 @@ export function App() {
   // refused, and a list kept from before a switch offered the previous profile's. See
   // core/quickEntryLists.ts. Cloud mode needs a session before it can read (avoids a 401).
   const quickEntryOpen = () => isQuickAddOpen() || isGuidedOpen()
+  // Neither entry stays open on a profile the person may not change: a switch to one shuts an entry
+  // left open on the profile before, and so would any way in that skipped the openers above.
+  createEffect(() => {
+    if (!activeIsReadOnly() || !quickEntryOpen()) return
+    setIsQuickAddOpen(false)
+    setIsGuidedOpen(false)
+  })
   // The add fan and a quick entry are never open together: one opening shuts the fan, focus left
   // to the entry (core/orbitAdd.ts). The open fan keeps N and T to itself.
   if (REDESIGN_CAN_OPEN) {
@@ -604,7 +636,7 @@ export function App() {
       const openT = mod && e.shiftKey && (e.key === 't' || e.key === 'T')
       if (openK || openT) {
         e.preventDefault()
-        setIsQuickAddOpen(true)
+        openQuickAdd()
       }
     }
     document.addEventListener('keydown', handleQuickAddKey)
@@ -632,7 +664,7 @@ export function App() {
       e.preventDefault()
       if (shortcut === 'help') setShowShortcuts(true)
       else if (shortcut === 'add') pressOrbitAdd()
-      else setIsGuidedOpen(true)
+      else openGuided()
     }
     // A production build with the gate closed has only "?", which opens the keyboard-shortcuts
     // guide (skipped while typing in a field), as it always has.
@@ -1011,13 +1043,16 @@ export function App() {
   const railShown = REDESIGN_CAN_OPEN && redesignShown()
 
   // The floating quick-add button: the way in with the gate closed, and where it can open, what
-  // holds the add button's place until its chunk is in, or for good if it never comes.
+  // holds the add button's place until its chunk is in, or for good if it never comes. On a profile
+  // the person may not change it holds the add button's place too, dimmed, and a press says why.
   const quickAddButton = () => (
     <button
       class={layoutStyles.fab}
-      onClick={() => setIsGuidedOpen(true)}
+      classList={{ [layoutStyles.fabReadOnly]: activeIsReadOnly() }}
+      onClick={openGuided}
       aria-label="Quick add entry"
-      title="Quick add (or ⌘K for the command bar)"
+      aria-disabled={activeIsReadOnly() ? 'true' : undefined}
+      title={readOnlyReason() ?? 'Quick add (or ⌘K for the command bar)'}
     >
       <svg
         width="24"
@@ -1077,20 +1112,18 @@ export function App() {
   const addButton = REDESIGN_CAN_OPEN
     ? () =>
         orbitAddShown ? (
-          <ChunkBoundary
-            part="add"
-            held={quickAddButton()}
-            failed={<AddFailed />}
-            request={LazyOrbitAdd.preload}
-            focusOnArrival={`#${ORBIT_ADD_BUTTON_ID}`}
-          >
-            <LazyOrbitAdd
-              page={activePage}
-              onAddTransaction={() => {
-                setIsGuidedOpen(true)
-              }}
-            />
-          </ChunkBoundary>
+          // No fan on a profile the person may not change: every chip in it starts a change.
+          <Show when={!activeIsReadOnly()} fallback={quickAddButton()}>
+            <ChunkBoundary
+              part="add"
+              held={quickAddButton()}
+              failed={<AddFailed />}
+              request={LazyOrbitAdd.preload}
+              focusOnArrival={`#${ORBIT_ADD_BUTTON_ID}`}
+            >
+              <LazyOrbitAdd page={activePage} onAddTransaction={openGuided} />
+            </ChunkBoundary>
+          </Show>
         ) : (
           quickAddButton()
         )
@@ -1312,6 +1345,15 @@ export function App() {
                                   title="Its owner shares totals and charts only"
                                 >
                                   totals only
+                                </span>
+                              </Show>
+                              <Show when={isViewOnly(profile)}>
+                                <span
+                                  class={profileStyles.primaryTag}
+                                  data-test-id="profile-view-only-tag"
+                                  title="Its owner shares every record to see, none to change"
+                                >
+                                  view only
                                 </span>
                               </Show>
                             </div>
@@ -1589,12 +1631,23 @@ export function App() {
                         >
                           {/* A page made of single records, on a profile shared with this person
                               as totals only, says why it is empty instead of asking for records
-                              the Worker refuses. */}
+                              the Worker refuses. As View only it shows them, read only, under the
+                              reason; Import, made only of changes, says why it is closed. */}
                           <Show
-                            when={!(TOTALS_ONLY_PAGES.has(name) && activeIsTotalsOnly())}
+                            when={!(RECORD_PAGES.has(name) && activeIsTotalsOnly())}
                             fallback={<TotalsOnlyPage />}
                           >
-                            <Dynamic component={page} data-testid={`page-${name}`} />
+                            <Show
+                              when={!(name === 'import' && activeIsViewOnly())}
+                              fallback={
+                                <ReadOnlyPage what="An import adds records, so it needs a profile you can change." />
+                              }
+                            >
+                              <Show when={RECORD_PAGES.has(name)}>
+                                <ViewOnlyBanner />
+                              </Show>
+                              <Dynamic component={page} data-testid={`page-${name}`} />
+                            </Show>
                           </Show>
                         </ErrorBoundary>
                       </Suspense>
