@@ -3880,6 +3880,13 @@ check')` first, as the cushion and debt cases do.
 
 ### Fixed
 
+- **An App that closes while its start-up waits leaves the profile list, the plan and the setup
+  wizard to the App that is open.** `loadProfiles` wrote the profile stores after its read with no
+  check, and threw once a test's page was gone (an unhandled `ReferenceError` in main's CI). It now
+  checks the App's `disposed` flag, which the start-up also hands to `loadBillingPlan` and
+  `maybeOfferOnboarding`. Tests: `confirmEmailGate.test.tsx` ("an App closed before its start-up
+  answers").
+
 - **The theme script leaves `window.screen` alone.** `public/theme-init.js` is a classic script,
   so its top-level `var screen` (the screen App recorded last time) was a property of `window`
   and replaced the browser's Screen object with a string or null for the life of the page. Code
