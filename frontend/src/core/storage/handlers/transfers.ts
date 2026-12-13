@@ -9,7 +9,13 @@ import {
 } from '../../../../../shared/crossProfileTransfer'
 import { localToday } from '../../../utils/period'
 import { ensureBaseCurrency } from '../baseCurrency'
-import { getDB, keepSourcesOfDeleted, SOURCES_STORE } from '../idb'
+import {
+  getDB,
+  keepSourcesOfDeleted,
+  REVIEWS_STORE,
+  settleReviewsOfDeleted,
+  SOURCES_STORE,
+} from '../idb'
 import { json } from './helpers'
 import type {
   CrossProfileLeg,
@@ -206,7 +212,7 @@ export async function crossProfileTransferDelete(
 
   // Both halves and both balances in one transaction, as the Worker reverses them in one batch.
   const db = await getDB()
-  const tx = db.transaction(['transactions', 'accounts', SOURCES_STORE], 'readwrite')
+  const tx = db.transaction(['transactions', 'accounts', SOURCES_STORE, REVIEWS_STORE], 'readwrite')
   let legs: CrossProfileLeg[]
   try {
     const transactions = tx.objectStore('transactions')
@@ -229,6 +235,10 @@ export async function crossProfileTransferDelete(
     }
     await keepSourcesOfDeleted(
       tx.objectStore(SOURCES_STORE),
+      legs.map((leg) => leg.id)
+    )
+    await settleReviewsOfDeleted(
+      tx.objectStore(REVIEWS_STORE),
       legs.map((leg) => leg.id)
     )
     await tx.done

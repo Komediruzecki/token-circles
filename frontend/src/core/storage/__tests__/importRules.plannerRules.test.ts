@@ -106,7 +106,32 @@ describe('importExecute reads the rule set', () => {
   ]
   const TYPES = { Jar: 'account', Checking: 'account' }
 
-  it('keeps one row of each pair when the rule set says so, unless the request says otherwise', async () => {
+  it('imports both rows of each pair when the rule set says keep-both, unless the request says otherwise', async () => {
+    await putRules({ version: 1, handling: { mirroredMoves: 'keep-both' } })
+    const preview = (await (
+      await importExecute({
+        rows: MOVE_TWICE,
+        mapping: MAPPING,
+        categoryTypes: TYPES,
+        dry_run: true,
+      })
+    ).json()) as Record<string, any>
+    expect(preview).toMatchObject({ imported: 2, linked: 0, linked_indices: [] })
+    expect(preview.handling.mirroredMoves).toBe('keep-both')
+
+    const linked = (await (
+      await importExecute({
+        rows: MOVE_TWICE,
+        mapping: MAPPING,
+        categoryTypes: TYPES,
+        dry_run: true,
+        handling: { mirroredMoves: 'link' },
+      })
+    ).json()) as Record<string, any>
+    expect(linked).toMatchObject({ imported: 1, linked: 1, linked_indices: [0] })
+  })
+
+  it('reads keep-one in the rule set, the setting before linking, as link', async () => {
     await putRules({ version: 1, handling: { mirroredMoves: 'keep-one' } })
     const preview = (await (
       await importExecute({
@@ -116,19 +141,8 @@ describe('importExecute reads the rule set', () => {
         dry_run: true,
       })
     ).json()) as Record<string, any>
-    expect(preview.mirrors_left_out).toEqual([0])
-    expect(preview.handling.mirroredMoves).toBe('keep-one')
-
-    const both = (await (
-      await importExecute({
-        rows: MOVE_TWICE,
-        mapping: MAPPING,
-        categoryTypes: TYPES,
-        dry_run: true,
-        handling: { mirroredMoves: 'keep-both' },
-      })
-    ).json()) as Record<string, any>
-    expect(both.mirrors_left_out).toEqual([])
+    expect(preview).toMatchObject({ imported: 1, linked: 1, linked_indices: [0] })
+    expect(preview.handling.mirroredMoves).toBe('link')
   })
 
   it('creates the accounts the rule set names with its types, beside a category of the same name', async () => {

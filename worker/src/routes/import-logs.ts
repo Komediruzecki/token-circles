@@ -4,6 +4,7 @@ import { requireAuth } from '../auth';
 import { getProfileId, getProfileIds } from '../profile';
 import * as db from '../db';
 import { recomputeBalancesForAccounts } from '../recompute-balances';
+import { undoLinksOfImport } from '../transfer-reviews';
 import { storedBankFormats } from '../../../shared/bankFormats';
 
 // Import session log (migration 0014). The Import page POSTs one row after a successful
@@ -66,15 +67,19 @@ importLogsRoutes.post('/api/import-logs', requireAuth, async (c) => {
 /**
  * Undo one import batch: its source records, then its transactions, in one batch. The sources go
  * as well, unlike any other delete (which keeps a deleted row's sources, so the row stays out of
- * the next import): an undo is a purge, and importing the file again brings the rows back. The
- * second result is the transactions' delete. The MCP's undo_import runs the same.
+ * the next import): an undo is a purge, and importing the file again brings the rows back. Before
+ * that, every link the batch took part in comes apart and the review items and decisions naming
+ * its sources go (transfer-reviews.ts undoLinksOfImport), so a row of another import stays as it
+ * was before linking. `deleted` counts the transactions deleted; `changed` says whether any
+ * balance may have moved. The MCP's undo_import runs the same.
  */
-export function importBatchDeletes(
+export async function importBatchDeletes(
   DB: D1Database,
   profileId: number,
   importId: string
-): Promise<D1Result[]> {
-  return DB.batch([
+): Promise<{ deleted: number; changed: boolean }> {
+  const unlinked = await undoLinksOfImport(DB, profileId, importId);
+  const [, res] = await DB.batch([
     DB.prepare('DELETE FROM transaction_sources WHERE profile_id = ? AND import_id = ?').bind(
       profileId,
       importId
@@ -84,6 +89,8 @@ export function importBatchDeletes(
       importId
     ),
   ]);
+  const deleted = res?.meta?.changes ?? 0;
+  return { deleted, changed: deleted > 0 || unlinked.length > 0 };
 }
 
 // ── DELETE /api/import-logs/:id — undo an import: delete its transactions + the log ──
@@ -103,9 +110,9 @@ importLogsRoutes.delete('/api/import-logs/:id', requireAuth, async (c) => {
 
   let deleted = 0;
   if (log.import_id) {
-    const [, res] = await importBatchDeletes(c.env.DB, pid, log.import_id);
-    deleted = res?.meta?.changes ?? 0;
-    if (deleted > 0) {
+    const undone = await importBatchDeletes(c.env.DB, pid, log.import_id);
+    deleted = undone.deleted;
+    if (undone.changed) {
       const accts = await db.all<{ id: number }>(
         c.env.DB,
         'SELECT id FROM accounts WHERE profile_id = ?',

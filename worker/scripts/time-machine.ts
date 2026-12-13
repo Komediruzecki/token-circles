@@ -93,8 +93,9 @@ export const MOVED: ReadonlyArray<{ table: string; owner: Owner; columns: readon
   {
     table: 'transactions',
     owner: 'profile',
-    columns: ['created_at', 'updated_at', 'reconciled_at'],
+    columns: ['created_at', 'updated_at', 'reconciled_at', 'transfer_reconciled_at'],
   },
+  { table: 'transfer_reviews', owner: 'profile', columns: ['created_at', 'decided_at'] },
   { table: 'reminder_dedup', owner: 'user', columns: ['sent_at'] },
 ];
 
@@ -127,9 +128,12 @@ export const KEPT: Readonly<Record<string, { columns: readonly string[]; why: st
 
 /** Dates a person or their bank chose. Never moved: a date cannot be re-keyed. */
 export const CHOSEN: Readonly<Record<string, readonly string[]>> = {
-  transactions: ['date'],
+  // The day the money left, and the day it arrived when that differs.
+  transactions: ['date', 'transfer_date'],
   // The date the bank or the file gave the row, as a transaction's date is.
   transaction_sources: ['posted_date'],
+  // The transfer a review item proposes, dated as its rows are.
+  transfer_reviews: ['proposed_date', 'proposed_transfer_date'],
   accounts: ['starting_date'],
   bills: ['day_of_month', 'due_date', 'next_due_date', 'last_paid', 'last_paid_date'],
   budgets: ['start_date', 'end_date'],

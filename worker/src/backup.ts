@@ -19,6 +19,35 @@ import {
   storedPlannerRules,
 } from '../../shared/bankImport/rulesSpec';
 import { backfillSourceOf } from '../../shared/transactionSources';
+import { transferPairKey } from '../../shared/transferLinks';
+import { readReviewDetail, writeReviewDetail } from '../../shared/transferReviews';
+
+/**
+ * A review item's detail with its ids moved to the restored ones: the accounts a card top-up could
+ * have reached, and a linked row's accounts and category before linking.
+ */
+function remapReviewDetail(
+  raw: unknown,
+  accountMap: Map<number, number>,
+  categoryMap: Map<number, number>
+): string | null {
+  if (raw === null || raw === undefined || raw === '') return null;
+  const detail = readReviewDetail(raw);
+  const moved = (map: Map<number, number>, id: number | null) =>
+    id === null ? null : (map.get(id) ?? null);
+  return writeReviewDetail({
+    ...detail,
+    destinations: detail.destinations.map((id) => moved(accountMap, id)),
+    restore: detail.restore
+      ? {
+          ...detail.restore,
+          account_id: moved(accountMap, detail.restore.account_id),
+          transfer_account_id: moved(accountMap, detail.restore.transfer_account_id),
+          category_id: moved(categoryMap, detail.restore.category_id),
+        }
+      : null,
+  });
+}
 import { specFromRow, type BankImportRulesRow } from './bank-import-rules';
 import { unlinkTransferHalvesOutside } from './profileData';
 
@@ -61,6 +90,11 @@ export interface BackupData {
    * as the migration did.
    */
   transactionSources: Row[];
+  /**
+   * Transfers to check and decisions on pairs of rows (migration 0046), each naming its rows and
+   * their sources by the backup's ids. A backup made before them has none.
+   */
+  transferReviews: Row[];
   categoryMappings: Row[];
   receipts: Row[];
   receiptFiles: ReceiptFileBackup[];
@@ -100,6 +134,7 @@ const PROFILE_SCOPED_KEYS = [
   'categories',
   'transactions',
   'transactionSources',
+  'transferReviews',
   'accounts',
   'budgets',
   'budgetsZeroBased',
@@ -136,6 +171,7 @@ const PROFILE_TABLES = [
   'retirement_goals',
   'emergency_fund_config',
   'portfolio_holdings',
+  'transfer_reviews',
   'transaction_sources',
   'transactions',
   'tag_rules',
@@ -319,6 +355,7 @@ function normalizeBackup(input: unknown): NormalizedBackup {
     transactionTags,
     transactionSources: rows(data.transactionSources, 'transactionSources'),
     carriesSources: Array.isArray(data.transactionSources),
+    transferReviews: rows(data.transferReviews, 'transferReviews'),
     categoryMappings: rows(data.categoryMappings, 'categoryMappings'),
     receipts: rows(data.receipts, 'receipts'),
     receiptFiles,
@@ -419,6 +456,14 @@ function validateBackup(data: NormalizedBackup): Map<number, Uint8Array> {
   data.transactionSources.forEach((row, index) =>
     requireReference(row, 'transaction_id', transactionIds, `transactionSources[${index}]`)
   );
+  // A decision keeps its pair after a row of it was deleted: its transaction ids may be empty. An
+  // account it proposed may be deleted since (it comes back empty), and a source it names that the
+  // file lacks drops the item at restore.
+  data.transferReviews.forEach((row, index) => {
+    const context = `transferReviews[${index}]`;
+    requireReference(row, 'first_transaction_id', transactionIds, context);
+    requireReference(row, 'second_transaction_id', transactionIds, context);
+  });
   data.tagRules.forEach((row, index) =>
     requireReference(row, 'tag_id', tagIds, `tagRules[${index}]`, false)
   );
@@ -551,6 +596,7 @@ export async function exportBackup(env: Env, userId: number, pids: number[]): Pr
     tagRules,
     transactionTags,
     transactionSources,
+    transferReviews,
     categoryMappings,
     receipts,
     balanceHistoryRows,
@@ -592,6 +638,7 @@ export async function exportBackup(env: Env, userId: number, pids: number[]): Pr
       ...pids
     ),
     scoped('transaction_sources', 'ORDER BY id'),
+    scoped('transfer_reviews', 'ORDER BY id'),
     scoped('category_mappings'),
     scoped('receipts'),
     child('account_balance_history', 'accounts', 'account_id'),
@@ -702,6 +749,7 @@ export async function exportBackup(env: Env, userId: number, pids: number[]): Pr
     tagRules,
     transactionTags,
     transactionSources,
+    transferReviews,
     categoryMappings,
     receipts: includedReceipts,
     receiptFiles,
@@ -1035,15 +1083,20 @@ export async function restoreBackup(
     // deleted. A backup made before sources carries none: each imported row it puts back gets the
     // source migration 0045 gave every imported row (backfillSourceOf). Those are made, not
     // restored, so rows_restored leaves them out, as local-first counts only the file's rows.
+    let sourceMap = new Map<number, number>();
     if (data.carriesSources) {
-      await insertRows('transaction_sources', data.transactionSources, (row, index) => ({
-        ...withProfile(row, `transactionSources[${index}]`),
-        transaction_id: mapped(
-          transactionMap,
-          row.transaction_id,
-          `transactionSources[${index}].transaction_id`
-        ),
-      }));
+      sourceMap = await insertMappedRows(
+        'transaction_sources',
+        data.transactionSources,
+        (row, index) => ({
+          ...withProfile(row, `transactionSources[${index}]`),
+          transaction_id: mapped(
+            transactionMap,
+            row.transaction_id,
+            `transactionSources[${index}].transaction_id`
+          ),
+        })
+      );
     } else {
       const now = new Date().toISOString();
       const made = data.transactions.flatMap((row) => {
@@ -1062,6 +1115,36 @@ export async function restoreBackup(
         await Promise.all(made.map((row) => prepareInsert(DB, 'transaction_sources', row)))
       );
     }
+    // Review items and decisions follow their rows and sources to the new ids, the pair key made
+    // again from the new source ids. One naming a source the file lacks is about rows that can no
+    // longer pair, and is left out.
+    const reviews = data.transferReviews.filter(
+      (row) =>
+        sourceMap.has(Number(row.first_source_id)) && sourceMap.has(Number(row.second_source_id))
+    );
+    await insertRows('transfer_reviews', reviews, (row, index) => {
+      const first = sourceMap.get(Number(row.first_source_id))!;
+      const second = sourceMap.get(Number(row.second_source_id))!;
+      return {
+        ...withProfile(row, `transferReviews[${index}]`),
+        first_transaction_id: mapped(
+          transactionMap,
+          row.first_transaction_id,
+          `transferReviews[${index}].first_transaction_id`
+        ),
+        second_transaction_id: mapped(
+          transactionMap,
+          row.second_transaction_id,
+          `transferReviews[${index}].second_transaction_id`
+        ),
+        first_source_id: first,
+        second_source_id: second,
+        pair_key: transferPairKey(first, second),
+        proposed_from_account_id: accountMap.get(Number(row.proposed_from_account_id)) ?? null,
+        proposed_to_account_id: accountMap.get(Number(row.proposed_to_account_id)) ?? null,
+        detail: remapReviewDetail(row.detail, accountMap, categoryMap),
+      };
+    });
     await insertRows('tag_rules', data.tagRules, (row, index) => ({
       ...withProfile(row, `tagRules[${index}]`),
       tag_id: mapped(tagMap, row.tag_id, `tagRules[${index}].tag_id`, false),

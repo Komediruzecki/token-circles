@@ -31,6 +31,9 @@ const ARGS: Record<string, Record<string, unknown>> = {
   undo_import: { importId: 'a-batch' },
   list_deleted_sources: {},
   restore_deleted_sources: { all: true },
+  list_transfer_reviews: {},
+  decide_transfer_review: { section: 'pair', action: 'keep_apart', dryRun: false },
+  unlink_transfer: { transactionId: 97001, dryRun: false },
   get_bank_import_rules: {},
   upsert_bank_import_rules: {
     categoryRules: [{ category: 'Intruder', keywords: ['evil'] }],

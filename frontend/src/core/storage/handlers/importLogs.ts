@@ -6,6 +6,7 @@
 import { storedBankFormats } from '../../../../../shared/bankFormats'
 import { getDB, removeSourcesOfImport, SOURCES_STORE } from '../idb'
 import { adapter, idParam, json } from './helpers'
+import { undoLinksOfImport } from './transferReviews'
 
 export async function importLogsList(): Promise<Response> {
   const db = await getDB()
@@ -59,6 +60,9 @@ export async function importLogsDelete(params: Record<string, string>): Promise<
   const importId = typeof log.import_id === 'string' ? log.import_id : ''
   let deleted = 0
   if (importId) {
+    // The links the import took part in come apart first, and the review items naming its
+    // sources go, as on the Worker (importBatchDeletes).
+    const unlinked = await undoLinksOfImport(pid, importId)
     // The rows and their sources go together, as the Worker deletes them in one batch.
     const tx = db.transaction(['transactions', SOURCES_STORE], 'readwrite')
     const transactions = tx.objectStore('transactions')
@@ -71,7 +75,7 @@ export async function importLogsDelete(params: Record<string, string>): Promise<
     }
     await removeSourcesOfImport(tx.objectStore(SOURCES_STORE), pid, importId)
     await tx.done
-    if (deleted > 0) await adapter.recomputeBalances(pid)
+    if (deleted > 0 || unlinked) await adapter.recomputeBalances(pid)
   }
   await db.delete('import_logs', logId)
   return json({ deleted, import_id: importId || null })

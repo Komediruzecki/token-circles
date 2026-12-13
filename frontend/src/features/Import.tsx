@@ -403,6 +403,8 @@ export default function Import() {
                           rows_skipped_invalid?: number
                           skipped_rows?: LoggedSkippedRow[]
                           rows_left_out_mirrored?: number
+                          rows_linked?: number
+                          transfers_to_check?: number
                           issues?: string[]
                           rows_with_warnings?: number
                         })
@@ -507,6 +509,18 @@ export default function Import() {
                         <span>
                           Rows left out as the second record of a move between your accounts:{' '}
                           {details!.rows_left_out_mirrored}
+                        </span>
+                      )}
+                      {(details?.rows_linked ?? 0) > 0 && (
+                        <span>
+                          Rows linked into a transfer as the other account's record of the move:{' '}
+                          {details!.rows_linked}
+                        </span>
+                      )}
+                      {(details?.transfers_to_check ?? 0) > 0 && (
+                        <span>
+                          Pairs of rows left in the transfers to check:{' '}
+                          {details!.transfers_to_check}
                         </span>
                       )}
                       <For each={details?.issues ?? []}>{(message) => <span>{message}</span>}</For>

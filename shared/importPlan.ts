@@ -49,8 +49,11 @@
  * source made, and deletes nothing.
  *
  * A ledger fed from several accounts' statements can hold one move between two of them twice,
- * once from each statement. Such pairs are found and named, and both rows import unless the rules
- * say to keep one of each pair: two equal moves a day apart also happen.
+ * once from each statement. The matcher (shared/transferLinks.ts) reads the incoming rows with the
+ * profile's stored rows inside the review window: a pair that is each other's only candidate within
+ * the link window becomes one transfer row with two source records, and the other candidates wait
+ * for review, both rows imported as they are. `handling.mirroredMoves` `keep-both` imports both rows
+ * of every pair and names the pairs, as before linking; `keep-one` is read as `link`.
  */
 import { ACCOUNT_MESSAGES, DEFAULT_ACCOUNT_TYPE, readAccountType } from './accountSchema';
 import { categoryForImportRow } from './importCategories';
@@ -64,6 +67,22 @@ import {
 } from './importRowChecks';
 import { importRowLabel } from './importRowLabel';
 import { transactionInvariantError } from './transactionInvariant';
+import { isTransfer, resolveCounterpart } from './bankImport/transferRules';
+import {
+  DEFAULT_LINK_WINDOW_DAYS,
+  DEFAULT_REVIEW_WINDOW_DAYS,
+  effectiveLinkSettings,
+  linkedDescription,
+  linkedNoteLabel,
+  linkedNoteLine,
+  linkedNotes,
+  linkDayNumber,
+  matchTransfers,
+  proposalDigest,
+  readAutoLinkFrom,
+  readWindowDays,
+  transferReviewReason,
+} from './transferLinks';
 import {
   bookedWithinPending,
   DEFAULT_SOURCE_CONNECTION,
@@ -84,6 +103,13 @@ import {
 import type { AccountType } from './accountSchema';
 import type { ImportNote, ImportRowWarning } from './importRowChecks';
 import type { SourceConnection, SourceSide, SourceState } from './transactionSources';
+import type { TransferRuleSet } from './bankImport/types';
+import type {
+  LinkCandidate,
+  LinkMatch,
+  StoredPairDecision,
+  TransferReviewReason,
+} from './transferLinks';
 
 /** One sheet row, by field. Cells keep the shape the sheet gave them. */
 export type ImportRowFields = Partial<
@@ -122,6 +148,13 @@ export interface ExistingImportTransaction {
   imported: boolean;
   /** The Means of Payment cell it was imported from, where the runtime stored it. */
   means_of_payment?: unknown;
+  /** Linking reads these (shared/transferLinks.ts). A runtime that leaves them out links nothing. */
+  transfer_account_id?: number | null;
+  category_id?: number | null;
+  notes?: unknown;
+  transfer_date?: unknown;
+  /** One half of a transfer between profiles (migration 0043): never linked within a profile. */
+  transfer_group_id?: unknown;
 }
 
 /** A source record already in the profile (shared/transactionSources.ts), as matching reads it. */
@@ -143,14 +176,40 @@ export interface ExistingImportSource {
   occurrence?: unknown;
   state: unknown;
   status: unknown;
+  /** Which side of its transaction it records: `from`, `to` or `both`. */
+  side?: unknown;
+  /** The Type and Category cells the row gave (migration 0046); empty on older sources. */
+  raw_type?: unknown;
+  raw_category?: unknown;
+  raw_counterparty?: unknown;
+}
+
+/** A stored decision or open item for a pair of rows (`transfer_reviews`), as linking reads it. */
+export interface ExistingTransferReview {
+  pair_key: unknown;
+  status: unknown;
+  proposed_from_account_id?: unknown;
+  proposed_to_account_id?: unknown;
+  proposed_amount?: unknown;
+  proposed_currency?: unknown;
+  proposed_date?: unknown;
+  proposed_transfer_date?: unknown;
 }
 
 export interface ImportCatalog {
   accounts: ReadonlyArray<{ id: number; name: string }>;
-  categories: ReadonlyArray<{ id: number; name: string; type?: string | null }>;
+  categories: ReadonlyArray<{
+    id: number;
+    name: string;
+    type?: string | null;
+    /** "Exclude from totals & charts" (migration 0042): the same such category on both rows signals a move. */
+    exclude_from_totals?: unknown;
+  }>;
   transactions: ReadonlyArray<ExistingImportTransaction>;
   /** The profile's source records. None: every stored transaction is matched as it reads now. */
   sources?: ReadonlyArray<ExistingImportSource>;
+  /** The profile's transfers to check and decisions: a decided pair is never linked again. */
+  reviews?: ReadonlyArray<ExistingTransferReview>;
 }
 
 export interface ImportPlanOptions {
@@ -202,6 +261,19 @@ export interface ImportPlanOptions {
    * out does not shift another's. Absent: counted over the rows sent.
    */
   occurrences?: ReadonlyArray<unknown> | null;
+  /**
+   * For a bank statement's rows (`source.statement`): the account each row's statement is of, by
+   * name, by index. A statement's transfer row names both accounts, and only this says which side
+   * of the move the statement records. Absent, or empty for a row: the one account every income
+   * and expense row of the import books to, when there is exactly one.
+   */
+  statementAccounts?: ReadonlyArray<unknown> | null;
+  /**
+   * The profile's transfer rules (keywords, own accounts, card fragments): a pair of an outflow and
+   * an inflow whose text names one is signalled as a move (shared/transferLinks.ts). Absent: no
+   * row carries that signal.
+   */
+  transferRules?: TransferRuleSet | null;
 }
 
 /**
@@ -224,43 +296,84 @@ export interface ImportHandling {
   /** A category in Means of Payment and an account in Category: booked to the account, in it. */
   swappedColumns: 'reread' | 'as-written';
   /**
-   * Two rows that look like one move recorded from both accounts' statements: the same two
-   * accounts, amount and currency, dates at most MIRROR_WINDOW_DAYS apart, and not the same line
-   * twice. `keep-both` imports both and names the pairs; `keep-one` imports one row of each.
+   * Two rows that look like one move recorded twice, once from each account (shared/
+   * transferLinks.ts). `link`: a pair that is each other's only candidate within `linkWindowDays`
+   * becomes one transfer with two sources, and the other candidates wait for review. `keep-both`:
+   * both rows of every pair import, and the pairs are named. `keep-one`, the setting before
+   * linking, is read as `link`.
    */
-  mirroredMoves: 'keep-both' | 'keep-one';
+  mirroredMoves: 'link' | 'keep-both' | 'keep-one';
+  /** Two rows at most this many days apart may link on their own. */
+  linkWindowDays: number;
+  /** Two rows at most this many days apart are offered for review (never less than the above). */
+  reviewWindowDays: number;
+  /** Pairs dated before this day (YYYY-MM-DD) never link on their own. Null: every pair may. */
+  autoLinkFrom: string | null;
 }
 
 export const DEFAULT_IMPORT_HANDLING: ImportHandling = {
   accountInCategory: 'transfer',
   transferWithCategory: 'reread',
   swappedColumns: 'reread',
-  mirroredMoves: 'keep-both',
+  mirroredMoves: 'link',
+  linkWindowDays: DEFAULT_LINK_WINDOW_DAYS,
+  reviewWindowDays: DEFAULT_REVIEW_WINDOW_DAYS,
+  autoLinkFrom: null,
 };
 
-/** How far apart, in days, the two records of one move between accounts can be dated. */
-export const MIRROR_WINDOW_DAYS = 2;
+/** The settings that take one of a few words. */
+export type ImportHandlingChoice =
+  'accountInCategory' | 'transferWithCategory' | 'swappedColumns' | 'mirroredMoves';
 
-/** The choices each part of the handling takes. */
+/** The choices each of those takes. */
 export const IMPORT_HANDLING_CHOICES: {
-  readonly [K in keyof ImportHandling]: ReadonlyArray<ImportHandling[K]>;
+  readonly [K in ImportHandlingChoice]: ReadonlyArray<ImportHandling[K]>;
 } = {
   accountInCategory: ['transfer', 'category'],
   transferWithCategory: ['reread', 'hold'],
   swappedColumns: ['reread', 'as-written'],
-  mirroredMoves: ['keep-both', 'keep-one'],
+  mirroredMoves: ['link', 'keep-both', 'keep-one'],
 };
+
+/** Every handling setting, the choices first, then the link windows and the link-from date. */
+export const IMPORT_HANDLING_SETTINGS: ReadonlyArray<keyof ImportHandling> = [
+  'accountInCategory',
+  'transferWithCategory',
+  'swappedColumns',
+  'mirroredMoves',
+  'linkWindowDays',
+  'reviewWindowDays',
+  'autoLinkFrom',
+];
+
+/**
+ * One handling setting as a request or a rule set gives it, read, or undefined when the value is not
+ * one it takes. A choice is matched without case; a window is a whole number of days; the link-from
+ * date is a day, YYYY-MM-DD, or empty or null to unset it.
+ */
+export function readImportHandlingSetting(
+  setting: string,
+  value: unknown
+): ImportHandling[keyof ImportHandling] | undefined {
+  if (setting === 'linkWindowDays' || setting === 'reviewWindowDays') {
+    return readWindowDays(value) ?? undefined;
+  }
+  if (setting === 'autoLinkFrom') return readAutoLinkFrom(value);
+  if (!Object.prototype.hasOwnProperty.call(IMPORT_HANDLING_CHOICES, setting)) return undefined;
+  const choices = IMPORT_HANDLING_CHOICES[setting as ImportHandlingChoice] as readonly string[];
+  const choice = typeof value === 'string' ? value.trim().toLowerCase() : '';
+  return choices.includes(choice) ? (choice as ImportHandling[keyof ImportHandling]) : undefined;
+}
 
 /** The parts of a request's or a rule set's handling the planner knows. Anything else is dropped. */
 export function readImportHandling(value: unknown): Partial<ImportHandling> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
   const given = value as Record<string, unknown>;
-  const out: Record<string, string> = {};
-  for (const [key, choices] of Object.entries(IMPORT_HANDLING_CHOICES)) {
-    const choice = given[key];
-    if (typeof choice === 'string' && (choices as readonly string[]).includes(choice)) {
-      out[key] = choice;
-    }
+  const out: Record<string, unknown> = {};
+  for (const setting of IMPORT_HANDLING_SETTINGS) {
+    if (!Object.prototype.hasOwnProperty.call(given, setting)) continue;
+    const read = readImportHandlingSetting(setting, given[setting]);
+    if (read !== undefined) out[setting] = read;
   }
   return out as Partial<ImportHandling>;
 }
@@ -301,6 +414,11 @@ export interface PlannedRow {
   beneficiary: string;
   payor: string;
   notes: string;
+  /**
+   * The day the money reached `transferAccount`, when it differs from `date`: set on a row that
+   * links with another row of this import (`links`). Null otherwise.
+   */
+  transferDate: string | null;
   /** The source record the row gets, written with its transaction. */
   source: PlannedSource;
 }
@@ -320,6 +438,9 @@ export interface PlannedSource {
   /** The Means of Payment cell. */
   rawAccount: string;
   rawCounterparty: string;
+  /** The Type and Category cells, as given: what unlink reads the row from again. */
+  rawType: string;
+  rawCategory: string;
   /** The row's cells as JSON. */
   rawRow: string;
   /** The raw fingerprint of those cells (rawFingerprint); null when the row came with none. */
@@ -347,6 +468,8 @@ export interface PlannedSourceUpdate {
   rawDescription: string;
   rawAccount: string;
   rawCounterparty: string;
+  rawType: string;
+  rawCategory: string;
   rawRow: string;
   rawFingerprint: string | null;
   occurrence: number | null;
@@ -370,6 +493,106 @@ export interface ImportRevertedRow {
   transactionId: number;
 }
 
+/** A row a link or a review names: an incoming row of this import, or a stored transaction. */
+export type LinkRowRef = { index: number } | { transactionId: number; sourceId: number };
+
+/** The move a link or a review proposes. Accounts this import creates are named by key. */
+export interface PlannedTransferProposal {
+  from: AccountRef | null;
+  to: AccountRef | null;
+  amount: number;
+  currency: string;
+  /** The day the money left `from`. */
+  date: string;
+  /** The day it reached `to`, when that differs; else null. */
+  transferDate: string | null;
+  description: string;
+}
+
+/**
+ * A stored row's values before linking changed them: undo and unlink put back each one that still
+ * reads as linking left it.
+ */
+export interface LinkRestore {
+  type: string;
+  account: AccountRef | null;
+  transferAccount: AccountRef | null;
+  /** A stored row's category. */
+  categoryId: number | null;
+  /** This import's own row's category, by name: the runtime finds its id when it writes. */
+  categoryName: string;
+  date: string;
+  transferDate: string | null;
+  description: string;
+  notes: string;
+  /** The labelled line linking added to the notes, if it added one. */
+  noteLine: string | null;
+}
+
+/**
+ * An incoming row whose move is already recorded by the kept row: it is not inserted, and its source
+ * record joins the kept transaction with its own side.
+ */
+export interface PlannedLink {
+  /** The incoming row that is not inserted. */
+  index: number;
+  /** The row the pair becomes: one this import inserts, or a stored transaction. */
+  kept: LinkRowRef;
+  shape: 'a' | 'b';
+  /** The incoming row's source, as it would have been written with its own row. */
+  source: PlannedSource;
+  proposal: PlannedTransferProposal;
+  /**
+   * A stored kept row's fields after linking. Null when the kept row is one of this import's, whose
+   * planned row already reads as linked.
+   */
+  update: {
+    id: number;
+    type: 'transfer';
+    account: AccountRef;
+    transferAccount: AccountRef;
+    date: string;
+    transferDate: string | null;
+    description: string;
+    notes: string;
+  } | null;
+  /** The kept row's values before linking (for this import's own row: as it would have read). */
+  restore: LinkRestore;
+  detail: PlannedPairDetail;
+}
+
+/**
+ * What a review item or a linked pair records besides its proposal (shared/transferReviews.ts
+ * TransferReviewDetail, with accounts this import creates named by key).
+ */
+export interface PlannedPairDetail {
+  /** Why the pair waits, by code: none for a pair that linked. */
+  reasons: TransferReviewReason[];
+  /** Days between the two rows. */
+  gap: number;
+  shape: 'a' | 'b' | 'c';
+  /** Both rows read the whole move (shape b, and every card top-up). */
+  bothMoves: boolean;
+  /** The leg the second row records: the money leaving, or arriving. */
+  secondLeg: 'from' | 'to';
+  /** The second row is a line of one account's statement: its note label says so. */
+  secondStatement: boolean;
+  /** For a card top-up: the account the first row names as the destination, then the second's. */
+  destinations: Array<AccountRef | null>;
+}
+
+/** A pair that may be one move: both rows import as they are, and the pair waits for a person. */
+export interface PlannedReview {
+  kind: 'pair' | 'card_wallet';
+  /** The row PR 2's order keeps, then the other. */
+  first: LinkRowRef;
+  second: LinkRowRef;
+  /** Why it waits, in words. */
+  reason: string;
+  proposal: PlannedTransferProposal;
+  detail: PlannedPairDetail;
+}
+
 export type ImportIssueKind =
   | 'expense_in_income_category'
   | 'expense_into_account'
@@ -381,6 +604,7 @@ export type ImportIssueKind =
   | 'resolution_changed'
   | 'unknown_account'
   | 'mirrored_move'
+  | 'transfer_review'
   | 'deleted_before'
   | 'pending_booked'
   | 'reverted';
@@ -405,11 +629,13 @@ export interface ImportIssue {
 
 /** Two rows that look like one move between two accounts, recorded once from each account. */
 export interface ImportMirrorPair {
-  /** The row that imports when one row of each pair is kept, as an index into the rows. */
-  kept: number;
-  /** The other row: left out when one row of each pair is kept. */
+  /** The row the pair becomes, as an index into the rows; null when it is a stored transaction. */
+  kept: number | null;
+  /** The stored transaction the pair becomes, when the kept row is already in the app. */
+  keptTransactionId: number | null;
+  /** The other row: its source joins the kept row, which is all of it that is stored. */
   other: number;
-  /** The kept row is already in the app, so the other row is a second copy of a stored move. */
+  /** The kept row is already in the app, so the other row is a second record of a stored move. */
   keptInApp: boolean;
   /** The accounts the money moves from and to, as the profile or the mapping step names them. */
   from: string;
@@ -419,6 +645,8 @@ export interface ImportMirrorPair {
   /** Each row's date, YYYY-MM-DD. */
   keptDate: string;
   otherDate: string;
+  /** The day the money reached `to`, when that differs from the day it left; else null. */
+  transferDate: string | null;
 }
 
 export interface ImportAccountError {
@@ -442,8 +670,12 @@ export interface ImportPlan {
   rowWarnings: ImportRowWarning[];
   notes: ImportNote[];
   duplicates: number[];
-  /** Rows left out as the second record of a move another row records (`mirroredMoves`). */
-  mirrorsLeftOut: number[];
+  /** Incoming rows that are a second record of a move: each joins its kept row (`links`). */
+  linked: number[];
+  /** What linking writes: each row in `linked`, its kept row and the source it adds. */
+  links: PlannedLink[];
+  /** Pairs that wait for a person. Both rows of each are imported or already stored. */
+  reviews: PlannedReview[];
   /** Sources the rows change instead of adding rows: pending rows that booked, reverted ones. */
   sourceUpdates: PlannedSourceUpdate[];
   /** Rows that booked a pending transaction already in the app, as indices. */
@@ -527,8 +759,15 @@ export function importIssueMessage(
   rows: number,
   names: readonly string[],
   preview: boolean,
-  /** For `mirrored_move`: how many pairs, and whether one row of each was left out. */
-  pairing: { pairs: number; leftOut: boolean } = { pairs: 0, leftOut: false }
+  /**
+   * For `mirrored_move`: how many pairs, whether each became one transfer, and the link window.
+   * For `transfer_review`: how many pairs wait.
+   */
+  pairing: { pairs: number; linked: boolean; windowDays: number } = {
+    pairs: 0,
+    linked: false,
+    windowDays: DEFAULT_LINK_WINDOW_DAYS,
+  }
 ): string {
   const one = rows === 1;
   const list = listOf(names);
@@ -580,25 +819,33 @@ export function importIssueMessage(
       return `${n} ${has} ${list} as ${its} Means of Payment, which ${single ? 'is not an account' : 'are not accounts'}, so ${imports} with no account. To create ${single ? 'it' : 'them'}, set ${list} to Account in the mapping step.`;
     case 'mirrored_move': {
       const onePair = pairing.pairs === 1;
-      const found = `${pairing.pairs} ${onePair ? 'pair of rows looks' : 'pairs of rows look'} like the same move recorded twice, once from each account (${list}): same accounts, same amount, dates at most ${MIRROR_WINDOW_DAYS} days apart.`;
-      if (pairing.leftOut) {
+      const days = `${pairing.windowDays} ${pairing.windowDays === 1 ? 'day' : 'days'}`;
+      const found = `${pairing.pairs} ${onePair ? 'move was' : 'moves were'} recorded twice, once from each account (${list}): same accounts, same amount, dates at most ${days} apart.`;
+      if (pairing.linked) {
         if (preview) {
           return onePair
-            ? `${found} One row imports and the other stays out. If they are really two moves, import both.`
-            : `${found} One row of each pair imports and the other stays out. If a pair is really two moves, import both rows.`;
+            ? `${found} The two rows import as one transfer, and both keep their source.`
+            : `${found} Each pair imports as one transfer, and every row keeps its source.`;
         }
         return onePair
-          ? `${found} One row was imported and the other left out.`
-          : `${found} One row of each pair was imported and the other left out.`;
+          ? `${found} The two rows were linked into one transfer, and both kept their source.`
+          : `${found} Each pair was linked into one transfer, and every row kept its source.`;
       }
       if (preview) {
         return onePair
-          ? `${found} Both rows import, so the move counts twice. If they are one move, keep one of them.`
-          : `${found} Both rows of each pair import, so each of these moves counts twice. If a pair is one move, keep one row of each pair.`;
+          ? `${found} Both rows import, so the move counts twice. To count it once, link the pair.`
+          : `${found} Both rows of each pair import, so each of these moves counts twice. To count each once, link the pairs.`;
       }
       return onePair
-        ? `${found} Both rows were imported, so the move counts twice. To fix it, delete this import under Recent imports and import again keeping one of them, or list the move once in the sheet.`
-        : `${found} Both rows of each pair were imported, so each of these moves counts twice. To fix it, delete this import under Recent imports and import again keeping one row of each pair, or list each move once in the sheet.`;
+        ? `${found} Both rows were imported, so the move counts twice. To fix it, delete this import under Recent imports and import again linking the pair.`
+        : `${found} Both rows of each pair were imported, so each of these moves counts twice. To fix it, delete this import under Recent imports and import again linking the pairs.`;
+    }
+    case 'transfer_review': {
+      const onePair = pairing.pairs === 1;
+      const what = `${pairing.pairs} ${onePair ? 'pair of rows' : 'pairs of rows'} may be one move recorded twice, but not surely enough to link on ${onePair ? 'its' : 'their'} own.`;
+      return preview
+        ? `${what} The rows import as they are, and ${onePair ? 'the pair waits' : 'the pairs wait'} in the transfers to check.`
+        : `${what} The rows were imported as they are, and ${onePair ? 'the pair waits' : 'the pairs wait'} in the transfers to check.`;
     }
   }
 }
@@ -614,6 +861,7 @@ const ISSUE_GROUP: Record<ImportIssueKind, ImportIssueGroup> = {
   resolution_changed: 'notes',
   unknown_account: 'notes',
   mirrored_move: 'mirrored',
+  transfer_review: 'notes',
   deleted_before: 'notes',
   pending_booked: 'notes',
   reverted: 'notes',
@@ -713,6 +961,9 @@ export function planImport(
 ): ImportPlan {
   const { today, defaultCurrency, preview } = options;
   const handling: ImportHandling = { ...DEFAULT_IMPORT_HANDLING, ...(options.handling ?? {}) };
+  // Keeping one row of each pair, the setting before linking, is linking now: the other row's
+  // source joins the kept row instead of being dropped with its text, date and identity.
+  if (handling.mirroredMoves === 'keep-one') handling.mirroredMoves = 'link';
 
   // Names match without case or surrounding spaces. The first spelling of a name is its name.
   const typing = new Map<string, { name: string; type: string }>();
@@ -1088,9 +1339,47 @@ export function planImport(
     rawDescription: row.description,
     rawAccount: text(row.row.means_of_payment),
     rawCounterparty: sourceCounterparty(row.type, row.row.beneficiary, row.row.payor),
+    rawType: text(row.row.type).trim(),
+    rawCategory: text(row.row.category).trim(),
     rawRow: rawRowOf(row),
     rawFingerprint: fingerprints[row.index] ?? null,
     occurrence: occurrenceOf(row.index),
+  });
+
+  // The account a statement row's statement is of: the one the caller names for the row, else the
+  // one account every income and expense row of the import books to. A statement's transfer row
+  // names both accounts, so only this says which side it records. A bank's canonical row carries
+  // its amount unsigned, so the sign says nothing for a transfer.
+  const namedStatementAccount = (index: number): number | null => {
+    const key = keyOf(options.statementAccounts?.[index]);
+    return key ? (idByKey.get(key) ?? null) : null;
+  };
+  let soleStatementAccount: number | null | undefined;
+  for (const row of resolved) {
+    if (row.type === 'transfer' || row.accountId === null) continue;
+    if (soleStatementAccount === undefined) soleStatementAccount = row.accountId;
+    else if (soleStatementAccount !== row.accountId) {
+      soleStatementAccount = null;
+      break;
+    }
+  }
+  const statementAccountOf = (row: ResolvedRow): number | null =>
+    namedStatementAccount(row.index) ?? soleStatementAccount ?? null;
+  // A statement row records one side: an outflow from the account, an inflow to it.
+  const statementSideOf = (row: ResolvedRow): 'from' | 'to' => {
+    const own = statementAccountOf(row);
+    if (row.type === 'transfer' && own !== null) {
+      if (own === row.accountId) return 'from';
+      if (own === row.transferAccountId) return 'to';
+    }
+    return row.amountRaw < 0 || row.type === 'expense' ? 'from' : 'to';
+  };
+  const sourceFor = (row: ResolvedRow): PlannedSource => ({
+    side: connection.statement ? statementSideOf(row) : 'both',
+    externalId: row.externalId,
+    state: row.state,
+    ...rawOf(row),
+    rowNumber: row.index + 1,
   });
 
   // 4. Duplicates. Matches are consumed one for one, so repeats within the sheet all import and a
@@ -1403,86 +1692,354 @@ export function planImport(
   }
   duplicates.sort((a, b) => a - b);
 
-  // 5. The same move recorded from both accounts: the same two accounts, amount and currency,
-  // dates at most MIRROR_WINDOW_DAYS apart. Each row pairs at most once, nearest dates first, and
-  // the same line twice (same text, same Means of Payment) is a repeat, never a pair. A row already
-  // in the app pairs with an incoming one, so a re-import finds the half that was left out; two
-  // rows already in the app change nothing and are not named. A row that booked a pending
-  // transaction is in the app; a reversal of nothing the app holds is neither, and pairs with none.
-  const duplicateSet = new Set([...duplicates, ...booked]);
-  const considered = new Set([...duplicateSet, ...survivors.map((row) => row.index)]);
-  const moves = new Map<string, ResolvedRow[]>();
-  for (const row of resolved) {
-    if (!considered.has(row.index)) continue;
-    if (row.moveFrom === null || row.moveTo === null || row.moveFrom === row.moveTo) continue;
-    const key = dedupKey(
-      String(row.moveFrom),
-      String(row.moveTo),
-      row.currency,
-      String(Math.round(row.amount * 100))
-    );
-    const bucket = moves.get(key);
-    if (bucket) bucket.push(row);
-    else moves.set(key, [row]);
+  // 5. Moves recorded twice (shared/transferLinks.ts). The rows that will be imported, and the
+  // profile's stored rows inside the review window that have exactly one source and are no half of
+  // a transfer between profiles, go to the matcher. A stored row with two sources is linked
+  // already; a row typed in the app has no source to name in a pair key; neither takes part. A
+  // pair that is each other's only candidate within the link window becomes one transfer: the
+  // stored row when one is, else the row PR 2's order keeps (booking both accounts, then typed
+  // Transfer, then the earlier date). The other row is not inserted, and its source joins the kept
+  // row with its own side. Every other candidate pair waits for review, its rows imported as they
+  // are. With `keep-both` nothing links and nothing waits: the pairs are only named.
+  const linkSettings = effectiveLinkSettings(handling);
+  // Each row's source as it reads now, before linking changes the row it records.
+  const sourceByIndex = new Map<number, PlannedSource>();
+  for (const row of survivors) sourceByIndex.set(row.index, sourceFor(row));
+  const linkedPlans = new Map<number, { transferDate: string | null; notes: string }>();
+  const linking = handling.mirroredMoves !== 'keep-both';
+  const rules = options.transferRules ?? null;
+  const signalled = (...values: unknown[]): boolean =>
+    rules !== null &&
+    values.some((value) => {
+      const said = text(value).trim();
+      return said !== '' && (isTransfer(said, rules) || resolveCounterpart(said, rules) !== null);
+    });
+  const categoryById = new Map(catalog.categories.map((category) => [category.id, category]));
+  const excludedNames = new Set<string>();
+  for (const category of catalog.categories) {
+    const flag = category.exclude_from_totals;
+    if (flag === true || flag === 1 || flag === '1') excludedNames.add(keyOf(category.name));
   }
-  // Kept first: the row in the app, then one that books both accounts, then the row the sheet
-  // types Transfer, then the earlier date, then the earlier row.
-  const keepRank = (row: ResolvedRow): number[] => [
-    duplicateSet.has(row.index) ? 0 : 1,
-    row.type === 'transfer' ? 0 : 1,
-    row.rawType === 'transfer' ? 0 : 1,
-    dayNumber(row.date),
-    row.index,
-  ];
-  const keptFirst = (a: ResolvedRow, b: ResolvedRow): [ResolvedRow, ResolvedRow] => {
-    const ra = keepRank(a);
-    const rb = keepRank(b);
-    for (let i = 0; i < ra.length; i++) {
-      if (ra[i] !== rb[i]) return (ra[i] ?? 0) < (rb[i] ?? 0) ? [a, b] : [b, a];
-    }
-    return [a, b];
+  const categoryKeyOf = (name: string): string | null => keyOf(name) || null;
+  const candidateOfRow = (row: ResolvedRow): LinkCandidate | null => {
+    const move = row.moveFrom !== null && row.moveTo !== null && row.moveFrom !== row.moveTo;
+    const kind = move
+      ? 'move'
+      : row.accountId === null
+        ? null
+        : row.type === 'expense'
+          ? 'out'
+          : row.type === 'income'
+            ? 'in'
+            : null;
+    if (kind === null) return null;
+    const side = connection.statement
+      ? statementSideOf(row)
+      : row.rawType === 'expense'
+        ? 'from'
+        : row.rawType === 'income'
+          ? 'to'
+          : null;
+    const category = kind === 'move' ? null : categoryKeyOf(row.categoryName);
+    return {
+      ref: `i${row.index}`,
+      incoming: true,
+      kind,
+      from: kind === 'move' ? row.moveFrom : kind === 'out' ? row.accountId : null,
+      to: kind === 'move' ? row.moveTo : kind === 'in' ? row.accountId : null,
+      amount: row.amount,
+      currency: row.currency,
+      date: row.date,
+      side,
+      statementAccount: connection.statement
+        ? (statementAccountOf(row) ??
+          (kind === 'move' ? (side === 'from' ? row.moveFrom : row.moveTo) : row.accountId))
+        : null,
+      fingerprint: fingerprints[row.index] ?? null,
+      mop: row.mop,
+      text: keyOf(row.description),
+      category,
+      categoryExcluded: category !== null && excludedNames.has(category),
+      transferSignal: signalled(row.description, row.row.beneficiary, row.row.payor),
+      rank: [
+        1,
+        row.type === 'transfer' ? 0 : 1,
+        row.rawType === 'transfer' ? 0 : 1,
+        dayNumber(row.date),
+        row.index,
+      ],
+      sourceId: null,
+    };
   };
-  const mirrorPairs: Array<[ResolvedRow, ResolvedRow]> = [];
-  for (const bucket of moves.values()) {
-    const candidates: Array<{ gap: number; sameMop: boolean; a: ResolvedRow; b: ResolvedRow }> = [];
-    for (let i = 0; i < bucket.length; i++) {
-      for (let j = i + 1; j < bucket.length; j++) {
-        const a = bucket[i]!;
-        const b = bucket[j]!;
-        if (duplicateSet.has(a.index) && duplicateSet.has(b.index)) continue;
-        const gap = Math.abs(dayNumber(a.date) - dayNumber(b.date));
-        if (!(gap <= MIRROR_WINDOW_DAYS)) continue;
-        const sameMop = a.mop === b.mop;
-        if (sameMop && keyOf(a.description) === keyOf(b.description)) continue;
-        candidates.push({ gap, sameMop, a, b });
-      }
+  const incoming = new Map<string, ResolvedRow>();
+  const candidates: LinkCandidate[] = [];
+  for (const row of survivors) {
+    const candidate = candidateOfRow(row);
+    if (!candidate) continue;
+    candidates.push(candidate);
+    incoming.set(candidate.ref, row);
+  }
+  const storedByRef = new Map<
+    string,
+    { transaction: ExistingImportTransaction; source: ExistingImportSource }
+  >();
+  if (candidates.length > 0) {
+    const windowDays = linkSettings.reviewWindowDays;
+    const incomingDays = candidates.map((candidate) => dayNumber(candidate.date));
+    const first = Math.min(...incomingDays) - windowDays;
+    const last = Math.max(...incomingDays) + windowDays;
+    const activeSources = new Map<number, ExistingImportSource[]>();
+    for (const source of catalog.sources ?? []) {
+      if (source.status === 'deleted' || typeof source.transaction_id !== 'number') continue;
+      const list = activeSources.get(source.transaction_id);
+      if (list) list.push(source);
+      else activeSources.set(source.transaction_id, [source]);
     }
-    candidates.sort(
-      (x, y) =>
-        x.gap - y.gap ||
-        Number(x.sameMop) - Number(y.sameMop) ||
-        x.b.index - x.a.index - (y.b.index - y.a.index) ||
-        x.a.index - y.a.index
+    for (const stored of catalog.transactions) {
+      if (typeof stored.id !== 'number') continue;
+      if (typeof stored.transfer_group_id === 'string' && stored.transfer_group_id !== '') continue;
+      const own = activeSources.get(stored.id);
+      if (!own || own.length !== 1) continue;
+      const source = own[0]!;
+      const date = readImportDate(stored.date) || text(stored.date);
+      const day = dayNumber(date);
+      if (!(day >= first && day <= last)) continue;
+      const type = text(stored.type);
+      const accountId = stored.account_id ?? null;
+      const transferAccountId = stored.transfer_account_id ?? null;
+      const kind =
+        type === 'transfer' &&
+        accountId !== null &&
+        transferAccountId !== null &&
+        accountId !== transferAccountId
+          ? 'move'
+          : accountId === null
+            ? null
+            : type === 'expense'
+              ? 'out'
+              : type === 'income'
+                ? 'in'
+                : null;
+      if (kind === null) continue;
+      const sourceSide = text(source.side);
+      const rawType = keyOf(source.raw_type);
+      const side =
+        sourceSide === 'from' || sourceSide === 'to'
+          ? sourceSide
+          : rawType === 'expense'
+            ? 'from'
+            : rawType === 'income'
+              ? 'to'
+              : null;
+      const statement = sourceSide === 'from' || sourceSide === 'to';
+      const categoryName =
+        kind === 'move' || typeof stored.category_id !== 'number'
+          ? ''
+          : (categoryById.get(stored.category_id)?.name ?? '');
+      const category = categoryKeyOf(categoryName);
+      const fingerprint = storedRaw(source).fingerprint;
+      const ref = `t${stored.id}`;
+      candidates.push({
+        ref,
+        incoming: false,
+        kind,
+        from: kind === 'move' ? accountId : kind === 'out' ? accountId : null,
+        to: kind === 'move' ? transferAccountId : kind === 'in' ? accountId : null,
+        amount: Math.abs(Number(stored.amount)),
+        currency: currencyOf(stored.currency, defaultCurrency),
+        date,
+        side,
+        statementAccount: statement
+          ? kind === 'move'
+            ? side === 'from'
+              ? accountId
+              : transferAccountId
+            : accountId
+          : null,
+        fingerprint,
+        mop: keyOf(source.raw_account),
+        text: keyOf(source.raw_description),
+        category,
+        categoryExcluded: category !== null && excludedNames.has(category),
+        transferSignal: signalled(stored.description, source.raw_counterparty),
+        rank: [0, kind === 'move' ? 0 : 1, rawType === 'transfer' ? 0 : 1, day, stored.id],
+        sourceId: source.id,
+      });
+      storedByRef.set(ref, { transaction: stored, source });
+    }
+  }
+  const decisions = new Map<string, StoredPairDecision>();
+  for (const review of catalog.reviews ?? []) {
+    const key = text(review.pair_key);
+    if (!key) continue;
+    const toNumber = (value: unknown) =>
+      value === null || value === undefined || value === '' ? null : Number(value);
+    decisions.set(key, {
+      status: text(review.status),
+      proposal: proposalDigest({
+        from: toNumber(review.proposed_from_account_id),
+        to: toNumber(review.proposed_to_account_id),
+        amount: Number(review.proposed_amount) || 0,
+        currency: text(review.proposed_currency),
+        date: text(review.proposed_date),
+        transferDate: text(review.proposed_transfer_date) || null,
+      }),
+    });
+  }
+  const matches = matchTransfers(candidates, linkSettings, { needsIncoming: true, decisions });
+  const linkMatches = matches.filter((match) => match.outcome === 'link');
+  const reviewMatches = linking ? matches.filter((match) => match.outcome === 'review') : [];
+
+  const refOfAccount = (id: number | null): AccountRef | null => {
+    if (id === null) return null;
+    const name = nameById.get(id);
+    const key = name === undefined ? '' : keyOf(name);
+    return key && plannedByKey.has(key) ? { planned: key } : { id };
+  };
+  const keyOfAccount = (id: number | null): string | null => {
+    if (id === null) return null;
+    const name = nameById.get(id);
+    return name === undefined ? null : keyOf(name);
+  };
+  const descriptionOf = (candidate: LinkCandidate): string => {
+    const row = incoming.get(candidate.ref);
+    if (row) return row.description;
+    return text(storedByRef.get(candidate.ref)?.transaction.description);
+  };
+  const notesOf = (candidate: LinkCandidate): string => {
+    const row = incoming.get(candidate.ref);
+    if (row) return text(row.row.notes);
+    return text(storedByRef.get(candidate.ref)?.transaction.notes);
+  };
+  const legLabel = (match: LinkMatch): string => {
+    const leg = match.other === match.fromLeg ? 'from' : 'to';
+    const account = leg === 'from' ? match.from : match.to;
+    return linkedNoteLabel(
+      account === null ? 'Other' : (nameById.get(account) ?? 'Other'),
+      match.other.statementAccount !== null
     );
-    const paired = new Set<number>();
-    for (const { a, b } of candidates) {
-      if (paired.has(a.index) || paired.has(b.index)) continue;
-      paired.add(a.index);
-      paired.add(b.index);
-      mirrorPairs.push(keptFirst(a, b));
+  };
+  const proposalOf = (match: LinkMatch, description: string): PlannedTransferProposal => ({
+    from: refOfAccount(match.from),
+    to: refOfAccount(match.to),
+    amount: match.kept.amount,
+    currency: match.kept.currency,
+    date: match.date,
+    transferDate: match.transferDate,
+    description,
+  });
+  const detailOf = (match: LinkMatch): PlannedPairDetail => ({
+    reasons: match.outcome === 'review' ? [...match.reasons] : [],
+    gap: match.gap,
+    shape: match.shape,
+    bothMoves: match.kept.kind === 'move' && match.other.kind === 'move',
+    secondLeg: match.other === match.fromLeg ? 'from' : 'to',
+    secondStatement: match.other.statementAccount !== null,
+    destinations: (match.destinations ?? []).map((id) => refOfAccount(id)),
+  });
+  const rowRefOf = (candidate: LinkCandidate): LinkRowRef => {
+    const row = incoming.get(candidate.ref);
+    if (row) return { index: row.index };
+    const stored = storedByRef.get(candidate.ref)!;
+    return { transactionId: stored.transaction.id as number, sourceId: stored.source.id };
+  };
+
+  const links: PlannedLink[] = [];
+  const linkedRows = new Set<number>();
+  const mirrorPairs: LinkMatch[] = [];
+  for (const match of linkMatches) {
+    mirrorPairs.push(match);
+    if (!linking) continue;
+    const otherRow = incoming.get(match.other.ref);
+    if (!otherRow) continue;
+    const keptRow = incoming.get(match.kept.ref);
+    const keptDescription = descriptionOf(match.kept);
+    const otherDescription = descriptionOf(match.other);
+    const description = linkedDescription(keptDescription, otherDescription);
+    const label = legLabel(match);
+    const keptNotes = notesOf(match.kept);
+    const notes = linkedNotes(keptNotes, description, label, otherDescription);
+    const noteLine =
+      notes === keptNotes ? null : linkedNoteLine(description, label, otherDescription);
+    let restore: LinkRestore;
+    let update: PlannedLink['update'] = null;
+    if (keptRow) {
+      restore = {
+        type: keptRow.type,
+        account: refOfAccount(keptRow.accountId),
+        transferAccount: refOfAccount(keptRow.transferAccountId),
+        categoryId: null,
+        categoryName: keptRow.type === 'transfer' ? '' : keptRow.categoryName,
+        date: keptRow.date,
+        transferDate: null,
+        description: keptRow.description,
+        notes: keptNotes,
+        noteLine,
+      };
+      // The kept row is this import's own: it is planned as the linked transfer.
+      keptRow.type = 'transfer';
+      keptRow.account = keyOfAccount(match.from);
+      keptRow.transferAccount = keyOfAccount(match.to);
+      keptRow.accountId = match.from;
+      keptRow.transferAccountId = match.to;
+      keptRow.categoryName = '';
+      keptRow.markedCategory = false;
+      keptRow.date = match.date;
+      keptRow.description = description;
+      linkedPlans.set(keptRow.index, { transferDate: match.transferDate, notes });
+    } else {
+      const stored = storedByRef.get(match.kept.ref)!.transaction;
+      restore = {
+        type: text(stored.type),
+        account: refOfAccount(stored.account_id ?? null),
+        transferAccount: refOfAccount(stored.transfer_account_id ?? null),
+        categoryId: typeof stored.category_id === 'number' ? stored.category_id : null,
+        categoryName: '',
+        date: readImportDate(stored.date) || text(stored.date),
+        transferDate: text(stored.transfer_date) || null,
+        description: keptDescription,
+        notes: keptNotes,
+        noteLine,
+      };
+      update = {
+        id: stored.id as number,
+        type: 'transfer',
+        account: refOfAccount(match.from) as AccountRef,
+        transferAccount: refOfAccount(match.to) as AccountRef,
+        date: match.date,
+        transferDate: match.transferDate,
+        description,
+        notes,
+      };
     }
+    links.push({
+      index: otherRow.index,
+      kept: rowRefOf(match.kept),
+      shape: match.shape === 'a' ? 'a' : 'b',
+      source: sourceByIndex.get(otherRow.index) ?? sourceFor(otherRow),
+      proposal: proposalOf(match, description),
+      update,
+      restore,
+      detail: detailOf(match),
+    });
+    linkedRows.add(otherRow.index);
   }
-  mirrorPairs.sort((x, y) => Math.min(x[0].index, x[1].index) - Math.min(y[0].index, y[1].index));
-  const keepOne = handling.mirroredMoves === 'keep-one';
-  const mirrorsLeftOut: number[] = [];
-  if (keepOne && mirrorPairs.length > 0) {
-    // The other row of a pair is never one already in the app: that one is always kept.
-    const leftOut = new Set(mirrorPairs.map(([, other]) => other.index));
+  if (linkedRows.size > 0) {
     for (let i = survivors.length - 1; i >= 0; i--) {
-      if (leftOut.has(survivors[i]!.index)) survivors.splice(i, 1);
+      if (linkedRows.has(survivors[i]!.index)) survivors.splice(i, 1);
     }
-    mirrorsLeftOut.push(...[...leftOut].sort((a, b) => a - b));
   }
+  const reviews: PlannedReview[] = reviewMatches.map((match) => {
+    const description = linkedDescription(descriptionOf(match.kept), descriptionOf(match.other));
+    return {
+      kind: match.shape === 'c' ? 'card_wallet' : 'pair',
+      first: rowRefOf(match.kept),
+      second: rowRefOf(match.other),
+      reason: transferReviewReason(match.reasons, linkSettings),
+      proposal: proposalOf(match, description),
+      detail: detailOf(match),
+    };
+  });
 
   // 6. Categories, for the rows that will be imported. A row files under the category of its name
   // and type; an income row with none files under the expense category of its name, as money
@@ -1586,19 +2143,9 @@ export function planImport(
     meansOfPayment: text(row.row.means_of_payment),
     beneficiary: text(row.row.beneficiary),
     payor: text(row.row.payor),
-    notes: text(row.row.notes),
-    source: {
-      // A statement row records one side: an outflow from the account, an inflow to it.
-      side: connection.statement
-        ? row.amountRaw < 0 || row.type === 'expense'
-          ? 'from'
-          : 'to'
-        : 'both',
-      externalId: row.externalId,
-      state: row.state,
-      ...rawOf(row),
-      rowNumber: row.index + 1,
-    },
+    notes: linkedPlans.get(row.index)?.notes ?? text(row.row.notes),
+    transferDate: linkedPlans.get(row.index)?.transferDate ?? null,
+    source: sourceByIndex.get(row.index) ?? sourceFor(row),
   }));
 
   // 7. What the person should know. One issue per kind of reading, counted over the rows that
@@ -1629,13 +2176,20 @@ export function planImport(
       message: importIssueMessage(kind, indices.length, names, preview),
     });
   }
+  // The pairs that link (or, with keep-both, would), and the pairs that wait for review.
+  const indexOf = (candidate: LinkCandidate): number | null =>
+    incoming.get(candidate.ref)?.index ?? null;
   if (mirrorPairs.length > 0) {
-    const inPairs = [...new Set(mirrorPairs.flatMap(([a, b]) => [a.index, b.index]))].sort(
-      (a, b) => a - b
-    );
+    const inPairs = [
+      ...new Set(
+        mirrorPairs.flatMap((match) =>
+          [indexOf(match.kept), indexOf(match.other)].filter((i): i is number => i !== null)
+        )
+      ),
+    ].sort((a, b) => a - b);
     const names: string[] = [];
-    for (const [kept] of mirrorPairs) {
-      for (const id of [kept.moveFrom, kept.moveTo]) {
+    for (const match of mirrorPairs) {
+      for (const id of [match.from, match.to]) {
         const name = id === null ? undefined : nameById.get(id);
         if (name !== undefined && !names.includes(name)) names.push(name);
       }
@@ -1647,19 +2201,45 @@ export function planImport(
       names,
       message: importIssueMessage('mirrored_move', inPairs.length, names, preview, {
         pairs: mirrorPairs.length,
-        leftOut: keepOne,
+        linked: linking,
+        windowDays: linkSettings.linkWindowDays,
       }),
-      pairs: mirrorPairs.map(([kept, other]) => ({
-        kept: kept.index,
-        other: other.index,
-        keptInApp: duplicateSet.has(kept.index),
-        from: kept.moveFrom === null ? '' : (nameById.get(kept.moveFrom) ?? ''),
-        to: kept.moveTo === null ? '' : (nameById.get(kept.moveTo) ?? ''),
-        amount: kept.amount,
-        currency: kept.currency,
-        keptDate: kept.date,
-        otherDate: other.date,
-      })),
+      pairs: mirrorPairs.map((match) => {
+        const stored = storedByRef.get(match.kept.ref);
+        return {
+          kept: indexOf(match.kept),
+          keptTransactionId: stored ? (stored.transaction.id as number) : null,
+          other: indexOf(match.other) as number,
+          keptInApp: !match.kept.incoming,
+          from: nameById.get(match.from) ?? '',
+          to: match.to === null ? '' : (nameById.get(match.to) ?? ''),
+          amount: match.kept.amount,
+          currency: match.kept.currency,
+          keptDate: match.kept.date,
+          otherDate: match.other.date,
+          transferDate: match.transferDate,
+        };
+      }),
+    });
+  }
+  if (reviews.length > 0) {
+    const inReview = [
+      ...new Set(
+        reviewMatches.flatMap((match) =>
+          [indexOf(match.kept), indexOf(match.other)].filter((i): i is number => i !== null)
+        )
+      ),
+    ].sort((a, b) => a - b);
+    issues.push({
+      kind: 'transfer_review',
+      group: ISSUE_GROUP.transfer_review,
+      rows: inReview,
+      names: [],
+      message: importIssueMessage('transfer_review', inReview.length, [], preview, {
+        pairs: reviews.length,
+        linked: false,
+        windowDays: linkSettings.linkWindowDays,
+      }),
     });
   }
   if (expenseInIncome.rows.length > 0) {
@@ -1725,7 +2305,9 @@ export function planImport(
     rowWarnings,
     notes,
     duplicates,
-    mirrorsLeftOut,
+    linked: links.map((link) => link.index).sort((a, b) => a - b),
+    links,
+    reviews,
     sourceUpdates,
     booked,
     reverted,

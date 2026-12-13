@@ -254,7 +254,12 @@ describe('what an import creates', () => {
     // A new profile's default income category can share its name with the person's account.
     const named = plan(
       [row('Gifts', 'Checking', 'Expense'), row('Gifts', 'Checking', 'Transfer')],
-      { categoryTypes: { Gifts: 'account' }, ruleRoles: { Gifts: 'account' } }
+      {
+        categoryTypes: { Gifts: 'account' },
+        ruleRoles: { Gifts: 'account' },
+        // Both rows are kept, so each reads as a transfer into the new account.
+        handling: { mirroredMoves: 'keep-both' },
+      }
     )
     expect(named.accounts.map((a) => a.name)).toEqual(['Gifts'])
     expect(named.rows.map((r) => [r.type, r.transferAccount])).toEqual([
@@ -553,19 +558,47 @@ describe('duplicates', () => {
 
 describe('the same move recorded from both accounts', () => {
   // A ledger fed from several accounts' statements records a move between two of them twice:
-  // once from each statement, with its own text and a date up to a day or two apart.
+  // once from each statement, with its own text and a date up to a day or two apart. A pair that
+  // is each other's only candidate becomes one transfer (shared/transferLinks.ts).
   const move = (date: string, description: string, extra: Partial<ImportRowFields> = {}) =>
     row('Jar', 'Checking', 'Transfer', { date, description, amount: '50.00', ...extra })
   const mirrored = (result: ReturnType<typeof plan>) =>
     result.issues.find((issue) => issue.kind === 'mirrored_move')
+  const reviewNote = (result: ReturnType<typeof plan>) =>
+    result.issues.find((issue) => issue.kind === 'transfer_review')
   const pairsOf = (result: ReturnType<typeof plan>) =>
     mirrored(result)?.pairs?.map((pair) => [pair.kept, pair.other])
 
-  it('flags the two rows as one pair and imports both unless the rules say keep one', () => {
+  it('links the two rows into one transfer: one is planned, the other joins it as a source', () => {
     const rows = [move('2026-03-01', 'Transfer to Jar'), move('2026-03-02', 'From Checking')]
     const result = plan(rows)
-    expect(result.rows.map((r) => r.index)).toEqual([0, 1])
-    expect(result.mirrorsLeftOut).toEqual([])
+    expect(result.handling.mirroredMoves).toBe('link')
+    expect(result.rows.map((r) => r.index)).toEqual([0])
+    expect(result.rows[0]).toMatchObject({
+      type: 'transfer',
+      account: { id: CHECKING },
+      transferAccount: { id: JAR },
+      date: '2026-03-01',
+      transferDate: '2026-03-02',
+      description: 'Transfer to Jar',
+      notes: 'Jar side: From Checking',
+    })
+    expect(result.linked).toEqual([1])
+    expect(result.links).toHaveLength(1)
+    expect(result.links[0]).toMatchObject({
+      index: 1,
+      kept: { index: 0 },
+      shape: 'b',
+      update: null,
+    })
+    expect(result.links[0].source).toMatchObject({
+      side: 'both',
+      postedDate: '2026-03-02',
+      rawDescription: 'From Checking',
+      rawType: 'Transfer',
+      rawCategory: 'Jar',
+    })
+    expect(result.reviews).toEqual([])
     expect(mirrored(result)).toMatchObject({
       group: 'mirrored',
       rows: [0, 1],
@@ -573,6 +606,7 @@ describe('the same move recorded from both accounts', () => {
       pairs: [
         {
           kept: 0,
+          keptTransactionId: null,
           other: 1,
           keptInApp: false,
           from: 'Checking',
@@ -581,101 +615,372 @@ describe('the same move recorded from both accounts', () => {
           currency: 'EUR',
           keptDate: '2026-03-01',
           otherDate: '2026-03-02',
+          transferDate: '2026-03-02',
         },
       ],
     })
     expect(mirrored(result)?.message).toBe(
-      '1 pair of rows looks like the same move recorded twice, once from each account (Checking and Jar): same accounts, same amount, dates at most 2 days apart. Both rows import, so the move counts twice. If they are one move, keep one of them.'
+      '1 move was recorded twice, once from each account (Checking and Jar): same accounts, same amount, dates at most 2 days apart. The two rows import as one transfer, and both keep their source.'
     )
     expect(mirrored(plan(rows, { preview: false }))?.message).toBe(
-      '1 pair of rows looks like the same move recorded twice, once from each account (Checking and Jar): same accounts, same amount, dates at most 2 days apart. Both rows were imported, so the move counts twice. To fix it, delete this import under Recent imports and import again keeping one of them, or list the move once in the sheet.'
+      '1 move was recorded twice, once from each account (Checking and Jar): same accounts, same amount, dates at most 2 days apart. The two rows were linked into one transfer, and both kept their source.'
     )
   })
 
-  it('keeps the Transfer row of a pair whose other row is an Expense read as a transfer', () => {
+  it('imports both rows of the pair and names it when the rules say keep-both', () => {
+    const rows = [move('2026-03-01', 'Transfer to Jar'), move('2026-03-02', 'From Checking')]
+    const result = plan(rows, { handling: { mirroredMoves: 'keep-both' } })
+    expect(result.rows.map((r) => r.index)).toEqual([0, 1])
+    expect(result.rows.map((r) => r.transferDate)).toEqual([null, null])
+    expect(result.links).toEqual([])
+    expect(result.linked).toEqual([])
+    expect(pairsOf(result)).toEqual([[0, 1]])
+    expect(mirrored(result)?.message).toBe(
+      '1 move was recorded twice, once from each account (Checking and Jar): same accounts, same amount, dates at most 2 days apart. Both rows import, so the move counts twice. To count it once, link the pair.'
+    )
+  })
+
+  it('reads keep-one, the setting before linking, as link', () => {
+    const rows = [move('2026-03-01', 'Transfer to Jar'), move('2026-03-02', 'From Checking')]
+    const result = plan(rows, { handling: { mirroredMoves: 'keep-one' } })
+    expect(result.handling.mirroredMoves).toBe('link')
+    expect(result.rows.map((r) => r.index)).toEqual([0])
+    expect(result.linked).toEqual([1])
+  })
+
+  it('keeps the Transfer row of a card top-up whose bank row is an Expense, dated by its legs', () => {
+    // Edge case 1: the bank books the card top-up a day after the wallet shows it. The Expense row
+    // is the bank's outflow, so the transfer leaves on its date and arrives on the wallet row's.
     const rows = [
       row('Jar', 'Checking', 'Expense', {
+        date: '2026-03-02',
+        description: 'Card payment',
+        amount: '-50.00',
+      }),
+      move('2026-03-01', 'Top-up from Checking'),
+    ]
+    const result = plan(rows)
+    expect(result.rows.map((r) => r.index)).toEqual([1])
+    expect(result.rows[0]).toMatchObject({
+      type: 'transfer',
+      account: { id: CHECKING },
+      transferAccount: { id: JAR },
+      date: '2026-03-02',
+      transferDate: '2026-03-01',
+      description: 'Top-up from Checking',
+      notes: 'Checking side: Card payment',
+    })
+    expect(result.links[0]).toMatchObject({ index: 0, kept: { index: 1 } })
+    expect(pairsOf(result)).toEqual([[1, 0]])
+  })
+
+  it('sends a bank row filed under spending, against the wallet row of the move, to review', () => {
+    // Edge case 1, variant: the bank side is an Expense in a spending category (shape a).
+    const rows = [
+      row('Groceries', 'Checking', 'Expense', {
         date: '2026-03-01',
         description: 'Card payment JAR',
         amount: '-50.00',
       }),
       move('2026-03-02', 'Top-up from Checking'),
     ]
-    expect(plan(rows).issues.map((issue) => issue.kind)).toEqual([
-      'expense_into_account',
-      'mirrored_move',
-    ])
-    const result = plan(rows, { handling: { mirroredMoves: 'keep-one' } })
-    expect(result.rows.map((r) => r.index)).toEqual([1])
-    expect(result.rows[0]).toMatchObject({
-      type: 'transfer',
-      account: { id: CHECKING },
-      transferAccount: { id: JAR },
-    })
-    expect(result.mirrorsLeftOut).toEqual([0])
-    expect(pairsOf(result)).toEqual([[1, 0]])
-    expect(result.issues.map((issue) => issue.kind)).toEqual(['mirrored_move'])
-    expect(mirrored(result)?.message).toBe(
-      '1 pair of rows looks like the same move recorded twice, once from each account (Checking and Jar): same accounts, same amount, dates at most 2 days apart. One row imports and the other stays out. If they are really two moves, import both.'
-    )
-  })
-
-  it('reads an Income row with an account in Category as the other half of a transfer', () => {
-    const rows = [
-      move('2026-03-01', 'To Jar'),
-      row('Checking', 'Jar', 'Income', {
-        date: '2026-03-01',
-        description: 'From Checking',
-        amount: '50.00',
-      }),
-    ]
-    const result = plan(rows, { handling: { mirroredMoves: 'keep-one' } })
-    expect(result.rows.map((r) => r.index)).toEqual([0])
-    expect(pairsOf(result)).toEqual([[0, 1]])
-  })
-
-  it('keeps one row of each of several pairs and says so for them all', () => {
-    const rows = [
-      move('2026-03-01', 'Transfer to Jar'),
-      move('2026-03-02', 'From Checking'),
-      move('2026-04-01', 'Transfer to Jar'),
-      move('2026-04-01', 'From Checking'),
-      move('2026-05-01', 'Transfer to Jar'),
-    ]
-    const result = plan(rows, { handling: { mirroredMoves: 'keep-one' } })
-    expect(pairsOf(result)).toEqual([
-      [0, 1],
-      [2, 3],
-    ])
-    expect(result.rows.map((r) => r.index)).toEqual([0, 2, 4])
-    expect(result.mirrorsLeftOut).toEqual([1, 3])
-    expect(mirrored(result)?.message).toBe(
-      '2 pairs of rows look like the same move recorded twice, once from each account (Checking and Jar): same accounts, same amount, dates at most 2 days apart. One row of each pair imports and the other stays out. If a pair is really two moves, import both rows.'
-    )
-  })
-
-  it('does nothing for a sheet that lists each move once', () => {
-    const rows = [
-      move('2026-03-01', 'Transfer to Jar'),
-      move('2026-04-01', 'Transfer to Jar'),
-      row('Groceries', 'Checking', 'Expense', { date: '2026-03-01', amount: '-50.00' }),
-    ]
-    const result = plan(rows, { handling: { mirroredMoves: 'keep-one' } })
-    expect(mirrored(result)).toBeUndefined()
-    expect(result.mirrorsLeftOut).toEqual([])
-    expect(result.rows).toHaveLength(3)
-  })
-
-  it('pairs each row once, so a repeat of one line stays a row of its own', () => {
-    const rows = [
-      move('2026-03-01', 'Transfer to Jar'),
-      move('2026-03-01', 'Transfer to Jar'),
-      move('2026-03-02', 'From Checking'),
-    ]
-    const result = plan(rows, { handling: { mirroredMoves: 'keep-one' } })
-    expect(pairsOf(result)).toEqual([[1, 2]])
+    const result = plan(rows)
     expect(result.rows.map((r) => r.index)).toEqual([0, 1])
-    expect(result.mirrorsLeftOut).toEqual([2])
+    expect(result.links).toEqual([])
+    expect(result.reviews).toEqual([
+      {
+        kind: 'pair',
+        first: { index: 1 },
+        second: { index: 0 },
+        reason:
+          'A row is filed under a category that counts in your totals: linking the pair takes that spending or income out.',
+        // What the review keeps for the person and for linking later: the second row records the
+        // outflow, from a sheet rather than a statement.
+        detail: {
+          reasons: ['shared_category'],
+          gap: 1,
+          shape: 'a',
+          bothMoves: false,
+          secondLeg: 'from',
+          secondStatement: false,
+          destinations: [],
+        },
+        proposal: {
+          from: { id: CHECKING },
+          to: { id: JAR },
+          amount: 50,
+          currency: 'EUR',
+          date: '2026-03-01',
+          transferDate: '2026-03-02',
+          description: 'Card payment JAR',
+        },
+      },
+    ])
+    expect(reviewNote(result)).toMatchObject({ group: 'notes', rows: [0, 1] })
+    expect(reviewNote(result)?.message).toBe(
+      '1 pair of rows may be one move recorded twice, but not surely enough to link on its own. The rows import as they are, and the pair waits in the transfers to check.'
+    )
+  })
+
+  it('takes the memo of the receiving row when the sending row only says money moved', () => {
+    // Edge case 3: a same-day move between wallets, the memo only on the receiver's row.
+    const rows = [
+      move('2026-03-01', 'To EUR Jar'),
+      move('2026-03-01', 'Rent share March', { notes: 'Paid back by text' }),
+    ]
+    const result = plan(rows)
+    expect(result.rows).toHaveLength(1)
+    expect(result.rows[0]).toMatchObject({
+      description: 'Rent share March',
+      transferDate: null,
+      // The memo is the description now; the kept row's own note stays as it was.
+      notes: '',
+    })
+    expect(result.links[0].source.rawDescription).toBe('Rent share March')
+    expect(result.links[0].restore).toMatchObject({ description: 'To EUR Jar', noteLine: null })
+  })
+
+  it("adds the other row's text to the notes with its label, and never overwrites a note", () => {
+    const rows = [
+      move('2026-03-01', 'Savings for the trip', { notes: 'Half of it is mine' }),
+      move('2026-03-02', 'SEPA credit 0042 9911 from Checking'),
+      move('2026-04-01', 'Spring savings', { notes: 'Half of it is mine' }),
+      // The same text once its long digit runs are left out: nothing to add.
+      move('2026-04-01', 'spring  SAVINGS 123456'),
+    ]
+    const result = plan(rows)
+    expect(result.rows.map((r) => [r.description, r.notes])).toEqual([
+      ['Savings for the trip', 'Half of it is mine\nJar side: SEPA credit 0042 9911 from Checking'],
+      ['Spring savings', 'Half of it is mine'],
+    ])
+  })
+
+  it('sends a pair three days apart to review, both rows imported', () => {
+    // The July mirrors: a top-up that reached the wallet 3 days later.
+    const rows = [
+      row('Jar', 'Checking', 'Expense', {
+        date: '2026-07-06',
+        description: 'Top-up to Jar',
+        amount: '-120.00',
+      }),
+      move('2026-07-09', 'Top-up from Checking', { amount: '120.00' }),
+    ]
+    const result = plan(rows)
+    expect(result.rows.map((r) => r.index)).toEqual([0, 1])
+    expect(result.links).toEqual([])
+    expect(result.reviews).toHaveLength(1)
+    expect(result.reviews[0]).toMatchObject({
+      kind: 'pair',
+      first: { index: 1 },
+      second: { index: 0 },
+      reason: 'The rows are more than 2 days apart, so they do not link on their own.',
+      proposal: { date: '2026-07-06', transferDate: '2026-07-09', amount: 120 },
+    })
+  })
+
+  it('offers a move that took five days for review, and nothing further apart', () => {
+    // A top-up that left on 17 Aug and arrived five days later.
+    const five = plan([
+      row('Jar', 'Checking', 'Expense', {
+        date: '2026-08-17',
+        description: 'To Jar',
+        amount: '-75.00',
+      }),
+      move('2026-08-22', 'From Checking', { amount: '75.00' }),
+    ])
+    expect(five.reviews[0]?.proposal).toMatchObject({
+      date: '2026-08-17',
+      transferDate: '2026-08-22',
+    })
+    const six = plan([
+      row('Jar', 'Checking', 'Expense', {
+        date: '2026-08-17',
+        description: 'To Jar',
+        amount: '-75.00',
+      }),
+      move('2026-08-23', 'From Checking', { amount: '75.00' }),
+    ])
+    expect(six.reviews).toEqual([])
+    expect(six.links).toEqual([])
+    // The windows are settings.
+    const wider = plan(
+      [
+        row('Jar', 'Checking', 'Expense', {
+          date: '2026-08-17',
+          description: 'To Jar',
+          amount: '-75.00',
+        }),
+        move('2026-08-23', 'From Checking', { amount: '75.00' }),
+      ],
+      { handling: { linkWindowDays: 6 } }
+    )
+    expect(wider.linked).toEqual([0])
+  })
+
+  it('links nothing dated before the link-from date on its own, and offers it instead', () => {
+    const rows = [move('2026-02-27', 'Transfer to Jar'), move('2026-02-28', 'From Checking')]
+    const result = plan(rows, { handling: { autoLinkFrom: '2026-03-01' } })
+    expect(result.links).toEqual([])
+    expect(result.reviews).toHaveLength(1)
+    expect(result.reviews[0].reason).toBe(
+      'The rows are dated before 2026-03-01, the day pairs start linking on their own.'
+    )
+    const after = plan(
+      [move('2026-03-01', 'Transfer to Jar'), move('2026-03-02', 'From Checking')],
+      { handling: { autoLinkFrom: '2026-03-01' } }
+    )
+    expect(after.linked).toEqual([1])
+  })
+
+  it('links only a pair that is each other only candidate, and offers the rest', () => {
+    // Row 1 could be the other half of row 0 or of row 2: nothing links, and both pairs wait.
+    const rows = [
+      move('2026-03-01', 'Transfer to Jar'),
+      move('2026-03-02', 'From Checking'),
+      move('2026-03-03', 'Transfer to Jar again'),
+    ]
+    const result = plan(rows)
+    expect(result.links).toEqual([])
+    expect(result.reviews.map((r) => [r.first, r.second])).toEqual([
+      [{ index: 0 }, { index: 1 }],
+      [{ index: 1 }, { index: 2 }],
+      [{ index: 0 }, { index: 2 }],
+    ])
+    expect(result.reviews[0].reason).toBe(
+      'One of the rows could pair with another row too, so which pair is the move is a guess.'
+    )
+  })
+
+  it('finds the second leg of a single leg already in the app: no new row, one more source', () => {
+    // Edge case 5: Checking's statement came first; Jar's statement, a day later, brings the leg.
+    const stored: ExistingImportTransaction = {
+      id: 70,
+      date: '2026-03-01',
+      description: 'Transfer to Jar',
+      amount: 50,
+      type: 'transfer',
+      currency: 'EUR',
+      account_id: CHECKING,
+      transfer_account_id: JAR,
+      notes: 'Monthly',
+      imported: true,
+      means_of_payment: 'Checking',
+    }
+    const source: ExistingImportSource = {
+      id: 700,
+      transaction_id: 70,
+      kind: 'csv',
+      source_ref: 'checking.csv',
+      external_id: null,
+      posted_date: '2026-03-01',
+      raw_amount: -50,
+      raw_currency: 'EUR',
+      raw_description: 'Transfer to Jar',
+      raw_account: 'Checking',
+      state: null,
+      status: 'active',
+      side: 'from',
+    }
+    const result = planImport(
+      [move('2026-03-02', 'From Checking')],
+      { ...catalog([stored]), sources: [source] },
+      {
+        today: '2026-12-13',
+        defaultCurrency: 'EUR',
+        preview: true,
+        noMeansOfPayment: 'credit-destination',
+        source: { kind: 'csv', ref: 'jar.csv', statement: true },
+        statementAccounts: ['Jar'],
+      }
+    )
+    expect(result.rows).toEqual([])
+    expect(result.duplicates).toEqual([])
+    expect(result.linked).toEqual([0])
+    expect(result.links[0]).toMatchObject({
+      index: 0,
+      kept: { transactionId: 70, sourceId: 700 },
+      update: {
+        id: 70,
+        type: 'transfer',
+        account: { id: CHECKING },
+        transferAccount: { id: JAR },
+        date: '2026-03-01',
+        transferDate: '2026-03-02',
+        description: 'Transfer to Jar',
+        notes: 'Monthly\nJar statement: From Checking',
+      },
+      restore: { date: '2026-03-01', transferDate: null, notes: 'Monthly' },
+    })
+    expect(result.links[0].source).toMatchObject({ side: 'to', postedDate: '2026-03-02' })
+    expect(mirrored(result)?.pairs).toEqual([
+      expect.objectContaining({ kept: null, keptTransactionId: 70, other: 0, keptInApp: true }),
+    ])
+  })
+
+  it('reads which side a statement transfer records from the account the statement is of', () => {
+    const rows = [move('2026-03-01', 'Transfer to Jar'), move('2026-03-02', 'From Checking')]
+    const statement = { kind: 'csv' as const, ref: null, statement: true }
+    const both = plan(rows, { source: statement, statementAccounts: ['Checking', 'Jar'] })
+    expect(both.rows[0].source.side).toBe('from')
+    expect(both.links[0].source.side).toBe('to')
+    // Two lines of one statement never pair.
+    const one = plan(rows, { source: statement, statementAccounts: ['Checking', 'Checking'] })
+    expect(one.links).toEqual([])
+    expect(one.reviews).toEqual([])
+  })
+
+  it('says nothing about a pair whose rows are both in the app already', () => {
+    const stored = (id: number, description: string, date: string): ExistingImportTransaction => ({
+      id,
+      date,
+      description,
+      amount: 50,
+      type: 'transfer',
+      currency: 'EUR',
+      account_id: CHECKING,
+      transfer_account_id: JAR,
+      imported: true,
+      means_of_payment: 'Checking',
+    })
+    const source = (id: number, transactionId: number, description: string, date: string) =>
+      ({
+        id,
+        transaction_id: transactionId,
+        kind: 'csv',
+        source_ref: null,
+        external_id: null,
+        posted_date: date,
+        raw_amount: 50,
+        raw_currency: 'EUR',
+        raw_description: description,
+        raw_account: 'Checking',
+        state: null,
+        status: 'active',
+        side: 'both',
+      }) satisfies ExistingImportSource
+    const rows = [move('2026-03-01', 'Transfer to Jar'), move('2026-03-02', 'From Checking')]
+    const result = planImport(
+      rows,
+      {
+        ...catalog([
+          stored(1, 'Transfer to Jar', '2026-03-01'),
+          stored(2, 'From Checking', '2026-03-02'),
+        ]),
+        sources: [
+          source(11, 1, 'Transfer to Jar', '2026-03-01'),
+          source(12, 2, 'From Checking', '2026-03-02'),
+        ],
+      },
+      {
+        today: '2026-12-13',
+        defaultCurrency: 'EUR',
+        preview: true,
+        noMeansOfPayment: 'credit-destination',
+      }
+    )
+    expect(result.duplicates).toEqual([0, 1])
+    expect(mirrored(result)).toBeUndefined()
+    expect(result.reviews).toEqual([])
   })
 
   it('never pairs repeats of one line, moves days apart, other amounts or currencies, or the way back', () => {
@@ -683,7 +988,7 @@ describe('the same move recorded from both accounts', () => {
       move('2026-03-01', 'Transfer to Jar'),
       move('2026-03-01', 'Transfer to Jar'),
       move('2026-04-01', 'Transfer to Jar'),
-      move('2026-04-04', 'From Checking'),
+      move('2026-04-10', 'From Checking'),
       move('2026-05-01', 'Transfer to Jar'),
       move('2026-05-01', 'From Checking', { amount: '50.50' }),
       move('2026-06-01', 'Transfer to Jar'),
@@ -695,51 +1000,45 @@ describe('the same move recorded from both accounts', () => {
         amount: '50.00',
       }),
     ]
-    const result = plan(rows, { handling: { mirroredMoves: 'keep-one' } })
+    const result = plan(rows)
     expect(mirrored(result)).toBeUndefined()
+    expect(result.reviews).toEqual([])
     expect(result.rows).toHaveLength(rows.length)
   })
 
-  it('finds the other half of a move already in the app, and leaves it out when the rules say so', () => {
-    const stored: ExistingImportTransaction = {
-      date: '2026-03-01',
-      description: 'Transfer to Jar',
-      amount: 50,
-      type: 'transfer',
-      currency: 'EUR',
-      account_id: CHECKING,
-      imported: true,
-      means_of_payment: 'Checking',
-    }
-    const rows = [move('2026-03-01', 'Transfer to Jar'), move('2026-03-02', 'From Checking')]
-    const both = plan(rows, {}, [stored])
-    expect(both.duplicates).toEqual([0])
-    expect(both.rows.map((r) => r.index)).toEqual([1])
-    expect(pairsOf(both)).toEqual([[0, 1]])
-    expect(mirrored(both)?.pairs?.[0]?.keptInApp).toBe(true)
-    const one = plan(rows, { handling: { mirroredMoves: 'keep-one' } }, [stored])
-    expect(one.rows).toEqual([])
-    expect(one.mirrorsLeftOut).toEqual([1])
-  })
-
-  it('says nothing about a pair whose rows are both in the app already', () => {
-    const stored = (description: string, date: string): ExistingImportTransaction => ({
-      date,
-      description,
-      amount: 50,
-      type: 'transfer',
-      currency: 'EUR',
-      account_id: CHECKING,
-      imported: true,
-      means_of_payment: 'Checking',
+  it('offers a card top-up booked to one wallet that another wallet received, with a suggestion', () => {
+    // Shape c: the bank's statement booked the top-up to Card; Jar's statement shows it arriving.
+    const rows = [
+      row('Card', 'Checking', 'Transfer', {
+        date: '2026-03-01',
+        description: 'Wallet**0000*',
+        amount: '30.00',
+      }),
+      row('Jar', 'Checking', 'Transfer', {
+        date: '2026-03-02',
+        description: 'Top-up by *0000',
+        amount: '30.00',
+      }),
+    ]
+    const result = plan(rows, {
+      source: { kind: 'csv', ref: null, statement: true },
+      statementAccounts: ['Checking', 'Jar'],
     })
-    const rows = [move('2026-03-01', 'Transfer to Jar'), move('2026-03-02', 'From Checking')]
-    const result = plan(rows, {}, [
-      stored('Transfer to Jar', '2026-03-01'),
-      stored('From Checking', '2026-03-02'),
+    expect(result.rows).toHaveLength(2)
+    expect(result.links).toEqual([])
+    expect(result.reviews).toEqual([
+      expect.objectContaining({
+        kind: 'card_wallet',
+        first: { index: 0 },
+        second: { index: 1 },
+        proposal: expect.objectContaining({
+          from: { id: CHECKING },
+          to: { id: JAR },
+          date: '2026-03-01',
+          transferDate: '2026-03-02',
+        }),
+      }),
     ])
-    expect(result.duplicates).toEqual([0, 1])
-    expect(mirrored(result)).toBeUndefined()
   })
 })
 
@@ -1037,6 +1336,8 @@ describe('source records', () => {
         rawDescription: 'Hotel',
         rawAccount: 'Checking',
         rawCounterparty: '',
+        rawType: '',
+        rawCategory: '',
         rawRow: JSON.stringify(raw),
         rawFingerprint: rawFingerprint(raw),
         occurrence: 1,

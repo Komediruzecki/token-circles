@@ -400,6 +400,14 @@ describe('statement lines', () => {
     expect(result.rows[0][4]).toBe('1.5')
   })
 
+  it("names the account each row's statement is of, by file", async () => {
+    const result = await processFiles([
+      { filename: 'a.csv', bytes: mk([parking, bakery]), targetAccount: 'Revolut' },
+      { filename: 'b.csv', bytes: mk([parking]), targetAccount: 'Shared Wallet' },
+    ])
+    expect(result.statementAccounts).toEqual(['Revolut', 'Revolut', 'Shared Wallet'])
+  })
+
   it('numbers identical lines within each file, before any is left out', async () => {
     const result = await processFiles([
       { filename: 'a.csv', bytes: mk([parking, bakery, parking]), targetAccount: 'Revolut' },

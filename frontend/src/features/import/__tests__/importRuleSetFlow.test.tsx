@@ -97,14 +97,26 @@ describe('the Import page with a rule set', () => {
   })
 
   it("previews with the rule set's handling until the person picks the other way", async () => {
+    await storeRules({ version: 1, handling: { mirroredMoves: 'keep-both' } })
+    await upload()
+    await flow.goToPreview()
+    await waitUntil(
+      () => flow.previewIssues().some((issue) => issue.kind === 'mirrored_move'),
+      'the preview to name the pair'
+    )
+    expect(flow.mirroredMoves()).toBe('keep-both')
+    expect(flow.linkedRows()).toEqual([])
+
+    await flow.setMirroredMovesAndPreview('link')
+    await waitUntil(() => flow.linkedRows().length === 1, 'the preview to link the pair')
+    expect(flow.mirroredMoves()).toBe('link')
+  })
+
+  it('previews keep-one in the rule set, the setting before linking, as link', async () => {
     await storeRules({ version: 1, handling: { mirroredMoves: 'keep-one' } })
     await upload()
     await flow.goToPreview()
-    await waitUntil(() => flow.mirrorsLeftOut().length === 1, 'the preview to keep one row')
-    expect(flow.mirroredMoves()).toBe('keep-one')
-
-    await flow.setMirroredMovesAndPreview('keep-both')
-    await waitUntil(() => flow.mirrorsLeftOut().length === 0, 'the preview to import both')
-    expect(flow.mirroredMoves()).toBe('keep-both')
+    await waitUntil(() => flow.linkedRows().length === 1, 'the preview to link the pair')
+    expect(flow.mirroredMoves()).toBe('link')
   })
 })

@@ -2,7 +2,10 @@
  * Import handlers — IndexedDB-backed implementations
  */
 import { importedAccountTypeError } from '../../../../../shared/accountSchema'
-import { importOptionsWithRules } from '../../../../../shared/bankImport/rulesSpec'
+import {
+  importOptionsWithRules,
+  resolveEffectiveRules,
+} from '../../../../../shared/bankImport/rulesSpec'
 import { kindForName } from '../../../../../shared/guidance/kinds'
 import { parseImportCsv } from '../../../../../shared/importCsv'
 import { readImportDate } from '../../../../../shared/importDate'
@@ -16,23 +19,34 @@ import { checkSheetFetch, SHEET_UNREADABLE } from '../../../../../shared/importS
 import { IMPORT_UPLOAD_MESSAGES, uploadRefusal } from '../../../../../shared/importUpload'
 import { refusalOf } from '../../../../../shared/refusal'
 import { importPageSourceOf } from '../../../../../shared/transactionSources'
+import { transferPairKey } from '../../../../../shared/transferLinks'
+import {
+  keptLegOf,
+  linkedClearedStates,
+  ownClearedState,
+  writeReviewDetail,
+} from '../../../../../shared/transferReviews'
 import { localToday } from '../../../utils/period'
 import { getLocalCurrency } from '../../api'
 import { normalizeCurrencyCode } from '../../currencies'
 import { parseImportNumber } from '../../importNumber'
 import { BaseCurrencyConflictError, ensureBaseCurrency } from '../baseCurrency'
-import { computeBalanceDeltas, getDB, SOURCES_STORE } from '../idb'
+import { computeBalanceDeltas, getDB, REVIEWS_STORE, SOURCES_STORE } from '../idb'
 import { adapter, json, refuse } from './helpers'
 import { localBankImportRules } from './importRules'
 import { readUploadWithin, uploadReader } from './uploadRead'
 import type {
   AccountRef,
   ExistingImportSource,
+  ExistingTransferReview,
   ImportRowFields,
+  LinkRowRef,
+  PlannedPairDetail,
   PlannedRow,
 } from '../../../../../shared/importPlan'
 import type { ImportNote, ImportRowWarning } from '../../../../../shared/importRowChecks'
 import type { TransactionSourceRecord } from '../../../../../shared/transactionSources'
+import type { StoredLinkRestore } from '../../../../../shared/transferReviews'
 
 /** Parse a spreadsheet amount cell that may be numeric or locale-formatted text
  *  ("1.234,56", "1,234.56", "1234,56"). Bare parseFloat truncated these — a 1000x
@@ -363,6 +377,12 @@ export async function importExecute(body: unknown): Promise<Response> {
       'by_profile',
       profileId
     )) as Record<string, unknown>[]
+    // Every review item and decision: a decided pair is never linked again (shared/transferLinks.ts).
+    const existingReviews = (await db.getAllFromIndex(
+      REVIEWS_STORE,
+      'by_profile',
+      profileId
+    )) as Record<string, unknown>[]
     // The connection the rows came from, as the Import page names it.
     const source = importPageSourceOf(data.source)
     const importId =
@@ -373,7 +393,8 @@ export async function importExecute(body: unknown): Promise<Response> {
           : null
     // The profile's rule set gives the account types and handling the request leaves out, as on
     // the Worker (executeImport), so a sheet comes in the same in both runtimes.
-    const fromRules = importOptionsWithRules(await localBankImportRules(profileId), {
+    const ruleSpec = await localBankImportRules(profileId)
+    const fromRules = importOptionsWithRules(ruleSpec, {
       accountTypes,
       handling: data.handling,
     })
@@ -388,6 +409,7 @@ export async function importExecute(body: unknown): Promise<Response> {
           id: c.id as number,
           name: toStr(c.name),
           type: typeof c.type === 'string' ? c.type : null,
+          exclude_from_totals: c.exclude_from_totals,
         })),
         transactions: existingTxns.map((t) => ({
           id: typeof t.id === 'number' ? t.id : null,
@@ -399,6 +421,12 @@ export async function importExecute(body: unknown): Promise<Response> {
           account_id: typeof t.account_id === 'number' ? t.account_id : null,
           imported: typeof t.import_id === 'string' && t.import_id !== '',
           means_of_payment: t.means_of_payment,
+          transfer_account_id:
+            typeof t.transfer_account_id === 'number' ? t.transfer_account_id : null,
+          category_id: typeof t.category_id === 'number' ? t.category_id : null,
+          notes: t.notes,
+          transfer_date: t.transfer_date,
+          transfer_group_id: t.transfer_group_id,
         })),
         sources: existingSources
           .filter((row) => typeof row.id === 'number')
@@ -417,6 +445,7 @@ export async function importExecute(body: unknown): Promise<Response> {
             state: row.state,
             status: row.status,
           })),
+        reviews: existingReviews as unknown as ExistingTransferReview[],
       },
       {
         categoryTypes,
@@ -436,6 +465,10 @@ export async function importExecute(body: unknown): Promise<Response> {
         rawRows: data.rows as unknown[],
         sourceRows: Array.isArray(data.sourceRows) ? (data.sourceRows as unknown[]) : null,
         occurrences: Array.isArray(data.occurrences) ? (data.occurrences as unknown[]) : null,
+        statementAccounts: Array.isArray(data.statementAccounts)
+          ? (data.statementAccounts as unknown[])
+          : null,
+        transferRules: resolveEffectiveRules(ruleSpec).transferRules,
       }
     )
     const warnings: Array<ImportRowWarning | ImportNote> = [...plan.rowWarnings]
@@ -584,6 +617,10 @@ export async function importExecute(body: unknown): Promise<Response> {
         transfer_account_id: accountIdOf(r.transferAccount) || undefined,
         // Stamp the batch id so a whole import can be undone later (delete-recent-import).
         import_id: importId,
+        // The day the money reached the transfer account, for a row linked with another one.
+        transfer_date: r.transferDate,
+        transfer_reconciled: 0,
+        transfer_reconciled_at: null,
         created_at: new Date().toISOString(),
       }))
 
@@ -606,6 +643,8 @@ export async function importExecute(body: unknown): Promise<Response> {
         raw_description: row.source.rawDescription,
         raw_account: row.source.rawAccount,
         raw_counterparty: row.source.rawCounterparty,
+        raw_type: row.source.rawType,
+        raw_category: row.source.rawCategory,
         raw_row: row.source.rawRow,
         raw_fingerprint: row.source.rawFingerprint,
         occurrence: row.source.occurrence,
@@ -617,15 +656,24 @@ export async function importExecute(body: unknown): Promise<Response> {
         updated_at: now,
       })
 
-      if (toInsert.length > 0 || plan.sourceUpdates.length > 0) {
+      if (
+        toInsert.length > 0 ||
+        plan.sourceUpdates.length > 0 ||
+        plan.links.length > 0 ||
+        plan.reviews.length > 0
+      ) {
         // Insert every row with its source, update the sources (and transactions) of pending rows
         // that booked, and apply all account-balance adjustments inside ONE atomic IndexedDB
         // transaction. Balances are applied per delta in order against a lazily seeded in-memory
         // cache, and each touched account is written back exactly once.
-        const tx = db.transaction(['transactions', 'accounts', SOURCES_STORE], 'readwrite')
+        const tx = db.transaction(
+          ['transactions', 'accounts', SOURCES_STORE, REVIEWS_STORE],
+          'readwrite'
+        )
         const txStore = tx.objectStore('transactions')
         const acctStore = tx.objectStore('accounts')
         const sourceStore = tx.objectStore(SOURCES_STORE)
+        const reviewStore = tx.objectStore(REVIEWS_STORE)
         const deltas: Array<{ accountId: number; delta: number }> = []
 
         // A pending row that booked updates its source and its transaction together; a reverted
@@ -666,11 +714,152 @@ export async function importExecute(body: unknown): Promise<Response> {
           await txStore.put(next)
         }
 
+        // The transaction and source each planned row became, by the row's index.
+        const insertedByIndex = new Map<number, { transactionId: number; sourceId: number }>()
         for (const [index, record] of toInsert.entries()) {
           const id = (await txStore.add(record)) as number
           imported.push(id)
-          await sourceStore.add(sourceOf(plan.rows[index], id))
+          const sourceId = (await sourceStore.add(sourceOf(plan.rows[index], id))) as number
+          insertedByIndex.set(plan.rows[index].index, { transactionId: id, sourceId })
           deltas.push(...computeBalanceDeltas(record))
+        }
+        const idsOf = (ref: LinkRowRef) =>
+          'index' in ref ? (insertedByIndex.get(ref.index) ?? null) : ref
+        const detailOf = (detail: PlannedPairDetail, restore: StoredLinkRestore | null = null) =>
+          writeReviewDetail({
+            reasons: detail.reasons,
+            gap: detail.gap,
+            shape: detail.shape,
+            bothMoves: detail.bothMoves,
+            secondLeg: detail.secondLeg,
+            secondStatement: detail.secondStatement,
+            destinations: detail.destinations.map(accountIdOf),
+            restore,
+          })
+        // A review record, unless the pair has one: one per pair of sources, as the Worker's
+        // unique (profile_id, pair_key) keeps it.
+        const addReview = async (record: Record<string, unknown>) => {
+          const key = [profileId, String(record.pair_key)]
+          if (await reviewStore.index('by_pair').get(key)) return
+          await reviewStore.add({ profile_id: profileId, created_at: now, ...record })
+        }
+
+        // A row linked into another one is not inserted: its source joins the kept transaction
+        // with its own side, a stored kept row takes the linked values, and the link is recorded
+        // with the kept row as it was, as on the Worker (executeImport).
+        for (const link of plan.links) {
+          const kept = idsOf(link.kept)
+          if (!kept) continue
+          if (link.update) {
+            const old = await txStore.get(kept.transactionId)
+            if (!old || old.profile_id !== profileId) continue
+            // Each leg keeps its own cleared state: this import's row starts uncleared.
+            const cleared = linkedClearedStates(keptLegOf(link.detail), ownClearedState(old), {
+              reconciled: 0,
+              reconciled_at: null,
+            })
+            const next = {
+              ...old,
+              type: 'transfer',
+              account_id: accountIdOf(link.update.account),
+              transfer_account_id: accountIdOf(link.update.transferAccount),
+              category_id: null,
+              date: link.update.date,
+              transfer_date: link.update.transferDate,
+              description: link.update.description,
+              notes: link.update.notes,
+              ...cleared,
+              updated_at: now,
+            }
+            for (const adj of computeBalanceDeltas(old)) {
+              deltas.push({ accountId: adj.accountId, delta: -adj.delta })
+            }
+            deltas.push(...computeBalanceDeltas(next))
+            await txStore.put(next)
+          }
+          const s = link.source
+          const sourceId = (await sourceStore.add({
+            profile_id: profileId,
+            transaction_id: kept.transactionId,
+            side: s.side,
+            kind: source.kind,
+            source_ref: source.ref,
+            external_id: s.externalId,
+            posted_date: s.postedDate,
+            raw_amount: s.rawAmount,
+            raw_currency: s.rawCurrency,
+            raw_description: s.rawDescription,
+            raw_account: s.rawAccount,
+            raw_counterparty: s.rawCounterparty,
+            raw_type: s.rawType,
+            raw_category: s.rawCategory,
+            raw_row: s.rawRow,
+            raw_fingerprint: s.rawFingerprint,
+            occurrence: s.occurrence,
+            state: s.state,
+            status: 'active',
+            import_id: importId,
+            row_number: s.rowNumber,
+            created_at: now,
+            updated_at: now,
+          } satisfies Omit<TransactionSourceRecord, 'id'>)) as number
+          const r = link.restore
+          await addReview({
+            kind: 'pair',
+            status: 'linked',
+            first_transaction_id: kept.transactionId,
+            first_source_id: kept.sourceId,
+            second_transaction_id: kept.transactionId,
+            second_source_id: sourceId,
+            pair_key: transferPairKey(kept.sourceId, sourceId),
+            proposed_from_account_id: accountIdOf(link.proposal.from),
+            proposed_to_account_id: accountIdOf(link.proposal.to),
+            proposed_amount: link.proposal.amount,
+            proposed_currency: link.proposal.currency,
+            proposed_date: link.proposal.date,
+            proposed_transfer_date: link.proposal.transferDate,
+            proposed_description: link.proposal.description,
+            reason: '',
+            detail: detailOf(link.detail, {
+              type: r.type,
+              account_id: accountIdOf(r.account),
+              transfer_account_id: accountIdOf(r.transferAccount),
+              category_id: r.categoryId,
+              category_name: r.categoryName,
+              date: r.date,
+              transfer_date: r.transferDate,
+              description: r.description,
+              notes: r.notes,
+              note_line: r.noteLine,
+            }),
+            decided_at: now,
+          })
+        }
+
+        // The pairs that wait for a person: both rows imported as they are.
+        for (const review of plan.reviews) {
+          const first = idsOf(review.first)
+          const second = idsOf(review.second)
+          if (!first || !second) continue
+          await addReview({
+            kind: review.kind,
+            status: 'open',
+            first_transaction_id: first.transactionId,
+            first_source_id: first.sourceId,
+            second_transaction_id: second.transactionId,
+            second_source_id: second.sourceId,
+            pair_key: transferPairKey(first.sourceId, second.sourceId),
+            proposed_from_account_id: accountIdOf(review.proposal.from),
+            proposed_to_account_id: accountIdOf(review.proposal.to),
+            proposed_amount: review.proposal.amount,
+            proposed_currency: review.proposal.currency,
+            proposed_date: review.proposal.date,
+            proposed_transfer_date: review.proposal.transferDate,
+            proposed_description: review.proposal.description,
+            reason: review.reason,
+            detail: detailOf(review.detail),
+            decided_at: null,
+          })
         }
 
         const balances = new Map<number, number>()
@@ -722,8 +911,11 @@ export async function importExecute(body: unknown): Promise<Response> {
         index: r.index,
         transaction_id: r.transactionId,
       })),
-      // Second records of a move another row records, left out by `handling.mirroredMoves`.
-      mirrors_left_out: plan.mirrorsLeftOut,
+      // Moves recorded twice: the rows linked into one transfer (not inserted), and the pairs
+      // that wait in the transfers to check.
+      linked: plan.links.length,
+      linked_indices: plan.linked,
+      to_check: plan.reviews.length,
       // The handling the rows were read with: the request's, the rule set's, then the defaults.
       handling: plan.handling,
       // Every category the import would make, approved or not (audit B5).

@@ -111,7 +111,8 @@ export async function handleIngestEmail(message: ForwardableEmailMessage, env: E
       const dup = Number(body.duplicates ?? 0);
       totalImported += imp;
       totalDupes += dup;
-      if (imp > 0 || dup > 0) {
+      // A row linked into a transfer already in the app adds a source, which undo removes.
+      if (imp > 0 || dup > 0 || Number(body.linked ?? 0) > 0) {
         await db.insert(env.DB, 'import_logs', {
           profile_id: profileId,
           import_id: importId,

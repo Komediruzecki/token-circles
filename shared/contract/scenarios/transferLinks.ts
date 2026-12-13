@@ -1,0 +1,874 @@
+import { balanceOf, expectMoney, listTransactions } from '../helpers';
+import { expectOk, scenario } from '../types';
+import type { ContractApi, Expect, Json } from '../types';
+import { account } from './accounts';
+import { profileList } from './profiles';
+
+// Linked transfers (shared/transferLinks.ts, shared/transferReviews.ts): a move recorded by both
+// accounts imports as one transfer that keeps both rows' sources; a pair the import is not sure of
+// waits in the transfers to check, both rows imported; a person links, keeps apart or dismisses it,
+// and can split a linked transfer again. Every name and amount is invented.
+
+/** Date, description, amount, category, means of payment, type, notes. */
+const MAPPING = {
+  date: 0,
+  description: 1,
+  amount: 2,
+  category: 3,
+  means_of_payment: 4,
+  type: 5,
+  notes: 6,
+};
+
+const ACCOUNTS = ['Checking', 'Jar', 'Savings', 'Shared', 'Pocket'] as const;
+type AccountName = (typeof ACCOUNTS)[number];
+
+/** The accounts a scenario uses, each named in the Map columns step as an account. */
+async function accountsFor(
+  api: ContractApi,
+  expect: Expect,
+  names: readonly AccountName[]
+): Promise<Record<AccountName, number>> {
+  const ids = {} as Record<AccountName, number>;
+  for (const name of names)
+    ids[name] = await account(api, expect, name, name === 'Checking' ? 1000 : 0);
+  return ids;
+}
+
+async function run(
+  api: ContractApi,
+  expect: Expect,
+  rows: string[][],
+  fields: Record<string, unknown> = {}
+): Promise<Json> {
+  const reply = await api.post('/api/import/execute', {
+    rows,
+    mapping: MAPPING,
+    categoryTypes: Object.fromEntries(ACCOUNTS.map((name) => [name, 'account'])),
+    defaultCurrency: 'EUR',
+    ...fields,
+  });
+  expectOk(expect, reply, 'POST /api/import/execute');
+  return reply.body;
+}
+
+async function toCheck(api: ContractApi, expect: Expect): Promise<Json> {
+  const reply = await api.get('/api/transfer-reviews');
+  expectOk(expect, reply, 'GET /api/transfer-reviews');
+  return reply.body;
+}
+
+async function decide(
+  api: ContractApi,
+  expect: Expect,
+  id: number,
+  body: Record<string, unknown>
+): Promise<Json> {
+  const reply = await api.post(`/api/transfer-reviews/${id}/decide`, body);
+  expectOk(expect, reply, `POST /api/transfer-reviews/${id}/decide`);
+  return reply.body;
+}
+
+/** A row as the Transactions page lists it, read for the fields linking sets. */
+const linkedView = (row: Json) => ({
+  description: row.description,
+  type: row.type,
+  account_id: row.account_id,
+  transfer_account_id: row.transfer_account_id ?? null,
+  date: row.date,
+  transfer_date: row.transfer_date ?? null,
+  notes: row.notes ?? '',
+});
+
+async function only(api: ContractApi, expect: Expect): Promise<Json> {
+  const rows = await listTransactions(api, expect);
+  expect(rows, 'one transaction').toHaveLength(1);
+  return rows[0];
+}
+
+async function sourcesOf(api: ContractApi, profile = api.profile): Promise<number> {
+  return (await api.stored(profile))['transaction sources'];
+}
+
+async function reviewsOf(api: ContractApi, profile = api.profile): Promise<number> {
+  return (await api.stored(profile))['transfer reviews'];
+}
+
+async function backup(api: ContractApi, expect: Expect): Promise<Json> {
+  const taken = await api.unscoped.get('/api/export');
+  expectOk(expect, taken, 'GET /api/export');
+  return taken.body;
+}
+
+async function restoreWhole(api: ContractApi, expect: Expect, file: Json): Promise<ContractApi> {
+  expectOk(expect, await api.unscoped.post('/api/import', file), 'POST /api/import');
+  const me = (await profileList(api.unscoped, expect)).find((p) => p.name === 'Me')!;
+  return api.as(me.id as number);
+}
+
+async function logImport(api: ContractApi, expect: Expect, importId: string): Promise<number> {
+  const logged = await api.post('/api/import-logs', {
+    import_id: importId,
+    source: `${importId}.csv`,
+    imported: 1,
+    duplicates_skipped: 0,
+    accounts_created: 0,
+    categories_created: 0,
+  });
+  expectOk(expect, logged, 'POST /api/import-logs');
+  return logged.body.id as number;
+}
+
+async function undo(api: ContractApi, expect: Expect, importId: string): Promise<Json> {
+  const id = await logImport(api, expect, importId);
+  const undone = await api.delete(`/api/import-logs/${id}`);
+  expectOk(expect, undone, 'DELETE /api/import-logs/:id');
+  return undone.body;
+}
+
+// Edge case 1 of the plan: a debit-card top-up the bank books as an Expense into the wallet, and
+// the wallet records as a Transfer a day earlier.
+const TOP_UP = [
+  ['2026-03-02', 'Card payment', '-40.00', 'Jar', 'Checking', 'Expense', ''],
+  ['2026-03-01', 'Top-up from Checking', '40.00', 'Jar', 'Checking', 'Transfer', ''],
+];
+
+export const transferLinks = [
+  scenario(
+    'a card top-up recorded by the bank and the wallet imports as one transfer, and once',
+    async (api, expect) => {
+      const ids = await accountsFor(api, expect, ['Checking', 'Jar']);
+      const preview = await run(api, expect, TOP_UP, { dry_run: true });
+      expect(preview).toMatchObject({ imported: 1, linked: 1, linked_indices: [0], to_check: 0 });
+      expect(preview.handling.mirroredMoves).toBe('link');
+      expect(await listTransactions(api, expect)).toEqual([]);
+
+      expect(await run(api, expect, TOP_UP, { importId: 'links-top-up' })).toMatchObject({
+        imported: 1,
+        linked: 1,
+        to_check: 0,
+      });
+      // The wallet's row is kept, dated by its legs: out of the bank on 2 March, into the wallet on
+      // 1 March. The bank's text goes in the notes under its label.
+      expect(linkedView(await only(api, expect))).toEqual({
+        description: 'Top-up from Checking',
+        type: 'transfer',
+        account_id: ids.Checking,
+        transfer_account_id: ids.Jar,
+        date: '2026-03-02',
+        transfer_date: '2026-03-01',
+        notes: 'Checking side: Card payment',
+      });
+      expectMoney(expect, await balanceOf(api, expect, ids.Checking), 960, 'Checking');
+      expectMoney(expect, await balanceOf(api, expect, ids.Jar), 40, 'Jar');
+      expect(await sourcesOf(api)).toBe(2);
+
+      // Edge case 6: the same file again adds no row, no link and nothing to check.
+      expect(await run(api, expect, TOP_UP, { importId: 'links-top-up-again' })).toMatchObject({
+        imported: 0,
+        duplicates: 2,
+        linked: 0,
+        to_check: 0,
+      });
+      expect(await listTransactions(api, expect)).toHaveLength(1);
+      expect(await sourcesOf(api)).toBe(2);
+      expect((await toCheck(api, expect)).items).toEqual([]);
+    }
+  ),
+
+  scenario(
+    'a top-up the bank files under a spending category waits, and links when asked',
+    async (api, expect) => {
+      const ids = await accountsFor(api, expect, ['Checking', 'Jar']);
+      const rows = [
+        ['2026-03-02', 'Card payment', '-40.00', 'Shopping', 'Checking', 'Expense', ''],
+        TOP_UP[1]!,
+      ];
+      expect(
+        await run(api, expect, rows, { categoryTypes: { Jar: 'account', Shopping: 'expense' } })
+      ).toMatchObject({ imported: 2, linked: 0, to_check: 1 });
+      const listed = await toCheck(api, expect);
+      expect(listed.counts).toEqual({ pair: 1, card_wallet: 0 });
+      const [item] = listed.items;
+      expect(item).toMatchObject({
+        kind: 'pair',
+        reasons: ['shared_category'],
+        suggested: true,
+        proposal: {
+          from_account_id: ids.Checking,
+          from_account: 'Checking',
+          to_account_id: ids.Jar,
+          to_account: 'Jar',
+          date: '2026-03-02',
+          transfer_date: '2026-03-01',
+        },
+      });
+      expectMoney(expect, item.proposal.amount, 40, 'the proposed amount');
+      expect(item.rows.map((row: Json) => row.description)).toEqual([
+        'Top-up from Checking',
+        'Card payment',
+      ]);
+
+      const done = await decide(api, expect, item.id, { action: 'link' });
+      expect(done).toMatchObject({
+        dry_run: false,
+        linked: [
+          {
+            review_id: item.id,
+            transaction_id: item.rows[0].transaction_id,
+            removed_transaction_id: item.rows[1].transaction_id,
+          },
+        ],
+        kept_apart: [],
+        dismissed: [],
+      });
+      expect(linkedView(await only(api, expect))).toMatchObject({
+        type: 'transfer',
+        account_id: ids.Checking,
+        transfer_account_id: ids.Jar,
+        date: '2026-03-02',
+        transfer_date: '2026-03-01',
+      });
+      expect((await only(api, expect)).category_id ?? null).toBeNull();
+      expectMoney(expect, await balanceOf(api, expect, ids.Checking), 960, 'Checking');
+      expectMoney(expect, await balanceOf(api, expect, ids.Jar), 40, 'Jar');
+      expect(await sourcesOf(api)).toBe(2);
+      expect((await toCheck(api, expect)).items).toEqual([]);
+      // A decided item is decided.
+      expect(
+        (await api.post(`/api/transfer-reviews/${item.id}/decide`, { action: 'link' })).status
+      ).toBe(409);
+    }
+  ),
+
+  scenario(
+    "a same-day move between wallets takes the receiver's memo and keeps both texts",
+    async (api, expect) => {
+      const ids = await accountsFor(api, expect, ['Jar', 'Savings']);
+      const rows = [
+        ['2026-04-03', 'Transfer', '25.00', 'Savings', 'Jar', 'Transfer', ''],
+        ['2026-04-03', 'Rent share April', '25.00', 'Savings', 'Jar', 'Transfer', ''],
+      ];
+      expect(await run(api, expect, rows)).toMatchObject({ imported: 1, linked: 1 });
+      const transfer = await only(api, expect);
+      expect(linkedView(transfer)).toEqual({
+        description: 'Rent share April',
+        type: 'transfer',
+        account_id: ids.Jar,
+        transfer_account_id: ids.Savings,
+        date: '2026-04-03',
+        transfer_date: null,
+        notes: '',
+      });
+      const file = await backup(api, expect);
+      const sources = (file.transactionSources as Json[]).filter(
+        (source) => source.profile_id === api.profile
+      );
+      expect(sources.map((source) => source.raw_description).sort()).toEqual([
+        'Rent share April',
+        'Transfer',
+      ]);
+      expect(sources.every((source) => source.transaction_id === transfer.id)).toBe(true);
+    }
+  ),
+
+  scenario(
+    'a single leg picks up its other half from a later import: no transaction, one source',
+    async (api, expect) => {
+      const ids = await accountsFor(api, expect, ['Checking', 'Jar']);
+      expect(
+        await run(api, expect, [
+          ['2026-05-01', 'To the jar', '30.00', 'Jar', 'Checking', 'Transfer', ''],
+        ])
+      ).toMatchObject({ imported: 1, linked: 0 });
+      expect(await sourcesOf(api)).toBe(1);
+
+      const later = await run(api, expect, [
+        ['2026-05-02', 'From checking', '30.00', 'Jar', 'Checking', 'Transfer', ''],
+      ]);
+      expect(later).toMatchObject({ imported: 0, linked: 1, linked_indices: [0], to_check: 0 });
+      expect(linkedView(await only(api, expect))).toEqual({
+        description: 'To the jar',
+        type: 'transfer',
+        account_id: ids.Checking,
+        transfer_account_id: ids.Jar,
+        date: '2026-05-01',
+        transfer_date: '2026-05-02',
+        notes: 'Jar side: From checking',
+      });
+      expect(await sourcesOf(api)).toBe(2);
+      expectMoney(expect, await balanceOf(api, expect, ids.Checking), 970, 'Checking');
+      expectMoney(expect, await balanceOf(api, expect, ids.Jar), 30, 'Jar');
+    }
+  ),
+
+  scenario(
+    'notes on the kept row stay, and the other leg adds its text under a label',
+    async (api, expect) => {
+      await accountsFor(api, expect, ['Checking', 'Jar']);
+      await run(api, expect, [
+        ['2026-09-01', 'Rent share', '50.00', 'Jar', 'Checking', 'Transfer', 'Paid early'],
+      ]);
+      await run(api, expect, [
+        ['2026-09-02', 'September rent', '50.00', 'Jar', 'Checking', 'Transfer', ''],
+      ]);
+      const transfer = await only(api, expect);
+      expect(transfer.description).toBe('Rent share');
+      expect(transfer.notes).toBe('Paid early\nJar side: September rent');
+    }
+  ),
+
+  scenario(
+    'rows three days apart wait for review, and link into one transfer with both dates',
+    async (api, expect) => {
+      const ids = await accountsFor(api, expect, ['Checking', 'Savings']);
+      const rows = [
+        ['2026-07-01', 'To savings', '100.00', 'Savings', 'Checking', 'Transfer', ''],
+        ['2026-07-04', 'From checking', '100.00', 'Savings', 'Checking', 'Transfer', ''],
+      ];
+      expect(await run(api, expect, rows)).toMatchObject({ imported: 2, linked: 0, to_check: 1 });
+      const [item] = (await toCheck(api, expect)).items;
+      expect(item.reasons).toEqual(['late']);
+      expect(item.gap).toBe(3);
+      expect(item.reason).toContain('more than 2 days apart');
+
+      // A dry run says what linking does and changes nothing.
+      expect(await decide(api, expect, item.id, { action: 'link', dryRun: true })).toMatchObject({
+        dry_run: true,
+        linked: [{ review_id: item.id }],
+      });
+      expect(await listTransactions(api, expect)).toHaveLength(2);
+
+      await decide(api, expect, item.id, { action: 'link' });
+      expect(linkedView(await only(api, expect))).toMatchObject({
+        account_id: ids.Checking,
+        transfer_account_id: ids.Savings,
+        date: '2026-07-01',
+        transfer_date: '2026-07-04',
+      });
+      expectMoney(expect, await balanceOf(api, expect, ids.Checking), 900, 'Checking');
+      expectMoney(expect, await balanceOf(api, expect, ids.Savings), 100, 'Savings');
+      expect(await sourcesOf(api)).toBe(2);
+    }
+  ),
+
+  scenario(
+    'an outflow and its arrival five days later link as one transfer, and unlink into the two rows',
+    async (api, expect) => {
+      const ids = await accountsFor(api, expect, ['Checking', 'Shared']);
+      const rows = [
+        ['2026-08-17', 'To EUR Shared', '-60.00', '', 'Checking', 'Expense', ''],
+        ['2026-08-22', 'Holiday fund', '60.00', '', 'Shared', 'Income', ''],
+      ];
+      expect(await run(api, expect, rows, { importId: 'links-aug' })).toMatchObject({
+        imported: 2,
+        linked: 0,
+        to_check: 1,
+      });
+      const [item] = (await toCheck(api, expect)).items;
+      expect(item).toMatchObject({ kind: 'pair', reasons: ['late'], gap: 5 });
+      await decide(api, expect, item.id, { action: 'link' });
+      const transfer = await only(api, expect);
+      expect(linkedView(transfer)).toEqual({
+        description: 'Holiday fund',
+        type: 'transfer',
+        account_id: ids.Checking,
+        transfer_account_id: ids.Shared,
+        date: '2026-08-17',
+        transfer_date: '2026-08-22',
+        notes: '',
+      });
+
+      // Unlinking: a dry run first, then the split.
+      const dry = await api.post(`/api/transactions/${transfer.id}/unlink`, { dryRun: true });
+      expectOk(expect, dry, 'POST /api/transactions/:id/unlink (dry run)');
+      expect(dry.body).toMatchObject({
+        dry_run: true,
+        transaction_id: transfer.id,
+        rebuilt_transaction_id: null,
+        kept: { type: 'expense', account_id: ids.Checking, description: 'To EUR Shared' },
+        rebuilt: { type: 'income', account_id: ids.Shared, date: '2026-08-22' },
+      });
+      expect(await listTransactions(api, expect)).toHaveLength(1);
+
+      const split = await api.post(`/api/transactions/${transfer.id}/unlink`, {});
+      expectOk(expect, split, 'POST /api/transactions/:id/unlink');
+      expect(split.body).toMatchObject({ dry_run: false, transaction_id: transfer.id });
+      const rebuilt = split.body.rebuilt_transaction_id as number;
+      expect(rebuilt).toBeGreaterThan(0);
+      const after = await listTransactions(api, expect);
+      expect(
+        after.map(linkedView).sort((a: Json, b: Json) => a.date.localeCompare(b.date))
+      ).toEqual([
+        {
+          description: 'To EUR Shared',
+          type: 'expense',
+          account_id: ids.Checking,
+          transfer_account_id: null,
+          date: '2026-08-17',
+          transfer_date: null,
+          notes: '',
+        },
+        {
+          description: 'Holiday fund',
+          type: 'income',
+          account_id: ids.Shared,
+          transfer_account_id: null,
+          date: '2026-08-22',
+          transfer_date: null,
+          notes: '',
+        },
+      ]);
+      expect(after.map((row: Json) => row.id)).toContain(rebuilt);
+      expectMoney(expect, await balanceOf(api, expect, ids.Checking), 940, 'Checking');
+      expectMoney(expect, await balanceOf(api, expect, ids.Shared), 60, 'Shared');
+      expect(await sourcesOf(api)).toBe(2);
+      // A transfer with one source has nothing to unlink.
+      expect((await api.post(`/api/transactions/${transfer.id}/unlink`, {})).status).toBe(409);
+
+      // The pair is kept apart: importing the file again proposes nothing.
+      expect(await run(api, expect, rows)).toMatchObject({
+        imported: 0,
+        duplicates: 2,
+        linked: 0,
+        to_check: 0,
+      });
+      expect((await toCheck(api, expect)).items).toEqual([]);
+      expect(await reviewsOf(api)).toBe(1);
+    }
+  ),
+
+  scenario(
+    'a card top-up booked to one wallet and received by another links where the person says, for the route',
+    async (api, expect) => {
+      const ids = await accountsFor(api, expect, ['Checking', 'Pocket', 'Shared']);
+      const rows = [
+        ['2026-03-01', 'Wallet**0000*', '20.00', 'Pocket', 'Checking', 'Transfer', ''],
+        ['2026-03-02', 'Top-up from Checking', '20.00', 'Shared', 'Checking', 'Transfer', ''],
+        ['2026-03-20', 'Wallet**0000*', '35.00', 'Pocket', 'Checking', 'Transfer', ''],
+        ['2026-03-21', 'Top-up from Checking', '35.00', 'Shared', 'Checking', 'Transfer', ''],
+      ];
+      expect(await run(api, expect, rows)).toMatchObject({ imported: 4, linked: 0, to_check: 2 });
+      const listed = await toCheck(api, expect);
+      expect(listed.counts).toEqual({ pair: 0, card_wallet: 2 });
+      const [first, second] = listed.items;
+      expect(first).toMatchObject({
+        kind: 'card_wallet',
+        reasons: ['card_wallet'],
+        same_route: 1,
+        suggested: false,
+        proposal: { from_account_id: ids.Checking, to_account_id: null },
+      });
+      expect(first.destinations.map((d: Json) => d.account).sort()).toEqual(['Pocket', 'Shared']);
+
+      // No account named, none suggested: the person has to pick one.
+      expect(
+        (await api.post(`/api/transfer-reviews/${first.id}/decide`, { action: 'link' })).status
+      ).toBe(400);
+
+      const done = await decide(api, expect, first.id, {
+        action: 'link',
+        to: ids.Shared,
+        sameRoute: true,
+      });
+      expect(done.linked.map((l: Json) => l.review_id).sort()).toEqual(
+        [first.id, second.id].sort()
+      );
+      const after = await listTransactions(api, expect);
+      expect(after).toHaveLength(2);
+      for (const row of after) {
+        expect(row).toMatchObject({
+          type: 'transfer',
+          account_id: ids.Checking,
+          transfer_account_id: ids.Shared,
+        });
+      }
+      expectMoney(expect, await balanceOf(api, expect, ids.Shared), 55, 'Shared');
+      expectMoney(expect, await balanceOf(api, expect, ids.Pocket), 0, 'Pocket');
+      expectMoney(expect, await balanceOf(api, expect, ids.Checking), 945, 'Checking');
+    }
+  ),
+
+  scenario(
+    'a row with two candidates links with neither, and a section links as suggested',
+    async (api, expect) => {
+      await accountsFor(api, expect, ['Checking', 'Jar']);
+      const rows = [
+        ['2026-03-01', 'First', '15.00', 'Jar', 'Checking', 'Transfer', ''],
+        ['2026-03-02', 'Second', '15.00', 'Jar', 'Checking', 'Transfer', ''],
+        ['2026-03-02', 'Third', '15.00', 'Jar', 'Checking', 'Transfer', ''],
+      ];
+      expect(await run(api, expect, rows)).toMatchObject({ imported: 3, linked: 0, to_check: 3 });
+      const { items } = await toCheck(api, expect);
+      expect(items).toHaveLength(3);
+      expect(items.every((item: Json) => item.reasons.includes('ambiguous'))).toBe(true);
+      // "As suggested" takes each row's nearest candidate once: the two rows of 2 March.
+      expect(items.filter((item: Json) => item.suggested)).toHaveLength(1);
+
+      const dry = await api.post('/api/transfer-reviews/decide-all', {
+        kind: 'pair',
+        action: 'link',
+        dryRun: true,
+      });
+      expectOk(expect, dry, 'POST /api/transfer-reviews/decide-all (dry run)');
+      expect(dry.body.linked).toHaveLength(1);
+      expect(await listTransactions(api, expect)).toHaveLength(3);
+
+      const done = await api.post('/api/transfer-reviews/decide-all', {
+        kind: 'pair',
+        action: 'link',
+      });
+      expectOk(expect, done, 'POST /api/transfer-reviews/decide-all');
+      expect(done.body.linked).toHaveLength(1);
+      const after = await listTransactions(api, expect);
+      expect(after.map((row: Json) => row.description).sort()).toEqual(['First', 'Second']);
+      // The other items named a row that is now part of a transfer.
+      expect((await toCheck(api, expect)).items).toEqual([]);
+    }
+  ),
+
+  scenario(
+    'money passed from one account through another to a third stays in review',
+    async (api, expect) => {
+      await accountsFor(api, expect, ['Checking', 'Jar', 'Shared']);
+      const rows = [
+        ['2026-06-10', 'To jar', '-40.00', '', 'Checking', 'Expense', ''],
+        ['2026-06-10', 'From checking', '40.00', '', 'Jar', 'Income', ''],
+        ['2026-06-10', 'To joint', '-40.00', '', 'Jar', 'Expense', ''],
+        ['2026-06-10', 'From jar', '40.00', '', 'Shared', 'Income', ''],
+      ];
+      expect(await run(api, expect, rows)).toMatchObject({ imported: 4, linked: 0, to_check: 3 });
+      const { items } = await toCheck(api, expect);
+      expect(items.every((item: Json) => item.reasons.includes('ambiguous'))).toBe(true);
+    }
+  ),
+
+  scenario('pairs before the link-from date wait; pairs after it link', async (api, expect) => {
+    await accountsFor(api, expect, ['Checking', 'Jar']);
+    const rows = [
+      ['2026-02-26', 'To the jar', '10.00', 'Jar', 'Checking', 'Transfer', ''],
+      ['2026-02-27', 'From checking', '10.00', 'Jar', 'Checking', 'Transfer', ''],
+      ['2026-03-05', 'To the jar', '12.00', 'Jar', 'Checking', 'Transfer', ''],
+      ['2026-03-06', 'From checking', '12.00', 'Jar', 'Checking', 'Transfer', ''],
+    ];
+    const done = await run(api, expect, rows, { handling: { autoLinkFrom: '2026-03-01' } });
+    expect(done).toMatchObject({ imported: 3, linked: 1, linked_indices: [3], to_check: 1 });
+    expect(done.handling.autoLinkFrom).toBe('2026-03-01');
+    const [item] = (await toCheck(api, expect)).items;
+    expect(item.reasons).toEqual(['before_auto_link']);
+    expect(item.proposal.date).toBe('2026-02-26');
+  }),
+
+  scenario(
+    'keep both is stored and never proposed again; dismiss closes an item',
+    async (api, expect) => {
+      await accountsFor(api, expect, ['Checking', 'Jar', 'Savings']);
+      const rows = [
+        ['2026-10-01', 'To the jar', '70.00', 'Jar', 'Checking', 'Transfer', ''],
+        ['2026-10-04', 'From checking', '70.00', 'Jar', 'Checking', 'Transfer', ''],
+        ['2026-10-10', 'To savings', '80.00', 'Savings', 'Checking', 'Transfer', ''],
+        ['2026-10-14', 'From checking', '80.00', 'Savings', 'Checking', 'Transfer', ''],
+      ];
+      expect(await run(api, expect, rows)).toMatchObject({ imported: 4, to_check: 2 });
+      const [jar, savings] = (await toCheck(api, expect)).items;
+      expect(await decide(api, expect, jar.id, { action: 'keep_apart' })).toMatchObject({
+        kept_apart: [jar.id],
+        linked: [],
+      });
+      expect(await decide(api, expect, savings.id, { action: 'dismiss' })).toMatchObject({
+        dismissed: [savings.id],
+      });
+      expect((await toCheck(api, expect)).items).toEqual([]);
+      expect(await listTransactions(api, expect)).toHaveLength(4);
+      expect(await reviewsOf(api)).toBe(2);
+
+      expect(await run(api, expect, rows)).toMatchObject({
+        imported: 0,
+        duplicates: 4,
+        linked: 0,
+        to_check: 0,
+      });
+      expect((await toCheck(api, expect)).items).toEqual([]);
+      expect(await reviewsOf(api)).toBe(2);
+    }
+  ),
+
+  scenario('keep-both imports both rows, and keep-one is read as link', async (api, expect) => {
+    await accountsFor(api, expect, ['Checking', 'Jar']);
+    const both = await run(api, expect, TOP_UP, {
+      dry_run: true,
+      handling: { mirroredMoves: 'keep-both' },
+    });
+    expect(both).toMatchObject({ imported: 2, linked: 0, to_check: 0 });
+    expect(both.issues.find((issue: Json) => issue.kind === 'mirrored_move')?.rows).toEqual([0, 1]);
+
+    const one = await run(api, expect, TOP_UP, { handling: { mirroredMoves: 'keep-one' } });
+    expect(one).toMatchObject({ imported: 1, linked: 1 });
+    expect(one.handling.mirroredMoves).toBe('link');
+    expect(await sourcesOf(api)).toBe(2);
+  }),
+
+  scenario(
+    'undoing an import takes its links apart and its review items with it',
+    async (api, expect) => {
+      const ids = await accountsFor(api, expect, ['Checking', 'Jar', 'Savings']);
+      // A pair that waits, undone with its import.
+      await run(
+        api,
+        expect,
+        [
+          ['2026-11-01', 'To savings', '90.00', 'Savings', 'Checking', 'Transfer', ''],
+          ['2026-11-04', 'From checking', '90.00', 'Savings', 'Checking', 'Transfer', ''],
+        ],
+        { importId: 'links-undo-wait' }
+      );
+      expect(await reviewsOf(api)).toBe(1);
+      expect(await undo(api, expect, 'links-undo-wait')).toEqual({
+        deleted: 2,
+        import_id: 'links-undo-wait',
+      });
+      expect(await reviewsOf(api)).toBe(0);
+      expect(await sourcesOf(api)).toBe(0);
+
+      // A later import's row linked into an earlier one's: undoing the later import puts the
+      // earlier row back as it was.
+      const single = [['2026-05-01', 'To the jar', '30.00', 'Jar', 'Checking', 'Transfer', 'Mine']];
+      const leg = [['2026-05-02', 'From checking', '30.00', 'Jar', 'Checking', 'Transfer', '']];
+      await run(api, expect, single, { importId: 'links-undo-first' });
+      expect(await run(api, expect, leg, { importId: 'links-undo-second' })).toMatchObject({
+        linked: 1,
+      });
+      expect(await undo(api, expect, 'links-undo-second')).toEqual({
+        deleted: 0,
+        import_id: 'links-undo-second',
+      });
+      expect(linkedView(await only(api, expect))).toEqual({
+        description: 'To the jar',
+        type: 'transfer',
+        account_id: ids.Checking,
+        transfer_account_id: ids.Jar,
+        date: '2026-05-01',
+        transfer_date: null,
+        notes: 'Mine',
+      });
+      expect(await sourcesOf(api)).toBe(1);
+      expect(await reviewsOf(api)).toBe(0);
+
+      // Linked again, then the earlier import undone: the later import's row stays, as its own.
+      expect(await run(api, expect, leg, { importId: 'links-undo-third' })).toMatchObject({
+        imported: 0,
+        linked: 1,
+      });
+      expect(await undo(api, expect, 'links-undo-first')).toEqual({
+        deleted: 1,
+        import_id: 'links-undo-first',
+      });
+      expect(linkedView(await only(api, expect))).toEqual({
+        description: 'From checking',
+        type: 'transfer',
+        account_id: ids.Checking,
+        transfer_account_id: ids.Jar,
+        date: '2026-05-02',
+        transfer_date: null,
+        notes: '',
+      });
+      expect(await sourcesOf(api)).toBe(1);
+      expect(await reviewsOf(api)).toBe(0);
+      expectMoney(expect, await balanceOf(api, expect, ids.Jar), 30, 'Jar');
+    }
+  ),
+
+  scenario(
+    'deleting a transaction drops the open items naming it and keeps every decision',
+    async (api, expect) => {
+      await accountsFor(api, expect, ['Checking', 'Jar', 'Savings']);
+      await run(api, expect, [
+        ['2026-10-01', 'To the jar', '70.00', 'Jar', 'Checking', 'Transfer', ''],
+        ['2026-10-04', 'From checking', '70.00', 'Jar', 'Checking', 'Transfer', ''],
+        ['2026-10-10', 'To savings', '80.00', 'Savings', 'Checking', 'Transfer', ''],
+        ['2026-10-14', 'From checking', '80.00', 'Savings', 'Checking', 'Transfer', ''],
+      ]);
+      const [jar, savings] = (await toCheck(api, expect)).items;
+      await decide(api, expect, savings.id, { action: 'keep_apart' });
+      expect(await reviewsOf(api)).toBe(2);
+      const decided = async () =>
+        ((await backup(api, expect)).transferReviews as Json[]).map((review) => ({
+          status: review.status,
+          first: review.first_transaction_id ?? null,
+          second: review.second_transaction_id ?? null,
+        }));
+
+      // One row of the open pair deleted: there is no pair left to decide.
+      const jarFirst = jar.rows[0].transaction_id as number;
+      expectOk(
+        expect,
+        await api.delete(`/api/transactions/${jarFirst}`),
+        'DELETE /api/transactions/:id'
+      );
+      expect((await toCheck(api, expect)).items).toEqual([]);
+      expect(await reviewsOf(api)).toBe(1);
+
+      // A row of the pair kept apart deleted: the decision stays, without the row.
+      const savingsFirst = savings.rows[0].transaction_id as number;
+      const savingsSecond = savings.rows[1].transaction_id as number;
+      expectOk(
+        expect,
+        await api.put('/api/transactions/bulk', { ids: [savingsFirst], action: 'delete' }),
+        'PUT /api/transactions/bulk'
+      );
+      expect(await decided()).toEqual([
+        { status: 'kept_apart', first: null, second: savingsSecond },
+      ]);
+
+      // Every transaction deleted: the decision still stays.
+      expectOk(expect, await api.delete('/api/transactions'), 'DELETE /api/transactions');
+      expect(await listTransactions(api, expect)).toEqual([]);
+      expect(await decided()).toEqual([{ status: 'kept_apart', first: null, second: null }]);
+    }
+  ),
+
+  scenario(
+    'each leg keeps its own cleared state when the pair links and when it is unlinked',
+    async (api, expect) => {
+      const ids = await accountsFor(api, expect, ['Checking', 'Jar', 'Savings']);
+      const cleared = async (id: number) => {
+        const row = await api.get(`/api/transactions/${id}`);
+        expectOk(expect, row, 'GET /api/transactions/:id');
+        return {
+          date: row.body.date,
+          transfer_date: row.body.transfer_date ?? null,
+          reconciled: Boolean(row.body.reconciled),
+          transfer_reconciled: Boolean(row.body.transfer_reconciled),
+          reconciled_at: row.body.reconciled_at ? 'set' : null,
+          transfer_reconciled_at: row.body.transfer_reconciled_at ? 'set' : null,
+        };
+      };
+
+      // The jar's leg is in the app and cleared against the jar's statement. The checking leg,
+      // dated a day earlier, arrives later and links: the transfer leaves on its date, and the
+      // cleared state stays with the jar's leg, the arriving one.
+      await run(api, expect, [
+        ['2026-06-02', 'From checking', '25.00', 'Jar', 'Checking', 'Transfer', ''],
+      ]);
+      const jarLeg = (await only(api, expect)).id as number;
+      expectOk(
+        expect,
+        await api.patch(`/api/transactions/${jarLeg}/reconcile`),
+        'PATCH /api/transactions/:id/reconcile'
+      );
+      expect(
+        await run(api, expect, [
+          ['2026-06-01', 'To the jar', '25.00', 'Jar', 'Checking', 'Transfer', ''],
+        ])
+      ).toMatchObject({ imported: 0, linked: 1 });
+      expect(await cleared(jarLeg)).toEqual({
+        date: '2026-06-01',
+        transfer_date: '2026-06-02',
+        reconciled: false,
+        transfer_reconciled: true,
+        reconciled_at: null,
+        transfer_reconciled_at: 'set',
+      });
+
+      // Unlinked, the jar's row is cleared again and the checking row it gives back is not.
+      const split = await api.post(`/api/transactions/${jarLeg}/unlink`, {});
+      expectOk(expect, split, 'POST /api/transactions/:id/unlink');
+      expect(await cleared(jarLeg)).toEqual({
+        date: '2026-06-02',
+        transfer_date: null,
+        reconciled: true,
+        transfer_reconciled: false,
+        reconciled_at: 'set',
+        transfer_reconciled_at: null,
+      });
+      expect(await cleared(split.body.rebuilt_transaction_id as number)).toMatchObject({
+        date: '2026-06-01',
+        reconciled: false,
+        transfer_reconciled: false,
+      });
+
+      // A pair linked from the transfers to check: the arriving row was cleared, so the transfer's
+      // arriving leg is.
+      await run(api, expect, [
+        ['2026-07-01', 'To savings', '90.00', 'Savings', 'Checking', 'Transfer', ''],
+        ['2026-07-04', 'From checking', '90.00', 'Savings', 'Checking', 'Transfer', ''],
+      ]);
+      const [item] = (await toCheck(api, expect)).items;
+      const arriving = item.rows[1].transaction_id as number;
+      expectOk(
+        expect,
+        await api.patch(`/api/transactions/${arriving}/reconcile`),
+        'PATCH /api/transactions/:id/reconcile'
+      );
+      await decide(api, expect, item.id, { action: 'link' });
+      expect(await cleared(item.rows[0].transaction_id as number)).toEqual({
+        date: '2026-07-01',
+        transfer_date: '2026-07-04',
+        reconciled: false,
+        transfer_reconciled: true,
+        reconciled_at: null,
+        transfer_reconciled_at: 'set',
+      });
+      expectMoney(expect, await balanceOf(api, expect, ids.Savings), 90, 'Savings');
+    }
+  ),
+
+  scenario("clearing a profile's data clears its transfers to check", async (api, expect) => {
+    await accountsFor(api, expect, ['Checking', 'Savings']);
+    await run(api, expect, [
+      ['2026-11-01', 'To savings', '90.00', 'Savings', 'Checking', 'Transfer', ''],
+      ['2026-11-04', 'From checking', '90.00', 'Savings', 'Checking', 'Transfer', ''],
+    ]);
+    expect(await reviewsOf(api)).toBe(1);
+    expectOk(expect, await api.delete('/api/profile/data'), 'DELETE /api/profile/data');
+    expect(await reviewsOf(api)).toBe(0);
+  }),
+
+  scenario(
+    'a backup carries the second leg date, each leg cleared state and the transfers to check',
+    async (api, expect) => {
+      await accountsFor(api, expect, ['Checking', 'Jar', 'Savings']);
+      await run(api, expect, TOP_UP);
+      await run(api, expect, [
+        ['2026-07-01', 'To savings', '100.00', 'Savings', 'Checking', 'Transfer', ''],
+        ['2026-07-04', 'From checking', '100.00', 'Savings', 'Checking', 'Transfer', ''],
+      ]);
+      const file = await backup(api, expect);
+      const transfer = (file.transactions as Json[]).find(
+        (t) => t.description === 'Top-up from Checking'
+      );
+      expect(transfer.transfer_date).toBe('2026-03-01');
+      // The arriving leg cleared on its own (nothing sets it yet; L3 will).
+      transfer.transfer_reconciled = 1;
+      transfer.transfer_reconciled_at = '2026-03-03 09:00:00';
+      expect((file.transferReviews as Json[]).map((r) => r.status).sort()).toEqual([
+        'linked',
+        'open',
+      ]);
+
+      const back = await restoreWhole(api, expect, file);
+      expect(await reviewsOf(api, back.profile)).toBe(2);
+      const again = await backup(back, expect);
+      const restored = (again.transactions as Json[]).find(
+        (t) => t.description === 'Top-up from Checking' && t.profile_id === back.profile
+      );
+      expect(restored).toMatchObject({
+        transfer_date: '2026-03-01',
+        transfer_reconciled: 1,
+        transfer_reconciled_at: '2026-03-03 09:00:00',
+      });
+      // The item waits in the restored profile, naming its restored rows, and links.
+      const [item] = (await toCheck(back, expect)).items;
+      expect(item.rows.map((row: Json) => row.description)).toEqual([
+        'To savings',
+        'From checking',
+      ]);
+      await decide(back, expect, item.id, { action: 'link' });
+      expect(await listTransactions(back, expect)).toHaveLength(2);
+      // The restored link still knows its second row: unlinking splits it.
+      const split = await back.post(`/api/transactions/${restored.id}/unlink`, {});
+      expectOk(expect, split, 'POST /api/transactions/:id/unlink');
+      expect(await listTransactions(back, expect)).toHaveLength(3);
+    }
+  ),
+];

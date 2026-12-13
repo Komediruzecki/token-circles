@@ -52,6 +52,12 @@ export interface TransactionSourceRecord {
   raw_description: string;
   raw_account: string;
   raw_counterparty: string;
+  /**
+   * The Type and Category cells as the row gave them (migration 0046; IndexedDB version 15):
+   * unlinking reads the row again from them. Empty on a source made before, and on a backfill.
+   */
+  raw_type: string;
+  raw_category: string;
   raw_row: string | null;
   /** The raw fingerprint of the row as the source gave it (`rawFingerprint`); null when none was kept. */
   raw_fingerprint: string | null;
@@ -359,6 +365,8 @@ export function backfillSourceOf(
       transaction.beneficiary,
       transaction.payor
     ),
+    raw_type: '',
+    raw_category: '',
     raw_row: null,
     // No row was kept before source records, so a backfilled source matches by its key only.
     raw_fingerprint: null,

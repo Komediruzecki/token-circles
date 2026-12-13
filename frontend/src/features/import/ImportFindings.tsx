@@ -22,30 +22,30 @@ const LINES_SHOWN = 8
 const amountText = (amount: number, currency: string) =>
   `${new Intl.NumberFormat('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(amount)} ${currency}`
 
-/** One pair, as the panel lists it while both rows import. */
-export function pairLine(pair: ImportMirrorPair): string {
-  const [a, b] =
-    pair.kept < pair.other
-      ? [
-          { row: pair.kept, date: pair.keptDate },
-          { row: pair.other, date: pair.otherDate },
-        ]
-      : [
-          { row: pair.other, date: pair.otherDate },
-          { row: pair.kept, date: pair.keptDate },
-        ]
+/** The pair's move: its dates, amount and accounts. */
+function moveText(pair: ImportMirrorPair): string {
+  const [first, second] = [pair.keptDate, pair.otherDate].sort()
   const dates =
-    a.date === b.date ? formatDate(a.date) : `${formatDate(a.date)} and ${formatDate(b.date)}`
-  const inApp = pair.keptInApp ? ` Row ${sourceRowNumber(pair.kept)} is already in the app.` : ''
-  return `Rows ${sourceRowNumber(a.row)} and ${sourceRowNumber(b.row)}: ${dates}, ${amountText(pair.amount, pair.currency)} from ${pair.from} to ${pair.to}.${inApp}`
+    first === second ? formatDate(first!) : `${formatDate(first!)} and ${formatDate(second!)}`
+  return `${dates}, ${amountText(pair.amount, pair.currency)} from ${pair.from} to ${pair.to}`
 }
 
-/** One left-out row, as the panel lists it while one row of each pair imports. */
-export function leftOutLine(pair: ImportMirrorPair): string {
-  const kept = pair.keptInApp
-    ? `The same move from row ${sourceRowNumber(pair.kept)} is already in the app.`
-    : `Row ${sourceRowNumber(pair.kept)} imports.`
-  return `Row ${sourceRowNumber(pair.other)} (${formatDate(pair.otherDate)}, ${amountText(pair.amount, pair.currency)} from ${pair.from} to ${pair.to}) stays out. ${kept}`
+/** One pair, as the panel lists it while both rows import. */
+export function pairLine(pair: ImportMirrorPair): string {
+  if (pair.kept === null) {
+    return `Row ${sourceRowNumber(pair.other)}: ${moveText(pair)}. The same move is already in the app.`
+  }
+  const [a, b] = [pair.kept, pair.other].sort((x, y) => x - y)
+  return `Rows ${sourceRowNumber(a!)} and ${sourceRowNumber(b!)}: ${moveText(pair)}.`
+}
+
+/** One pair, as the panel lists it while each pair links into one transfer. */
+export function linkedLine(pair: ImportMirrorPair): string {
+  if (pair.kept === null) {
+    return `Row ${sourceRowNumber(pair.other)} (${moveText(pair)}) joins the same move already in the app.`
+  }
+  const [a, b] = [pair.kept, pair.other].sort((x, y) => x - y)
+  return `Rows ${sourceRowNumber(a!)} and ${sourceRowNumber(b!)} (${moveText(pair)}) import as one transfer.`
 }
 
 function RowChips(props: { rows: readonly number[] }) {
@@ -75,7 +75,7 @@ export function ImportFindings(props: { flow: ImportFlow }) {
   const mirrored = (): ImportIssue | undefined =>
     issues().find((issue) => issue.kind === 'mirrored_move')
   const pairs = () => mirrored()?.pairs ?? []
-  const keepingOne = () => flow.mirroredMoves() === 'keep-one'
+  const linking = () => flow.mirroredMoves() !== 'keep-both'
   const shownPairs = () => (showAllPairs() ? pairs() : pairs().slice(0, LINES_SHOWN))
   // A warning with a row index is about that row; one without is about the import as a whole.
   const rowWarnings = () => flow.previewWarnings().filter((w) => typeof w.index === 'number')
@@ -102,7 +102,11 @@ export function ImportFindings(props: { flow: ImportFlow }) {
     if (readDifferentlyRows() > 0)
       parts.push(n(readDifferentlyRows(), 'row read differently', 'rows read differently'))
     if (pairs().length > 0)
-      parts.push(n(pairs().length, 'move recorded twice', 'moves recorded twice'))
+      parts.push(
+        linking()
+          ? n(pairs().length, 'linked move', 'linked moves')
+          : n(pairs().length, 'move recorded twice', 'moves recorded twice')
+      )
     if (flow.newCategories().length > 0)
       parts.push(n(flow.newCategories().length, 'new category', 'new categories'))
     if (flow.newAccounts().length > 0)
@@ -114,7 +118,7 @@ export function ImportFindings(props: { flow: ImportFlow }) {
   const switchMirrored = async () => {
     setSwitching(true)
     try {
-      await flow.setMirroredMovesAndPreview(keepingOne() ? 'keep-both' : 'keep-one')
+      await flow.setMirroredMovesAndPreview(linking() ? 'keep-both' : 'link')
     } finally {
       setSwitching(false)
     }
@@ -182,13 +186,14 @@ export function ImportFindings(props: { flow: ImportFlow }) {
           {(issue) => (
             <div class={styles.findingsGroup} data-test-id="import-mirrored">
               <h4 class={styles.findingsGroupTitle}>
-                Moves recorded twice<small>once from each account</small>
+                {linking() ? 'Linked moves' : 'Moves recorded twice'}
+                <small>once from each account</small>
               </h4>
               <div class={`${styles.finding} ${styles.findingWarn}`}>
                 <p class={styles.findingText}>{issue().message}</p>
                 <ul class={styles.pairList} data-test-id="import-mirrored-rows">
                   <For each={shownPairs()}>
-                    {(pair) => <li>{keepingOne() ? leftOutLine(pair) : pairLine(pair)}</li>}
+                    {(pair) => <li>{linking() ? linkedLine(pair) : pairLine(pair)}</li>}
                   </For>
                 </ul>
                 <div class={styles.findingActions}>
@@ -203,14 +208,14 @@ export function ImportFindings(props: { flow: ImportFlow }) {
                   </Show>
                   <button
                     type="button"
-                    class={`${styles.btn} ${styles.btnSm} ${keepingOne() ? styles.btnGhost : styles.btnSecondary}`}
-                    data-test-id={
-                      keepingOne() ? 'import-mirrored-keep-both' : 'import-mirrored-keep-one'
-                    }
+                    class={`${styles.btn} ${styles.btnSm} ${linking() ? styles.btnGhost : styles.btnSecondary}`}
+                    data-test-id={linking() ? 'import-mirrored-keep-both' : 'import-mirrored-link'}
                     disabled={switching()}
                     onClick={() => void switchMirrored()}
                   >
-                    {keepingOne() ? 'Import both rows of each pair' : 'Keep one row of each pair'}
+                    {linking()
+                      ? 'Import both rows of each pair'
+                      : 'Link each pair into one transfer'}
                   </button>
                 </div>
               </div>

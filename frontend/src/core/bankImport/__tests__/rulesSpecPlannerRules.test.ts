@@ -90,7 +90,7 @@ describe('checkBankImportRulesSpec with the sheet parts', () => {
       'Set each name in nameRoles to "account", "income" or "expense".'
     )
     expect(checked.fields['handling.mirroredMoves']).toBe(
-      'Choose "keep-both" or "keep-one" for handling.mirroredMoves.'
+      'Choose "link" or "keep-both" for handling.mirroredMoves.'
     )
   })
 

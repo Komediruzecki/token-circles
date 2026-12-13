@@ -1,0 +1,686 @@
+// Transfers to check and linked transfers in D1 (migration 0046, shared/transferReviews.ts): the
+// open review items, a decision on one item or a whole section, and unlinking a transfer. The
+// routes (routes/transfer-reviews.ts) and the MCP tools (mcp/tools-transfers.ts) run these.
+import * as db from './db';
+import { recomputeBalancesForAccounts } from './recompute-balances';
+import { loadProfileBankImportRules } from './bank-import-rules';
+import { resolveProfileBaseCurrency } from './base-currency';
+import { planImport } from '../../shared/importPlan';
+import { importOptionsWithRules } from '../../shared/bankImport/rulesSpec';
+import { calendarDateIn } from '../../shared/calendarDate';
+import {
+  decisionTargets,
+  emptyDecisionResult,
+  planReviewLink,
+  planUnlink,
+  rebuiltRow,
+  suggestedReviews,
+  transferReviewList,
+} from '../../shared/transferReviews';
+import type {
+  PlanRefusal,
+  ReviewLinkPlan,
+  ReviewSource,
+  ReviewTransaction,
+  TransferDecisionResult,
+  TransferReviewRow,
+  UnlinkPlan,
+  UnlinkResult,
+} from '../../shared/transferReviews';
+import type { PlannedRow } from '../../shared/importPlan';
+import { TRANSFER_REVIEW_MESSAGES } from '../../shared/transferLinks';
+import type { TransferDecision, TransferSectionDecision } from '../../shared/transferLinks';
+
+type Outcome<T> =
+  { status: 200; body: T } | { status: 400 | 404 | 409 | 422; body: { error: string } };
+
+/** D1 binds at most 100 values a statement: ids go in groups of this many. */
+const IDS_PER_STATEMENT = 90;
+
+const TRANSACTION_COLUMNS = `id, date, description, amount, currency, type, account_id,
+  transfer_account_id, category_id, notes, transfer_date, import_id, reconciled, reconciled_at,
+  transfer_reconciled, transfer_reconciled_at`;
+
+async function transactionsById(
+  DB: D1Database,
+  pid: number,
+  ids: Iterable<number | null>
+): Promise<Map<number, ReviewTransaction>> {
+  const wanted = [...new Set([...ids].filter((id): id is number => id !== null))];
+  const out = new Map<number, ReviewTransaction>();
+  for (let i = 0; i < wanted.length; i += IDS_PER_STATEMENT) {
+    const group = wanted.slice(i, i + IDS_PER_STATEMENT);
+    for (const row of await db.all<ReviewTransaction>(
+      DB,
+      `SELECT ${TRANSACTION_COLUMNS} FROM transactions
+        WHERE profile_id = ? AND id IN (${group.map(() => '?').join(', ')})`,
+      pid,
+      ...group
+    )) {
+      out.set(row.id, row);
+    }
+  }
+  return out;
+}
+
+async function accountNames(
+  DB: D1Database,
+  pid: number
+): Promise<(id: number | null) => string | null> {
+  const names = new Map(
+    (
+      await db.all<{ id: number; name: string }>(
+        DB,
+        'SELECT id, name FROM accounts WHERE profile_id = ?',
+        pid
+      )
+    ).map((a) => [a.id, a.name])
+  );
+  return (id) => (id === null ? null : (names.get(id) ?? null));
+}
+
+async function openReviews(
+  DB: D1Database,
+  pid: number,
+  kind?: string
+): Promise<TransferReviewRow[]> {
+  return kind
+    ? db.all<TransferReviewRow>(
+        DB,
+        "SELECT * FROM transfer_reviews WHERE profile_id = ? AND status = 'open' AND kind = ?",
+        pid,
+        kind
+      )
+    : db.all<TransferReviewRow>(
+        DB,
+        "SELECT * FROM transfer_reviews WHERE profile_id = ? AND status = 'open'",
+        pid
+      );
+}
+
+/** The profile's open items, each with its two rows, and a count per section. */
+export async function listTransferReviews(DB: D1Database, pid: number) {
+  const open = await openReviews(DB, pid);
+  const transactions = await transactionsById(
+    DB,
+    pid,
+    open.flatMap((r) => [r.first_transaction_id, r.second_transaction_id])
+  );
+  return transferReviewList(open, transactions, await accountNames(DB, pid));
+}
+
+/**
+ * One link, in one batch: the kept row becomes the transfer, the other row's sources and tags move
+ * onto it, the item is stored as linked, the other open items naming either row close (neither row
+ * can pair with anything else now), and the other row is deleted.
+ */
+function linkStatements(DB: D1Database, pid: number, plan: ReviewLinkPlan): D1PreparedStatement[] {
+  const k = plan.kept;
+  const r = plan.record;
+  return [
+    DB.prepare(
+      `UPDATE transactions
+          SET type = 'transfer', account_id = ?, transfer_account_id = ?, category_id = NULL,
+              date = ?, transfer_date = ?, description = ?, notes = ?, reconciled = ?,
+              reconciled_at = ?, transfer_reconciled = ?, transfer_reconciled_at = ?,
+              updated_at = datetime('now')
+        WHERE id = ? AND profile_id = ?`
+    ).bind(
+      k.account_id,
+      k.transfer_account_id,
+      k.date,
+      k.transfer_date,
+      k.description,
+      k.notes,
+      k.reconciled,
+      k.reconciled_at,
+      k.transfer_reconciled,
+      k.transfer_reconciled_at,
+      plan.keptId,
+      pid
+    ),
+    DB.prepare(
+      `UPDATE transaction_sources SET transaction_id = ?, updated_at = datetime('now')
+        WHERE transaction_id = ? AND profile_id = ? AND status = 'active'`
+    ).bind(plan.keptId, plan.otherId, pid),
+    DB.prepare(
+      `INSERT OR IGNORE INTO transaction_tags (transaction_id, tag_id)
+       SELECT ?, tag_id FROM transaction_tags WHERE transaction_id = ?`
+    ).bind(plan.keptId, plan.otherId),
+    DB.prepare(
+      `UPDATE transfer_reviews
+          SET status = 'linked', first_transaction_id = ?, second_transaction_id = ?,
+              proposed_from_account_id = ?, proposed_to_account_id = ?, proposed_amount = ?,
+              proposed_currency = ?, proposed_date = ?, proposed_transfer_date = ?,
+              proposed_description = ?, detail = ?, decided_at = datetime('now')
+        WHERE id = ? AND profile_id = ?`
+    ).bind(
+      r.first_transaction_id,
+      r.second_transaction_id,
+      r.proposed_from_account_id,
+      r.proposed_to_account_id,
+      r.proposed_amount,
+      r.proposed_currency,
+      r.proposed_date,
+      r.proposed_transfer_date,
+      r.proposed_description,
+      r.detail,
+      plan.reviewId,
+      pid
+    ),
+    DB.prepare(
+      `DELETE FROM transfer_reviews
+        WHERE profile_id = ? AND status = 'open' AND id <> ?
+          AND (first_transaction_id IN (?, ?) OR second_transaction_id IN (?, ?))`
+    ).bind(pid, plan.reviewId, plan.keptId, plan.otherId, plan.keptId, plan.otherId),
+    DB.prepare('DELETE FROM transactions WHERE id = ? AND profile_id = ?').bind(plan.otherId, pid),
+  ];
+}
+
+/**
+ * Decide the items `targets` names: link each (planned against its rows as they are now), keep
+ * each apart, or dismiss each. The first target is the one asked about: a refusal for it refuses
+ * the whole decision; one for another target (a same-route or section item) is reported as
+ * skipped.
+ */
+async function decide(
+  DB: D1Database,
+  pid: number,
+  targets: Array<{ review: TransferReviewRow; to: number | null }>,
+  action: TransferDecision['action'],
+  dryRun: boolean,
+  strictFirst: boolean
+): Promise<Outcome<TransferDecisionResult>> {
+  const result = emptyDecisionResult(dryRun);
+  if (action !== 'link') {
+    const ids = targets.map((t) => t.review.id);
+    if (!dryRun && ids.length > 0) {
+      const statements: D1PreparedStatement[] = [];
+      for (let i = 0; i < ids.length; i += IDS_PER_STATEMENT) {
+        const group = ids.slice(i, i + IDS_PER_STATEMENT);
+        statements.push(
+          DB.prepare(
+            `UPDATE transfer_reviews SET status = ?, decided_at = datetime('now')
+              WHERE profile_id = ? AND status = 'open'
+                AND id IN (${group.map(() => '?').join(', ')})`
+          ).bind(action === 'keep_apart' ? 'kept_apart' : 'dismissed', pid, ...group)
+        );
+      }
+      await DB.batch(statements);
+    }
+    if (action === 'keep_apart') result.kept_apart = ids;
+    else result.dismissed = ids;
+    return { status: 200, body: result };
+  }
+  const name = await accountNames(DB, pid);
+  const transactions = await transactionsById(
+    DB,
+    pid,
+    targets.flatMap((t) => [t.review.first_transaction_id, t.review.second_transaction_id])
+  );
+  const plans: ReviewLinkPlan[] = [];
+  const used = new Set<number>();
+  for (const [i, target] of targets.entries()) {
+    const { review } = target;
+    const plan = planReviewLink({
+      review,
+      first:
+        review.first_transaction_id === null
+          ? undefined
+          : transactions.get(review.first_transaction_id),
+      second:
+        review.second_transaction_id === null
+          ? undefined
+          : transactions.get(review.second_transaction_id),
+      to: target.to,
+      accountName: name,
+    });
+    if ('error' in plan) {
+      if (i === 0 && strictFirst) return { status: plan.status, body: { error: plan.error } };
+      result.skipped.push({ review_id: review.id, error: plan.error });
+      continue;
+    }
+    // A row links once: a later item naming a row an earlier one merged is left for the person.
+    if (used.has(plan.keptId) || used.has(plan.otherId)) {
+      result.skipped.push({
+        review_id: review.id,
+        error: TRANSFER_REVIEW_MESSAGES.rowsGone(review.id),
+      });
+      continue;
+    }
+    used.add(plan.keptId);
+    used.add(plan.otherId);
+    plans.push(plan);
+    result.linked.push({
+      review_id: review.id,
+      transaction_id: plan.keptId,
+      removed_transaction_id: plan.otherId,
+    });
+  }
+  if (!dryRun && plans.length > 0) {
+    for (const plan of plans) await DB.batch(linkStatements(DB, pid, plan));
+    await recomputeBalancesForAccounts(
+      DB,
+      plans.flatMap((plan) => plan.accounts)
+    );
+  }
+  return { status: 200, body: result };
+}
+
+/** A decision on one open item; for a card top-up, on the others of its route too when asked. */
+export async function decideTransferReview(
+  DB: D1Database,
+  pid: number,
+  id: number,
+  decision: TransferDecision
+): Promise<Outcome<TransferDecisionResult>> {
+  const review = await db.first<TransferReviewRow>(
+    DB,
+    'SELECT * FROM transfer_reviews WHERE id = ? AND profile_id = ?',
+    id,
+    pid
+  );
+  if (!review) return { status: 404, body: { error: TRANSFER_REVIEW_MESSAGES.notFound(id) } };
+  if (review.status !== 'open') {
+    return { status: 409, body: { error: TRANSFER_REVIEW_MESSAGES.notOpen(id) } };
+  }
+  const open = decision.sameRoute ? await openReviews(DB, pid, review.kind) : [review];
+  return decide(
+    DB,
+    pid,
+    decisionTargets(open, review, decision),
+    decision.action,
+    decision.dryRun,
+    true
+  );
+}
+
+/**
+ * Every open item of one section "as suggested": linking takes, for pairs, each row's nearest
+ * candidate, every row once, and for card top-ups each item with a suggested account; keeping
+ * apart and dismissing take them all.
+ */
+export async function decideTransferSection(
+  DB: D1Database,
+  pid: number,
+  request: TransferSectionDecision
+): Promise<Outcome<TransferDecisionResult>> {
+  const open = await openReviews(DB, pid, request.kind);
+  const chosen =
+    request.action !== 'link'
+      ? open
+      : request.kind === 'pair'
+        ? suggestedReviews(open)
+        : open.filter((review) => review.proposed_to_account_id !== null);
+  return decide(
+    DB,
+    pid,
+    chosen.map((review) => ({ review, to: null })),
+    request.action,
+    request.dryRun,
+    false
+  );
+}
+
+interface UnlinkContext {
+  transaction: ReviewTransaction;
+  plan: UnlinkPlan;
+  row: PlannedRow;
+  kept: UnlinkResult['kept'];
+  rebuilt: UnlinkResult['rebuilt'];
+}
+
+/**
+ * What unlinking `transaction` would write: the kept row's values, and its second row read again
+ * from its source with the profile's rules as an import would read it, with nothing stored to
+ * match, nothing to link and no category made.
+ */
+async function unlinkContext(
+  DB: D1Database,
+  pid: number,
+  transaction: ReviewTransaction,
+  sources: ReviewSource[],
+  record: TransferReviewRow | null
+): Promise<UnlinkContext | PlanRefusal> {
+  const plan = planUnlink({ transaction, sources, record });
+  if ('error' in plan) return plan;
+  const accounts = await db.all<{ id: number; name: string }>(
+    DB,
+    'SELECT id, name FROM accounts WHERE profile_id = ?',
+    pid
+  );
+  const categories = await db.all<{ id: number; name: string; type: string | null }>(
+    DB,
+    'SELECT id, name, type FROM categories WHERE profile_id = ?',
+    pid
+  );
+  const rules = await loadProfileBankImportRules(DB, pid);
+  const fromRules = importOptionsWithRules(rules.spec, {
+    handling: { mirroredMoves: 'keep-both' },
+  });
+  const defaultCurrency = await resolveProfileBaseCurrency(DB, pid, undefined, false);
+  const reread = planImport(
+    [plan.row],
+    { accounts, categories, transactions: [] },
+    {
+      accountTypes: fromRules.accountTypes,
+      approvedCategories: [],
+      today: calendarDateIn('UTC'),
+      defaultCurrency,
+      preview: false,
+      noMeansOfPayment: 'credit-destination',
+      handling: { ...fromRules.handling, mirroredMoves: 'keep-both' },
+      ruleRoles: fromRules.ruleRoles,
+    }
+  );
+  const row = rebuiltRow(reread, transaction.id);
+  if ('error' in row) return row;
+  const accountOf = (ref: PlannedRow['account']): number | null =>
+    ref !== null && 'id' in ref ? ref.id : null;
+  const k = plan.kept;
+  let keptCategory = k.category_id;
+  if (keptCategory === null && k.category_name) {
+    const wanted = k.category_name.trim().toLowerCase();
+    keptCategory =
+      categories.find((c) => c.name.trim().toLowerCase() === wanted && c.type === k.type)?.id ??
+      null;
+  }
+  return {
+    transaction,
+    plan,
+    row,
+    kept: { ...k, category_id: keptCategory },
+    rebuilt: {
+      type: row.type,
+      date: row.date,
+      description: row.description,
+      amount: row.amount,
+      currency: row.currency,
+      account_id: accountOf(row.account),
+      transfer_account_id: accountOf(row.transferAccount),
+      category_id: row.category !== null && 'id' in row.category ? row.category.id : null,
+    },
+  };
+}
+
+/** The kept row put back as it was before linking. */
+function keptRowStatement(DB: D1Database, pid: number, ctx: UnlinkContext): D1PreparedStatement {
+  const kept = ctx.kept;
+  return DB.prepare(
+    `UPDATE transactions
+        SET type = ?, account_id = ?, transfer_account_id = ?, category_id = ?, date = ?,
+            transfer_date = ?, description = ?, notes = ?, reconciled = ?, reconciled_at = ?,
+            transfer_reconciled = ?, transfer_reconciled_at = ?, updated_at = datetime('now')
+      WHERE id = ? AND profile_id = ?`
+  ).bind(
+    kept.type,
+    kept.account_id,
+    kept.transfer_account_id,
+    kept.category_id,
+    kept.date,
+    kept.transfer_date,
+    kept.description,
+    kept.notes,
+    kept.reconciled,
+    kept.reconciled_at,
+    kept.transfer_reconciled,
+    kept.transfer_reconciled_at,
+    ctx.transaction.id,
+    pid
+  );
+}
+
+/**
+ * The second row inserted as its own transaction, its source moved onto it (with
+ * last_insert_rowid(), so the two go in one batch). The row keeps its source's import, so undoing
+ * that import removes it.
+ */
+function rebuiltRowStatements(
+  DB: D1Database,
+  pid: number,
+  ctx: UnlinkContext
+): D1PreparedStatement[] {
+  const { row, rebuilt, plan } = ctx;
+  return [
+    DB.prepare(
+      `INSERT INTO transactions (description, amount, date, beneficiary, payor, category_id,
+          currency, amount_local, means_of_payment, exchange_rate, type, notes, profile_id,
+          account_id, transfer_account_id, import_id, reconciled, reconciled_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    ).bind(
+      row.description,
+      row.amount,
+      row.date,
+      row.beneficiary,
+      row.payor,
+      rebuilt.category_id,
+      row.currency,
+      row.amountLocal,
+      row.meansOfPayment,
+      row.exchangeRate,
+      row.type,
+      row.notes,
+      pid,
+      rebuilt.account_id,
+      rebuilt.transfer_account_id,
+      plan.secondSource.import_id ?? null,
+      plan.secondCleared.reconciled,
+      plan.secondCleared.reconciled_at
+    ),
+    DB.prepare(
+      `UPDATE transaction_sources SET transaction_id = last_insert_rowid(), updated_at = datetime('now')
+        WHERE id = ? AND profile_id = ?`
+    ).bind(plan.secondSource.id, pid),
+  ];
+}
+
+function contextAccounts(ctx: UnlinkContext): number[] {
+  return [
+    ctx.transaction.account_id,
+    ctx.transaction.transfer_account_id,
+    ctx.kept.account_id,
+    ctx.kept.transfer_account_id,
+    ctx.rebuilt.account_id,
+    ctx.rebuilt.transfer_account_id,
+  ].filter((id): id is number => id !== null);
+}
+
+const SOURCE_COLUMNS = `id, transaction_id, side, status, posted_date, raw_amount, raw_currency,
+  raw_description, raw_account, raw_counterparty, raw_type, raw_category, import_id`;
+
+async function activeSources(
+  DB: D1Database,
+  pid: number,
+  transactionId: number
+): Promise<ReviewSource[]> {
+  return db.all<ReviewSource>(
+    DB,
+    `SELECT ${SOURCE_COLUMNS} FROM transaction_sources
+      WHERE profile_id = ? AND transaction_id = ? AND status = 'active'`,
+    pid,
+    transactionId
+  );
+}
+
+/**
+ * Split a linked transfer back into two rows: the kept row as it was before linking (where it
+ * still reads as linking left it), and the second row read again from its source with the rules
+ * of the day. The pair is kept apart from then on.
+ */
+export async function unlinkTransfer(
+  DB: D1Database,
+  pid: number,
+  transactionId: number,
+  dryRun: boolean
+): Promise<Outcome<UnlinkResult>> {
+  const transaction = (await transactionsById(DB, pid, [transactionId])).get(transactionId);
+  if (!transaction) {
+    return {
+      status: 404,
+      body: { error: TRANSFER_REVIEW_MESSAGES.transactionNotFound(transactionId) },
+    };
+  }
+  const record = await db.first<TransferReviewRow>(
+    DB,
+    `SELECT * FROM transfer_reviews
+      WHERE profile_id = ? AND status = 'linked'
+        AND (first_transaction_id = ? OR second_transaction_id = ?)
+      ORDER BY id DESC LIMIT 1`,
+    pid,
+    transactionId,
+    transactionId
+  );
+  const ctx = await unlinkContext(
+    DB,
+    pid,
+    transaction,
+    await activeSources(DB, pid, transactionId),
+    record ?? null
+  );
+  if ('error' in ctx) return { status: ctx.status, body: { error: ctx.error } };
+  const { plan } = ctx;
+  if (dryRun) {
+    return {
+      status: 200,
+      body: {
+        dry_run: true,
+        transaction_id: transactionId,
+        rebuilt_transaction_id: null,
+        review_id: plan.recordId,
+        kept: ctx.kept,
+        rebuilt: ctx.rebuilt,
+      },
+    };
+  }
+  const results = await DB.batch([
+    keptRowStatement(DB, pid, ctx),
+    ...rebuiltRowStatements(DB, pid, ctx),
+    plan.recordId !== null
+      ? DB.prepare(
+          `UPDATE transfer_reviews
+              SET status = 'kept_apart', first_transaction_id = ?, first_source_id = ?,
+                  second_transaction_id = (SELECT transaction_id FROM transaction_sources WHERE id = ?),
+                  second_source_id = ?, decided_at = datetime('now')
+            WHERE id = ? AND profile_id = ?`
+        ).bind(
+          transactionId,
+          plan.firstSource.id,
+          plan.secondSource.id,
+          plan.secondSource.id,
+          plan.recordId,
+          pid
+        )
+      : DB.prepare(
+          `INSERT INTO transfer_reviews (profile_id, kind, status, first_transaction_id,
+              first_source_id, second_transaction_id, second_source_id, pair_key,
+              proposed_amount, proposed_currency, proposed_date, decided_at)
+            VALUES (?, 'pair', 'kept_apart', ?, ?,
+              (SELECT transaction_id FROM transaction_sources WHERE id = ?), ?, ?, ?, ?, ?,
+              datetime('now'))
+            ON CONFLICT(profile_id, pair_key) DO UPDATE SET status = 'kept_apart',
+              decided_at = datetime('now')`
+        ).bind(
+          pid,
+          transactionId,
+          plan.firstSource.id,
+          plan.secondSource.id,
+          plan.secondSource.id,
+          plan.pairKey,
+          Math.abs(Number(transaction.amount) || 0),
+          transaction.currency ?? '',
+          transaction.date
+        ),
+  ]);
+  const rebuiltId = Number(results[1]?.meta?.last_row_id) || null;
+  const reviewId =
+    plan.recordId ??
+    (
+      await db.first<{ id: number }>(
+        DB,
+        'SELECT id FROM transfer_reviews WHERE profile_id = ? AND pair_key = ?',
+        pid,
+        plan.pairKey
+      )
+    )?.id ??
+    null;
+  await recomputeBalancesForAccounts(DB, contextAccounts(ctx));
+  return {
+    status: 200,
+    body: {
+      dry_run: false,
+      transaction_id: transactionId,
+      rebuilt_transaction_id: rebuiltId,
+      review_id: reviewId,
+      kept: ctx.kept,
+      rebuilt: ctx.rebuilt,
+    },
+  };
+}
+
+/**
+ * Before an import is undone: every link it took part in comes apart, and every review item and
+ * decision naming one of its sources goes. A row of another import that this one's row was linked
+ * into gets its values from before back; a row of another import linked into one of this import's
+ * rows is read again from its source and stays, as its own transaction. Returns the accounts whose
+ * balance changed; the undo's own deletes follow (routes/import-logs.ts importBatchDeletes).
+ */
+export async function undoLinksOfImport(
+  DB: D1Database,
+  pid: number,
+  importId: string
+): Promise<number[]> {
+  const own = new Set(
+    (
+      await db.all<{ id: number }>(
+        DB,
+        'SELECT id FROM transaction_sources WHERE profile_id = ? AND import_id = ?',
+        pid,
+        importId
+      )
+    ).map((s) => s.id)
+  );
+  if (own.size === 0) return [];
+  const linked = await db.all<TransferReviewRow>(
+    DB,
+    "SELECT * FROM transfer_reviews WHERE profile_id = ? AND status = 'linked'",
+    pid
+  );
+  const touched: number[] = [];
+  for (const record of linked) {
+    if (record.first_transaction_id === null) continue;
+    const firstOwn = record.first_source_id !== null && own.has(record.first_source_id);
+    const secondOwn = record.second_source_id !== null && own.has(record.second_source_id);
+    if (firstOwn === secondOwn) continue;
+    const transaction = (await transactionsById(DB, pid, [record.first_transaction_id])).get(
+      record.first_transaction_id
+    );
+    if (!transaction) continue;
+    const ctx = await unlinkContext(
+      DB,
+      pid,
+      transaction,
+      await activeSources(DB, pid, transaction.id),
+      record
+    );
+    if ('error' in ctx) continue;
+    // The kept row stays when it is another import's; the second row stays when it is.
+    await DB.batch(
+      secondOwn ? [keptRowStatement(DB, pid, ctx)] : rebuiltRowStatements(DB, pid, ctx)
+    );
+    touched.push(...contextAccounts(ctx));
+  }
+  const ids = [...own];
+  const statements: D1PreparedStatement[] = [];
+  for (let i = 0; i < ids.length; i += IDS_PER_STATEMENT / 2) {
+    const group = ids.slice(i, i + IDS_PER_STATEMENT / 2);
+    const marks = group.map(() => '?').join(', ');
+    statements.push(
+      DB.prepare(
+        `DELETE FROM transfer_reviews
+          WHERE profile_id = ? AND (first_source_id IN (${marks}) OR second_source_id IN (${marks}))`
+      ).bind(pid, ...group, ...group)
+    );
+  }
+  await DB.batch(statements);
+  return touched;
+}

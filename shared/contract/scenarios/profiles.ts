@@ -71,6 +71,36 @@ export async function fillProfile(api: ContractApi, expect: Expect): Promise<Own
     (row) => row.description === 'Corner bakery'
   );
   expectOk(expect, await api.delete(`/api/transactions/${bakery?.id}`), 'DELETE the imported row');
+  // A move recorded twice, three days apart, waits in the transfers to check; keeping the rows
+  // apart stores a decision, which outlives the rows and their second account
+  // (shared/transferReviews.ts).
+  const jar = await account(api, expect, 'Jar', 0);
+  const pair = await api.post('/api/import/execute', {
+    rows: [
+      ['2026-03-05', 'To the jar', '25.00', 'Jar', 'Everyday', 'Transfer'],
+      ['2026-03-08', 'From everyday', '25.00', 'Jar', 'Everyday', 'Transfer'],
+    ],
+    mapping: { date: 0, description: 1, amount: 2, category: 3, means_of_payment: 4, type: 5 },
+    categoryTypes: { Everyday: 'account', Jar: 'account' },
+    importId: 'contract-fill-2',
+    defaultCurrency: 'EUR',
+  });
+  expectOk(expect, pair, 'POST the pair');
+  const waiting = await api.get('/api/transfer-reviews');
+  expectOk(expect, waiting, 'GET /api/transfer-reviews');
+  expectOk(
+    expect,
+    await api.post(`/api/transfer-reviews/${waiting.body.items[0]?.id}/decide`, {
+      action: 'keep_apart',
+    }),
+    'keep the pair apart'
+  );
+  for (const row of await listTransactions(api, expect)) {
+    if (row.account_id === jar || row.transfer_account_id === jar) {
+      expectOk(expect, await api.delete(`/api/transactions/${row.id}`), 'DELETE a row of the pair');
+    }
+  }
+  expectOk(expect, await api.delete(`/api/accounts/${jar}`), 'DELETE the second account');
   const receipt = new FormData();
   receipt.append('receipt', new File(['%PDF-1.4\n'], 'groceries.pdf', { type: 'application/pdf' }));
   receipt.append('transaction_id', String(groceries));

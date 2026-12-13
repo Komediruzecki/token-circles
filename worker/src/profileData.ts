@@ -179,6 +179,8 @@ export const PROFILE_TABLES = [
   'savings_goals',
   'bills',
   'recurring_transactions',
+  // Transfers to check and decisions name rows and their sources: they go first, with them.
+  'transfer_reviews',
   // A cleared profile's source records go with its rows, before them: kept, every row would read
   // as deleted, and importing again into the cleared profile would skip them all.
   'transaction_sources',

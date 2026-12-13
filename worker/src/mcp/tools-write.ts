@@ -154,6 +154,10 @@ defineTool({
       duplicates: Number(body.duplicates ?? 0),
       skipped: Number(body.skipped ?? 0),
       accountsCreated: Number(body.accounts_created ?? 0),
+      // Rows that recorded a move another row already records, linked into its transfer, and
+      // pairs left in the transfers to check (list_transfer_reviews).
+      linked: Number(body.linked ?? 0),
+      toCheck: Number(body.to_check ?? 0),
     };
   },
 });

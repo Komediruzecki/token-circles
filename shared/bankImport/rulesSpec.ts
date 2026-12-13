@@ -15,7 +15,13 @@
  */
 import { ACCOUNT_TYPES, readAccountType } from '../accountSchema';
 import { asRecord } from '../fieldReaders';
-import { IMPORT_HANDLING_CHOICES, readImportHandling } from '../importPlan';
+import {
+  IMPORT_HANDLING_CHOICES,
+  IMPORT_HANDLING_SETTINGS,
+  readImportHandling,
+  readImportHandlingSetting,
+} from '../importPlan';
+import { MAX_LINK_WINDOW_DAYS } from '../transferLinks';
 import type { AccountType } from '../accountSchema';
 import type { ImportValueType } from '../importCategoryTypes';
 import type { ImportHandling } from '../importPlan';
@@ -155,14 +161,22 @@ export const BANK_IMPORT_RULES_MESSAGES = {
   nameRole: 'Set each name in nameRoles to "account", "income" or "expense".',
   accountTypes: `Send accountTypes as an object of up to ${MAX_ACCOUNT_TYPES} account names, each set to an account type.`,
   accountType: `Set each account in accountTypes to one of: ${ACCOUNT_TYPES.join(', ')}.`,
-  handling: `Send handling as an object with any of: ${Object.keys(IMPORT_HANDLING_CHOICES).join(', ')}.`,
+  handling: `Send handling as an object with any of: ${IMPORT_HANDLING_SETTINGS.join(', ')}.`,
+  windowDays: (setting: string) =>
+    `Set handling.${setting} to a whole number of days from 0 to ${MAX_LINK_WINDOW_DAYS}.`,
+  autoLinkFrom:
+    'Set handling.autoLinkFrom to a day as YYYY-MM-DD, or to an empty value so every pair may link on its own.',
 } as const;
 
 const M = BANK_IMPORT_RULES_MESSAGES;
 
-/** The refusal for a handling setting given a value it does not take. */
+/**
+ * The refusal for a handling setting given a value it does not take. `keep-one`, the setting
+ * before linking, is still read (as `link`) but no longer offered.
+ */
 function handlingChoiceMessage(setting: string, choices: readonly string[]): string {
-  return `Choose ${choices.map((choice) => `"${choice}"`).join(' or ')} for handling.${setting}.`;
+  const offered = choices.filter((choice) => choice !== 'keep-one');
+  return `Choose ${offered.map((choice) => `"${choice}"`).join(' or ')} for handling.${setting}.`;
 }
 
 const VALID_GROUP_IDS = new Set(RULE_GROUPS.map((g) => g.id));
@@ -198,9 +212,6 @@ function formerlySignature(formerly?: readonly string[]): string {
 function ruleIdentity(rule: CategoryRule): string {
   return `${fold(rule.category)}\x01${formerlySignature(rule.formerly)}`;
 }
-
-const hasOwn = (object: object, key: string): boolean =>
-  Object.prototype.hasOwnProperty.call(object, key);
 
 /** The parts of a spec that hold something, copied. An empty part is left out. */
 export function plannerRulesOf(spec: ImportPlannerRules): ImportPlannerRules {
@@ -382,19 +393,26 @@ function readHandlingPart(
     fields.handling = M.handling;
     return undefined;
   }
-  const out: Record<string, string> = {};
+  const out: Record<string, unknown> = {};
   for (const [setting, raw] of Object.entries(value as Record<string, unknown>)) {
-    if (!hasOwn(IMPORT_HANDLING_CHOICES, setting)) {
+    if (!(IMPORT_HANDLING_SETTINGS as readonly string[]).includes(setting)) {
       fields[`handling.${setting}`] = M.handling;
       continue;
     }
-    const choices = IMPORT_HANDLING_CHOICES[setting as keyof ImportHandling] as readonly string[];
-    const choice = typeof raw === 'string' ? raw.trim().toLowerCase() : '';
-    if (!choices.includes(choice)) {
-      fields[`handling.${setting}`] = handlingChoiceMessage(setting, choices);
+    const read = readImportHandlingSetting(setting, raw);
+    if (read === undefined) {
+      fields[`handling.${setting}`] =
+        setting === 'linkWindowDays' || setting === 'reviewWindowDays'
+          ? M.windowDays(setting)
+          : setting === 'autoLinkFrom'
+            ? M.autoLinkFrom
+            : handlingChoiceMessage(
+                setting,
+                IMPORT_HANDLING_CHOICES[setting as keyof typeof IMPORT_HANDLING_CHOICES]
+              );
       continue;
     }
-    out[setting] = choice;
+    out[setting] = read;
   }
   return out as Partial<ImportHandling>;
 }
@@ -1077,7 +1095,7 @@ export function mergeBankImportRulesSpec(
               : { ...(current.handling ?? {}), ...incoming.handling },
         }
   );
-  const handlingChanged = Object.keys(IMPORT_HANDLING_CHOICES).filter(
+  const handlingChanged = IMPORT_HANDLING_SETTINGS.filter(
     (setting) =>
       current.handling?.[setting as keyof ImportHandling] !==
       next.handling?.[setting as keyof ImportHandling]

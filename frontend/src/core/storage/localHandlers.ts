@@ -206,6 +206,12 @@ export { importLogsCreate, importLogsDelete, importLogsList } from './handlers/i
 // The sources of deleted rows: listed, and restored so the next import brings the rows back
 export { transactionSourcesDeleted, transactionSourcesRestore } from './handlers/transactionSources'
 export {
+  transactionUnlink,
+  transferReviewsDecide,
+  transferReviewsDecideAll,
+  transferReviewsList,
+} from './handlers/transferReviews'
+export {
   importSourcesCreate,
   importSourcesDelete,
   importSourcesList,

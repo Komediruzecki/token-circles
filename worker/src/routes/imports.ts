@@ -7,12 +7,17 @@ import { planImport, readImportHandling } from '../../../shared/importPlan';
 import { importOptionsWithRules } from '../../../shared/bankImport/rulesSpec';
 import { DEFAULT_SOURCE_CONNECTION, importPageSourceOf } from '../../../shared/transactionSources';
 import { loadProfileBankImportRules } from '../bank-import-rules';
+import { keptLegOf, writeReviewDetail } from '../../../shared/transferReviews';
+import { transferPairKey } from '../../../shared/transferLinks';
 import type {
   AccountRef,
   CategoryRef,
   ExistingImportSource,
+  ExistingTransferReview,
   ImportHandling,
   ImportRowFields,
+  LinkRowRef,
+  PlannedPairDetail,
 } from '../../../shared/importPlan';
 import type { SourceConnection } from '../../../shared/transactionSources';
 import type { AppEnv } from '../index';
@@ -317,6 +322,11 @@ export interface ExecuteImportInput {
    * only some of the file's rows. Absent: counted over the rows sent.
    */
   occurrences?: unknown;
+  /**
+   * For a bank statement's rows: the account each row's statement is of, by name, by index. Only
+   * this says which side of a move a statement's transfer row records (planImport).
+   */
+  statementAccounts?: unknown;
   dryRun?: boolean;
   approvedCategories?: any;
   defaultCurrency?: any;
@@ -360,21 +370,26 @@ const IMPORT_ROW_FIELDS = [
 /** How many rows go in one D1 batch: each is two statements, the transaction and its source. */
 const ROWS_PER_BATCH = 50;
 
-/** Statement groups in D1 batches of at most `limit` statements, never splitting a group. */
+/**
+ * Statement groups in D1 batches of at most `limit` statements, never splitting a group. The results
+ * come back in the order of the statements, so a caller can read the id each insert made.
+ */
 async function batchInGroups(
   DB: D1Database,
   groups: D1PreparedStatement[][],
   limit = 2 * ROWS_PER_BATCH
-): Promise<void> {
+): Promise<D1Result[]> {
+  const results: D1Result[] = [];
   let batch: D1PreparedStatement[] = [];
   for (const group of groups) {
     if (batch.length > 0 && batch.length + group.length > limit) {
-      await DB.batch(batch);
+      results.push(...(await DB.batch(batch)));
       batch = [];
     }
     batch.push(...group);
   }
-  if (batch.length > 0) await DB.batch(batch);
+  if (batch.length > 0) results.push(...(await DB.batch(batch)));
+  return results;
 }
 
 export async function executeImport(
@@ -401,11 +416,12 @@ export async function executeImport(
     'SELECT id, name FROM accounts WHERE profile_id = ?',
     pid
   );
-  const categories = await db.all<{ id: number; name: string; type: string | null }>(
-    DB,
-    'SELECT id, name, type FROM categories WHERE profile_id = ?',
-    pid
-  );
+  const categories = await db.all<{
+    id: number;
+    name: string;
+    type: string | null;
+    exclude_from_totals: number | null;
+  }>(DB, 'SELECT id, name, type, exclude_from_totals FROM categories WHERE profile_id = ?', pid);
   // Every stored row counts, this import's own included: a retry finds the first attempt's rows
   // through their sources (a row stored without one, by the row itself) and adds only the rest.
   const stored = await db.all<{
@@ -418,9 +434,15 @@ export async function executeImport(
     account_id: number | null;
     import_id: string | null;
     means_of_payment: string | null;
+    transfer_account_id: number | null;
+    category_id: number | null;
+    notes: string | null;
+    transfer_date: string | null;
+    transfer_group_id: string | null;
   }>(
     DB,
-    `SELECT id, date, description, amount, type, currency, account_id, import_id, means_of_payment
+    `SELECT id, date, description, amount, type, currency, account_id, import_id, means_of_payment,
+            transfer_account_id, category_id, notes, transfer_date, transfer_group_id
        FROM transactions
       WHERE profile_id = ?`,
     pid
@@ -428,9 +450,19 @@ export async function executeImport(
   // Active and deleted alike: a row whose transaction was deleted stays out.
   const sources = await db.all<ExistingImportSource>(
     DB,
-    `SELECT id, transaction_id, kind, source_ref, external_id, posted_date, raw_amount,
-            raw_currency, raw_description, raw_account, raw_fingerprint, occurrence, state, status
+    `SELECT id, transaction_id, side, kind, source_ref, external_id, posted_date, raw_amount,
+            raw_currency, raw_description, raw_account, raw_counterparty, raw_type, raw_category,
+            raw_fingerprint, occurrence, state, status
        FROM transaction_sources
+      WHERE profile_id = ?`,
+    pid
+  );
+  // Every review item and decision: a decided pair is never linked again (shared/transferLinks.ts).
+  const reviews = await db.all<ExistingTransferReview>(
+    DB,
+    `SELECT pair_key, status, proposed_from_account_id, proposed_to_account_id, proposed_amount,
+            proposed_currency, proposed_date, proposed_transfer_date
+       FROM transfer_reviews
       WHERE profile_id = ?`,
     pid
   );
@@ -454,6 +486,7 @@ export async function executeImport(
         imported: typeof t.import_id === 'string' && t.import_id !== '',
       })),
       sources,
+      reviews,
     },
     {
       categoryTypes: input.categoryTypes,
@@ -471,6 +504,10 @@ export async function executeImport(
       rawRows: rowsArr,
       sourceRows: Array.isArray(input.sourceRows) ? (input.sourceRows as unknown[]) : null,
       occurrences: Array.isArray(input.occurrences) ? (input.occurrences as unknown[]) : null,
+      statementAccounts: Array.isArray(input.statementAccounts)
+        ? (input.statementAccounts as unknown[])
+        : null,
+      transferRules: rules.effective.transferRules,
     }
   );
   const warnings: Array<ImportRowWarning | ImportNote> = [...plan.rowWarnings];
@@ -548,6 +585,13 @@ export async function executeImport(
       transaction_id: r.transactionId,
     })),
   };
+  // Moves recorded twice: the rows linked into one transfer (not inserted), and the pairs that wait
+  // in the transfers to check.
+  const linkOutcome = {
+    linked: plan.links.length,
+    linked_indices: plan.linked,
+    to_check: plan.reviews.length,
+  };
   if (dryRun) {
     return {
       status: 200,
@@ -561,7 +605,7 @@ export async function executeImport(
         duplicates: plan.duplicates.length,
         duplicate_indices: plan.duplicates,
         ...sourceOutcome,
-        mirrors_left_out: plan.mirrorsLeftOut,
+        ...linkOutcome,
         handling: plan.handling,
         new_categories: plan.newCategories,
         new_accounts: newAccounts,
@@ -703,13 +747,14 @@ export async function executeImport(
   // imports). Nothing of an earlier attempt under this importId is deleted: the planner found
   // those rows, through their sources or as stored rows, and left them out.
   const TX_SQL = `INSERT INTO transactions (description, amount, date, beneficiary, payor, category_id,
-        currency, amount_local, means_of_payment, exchange_rate, type, notes, profile_id, account_id, transfer_account_id, import_id)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
+        currency, amount_local, means_of_payment, exchange_rate, type, notes, profile_id, account_id,
+        transfer_account_id, import_id, transfer_date)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
   const SOURCE_SQL = `INSERT INTO transaction_sources (profile_id, transaction_id, side, kind,
         source_ref, external_id, posted_date, raw_amount, raw_currency, raw_description,
-        raw_account, raw_counterparty, raw_row, raw_fingerprint, occurrence, state, status,
-        import_id, row_number)
-      VALUES (?, last_insert_rowid(), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?)`;
+        raw_account, raw_counterparty, raw_type, raw_category, raw_row, raw_fingerprint,
+        occurrence, state, status, import_id, row_number)
+      VALUES (?, last_insert_rowid(), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?)`;
   const rowStatements = plan.rows.map((r) => [
     DB.prepare(TX_SQL).bind(
       r.description,
@@ -727,7 +772,8 @@ export async function executeImport(
       pid,
       accountIdOf(r.account),
       accountIdOf(r.transferAccount),
-      importId
+      importId,
+      r.transferDate
     ),
     DB.prepare(SOURCE_SQL).bind(
       pid,
@@ -741,6 +787,8 @@ export async function executeImport(
       r.source.rawDescription,
       r.source.rawAccount,
       r.source.rawCounterparty,
+      r.source.rawType,
+      r.source.rawCategory,
       r.source.rawRow,
       r.source.rawFingerprint,
       r.source.occurrence,
@@ -749,8 +797,181 @@ export async function executeImport(
       r.source.rowNumber
     ),
   ]);
-  await batchInGroups(DB, rowStatements);
+  const inserted = await batchInGroups(DB, rowStatements);
   const imported = rowStatements.length;
+  // The transaction and source each planned row became, by the row's index.
+  const insertedByIndex = new Map<number, { transactionId: number; sourceId: number }>();
+  plan.rows.forEach((r, i) => {
+    const transactionId = Number(inserted[2 * i]?.meta?.last_row_id);
+    const sourceId = Number(inserted[2 * i + 1]?.meta?.last_row_id);
+    if (transactionId > 0 && sourceId > 0) {
+      insertedByIndex.set(r.index, { transactionId, sourceId });
+    }
+  });
+  const idsOf = (ref: LinkRowRef): { transactionId: number; sourceId: number } | null =>
+    'index' in ref ? (insertedByIndex.get(ref.index) ?? null) : ref;
+  const detailOf = (detail: PlannedPairDetail, restore: unknown = null): string =>
+    writeReviewDetail({
+      reasons: detail.reasons,
+      gap: detail.gap,
+      shape: detail.shape,
+      bothMoves: detail.bothMoves,
+      secondLeg: detail.secondLeg,
+      secondStatement: detail.secondStatement,
+      destinations: detail.destinations.map(accountIdOf),
+      restore: restore as never,
+    });
+
+  // A row linked into another one is not inserted: its source joins the kept transaction with its
+  // own side, a stored kept row takes the linked values, and the link is recorded (with the kept
+  // row as it was) so unlinking can put it back. The source's id makes the pair's key, so the
+  // record reads it with last_insert_rowid() in the same batch.
+  const LINKED_SOURCE_SQL = `INSERT INTO transaction_sources (profile_id, transaction_id, side,
+        kind, source_ref, external_id, posted_date, raw_amount, raw_currency, raw_description,
+        raw_account, raw_counterparty, raw_type, raw_category, raw_row, raw_fingerprint,
+        occurrence, state, status, import_id, row_number)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?)`;
+  const LINKED_RECORD_SQL = `INSERT INTO transfer_reviews (profile_id, kind, status,
+        first_transaction_id, first_source_id, second_transaction_id, second_source_id, pair_key,
+        proposed_from_account_id, proposed_to_account_id, proposed_amount, proposed_currency,
+        proposed_date, proposed_transfer_date, proposed_description, reason, detail, decided_at)
+      VALUES (?, 'pair', 'linked', ?, ?, ?, last_insert_rowid(),
+        CAST(CAST(MIN(?, last_insert_rowid()) AS INTEGER) AS TEXT) || ':' ||
+          CAST(CAST(MAX(?, last_insert_rowid()) AS INTEGER) AS TEXT),
+        ?, ?, ?, ?, ?, ?, ?, '', ?, datetime('now'))
+      ON CONFLICT(profile_id, pair_key) DO NOTHING`;
+  const linkStatements: D1PreparedStatement[][] = [];
+  for (const link of plan.links) {
+    const kept = idsOf(link.kept);
+    if (!kept) continue;
+    const group: D1PreparedStatement[] = [];
+    if (link.update) {
+      // Each leg keeps its own cleared state (shared/transferReviews.ts linkedClearedStates): a
+      // stored row that records the money arriving moves its state to the arriving leg, and the
+      // leaving leg, this import's row, starts uncleared.
+      const keptLeg = keptLegOf(link.detail);
+      group.push(
+        DB.prepare(
+          `UPDATE transactions
+              SET type = 'transfer', account_id = ?, transfer_account_id = ?, category_id = NULL,
+                  date = ?, transfer_date = ?, description = ?, notes = ?,
+                  transfer_reconciled = CASE WHEN ? = 'to' THEN IFNULL(reconciled, 0) ELSE 0 END,
+                  transfer_reconciled_at = CASE WHEN ? = 'to' THEN reconciled_at ELSE NULL END,
+                  reconciled = CASE WHEN ? = 'to' THEN 0 ELSE reconciled END,
+                  reconciled_at = CASE WHEN ? = 'to' THEN NULL ELSE reconciled_at END,
+                  updated_at = datetime('now')
+            WHERE id = ? AND profile_id = ?`
+        ).bind(
+          accountIdOf(link.update.account),
+          accountIdOf(link.update.transferAccount),
+          link.update.date,
+          link.update.transferDate,
+          link.update.description,
+          link.update.notes,
+          keptLeg,
+          keptLeg,
+          keptLeg,
+          keptLeg,
+          kept.transactionId,
+          pid
+        )
+      );
+    }
+    const s = link.source;
+    group.push(
+      DB.prepare(LINKED_SOURCE_SQL).bind(
+        pid,
+        kept.transactionId,
+        s.side,
+        source.kind,
+        source.ref,
+        s.externalId,
+        s.postedDate,
+        s.rawAmount,
+        s.rawCurrency,
+        s.rawDescription,
+        s.rawAccount,
+        s.rawCounterparty,
+        s.rawType,
+        s.rawCategory,
+        s.rawRow,
+        s.rawFingerprint,
+        s.occurrence,
+        s.state,
+        importId,
+        s.rowNumber
+      )
+    );
+    const r = link.restore;
+    group.push(
+      DB.prepare(LINKED_RECORD_SQL).bind(
+        pid,
+        kept.transactionId,
+        kept.sourceId,
+        kept.transactionId,
+        kept.sourceId,
+        kept.sourceId,
+        accountIdOf(link.proposal.from),
+        accountIdOf(link.proposal.to),
+        link.proposal.amount,
+        link.proposal.currency,
+        link.proposal.date,
+        link.proposal.transferDate,
+        link.proposal.description,
+        detailOf(link.detail, {
+          type: r.type,
+          account_id: accountIdOf(r.account),
+          transfer_account_id: accountIdOf(r.transferAccount),
+          category_id: r.categoryId,
+          category_name: r.categoryName,
+          date: r.date,
+          transfer_date: r.transferDate,
+          description: r.description,
+          notes: r.notes,
+          note_line: r.noteLine,
+        })
+      )
+    );
+    linkStatements.push(group);
+  }
+  await batchInGroups(DB, linkStatements);
+
+  // The pairs that wait for a person: both rows imported as they are.
+  const reviewStatements: D1PreparedStatement[][] = [];
+  for (const review of plan.reviews) {
+    const first = idsOf(review.first);
+    const second = idsOf(review.second);
+    if (!first || !second) continue;
+    reviewStatements.push([
+      DB.prepare(
+        `INSERT INTO transfer_reviews (profile_id, kind, status, first_transaction_id,
+              first_source_id, second_transaction_id, second_source_id, pair_key,
+              proposed_from_account_id, proposed_to_account_id, proposed_amount,
+              proposed_currency, proposed_date, proposed_transfer_date, proposed_description,
+              reason, detail)
+            VALUES (?, ?, 'open', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(profile_id, pair_key) DO NOTHING`
+      ).bind(
+        pid,
+        review.kind,
+        first.transactionId,
+        first.sourceId,
+        second.transactionId,
+        second.sourceId,
+        transferPairKey(first.sourceId, second.sourceId),
+        accountIdOf(review.proposal.from),
+        accountIdOf(review.proposal.to),
+        review.proposal.amount,
+        review.proposal.currency,
+        review.proposal.date,
+        review.proposal.transferDate,
+        review.proposal.description,
+        review.reason,
+        detailOf(review.detail)
+      ),
+    ]);
+  }
+  await batchInGroups(DB, reviewStatements);
 
   // Recompute balances for ALL the profile's accounts (preserves the original's self-healing pass),
   // via the shared recompute routine (also used by POST /api/accounts/recompute-balances) so the
@@ -768,7 +989,7 @@ export async function executeImport(
       duplicates: plan.duplicates.length,
       duplicate_indices: plan.duplicates,
       ...sourceOutcome,
-      mirrors_left_out: plan.mirrorsLeftOut,
+      ...linkOutcome,
       handling: plan.handling,
       new_categories: plan.newCategories,
       new_accounts: newAccounts,
@@ -801,6 +1022,7 @@ importRoutes.post('/api/import/execute', requireAuth, async (c) => {
     source: importPageSourceOf(b.source),
     sourceRows: b.sourceRows,
     occurrences: b.occurrences,
+    statementAccounts: b.statementAccounts,
     dryRun: Boolean(b.dry_run ?? b.dryRun),
     approvedCategories: b.approvedCategories ?? b.createCategories,
     defaultCurrency: b.defaultCurrency,
