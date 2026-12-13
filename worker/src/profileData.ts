@@ -233,22 +233,26 @@ async function deleteReceiptObjects(bucket: R2Bucket | undefined, keys: string[]
  * edit or delete. The paths that delete a profile's transactions wholesale run this first:
  * clearing or deleting a profile and deleting the whole sign-in account (profileRowDeletes), and
  * the cutover of a backup restore (backup.ts). DELETE /api/transactions does the same inline.
+ *
+ * The ids go in as one JSON array, bound twice. Binding each id twice put an account with more
+ * than 50 profiles over D1's limit of 100 variables a statement, and its deletion or restore
+ * failed.
  */
 export function unlinkTransferHalvesOutside(
   DB: D1Database,
   profileIds: readonly number[]
 ): D1PreparedStatement {
-  const ph = placeholders(profileIds.length);
+  const ids = JSON.stringify(profileIds);
   return DB.prepare(
     `UPDATE transactions
         SET transfer_group_id = NULL, transfer_role = NULL
-      WHERE profile_id NOT IN (${ph})
+      WHERE profile_id NOT IN (SELECT value FROM json_each(?))
         AND transfer_group_id IN (
           SELECT transfer_group_id
             FROM transactions
-           WHERE profile_id IN (${ph}) AND transfer_group_id IS NOT NULL
+           WHERE profile_id IN (SELECT value FROM json_each(?)) AND transfer_group_id IS NOT NULL
         )`
-  ).bind(...profileIds, ...profileIds);
+  ).bind(ids, ids);
 }
 
 // The deletes that remove every row the given profiles own: child rows first, then each table in
