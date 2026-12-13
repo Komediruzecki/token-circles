@@ -1,5 +1,6 @@
-import { env, SELF } from 'cloudflare:test';
+import { createExecutionContext, env, waitOnExecutionContext } from 'cloudflare:test';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import worker, { type Env } from '../src/index';
 import { sessionCookie } from './helpers/session';
 import { mcpRoutes } from '../src/mcp';
 import { unsent, type Hit, type RouteKey } from '../../shared/contract/guard';
@@ -55,7 +56,7 @@ function apiFor(
 ): ContractApi {
   const send = async (method: Method, path: string, body?: unknown): Promise<Reply> => {
     const form = body instanceof FormData;
-    const res = await SELF.fetch(`https://example.com${path}`, {
+    const request = new Request(`https://example.com${path}`, {
       method,
       headers: {
         Cookie: cookie,
@@ -68,6 +69,13 @@ function apiFor(
       },
       body: body === undefined ? undefined : form ? body : JSON.stringify(body),
     });
+    // Handed to the Worker's fetch handler, as requests-from-the-app.test.ts does, not sent
+    // through SELF: for every request SELF delivers, @cloudflare/vitest-pool-workers 0.23 wraps the
+    // entrypoint's prototype in one more Proxy (createProxyPrototypeClass), and a probe test
+    // overflowed the stack after 1,777 of them in one file. The scenarios send more than that.
+    const ctx = createExecutionContext();
+    const res = await worker.fetch(request, env as unknown as Env, ctx);
+    await waitOnExecutionContext(ctx);
     const text = await res.text();
     let parsed: unknown = text;
     try {
@@ -262,7 +270,7 @@ function asMatched(route: string): string {
   return route.replace(/:\w+/g, ':');
 }
 
-// A scenario is a whole journey of up to a few hundred requests through SELF.fetch on D1, not one
+// A scenario is a whole journey of up to a few hundred requests to the Worker on D1, not one
 // call. The heaviest (a profile holding every kind of row, then removed or cleared) take 12-16s
 // on CI's shared vCPUs, against the 20s every other test gets, and one run crossed it. A minute
 // still fails a scenario that hangs.
