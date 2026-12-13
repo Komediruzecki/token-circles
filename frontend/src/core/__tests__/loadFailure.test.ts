@@ -1,0 +1,104 @@
+/**
+ * describeFailure: every way a load fails, in words a person can act on, and never the raw text.
+ */
+import { describe, expect, it } from 'vitest'
+import { SUMMARY_ONLY_REFUSAL } from '../../../../shared/householdAccess'
+import { ApiError, OFFLINE, UNREACHABLE } from '../apiError'
+import {
+  describeFailure,
+  isTotalsOnlyRefusal,
+  LoadTimeoutError,
+  TOTALS_ONLY_REASON,
+  withinTime,
+} from '../loadFailure'
+
+describe('describeFailure', () => {
+  it.each([
+    [new ApiError(403, SUMMARY_ONLY_REFUSAL), 'totals-only', TOTALS_ONLY_REASON, false],
+    [
+      new ApiError(403, 'Profile does not belong to this user, or is invalid'),
+      'no-access',
+      "You don't have access to this.",
+      false,
+    ],
+    [
+      new ApiError(401, 'Unauthorized'),
+      'signed-out',
+      'Your session has ended. Sign in again to see this.',
+      false,
+    ],
+    [new ApiError(404, 'Not found'), 'not-found', "This isn't available.", false],
+    [
+      new ApiError(500, 'D1_ERROR: no such table: sample'),
+      'server',
+      "This didn't load. Try again in a moment.",
+      true,
+    ],
+    [
+      new ApiError(503, 'Service unavailable'),
+      'server',
+      "This didn't load. Try again in a moment.",
+      true,
+    ],
+    [new ApiError(0, OFFLINE), 'offline', OFFLINE, true],
+    [new ApiError(0, UNREACHABLE), 'unreachable', UNREACHABLE, true],
+    [new LoadTimeoutError(), 'timeout', 'This took too long to load. Try again.', true],
+    [
+      new SyntaxError('Unexpected end of JSON input'),
+      'bad-answer',
+      "The answer for this couldn't be read. Try again.",
+      true,
+    ],
+    [
+      new Error('API Response Validation failed for /dashboard'),
+      'bad-answer',
+      "The answer for this couldn't be read. Try again.",
+      true,
+    ],
+    [
+      new Error('Invalid response format'),
+      'bad-answer',
+      "The answer for this couldn't be read. Try again.",
+      true,
+    ],
+    [
+      new TypeError("Cannot read properties of undefined (reading 'x')"),
+      'broken',
+      'Something went wrong showing this. Try again.',
+      true,
+    ],
+  ] as const)('%s reads as %s', (error, kind, message, retry) => {
+    const failure = describeFailure(error)
+    expect(failure.kind).toBe(kind)
+    expect(failure.message).toBe(message)
+    expect(failure.retry).toBe(retry)
+  })
+
+  it('keeps the technical detail for Details only', () => {
+    const failure = describeFailure(new ApiError(500, 'D1_ERROR: no such table: sample'))
+    expect(failure.message).not.toContain('D1_ERROR')
+    expect(failure.detail).toBe('HTTP 500: D1_ERROR: no such table: sample')
+  })
+
+  it('tells a refusal of single records from any other 403', () => {
+    expect(isTotalsOnlyRefusal(new ApiError(403, SUMMARY_ONLY_REFUSAL))).toBe(true)
+    expect(isTotalsOnlyRefusal(new ApiError(403, 'Forbidden'))).toBe(false)
+    expect(isTotalsOnlyRefusal(new Error(SUMMARY_ONLY_REFUSAL))).toBe(false)
+  })
+})
+
+describe('withinTime', () => {
+  it('passes an answer through', async () => {
+    await expect(withinTime(Promise.resolve(7), 50)).resolves.toBe(7)
+  })
+
+  it('passes a failure through', async () => {
+    await expect(withinTime(Promise.reject(new ApiError(500, 'x')), 50)).rejects.toBeInstanceOf(
+      ApiError
+    )
+  })
+
+  it('ends the wait for an answer that never comes', async () => {
+    await expect(withinTime(new Promise(() => {}), 10)).rejects.toBeInstanceOf(LoadTimeoutError)
+  })
+})

@@ -33,11 +33,13 @@ import { drawerState, RailDrawer, RailHeld, RailStrip } from './components/Orbit
 import { RailFailed } from './components/OrbitRail/RailFailed'
 import { railMode } from './components/OrbitRail/railState'
 import { OrbitBootScreen } from './components/OrbitSpinner'
+import PageFailure from './components/PageFailure'
 import PasskeyNudge from './components/PasskeyNudge'
 import profileStyles from './components/Profile.module.css'
 import ProfileModal from './components/ProfileModal'
 import ResetPassword from './components/ResetPassword'
 import Spotlight from './components/Spotlight'
+import TotalsOnlyPage from './components/TotalsOnlyPage'
 import TourSelectionModal from './components/TourSelectionModal'
 import { VerifyEmailBanner } from './components/VerifyEmailBanner'
 import { api, toast, waitsForConfirmLink } from './core/api.js'
@@ -81,6 +83,7 @@ import {
 import { PAGE_ADDS } from './core/pageAdds'
 import { initPeriodSync, orbitOpen, stepPeriod } from './core/periodStore'
 import { clearPlanIntent, setHighlightedPlan, storedPlanIntent } from './core/planIntent'
+import { activeIsTotalsOnly, isTotalsOnly, PROFILE_SELECT_EVENT } from './core/profileAccess'
 import { createQuickEntryList } from './core/quickEntryLists'
 import { REDESIGN_CAN_OPEN, redesignShown } from './core/redesignGate'
 import { applyScreenTheme } from './core/screenTheme'
@@ -109,6 +112,31 @@ import type { Account, Category, Profile } from './types/models'
 // workspace, or a relaunch from the tour menu ever opens the wizard, so it stays out of the
 // main chunk (core/onboardingStore.ts says when).
 const OnboardingWizard = lazy(() => import('./components/onboarding/OnboardingWizard'))
+
+/**
+ * The pages made of single records. On a profile its owner shares with this person as totals only,
+ * each shows TotalsOnlyPage in its place: the Worker refuses their reads there. Progress counts as
+ * one: its badges, circles and advice are worked out from the profile's records. The Dashboard and
+ * Analytics show the profile's totals. Settings keeps its two parts that belong to the profile
+ * (About this space and the record exports) to the owner itself; the calculators read nothing.
+ */
+const TOTALS_ONLY_PAGES: ReadonlySet<string> = new Set([
+  'progress',
+  'transactions',
+  'budgets',
+  'loans',
+  'goals',
+  'bills',
+  'import',
+  'accounts',
+  'categories',
+  'retirement',
+  'housing',
+  'counterparties',
+  'portfolio',
+  'tags',
+  'emergency',
+])
 
 export function App() {
   // Shared app store — replaces 12 inline signals
@@ -339,6 +367,17 @@ export function App() {
     setShowDropdown(false)
     bumpProfileVersion()
   }
+
+  // "Switch to <your profile>" on a page shown as totals only (TotalsOnlyPage) asks for a profile
+  // through this event, and gets exactly what picking it in the profile menu does.
+  const onProfileSelectRequest = (event: Event) => {
+    const id = (event as CustomEvent<{ profileId?: unknown }>).detail?.profileId
+    if (typeof id === 'number' && profiles().some((p) => p.id === id)) applyProfileSelection([id])
+  }
+  window.addEventListener(PROFILE_SELECT_EVENT, onProfileSelectRequest)
+  onCleanup(() => {
+    window.removeEventListener(PROFILE_SELECT_EVENT, onProfileSelectRequest)
+  })
 
   const toggleDropdown = () => {
     if (state.showDropdown) applyProfileSelection(selectedProfileIds())
@@ -1260,6 +1299,15 @@ export function App() {
                               {currentProfile()?.id === profile.id && (
                                 <span class={profileStyles.primaryTag}>primary</span>
                               )}
+                              <Show when={isTotalsOnly(profile)}>
+                                <span
+                                  class={profileStyles.primaryTag}
+                                  data-test-id="profile-totals-only-tag"
+                                  title="Its owner shares totals and charts only"
+                                >
+                                  totals only
+                                </span>
+                              </Show>
                             </div>
                           )}
                         </For>
@@ -1525,22 +1573,23 @@ export function App() {
                   <Show when={mountedPages().has(name)}>
                     <div style={{ display: activePage() === name ? 'block' : 'none' }}>
                       <Suspense fallback={<div class={layoutStyles.pageLoader}>Loading...</div>}>
+                        {/* The page's last resort, for whatever escaped its widgets' own
+                            boundaries: plain words and a way on (PageFailure), never the raw
+                            error. */}
                         <ErrorBoundary
-                          fallback={(err) => (
-                            <div class={layoutStyles.pageError}>
-                              <h3>Page Error</h3>
-                              <p>{err.toString()}</p>
-                              <button
-                                onClick={() => {
-                                  window.location.reload()
-                                }}
-                              >
-                                Reload
-                              </button>
-                            </div>
+                          fallback={(err: unknown, reset) => (
+                            <PageFailure error={err} onRetry={reset} />
                           )}
                         >
-                          <Dynamic component={page} data-testid={`page-${name}`} />
+                          {/* A page made of single records, on a profile shared with this person
+                              as totals only, says why it is empty instead of asking for records
+                              the Worker refuses. */}
+                          <Show
+                            when={!(TOTALS_ONLY_PAGES.has(name) && activeIsTotalsOnly())}
+                            fallback={<TotalsOnlyPage />}
+                          >
+                            <Dynamic component={page} data-testid={`page-${name}`} />
+                          </Show>
                         </ErrorBoundary>
                       </Suspense>
                     </div>

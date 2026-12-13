@@ -1,0 +1,54 @@
+/* The wrapper adds no box of its own: the widget, or its failure, stays the grid item. */
+.boundary {
+  display: contents;
+}
+
+.failure {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 96px;
+  padding: 16px 18px;
+  margin-bottom: 16px;
+  border-radius: var(--radius, 12px);
+  border: 1px dashed color-mix(in oklab, var(--text-secondary) 35%, var(--border));
+  background: color-mix(in oklab, var(--card-bg) 82%, transparent);
+  color: var(--text-primary);
+  box-sizing: border-box;
+}
+
+.title {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.message {
+  margin: 0;
+  font-size: 0.875rem;
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+
+.retry {
+  align-self: flex-start;
+  margin-top: 4px;
+  min-height: 36px;
+  padding: 6px 14px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface, transparent);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+
+.retry:hover {
+  background: var(--surface-hover, var(--surface));
+}
+
+.retry:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}

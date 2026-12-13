@@ -222,8 +222,12 @@ describe('the savings gauge', () => {
     await mountDashboard()
     const gauges = host.querySelectorAll('[data-test-id="savings-gauge"]')
     expect(gauges).toHaveLength(1)
-    expect(host.querySelector('[data-test-id="dashboard-metrics"]')!.nextElementSibling).toBe(
-      gauges[0]
+    // Each sits in its own WidgetBoundary (display: contents), so the boxes are the siblings.
+    const metricsBox = host.querySelector('[data-test-id="dashboard-metrics"]')!.parentElement!
+    expect(metricsBox.dataset.widgetBoundary).toBe('metrics')
+    expect(metricsBox.nextElementSibling).toBe(gauges[0].closest('[data-widget-boundary]'))
+    expect(metricsBox.nextElementSibling!.getAttribute('data-widget-boundary')).toBe(
+      'savings-gauge'
     )
   })
 })

@@ -6,6 +6,7 @@ import { createResource, For } from 'solid-js'
 import { apiHouseholdGet, formatCurrency, getLocalCurrency } from '../../core/api'
 import { useAppState } from '../../core/appStore'
 import { entityVersion } from '../../core/dataVersions'
+import { withinTime } from '../../core/loadFailure'
 import { gatedSource } from '../../core/pageVisibility'
 import styles from './BudgetAlertsCard.module.css'
 
@@ -30,8 +31,8 @@ export default function BudgetAlertsCard() {
   const [alertsResource] = createResource(
     gatedSource('dashboard', () => [state.profileVersion, entityVersion('budgets')].join('|')),
     async () => {
-      const data = (await apiHouseholdGet<{ alerts: BudgetAlert[] }>(
-        '/api/budgets/alerts?threshold=80'
+      const data = (await withinTime(
+        apiHouseholdGet<{ alerts: BudgetAlert[] }>('/api/budgets/alerts?threshold=80')
       )) as any
       return data?.alerts && Array.isArray(data.alerts) ? data.alerts : []
     }

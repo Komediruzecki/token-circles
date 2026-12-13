@@ -72,7 +72,7 @@ export interface HouseholdManagerProps {
 const VISIBILITY_LABELS: Record<ProfileVisibility, string> = {
   private: 'Private (only you)',
   household_shared: 'Household shared (read & write)',
-  household_summary: 'Household summary (read-only)',
+  household_summary: 'Totals only',
 }
 
 const ROLE_LABELS: Record<CrossProfileTransferRole, string> = {
@@ -688,8 +688,8 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
             <Show when={ownedProfiles().length > 0}>
               <div class={styles.subHeading}>Profile visibility</div>
               <p class={styles.muted} data-test-id="household-visibility-help">
-                Household shared gives members read and write access. Household summary shares
-                aggregate totals and charts only, never individual transactions or accounts.
+                Household shared: members see and change everything in the profile. Totals only:
+                members see its totals and charts, never its single transactions, accounts or bills.
               </p>
               <div class={styles.list}>
                 <For each={ownedProfiles()}>

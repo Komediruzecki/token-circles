@@ -43,7 +43,7 @@ function rejectWith(message: string) {
   window.dispatchEvent(event)
 }
 
-const modal = () => document.body.textContent?.includes('App Crashed') || false
+const modal = () => document.body.textContent?.includes('Something went wrong') || false
 const updateModal = () => document.body.textContent?.includes('Update available') || false
 
 beforeEach(() => {
@@ -99,5 +99,48 @@ describe('genuine crashes', () => {
     rejectWith('Cannot read properties of undefined')
 
     expect(modal()).toBe(true)
+  })
+
+  it('keeps the error text behind Details', async () => {
+    await mount()
+    rejectWith("Cannot read properties of undefined (reading 'sample')")
+
+    expect(modal()).toBe(true)
+    expect(document.body.textContent).toContain('The app hit a problem on this screen.')
+    expect(document.body.textContent).not.toContain('Cannot read properties')
+    expect(document.querySelector('[data-test-id="crash-details"]')).toBeNull()
+
+    document.querySelector<HTMLButtonElement>('[data-test-id="crash-details-toggle"]')!.click()
+    expect(document.querySelector('[data-test-id="crash-details"]')!.textContent).toContain(
+      "Cannot read properties of undefined (reading 'sample')"
+    )
+  })
+})
+
+describe('failed requests', () => {
+  // A request that failed is not the app crashing: the widget or page that made it shows its own
+  // failure. Before, a refused read that nothing caught raised this modal over the whole app.
+  it('never raise the crash modal for a refusal', async () => {
+    await mount()
+    const { ApiError } = await import('../../core/apiError')
+    const event = new Event('unhandledrejection') as Event & { reason: unknown }
+    event.reason = new ApiError(
+      403,
+      'Summary-only household profiles only expose aggregate totals and charts, not individual records'
+    )
+    window.dispatchEvent(event)
+
+    expect(modal()).toBe(false)
+    expect(document.body.textContent).not.toContain('Summary-only')
+  })
+
+  it('never raise it for a load that timed out', async () => {
+    await mount()
+    const { LoadTimeoutError } = await import('../../core/loadFailure')
+    const event = new Event('unhandledrejection') as Event & { reason: unknown }
+    event.reason = new LoadTimeoutError()
+    window.dispatchEvent(event)
+
+    expect(modal()).toBe(false)
   })
 })
