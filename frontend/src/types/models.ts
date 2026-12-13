@@ -84,6 +84,8 @@ export interface Transaction {
   receipt_name?: string | null
   transfer_group_id?: string | null
   transfer_role?: string | null
+  /** The batch an import stamped the row with; none on a row typed in the app. */
+  import_id?: string | null
 }
 
 // ============ TAGS ============

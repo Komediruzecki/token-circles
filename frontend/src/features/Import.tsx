@@ -47,6 +47,7 @@ import { useAppState } from '../core/appStore'
 import { storedAccounts } from '../core/balanceToday'
 import { showConfirm } from '../core/confirmStore'
 import { entityVersion } from '../core/dataVersions'
+import { UNDO_IMPORT_LINE } from '../core/deleteDisclosure'
 import { mappingToHeaderNames } from '../core/importMapping'
 import { noteImportWhileSetupWaits, setupWaiting } from '../core/onboardingStore'
 import { refetchOnActive, usePageActive } from '../core/pageVisibility'
@@ -546,8 +547,15 @@ export default function Import() {
                         }}
                         onClick={async () => {
                           const ok = await showConfirm(
-                            `Delete this import: "${log.source || 'Import'}" (${log.imported} transaction${log.imported === 1 ? '' : 's'})? This removes the transactions it created and recomputes balances.`,
-                            { danger: true, confirmText: 'Delete import' }
+                            [
+                              `This removes the ${log.imported} transaction${log.imported === 1 ? '' : 's'} it created and recomputes balances.`,
+                              UNDO_IMPORT_LINE,
+                            ],
+                            {
+                              title: `Delete this import: "${log.source || 'Import'}"?`,
+                              danger: true,
+                              confirmText: 'Delete import',
+                            }
                           )
                           if (!ok) return
                           const deleted = await flow.deleteImportLog(log.id)

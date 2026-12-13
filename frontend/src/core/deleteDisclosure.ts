@@ -1,0 +1,70 @@
+/**
+ * What each delete does to the record of where its rows came from, said where the delete is
+ * confirmed. An imported row keeps a record of the line it came from (shared/transactionSources.ts):
+ *
+ *   - deleting one imported transaction, or a selection, keeps a small record, so the next import
+ *     skips the row; Import again on the Import page (features/import/DeletedRows.tsx) lifts it;
+ *   - Delete all transactions and undoing an import remove the records, so importing again brings
+ *     the rows back;
+ *   - clearing a profile, deleting it and resetting everything remove the records and every
+ *     transfer decision with the rest;
+ *   - a row typed in the app has no record.
+ *
+ * One place for every line, so each dialog and its test read the same words.
+ */
+import { DELETED_ROWS_LIST } from '../../../shared/transactionSources'
+
+/**
+ * Whether a transaction came from an import: an import stamps its rows with the batch's id, and
+ * each such row keeps a record of the line it came from. A row typed in the app has neither.
+ */
+export function isImported(row: { import_id?: unknown }): boolean {
+  return typeof row.import_id === 'string' && row.import_id !== ''
+}
+
+/** Where the list of deleted imported rows is, as the lines below name it. */
+export const DELETED_ROWS_PLACE = `${DELETED_ROWS_LIST}, on the Import page`
+
+/**
+ * The line a transaction delete confirms with: `imported` of the `count` rows being deleted came
+ * from an import.
+ */
+export function transactionDeleteLine(count: number, imported: number): string {
+  if (imported <= 0) {
+    return count === 1
+      ? 'It was typed in the app, so nothing about it is kept.'
+      : 'They were typed in the app, so nothing about them is kept.'
+  }
+  const where = `use Import again under ${DELETED_ROWS_PLACE}.`
+  if (count === 1) return `The next import skips this row. To let it import again, ${where}`
+  if (imported === count) {
+    return `The next import skips these ${count} rows. To let them import again, ${where}`
+  }
+  return imported === 1
+    ? `The next import skips the imported one. To let it import again, ${where}`
+    : `The next import skips the ${imported} imported ones. To let them import again, ${where}`
+}
+
+/** Delete all transactions (Danger Zone). */
+export const DELETE_ALL_LINE =
+  'This permanently removes every transaction. The next import brings imported rows back, but not your edits to them.'
+
+/** Undoing an import (Recent Imports). */
+export const UNDO_IMPORT_LINE =
+  'Importing the file again brings them back, rows you deleted from it included.'
+
+/** Deleting an account (Accounts). */
+export const ACCOUNT_DELETE_LINE =
+  'Only an account with no transactions can be deleted, so move or delete its transactions first. Imported rows you deleted from it stay skipped on the next import; Import again on the Import page lets them back in.'
+
+/** Clearing a profile's data (Danger Zone). */
+export const CLEAR_PROFILE_LINE =
+  'This permanently deletes every transaction, budget, category and account in this profile, with the records of deleted imported rows and every transfer decision, so the next import brings every row in again. This cannot be undone.'
+
+/** Deleting a profile (Danger Zone). */
+export const DELETE_PROFILE_LINE =
+  'This permanently deletes the profile with all of its transactions, accounts and settings, the records of deleted imported rows and every transfer decision. This cannot be undone.'
+
+/** Resetting all data (Danger Zone). */
+export const RESET_ALL_LINE =
+  'This permanently erases everything across all profiles, the records of deleted imported rows and every transfer decision included. There is no recovery.'

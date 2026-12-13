@@ -1,6 +1,12 @@
 import { createSignal, For, Show } from 'solid-js'
 import { toast } from '../core/api'
 import { apiFetch } from '../core/apiFetch'
+import {
+  CLEAR_PROFILE_LINE,
+  DELETE_ALL_LINE,
+  DELETE_PROFILE_LINE,
+  RESET_ALL_LINE,
+} from '../core/deleteDisclosure'
 import { getStorageMode } from '../core/storage/storageFactory'
 import styles from './DangerZone.module.css'
 
@@ -125,8 +131,8 @@ export default function DangerZone(props: DangerZoneProps) {
                   <div class={styles['danger-confirm-title']}>
                     Delete all transactions for "{selectedProfileName()}"?
                   </div>
-                  <div class={styles['danger-confirm-desc']}>
-                    This will permanently remove every transaction. This cannot be undone.
+                  <div class={styles['danger-confirm-desc']} data-test-id="danger-delete-all-line">
+                    {DELETE_ALL_LINE}
                   </div>
                 </div>
                 <div class={styles['danger-confirm-actions']}>
@@ -147,9 +153,9 @@ export default function DangerZone(props: DangerZoneProps) {
             <div class={styles['danger-zone-item-content']}>
               <div class={styles['danger-zone-item-title']}>Delete All Transactions</div>
               <div class={styles['danger-zone-item-desc']}>
-                Permanently delete all transactions for the profile{' '}
-                <strong>{selectedProfileName()}</strong>. Budgets, categories, and accounts will be
-                preserved.
+                Permanently delete every transaction in the profile{' '}
+                <strong>{selectedProfileName()}</strong>. The next import brings imported rows back.
+                Budgets, categories and accounts stay.
               </div>
             </div>
             <button
@@ -221,9 +227,8 @@ export default function DangerZone(props: DangerZoneProps) {
                   <div class={styles['danger-confirm-title']}>
                     Clear all data for "{selectedProfileName()}"?
                   </div>
-                  <div class={styles['danger-confirm-desc']}>
-                    This will delete all transactions, budgets, categories, and accounts for this
-                    profile. This cannot be undone.
+                  <div class={styles['danger-confirm-desc']} data-test-id="danger-clear-line">
+                    {CLEAR_PROFILE_LINE}
                   </div>
                 </div>
                 <div class={styles['danger-confirm-actions']}>
@@ -268,9 +273,11 @@ export default function DangerZone(props: DangerZoneProps) {
                   <div class={styles['danger-confirm-title']}>
                     Delete profile "{selectedProfileName()}"?
                   </div>
-                  <div class={styles['danger-confirm-desc']}>
-                    This will permanently delete the profile and all of its associated transactions,
-                    accounts, and settings. This action is absolute and cannot be undone.
+                  <div
+                    class={styles['danger-confirm-desc']}
+                    data-test-id="danger-delete-profile-line"
+                  >
+                    {DELETE_PROFILE_LINE}
                   </div>
                 </div>
                 <div class={styles['danger-confirm-actions']}>
@@ -391,9 +398,8 @@ export default function DangerZone(props: DangerZoneProps) {
               <div class={styles['danger-confirm-box']}>
                 <div class={styles['danger-confirm-info']}>
                   <div class={styles['danger-confirm-title']}>Are you absolutely sure?</div>
-                  <div class={styles['danger-confirm-desc']}>
-                    This will permanently erase everything across all profiles. There is no
-                    recovery.
+                  <div class={styles['danger-confirm-desc']} data-test-id="danger-reset-line">
+                    {RESET_ALL_LINE}
                   </div>
                 </div>
                 <div class={styles['danger-confirm-actions']}>

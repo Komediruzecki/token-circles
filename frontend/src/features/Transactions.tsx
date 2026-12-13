@@ -72,6 +72,7 @@ import { receiptsLocked } from '../core/billingStore'
 import { showConfirm } from '../core/confirmStore'
 import { txBaseValue } from '../core/currency'
 import { asOneWrite, entityVersion } from '../core/dataVersions'
+import { isImported, transactionDeleteLine } from '../core/deleteDisclosure'
 import { handFocusTo } from '../core/domFocus'
 import { takeHashFlag } from '../core/hashRoute'
 import { headerAddsShown, openQuickEntry } from '../core/orbitAdd'
@@ -544,7 +545,9 @@ export default function Transactions() {
   // is indistinguishable from the button not working (reported from production). A failure
   // now stays on the dialog too, instead of going only to the console.
   const handleDeleteTransaction = async (transaction: Transaction) => {
-    await showConfirm(`Delete transaction "${transaction.description}"?`, {
+    // What the delete leaves behind: an imported row keeps a record, so the next import skips it.
+    await showConfirm(transactionDeleteLine(1, isImported(transaction) ? 1 : 0), {
+      title: `Delete transaction "${transaction.description}"?`,
       danger: true,
       confirmText: 'Delete',
       onConfirm: async (report) => {
@@ -575,7 +578,10 @@ export default function Transactions() {
     const ids = selectedTransactions()
     if (ids.length === 0) return
     const noun = `transaction${ids.length !== 1 ? 's' : ''}`
-    await showConfirm(`Delete ${ids.length} selected ${noun}?`, {
+    const chosen = new Set(ids)
+    const imported = transactions().filter((t) => chosen.has(t.id) && isImported(t)).length
+    await showConfirm(transactionDeleteLine(ids.length, imported), {
+      title: `Delete ${ids.length} selected ${noun}?`,
       danger: true,
       confirmText: 'Delete',
       onConfirm: async (report) => {
