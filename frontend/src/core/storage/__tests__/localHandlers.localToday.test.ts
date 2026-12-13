@@ -84,6 +84,9 @@ beforeEach(async () => {
     'loans',
     'goals',
     'settings',
+    // The source records of the rows an earlier test imported: the same undated row again would
+    // be that row, and stay out.
+    'transaction_sources',
   ]) {
     await db.clear(store)
   }

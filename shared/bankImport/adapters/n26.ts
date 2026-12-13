@@ -88,6 +88,7 @@ export const n26Adapter: BankAdapter = {
         // same-day/partner/amount purchases collide — the preview flags them
         // as duplicates (deselected) for the user to re-check.
         dedupKey: r.join('\x01'),
+        sourceLine: r,
       };
       out.push(buildTxn(raw, ctx));
     }

@@ -91,6 +91,7 @@ export const ingAdapter: BankAdapter = {
         beneficiary: amount < 0 ? name : undefined,
         payor: amount > 0 ? name : undefined,
         dedupKey: r.join('\x01'),
+        sourceLine: r,
       };
       out.push(buildTxn(raw, ctx));
     }

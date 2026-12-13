@@ -379,6 +379,56 @@ describe('duplicate detection', () => {
 })
 
 // ---------------------------------------------------------------------------
+// the statement line each row was read from, for its source record
+// ---------------------------------------------------------------------------
+describe('statement lines', () => {
+  const header =
+    'Type,Product,Started Date,Completed Date,Description,Amount,Fee,Currency,State,Balance'
+  const parking =
+    'Card Payment,Current,2026-06-12 08:00:00,2026-06-12 08:01:00,Parking,-1.5,0.00,EUR,COMPLETED,60.00'
+  const bakery =
+    'Card Payment,Current,2026-06-12 09:00:00,2026-06-12 09:01:00,Bakery,-3.8,0.00,EUR,COMPLETED,56.20'
+  const mk = (lines: string[]) => enc([header, ...lines].join('\n'))
+
+  it("keeps the bank's own line beside each canonical row", async () => {
+    const result = await processFiles([
+      { filename: 'r.csv', bytes: mk([parking, bakery]), targetAccount: 'Revolut' },
+    ])
+    expect(result.sourceRows).toEqual([parking.split(','), bakery.split(',')])
+    // The canonical row is another thing: its date has no time, its amount no sign.
+    expect(result.rows[0].slice(0, 3)).toEqual(['2026-06-12', 'Expense', 'Revolut'])
+    expect(result.rows[0][4]).toBe('1.5')
+  })
+
+  it('numbers identical lines within each file, before any is left out', async () => {
+    const result = await processFiles([
+      { filename: 'a.csv', bytes: mk([parking, bakery, parking]), targetAccount: 'Revolut' },
+      { filename: 'b.csv', bytes: mk([parking]), targetAccount: 'Revolut' },
+    ])
+    expect(result.occurrences).toEqual([1, 1, 2, 1])
+    // The copies are still flagged for "Import only new" to leave out.
+    expect(result.duplicateIndices).toEqual([2, 3])
+  })
+
+  it("leaves out Erste's per-statement sequence number, as its duplicate key does", async () => {
+    const csv = [
+      'Izvod prometa po racunu HR1234567890123456789 za period od 01.05.2026. do 31.05.2026. Valuta EUR OIB 12345678901',
+      'Redni broj;Datum valute;Datum izvrsenja;Opis placanja;Broj racuna;Isplate;Uplate;Stanje;PNB pl;PNB pr;Platitelj/Primatelj;Mjesto;Referenca',
+      '',
+      '7;01.05.2026;01.05.2026;Kaufland shop;HR99;23,49;;1.111,11;HR99;HR99;KAUFLAND;ZAGREB;111',
+    ].join('\n')
+    const result = await processFiles([
+      { filename: 'erste.csv', bytes: enc(csv), bankId: 'erste', targetAccount: 'Erste Current' },
+    ])
+    expect(result.sourceRows).toEqual([
+      '01.05.2026;01.05.2026;Kaufland shop;HR99;23,49;;1.111,11;HR99;HR99;KAUFLAND;ZAGREB;111'.split(
+        ';'
+      ),
+    ])
+  })
+})
+
+// ---------------------------------------------------------------------------
 // account resolver
 // ---------------------------------------------------------------------------
 describe('account resolver', () => {

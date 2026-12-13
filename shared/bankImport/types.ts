@@ -47,6 +47,13 @@ export interface CanonicalTxn {
    * within-batch duplicate detection. Not serialized into the visible import row.
    */
   dedupKey?: string;
+  /**
+   * The statement's own line the row was read from, cell by cell, as the adapter read it. The
+   * row's source record keeps it (raw_row) and fingerprints it (shared/transactionSources.ts
+   * rawFingerprint), so a statement read again is matched by its own lines, whatever the canonical
+   * row makes of them. Not serialized into the visible import row either.
+   */
+  sourceLine?: string[];
 }
 
 /** Statement-level metadata sniffed during parsing (used for account routing). */

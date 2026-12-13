@@ -65,6 +65,7 @@ export const pbzAdapter: BankAdapter = {
         // is the best available signature — two same-day identical rows can't be
         // told apart from a true duplicate.
         dedupKey: r.join('\x01'),
+        sourceLine: r,
       };
       out.push(buildTxn(raw, ctx));
     }

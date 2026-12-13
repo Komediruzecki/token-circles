@@ -94,6 +94,8 @@ export const ersteAdapter: BankAdapter = {
         // between overlapping exports; the balance + reference still discriminate
         // genuinely distinct same-day rows.
         dedupKey: r.slice(1).join('\x01'),
+        // The line it was read from, for its source record: without the sequence number too.
+        sourceLine: r.slice(1),
       };
       out.push(buildTxn(raw, ctx));
     }

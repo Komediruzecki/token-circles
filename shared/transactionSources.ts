@@ -7,8 +7,9 @@
  * row came back on the next import. A source keeps the row as it came, so the next import
  * recognises it whatever happened to the transaction since:
  *
- *   - a row is a repeat when its external id matches a source of the same connection, or its key
- *     matches any source of the profile, active or deleted;
+ *   - a row is a repeat when its external id matches a source of the same connection, or its raw
+ *     fingerprint and occurrence match a source (`rawFingerprint`), or its key matches any source
+ *     of the profile, active or deleted, in that order;
  *   - matches are consumed one for one, so two identical lines in one file import twice, and that
  *     file imported again adds nothing;
  *   - deleting a transaction keeps its sources, marked `deleted`, so the row stays out. Undoing an
@@ -52,6 +53,10 @@ export interface TransactionSourceRecord {
   raw_account: string;
   raw_counterparty: string;
   raw_row: string | null;
+  /** The raw fingerprint of the row as the source gave it (`rawFingerprint`); null when none was kept. */
+  raw_fingerprint: string | null;
+  /** Which copy of identical lines in its file the row was, from 1 (`rawOccurrences`). */
+  occurrence: number | null;
   state: SourceState | null;
   status: SourceStatus;
   import_id: string | null;
@@ -204,6 +209,112 @@ export function importPageSourceOf(value: unknown): SourceConnection {
   };
 }
 
+// ---- The raw fingerprint ----------------------------------------------------------------------
+//
+// A row is fingerprinted as the source gave it, every cell, not as the mapping read it: a key over
+// mapped fields changes when the mapping does. Cells are normalised only for white space and for
+// the way a number is written, and identical lines in one file are told apart by their occurrence
+// (1, 2, 3 in file order), so two equal coffees on one day are two rows, and the same file read
+// again matches each once.
+
+/**
+ * A cell that reads as a number, in 1.234,56 style or 1,234.56 style, written one way: an optional
+ * minus, the digits without grouping, and a decimal point before the fraction, with trailing zeros
+ * dropped. Null for anything else. A single separator is read as the decimal one in either style,
+ * so "1,234" and "1.234" read alike; separators that repeat group the digits in threes, so a date
+ * like 05.10.2026 stays text. A whole number with a leading zero (an id like 007) stays text too.
+ */
+function canonicalNumber(cell: string): string | null {
+  const match = /^([+-]?)(\d(?:[\d.,' ]*\d)?)$/.exec(cell);
+  if (!match) return null;
+  const sign = match[1];
+  const body = match[2];
+  const lastDot = body.lastIndexOf('.');
+  const lastComma = body.lastIndexOf(',');
+  let decimal: '.' | ',' | null = null;
+  if (lastDot >= 0 && lastComma >= 0) decimal = lastDot > lastComma ? '.' : ',';
+  else if (lastDot >= 0 && body.indexOf('.') === lastDot) decimal = '.';
+  else if (lastComma >= 0 && body.indexOf(',') === lastComma) decimal = ',';
+  const cut = decimal === null ? -1 : body.lastIndexOf(decimal);
+  const whole = cut < 0 ? body : body.slice(0, cut);
+  const fraction = cut < 0 ? '' : body.slice(cut + 1);
+  if (!/^\d*$/.test(fraction)) return null;
+  const groups = whole.split(/[.,' ]/);
+  if (groups.length > 1) {
+    if (!/^\d{1,3}$/.test(groups[0]) || groups.slice(1).some((group) => !/^\d{3}$/.test(group))) {
+      return null;
+    }
+  }
+  const digits = groups.join('');
+  if (!/^\d+$/.test(digits) || (digits.length > 1 && digits.startsWith('0'))) return null;
+  const decimals = fraction.replace(/0+$/, '');
+  const zero = /^0+$/.test(digits) && decimals === '';
+  return `${sign === '-' && !zero ? '-' : ''}${digits}${decimals ? `.${decimals}` : ''}`;
+}
+
+/** A cell as the raw fingerprint reads it: white space trimmed and runs of it made one space. */
+export function normalizeRawCell(value: unknown): string {
+  const cell = text(value).replace(/\s+/g, ' ').trim();
+  return canonicalNumber(cell) ?? cell;
+}
+
+/** A row's cells as the caller received them: an array's items, an object's values, else none. */
+export function rawCellsOf(row: unknown): readonly unknown[] | null {
+  if (Array.isArray(row)) return row as unknown[];
+  if (row && typeof row === 'object') return Object.values(row as Record<string, unknown>);
+  return null;
+}
+
+/** cyrb53 (public domain): a 53-bit hash of a string, as fixed-width hex. */
+function hash53(value: string, seed: number): string {
+  let h1 = 0xdeadbeef ^ seed;
+  let h2 = 0x41c6ce57 ^ seed;
+  for (let i = 0; i < value.length; i++) {
+    const ch = value.charCodeAt(i);
+    h1 = Math.imul(h1 ^ ch, 2654435761);
+    h2 = Math.imul(h2 ^ ch, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507);
+  h1 ^= Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507);
+  h2 ^= Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(16).padStart(14, '0');
+}
+
+/**
+ * The raw fingerprint of a row: a hash of every cell as the source gave it (normalizeRawCell),
+ * with the empty cells at the end left out, so a sheet that sends a short row and a file that pads
+ * it read alike. Null for a row with no cells. `r1:` names this way of computing it.
+ */
+export function rawFingerprint(cells: readonly unknown[] | null): string | null {
+  if (!cells) return null;
+  const normalized = cells.map(normalizeRawCell);
+  while (normalized.length > 0 && normalized[normalized.length - 1] === '') normalized.pop();
+  if (normalized.length === 0) return null;
+  const joined = normalized.join('\x1f');
+  return `r1:${hash53(joined, 0)}${hash53(joined, 1)}`;
+}
+
+/**
+ * Each row's occurrence among the identical lines of its file: 1, 2, 3 in file order, counted over
+ * every row the file holds before any is left out, so a row left out never shifts another's.
+ * Null where a row has no fingerprint.
+ */
+export function rawOccurrences(fingerprints: readonly (string | null)[]): (number | null)[] {
+  const seen = new Map<string, number>();
+  return fingerprints.map((fingerprint) => {
+    if (fingerprint === null) return null;
+    const next = (seen.get(fingerprint) ?? 0) + 1;
+    seen.set(fingerprint, next);
+    return next;
+  });
+}
+
+/** The occurrences of a file's rows, each fingerprinted as the source gave it (rawOccurrences). */
+export function rawOccurrencesOf(rows: readonly unknown[]): (number | null)[] {
+  return rawOccurrences(rows.map((row) => rawFingerprint(rawCellsOf(row))));
+}
+
 /** One string per connection, so an external id is looked up only within its own. */
 export function sourceConnectionKey(kind: unknown, ref: unknown): string {
   return `${text(kind)}\x00${text(ref)}`;
@@ -249,6 +360,9 @@ export function backfillSourceOf(
       transaction.payor
     ),
     raw_row: null,
+    // No row was kept before source records, so a backfilled source matches by its key only.
+    raw_fingerprint: null,
+    occurrence: null,
     state: null,
     status: 'active',
     import_id: importId,

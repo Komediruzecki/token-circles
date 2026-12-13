@@ -433,6 +433,8 @@ export async function importExecute(body: unknown): Promise<Response> {
         ruleRoles: fromRules.ruleRoles,
         source,
         rawRows: data.rows as unknown[],
+        sourceRows: Array.isArray(data.sourceRows) ? (data.sourceRows as unknown[]) : null,
+        occurrences: Array.isArray(data.occurrences) ? (data.occurrences as unknown[]) : null,
       }
     )
     const warnings: Array<ImportRowWarning | ImportNote> = [...plan.rowWarnings]
@@ -609,6 +611,8 @@ export async function importExecute(body: unknown): Promise<Response> {
         raw_account: row.source.rawAccount,
         raw_counterparty: row.source.rawCounterparty,
         raw_row: row.source.rawRow,
+        raw_fingerprint: row.source.rawFingerprint,
+        occurrence: row.source.occurrence,
         state: row.source.state,
         status: 'active',
         import_id: importId,
@@ -644,6 +648,8 @@ export async function importExecute(body: unknown): Promise<Response> {
             raw_account: update.rawAccount,
             raw_counterparty: update.rawCounterparty,
             raw_row: update.rawRow,
+            raw_fingerprint: update.rawFingerprint,
+            occurrence: update.occurrence,
             external_id: stored.external_id ?? update.externalId,
             updated_at: now,
           })

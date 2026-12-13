@@ -73,6 +73,7 @@ export const revolutAdapter: BankAdapter = {
         // Full raw row (incl. Started/Completed timestamps + Balance) → distinct
         // same-day transactions aren't treated as duplicates of each other.
         dedupKey: r.join('\x01'),
+        sourceLine: r,
       };
       out.push(buildTxn(raw, ctx));
     }
