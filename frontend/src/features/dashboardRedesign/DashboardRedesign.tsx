@@ -19,10 +19,9 @@ import {
 } from 'solid-js'
 import { parseTagIdParam } from '../../../../shared/tagFilter'
 import BadgeMedallion from '../../components/BadgeMedallion'
-import BadgeRail, { streakLabel } from '../../components/BadgeRail'
+import { streakLabel } from '../../components/BadgeRail'
 import { getCategorySvg } from '../../components/CategoryIcon'
-import { HeatGrid, LineChart, RankedBars } from '../../components/charts'
-import SavingsGauge from '../../components/Dashboard/SavingsGauge'
+import { HeatGrid, RankedBars } from '../../components/charts'
 import DataScopeInfo from '../../components/DataScopeInfo'
 import DashboardNextStep from '../../components/guidance/DashboardNextStep'
 import TraceDrawer from '../../components/TraceDrawer'
@@ -65,9 +64,11 @@ import {
 import DashboardHeader from './DashboardHeader'
 import styles from './DashboardRedesign.module.css'
 import OverviewHero from './OverviewHero'
+import ProgressView from './ProgressView'
 import SpendingView from './SpendingView'
 import SubscriptionsView from './SubscriptionsView'
 import SummaryCard, { loadSavedSummaryMetric, saveSummaryMetric } from './SummaryCard'
+import WealthView from './WealthView'
 import type { DataScopeSummary } from '../../../../shared/dataScope'
 import type { TransactionFilterParams } from '../../../../shared/transactionFilterUrl'
 import type { HeatDay } from '../../components/charts'
@@ -618,14 +619,6 @@ export default function DashboardRedesign() {
     )
   }
 
-  const netWorthLinePoints = createMemo(() => {
-    const data = monthlyData()
-    if (!data) return []
-    const labels = data.labels.slice(-12)
-    const values = data.netWorth.slice(-12)
-    return labels.map((label, i) => ({ label, value: values[i] ?? 0 }))
-  })
-
   const renderOverview = () => (
     <>
       <DashboardNextStep view={guidance} profile={circlesProfile} />
@@ -883,48 +876,22 @@ export default function DashboardRedesign() {
   const renderSubscriptions = () => <SubscriptionsView />
 
   const renderWealth = () => (
-    <div class={styles.grid}>
-      <DashboardCard
-        title="Net worth"
-        sentence={`Net worth trajectory ending ${periodText()}.`}
-        loading={loadingCharts()}
-        loadingVariant="plot"
-        minBodyHeight={260}
-        error={chartsError()}
-        onRetry={() => void refreshDashboard()}
-        empty={!loadingCharts() && netWorthLinePoints().length === 0}
-        emptyMessage="No net worth history recorded yet."
-        class={`${styles.span8} ${styles.heroLeft} ${styles.heroCard}`}
-      >
-        <LineChart
-          sentence={`Net worth trajectory ending ${periodText()}.`}
-          seriesLabel="Net worth"
-          points={netWorthLinePoints()}
-          includeZero={false}
-          height={240}
-          testId="wealth-networth-line"
-          onPointTrace={() => {
-            openSummaryTrace('networth')
-          }}
-        />
-      </DashboardCard>
-
-      <div class={`${styles.span4} ${styles.heroRight}`}>
-        <SavingsGauge view={guidance()} profile={circlesProfile()} />
-      </div>
-    </div>
+    <WealthView
+      periodLabel={periodText()}
+      netWorth={metrics()?.balance ?? 0}
+      monthlyData={monthlyData()}
+      loadingCharts={loadingCharts()}
+      chartsError={chartsError()}
+      onRetryCharts={() => void refreshDashboard()}
+      onTraceNetWorth={() => {
+        openSummaryTrace('networth')
+      }}
+      guidance={guidance()}
+      profile={circlesProfile()}
+    />
   )
 
-  const renderProgress = () => (
-    <div class={styles.grid}>
-      <div class={styles.span12}>
-        <DashboardNextStep view={guidance} profile={circlesProfile} />
-      </div>
-      <div class={styles.span12}>
-        <BadgeRail />
-      </div>
-    </div>
-  )
+  const renderProgress = () => <ProgressView guidance={guidance} profile={circlesProfile} />
 
   return (
     <div class={styles.page} data-test-id="dashboard-container">

@@ -1,0 +1,234 @@
+import { createMemo, createResource, For, Show } from 'solid-js'
+import { LineChart, RankedBars } from '../../components/charts'
+import SavingsGauge from '../../components/Dashboard/SavingsGauge'
+import { TotalsOnlyNote } from '../../components/WidgetBoundary'
+import { api, formatCurrency, getLocalCurrency } from '../../core/api'
+import { useAppState } from '../../core/appStore'
+import { entityVersion } from '../../core/dataVersions'
+import { withinTime } from '../../core/loadFailure'
+import { gatedSource } from '../../core/pageVisibility'
+import { householdHoldings } from '../../core/portfolioHoldings'
+import { activeIsTotalsOnly } from '../../core/profileAccess'
+import DashboardCard from './DashboardCard'
+import styles from './WealthView.module.css'
+import type { RankedBarItem } from '../../components/charts'
+import type { GuidanceView } from '../../core/guidance'
+import type * as Models from '../../types/models'
+
+interface Holding {
+  id: number
+  ticker: string
+  shares: number
+  purchase_price: number
+}
+
+export interface WealthViewProps {
+  periodLabel: string
+  netWorth: number
+  monthlyData: Models.DashboardChartData | null
+  loadingCharts: boolean
+  chartsError: string | null
+  onRetryCharts: () => void
+  onTraceNetWorth: () => void
+  guidance: GuidanceView | null
+  profile: string | null
+}
+
+const money = (amount: number) => formatCurrency(amount, getLocalCurrency())
+
+function accountTypeLabel(type: string): string {
+  const clean = type.replace(/_/g, ' ').trim()
+  if (!clean) return 'Account'
+  return clean.charAt(0).toUpperCase() + clean.slice(1)
+}
+
+export default function WealthView(props: WealthViewProps) {
+  const state = useAppState()
+
+  const [accountsResource, { refetch: refetchAccounts }] = createResource(
+    gatedSource('dashboard', () => ({
+      pv: state.profileVersion,
+      v: entityVersion('accounts'),
+    })),
+    async () => {
+      if (activeIsTotalsOnly()) return [] as Models.Account[]
+      const rows = await withinTime(api.getAccounts())
+      return Array.isArray(rows) ? rows : []
+    }
+  )
+
+  const [holdingsResource, { refetch: refetchHoldings }] = createResource(
+    gatedSource('dashboard', () => ({
+      pv: state.profileVersion,
+      v: entityVersion('portfolio'),
+    })),
+    async () => {
+      if (activeIsTotalsOnly()) return [] as Holding[]
+      const rows = await withinTime(householdHoldings<Holding[]>())
+      return Array.isArray(rows) ? rows : []
+    }
+  )
+
+  const netWorthPoints = createMemo(() => {
+    const data = props.monthlyData
+    if (!data) return []
+    const labels = data.labels.slice(-12)
+    const values = data.netWorth.slice(-12)
+    return labels.map((label, i) => ({
+      label,
+      value: values[i] ?? 0,
+    }))
+  })
+
+  const netWorthSentence = createMemo(() => {
+    const pts = netWorthPoints()
+    if (pts.length < 2) {
+      return `Current net worth stands at ${money(props.netWorth)}.`
+    }
+    const first = pts[0]!.value
+    const last = pts[pts.length - 1]!.value
+    const diff = last - first
+    if (Math.abs(diff) < 1) {
+      return `Net worth stands at ${money(last)} across the last ${pts.length} months.`
+    }
+    const dir = diff > 0 ? 'up' : 'down'
+    return `Net worth is ${money(last)}, ${dir} ${money(Math.abs(diff))} over the last ${pts.length} months.`
+  })
+
+  const rankedAccounts = createMemo(() =>
+    [...(accountsResource.latest ?? [])].sort((a, b) => b.balance - a.balance)
+  )
+
+  const accountsTotal = createMemo(() =>
+    rankedAccounts().reduce((sum, acc) => sum + (acc.balance || 0), 0)
+  )
+
+  const holdingItems = createMemo<RankedBarItem[]>(() => {
+    const rows = (holdingsResource.latest ?? [])
+      .map((h) => ({
+        id: h.id,
+        label: h.ticker || 'Holding',
+        amount: Math.max(0, (h.shares || 0) * (h.purchase_price || 0)),
+      }))
+      .filter((h) => h.amount > 0)
+      .sort((a, b) => b.amount - a.amount)
+      .slice(0, 8)
+    return rows
+  })
+
+  const holdingsTotal = createMemo(() =>
+    (holdingsResource.latest ?? []).reduce(
+      (sum, h) => sum + Math.max(0, (h.shares || 0) * (h.purchase_price || 0)),
+      0
+    )
+  )
+
+  return (
+    <div class={styles.grid} data-test-id="dashboard-wealth-view">
+      <DashboardCard
+        title="Net worth"
+        sentence={netWorthSentence()}
+        loading={props.loadingCharts}
+        loadingVariant="plot"
+        minBodyHeight={260}
+        error={props.chartsError}
+        onRetry={props.onRetryCharts}
+        empty={!props.loadingCharts && netWorthPoints().length === 0}
+        emptyMessage="No net worth history recorded yet."
+        testId="wealth-networth-card"
+        class={styles.nwCol}
+      >
+        <LineChart
+          sentence={netWorthSentence()}
+          seriesLabel="Net worth"
+          points={netWorthPoints()}
+          includeZero={false}
+          height={240}
+          testId="wealth-networth-line"
+          onPointTrace={props.onTraceNetWorth}
+        />
+      </DashboardCard>
+
+      <DashboardCard
+        title="Accounts"
+        sentence="Current balances across all accounts."
+        loading={accountsResource.loading && !accountsResource.latest}
+        minBodyHeight={260}
+        error={accountsResource.error ? "Couldn't load this. Try again." : null}
+        onRetry={() => void refetchAccounts()}
+        empty={!accountsResource.loading && rankedAccounts().length === 0}
+        emptyTitle="No accounts added yet."
+        emptyMessage="Add checking, savings, or investment accounts on the Accounts page."
+        testId="wealth-accounts-card"
+        class={styles.accountsCol}
+      >
+        <Show
+          when={!activeIsTotalsOnly()}
+          fallback={<TotalsOnlyNote id="accounts" title="Accounts" />}
+        >
+          <div class={styles.totalBand}>
+            <span class={styles.totalLabel}>Total across {rankedAccounts().length} accounts</span>
+            <span class={styles.totalValue}>{money(accountsTotal())}</span>
+          </div>
+          <div class={styles.listRows}>
+            <For each={rankedAccounts().slice(0, 6)}>
+              {(acc) => (
+                <div class={styles.listRow} data-test-id="wealth-account-row">
+                  <div style={{ 'min-width': 0 }}>
+                    <div class={styles.rowPrimary}>{acc.name}</div>
+                    <div class={styles.rowMeta}>{accountTypeLabel(acc.type)}</div>
+                  </div>
+                  <span
+                    class={styles.rowAmount}
+                    classList={{ [styles.rowNegative]: acc.balance < 0 }}
+                  >
+                    {money(acc.balance)}
+                  </span>
+                </div>
+              )}
+            </For>
+          </div>
+          <a href="#accounts" class={styles.ctaLink}>
+            Open Accounts
+          </a>
+        </Show>
+      </DashboardCard>
+
+      <div class={styles.savingsCol} data-test-id="wealth-savings-card">
+        <SavingsGauge view={props.guidance} profile={props.profile} />
+      </div>
+
+      <DashboardCard
+        title="Holdings"
+        sentence={
+          holdingItems().length > 0
+            ? `${money(holdingsTotal())} across ${holdingsResource.latest?.length ?? 0} holdings at cost basis.`
+            : 'Portfolio holdings ranked by value.'
+        }
+        loading={holdingsResource.loading && !holdingsResource.latest}
+        minBodyHeight={220}
+        error={holdingsResource.error ? "Couldn't load this. Try again." : null}
+        onRetry={() => void refetchHoldings()}
+        empty={!holdingsResource.loading && holdingItems().length === 0}
+        emptyTitle="No portfolio holdings recorded yet."
+        emptyMessage="Add holdings on the Portfolio page to track positions here."
+        testId="wealth-holdings-card"
+        class={styles.holdingsCol}
+      >
+        <Show
+          when={!activeIsTotalsOnly()}
+          fallback={<TotalsOnlyNote id="portfolio" title="Holdings" />}
+        >
+          <RankedBars
+            sentence={`Portfolio holdings totalling ${money(holdingsTotal())}.`}
+            items={holdingItems()}
+            testId="wealth-holdings-bars"
+          />
+          <a href="#portfolio" class={styles.ctaLink}>
+            Open Portfolio
+          </a>
+        </Show>
+      </DashboardCard>
+    </div>
+  )
+}
