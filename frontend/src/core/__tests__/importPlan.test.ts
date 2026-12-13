@@ -433,6 +433,59 @@ describe('expense rows filed under an income category', () => {
   })
 })
 
+describe("a row's amount, where no Type column says which way the money went", () => {
+  const read = (result: ReturnType<typeof plan>) =>
+    result.rows.map((r) => [r.type, r.amount, r.category])
+
+  it('reads a negative amount as money out, though Map columns types its category Income', () => {
+    // Every profile starts with income Gifts, so Map columns types Gifts Income without anyone
+    // choosing it, and the present of -30 came in as income of 30.
+    const result = plan(
+      [
+        row('Gifts', 'Checking', '', { amount: '-30' }),
+        row('Gifts', 'Checking', '', { amount: '50' }),
+      ],
+      { categoryTypes: { Gifts: 'income' } }
+    )
+    expect(read(result)).toEqual([
+      ['expense', 30, { make: 'gifts' }],
+      ['income', 50, { id: GIFTS }],
+    ])
+    expect(result.categories).toEqual([{ name: 'Gifts', key: 'gifts', type: 'expense' }])
+  })
+
+  it('keeps it income where the rule set sets the name to Income', () => {
+    const result = plan([row('Gifts', 'Checking', '', { amount: '-30' })], {
+      categoryTypes: { Gifts: 'income' },
+      ruleRoles: { Gifts: 'income' },
+    })
+    expect(read(result)).toEqual([['income', 30, { id: GIFTS }]])
+  })
+
+  it('keeps a positive amount in the type its category is set to, as an unsigned sheet needs', () => {
+    const result = plan(
+      [
+        row('Pharmacy', 'Checking', '', { amount: '12.00' }),
+        row('Salary', 'Checking', '', { amount: '2000' }),
+      ],
+      { categoryTypes: { Pharmacy: 'expense', Salary: 'income' } }
+    )
+    expect(read(result).map(([type]) => type)).toEqual(['expense', 'income'])
+  })
+
+  it('follows a Type column that says the money came in, and one that agrees with the sign', () => {
+    const result = plan(
+      [
+        row('Gifts', 'Checking', 'Income', { amount: '-30' }),
+        row('Gifts', 'Checking', 'Credit', { amount: '-30' }),
+        row('Gifts', 'Checking', 'Debit', { amount: '-30' }),
+      ],
+      { categoryTypes: { Gifts: 'income' } }
+    )
+    expect(read(result).map(([type]) => type)).toEqual(['income', 'income', 'expense'])
+  })
+})
+
 describe('duplicates', () => {
   const stored = (over: Partial<ExistingImportTransaction>): ExistingImportTransaction => ({
     date: '2026-03-01',

@@ -198,7 +198,9 @@ describe("a saved sheet's rows, synced by hand and by the cron", () => {
         ),
         byHand: {
           'Example pay': 'income -',
-          'Example pay back': 'income -',
+          // With no Type column, a negative amount is money out, whatever type the guess gives its
+          // category: only a role the rule set chose keeps it income (shared/importPlan.ts).
+          'Example pay back': 'expense -',
           'Example return': 'expense -',
           'Example shop': 'expense -',
         },

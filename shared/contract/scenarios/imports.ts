@@ -176,6 +176,58 @@ export const imports = [
   ),
 
   scenario(
+    'with no Type column, a present of -30 under Gifts is an expense, though Gifts is typed Income',
+    async (api, expect) => {
+      // The sign says which way the money went when no Type column says otherwise. The type Map
+      // columns gives Gifts by default won over it, and the present came in as income of 30.
+      const made = await api.post('/api/profiles', { name: 'Household' });
+      expectOk(expect, made, 'POST /api/profiles');
+      const house = api.as(made.body.id as number);
+      const categoriesOf = async () => {
+        const reply = await house.get('/api/categories');
+        expectOk(expect, reply, 'GET /api/categories');
+        return reply.body as Json[];
+      };
+      const rows = [
+        ['2026-12-01', 'Birthday present', '-30', 'Gifts'],
+        ['2026-12-02', 'From grandma', '50', 'Gifts'],
+      ];
+      const mapping = { date: 0, description: 1, amount: 2, category: 3 };
+      const categoryTypes = freshImportTypes(rows, mapping, {
+        categories: (await categoriesOf()).map((c) => ({ name: c.name, type: c.type })),
+      });
+      expect(categoryTypes).toEqual({ Gifts: 'income' });
+      const body = { rows, mapping, categoryTypes, defaultCurrency: 'EUR' };
+
+      const preview = await house.post('/api/import/execute', { ...body, dry_run: true });
+      expectOk(expect, preview, 'POST /api/import/execute (preview)');
+      expect(preview.body.new_categories).toEqual(['Gifts']);
+
+      const ran = await house.post('/api/import/execute', {
+        ...body,
+        approvedCategories: ['Gifts'],
+      });
+      expectOk(expect, ran, 'POST /api/import/execute');
+      expect(ran.body).toMatchObject({ imported: 2, categories_created: 1 });
+
+      const after = await categoriesOf();
+      const filed = Object.fromEntries(
+        (await listTransactions(house, expect)).map((row) => {
+          const category = after.find((c) => c.id === row.category_id);
+          return [
+            row.description,
+            `${row.type} of ${Number(row.amount)} in ${category?.type} ${category?.name}`,
+          ];
+        })
+      );
+      expect(filed).toEqual({
+        'Birthday present': 'expense of 30 in expense Gifts',
+        'From grandma': 'income of 50 in income Gifts',
+      });
+    }
+  ),
+
+  scenario(
     'the preview names expense rows that would file under an income category',
     async (api, expect) => {
       // "Interest" is an income word, so Map columns types it Income, and the interest a card
