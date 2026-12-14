@@ -1,0 +1,236 @@
+/* Savings Goals redesign styles: flat glow-free GoalRings (zero <defs> ID collisions),
+   equal-height 3-column cards, inline contribution form, and zero-baseline Goal projections SVG. */
+
+.goalCard {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.goalCardInner {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  flex: 1 1 auto;
+}
+
+.ringBox {
+  flex: 0 0 auto;
+  width: 88px;
+  height: 88px;
+}
+
+.ringSvg {
+  display: block;
+}
+
+.ringTrack {
+  fill: none;
+  stroke: var(--budget-bar-bg);
+  stroke-width: 7;
+}
+
+.ringArc {
+  fill: none;
+  stroke: var(--primary);
+  stroke-width: 7;
+  stroke-linecap: round;
+}
+
+.ringArcReached {
+  stroke: var(--success);
+}
+
+.ringPct {
+  fill: var(--text-primary, var(--text));
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.goalInfo {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.goalTopRow {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.goalTitle {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--text-primary, var(--text));
+}
+
+.goalIconBtns {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.iconAction {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.iconAction:hover {
+  background: var(--surface-hover, var(--bg-secondary));
+  color: var(--text-primary, var(--text));
+}
+
+.goalAmounts {
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+}
+
+.goalAmounts strong {
+  color: var(--text-primary, var(--text));
+  font-weight: 600;
+}
+
+.goalMeta {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+}
+
+.goalActions {
+  margin-top: 8px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.neutralPill {
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg-secondary);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.contribForm {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+.contribRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.contribInput {
+  flex: 1 1 96px;
+  min-width: 84px;
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-secondary);
+  color: var(--text-primary, var(--text));
+  font-family: inherit;
+  font-size: 13.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Projections SVG */
+.projSvg {
+  width: 100%;
+  height: auto;
+  display: block;
+  overflow: visible;
+}
+
+.gridLine {
+  stroke: var(--chart-grid);
+  stroke-width: 1;
+}
+
+.axisText {
+  fill: var(--chart-text);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.projLinePrimary {
+  stroke: var(--primary);
+  stroke-width: 2.4;
+  stroke-linecap: round;
+}
+
+.projLineSecondary {
+  stroke: var(--text-primary, var(--text));
+  stroke-width: 2.2;
+  stroke-linecap: round;
+}
+
+.projDotPrimary {
+  fill: var(--primary);
+  stroke: var(--card-bg);
+  stroke-width: 1.5;
+  cursor: pointer;
+}
+
+.projDotSecondary {
+  fill: var(--text-primary, var(--text));
+  stroke: var(--card-bg);
+  stroke-width: 1.5;
+  cursor: pointer;
+}
+
+.projEndLabel {
+  fill: var(--text-primary, var(--text));
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.loadingBlock {
+  min-height: 220px;
+  border-radius: 10px;
+  background: var(--bg-secondary);
+  opacity: 0.65;
+}
+
+@media (max-width: 768px) {
+  .contribInput {
+    font-size: 16px;
+    height: 40px;
+  }
+
+  .iconAction {
+    width: 36px;
+    height: 36px;
+  }
+}

@@ -24,6 +24,11 @@ const SCOPE = [
   'features/Loans.tsx',
   'features/loans',
   'features/dashboardRedesign',
+  'features/redesignShell',
+  'features/analyticsRedesign',
+  'features/budgetsRedesign',
+  'features/retirementRedesign',
+  'features/goalsRedesign',
   'components/charts',
 ]
 

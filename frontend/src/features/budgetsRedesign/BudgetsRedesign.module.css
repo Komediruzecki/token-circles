@@ -1,0 +1,453 @@
+/* Budgets redesign styles: Budget Orbit, shared-guide Spending vs budget bars,
+   inline editable allocation limits, Rollover pills, and Adherence line chart. */
+
+.orbitSvg {
+  width: 304px;
+  max-width: 100%;
+  height: auto;
+  display: block;
+  margin: 0 auto;
+  overflow: visible;
+}
+
+.orbitOuterTrack {
+  fill: none;
+  stroke: var(--ring-track, var(--border));
+  stroke-width: 1;
+  opacity: 0.35;
+}
+
+.orbitTickPast {
+  fill: var(--text-secondary);
+  opacity: 0.85;
+}
+
+.orbitTickFuture {
+  fill: var(--ring-track, var(--border));
+  opacity: 0.65;
+}
+
+.orbitTodayDot {
+  fill: var(--text-primary, var(--text));
+  stroke: var(--card-bg);
+  stroke-width: 1.8;
+  cursor: pointer;
+}
+
+.orbitDayLabel {
+  fill: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.orbitInnerTrack {
+  fill: none;
+  stroke: var(--budget-bar-bg);
+  stroke-width: 10;
+}
+
+.orbitInnerArc {
+  fill: none;
+  stroke: var(--primary);
+  stroke-width: 10;
+  stroke-linecap: round;
+  cursor: pointer;
+}
+
+.orbitInnerArcOver {
+  stroke: var(--expense);
+}
+
+.orbitValue {
+  fill: var(--text-primary, var(--text));
+  font-family: var(--font-display);
+  font-size: 24px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.orbitValueOver {
+  fill: var(--expense-text);
+}
+
+.orbitSub {
+  fill: var(--text-secondary);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Spending vs budget shared-guide stage */
+.paceStage {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+  padding-top: 22px;
+  flex: 1 1 auto;
+  justify-content: center;
+}
+
+.paceGuideOverlay {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 126px;
+  right: 192px;
+  pointer-events: none;
+}
+
+.paceGuideLine {
+  position: absolute;
+  top: 18px;
+  bottom: 0;
+  width: 0;
+  border-left: 1px dashed var(--text-secondary);
+  opacity: 0.65;
+}
+
+.paceGuideLabel {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.paceRow {
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr) 178px;
+  align-items: center;
+  gap: 14px;
+}
+
+.paceCat {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--text-primary, var(--text));
+  min-width: 0;
+}
+
+.paceCatIcon {
+  color: var(--text-secondary);
+  flex-shrink: 0;
+  display: inline-flex;
+}
+
+.paceCatName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.paceTrack {
+  position: relative;
+  height: 10px;
+  border-radius: 999px;
+  background: var(--budget-bar-bg);
+  overflow: hidden;
+}
+
+.paceFill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--primary);
+  transition: width var(--motion-base, 200ms) var(--ease-standard, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+.paceFillOver {
+  background: var(--expense);
+}
+
+.paceVals {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.paceSpent {
+  font-weight: 600;
+  color: var(--text-primary, var(--text));
+}
+
+.paceBudget {
+  color: var(--text-secondary);
+}
+
+/* Inline editable budget limits */
+.limitInputWrap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 3px;
+  height: 32px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-secondary);
+}
+
+.limitInputWrap:focus-within {
+  border-color: var(--primary);
+}
+
+.limitCurrency {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.limitInput {
+  width: 78px;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--text-primary, var(--text));
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  outline: none;
+}
+
+.limitInput:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.rolloverPill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg-secondary);
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background-color var(--motion-fast, 120ms) var(--ease-standard, cubic-bezier(0.22, 1, 0.36, 1)),
+    border-color var(--motion-fast, 120ms) var(--ease-standard, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+.rolloverPillActive {
+  border-color: var(--primary);
+  background: var(--primary-bg);
+  color: var(--text-primary, var(--text));
+  font-weight: 600;
+}
+
+.rolloverPill:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.statusText {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.statusStrong {
+  color: var(--text-primary, var(--text));
+}
+
+.statusOverPill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--danger-fill);
+  color: var(--on-fill);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.tableDesktop {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.mobileAllocList {
+  display: none;
+}
+
+.mobileAllocCard {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-secondary);
+}
+
+.mobileAllocRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.tableActions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* Adherence SVG chart & forecast */
+.adherenceSvg {
+  width: 100%;
+  height: auto;
+  display: block;
+  overflow: visible;
+}
+
+.gridLine {
+  stroke: var(--chart-grid);
+  stroke-width: 1;
+}
+
+.limitLine {
+  stroke: var(--text-secondary);
+  stroke-width: 1;
+  stroke-dasharray: 4 4;
+}
+
+.axisText {
+  fill: var(--chart-text);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.adherenceLine {
+  fill: none;
+  stroke: var(--primary);
+  stroke-width: 2.4;
+  stroke-linejoin: miter;
+  stroke-linecap: round;
+}
+
+.adherenceDot {
+  fill: var(--primary);
+  stroke: var(--card-bg);
+  stroke-width: 1.5;
+  cursor: pointer;
+}
+
+.adherenceEnd {
+  fill: var(--text-primary, var(--text));
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.forecastList {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  flex: 1 1 auto;
+  justify-content: center;
+}
+
+.forecastItem {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.forecastTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 13.5px;
+}
+
+.forecastRight {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.forecastAmt {
+  font-weight: 600;
+  color: var(--text-primary, var(--text));
+}
+
+.forecastDelta {
+  font-size: 12px;
+  color: var(--text-secondary);
+  min-width: 72px;
+  text-align: right;
+}
+
+.forecastDeltaOver {
+  color: var(--expense-text);
+}
+
+.loadingBlock {
+  min-height: 220px;
+  border-radius: 10px;
+  background: var(--bg-secondary);
+  opacity: 0.65;
+}
+
+@media (max-width: 768px) {
+  .paceGuideOverlay {
+    display: none;
+  }
+
+  .paceStage {
+    padding-top: 0;
+  }
+
+  .paceRow {
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+
+  .paceVals {
+    justify-content: space-between;
+  }
+
+  .tableDesktop {
+    display: none;
+  }
+
+  .mobileAllocList {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .limitInput {
+    font-size: 16px;
+    width: 88px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .paceFill,
+  .rolloverPill {
+    transition: none;
+  }
+}

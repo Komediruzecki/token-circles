@@ -20,9 +20,17 @@ export const pages: Record<PageName, PageComponent> = {
       : import('./features/Dashboard.tsx')
   ),
   transactions: lazy(() => import('./features/Transactions.tsx')),
-  budgets: lazy(() => import('./features/Budgets.tsx')),
+  budgets: lazy(() =>
+    CAN_LOAD_REDESIGN && redesignShown()
+      ? import('./features/budgetsRedesign/BudgetsRedesign.tsx')
+      : import('./features/Budgets.tsx')
+  ),
   loans: lazy(() => import('./features/Loans.tsx')),
-  goals: lazy(() => import('./features/Goals.tsx')),
+  goals: lazy(() =>
+    CAN_LOAD_REDESIGN && redesignShown()
+      ? import('./features/goalsRedesign/GoalsRedesign.tsx')
+      : import('./features/Goals.tsx')
+  ),
   bills: lazy(() => import('./features/Bills.tsx')),
   progress: lazy(() => import('./features/Progress.tsx')),
   rentBuy: lazy(() => import('./features/RentBuyCalculator.tsx')),
@@ -32,9 +40,17 @@ export const pages: Record<PageName, PageComponent> = {
   accounts: lazy(() => import('./features/Accounts.tsx')),
   categories: lazy(() => import('./features/Categories.tsx')),
   settings: lazy(() => import('./features/Settings.tsx')),
-  retirement: lazy(() => import('./features/Retirement.tsx')),
+  retirement: lazy(() =>
+    CAN_LOAD_REDESIGN && redesignShown()
+      ? import('./features/retirementRedesign/RetirementRedesign.tsx')
+      : import('./features/Retirement.tsx')
+  ),
   housing: lazy(() => import('./features/Housing.tsx')),
-  analytics: lazy(() => import('./features/Analytics.tsx')),
+  analytics: lazy(() =>
+    CAN_LOAD_REDESIGN && redesignShown()
+      ? import('./features/analyticsRedesign/AnalyticsRedesign.tsx')
+      : import('./features/Analytics.tsx')
+  ),
   counterparties: lazy(() => import('./features/Counterparties.tsx')),
   portfolio: lazy(() => import('./features/Portfolio.tsx')),
   tags: lazy(() => import('./features/Tags.tsx')),
