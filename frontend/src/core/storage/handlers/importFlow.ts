@@ -34,8 +34,8 @@ import { normalizeCurrencyCode } from '../../currencies'
 import { parseImportNumber } from '../../importNumber'
 import {
   ANCHORS_STORE,
-  anchorsForAccounts,
   anchorsOfAccount,
+  checksForAccounts,
   countingDeltas,
   latestAnchorDays,
   localComputedBalance,
@@ -981,17 +981,20 @@ export async function importExecute(body: unknown): Promise<Response> {
     // change and by how much (L3; from L4 on they are held for review instead), as on the Worker.
     let checkChanges: ImportCheckChange[] = []
     if (!dryRun && imported.length > 0) {
-      const read = db.transaction(['transactions', ANCHORS_STORE])
+      const read = db.transaction(['transactions', ANCHORS_STORE, 'accounts'])
       const written: Array<{ id: number; effects: ReturnType<typeof localEffects> }> = []
       for (const id of imported) {
         const stored = await read.objectStore('transactions').get(id)
         if (stored) written.push({ id, effects: localEffects(stored as never) })
       }
-      const anchors = await anchorsForAccounts(
-        read.objectStore(ANCHORS_STORE) as never,
+      const checks = await checksForAccounts(
+        {
+          anchors: read.objectStore(ANCHORS_STORE) as never,
+          accounts: read.objectStore('accounts'),
+        },
         written.flatMap((row) => row.effects.map((e) => e.accountId))
       )
-      checkChanges = importCheckChanges(anchors, written)
+      checkChanges = importCheckChanges(checks, written)
     }
     return json({
       imported: dryRun ? plan.rows.length : imported.length,

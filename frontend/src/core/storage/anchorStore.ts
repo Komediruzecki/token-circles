@@ -16,7 +16,13 @@ import {
   rowEffects,
 } from '../../../../shared/balanceAnchors'
 import { toCents } from '../../../../shared/money'
-import type { AnchorLike, LedgerRow, RowEffect } from '../../../../shared/balanceAnchors'
+import type {
+  AccountChecks,
+  AnchorLike,
+  CheckSettings,
+  LedgerRow,
+  RowEffect,
+} from '../../../../shared/balanceAnchors'
 
 /** The store of anchors, the Worker's account_anchors. */
 export const ANCHORS_STORE = 'account_anchors'
@@ -197,15 +203,31 @@ export async function writeOpeningAnchors(
   }
 }
 
-/** The anchors of each account named, oldest first, for the soft lock and the import report. */
-export async function anchorsForAccounts(
-  store: AnchorReader,
+/** The part of the accounts object store the soft lock reads: an account by id. */
+export interface AccountReader {
+  get(key: IDBValidKey): Promise<unknown>
+}
+
+/**
+ * The anchors of each account named, oldest first, with the drift settings that decide which of
+ * them count as checks (shared/balanceAnchors.ts countsAsCheck): what the soft lock and an
+ * import's hold read, as the Worker's checksForAccounts gives them.
+ */
+export async function checksForAccounts(
+  stores: { anchors: AnchorReader; accounts: AccountReader },
   accountIds: Iterable<number | null | undefined>
-): Promise<Map<number, LocalAnchor[]>> {
-  const out = new Map<number, LocalAnchor[]>()
+): Promise<Map<number, AccountChecks<LocalAnchor>>> {
+  const out = new Map<number, AccountChecks<LocalAnchor>>()
   for (const id of new Set(accountIds)) {
     if (typeof id !== 'number' || !Number.isInteger(id) || id <= 0) continue
-    out.set(id, await anchorsOfAccount(store, id))
+    const account = (await stores.accounts.get(id)) as CheckSettings | undefined
+    out.set(id, {
+      anchors: await anchorsOfAccount(stores.anchors, id),
+      settings: {
+        drift_check: account?.drift_check ?? null,
+        drift_tolerance: account?.drift_tolerance ?? null,
+      },
+    })
   }
   return out
 }

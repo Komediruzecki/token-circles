@@ -326,8 +326,10 @@ is sent: read each check's drift first. A second check for the same day replaces
 `accept_anchor` accepts one check's drift: it stays recorded on the check, as a dated line in the
 account's register, out of spending and income. No transaction is written for it.
 
-Changing a row inside a checked period asks first. Editing or deleting a row dated on or before
-an accepted check (a transfer by each side's own date) answers 409 with `code:
+Changing a row inside a checked period asks first. A check counts once it matched the rows within
+its account's tolerance when it was saved, or once it was accepted; the opening never counts, and
+no check of an account with `drift_check: 0` does. Editing or deleting a row dated on or before
+such a check (a transfer by each side's own date) answers 409 with `code:
 "anchor_check_changes"`, the change per check, and a question such as "This changes your 14 Oct
 2026 check by 12.40. Change it anyway?". Send the same change again with `confirmCheckChange:
 true` in the body, or `?confirmCheckChange=true` on a delete, to go ahead. An import still brings

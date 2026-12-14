@@ -14,8 +14,12 @@
  *   worked out when it is read. The first anchor has none: rows before it never have to add up.
  * - Each account gets one `migrated` anchor (the opening), on its starting date or the day before
  *   its first row when that is earlier. Migrated anchors are never flagged and never locked.
- * - The soft lock (decision 4): a change to a row dated on or before an accepted anchor of its
- *   account is confirmed first. Each side of a transfer counts on its own date.
+ * - An anchor counts as a check once it matched the app's count within its account's tolerance
+ *   when it was saved, or was accepted (countsAsCheck). A migrated anchor never counts, and no
+ *   anchor of an account with drift checks off does.
+ * - The soft lock (decision 4): a change to a row dated on or before the last check of its
+ *   account is confirmed first. Each side of a transfer counts on its own date. An import holds
+ *   the rows dated there for review instead of importing them (L4).
  */
 import { storedAccountType } from './accountSchema';
 import { addDays } from './calendarMonths';
@@ -305,6 +309,50 @@ export function openingAnchorFor(
   return { as_of_date: day, balance: (Number(account.balance) || 0) - total };
 }
 
+/** What decides which of an account's anchors count as checks: its drift check and tolerance. */
+export interface CheckSettings {
+  drift_check?: number | null;
+  drift_tolerance?: number | null;
+}
+
+/**
+ * Whether an anchor counts as a check: the soft lock asks before a change on or before it, and an
+ * import holds the rows dated there. It does once it matched the app's count when it was saved
+ * (no drift to compare yet, or a drift within its account's tolerance) or once it was accepted. A
+ * migrated anchor never counts, and no anchor of an account with drift checks off does. An anchor
+ * past the tolerance and not accepted waits in Balance checks (isFlagged) and does not count yet.
+ */
+export function countsAsCheck(anchor: AnchorLike, account: CheckSettings): boolean {
+  if (anchor.source === 'migrated') return false;
+  if (account.drift_check === 0) return false;
+  if (anchor.accepted_at) return true;
+  return !overTolerance(anchor.drift_at_save, driftToleranceOf(account));
+}
+
+/** One account's anchors, oldest first, and the settings that decide which count as checks. */
+export interface AccountChecks<T extends AnchorLike = AnchorLike> {
+  anchors: readonly T[];
+  settings: CheckSettings;
+}
+
+/** Each account's anchors and check settings, by account id: what the soft lock and holds read. */
+export type CheckLedgers<T extends AnchorLike = AnchorLike> = ReadonlyMap<number, AccountChecks<T>>;
+
+/** The ledgers of `anchors`, each account with its settings (none: drift checks on, one cent). */
+export function checkLedgers<T extends AnchorLike>(
+  anchors: readonly T[],
+  settings: ReadonlyMap<number, CheckSettings> = new Map()
+): Map<number, AccountChecks<T>> {
+  const out = new Map<number, AccountChecks<T>>();
+  for (const [accountId, sorted] of anchorsByAccount(anchors)) {
+    out.set(accountId, { anchors: sorted, settings: settings.get(accountId) ?? {} });
+  }
+  for (const [accountId, own] of settings) {
+    if (!out.has(accountId)) out.set(accountId, { anchors: [], settings: own });
+  }
+  return out;
+}
+
 /** How a write moves one anchor's drift. */
 export interface AnchorChange {
   anchor_id: number;
@@ -312,6 +360,8 @@ export interface AnchorChange {
   as_of_date: string;
   /** Whether the anchor itself is accepted. */
   accepted: boolean;
+  /** Whether the anchor counts as a check (countsAsCheck). */
+  checked: boolean;
   /** How much the anchor's drift changes: positive when it grows. */
   change: number;
 }
@@ -322,24 +372,28 @@ export interface AnchorChange {
  * the first anchor or after the latest moves no anchor. Only changes of a cent or more are named.
  */
 export function anchorChanges(
-  anchors: ReadonlyMap<number, readonly AnchorLike[]>,
+  ledgers: CheckLedgers,
   before: readonly RowEffect[],
   after: readonly RowEffect[]
 ): AnchorChange[] {
-  const moved = new Map<number, { anchor: AnchorLike; computed: number }>();
+  const moved = new Map<
+    number,
+    { anchor: AnchorLike; settings: CheckSettings; computed: number }
+  >();
   const apply = (effect: RowEffect, sign: number) => {
-    const sorted = anchors.get(effect.accountId) ?? [];
+    const ledger = ledgers.get(effect.accountId);
+    const sorted = ledger?.anchors ?? [];
     const where = landingOf(sorted, effect.date);
     if (where.at !== 'period') return;
     const anchor = sorted[where.index];
-    const entry = moved.get(anchor.id) ?? { anchor, computed: 0 };
+    const entry = moved.get(anchor.id) ?? { anchor, settings: ledger?.settings ?? {}, computed: 0 };
     entry.computed += sign * effect.delta;
     moved.set(anchor.id, entry);
   };
   for (const effect of before) apply(effect, -1);
   for (const effect of after) apply(effect, 1);
   const changes: AnchorChange[] = [];
-  for (const { anchor, computed } of moved.values()) {
+  for (const { anchor, settings, computed } of moved.values()) {
     const change = toCents(-computed);
     if (Math.abs(change) < 0.005) continue;
     changes.push({
@@ -347,6 +401,7 @@ export function anchorChanges(
       account_id: anchor.account_id,
       as_of_date: anchor.as_of_date,
       accepted: Boolean(anchor.accepted_at) && anchor.source !== 'migrated',
+      checked: countsAsCheck(anchor, settings),
       change,
     });
   }
@@ -355,38 +410,60 @@ export function anchorChanges(
   );
 }
 
-/** The latest accepted anchor of an account (a migrated one never counts), or null. */
-export function lastAcceptedAnchor<T extends AnchorLike>(sorted: readonly T[]): T | null {
+/** The latest anchor of an account that counts as a check (countsAsCheck), or null. */
+export function lastCheckedAnchor<T extends AnchorLike>(
+  ledger: AccountChecks<T> | undefined
+): T | null {
+  if (!ledger) return null;
+  const sorted = ledger.anchors;
   for (let i = sorted.length - 1; i >= 0; i--) {
-    if (sorted[i].accepted_at && sorted[i].source !== 'migrated') return sorted[i];
+    if (countsAsCheck(sorted[i], ledger.settings)) return sorted[i];
   }
   return null;
 }
 
-/**
- * Whether the soft lock asks first: a write changes an anchor of an account that has an accepted
- * anchor on or after it, so the write reaches into a checked period.
- */
-export function needsCheckConfirmation(
-  anchors: ReadonlyMap<number, readonly AnchorLike[]>,
-  changes: readonly AnchorChange[]
-): boolean {
-  return changes.some((change) => {
-    const accepted = lastAcceptedAnchor(anchors.get(change.account_id) ?? []);
-    return accepted !== null && accepted.as_of_date >= change.as_of_date;
-  });
+/** Whether a change to `change`'s anchor reaches into a checked period: a check on or after it. */
+function reachesCheck(ledgers: CheckLedgers, change: AnchorChange): boolean {
+  const checked = lastCheckedAnchor(ledgers.get(change.account_id));
+  return checked !== null && checked.as_of_date >= change.as_of_date;
 }
 
 /**
- * Whether one dated effect lands on or before its account's last accepted anchor: the rows an
- * import reports (L3) and will hold for review (L4).
+ * Whether the soft lock asks first: a write changes an anchor of an account that has a check on
+ * or after it, so the write reaches into a checked period.
  */
-export function insideCheckedPeriod(
-  anchors: ReadonlyMap<number, readonly AnchorLike[]>,
-  effect: RowEffect
+export function needsCheckConfirmation(
+  ledgers: CheckLedgers,
+  changes: readonly AnchorChange[]
 ): boolean {
-  const accepted = lastAcceptedAnchor(anchors.get(effect.accountId) ?? []);
-  return accepted !== null && effect.date <= accepted.as_of_date;
+  return changes.some((change) => reachesCheck(ledgers, change));
+}
+
+/**
+ * Whether one dated effect lands inside a checked period: on or before its account's last check,
+ * in the period of an anchor (landingOf), so it changes a check as an edit there would. A row on
+ * or before the account's first anchor is history and changes none. An import row with such an
+ * effect waits at that check for review instead of being imported (L4).
+ */
+export function insideCheckedPeriod(ledgers: CheckLedgers, effect: RowEffect): boolean {
+  const ledger = ledgers.get(effect.accountId);
+  const checked = lastCheckedAnchor(ledger);
+  if (!ledger || checked === null || effect.date > checked.as_of_date) return false;
+  return landingOf(ledger.anchors, effect.date).at === 'period';
+}
+
+/**
+ * The check an effect inside a checked period changes (insideCheckedPeriod): the anchor whose
+ * period it lands in. Null when it lands in none.
+ */
+export function checkOfEffect<T extends AnchorLike>(
+  ledgers: CheckLedgers<T>,
+  effect: RowEffect
+): T | null {
+  if (!insideCheckedPeriod(ledgers, effect)) return null;
+  const sorted = ledgers.get(effect.accountId)?.anchors ?? [];
+  const where = landingOf(sorted, effect.date);
+  return where.at === 'period' ? sorted[where.index] : null;
 }
 
 /** Whether a request body asks to go ahead with a change to a checked period. */
@@ -917,22 +994,19 @@ export interface CheckChangeRefusal {
 
 /**
  * The soft lock (decision 4): editing or deleting rows whose effects (`before`, then `after`)
- * change the drift of an anchor on or before an accepted anchor of its account asks first. Null
- * when the write may go ahead: it changes no checked period, or the request carries
- * `confirmCheckChange: true`. Each side of a transfer counts with its own date (rowEffects).
+ * change the drift of an anchor on or before the last check of its account (lastCheckedAnchor)
+ * asks first. Null when the write may go ahead: it changes no checked period, or the request
+ * carries `confirmCheckChange: true`. Each side of a transfer counts with its own date (rowEffects).
  */
 export function checkChangeRefusal(
-  anchors: ReadonlyMap<number, readonly AnchorLike[]>,
+  ledgers: CheckLedgers,
   before: readonly RowEffect[],
   after: readonly RowEffect[],
   confirmed: boolean
 ): CheckChangeRefusal | null {
   if (confirmed) return null;
-  const changes = anchorChanges(anchors, before, after);
-  const checked = changes.filter((change) => {
-    const accepted = lastAcceptedAnchor(anchors.get(change.account_id) ?? []);
-    return accepted !== null && accepted.as_of_date >= change.as_of_date;
-  });
+  const changes = anchorChanges(ledgers, before, after);
+  const checked = changes.filter((change) => reachesCheck(ledgers, change));
   if (checked.length === 0) return null;
   return { error: checkChangeMessage(checked), code: ANCHOR_CHECK_CHANGES, changes };
 }
@@ -961,14 +1035,14 @@ export interface ImportCheckChange {
 }
 
 export function importCheckChanges(
-  anchors: ReadonlyMap<number, readonly AnchorLike[]>,
+  ledgers: CheckLedgers,
   rows: ReadonlyArray<{ id: number; effects: readonly RowEffect[] }>
 ): ImportCheckChange[] {
   const byAnchor = new Map<number, { anchor: AnchorLike; change: number; ids: Set<number> }>();
   for (const row of rows) {
     for (const effect of row.effects) {
-      if (!insideCheckedPeriod(anchors, effect)) continue;
-      const sorted = anchors.get(effect.accountId) ?? [];
+      if (!insideCheckedPeriod(ledgers, effect)) continue;
+      const sorted = ledgers.get(effect.accountId)?.anchors ?? [];
       const where = landingOf(sorted, effect.date);
       if (where.at !== 'period') continue;
       const anchor = sorted[where.index];

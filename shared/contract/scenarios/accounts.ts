@@ -144,7 +144,14 @@ export const accounts = [
       expect((await api.get(`/api/accounts/${id}`)).body).toMatchObject({ id, name: 'Everyday' });
       expectMoney(expect, await balanceOf(api, expect, id), 480, 'balance');
 
-      expectOk(expect, await api.delete(`/api/transactions/${tx}`), 'DELETE the transaction');
+      // Today's balance matched the rows, so it counts as a check: deleting a row dated on or
+      // before it asks first, and goes through with the confirmation.
+      expect((await api.delete(`/api/transactions/${tx}`)).status).toBe(409);
+      expectOk(
+        expect,
+        await api.delete(`/api/transactions/${tx}?confirmCheckChange=true`),
+        'DELETE the transaction'
+      );
       expectOk(expect, await api.delete(`/api/accounts/${id}`), 'DELETE the account');
       expect((await api.get(`/api/accounts/${id}`)).status).toBe(404);
       expect((await api.get(`/api/accounts/${id}/history`)).status).toBe(404);

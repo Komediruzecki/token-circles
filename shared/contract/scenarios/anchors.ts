@@ -57,6 +57,40 @@ async function checksWaiting(api: ContractApi, expect: Expect): Promise<Json[]> 
   return reply.body.checks as Json[];
 }
 
+/** Rows imported as the Import page sends a file: date, text, amount, category, account, type. */
+async function importRows(
+  api: ContractApi,
+  expect: Expect,
+  rows: string[][],
+  extra: Record<string, unknown> = {}
+): Promise<Json> {
+  const reply = await api.post('/api/import/execute', {
+    rows,
+    mapping: { date: 0, description: 1, amount: 2, category: 3, means_of_payment: 4, type: 5 },
+    categoryTypes: { Food: 'expense' },
+    defaultCurrency: 'EUR',
+    ...extra,
+  });
+  expectOk(expect, reply, 'POST /api/import/execute');
+  return reply.body;
+}
+
+/** Whether an edit of row `id` to `amount` asks first: 409 with the soft lock's code. */
+async function editAsks(
+  api: ContractApi,
+  expect: Expect,
+  id: number,
+  amount: number
+): Promise<boolean> {
+  const reply = await api.put(`/api/transactions/${id}`, { amount });
+  if (reply.status === 409) {
+    expect(reply.body.code).toBe('anchor_check_changes');
+    return true;
+  }
+  expectOk(expect, reply, `PUT /api/transactions/${id}`);
+  return false;
+}
+
 export const anchors = [
   scenario(
     'a balance check is saved with its drift, waits in Balance checks, and is accepted',
@@ -373,6 +407,108 @@ export const anchors = [
       expectMoney(expect, await balanceOf(api, expect, id), 964, 'balance after the delete');
     }
   ),
+
+  scenario(
+    'a check that matched the count locks its period without being accepted',
+    async (api, expect) => {
+      // Started 1,000.00 on 1 Oct; -25.00 on 20 Oct makes 975.00 on 30 Nov: the check matches.
+      const id = await account(api, expect, 'Everyday', 1000, { starting_date: '2026-10-01' });
+      const groceries = await row(api, expect, id, 25, '2026-10-20');
+      const saved = await saveCheck(api, expect, id, { as_of_date: '2026-11-30', balance: 975 });
+      const check = saved.anchors[0];
+      expect(check.flagged).toBe(false);
+      expect(check.accepted).toBe(false);
+
+      // An edit inside its period asks first, naming the check as a check that is not accepted.
+      const asked = await api.put(`/api/transactions/${groceries}`, { amount: 37.5 });
+      expect(asked.status).toBe(409);
+      expect(asked.body.error).toBe(
+        'This changes your 30 Nov 2026 check by 12.50. Change it anyway?'
+      );
+      expect(asked.body.changes[0]).toMatchObject({
+        anchor_id: check.id,
+        accepted: false,
+        checked: true,
+      });
+
+      // An import row dated inside it is named against the check.
+      const imported = await importRows(api, expect, [
+        ['2026-11-12', 'Bakery', '-2.50', 'Food', 'Everyday', 'expense'],
+      ]);
+      expect(imported.check_changes).toHaveLength(1);
+      expect(imported.check_changes[0]).toMatchObject({ anchor_id: check.id, rows: 1 });
+    }
+  ),
+
+  scenario(
+    'a check off by more than its account allows locks nothing until it is accepted',
+    async (api, expect) => {
+      const id = await account(api, expect, 'Everyday', 1000, { starting_date: '2026-10-01' });
+      const groceries = await row(api, expect, id, 25, '2026-10-20');
+      // The rows make 975.00; the bank said 928.75, 46.25 less: flagged.
+      const saved = await saveCheck(api, expect, id, { as_of_date: '2026-11-30', balance: 928.75 });
+      const check = saved.anchors[0];
+      expect(check.flagged).toBe(true);
+
+      expect(await editAsks(api, expect, groceries, 30)).toBe(false);
+      const before = await importRows(api, expect, [
+        ['2026-11-12', 'Bakery', '-2.50', 'Food', 'Everyday', 'expense'],
+      ]);
+      expect(before.check_changes).toEqual([]);
+
+      expectOk(
+        expect,
+        await api.post(`/api/accounts/${id}/anchors/${check.id}/accept`, {}),
+        'accept the check'
+      );
+      expect(await editAsks(api, expect, groceries, 35)).toBe(true);
+      const after = await importRows(api, expect, [
+        ['2026-11-14', 'Market', '-4.25', 'Food', 'Everyday', 'expense'],
+      ]);
+      expect(after.check_changes).toHaveLength(1);
+      expect(after.check_changes[0]).toMatchObject({ anchor_id: check.id, rows: 1 });
+    }
+  ),
+
+  scenario('the opening balance never counts as a check', async (api, expect) => {
+    const id = await account(api, expect, 'Everyday', 1000, { starting_date: '2026-10-01' });
+    await row(api, expect, id, 25, '2026-10-20');
+    // A flagged check on 30 Nov gives the account its opening on 1 Oct, its starting date.
+    const flagged = await saveCheck(api, expect, id, { as_of_date: '2026-11-30', balance: 928.75 });
+    expect(flagged.opening).toMatchObject({ as_of_date: '2026-10-01' });
+    // A check for 15 Sep, before the opening: the opening now has a period of its own.
+    await saveCheck(api, expect, id, { as_of_date: '2026-09-15', balance: 1100 });
+    const report = await anchorsOf(api, expect, id);
+    expect(report.anchors.map((a: Json) => a.source)).toEqual(['you', 'migrated', 'you']);
+
+    // A row in the opening's period is no row of a check: it neither asks nor is named.
+    const early = await row(api, expect, id, 10, '2026-09-20');
+    expect(await editAsks(api, expect, early, 12)).toBe(false);
+    const imported = await importRows(api, expect, [
+      ['2026-09-25', 'Bakery', '-2.50', 'Food', 'Everyday', 'expense'],
+    ]);
+    expect(imported.check_changes).toEqual([]);
+  }),
+
+  scenario('an account with drift checks off never locks a period', async (api, expect) => {
+    const id = await account(api, expect, 'Broker', 1000, {
+      starting_date: '2026-10-01',
+      drift_check: 0,
+    });
+    const groceries = await row(api, expect, id, 25, '2026-10-20');
+    const saved = await saveCheck(api, expect, id, { as_of_date: '2026-11-30', balance: 975 });
+    expectOk(
+      expect,
+      await api.post(`/api/accounts/${id}/anchors/${saved.anchors[0].id}/accept`, {}),
+      'accept the check'
+    );
+
+    expect(await editAsks(api, expect, groceries, 30)).toBe(false);
+    const imported = await importRows(api, expect, [
+      ['2026-11-12', 'Bakery', '-2.50', 'Food', 'Broker', 'expense'],
+    ]);
+    expect(imported.check_changes).toEqual([]);
+  }),
 
   scenario(
     'an import inside a checked period says which check it changes, and its rows can be deleted',

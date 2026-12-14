@@ -32,7 +32,7 @@ import {
   confirmsCheckChangeQuery,
 } from '../../../shared/balanceAnchors';
 import type { LedgerRow, RowEffect } from '../../../shared/balanceAnchors';
-import { anchorsForAccounts } from '../anchors';
+import { checksForAccounts } from '../anchors';
 import {
   balanceRefreshStatements,
   moveStatements,
@@ -612,7 +612,7 @@ transactionsRoutes.put('/api/transactions/bulk', requireAuth, async (c) => {
     // The soft lock (decision 4), over the whole selection before anything is written.
     const deletedMoves = deletedRows.flatMap((tx) => rowMoves(ledgerRowOf(tx)));
     const lockedDelete = checkChangeRefusal(
-      await anchorsForAccounts(
+      await checksForAccounts(
         c.env.DB,
         deletedMoves.map((move) => move.accountId)
       ),
@@ -779,7 +779,7 @@ transactionsRoutes.put('/api/transactions/bulk', requireAuth, async (c) => {
 
     // The soft lock (decision 4), over the whole selection before anything is written.
     const lockedUpdate = checkChangeRefusal(
-      await anchorsForAccounts(
+      await checksForAccounts(
         c.env.DB,
         [...movesBefore, ...movesAfter].map((move) => move.accountId)
       ),
@@ -1157,7 +1157,7 @@ transactionsRoutes.put('/api/transactions/:id', requireAuth, async (c) => {
   };
   // The soft lock (decision 4): an edit that changes a checked period asks first.
   const locked = checkChangeRefusal(
-    await anchorsForAccounts(c.env.DB, [
+    await checksForAccounts(c.env.DB, [
       before.account_id,
       before.transfer_account_id,
       after.account_id,
@@ -1225,7 +1225,7 @@ transactionsRoutes.delete('/api/transactions/:id', requireAuth, async (c) => {
   // confirmation comes as ?confirmCheckChange=true, or in a body.
   const body: unknown = await c.req.json().catch(() => null);
   const locked = checkChangeRefusal(
-    await anchorsForAccounts(c.env.DB, [tx.account_id, tx.transfer_account_id]),
+    await checksForAccounts(c.env.DB, [tx.account_id, tx.transfer_account_id]),
     rowMoves(ledgerRowOf(tx)),
     [],
     confirmsCheckChangeQuery(c.req.query('confirmCheckChange')) || confirmsCheckChange(body)

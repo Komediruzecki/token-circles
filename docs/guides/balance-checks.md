@@ -42,9 +42,11 @@ changed when checks arrived. It is where the app starts counting, and it is neve
 
 ## Changing a row inside a checked period
 
-Once you have accepted a check, editing or deleting a row dated on or before it asks first, for
-example "This changes your 14 Oct 2026 check by 12.40. Change it anyway?". Choose **Change it
-anyway** to go ahead, or **Keep my check** to leave the row as it is.
+A check counts once it matched the app's count when you saved it, or once you accepted its
+difference. From then on, editing or deleting a row dated on or before it asks first, for example
+"This changes your 14 Oct 2026 check by 12.40. Change it anyway?". Choose **Change it anyway** to
+go ahead, or **Keep my check** to leave the row as it is. A check still waiting under **Balance
+checks** doesn't ask yet, and neither does an account with drift checks off.
 
 An import still brings in rows dated inside a checked period. The card after the import says which
 check they change and by how much, with **Delete these rows** to take them out again. Deleted

@@ -11,17 +11,19 @@ import {
   ANCHOR_MESSAGES,
   anchorReport,
   anchorViews,
-  anchorsByAccount,
   anchorsInOrder,
   checkAnchorEdit,
   checkAnchorList,
+  checkLedgers,
   planAnchorEdit,
   planAnchorSave,
   rowEffects,
 } from '../../shared/balanceAnchors';
 import type {
+  AccountChecks,
   AnchorAccount,
   AnchorInput,
+  CheckSettings,
   AnchorView,
   LedgerRow,
   RowEffect,
@@ -84,11 +86,15 @@ export async function ledgerOf(
   };
 }
 
-/** The anchors of each account named, oldest first, for the soft lock and the import report. */
-export async function anchorsForAccounts(
+/**
+ * The anchors of each account named, oldest first, with the drift settings that decide which of
+ * them count as checks (shared/balanceAnchors.ts countsAsCheck): what the soft lock and an
+ * import's hold read.
+ */
+export async function checksForAccounts(
   DB: D1Database,
   accountIds: Iterable<number | null | undefined>
-): Promise<Map<number, StoredAnchor[]>> {
+): Promise<Map<number, AccountChecks<StoredAnchor>>> {
   const ids = [
     ...new Set(
       [...accountIds].filter(
@@ -97,12 +103,20 @@ export async function anchorsForAccounts(
     ),
   ];
   if (ids.length === 0) return new Map();
-  const rows = await db.all<StoredAnchor>(
-    DB,
-    'SELECT * FROM account_anchors WHERE account_id IN (SELECT value FROM json_each(?))',
-    JSON.stringify(ids)
-  );
-  return anchorsByAccount(rows);
+  const [rows, accounts] = await Promise.all([
+    db.all<StoredAnchor>(
+      DB,
+      'SELECT * FROM account_anchors WHERE account_id IN (SELECT value FROM json_each(?))',
+      JSON.stringify(ids)
+    ),
+    db.all<{ id: number } & CheckSettings>(
+      DB,
+      `SELECT id, drift_check, drift_tolerance FROM accounts
+        WHERE id IN (SELECT value FROM json_each(?))`,
+      JSON.stringify(ids)
+    ),
+  ]);
+  return checkLedgers(rows, new Map(accounts.map((account) => [account.id, account])));
 }
 
 /** GET /api/accounts/:id/anchors. */
