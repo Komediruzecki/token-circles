@@ -16,8 +16,8 @@
   height: 100dvh;
   display: flex;
   flex-direction: column;
-  padding: max(24px, env(safe-area-inset-top, 0px)) max(24px, env(safe-area-inset-right, 0px))
-    max(24px, env(safe-area-inset-bottom, 0px)) max(24px, env(safe-area-inset-left, 0px));
+  padding: max(16px, env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px))
+    max(16px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px));
   background: var(--bg, #0b0e14);
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -28,7 +28,7 @@
   max-width: 380px;
   margin: auto;
   flex-shrink: 0;
-  padding: 32px;
+  padding: 22px 26px;
   border-radius: 16px;
   background: var(--surface, #151a23);
   border: 1px solid var(--border, rgba(255, 255, 255, 0.08));
@@ -136,7 +136,7 @@
 .form {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
   text-align: left;
 }
 
@@ -216,7 +216,7 @@
   align-items: center;
   justify-content: center;
   gap: 4px 18px;
-  margin-top: 12px;
+  margin-top: 10px;
   font-size: 13px;
 }
 
@@ -243,7 +243,7 @@
   align-items: center;
   justify-content: center;
   gap: 2px 14px;
-  margin: 12px 0 0;
+  margin: 10px 0 0;
   text-align: center;
   font-size: 13px;
   color: var(--text-secondary);
@@ -289,9 +289,9 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 8px 12px;
-  margin-top: 20px;
-  padding-top: 14px;
+  gap: 6px 12px;
+  margin-top: 14px;
+  padding-top: 12px;
 }
 
 .footer > * {
@@ -322,6 +322,17 @@
   font-variant-numeric: tabular-nums;
 }
 
+@media (min-width: 1024px) and (min-height: 820px) {
+  .screen {
+    padding: max(24px, env(safe-area-inset-top, 0px)) max(24px, env(safe-area-inset-right, 0px))
+      max(24px, env(safe-area-inset-bottom, 0px)) max(24px, env(safe-area-inset-left, 0px));
+  }
+
+  .card {
+    padding: 28px 32px;
+  }
+}
+
 /* Every sign-in step on a phone (review D6): the buttons, the links in the form and under it, and
    the footer's links a fingertip tall, and Privacy and Terms as wide. They were 37px, about 20px
    and 17px. */
@@ -331,6 +342,22 @@
     min-height: 44px;
   }
 
+  .input {
+    font-size: 16px;
+  }
+
+  .field {
+    gap: 2px;
+  }
+
+  .altLinks {
+    margin-top: 4px;
+  }
+
+  .accountLine {
+    margin-top: 2px;
+  }
+
   .accountLink {
     display: inline-flex;
     align-items: center;
@@ -338,6 +365,12 @@
     min-height: 44px;
     min-width: 44px;
     vertical-align: middle;
+  }
+
+  .footer {
+    margin-top: 8px;
+    padding-top: 8px;
+    gap: 4px 12px;
   }
 
   .footer > a,
@@ -353,8 +386,140 @@
   }
 }
 
-@media (max-width: 420px) {
+/* Portrait phone: full-bleed surface, left-aligned header, top-aligned and cleanly scrollable. */
+@media (max-width: 620px) {
+  .screen {
+    padding: 0;
+    background: var(--surface, #151a23);
+  }
+
   .card {
-    padding: 24px 20px;
+    max-width: none;
+    margin: 0;
+    padding: max(16px, env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px))
+      max(20px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px));
+    border: none;
+    border-radius: 0;
+    background: transparent;
+  }
+
+  .header {
+    text-align: left;
+    margin-bottom: 14px;
+  }
+
+  .brandRow {
+    justify-content: flex-start;
+  }
+}
+
+/* Landscape phone: two-column card for sign-in and register, compact single column for other steps. */
+@media (max-height: 520px) and (orientation: landscape) {
+  .screen {
+    padding: max(8px, env(safe-area-inset-top, 0px)) max(12px, env(safe-area-inset-right, 0px))
+      max(8px, env(safe-area-inset-bottom, 0px)) max(12px, env(safe-area-inset-left, 0px));
+    background: var(--bg, #0b0e14);
+  }
+
+  .card {
+    max-width: 440px;
+    margin: auto;
+    padding: 12px 18px;
+    border-radius: 14px;
+    background: var(--surface, #151a23);
+    border: 1px solid var(--border, rgba(255, 255, 255, 0.08));
+  }
+
+  .header {
+    margin-bottom: 10px;
+  }
+
+  .form {
+    gap: 8px;
+  }
+
+  .field {
+    gap: 0;
+  }
+
+  .input {
+    font-size: 16px;
+  }
+
+  .cardSplit {
+    max-width: 720px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+    grid-template-areas:
+      'banners banners'
+      'header form'
+      'provider form'
+      'alts form'
+      'pkerr form'
+      'account form'
+      'footer footer';
+    column-gap: 20px;
+    row-gap: 0;
+    align-items: start;
+  }
+
+  .cardSplit .banners {
+    grid-area: banners;
+  }
+
+  .cardSplit .header {
+    grid-area: header;
+    text-align: left;
+    margin-bottom: 10px;
+  }
+
+  .cardSplit .brandRow {
+    justify-content: flex-start;
+  }
+
+  .cardSplit .providerSection {
+    grid-area: provider;
+  }
+
+  .cardSplit .divider {
+    display: none;
+  }
+
+  .cardSplit .formSection {
+    grid-area: form;
+    align-self: center;
+  }
+
+  .cardSplit .altLinks {
+    grid-area: alts;
+    justify-content: flex-start;
+    margin-top: 4px;
+    gap: 0 14px;
+  }
+
+  .cardSplit .passkeyError {
+    grid-area: pkerr;
+  }
+
+  .cardSplit .elsewhere {
+    text-align: left;
+  }
+
+  .cardSplit .accountLine {
+    grid-area: account;
+    justify-content: flex-start;
+    text-align: left;
+    margin-top: 2px;
+    gap: 0 12px;
+  }
+
+  .cardSplit .accountGroup {
+    justify-content: flex-start;
+  }
+
+  .cardSplit .footer {
+    grid-area: footer;
+    margin-top: 6px;
+    padding-top: 6px;
   }
 }
