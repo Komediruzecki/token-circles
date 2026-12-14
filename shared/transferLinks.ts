@@ -229,9 +229,13 @@ export interface LinkCandidate {
   sourceId: number | null;
 }
 
-/** Why a candidate pair waits for review, as the review list says it. */
+/**
+ * Why a candidate pair waits for review, as the review list says it. `sub_account`: a `waiting`
+ * item's one row, a move to or from a sub-account the profile has no account for, that no move
+ * paired with (shared/importPlan.ts).
+ */
 export type TransferReviewReason =
-  'ambiguous' | 'late' | 'shared_category' | 'before_auto_link' | 'card_wallet';
+  'ambiguous' | 'late' | 'shared_category' | 'before_auto_link' | 'card_wallet' | 'sub_account';
 
 export interface LinkMatch {
   shape: TransferShape;
@@ -278,6 +282,14 @@ export interface LinkMatchOptions {
 /** Two source ids as one pair key, smaller first: `transfer_reviews.pair_key`. */
 export function transferPairKey(a: number, b: number): string {
   return a < b ? `${a}:${b}` : `${b}:${a}`;
+}
+
+/**
+ * The key of a `waiting` item: its one row's source id, which no pair key ("12:40") can equal. One
+ * item per waiting row.
+ */
+export function waitingPairKey(sourceId: number): string {
+  return `waiting:${sourceId}`;
 }
 
 /** What a dismissed pair was offered with: the move, its amount and both dates. */
@@ -624,6 +636,11 @@ export function transferReviewReason(
           'The bank booked the money to one account, and another account recorded it arriving. Pick the account that got it.'
         );
         break;
+      case 'sub_account':
+        parts.push(
+          `This row moves money to or from a sub-account you have no account for, and no move within ${settings.reviewWindowDays} ${settings.reviewWindowDays === 1 ? 'day' : 'days'} pairs with it. Import the statement with the move that funded it, or add an account for the sub-account.`
+        );
+        break;
     }
   }
   return parts.join(' ');
@@ -709,6 +726,8 @@ export const TRANSFER_REVIEW_MESSAGES = {
     `A row of transfer to check ${id} is no longer in the app, so it cannot be linked.`,
   pickAccount: (id: number) =>
     `Transfer to check ${id} needs "to": the account the money reached, one of the two it names.`,
+  waiting: (id: number) =>
+    `Transfer to check ${id} has one row, waiting for the move that funded it. Import the statement with that move and the import links them, or keep it apart or dismiss it.`,
   notLinked: (id: number) =>
     `Transaction ${id} has fewer than two sources, so there is nothing to unlink.`,
   transactionNotFound: (id: number) => `This profile has no transaction ${id}.`,

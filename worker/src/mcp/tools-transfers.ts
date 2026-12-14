@@ -17,7 +17,7 @@ defineTool({
   name: 'list_transfer_reviews',
   title: 'List transfers to check',
   description:
-    'Pairs of rows an import thought may be one move between two accounts, but not surely enough to link on its own: rows days apart, a row that could pair with more than one other, a pair filed under a category that counts in totals, pairs before the day linking starts, and card top-ups the bank booked to one account while another recorded the money arriving. Each item names both rows, the transfer linking would make, the reason in words, and whether linking the section "as suggested" takes it. Both rows are in the app as they are until someone decides.',
+    'Pairs of rows an import thought may be one move between two accounts, but not surely enough to link on its own: rows days apart, a row that could pair with more than one other, a pair filed under a category that counts in totals, pairs before the day linking starts, and card top-ups the bank booked to one account while another recorded the money arriving. Each item names both rows, the transfer linking would make, the reason in words, and whether linking the section "as suggested" takes it. Both rows are in the app as they are until someone decides. A "waiting" item names one row: money moved to or from a sub-account (a pocket, a vault) the profile has no account for, kept out of totals under Sub-account moves until an import brings the move that funded it; that import links them.',
   scope: 'read',
   input: z.object({ ...profileArg }).strict(),
   handler: async (c, _args, profileId) => guardSize(await listTransferReviews(c.env.DB, profileId)),
@@ -27,7 +27,7 @@ defineTool({
   name: 'decide_transfer_review',
   title: 'Link, keep apart or dismiss transfers to check',
   description:
-    'Decide one item from list_transfer_reviews by id, or every item of one section ("pair" or "card_wallet") as suggested. link makes the two rows one transfer: the first row is kept and takes both rows\' sources, the second row is deleted. keep_apart stores that the rows are two moves, and no import proposes the pair again. dismiss closes the item without a decision. A card top-up needs "to", the id of the account that got the money, unless it has a suggested one; sameRoute: true decides the other open card top-ups on the same route the same way. Runs as a dry run unless dryRun is false.',
+    'Decide one item from list_transfer_reviews by id, or every item of one section ("pair" or "card_wallet") as suggested. link makes the two rows one transfer: the first row is kept and takes both rows\' sources, the second row is deleted. keep_apart stores that the rows are two moves, and no import proposes the pair again. dismiss closes the item without a decision. A card top-up needs "to", the id of the account that got the money, unless it has a suggested one; sameRoute: true decides the other open card top-ups on the same route the same way. A waiting item has one row, so it cannot be linked: keep it apart or dismiss it. Runs as a dry run unless dryRun is false.',
   scope: 'write',
   input: z
     .object({

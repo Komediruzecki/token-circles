@@ -56,6 +56,7 @@ import {
   parseFlexibleNumber,
   splitDelimited,
 } from '../parse';
+import { DEFAULT_SUB_ACCOUNT_PHRASES } from '../subAccounts';
 import type { RawTxn } from '../classify';
 import type { ParseDeps } from '../xlsx';
 import type {
@@ -123,6 +124,7 @@ export const ynabAdapter: BankAdapter = {
   id: 'ynab',
   label: 'YNAB',
   accept: ['csv', 'tsv'],
+  subAccountPhrases: DEFAULT_SUB_ACCOUNT_PHRASES.ynab,
 
   detect(input: DetectInput): number {
     const names = headerNames(input.textPreview);

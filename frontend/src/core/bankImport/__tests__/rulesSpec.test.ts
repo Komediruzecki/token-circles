@@ -212,6 +212,8 @@ describe('CSV import/export and rule testing', () => {
       newlyMatched: 1,
       recategorized: 1,
       unmatchedAfter: 1,
+      excludedAfter: 0,
+      subAccountMoves: 0,
     })
     expect(report.results[0]).toMatchObject({
       before: 'Other',

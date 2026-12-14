@@ -25,6 +25,7 @@ import {
   parseEuropeanNumber,
   splitDelimited,
 } from '../parse';
+import { DEFAULT_SUB_ACCOUNT_PHRASES } from '../subAccounts';
 import type { RawTxn } from '../classify';
 import type {
   BankAdapter,
@@ -43,6 +44,7 @@ export const ingAdapter: BankAdapter = {
   id: 'ing',
   label: 'ING NL',
   accept: ['csv'],
+  subAccountPhrases: DEFAULT_SUB_ACCOUNT_PHRASES.ing,
 
   detect(input: DetectInput): number {
     const head = (input.textPreview.split(/\r?\n/, 1)[0] ?? '')

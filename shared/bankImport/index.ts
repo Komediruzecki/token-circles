@@ -56,6 +56,7 @@ export {
   collectRuleWarnings,
   mergeBankImportRulesSpec,
   parseCategoryRulesCsv,
+  parseRulesCsv,
   formatCategoryRulesCsv,
   testBankImportRules,
 } from './rulesSpec';
@@ -70,5 +71,13 @@ export type {
   RuleTestRowResult,
   RuleTestSummary,
   RuleTestOutcome,
+  RuleTestOptions,
+  RulesCsv,
 } from './rulesSpec';
+export {
+  DEFAULT_SUB_ACCOUNT_PHRASES,
+  SUB_ACCOUNT_CATEGORY,
+  subAccountMatcher,
+  readSubAccountPhrase,
+} from './subAccounts';
 export type { XlsxModule, XlsxLoader, ParseDeps } from './xlsx';

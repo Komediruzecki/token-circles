@@ -22,6 +22,7 @@ import {
   resolveEffectiveRules,
   testBankImportRules,
 } from '../../../shared/bankImport/rulesSpec';
+import { DEFAULT_SUB_ACCOUNT_PHRASES } from '../../../shared/bankImport/subAccounts';
 
 // Import tools. prepare_import hands out a capability rather than accepting bytes: a base64'd
 // spreadsheet inside a tool argument would be emitted token-by-token by the model, which is
@@ -226,7 +227,13 @@ const transferRulesInputSchema = z
 const nameRolesInputSchema = z
   .record(z.string().min(1).max(120), z.string())
   .describe(
-    'What a value in a sheet\'s Category or Means of Payment column is, by name: "account", "income" or "expense". The answers the Map columns step asks for, saved; the profile\'s imports and syncs type these names this way. Names match without case.'
+    'What a value in a sheet\'s Category or Means of Payment column is, by name: "account", "income", "expense" or "excluded". The answers the Map columns step asks for, saved; the profile\'s imports and syncs type these names this way. "excluded" files a row under that category with its own type (its Type column or its amount\'s sign) and keeps the category out of totals and charts: a category the import creates for it gets Exclude from totals & charts on, and an existing one with the switch off is never changed, the import says so instead. Names match without case.'
+  );
+const subAccountPhrasesInputSchema = z
+  .array(z.string().min(1).max(120))
+  .max(100)
+  .describe(
+    'More wording that marks a statement row as money moving between a bank account and its own sub-account (a pocket, a vault, a savings space), on top of each bank\'s built-in wording. A phrase matches the start of a row\'s description, without case; <CCY> stands for a currency code and <name> for the sub-account\'s name, such as "To <CCY> <name>" or "Move to savings". Such a row books as a transfer to or from the account the description names; with no such account it files under Sub-account moves, out of totals, and waits in the transfers to check for the move that funded it. Never income or spending.'
   );
 const accountTypesInputSchema = z
   .record(z.string().min(1).max(120), z.string())
@@ -243,7 +250,7 @@ defineTool({
   name: 'get_bank_import_rules',
   title: 'Get bank import categorization and transfer rules',
   description:
-    'Read the profile’s account-synced personal bank-import rules (baseGroup, mode, categoryRules, transferRules, and the sheet parts nameRoles, accountTypes and handling when set) plus effective rule counts. Pass includeEffective: true to include the full merged rule set.',
+    'Read the profile’s account-synced personal bank-import rules (baseGroup, mode, categoryRules, transferRules, and the sheet parts nameRoles, accountTypes, handling and subAccountPhrases when set) plus effective rule counts. Pass includeEffective: true to include the full merged rule set.',
   scope: 'read',
   input: z
     .object({
@@ -267,7 +274,7 @@ defineTool({
   name: 'upsert_bank_import_rules',
   title: 'Create, merge, or replace bank import rules',
   description:
-    'Update the profile’s account-synced bank-import category and transfer rules, and the sheet parts: nameRoles, accountTypes and handling. Defaults to strategy "merge" and mode "extend" so personal keywords layer onto built-in rules without losing upstream improvements. A sheet part you leave out keeps its stored value; with merge, a part you send wins for the names and settings it gives, and an empty part with replace clears it. Pass dryRun: true to preview the diff without saving.',
+    'Update the profile’s account-synced bank-import category and transfer rules, and the sheet parts: nameRoles, accountTypes, handling and subAccountPhrases. Defaults to strategy "merge" and mode "extend" so personal keywords layer onto built-in rules without losing upstream improvements. A sheet part you leave out keeps its stored value; with merge, a part you send wins for the names and settings it gives, and an empty part with replace clears it. Pass dryRun: true to preview the diff without saving.',
   scope: 'write',
   input: z
     .object({
@@ -286,6 +293,7 @@ defineTool({
       nameRoles: nameRolesInputSchema.optional(),
       accountTypes: accountTypesInputSchema.optional(),
       handling: handlingInputSchema.optional(),
+      subAccountPhrases: subAccountPhrasesInputSchema.optional(),
       dryRun: z
         .boolean()
         .default(false)
@@ -313,6 +321,9 @@ defineTool({
         ...(args.nameRoles !== undefined ? { nameRoles: args.nameRoles } : {}),
         ...(args.accountTypes !== undefined ? { accountTypes: args.accountTypes } : {}),
         ...(args.handling !== undefined ? { handling: args.handling } : {}),
+        ...(args.subAccountPhrases !== undefined
+          ? { subAccountPhrases: args.subAccountPhrases }
+          : {}),
       })
     );
     const { next, diff } = mergeBankImportRulesSpec(current.spec, incoming, args.strategy);
@@ -342,7 +353,7 @@ defineTool({
   name: 'test_bank_import_rules',
   title: 'Test bank import rules against descriptions or recent uncategorized transactions',
   description:
-    'Dry-run current vs candidate bank-import category rules against sample descriptions or the profile’s recent uncategorized / "Other" transactions, returning before/after matches, counts, and collision warnings.',
+    'Dry-run current vs candidate bank-import category rules against sample descriptions or the profile’s recent uncategorized / "Other" transactions, returning before/after matches, counts, and collision warnings. Each row also says whether its category after the change is set to "excluded" in nameRoles (excludedAfter), and which sub-account phrase it matches, if any (subAccountPhrase: the rule set\'s phrases and every bank\'s built-in wording): such a row imports as a move, never as income or spending.',
   scope: 'read',
   input: z
     .object({
@@ -369,6 +380,8 @@ defineTool({
           baseGroup: z.enum(['croatian', 'worldwide']).optional(),
           strategy: z.enum(['merge', 'replace']).default('merge'),
           categoryRules: z.array(categoryRuleInputSchema).max(500).optional(),
+          nameRoles: nameRolesInputSchema.optional(),
+          subAccountPhrases: subAccountPhrasesInputSchema.optional(),
         })
         .strict()
         .optional()
@@ -385,6 +398,7 @@ defineTool({
     const categoryNames = categories.map((cat) => cat.name);
 
     let candidateEffective = current.effective;
+    let candidateSpec = current.spec;
     if (args.candidate) {
       const incoming = accept(
         checkBankImportRulesSpec({
@@ -393,10 +407,17 @@ defineTool({
           baseGroup: args.candidate.baseGroup ?? current.spec.baseGroup,
           categoryRules: args.candidate.categoryRules ?? [],
           transferRules: current.spec.transferRules,
+          ...(args.candidate.nameRoles !== undefined
+            ? { nameRoles: args.candidate.nameRoles }
+            : {}),
+          ...(args.candidate.subAccountPhrases !== undefined
+            ? { subAccountPhrases: args.candidate.subAccountPhrases }
+            : {}),
         })
       );
       const { next } = mergeBankImportRulesSpec(current.spec, incoming, args.candidate.strategy);
       candidateEffective = resolveEffectiveRules(next);
+      candidateSpec = next;
     }
 
     let samples: Array<{ description: string; counterparty?: string }>;
@@ -436,7 +457,14 @@ defineTool({
       samples,
       current.effective.categoryRules,
       candidateEffective.categoryRules,
-      categoryNames
+      categoryNames,
+      {
+        ...(candidateSpec.nameRoles ? { nameRoles: candidateSpec.nameRoles } : {}),
+        subAccountPhrases: [
+          ...(candidateSpec.subAccountPhrases ?? []),
+          ...Object.values(DEFAULT_SUB_ACCOUNT_PHRASES).flat(),
+        ],
+      }
     );
     return guardSize({ source, ...report });
   },

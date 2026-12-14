@@ -25,6 +25,7 @@ import {
   parseEuropeanNumber,
   splitDelimited,
 } from '../parse';
+import { DEFAULT_SUB_ACCOUNT_PHRASES } from '../subAccounts';
 import type { RawTxn } from '../classify';
 import type {
   BankAdapter,
@@ -38,6 +39,7 @@ export const sparkasseAdapter: BankAdapter = {
   id: 'sparkasse',
   label: 'Sparkasse',
   accept: ['csv'],
+  subAccountPhrases: DEFAULT_SUB_ACCOUNT_PHRASES.sparkasse,
 
   detect(input: DetectInput): number {
     const head = (input.textPreview.split(/\r?\n/, 1)[0] ?? '').toLowerCase().replace(/["\s]/g, '');

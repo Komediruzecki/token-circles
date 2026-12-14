@@ -10,6 +10,7 @@
  */
 import { buildTxn } from '../classify';
 import { extractIban, normalizeDate, parseFlexibleNumber, parseXls } from '../parse';
+import { DEFAULT_SUB_ACCOUNT_PHRASES } from '../subAccounts';
 import type { ParseDeps } from '../xlsx';
 import type { RawTxn } from '../classify';
 import type {
@@ -31,6 +32,7 @@ export const pbzAdapter: BankAdapter = {
   id: 'pbz',
   label: 'PBZ',
   accept: ['xls', 'xlsx'],
+  subAccountPhrases: DEFAULT_SUB_ACCOUNT_PHRASES.pbz,
 
   detect(input: DetectInput): number {
     if (/izvj|transakcij|pbz/i.test(input.filename)) return 0.95;

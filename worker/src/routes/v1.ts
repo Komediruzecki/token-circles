@@ -179,6 +179,8 @@ v1Routes.post('/api/v1/import', async (c) => {
     // Which account's statement each row is a line of: the account the file was read for, none
     // for a file that names each row's account (processFiles).
     ...(parsed.statementAccounts ? { statementAccounts: parsed.statementAccounts } : {}),
+    // Which bank read each row's statement: its sub-account wording applies to the row.
+    ...(parsed.statementBanks ? { statementBanks: parsed.statementBanks } : {}),
     dryRun: mode === 'preview',
     ...(accountNames.size ? { categoryTypes } : {}),
     ...(opening.length ? { accountBalances, accountBalanceDates } : {}),
@@ -284,6 +286,8 @@ interface ParsedUpload {
   occurrences?: (number | null)[];
   /** A bank file's rows: the account each row's statement is of ('' for none). */
   statementAccounts?: string[];
+  /** A bank file's rows: the bank whose adapter read each row's statement. */
+  statementBanks?: string[];
 }
 
 /**
@@ -371,6 +375,7 @@ async function parseViaBank(
     sourceRows: result.sourceRows,
     occurrences: result.occurrences,
     statementAccounts: result.statementAccounts,
+    statementBanks: result.statementBanks,
   };
 }
 

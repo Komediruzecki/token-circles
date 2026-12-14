@@ -28,6 +28,7 @@ import {
   parseEuropeanNumber,
   splitDelimited,
 } from '../parse';
+import { DEFAULT_SUB_ACCOUNT_PHRASES } from '../subAccounts';
 import type { RawTxn } from '../classify';
 import type {
   BankAdapter,
@@ -51,6 +52,7 @@ export const dkbAdapter: BankAdapter = {
   id: 'dkb',
   label: 'DKB',
   accept: ['csv'],
+  subAccountPhrases: DEFAULT_SUB_ACCOUNT_PHRASES.dkb,
 
   detect(input: DetectInput): number {
     const head = input.textPreview.slice(0, 800).toLowerCase().replace(/["\s]/g, '');

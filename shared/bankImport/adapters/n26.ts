@@ -19,6 +19,7 @@
  */
 import { buildTxn } from '../classify';
 import { decodeText, indexHeader, normalizeDate, parseDotNumber, splitDelimited } from '../parse';
+import { DEFAULT_SUB_ACCOUNT_PHRASES } from '../subAccounts';
 import type { RawTxn } from '../classify';
 import type {
   BankAdapter,
@@ -43,6 +44,7 @@ export const n26Adapter: BankAdapter = {
   id: 'n26',
   label: 'N26',
   accept: ['csv'],
+  subAccountPhrases: DEFAULT_SUB_ACCOUNT_PHRASES.n26,
 
   detect(input: DetectInput): number {
     const head = (input.textPreview.split(/\r?\n/, 1)[0] ?? '').toLowerCase().replace(/["\s]/g, '');

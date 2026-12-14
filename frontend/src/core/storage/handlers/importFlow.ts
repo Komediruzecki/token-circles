@@ -19,7 +19,7 @@ import { checkSheetFetch, SHEET_UNREADABLE } from '../../../../../shared/importS
 import { IMPORT_UPLOAD_MESSAGES, uploadRefusal } from '../../../../../shared/importUpload'
 import { refusalOf } from '../../../../../shared/refusal'
 import { importPageSourceOf } from '../../../../../shared/transactionSources'
-import { transferPairKey } from '../../../../../shared/transferLinks'
+import { transferPairKey, waitingPairKey } from '../../../../../shared/transferLinks'
 import {
   keptLegOf,
   linkedClearedStates,
@@ -404,7 +404,7 @@ export async function importExecute(body: unknown): Promise<Response> {
       {
         accounts: existingAccounts
           .filter((a) => typeof a.id === 'number')
-          .map((a) => ({ id: a.id as number, name: toStr(a.name) })),
+          .map((a) => ({ id: a.id as number, name: toStr(a.name), bank_name: a.bank_name })),
         categories: categories.map((c) => ({
           id: c.id as number,
           name: toStr(c.name),
@@ -470,7 +470,11 @@ export async function importExecute(body: unknown): Promise<Response> {
         statementAccounts: Array.isArray(data.statementAccounts)
           ? (data.statementAccounts as unknown[])
           : null,
+        statementBanks: Array.isArray(data.statementBanks)
+          ? (data.statementBanks as unknown[])
+          : null,
         transferRules: resolveEffectiveRules(ruleSpec).transferRules,
+        subAccountPhrases: fromRules.subAccountPhrases,
       }
     )
     const warnings: Array<ImportRowWarning | ImportNote> = [...plan.rowWarnings]
@@ -586,6 +590,9 @@ export async function importExecute(body: unknown): Promise<Response> {
           // is eating out (shared/guidance/kinds.ts).
           kind: category.type === 'expense' ? kindForName(storedName) : null,
           essential: null,
+          // A value set to Excluded from totals, and the held sub-account rows' category, are made
+          // with "Exclude from totals & charts" on, as on the Worker.
+          exclude_from_totals: category.excludeFromTotals,
           profile_id: profileId,
         })
         madeCategoryIds.set(category.key, id as number)
@@ -778,6 +785,20 @@ export async function importExecute(body: unknown): Promise<Response> {
             }
             deltas.push(...computeBalanceDeltas(next))
             await txStore.put(next)
+            // A held sub-account row this one links into was waiting for it: its waiting item
+            // closes, as on the Worker.
+            const waiting = (await reviewStore
+              .index('by_first')
+              .getAll(kept.transactionId)) as Array<Record<string, unknown>>
+            for (const item of waiting) {
+              if (
+                item.profile_id === profileId &&
+                item.status === 'open' &&
+                item.kind === 'waiting'
+              ) {
+                await reviewStore.delete(item.id as number)
+              }
+            }
           }
           const s = link.source
           const sourceId = (await sourceStore.add({
@@ -838,11 +859,35 @@ export async function importExecute(body: unknown): Promise<Response> {
           })
         }
 
-        // The pairs that wait for a person: both rows imported as they are.
+        // The pairs that wait for a person: both rows imported as they are. A waiting item has
+        // one row: a held sub-account row with no move to pair with yet.
         for (const review of plan.reviews) {
           const first = idsOf(review.first)
+          if (!first) continue
+          if (review.second === null) {
+            await addReview({
+              kind: 'waiting',
+              status: 'open',
+              first_transaction_id: first.transactionId,
+              first_source_id: first.sourceId,
+              second_transaction_id: null,
+              second_source_id: null,
+              pair_key: waitingPairKey(first.sourceId),
+              proposed_from_account_id: accountIdOf(review.proposal.from),
+              proposed_to_account_id: accountIdOf(review.proposal.to),
+              proposed_amount: review.proposal.amount,
+              proposed_currency: review.proposal.currency,
+              proposed_date: review.proposal.date,
+              proposed_transfer_date: review.proposal.transferDate,
+              proposed_description: review.proposal.description,
+              reason: review.reason,
+              detail: detailOf(review.detail),
+              decided_at: null,
+            })
+            continue
+          }
           const second = idsOf(review.second)
-          if (!first || !second) continue
+          if (!second) continue
           await addReview({
             kind: review.kind,
             status: 'open',
@@ -917,7 +962,8 @@ export async function importExecute(body: unknown): Promise<Response> {
       // that wait in the transfers to check.
       linked: plan.links.length,
       linked_indices: plan.linked,
-      to_check: plan.reviews.length,
+      // Pairs only, as on the Worker: a held sub-account row waiting alone has its own finding.
+      to_check: plan.reviews.filter((review) => review.kind !== 'waiting').length,
       // The handling the rows were read with: the request's, the rule set's, then the defaults.
       handling: plan.handling,
       // Every category the import would make, approved or not (audit B5).

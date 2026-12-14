@@ -19,7 +19,7 @@ import {
   storedPlannerRules,
 } from '../../shared/bankImport/rulesSpec';
 import { backfillSourceOf, minimalTombstone } from '../../shared/transactionSources';
-import { transferPairKey } from '../../shared/transferLinks';
+import { transferPairKey, waitingPairKey } from '../../shared/transferLinks';
 import { readReviewDetail, writeReviewDetail } from '../../shared/transferReviews';
 
 /**
@@ -1122,14 +1122,18 @@ export async function restoreBackup(
     }
     // Review items and decisions follow their rows and sources to the new ids, the pair key made
     // again from the new source ids. One naming a source the file lacks is about rows that can no
-    // longer pair, and is left out.
+    // longer pair, and is left out. A waiting item names one row and no second source.
+    const oneRow = (row: Row) =>
+      row.kind === 'waiting' &&
+      (row.second_source_id === null || row.second_source_id === undefined);
     const reviews = data.transferReviews.filter(
       (row) =>
-        sourceMap.has(Number(row.first_source_id)) && sourceMap.has(Number(row.second_source_id))
+        sourceMap.has(Number(row.first_source_id)) &&
+        (oneRow(row) || sourceMap.has(Number(row.second_source_id)))
     );
     await insertRows('transfer_reviews', reviews, (row, index) => {
       const first = sourceMap.get(Number(row.first_source_id))!;
-      const second = sourceMap.get(Number(row.second_source_id))!;
+      const second = oneRow(row) ? null : sourceMap.get(Number(row.second_source_id))!;
       return {
         ...withProfile(row, `transferReviews[${index}]`),
         first_transaction_id: mapped(
@@ -1144,7 +1148,7 @@ export async function restoreBackup(
         ),
         first_source_id: first,
         second_source_id: second,
-        pair_key: transferPairKey(first, second),
+        pair_key: second === null ? waitingPairKey(first) : transferPairKey(first, second),
         proposed_from_account_id: accountMap.get(Number(row.proposed_from_account_id)) ?? null,
         proposed_to_account_id: accountMap.get(Number(row.proposed_to_account_id)) ?? null,
         detail: remapReviewDetail(row.detail, accountMap, categoryMap),
