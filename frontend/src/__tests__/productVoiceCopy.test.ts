@@ -31,6 +31,7 @@ const SCOPE = [
   'features/goalsRedesign',
   'features/accountsRedesign',
   'features/categoriesRedesign',
+  'features/transactionsRedesign',
   'components/charts',
 ]
 

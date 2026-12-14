@@ -258,7 +258,20 @@
    could never be scrolled out from under it. The root keeps the same strip for anything scrolled
    into view from below. */
 :global(:root) {
-  --fab-clearance: calc(96px + env(safe-area-inset-bottom, 0px));
+  --top-strip-h: 0px;
+  --bottom-nav-h: 0px;
+  --fab-clearance: calc(var(--bottom-nav-h) + 96px + env(safe-area-inset-bottom, 0px));
+}
+
+@media (max-width: 768px) {
+  :global(:root) {
+    --top-strip-h: 44px;
+  }
+
+  :global(:root[data-platform='capacitor']) {
+    --top-strip-h: 0px;
+    --bottom-nav-h: 64px;
+  }
 }
 
 :global(html) {
@@ -483,7 +496,9 @@
 .shell {
   --fab-size: 56px;
   --fab-offset: 22px;
-  --fab-bottom: calc(var(--fab-offset) + env(safe-area-inset-bottom, 0px));
+  --fab-bottom: calc(
+    var(--bottom-nav-h, 0px) + var(--fab-offset) + env(safe-area-inset-bottom, 0px)
+  );
 }
 @media (max-width: 620px) {
   .shell {
@@ -575,7 +590,10 @@
    On a phone with a home indicator the button stands on the safe-area inset (`.fab` above), so
    the room grows by the same inset. */
 .main {
-  padding-bottom: calc(var(--fab-size) + 2 * var(--fab-offset) + env(safe-area-inset-bottom, 0px));
+  padding-bottom: calc(
+    var(--bottom-nav-h, 0px) + var(--fab-size) + 2 * var(--fab-offset) +
+      env(safe-area-inset-bottom, 0px)
+  );
 }
 
 /* The app shell: sidebar, pages, floating button and the overlays that belong to them. It has no

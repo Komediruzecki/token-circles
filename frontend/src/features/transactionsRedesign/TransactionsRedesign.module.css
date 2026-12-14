@@ -1,0 +1,2289 @@
+/* Wave-3a Transactions Redesign: sticky top gradient header, unified 4-cell flat hairline KPI
+   strip with 3px proportion bar, collapsible recurring strip, flat hairline bulk bar,
+   date-grouped mobile rows (zero sideways scroll at 360px/390px), fixed-layout 6-column desktop
+   ledger (zero sideways scroll at 1024px-1440px), and keyboard-aware TransactionDetailDrawer /
+   TransactionFilterSheet. Strictly camelCase classes, zero backdrop-filter, zero neon glow. */
+
+.txHeader {
+  align-items: center;
+  gap: 10px 12px;
+  padding: 6px 0 10px;
+  margin: -6px 0 12px;
+}
+
+.txHeaderRight {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.txTabWrap {
+  max-width: 100%;
+}
+
+.pillWithDot {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.warmDot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent-warm);
+  flex-shrink: 0;
+}
+
+/* Search field (desktop inline + mobile expandable row) */
+.desktopSearchWrap {
+  display: inline-flex;
+}
+
+.searchField {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 36px;
+  width: 232px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--card-bg);
+  color: var(--text-secondary);
+  transition: border-color var(--motion-fast, 120ms)
+    var(--ease-standard, cubic-bezier(0.2, 0, 0, 1));
+}
+
+.searchField:focus-within {
+  border-color: var(--primary);
+}
+
+.searchInput {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--text-primary, var(--text));
+  font-family: inherit;
+  font-size: 13.5px;
+  outline: none;
+}
+
+.searchInput::placeholder {
+  color: var(--text-secondary);
+}
+
+.searchClearBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.searchClearBtn:hover {
+  background: var(--surface-hover, var(--bg-secondary));
+  color: var(--text-primary, var(--text));
+}
+
+.searchClearBtn:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.mobileIconBtn {
+  display: none;
+  position: relative;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--card-bg);
+  color: var(--text-secondary);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.mobileIconBtn:hover {
+  background: var(--surface-hover, var(--bg-secondary));
+  color: var(--text-primary, var(--text));
+}
+
+.mobileIconBtn:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.mobileIconBtnActive {
+  border-color: var(--primary);
+  color: var(--primary-text);
+  background: var(--primary-bg);
+}
+
+/* No z-index, box-shadow, or border so floatingEdges never mistakes this badge for a floating surface. */
+.filterBadge {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--primary);
+  color: var(--on-primary);
+  font-size: 10px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+}
+
+.mobileSearchRow {
+  display: none;
+}
+
+/* Banners (trace deep-link, period widened, uncategorised focus) */
+.statusBanner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  margin-bottom: 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--card-bg);
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.statusBanner strong {
+  color: var(--text-primary, var(--text));
+}
+
+.bannerAction {
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  padding: 5px 10px;
+  background: var(--bg-secondary);
+  color: var(--text-primary, var(--text));
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.bannerAction:hover {
+  background: var(--surface-hover, var(--card-bg));
+}
+
+.bannerAction:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+/* Unified 4-cell flat hairline KPI strip + 3px flat proportion bar */
+.kpiWrap {
+  background: var(--card-bg);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+  margin-bottom: 14px;
+}
+
+.kpiGrid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.kpiCell {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 14px 18px;
+  min-width: 0;
+}
+
+.kpiCell + .kpiCell::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 14px;
+  bottom: 14px;
+  width: 1px;
+  background: var(--border);
+}
+
+.kpiLabel {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.kpiValue {
+  font-family: var(--font-display);
+  font-size: clamp(18px, 1.8vw, 23px);
+  font-weight: 600;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary, var(--text));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.kpiSub {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.kpiSubLink {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--primary-text);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.kpiSubLink:hover {
+  text-decoration: underline;
+}
+
+.kpiSubLink:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.flowBar {
+  display: flex;
+  height: 3px;
+  background: var(--bg-secondary);
+}
+
+.flowIn {
+  background: var(--income);
+}
+
+.flowOut {
+  background: var(--expense);
+}
+
+/* Desktop inline filter bar (carries data-test-id="filter-bar") */
+.filterToolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.filterSelect {
+  height: 34px;
+  max-width: 190px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--card-bg);
+  color: var(--text-primary, var(--text));
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.filterSelect:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+}
+
+.filterBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 11px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--card-bg);
+  color: var(--text-primary, var(--text));
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--motion-fast, 120ms) var(--ease-standard, cubic-bezier(0.2, 0, 0, 1)),
+    border-color var(--motion-fast, 120ms) var(--ease-standard, cubic-bezier(0.2, 0, 0, 1));
+}
+
+.filterBtn:hover:not(:disabled) {
+  background: var(--surface-hover, var(--bg-secondary));
+}
+
+.filterBtn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.filterBtn:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.filterBtnActive {
+  border-color: var(--primary);
+  background: var(--primary-bg);
+  color: var(--primary-text);
+}
+
+/* Auto-categorize: accent outline (45% primary) on primary tint, matching header-adds.spec.ts. */
+.autoCatBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 12px;
+  margin-left: auto;
+  border: 1px solid color-mix(in oklab, var(--primary) 45%, transparent);
+  border-radius: 8px;
+  background: var(--primary-bg);
+  color: var(--primary-text);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--motion-fast, 120ms) var(--ease-standard, cubic-bezier(0.2, 0, 0, 1)),
+    border-color var(--motion-fast, 120ms) var(--ease-standard, cubic-bezier(0.2, 0, 0, 1));
+}
+
+.autoCatBtn:hover {
+  border-color: var(--primary);
+  background: color-mix(in oklab, var(--primary) 18%, transparent);
+}
+
+.autoCatBtn:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+/* Removable active filter chips */
+.activeChips {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 28px;
+  padding: 0 6px 0 10px;
+  border: 1px solid color-mix(in oklab, var(--primary) 42%, var(--border));
+  border-radius: 999px;
+  background: var(--primary-bg);
+  color: var(--text-primary, var(--text));
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.chipRemove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.chipRemove:hover {
+  background: color-mix(in oklab, var(--primary) 20%, transparent);
+  color: var(--text-primary, var(--text));
+}
+
+.chipRemove:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+}
+
+.clearAllLink {
+  border: 0;
+  padding: 4px 6px;
+  background: transparent;
+  color: var(--primary-text);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  border-radius: 6px;
+}
+
+.clearAllLink:hover {
+  text-decoration: underline;
+}
+
+.clearAllLink:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+/* Collapsible single-line Recurring strip */
+.recurringCard {
+  background: var(--card-bg);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  margin-bottom: 12px;
+  overflow: hidden;
+}
+
+.recurringToggle {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 14px;
+  border: 0;
+  background: transparent;
+  color: var(--text-primary, var(--text));
+  font-family: inherit;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  cursor: pointer;
+  text-align: left;
+  transition: background-color var(--motion-fast, 120ms)
+    var(--ease-standard, cubic-bezier(0.2, 0, 0, 1));
+}
+
+.recurringToggle:hover {
+  background: var(--surface-hover, var(--bg-secondary));
+}
+
+.recurringToggle:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+
+.recurringLeft {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.recurringHeading {
+  margin: 0;
+  font-family: inherit;
+  word-spacing: normal;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text-primary, var(--text));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.recurringChevron {
+  color: var(--text-secondary);
+  flex-shrink: 0;
+  transition: transform var(--motion-fast, 120ms) var(--ease-standard, cubic-bezier(0.2, 0, 0, 1));
+}
+
+.recurringChevronOpen {
+  transform: rotate(90deg);
+}
+
+.recurringMeta {
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.recurringBody {
+  border-top: 1px solid var(--border);
+}
+
+.recurringEmpty {
+  padding: 14px 16px;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.recurringRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border);
+}
+
+.recurringRow:last-child {
+  border-bottom: 0;
+}
+
+.recurringInfo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.recurringDot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.recurringName {
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--text-primary, var(--text));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.recurringFreq {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg-secondary);
+  color: var(--text-secondary);
+  text-transform: capitalize;
+  flex-shrink: 0;
+}
+
+.recurringRight {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.recurringAmount {
+  font-size: 13.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.recurringNext {
+  font-size: 12px;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.recurringActions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.recurringIconBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.recurringIconBtn:hover {
+  background: var(--surface-hover, var(--bg-secondary));
+  color: var(--text-primary, var(--text));
+}
+
+.recurringIconBtnDanger:hover {
+  color: var(--danger-text);
+  background: var(--danger-bg);
+}
+
+.recurringIconBtn:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+}
+
+.recurringAddRow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 10px 14px;
+  border: 0;
+  background: transparent;
+  color: var(--primary-text);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.recurringAddRow:hover {
+  background: var(--surface-hover, var(--bg-secondary));
+}
+
+.recurringAddRow:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+
+/* Flat hairline inline bulk action bar (zero glow) */
+.bulkBar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 14px;
+  margin-bottom: 12px;
+  border-radius: 12px;
+  background: var(--card-bg);
+  border: 1px solid color-mix(in oklab, var(--primary) 45%, var(--border));
+}
+
+.bulkCount {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary, var(--text));
+  margin-right: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.bulkDot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--primary);
+  flex-shrink: 0;
+}
+
+.bulkActions {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.bulkBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--bg-secondary);
+  color: var(--text-primary, var(--text));
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.bulkBtn:hover {
+  background: var(--surface-hover, var(--card-bg));
+}
+
+.bulkBtn:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.bulkBtnDanger {
+  border-color: color-mix(in oklab, var(--danger-outline, var(--danger)) 50%, var(--border));
+  background: var(--danger-bg);
+  color: var(--danger-text);
+}
+
+.bulkBtnDanger:hover {
+  border-color: var(--danger-outline, var(--danger));
+}
+
+.bulkBtnGhost {
+  border-color: transparent;
+  background: transparent;
+  color: var(--text-secondary);
+}
+
+.bulkBtnGhost:hover {
+  background: var(--surface-hover, var(--bg-secondary));
+  color: var(--text-primary, var(--text));
+}
+
+/* Desktop aligned 6-column ledger (table-layout: fixed, zero sideways scroll) */
+.ledgerCard {
+  background: var(--card-bg);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.ledgerTable {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.colCheck {
+  width: 40px;
+}
+
+.colDate {
+  width: 96px;
+}
+
+.colCat {
+  width: 18%;
+}
+
+.colFlow {
+  width: 21%;
+}
+
+.colAmt {
+  width: 132px;
+}
+
+.ledgerTable th {
+  text-align: left;
+  padding: 10px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  background: var(--bg-secondary);
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sortThBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-family: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+  cursor: pointer;
+}
+
+.sortThBtn:hover {
+  color: var(--text-primary, var(--text));
+}
+
+.sortThBtn:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.ledgerTable th.numCol,
+.numCol {
+  text-align: right;
+}
+
+.numCol .sortThBtn {
+  justify-content: flex-end;
+  margin-left: auto;
+}
+
+.sortChevron {
+  flex-shrink: 0;
+  color: var(--text-secondary);
+}
+
+.ledgerTable th.centerCol,
+.centerCol {
+  text-align: center;
+}
+
+.dayDividerRow td {
+  padding: 7px 12px;
+  background: var(--bg-secondary);
+  border-bottom: 1px solid var(--border);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.dayDividerFlex {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.dayDividerNet {
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+}
+
+.txTr {
+  cursor: pointer;
+  transition: background-color var(--motion-fast, 120ms)
+    var(--ease-standard, cubic-bezier(0.2, 0, 0, 1));
+}
+
+.txTr td {
+  padding: 11px 12px;
+  border-bottom: 1px solid var(--border);
+  vertical-align: middle;
+  overflow: hidden;
+}
+
+.txTr:last-child td {
+  border-bottom: 0;
+}
+
+.txTr:hover {
+  background: var(--surface-hover, var(--bg-secondary));
+}
+
+.txTrSelected {
+  background: var(--primary-bg);
+}
+
+.txTrReconciled td {
+  opacity: 0.78;
+}
+
+.txTrReconciled .amtCell {
+  opacity: 1;
+}
+
+.rowCheck {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--primary);
+  cursor: pointer;
+  vertical-align: middle;
+}
+
+.rowCheck:disabled {
+  cursor: not-allowed;
+  opacity: 0.35;
+}
+
+.dateCell {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.dateCellInner {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.reconciledIcon {
+  color: var(--success-text);
+  flex-shrink: 0;
+}
+
+.descTop {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.descBtn {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  background: transparent;
+  color: var(--text-primary, var(--text));
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+  max-width: 100%;
+  border-radius: 4px;
+}
+
+.descBtn:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.descMetaRow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 3px;
+}
+
+.tagPillSm {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg-secondary);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 500;
+  white-space: nowrap;
+  max-width: 130px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tagDotSm {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.receiptPillBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg-secondary);
+  color: var(--primary-text);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.receiptPillBtn:hover {
+  border-color: var(--primary);
+  background: var(--primary-bg);
+}
+
+.receiptPillBtn:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+}
+
+.catCell {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.catIconSm {
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: var(--bg-secondary);
+  color: var(--text-secondary);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.catLabel {
+  font-size: 13px;
+  color: var(--text-primary, var(--text));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.catLabelMuted {
+  color: var(--text-secondary);
+}
+
+.flowText {
+  display: block;
+  font-size: 13px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.amtCell {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.amtMain {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.amtFx {
+  font-size: 11px;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  margin-top: 1px;
+}
+
+.toneIncome {
+  color: var(--income-text);
+}
+
+.toneExpense {
+  color: var(--expense-text);
+}
+
+.toneTransfer {
+  color: var(--primary-text);
+}
+
+.toneNeutral {
+  color: var(--text-primary, var(--text));
+}
+
+/* Mobile date-grouped list (<= 768px) */
+.mobileLedger {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.dayGroup {
+  min-width: 0;
+}
+
+.dayHeader {
+  position: sticky;
+  top: calc(var(--top-strip-h, 44px) + env(safe-area-inset-top, 0px));
+  z-index: 12;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 4px;
+  background: var(--bg);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.dayHeaderStickyOffset {
+  top: calc(var(--top-strip-h, 44px) + env(safe-area-inset-top, 0px) + 148px);
+}
+
+.dayRows {
+  background: var(--card-bg);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.txRowMobile {
+  width: 100%;
+  min-height: 60px;
+  padding: 10px 12px;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  background: transparent;
+  color: inherit;
+  font-family: inherit;
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 11px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.txRowMobile:last-child {
+  border-bottom: 0;
+}
+
+.txRowMobile:active,
+.txRowMobileSelected {
+  background: var(--primary-bg);
+}
+
+.txRowMobile:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+
+.txTile {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--bg-secondary);
+  color: var(--text-secondary);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.txTileCheck {
+  border-color: color-mix(in oklab, var(--primary) 45%, var(--border));
+}
+
+.txTileCheckSelected {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--on-primary);
+}
+
+.txMid {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.txLine1 {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.txTitle {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-primary, var(--text));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.txMicroIcon {
+  color: var(--text-secondary);
+  flex-shrink: 0;
+}
+
+.txMicroIconOk {
+  color: var(--success-text);
+  flex-shrink: 0;
+}
+
+.txLine2 {
+  font-size: 12px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.txRight {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 1px;
+  flex-shrink: 0;
+}
+
+.txAmount {
+  font-size: 14.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Pagination */
+.paginationBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+  padding: 10px 14px;
+  background: var(--card-bg);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.paginationInfo {
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+}
+
+.paginationControls {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.pageBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 34px;
+  height: 34px;
+  padding: 0 9px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-secondary);
+  color: var(--text-primary, var(--text));
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.pageBtn:hover:not(:disabled) {
+  background: var(--surface-hover, var(--card-bg));
+}
+
+.pageBtn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.pageBtn:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.pageBtnActive {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--on-primary);
+  font-weight: 600;
+}
+
+.pageBtnActive:hover:not(:disabled) {
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
+/* Empty / loading / error states */
+.loadingCard {
+  background: var(--card-bg);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.skeletonRow {
+  height: 44px;
+  border-radius: 8px;
+  background: linear-gradient(
+    90deg,
+    var(--skeleton-base) 25%,
+    var(--skeleton-shine) 50%,
+    var(--skeleton-base) 75%
+  );
+  background-size: 200% 100%;
+}
+
+.emptyCard {
+  background: var(--card-bg);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 36px 20px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.emptyTitle {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 19px;
+  font-weight: 600;
+  word-spacing: var(--font-display-word-spacing);
+  color: var(--text-primary, var(--text));
+}
+
+.emptyCopy {
+  margin: 0 0 8px;
+  max-width: 400px;
+  font-size: 13.5px;
+  color: var(--text-secondary);
+}
+
+.emptyActions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+/* Shared Slide-Over Drawer (desktop 420px) / Keyboard-Aware Bottom Sheet (mobile <= 768px)
+   Uses .overlay (inset: 0 -> skipped by floatingEdges) and .sheet (checked by dialogEdges for
+   --border-dialog; flat --card-bg matching AccountDetailDrawer 1:1). */
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: flex;
+  justify-content: flex-end;
+  background: var(--modal-overlay, rgba(4, 6, 14, 0.72));
+}
+
+.sheet {
+  box-sizing: border-box;
+  width: min(420px, 100%);
+  max-width: 100%;
+  height: 100%;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  background: var(--card-bg);
+  border: 1px solid var(--border-dialog);
+  box-shadow: var(--shadow-lg);
+  color: var(--text-primary, var(--text));
+}
+
+.sheetHandle {
+  display: none;
+}
+
+.drawerHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 18px 20px 14px;
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.drawerIdentity {
+  min-width: 0;
+}
+
+.drawerTitle {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 19px;
+  font-weight: 600;
+  line-height: 1.25;
+  word-spacing: var(--font-display-word-spacing);
+  color: var(--text-primary, var(--text));
+  overflow-wrap: anywhere;
+}
+
+.drawerSub {
+  margin-top: 3px;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+
+.drawerClose {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--text-primary, var(--text)) 10%, var(--card-bg));
+  color: var(--text-primary, var(--text));
+  cursor: pointer;
+  transition:
+    background-color var(--motion-fast, 120ms) var(--ease-standard, cubic-bezier(0.2, 0, 0, 1)),
+    transform var(--motion-fast, 120ms) var(--ease-standard, cubic-bezier(0.2, 0, 0, 1));
+}
+
+.drawerClose:hover {
+  background: color-mix(in oklab, var(--text-primary, var(--text)) 17%, var(--card-bg));
+  color: var(--text-primary, var(--text));
+}
+
+.drawerClose:active {
+  transform: scale(0.94);
+}
+
+.drawerClose:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.drawerBody {
+  flex: 1 1 auto;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 16px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.drawerHero {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.drawerHeroAmount {
+  font-family: var(--font-display);
+  font-size: 26px;
+  font-weight: 600;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+
+.segType {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border);
+}
+
+.segBtn {
+  height: 28px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.segBtn:hover:not(:disabled) {
+  color: var(--text-primary, var(--text));
+}
+
+.segBtn:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.segBtnActive {
+  background: var(--primary);
+  color: var(--on-primary);
+  font-weight: 600;
+}
+
+.segBtnActive:hover:not(:disabled) {
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
+.drawerForm {
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+}
+
+.readOnlyNotice {
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg-secondary);
+  color: var(--text-secondary);
+  font-size: 12.5px;
+}
+
+.fieldGrid2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.fieldGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.fieldLabel {
+  display: block;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.fieldControl {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  min-height: 38px;
+  padding: 7px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-secondary);
+  color: var(--text-primary, var(--text));
+  font-family: inherit;
+  font-size: 14px;
+}
+
+.fieldControl:focus {
+  outline: none;
+  border-color: var(--primary);
+}
+
+.fieldControl:disabled {
+  opacity: 0.7;
+  cursor: not-allowed;
+}
+
+.inlineActionRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 4px 0;
+}
+
+.inlineHint {
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+/* Tags inside drawer */
+.tagChipsWrap {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.tagOptionBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 28px;
+  padding: 0 9px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg-secondary);
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.tagOptionBtn:hover {
+  border-color: var(--primary);
+  color: var(--text-primary, var(--text));
+}
+
+.tagOptionBtnActive {
+  border-color: var(--primary);
+  background: var(--primary-bg);
+  color: var(--primary-text);
+}
+
+/* Switch row (Reconciled toggle) */
+.toggleRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--bg-secondary);
+}
+
+.toggleCopy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.toggleTitle {
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--text-primary, var(--text));
+}
+
+.toggleHint {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.switchBtn {
+  position: relative;
+  width: 44px;
+  height: 26px;
+  border-radius: 999px;
+  border: 1px solid var(--border-dialog);
+  background: var(--card-bg);
+  cursor: pointer;
+  padding: 0;
+  flex-shrink: 0;
+}
+
+.switchBtn:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.switchBtn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* No z-index, border, or box-shadow so floatingEdges ignores the knob pseudo-element. */
+.switchBtn::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--text-secondary);
+  transition:
+    transform var(--motion-fast, 120ms) var(--ease-standard, cubic-bezier(0.2, 0, 0, 1)),
+    background-color var(--motion-fast, 120ms) var(--ease-standard, cubic-bezier(0.2, 0, 0, 1));
+}
+
+.switchBtn[aria-checked='true'] {
+  background: var(--primary);
+  border-color: var(--primary);
+}
+
+.switchBtn[aria-checked='true']::after {
+  transform: translateX(18px);
+  background: var(--on-primary);
+}
+
+/* Receipt box inside drawer */
+.receiptBox {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--bg-secondary);
+}
+
+.receiptRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.receiptName {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  font-size: 13px;
+  color: var(--text-primary, var(--text));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.receiptThumb {
+  width: 100%;
+  max-height: 148px;
+  object-fit: cover;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+}
+
+.receiptUploadLabel {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1px dashed var(--border-dialog);
+  border-radius: 8px;
+  color: var(--primary-text);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.receiptUploadLabel:hover {
+  background: var(--primary-bg);
+}
+
+.receiptFileInput {
+  display: none;
+}
+
+.receiptActionBtns {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.moreToggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 0;
+  border: 0;
+  background: transparent;
+  color: var(--primary-text);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  align-self: flex-start;
+}
+
+.moreToggle:hover {
+  text-decoration: underline;
+}
+
+.moreToggle:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.moreChevron {
+  transition: transform var(--motion-fast, 120ms) var(--ease-standard, cubic-bezier(0.2, 0, 0, 1));
+}
+
+.moreChevronOpen {
+  transform: rotate(90deg);
+}
+
+.drawerFooter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 14px 20px calc(14px + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--border);
+  background: var(--card-bg);
+  flex-shrink: 0;
+}
+
+.drawerFooterGroup {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.dangerBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1px solid color-mix(in oklab, var(--danger-outline, var(--danger)) 55%, var(--border));
+  border-radius: 8px;
+  background: var(--danger-bg, transparent);
+  color: var(--danger-text);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.dangerBtn:hover:not(:disabled) {
+  border-color: var(--danger-outline, var(--danger));
+  background: color-mix(in oklab, var(--danger) 12%, transparent);
+}
+
+.dangerBtn:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+/* Filter sheet tools section */
+.sheetSectionLabel {
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+  margin-top: 4px;
+}
+
+.sheetToolGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.sheetToolBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-secondary);
+  color: var(--text-primary, var(--text));
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.sheetToolBtnActive {
+  border-color: var(--primary);
+  background: var(--primary-bg);
+  color: var(--primary-text);
+}
+
+/* Receipt full viewer modal */
+.receiptImgFull {
+  max-width: 100%;
+  max-height: 62vh;
+  display: block;
+  margin: 0 auto;
+  border-radius: 8px;
+}
+
+.receiptPdfFrame {
+  width: 100%;
+  height: 56vh;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.receiptMetaGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-secondary);
+  font-size: 12.5px;
+}
+
+.receiptMetaItem {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.receiptMetaLabel {
+  font-size: 11px;
+  color: var(--text-secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+/* Compact tablet desktop table adjustments (769px - 960px, e.g. 852px landscape) */
+@media (max-width: 960px) and (min-width: 769px) {
+  .colDate {
+    width: 84px;
+  }
+
+  .colCat {
+    width: 19%;
+  }
+
+  .colFlow {
+    width: 20%;
+  }
+
+  .colAmt {
+    width: 112px;
+  }
+
+  .ledgerTable th,
+  .txTr td {
+    padding: 9px 8px;
+  }
+
+  .searchField {
+    width: 170px;
+  }
+}
+
+/* Mobile breakpoint (<= 768px) */
+@media (max-width: 768px) {
+  .txHeader {
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+
+  .txHeaderRight {
+    margin-left: auto;
+    width: auto;
+    justify-content: flex-end;
+    gap: 6px;
+  }
+
+  .desktopSearchWrap {
+    display: none;
+  }
+
+  .mobileIconBtn {
+    display: inline-flex;
+  }
+
+  .txPeriodCtrl {
+    order: 3;
+    width: 100%;
+    height: 40px;
+    justify-content: space-between;
+  }
+
+  .txTabWrap {
+    order: 4;
+    width: 100%;
+    -webkit-mask-image: linear-gradient(90deg, #000 0%, #000 90%, transparent 100%);
+    mask-image: linear-gradient(90deg, #000 0%, #000 90%, transparent 100%);
+  }
+
+  .mobileSearchRow {
+    display: block;
+    order: 5;
+    width: 100%;
+  }
+
+  .searchField {
+    width: 100%;
+    min-width: 0;
+    height: 44px;
+    min-height: 44px;
+  }
+
+  .searchInput {
+    font-size: 16px;
+  }
+
+  .searchClearBtn {
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .kpiGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .kpiCell {
+    padding: 10px 12px;
+    gap: 2px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .kpiCell:nth-child(odd)::before {
+    display: none;
+  }
+
+  .kpiCell:nth-last-child(-n + 2) {
+    border-bottom: 0;
+  }
+
+  .kpiValue {
+    font-size: 17px;
+  }
+
+  .kpiSubHide {
+    display: none;
+  }
+
+  .filterToolbar {
+    display: none;
+  }
+
+  .recurringRow {
+    flex-wrap: wrap;
+    gap: 6px 12px;
+  }
+
+  .recurringRight {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .recurringIconBtn {
+    width: 40px;
+    height: 40px;
+  }
+
+  .bulkBtn {
+    min-height: 38px;
+  }
+
+  .pageBtn {
+    min-width: 44px;
+    height: 44px;
+  }
+
+  /* Mobile keyboard-aware bottom sheet */
+  .overlay {
+    align-items: flex-end;
+    justify-content: stretch;
+    padding: var(--vvt, 0px) 0 var(--vvb, 0px);
+    overflow: hidden;
+  }
+
+  .sheet {
+    width: 100%;
+    height: auto;
+    max-height: calc(var(--vvh, 100dvh) - 16px);
+    border-radius: 16px 16px 0 0;
+    border-bottom-width: 0;
+  }
+
+  .sheetHandle {
+    display: block;
+    width: 36px;
+    height: 4px;
+    margin: 8px auto 2px;
+    border-radius: 999px;
+    background: color-mix(in oklab, var(--text-secondary) 38%, transparent);
+    flex-shrink: 0;
+  }
+
+  .drawerHead {
+    padding: 10px 16px 12px;
+  }
+
+  .drawerBody {
+    padding: 14px 16px;
+  }
+
+  .drawerFooter {
+    padding: 12px 16px calc(14px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .drawerClose {
+    width: 44px;
+    height: 44px;
+  }
+
+  .segBtn {
+    min-height: 34px;
+  }
+
+  .fieldControl {
+    font-size: 16px;
+    min-height: 44px;
+  }
+
+  .dangerBtn {
+    min-height: 44px;
+  }
+
+  .chipRemove {
+    width: 32px;
+    height: 32px;
+  }
+}
+
+/* Tight phones (<= 375px, e.g. 360x740) */
+@media (max-width: 375px) {
+  .pillWithDot {
+    padding-left: 11px;
+    padding-right: 11px;
+  }
+
+  .txRowMobile {
+    padding: 10px;
+    gap: 9px;
+    grid-template-columns: 34px minmax(0, 1fr) auto;
+  }
+
+  .txTile {
+    width: 34px;
+    height: 34px;
+  }
+
+  .txAmount {
+    font-size: 13.5px;
+  }
+
+  .fieldGrid2 {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Short landscape phones (<= 768px and max-height: 480px, e.g. 740x360) */
+@media (max-width: 768px) and (max-height: 480px) {
+  .txHeader {
+    position: static;
+    margin-bottom: 8px;
+  }
+
+  .txPeriodCtrl {
+    order: 2;
+    width: auto;
+    flex: 0 0 auto;
+    height: 38px;
+  }
+
+  .txHeaderRight {
+    order: 3;
+  }
+
+  .txTabWrap {
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+
+  .dayHeader,
+  .dayHeaderStickyOffset {
+    top: var(--top-strip-h, 44px);
+  }
+
+  .kpiGrid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .kpiCell {
+    border-bottom: 0;
+    padding: 8px 10px;
+  }
+
+  .kpiCell:nth-child(odd)::before {
+    display: block;
+  }
+
+  .kpiCell:first-child::before {
+    display: none;
+  }
+
+  .sheet {
+    max-height: calc(var(--vvh, 100dvh) - 8px);
+  }
+}
+
+/* Touch / coarse pointer inputs always >= 16px (including landscape touch phones like 852x390) */
+@media (pointer: coarse) {
+  .searchInput,
+  .filterSelect,
+  .fieldControl {
+    font-size: 16px;
+  }
+
+  .searchField,
+  .filterSelect,
+  .fieldControl {
+    min-height: 44px;
+  }
+
+  .searchClearBtn,
+  .drawerClose {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .dangerBtn,
+  .recurringAddRow,
+  .pageBtn {
+    min-height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .searchField,
+  .filterBtn,
+  .autoCatBtn,
+  .recurringToggle,
+  .recurringChevron,
+  .txTr,
+  .drawerClose,
+  .switchBtn::after,
+  .moreChevron {
+    transition: none;
+  }
+}

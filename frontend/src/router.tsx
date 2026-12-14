@@ -19,7 +19,11 @@ export const pages: Record<PageName, PageComponent> = {
       ? import('./features/dashboardRedesign/DashboardRedesign.tsx')
       : import('./features/Dashboard.tsx')
   ),
-  transactions: lazy(() => import('./features/Transactions.tsx')),
+  transactions: lazy(() =>
+    CAN_LOAD_REDESIGN && redesignShown()
+      ? import('./features/transactionsRedesign/TransactionsRedesign.tsx')
+      : import('./features/Transactions.tsx')
+  ),
   budgets: lazy(() =>
     CAN_LOAD_REDESIGN && redesignShown()
       ? import('./features/budgetsRedesign/BudgetsRedesign.tsx')
