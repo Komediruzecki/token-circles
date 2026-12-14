@@ -1,0 +1,926 @@
+/**
+ * Redesigned Emergency Fund calculator (Wave-3c, behind core/redesignGate.ts in router.tsx).
+ *
+ * - Reactive base currency via getLocalCurrency() everywhere (fixes 4 hardcoded 'EUR' bugs).
+ * - Preserves refetchOnActive('emergency', ...) from /api/calculator/emergency-fund and offers
+ *   interactive local simulation sliders + "Profile baseline" restore button.
+ * - Every simulation control carries data-read-only-ok="" and avoids record-mutation wording so
+ *   View-Only shared profiles stay 100% WriteGate-compliant (readOnlyWriteGate.test.tsx).
+ * - Replaces Chart.js with a native SVG 12-block Coverage Runway Gauge + Funding Trajectory Curve
+ *   and a single flat 3-row Coverage tiers card (3, 6, and 12 months of monthly expenses).
+ */
+import { createMemo, createSignal, For, Show } from 'solid-js'
+import { ChartFrame, ChartTooltip } from '../../components/charts'
+import PageTitle from '../../components/PageTitle'
+import { apiGet } from '../../core/api'
+import { useAppState } from '../../core/appStore'
+import { currencySymbol } from '../../core/currencies'
+import { entityVersion } from '../../core/dataVersions'
+import { describeFailure } from '../../core/loadFailure'
+import { signalPageReady } from '../../core/pageTransition'
+import { refetchOnActive } from '../../core/pageVisibility'
+import { stickyPeriodBar } from '../../core/uiPrefs'
+import shell from '../redesignShell/RedesignShell.module.css'
+import { useStickyHeader } from '../redesignShell/useStickyHeader'
+import {
+  compactMoney,
+  computeEmergencyPlan,
+  niceMax,
+  tickMoney,
+  useBaseCurrency,
+  useNarrowContainer,
+  wholeMoney,
+} from './calcHelpers'
+import styles from './CalculatorsRedesign.module.css'
+import MobileVerdictBar from './MobileVerdictBar'
+import SliderNumberField from './SliderNumberField'
+import type { TooltipEntry } from '../../components/charts'
+
+interface EmergencyApiResponse {
+  avgMonthlyExpenses?: number
+  totalEmergencyFund?: number
+  monthsWithData?: number
+}
+
+const TARGET_PRESETS = [3, 6, 9, 12] as const
+const DEFAULT_TOPUP = 500
+const DEFAULT_TARGET_MONTHS = 6
+
+export default function EmergencyFundRedesign() {
+  const state = useAppState()
+  const currency = useBaseCurrency('emergency')
+  const currPrefix = () => currencySymbol(currency(), 'en-US')
+
+  let headerRef: HTMLElement | undefined
+  let kpiRef: HTMLDivElement | undefined
+  const stuck = useStickyHeader(() => headerRef, stickyPeriodBar)
+  const { isNarrow: isNarrowChart, bindRef: bindChartBox } = useNarrowContainer(460)
+
+  const [loading, setLoading] = createSignal(true)
+  const [loadError, setLoadError] = createSignal<string | null>(null)
+
+  const [baselineSpend, setBaselineSpend] = createSignal(0)
+  const [baselineCash, setBaselineCash] = createSignal(0)
+  const [monthsWithData, setMonthsWithData] = createSignal(0)
+
+  const [spend, setSpend] = createSignal(0)
+  const [spendRaw, setSpendRaw] = createSignal('0')
+  const [cash, setCash] = createSignal(0)
+  const [cashRaw, setCashRaw] = createSignal('0')
+  const [targetMonths, setTargetMonths] = createSignal<number>(DEFAULT_TARGET_MONTHS)
+  const [topUp, setTopUp] = createSignal(DEFAULT_TOPUP)
+  const [topUpRaw, setTopUpRaw] = createSignal(String(DEFAULT_TOPUP))
+  const [simulated, setSimulated] = createSignal(false)
+  const [hoverIdx, setHoverIdx] = createSignal<number | null>(null)
+
+  let loadedForProfile = -1
+
+  const applyBaseline = (nextSpend: number, nextCash: number) => {
+    setSpend(nextSpend)
+    setSpendRaw(String(nextSpend))
+    setCash(nextCash)
+    setCashRaw(String(nextCash))
+    setSimulated(false)
+  }
+
+  const loadEmergencyFund = async () => {
+    const pv = state.profileVersion
+    setLoadError(null)
+    try {
+      const data = await apiGet<EmergencyApiResponse>('/api/calculator/emergency-fund')
+      const nextSpend = Math.max(0, Math.round(Number(data?.avgMonthlyExpenses) || 0))
+      const nextCash = Math.max(0, Math.round(Number(data?.totalEmergencyFund) || 0))
+      const nextMonths = Math.max(0, Math.round(Number(data?.monthsWithData) || 0))
+      setBaselineSpend(nextSpend)
+      setBaselineCash(nextCash)
+      setMonthsWithData(nextMonths)
+      if (!simulated() || loadedForProfile !== pv) {
+        applyBaseline(nextSpend, nextCash)
+      }
+      loadedForProfile = pv
+    } catch (err) {
+      setLoadError(describeFailure(err).message)
+    } finally {
+      setLoading(false)
+      signalPageReady('emergency')
+    }
+  }
+
+  refetchOnActive(
+    'emergency',
+    () => [state.profileVersion, entityVersion('transactions'), entityVersion('accounts')],
+    () => {
+      void loadEmergencyFund()
+    }
+  )
+
+  const restoreBaseline = () => {
+    applyBaseline(baselineSpend(), baselineCash())
+    setTargetMonths(DEFAULT_TARGET_MONTHS)
+    setTopUp(DEFAULT_TOPUP)
+    setTopUpRaw(String(DEFAULT_TOPUP))
+    setHoverIdx(null)
+  }
+
+  const isBaseline = createMemo(
+    () => spend() === baselineSpend() && cash() === baselineCash() && !simulated()
+  )
+
+  const plan = createMemo(() =>
+    computeEmergencyPlan({
+      monthlyExpenses: spend(),
+      currentCash: cash(),
+      targetMonths: targetMonths(),
+      monthlyTopUp: topUp(),
+    })
+  )
+
+  const isFunded = createMemo(() => spend() > 0 && plan().gap === 0)
+
+  const runwayDisplay = createMemo(() => {
+    if (spend() <= 0) return cash() > 0 ? 'No spend' : '0.0 mo'
+    return `${plan().runwayMonths.toFixed(1)} mo`
+  })
+
+  const gapText = createMemo(() => {
+    const p = plan()
+    if (spend() <= 0) return 'Set monthly spend'
+    if (p.gap === 0) return 'Target met'
+    const curr = currency()
+    const amountText = p.gap < 100000 ? wholeMoney(p.gap, curr) : compactMoney(p.gap, curr)
+    return `${amountText} left`
+  })
+
+  const etaMeta = createMemo(() => {
+    const p = plan()
+    if (spend() <= 0) return 'Enter monthly expenses'
+    if (p.gap === 0) return 'Fully funded'
+    if (p.monthsToTarget !== null) return `Reaches ${targetMonths()} mo in ${p.monthsToTarget} mo`
+    return 'Add top-up to project'
+  })
+
+  const chartLead = createMemo(() => {
+    const p = plan()
+    const curr = currency()
+    if (spend() <= 0) {
+      return 'Enter your monthly expenses to measure emergency runway and funding targets.'
+    }
+    if (p.gap === 0) {
+      return `Your ${wholeMoney(cash(), curr)} covers ${p.runwayMonths.toFixed(1)} months, clearing your ${targetMonths()}-month target.`
+    }
+    const etaPart = p.monthsToTarget !== null ? ` in ${p.monthsToTarget} months` : ''
+    return `Current cash covers ${p.runwayMonths.toFixed(1)} months. Saving ${wholeMoney(topUp(), curr)}/mo closes the ${wholeMoney(p.gap, curr)} gap${etaPart}.`
+  })
+
+  const spendSliderMax = createMemo(() =>
+    Math.max(8000, Math.ceil((Math.max(spend(), baselineSpend()) * 1.5) / 500) * 500)
+  )
+  const cashSliderMax = createMemo(() =>
+    Math.max(40000, Math.ceil((Math.max(cash(), baselineCash()) * 1.5) / 1000) * 1000)
+  )
+  const topUpSliderMax = createMemo(() => Math.max(2500, Math.ceil((topUp() * 1.5) / 250) * 250))
+
+  // 1) Segmented 12-month SVG Runway Gauge geometry
+  const gaugeGeom = createMemo(() => {
+    const phone = isNarrowChart()
+    const GW = phone ? 332 : 680
+    const GH = 74
+    const padL = 4
+    const padR = 4
+    const barW = GW - padL - padR
+    const cappedRunway = Math.min(24, plan().runwayMonths)
+    const maxAxisMo = Math.max(12, Math.ceil(Math.max(cappedRunway, targetMonths()) / 3) * 3)
+    const moX = (m: number) => padL + (Math.min(maxAxisMo, Math.max(0, m)) / maxAxisMo) * barW
+    const barY = 30
+    const barH = 14
+    const segGap = 3
+    const segW = (barW - segGap * (maxAxisMo - 1)) / maxAxisMo
+
+    const blocks = Array.from({ length: maxAxisMo }, (_, i) => {
+      const sx = padL + i * (segW + segGap)
+      const fillRatio = Math.max(0, Math.min(1, plan().runwayMonths - i))
+      return {
+        index: i,
+        sx,
+        fillWidth: segW * fillRatio,
+      }
+    })
+
+    const ticks = [0, 3, 6, 9, 12]
+    if (maxAxisMo > 12) ticks.push(maxAxisMo)
+
+    const tgtX = moX(targetMonths())
+    const lblAnchor: 'start' | 'end' | 'middle' =
+      tgtX > GW - 88 ? 'end' : tgtX < 88 ? 'start' : 'middle'
+
+    return { GW, GH, barY, barH, segW, maxAxisMo, moX, blocks, ticks, tgtX, lblAnchor }
+  })
+
+  // 2) Funding Trajectory SVG geometry
+  const trajGeom = createMemo(() => {
+    const phone = isNarrowChart()
+    const TW = phone ? 332 : 680
+    const TH = phone ? 184 : 206
+    const pad = phone
+      ? { top: 24, right: 56, bottom: 26, left: 48 }
+      : { top: 24, right: 76, bottom: 26, left: 58 }
+    const pw = TW - pad.left - pad.right
+    const ph = TH - pad.top - pad.bottom
+
+    const p = plan()
+    const lastPt = p.trajectory[p.trajectory.length - 1]
+    const peakVal = Math.max(lastPt?.balance ?? 0, p.targetAmount, spend() * 6, 1000)
+    const { step, yMax } = niceMax(peakVal * 1.1)
+    const yTicks = phone ? [0, step * 2, yMax] : [0, step, step * 2, step * 3, yMax]
+
+    const xPos = (m: number) => pad.left + (m / Math.max(1, p.horizonMonths)) * pw
+    const yPos = (val: number) => pad.top + ph - (Math.max(0, val) / Math.max(1, yMax)) * ph
+
+    const mStep = p.horizonMonths <= 12 ? 3 : p.horizonMonths <= 24 ? 6 : 12
+    const xTicks: number[] = []
+    for (let m = 0; m <= p.horizonMonths; m += mStep) xTicks.push(m)
+
+    const linePath = p.trajectory
+      .map(
+        (pt, i) =>
+          `${i === 0 ? 'M' : 'L'}${xPos(pt.month).toFixed(1)} ${yPos(pt.balance).toFixed(1)}`
+      )
+      .join(' ')
+    const areaPath = `${linePath} L${xPos(p.horizonMonths).toFixed(1)} ${yPos(0).toFixed(1)} L${xPos(0).toFixed(1)} ${yPos(0).toFixed(1)} Z`
+
+    const ty = yPos(p.targetAmount)
+    const ex = xPos(lastPt?.month ?? p.horizonMonths)
+    const ey = yPos(lastPt?.balance ?? cash())
+    const showEndLabel = Math.abs(ey - ty) > 15
+
+    let crossing: {
+      cx: number
+      cy: number
+      bx: number
+      by: number
+      tagW: number
+      label: string
+    } | null = null
+    if (p.monthsToTarget !== null && p.monthsToTarget > 0 && p.monthsToTarget <= p.horizonMonths) {
+      const cx = xPos(p.monthsToTarget)
+      const cy = yPos(p.targetAmount)
+      const label = `Goal in ${p.monthsToTarget} mo`
+      const tagW = label.length * 6.5 + 22
+      const bx = Math.min(TW - pad.right - tagW - 2, Math.max(pad.left + 4, cx - tagW / 2))
+      const by = Math.max(4, cy - 34)
+      crossing = { cx, cy, bx, by, tagW, label }
+    }
+
+    return {
+      TW,
+      TH,
+      pad,
+      pw,
+      ph,
+      yTicks,
+      xTicks,
+      xPos,
+      yPos,
+      linePath,
+      areaPath,
+      ty,
+      ex,
+      ey,
+      showEndLabel,
+      lastBalance: lastPt?.balance ?? cash(),
+      crossing,
+    }
+  })
+
+  const hoverTooltip = createMemo(() => {
+    const idx = hoverIdx()
+    if (idx === null) return null
+    const pt = plan().trajectory[idx]
+    if (!pt) return null
+    const g = trajGeom()
+    const curr = currency()
+    const cx = g.xPos(pt.month)
+    const cy = g.yPos(pt.balance)
+    const entries: TooltipEntry[] = [
+      { label: 'Fund balance', value: wholeMoney(pt.balance, curr) },
+      {
+        label: 'Runway',
+        value: spend() > 0 ? `${pt.runway.toFixed(1)} mo` : 'No spend',
+        tone: 'positive',
+      },
+    ]
+    return {
+      cx,
+      xPercent: (cx / g.TW) * 100,
+      yPercent: (cy / g.TH) * 100,
+      title: pt.month === 0 ? 'Today' : `In ${pt.month} month${pt.month === 1 ? '' : 's'}`,
+      entries,
+    }
+  })
+
+  return (
+    <div class={`${shell.page} ${styles.calcPage}`} data-test-id="emergency-page">
+      <header
+        ref={headerRef}
+        class={`${shell.pageHeader} ${styles.calcHeader}`}
+        classList={{
+          [shell.headerSticky]: stickyPeriodBar(),
+          [shell.headerStuck]: stickyPeriodBar() && stuck(),
+        }}
+        data-test-id="emergency-header"
+      >
+        <div class={shell.titleWrap}>
+          <PageTitle data-tour="calc-emergency">Emergency Fund</PageTitle>
+        </div>
+
+        <div class={shell.headerRight}>
+          <span class={shell.headerMeta} data-test-id="emergency-source-badge">
+            {isBaseline()
+              ? monthsWithData() > 0
+                ? `From profile · ${monthsWithData()} mo expense avg`
+                : 'From profile · Live baseline'
+              : 'Simulated · Custom values'}
+          </span>
+          <button
+            type="button"
+            class={shell.ctrlBtn}
+            data-test-id="emergency-profile-baseline"
+            data-read-only-ok=""
+            onClick={restoreBaseline}
+          >
+            Profile baseline
+          </button>
+        </div>
+      </header>
+
+      <MobileVerdictBar
+        target={() => kpiRef}
+        leftLabel="Current runway"
+        leftValue={runwayDisplay()}
+        leftPositive={isFunded()}
+        rightLabel="Gap to target"
+        rightValue={gapText()}
+        rightPositive={isFunded()}
+        testId="emergency-mobile-verdict"
+      />
+
+      <Show
+        when={!loading()}
+        fallback={
+          <div class={`${shell.pageGrid} ${styles.calcGrid}`} data-test-id="loading-state">
+            <div class={`${shell.card} ${shell.c12}`}>
+              <div class={styles.loadingBlock} />
+            </div>
+          </div>
+        }
+      >
+        <div class={`${shell.pageGrid} ${styles.calcGrid}`}>
+          <Show when={loadError()}>
+            {(msg) => (
+              <div
+                class={`${styles.loadErrorBanner} ${shell.c12}`}
+                role="alert"
+                data-test-id="emergency-load-error"
+              >
+                <span>Could not load your emergency fund baseline: {msg()}</span>
+                <button
+                  type="button"
+                  class={shell.btnSecondary}
+                  data-read-only-ok=""
+                  onClick={() => {
+                    void loadEmergencyFund()
+                  }}
+                >
+                  Retry
+                </button>
+              </div>
+            )}
+          </Show>
+
+          {/* Compact 3-cell KPI Strip */}
+          <div
+            ref={kpiRef}
+            class={`${shell.kpiStrip} ${styles.cols3} ${shell.c12} ${styles.mobileFirstKpi}`}
+            data-test-id="emergency-kpi-strip"
+          >
+            <div class={shell.kpiCell}>
+              <span class={`${shell.kpiLabel} ${styles.cols3Meta}`}>Runway</span>
+              <span
+                class={`${shell.kpiValue} ${styles.cols3Value}`}
+                classList={{ [shell.kpiPos]: isFunded() }}
+                data-test-id="emergency-kpi-runway"
+              >
+                {runwayDisplay()}
+              </span>
+              <span class={`${shell.kpiSub} ${styles.cols3Meta}`}>Target {targetMonths()} mo</span>
+            </div>
+            <div class={shell.kpiCell}>
+              <span class={`${shell.kpiLabel} ${styles.cols3Meta}`}>Monthly spend</span>
+              <span
+                class={`${shell.kpiValue} ${styles.cols3Value}`}
+                data-test-id="emergency-kpi-spend"
+              >
+                {wholeMoney(spend(), currency())}
+              </span>
+              <span class={`${shell.kpiSub} ${styles.cols3Meta}`}>
+                {isBaseline()
+                  ? monthsWithData() > 0
+                    ? `${monthsWithData()} mo avg`
+                    : 'Profile baseline'
+                  : 'Simulated'}
+              </span>
+            </div>
+            <div class={shell.kpiCell}>
+              <span class={`${shell.kpiLabel} ${styles.cols3Meta}`}>Emergency cash</span>
+              <span
+                class={`${shell.kpiValue} ${styles.cols3Value}`}
+                data-test-id="emergency-kpi-cash"
+              >
+                {wholeMoney(cash(), currency())}
+              </span>
+              <span
+                class={`${shell.kpiSub} ${styles.kpiSubInline} ${styles.cols3Meta}`}
+                data-test-id="emergency-kpi-gap"
+              >
+                <Show
+                  when={isFunded()}
+                  fallback={
+                    <Show when={spend() > 0} fallback={<span>Set monthly spend</span>}>
+                      <span class={styles.warmDot} aria-hidden="true" />
+                      <span class={styles.warmText}>{gapText()}</span>
+                    </Show>
+                  }
+                >
+                  <span class={styles.posText}>Target met</span>
+                </Show>
+              </span>
+            </div>
+          </div>
+
+          {/* Left c-4: Interactive What-If Simulation Sliders (read-only safe) */}
+          <section
+            class={`${shell.card} ${shell.c4}`}
+            data-test-id="emergency-simulator"
+            data-read-only-ok=""
+          >
+            <div class={shell.cardHead}>
+              <h2 class={shell.cardTitle}>Simulate runway</h2>
+            </div>
+            <p class={shell.cardDesc}>
+              Pre-filled from your savings accounts and expense history. Drag to test changes.
+            </p>
+            <div class={shell.cardBody}>
+              <div class={styles.sliderStack}>
+                <SliderNumberField
+                  id="ef-spend-num"
+                  label="Monthly expenses"
+                  rawValue={spendRaw()}
+                  numericValue={spend()}
+                  min={0}
+                  max={spendSliderMax()}
+                  step={100}
+                  inputMin={0}
+                  inputMax={200000}
+                  prefix={currPrefix()}
+                  inputTestId="emergency-spend-input"
+                  sliderTestId="emergency-spend-slider"
+                  readOnlyOk
+                  onTextChange={(raw, parsed) => {
+                    setSpendRaw(raw)
+                    setSpend(parsed)
+                    setSimulated(true)
+                  }}
+                  onSliderChange={(val) => {
+                    setSpend(val)
+                    setSpendRaw(String(val))
+                    setSimulated(true)
+                  }}
+                />
+
+                <SliderNumberField
+                  id="ef-cash-num"
+                  label="Emergency savings"
+                  rawValue={cashRaw()}
+                  numericValue={cash()}
+                  min={0}
+                  max={cashSliderMax()}
+                  step={250}
+                  inputMin={0}
+                  inputMax={2000000}
+                  prefix={currPrefix()}
+                  inputTestId="emergency-cash-input"
+                  sliderTestId="emergency-cash-slider"
+                  readOnlyOk
+                  onTextChange={(raw, parsed) => {
+                    setCashRaw(raw)
+                    setCash(parsed)
+                    setSimulated(true)
+                  }}
+                  onSliderChange={(val) => {
+                    setCash(val)
+                    setCashRaw(String(val))
+                    setSimulated(true)
+                  }}
+                />
+
+                <div class={styles.sliderField}>
+                  <div class={styles.sliderHead}>
+                    <span class={styles.sliderLabel}>Target coverage</span>
+                    <span class={shell.headerMeta} data-test-id="emergency-target-amount">
+                      Target {wholeMoney(plan().targetAmount, currency())}
+                    </span>
+                  </div>
+                  <div class={styles.presetRow} role="group" aria-label="Target runway months">
+                    <For each={TARGET_PRESETS}>
+                      {(mo) => (
+                        <button
+                          type="button"
+                          class={styles.presetChip}
+                          classList={{ [styles.presetChipActive]: targetMonths() === mo }}
+                          data-test-id={`emergency-target-${mo}`}
+                          data-read-only-ok=""
+                          onClick={() => {
+                            setTargetMonths(mo)
+                          }}
+                        >
+                          {mo} mo
+                        </button>
+                      )}
+                    </For>
+                  </div>
+                </div>
+
+                <SliderNumberField
+                  id="ef-topup-num"
+                  label="Monthly top-up"
+                  rawValue={topUpRaw()}
+                  numericValue={topUp()}
+                  min={0}
+                  max={topUpSliderMax()}
+                  step={50}
+                  inputMin={0}
+                  inputMax={100000}
+                  prefix={currPrefix()}
+                  inputTestId="emergency-topup-input"
+                  sliderTestId="emergency-topup-slider"
+                  readOnlyOk
+                  onTextChange={(raw, parsed) => {
+                    setTopUpRaw(raw)
+                    setTopUp(parsed)
+                  }}
+                  onSliderChange={(val) => {
+                    setTopUp(val)
+                    setTopUpRaw(String(val))
+                  }}
+                />
+              </div>
+            </div>
+          </section>
+
+          {/* Right c-8: Native SVG Segmented Runway Gauge + Funding Trajectory Curve */}
+          <section
+            class={`${shell.card} ${shell.c8} ${styles.mobileFirstChart}`}
+            data-test-id="emergency-runway-card"
+          >
+            <div class={shell.cardHead}>
+              <h2 class={shell.cardTitle}>Coverage runway</h2>
+              <span class={shell.headerMeta} data-test-id="emergency-eta-meta">
+                {etaMeta()}
+              </span>
+            </div>
+            <p class={shell.cardDesc} data-test-id="emergency-chart-lead">
+              {chartLead()}
+            </p>
+
+            <div class={shell.cardBody}>
+              {/* 1) Segmented 12-month Runway Gauge */}
+              <div class={styles.gaugeWrap}>
+                <ChartFrame
+                  sentence={`Emergency runway covers ${runwayDisplay()} toward your ${targetMonths()}-month target of ${wholeMoney(plan().targetAmount, currency())}.`}
+                  testId="emergency-gauge-frame"
+                  ref={bindChartBox}
+                >
+                  <svg
+                    class={styles.chartSvg}
+                    viewBox={`0 0 ${gaugeGeom().GW} ${gaugeGeom().GH}`}
+                    role="img"
+                    aria-label="Emergency fund coverage runway gauge"
+                    data-test-id="emergency-gauge-svg"
+                  >
+                    <For each={gaugeGeom().blocks}>
+                      {(block) => (
+                        <>
+                          <rect
+                            x={block.sx.toFixed(1)}
+                            y={gaugeGeom().barY}
+                            width={gaugeGeom().segW.toFixed(1)}
+                            height={gaugeGeom().barH}
+                            rx="3"
+                            class={styles.gaugeTrack}
+                          />
+                          <Show when={block.fillWidth > 0}>
+                            <rect
+                              x={block.sx.toFixed(1)}
+                              y={gaugeGeom().barY}
+                              width={block.fillWidth.toFixed(1)}
+                              height={gaugeGeom().barH}
+                              rx="3"
+                              class={
+                                isFunded() ? styles.gaugeFillComplete : styles.gaugeFillPrimary
+                              }
+                            />
+                          </Show>
+                        </>
+                      )}
+                    </For>
+
+                    <For each={gaugeGeom().ticks}>
+                      {(m) => {
+                        const anchor = () =>
+                          m === 0 ? 'start' : m === gaugeGeom().maxAxisMo ? 'end' : 'middle'
+                        return (
+                          <text
+                            x={gaugeGeom().moX(m).toFixed(1)}
+                            y={gaugeGeom().barY + gaugeGeom().barH + 18}
+                            text-anchor={anchor()}
+                            class={styles.axisText}
+                          >
+                            {m}m
+                          </text>
+                        )
+                      }}
+                    </For>
+
+                    {/* Crisp neutral target pin */}
+                    <line
+                      x1={gaugeGeom().tgtX.toFixed(1)}
+                      y1="15"
+                      x2={gaugeGeom().tgtX.toFixed(1)}
+                      y2={gaugeGeom().barY + gaugeGeom().barH + 4}
+                      class={isFunded() ? styles.gaugePinLineComplete : styles.gaugePinLine}
+                    />
+                    <circle
+                      cx={gaugeGeom().tgtX.toFixed(1)}
+                      cy="15"
+                      r="3"
+                      class={isFunded() ? styles.gaugePinDotComplete : styles.gaugePinDot}
+                    />
+                    <text
+                      x={gaugeGeom().tgtX.toFixed(1)}
+                      y="10"
+                      text-anchor={gaugeGeom().lblAnchor}
+                      class={styles.endCaption}
+                    >
+                      Target {targetMonths()}m ({wholeMoney(plan().targetAmount, currency())})
+                    </text>
+                  </svg>
+                </ChartFrame>
+              </div>
+
+              {/* 2) Funding Trajectory Curve */}
+              <ChartFrame sentence={chartLead()} testId="emergency-trajectory-frame">
+                <svg
+                  class={styles.chartSvg}
+                  viewBox={`0 0 ${trajGeom().TW} ${trajGeom().TH}`}
+                  role="img"
+                  aria-label="Emergency fund funding trajectory chart"
+                  data-test-id="emergency-trajectory-svg"
+                  onMouseLeave={() => {
+                    setHoverIdx(null)
+                  }}
+                >
+                  <For each={trajGeom().yTicks}>
+                    {(tv) => {
+                      const y = () => trajGeom().yPos(tv)
+                      return (
+                        <>
+                          <line
+                            x1={trajGeom().pad.left}
+                            y1={y().toFixed(1)}
+                            x2={trajGeom().TW - trajGeom().pad.right}
+                            y2={y().toFixed(1)}
+                            class={styles.gridLine}
+                          />
+                          <text
+                            x={trajGeom().pad.left - 8}
+                            y={(y() + 4).toFixed(1)}
+                            text-anchor="end"
+                            class={styles.axisText}
+                          >
+                            {tickMoney(tv, currency())}
+                          </text>
+                        </>
+                      )
+                    }}
+                  </For>
+
+                  <For each={trajGeom().xTicks}>
+                    {(m) => (
+                      <text
+                        x={trajGeom().xPos(m).toFixed(1)}
+                        y={trajGeom().TH - 6}
+                        text-anchor="middle"
+                        class={styles.axisText}
+                      >
+                        {m === 0 ? 'Now' : `+${m}m`}
+                      </text>
+                    )}
+                  </For>
+
+                  {/* Horizontal target threshold line */}
+                  <Show when={spend() > 0}>
+                    <line
+                      x1={trajGeom().pad.left}
+                      y1={trajGeom().ty.toFixed(1)}
+                      x2={trajGeom().TW - trajGeom().pad.right}
+                      y2={trajGeom().ty.toFixed(1)}
+                      class={styles.guideDashed}
+                    />
+                    <text
+                      x={(trajGeom().TW - trajGeom().pad.right + 6).toFixed(1)}
+                      y={(trajGeom().ty + 4).toFixed(1)}
+                      class={styles.endCaption}
+                    >
+                      {targetMonths()}m goal
+                    </text>
+                  </Show>
+
+                  {/* Trajectory area & primary curve */}
+                  <path d={trajGeom().areaPath} class={styles.areaGrowth} />
+                  <path d={trajGeom().linePath} class={styles.linePrimary} />
+
+                  {/* Endpoint dot & direct label */}
+                  <circle
+                    cx={trajGeom().ex.toFixed(1)}
+                    cy={trajGeom().ey.toFixed(1)}
+                    r="4"
+                    class={styles.endpointDot}
+                  />
+                  <Show when={trajGeom().showEndLabel}>
+                    <text
+                      x={(trajGeom().ex + 6).toFixed(1)}
+                      y={(trajGeom().ey + 4).toFixed(1)}
+                      class={styles.endLabel}
+                    >
+                      {compactMoney(trajGeom().lastBalance, currency())}
+                    </text>
+                  </Show>
+
+                  {/* Single warm target crossing marker */}
+                  <Show when={trajGeom().crossing}>
+                    {(c) => (
+                      <>
+                        <circle
+                          cx={c().cx.toFixed(1)}
+                          cy={c().cy.toFixed(1)}
+                          r="4.5"
+                          class={styles.warmMarkerDot}
+                        />
+                        <rect
+                          x={c().bx.toFixed(1)}
+                          y={c().by.toFixed(1)}
+                          width={c().tagW.toFixed(1)}
+                          height="22"
+                          rx="6"
+                          class={styles.tagBg}
+                        />
+                        <circle
+                          cx={(c().bx + 9).toFixed(1)}
+                          cy={(c().by + 11).toFixed(1)}
+                          r="3.2"
+                          class={styles.warmPillDot}
+                        />
+                        <text
+                          x={(c().bx + 17).toFixed(1)}
+                          y={(c().by + 15).toFixed(1)}
+                          class={styles.tagText}
+                        >
+                          {c().label}
+                        </text>
+                      </>
+                    )}
+                  </Show>
+
+                  <Show when={hoverTooltip()}>
+                    {(tip) => (
+                      <line
+                        x1={tip().cx.toFixed(1)}
+                        y1={trajGeom().pad.top}
+                        x2={tip().cx.toFixed(1)}
+                        y2={trajGeom().pad.top + trajGeom().ph}
+                        class={styles.crosshairLine}
+                      />
+                    )}
+                  </Show>
+
+                  <For each={plan().trajectory}>
+                    {(pt, idx) => {
+                      const colW = () =>
+                        Math.max(8, trajGeom().pw / Math.max(1, plan().trajectory.length))
+                      const cx = () => trajGeom().xPos(pt.month)
+                      return (
+                        <rect
+                          x={(cx() - colW() / 2).toFixed(1)}
+                          y={trajGeom().pad.top}
+                          width={colW().toFixed(1)}
+                          height={trajGeom().ph}
+                          class={styles.hitCol}
+                          tabIndex={0}
+                          role="button"
+                          aria-label={`${pt.month === 0 ? 'Today' : `In ${pt.month} months`}: balance ${wholeMoney(pt.balance, currency())}`}
+                          onMouseEnter={() => {
+                            setHoverIdx(idx())
+                          }}
+                          onFocus={() => {
+                            setHoverIdx(idx())
+                          }}
+                          onBlur={() => {
+                            setHoverIdx(null)
+                          }}
+                          onClick={() => {
+                            setHoverIdx(idx())
+                          }}
+                        />
+                      )
+                    }}
+                  </For>
+                </svg>
+
+                <Show when={hoverTooltip()}>
+                  {(tip) => (
+                    <ChartTooltip
+                      visible
+                      xPercent={tip().xPercent}
+                      yPercent={tip().yPercent}
+                      title={tip().title}
+                      entries={tip().entries}
+                    />
+                  )}
+                </Show>
+              </ChartFrame>
+
+              <div class={styles.legendRow}>
+                <span class={styles.legendItem}>
+                  <span class={styles.legendSwatchPrimary} />
+                  Projected fund balance
+                </span>
+                <span class={styles.legendItem}>
+                  <span class={styles.legendSwatchDashed} />
+                  Target threshold
+                </span>
+                <span class={styles.legendItem}>
+                  <span class={styles.warmDot} />
+                  Target crossing
+                </span>
+              </div>
+            </div>
+          </section>
+
+          {/* Full-width c-12: Compact Coverage Tiers Card (3, 6, and 12 months) */}
+          <section class={`${shell.card} ${shell.c12}`} data-test-id="emergency-tiers-card">
+            <div class={shell.cardHead}>
+              <h2 class={shell.cardTitle}>Coverage tiers</h2>
+              <span class={shell.headerMeta}>3, 6, and 12 months of monthly expenses</span>
+            </div>
+            <div class={`${shell.cardBody} ${styles.tierListWrap}`}>
+              <div class={styles.tierList} data-test-id="emergency-tiers-list">
+                <For each={plan().tiers}>
+                  {(tier) => (
+                    <div class={styles.tierRow} data-test-id={`emergency-tier-${tier.months}`}>
+                      <div>
+                        <div class={styles.tierName}>
+                          {tier.label}
+                          <Show when={tier.isTarget}>
+                            <span class={styles.planBadge}>Target</span>
+                          </Show>
+                        </div>
+                        <div class={styles.tierMonths}>{tier.months} months</div>
+                      </div>
+                      <div class={styles.tierBarTrack}>
+                        <div
+                          class={styles.tierBarFill}
+                          classList={{ [styles.tierBarFillComplete]: tier.complete }}
+                          style={{ width: `${tier.coveragePct}%` }}
+                        />
+                      </div>
+                      <div class={styles.tierAmounts}>
+                        {wholeMoney(tier.current, currency())}{' '}
+                        <span>/ {wholeMoney(tier.required, currency())}</span>
+                      </div>
+                      <div
+                        class={styles.tierStatus}
+                        classList={{ [styles.tierStatusComplete]: tier.complete }}
+                      >
+                        {tier.complete ? 'Funded' : `${tier.coveragePct}%`}
+                      </div>
+                    </div>
+                  )}
+                </For>
+              </div>
+            </div>
+          </section>
+        </div>
+      </Show>
+    </div>
+  )
+}

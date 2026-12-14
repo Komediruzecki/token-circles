@@ -1,0 +1,1166 @@
+/* Wave-3c Calculators Redesign shared primitives (Compound Interest, Rent vs. Buy, Emergency Fund).
+   Extends RedesignShell.module.css with strictly camelCase classes, zero backdrop-filter,
+   zero neon glow, zero literal colors, and mobile-first 360px/390px layout safety. */
+
+.calcPage {
+  padding-bottom: 24px;
+}
+
+.calcHeader {
+  padding: 6px 0 8px;
+  margin: -6px 0 14px;
+}
+
+/* 3-cell KPI strip (Emergency Fund) */
+.cols3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.kpiValueInline {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.kpiSubInline {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.warmDot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent-warm);
+  flex-shrink: 0;
+  display: inline-block;
+}
+
+.warmText {
+  color: var(--warning-text);
+  font-weight: 500;
+}
+
+.posText {
+  color: var(--text-positive);
+  font-weight: 500;
+}
+
+/* Mobile sticky live mini-verdict summary bar (0px layout height slot -> zero CLS on scroll) */
+.mobileMiniStickySlot {
+  display: none;
+}
+
+.mobileMiniVerdict {
+  display: none;
+}
+
+.miniPair {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.miniPairRight {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  min-width: 0;
+  text-align: right;
+}
+
+.miniLabel {
+  font-size: 11px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.miniValue {
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary, var(--text));
+  white-space: nowrap;
+}
+
+.miniValuePos {
+  color: var(--text-positive);
+}
+
+/* Synchronized slider + inline numeric field controls */
+.sliderStack {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.subGroupLabel {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+  margin-top: 2px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.subGroupLabel:first-child {
+  padding-top: 0;
+  border-top: 0;
+  margin-top: 0;
+}
+
+.sliderField {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.sliderHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.sliderLabel {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  min-width: 0;
+}
+
+.inlineNumWrap {
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  padding: 0 8px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: var(--bg-secondary);
+  gap: 3px;
+  flex-shrink: 0;
+}
+
+.inlineNumWrap:focus-within {
+  border-color: var(--primary);
+}
+
+.inlineAffix {
+  font-size: 12px;
+  color: var(--text-secondary);
+  user-select: none;
+  flex-shrink: 0;
+}
+
+.inlineNum {
+  width: 76px;
+  height: 100%;
+  border: 0;
+  background: transparent;
+  color: var(--text-primary, var(--text));
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  padding: 0;
+  outline: none;
+  appearance: textfield;
+}
+
+.inlineNumNarrow {
+  width: 48px;
+}
+
+.inlineNum::-webkit-inner-spin-button,
+.inlineNum::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.rangeWrap {
+  display: flex;
+  align-items: center;
+  height: 22px;
+}
+
+.rangeInput {
+  appearance: none;
+  width: 100%;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--budget-bar-bg);
+  cursor: pointer;
+  margin: 0;
+}
+
+.rangeInput:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 4px;
+}
+
+.rangeInput::-webkit-slider-thumb {
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--primary);
+  border: 2px solid var(--card-bg);
+  cursor: pointer;
+}
+
+.rangeInput::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--primary);
+  border: 2px solid var(--card-bg);
+  cursor: pointer;
+}
+
+/* Preset chips (horizon / coverage months) */
+.presetRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.presetChip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: var(--bg-secondary);
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition:
+    background-color var(--motion-fast, 120ms) var(--ease-standard, cubic-bezier(0.2, 0, 0, 1)),
+    border-color var(--motion-fast, 120ms) var(--ease-standard, cubic-bezier(0.2, 0, 0, 1)),
+    color var(--motion-fast, 120ms) var(--ease-standard, cubic-bezier(0.2, 0, 0, 1));
+}
+
+.presetChip:hover {
+  color: var(--text-primary, var(--text));
+  border-color: var(--border-floating, var(--border));
+}
+
+.presetChip:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.presetChipActive {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--on-primary);
+  font-weight: 600;
+}
+
+.presetChipActive:hover {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--on-primary);
+}
+
+/* Advanced progressive disclosure */
+.advToggleRow {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.advDisclosureBtn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 36px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg-secondary);
+  color: var(--text-primary, var(--text));
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--motion-fast, 120ms)
+    var(--ease-standard, cubic-bezier(0.2, 0, 0, 1));
+}
+
+.advDisclosureBtn:hover {
+  background: var(--surface-hover, var(--card-bg));
+}
+
+.advDisclosureBtn:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.advChevron {
+  flex-shrink: 0;
+  color: var(--text-secondary);
+  transition: transform var(--motion-fast, 120ms) var(--ease-standard, cubic-bezier(0.2, 0, 0, 1));
+}
+
+.advChevronOpen {
+  transform: rotate(180deg);
+}
+
+.advGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.advGridFlush {
+  margin-top: 0;
+}
+
+.advGridCompactPair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.numBox {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.numBox label {
+  font-size: 12px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.numInput,
+.boxSelect {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg-secondary);
+  color: var(--text-primary, var(--text));
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.numInput:focus-visible,
+.boxSelect:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -1px;
+}
+
+/* Chart toggle chips (solid azure active + checkmark, matching RetirementRedesign) */
+.chartToggles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.toggleChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 11px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg-secondary);
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background-color var(--motion-fast, 120ms) var(--ease-standard, cubic-bezier(0.2, 0, 0, 1)),
+    border-color var(--motion-fast, 120ms) var(--ease-standard, cubic-bezier(0.2, 0, 0, 1)),
+    color var(--motion-fast, 120ms) var(--ease-standard, cubic-bezier(0.2, 0, 0, 1));
+}
+
+.toggleChip:hover {
+  color: var(--text-primary, var(--text));
+  border-color: var(--border-floating, var(--border));
+}
+
+.toggleChip:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.toggleChipActive {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--on-primary);
+  font-weight: 600;
+}
+
+.toggleChipActive:hover {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--on-primary);
+}
+
+/* Native SVG chart styling */
+.gaugeWrap {
+  margin-bottom: 14px;
+}
+
+.chartSvg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.gridLine {
+  stroke: var(--chart-grid);
+  stroke-width: 1;
+}
+
+.axisText {
+  fill: var(--chart-text);
+  font-family: var(--font-inter);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.endLabel {
+  fill: var(--text-primary, var(--text));
+  font-family: var(--font-inter);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.endCaption {
+  fill: var(--text-secondary);
+  font-family: var(--font-inter);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.linePrimary {
+  fill: none;
+  stroke: var(--primary);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.lineSecondary {
+  fill: none;
+  stroke: var(--text-secondary);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.lineSecondaryContrib {
+  fill: none;
+  stroke: var(--text-secondary);
+  stroke-width: 1.6;
+  opacity: 0.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.lineRentDashed {
+  fill: none;
+  stroke: var(--text-secondary);
+  stroke-width: 2;
+  stroke-dasharray: 6 4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.lineBandDashed {
+  fill: none;
+  stroke: var(--text-secondary);
+  stroke-width: 1.4;
+  stroke-dasharray: 4 4;
+  opacity: 0.72;
+}
+
+.areaContrib {
+  fill: var(--band);
+}
+
+.areaGrowth {
+  fill: var(--chart-primary-bg);
+}
+
+.guideDashed {
+  stroke: var(--border-floating, var(--border));
+  stroke-width: 1;
+  stroke-dasharray: 3 4;
+}
+
+.tagBg {
+  fill: var(--card-bg);
+  stroke: var(--border-floating, var(--border));
+  stroke-width: 1;
+}
+
+.tagText {
+  fill: var(--text-primary, var(--text));
+  font-family: var(--font-inter);
+  font-size: 11.5px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.endpointDot {
+  fill: var(--primary);
+  stroke: var(--card-bg);
+  stroke-width: 2;
+}
+
+.endpointDotSecondary {
+  fill: var(--text-secondary);
+  stroke: var(--card-bg);
+  stroke-width: 1.6;
+}
+
+.warmMarkerDot {
+  fill: var(--accent-warm);
+  stroke: var(--card-bg);
+  stroke-width: 2;
+}
+
+.warmPillDot {
+  fill: var(--accent-warm);
+}
+
+.gaugeTrack {
+  fill: var(--budget-bar-bg);
+}
+
+.gaugeFillPrimary {
+  fill: var(--primary);
+}
+
+.gaugeFillComplete {
+  fill: var(--text-positive);
+}
+
+.gaugePinLine {
+  stroke: var(--text-primary, var(--text));
+  stroke-width: 1.8;
+}
+
+.gaugePinLineComplete {
+  stroke: var(--text-positive);
+  stroke-width: 1.8;
+}
+
+.gaugePinDot {
+  fill: var(--text-primary, var(--text));
+}
+
+.gaugePinDotComplete {
+  fill: var(--text-positive);
+}
+
+.crosshairLine {
+  stroke: var(--border-floating, var(--border));
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+  pointer-events: none;
+}
+
+.hitCol {
+  fill: transparent;
+  cursor: pointer;
+}
+
+.hitCol:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -1px;
+  fill: color-mix(in oklab, var(--primary) 8%, transparent);
+}
+
+/* Inline legend row */
+.legendRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.legendItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.legendSwatchPrimary {
+  width: 14px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--primary);
+  display: inline-block;
+}
+
+.legendSwatchContrib {
+  width: 14px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--text-secondary);
+  opacity: 0.7;
+  display: inline-block;
+}
+
+.legendSwatchDashed {
+  width: 14px;
+  height: 0;
+  border-top: 2px dashed var(--text-secondary);
+  display: inline-block;
+}
+
+/* Compound comparison table */
+.tableBodyWrap {
+  margin-top: 6px;
+}
+
+.dataTable {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13.5px;
+}
+
+.dataTable th {
+  text-align: left;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  padding: 9px 10px;
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+
+.dataTable td {
+  padding: 11px 10px;
+  border-bottom: 1px solid var(--border);
+  vertical-align: middle;
+}
+
+.dataTable tr:last-child td {
+  border-bottom: 0;
+}
+
+.numCol {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.dataTable th.numCol,
+.dataTable td.numCol {
+  text-align: right;
+}
+
+.splitBar {
+  display: flex;
+  height: 7px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--budget-bar-bg);
+  min-width: 88px;
+}
+
+.splitSegContrib {
+  background: var(--text-secondary);
+  opacity: 0.55;
+}
+
+.splitSegGrowth {
+  background: var(--primary);
+}
+
+.mobileOnlyRate {
+  display: none;
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.planBadge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--primary-text);
+  margin-left: 6px;
+}
+
+/* Rent vs. Buy verdict note + compact 2-column comparison */
+.breakdownWrap {
+  margin-top: 16px;
+}
+
+.verdictNote {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  margin-bottom: 14px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--bg-secondary);
+  font-size: 13px;
+  color: var(--text-primary, var(--text));
+}
+
+.verdictNoteSub {
+  color: var(--text-secondary);
+  font-size: 12.5px;
+}
+
+.comparePair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.compareCol {
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.compareCol + .compareCol {
+  border-left: 1px solid var(--border);
+}
+
+.compareColHead {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary, var(--text));
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border);
+}
+
+.kvRow {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 13px;
+}
+
+.kvKey {
+  color: var(--text-secondary);
+  min-width: 0;
+}
+
+.kvValue {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary, var(--text));
+  white-space: nowrap;
+}
+
+.kvTotal {
+  padding-top: 8px;
+  margin-top: 2px;
+  border-top: 1px solid var(--border);
+  font-size: 13.5px;
+}
+
+/* Emergency Fund coverage tier rows */
+.tierListWrap {
+  margin-top: 8px;
+}
+
+.tierList {
+  display: flex;
+  flex-direction: column;
+}
+
+.tierRow {
+  display: grid;
+  grid-template-columns: 148px minmax(0, 1fr) 168px 72px;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.tierRow:first-child {
+  padding-top: 2px;
+}
+
+.tierRow:last-child {
+  border-bottom: 0;
+  padding-bottom: 2px;
+}
+
+.tierName {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text-primary, var(--text));
+}
+
+.tierMonths {
+  font-size: 12px;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.tierBarTrack {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--budget-bar-bg);
+  overflow: hidden;
+}
+
+.tierBarFill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--primary);
+}
+
+.tierBarFillComplete {
+  background: var(--text-positive);
+}
+
+.tierAmounts {
+  text-align: right;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary, var(--text));
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.tierAmounts span {
+  font-weight: 400;
+  color: var(--text-secondary);
+}
+
+.tierStatus {
+  text-align: right;
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.tierStatusComplete {
+  color: var(--text-positive);
+}
+
+/* Error & loading states */
+.loadErrorBanner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  border: 1px solid var(--danger-outline);
+  border-radius: 10px;
+  background: var(--danger-bg);
+  color: var(--danger-text);
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+
+.loadingBlock {
+  min-height: 220px;
+  border-radius: 10px;
+  background: var(--bg-secondary);
+  opacity: 0.65;
+}
+
+/* ============================================================================
+   Responsive Breakpoints (answer-first mobile order, 360px/390px/740x360 safe)
+   ============================================================================ */
+
+@media (max-width: 900px) {
+  .calcGrid {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+
+  .calcGrid > * {
+    grid-column: 1 / -1;
+  }
+
+  .mobileFirstKpi {
+    order: -2;
+  }
+
+  .mobileFirstChart {
+    order: -1;
+  }
+
+  .comparePair {
+    grid-template-columns: 1fr;
+  }
+
+  .compareCol + .compareCol {
+    border-left: 0;
+    border-top: 1px solid var(--border);
+  }
+}
+
+@media (max-width: 768px) {
+  /* Let main h1 scroll cleanly under RailStrip; MobileVerdictBar owns the sticky slot */
+  .calcHeader {
+    position: static;
+    padding: 0;
+    margin: 0 0 12px;
+    min-height: 0;
+  }
+
+  .mobileMiniStickySlot {
+    display: block;
+    position: sticky;
+    top: calc(var(--top-strip-h, 44px) + env(safe-area-inset-top, 0px));
+    z-index: 22;
+    height: 0;
+    overflow: visible;
+  }
+
+  .mobileMiniVerdictVisible {
+    display: flex;
+    background: var(--card-bg);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 8px 12px;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  /* Compact 3-across KPI strip on phones for Emergency Fund */
+  .cols3 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .cols3 > div {
+    padding: 10px 8px;
+    border-bottom: 0;
+  }
+
+  .cols3 > div:nth-child(odd)::before {
+    display: block;
+  }
+
+  .cols3 > div:first-child::before {
+    display: none;
+  }
+
+  .cols3Value {
+    font-size: 16px;
+  }
+
+  .cols3Meta {
+    font-size: 11px;
+  }
+
+  .inlineNumWrap {
+    height: 44px;
+    padding: 0 10px;
+  }
+
+  .inlineNum,
+  .numInput,
+  .boxSelect {
+    font-size: max(16px, 1rem);
+  }
+
+  .inlineNum {
+    width: 82px;
+  }
+
+  .inlineNumNarrow {
+    width: 54px;
+  }
+
+  .numInput,
+  .boxSelect {
+    height: 44px;
+    min-height: 44px;
+  }
+
+  .rangeWrap {
+    height: 40px;
+  }
+
+  .rangeInput::-webkit-slider-thumb {
+    width: 22px;
+    height: 22px;
+  }
+
+  .rangeInput::-moz-range-thumb {
+    width: 22px;
+    height: 22px;
+  }
+
+  .toggleChip,
+  .presetChip,
+  .advDisclosureBtn {
+    min-height: 44px;
+    height: auto;
+    padding: 8px 12px;
+  }
+
+  .advGrid {
+    grid-template-columns: 1fr;
+  }
+
+  .advGridCompactPair {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .tierRow {
+    grid-template-columns: 1fr auto;
+    gap: 6px 10px;
+  }
+
+  .tierBarTrack {
+    grid-column: 1 / -1;
+    order: 3;
+  }
+
+  .tierAmounts {
+    grid-column: 1 / 2;
+    text-align: left;
+    order: 2;
+    font-size: 12px;
+  }
+
+  .tierStatus {
+    order: 1;
+  }
+
+  .hideSm {
+    display: none;
+  }
+
+  .mobileOnlyRate {
+    display: block;
+    margin-top: 2px;
+  }
+
+  .dataTable th,
+  .dataTable td {
+    padding: 9px 4px;
+    font-size: 12.5px;
+  }
+}
+
+/* Short landscape phones (e.g. 740x360) */
+@media (max-width: 768px) and (max-height: 480px) {
+  .calcHeader {
+    position: static;
+    margin-bottom: 8px;
+  }
+}
+
+/* Coarse touch pointers (including landscape touch phones like 852x390) */
+@media (pointer: coarse) {
+  .inlineNum,
+  .numInput,
+  .boxSelect {
+    font-size: max(16px, 1rem);
+  }
+
+  .inlineNumWrap,
+  .numInput,
+  .boxSelect,
+  .toggleChip,
+  .presetChip,
+  .advDisclosureBtn {
+    min-height: 44px;
+  }
+
+  .rangeWrap {
+    height: 40px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .presetChip,
+  .advDisclosureBtn,
+  .advChevron,
+  .toggleChip {
+    transition: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .gridLine {
+    stroke: CanvasText;
+  }
+
+  .linePrimary {
+    stroke: Highlight;
+  }
+
+  .lineSecondary,
+  .lineSecondaryContrib,
+  .lineRentDashed,
+  .lineBandDashed {
+    stroke: CanvasText;
+  }
+
+  .areaGrowth,
+  .gaugeFillPrimary,
+  .gaugeFillComplete {
+    fill: Highlight;
+  }
+}

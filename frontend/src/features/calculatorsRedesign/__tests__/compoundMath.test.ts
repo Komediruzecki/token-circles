@@ -1,0 +1,126 @@
+import { describe, expect, it } from 'vitest'
+import { computeEmergencyPlan, computeRentBuy, DEFAULT_RENT_BUY_INPUT } from '../calcHelpers'
+import { compoundScenarios, DEFAULT_COMPOUND_INPUT, projectCompoundInterest } from '../compoundMath'
+
+describe('compoundMath', () => {
+  it('matches the /api/calculator/compound-interest monthly compounding formula exactly', () => {
+    const res = projectCompoundInterest({
+      principal: 10000,
+      monthlyContribution: 500,
+      annualReturn: 7,
+      years: 10,
+      compoundsPerYear: 12,
+    })
+
+    // Reference loop matching worker/src/routes/calculators.ts
+    let bal = 10000
+    let contrib = 10000
+    for (let y = 1; y <= 10; y++) {
+      for (let m = 0; m < 12; m++) bal = bal * (1 + 0.07 / 12) + 500
+      contrib += 6000
+    }
+
+    expect(res.points).toHaveLength(11)
+    expect(res.points[0]).toEqual({ year: 0, balance: 10000, contributions: 10000, interest: 0 })
+    expect(res.finalBalance).toBe(Math.round(bal))
+    expect(res.totalContributions).toBe(contrib)
+    expect(res.totalInterest).toBe(Math.round(bal - contrib))
+    expect(res.growthMultiple).toBeCloseTo(res.finalBalance / res.totalContributions, 4)
+    expect(res.rule72Years).toBeCloseTo(10.3, 1)
+  })
+
+  it('keeps annual contributions consistent across monthly, quarterly, and annual compounding', () => {
+    const monthly = projectCompoundInterest({ ...DEFAULT_COMPOUND_INPUT, compoundsPerYear: 12 })
+    const quarterly = projectCompoundInterest({ ...DEFAULT_COMPOUND_INPUT, compoundsPerYear: 4 })
+    const annually = projectCompoundInterest({ ...DEFAULT_COMPOUND_INPUT, compoundsPerYear: 1 })
+
+    expect(monthly.totalContributions).toBe(10000 + 500 * 12 * 15)
+    expect(quarterly.totalContributions).toBe(monthly.totalContributions)
+    expect(annually.totalContributions).toBe(monthly.totalContributions)
+
+    // More frequent compounding earns slightly more interest at the same nominal rate.
+    expect(monthly.finalBalance).toBeGreaterThan(quarterly.finalBalance)
+    expect(quarterly.finalBalance).toBeGreaterThan(annually.finalBalance)
+  })
+
+  it("deflates balance and contributions when Today's money (realMode) is enabled", () => {
+    const nominal = projectCompoundInterest({ ...DEFAULT_COMPOUND_INPUT, realMode: false })
+    const real = projectCompoundInterest({
+      ...DEFAULT_COMPOUND_INPUT,
+      annualInflationPct: 2.5,
+      realMode: true,
+    })
+
+    expect(real.finalBalance).toBeLessThan(nominal.finalBalance)
+    expect(real.totalContributions).toBeLessThan(nominal.totalContributions)
+    expect(real.points[0]!.balance).toBe(nominal.points[0]!.balance)
+  })
+
+  it('handles 0% return cleanly without NaN or infinite Rule of 72', () => {
+    const res = projectCompoundInterest({
+      principal: 5000,
+      monthlyContribution: 200,
+      annualReturn: 0,
+      years: 5,
+    })
+
+    expect(res.finalBalance).toBe(5000 + 200 * 12 * 5)
+    expect(res.totalInterest).toBe(0)
+    expect(res.growthMultiple).toBe(1)
+    expect(res.rule72Years).toBeNull()
+  })
+
+  it('builds 4%, 6%, and 8% scenario bands plus a sorted active Your plan row when rate differs', () => {
+    const bundle = compoundScenarios({ ...DEFAULT_COMPOUND_INPUT, annualReturn: 7 })
+    expect(bundle.rows.map((r) => r.name)).toEqual([
+      'Conservative',
+      'Moderate',
+      'Your plan',
+      'Optimistic',
+    ])
+    expect(bundle.rows.filter((r) => r.isCurrent)).toHaveLength(1)
+    expect(bundle.rows.find((r) => r.isCurrent)?.rate).toBe(7)
+    expect(bundle.optimistic[bundle.optimistic.length - 1]!.balance).toBeGreaterThan(
+      bundle.conservative[bundle.conservative.length - 1]!.balance
+    )
+
+    // When rate equals 6%, Moderate is active and no duplicate Your plan row is inserted.
+    const exact6 = compoundScenarios({ ...DEFAULT_COMPOUND_INPUT, annualReturn: 6 })
+    expect(exact6.rows).toHaveLength(3)
+    expect(exact6.rows.find((r) => r.name === 'Moderate')?.isCurrent).toBe(true)
+  })
+})
+
+describe('computeRentBuy and computeEmergencyPlan helpers', () => {
+  it('computes default Rent vs. Buy break-even and multiplies monthly HOA by 12', () => {
+    const base = computeRentBuy(DEFAULT_RENT_BUY_INPUT)
+    expect(base.rows).toHaveLength(30)
+    expect(base.breakEvenYear).not.toBeNull()
+    expect(base.breakEvenYear!).toBeGreaterThan(1)
+    expect(base.breakEvenYear!).toBeLessThan(30)
+    expect(base.winner).toBe('buy')
+
+    const higherHoa = computeRentBuy({ ...DEFAULT_RENT_BUY_INPUT, hoa: 300 })
+    // +100/mo HOA over 30 years adds exactly 100 * 12 * 30 = 36,000 to cumulative buy cost.
+    expect(higherHoa.last.buyCumulative - base.last.buyCumulative).toBeCloseTo(36000, 2)
+  })
+
+  it('computes Emergency Fund runway, exact gap, crossing months, and 3/6/12-month tiers', () => {
+    const plan = computeEmergencyPlan({
+      monthlyExpenses: 2400,
+      currentCash: 11500,
+      targetMonths: 6,
+      monthlyTopUp: 500,
+    })
+
+    expect(plan.runwayMonths).toBeCloseTo(11500 / 2400, 4)
+    expect(plan.targetAmount).toBe(14400)
+    expect(plan.gap).toBe(2900)
+    expect(plan.monthsToTarget).toBe(6)
+    expect(plan.tiers.map((t) => [t.label, t.months, t.complete])).toEqual([
+      ['Starter', 3, true],
+      ['Standard', 6, false],
+      ['Conservative', 12, false],
+    ])
+  })
+})
