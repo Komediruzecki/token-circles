@@ -1,0 +1,935 @@
+/**
+ * TransactionDetailDrawer: flat 420px right slide-over on desktop and keyboard-aware bottom sheet
+ * on mobile (<= 768px), matching AccountDetailDrawer 1:1. Handles Add, Edit, Copy/Duplicate, and
+ * read-only inspection of foreign-profile or view-only entries.
+ */
+import { createMemo, For, Match, onCleanup, Show, Switch } from 'solid-js'
+import { formatDate } from '../../../../shared/dateFormat'
+import ConfirmButton from '../../components/ConfirmButton'
+import { Field, FormNotice, SubmitButton } from '../../components/form'
+import { Writable } from '../../components/WriteGate'
+import { accountTypeBadge } from '../../core/accountTypes'
+import { formatCurrency, getLocalCurrency } from '../../core/api'
+import { receiptsLocked } from '../../core/billingStore'
+import { isImported, transactionDeleteLine } from '../../core/deleteDisclosure'
+import { handFocusTo } from '../../core/domFocus'
+import { useSheetViewport } from '../../core/visualViewport'
+import { dialogFocus } from '../../utils/dialogFocus'
+import shell from '../redesignShell/RedesignShell.module.css'
+import styles from './TransactionsRedesign.module.css'
+import type { Form } from '../../components/form'
+import type { Category, Receipt, Tag, Transaction, TransactionType } from '../../types/models'
+import type { TransactionFormValues } from '../transactionForm'
+
+const CURRENCY_CODES = ['USD', 'EUR', 'GBP', 'JPY', 'CAD', 'AUD', 'CHF', 'CNY', 'INR'] as const
+
+function AccountsDidNotLoad(props: {
+  onRetry: () => void
+  focusTarget: () => HTMLElement | undefined
+}) {
+  let retry: HTMLButtonElement | undefined
+  onCleanup(() => {
+    handFocusTo(props.focusTarget(), retry)
+  })
+  return (
+    <div class={styles.inlineActionRow} data-test-id="tx-accounts-failed">
+      <span class={styles.inlineHint}>Accounts did not load.</span>
+      <button
+        ref={retry}
+        type="button"
+        class={shell.btnSecondary}
+        data-test-id="tx-accounts-retry"
+        onClick={() => {
+          props.onRetry()
+        }}
+      >
+        Try again
+      </button>
+    </div>
+  )
+}
+
+export interface TransactionDetailDrawerProps {
+  mode: 'add' | 'edit' | 'copy' | 'readonly'
+  transaction: Transaction | null
+  readOnlyReason: string | null
+  txForm: Form<TransactionFormValues>
+  filteredCategories: Category[]
+  formAccounts: Array<{ id: number; name: string; type: string }>
+  accountsAreIn: boolean
+  accountsFailed: boolean
+  onRetryAccounts: () => void
+  onCreateCashAccount: () => Promise<void>
+  ownTags: Tag[]
+  formTags: Tag[]
+  onAddTag: (tag: Tag) => void
+  onRemoveTag: (id: number) => void
+  onAddTagByName: (input: HTMLInputElement) => Promise<void>
+  reconciled: boolean
+  onToggleReconciled: () => void
+  existingReceipt: Receipt | null
+  selectedFile: File | null
+  receiptPreviewUrl: string | null
+  onReceiptFileSelect: (event: Event) => void
+  onViewReceipt: (tx: Transaction) => void
+  onRemoveReceipt: () => Promise<void>
+  showMore: boolean
+  onToggleMore: () => void
+  onChooseType: (next: TransactionType) => void
+  onDuplicate: (tx: Transaction) => void
+  onDelete: (tx: Transaction) => Promise<void>
+  onClose: () => void
+}
+
+export default function TransactionDetailDrawer(props: TransactionDetailDrawerProps) {
+  useSheetViewport(() => true)
+
+  let accountFieldRef: HTMLDivElement | undefined
+
+  const isReadOnly = () => props.mode === 'readonly'
+  const isEditing = () => props.mode === 'edit' && props.transaction !== null
+  const currentType = () => props.txForm.values.type
+
+  const headingTitle = createMemo(() => {
+    if (props.mode === 'add') return 'Add transaction'
+    if (props.mode === 'copy') return 'Duplicate transaction'
+    const desc = props.txForm.values.description.trim()
+    return desc || 'Edit transaction'
+  })
+
+  const headingSub = createMemo(() => {
+    const rawDate = props.txForm.values.date
+    if (rawDate) return formatDate(rawDate, 'dayLong')
+    return props.mode === 'add' ? 'New entry' : 'Transaction details'
+  })
+
+  const heroAmountLabel = createMemo(() => {
+    const num = Number(props.txForm.values.amount)
+    const val = Number.isFinite(num) ? Math.abs(num) : 0
+    const cur = props.txForm.values.currency || getLocalCurrency()
+    const formatted = formatCurrency(val, cur)
+    if (currentType() === 'income') return `+${formatted}`
+    if (currentType() === 'expense') return `-${formatted}`
+    return formatted
+  })
+
+  const unpickedTags = createMemo(() =>
+    props.ownTags.filter((tag) => !props.formTags.some((t) => t.id === tag.id))
+  )
+
+  const currentTag = (tag: Tag): Tag => props.ownTags.find((t) => t.id === tag.id) ?? tag
+
+  const extraCurrency = createMemo(() => {
+    const cur = props.txForm.values.currency
+    return cur && !(CURRENCY_CODES as readonly string[]).includes(cur) ? cur : null
+  })
+
+  return (
+    <div
+      class={styles.overlay}
+      data-test-id="tx-modal"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) props.onClose()
+      }}
+    >
+      <div
+        ref={(el) => {
+          dialogFocus(el, { onEscape: props.onClose })
+        }}
+        class={styles.sheet}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="tx-drawer-title"
+        data-test-id="tx-detail-drawer"
+        onClick={(e) => {
+          e.stopPropagation()
+        }}
+      >
+        <div class={styles.sheetHandle} aria-hidden="true" />
+        <div class={styles.drawerHead}>
+          <div class={styles.drawerIdentity}>
+            <h2 id="tx-drawer-title" class={styles.drawerTitle}>
+              {headingTitle()}
+            </h2>
+            <div class={styles.drawerSub}>{headingSub()}</div>
+          </div>
+          <button
+            type="button"
+            class={styles.drawerClose}
+            aria-label="Close transaction details"
+            data-test-id="tx-drawer-close"
+            onClick={() => {
+              props.onClose()
+            }}
+          >
+            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+              <path
+                d="M6 6l12 12M18 6L6 18"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+              />
+            </svg>
+          </button>
+        </div>
+
+        <div class={styles.drawerBody}>
+          <div class={styles.drawerHero}>
+            <div
+              class={styles.drawerHeroAmount}
+              classList={{
+                [styles.toneIncome]: currentType() === 'income',
+                [styles.toneExpense]: currentType() === 'expense',
+                [styles.toneTransfer]: currentType() === 'transfer',
+              }}
+              data-test-id="tx-drawer-hero-amount"
+            >
+              {heroAmountLabel()}
+            </div>
+
+            <div
+              class={styles.segType}
+              role="group"
+              aria-label="Transaction type"
+              data-test-id="tx-type-selector"
+            >
+              <button
+                type="button"
+                class={styles.segBtn}
+                classList={{ [styles.segBtnActive]: currentType() === 'expense' }}
+                aria-pressed={currentType() === 'expense'}
+                disabled={isReadOnly()}
+                data-test-id="tx-type-expense"
+                onClick={() => {
+                  props.onChooseType('expense')
+                }}
+              >
+                Expense
+              </button>
+              <button
+                type="button"
+                class={styles.segBtn}
+                classList={{ [styles.segBtnActive]: currentType() === 'income' }}
+                aria-pressed={currentType() === 'income'}
+                disabled={isReadOnly()}
+                data-test-id="tx-type-income"
+                onClick={() => {
+                  props.onChooseType('income')
+                }}
+              >
+                Income
+              </button>
+              <button
+                type="button"
+                class={styles.segBtn}
+                classList={{ [styles.segBtnActive]: currentType() === 'transfer' }}
+                aria-pressed={currentType() === 'transfer'}
+                disabled={isReadOnly()}
+                data-test-id="tx-type-transfer"
+                onClick={() => {
+                  props.onChooseType('transfer')
+                }}
+              >
+                Transfer
+              </button>
+            </div>
+          </div>
+
+          <Show when={isReadOnly() && props.readOnlyReason}>
+            {(reason) => (
+              <div class={styles.readOnlyNotice} role="status" data-test-id="tx-readonly-notice">
+                {reason()}
+              </div>
+            )}
+          </Show>
+
+          <form id="tx-drawer-form" class={styles.drawerForm} {...props.txForm.attrs}>
+            <FormNotice form={props.txForm} testId="tx-form-notice" />
+
+            <Field
+              form={props.txForm}
+              name="description"
+              label="Description"
+              class={styles.fieldGroup}
+              labelClass={styles.fieldLabel}
+            >
+              {(control) => (
+                <input
+                  {...control}
+                  type="text"
+                  class={styles.fieldControl}
+                  data-test-id="tx-description"
+                  placeholder="Merchant or short note"
+                  disabled={isReadOnly()}
+                  value={props.txForm.values.description}
+                  onInput={(e) => props.txForm.set('description', e.currentTarget.value)}
+                  required
+                />
+              )}
+            </Field>
+
+            <div class={styles.fieldGrid2}>
+              <Field
+                form={props.txForm}
+                name="amount"
+                label="Amount"
+                class={styles.fieldGroup}
+                labelClass={styles.fieldLabel}
+              >
+                {(control) => (
+                  <input
+                    {...control}
+                    type="number"
+                    inputmode="decimal"
+                    step="0.01"
+                    class={styles.fieldControl}
+                    data-test-id="tx-amount"
+                    placeholder="0.00"
+                    disabled={isReadOnly()}
+                    value={props.txForm.values.amount}
+                    onInput={(e) => props.txForm.set('amount', e.currentTarget.value)}
+                    required
+                  />
+                )}
+              </Field>
+
+              <Field
+                form={props.txForm}
+                name="date"
+                label="Date"
+                class={styles.fieldGroup}
+                labelClass={styles.fieldLabel}
+              >
+                {(control) => (
+                  <input
+                    {...control}
+                    type="date"
+                    class={styles.fieldControl}
+                    data-test-id="tx-date"
+                    disabled={isReadOnly()}
+                    value={props.txForm.values.date}
+                    onInput={(e) => props.txForm.set('date', e.currentTarget.value)}
+                    required
+                  />
+                )}
+              </Field>
+            </div>
+
+            <Show
+              when={currentType() !== 'transfer'}
+              fallback={
+                <Field
+                  form={props.txForm}
+                  name="transfer_account_id"
+                  label="To account"
+                  class={styles.fieldGroup}
+                  labelClass={styles.fieldLabel}
+                >
+                  {(control) => (
+                    <select
+                      {...control}
+                      class={styles.fieldControl}
+                      data-test-id="tx-transfer-account"
+                      disabled={isReadOnly()}
+                      value={props.txForm.values.transfer_account_id ?? ''}
+                      onInput={(e) => {
+                        const val = e.currentTarget.value
+                        props.txForm.set('transfer_account_id', val ? parseInt(val, 10) : null)
+                      }}
+                    >
+                      <option value="">Select destination...</option>
+                      <For each={props.formAccounts}>
+                        {(acct) => (
+                          <option
+                            value={String(acct.id)}
+                            selected={acct.id === props.txForm.values.transfer_account_id}
+                          >
+                            {acct.name}
+                          </option>
+                        )}
+                      </For>
+                    </select>
+                  )}
+                </Field>
+              }
+            >
+              <Field
+                form={props.txForm}
+                name="category_id"
+                label="Category"
+                class={styles.fieldGroup}
+                labelClass={styles.fieldLabel}
+              >
+                {(control) => (
+                  <select
+                    {...control}
+                    class={styles.fieldControl}
+                    data-test-id="tx-category"
+                    disabled={isReadOnly()}
+                    value={props.txForm.values.category_id ?? ''}
+                    onChange={(e) => {
+                      const val = e.currentTarget.value
+                      props.txForm.set('category_id', val !== '' ? parseInt(val, 10) : null)
+                    }}
+                  >
+                    <option value="">Uncategorized</option>
+                    <For each={props.filteredCategories}>
+                      {(cat) => (
+                        <option
+                          value={cat.id}
+                          selected={cat.id === props.txForm.values.category_id}
+                        >
+                          {cat.name}
+                        </option>
+                      )}
+                    </For>
+                  </select>
+                )}
+              </Field>
+            </Show>
+
+            <div ref={accountFieldRef} tabindex="-1">
+              <Field
+                form={props.txForm}
+                name="account_id"
+                group={props.formAccounts.length === 0}
+                label={currentType() === 'transfer' ? 'From account' : 'Account'}
+                class={styles.fieldGroup}
+                labelClass={styles.fieldLabel}
+              >
+                {(control) => (
+                  <Show
+                    when={props.formAccounts.length > 0}
+                    fallback={
+                      <div {...control}>
+                        <Switch
+                          fallback={
+                            <select
+                              class={styles.fieldControl}
+                              data-test-id="tx-account-loading"
+                              disabled
+                            >
+                              <option>Loading accounts...</option>
+                            </select>
+                          }
+                        >
+                          <Match when={props.accountsFailed}>
+                            <AccountsDidNotLoad
+                              onRetry={props.onRetryAccounts}
+                              focusTarget={() => accountFieldRef}
+                            />
+                          </Match>
+                          <Match when={props.accountsAreIn}>
+                            <div class={styles.inlineActionRow}>
+                              <span class={styles.inlineHint}>No accounts yet.</span>
+                              <Show when={!isReadOnly()}>
+                                <button
+                                  type="button"
+                                  class={shell.btnPrimary}
+                                  data-test-id="tx-create-cash-account"
+                                  onClick={() => {
+                                    void props.onCreateCashAccount()
+                                  }}
+                                >
+                                  Create a "Cash" account
+                                </button>
+                              </Show>
+                            </div>
+                          </Match>
+                        </Switch>
+                      </div>
+                    }
+                  >
+                    <select
+                      {...control}
+                      class={styles.fieldControl}
+                      data-test-id="tx-account"
+                      disabled={isReadOnly()}
+                      value={props.txForm.values.account_id ?? ''}
+                      onInput={(e) => {
+                        const val = e.currentTarget.value
+                        props.txForm.set('account_id', val ? parseInt(val, 10) : null)
+                      }}
+                    >
+                      <option value="">Select account...</option>
+                      <For each={props.formAccounts}>
+                        {(acct) => (
+                          <option
+                            value={String(acct.id)}
+                            selected={acct.id === props.txForm.values.account_id}
+                          >
+                            {acct.name} ({accountTypeBadge(acct.type)})
+                          </option>
+                        )}
+                      </For>
+                    </select>
+                  </Show>
+                )}
+              </Field>
+            </div>
+
+            {/* Tags */}
+            <div class={styles.fieldGroup}>
+              <span class={styles.fieldLabel}>Tags</span>
+              <Show when={props.formTags.length > 0}>
+                <div class={styles.tagChipsWrap} data-test-id="tx-tag-chips">
+                  <For each={props.formTags}>
+                    {(tag) => (
+                      <span class={styles.chip} data-test-id="tx-tag-chip">
+                        <span
+                          class={styles.tagDotSm}
+                          style={{ background: currentTag(tag).color || 'var(--primary)' }}
+                          aria-hidden="true"
+                        />
+                        {currentTag(tag).name}
+                        <Show when={!isReadOnly()}>
+                          <button
+                            type="button"
+                            class={styles.chipRemove}
+                            aria-label={`Remove tag ${currentTag(tag).name}`}
+                            onClick={() => {
+                              props.onRemoveTag(tag.id)
+                            }}
+                          >
+                            <svg
+                              width="12"
+                              height="12"
+                              fill="none"
+                              stroke="currentColor"
+                              stroke-width="2"
+                              viewBox="0 0 24 24"
+                              aria-hidden="true"
+                            >
+                              <path d="M6 18L18 6M6 6l12 12" stroke-linecap="round" />
+                            </svg>
+                          </button>
+                        </Show>
+                      </span>
+                    )}
+                  </For>
+                </div>
+              </Show>
+              <Show when={!isReadOnly() && unpickedTags().length > 0}>
+                <div class={styles.tagChipsWrap} data-test-id="tx-tag-options">
+                  <For each={unpickedTags()}>
+                    {(tag) => (
+                      <button
+                        type="button"
+                        class={styles.tagOptionBtn}
+                        aria-label={`Add tag ${tag.name}`}
+                        onClick={() => {
+                          props.onAddTag(tag)
+                        }}
+                      >
+                        <svg
+                          width="11"
+                          height="11"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="2"
+                          viewBox="0 0 24 24"
+                          aria-hidden="true"
+                        >
+                          <path d="M12 5v14M5 12h14" stroke-linecap="round" />
+                        </svg>
+                        {tag.name}
+                      </button>
+                    )}
+                  </For>
+                </div>
+              </Show>
+              <Show when={!isReadOnly()}>
+                <input
+                  type="text"
+                  class={styles.fieldControl}
+                  data-test-id="tx-tag-new-input"
+                  aria-label="Add a tag"
+                  placeholder="Type tag name, press Enter..."
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault()
+                      void props.onAddTagByName(e.currentTarget)
+                    }
+                  }}
+                />
+              </Show>
+            </div>
+
+            {/* Notes */}
+            <Field
+              form={props.txForm}
+              name="notes"
+              label="Notes"
+              class={styles.fieldGroup}
+              labelClass={styles.fieldLabel}
+            >
+              {(control) => (
+                <textarea
+                  {...control}
+                  class={styles.fieldControl}
+                  data-test-id="tx-notes"
+                  rows="2"
+                  placeholder="Optional reference or context"
+                  disabled={isReadOnly()}
+                  value={props.txForm.values.notes}
+                  onInput={(e) => props.txForm.set('notes', e.currentTarget.value)}
+                />
+              )}
+            </Field>
+
+            {/* Reconciled switch */}
+            <div class={styles.toggleRow}>
+              <div class={styles.toggleCopy}>
+                <span class={styles.toggleTitle}>Reconciled</span>
+                <span class={styles.toggleHint}>Matched against your bank statement</span>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                class={styles.switchBtn}
+                aria-checked={props.reconciled}
+                aria-label="Toggle reconciled status"
+                data-test-id="tx-reconciled-switch"
+                disabled={isReadOnly()}
+                onClick={() => {
+                  props.onToggleReconciled()
+                }}
+              />
+            </div>
+
+            {/* Receipt */}
+            <div class={styles.fieldGroup}>
+              <span class={styles.fieldLabel}>Receipt</span>
+              <div class={styles.receiptBox}>
+                <Show when={props.receiptPreviewUrl}>
+                  {(url) => (
+                    <>
+                      <Show
+                        when={(
+                          props.selectedFile?.type ||
+                          props.existingReceipt?.file_type ||
+                          ''
+                        ).startsWith('image/')}
+                      >
+                        <img src={url()} alt="Receipt preview" class={styles.receiptThumb} />
+                      </Show>
+                      <div class={styles.receiptRow}>
+                        <span class={styles.receiptName}>
+                          <svg
+                            width="14"
+                            height="14"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="2"
+                            viewBox="0 0 24 24"
+                            aria-hidden="true"
+                          >
+                            <path
+                              stroke-linecap="round"
+                              stroke-linejoin="round"
+                              d="M21.44 11.05l-9.19 9.19a6 6 0 01-8.49-8.49l9.19-9.19a4 4 0 015.66 5.66l-9.2 9.19a2 2 0 01-2.83-2.83l8.49-8.48"
+                            />
+                          </svg>
+                          {props.selectedFile?.name ||
+                            props.existingReceipt?.original_name ||
+                            'Attached receipt'}
+                        </span>
+                        <div class={styles.receiptActionBtns}>
+                          <Show when={props.existingReceipt && props.transaction}>
+                            <button
+                              type="button"
+                              class={shell.btnSecondary}
+                              onClick={() => {
+                                if (props.transaction) props.onViewReceipt(props.transaction)
+                              }}
+                            >
+                              View
+                            </button>
+                          </Show>
+                          <Show when={!isReadOnly()}>
+                            <button
+                              type="button"
+                              class={shell.btnSecondary}
+                              onClick={() => {
+                                void props.onRemoveReceipt()
+                              }}
+                            >
+                              Remove
+                            </button>
+                          </Show>
+                        </div>
+                      </div>
+                    </>
+                  )}
+                </Show>
+
+                <Show when={!isReadOnly()}>
+                  <Show
+                    when={!receiptsLocked()}
+                    fallback={
+                      <a
+                        class={styles.receiptUploadLabel}
+                        href="#settings"
+                        data-test-id="tx-receipt-locked"
+                      >
+                        Receipts require Premium. Upgrade in Settings
+                      </a>
+                    }
+                  >
+                    <label
+                      class={styles.receiptUploadLabel}
+                      for="tx-drawer-receipt-file"
+                      data-test-id="tx-receipt-label"
+                    >
+                      <svg
+                        width="15"
+                        height="15"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        viewBox="0 0 24 24"
+                        aria-hidden="true"
+                      >
+                        <path
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"
+                        />
+                      </svg>
+                      {props.receiptPreviewUrl ? 'Replace receipt' : 'Upload receipt'}
+                    </label>
+                    <input
+                      id="tx-drawer-receipt-file"
+                      type="file"
+                      class={styles.receiptFileInput}
+                      accept="image/*,.pdf"
+                      onChange={(e) => {
+                        props.onReceiptFileSelect(e)
+                      }}
+                    />
+                  </Show>
+                </Show>
+              </div>
+            </div>
+
+            {/* Currency / FX and Counterparty details */}
+            <button
+              type="button"
+              class={styles.moreToggle}
+              data-test-id="tx-advanced-toggle"
+              aria-expanded={props.showMore}
+              onClick={() => {
+                props.onToggleMore()
+              }}
+            >
+              <svg
+                width="14"
+                height="14"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                viewBox="0 0 24 24"
+                class={styles.moreChevron}
+                classList={{ [styles.moreChevronOpen]: props.showMore }}
+                aria-hidden="true"
+              >
+                <path d="M9 18l6-6-6-6" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+              {props.showMore ? 'Hide currency and counterparties' : 'Currency and counterparties'}
+            </button>
+
+            <Show when={props.showMore}>
+              <div class={styles.fieldGrid2}>
+                <Field
+                  form={props.txForm}
+                  name="currency"
+                  label="Currency"
+                  class={styles.fieldGroup}
+                  labelClass={styles.fieldLabel}
+                >
+                  {(control) => (
+                    <select
+                      {...control}
+                      class={styles.fieldControl}
+                      data-test-id="tx-currency"
+                      disabled={isReadOnly()}
+                      value={props.txForm.values.currency}
+                      onInput={(e) => props.txForm.set('currency', e.currentTarget.value)}
+                    >
+                      <For each={CURRENCY_CODES}>
+                        {(code) => <option value={code}>{code}</option>}
+                      </For>
+                      <Show when={extraCurrency()}>
+                        {(code) => <option value={code()}>{code()}</option>}
+                      </Show>
+                    </select>
+                  )}
+                </Field>
+
+                <Field
+                  form={props.txForm}
+                  name="exchange_rate"
+                  label="Exchange rate"
+                  class={styles.fieldGroup}
+                  labelClass={styles.fieldLabel}
+                >
+                  {(control) => (
+                    <input
+                      {...control}
+                      type="number"
+                      inputmode="decimal"
+                      step="0.0001"
+                      class={styles.fieldControl}
+                      data-test-id="tx-exchange-rate"
+                      disabled={isReadOnly()}
+                      value={props.txForm.values.exchange_rate}
+                      onInput={(e) => props.txForm.set('exchange_rate', e.currentTarget.value)}
+                    />
+                  )}
+                </Field>
+              </div>
+
+              <Field
+                form={props.txForm}
+                name="amount_local"
+                label={`Amount in ${getLocalCurrency()}`}
+                class={styles.fieldGroup}
+                labelClass={styles.fieldLabel}
+              >
+                {(control) => (
+                  <input
+                    {...control}
+                    type="number"
+                    inputmode="decimal"
+                    step="0.01"
+                    class={styles.fieldControl}
+                    data-test-id="tx-amount-local"
+                    placeholder="Leave blank if already in base currency"
+                    disabled={isReadOnly()}
+                    value={props.txForm.values.amount_local}
+                    onInput={(e) => props.txForm.set('amount_local', e.currentTarget.value)}
+                  />
+                )}
+              </Field>
+
+              <div class={styles.fieldGrid2}>
+                <Field
+                  form={props.txForm}
+                  name="beneficiary"
+                  label="Beneficiary"
+                  class={styles.fieldGroup}
+                  labelClass={styles.fieldLabel}
+                >
+                  {(control) => (
+                    <input
+                      {...control}
+                      type="text"
+                      class={styles.fieldControl}
+                      data-test-id="tx-beneficiary"
+                      placeholder="Who you paid"
+                      disabled={isReadOnly()}
+                      value={props.txForm.values.beneficiary}
+                      onInput={(e) => props.txForm.set('beneficiary', e.currentTarget.value)}
+                    />
+                  )}
+                </Field>
+
+                <Field
+                  form={props.txForm}
+                  name="payor"
+                  label="Payor"
+                  class={styles.fieldGroup}
+                  labelClass={styles.fieldLabel}
+                >
+                  {(control) => (
+                    <input
+                      {...control}
+                      type="text"
+                      class={styles.fieldControl}
+                      data-test-id="tx-payor"
+                      placeholder="Who paid you"
+                      disabled={isReadOnly()}
+                      value={props.txForm.values.payor}
+                      onInput={(e) => props.txForm.set('payor', e.currentTarget.value)}
+                    />
+                  )}
+                </Field>
+              </div>
+            </Show>
+          </form>
+        </div>
+
+        {/* Pinned footer outside <form> so ConfirmButton and secondary buttons never submit */}
+        <div class={styles.drawerFooter}>
+          <Show
+            when={!isReadOnly()}
+            fallback={
+              <button
+                type="button"
+                class={shell.btnSecondary}
+                data-test-id="tx-cancel-btn"
+                onClick={() => {
+                  props.onClose()
+                }}
+              >
+                Close
+              </button>
+            }
+          >
+            <div class={styles.drawerFooterGroup}>
+              <Show
+                when={isEditing() && props.transaction}
+                fallback={
+                  <button
+                    type="button"
+                    class={shell.btnSecondary}
+                    data-test-id="tx-cancel-btn"
+                    onClick={() => {
+                      props.onClose()
+                    }}
+                  >
+                    Cancel
+                  </button>
+                }
+              >
+                <Writable>
+                  <button
+                    type="button"
+                    class={shell.btnSecondary}
+                    data-test-id="tx-duplicate-btn"
+                    onClick={() => {
+                      if (props.transaction) props.onDuplicate(props.transaction)
+                    }}
+                  >
+                    Duplicate
+                  </button>
+                  <ConfirmButton
+                    class={styles.dangerBtn}
+                    data-test-id="tx-delete-btn"
+                    aria-label={`Delete ${props.transaction!.description || 'transaction'}`}
+                    title={`Delete transaction "${props.transaction!.description}"?`}
+                    message={transactionDeleteLine(1, isImported(props.transaction!) ? 1 : 0)}
+                    label="Delete"
+                    onConfirm={() => props.onDelete(props.transaction!)}
+                  />
+                </Writable>
+              </Show>
+            </div>
+
+            <Writable>
+              <SubmitButton
+                form="tx-drawer-form"
+                class={shell.btnPrimary}
+                data-test-id="tx-save-btn"
+                busy={props.txForm.submitting()}
+              >
+                {isEditing() ? 'Save changes' : 'Save transaction'}
+              </SubmitButton>
+            </Writable>
+          </Show>
+        </div>
+      </div>
+    </div>
+  )
+}

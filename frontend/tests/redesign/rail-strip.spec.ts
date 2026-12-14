@@ -19,6 +19,44 @@ const stripName = (page: Page) => strip(page).locator('[class*="_strip-name_"]')
 const box = async (target: Locator) => (await target.boundingBox())!
 const title = (page: Page) => page.locator('main h1').filter({ visible: true })
 
+/**
+ * Transactions as the page receives them, repeated so the compact redesigned ledger runs past
+ * 1.5 viewports on a tall phone when the scroll-sweep tests exercise the top strip. Served to
+ * this page only: the database is not touched.
+ */
+async function moreTransactions(page: Page) {
+  await page.route(
+    (url) => url.pathname === '/api/transactions',
+    async (route) => {
+      if (route.request().method() !== 'GET') return route.fallback()
+      try {
+        const response = await route.fetch()
+        const payload = (await response.json()) as
+          { id: number; description?: string }[] | { rows?: { id: number; description?: string }[] }
+        const list = Array.isArray(payload) ? payload : (payload.rows ?? [])
+        const copies = [1, 2, 3].flatMap((n) =>
+          list.map((tx) => ({
+            ...tx,
+            id: tx.id + n * 100000,
+            description: `${tx.description ?? 'Entry'} ${n + 1}`,
+          }))
+        )
+        const merged = [...list, ...copies]
+        await route.fulfill({
+          response,
+          json: Array.isArray(payload) ? merged : { ...payload, rows: merged },
+        })
+      } catch {
+        // Test tore down while a background refetch was still in flight.
+      }
+    }
+  )
+}
+
+test.afterEach(async ({ page }) => {
+  await page.unrouteAll({ behavior: 'ignoreErrors' })
+})
+
 /** Scrolls the window to `y` and waits for the frame after, where the strip has read it. */
 async function scrollTo(page: Page, y: number) {
   await page.evaluate(async (to) => {
@@ -76,8 +114,10 @@ for (const viewport of PHONES) {
     test('starts the page 12 px under the strip, and lets nothing scroll between it and the toggle', async ({
       page,
     }) => {
+      await moreTransactions(page)
       await openGate(page, { insets: PORTRAIT_INSETS, hash: 'transactions' })
       await expect(title(page)).toBeVisible({ timeout: 30000 })
+      await expect(page.getByTestId('transactions-row').first()).toBeVisible({ timeout: 30000 })
       const edge = 44 + 47
       const padding = await page
         .locator('main')
@@ -109,8 +149,10 @@ for (const viewport of PHONES) {
     test(`names the page once its title has gone under the strip, and only then${viewport.width === 390 ? ' @smoke' : ''}`, async ({
       page,
     }) => {
+      await moreTransactions(page)
       await openGate(page, { insets: PORTRAIT_INSETS, hash: 'transactions' })
       await expect(title(page)).toBeVisible({ timeout: 30000 })
+      await expect(page.getByTestId('transactions-row').first()).toBeVisible({ timeout: 30000 })
       await expect(stripName(page)).toHaveText('Transactions')
       await expect(stripName(page)).not.toHaveAttribute('data-shown')
       await expect(stripName(page)).toHaveCSS('opacity', '0')
@@ -150,8 +192,10 @@ for (const viewport of PHONES) {
     })
 
     test('names the next page by its own title, not the last one', async ({ page }) => {
+      await moreTransactions(page)
       await openGate(page, { insets: PORTRAIT_INSETS, hash: 'transactions' })
       await expect(title(page)).toBeVisible({ timeout: 30000 })
+      await expect(page.getByTestId('transactions-row').first()).toBeVisible({ timeout: 30000 })
       await scrollTo(page, 400)
       await expect(stripName(page)).toHaveAttribute('data-shown', '')
       await page.evaluate(() => {
@@ -270,8 +314,10 @@ test.describe('the top strip, in motion', () => {
   test('lies under the open drawer, which takes its line: the wordmark where the name is', async ({
     page,
   }) => {
+    await moreTransactions(page)
     await openGate(page, { insets: PORTRAIT_INSETS, hash: 'transactions' })
     await expect(title(page)).toBeVisible({ timeout: 30000 })
+    await expect(page.getByTestId('transactions-row').first()).toBeVisible({ timeout: 30000 })
     await scrollTo(page, 400)
     await expect(stripName(page)).toHaveAttribute('data-shown', '')
     await toggle(page).tap()
