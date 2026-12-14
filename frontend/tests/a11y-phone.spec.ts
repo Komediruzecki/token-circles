@@ -456,7 +456,7 @@ test.describe('the phone Import columns view @smoke', () => {
 
 // L2b: a fourth type, Excluded from totals, made the type table 570px wide on a 360px screen with
 // that pill off its edge. On a phone each value is a block: its name, the four types two to a line.
-test.describe('the phone Import columns view at 360px', () => {
+test.describe('the phone Import columns view at 360px @smoke', () => {
   test.use({ viewport: { width: 360, height: 740 } })
 
   test('the four types fit the screen, each a fingertip', async ({ page }) => {
