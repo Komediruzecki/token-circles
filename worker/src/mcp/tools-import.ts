@@ -233,7 +233,7 @@ const subAccountPhrasesInputSchema = z
   .array(z.string().min(1).max(120))
   .max(100)
   .describe(
-    'More wording that marks a statement row as money moving between a bank account and its own sub-account (a pocket, a vault, a savings space), on top of each bank\'s built-in wording. A phrase matches the start of a row\'s description, without case; <CCY> stands for a currency code and <name> for the sub-account\'s name, such as "To <CCY> <name>" or "Move to savings". Such a row books as a transfer to or from the account the description names; with no such account it files under Sub-account moves, out of totals, and waits in the transfers to check for the move that funded it. Never income or spending.'
+    'More wording that marks a statement row as money moving between a bank account and its own sub-account (a pocket, a vault, a savings space), on top of each bank\'s built-in wording. A phrase matches the start of a row\'s description, without case; <CCY> stands for a currency code and <name> for the sub-account\'s name, such as "To <CCY> <name>" or "Move to savings". Where nothing in the phrase follows <CCY> but <name>, the code must end the description or be followed by a word not written in capitals, so "To BOB SMITH" stays a payment; spell out a pocket whose name is in capitals, such as "To EUR SAVINGS". Such a row books as a transfer to or from the account the description names; with no such account it files under Sub-account moves, out of totals, and waits in the transfers to check for the move that funded it. Never income or spending.'
   );
 const accountTypesInputSchema = z
   .record(z.string().min(1).max(120), z.string())

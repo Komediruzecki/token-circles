@@ -15,9 +15,14 @@
  *   <CCY>   a currency code written in capitals, such as EUR or USD
  *   <name>  one or more words: the sub-account's name
  *
- * "To <CCY>" matches "To EUR Holiday" and "To USD", but not "To Ana Primjer" (no currency code) or
- * "To XYZ Studio" (XYZ is no currency). No phrase holds anyone's names: a person's pocket names
- * live in their own rule set, never here.
+ * Where the phrase ends after `<CCY>`, or goes on with `<name>`, the code must end the description
+ * or be followed by a word that is not all capitals. Revolut writes "To EUR Personal" or "To EUR"
+ * and a pocket's name; a payee in capitals ("To BOB SMITH", BOB being a currency too) is a payment.
+ * So "To <CCY>" matches "To EUR Holiday fund" and "To USD", but not "To BOB SMITH", "To Ana
+ * Primjer" (no currency code) or "To XYZ Studio" (XYZ is no currency). A pocket whose name is all
+ * capitals ("To EUR SAVINGS") reads as an ordinary row; a rule-set phrase that spells it out covers
+ * it. No phrase holds anyone's names: a person's pocket names live in their own rule set, never
+ * here.
  */
 import type { BankId } from './types';
 
@@ -90,13 +95,14 @@ const CURRENCY_CODES = new Set(
   ).split(' ')
 );
 
-type Placeholder = 'ccy' | 'name';
+/** A capture group: a placeholder, or the text after a currency code the phrase leaves open. */
+type Group = 'ccy' | 'name' | 'after';
 
 interface CompiledPhrase {
   phrase: string;
   regex: RegExp;
   /** What each capture group stands for, in order. */
-  groups: Placeholder[];
+  groups: Group[];
 }
 
 const PLACEHOLDER = /^<([^<>]*)>$/;
@@ -144,21 +150,38 @@ function compilePhrase(raw: string): CompiledPhrase | null {
   let result: CompiledPhrase | null = null;
   if (phrase !== null) {
     let source = '^';
-    const groups: Placeholder[] = [];
-    for (const part of phrase.split(/(<[^<>]*>)/)) {
-      if (!part) continue;
-      const placeholder = PLACEHOLDER.exec(part);
-      if (placeholder) {
-        const kind = placeholder[1]!.trim().toLowerCase() as Placeholder;
-        groups.push(kind);
-        source += kind === 'ccy' ? '(\\p{L}{3})' : '(\\S(?:.*?\\S)?)';
+    const groups: Group[] = [];
+    const parts = phrase.split(/(<[^<>]*>)/).filter((part) => part !== '');
+    const kindOf = (part: string | undefined): string | null => {
+      const placeholder = part === undefined ? null : PLACEHOLDER.exec(part);
+      return placeholder ? placeholder[1]!.trim().toLowerCase() : null;
+    };
+    parts.forEach((part, i) => {
+      const kind = kindOf(part);
+      if (kind === 'ccy') {
+        groups.push('ccy');
+        source += '(\\p{L}{3})(?![\\p{L}\\p{N}])';
+        // The phrase leaves the next word open when it ends here or goes on with <name>: the
+        // description's own text after the code is kept, to check it is no payee in capitals.
+        const next = parts[i + 1];
+        const open =
+          next === undefined ||
+          kindOf(next) === 'name' ||
+          (/^\s+$/.test(next) && (parts[i + 2] === undefined || kindOf(parts[i + 2]) === 'name'));
+        if (open) {
+          groups.push('after');
+          source += '(?=([\\s\\S]*))';
+        }
+      } else if (kind === 'name') {
+        groups.push('name');
+        source += '(\\S(?:.*?\\S)?)';
       } else {
         source += part
           .split(/(\s+)/)
           .map((piece) => (/^\s+$/.test(piece) ? '\\s+' : escapeRegex(piece)))
           .join('');
       }
-    }
+    });
     // The phrase ends where a word ends: "To pocket" is not the start of "To pockets".
     source += '(?![\\p{L}\\p{N}])';
     result = { phrase, regex: new RegExp(source, 'iu'), groups };
@@ -167,11 +190,25 @@ function compilePhrase(raw: string): CompiledPhrase | null {
   return result;
 }
 
+/** A word with capitals and no small letters: "SMITH", "GYM", "LTD." ("2024" has neither). */
+function allCapitals(word: string): boolean {
+  return /\p{Lu}/u.test(word) && !/\p{Ll}/u.test(word);
+}
+
 function matchesPhrase(text: string, phrase: CompiledPhrase): boolean {
   const match = phrase.regex.exec(text);
   if (!match) return false;
-  // Case is ignored everywhere but in a currency code, which a bank writes in capitals.
-  return phrase.groups.every((kind, i) => kind !== 'ccy' || CURRENCY_CODES.has(match[i + 1] ?? ''));
+  return phrase.groups.every((kind, i) => {
+    const captured = match[i + 1] ?? '';
+    // Case is ignored everywhere but in a currency code, which a bank writes in capitals, and in
+    // the word after it: a payee in capitals ("To BOB SMITH") is no sub-account.
+    if (kind === 'ccy') return CURRENCY_CODES.has(captured);
+    if (kind === 'after') {
+      const next = captured.trim().split(/\s+/)[0] ?? '';
+      return next === '' || !allCapitals(next);
+    }
+    return true;
+  });
 }
 
 /**
