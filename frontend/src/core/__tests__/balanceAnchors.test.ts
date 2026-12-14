@@ -1,0 +1,438 @@
+/**
+ * The balance and drift rules both runtimes run (shared/balanceAnchors.ts). Invented accounts,
+ * dates and amounts only.
+ */
+import { describe, expect, it } from 'vitest'
+import {
+  anchorChanges,
+  anchorPeriods,
+  anchorsByAccount,
+  anchorsInOrder,
+  availableOf,
+  checkAnchorEdit,
+  checkAnchorInput,
+  checkAnchorList,
+  checkChangeMessage,
+  checkDriftSettings,
+  computedBalance,
+  dayBefore,
+  defaultDriftCheck,
+  driftToleranceOf,
+  insideCheckedPeriod,
+  isFlagged,
+  landingOf,
+  needsCheckConfirmation,
+  openingAnchorDay,
+  openingAnchorFor,
+  rowEffects,
+} from '../../../../shared/balanceAnchors'
+import { computeBalanceDeltas } from '../storage/idb'
+import type { AnchorLike, LedgerRow, RowEffect } from '../../../../shared/balanceAnchors'
+
+const EVERYDAY = 1
+const SAVINGS = 2
+
+function anchor(
+  id: number,
+  account: number,
+  day: string,
+  balance: number,
+  extra: Partial<AnchorLike> = {}
+): AnchorLike {
+  return { id, account_id: account, as_of_date: day, balance, source: 'you', ...extra }
+}
+
+function row(extra: Partial<LedgerRow>): LedgerRow {
+  return {
+    type: 'expense',
+    amount: 10,
+    account_id: EVERYDAY,
+    transfer_account_id: null,
+    date: '2026-10-14',
+    ...extra,
+  }
+}
+
+const effectsOf = (rows: LedgerRow[], account: number): RowEffect[] =>
+  rows.flatMap((r) => rowEffects(r)).filter((e) => e.accountId === account)
+
+describe('how a row moves each account', () => {
+  it('takes an expense from its account and adds an income, on the row date', () => {
+    expect(rowEffects(row({ amount: 12.4 }))).toEqual([
+      { accountId: EVERYDAY, date: '2026-10-14', delta: -12.4 },
+    ])
+    expect(rowEffects(row({ type: 'income', amount: 1250 }))).toEqual([
+      { accountId: EVERYDAY, date: '2026-10-14', delta: 1250 },
+    ])
+  })
+
+  it('counts a transfer for the sender on its date and for the receiver on transfer_date', () => {
+    expect(
+      rowEffects(
+        row({
+          type: 'transfer',
+          amount: 100,
+          transfer_account_id: SAVINGS,
+          date: '2026-11-30',
+          transfer_date: '2026-12-01',
+        })
+      )
+    ).toEqual([
+      { accountId: EVERYDAY, date: '2026-11-30', delta: -100 },
+      { accountId: SAVINGS, date: '2026-12-01', delta: 100 },
+    ])
+    // No transfer_date: both sides on the date.
+    expect(
+      rowEffects(row({ type: 'transfer', amount: 100, transfer_account_id: SAVINGS }))
+    ).toEqual([
+      { accountId: EVERYDAY, date: '2026-10-14', delta: -100 },
+      { accountId: SAVINGS, date: '2026-10-14', delta: 100 },
+    ])
+  })
+
+  it('reads the base-currency value first', () => {
+    expect(rowEffects(row({ amount: 100, amount_local: 92.5 }))[0].delta).toBe(-92.5)
+  })
+
+  it("keeps each runtime's rule for a transfer stored without a destination", () => {
+    const legacy = row({ type: 'transfer', amount: 40 })
+    expect(rowEffects(legacy)).toEqual([{ accountId: EVERYDAY, date: '2026-10-14', delta: -40 }])
+    expect(rowEffects(legacy, { transferWithoutDestination: 'skip' })).toEqual([])
+  })
+
+  it("moves the same accounts by the same amounts as local-first's computeBalanceDeltas", () => {
+    const rows: LedgerRow[] = [
+      row({}),
+      row({ type: 'income', amount: 30 }),
+      row({ type: 'transfer', amount: 50, transfer_account_id: SAVINGS }),
+      row({ type: 'transfer', amount: 50 }),
+      row({ type: 'income', amount: 70, account_id: null, transfer_account_id: SAVINGS }),
+      row({ type: 'transfer', amount: 80, account_id: null, transfer_account_id: SAVINGS }),
+      row({ type: 'expense', amount: 90, account_id: null, transfer_account_id: SAVINGS }),
+      row({ type: 'deduction', amount: 5 }),
+      row({ amount: 100, amount_local: 91.2 }),
+    ]
+    for (const r of rows) {
+      const shared = rowEffects(r, { transferWithoutDestination: 'skip' }).map(
+        ({ accountId, delta }) => ({ accountId, delta })
+      )
+      expect(shared, JSON.stringify(r)).toEqual(
+        computeBalanceDeltas({ ...r, type: String(r.type) })
+      )
+    }
+  })
+})
+
+describe('where a day falls among the anchors', () => {
+  const anchors = anchorsInOrder([
+    anchor(2, EVERYDAY, '2026-11-30', 900),
+    anchor(1, EVERYDAY, '2026-10-31', 1000),
+  ])
+  it('is history on or before the first anchor, in a period up to each later one, then after', () => {
+    expect(landingOf(anchors, '2026-10-01')).toEqual({ at: 'before' })
+    expect(landingOf(anchors, '2026-10-31')).toEqual({ at: 'before' })
+    expect(landingOf(anchors, '2026-11-01')).toEqual({ at: 'period', index: 1 })
+    expect(landingOf(anchors, '2026-11-30')).toEqual({ at: 'period', index: 1 })
+    expect(landingOf(anchors, '2026-12-01')).toEqual({ at: 'after' })
+  })
+  it('is always after when the account has no anchor', () => {
+    expect(landingOf([], '1999-01-01')).toEqual({ at: 'after' })
+  })
+})
+
+describe('the balance', () => {
+  const rows = [
+    row({ amount: 25, date: '2026-10-20' }),
+    row({ type: 'income', amount: 300, date: '2026-11-05' }),
+    row({ amount: 40, date: '2026-12-02' }),
+  ]
+
+  it('is the latest anchor plus the rows after it', () => {
+    const anchors = anchorsInOrder([
+      anchor(1, EVERYDAY, '2026-10-14', 1250),
+      anchor(2, EVERYDAY, '2026-11-30', 1500),
+    ])
+    expect(computedBalance(anchors, effectsOf(rows, EVERYDAY), 0)).toBe(1460)
+  })
+
+  it('is the starting balance plus every row while the account has no anchor', () => {
+    expect(computedBalance([], effectsOf(rows, EVERYDAY), 1000)).toBe(1235)
+  })
+
+  it('ignores a row dated before the first anchor, which changes nothing after it', () => {
+    const anchors = [anchor(1, EVERYDAY, '2026-10-14', 1250)]
+    const before = computedBalance(anchors, effectsOf(rows, EVERYDAY), 0)
+    const older = [...rows, row({ amount: 999, date: '2026-09-01' })]
+    expect(computedBalance(anchors, effectsOf(older, EVERYDAY), 0)).toBe(before)
+    const periods = anchorPeriods(anchors, effectsOf(older, EVERYDAY))
+    expect(periods[0]).toMatchObject({ drift: null, computed: null, rows: 0 })
+  })
+
+  it('counts a transfer across an anchor for the sender on its date, the receiver on transfer_date', () => {
+    const transfer = row({
+      type: 'transfer',
+      amount: 100,
+      transfer_account_id: SAVINGS,
+      date: '2026-11-30',
+      transfer_date: '2026-12-01',
+    })
+    const anchors = anchorsByAccount([
+      anchor(1, EVERYDAY, '2026-11-01', 1000),
+      anchor(2, EVERYDAY, '2026-11-30', 900),
+      anchor(3, SAVINGS, '2026-11-01', 50),
+      anchor(4, SAVINGS, '2026-11-30', 50),
+    ])
+    // The sender's 30 Nov check counts it: no drift.
+    const sender = anchorPeriods(anchors.get(EVERYDAY)!, effectsOf([transfer], EVERYDAY))
+    expect(sender[1]).toMatchObject({ computed: 900, drift: 0, rows: 1 })
+    expect(computedBalance(anchors.get(EVERYDAY)!, effectsOf([transfer], EVERYDAY), 0)).toBe(900)
+    // The receiver's does not: it arrived on 1 Dec, after the check, and moves today's balance.
+    const receiver = anchorPeriods(anchors.get(SAVINGS)!, effectsOf([transfer], SAVINGS))
+    expect(receiver[1]).toMatchObject({ computed: 50, drift: 0, rows: 0 })
+    expect(computedBalance(anchors.get(SAVINGS)!, effectsOf([transfer], SAVINGS), 0)).toBe(150)
+  })
+})
+
+describe('drift per period', () => {
+  it('is each anchor minus the balance computed from the one before it; the first has none', () => {
+    const anchors = anchorsInOrder([
+      anchor(1, EVERYDAY, '2026-10-14', 1250),
+      anchor(2, EVERYDAY, '2026-10-31', 1200),
+      anchor(3, EVERYDAY, '2026-11-30', 1462.6),
+    ])
+    const rows = [
+      row({ amount: 37.6, date: '2026-10-20' }),
+      row({ type: 'income', amount: 300, date: '2026-11-05' }),
+      row({ amount: 25, date: '2026-11-30' }),
+    ]
+    const periods = anchorPeriods(anchors, effectsOf(rows, EVERYDAY))
+    expect(periods.map((p) => [p.from, p.to, p.computed, p.drift, p.rows])).toEqual([
+      [null, '2026-10-14', null, null, 0],
+      ['2026-10-14', '2026-10-31', 1212.4, -12.4, 1],
+      ['2026-10-31', '2026-11-30', 1475, -12.4, 2],
+    ])
+  })
+
+  it('shrinks at once when a missing row is added to the period', () => {
+    const anchors = [
+      anchor(1, EVERYDAY, '2026-10-14', 1250),
+      anchor(2, EVERYDAY, '2026-10-31', 1200),
+    ]
+    const rows = [row({ amount: 37.6, date: '2026-10-20' })]
+    expect(anchorPeriods(anchors, effectsOf(rows, EVERYDAY))[1].drift).toBeCloseTo(-12.4, 2)
+    const explained = [...rows, row({ amount: 12.4, date: '2026-10-25' })]
+    expect(anchorPeriods(anchors, effectsOf(explained, EVERYDAY))[1].drift).toBe(0)
+  })
+})
+
+describe('the opening anchor', () => {
+  it('sits on the starting date, or the day before the first row when that is earlier', () => {
+    const effects = effectsOf([row({ date: '2026-10-14' })], EVERYDAY)
+    expect(openingAnchorDay('2026-09-01', effects)).toBe('2026-09-01')
+    expect(openingAnchorDay('2026-10-14', effects)).toBe('2026-10-13')
+    expect(openingAnchorDay('2026-12-01', effects)).toBe('2026-10-13')
+    expect(openingAnchorDay(null, effects)).toBe('2026-10-13')
+    expect(openingAnchorDay('2026-09-01', [])).toBe('2026-09-01')
+    expect(openingAnchorDay(null, [])).toBeNull()
+  })
+
+  it('is the stored balance less every row, so no balance changes', () => {
+    const rows = [
+      row({ amount: 25, date: '2026-10-20' }),
+      row({ type: 'income', amount: 300, date: '2026-11-05' }),
+    ]
+    const effects = effectsOf(rows, EVERYDAY)
+    // A running total that drifted 3.00 from its own rows (starting 1000 + 275 = 1275).
+    const opening = openingAnchorFor({ balance: 1278, starting_date: '2026-10-01' }, effects)
+    expect(opening).toEqual({ as_of_date: '2026-10-01', balance: 1003 })
+    const anchors = [
+      anchor(1, EVERYDAY, opening!.as_of_date, opening!.balance, { source: 'migrated' }),
+    ]
+    expect(computedBalance(anchors, effects, 1000)).toBe(1278)
+  })
+
+  it('is left out for a row whose date cannot be read', () => {
+    expect(openingAnchorDay(null, [{ accountId: 1, date: '14/10/2026', delta: -1 }])).toBeNull()
+  })
+})
+
+describe('flags, tolerance and holds', () => {
+  const flagged = (drift: number, account = {}, extra: Partial<AnchorLike> = {}) =>
+    isFlagged(anchor(1, EVERYDAY, '2026-11-30', 1000, { drift_at_save: drift, ...extra }), account)
+
+  it('flags a saved drift past the tolerance, 0.01 by default', () => {
+    expect(flagged(0.01)).toBe(false)
+    expect(flagged(-0.02)).toBe(true)
+    expect(flagged(12.4, { drift_tolerance: 20 })).toBe(false)
+    expect(flagged(20.01, { drift_tolerance: 20 })).toBe(true)
+    expect(driftToleranceOf({})).toBeCloseTo(0.01, 4)
+    expect(driftToleranceOf({ drift_tolerance: 0 })).toBe(0)
+  })
+
+  it('never flags a brokerage with the check off, an accepted anchor, or a migrated one', () => {
+    expect(flagged(500, { drift_check: 0 })).toBe(false)
+    expect(flagged(500, {}, { accepted_at: '2026-12-01T10:00:00Z' })).toBe(false)
+    expect(flagged(500, {}, { source: 'migrated' })).toBe(false)
+    expect(flagged(500, {}, { drift_at_save: null })).toBe(false)
+    expect(defaultDriftCheck('ib')).toBe(0)
+    expect(defaultDriftCheck('investment')).toBe(0)
+    expect(defaultDriftCheck('giro')).toBe(1)
+    expect(defaultDriftCheck('cash')).toBe(1)
+  })
+
+  it('shows available as booked minus holds, and holds are never drift', () => {
+    const held = anchor(2, EVERYDAY, '2026-11-30', 1250, { holds: 46.25 })
+    expect(availableOf(held)).toBe(1203.75)
+    expect(availableOf(anchor(2, EVERYDAY, '2026-11-30', 1250))).toBeNull()
+    const anchors = [anchor(1, EVERYDAY, '2026-10-31', 1250), held]
+    expect(anchorPeriods(anchors, [])[1].drift).toBe(0)
+  })
+})
+
+describe('the soft lock', () => {
+  const anchors = anchorsByAccount([
+    anchor(1, EVERYDAY, '2026-10-31', 1000, { source: 'migrated' }),
+    anchor(2, EVERYDAY, '2026-11-30', 950, { accepted_at: '2026-12-01T09:00:00Z' }),
+    anchor(3, EVERYDAY, '2026-12-10', 900),
+  ])
+
+  it('names the check a change moves and by how much the drift moves', () => {
+    const before = rowEffects(row({ amount: 12.4, date: '2026-11-20' }))
+    expect(anchorChanges(anchors, before, [])).toEqual([
+      {
+        anchor_id: 2,
+        account_id: EVERYDAY,
+        as_of_date: '2026-11-30',
+        accepted: true,
+        change: -12.4,
+      },
+    ])
+    expect(needsCheckConfirmation(anchors, anchorChanges(anchors, before, []))).toBe(true)
+    expect(checkChangeMessage(anchorChanges(anchors, before, []))).toBe(
+      'This changes your 30 Nov 2026 check by 12.40. Change it anyway?'
+    )
+  })
+
+  it('counts each side of a transfer on its own date', () => {
+    const accounts = anchorsByAccount([
+      anchor(1, EVERYDAY, '2026-10-31', 1000),
+      anchor(2, EVERYDAY, '2026-11-30', 950, { accepted_at: '2026-12-01T09:00:00Z' }),
+      anchor(3, SAVINGS, '2026-10-31', 10),
+      anchor(4, SAVINGS, '2026-11-30', 10, { accepted_at: '2026-12-01T09:00:00Z' }),
+    ])
+    const transfer = rowEffects(
+      row({
+        type: 'transfer',
+        amount: 100,
+        transfer_account_id: SAVINGS,
+        date: '2026-11-30',
+        transfer_date: '2026-12-01',
+      })
+    )
+    // Only the sender's 30 Nov check holds it; the receiver got it after its check.
+    expect(anchorChanges(accounts, transfer, [])).toEqual([
+      {
+        anchor_id: 2,
+        account_id: EVERYDAY,
+        as_of_date: '2026-11-30',
+        accepted: true,
+        change: -100,
+      },
+    ])
+  })
+
+  it('asks nothing for a change after the latest check, before the first, or worth nothing', () => {
+    const after = rowEffects(row({ date: '2026-12-11' }))
+    expect(anchorChanges(anchors, after, [])).toEqual([])
+    const history = rowEffects(row({ date: '2026-10-01' }))
+    expect(anchorChanges(anchors, history, [])).toEqual([])
+    const same = rowEffects(row({ date: '2026-11-20' }))
+    expect(anchorChanges(anchors, same, same)).toEqual([])
+  })
+
+  it('asks for a change inside a later period only when an accepted check is on or after it', () => {
+    const late = rowEffects(row({ amount: 5, date: '2026-12-05' }))
+    const changes = anchorChanges(anchors, late, [])
+    expect(changes).toEqual([
+      { anchor_id: 3, account_id: EVERYDAY, as_of_date: '2026-12-10', accepted: false, change: -5 },
+    ])
+    expect(needsCheckConfirmation(anchors, changes)).toBe(false)
+  })
+
+  it('reports an import row on or before the last accepted check', () => {
+    expect(
+      insideCheckedPeriod(anchors, { accountId: EVERYDAY, date: '2026-11-30', delta: -1 })
+    ).toBe(true)
+    expect(
+      insideCheckedPeriod(anchors, { accountId: EVERYDAY, date: '2026-12-01', delta: -1 })
+    ).toBe(false)
+    expect(
+      insideCheckedPeriod(anchors, { accountId: SAVINGS, date: '2026-01-01', delta: -1 })
+    ).toBe(false)
+  })
+})
+
+describe('the words a body is read with', () => {
+  it('reads one anchor, with you as the source and blank holds as none', () => {
+    expect(checkAnchorInput({ as_of_date: '2026-10-14', balance: '1250.00' })).toEqual({
+      ok: true,
+      value: {
+        as_of_date: '2026-10-14',
+        balance: 1250,
+        holds: null,
+        note: '',
+        source: 'you',
+        currency: null,
+      },
+    })
+    expect(
+      checkAnchorInput({ as_of_date: '2026-02-30', balance: 'lots', holds: -1, source: 'migrated' })
+    ).toEqual({
+      ok: false,
+      fields: {
+        as_of_date: 'Enter the day as a real date, written like 2026-10-14.',
+        balance: 'Enter the balance as a number, like 1250.00.',
+        holds: 'Enter the holds as an amount of 0 or more, like 25.00, or leave them blank.',
+        source: 'Choose you, statement or bank_api as the source.',
+      },
+    })
+  })
+
+  it('reads a list and names a refused anchor by its place', () => {
+    const list = checkAnchorList({
+      anchors: [
+        { as_of_date: '2026-10-31', balance: 1000, source: 'statement' },
+        { as_of_date: 'nope', balance: 1 },
+      ],
+    })
+    expect(list).toEqual({
+      ok: false,
+      fields: { 'anchors.1.as_of_date': 'Enter the day as a real date, written like 2026-10-14.' },
+    })
+    expect(checkAnchorList({ anchors: [] }).ok).toBe(false)
+  })
+
+  it('reads only what an edit sends', () => {
+    expect(checkAnchorEdit({ note: 'From the paper statement' })).toEqual({
+      ok: true,
+      value: { note: 'From the paper statement' },
+    })
+  })
+
+  it('reads the drift settings', () => {
+    expect(checkDriftSettings({ drift_tolerance: '20', drift_check: false })).toEqual({
+      ok: true,
+      value: { drift_tolerance: 20, drift_check: 0 },
+    })
+    expect(checkDriftSettings({ drift_tolerance: '' })).toEqual({
+      ok: true,
+      value: { drift_tolerance: null },
+    })
+    expect(checkDriftSettings({ drift_tolerance: -1, drift_check: 'maybe' }).ok).toBe(false)
+  })
+
+  it('takes the day before a date', () => {
+    expect(dayBefore('2026-03-01')).toBe('2026-02-28')
+    expect(dayBefore('not a date')).toBeNull()
+  })
+})
