@@ -169,8 +169,9 @@ export function defaultCategoryInserts(
   );
 }
 
-// Every table a profile's rows live in, besides settings and the child tables below. Clearing a
-// profile and deleting an account both delete from each one, through profileRowDeletes.
+// Every table a profile's rows live in, besides settings, PROFILE_SETUP_TABLES and the child tables
+// below. Clearing a profile and deleting an account both delete from each one, through
+// profileRowDeletes.
 export const PROFILE_TABLES = [
   'receipts',
   'category_mappings',
@@ -202,8 +203,14 @@ export const PROFILE_TABLES = [
   // A saved source goes with the data it filled: one on the daily schedule would otherwise fill a
   // cleared profile again at its next sync.
   'import_sources',
-  'bank_import_rules',
 ] as const;
+
+// How the profile's imports read their rows, set up by the person rather than imported: its import
+// rule set, and the choices each sheet's import made (migration 0049). Clearing the profile keeps
+// them (maff, 14 Dec), so the next import of the cleared profile reads its rows as the last one
+// did. They go with the profile's settings: deleting the profile, deleting the sign-in account and
+// resetting everything delete them (profileRowDeletes `includeSettings`).
+export const PROFILE_SETUP_TABLES = ['bank_import_rules', 'import_choices'] as const;
 
 interface ClearProfileDataOptions {
   includeSettings?: boolean;
@@ -263,8 +270,8 @@ export function unlinkTransferHalvesOutside(
 }
 
 // The deletes that remove every row the given profiles own: child rows first, then each table in
-// PROFILE_TABLES, then the profiles' settings when asked. They do not depend on a foreign key's
-// cascade to reach any of them.
+// PROFILE_TABLES, then, when asked, the profiles' settings and PROFILE_SETUP_TABLES. They do not
+// depend on a foreign key's cascade to reach any of them.
 export function profileRowDeletes(
   DB: D1Database,
   profileIds: readonly number[],
@@ -304,6 +311,9 @@ export function profileRowDeletes(
     add(`DELETE FROM ${table} WHERE profile_id IN (${ph})`, ...profileIds);
   }
   if (options.includeSettings) {
+    for (const table of PROFILE_SETUP_TABLES) {
+      add(`DELETE FROM ${table} WHERE profile_id IN (${ph})`, ...profileIds);
+    }
     add(`DELETE FROM settings WHERE profile_id IN (${ph})`, ...profileIds);
   }
   return statements;

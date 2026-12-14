@@ -77,7 +77,7 @@ describe('local-first /api/import-rules', () => {
     expect(csv).toContain('Tax,porez')
   })
 
-  it('round-trips through exportData/importData and clears on profile reset', async () => {
+  it('round-trips through exportData/importData, stays on a profile reset and goes with the profile', async () => {
     await req('/api/import-rules', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json', 'X-Profile-Id': '1' },
@@ -94,9 +94,14 @@ describe('local-first /api/import-rules', () => {
     expect(exported.bankImportRules).toHaveLength(1)
     expect(exported.bankImportRules?.[0]).toMatchObject({ baseGroup: 'worldwide' })
 
-    // Clear profile 1 removes its bank-import rules too.
+    // Clearing profile 1 keeps its bank-import rules (maff, 14 Dec): the next import reads its rows
+    // as the last one did. Deleting the profile deletes them.
     await adapter.clearProfileData([1], { deleteProfiles: false })
     const db = await getDB()
+    expect(await db.get('settings', bankImportRulesKey(1))).toMatchObject({
+      value: { spec: { baseGroup: 'worldwide' } },
+    })
+    await adapter.clearProfileData([1], { deleteProfiles: true })
     expect(await db.get('settings', bankImportRulesKey(1))).toBeUndefined()
 
     // Restoring the backup puts the rules back under the restored profile.

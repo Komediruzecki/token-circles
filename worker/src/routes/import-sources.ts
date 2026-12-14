@@ -13,6 +13,8 @@ import {
   IMPORT_SOURCE_MESSAGES,
 } from '../../../shared/importSourceSchema';
 import type { ImportSourceWrite } from '../../../shared/importSourceSchema';
+import { savedSheetChoices, sheetKeyOf } from '../../../shared/importChoices';
+import { rememberImportChoices } from './import-choices';
 
 // Saved import origins ("Connected Sources", migration 0020). A saved Google-Sheet link
 // (later: Drive folder / bank aggregator) the user can re-fetch + import on demand. config,
@@ -155,7 +157,15 @@ importSourcesRoutes.put('/api/import-sources/:id', requireAuth, async (c) => {
     'SELECT * FROM import_sources WHERE id = ?',
     id
   );
-  return c.json(row ? rowToApi(row) : null);
+  const source = row ? rowToApi(row) : null;
+  // New columns or types for the sheet are its new choices: the memory Sync and the daily sync
+  // read first takes them too (shared/importChoices.ts savedSheetChoices).
+  const changed = savedSheetChoices(value);
+  const key = sheetKeyOf((source?.config as { url?: unknown } | undefined)?.url);
+  if (changed && !('error' in key)) {
+    await rememberImportChoices(c.env.DB, pid, key.value, changed);
+  }
+  return c.json(source);
 });
 
 // ── DELETE /api/import-sources/:id — remove an owned source ────────────────────

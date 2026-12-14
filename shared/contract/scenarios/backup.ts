@@ -82,7 +82,7 @@ async function backUpAndRestore(api: ContractApi, expect: Expect) {
  * Takes the whole-account backup as it stands and restores it, as Settings does, and answers the
  * restored "Me" profile to read it back from.
  */
-async function restoredAsIs(api: ContractApi, expect: Expect): Promise<ContractApi> {
+export async function restoredAsIs(api: ContractApi, expect: Expect): Promise<ContractApi> {
   const taken = await api.unscoped.get('/api/export');
   expectOk(expect, taken, 'GET /api/export');
   expectOk(expect, await api.unscoped.post('/api/import', taken.body), 'POST /api/import');

@@ -68,4 +68,16 @@ describe('what each Danger Zone delete says it does with the records of deleted 
       expect(line).not.toMatch(/—/)
     }
   })
+
+  // maff, 14 Dec: clearing a profile deletes its saved sheets and keeps how its imports read rows.
+  // The contract scenario "Clear Profile Data keeps the import rules and the choices and deletes
+  // the saved sheets; Delete Profile deletes all three" proves both lines in both runtimes.
+  it('says what clearing a profile deletes and keeps, and what deleting it takes with it', () => {
+    expect(CLEAR_PROFILE_LINE).toContain('account and saved sheet in this profile')
+    expect(CLEAR_PROFILE_LINE).toContain(
+      'The profile keeps its settings, its import rules and the import choices it remembers for each sheet.'
+    )
+    for (const part of ['saved sheets', 'import rules', 'remembered import choices', 'settings'])
+      expect(DELETE_PROFILE_LINE).toContain(part)
+  })
 })

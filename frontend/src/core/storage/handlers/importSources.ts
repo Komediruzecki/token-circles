@@ -5,6 +5,7 @@
  * stored as plain objects (IndexedDB is schemaless) and returned as-is, matching the worker's
  * parsed API shape so both runtimes present the same contract to the client.
  */
+import { savedSheetChoices, sheetKeyOf } from '../../../../../shared/importChoices'
 import {
   checkImportSourceCreate,
   checkImportSourceEdit,
@@ -20,6 +21,7 @@ import {
   refuse,
   writeProfileIdFromHeaders,
 } from './helpers'
+import { rememberImportChoices } from './importChoices'
 import type { ImportSourceWrite } from '../../../../../shared/importSourceSchema'
 
 /** Whether a checked body's default account, if it names one, is the profile's. */
@@ -84,6 +86,11 @@ export async function importSourcesUpdate(
   if (!(await ownAccount(checked.value, pid))) return refuse(foreignSourceAccount())
   Object.assign(existing, checked.value, { updated_at: new Date().toISOString() })
   await db.put('import_sources', existing)
+  // New columns or types for the sheet are its new choices: the memory Sync reads first takes them
+  // too (shared/importChoices.ts savedSheetChoices).
+  const changed = savedSheetChoices(checked.value)
+  const key = sheetKeyOf((existing.config as { url?: unknown } | undefined)?.url)
+  if (changed && !('error' in key)) await rememberImportChoices(pid, key.value, changed)
   return json(existing)
 }
 

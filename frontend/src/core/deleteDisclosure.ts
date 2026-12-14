@@ -57,13 +57,18 @@ export const UNDO_IMPORT_LINE =
 export const ACCOUNT_DELETE_LINE =
   'Only an account with no transactions can be deleted, so move or delete its transactions first. Imported rows you deleted from it stay skipped on the next import; Import again on the Import page lets them back in.'
 
-/** Clearing a profile's data (Danger Zone). */
+/**
+ * Clearing a profile's data (Danger Zone). It keeps the profile's settings, its import rules and
+ * the choices each sheet's last import made (maff, 14 Dec): the contract scenario "Clear Profile
+ * Data keeps the import rules and the choices and deletes the saved sheets" proves it in both
+ * runtimes.
+ */
 export const CLEAR_PROFILE_LINE =
-  'This permanently deletes every transaction, budget, category and account in this profile, with the records of deleted imported rows and every transfer decision, so the next import brings every row in again. This cannot be undone.'
+  'This permanently deletes every transaction, budget, category, account and saved sheet in this profile, with the records of deleted imported rows and every transfer decision, so the next import brings every row in again. The profile keeps its settings, its import rules and the import choices it remembers for each sheet. This cannot be undone.'
 
 /** Deleting a profile (Danger Zone). */
 export const DELETE_PROFILE_LINE =
-  'This permanently deletes the profile with all of its transactions, accounts and settings, the records of deleted imported rows and every transfer decision. This cannot be undone.'
+  'This permanently deletes the profile with all of its transactions, accounts, saved sheets, import rules, remembered import choices and settings, the records of deleted imported rows and every transfer decision. This cannot be undone.'
 
 /** Resetting all data (Danger Zone). */
 export const RESET_ALL_LINE =

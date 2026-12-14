@@ -92,6 +92,8 @@ export const CONTRACT_ROUTES: readonly RouteKey[] = [
   'GET /api/import-logs',
   'POST /api/import-logs',
   'DELETE /api/import-logs/:id',
+  'GET /api/import-choices',
+  'PUT /api/import-choices',
   'GET /api/import-sources',
   'POST /api/import-sources',
   'DELETE /api/import-sources/:id',

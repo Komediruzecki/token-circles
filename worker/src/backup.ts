@@ -8,6 +8,7 @@ import {
   isImportSourceSchedule,
   sourceJsonObject,
 } from '../../shared/importSourceSchema';
+import { IMPORT_CHOICE_FIELDS, storedImportChoices } from '../../shared/importChoices';
 import { distinctProfileNames } from '../../shared/profileSchema';
 import { withSupportCategoriesMoved } from '../../shared/guidance/answers';
 import { splitLocalProfileSettingKey } from '../../shared/profileSettings';
@@ -118,6 +119,11 @@ export interface BackupData {
   importSources: Row[];
   /** Account-synced bank-import rules per profile (migration 0041). Older backups have none. */
   bankImportRules: Row[];
+  /**
+   * The choices each sheet tab's import made (migration 0049), each choice an object, as
+   * GET /api/import-choices answers them. Older backups have none.
+   */
+  importChoices: Row[];
   customReports: Row[];
   settingsRows: Row[];
   settings: Record<string, unknown>;
@@ -165,6 +171,7 @@ const PROFILE_SCOPED_KEYS = [
   'importLogs',
   'importSources',
   'bankImportRules',
+  'importChoices',
   'settingsRows',
 ] as const;
 
@@ -174,6 +181,7 @@ const PROFILE_TABLES = [
   'import_logs',
   'import_sources',
   'bank_import_rules',
+  'import_choices',
   'recurring_transactions',
   'bills',
   'housings',
@@ -380,6 +388,7 @@ function normalizeBackup(input: unknown): NormalizedBackup {
     importLogs: rows(data.importLogs, 'importLogs'),
     importSources: rows(data.importSources, 'importSources'),
     bankImportRules: rows(data.bankImportRules, 'bankImportRules'),
+    importChoices: rows(data.importChoices, 'importChoices'),
     customReports: rows(data.customReports, 'customReports'),
     settingsRows,
     settings,
@@ -621,6 +630,7 @@ export async function exportBackup(env: Env, userId: number, pids: number[]): Pr
     importLogs,
     importSourceRows,
     bankImportRuleRows,
+    importChoiceRows,
     customReports,
     settingsRows,
   ] = await Promise.all([
@@ -664,6 +674,7 @@ export async function exportBackup(env: Env, userId: number, pids: number[]): Pr
     scoped('import_logs'),
     scoped('import_sources', 'ORDER BY id'),
     scoped('bank_import_rules', 'ORDER BY profile_id'),
+    scoped('import_choices', 'ORDER BY id'),
     db.all<Row>(env.DB, 'SELECT * FROM custom_reports WHERE user_id = ? ORDER BY id', userId),
     scoped('settings'),
   ]);
@@ -739,6 +750,15 @@ export async function exportBackup(env: Env, userId: number, pids: number[]): Pr
     };
   });
 
+  // As GET /api/import-choices answers them, which is how local-first stores them too.
+  const importChoices = importChoiceRows.map((row) => ({
+    id: row.id,
+    profile_id: row.profile_id,
+    ...storedImportChoices(row),
+    created_at: row.created_at ?? null,
+    updated_at: row.updated_at ?? null,
+  }));
+
   const settings: Record<string, unknown> = {};
   for (const row of settingsRows) {
     if (Number(row.profile_id) === pids[0]) settings[String(row.key)] = row.value;
@@ -777,6 +797,7 @@ export async function exportBackup(env: Env, userId: number, pids: number[]): Pr
     importLogs,
     importSources,
     bankImportRules,
+    importChoices,
     customReports,
     settingsRows,
     settings,
@@ -1263,6 +1284,28 @@ export async function restoreBackup(
             : new Date().toISOString(),
       };
     });
+    // Each tab's choices, read as a body is: a choice that does not read comes back empty. A file
+    // that names a tab twice for one profile keeps the last, as a second import of it would.
+    const choicesByTab = new Map<string, Row>();
+    data.importChoices.forEach((row, index) => {
+      const { sheet_id, tab, ...choices } = storedImportChoices(row);
+      if (!sheet_id) return;
+      const profileId = withProfile(row, `importChoices[${index}]`).profile_id;
+      choicesByTab.set(`${profileId} ${sheet_id} ${tab}`, {
+        profile_id: profileId,
+        sheet_id,
+        tab,
+        ...Object.fromEntries(
+          IMPORT_CHOICE_FIELDS.map((field) => [
+            field,
+            field === 'start_date' ? choices[field] : JSON.stringify(choices[field]),
+          ])
+        ),
+        created_at: typeof row.created_at === 'string' ? row.created_at : undefined,
+        updated_at: typeof row.updated_at === 'string' ? row.updated_at : undefined,
+      });
+    });
+    await insertRows('import_choices', [...choicesByTab.values()], (row) => row);
     // The guidance answers name support categories by id, and the categories have new ones.
     await insertRows('settings', data.settingsRows, (row, index) => ({
       ...withProfile(row, `settingsRows[${index}]`),
