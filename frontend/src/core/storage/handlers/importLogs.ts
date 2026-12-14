@@ -4,6 +4,7 @@
  * formats the session read (shared/bankFormats.ts).
  */
 import { storedBankFormats } from '../../../../../shared/bankFormats'
+import { ROWS_CHANGED } from '../../../../../shared/rowGuard'
 import { getDB, removeSourcesOfImport, SOURCES_STORE } from '../idb'
 import { adapter, idParam, json } from './helpers'
 import { undoLinksOfImport } from './transferReviews'
@@ -63,6 +64,8 @@ export async function importLogsDelete(params: Record<string, string>): Promise<
     // The links the import took part in come apart first, and the review items naming its
     // sources go, as on the Worker (importBatchDeletes).
     const unlinked = await undoLinksOfImport(pid, importId)
+    // Another device changed a linked row meanwhile: nothing was written and the log stays.
+    if (unlinked.changedElsewhere) return json({ error: ROWS_CHANGED }, 409)
     // The rows and their sources go together, as the Worker deletes them in one batch.
     const tx = db.transaction(['transactions', SOURCES_STORE], 'readwrite')
     const transactions = tx.objectStore('transactions')
@@ -75,7 +78,7 @@ export async function importLogsDelete(params: Record<string, string>): Promise<
     }
     await removeSourcesOfImport(tx.objectStore(SOURCES_STORE), pid, importId)
     await tx.done
-    if (deleted > 0 || unlinked) await adapter.recomputeBalances(pid)
+    if (deleted > 0 || unlinked.changed) await adapter.recomputeBalances(pid)
   }
   await db.delete('import_logs', logId)
   return json({ deleted, import_id: importId || null })

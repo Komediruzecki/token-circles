@@ -47,6 +47,9 @@ import { recomputeBalancesForAccounts } from '../recompute-balances';
 import { defaultDriftCheck, importCheckChanges, rowEffects } from '../../../shared/balanceAnchors';
 import type { LedgerRow } from '../../../shared/balanceAnchors';
 import { anchorsForAccounts } from '../anchors';
+import { GUARD_READ_COLUMNS, landed, rowsStillAsRead } from '../row-guard';
+import type { Guard } from '../recompute-balances';
+import { ROWS_CHANGED, rowAsRead } from '../../../shared/rowGuard';
 import { localToday } from '../local-date';
 
 // Parse CSV text into headers + data rows. The implementation moved to shared/ so this and the
@@ -454,10 +457,13 @@ export async function executeImport(
     notes: string | null;
     transfer_date: string | null;
     transfer_group_id: string | null;
+    amount_local: number | null;
+    updated_at: string | null;
   }>(
     DB,
     `SELECT id, date, description, amount, type, currency, account_id, import_id, means_of_payment,
-            transfer_account_id, category_id, notes, transfer_date, transfer_group_id
+            transfer_account_id, category_id, notes, transfer_date, transfer_group_id,
+            ${GUARD_READ_COLUMNS}
        FROM transactions
       WHERE profile_id = ?`,
     pid
@@ -734,6 +740,169 @@ export async function executeImport(
   const categoryIdOf = (ref: CategoryRef | null): number | null =>
     ref === null ? null : 'id' in ref ? ref.id : (madeCategoryIds.get(ref.make) ?? null);
 
+  const detailOf = (detail: PlannedPairDetail, restore: unknown = null): string =>
+    writeReviewDetail({
+      reasons: detail.reasons,
+      gap: detail.gap,
+      shape: detail.shape,
+      bothMoves: detail.bothMoves,
+      secondLeg: detail.secondLeg,
+      secondStatement: detail.secondStatement,
+      destinations: detail.destinations.map(accountIdOf),
+      restore: restore as never,
+    });
+
+  // A row linked into another one is not inserted: its source joins the kept transaction with its
+  // own side, a stored kept row takes the linked values, and the link is recorded (with the kept
+  // row as it was) so unlinking can put it back. The source's id makes the pair's key, so the
+  // record reads it with last_insert_rowid() in the same batch. Each statement carries `guard`;
+  // the stored kept row's update, which breaks it, goes last.
+  const LINKED_SOURCE_SQL = `INSERT INTO transaction_sources (profile_id, transaction_id, side,
+        kind, source_ref, external_id, posted_date, raw_amount, raw_currency, raw_description,
+        raw_account, raw_counterparty, raw_type, raw_category, raw_row, raw_fingerprint,
+        occurrence, state, status, import_id, row_number)
+      SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?`;
+  const LINKED_RECORD_SQL = `INSERT INTO transfer_reviews (profile_id, kind, status,
+        first_transaction_id, first_source_id, second_transaction_id, second_source_id, pair_key,
+        proposed_from_account_id, proposed_to_account_id, proposed_amount, proposed_currency,
+        proposed_date, proposed_transfer_date, proposed_description, reason, detail, decided_at)
+      SELECT ?, 'pair', 'linked', ?, ?, ?, last_insert_rowid(),
+        CAST(CAST(MIN(?, last_insert_rowid()) AS INTEGER) AS TEXT) || ':' ||
+          CAST(CAST(MAX(?, last_insert_rowid()) AS INTEGER) AS TEXT),
+        ?, ?, ?, ?, ?, ?, ?, '', ?, datetime('now')`;
+  const linkGroup = (
+    link: (typeof plan.links)[number],
+    kept: { transactionId: number; sourceId: number },
+    guard: Guard
+  ): D1PreparedStatement[] => {
+    const group: D1PreparedStatement[] = [];
+    const s = link.source;
+    group.push(
+      DB.prepare(`${LINKED_SOURCE_SQL} WHERE ${guard.sql}`).bind(
+        pid,
+        kept.transactionId,
+        s.side,
+        source.kind,
+        source.ref,
+        s.externalId,
+        s.postedDate,
+        s.rawAmount,
+        s.rawCurrency,
+        s.rawDescription,
+        s.rawAccount,
+        s.rawCounterparty,
+        s.rawType,
+        s.rawCategory,
+        s.rawRow,
+        s.rawFingerprint,
+        s.occurrence,
+        s.state,
+        importId,
+        s.rowNumber,
+        ...guard.binds
+      )
+    );
+    const r = link.restore;
+    group.push(
+      DB.prepare(
+        `${LINKED_RECORD_SQL} WHERE ${guard.sql} ON CONFLICT(profile_id, pair_key) DO NOTHING`
+      ).bind(
+        pid,
+        kept.transactionId,
+        kept.sourceId,
+        kept.transactionId,
+        kept.sourceId,
+        kept.sourceId,
+        accountIdOf(link.proposal.from),
+        accountIdOf(link.proposal.to),
+        link.proposal.amount,
+        link.proposal.currency,
+        link.proposal.date,
+        link.proposal.transferDate,
+        link.proposal.description,
+        detailOf(link.detail, {
+          type: r.type,
+          account_id: accountIdOf(r.account),
+          transfer_account_id: accountIdOf(r.transferAccount),
+          category_id: r.categoryId,
+          category_name: r.categoryName,
+          date: r.date,
+          transfer_date: r.transferDate,
+          description: r.description,
+          notes: r.notes,
+          note_line: r.noteLine,
+        }),
+        ...guard.binds
+      )
+    );
+    if (link.update) {
+      // A held sub-account row this one links into was waiting for it: its waiting item closes.
+      group.push(
+        DB.prepare(
+          `DELETE FROM transfer_reviews
+            WHERE profile_id = ? AND status = 'open' AND kind = 'waiting'
+              AND first_transaction_id = ? AND ${guard.sql}`
+        ).bind(pid, kept.transactionId, ...guard.binds)
+      );
+      // Each leg keeps its own cleared state (shared/transferReviews.ts linkedClearedStates): a
+      // stored row that records the money arriving moves its state to the arriving leg, and the
+      // leaving leg, this import's row, starts uncleared.
+      const keptLeg = keptLegOf(link.detail);
+      group.push(
+        DB.prepare(
+          `UPDATE transactions
+              SET type = 'transfer', account_id = ?, transfer_account_id = ?, category_id = NULL,
+                  date = ?, transfer_date = ?, description = ?, notes = ?,
+                  transfer_reconciled = CASE WHEN ? = 'to' THEN IFNULL(reconciled, 0) ELSE 0 END,
+                  transfer_reconciled_at = CASE WHEN ? = 'to' THEN reconciled_at ELSE NULL END,
+                  reconciled = CASE WHEN ? = 'to' THEN 0 ELSE reconciled END,
+                  reconciled_at = CASE WHEN ? = 'to' THEN NULL ELSE reconciled_at END,
+                  updated_at = datetime('now')
+            WHERE id = ? AND profile_id = ? AND ${guard.sql}`
+        ).bind(
+          accountIdOf(link.update.account),
+          accountIdOf(link.update.transferAccount),
+          link.update.date,
+          link.update.transferDate,
+          link.update.description,
+          link.update.notes,
+          keptLeg,
+          keptLeg,
+          keptLeg,
+          keptLeg,
+          kept.transactionId,
+          pid,
+          ...guard.binds
+        )
+      );
+    }
+    return group;
+  };
+
+  // A row linked into a stored one lands first, before any of this import's own rows: each such
+  // link checks the stored row is still as the plan read it (shared/rowGuard.ts). When a link's
+  // last statement changed nothing, another device changed that row in between: the import stops
+  // with 409 and nothing of its own rows is written. A retry under the same importId plans again.
+  const storedById = new Map(stored.map((row) => [row.id, row]));
+  const storedGroups = plan.links.flatMap((link) => {
+    const read = link.update ? storedById.get(link.update.id) : undefined;
+    if (!link.update || 'index' in link.kept) return [];
+    const guard = read
+      ? rowsStillAsRead([rowAsRead(read)], pid)
+      : // Not among the rows the plan read: it cannot be as read.
+        { sql: '0', binds: [] };
+    return [linkGroup(link, link.kept, guard)];
+  });
+  if (storedGroups.length > 0) {
+    const results = await batchInGroups(DB, storedGroups);
+    let at = -1;
+    const lost = storedGroups.some((group) => !landed(results, (at += group.length)));
+    if (lost) {
+      await recomputeBalancesForAccounts(DB, [...accountIdByKey.values()]);
+      return { status: 409, body: { error: ROWS_CHANGED } };
+    }
+  }
+
   // A pending row that booked updates its source and its transaction together; a reverted one
   // updates its source and leaves the transaction to the person.
   await batchInGroups(
@@ -849,141 +1018,15 @@ export async function executeImport(
   });
   const idsOf = (ref: LinkRowRef): { transactionId: number; sourceId: number } | null =>
     'index' in ref ? (insertedByIndex.get(ref.index) ?? null) : ref;
-  const detailOf = (detail: PlannedPairDetail, restore: unknown = null): string =>
-    writeReviewDetail({
-      reasons: detail.reasons,
-      gap: detail.gap,
-      shape: detail.shape,
-      bothMoves: detail.bothMoves,
-      secondLeg: detail.secondLeg,
-      secondStatement: detail.secondStatement,
-      destinations: detail.destinations.map(accountIdOf),
-      restore: restore as never,
-    });
-
-  // A row linked into another one is not inserted: its source joins the kept transaction with its
-  // own side, a stored kept row takes the linked values, and the link is recorded (with the kept
-  // row as it was) so unlinking can put it back. The source's id makes the pair's key, so the
-  // record reads it with last_insert_rowid() in the same batch.
-  const LINKED_SOURCE_SQL = `INSERT INTO transaction_sources (profile_id, transaction_id, side,
-        kind, source_ref, external_id, posted_date, raw_amount, raw_currency, raw_description,
-        raw_account, raw_counterparty, raw_type, raw_category, raw_row, raw_fingerprint,
-        occurrence, state, status, import_id, row_number)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?)`;
-  const LINKED_RECORD_SQL = `INSERT INTO transfer_reviews (profile_id, kind, status,
-        first_transaction_id, first_source_id, second_transaction_id, second_source_id, pair_key,
-        proposed_from_account_id, proposed_to_account_id, proposed_amount, proposed_currency,
-        proposed_date, proposed_transfer_date, proposed_description, reason, detail, decided_at)
-      VALUES (?, 'pair', 'linked', ?, ?, ?, last_insert_rowid(),
-        CAST(CAST(MIN(?, last_insert_rowid()) AS INTEGER) AS TEXT) || ':' ||
-          CAST(CAST(MAX(?, last_insert_rowid()) AS INTEGER) AS TEXT),
-        ?, ?, ?, ?, ?, ?, ?, '', ?, datetime('now'))
-      ON CONFLICT(profile_id, pair_key) DO NOTHING`;
-  const linkStatements: D1PreparedStatement[][] = [];
-  for (const link of plan.links) {
-    const kept = idsOf(link.kept);
-    if (!kept) continue;
-    const group: D1PreparedStatement[] = [];
-    if (link.update) {
-      // Each leg keeps its own cleared state (shared/transferReviews.ts linkedClearedStates): a
-      // stored row that records the money arriving moves its state to the arriving leg, and the
-      // leaving leg, this import's row, starts uncleared.
-      const keptLeg = keptLegOf(link.detail);
-      group.push(
-        DB.prepare(
-          `UPDATE transactions
-              SET type = 'transfer', account_id = ?, transfer_account_id = ?, category_id = NULL,
-                  date = ?, transfer_date = ?, description = ?, notes = ?,
-                  transfer_reconciled = CASE WHEN ? = 'to' THEN IFNULL(reconciled, 0) ELSE 0 END,
-                  transfer_reconciled_at = CASE WHEN ? = 'to' THEN reconciled_at ELSE NULL END,
-                  reconciled = CASE WHEN ? = 'to' THEN 0 ELSE reconciled END,
-                  reconciled_at = CASE WHEN ? = 'to' THEN NULL ELSE reconciled_at END,
-                  updated_at = datetime('now')
-            WHERE id = ? AND profile_id = ?`
-        ).bind(
-          accountIdOf(link.update.account),
-          accountIdOf(link.update.transferAccount),
-          link.update.date,
-          link.update.transferDate,
-          link.update.description,
-          link.update.notes,
-          keptLeg,
-          keptLeg,
-          keptLeg,
-          keptLeg,
-          kept.transactionId,
-          pid
-        )
-      );
-    }
-    const s = link.source;
-    group.push(
-      DB.prepare(LINKED_SOURCE_SQL).bind(
-        pid,
-        kept.transactionId,
-        s.side,
-        source.kind,
-        source.ref,
-        s.externalId,
-        s.postedDate,
-        s.rawAmount,
-        s.rawCurrency,
-        s.rawDescription,
-        s.rawAccount,
-        s.rawCounterparty,
-        s.rawType,
-        s.rawCategory,
-        s.rawRow,
-        s.rawFingerprint,
-        s.occurrence,
-        s.state,
-        importId,
-        s.rowNumber
-      )
-    );
-    const r = link.restore;
-    group.push(
-      DB.prepare(LINKED_RECORD_SQL).bind(
-        pid,
-        kept.transactionId,
-        kept.sourceId,
-        kept.transactionId,
-        kept.sourceId,
-        kept.sourceId,
-        accountIdOf(link.proposal.from),
-        accountIdOf(link.proposal.to),
-        link.proposal.amount,
-        link.proposal.currency,
-        link.proposal.date,
-        link.proposal.transferDate,
-        link.proposal.description,
-        detailOf(link.detail, {
-          type: r.type,
-          account_id: accountIdOf(r.account),
-          transfer_account_id: accountIdOf(r.transferAccount),
-          category_id: r.categoryId,
-          category_name: r.categoryName,
-          date: r.date,
-          transfer_date: r.transferDate,
-          description: r.description,
-          notes: r.notes,
-          note_line: r.noteLine,
-        })
-      )
-    );
-    // A held sub-account row this one links into was waiting for it: its waiting item closes.
-    if (link.update) {
-      group.push(
-        DB.prepare(
-          `DELETE FROM transfer_reviews
-            WHERE profile_id = ? AND status = 'open' AND kind = 'waiting'
-              AND first_transaction_id = ?`
-        ).bind(pid, kept.transactionId)
-      );
-    }
-    linkStatements.push(group);
-  }
-  await batchInGroups(DB, linkStatements);
+  // The links into this import's own rows: no guard, as those rows landed in this request.
+  await batchInGroups(
+    DB,
+    plan.links.flatMap((link) => {
+      if (link.update) return [];
+      const kept = idsOf(link.kept);
+      return kept ? [linkGroup(link, kept, rowsStillAsRead([], pid))] : [];
+    })
+  );
 
   // The pairs that wait for a person: both rows imported as they are. A waiting item has one row.
   const reviewStatements: D1PreparedStatement[][] = [];
