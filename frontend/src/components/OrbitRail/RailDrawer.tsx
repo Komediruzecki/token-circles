@@ -19,13 +19,14 @@
  * gate can open (REDESIGN_CAN_OPEN), and only railState, the store and the scroll lock come in with
  * it, nothing of the rail's chunk.
  */
-import { createEffect, createSignal, on, onCleanup, onMount } from 'solid-js'
+import { createEffect, createSignal, on, onCleanup, onMount, Show } from 'solid-js'
 import { getIsQuickAddOpen, getSidebarCollapsed, setSidebarCollapsed } from '../../core/appStore'
 import { closeOrbitAdd } from '../../core/orbitAdd'
 import { lockDocumentScroll } from '../../core/scrollLock'
 import layoutStyles from '../Layout.module.css'
 import styles from './RailDrawer.module.css'
 import { railMode } from './railState'
+import type { JSX } from 'solid-js'
 
 /** 'open' or 'shut' while the rail's column is the phone's drawer; undefined on wider windows. */
 export function drawerState(): 'open' | 'shut' | undefined {
@@ -73,11 +74,17 @@ function titleGoneUnder(strip: HTMLElement): boolean | undefined {
  * A phone's top strip: the band the toggle sits in, on the page's ground with a hairline under it.
  * Beside the toggle it names the page, once the page's own title has gone under the band, and all
  * the time on a page without one. The name is the page's h1 said again, so it is hidden from
- * assistive technology.
+ * assistive technology; optional trailing content (such as the compact local-first example data
+ * strip) stays accessible inside the same 44 px row.
  */
-export function RailStrip(props: { name: () => string | undefined; page: () => string }) {
+export function RailStrip(props: {
+  name: () => string | undefined
+  page: () => string
+  trailing?: (titleShown: () => boolean) => JSX.Element
+}) {
   let strip!: HTMLDivElement
   const [named, setNamed] = createSignal(false)
+  const titleShown = () => named() && Boolean(props.name())
 
   onMount(() => {
     let frame = 0
@@ -124,10 +131,13 @@ export function RailStrip(props: { name: () => string | undefined; page: () => s
   })
 
   return (
-    <div ref={strip} class={styles.strip} data-rail-strip="" aria-hidden="true">
-      <span class={styles.stripName} data-shown={named() && props.name() ? '' : undefined}>
+    <div ref={strip} class={styles.strip} data-rail-strip="">
+      <span class={styles.stripName} aria-hidden="true" data-shown={titleShown() ? '' : undefined}>
         {props.name()}
       </span>
+      <Show when={props.trailing}>
+        {(renderTrailing) => <div class={styles.stripTrailing}>{renderTrailing()(titleShown)}</div>}
+      </Show>
     </div>
   )
 }

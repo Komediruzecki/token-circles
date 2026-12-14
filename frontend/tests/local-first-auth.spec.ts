@@ -63,8 +63,8 @@ test.describe('local-first auth state and Example data banner', () => {
 
       const banner = page.getByTestId('example-data-banner')
       await expect(banner).toBeVisible()
-      await expect(banner).toContainText('Example data.')
-      await expect(banner).toContainText('Create an account to sync across devices.')
+      await expect(banner).toContainText('Showing example data.')
+      await expect(banner).toContainText('Create a free account to get started.')
       await expect(banner.locator('button')).toHaveCount(1)
       await expect(page.getByTestId('example-data-cta')).toHaveText('Create account')
 
@@ -170,12 +170,15 @@ for (const vp of [
   test.describe(`Example data banner on phone ${vp.label}`, () => {
     test.use({ viewport: { width: vp.width, height: vp.height }, hasTouch: true, isMobile: true })
 
-    test(`meets 44 px touch target, clears mobile toggle, and does not overflow (${vp.label})`, async ({
+    test(`fits in the top header strip beside the menu button with zero vertical bloat (${vp.label})`, async ({
       page,
       context,
     }) => {
       test.setTimeout(90_000)
-      await seedLocalSetupDecided(context, { finance_storage_mode: 'serverless' })
+      await seedLocalSetupDecided(context, {
+        finance_storage_mode: 'serverless',
+        tc_redesign: '1',
+      })
 
       await page.goto(`${E2E_BASE}/#dashboard`, { waitUntil: 'domcontentloaded' })
       const banner = page.getByTestId('example-data-banner')
@@ -183,6 +186,9 @@ for (const vp of [
       const toggle = page.getByRole('button', { name: 'Toggle sidebar' })
 
       await expect(banner).toBeVisible({ timeout: 60_000 })
+      await expect(banner).toHaveAttribute('data-placement', 'header-strip')
+      await expect(banner).toContainText('Showing example data')
+
       const [bannerBox, ctaBox, toggleBox] = await Promise.all([
         banner.boundingBox(),
         cta.boundingBox(),
@@ -192,12 +198,18 @@ for (const vp of [
       expect(ctaBox).not.toBeNull()
       expect(toggleBox).not.toBeNull()
 
-      expect(Math.round(ctaBox!.height), 'Create account CTA >= 44 px tall').toBeGreaterThanOrEqual(
-        44
+      // Sits in the exact same top row right of the hamburger button without overlapping it.
+      expect(bannerBox!.x, 'banner sits right of the menu toggle').toBeGreaterThanOrEqual(
+        toggleBox!.x + toggleBox!.width
       )
-      expect(bannerBox!.y, 'banner clears the fixed mobile menu toggle').toBeGreaterThanOrEqual(
-        toggleBox!.y + toggleBox!.height
+      expect(bannerBox!.y, 'banner aligns inside the top strip').toBeGreaterThanOrEqual(
+        toggleBox!.y - 1
       )
+      expect(
+        bannerBox!.y + bannerBox!.height,
+        'banner stays inside the 44 px top strip'
+      ).toBeLessThanOrEqual(toggleBox!.y + toggleBox!.height + 1)
+      expect(ctaBox!.height, 'Create account pill stays compact').toBeLessThanOrEqual(32)
       expect(bannerBox!.x + bannerBox!.width, 'banner fits viewport width').toBeLessThanOrEqual(
         vp.width + 1
       )
