@@ -466,7 +466,7 @@
 .colorSwatchActive {
   border-color: var(--text-primary, var(--text));
   box-shadow:
-    0 0 0 2px var(--surface-floating, var(--card-bg)),
+    0 0 0 2px var(--card-bg),
     0 0 0 4px var(--primary);
 }
 

@@ -20,6 +20,7 @@ import { apiGet, formatCurrency, getLocalCurrency } from '../../core/api'
 import { activeProfileId } from '../../core/apiProfileScope'
 import { entityVersion } from '../../core/dataVersions'
 import { ACCOUNT_DELETE_LINE } from '../../core/deleteDisclosure'
+import { activeIsReadOnly } from '../../core/profileAccess'
 import { normalizedTransactionAmount } from '../../core/transactionAmount'
 import { useSheetViewport } from '../../core/visualViewport'
 import { dialogFocus } from '../../utils/dialogFocus'
@@ -206,6 +207,7 @@ export default function AccountDetailDrawer(props: AccountDetailDrawerProps) {
           e.stopPropagation()
         }}
       >
+        <div class={styles.sheetHandle} aria-hidden="true" />
         <div class={styles.drawerHead}>
           <div class={styles.drawerIdentity}>
             <h2 id="account-drawer-title" class={styles.drawerTitle}>
@@ -292,63 +294,88 @@ export default function AccountDetailDrawer(props: AccountDetailDrawerProps) {
           </div>
         </Show>
 
-        <div class={styles.drawerActions}>
-          <Show when={isActiveProfileAccount()}>
-            <button
-              type="button"
-              class={shell.ctrlBtn}
-              data-test-id="drawer-balance-check-btn"
-              onClick={() => {
-                props.onOpenBalanceCheck(props.account)
-              }}
-            >
-              Balance check
-            </button>
-          </Show>
-          <Writable>
-            <button
-              type="button"
-              class={shell.ctrlBtn}
-              data-test-id="account-edit-btn"
-              onClick={() => {
-                props.onEdit(props.account)
-              }}
-            >
-              Edit account
-            </button>
-          </Writable>
-          <Writable>
-            <ConfirmButton
-              class={`${shell.ctrlBtn} ${styles.dangerBtn}`}
-              data-test-id="account-delete-btn"
-              aria-label={`Delete ${props.account.name}`}
-              title="Delete this account?"
-              message={ACCOUNT_DELETE_LINE}
-              label="Delete"
-              onConfirm={() => props.onDelete(props.account)}
-            />
-          </Writable>
-          <a
-            href={buildTransactionFilterHash({ accountId: props.account.id })}
-            class={`${shell.ctrlBtn} ${styles.allEntriesLink}`}
-            data-test-id="activity-view-all"
-            onClick={() => {
-              props.onClose()
-            }}
-          >
-            All entries
-          </a>
-        </div>
+        <Show when={isActiveProfileAccount() || !activeIsReadOnly()}>
+          <div class={styles.drawerActions}>
+            <Writable>
+              <button
+                type="button"
+                class={`${shell.ctrlBtn} ${styles.drawerActionBtn}`}
+                data-test-id="account-edit-btn"
+                onClick={() => {
+                  props.onEdit(props.account)
+                }}
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  width="14"
+                  height="14"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M12 20h9M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4 12.5-12.5z" />
+                </svg>
+                Edit account
+              </button>
+            </Writable>
+            <Show when={isActiveProfileAccount()}>
+              <button
+                type="button"
+                class={`${shell.ctrlBtn} ${styles.drawerActionBtn}`}
+                data-test-id="drawer-balance-check-btn"
+                onClick={() => {
+                  props.onOpenBalanceCheck(props.account)
+                }}
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  width="14"
+                  height="14"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <circle cx="12" cy="12" r="9" />
+                  <path d="M9 12.5l2 2 4-4.5" />
+                </svg>
+                Balance check
+              </button>
+            </Show>
+          </div>
+        </Show>
 
         <div class={styles.drawerSection}>
           <div class={styles.drawerSectionHead}>
             <span class={styles.drawerSectionLabel}>Recent transactions</span>
-            <Show when={recentTransactions().length > 0}>
-              <span class={shell.kpiSub}>
-                Latest {recentTransactions().length}{' '}
-                {recentTransactions().length === 1 ? 'entry' : 'entries'}
-              </span>
-            </Show>
+            <a
+              href={buildTransactionFilterHash({ accountId: props.account.id })}
+              class={styles.allEntriesLink}
+              data-test-id="activity-view-all"
+              onClick={() => {
+                props.onClose()
+              }}
+            >
+              <span>All entries</span>
+              <svg
+                viewBox="0 0 24 24"
+                width="13"
+                height="13"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M9 6l6 6-6 6" />
+              </svg>
+            </a>
           </div>
 
           <Show
@@ -396,6 +423,24 @@ export default function AccountDetailDrawer(props: AccountDetailDrawerProps) {
             </div>
           </Show>
         </div>
+
+        <Writable>
+          <div class={styles.drawerDangerFooter}>
+            <div class={styles.drawerDangerCopy}>
+              <span class={styles.drawerDangerTitle}>Delete account</span>
+              <span class={styles.drawerDangerHint}>Removes this account from your list.</span>
+            </div>
+            <ConfirmButton
+              class={styles.dangerBtn}
+              data-test-id="account-delete-btn"
+              aria-label={`Delete ${props.account.name}`}
+              title="Delete this account?"
+              message={ACCOUNT_DELETE_LINE}
+              label="Delete"
+              onConfirm={() => props.onDelete(props.account)}
+            />
+          </div>
+        </Writable>
       </div>
     </div>
   )

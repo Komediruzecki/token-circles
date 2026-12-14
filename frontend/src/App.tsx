@@ -1156,6 +1156,11 @@ export function App() {
         <RailStrip
           name={() => navByName[activePage()]?.label}
           page={activePage}
+          trailingActive={() =>
+            railMode() === 'drawer' &&
+            !serverMode &&
+            Boolean(currentProfile() && isExampleProfileName(currentProfile()!.name))
+          }
           trailing={(titleShown) => (
             <Show when={railMode() === 'drawer'}>
               <ExampleDataBanner

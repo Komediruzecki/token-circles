@@ -8,7 +8,7 @@
  */
 import { createSignal, onCleanup, onMount, Show } from 'solid-js'
 import { render } from 'solid-js/web'
-import { afterEach, describe, expect, it, onTestFinished } from 'vitest'
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { dialogFocus, dialogFocusWhile, dialogOpen, firstField } from '../dialogFocus'
 import type { JSX } from 'solid-js'
 
@@ -228,6 +228,43 @@ describe('dialogFocus, as the ref of a dialog put on the page when it opens', ()
     setOpen(false)
     await settle()
     expect(document.activeElement).toBe(byTestId('elsewhere'))
+  })
+
+  it('focuses the dialog container instead of auto-focusing a text field on touch-primary devices', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query === '(pointer: coarse)',
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }))
+    onTestFinished(() => {
+      vi.unstubAllGlobals()
+    })
+
+    const [open, setOpen] = createSignal(false)
+    mount(() => (
+      <>
+        <button data-test-id="opener" onClick={() => setOpen(true)}>
+          Edit account
+        </button>
+        <Show when={open()}>
+          <div role="dialog" data-test-id="dialog" ref={dialogFocus}>
+            <input data-test-id="name" />
+            <button data-test-id="cancel" onClick={() => setOpen(false)}>
+              Cancel
+            </button>
+          </div>
+        </Show>
+      </>
+    ))
+    byTestId('opener').focus()
+    byTestId('opener').click()
+    await settle()
+    expect(document.activeElement).toBe(byTestId('dialog'))
+    expect(byTestId('dialog').getAttribute('tabindex')).toBe('-1')
+    setOpen(false)
+    await settle()
+    expect(document.activeElement).toBe(byTestId('opener'))
   })
 })
 

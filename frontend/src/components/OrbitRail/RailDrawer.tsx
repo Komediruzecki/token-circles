@@ -81,6 +81,7 @@ export function RailStrip(props: {
   name: () => string | undefined
   page: () => string
   trailing?: (titleShown: () => boolean) => JSX.Element
+  trailingActive?: () => boolean
 }) {
   let strip!: HTMLDivElement
   const [named, setNamed] = createSignal(false)
@@ -131,7 +132,12 @@ export function RailStrip(props: {
   })
 
   return (
-    <div ref={strip} class={styles.strip} data-rail-strip="">
+    <div
+      ref={strip}
+      class={styles.strip}
+      data-rail-strip=""
+      aria-hidden={props.trailingActive?.() ? undefined : 'true'}
+    >
       <span class={styles.stripName} aria-hidden="true" data-shown={titleShown() ? '' : undefined}>
         {props.name()}
       </span>

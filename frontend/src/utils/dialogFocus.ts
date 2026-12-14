@@ -80,6 +80,19 @@ function nextFrame(run: () => void): void {
 }
 
 /**
+ * True on touch-primary devices (phones and tablets without a fine pointer). Auto-focusing a text
+ * field as a modal mounts on those devices immediately pops the soft keyboard and can pan or zoom
+ * the visual viewport before the person sees the form, so modal dialogs take focus on the dialog
+ * container itself instead and wait for an explicit tap on a field.
+ */
+function isTouchPrimary(): boolean {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false
+  return (
+    window.matchMedia('(pointer: coarse)').matches && !window.matchMedia('(pointer: fine)').matches
+  )
+}
+
+/**
  * Puts focus in `dialog`. One that fades in from `visibility: hidden` (Auto Categorize) cannot
  * hold focus until it is drawn, a frame after it opens, and until then `focus()` does nothing: so
  * it tries again on the next frames, while the dialog is open and focus is where it was.
@@ -97,12 +110,16 @@ function focusInto(
   if (dialog.contains(active) && active !== dialog) return
   // Moved by someone else while the dialog came in: theirs to keep.
   if (active !== from) return
-  const preventScroll = options.preventScroll === true
-  const target = options.first?.() ?? firstField(dialog)
+  const touchOnly = isTouchPrimary()
+  const preventScroll = options.preventScroll === true || touchOnly
+  const explicitTarget = options.first?.()
+  const target =
+    explicitTarget ?? (touchOnly && options.inPlace !== true ? null : firstField(dialog))
   if (target) {
     target.focus({ preventScroll })
   } else {
-    // No field: the dialog itself, so a screen reader reads its name and Tab starts inside it.
+    // No field (or touch-primary modal open): focus the dialog itself so screen readers announce
+    // it and Tab starts inside it without popping the soft keyboard on mount.
     if (!dialog.hasAttribute('tabindex')) dialog.tabIndex = -1
     dialog.focus({ preventScroll })
   }

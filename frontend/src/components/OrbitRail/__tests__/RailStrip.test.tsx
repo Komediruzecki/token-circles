@@ -157,6 +157,30 @@ describe("a phone's top strip", () => {
     expect(strip.getAttribute('aria-hidden')).toBe('true')
   })
 
+  it('exposes the strip to assistive technology while an interactive trailing slot is active', () => {
+    const [name] = createSignal('Dashboard')
+    const [active] = createSignal('dashboard')
+    const host = document.createElement('div')
+    document.body.append(host)
+    disposers.push(
+      render(
+        () => (
+          <RailStrip
+            name={name}
+            page={active}
+            trailingActive={() => true}
+            trailing={() => <button type="button">Create account</button>}
+          />
+        ),
+        host
+      )
+    )
+    const strip = host.firstElementChild as HTMLElement
+    const label = strip.firstElementChild as HTMLElement
+    expect(strip.getAttribute('aria-hidden')).toBeNull()
+    expect(label.getAttribute('aria-hidden')).toBe('true')
+  })
+
   it('does not subscribe to scroll events on desktop widths', () => {
     vi.stubGlobal('matchMedia', (query: string) => ({
       matches: false,
