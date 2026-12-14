@@ -180,6 +180,8 @@ export default function Turnstile(props: {
    * below removes and re-renders, for a script that never loaded.
    */
   appearance?: 'always' | 'interaction-only'
+  /** Widget size passed to Turnstile (`flexible` fills its container down to 300px). */
+  size?: 'normal' | 'compact' | 'flexible'
 }) {
   let el: HTMLDivElement | undefined
   let widgetId: string | undefined
@@ -207,6 +209,7 @@ export default function Turnstile(props: {
           sitekey: SITE_KEY,
           action: props.action,
           appearance: props.appearance ?? 'always',
+          ...(props.size ? { size: props.size } : {}),
           // An unused token expires after 300 seconds. Cloudflare then fetches the next one by
           // itself; the expired-callback below only drops the old one, so it is never sent.
           'refresh-expired': 'auto',
@@ -315,6 +318,7 @@ export default function Turnstile(props: {
         style={{
           display: 'flex',
           'justify-content': 'center',
+          width: props.size === 'flexible' ? '100%' : undefined,
           margin: props.appearance === 'interaction-only' ? '0' : '4px 0 12px',
         }}
       />

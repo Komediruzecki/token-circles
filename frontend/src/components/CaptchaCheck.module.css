@@ -1,0 +1,51 @@
+.slot {
+  position: relative;
+  min-height: 0;
+}
+
+.slotInner {
+  display: flex;
+  flex-direction: column;
+}
+
+/* Fixed bottom sheet shown only while Cloudflare asks for a click (gate.asking()).
+   Toggling classes on the same persistent wrapper keeps Turnstile's container mounted in place
+   so Cloudflare never resets its iframe when asking flips on or off. */
+.bottomSheet {
+  position: fixed;
+  inset-inline: 0;
+  bottom: 0;
+  z-index: 2500;
+  background: var(--surface-floating);
+  border: 1px solid var(--border-floating);
+  border-inline: 0;
+  border-bottom: 0;
+  box-shadow: var(--shadow-lg, 0 -8px 28px rgba(0, 0, 0, 0.35));
+  padding: 14px max(16px, env(safe-area-inset-right, 0px))
+    max(14px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px));
+}
+
+.sheetInner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  max-width: 400px;
+  margin: 0 auto;
+}
+
+.sheetHeading {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+  text-align: center;
+}
+
+.sheetHint {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-secondary);
+  text-align: center;
+}
