@@ -53,6 +53,13 @@
   }
 }
 
+/* Turn it on, after an import (ImportAfter.tsx): a fingertip on a phone. */
+@media (pointer: coarse), (max-width: 620px) {
+  .fingertip {
+    min-height: 44px;
+  }
+}
+
 /* After an import (ImportAfter.tsx): the result, then a row for each thing to do next. */
 .after {
   margin-bottom: 16px;

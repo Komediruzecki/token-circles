@@ -776,6 +776,13 @@
   font-weight: 600;
 }
 
+/* Excluded from totals: the rows import, and their category stays out of totals and charts. */
+.pill.excludedActive {
+  background: color-mix(in oklab, var(--text-secondary) 16%, transparent);
+  color: var(--text);
+  font-weight: 600;
+}
+
 /* Category table config column */
 .categoryTableConfig {
   text-align: left;
@@ -1406,6 +1413,62 @@
   .selectHit {
     min-height: 44px;
     min-width: 44px;
+  }
+}
+
+/* The values' types on a phone: four types side by side made the table 570px wide on a 360px
+   screen, with Excluded from totals off its edge. Each value is a block of its own: its name, the
+   four types two to a line, then its account setup when it is an account. */
+@media (max-width: 480px) {
+  .categoryTable,
+  .categoryTable tbody,
+  .categoryTable tr,
+  .categoryTable td {
+    display: block;
+    width: 100%;
+  }
+
+  .categoryTable thead {
+    display: none;
+  }
+
+  .categoryTable tr {
+    padding: 10px 0;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .categoryTable tr:last-child {
+    border-bottom: none;
+  }
+
+  .categoryTable td {
+    padding: 4px 0;
+    border-bottom: none;
+  }
+
+  .categoryTableType {
+    text-align: left;
+  }
+
+  .categoryTableConfig:has(.categoryTableNone) {
+    display: none;
+  }
+
+  .pillGroup {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .pill + .pill {
+    border-left: none;
+  }
+
+  .pill:nth-child(even) {
+    border-left: 1px solid var(--border);
+  }
+
+  .pill:nth-child(n + 3) {
+    border-top: 1px solid var(--border);
   }
 }
 

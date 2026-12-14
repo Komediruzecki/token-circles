@@ -175,7 +175,7 @@ export function ImportMappingStep(props: { flow: ImportFlow; embedded?: boolean 
               data-test-id="import-category-types-empty"
             >
               Map a Category or Means of Payment column to choose, for each of its values, whether
-              it's an expense, income or an account.
+              it's an expense, income, an account or excluded from totals.
             </p>
           }
         >
@@ -224,6 +224,16 @@ export function ImportMappingStep(props: { flow: ImportFlow; embedded?: boolean 
                               }}
                             >
                               Account
+                            </button>
+                            {/* Its rows keep their type and file under it, and the category is
+                                made with Exclude from totals & charts on (shared/importPlan.ts). */}
+                            <button
+                              class={`${styles.pill} ${currentType() === 'excluded' ? styles.excludedActive : ''}`}
+                              onClick={() => {
+                                flow.handleCategoryTypeToggle(category, 'excluded')
+                              }}
+                            >
+                              Excluded from totals
                             </button>
                           </div>
                         </td>

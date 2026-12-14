@@ -429,7 +429,7 @@ test.describe('the phone Import columns view @smoke', () => {
       await expectFingertip(page.getByTestId(`import-map-${key}`), `the ${key} select`)
     for (const required of await each(page.locator('[class*="required"]'), 'required'))
       await expectReadable(required, 'a required asterisk')
-    for (const name of ['Expense', 'Income', 'Account']) {
+    for (const name of ['Expense', 'Income', 'Account', 'Excluded from totals']) {
       const toggle = page.getByRole('button', { name, exact: true }).first()
       await expectFingertip(toggle, `the ${name} toggle`)
     }
@@ -451,6 +451,49 @@ test.describe('the phone Import columns view @smoke', () => {
       'Import row 3: 2026-07-02 · A11y Test Groceries · -52.30',
     ])
       await expect(page.getByRole('checkbox', { name, exact: true }), name).toBeVisible()
+  })
+})
+
+// L2b: a fourth type, Excluded from totals, made the type table 570px wide on a 360px screen with
+// that pill off its edge. On a phone each value is a block: its name, the four types two to a line.
+test.describe('the phone Import columns view at 360px', () => {
+  test.use({ viewport: { width: 360, height: 740 } })
+
+  test('the four types fit the screen, each a fingertip', async ({ page }) => {
+    await lightTheme(page)
+    await gotoServerless(page, 'import', 'import-header')
+    await noToasts(page)
+    await page.getByTestId('import-tab-paste-csv').click()
+    await page
+      .getByTestId('import-paste-textarea')
+      .fill(
+        [
+          'Date,Description,Amount,Category,Type',
+          '2026-10-14,A11y Test Desk,-120.00,Business costs,expense',
+        ].join('\n')
+      )
+    await page.getByTestId('import-paste-parse').click()
+    await page.getByTestId('import-continue-mapping').click()
+
+    const table = page.getByTestId('import-category-types')
+    await expect(table).toBeVisible()
+    for (const name of ['Expense', 'Income', 'Account', 'Excluded from totals']) {
+      const toggle = table.getByRole('button', { name, exact: true }).first()
+      await expectFingertip(toggle, `the ${name} toggle`)
+      const box = (await toggle.boundingBox())!
+      expect(box.x + box.width, `the ${name} toggle ends on the screen`).toBeLessThanOrEqual(360)
+    }
+    const overflow = await table.evaluate((el) => ({
+      box: el.parentElement!.scrollWidth - el.parentElement!.clientWidth,
+      page: document.scrollingElement!.scrollWidth - document.scrollingElement!.clientWidth,
+    }))
+    expect(overflow, 'nothing scrolls sideways').toEqual({ box: 0, page: 0 })
+
+    await table.getByRole('button', { name: 'Excluded from totals', exact: true }).first().click()
+    await expectReadable(
+      table.locator('[class*="excludedActive"]').first(),
+      'the Excluded from totals pill, on'
+    )
   })
 })
 
