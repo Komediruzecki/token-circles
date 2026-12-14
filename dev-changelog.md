@@ -9,6 +9,72 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
+### Ledger: balance anchors, drift and the soft lock (L3)
+
+- **Migration 0048 `account_anchors`** (`id, profile_id, account_id, as_of_date, balance,
+currency, source, holds, note, drift_at_save, accepted_at, created_at, updated_at`; unique
+  `(account_id, as_of_date)`), `accounts.drift_tolerance` (null reads as 0.01) and
+  `accounts.drift_check` (1; 0 for `ib`, `investment` and `retirement`, decision 11). Each account
+  with a day to put it on gets one `migrated` anchor: its `starting_date`, or the day before its
+  first row when that is earlier, holding the stored balance minus every row effect, so no
+  balance changes. An account with no anchor has its `starting_balance` repaired to the stored
+  balance minus its rows where they disagreed by half a cent or more. IndexedDB v17 adds the
+  `account_anchors` store (`by_profile`, `by_account`, unique `by_account_day`) and the same
+  opening anchors and repair (`anchorStore.ts writeOpeningAnchors`). Backups, profile clears, the
+  time machine and the contract stores carry the table.
+- **The balance rule lives in `shared/balanceAnchors.ts`**: balance = latest anchor + the effects
+  dated after its day (`computedBalance`); money leaving counts on `date`, money arriving on
+  `transfer_date` or `date` (`rowEffects`, `landingOf`). An account with no anchor keeps the old
+  rule (starting balance + every row). Drift is worked out when read (`anchorPeriods`): an
+  anchor's balance minus what the rows computed for its day from the anchor before; the first has
+  none. `isFlagged`: `drift_at_save` past the tolerance, `drift_check` on, not accepted, never a
+  `migrated` anchor. `availableOf`: booked minus holds, never drift.
+- **`accounts.balance` stays a cache equal to the computed balance on every write path.** Single
+  row writes move it by the row's effects, each move guarded by "no anchor of that account on or
+  after the move's day" (`recompute-balances.ts moveStatements`, local `countingDeltas` with
+  `latestAnchorDays` read inside the same IndexedDB transaction) and by the row's own guard.
+  Bulk edits, imports, undo, links, anchor writes, Delete all and the recompute route refresh the
+  balance from `COMPUTED_BALANCE_SQL` (local `localComputedBalance`). Bills marked paid and
+  recurring rows carry the same anchor condition. Property tests compare the cache with the rule
+  after random writes in both runtimes.
+- **Routes**: `GET/POST /api/accounts/:id/anchors` (one anchor or `{ anchors }`, up to 500,
+  `dryRun`; a second anchor for a day replaces the first; an account's first saved anchor gets
+  its opening first), `PUT/DELETE /api/accounts/:id/anchors/:anchorId` (a balance or day change
+  clears `accepted_at` and recomputes `drift_at_save`), `POST .../accept` (a `migrated` anchor is
+  refused with 400), `GET /api/balance-checks`. `drift_tolerance` and `drift_check` on
+  account create and update. `GET /api/accounts` adds `current_balance`, `anchor_id`,
+  `anchor_date`, `anchor_balance`, `anchor_source` and `flagged_anchors`. `POST
+/api/accounts/:id/history` (Enter today's balance) also saves today's `you` anchor, and the net
+  worth timeline reads history and the non-migrated anchors (`snapshotsWithAnchors`; an anchor wins
+  its day). `PUT /api/accounts/:id` treats `balance` as the cache: a balance or starting balance
+  change moves the opening (the `migrated` anchor shifts with it), and a typed balance on an
+  account whose latest anchor is not `migrated` is refused (`fields.balance`). Same in the local
+  router. MCP: `list_anchors`, `add_anchors` (dry run unless `dryRun: false`), `accept_anchor`,
+  `list_balance_checks`; `create_account` sets `drift_check` by type.
+- **Soft lock (decision 4).** Editing or deleting a row dated on or before an accepted anchor
+  (each side of a transfer by its own date), one row, a bulk delete or a bulk type change, answers
+  409 `{ error, code: "anchor_check_changes", changes }` unless the request carries
+  `confirmCheckChange: true` (a delete may send `?confirmCheckChange=true`). Both runtimes and the
+  MCP. Creates and imports are not held: an import's answer lists `check_changes` (anchor, rows,
+  change, transaction ids, message), so it can switch to holding in L4. The screen asks the
+  refusal's question (`core/checkChange.ts`) and sends the write again on a yes.
+- **Guards on L2's link and unlink paths** (`shared/rowGuard.ts`, `worker/src/row-guard.ts`).
+  `linkStatements`, an import linking a row into a stored one, `unlinkTransfer` and
+  `undoLinksOfImport` carry, in every statement, "each row the plan read is still there with its
+  type, amount, amount_local, accounts, date, transfer_date and updated_at"; the statement that
+  breaks it runs last, and no change on it answers 409 `ROWS_CHANGED`. An import now writes the
+  links into stored rows before any of its own rows, so a lost race writes none of them; the undo
+  route keeps the import log on a 409. Local-first reads the rows again inside its write
+  transaction and refuses the same way. A source is never moved onto a row that is gone.
+- **Screens.** Accounts shows each account's last check with Balance check, and a Balance checks
+  list of flagged checks. The Balance check dialog shows the balance now, Enter today's balance,
+  and every check as a dated line; a flagged one shows the app's count, your balance, the
+  difference and the period, with Accept. The import's after-card lists `check_changes` with
+  Delete these rows (a bulk delete, so the rows leave minimal records). The Import page's "Set
+  today's balance" saves a check instead of moving the opening once the account has one.
+  `tests/balance-check-phone.spec.ts` (@smoke) checks 360 px, no sideways scroll and 44 px
+  targets.
+
 ### Import: L2b follow-ups (L2b.1)
 
 - **A currency code followed by a word in capitals is a payee** (`shared/bankImport/subAccounts.ts`).

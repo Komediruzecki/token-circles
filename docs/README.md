@@ -14,6 +14,7 @@ that are not negotiable.
 - [AGENTS.md](../AGENTS.md) — Repository orientation: what ships, what is retired, migration and deploy rules
 - [MCP Server and Account API](mcp-server.md) — Personal access tokens, the MCP tools, and importing statements over the API
 - [Households](guides/households.md): sharing profiles with another sign-in account, step by step. The design and requirements are in [specs/households.md](specs/households.md)
+- [Balance checks](guides/balance-checks.md): comparing the balance the app counts with your bank's, and what to do when they differ
 - [ROADMAP.md](../ROADMAP.md) — Planned features and improvements
 - [CHANGELOG.md](../CHANGELOG.md) — Version history and release notes
 - [LICENSE](../LICENSE) — GNU AGPL-3.0
