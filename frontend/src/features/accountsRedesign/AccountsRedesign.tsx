@@ -1,0 +1,1254 @@
+/**
+ * Redesigned Accounts page (Pillar A of Wave-2 redesign, behind core/redesignGate.ts).
+ *
+ * - Sticky top gradient header (useStickyHeader + stickyPeriodBar) with roving tabIndex type
+ *   filter pills, desktop inline filter input / mobile 44px expandable search icon toggle, and
+ *   headerAddsShown() fallback Add account button + usePageAdds('accounts', { account }).
+ * - Unified 4-cell flat hairline KPI strip (Total balance, Cash & checking, Savings & invest,
+ *   Credit & debt) staying a compact 2x2 grid on <= 768px so AccountCircles and first rows sit
+ *   above the fold.
+ * - Flat whole-unit AccountCircles (CORE_R = 68, zero glow/blur, cool non-amber palette).
+ * - Grouped compact ~60px accounts directory (grouped by role or by profile when multiProfile()),
+ *   with strictly one warm touch (data-warm-touch="true") on the highest-priority flagged/waiting
+ *   account and click-to-inspect AccountDetailDrawer.
+ * - Full WriteGate protection (no duplicate ViewOnlyBanner; App.tsx renders it above 'accounts').
+ */
+import { createMemo, createSignal, For, Show } from 'solid-js'
+import { takesCreditLine } from '../../../../shared/accountSchema'
+import { formatDate } from '../../../../shared/dateFormat'
+import { Field, FormNotice, SubmitButton } from '../../components/form'
+import PageTitle from '../../components/PageTitle'
+import { Writable } from '../../components/WriteGate'
+import {
+  ACCOUNT_TYPE_NAMES,
+  accountTypeBadge,
+  accountTypeIcon,
+  knownAccountType,
+  PLAIN_ACCOUNT,
+} from '../../core/accountTypes'
+import { apiDelete, apiGet, errorStatus, getLocalCurrency, showToast } from '../../core/api'
+import { plainMessage } from '../../core/apiError'
+import { activeProfileId } from '../../core/apiProfileScope'
+import { useAppState } from '../../core/appStore'
+import { listWaiting } from '../../core/checkedPeriod'
+import { entityVersion } from '../../core/dataVersions'
+import { headerAddsShown } from '../../core/orbitAdd'
+import { usePageAdds } from '../../core/pageAddsRegistry'
+import { signalPageReady } from '../../core/pageTransition'
+import { refetchOnActive } from '../../core/pageVisibility'
+import { activeIsReadOnly } from '../../core/profileAccess'
+import { REDESIGN_CAN_OPEN } from '../../core/redesignGate'
+import { normalizedTransactionAmount } from '../../core/transactionAmount'
+import { stickyPeriodBar } from '../../core/uiPrefs'
+import { useSheetViewport } from '../../core/visualViewport'
+import { dialogFocus } from '../../utils/dialogFocus'
+import { createAccountForm } from '../accountForm'
+import { BalanceCheckDialog, BalanceChecksList } from '../BalanceCheck'
+import shell from '../redesignShell/RedesignShell.module.css'
+import { useStickyHeader } from '../redesignShell/useStickyHeader'
+import AccountCircles, { wholeMoney } from './AccountCircles'
+import AccountDetailDrawer, { transactionPresentationForAccount } from './AccountDetailDrawer'
+import styles from './AccountsRedesign.module.css'
+import type { CheckedPeriodList } from '../../../../shared/checkedPeriod'
+import type { BalanceCheckItem } from '../BalanceCheck'
+import type { AccountTransaction, RedesignedAccount } from './AccountDetailDrawer'
+
+type AccountFilter = 'all' | 'cash' | 'savings' | 'invest' | 'credit'
+
+const ACCOUNT_FILTERS: readonly { id: AccountFilter; label: string }[] = [
+  { id: 'all', label: 'All' },
+  { id: 'cash', label: 'Cash & Checking' },
+  { id: 'savings', label: 'Savings' },
+  { id: 'invest', label: 'Investments' },
+  { id: 'credit', label: 'Credit' },
+]
+
+type AccountRoleGroup = 'Cash & Checking' | 'Savings & Investments' | 'Credit' | 'Other'
+
+const ROLE_GROUP_ORDER: readonly AccountRoleGroup[] = [
+  'Cash & Checking',
+  'Savings & Investments',
+  'Credit',
+  'Other',
+]
+
+function roleGroupOf(type: string): AccountRoleGroup {
+  const known = knownAccountType(type)
+  if (known === 'giro' || known === 'cash') return 'Cash & Checking'
+  if (known === 'savings' || known === 'ib') return 'Savings & Investments'
+  if (known === 'credit') return 'Credit'
+  return 'Other'
+}
+
+function matchesAccountFilter(type: string, filter: AccountFilter): boolean {
+  if (filter === 'all') return true
+  const known = knownAccountType(type)
+  if (filter === 'cash') return known === 'giro' || known === 'cash'
+  if (filter === 'savings') return known === 'savings'
+  if (filter === 'invest') return known === 'ib'
+  return known === 'credit'
+}
+
+export default function AccountsRedesign() {
+  const state = useAppState()
+  let headerRef: HTMLElement | undefined
+  let mobileSearchInputRef: HTMLInputElement | undefined
+  const stuck = useStickyHeader(() => headerRef, stickyPeriodBar)
+  const filterTabRefs: Partial<Record<AccountFilter, HTMLButtonElement>> = {}
+
+  const [accounts, setAccounts] = createSignal<RedesignedAccount[]>([])
+  const [transactions, setTransactions] = createSignal<AccountTransaction[]>([])
+  const [profiles, setProfiles] = createSignal<Array<{ id: number; name: string }>>([])
+  const [balanceChecks, setBalanceChecks] = createSignal<BalanceCheckItem[]>([])
+  const [waiting, setWaiting] = createSignal<CheckedPeriodList | null>(null)
+  const [loading, setLoading] = createSignal(true)
+  const [loadError, setLoadError] = createSignal<string | null>(null)
+
+  const [filter, setFilter] = createSignal<AccountFilter>('all')
+  const [searchQuery, setSearchQuery] = createSignal('')
+  const [mobileSearchOpen, setMobileSearchOpen] = createSignal(false)
+  const [hoveredAccountId, setHoveredAccountId] = createSignal<number | null>(null)
+  const [drawerAccountId, setDrawerAccountId] = createSignal<number | null>(null)
+  const [checking, setChecking] = createSignal<{ id: number; name: string } | null>(null)
+  const [modalMode, setModalMode] = createSignal<'add' | 'edit' | null>(null)
+
+  useSheetViewport(() => modalMode() !== null)
+
+  let loadSeq = 0
+  const loadAccounts = async () => {
+    const seq = ++loadSeq
+    setLoadError(null)
+    try {
+      const [accountsRes, txRes, profilesRes, checksRes, waitingRes] = await Promise.all([
+        apiGet<RedesignedAccount[]>('/api/accounts'),
+        apiGet<
+          | AccountTransaction[]
+          | { transactions?: AccountTransaction[]; rows?: AccountTransaction[] }
+        >('/api/transactions?limit=500').catch(() => []),
+        apiGet<Array<{ id: number; name: string }>>('/api/profiles').catch(() => []),
+        apiGet<{ checks: BalanceCheckItem[] }>('/api/balance-checks').catch(() => ({
+          checks: [],
+        })),
+        listWaiting().catch((): CheckedPeriodList | null => null),
+      ])
+      if (seq !== loadSeq) return
+      const txList = Array.isArray(txRes) ? txRes : (txRes?.transactions ?? txRes?.rows ?? [])
+      setAccounts(Array.isArray(accountsRes) ? accountsRes : [])
+      setTransactions(Array.isArray(txList) ? txList : [])
+      setProfiles(Array.isArray(profilesRes) ? profilesRes : [])
+      setBalanceChecks(Array.isArray(checksRes?.checks) ? checksRes.checks : [])
+      setWaiting(waitingRes)
+    } catch (err) {
+      if (seq !== loadSeq) return
+      setLoadError(plainMessage(err, "Couldn't load your accounts. Try again."))
+    } finally {
+      if (seq === loadSeq) {
+        setLoading(false)
+        signalPageReady('accounts')
+      }
+    }
+  }
+
+  refetchOnActive(
+    'accounts',
+    () =>
+      [
+        state.profileVersion,
+        entityVersion('accounts'),
+        entityVersion('transactions'),
+        entityVersion('profiles'),
+        entityVersion('transfer-reviews'),
+      ] as const,
+    () => {
+      void loadAccounts()
+    }
+  )
+
+  const closeModal = () => {
+    setModalMode(null)
+  }
+
+  const accountForm = createAccountForm({ onSaved: closeModal })
+
+  const openAccountModal = (account: RedesignedAccount | null) => {
+    if (activeIsReadOnly()) return
+    accountForm.open(account)
+    setModalMode(account ? 'edit' : 'add')
+  }
+
+  if (REDESIGN_CAN_OPEN) {
+    usePageAdds('accounts', {
+      account: () => {
+        openAccountModal(null)
+      },
+    })
+  }
+
+  const handleDeleteAccount = async (account: RedesignedAccount) => {
+    if (activeIsReadOnly()) return
+    try {
+      await apiDelete(`/api/accounts/${account.id}`)
+      if (drawerAccountId() === account.id) setDrawerAccountId(null)
+      showToast(`Deleted "${account.name}".`, 'success')
+    } catch (err) {
+      if (errorStatus(err) === 404) {
+        if (drawerAccountId() === account.id) setDrawerAccountId(null)
+        showToast(`"${account.name}" was already deleted.`, 'info')
+        void loadAccounts()
+        return
+      }
+      showToast(plainMessage(err, "Couldn't delete that account."), 'error')
+    }
+  }
+
+  const waitingCountByAccount = createMemo(() => {
+    const counts = new Map<number, number>()
+    for (const item of waiting()?.items ?? []) {
+      const seen = new Set<number>()
+      for (const check of item.checks) {
+        if (!seen.has(check.account_id)) {
+          seen.add(check.account_id)
+          counts.set(check.account_id, (counts.get(check.account_id) ?? 0) + 1)
+        }
+      }
+    }
+    return counts
+  })
+
+  const waitingAt = (id: number) => waitingCountByAccount().get(id) ?? 0
+
+  // Map each account to its latest transaction once so row rendering stays O(1).
+  const latestTxByAccount = createMemo(() => {
+    const map = new Map<number, AccountTransaction>()
+    const register = (accountId: number | null | undefined, tx: AccountTransaction) => {
+      if (typeof accountId !== 'number') return
+      const existing = map.get(accountId)
+      if (
+        !existing ||
+        tx.date > existing.date ||
+        (tx.date === existing.date && tx.id > existing.id)
+      ) {
+        map.set(accountId, tx)
+      }
+    }
+    for (const tx of transactions()) {
+      register(tx.account_id, tx)
+      register(tx.transfer_account_id, tx)
+    }
+    return map
+  })
+
+  // KPI computations (whole-unit summaries across all loaded accounts).
+  const totalBalance = createMemo(() => accounts().reduce((sum, a) => sum + a.balance, 0))
+
+  const cashAccounts = createMemo(() =>
+    accounts().filter((a) => {
+      const known = knownAccountType(a.type)
+      return known === 'giro' || known === 'cash'
+    })
+  )
+  const cashTotal = createMemo(() => cashAccounts().reduce((sum, a) => sum + a.balance, 0))
+
+  const savingsInvestAccounts = createMemo(() =>
+    accounts().filter((a) => {
+      const known = knownAccountType(a.type)
+      return known === 'savings' || known === 'ib'
+    })
+  )
+  const savingsInvestTotal = createMemo(() =>
+    savingsInvestAccounts().reduce((sum, a) => sum + a.balance, 0)
+  )
+
+  const creditAccounts = createMemo(() =>
+    accounts().filter((a) => knownAccountType(a.type) === 'credit')
+  )
+  const debtTotal = createMemo(() =>
+    accounts()
+      .filter((a) => knownAccountType(a.type) === 'credit' || a.balance < 0)
+      .reduce((sum, a) => sum + a.balance, 0)
+  )
+
+  const creditUtilizationSub = createMemo(() => {
+    const withLimit = creditAccounts().filter(
+      (a) => typeof a.credit_limit === 'number' && a.credit_limit > 0
+    )
+    const totalLimit = withLimit.reduce((sum, a) => sum + (a.credit_limit ?? 0), 0)
+    if (totalLimit > 0) {
+      const owed = withLimit.reduce((sum, a) => sum + Math.max(0, -a.balance), 0)
+      const pct = Math.round((owed / totalLimit) * 100)
+      return `${pct}% of ${wholeMoney(totalLimit)} limit`
+    }
+    const count = creditAccounts().length
+    if (count > 0) return `${count} ${count === 1 ? 'credit account' : 'credit accounts'}`
+    return debtTotal() < 0 ? 'Overdrawn balance' : 'No credit debt'
+  })
+
+  // Strictly one warm touch across the page: single highest-priority active-profile account with
+  // flagged balance checks or waiting import rows.
+  const warmAccountId = createMemo<number | null>(() => {
+    const activePid = activeProfileId()
+    const candidates = accounts()
+      .filter((a) => a.profile_id === activePid)
+      .filter((a) => (a.flagged_anchors ?? 0) > 0 || waitingAt(a.id) > 0)
+      .sort((a, b) => {
+        const flagDiff = (b.flagged_anchors ?? 0) - (a.flagged_anchors ?? 0)
+        if (flagDiff !== 0) return flagDiff
+        const waitDiff = waitingAt(b.id) - waitingAt(a.id)
+        if (waitDiff !== 0) return waitDiff
+        const balDiff = Math.abs(b.balance) - Math.abs(a.balance)
+        if (balDiff !== 0) return balDiff
+        return a.id - b.id
+      })
+    return candidates[0]?.id ?? null
+  })
+
+  // Filtered accounts for directory listing.
+  const filteredAccounts = createMemo(() => {
+    const activeFilter = filter()
+    const q = searchQuery().trim().toLowerCase()
+    return accounts().filter((a) => {
+      if (!matchesAccountFilter(a.type, activeFilter)) return false
+      if (!q) return true
+      const nameHit = a.name.toLowerCase().includes(q)
+      const bankHit = (a.bank_name ?? '').toLowerCase().includes(q)
+      const typeHit = accountTypeBadge(a.type).toLowerCase().includes(q)
+      return nameHit || bankHit || typeHit
+    })
+  })
+
+  const profileNameMap = createMemo(() => {
+    const map = new Map<number, string>()
+    for (const p of profiles()) map.set(p.id, p.name)
+    return map
+  })
+
+  const multiProfile = createMemo(() => {
+    const ids = new Set(accounts().map((a) => a.profile_id))
+    return ids.size > 1
+  })
+
+  const directoryGroups = createMemo(() => {
+    const list = filteredAccounts()
+    if (multiProfile()) {
+      const byProfile = new Map<number, RedesignedAccount[]>()
+      for (const account of list) {
+        const bucket = byProfile.get(account.profile_id) ?? []
+        bucket.push(account)
+        byProfile.set(account.profile_id, bucket)
+      }
+      const names = profileNameMap()
+      return Array.from(byProfile.entries()).map(([pid, groupAccounts]) => ({
+        key: `profile-${pid}`,
+        title: names.get(pid) || `Profile ${pid}`,
+        countLabel: `${groupAccounts.length} ${groupAccounts.length === 1 ? 'account' : 'accounts'}`,
+        total: groupAccounts.reduce((sum, a) => sum + a.balance, 0),
+        accounts: groupAccounts,
+      }))
+    }
+
+    return ROLE_GROUP_ORDER.map((groupName) => {
+      const groupAccounts = list.filter((a) => roleGroupOf(a.type) === groupName)
+      return {
+        key: `role-${groupName}`,
+        title: groupName,
+        countLabel: null as string | null,
+        total: groupAccounts.reduce((sum, a) => sum + a.balance, 0),
+        accounts: groupAccounts,
+      }
+    }).filter((g) => g.accounts.length > 0)
+  })
+
+  const selectedAccount = createMemo(() => {
+    const id = drawerAccountId()
+    if (id === null) return null
+    return accounts().find((a) => a.id === id) ?? null
+  })
+
+  const handleFilterKeyDown = (e: KeyboardEvent, index: number) => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight' && e.key !== 'Home' && e.key !== 'End') {
+      return
+    }
+    e.preventDefault()
+    e.stopPropagation()
+    let nextIndex = index
+    if (e.key === 'ArrowRight') nextIndex = (index + 1) % ACCOUNT_FILTERS.length
+    else if (e.key === 'ArrowLeft') {
+      nextIndex = (index - 1 + ACCOUNT_FILTERS.length) % ACCOUNT_FILTERS.length
+    } else if (e.key === 'Home') nextIndex = 0
+    else if (e.key === 'End') nextIndex = ACCOUNT_FILTERS.length - 1
+
+    const next = ACCOUNT_FILTERS[nextIndex]!.id
+    setFilter(next)
+    filterTabRefs[next]?.focus()
+  }
+
+  const toggleMobileSearch = () => {
+    const next = !mobileSearchOpen()
+    setMobileSearchOpen(next)
+    if (next) {
+      queueMicrotask(() => {
+        mobileSearchInputRef?.focus()
+      })
+    } else {
+      setSearchQuery('')
+    }
+  }
+
+  const latestActivityCue = (account: RedesignedAccount): string => {
+    const tx = latestTxByAccount().get(account.id)
+    if (!tx) return accountTypeBadge(account.type)
+    const pres = transactionPresentationForAccount(tx, account.id)
+    const amt = wholeMoney(normalizedTransactionAmount(tx))
+    const desc = tx.description?.trim() || 'Entry'
+    return `${desc} · ${pres.prefix}${amt} · ${formatDate(tx.date, 'dayMonth')}`
+  }
+
+  const renderTypeIcon = (type: string) => (
+    <svg
+      width="17"
+      height="17"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="1.7"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+    >
+      <path d={accountTypeIcon(type)} />
+    </svg>
+  )
+
+  return (
+    <div class={shell.page} data-test-id="page-accounts">
+      <header
+        ref={headerRef}
+        class={`${shell.pageHeader} ${styles.accountsHeader}`}
+        classList={{
+          [shell.headerSticky]: stickyPeriodBar(),
+          [shell.headerStuck]: stickyPeriodBar() && stuck(),
+        }}
+        data-test-id="accounts-header"
+        data-tour="accounts-header"
+      >
+        <div class={shell.titleWrap}>
+          <PageTitle>Accounts</PageTitle>
+        </div>
+
+        <div class={`${shell.tabPillsWrap} ${styles.accountsTabWrap}`}>
+          <div class={shell.tabPills} role="tablist" aria-label="Filter accounts by type">
+            <For each={ACCOUNT_FILTERS}>
+              {(item, index) => {
+                const active = () => filter() === item.id
+                return (
+                  <button
+                    ref={(el) => {
+                      filterTabRefs[item.id] = el
+                    }}
+                    id={`accounts-tab-${item.id}`}
+                    type="button"
+                    role="tab"
+                    class={shell.tabPill}
+                    classList={{ [shell.tabPillActive]: active() }}
+                    aria-selected={active()}
+                    aria-controls="accounts-directory-panel"
+                    tabIndex={active() ? 0 : -1}
+                    data-test-id={`accounts-filter-${item.id}`}
+                    onClick={() => setFilter(item.id)}
+                    on:keydown={(e) => {
+                      handleFilterKeyDown(e, index())
+                    }}
+                  >
+                    {item.label}
+                  </button>
+                )
+              }}
+            </For>
+          </div>
+        </div>
+
+        <div class={`${shell.headerRight} ${styles.accountsHeaderRight}`}>
+          <div class={styles.desktopSearchWrap}>
+            <label class={styles.searchField}>
+              <svg
+                viewBox="0 0 24 24"
+                width="15"
+                height="15"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                aria-hidden="true"
+              >
+                <circle cx="11" cy="11" r="7" />
+                <path d="M20 20l-3.8-3.8" stroke-linecap="round" />
+              </svg>
+              <input
+                type="search"
+                class={styles.searchInput}
+                placeholder="Filter accounts..."
+                aria-label="Filter accounts"
+                data-test-id="accounts-search-input"
+                value={searchQuery()}
+                onInput={(e) => setSearchQuery(e.currentTarget.value)}
+              />
+              <Show when={searchQuery().length > 0}>
+                <button
+                  type="button"
+                  class={styles.searchClearBtn}
+                  aria-label="Clear account filter"
+                  onClick={() => setSearchQuery('')}
+                >
+                  <svg
+                    viewBox="0 0 24 24"
+                    width="13"
+                    height="13"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    aria-hidden="true"
+                  >
+                    <path d="M6 6l12 12M18 6L6 18" stroke-linecap="round" />
+                  </svg>
+                </button>
+              </Show>
+            </label>
+          </div>
+
+          <button
+            type="button"
+            class={styles.mobileSearchToggle}
+            classList={{
+              [styles.mobileSearchToggleActive]: mobileSearchOpen() || searchQuery().length > 0,
+            }}
+            aria-label={mobileSearchOpen() ? 'Close account filter' : 'Filter accounts'}
+            aria-expanded={mobileSearchOpen()}
+            data-test-id="accounts-search-toggle"
+            onClick={toggleMobileSearch}
+          >
+            <svg
+              viewBox="0 0 24 24"
+              width="17"
+              height="17"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              aria-hidden="true"
+            >
+              <circle cx="11" cy="11" r="7" />
+              <path d="M20 20l-3.8-3.8" stroke-linecap="round" />
+            </svg>
+          </button>
+
+          <Writable>
+            <Show when={headerAddsShown()}>
+              <button
+                type="button"
+                class={shell.btnPrimary}
+                data-test-id="add-account-btn"
+                data-tour="accounts-add"
+                onClick={() => {
+                  openAccountModal(null)
+                }}
+              >
+                Add account
+              </button>
+            </Show>
+          </Writable>
+        </div>
+
+        <Show when={mobileSearchOpen() || searchQuery().length > 0}>
+          <div class={styles.mobileSearchRow}>
+            <label class={styles.searchField}>
+              <svg
+                viewBox="0 0 24 24"
+                width="15"
+                height="15"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                aria-hidden="true"
+              >
+                <circle cx="11" cy="11" r="7" />
+                <path d="M20 20l-3.8-3.8" stroke-linecap="round" />
+              </svg>
+              <input
+                ref={mobileSearchInputRef}
+                type="search"
+                class={styles.searchInput}
+                placeholder="Filter accounts..."
+                aria-label="Filter accounts"
+                data-test-id="accounts-mobile-search-input"
+                value={searchQuery()}
+                onInput={(e) => setSearchQuery(e.currentTarget.value)}
+              />
+              <Show when={searchQuery().length > 0}>
+                <button
+                  type="button"
+                  class={styles.searchClearBtn}
+                  aria-label="Clear account filter"
+                  onClick={() => setSearchQuery('')}
+                >
+                  <svg
+                    viewBox="0 0 24 24"
+                    width="13"
+                    height="13"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    aria-hidden="true"
+                  >
+                    <path d="M6 6l12 12M18 6L6 18" stroke-linecap="round" />
+                  </svg>
+                </button>
+              </Show>
+            </label>
+          </div>
+        </Show>
+      </header>
+
+      <Show when={loadError()}>
+        {(message) => (
+          <div class={styles.errorBanner} role="alert" data-test-id="accounts-load-error">
+            <span>{message()}</span>
+            <button
+              type="button"
+              class={shell.btnSecondary}
+              data-test-id="accounts-retry-btn"
+              onClick={() => {
+                void loadAccounts()
+              }}
+            >
+              Retry
+            </button>
+          </div>
+        )}
+      </Show>
+
+      <BalanceChecksList
+        checks={balanceChecks()}
+        onOpen={(check) => {
+          setChecking({ id: check.account_id, name: check.account_name })
+        }}
+      />
+
+      <div
+        id="accounts-directory-panel"
+        role="tabpanel"
+        aria-labelledby={`accounts-tab-${filter()}`}
+      >
+        <div class={shell.pageGrid}>
+          {/* Unified 4-cell flat hairline KPI strip */}
+          <section
+            class={`${shell.kpiStrip} ${shell.cols4} ${shell.c12} ${styles.accountsKpiStrip}`}
+            aria-label="Account summary"
+            data-test-id="accounts-summary"
+            data-tour="accounts-summary"
+          >
+            <div
+              class={`${shell.kpiCell} ${styles.accountsKpiCell}`}
+              data-test-id="summary-total-balance"
+            >
+              <span class={shell.kpiLabel}>Total balance</span>
+              <span
+                class={`${shell.kpiValue} ${styles.accountsKpiValue}`}
+                data-test-id="summary-balance-value"
+              >
+                {wholeMoney(totalBalance())}
+              </span>
+              <span class={`${shell.kpiSub} ${styles.kpiSubHide}`}>
+                {accounts().length} {accounts().length === 1 ? 'active account' : 'active accounts'}
+              </span>
+            </div>
+
+            <div class={`${shell.kpiCell} ${styles.accountsKpiCell}`} data-test-id="summary-cash">
+              <span class={shell.kpiLabel}>Cash & checking</span>
+              <span class={`${shell.kpiValue} ${styles.accountsKpiValue}`}>
+                {wholeMoney(cashTotal())}
+              </span>
+              <span class={`${shell.kpiSub} ${styles.kpiSubHide}`}>
+                {cashAccounts().length}{' '}
+                {cashAccounts().length === 1 ? 'liquid account' : 'liquid accounts'}
+              </span>
+            </div>
+
+            <div
+              class={`${shell.kpiCell} ${styles.accountsKpiCell}`}
+              data-test-id="summary-savings-invest"
+            >
+              <span class={shell.kpiLabel}>Savings & invest</span>
+              <span class={`${shell.kpiValue} ${styles.accountsKpiValue}`}>
+                {wholeMoney(savingsInvestTotal())}
+              </span>
+              <span class={`${shell.kpiSub} ${styles.kpiSubHide}`}>
+                {savingsInvestAccounts().length}{' '}
+                {savingsInvestAccounts().length === 1 ? 'long-term account' : 'long-term accounts'}
+              </span>
+            </div>
+
+            <div
+              class={`${shell.kpiCell} ${styles.accountsKpiCell}`}
+              data-test-id="summary-credit-debt"
+            >
+              <span class={shell.kpiLabel}>Credit & debt</span>
+              <span
+                class={`${shell.kpiValue} ${styles.accountsKpiValue}`}
+                classList={{ [shell.kpiExpense]: debtTotal() < 0 }}
+              >
+                {wholeMoney(debtTotal())}
+              </span>
+              <span class={`${shell.kpiSub} ${styles.kpiSubHide}`}>{creditUtilizationSub()}</span>
+            </div>
+          </section>
+
+          <Show
+            when={!loading() || accounts().length > 0}
+            fallback={
+              <div class={`${shell.card} ${shell.c12}`} data-tour="accounts-list">
+                <div class={styles.loadingBlock} />
+              </div>
+            }
+          >
+            <Show
+              when={accounts().length > 0}
+              fallback={
+                <section
+                  class={`${shell.card} ${shell.c12} ${shell.emptyCard}`}
+                  data-test-id="accounts-empty"
+                  data-tour="accounts-list"
+                >
+                  <h2 class={shell.emptyTitle}>No accounts yet</h2>
+                  <p class={shell.emptyCopy}>
+                    Add your first checking, savings, investment, cash, or credit account to map
+                    your balances and track history.
+                  </p>
+                  <Writable>
+                    <button
+                      type="button"
+                      class={shell.btnPrimary}
+                      onClick={() => {
+                        openAccountModal(null)
+                      }}
+                    >
+                      Add account
+                    </button>
+                  </Writable>
+                </section>
+              }
+            >
+              {/* Flat Whole-Unit Account Circles (c5) */}
+              <section class={`${shell.card} ${shell.c5}`} data-test-id="accounts-circles-card">
+                <div class={shell.cardHead}>
+                  <h2 class={shell.cardTitle}>Account circles</h2>
+                  <span class={styles.kpiHeaderNote}>Select a node for activity</span>
+                </div>
+                <p class={`${shell.cardDesc} ${styles.mobileHideDesc}`}>
+                  Net worth at the center, with each account sized by balance.
+                </p>
+                <AccountCircles
+                  accounts={accounts()}
+                  hoveredId={hoveredAccountId()}
+                  onHoverChange={setHoveredAccountId}
+                  onSelect={(id) => setDrawerAccountId(id)}
+                />
+              </section>
+
+              {/* Grouped Compact Accounts Directory (c7) */}
+              <section
+                class={`${shell.card} ${shell.c7}`}
+                data-test-id="accounts-grid"
+                data-tour="accounts-list"
+              >
+                <div class={shell.cardHead}>
+                  <h2 class={shell.cardTitle}>Your accounts</h2>
+                  <span class={styles.kpiHeaderNote}>Select an account for history</span>
+                </div>
+                <p class={`${shell.cardDesc} ${styles.mobileHideDesc}`}>
+                  {multiProfile()
+                    ? 'Grouped by profile, with the latest entry on each row.'
+                    : 'Grouped by role, with the latest entry on each row.'}
+                </p>
+
+                <Show
+                  when={directoryGroups().length > 0}
+                  fallback={
+                    <div class={styles.emptyFilterState} data-test-id="accounts-filter-empty">
+                      <p class={styles.emptyFilterCopy}>No accounts match the current filter.</p>
+                      <button
+                        type="button"
+                        class={shell.btnSecondary}
+                        onClick={() => {
+                          setFilter('all')
+                          setSearchQuery('')
+                        }}
+                      >
+                        Reset filter
+                      </button>
+                    </div>
+                  }
+                >
+                  <For each={directoryGroups()}>
+                    {(group) => (
+                      <div class={styles.groupSection} data-test-id="accounts-group">
+                        <div class={styles.groupHead}>
+                          <span class={styles.groupHeadTitle}>
+                            <span>{group.title}</span>
+                            <Show when={group.countLabel}>
+                              {(count) => <span class={styles.groupHeadCount}>{count()}</span>}
+                            </Show>
+                          </span>
+                          <span class={styles.groupHeadTotal}>{wholeMoney(group.total)}</span>
+                        </div>
+
+                        <For each={group.accounts}>
+                          {(account) => {
+                            const isActiveProfile = () => account.profile_id === activeProfileId()
+                            const flagged = () =>
+                              isActiveProfile() ? (account.flagged_anchors ?? 0) : 0
+                            const waitCount = () => (isActiveProfile() ? waitingAt(account.id) : 0)
+                            const hasCheckAlert = () => flagged() > 0 || waitCount() > 0
+                            const isWarm = () => warmAccountId() === account.id && hasCheckAlert()
+
+                            return (
+                              <div
+                                class={styles.accountRow}
+                                classList={{
+                                  [styles.accountRowActive]: hoveredAccountId() === account.id,
+                                }}
+                                data-test-id="account-card"
+                                onMouseEnter={() => setHoveredAccountId(account.id)}
+                                onMouseLeave={() => setHoveredAccountId(null)}
+                                onClick={() => setDrawerAccountId(account.id)}
+                              >
+                                <span class={styles.acctIconTile} data-test-id="account-icon">
+                                  {renderTypeIcon(account.type)}
+                                </span>
+
+                                <div class={styles.acctCopy}>
+                                  <div class={styles.acctTop}>
+                                    <button
+                                      type="button"
+                                      class={styles.acctOpenBtn}
+                                      data-test-id="account-name"
+                                      onClick={(e) => {
+                                        e.stopPropagation()
+                                        setDrawerAccountId(account.id)
+                                      }}
+                                    >
+                                      {account.name}
+                                    </button>
+                                    <Show when={account.bank_name}>
+                                      <span class={styles.acctBank} data-test-id="account-bank">
+                                        {account.bank_name}
+                                      </span>
+                                    </Show>
+                                    <Show when={hasCheckAlert()}>
+                                      <span
+                                        class={styles.acctCheckWrap}
+                                        data-test-id="account-balance-check"
+                                      >
+                                        <button
+                                          type="button"
+                                          class={styles.acctCheckBtn}
+                                          classList={{
+                                            [styles.acctCheckWarm]: isWarm(),
+                                            [styles.acctCheckMuted]: !isWarm(),
+                                          }}
+                                          aria-label={`Balance check for ${account.name}`}
+                                          data-test-id="account-balance-check-open"
+                                          onClick={(e) => {
+                                            e.stopPropagation()
+                                            setChecking({ id: account.id, name: account.name })
+                                          }}
+                                        >
+                                          <Show when={isWarm()}>
+                                            <span
+                                              class={shell.warmDot}
+                                              data-warm-touch="true"
+                                              aria-hidden="true"
+                                            />
+                                          </Show>
+                                          <Show when={flagged() > 0}>
+                                            <span data-test-id="account-balance-check-flag">
+                                              {flagged() === 1
+                                                ? '1 check to look at'
+                                                : `${flagged()} checks to look at`}
+                                            </span>
+                                          </Show>
+                                          <Show when={flagged() > 0 && waitCount() > 0}>
+                                            <span aria-hidden="true">·</span>
+                                          </Show>
+                                          <Show when={waitCount() > 0}>
+                                            <span data-test-id="account-balance-check-waiting">
+                                              {waitCount() === 1
+                                                ? '1 row waiting at a check'
+                                                : `${waitCount()} rows waiting at a check`}
+                                            </span>
+                                          </Show>
+                                        </button>
+                                      </span>
+                                    </Show>
+                                  </div>
+                                  <span class={styles.acctLast}>{latestActivityCue(account)}</span>
+                                </div>
+
+                                <div class={styles.acctRight}>
+                                  <span
+                                    class={styles.acctBal}
+                                    classList={{ [styles.toneExpense]: account.balance < 0 }}
+                                    data-test-id="account-balance"
+                                  >
+                                    {wholeMoney(account.balance)}
+                                  </span>
+                                  <Show
+                                    when={
+                                      account.anchor_date && account.anchor_source !== 'migrated'
+                                    }
+                                  >
+                                    <span class={styles.acctMeta}>
+                                      Checked {formatDate(account.anchor_date, 'dayMonth')}
+                                    </span>
+                                  </Show>
+                                </div>
+
+                                <span class={styles.chev} aria-hidden="true">
+                                  <svg
+                                    viewBox="0 0 24 24"
+                                    width="15"
+                                    height="15"
+                                    fill="none"
+                                    stroke="currentColor"
+                                    stroke-width="2"
+                                    stroke-linecap="round"
+                                    stroke-linejoin="round"
+                                  >
+                                    <path d="M9 6l6 6-6 6" />
+                                  </svg>
+                                </span>
+                              </div>
+                            )
+                          }}
+                        </For>
+                      </div>
+                    )}
+                  </For>
+                </Show>
+              </section>
+            </Show>
+          </Show>
+        </div>
+      </div>
+
+      {/* Account Detail Slide-Over / Bottom Sheet Drawer */}
+      <Show when={selectedAccount()} keyed>
+        {(account) => (
+          <AccountDetailDrawer
+            account={account}
+            preloadedTransactions={transactions()}
+            waiting={waiting()}
+            onClose={() => setDrawerAccountId(null)}
+            onEdit={(target) => {
+              setDrawerAccountId(null)
+              openAccountModal(target)
+            }}
+            onDelete={handleDeleteAccount}
+            onOpenBalanceCheck={(target) => {
+              setDrawerAccountId(null)
+              setChecking({ id: target.id, name: target.name })
+            }}
+            onWaitingActed={() => {
+              void loadAccounts()
+            }}
+          />
+        )}
+      </Show>
+
+      {/* Balance Check Dialog */}
+      <Show when={checking()} keyed>
+        {(account) => (
+          <BalanceCheckDialog
+            account={account}
+            onClose={() => {
+              setChecking(null)
+            }}
+          />
+        )}
+      </Show>
+
+      {/* Add / Edit Account Modal (exact field & validation parity with legacy Accounts.tsx) */}
+      <Show when={modalMode() !== null}>
+        <div
+          data-test-id={modalMode() === 'edit' ? 'edit-account-modal' : 'add-account-modal'}
+          class={shell.modalOverlay}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) closeModal()
+          }}
+        >
+          <div
+            ref={(el) => {
+              dialogFocus(el, { onEscape: closeModal })
+            }}
+            class={shell.modal}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="account-modal-heading"
+            onClick={(e) => {
+              e.stopPropagation()
+            }}
+          >
+            <div class={shell.modalHeader}>
+              <h2 id="account-modal-heading" class={shell.modalTitle}>
+                {modalMode() === 'edit' ? 'Edit Account' : 'Add Account'}
+              </h2>
+              <button
+                type="button"
+                class={shell.modalClose}
+                aria-label="Close account dialog"
+                onClick={closeModal}
+              >
+                <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+                  <path
+                    d="M6 6l12 12M18 6L6 18"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                  />
+                </svg>
+              </button>
+            </div>
+
+            <form class={shell.formGrid} {...accountForm.attrs}>
+              <FormNotice form={accountForm} testId="account-form-notice" />
+
+              <Field
+                form={accountForm}
+                name="name"
+                label="Account Name"
+                class={styles.formGroup}
+                labelClass={styles.formLabel}
+              >
+                {(control) => (
+                  <input
+                    {...control}
+                    type="text"
+                    class={shell.textInput}
+                    placeholder="e.g., Checking, Savings"
+                    value={accountForm.values.name}
+                    onInput={(e) => accountForm.set('name', e.currentTarget.value)}
+                    required
+                  />
+                )}
+              </Field>
+
+              <Field
+                form={accountForm}
+                name="type"
+                label="Account Type"
+                class={styles.formGroup}
+                labelClass={styles.formLabel}
+              >
+                {(control) => (
+                  <select
+                    {...control}
+                    class={`${shell.ctrlSelect} ${styles.formSelect}`}
+                    value={accountForm.values.type}
+                    onInput={(e) => accountForm.set('type', e.currentTarget.value)}
+                  >
+                    <Show when={knownAccountType(accountForm.values.type) === null}>
+                      <option value={accountForm.values.type} selected disabled>
+                        {PLAIN_ACCOUNT}
+                      </option>
+                    </Show>
+                    <option value="giro">{ACCOUNT_TYPE_NAMES.giro}</option>
+                    <option value="savings">{ACCOUNT_TYPE_NAMES.savings}</option>
+                    <option value="ib">{ACCOUNT_TYPE_NAMES.ib}</option>
+                    <option value="cash">{ACCOUNT_TYPE_NAMES.cash}</option>
+                    <option value="credit">{ACCOUNT_TYPE_NAMES.credit}</option>
+                  </select>
+                )}
+              </Field>
+
+              <Show when={takesCreditLine(accountForm.values.type)}>
+                <Field
+                  form={accountForm}
+                  name="credit_limit"
+                  label={`${accountForm.values.type === 'credit' ? 'Credit Limit' : 'Overdraft Limit'} (${getLocalCurrency()})`}
+                  class={styles.formGroup}
+                  labelClass={styles.formLabel}
+                  hintClass={styles.formHint}
+                  hint={
+                    accountForm.values.type === 'credit'
+                      ? 'The most the card lets you owe.'
+                      : "How far below zero the bank lets this account go. Leave it blank if there's no overdraft."
+                  }
+                >
+                  {(control) => (
+                    <input
+                      {...control}
+                      type="text"
+                      inputMode="decimal"
+                      class={shell.textInput}
+                      placeholder="0.00"
+                      data-test-id="account-credit-limit"
+                      value={accountForm.values.credit_limit}
+                      onInput={(e) => accountForm.set('credit_limit', e.currentTarget.value)}
+                    />
+                  )}
+                </Field>
+
+                <Field
+                  form={accountForm}
+                  name="credit_rate"
+                  label="Interest Rate (%)"
+                  class={styles.formGroup}
+                  labelClass={styles.formLabel}
+                  hintClass={styles.formHint}
+                  hint={
+                    accountForm.values.type === 'credit'
+                      ? 'The yearly rate the card charges on money you owe.'
+                      : 'The yearly rate the bank charges while the account is below zero.'
+                  }
+                >
+                  {(control) => (
+                    <input
+                      {...control}
+                      type="text"
+                      inputMode="decimal"
+                      class={shell.textInput}
+                      placeholder="e.g., 15.9"
+                      data-test-id="account-credit-rate"
+                      value={accountForm.values.credit_rate}
+                      onInput={(e) => accountForm.set('credit_rate', e.currentTarget.value)}
+                    />
+                  )}
+                </Field>
+              </Show>
+
+              <Field
+                form={accountForm}
+                name="bank_name"
+                label="Bank / Institution"
+                class={styles.formGroup}
+                labelClass={styles.formLabel}
+              >
+                {(control) => (
+                  <input
+                    {...control}
+                    type="text"
+                    class={shell.textInput}
+                    placeholder="e.g., Nordbank, Adria Bank"
+                    value={accountForm.values.bank_name}
+                    onInput={(e) => accountForm.set('bank_name', e.currentTarget.value)}
+                  />
+                )}
+              </Field>
+
+              <Show when={modalMode() === 'add'}>
+                <Field
+                  form={accountForm}
+                  name="starting_balance"
+                  label={`Starting Balance (${getLocalCurrency()})`}
+                  class={styles.formGroup}
+                  labelClass={styles.formLabel}
+                >
+                  {(control) => (
+                    <input
+                      {...control}
+                      type="text"
+                      inputMode="decimal"
+                      class={shell.textInput}
+                      placeholder="0.00"
+                      value={accountForm.values.starting_balance}
+                      onInput={(e) => accountForm.set('starting_balance', e.currentTarget.value)}
+                    />
+                  )}
+                </Field>
+              </Show>
+
+              <Field
+                form={accountForm}
+                name="starting_date"
+                label="Starting Date"
+                class={styles.formGroup}
+                labelClass={styles.formLabel}
+              >
+                {(control) => (
+                  <input
+                    {...control}
+                    type="date"
+                    class={shell.textInput}
+                    value={accountForm.values.starting_date}
+                    onInput={(e) => accountForm.set('starting_date', e.currentTarget.value)}
+                  />
+                )}
+              </Field>
+
+              <Field
+                form={accountForm}
+                name="balance"
+                label={`Current Balance (${getLocalCurrency()})`}
+                class={styles.formGroup}
+                labelClass={styles.formLabel}
+                hintClass={styles.formHint}
+                hint={
+                  [
+                    accountForm.values.type === 'credit'
+                      ? 'Money you owe on the card is a balance below zero, like -350.'
+                      : '',
+                    modalMode() === 'edit'
+                      ? 'Correcting this adjusts the starting balance so your transaction history stays intact.'
+                      : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' ') || undefined
+                }
+              >
+                {(control) => (
+                  <input
+                    {...control}
+                    type="text"
+                    inputMode="decimal"
+                    class={shell.textInput}
+                    placeholder="0.00"
+                    value={accountForm.values.balance}
+                    onInput={(e) => accountForm.set('balance', e.currentTarget.value)}
+                  />
+                )}
+              </Field>
+
+              <div class={styles.formGroup}>
+                <label class={styles.formLabel} for="account-balance-currency">
+                  Balance Currency
+                </label>
+                <input
+                  id="account-balance-currency"
+                  type="text"
+                  class={`${shell.textInput} ${styles.readOnlyInput}`}
+                  value={getLocalCurrency()}
+                  readOnly
+                  aria-label="Balance currency"
+                />
+                <p class={styles.formHint}>
+                  Account balances use the base currency selected in Settings.
+                </p>
+              </div>
+
+              <div class={shell.modalFooter}>
+                <button type="button" class={shell.btnSecondary} onClick={closeModal}>
+                  Cancel
+                </button>
+                <SubmitButton
+                  class={shell.btnPrimary}
+                  busy={accountForm.submitting()}
+                  busyLabel={modalMode() === 'edit' ? 'Saving...' : 'Adding...'}
+                >
+                  {modalMode() === 'edit' ? 'Save Changes' : 'Add Account'}
+                </SubmitButton>
+              </div>
+            </form>
+          </div>
+        </div>
+      </Show>
+    </div>
+  )
+}

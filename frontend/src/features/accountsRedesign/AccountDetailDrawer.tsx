@@ -1,0 +1,402 @@
+/**
+ * AccountDetailDrawer: flat slide-over on desktop (420px) and keyboard-aware bottom sheet on
+ * mobile (<= 768px). Shows exact balance with cents, last balance-check date (no redundant
+ * "Whole unit" label), inline flagged balance-check / WaitingRows review, action bar, and up to
+ * 15 recent transactions for the selected account.
+ */
+import { createMemo, createResource, For, Show } from 'solid-js'
+import { takesCreditLine } from '../../../../shared/accountSchema'
+import { checkDayLabel } from '../../../../shared/balanceAnchors'
+import { formatDate } from '../../../../shared/dateFormat'
+import {
+  buildTransactionFilterHash,
+  buildTransactionsApiQuery,
+} from '../../../../shared/transactionFilterUrl'
+import ConfirmButton from '../../components/ConfirmButton'
+import { Writable } from '../../components/WriteGate'
+import { accountActivityPresentation } from '../../core/accountActivity'
+import { accountTypeBadge } from '../../core/accountTypes'
+import { apiGet, formatCurrency, getLocalCurrency } from '../../core/api'
+import { activeProfileId } from '../../core/apiProfileScope'
+import { entityVersion } from '../../core/dataVersions'
+import { ACCOUNT_DELETE_LINE } from '../../core/deleteDisclosure'
+import { normalizedTransactionAmount } from '../../core/transactionAmount'
+import { useSheetViewport } from '../../core/visualViewport'
+import { dialogFocus } from '../../utils/dialogFocus'
+import shell from '../redesignShell/RedesignShell.module.css'
+import { WaitingRows } from '../WaitingRows'
+import { wholeMoney } from './AccountCircles'
+import styles from './AccountsRedesign.module.css'
+import type { CheckedPeriodList } from '../../../../shared/checkedPeriod'
+import type { Transaction } from '../../types/models'
+
+export interface RedesignedAccount {
+  id: number
+  name: string
+  type: string
+  balance: number
+  currency: string
+  bank_name?: string | null
+  starting_balance?: number | null
+  starting_date?: string | null
+  credit_limit?: number | null
+  credit_rate?: number | null
+  last_activity?: string
+  profile_id: number
+  anchor_date?: string | null
+  anchor_balance?: number | null
+  anchor_source?: string | null
+  flagged_anchors?: number
+}
+
+export interface AccountTransaction {
+  id: number
+  description: string
+  amount: number
+  amount_local?: number | null
+  date: string
+  type: Transaction['type']
+  account_id?: number | null
+  transfer_account_id?: number | null
+  category_name?: string | null
+}
+
+export interface AccountDetailDrawerProps {
+  account: RedesignedAccount
+  preloadedTransactions: readonly AccountTransaction[]
+  waiting: CheckedPeriodList | null
+  onClose: () => void
+  onEdit: (account: RedesignedAccount) => void
+  onDelete: (account: RedesignedAccount) => Promise<void>
+  onOpenBalanceCheck: (account: RedesignedAccount) => void
+  onWaitingActed: () => void
+}
+
+const MAX_RECENT_TX = 15
+
+export function transactionPresentationForAccount(
+  tx: AccountTransaction,
+  accountId: number
+): { prefix: '+' | '-' | '±'; tone: 'income' | 'expense' | 'transfer' } {
+  if (tx.type === 'transfer') {
+    if (tx.transfer_account_id === accountId && tx.account_id !== accountId) {
+      return { prefix: '+', tone: 'income' }
+    }
+    if (tx.account_id === accountId && tx.transfer_account_id !== accountId) {
+      return { prefix: '-', tone: 'expense' }
+    }
+  }
+  const base = accountActivityPresentation(tx.type)
+  if (base.tone === 'income' || base.tone === 'expense') {
+    return { prefix: base.prefix, tone: base.tone }
+  }
+  return { prefix: base.prefix, tone: 'transfer' }
+}
+
+export default function AccountDetailDrawer(props: AccountDetailDrawerProps) {
+  useSheetViewport(() => true)
+
+  const preloaded = createMemo(() => {
+    const id = props.account.id
+    return [...props.preloadedTransactions]
+      .filter((tx) => tx.account_id === id || tx.transfer_account_id === id)
+      .sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id)
+      .slice(0, MAX_RECENT_TX)
+  })
+
+  // Lazily fetch up to 15 transactions for this account when the global recent window holds fewer.
+  const [accountTxResource] = createResource(
+    () =>
+      preloaded().length < MAX_RECENT_TX
+        ? `${props.account.id}|${entityVersion('transactions')}`
+        : null,
+    async () => {
+      const url = buildTransactionsApiQuery({ accountId: props.account.id }, MAX_RECENT_TX)
+      const res = await apiGet<
+        AccountTransaction[] | { transactions?: AccountTransaction[]; rows?: AccountTransaction[] }
+      >(url).catch(() => null)
+      if (!res) return null
+      const list = Array.isArray(res) ? res : (res.transactions ?? res.rows ?? [])
+      return Array.isArray(list) ? list.slice(0, MAX_RECENT_TX) : null
+    }
+  )
+
+  const recentTransactions = createMemo(() => {
+    const fetched = accountTxResource.latest
+    if (fetched && fetched.length > preloaded().length) {
+      return [...fetched]
+        .sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id)
+        .slice(0, MAX_RECENT_TX)
+    }
+    return preloaded()
+  })
+
+  const isActiveProfileAccount = () => props.account.profile_id === activeProfileId()
+
+  const accountWaitingGroups = createMemo(() => {
+    const list = props.waiting
+    if (
+      !list ||
+      !Array.isArray(list.checks) ||
+      !Array.isArray(list.items) ||
+      !isActiveProfileAccount()
+    ) {
+      return []
+    }
+    return list.checks
+      .filter((group) => group.account_id === props.account.id)
+      .map((group) => ({
+        group,
+        items: list.items.filter((item) => group.item_ids.includes(item.id)),
+      }))
+      .filter((entry) => entry.items.length > 0)
+  })
+
+  const subtitle = createMemo(() => {
+    const parts = [props.account.bank_name?.trim(), accountTypeBadge(props.account.type)].filter(
+      Boolean
+    )
+    return parts.join(' · ')
+  })
+
+  const lastCheckLabel = createMemo(() => {
+    if (props.account.anchor_date && props.account.anchor_source !== 'migrated') {
+      return `Checked ${checkDayLabel(props.account.anchor_date)}`
+    }
+    if (props.account.starting_date) {
+      return `Started ${formatDate(props.account.starting_date)}`
+    }
+    return 'No balance check yet'
+  })
+
+  const creditMeta = createMemo(() => {
+    if (!takesCreditLine(props.account.type)) return null
+    const parts: string[] = []
+    if (typeof props.account.credit_limit === 'number' && props.account.credit_limit > 0) {
+      const label = props.account.type === 'credit' ? 'Limit' : 'Overdraft'
+      parts.push(`${label} ${wholeMoney(props.account.credit_limit)}`)
+    }
+    if (typeof props.account.credit_rate === 'number' && props.account.credit_rate > 0) {
+      parts.push(`${props.account.credit_rate}% APR`)
+    }
+    return parts.length > 0 ? parts.join(' · ') : null
+  })
+
+  const flaggedCount = () => (isActiveProfileAccount() ? (props.account.flagged_anchors ?? 0) : 0)
+
+  const exactMoney = (amount: number) => formatCurrency(amount, getLocalCurrency())
+
+  return (
+    <div
+      class={styles.overlay}
+      data-test-id="account-detail-drawer"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) props.onClose()
+      }}
+    >
+      <div
+        ref={(el) => {
+          dialogFocus(el, { onEscape: props.onClose })
+        }}
+        class={styles.sheet}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="account-drawer-title"
+        onClick={(e) => {
+          e.stopPropagation()
+        }}
+      >
+        <div class={styles.drawerHead}>
+          <div class={styles.drawerIdentity}>
+            <h2 id="account-drawer-title" class={styles.drawerTitle}>
+              {props.account.name}
+            </h2>
+            <div class={styles.drawerSub} data-test-id="drawer-account-meta">
+              {subtitle()}
+            </div>
+          </div>
+          <button
+            type="button"
+            class={styles.drawerClose}
+            aria-label="Close account details"
+            data-test-id="account-drawer-close"
+            onClick={() => {
+              props.onClose()
+            }}
+          >
+            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+              <path
+                d="M6 6l12 12M18 6L6 18"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+              />
+            </svg>
+          </button>
+        </div>
+
+        <div class={styles.drawerBalanceBox}>
+          <div>
+            <div class={shell.kpiLabel}>Current balance</div>
+            <div
+              class={styles.drawerBalanceValue}
+              classList={{ [styles.toneExpense]: props.account.balance < 0 }}
+              data-test-id="drawer-exact-balance"
+            >
+              {exactMoney(props.account.balance)}
+            </div>
+          </div>
+          <div class={styles.drawerBalanceMeta}>
+            <span data-test-id="drawer-last-check">{lastCheckLabel()}</span>
+            <Show when={creditMeta()}>{(line) => <span>{line()}</span>}</Show>
+          </div>
+        </div>
+
+        <Show when={flaggedCount() > 0}>
+          <div class={styles.drawerFlagBanner} data-test-id="drawer-flagged-check">
+            <span class={shell.warmFlag}>
+              <span class={shell.warmDot} aria-hidden="true" />
+              {flaggedCount() === 1
+                ? '1 balance check to review'
+                : `${flaggedCount()} balance checks to review`}
+            </span>
+            <button
+              type="button"
+              class={shell.btnSecondary}
+              data-test-id="drawer-review-check-btn"
+              onClick={() => {
+                props.onOpenBalanceCheck(props.account)
+              }}
+            >
+              Review
+            </button>
+          </div>
+        </Show>
+
+        <Show when={accountWaitingGroups().length > 0}>
+          <div class={styles.drawerWaitingWrap} data-test-id="drawer-waiting-section">
+            <For each={accountWaitingGroups()}>
+              {({ group, items }) => (
+                <WaitingRows
+                  lines={[group.message]}
+                  items={items}
+                  all={{ account_id: group.account_id, as_of_date: group.as_of_date }}
+                  onActed={() => {
+                    props.onWaitingActed()
+                  }}
+                  testId="drawer-waiting-rows"
+                />
+              )}
+            </For>
+          </div>
+        </Show>
+
+        <div class={styles.drawerActions}>
+          <Show when={isActiveProfileAccount()}>
+            <button
+              type="button"
+              class={shell.ctrlBtn}
+              data-test-id="drawer-balance-check-btn"
+              onClick={() => {
+                props.onOpenBalanceCheck(props.account)
+              }}
+            >
+              Balance check
+            </button>
+          </Show>
+          <Writable>
+            <button
+              type="button"
+              class={shell.ctrlBtn}
+              data-test-id="account-edit-btn"
+              onClick={() => {
+                props.onEdit(props.account)
+              }}
+            >
+              Edit account
+            </button>
+          </Writable>
+          <Writable>
+            <ConfirmButton
+              class={`${shell.ctrlBtn} ${styles.dangerBtn}`}
+              data-test-id="account-delete-btn"
+              aria-label={`Delete ${props.account.name}`}
+              title="Delete this account?"
+              message={ACCOUNT_DELETE_LINE}
+              label="Delete"
+              onConfirm={() => props.onDelete(props.account)}
+            />
+          </Writable>
+          <a
+            href={buildTransactionFilterHash({ accountId: props.account.id })}
+            class={`${shell.ctrlBtn} ${styles.allEntriesLink}`}
+            data-test-id="activity-view-all"
+            onClick={() => {
+              props.onClose()
+            }}
+          >
+            All entries
+          </a>
+        </div>
+
+        <div class={styles.drawerSection}>
+          <div class={styles.drawerSectionHead}>
+            <span class={styles.drawerSectionLabel}>Recent transactions</span>
+            <Show when={recentTransactions().length > 0}>
+              <span class={shell.kpiSub}>
+                Latest {recentTransactions().length}{' '}
+                {recentTransactions().length === 1 ? 'entry' : 'entries'}
+              </span>
+            </Show>
+          </div>
+
+          <Show
+            when={recentTransactions().length > 0}
+            fallback={
+              <p class={styles.drawerEmptyCopy} data-test-id="drawer-no-transactions">
+                No transactions recorded on this account yet.
+              </p>
+            }
+          >
+            <div class={styles.drawerTxList} data-test-id="activity-list">
+              <For each={recentTransactions()}>
+                {(tx) => {
+                  const pres = () => transactionPresentationForAccount(tx, props.account.id)
+                  const amount = () => normalizedTransactionAmount(tx)
+                  return (
+                    <div class={styles.drawerTxRow} data-test-id="activity-item">
+                      <div class={styles.drawerTxCopy}>
+                        <div class={styles.drawerTxDesc} data-test-id="activity-desc">
+                          {tx.description || 'Untitled entry'}
+                        </div>
+                        <div class={styles.drawerTxMeta}>
+                          <Show when={tx.category_name}>
+                            <span>{tx.category_name} · </span>
+                          </Show>
+                          <span data-test-id="activity-date">{formatDate(tx.date)}</span>
+                        </div>
+                      </div>
+                      <span
+                        class={styles.drawerTxAmount}
+                        classList={{
+                          [styles.toneIncome]: pres().tone === 'income',
+                          [styles.toneExpense]: pres().tone === 'expense',
+                          [styles.toneTransfer]: pres().tone === 'transfer',
+                        }}
+                        data-test-id="activity-amount"
+                      >
+                        {pres().prefix}
+                        {exactMoney(amount())}
+                      </span>
+                    </div>
+                  )
+                }}
+              </For>
+            </div>
+          </Show>
+        </div>
+      </div>
+    </div>
+  )
+}

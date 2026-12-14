@@ -21,7 +21,7 @@ const PAGES = [
     tab: 'bills-tab-subscriptions',
     rows: 'sub-menu-btn',
   },
-  { name: 'Accounts', route: 'accounts', rows: 'account-edit-btn' },
+  { name: 'Accounts', route: 'accounts', rows: 'account-card' },
   { name: 'Transactions with Recurring open', route: 'transactions', rows: 'recurring-add-row' },
 ] as const
 

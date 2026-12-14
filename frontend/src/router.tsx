@@ -37,8 +37,16 @@ export const pages: Record<PageName, PageComponent> = {
   compound: lazy(() => import('./features/CompoundInterestCalculator.tsx')),
   emergency: lazy(() => import('./features/EmergencyFundCalculator.tsx')),
   import: lazy(() => import('./features/Import.tsx')),
-  accounts: lazy(() => import('./features/Accounts.tsx')),
-  categories: lazy(() => import('./features/Categories.tsx')),
+  accounts: lazy(() =>
+    CAN_LOAD_REDESIGN && redesignShown()
+      ? import('./features/accountsRedesign/AccountsRedesign.tsx')
+      : import('./features/Accounts.tsx')
+  ),
+  categories: lazy(() =>
+    CAN_LOAD_REDESIGN && redesignShown()
+      ? import('./features/categoriesRedesign/CategoriesRedesign.tsx')
+      : import('./features/Categories.tsx')
+  ),
   settings: lazy(() => import('./features/Settings.tsx')),
   retirement: lazy(() =>
     CAN_LOAD_REDESIGN && redesignShown()
