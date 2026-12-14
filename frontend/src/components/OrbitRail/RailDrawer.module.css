@@ -82,14 +82,22 @@
   align-items: center;
   box-sizing: border-box;
   height: calc(44px + env(safe-area-inset-top, 0px));
-  padding: env(safe-area-inset-top, 0px) calc(env(safe-area-inset-right, 0px) + 16px) 0
+  padding: env(safe-area-inset-top, 0px) calc(env(safe-area-inset-right, 0px) + 12px) 0
     calc(env(safe-area-inset-left, 0px) + 60px);
   border-bottom: 1px solid var(--border);
   background: var(--bg);
 }
 
-/* The page's name, on the line the drawer's wordmark takes when it opens over it. */
+/* The page's name, pinned on the line the drawer's wordmark takes when it opens over it.
+   Absolute positioning keeps it at x = 60 px without taking width away from the strip when hidden. */
 .strip-name {
+  position: absolute;
+  top: env(safe-area-inset-top, 0px);
+  left: calc(env(safe-area-inset-left, 0px) + 60px);
+  display: block;
+  height: 44px;
+  line-height: 44px;
+  max-width: calc(100% - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px) - 76px);
   overflow: hidden;
   font-family: var(--font-display);
   font-size: 17px;
@@ -98,12 +106,27 @@
   color: var(--text);
   white-space: nowrap;
   text-overflow: ellipsis;
+  pointer-events: none;
   opacity: 0;
   transition: opacity var(--motion-fast) var(--ease-standard);
 }
 
 .strip-name[data-shown] {
   opacity: 1;
+}
+
+/* When an active trailing item (such as the compact Example data pill) is present, keep the
+   scrolled page title clear of the right-hand Create account pill. */
+.strip:has(.strip-trailing > *) .strip-name {
+  max-width: calc(100% - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px) - 188px);
+}
+
+.strip-trailing {
+  display: flex;
+  align-items: center;
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 44px;
 }
 
 /* The toggle in the strip: a 44 px square on the drawer's token line (31 px in), its own box the

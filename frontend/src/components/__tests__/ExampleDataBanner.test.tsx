@@ -19,11 +19,22 @@ const profile = (id: number, name: string): Profile => ({
   created_at: '2026-01-01T00:00:00.000Z',
 })
 
-function mount(serverMode: boolean, onCreateAccount: () => void = () => undefined) {
+function mount(
+  serverMode: boolean,
+  onCreateAccount: () => void = () => undefined,
+  opts: { variant?: 'bar' | 'strip'; compact?: boolean } = {}
+) {
   host = document.createElement('div')
   document.body.appendChild(host)
   dispose = render(
-    () => <ExampleDataBanner serverMode={serverMode} onCreateAccount={onCreateAccount} />,
+    () => (
+      <ExampleDataBanner
+        serverMode={serverMode}
+        onCreateAccount={onCreateAccount}
+        variant={opts.variant}
+        compact={opts.compact}
+      />
+    ),
     host
   )
 }
@@ -41,7 +52,7 @@ afterEach(() => {
 
 describe('ExampleDataBanner visibility and action', () => {
   it.each(EXAMPLE_PROFILE_NAMES)(
-    'shows for %s in local-first mode with a single Create account CTA',
+    'shows for %s in local-first mode with a single Create account pill CTA and no demo copy',
     (name) => {
       const onCreateAccount = vi.fn()
       setCurrentProfile(profile(1, name))
@@ -49,8 +60,9 @@ describe('ExampleDataBanner visibility and action', () => {
 
       const banner = host.querySelector('[data-test-id="example-data-banner"]')
       expect(banner).not.toBeNull()
-      expect(banner?.textContent).toContain('Example data.')
-      expect(banner?.textContent).toContain('Create an account to sync across devices.')
+      expect(banner?.textContent).toContain('Showing example data.')
+      expect(banner?.textContent).toContain('Create a free account to get started.')
+      expect(banner?.textContent?.toLowerCase()).not.toContain('demo')
 
       // Single compact CTA and no dismiss button.
       const buttons = host.querySelectorAll('button')
@@ -62,6 +74,21 @@ describe('ExampleDataBanner visibility and action', () => {
       expect(onCreateAccount).toHaveBeenCalledTimes(1)
     }
   )
+
+  it('supports header-strip variant for the mobile top bar and compact mode when title is shown', () => {
+    const onCreateAccount = vi.fn()
+    setCurrentProfile(profile(1, 'Example High Income'))
+    mount(false, onCreateAccount, { variant: 'strip', compact: false })
+
+    const banner = host.querySelector('[data-test-id="example-data-banner"]')
+    expect(banner?.getAttribute('data-placement')).toBe('header-strip')
+    expect(banner?.textContent).toContain('Showing example data')
+    expect(banner?.textContent?.toLowerCase()).not.toContain('demo')
+    const cta = host.querySelector<HTMLButtonElement>('[data-test-id="example-data-cta"]')
+    expect(cta?.textContent?.trim()).toBe('Create account')
+    cta!.click()
+    expect(onCreateAccount).toHaveBeenCalledTimes(1)
+  })
 
   it.each(['Personal Profile', 'Our flat', 'Household'])(
     'stays hidden on own local-only profile %s',
@@ -100,13 +127,12 @@ describe('ExampleDataBanner visibility and action', () => {
 })
 
 describe('ExampleDataBanner stylesheet rules', () => {
-  it('stays flat and in-flow with 44 px mobile touch target and no backdrop-filter', () => {
+  it('stays flat and compact with rounded pill CTAs, no backdrop-filter, and no fixed/sticky positioning', () => {
     const css = bannerCss.replace(/\/\*[\s\S]*?\*\//g, '')
     expect(css).toContain('background: var(--card-bg)')
     expect(css).toContain('border: 1px solid var(--border)')
+    expect(css).toContain('border-radius: 999px')
     expect(css).not.toContain('backdrop-filter')
     expect(css).not.toMatch(/position:\s*(?:fixed|sticky)/)
-    expect(css).toContain('@media (max-width: 768px), (pointer: coarse)')
-    expect(css).toContain('min-height: 44px')
   })
 })

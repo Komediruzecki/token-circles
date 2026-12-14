@@ -1153,7 +1153,20 @@ export function App() {
     : quickAddButton
   const orbitRail = REDESIGN_CAN_OPEN
     ? () => [
-        <RailStrip name={() => navByName[activePage()]?.label} page={activePage} />,
+        <RailStrip
+          name={() => navByName[activePage()]?.label}
+          page={activePage}
+          trailing={(titleShown) => (
+            <Show when={railMode() === 'drawer'}>
+              <ExampleDataBanner
+                variant="strip"
+                compact={titleShown()}
+                serverMode={serverMode}
+                onCreateAccount={handleLogin}
+              />
+            </Show>
+          )}
+        />,
         <RailDrawer />,
         <ChunkBoundary
           part="rail"
@@ -1659,7 +1672,9 @@ export function App() {
                   pages here stay mounted and hidden, so a per-page home would render it once
                   per page. */}
                 <VerifyEmailBanner />
-                <ExampleDataBanner serverMode={serverMode} onCreateAccount={handleLogin} />
+                <Show when={!(railShown && railMode() === 'drawer')}>
+                  <ExampleDataBanner serverMode={serverMode} onCreateAccount={handleLogin} />
+                </Show>
                 <AchievementsHost />
                 {Object.entries(allPages).map(([name, page]) => (
                   <Show when={mountedPages().has(name)}>
