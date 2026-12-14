@@ -1,4 +1,5 @@
 import { onCleanup, onMount, Show } from 'solid-js'
+import styles from './CaptchaCheck.module.css'
 import Turnstile, { captchaStatusMessage, turnstileEnabled } from './Turnstile'
 import type { JSX } from 'solid-js'
 import type { CaptchaAction } from '../../../shared/captchaActions'
@@ -7,6 +8,8 @@ import type { CaptchaGate } from './captchaGate'
 /** Out of sight and out of the layout, but still in the accessibility tree. */
 const VISUALLY_HIDDEN: JSX.CSSProperties = {
   position: 'absolute',
+  top: '0',
+  left: '0',
   width: '1px',
   height: '1px',
   padding: '0',
@@ -19,8 +22,9 @@ const VISUALLY_HIDDEN: JSX.CSSProperties = {
 
 /**
  * The captcha in a kit form: Cloudflare's widget, drawn only when it wants a click, and while it
- * waits for that click, the line that says so. Every form behind the captcha uses it the same way,
- * with its submit button, and gives its form `blocked: captcha.asking`:
+ * waits for that click, a fixed bottom sheet holding the widget and the line that says to tick it.
+ * Every form behind the captcha uses it the same way, with its submit button, and gives its form
+ * `blocked: captcha.asking`:
  *
  *   <CaptchaCheck gate={captcha} action={CAPTCHA_ACTIONS.signIn} hintClass={...} />
  *   <SubmitButton
@@ -29,6 +33,9 @@ const VISUALLY_HIDDEN: JSX.CSSProperties = {
  *     blocked={captcha.asking()}
  *     aria-describedby={captcha.asking() ? captcha.hintId : undefined}
  *   >
+ *
+ * The sheet toggles CSS classes on the same persistent wrapper so Turnstile's container never
+ * unmounts or moves in the DOM when `asking()` flips on or off.
  *
  * The line is a live region that is always on the page, out of sight while it says nothing, and
  * only its words come and go: a live region that appears together with its text is not reliably
@@ -47,9 +54,9 @@ export default function CaptchaCheck(props: {
   action: CaptchaAction
   hintClass?: string
 }) {
-  let anchor: HTMLSpanElement | undefined
+  let slot: HTMLDivElement | undefined
   onMount(() => {
-    const form = anchor?.closest('form')
+    const form = slot?.closest('form')
     if (!form) return
     const wake = () => {
       // Not while the form sends: a box Cloudflare drew now would sit beside "Signing in…".
@@ -62,27 +69,48 @@ export default function CaptchaCheck(props: {
     })
   })
 
+  const hintClassName = () =>
+    props.gate.asking()
+      ? props.hintClass
+        ? `${styles.sheetHint} ${props.hintClass}`
+        : styles.sheetHint
+      : undefined
+
   return (
-    <>
-      <span ref={anchor} hidden />
-      <Turnstile
-        action={props.action}
-        appearance="interaction-only"
-        onToken={props.gate.onToken}
-        onStatus={props.gate.onStatus}
-        onWidget={props.gate.onWidget}
-      />
-      <Show when={turnstileEnabled}>
-        <div
-          id={props.gate.hintId}
-          data-test-id="captcha-hint"
-          role="status"
-          class={props.gate.asking() ? props.hintClass : undefined}
-          style={props.gate.asking() ? {} : VISUALLY_HIDDEN}
-        >
-          {props.gate.asking() ? captchaStatusMessage('interactive') : ''}
-        </div>
-      </Show>
-    </>
+    <div
+      ref={slot}
+      data-test-id="captcha-slot"
+      data-asking={props.gate.asking() ? 'true' : undefined}
+      role={props.gate.asking() ? 'region' : undefined}
+      aria-label={props.gate.asking() ? 'Human verification' : undefined}
+      class={props.gate.asking() ? styles.bottomSheet : styles.slot}
+    >
+      <div class={props.gate.asking() ? styles.sheetInner : styles.slotInner}>
+        <Show when={props.gate.asking()}>
+          <p class={styles.sheetHeading} data-test-id="captcha-sheet-heading">
+            Verify you are human
+          </p>
+        </Show>
+        <Turnstile
+          action={props.action}
+          appearance="interaction-only"
+          size="flexible"
+          onToken={props.gate.onToken}
+          onStatus={props.gate.onStatus}
+          onWidget={props.gate.onWidget}
+        />
+        <Show when={turnstileEnabled}>
+          <div
+            id={props.gate.hintId}
+            data-test-id="captcha-hint"
+            role="status"
+            class={hintClassName()}
+            style={props.gate.asking() ? {} : VISUALLY_HIDDEN}
+          >
+            {props.gate.asking() ? captchaStatusMessage('interactive') : ''}
+          </div>
+        </Show>
+      </div>
+    </div>
   )
 }
