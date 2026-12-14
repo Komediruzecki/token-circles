@@ -13,6 +13,7 @@
  * its source with the rules of the day. Unlinking and "Keep both" store `kept_apart`, which no
  * import and no cleanup pass proposes again; "Dismiss" closes an item without a decision.
  */
+import { SUB_ACCOUNT_CATEGORY } from './bankImport/subAccounts';
 import {
   linkedDescription,
   linkedNoteLabel,
@@ -21,9 +22,16 @@ import {
   notesWithoutLine,
   suggestedLinks,
   transferPairKey,
+  transferReviewReason,
   TRANSFER_REVIEW_MESSAGES,
+  waitingPairKey,
 } from './transferLinks';
-import type { SuggestableItem, TransferDecision, TransferReviewReason } from './transferLinks';
+import type {
+  LinkSettings,
+  SuggestableItem,
+  TransferDecision,
+  TransferReviewReason,
+} from './transferLinks';
 import type { ImportPlan, ImportRowFields, PlannedRow } from './importPlan';
 
 // ---- Stored shapes ----------------------------------------------------------------------------
@@ -765,6 +773,128 @@ export function rebuiltRow(plan: ImportPlan, transactionId: number): PlannedRow 
     return { status: 422, error: UNLINK_MESSAGES.accountGone(transactionId) };
   }
   return row;
+}
+
+// ---- Held rows a link lets go of --------------------------------------------------------------
+
+/** Whether `name` is the category held sub-account rows file under (SUB_ACCOUNT_CATEGORY). */
+export function isHeldCategoryName(name: unknown): boolean {
+  return textOf(name).trim().toLowerCase() === SUB_ACCOUNT_CATEGORY.toLowerCase();
+}
+
+/** A row a link let go of that files under SUB_ACCOUNT_CATEGORY: a held sub-account row again. */
+export interface HeldRow {
+  /** The row's own source: its waiting item's key. */
+  sourceId: number;
+  type: 'income' | 'expense';
+  accountId: number | null;
+  amount: number;
+  currency: string;
+  date: string;
+  description: string;
+}
+
+/** The rows an unlink lets go of that wait again, and whether SUB_ACCOUNT_CATEGORY must be made. */
+export interface UnlinkHeldRows {
+  kept: HeldRow | null;
+  rebuilt: HeldRow | null;
+  /** The second row reads as held, and the profile has no such category of its type yet. */
+  makeHeldCategory: boolean;
+}
+
+const heldType = (type: unknown): HeldRow['type'] | null =>
+  type === 'income' || type === 'expense' ? type : null;
+
+/**
+ * Which rows come out of a link as held sub-account rows (shared/importPlan.ts): the kept row put
+ * back under SUB_ACCOUNT_CATEGORY, and the second row read again into it. Each waits again for the
+ * move that funded it. A held second row needs the category even where no category is made
+ * otherwise: without it the row would count as income or spending.
+ */
+export function unlinkHeldRows(args: {
+  plan: UnlinkPlan;
+  transaction: ReviewTransaction;
+  /** The kept row's category as unlinking leaves it. */
+  keptCategoryId: number | null;
+  /** The second row, read again. */
+  row: PlannedRow;
+  categories: ReadonlyArray<{ id: number; name: string }>;
+}): UnlinkHeldRows {
+  const { plan, transaction, row } = args;
+  const nameOf = (id: number | null) =>
+    id === null ? '' : (args.categories.find((category) => category.id === id)?.name ?? '');
+  const keptType = heldType(plan.kept.type);
+  const kept: HeldRow | null =
+    keptType !== null && isHeldCategoryName(nameOf(args.keptCategoryId))
+      ? {
+          sourceId: plan.firstSource.id,
+          type: keptType,
+          accountId: plan.kept.account_id,
+          amount: Math.abs(Number(transaction.amount) || 0),
+          currency: textOf(transaction.currency),
+          date: plan.kept.date,
+          description: plan.kept.description,
+        }
+      : null;
+  const rebuiltType = heldType(row.type);
+  const category = row.category;
+  const toMake = category !== null && 'make' in category && isHeldCategoryName(category.make);
+  const filed = category !== null && 'id' in category && isHeldCategoryName(nameOf(category.id));
+  const rebuilt: HeldRow | null =
+    rebuiltType !== null && (toMake || filed)
+      ? {
+          sourceId: plan.secondSource.id,
+          type: rebuiltType,
+          accountId: row.account !== null && 'id' in row.account ? row.account.id : null,
+          amount: Math.abs(row.amount),
+          currency: row.currency,
+          date: row.date,
+          description: row.description,
+        }
+      : null;
+  return { kept, rebuilt, makeHeldCategory: rebuilt !== null && toMake };
+}
+
+/** A waiting item's stored fields, but its row's transaction and the profile. */
+export type HeldWaitingItem = Omit<
+  TransferReviewRow,
+  'id' | 'profile_id' | 'first_transaction_id' | 'created_at' | 'decided_at'
+>;
+
+/**
+ * The waiting item a held sub-account row gets back when a link it was in comes apart, by unlinking
+ * or by undoing an import: one row, waiting for the move that funded it, as the import that held it
+ * wrote it (shared/importPlan.ts). Both runtimes add it unless the row has one already: an item
+ * someone decided stays as they left it.
+ */
+export function heldRowWaitingItem(row: HeldRow, settings: LinkSettings): HeldWaitingItem {
+  const leaving = row.type === 'expense';
+  return {
+    kind: 'waiting',
+    status: 'open',
+    first_source_id: row.sourceId,
+    second_transaction_id: null,
+    second_source_id: null,
+    pair_key: waitingPairKey(row.sourceId),
+    proposed_from_account_id: leaving ? row.accountId : null,
+    proposed_to_account_id: leaving ? null : row.accountId,
+    proposed_amount: row.amount,
+    proposed_currency: row.currency,
+    proposed_date: row.date,
+    proposed_transfer_date: null,
+    proposed_description: row.description,
+    reason: transferReviewReason(['sub_account'], settings),
+    detail: writeReviewDetail({
+      reasons: ['sub_account'],
+      gap: 0,
+      shape: 'a',
+      bothMoves: false,
+      secondLeg: leaving ? 'to' : 'from',
+      secondStatement: false,
+      destinations: [],
+      restore: null,
+    }),
+  };
 }
 
 /** What unlinking did, or would do on a dry run. */

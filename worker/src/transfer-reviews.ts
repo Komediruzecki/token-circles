@@ -5,31 +5,42 @@ import * as db from './db';
 import { recomputeBalancesForAccounts } from './recompute-balances';
 import { loadProfileBankImportRules } from './bank-import-rules';
 import { resolveProfileBaseCurrency } from './base-currency';
+import { getCategoryIcon, NEW_CATEGORY_COLORS } from './routes/imports';
 import { planImport } from '../../shared/importPlan';
 import { importOptionsWithRules } from '../../shared/bankImport/rulesSpec';
+import { SUB_ACCOUNT_CATEGORY } from '../../shared/bankImport/subAccounts';
+import { kindForName } from '../../shared/guidance/kinds';
 import { calendarDateIn } from '../../shared/calendarDate';
 import {
   decisionTargets,
   emptyDecisionResult,
+  heldRowWaitingItem,
   planReviewLink,
   planUnlink,
   rebuiltRow,
   suggestedReviews,
   transferReviewList,
+  unlinkHeldRows,
 } from '../../shared/transferReviews';
 import type {
+  HeldRow,
   PlanRefusal,
   ReviewLinkPlan,
   ReviewSource,
   ReviewTransaction,
   TransferDecisionResult,
   TransferReviewRow,
+  UnlinkHeldRows,
   UnlinkPlan,
   UnlinkResult,
 } from '../../shared/transferReviews';
 import type { PlannedRow } from '../../shared/importPlan';
-import { TRANSFER_REVIEW_MESSAGES } from '../../shared/transferLinks';
-import type { TransferDecision, TransferSectionDecision } from '../../shared/transferLinks';
+import { effectiveLinkSettings, TRANSFER_REVIEW_MESSAGES } from '../../shared/transferLinks';
+import type {
+  LinkSettings,
+  TransferDecision,
+  TransferSectionDecision,
+} from '../../shared/transferLinks';
 
 type Outcome<T> =
   { status: 200; body: T } | { status: 400 | 404 | 409 | 422; body: { error: string } };
@@ -328,12 +339,15 @@ interface UnlinkContext {
   row: PlannedRow;
   kept: UnlinkResult['kept'];
   rebuilt: UnlinkResult['rebuilt'];
+  /** The rows that come back as held sub-account rows, to wait again. */
+  held: UnlinkHeldRows;
+  linkSettings: LinkSettings;
 }
 
 /**
  * What unlinking `transaction` would write: the kept row's values, and its second row read again
  * from its source with the profile's rules as an import would read it, with nothing stored to
- * match, nothing to link and no category made.
+ * match, nothing to link and no category made but the held sub-account rows' own.
  */
 async function unlinkContext(
   DB: D1Database,
@@ -344,9 +358,9 @@ async function unlinkContext(
 ): Promise<UnlinkContext | PlanRefusal> {
   const plan = planUnlink({ transaction, sources, record });
   if ('error' in plan) return plan;
-  const accounts = await db.all<{ id: number; name: string }>(
+  const accounts = await db.all<{ id: number; name: string; bank_name: string | null }>(
     DB,
-    'SELECT id, name FROM accounts WHERE profile_id = ?',
+    'SELECT id, name, bank_name FROM accounts WHERE profile_id = ?',
     pid
   );
   const categories = await db.all<{ id: number; name: string; type: string | null }>(
@@ -371,6 +385,9 @@ async function unlinkContext(
       noMeansOfPayment: 'credit-destination',
       handling: { ...fromRules.handling, mirroredMoves: 'keep-both' },
       ruleRoles: fromRules.ruleRoles,
+      // The rule set's transfer rules and sub-account wording, as an import reads the row.
+      transferRules: rules.effective.transferRules,
+      subAccountPhrases: fromRules.subAccountPhrases,
     }
   );
   const row = rebuiltRow(reread, transaction.id);
@@ -398,9 +415,78 @@ async function unlinkContext(
       currency: row.currency,
       account_id: accountOf(row.account),
       transfer_account_id: accountOf(row.transferAccount),
+      // A held row's category not made yet is made on the real run (heldCategoryFor).
       category_id: row.category !== null && 'id' in row.category ? row.category.id : null,
     },
+    held: unlinkHeldRows({ plan, transaction, keptCategoryId: keptCategory, row, categories }),
+    linkSettings: effectiveLinkSettings(fromRules.handling),
   };
+}
+
+/**
+ * The second row's category when it comes back as a held sub-account row the profile has no
+ * category for yet: SUB_ACCOUNT_CATEGORY, made as an import makes it, out of totals. Without it
+ * the row would count as income or spending.
+ */
+async function heldCategoryFor(DB: D1Database, pid: number, ctx: UnlinkContext): Promise<void> {
+  const held = ctx.held.rebuilt;
+  if (!held || !ctx.held.makeHeldCategory) return;
+  const made = await DB.prepare(
+    'INSERT INTO categories (name, type, color, icon, kind, profile_id, exclude_from_totals) VALUES (?, ?, ?, ?, ?, ?, 1)'
+  )
+    .bind(
+      SUB_ACCOUNT_CATEGORY,
+      held.type,
+      NEW_CATEGORY_COLORS[0],
+      getCategoryIcon(SUB_ACCOUNT_CATEGORY),
+      held.type === 'expense' ? kindForName(SUB_ACCOUNT_CATEGORY) : null,
+      pid
+    )
+    .run();
+  ctx.rebuilt.category_id = Number(made.meta?.last_row_id) || null;
+}
+
+/**
+ * A held sub-account row a link let go of waits again for the move that funded it: its waiting
+ * item, unless one is stored for its source (an item someone decided stays as they left it). The
+ * row's transaction is read from its source, so a second row inserted in the same batch is found.
+ */
+function waitingStatements(
+  DB: D1Database,
+  pid: number,
+  rows: ReadonlyArray<HeldRow | null>,
+  settings: LinkSettings
+): D1PreparedStatement[] {
+  return rows
+    .filter((row): row is HeldRow => row !== null)
+    .map((row) => {
+      const item = heldRowWaitingItem(row, settings);
+      return DB.prepare(
+        `INSERT INTO transfer_reviews (profile_id, kind, status, first_transaction_id,
+              first_source_id, pair_key, proposed_from_account_id, proposed_to_account_id,
+              proposed_amount, proposed_currency, proposed_date, proposed_transfer_date,
+              proposed_description, reason, detail)
+            VALUES (?, 'waiting', 'open',
+              (SELECT transaction_id FROM transaction_sources WHERE id = ? AND profile_id = ?),
+              ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(profile_id, pair_key) DO NOTHING`
+      ).bind(
+        pid,
+        row.sourceId,
+        pid,
+        item.first_source_id,
+        item.pair_key,
+        item.proposed_from_account_id,
+        item.proposed_to_account_id,
+        item.proposed_amount,
+        item.proposed_currency,
+        item.proposed_date,
+        item.proposed_transfer_date,
+        item.proposed_description,
+        item.reason,
+        item.detail
+      );
+    });
 }
 
 /** The kept row put back as it was before linking. */
@@ -552,6 +638,7 @@ export async function unlinkTransfer(
       },
     };
   }
+  await heldCategoryFor(DB, pid, ctx);
   const results = await DB.batch([
     keptRowStatement(DB, pid, ctx),
     ...rebuiltRowStatements(DB, pid, ctx),
@@ -590,6 +677,8 @@ export async function unlinkTransfer(
           transaction.currency ?? '',
           transaction.date
         ),
+    // A row that comes back as a held sub-account row waits again for the move that funded it.
+    ...waitingStatements(DB, pid, [ctx.held.kept, ctx.held.rebuilt], ctx.linkSettings),
   ]);
   const rebuiltId = Number(results[1]?.meta?.last_row_id) || null;
   const reviewId =
@@ -663,10 +752,20 @@ export async function undoLinksOfImport(
       record
     );
     if ('error' in ctx) continue;
-    // The kept row stays when it is another import's; the second row stays when it is.
-    await DB.batch(
-      secondOwn ? [keptRowStatement(DB, pid, ctx)] : rebuiltRowStatements(DB, pid, ctx)
-    );
+    // The kept row stays when it is another import's; the second row stays when it is. The one
+    // that stays waits again when it comes back as a held sub-account row.
+    if (secondOwn) {
+      await DB.batch([
+        keptRowStatement(DB, pid, ctx),
+        ...waitingStatements(DB, pid, [ctx.held.kept], ctx.linkSettings),
+      ]);
+    } else {
+      await heldCategoryFor(DB, pid, ctx);
+      await DB.batch([
+        ...rebuiltRowStatements(DB, pid, ctx),
+        ...waitingStatements(DB, pid, [ctx.held.rebuilt], ctx.linkSettings),
+      ]);
+    }
     touched.push(...contextAccounts(ctx));
   }
   const ids = [...own];
