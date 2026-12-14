@@ -9,6 +9,28 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
+### Import: L2b follow-ups (L2b.1)
+
+- **A currency code followed by a word in capitals is a payee** (`shared/bankImport/subAccounts.ts`).
+  Where a phrase ends after `<CCY>` or goes on with `<name>`, the description must end after the
+  code or go on with a word that is not all capitals (an `after` capture checked outside the
+  case-insensitive regex). "To BOB SMITH", "To ALL STAR GYM" and "From CAD DESIGN LTD" no longer
+  match `To <CCY>`/`From <CCY>`; "To EUR Personal", "To EUR Holiday fund", "To USD" and "From GBP"
+  still do. Where the phrase spells out the word after the code, that literal decides. A pocket
+  named in capitals reads as an ordinary row; a rule-set phrase that spells it out covers it.
+- **`runFindingAction` runs only Turn it on** (`frontend/src/features/import/importFlow.ts`,
+  `isTurnOnAction`): method `PUT`, a path matching `^/api/categories/\d+$` and a body of exactly
+  `{ exclude_from_totals: true }`. Anything else throws `ApiError(400, FINDING_ACTION_REFUSED)`
+  before a request goes out, and the page sends its own literal body.
+- **A held row a link lets go of waits again** (`shared/transferReviews.ts` `unlinkHeldRows`,
+  `heldRowWaitingItem`; Worker `transfer-reviews.ts`, local `handlers/transferReviews.ts`).
+  Unlinking a transfer, or undoing an import that took part in one, puts the kept row back under
+  Sub-account moves with its `waiting` item, and a second row read again into Sub-account moves
+  gets one too (insert-if-absent on `pair_key`, so a decided item stays decided). The re-read now
+  passes the rule set's `subAccountPhrases` and transfer rules, and the accounts' `bank_name`. When
+  the second row is held and the profile has no Sub-account moves category of its type, unlinking
+  makes it with `exclude_from_totals = 1`; a dry run shows its `category_id` as null.
+
 ### Import: three readings the import got wrong (L2b)
 
 - **The rule-set role `excluded`** (`NAME_ROLES`, `ImportValueType`). A row whose Category value is
