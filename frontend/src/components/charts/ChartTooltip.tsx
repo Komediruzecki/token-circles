@@ -4,7 +4,9 @@ import { formatTooltipAmount } from './scales'
 
 export interface TooltipEntry {
   label: string
-  amount: number
+  amount?: number
+  /** Preformatted text value (used for percentages or custom rates). */
+  value?: string
   tone?: 'default' | 'positive' | 'negative'
 }
 
@@ -47,7 +49,7 @@ export default function ChartTooltip(props: ChartTooltipProps) {
                 }}
                 data-test-id="svg-chart-tooltip-amount"
               >
-                {formatTooltipAmount(entry.amount)}
+                {entry.value ?? formatTooltipAmount(entry.amount ?? 0)}
               </span>
             </div>
           )}
