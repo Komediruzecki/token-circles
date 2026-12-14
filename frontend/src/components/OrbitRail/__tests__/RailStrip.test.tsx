@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setSidebarCollapsed } from '../../../core/appStore'
 import { provideOrbitAddClose } from '../../../core/orbitAdd'
 import layoutStyles from '../../Layout.module.css'
+import PageFailure from '../../PageFailure'
 import { RailDrawer, RailStrip } from '../RailDrawer'
 import { resetRailStateForTests } from '../railState'
 
@@ -62,6 +63,19 @@ function mount(page: string) {
   return { strip, label, main: host.querySelector('main')!, setName, setActive }
 }
 
+/**
+ * Puts what App shows for a page that did not load (PageFailure, in the page's ErrorBoundary) in
+ * `main`, its heading drawn in sight under the strip, where a title of the page's own would keep the
+ * strip from naming the page.
+ */
+function showFailure(main: HTMLElement) {
+  main.innerHTML = ''
+  const error = new TypeError('Failed to fetch dynamically imported module')
+  disposers.push(render(() => <PageFailure error={error} onRetry={() => {}} />, main))
+  const failure = main.querySelector('[data-test-id="page-failure"]')!
+  place(failure.querySelector('h1, h2, h3, h4, h5, h6')!, 200)
+}
+
 const scrolled = async () => {
   window.dispatchEvent(new Event('scroll'))
   await frame()
@@ -104,8 +118,9 @@ describe("a phone's top strip", () => {
     expect(label.hasAttribute('data-shown')).toBe(false)
   })
 
-  it('names a page with no title of its own all the time', async () => {
-    const { label } = mount('<div><h3>Page Error</h3></div>')
+  it('names a page with no title of its own all the time: one that failed to load', async () => {
+    const { label, main } = mount('')
+    showFailure(main)
     await scrolled()
     expect(label.hasAttribute('data-shown')).toBe(true)
   })
@@ -115,7 +130,7 @@ describe("a phone's top strip", () => {
     place(main.querySelector('p')!, 120)
     await scrolled()
     expect(label.hasAttribute('data-shown')).toBe(false)
-    main.innerHTML = '<div><h3>Page Error</h3></div>'
+    showFailure(main)
     await frame()
     expect(label.hasAttribute('data-shown')).toBe(true)
   })
@@ -134,7 +149,8 @@ describe("a phone's top strip", () => {
   })
 
   it('shows no name for a page that has none, and hides itself from assistive technology', async () => {
-    const { strip, label, setName } = mount('<div><h3>Page Error</h3></div>')
+    const { strip, label, main, setName } = mount('')
+    showFailure(main)
     setName(undefined as unknown as string)
     await scrolled()
     expect(label.hasAttribute('data-shown')).toBe(false)

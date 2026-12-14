@@ -136,9 +136,14 @@ for (const viewport of PHONES) {
       await page.evaluate(() => {
         window.location.hash = 'tags'
       })
-      await expect(page.getByRole('heading', { name: 'Page Error' })).toBeVisible({
-        timeout: 30000,
-      })
+      // What App shows for a page that did not load (PageFailure). Its heading says so, in sight
+      // under the strip, and is not the page's own title: the strip names the page all the time.
+      const said = page
+        .getByTestId('page-failure')
+        .getByRole('heading', { name: "This page didn't load" })
+      await expect(said).toBeVisible({ timeout: 30000 })
+      const band = await box(strip(page))
+      expect((await box(said)).y).toBeGreaterThanOrEqual(band.y + band.height)
       await expect(title(page)).toHaveCount(0)
       await expect(stripName(page)).toHaveText('Tags')
       await expect(stripName(page)).toHaveAttribute('data-shown', '')
