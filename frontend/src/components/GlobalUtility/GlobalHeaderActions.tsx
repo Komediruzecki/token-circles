@@ -167,8 +167,10 @@ export function GlobalHeaderActions(props: GlobalHeaderActionsProps) {
   return (
     <Show when={visible()}>
       <Show when={variant() === 'fallback'} fallback={buttons()}>
-        <div class={styles.fallbackBar} data-test-id="global-utility-bar">
-          {buttons()}
+        <div class={styles.fallbackSlot}>
+          <div class={styles.fallbackBar} data-test-id="global-utility-bar">
+            {buttons()}
+          </div>
         </div>
       </Show>
     </Show>

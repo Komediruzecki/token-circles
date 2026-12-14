@@ -98,17 +98,29 @@
   color: var(--text-primary, var(--text));
 }
 
-/* Desktop/tablet fallback bar for pages whose own header has not mounted inline utility actions. */
-.fallbackBar {
+/* Desktop/tablet fallback slot for pages whose own header has not mounted inline utility actions.
+   Uses a zero-height relative flow anchor so Search + Activity align inline with the page h1 row
+   without shifting legacy page content vertically. */
+.fallbackSlot {
+  position: relative;
+  z-index: 20;
   display: flex;
-  align-items: center;
   justify-content: flex-end;
+  align-items: flex-start;
+  height: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.fallbackBar {
+  display: inline-flex;
+  align-items: center;
   gap: 8px;
-  margin: 0 0 10px;
+  pointer-events: auto;
 }
 
 @media (max-width: 768px) {
-  .fallbackBar {
+  .fallbackSlot {
     display: none;
   }
 }
