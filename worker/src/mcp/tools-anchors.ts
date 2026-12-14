@@ -27,7 +27,7 @@ defineTool({
 defineTool({
   name: 'add_anchors',
   title: 'Save balances as balance checks',
-  description: `Save up to ${MAX_ANCHORS_PER_REQUEST} booked balances for one account, each at the end of its day: from a statement, a bank or the person. A second balance for a day replaces the first. Each is checked against the rows when saved: a drift past the account's tolerance waits in list_balance_checks until accepted. Holds are shown beside the balance as available = booked minus holds and never count as drift. An account with no anchor yet gets its opening first, worked out from its starting balance, so no balance changes. Runs as a dry run unless dryRun is false: read the drifts, then send it again with dryRun false.`,
+  description: `Save up to ${MAX_ANCHORS_PER_REQUEST} booked balances for one account, each at the end of its day: from a statement, a bank or the person. A second balance for a day replaces the first. Each is checked against the rows when saved: a drift past the account's tolerance waits in list_balance_checks until accepted. A balance that matches the rows within the tolerance counts as a check at once, as an accepted one does: changing a row dated on or before it asks first, and an import holds the rows dated there for review. No balance counts as a check on an account with drift_check 0. Holds are shown beside the balance as available = booked minus holds and never count as drift. An account with no anchor yet gets its opening first, worked out from its starting balance, so no balance changes. Runs as a dry run unless dryRun is false: read the drifts, then send it again with dryRun false.`,
   scope: 'write',
   input: z
     .object({

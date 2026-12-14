@@ -16,7 +16,7 @@ import {
   TRANSACTION_MESSAGES,
 } from '../../../../../shared/transactionSchema'
 import { localTransactionDefaults } from '../../validation'
-import { ANCHORS_STORE, anchorsForAccounts, localEffects } from '../anchorStore'
+import { ANCHORS_STORE, checksForAccounts, localEffects } from '../anchorStore'
 import { ensureBaseCurrency } from '../baseCurrency'
 import { getDB } from '../idb'
 import { excludedCategoryIds } from './dataScope'
@@ -217,12 +217,12 @@ async function checkedPeriodRefusal(
 ): Promise<CheckChangeRefusal | null> {
   if (confirmed || (before.length === 0 && after.length === 0)) return null
   const db = await getDB()
-  const store = db.transaction(ANCHORS_STORE).store
-  const anchors = await anchorsForAccounts(
-    store as never,
+  const read = db.transaction([ANCHORS_STORE, 'accounts'])
+  const checks = await checksForAccounts(
+    { anchors: read.objectStore(ANCHORS_STORE) as never, accounts: read.objectStore('accounts') },
     [...before, ...after].map((effect) => effect.accountId)
   )
-  return checkChangeRefusal(anchors, before, after, false)
+  return checkChangeRefusal(checks, before, after, false)
 }
 
 export async function transactionsList(query: URLSearchParams): Promise<Response> {

@@ -1166,7 +1166,7 @@ describe("the filter bar and the bulk-tag modal offer the active profile's tags"
 
 describe('a change inside a checked period asks first', () => {
   const QUESTION = 'This changes your 14 Oct 2026 check by 25.00. Change it anyway?'
-  /** What both runtimes answer for a row dated on or before an accepted balance check. */
+  /** What both runtimes answer for a row dated on or before a balance check. */
   const checkRefusal = () =>
     Object.assign(new ApiError(409, QUESTION), { code: 'anchor_check_changes' })
   /** A dialog with work (the delete's) runs it as usual; the question has none and is answered no. */

@@ -46,7 +46,7 @@ import { resolveProfileBaseCurrency } from '../base-currency';
 import { recomputeBalancesForAccounts } from '../recompute-balances';
 import { defaultDriftCheck, importCheckChanges, rowEffects } from '../../../shared/balanceAnchors';
 import type { LedgerRow } from '../../../shared/balanceAnchors';
-import { anchorsForAccounts } from '../anchors';
+import { checksForAccounts } from '../anchors';
 import { GUARD_READ_COLUMNS, landed, rowsStillAsRead } from '../row-guard';
 import type { Guard } from '../recompute-balances';
 import { ROWS_CHANGED, rowAsRead } from '../../../shared/rowGuard';
@@ -1111,7 +1111,7 @@ export async function executeImport(
           JSON.stringify(writtenIds)
         );
   const checkChanges = importCheckChanges(
-    await anchorsForAccounts(
+    await checksForAccounts(
       DB,
       written.flatMap((row) => [row.account_id, row.transfer_account_id])
     ),

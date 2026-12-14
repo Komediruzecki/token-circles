@@ -1,6 +1,6 @@
 /**
  * A change inside a checked period (L3 soft lock, decision 4). Editing or deleting a row dated on
- * or before an accepted balance check changes that check, so both runtimes refuse it with 409 and
+ * or before a balance check changes that check, so both runtimes refuse it with 409 and
  * `anchor_check_changes`, naming the check and by how much ("This changes your 30 Nov 2026 check by
  * 12.40. Change it anyway?"). The screen asks that question, and only on a yes sends the write
  * again with `confirmCheckChange`.

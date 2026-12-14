@@ -14,13 +14,17 @@ import {
   checkAnchorList,
   checkChangeMessage,
   checkDriftSettings,
+  checkLedgers,
+  checkOfEffect,
   computedBalance,
+  countsAsCheck,
   dayBefore,
   defaultDriftCheck,
   driftToleranceOf,
   insideCheckedPeriod,
   isFlagged,
   landingOf,
+  lastCheckedAnchor,
   needsCheckConfirmation,
   openingAnchorDay,
   openingAnchorFor,
@@ -289,32 +293,76 @@ describe('flags, tolerance and holds', () => {
   })
 })
 
+describe('which anchors count as checks', () => {
+  const at = (extra: Partial<AnchorLike>) => anchor(2, EVERYDAY, '2026-11-30', 950, extra)
+
+  it('counts a check that matched within its tolerance when it was saved', () => {
+    expect(countsAsCheck(at({ drift_at_save: 0 }), {})).toBe(true)
+    expect(countsAsCheck(at({ drift_at_save: 0.01 }), {})).toBe(true)
+    expect(countsAsCheck(at({ drift_at_save: 12.5 }), { drift_tolerance: 20 })).toBe(true)
+    // The first check of an account has nothing to compare with: it matched.
+    expect(countsAsCheck(at({ drift_at_save: null }), {})).toBe(true)
+  })
+
+  it('counts a check off by more than its tolerance only once it is accepted', () => {
+    expect(countsAsCheck(at({ drift_at_save: -0.5 }), {})).toBe(false)
+    expect(
+      countsAsCheck(at({ drift_at_save: -0.5, accepted_at: '2026-12-01T09:00:00Z' }), {})
+    ).toBe(true)
+  })
+
+  it('never counts the opening, nor any check of an account with drift checks off', () => {
+    expect(countsAsCheck(at({ source: 'migrated', drift_at_save: 0 }), {})).toBe(false)
+    expect(countsAsCheck(at({ source: 'migrated', accepted_at: '2026-12-01T09:00:00Z' }), {})).toBe(
+      false
+    )
+    expect(countsAsCheck(at({ drift_at_save: 0 }), { drift_check: 0 })).toBe(false)
+    expect(
+      countsAsCheck(at({ drift_at_save: 0, accepted_at: '2026-12-01T09:00:00Z' }), {
+        drift_check: 0,
+      })
+    ).toBe(false)
+  })
+
+  it('finds the latest check of an account, past the flagged ones', () => {
+    const ledgers = checkLedgers([
+      anchor(1, EVERYDAY, '2026-10-31', 1000, { source: 'migrated' }),
+      anchor(2, EVERYDAY, '2026-11-30', 950, { drift_at_save: 0 }),
+      anchor(3, EVERYDAY, '2026-12-10', 900, { drift_at_save: -25.75 }),
+    ])
+    expect(lastCheckedAnchor(ledgers.get(EVERYDAY))?.id).toBe(2)
+    expect(lastCheckedAnchor(ledgers.get(SAVINGS))).toBeNull()
+  })
+})
+
 describe('the soft lock', () => {
-  const anchors = anchorsByAccount([
+  // A matched check on 30 Nov, then one on 10 Dec off by more than the account allows.
+  const anchors = checkLedgers([
     anchor(1, EVERYDAY, '2026-10-31', 1000, { source: 'migrated' }),
-    anchor(2, EVERYDAY, '2026-11-30', 950, { accepted_at: '2026-12-01T09:00:00Z' }),
-    anchor(3, EVERYDAY, '2026-12-10', 900),
+    anchor(2, EVERYDAY, '2026-11-30', 950, { drift_at_save: 0 }),
+    anchor(3, EVERYDAY, '2026-12-10', 900, { drift_at_save: -25.75 }),
   ])
 
   it('names the check a change moves and by how much the drift moves', () => {
-    const before = rowEffects(row({ amount: 12.4, date: '2026-11-20' }))
+    const before = rowEffects(row({ amount: 12.5, date: '2026-11-20' }))
     expect(anchorChanges(anchors, before, [])).toEqual([
       {
         anchor_id: 2,
         account_id: EVERYDAY,
         as_of_date: '2026-11-30',
-        accepted: true,
-        change: -12.4,
+        accepted: false,
+        checked: true,
+        change: -12.5,
       },
     ])
     expect(needsCheckConfirmation(anchors, anchorChanges(anchors, before, []))).toBe(true)
     expect(checkChangeMessage(anchorChanges(anchors, before, []))).toBe(
-      'This changes your 30 Nov 2026 check by 12.40. Change it anyway?'
+      'This changes your 30 Nov 2026 check by 12.50. Change it anyway?'
     )
   })
 
   it('counts each side of a transfer on its own date', () => {
-    const accounts = anchorsByAccount([
+    const accounts = checkLedgers([
       anchor(1, EVERYDAY, '2026-10-31', 1000),
       anchor(2, EVERYDAY, '2026-11-30', 950, { accepted_at: '2026-12-01T09:00:00Z' }),
       anchor(3, SAVINGS, '2026-10-31', 10),
@@ -336,6 +384,7 @@ describe('the soft lock', () => {
         account_id: EVERYDAY,
         as_of_date: '2026-11-30',
         accepted: true,
+        checked: true,
         change: -100,
       },
     ])
@@ -350,16 +399,62 @@ describe('the soft lock', () => {
     expect(anchorChanges(anchors, same, same)).toEqual([])
   })
 
-  it('asks for a change inside a later period only when an accepted check is on or after it', () => {
+  it('asks for a change under a flagged check only once it is accepted', () => {
     const late = rowEffects(row({ amount: 5, date: '2026-12-05' }))
     const changes = anchorChanges(anchors, late, [])
     expect(changes).toEqual([
-      { anchor_id: 3, account_id: EVERYDAY, as_of_date: '2026-12-10', accepted: false, change: -5 },
+      {
+        anchor_id: 3,
+        account_id: EVERYDAY,
+        as_of_date: '2026-12-10',
+        accepted: false,
+        checked: false,
+        change: -5,
+      },
     ])
     expect(needsCheckConfirmation(anchors, changes)).toBe(false)
+    const accepted = checkLedgers([
+      anchor(2, EVERYDAY, '2026-11-30', 950, { drift_at_save: 0 }),
+      anchor(3, EVERYDAY, '2026-12-10', 900, {
+        drift_at_save: -25.75,
+        accepted_at: '2026-12-11T09:00:00Z',
+      }),
+    ])
+    expect(needsCheckConfirmation(accepted, anchorChanges(accepted, late, []))).toBe(true)
   })
 
-  it('reports an import row on or before the last accepted check', () => {
+  it('never asks under the opening or on an account with drift checks off', () => {
+    // A check entered for a day before the opening: the opening's own period is never a check's.
+    const opening = checkLedgers([
+      anchor(1, EVERYDAY, '2026-09-15', 1100, { drift_at_save: null }),
+      anchor(2, EVERYDAY, '2026-10-31', 1000, { source: 'migrated' }),
+    ])
+    const early = rowEffects(row({ date: '2026-10-20' }))
+    expect(anchorChanges(opening, early, [])).toEqual([
+      expect.objectContaining({ anchor_id: 2, checked: false }),
+    ])
+    expect(needsCheckConfirmation(opening, anchorChanges(opening, early, []))).toBe(false)
+    expect(
+      insideCheckedPeriod(opening, { accountId: EVERYDAY, date: '2026-10-20', delta: -1 })
+    ).toBe(false)
+    const off = checkLedgers(
+      [
+        anchor(1, EVERYDAY, '2026-10-31', 1000, { source: 'migrated' }),
+        anchor(2, EVERYDAY, '2026-11-30', 950, {
+          drift_at_save: 0,
+          accepted_at: '2026-12-01T09:00:00Z',
+        }),
+      ],
+      new Map([[EVERYDAY, { drift_check: 0 }]])
+    )
+    const inside = rowEffects(row({ date: '2026-11-20' }))
+    expect(needsCheckConfirmation(off, anchorChanges(off, inside, []))).toBe(false)
+    expect(insideCheckedPeriod(off, { accountId: EVERYDAY, date: '2026-11-20', delta: -1 })).toBe(
+      false
+    )
+  })
+
+  it('finds an import row on or before the last check, past a flagged one', () => {
     expect(
       insideCheckedPeriod(anchors, { accountId: EVERYDAY, date: '2026-11-30', delta: -1 })
     ).toBe(true)
@@ -369,6 +464,13 @@ describe('the soft lock', () => {
     expect(
       insideCheckedPeriod(anchors, { accountId: SAVINGS, date: '2026-01-01', delta: -1 })
     ).toBe(false)
+    // On or before the first anchor a row is history: it changes no check.
+    expect(
+      insideCheckedPeriod(anchors, { accountId: EVERYDAY, date: '2026-10-20', delta: -1 })
+    ).toBe(false)
+    expect(checkOfEffect(anchors, { accountId: EVERYDAY, date: '2026-11-12', delta: -1 })?.id).toBe(
+      2
+    )
   })
 })
 
