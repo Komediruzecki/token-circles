@@ -18,6 +18,7 @@ type TransitionRunner = (
 ) => Promise<void>
 
 let cachedRunner: TransitionRunner | null = null
+let latestNavSeq = 0
 
 export function preloadPageTransition(initialPage: string): void {
   if (!CAN_LOAD || !REDESIGN_CAN_OPEN || !redesignShown()) return
@@ -32,6 +33,7 @@ export function navigateWithTransition(
   apply: () => void,
   options?: PageTransitionOptions
 ): void {
+  const seq = ++latestNavSeq
   if (!CAN_LOAD || !REDESIGN_CAN_OPEN || !redesignShown()) {
     apply()
     return
@@ -42,6 +44,7 @@ export function navigateWithTransition(
   }
   void import('./pageTransition').then((mod) => {
     cachedRunner = mod.transitionToPage
+    if (seq !== latestNavSeq) return
     void mod.transitionToPage(page, apply, options)
   })
 }

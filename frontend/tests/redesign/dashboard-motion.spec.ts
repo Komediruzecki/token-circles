@@ -20,15 +20,22 @@ test.describe('redesigned dashboard motion', () => {
     await page.getByTestId('nav-link-transactions').click()
     await expect(page.locator('main h1').filter({ visible: true })).toContainText(/Transactions/i)
 
-    const namesAtRest = await page.evaluate(() => {
-      const found: string[] = []
-      for (const el of document.querySelectorAll<HTMLElement>('*')) {
-        const name = window.getComputedStyle(el).viewTransitionName
-        if (name && name !== 'none') found.push(name)
-      }
-      return found
-    })
-    expect(namesAtRest).toEqual([])
+    // Once the 320 ms circle wipe settles, zero non-root elements should retain a
+    // view-transition-name at rest (Chromium's UA stylesheet gives :root `root` by spec).
+    await expect
+      .poll(async () =>
+        page.evaluate(() => {
+          const found: string[] = []
+          for (const el of document.querySelectorAll<HTMLElement>('*')) {
+            const name = window.getComputedStyle(el).viewTransitionName
+            if (!name || name === 'none') continue
+            if (el === document.documentElement && name === 'root') continue
+            found.push(name)
+          }
+          return found
+        })
+      )
+      .toEqual([])
 
     // Removing the View Transitions API must keep navigation working cleanly.
     await page.evaluate(() => {

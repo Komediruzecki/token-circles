@@ -45,16 +45,18 @@ test.describe('redesigned dashboard wealth, progress, and header panels', () => 
     expect(progressText).not.toMatch(/\blevels?\b/)
   })
 
-  test('opens and closes header panels by keyboard, has no bell dot, and clears the add button at 1440x700 and 390x664', async ({
+  test('opens and closes header panels by keyboard, clears the activity unread dot, and clears the add button at 1440x700 and 390x664', async ({
     page,
   }) => {
     await openGate(page)
     await page.setViewportSize({ width: 1440, height: 700 })
     await waitForApp(page, 'dashboard')
 
-    // Bell button has no dot.
-    const bellCircles = await page.getByTestId('dashboard-activity').locator('circle').count()
-    expect(bellCircles).toBe(0)
+    // Activity bell clears its unread indicator dot once the Activity panel is opened.
+    await page.getByTestId('dashboard-activity').click()
+    await expect(page.getByTestId('dashboard-panel-activity')).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(page.getByTestId('dashboard-activity-dot')).toHaveCount(0)
 
     const viewports = [
       { width: 1440, height: 700 },
