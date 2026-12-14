@@ -518,7 +518,7 @@ test.describe('the phone sign-in @smoke', () => {
 
     // Sign in.
     await expectFingertip(page.locator('button[type="submit"]'), 'Sign in')
-    for (const name of ['Continue with Google', 'Email me a sign-in code', 'Create one'])
+    for (const name of ['Continue with Google', 'Email me a code', 'Create one'])
       await expectFingertip(button(name), name)
     await expectFingertip(button('Continue with no account'), 'Continue with no account')
     await expectFingertip(button('Forgot password?'), 'Forgot password?')
@@ -545,9 +545,9 @@ test.describe('the phone sign-in @smoke', () => {
     await expectFingertip(button('Sign in'), 'Sign in, the link')
     await footerTargets('create account')
 
-    // Email me a sign-in code.
+    // Email me a code.
     await button('Sign in').click()
-    await button('Email me a sign-in code').click()
+    await button('Email me a code').click()
     await expectFingertip(page.locator('button[type="submit"]').first(), 'Email me a code')
     await footerTargets('email code')
   })
