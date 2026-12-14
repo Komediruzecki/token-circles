@@ -14,6 +14,7 @@ import type { Page } from '@playwright/test'
 async function assertAllVisibleInputsAtLeast16px(page: Page, contextLabel: string) {
   const audit = await page.evaluate(() => {
     const violations: Array<{ tag: string; label: string; fontSize: number }> = []
+    const clipped: Array<{ tag: string; label: string; right: number; viewport: number }> = []
     const els = document.querySelectorAll<HTMLElement>(
       'input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="hidden"]), select, textarea'
     )
@@ -22,21 +23,36 @@ async function assertAllVisibleInputsAtLeast16px(page: Page, contextLabel: strin
       if (rect.width <= 0 || rect.height <= 0) continue
       const style = window.getComputedStyle(el)
       if (style.visibility === 'hidden' || style.display === 'none') continue
+      const label =
+        el.getAttribute('aria-label') ||
+        el.getAttribute('placeholder') ||
+        el.getAttribute('name') ||
+        el.className
       const size = parseFloat(style.fontSize)
       if (Number.isFinite(size) && size < 15.9) {
         violations.push({
           tag: el.tagName.toLowerCase(),
-          label: el.getAttribute('aria-label') || el.getAttribute('placeholder') || el.className,
+          label,
           fontSize: size,
+        })
+      }
+      if (rect.right > window.innerWidth + 1) {
+        clipped.push({
+          tag: el.tagName.toLowerCase(),
+          label,
+          right: Math.round(rect.right),
+          viewport: window.innerWidth,
         })
       }
     }
     return {
       violations,
+      clipped,
       overflowX: document.documentElement.scrollWidth - window.innerWidth,
     }
   })
   expect(audit.violations, `${contextLabel}: visible inputs < 16px`).toEqual([])
+  expect(audit.clipped, `${contextLabel}: inputs extending past viewport`).toEqual([])
   expect(audit.overflowX, `${contextLabel}: horizontal overflow`).toBeLessThanOrEqual(1)
 }
 
@@ -66,19 +82,43 @@ test.describe('Wave-2 mobile 16px input floor and horizontal lock', () => {
         await expect(page.getByTestId('budget-allocations')).toBeVisible({ timeout: 30000 })
         await assertAllVisibleInputsAtLeast16px(page, `${vp.name} budgets`)
 
-        // Categories search + edit modal
+        // Categories search + edit modal (touch modal must not auto-focus an input on open)
         await waitForApp(page, 'categories', 'categories-header')
         await expect(page.getByTestId('categories-grid')).toBeVisible({ timeout: 30000 })
         await assertAllVisibleInputsAtLeast16px(page, `${vp.name} categories`)
         await page.getByTestId('edit-category-btn').first().click()
         await expect(page.getByTestId('category-modal-overlay')).toBeVisible()
+        const catFocusedTag = await page.evaluate(
+          () => document.activeElement?.tagName.toLowerCase() ?? ''
+        )
+        expect(
+          ['input', 'select', 'textarea'],
+          `${vp.name} categories edit modal should not auto-focus text inputs on touch open`
+        ).not.toContain(catFocusedTag)
         await assertAllVisibleInputsAtLeast16px(page, `${vp.name} categories edit modal`)
         await page.keyboard.press('Escape')
 
-        // Accounts search + detail drawer
+        // Accounts search + detail drawer + Edit Account modal
         await waitForApp(page, 'accounts', 'accounts-header')
         await expect(page.getByTestId('accounts-grid')).toBeVisible({ timeout: 30000 })
         await assertAllVisibleInputsAtLeast16px(page, `${vp.name} accounts`)
+        await page.getByTestId('account-name').first().click()
+        await expect(page.getByTestId('account-detail-drawer')).toBeVisible()
+        await assertAllVisibleInputsAtLeast16px(page, `${vp.name} account detail drawer`)
+
+        // Open Edit Account from the drawer and verify no auto-focus zoom or horizontal overflow.
+        await page.getByTestId('account-edit-btn').click()
+        await expect(page.getByTestId('edit-account-modal')).toBeVisible()
+        const acctFocusedTag = await page.evaluate(
+          () => document.activeElement?.tagName.toLowerCase() ?? ''
+        )
+        expect(
+          ['input', 'select', 'textarea'],
+          `${vp.name} edit account modal should not auto-focus text inputs on touch open`
+        ).not.toContain(acctFocusedTag)
+        await assertAllVisibleInputsAtLeast16px(page, `${vp.name} edit account modal`)
+        await page.keyboard.press('Escape')
+        await expect(page.getByTestId('edit-account-modal')).toHaveCount(0)
       })
     })
   }

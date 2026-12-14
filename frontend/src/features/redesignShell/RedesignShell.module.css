@@ -235,6 +235,9 @@
 }
 
 .ctrlSelect {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
   height: 36px;
   padding: 0 12px;
   border: 1px solid var(--border);
@@ -697,13 +700,17 @@
 }
 
 .modal {
+  box-sizing: border-box;
   width: min(480px, 100%);
+  max-width: 100%;
   max-height: calc(100dvh - 48px);
+  overflow-x: hidden;
   overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 20px;
   border-radius: 12px;
   border: 1px solid var(--border-dialog);
-  background: var(--surface-floating, var(--card-bg));
+  background: var(--card-bg);
   box-shadow: var(--shadow-lg);
   color: var(--text-primary, var(--text));
 }
@@ -726,21 +733,30 @@
 }
 
 .modalClose {
+  flex-shrink: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 32px;
-  height: 32px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: transparent;
-  color: var(--text-secondary);
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--text-primary, var(--text)) 10%, var(--card-bg));
+  color: var(--text-primary, var(--text));
   cursor: pointer;
+  transition:
+    background-color var(--motion-fast, 120ms) var(--ease-standard, cubic-bezier(0.22, 1, 0.36, 1)),
+    transform var(--motion-fast, 120ms) var(--ease-standard, cubic-bezier(0.22, 1, 0.36, 1));
 }
 
 .modalClose:hover {
-  background: var(--surface-hover, var(--bg-secondary));
+  background: color-mix(in oklab, var(--text-primary, var(--text)) 17%, var(--card-bg));
   color: var(--text-primary, var(--text));
+}
+
+.modalClose:active {
+  transform: scale(0.94);
 }
 
 .modalClose:focus-visible {
@@ -772,6 +788,9 @@
 
 .textInput {
   width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
   min-height: 38px;
   padding: 6px 10px;
   border: 1px solid var(--border);
@@ -930,11 +949,13 @@
 
   .modalOverlay {
     align-items: flex-end;
-    padding: 0;
+    padding: var(--vvt, 0px) 0 var(--vvb, 0px);
+    overflow: hidden;
   }
 
   .modal {
     width: 100%;
+    max-width: 100%;
     max-height: calc(var(--vvh, 100dvh) - 16px);
     border-radius: 16px 16px 0 0;
     border-bottom: 0;
@@ -955,7 +976,8 @@
   .tabPill,
   .ctrlBtn,
   .btnPrimary,
-  .btnSecondary {
+  .btnSecondary,
+  .modalClose {
     transition: none;
   }
 }

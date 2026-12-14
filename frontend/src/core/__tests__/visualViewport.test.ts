@@ -5,12 +5,14 @@ import { useSheetViewport } from '../visualViewport'
 
 afterEach(() => {
   document.documentElement.style.removeProperty('--vvh')
+  document.documentElement.style.removeProperty('--vvt')
+  document.documentElement.style.removeProperty('--vvb')
   document.documentElement.style.overflow = ''
   window.history.replaceState(null, '', '#dashboard')
 })
 
 describe('useSheetViewport', () => {
-  it('sets --vvh and locks document scroll while active and cleans up on close', () => {
+  it('sets --vvh, --vvt, --vvb and locks document scroll while active and cleans up on close', () => {
     const [open, setOpen] = createSignal(false)
     let disposeRoot!: () => void
     createRoot((dispose) => {
@@ -19,14 +21,20 @@ describe('useSheetViewport', () => {
     })
 
     expect(document.documentElement.style.getPropertyValue('--vvh')).toBe('')
+    expect(document.documentElement.style.getPropertyValue('--vvt')).toBe('')
+    expect(document.documentElement.style.getPropertyValue('--vvb')).toBe('')
     expect(document.documentElement.style.overflow).toBe('')
 
     setOpen(true)
     expect(document.documentElement.style.getPropertyValue('--vvh')).toMatch(/^\d+px$/)
+    expect(document.documentElement.style.getPropertyValue('--vvt')).toMatch(/^\d+px$/)
+    expect(document.documentElement.style.getPropertyValue('--vvb')).toMatch(/^\d+px$/)
     expect(document.documentElement.style.overflow).toBe('hidden')
 
     setOpen(false)
     expect(document.documentElement.style.getPropertyValue('--vvh')).toBe('')
+    expect(document.documentElement.style.getPropertyValue('--vvt')).toBe('')
+    expect(document.documentElement.style.getPropertyValue('--vvb')).toBe('')
     expect(document.documentElement.style.overflow).toBe('')
 
     disposeRoot()

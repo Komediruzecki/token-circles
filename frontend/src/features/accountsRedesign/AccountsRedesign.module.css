@@ -543,15 +543,22 @@
 .sheet {
   box-sizing: border-box;
   width: min(420px, 100%);
+  max-width: 100%;
   height: 100%;
+  overflow-x: hidden;
   overflow-y: auto;
+  overscroll-behavior: contain;
   display: flex;
   flex-direction: column;
   padding: 20px;
-  background: var(--surface-floating, var(--card-bg));
+  background: var(--card-bg);
   border: 1px solid var(--border-dialog);
   box-shadow: var(--shadow-lg);
   color: var(--text-primary, var(--text));
+}
+
+.sheetHandle {
+  display: none;
 }
 
 .drawerHead {
@@ -590,19 +597,26 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 36px;
-  height: 36px;
+  width: 34px;
+  height: 34px;
   padding: 0;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: transparent;
-  color: var(--text-secondary);
+  border: 0;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--text-primary, var(--text)) 10%, var(--card-bg));
+  color: var(--text-primary, var(--text));
   cursor: pointer;
+  transition:
+    background-color var(--motion-fast, 120ms) var(--ease-standard, cubic-bezier(0.2, 0, 0, 1)),
+    transform var(--motion-fast, 120ms) var(--ease-standard, cubic-bezier(0.2, 0, 0, 1));
 }
 
 .drawerClose:hover {
-  background: var(--surface-hover, var(--bg-secondary));
+  background: color-mix(in oklab, var(--text-primary, var(--text)) 17%, var(--card-bg));
   color: var(--text-primary, var(--text));
+}
+
+.drawerClose:active {
+  transform: scale(0.94);
 }
 
 .drawerClose:focus-visible {
@@ -660,34 +674,106 @@
 }
 
 .drawerActions {
-  display: flex;
-  align-items: center;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
   gap: 8px;
   padding: 12px 0;
   border-bottom: 1px solid var(--border);
-  flex-wrap: wrap;
+}
+
+.drawerActionBtn {
+  width: 100%;
+  background: var(--bg-secondary);
+}
+
+.drawerDangerFooter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: auto;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+
+.drawerDangerCopy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.drawerDangerTitle {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary, var(--text));
+}
+
+.drawerDangerHint {
+  font-size: 12px;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
 }
 
 .dangerBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 0 12px;
+  border: 1px solid color-mix(in oklab, var(--danger-outline, var(--danger)) 55%, var(--border));
+  border-radius: 8px;
+  background: var(--danger-bg, transparent);
   color: var(--danger-text);
-  border-color: color-mix(in oklab, var(--danger-outline) 45%, var(--border));
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition:
+    background-color var(--motion-fast, 120ms) var(--ease-standard, cubic-bezier(0.2, 0, 0, 1)),
+    border-color var(--motion-fast, 120ms) var(--ease-standard, cubic-bezier(0.2, 0, 0, 1));
 }
 
 .dangerBtn:hover:not(:disabled) {
-  background: var(--danger-bg);
+  border-color: var(--danger-outline, var(--danger));
+  background: color-mix(in oklab, var(--danger) 12%, transparent);
+}
+
+.dangerBtn:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
 }
 
 .allEntriesLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
   color: var(--primary-text);
+  font-size: 12.5px;
+  font-weight: 600;
   text-decoration: none;
+  border-radius: 6px;
+  padding: 2px 4px;
+  margin-right: -4px;
+  white-space: nowrap;
 }
 
 .allEntriesLink:hover {
-  background: var(--surface-hover, var(--bg-secondary));
+  text-decoration: underline;
+}
+
+.allEntriesLink:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
 }
 
 .drawerSection {
   margin-top: 14px;
+  margin-bottom: 16px;
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -897,6 +983,8 @@
   .overlay {
     align-items: flex-end;
     justify-content: stretch;
+    padding: var(--vvt, 0px) 0 var(--vvb, 0px);
+    overflow: hidden;
   }
 
   .sheet {
@@ -905,7 +993,17 @@
     max-height: calc(var(--vvh, 100dvh) - 16px);
     border-radius: 16px 16px 0 0;
     border-bottom-width: 0;
-    padding: 16px 16px calc(20px + env(safe-area-inset-bottom, 0px));
+    padding: 10px 16px calc(20px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .sheetHandle {
+    display: block;
+    width: 36px;
+    height: 4px;
+    margin: 0 auto 12px;
+    border-radius: 999px;
+    background: color-mix(in oklab, var(--text-secondary) 38%, transparent);
+    flex-shrink: 0;
   }
 
   .drawerClose {
@@ -917,8 +1015,16 @@
     align-items: flex-start;
   }
 
-  .drawerActions button,
-  .drawerActions a {
+  .drawerActions button {
+    min-height: 44px;
+  }
+
+  .allEntriesLink {
+    min-height: 44px;
+    padding: 0 4px;
+  }
+
+  .dangerBtn {
     min-height: 44px;
   }
 }
@@ -945,8 +1051,15 @@
     min-height: 44px;
   }
 
-  .drawerActions button,
-  .drawerActions a {
+  .drawerActions button {
+    min-height: 44px;
+  }
+
+  .allEntriesLink {
+    min-height: 44px;
+  }
+
+  .dangerBtn {
     min-height: 44px;
   }
 
@@ -960,7 +1073,9 @@
   .searchField,
   .circleNode,
   .legendItem,
-  .accountRow {
+  .accountRow,
+  .drawerClose,
+  .dangerBtn {
     transition: none;
   }
 }
