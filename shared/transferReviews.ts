@@ -897,6 +897,43 @@ export function heldRowWaitingItem(row: HeldRow, settings: LinkSettings): HeldWa
   };
 }
 
+/**
+ * The held sub-account rows a pair someone kept apart or dismissed lets go of: each row the item
+ * names that files under SUB_ACCOUNT_CATEGORY as income or spending waits again for the move that
+ * funded it (heldRowWaitingItem), as when a link it was in comes apart. The import gave such a row
+ * no waiting item of its own while the pair stood for it. Deciding a waiting item is the person's
+ * answer about its row, so it gives nothing back.
+ */
+export function heldRowsOfDecidedPair(
+  review: TransferReviewRow,
+  transactions: ReadonlyMap<number, ReviewTransaction>,
+  categoryName: (id: number | null) => string
+): Array<HeldRow & { transactionId: number }> {
+  if (review.kind === 'waiting') return [];
+  const named: Array<[number | null, number | null]> = [
+    [review.first_transaction_id, review.first_source_id],
+    [review.second_transaction_id, review.second_source_id],
+  ];
+  const held: Array<HeldRow & { transactionId: number }> = [];
+  for (const [transactionId, sourceId] of named) {
+    if (transactionId === null || sourceId === null) continue;
+    const row = transactions.get(transactionId);
+    const type = row ? heldType(row.type) : null;
+    if (!row || type === null || !isHeldCategoryName(categoryName(row.category_id))) continue;
+    held.push({
+      transactionId,
+      sourceId,
+      type,
+      accountId: row.account_id,
+      amount: Math.abs(Number(row.amount) || 0),
+      currency: textOf(row.currency),
+      date: row.date,
+      description: textOf(row.description),
+    });
+  }
+  return held;
+}
+
 /** What unlinking did, or would do on a dry run. */
 export interface UnlinkResult {
   dry_run: boolean;
