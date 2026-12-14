@@ -3,7 +3,7 @@
    on phones. Uses the floating surface and border pair with no backdrop blur, and caps its height
    so it ends cleanly above the add button. */
 
-.panel {
+.dialog {
   position: absolute;
   top: calc(100% + 8px);
   right: 0;
@@ -11,9 +11,9 @@
   width: min(400px, calc(100vw - 32px));
   max-height: calc(100dvh - 188px);
   overflow-y: auto;
-  background: var(--surface-floating);
-  border: 1px solid var(--border-floating);
-  border-radius: 12px;
+  background: var(--card-bg);
+  border: 1px solid var(--border-dialog);
+  border-radius: 14px;
   box-shadow: var(--shadow-lg);
   padding: 16px;
   color: var(--text-primary, var(--text));
@@ -41,7 +41,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .panel {
+  .dialog {
     animation: panelFadeIn var(--motion-fast, 120ms)
       var(--ease-standard, cubic-bezier(0.22, 1, 0.36, 1)) both;
   }
@@ -65,21 +65,30 @@
 }
 
 .closeBtn {
+  flex-shrink: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 32px;
-  height: 32px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: transparent;
-  color: var(--text-secondary);
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--text-primary, var(--text)) 10%, var(--card-bg));
+  color: var(--text-primary, var(--text));
   cursor: pointer;
+  transition:
+    background-color var(--motion-fast, 120ms) var(--ease-standard, cubic-bezier(0.22, 1, 0.36, 1)),
+    transform var(--motion-fast, 120ms) var(--ease-standard, cubic-bezier(0.22, 1, 0.36, 1));
 }
 
 .closeBtn:hover {
-  background: var(--surface-hover, var(--bg-secondary));
+  background: color-mix(in oklab, var(--text-primary, var(--text)) 17%, var(--card-bg));
   color: var(--text-primary, var(--text));
+}
+
+.closeBtn:active {
+  transform: scale(0.94);
 }
 
 .closeBtn:focus-visible {
@@ -114,7 +123,7 @@
   padding: 6px 10px;
   border: 1px solid var(--border);
   border-radius: 8px;
-  background: var(--card-bg);
+  background: var(--bg-secondary);
   color: var(--text-primary, var(--text));
   font-size: 14px;
 }
@@ -135,7 +144,7 @@
   padding: 6px 12px;
   border: 1px solid var(--border);
   border-radius: 8px;
-  background: var(--card-bg);
+  background: var(--bg-secondary);
   color: var(--text-primary, var(--text));
   font-size: 13px;
   font-weight: 500;
@@ -182,7 +191,7 @@
 }
 
 @media (max-width: 768px) {
-  .panel {
+  .dialog {
     position: fixed;
     top: calc(var(--rail-strip, 44px) + 8px);
     left: 12px;
@@ -198,7 +207,11 @@
     min-height: 44px;
   }
 
-  .closeBtn,
+  .closeBtn {
+    width: 44px;
+    height: 44px;
+  }
+
   .secondaryBtn,
   .widgetRow {
     min-height: 44px;
