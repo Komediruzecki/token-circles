@@ -1,11 +1,17 @@
-import { syncTypes, type ImportValueType } from '../../shared/importCategoryTypes';
+import {
+  syncTypes,
+  type ImportTypeHints,
+  type ImportValueType,
+} from '../../shared/importCategoryTypes';
+import { rememberedImport, sheetKeyOf } from '../../shared/importChoices';
 import { resolveHeaderMapping } from '../../shared/importMapping';
 import { issueMessagesForLog, skippedRowsForLog } from '../../shared/importLogDetails';
 import type { Env } from './index';
 import { notWaitingForConfirmLinkSql } from './auth';
 import { loadProfileBankImportRules } from './bank-import-rules';
 import * as db from './db';
-import { executeImport, fetchGoogleSheetRows } from './routes/imports';
+import { loadImportChoices } from './routes/import-choices';
+import { executeImport, fetchGoogleSheetRows, type ExecuteImportInput } from './routes/imports';
 
 // Daily cron: auto-sync saved Google-Sheet sources flagged schedule='daily' (Ask 3). Each source
 // is fetched server-side, its saved (by-header) mapping resolved against the current header row,
@@ -49,8 +55,21 @@ async function categoryTypesFor(
   mapping: Record<string, number>
 ): Promise<Record<string, ImportValueType> | undefined> {
   if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return undefined;
-  // What Sync knows on the page: the profile's accounts and categories, and the roles its rule set
-  // gives names (ImportTypeHints).
+  return (
+    syncTypes(
+      rows,
+      mapping,
+      saved as Record<string, ImportValueType>,
+      await typeHintsFor(DB, profileId)
+    ) ?? undefined
+  );
+}
+
+/**
+ * What Sync knows on the page: the profile's accounts and categories, and the roles its rule set
+ * gives names (ImportTypeHints).
+ */
+async function typeHintsFor(DB: D1Database, profileId: number): Promise<ImportTypeHints> {
   const accounts = await db.all<{ name: string }>(
     DB,
     'SELECT name FROM accounts WHERE profile_id = ?',
@@ -62,13 +81,67 @@ async function categoryTypesFor(
     profileId
   );
   const rules = await loadProfileBankImportRules(DB, profileId);
-  return (
-    syncTypes(rows, mapping, saved as Record<string, ImportValueType>, {
-      accounts: accounts.map((a) => a.name),
-      categories,
-      roles: rules.spec.nameRoles,
-    }) ?? undefined
-  );
+  return { accounts: accounts.map((a) => a.name), categories, roles: rules.spec.nameRoles };
+}
+
+/**
+ * What the sync imports a sheet with, or null to leave it alone. The choices the last import of the
+ * sheet made win (shared/importChoices.ts): its columns, its types and the ones picked by hand, the
+ * accounts' types, starting balances and dates, and the handling picked on the preview, so a row
+ * comes in overnight as the person last brought the sheet in. A sheet no import has remembered
+ * yet syncs with its saved mapping and types, as before them. The sync only reads the choices:
+ * the next import by hand writes them.
+ */
+async function syncOptionsFor(
+  DB: D1Database,
+  src: SourceRow,
+  url: unknown,
+  headers: string[],
+  rows: string[][]
+): Promise<Pick<
+  ExecuteImportInput,
+  | 'mapping'
+  | 'categoryTypes'
+  | 'pickedCategoryTypes'
+  | 'accountTypes'
+  | 'accountBalances'
+  | 'accountBalanceDates'
+  | 'handling'
+> | null> {
+  const key = sheetKeyOf(url);
+  const remembered = 'error' in key ? null : await loadImportChoices(DB, src.profile_id, key.value);
+  if (remembered) {
+    const start = rememberedImport(
+      remembered,
+      headers,
+      rows,
+      await typeHintsFor(DB, src.profile_id)
+    );
+    if (start.mapping.date === undefined || start.mapping.amount === undefined) return null;
+    return {
+      mapping: start.mapping,
+      categoryTypes: start.categoryTypes ?? undefined,
+      pickedCategoryTypes: start.pickedCategoryTypes,
+      accountTypes: start.accountTypes,
+      accountBalances: start.accountBalances,
+      accountBalanceDates: start.accountBalanceDates,
+      handling: start.handling,
+    };
+  }
+  const mapping = resolveHeaderMapping(parseJson(src.mapping) || {}, headers);
+  // If the essential columns didn't resolve (sheet renamed/removed them), skip rather than
+  // import junk — a manual "Fetch & preview" will surface the mismatch to the user.
+  if (mapping.date === undefined || mapping.amount === undefined) return null;
+  return {
+    mapping,
+    categoryTypes: await categoryTypesFor(
+      DB,
+      src.profile_id,
+      parseJson(src.category_types),
+      rows,
+      mapping
+    ),
+  };
 }
 
 // Best-effort per source: one failing sheet must not stop the rest. Runs only on the daily trigger
@@ -95,22 +168,13 @@ export async function runScheduledSheetSyncs(cron: string, env: Env): Promise<vo
       const rows = (fetched.body.rows as string[][]) || [];
       if (headers.length === 0 || rows.length === 0) continue;
 
-      const mapping = resolveHeaderMapping(parseJson(src.mapping) || {}, headers);
-      // If the essential columns didn't resolve (sheet renamed/removed them), skip rather than
-      // import junk — a manual "Fetch & preview" will surface the mismatch to the user.
-      if (mapping.date === undefined || mapping.amount === undefined) continue;
+      const options = await syncOptionsFor(env.DB, src, config.url, headers, rows);
+      if (!options) continue;
 
       const importId = crypto.randomUUID();
       const outcome = await executeImport(env.DB, src.profile_id, {
         rows,
-        mapping,
-        categoryTypes: await categoryTypesFor(
-          env.DB,
-          src.profile_id,
-          parseJson(src.category_types),
-          rows,
-          mapping
-        ),
+        ...options,
         importId,
         source: { kind: 'sheet', ref: String(src.id) },
       });
