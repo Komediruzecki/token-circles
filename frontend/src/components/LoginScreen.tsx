@@ -20,6 +20,7 @@ import CheckInbox from './CheckInbox'
 import EmailCodeLogin from './EmailCodeLogin'
 import FinishSignUp from './FinishSignUp'
 import { Field, FormNotice, SubmitButton } from './form'
+import { GoogleMark } from './GoogleMark'
 import layoutStyles from './Layout.module.css'
 import LegalLinks from './LegalLinks'
 import styles from './LoginScreen.module.css'
@@ -295,166 +296,47 @@ export default function LoginScreen() {
             )
           }
         >
-          <Show when={notice()}>
-            <div data-test-id="auth-notice" class={styles.notice}>
-              <svg
-                width="16"
-                height="16"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="var(--success, #22c55e)"
-                stroke-width="2.5"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                class={styles.noticeIcon}
-              >
-                <path d="M20 6L9 17l-5-5" />
-              </svg>
-              <span>{notice()}</span>
+          <Show when={notice() || linkProblem()}>
+            <div class={styles.banners}>
+              <Show when={notice()}>
+                <div data-test-id="auth-notice" class={styles.notice}>
+                  <svg
+                    width="16"
+                    height="16"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="var(--success, #22c55e)"
+                    stroke-width="2.5"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    class={styles.noticeIcon}
+                  >
+                    <path d="M20 6L9 17l-5-5" />
+                  </svg>
+                  <span>{notice()}</span>
+                </div>
+              </Show>
+
+              <Show when={linkProblem()}>
+                <div data-test-id="link-problem" role="status" class={styles.linkProblem}>
+                  <p class={styles.linkProblemText}>{linkProblem()}</p>
+                  <button
+                    type="button"
+                    data-test-id="link-problem-resend"
+                    class={styles.accountLink}
+                    onClick={() => {
+                      switchTo('confirm')
+                    }}
+                  >
+                    Send the link again
+                  </button>
+                </div>
+              </Show>
             </div>
           </Show>
 
-          <Show when={linkProblem()}>
-            <div data-test-id="link-problem" role="status" class={styles.linkProblem}>
-              <p class={styles.linkProblemText}>{linkProblem()}</p>
-              <button
-                type="button"
-                data-test-id="link-problem-resend"
-                class={styles.accountLink}
-                onClick={() => {
-                  switchTo('confirm')
-                }}
-              >
-                Send the link again
-              </button>
-            </div>
-          </Show>
-
-          <FormNotice form={form} testId="login-error" />
-          {/* The refused sign-in may be an account that is not confirmed yet: the way to its link. */}
-          <Show when={mode() === 'login' && form.notice() === SIGN_IN_REFUSED}>
-            <p class={styles.resendLine}>
-              <button
-                type="button"
-                data-test-id="send-confirm-link"
-                class={styles.accountLink}
-                onClick={sendConfirmLink}
-              >
-                Send the link again
-              </button>
-            </p>
-          </Show>
-
-          <form
-            class={styles.form}
-            {...form.attrs}
-            onSubmit={(event) => {
-              // While Cloudflare's box waits for a tick there is no submit, so nothing is cleared.
-              if (captcha.asking()) {
-                event.preventDefault()
-                return
-              }
-              setNotice('')
-              setElsewhere('')
-              void form.submit(event)
-            }}
-          >
-            <Field
-              form={form}
-              name="email"
-              id="login-email"
-              label="Email address"
-              class={styles.field}
-              floating
-            >
-              {(control) => (
-                <input
-                  {...control}
-                  type="email"
-                  name="email"
-                  value={form.values.email}
-                  onInput={(e) => form.set('email', e.currentTarget.value)}
-                  // `username` (not `email`) is the token password managers pair with the password
-                  // field; combined with name/id it's what Android Chrome autofill keys off of.
-                  // `webauthn` additionally lets the autofill dropdown offer saved passkeys while
-                  // the conditional request from onMount is pending.
-                  autocomplete="username webauthn"
-                  class={styles.input}
-                />
-              )}
-            </Field>
-
-            <Show when={mode() !== 'forgot' && mode() !== 'confirm'}>
-              <Field
-                form={form}
-                name="password"
-                id="login-password"
-                label="Password"
-                class={styles.field}
-                floating
-                reveal
-                tip={
-                  <Show when={mode() === 'login'}>
-                    <button
-                      type="button"
-                      class={styles.accountLink}
-                      onClick={() => {
-                        switchTo('forgot')
-                      }}
-                    >
-                      Forgot password?
-                    </button>
-                  </Show>
-                }
-              >
-                {(control) => (
-                  <input
-                    {...control}
-                    name="password"
-                    value={form.values.password}
-                    onInput={(e) => form.set('password', e.currentTarget.value)}
-                    autocomplete={mode() === 'register' ? 'new-password' : 'current-password'}
-                    class={styles.input}
-                  />
-                )}
-              </Field>
-            </Show>
-
-            {/* Invisible unless Cloudflare wants a click. It sits directly above the button so
-                that, on the rare occasion it does appear, it reads as part of submitting. */}
-            <CaptchaCheck
-              gate={captcha}
-              action={CAPTCHA_ACTIONS.signIn}
-              hintClass={styles.captchaHint}
-            />
-
-            <SubmitButton
-              busy={form.submitting()}
-              blocked={captcha.asking()}
-              aria-describedby={captcha.asking() ? captcha.hintId : undefined}
-              busyLabel={captcha.busyLabel(
-                mode() === 'register'
-                  ? 'Creating your account…'
-                  : mode() === 'forgot' || mode() === 'confirm'
-                    ? 'Sending…'
-                    : 'Signing in…'
-              )}
-              class={`${layoutStyles.btn} ${layoutStyles.btnPrimary} ${styles.submit}`}
-            >
-              {mode() === 'register'
-                ? 'Create account'
-                : mode() === 'forgot'
-                  ? 'Send reset link'
-                  : mode() === 'confirm'
-                    ? 'Send the link again'
-                    : 'Sign in'}
-            </SubmitButton>
-          </form>
-
-          <Show when={mode() !== 'forgot' && mode() !== 'confirm'}>
-            <div class={styles.divider}>or</div>
-
-            <div class={styles.alts}>
+          <Show when={mode() === 'login' || mode() === 'register'}>
+            <div class={styles.providerSection}>
               <button
                 class={`${layoutStyles.btn} ${layoutStyles.btnSecondary} ${styles.altBtn}`}
                 onClick={() => {
@@ -469,23 +351,159 @@ export default function LoginScreen() {
                 }}
                 type="button"
               >
-                Continue with Google
+                <GoogleMark />
+                <span>Continue with Google</span>
               </button>
+            </div>
+
+            <div class={styles.divider} role="presentation">
+              <span>or use email</span>
+            </div>
+          </Show>
+
+          <div class={styles.formSection}>
+            <FormNotice form={form} testId="login-error" />
+            {/* The refused sign-in may be an account that is not confirmed yet: the way to its link. */}
+            <Show when={mode() === 'login' && form.notice() === SIGN_IN_REFUSED}>
+              <p class={styles.resendLine}>
+                <button
+                  type="button"
+                  data-test-id="send-confirm-link"
+                  class={styles.accountLink}
+                  onClick={sendConfirmLink}
+                >
+                  Send the link again
+                </button>
+              </p>
+            </Show>
+
+            <form
+              class={styles.form}
+              {...form.attrs}
+              onSubmit={(event) => {
+                // While Cloudflare's box waits for a tick there is no submit, so nothing is cleared.
+                if (captcha.asking()) {
+                  event.preventDefault()
+                  return
+                }
+                setNotice('')
+                setElsewhere('')
+                void form.submit(event)
+              }}
+            >
+              <Field
+                form={form}
+                name="email"
+                id="login-email"
+                label="Email address"
+                class={styles.field}
+                floating
+              >
+                {(control) => (
+                  <input
+                    {...control}
+                    data-test-id="login-email"
+                    type="email"
+                    name="email"
+                    value={form.values.email}
+                    onInput={(e) => form.set('email', e.currentTarget.value)}
+                    // `username` (not `email`) is the token password managers pair with the password
+                    // field; combined with name/id it's what Android Chrome autofill keys off of.
+                    // `webauthn` additionally lets the autofill dropdown offer saved passkeys while
+                    // the conditional request from onMount is pending.
+                    autocomplete="username webauthn"
+                    class={styles.input}
+                  />
+                )}
+              </Field>
+
+              <Show when={mode() !== 'forgot' && mode() !== 'confirm'}>
+                <Field
+                  form={form}
+                  name="password"
+                  id="login-password"
+                  label="Password"
+                  class={styles.field}
+                  floating
+                  reveal
+                  tip={
+                    <Show when={mode() === 'login'}>
+                      <button
+                        type="button"
+                        class={styles.accountLink}
+                        onClick={() => {
+                          switchTo('forgot')
+                        }}
+                      >
+                        Forgot password?
+                      </button>
+                    </Show>
+                  }
+                >
+                  {(control) => (
+                    <input
+                      {...control}
+                      data-test-id="login-password"
+                      name="password"
+                      value={form.values.password}
+                      onInput={(e) => form.set('password', e.currentTarget.value)}
+                      autocomplete={mode() === 'register' ? 'new-password' : 'current-password'}
+                      class={styles.input}
+                    />
+                  )}
+                </Field>
+              </Show>
+
+              {/* Grouped with the submit button so an undrawn captcha widget adds no flex gap. */}
+              <div class={styles.submitBlock}>
+                <CaptchaCheck
+                  gate={captcha}
+                  action={CAPTCHA_ACTIONS.signIn}
+                  hintClass={styles.captchaHint}
+                />
+
+                <SubmitButton
+                  busy={form.submitting()}
+                  blocked={captcha.asking()}
+                  aria-describedby={captcha.asking() ? captcha.hintId : undefined}
+                  busyLabel={captcha.busyLabel(
+                    mode() === 'register'
+                      ? 'Creating your account…'
+                      : mode() === 'forgot' || mode() === 'confirm'
+                        ? 'Sending…'
+                        : 'Signing in…'
+                  )}
+                  class={`${layoutStyles.btn} ${layoutStyles.btnPrimary} ${styles.submit}`}
+                >
+                  {mode() === 'register'
+                    ? 'Create account'
+                    : mode() === 'forgot'
+                      ? 'Send reset link'
+                      : mode() === 'confirm'
+                        ? 'Send the link again'
+                        : 'Sign in'}
+                </SubmitButton>
+              </div>
+            </form>
+          </div>
+
+          <Show when={mode() === 'login'}>
+            <div class={styles.altLinks}>
               <button
                 data-test-id="emailcode-open"
-                class={`${layoutStyles.btn} ${layoutStyles.btnSecondary} ${styles.altBtn}`}
+                class={`${styles.accountLink} ${styles.altLink}`}
                 onClick={() => {
                   switchTo(mode())
                   setStage('email-code')
                 }}
                 type="button"
               >
-                Email me a sign-in code
+                Email me a code
               </button>
               <Show when={passkeysSupported()}>
                 <button
                   data-test-id="passkey-signin"
-                  class={`${layoutStyles.btn} ${layoutStyles.btnSecondary} ${styles.altBtn}`}
+                  class={`${styles.accountLink} ${styles.altLink}`}
                   onClick={() => {
                     setElsewhere('')
                     stopConditional()
@@ -496,20 +514,20 @@ export default function LoginScreen() {
                   }}
                   type="button"
                 >
-                  Sign in with a passkey
+                  Use a passkey
                 </button>
               </Show>
             </div>
-            <div role="alert" data-test-id="passkey-error">
+            <div role="alert" data-test-id="passkey-error" class={styles.passkeyError}>
               <Show when={elsewhere()}>
                 <p class={styles.elsewhere}>{elsewhere()}</p>
               </Show>
             </div>
           </Show>
 
-          {/* Both ways of arriving without an account, on one line and below the alternatives they
-              compete with — a sign-up link above them reads as the only way in. */}
-          <p class={styles.accountLine}>
+          {/* Both ways of arriving without an account, on one line when it fits and two lines
+              otherwise. */}
+          <div class={styles.accountLine}>
             <Show
               when={mode() !== 'forgot' && mode() !== 'confirm'}
               fallback={
@@ -524,18 +542,19 @@ export default function LoginScreen() {
                 </button>
               }
             >
-              {mode() === 'login' ? "Don't have an account? " : 'Already have an account? '}
-              <button
-                type="button"
-                class={styles.accountLink}
-                onClick={() => {
-                  switchTo(mode() === 'login' ? 'register' : 'login')
-                }}
-              >
-                {mode() === 'login' ? 'Create one' : 'Sign in'}
-              </button>
+              <span class={styles.accountGroup}>
+                {mode() === 'login' ? "Don't have an account? " : 'Already have an account? '}
+                <button
+                  type="button"
+                  class={styles.accountLink}
+                  onClick={() => {
+                    switchTo(mode() === 'login' ? 'register' : 'login')
+                  }}
+                >
+                  {mode() === 'login' ? 'Create one' : 'Sign in'}
+                </button>
+              </span>
               <Show when={mode() === 'login'}>
-                <span class={styles.accountSep}>·</span>
                 <button
                   data-test-id="try-no-account"
                   type="button"
@@ -546,7 +565,7 @@ export default function LoginScreen() {
                 </button>
               </Show>
             </Show>
-          </p>
+          </div>
         </Show>
 
         <div class={styles.footer} data-test-id="sign-in-footer">

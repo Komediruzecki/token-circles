@@ -612,7 +612,7 @@ describe('a passkey', () => {
   it('says a passkey that did not sign in under its button, and marks no field', async () => {
     passkeyAnswer = { ok: false, error: 'This device could not sign in with a passkey.' }
     await mount()
-    button('Sign in with a passkey').click()
+    button('Use a passkey').click()
     await settle()
 
     expect(host.querySelector('[data-test-id="passkey-error"]')?.textContent).toBe(
@@ -627,7 +627,7 @@ describe('a passkey', () => {
   it('says nothing when the person closed the passkey prompt', async () => {
     passkeyAnswer = { ok: false, error: 'Passkey sign-in was cancelled', aborted: true }
     await mount()
-    button('Sign in with a passkey').click()
+    button('Use a passkey').click()
     await settle()
 
     expect(host.querySelector('[data-test-id="passkey-error"]')?.textContent).toBe('')
@@ -637,7 +637,7 @@ describe('a passkey', () => {
   it('reloads into the app when the passkey signs in', async () => {
     passkeyAnswer = { ok: true }
     await mount()
-    button('Sign in with a passkey').click()
+    button('Use a passkey').click()
 
     await vi.waitFor(() => {
       expect(reloads).toBe(1)

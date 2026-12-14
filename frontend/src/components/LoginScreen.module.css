@@ -105,17 +105,32 @@
 
 /* ---------- form ---------- */
 
+.banners {
+  display: flex;
+  flex-direction: column;
+}
+
+.providerSection {
+  display: flex;
+  flex-direction: column;
+}
+
+.formSection {
+  display: flex;
+  flex-direction: column;
+}
+
 .form {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 12px;
   text-align: left;
 }
 
 .field {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
 }
 
 .input {
@@ -134,6 +149,11 @@
   outline-offset: 1px;
 }
 
+.submitBlock {
+  display: flex;
+  flex-direction: column;
+}
+
 /* Under Cloudflare's box, while it waits for a tick. */
 .captchaHint {
   color: var(--text-secondary);
@@ -142,6 +162,7 @@
 
 .submit {
   width: 100%;
+  min-height: 40px;
   justify-content: center;
 }
 
@@ -150,70 +171,78 @@
 .divider {
   display: flex;
   align-items: center;
-  gap: 8px;
-  margin: 18px 0;
+  gap: 10px;
+  margin: 12px 0;
   color: var(--text-secondary);
   font-size: 12px;
 }
 
-/*
- * Branded rules rather than flat hairlines: each side fades from nothing up to the brand blue as
- * it approaches the word, so the pair reads as one mark centred on "or" instead of two grey lines
- * that happen to have a word between them. Same blue as the logo mark's gradient end.
- */
 .divider::before,
 .divider::after {
   content: '';
   flex: 1;
   height: 1px;
-  border-radius: 1px;
-}
-
-.divider::before {
-  background: linear-gradient(
-    to right,
-    transparent,
-    color-mix(in oklab, var(--primary, #3b6fe0) 60%, transparent)
-  );
-}
-
-.divider::after {
-  background: linear-gradient(
-    to left,
-    transparent,
-    color-mix(in oklab, var(--primary, #3b6fe0) 60%, transparent)
-  );
-}
-
-.alts {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
+  background: var(--border, rgba(255, 255, 255, 0.12));
 }
 
 .altBtn {
   width: 100%;
+  min-height: 40px;
   justify-content: center;
+  gap: 9px;
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.12));
 }
 
-/* A way in other than the form that failed, said under the buttons that offer it. */
-.elsewhere {
-  margin: 10px 0 0;
-  color: var(--danger-text, #ef4444);
+.altBtn svg {
+  flex-shrink: 0;
+}
+
+.altLinks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 18px;
+  margin-top: 12px;
   font-size: 13px;
 }
 
-/*
- * One line for both ways of not having an account yet. They were two separate offers — a sentence
- * under the form and an underlined "try the demo" at the bottom — which read as unrelated, and put
- * the sign-up link above the alternatives it competes with.
- */
+.altLink {
+  white-space: nowrap;
+}
+
+.passkeyError {
+  min-height: 0;
+}
+
+/* A way in other than the form that failed, said under the links that offer it. */
+.elsewhere {
+  margin: 8px 0 0;
+  color: var(--danger-text, #ef4444);
+  font-size: 13px;
+  text-align: center;
+}
+
+/* Both ways of arriving without an account: one line when it fits, two lines otherwise. */
 .accountLine {
-  margin: 18px 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 2px 14px;
+  margin: 12px 0 0;
   text-align: center;
   font-size: 13px;
   color: var(--text-secondary);
-  line-height: 1.7;
+  line-height: 1.5;
+}
+
+.accountGroup {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
 }
 
 .accountLink {
@@ -229,11 +258,6 @@
 
 .accountLink:hover {
   text-decoration: underline;
-}
-
-.accountSep {
-  opacity: 0.5;
-  margin: 0 6px;
 }
 
 /* ---------- footer ---------- */

@@ -924,7 +924,7 @@ describe('a press left behind', () => {
     await press()
     expect(button().textContent).toBe(CHECKING)
 
-    byText('Email me a sign-in code').click()
+    byText('Email me a code').click()
     await settle()
     await until(() => widgets.length > drawn, "the code step's widget")
     host.querySelector<HTMLButtonElement>('[data-test-id="emailcode-back"]')!.click()
