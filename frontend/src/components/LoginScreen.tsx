@@ -241,9 +241,14 @@ export default function LoginScreen() {
     reloadPage()
   }
 
+  const splitCapable = () => stage() === 'form' && (mode() === 'login' || mode() === 'register')
+
   return (
-    <div class={styles.screen}>
-      <div class={styles.card}>
+    <div class={styles.screen} data-test-id="sign-in-screen">
+      <div
+        class={splitCapable() ? `${styles.card} ${styles.cardSplit}` : styles.card}
+        data-test-id="sign-in-card"
+      >
         <div class={styles.header}>
           <div class={styles.brandRow}>
             <div class={styles.brand}>
