@@ -40,16 +40,6 @@ const FLOATING: ReadonlyArray<readonly [file: string, selector: string, what: st
   ['components/SectionRail.module.css', '.rail', 'the section rail down the right edge'],
   ['components/SectionRail.module.css', '.tip', "the section rail's labels"],
   ['components/PasskeyNudge.module.css', '.nudge', 'the passkey offer after a sign-in'],
-  [
-    'features/dashboardRedesign/HeaderPanel.module.css',
-    '.panel',
-    'the redesigned dashboard header panels',
-  ],
-  [
-    'components/GlobalUtility/GlobalUtilityHost.module.css',
-    '.panel',
-    'the app-wide lifted search and activity panels',
-  ],
   ['components/charts/charts.module.css', '.tooltip', 'the SVG dashboard chart tooltip'],
   [
     'components/CaptchaCheck.module.css',
@@ -98,6 +88,10 @@ const NOT_FLOATING: Record<string, string> = {
   'features/RetirementPage.module.css .zoom-reset': 'a button over the chart',
   'features/AnalyticsPage.module.css .dialog':
     "the heatmap's day detail, a dialog: dialogEdges.test.ts checks its edge",
+  'features/dashboardRedesign/HeaderPanel.module.css .dialog':
+    'the redesigned dashboard views dialog: dialogEdges.test.ts checks its edge',
+  'components/GlobalUtility/GlobalUtilityHost.module.css .dialog':
+    'the app-wide search and activity dialog: dialogEdges.test.ts checks its edge',
   'styles/index.css body::before': 'the strip under the phone status bar, painted in --bg',
   'components/BadgeTimeline.module.css .dot::after': "a badge's dot on the timeline",
   'components/OrbitalToggle.module.css .knob': "the toggle's knob",
@@ -209,8 +203,6 @@ const TEXT_ON_FLOATING: ReadonlyArray<readonly [file: string, inside: RegExp]> =
   ['components/Toast.module.css', /^\.(?!toastContainer\b)/],
   ['components/SectionRail.module.css', /\.tip\b/],
   ['components/PasskeyNudge.module.css', /^\./],
-  ['features/dashboardRedesign/HeaderPanel.module.css', /^\./],
-  ['components/GlobalUtility/GlobalUtilityHost.module.css', /^\./],
   ['components/charts/charts.module.css', /^\.tooltip/],
   ['components/CaptchaCheck.module.css', /^\.(?:bottomSheet|sheet)/],
 ]

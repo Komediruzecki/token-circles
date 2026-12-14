@@ -96,7 +96,7 @@ function GlobalPanelFrame(props: {
   return (
     <div
       ref={panelRef}
-      class={styles.panel}
+      class={styles.dialog}
       role="dialog"
       aria-label={PANEL_TITLE[props.kind]}
       data-test-id={`dashboard-panel-${props.kind}`}
