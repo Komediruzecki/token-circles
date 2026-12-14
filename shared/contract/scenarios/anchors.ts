@@ -304,4 +304,128 @@ export const anchors = [
       expectMoney(expect, report.anchors[1].drift, -10, 'drift');
     }
   ),
+
+  scenario(
+    'the soft lock asks before a change to a checked period, then goes through with the confirmation',
+    async (api, expect) => {
+      const id = await account(api, expect, 'Everyday', 1000, { starting_date: '2026-10-01' });
+      const groceries = await row(api, expect, id, 25, '2026-10-20');
+      const saved = await saveCheck(api, expect, id, { as_of_date: '2026-11-30', balance: 975 });
+      const checkId = saved.anchors[0].id;
+      expectOk(
+        expect,
+        await api.post(`/api/accounts/${id}/anchors/${checkId}/accept`, {}),
+        'accept the check'
+      );
+
+      // An edit inside the checked period answers 409 with the change per anchor.
+      const asked = await api.put(`/api/transactions/${groceries}`, { amount: 37.4 });
+      expect(asked.status).toBe(409);
+      expect(asked.body).toMatchObject({
+        code: 'anchor_check_changes',
+        error: 'This changes your 30 Nov 2026 check by 12.40. Change it anyway?',
+      });
+      expect(asked.body.changes).toHaveLength(1);
+      expect(asked.body.changes[0]).toMatchObject({
+        anchor_id: checkId,
+        account_id: id,
+        as_of_date: '2026-11-30',
+        accepted: true,
+      });
+      expectMoney(expect, asked.body.changes[0].change, 12.4, 'change');
+      const unchanged = await api.get(`/api/transactions/${groceries}`);
+      expectMoney(expect, unchanged.body.amount, 25, 'amount after the refusal');
+
+      // With the confirmation it goes through: the check's drift moves, the balance does not.
+      expectOk(
+        expect,
+        await api.put(`/api/transactions/${groceries}`, { amount: 37.4, confirmCheckChange: true }),
+        'confirmed edit'
+      );
+      expectMoney(expect, await balanceOf(api, expect, id), 975, 'balance');
+      const report = await anchorsOf(api, expect, id);
+      expectMoney(expect, report.anchors[1].drift, 12.4, 'drift');
+
+      // A description change moves no money, so it does not ask.
+      expectOk(
+        expect,
+        await api.put(`/api/transactions/${groceries}`, { description: 'Market' }),
+        'description'
+      );
+
+      // A row after the check is not locked.
+      const later = await row(api, expect, id, 10, '2026-12-02');
+      expectOk(expect, await api.put(`/api/transactions/${later}`, { amount: 11 }), 'later edit');
+
+      // A delete asks too, alone or in a bulk delete, and goes through when confirmed.
+      expect((await api.delete(`/api/transactions/${groceries}`)).status).toBe(409);
+      const bulk = await api.put('/api/transactions/bulk', {
+        ids: [groceries, later],
+        action: 'delete',
+      });
+      expect(bulk.status).toBe(409);
+      expect(bulk.body.code).toBe('anchor_check_changes');
+      expectOk(
+        expect,
+        await api.delete(`/api/transactions/${groceries}?confirmCheckChange=true`),
+        'confirmed delete'
+      );
+      expectMoney(expect, await balanceOf(api, expect, id), 964, 'balance after the delete');
+    }
+  ),
+
+  scenario(
+    'an import inside a checked period says which check it changes, and its rows can be deleted',
+    async (api, expect) => {
+      const id = await account(api, expect, 'Everyday', 1000, { starting_date: '2026-10-01' });
+      const saved = await saveCheck(api, expect, id, { as_of_date: '2026-11-30', balance: 1000 });
+      const checkId = saved.anchors[0].id;
+      expectOk(
+        expect,
+        await api.post(`/api/accounts/${id}/anchors/${checkId}/accept`, {}),
+        'accept the check'
+      );
+
+      // Two rows inside the check's period, one after it.
+      const reply = await api.post('/api/import/execute', {
+        rows: [
+          ['2026-11-10', 'Market', '-10.40', 'Food', 'Everyday', 'expense'],
+          ['2026-11-12', 'Bakery', '-2.00', 'Food', 'Everyday', 'expense'],
+          ['2026-12-03', 'Cafe', '-4.00', 'Food', 'Everyday', 'expense'],
+        ],
+        mapping: { date: 0, description: 1, amount: 2, category: 3, means_of_payment: 4, type: 5 },
+        categoryTypes: { Food: 'expense' },
+        defaultCurrency: 'EUR',
+      });
+      expectOk(expect, reply, 'POST /api/import/execute');
+      expect(reply.body.imported).toBe(3);
+      expect(reply.body.check_changes).toHaveLength(1);
+      const change = reply.body.check_changes[0];
+      expect(change).toMatchObject({
+        anchor_id: checkId,
+        account_id: id,
+        as_of_date: '2026-11-30',
+        rows: 2,
+        message: '2 rows fall inside your 30 Nov 2026 check and change it by 12.40.',
+      });
+      expectMoney(expect, change.change, 12.4, 'change');
+      expect(change.transaction_ids).toHaveLength(2);
+      // Imported: the check's drift moved, and only the later row moved the balance.
+      expectMoney(expect, await balanceOf(api, expect, id), 996, 'balance');
+
+      // "Delete these rows" deletes them, with tombstones, so the next import leaves them out.
+      const deleted = await api.put('/api/transactions/bulk', {
+        ids: change.transaction_ids,
+        action: 'delete',
+        confirmCheckChange: true,
+      });
+      expectOk(expect, deleted, 'delete these rows');
+      for (const rowId of change.transaction_ids) {
+        expect((await api.get(`/api/transactions/${rowId}`)).status).toBe(404);
+      }
+      const report = await anchorsOf(api, expect, id);
+      expectMoney(expect, report.anchors[1].drift, 0, 'drift after the delete');
+      expectMoney(expect, await balanceOf(api, expect, id), 996, 'balance after the delete');
+    }
+  ),
 ];

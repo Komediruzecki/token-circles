@@ -1,15 +1,22 @@
 /**
  * Transactions handlers — IndexedDB-backed implementations
  */
+import {
+  checkChangeRefusal,
+  confirmsCheckChange,
+  confirmsCheckChangeQuery,
+} from '../../../../../shared/balanceAnchors'
 import { internalTransferGroupIds } from '../../../../../shared/crossProfileTransfer'
 import { parseTagIdParam } from '../../../../../shared/tagFilter'
 import { transactionInvariantError } from '../../../../../shared/transactionInvariant'
 import {
   checkTransactionCreate,
   checkTransactionEdit,
+  editedLocalAmount,
   TRANSACTION_MESSAGES,
 } from '../../../../../shared/transactionSchema'
 import { localTransactionDefaults } from '../../validation'
+import { ANCHORS_STORE, anchorsForAccounts, localEffects } from '../anchorStore'
 import { ensureBaseCurrency } from '../baseCurrency'
 import { getDB } from '../idb'
 import { excludedCategoryIds } from './dataScope'
@@ -28,6 +35,7 @@ import {
 } from './helpers'
 import { normalizeTransaction } from './normalize'
 import { autoApplyTagRules } from './tagRules'
+import type { CheckChangeRefusal, RowEffect } from '../../../../../shared/balanceAnchors'
 import type { FieldErrors } from '../../../../../shared/refusal'
 import type { TransactionDefaults } from '../../../../../shared/transactionSchema'
 
@@ -196,6 +204,25 @@ function narrowList<T extends Record<string, any>>(
     return { rows: out.slice(from, from + lim), total, limit: lim, offset: from }
   }
   return { rows: from > 0 ? out.slice(from) : out, total, limit: null, offset: from }
+}
+
+/**
+ * The soft lock (decision 4), as the Worker runs it: a write whose effects change a checked
+ * period asks first (shared/balanceAnchors.ts checkChangeRefusal).
+ */
+async function checkedPeriodRefusal(
+  before: readonly RowEffect[],
+  after: readonly RowEffect[],
+  confirmed: boolean
+): Promise<CheckChangeRefusal | null> {
+  if (confirmed || (before.length === 0 && after.length === 0)) return null
+  const db = await getDB()
+  const store = db.transaction(ANCHORS_STORE).store
+  const anchors = await anchorsForAccounts(
+    store as never,
+    [...before, ...after].map((effect) => effect.accountId)
+  )
+  return checkChangeRefusal(anchors, before, after, false)
 }
 
 export async function transactionsList(query: URLSearchParams): Promise<Response> {
@@ -387,6 +414,19 @@ export async function transactionsUpdate(
   if (Object.keys(foreign).length > 0) return refuse(foreign)
   // Nothing to change: a save that changed only the tags, which go in a request of their own.
   if (Object.keys(patch).length === 0) return ok()
+  // The soft lock (decision 4): an edit that changes a checked period asks first, as on the
+  // Worker. The row after the edit is the one updateTransaction stores, its local amount included.
+  const local =
+    patch.amount_local === undefined && typeof before.amount_local === 'number'
+      ? editedLocalAmount(before, patch)
+      : undefined
+  const after = { ...before, ...patch, ...(local !== undefined ? { amount_local: local } : {}) }
+  const locked = await checkedPeriodRefusal(
+    localEffects(before as never),
+    localEffects(after as never),
+    confirmsCheckChange(body)
+  )
+  if (locked) return json(locked, 409)
   await adapter.updateTransaction(
     id,
     (unlink ? unlinkedPatch(patch) : patch) as Parameters<typeof adapter.updateTransaction>[1]
@@ -401,7 +441,9 @@ export async function transactionsUpdate(
 
 export async function transactionsDelete(
   params: Record<string, string>,
-  headers?: HeadersInit
+  headers?: HeadersInit,
+  query?: URLSearchParams,
+  body?: unknown
 ): Promise<Response> {
   const id = idParam(params)
   const profileId = await writeProfileIdFromHeaders(headers)
@@ -410,6 +452,13 @@ export async function transactionsDelete(
   if ((await reversibleGroups([{ id, transfer_group_id: before.transfer_group_id }])).size > 0) {
     return json({ error: CROSS_PROFILE_LEG_CONFLICT }, 409)
   }
+  // The soft lock (decision 4): a delete that changes a checked period asks first.
+  const locked = await checkedPeriodRefusal(
+    localEffects(before as never),
+    [],
+    confirmsCheckChangeQuery(query?.get('confirmCheckChange')) || confirmsCheckChange(body)
+  )
+  if (locked) return json(locked, 409)
   await adapter.deleteTransaction(id)
   await recalcGoalsByCategory(toCat(before?.category_id))
   return ok()
@@ -511,16 +560,21 @@ export async function transactionsBulk(body: unknown, headers?: HeadersInit): Pr
       // up front instead would otherwise count the same row twice.
       const owned: number[] = []
       const halves: { id: number; transfer_group_id?: unknown }[] = []
+      const moves: ReturnType<typeof localEffects> = []
       for (const id of new Set(ids)) {
         const tx = await db.get('transactions', id)
         if (tx && tx.profile_id === pid) {
           if (tx.transfer_group_id) halves.push(tx)
           owned.push(id)
+          moves.push(...localEffects(tx as never))
         }
       }
       if ((await reversibleGroups(halves)).size > 0) {
         return json({ error: CROSS_PROFILE_LEG_CONFLICT }, 409)
       }
+      // The soft lock (decision 4), over the whole selection before anything is written.
+      const locked = await checkedPeriodRefusal(moves, [], confirmsCheckChange(data))
+      if (locked) return json(locked, 409)
       if (owned.length > 0) await adapter.bulkDeleteTransactions(owned)
       return json({ ok: true, deleted: owned.length })
     }
@@ -552,6 +606,8 @@ export async function transactionsBulk(body: unknown, headers?: HeadersInit): Pr
       // path and the single-update handler, which validate the resulting row too.
       const staged: { id: number; patch: Record<string, unknown> }[] = []
       const halves: { id: number; transfer_group_id?: unknown }[] = []
+      const movesBefore: ReturnType<typeof localEffects> = []
+      const movesAfter: ReturnType<typeof localEffects> = []
       for (const id of ids) {
         const tx = await db.get('transactions', id)
         if (!tx || tx.profile_id !== pid) continue
@@ -586,12 +642,17 @@ export async function transactionsBulk(body: unknown, headers?: HeadersInit): Pr
             Object.keys(patch).some((k) => !CROSS_PROFILE_SAFE_EDIT_KEYS.has(k))
           if (unlink) halves.push(tx)
           staged.push({ id, patch: unlink ? unlinkedPatch(patch) : patch })
+          movesBefore.push(...localEffects(tx as never))
+          movesAfter.push(...localEffects({ ...tx, ...patch } as never))
         }
       }
       // A half whose transfer can still be reversed refuses the whole request, before any write.
       if ((await reversibleGroups(halves)).size > 0) {
         return json({ error: CROSS_PROFILE_LEG_CONFLICT }, 409)
       }
+      // The soft lock (decision 4), over the whole selection before anything is written.
+      const locked = await checkedPeriodRefusal(movesBefore, movesAfter, confirmsCheckChange(data))
+      if (locked) return json(locked, 409)
       // Pass 2 — every staged row passed validation, so apply them.
       let updated = 0
       for (const { id, patch } of staged) {

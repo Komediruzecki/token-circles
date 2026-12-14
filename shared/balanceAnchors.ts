@@ -907,3 +907,96 @@ export function accountAnchorSummary(
     flagged_anchors: sorted.filter((anchor) => isFlagged(anchor, account)).length,
   };
 }
+
+/** The 409 the soft lock answers (decision 4): the words, the code, and the change per anchor. */
+export interface CheckChangeRefusal {
+  error: string;
+  code: typeof ANCHOR_CHECK_CHANGES;
+  changes: AnchorChange[];
+}
+
+/**
+ * The soft lock (decision 4): editing or deleting rows whose effects (`before`, then `after`)
+ * change the drift of an anchor on or before an accepted anchor of its account asks first. Null
+ * when the write may go ahead: it changes no checked period, or the request carries
+ * `confirmCheckChange: true`. Each side of a transfer counts with its own date (rowEffects).
+ */
+export function checkChangeRefusal(
+  anchors: ReadonlyMap<number, readonly AnchorLike[]>,
+  before: readonly RowEffect[],
+  after: readonly RowEffect[],
+  confirmed: boolean
+): CheckChangeRefusal | null {
+  if (confirmed) return null;
+  const changes = anchorChanges(anchors, before, after);
+  const checked = changes.filter((change) => {
+    const accepted = lastAcceptedAnchor(anchors.get(change.account_id) ?? []);
+    return accepted !== null && accepted.as_of_date >= change.as_of_date;
+  });
+  if (checked.length === 0) return null;
+  return { error: checkChangeMessage(checked), code: ANCHOR_CHECK_CHANGES, changes };
+}
+
+/** Whether a query string value asks to go ahead with a change to a checked period. */
+export function confirmsCheckChangeQuery(value: string | null | undefined): boolean {
+  return value === 'true' || value === '1';
+}
+
+/**
+ * Rows an import wrote inside a checked period, by the check each changes (L3). The import keeps
+ * them and says so, with a "Delete these rows" action; from L4 on they are held for review
+ * instead, decided by the same `insideCheckedPeriod` before anything is written.
+ */
+export interface ImportCheckChange {
+  anchor_id: number;
+  account_id: number;
+  as_of_date: string;
+  /** How many rows land in the check's period. */
+  rows: number;
+  /** How much they change the check's drift. */
+  change: number;
+  transaction_ids: number[];
+  /** "3 rows fall inside your 30 Nov 2026 check and change it by 12.40." */
+  message: string;
+}
+
+export function importCheckChanges(
+  anchors: ReadonlyMap<number, readonly AnchorLike[]>,
+  rows: ReadonlyArray<{ id: number; effects: readonly RowEffect[] }>
+): ImportCheckChange[] {
+  const byAnchor = new Map<number, { anchor: AnchorLike; change: number; ids: Set<number> }>();
+  for (const row of rows) {
+    for (const effect of row.effects) {
+      if (!insideCheckedPeriod(anchors, effect)) continue;
+      const sorted = anchors.get(effect.accountId) ?? [];
+      const where = landingOf(sorted, effect.date);
+      if (where.at !== 'period') continue;
+      const anchor = sorted[where.index];
+      const entry = byAnchor.get(anchor.id) ?? { anchor, change: 0, ids: new Set<number>() };
+      entry.change -= effect.delta;
+      entry.ids.add(row.id);
+      byAnchor.set(anchor.id, entry);
+    }
+  }
+  return [...byAnchor.values()]
+    .map(({ anchor, change, ids }) => {
+      const count = ids.size;
+      const label = checkDayLabel(anchor.as_of_date);
+      const amount = plainAmount(change);
+      return {
+        anchor_id: anchor.id,
+        account_id: anchor.account_id,
+        as_of_date: anchor.as_of_date,
+        rows: count,
+        change: toCents(change),
+        transaction_ids: [...ids].sort((a, b) => a - b),
+        message:
+          count === 1
+            ? `1 row falls inside your ${label} check and changes it by ${amount}.`
+            : `${count} rows fall inside your ${label} check and change it by ${amount}.`,
+      };
+    })
+    .sort((a, b) =>
+      a.as_of_date < b.as_of_date ? -1 : a.as_of_date > b.as_of_date ? 1 : a.anchor_id - b.anchor_id
+    );
+}
