@@ -39,6 +39,7 @@ import type {
 } from '../../shared/transferReviews';
 import type { PlannedRow } from '../../shared/importPlan';
 import { effectiveLinkSettings, TRANSFER_REVIEW_MESSAGES } from '../../shared/transferLinks';
+import { CHECKED_PERIOD_KIND, CHECKED_PERIOD_MESSAGES } from '../../shared/checkedPeriod';
 import { ROWS_CHANGED, rowAsRead } from '../../shared/rowGuard';
 import type { RowAsRead } from '../../shared/rowGuard';
 import type {
@@ -403,6 +404,10 @@ export async function decideTransferReview(
     pid
   );
   if (!review) return { status: 404, body: { error: TRANSFER_REVIEW_MESSAGES.notFound(id) } };
+  // A row waiting at a balance check is decided with Import anyway or Skip (checked-period.ts).
+  if (review.kind === CHECKED_PERIOD_KIND) {
+    return { status: 409, body: { error: CHECKED_PERIOD_MESSAGES.decideHere } };
+  }
   if (review.status !== 'open') {
     return { status: 409, body: { error: TRANSFER_REVIEW_MESSAGES.notOpen(id) } };
   }

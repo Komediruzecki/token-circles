@@ -9,6 +9,9 @@ import {
   unlinkTransfer,
 } from '../transfer-reviews';
 import { readTransferDecision, readTransferSectionDecision } from '../../../shared/transferLinks';
+import { readCheckedPeriodRequest } from '../../../shared/checkedPeriod';
+import { refusalOf } from '../../../shared/refusal';
+import { importCheckedPeriod, listCheckedPeriod, skipCheckedPeriod } from '../checked-period';
 
 // Transfers to check (migration 0046, shared/transferReviews.ts): pairs of rows an import was not
 // sure were one move, decided one at a time or a section at once "as suggested", and unlinking a
@@ -24,6 +27,39 @@ const idOf = (raw: string): number | null => {
 transferReviewsRoutes.get('/api/transfer-reviews', requireAuth, async (c) => {
   const pid = await getProfileId(c);
   return c.json(await listTransferReviews(c.env.DB, pid));
+});
+
+// ── GET /api/transfer-reviews/checked-period — rows waiting at a balance check (L4a) ──
+transferReviewsRoutes.get('/api/transfer-reviews/checked-period', requireAuth, async (c) => {
+  const pid = await getProfileId(c);
+  const raw = c.req.query('account_id');
+  const accountId = raw === undefined || raw === '' ? null : idOf(raw);
+  if (raw !== undefined && raw !== '' && accountId === null) {
+    return c.json({ error: 'Give the account as its id, a whole number.' }, 400);
+  }
+  return c.json(await listCheckedPeriod(c.env.DB, pid, accountId));
+});
+
+// ── POST /api/transfer-reviews/checked-period/import — Import anyway ──
+transferReviewsRoutes.post(
+  '/api/transfer-reviews/checked-period/import',
+  requireAuth,
+  async (c) => {
+    const pid = await getProfileId(c);
+    const request = readCheckedPeriodRequest(await c.req.json().catch(() => null));
+    if (!request.ok) return c.json(refusalOf(request.fields), 400);
+    const { status, body } = await importCheckedPeriod(c.env.DB, pid, request.value);
+    return c.json(body, status);
+  }
+);
+
+// ── POST /api/transfer-reviews/checked-period/skip — Skip ──
+transferReviewsRoutes.post('/api/transfer-reviews/checked-period/skip', requireAuth, async (c) => {
+  const pid = await getProfileId(c);
+  const request = readCheckedPeriodRequest(await c.req.json().catch(() => null));
+  if (!request.ok) return c.json(refusalOf(request.fields), 400);
+  const { status, body } = await skipCheckedPeriod(c.env.DB, pid, request.value);
+  return c.json(body, status);
 });
 
 // ── POST /api/transfer-reviews/decide-all — one section, "as suggested" ──

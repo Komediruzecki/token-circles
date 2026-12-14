@@ -36,8 +36,11 @@ export type SourceSide = 'from' | 'to' | 'both';
 /** The state the source gave the row, where it gives one. */
 export type SourceState = 'pending' | 'booked' | 'reverted';
 
-/** `deleted`: its transaction was deleted, and the source stays so the row stays out. */
-export type SourceStatus = 'active' | 'deleted';
+/**
+ * `deleted`: its transaction was deleted, and the source stays so the row stays out. `held`: the
+ * row waits at a balance check, not imported, with no transaction (L4a, shared/checkedPeriod.ts).
+ */
+export type SourceStatus = 'active' | 'deleted' | 'held';
 
 /**
  * What a deleted row's source no longer keeps, and the value each column is cleared to (D1

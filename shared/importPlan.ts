@@ -120,7 +120,9 @@ import {
   storedSourceState,
   TOMBSTONE_CLEARED,
 } from './transactionSources';
+import { checkOfEffect, rowEffects } from './balanceAnchors';
 import type { AccountType } from './accountSchema';
+import type { CheckLedgers } from './balanceAnchors';
 import type { ImportNote, ImportRowWarning } from './importRowChecks';
 import type { SourceConnection, SourceSide, SourceState } from './transactionSources';
 import type { BankId, TransferRuleSet } from './bankImport/types';
@@ -237,6 +239,13 @@ export interface ImportCatalog {
 }
 
 export interface ImportPlanOptions {
+  /**
+   * The profile's balance checks by account (shared/balanceAnchors.ts checkLedgers). A row with an
+   * effect inside a checked period waits at that check instead of being imported (L4a,
+   * shared/checkedPeriod.ts). Absent: no row waits, as when Import anyway plans a waiting row
+   * again.
+   */
+  checks?: CheckLedgers | null;
   categoryTypes?: Readonly<Record<string, unknown>> | null;
   accountTypes?: Readonly<Record<string, unknown>> | null;
   accountBalances?: Readonly<Record<string, unknown>> | null;
@@ -741,6 +750,28 @@ export interface ImportMirrorPair {
   transferDate: string | null;
 }
 
+/**
+ * A row dated inside a checked period (L4a): not imported. Its source is written as `held`, with
+ * no transaction, and it waits at the checks it would change for the person to import it anyway or
+ * skip it (shared/checkedPeriod.ts).
+ */
+export interface PlannedCheckedRow {
+  index: number;
+  /** The row's source record, written as held. */
+  source: PlannedSource;
+  /** The anchor of each checked period one of its effects lands in, in the order of its effects. */
+  checks: Array<{ account_id: number; as_of_date: string }>;
+  /** The row's cells by field, as the mapping read them. */
+  row: ImportRowFields;
+  type: 'income' | 'expense' | 'transfer';
+  accountId: number | null;
+  transferAccountId: number | null;
+  amount: number;
+  currency: string;
+  date: string;
+  description: string;
+}
+
 export interface ImportAccountError {
   name: string;
   kind: 'balance' | 'type';
@@ -770,6 +801,13 @@ export interface ImportPlan {
   reviews: PlannedReview[];
   /** Sources the rows change instead of adding rows: pending rows that booked, reverted ones. */
   sourceUpdates: PlannedSourceUpdate[];
+  /** Rows dated inside a checked period: they wait at a balance check instead (L4a). */
+  checkedPeriod: PlannedCheckedRow[];
+  /**
+   * Rows that match a row an earlier import left waiting at a balance check: they wait already,
+   * once, and are counted in `duplicates` too.
+   */
+  alreadyWaiting: number[];
   /** Rows that booked a pending transaction already in the app, as indices. */
   booked: number[];
   /** Transactions a reverted row names, for the person to remove. Nothing deletes them. */
@@ -1051,6 +1089,8 @@ interface SourceEntry {
   transaction: ExistingImportTransaction | null;
   /** A deleted row's tombstone: an update keeps it minimal (TOMBSTONE_CLEARED). */
   deleted: boolean;
+  /** A row waiting at a balance check (L4a): matched once, never imported or updated here. */
+  held: boolean;
   connection: string;
   externalId: string | null;
   /** The raw fingerprint and occurrence, both or neither. */
@@ -1667,6 +1707,7 @@ export function planImport(
       transactionId,
       transaction: transactionId === null ? null : (transactionById.get(transactionId) ?? null),
       deleted: source.status === 'deleted',
+      held: source.status === 'held',
       connection: sourceConnectionKey(source.kind, source.source_ref),
       externalId: readExternalId(source.external_id),
       ...storedRaw(source),
@@ -1799,6 +1840,7 @@ export function planImport(
   const duplicates: number[] = [];
   const resolutionChanged: number[] = [];
   const deletedBefore: number[] = [];
+  const alreadyWaiting: number[] = [];
   const booked: number[] = [];
   const reverted: ImportRevertedRow[] = [];
   const sourceUpdates: PlannedSourceUpdate[] = [];
@@ -1835,6 +1877,13 @@ export function planImport(
   for (const row of resolved) {
     const entry = matched.get(row.index);
     if (!entry) continue;
+    // A row an earlier import left waiting at a balance check waits once: the person decides it
+    // there, and nothing about it changes until they do.
+    if (entry.held) {
+      duplicates.push(row.index);
+      alreadyWaiting.push(row.index);
+      continue;
+    }
     const live = entry.transaction !== null ? entry.transactionId : null;
     if (row.state === 'booked' && entry.state === 'pending') {
       // The pending row booked: its source and its transaction take the booked date and amount.
@@ -1956,6 +2005,47 @@ export function planImport(
     }
   }
   duplicates.sort((a, b) => a - b);
+
+  // 4b. Rows dated inside a checked period (L4a). A row with an effect on or before its account's
+  // last check, in an anchor's period, would change that check as an edit there would: it is not
+  // imported, and waits at the check for the person (shared/checkedPeriod.ts). It takes no part
+  // in linking and makes no category. A row of an account the import creates, or dated on or
+  // before an account's first anchor, changes no check.
+  const checkedPeriod: PlannedCheckedRow[] = [];
+  if (options.checks) {
+    const ledgers = options.checks;
+    for (let i = survivors.length - 1; i >= 0; i--) {
+      const row = survivors[i]!;
+      const checks = rowEffects({
+        type: row.type,
+        amount: row.amount,
+        amount_local: row.amountLocal,
+        account_id: row.accountId,
+        transfer_account_id: row.transferAccountId,
+        date: row.date,
+      }).flatMap((effect) => {
+        const anchor = checkOfEffect(ledgers, effect);
+        return anchor === null
+          ? []
+          : [{ account_id: anchor.account_id, as_of_date: anchor.as_of_date }];
+      });
+      if (checks.length === 0) continue;
+      checkedPeriod.unshift({
+        index: row.index,
+        source: sourceFor(row),
+        checks,
+        row: row.row,
+        type: row.type,
+        accountId: row.accountId,
+        transferAccountId: row.transferAccountId,
+        amount: row.amount,
+        currency: row.currency,
+        date: row.date,
+        description: row.description,
+      });
+      survivors.splice(i, 1);
+    }
+  }
 
   // 5. Moves recorded twice (shared/transferLinks.ts). The rows that will be imported, and the
   // profile's stored rows inside the review window that have exactly one source and are no half of
@@ -2658,6 +2748,8 @@ export function planImport(
     links,
     reviews,
     sourceUpdates,
+    checkedPeriod,
+    alreadyWaiting,
     booked,
     reverted,
     issues,

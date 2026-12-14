@@ -4,6 +4,7 @@
  * Every name and amount here is invented.
  */
 import { describe, expect, it } from 'vitest'
+import { checkLedgers } from '../../../../shared/balanceAnchors'
 import {
   planImport,
   readImportHandling,
@@ -11,6 +12,7 @@ import {
 } from '../../../../shared/importPlan'
 import { MISSING_DATE_WARNING } from '../../../../shared/importRowChecks'
 import { rawFingerprint } from '../../../../shared/transactionSources'
+import type { AnchorLike, CheckLedgers, CheckSettings } from '../../../../shared/balanceAnchors'
 import type {
   ExistingImportSource,
   ExistingImportTransaction,
@@ -1488,5 +1490,121 @@ describe('source records', () => {
     ])
     const sheet = run([line('2026-05-11', 'Refund', '12')], [], [])
     expect(sheet.rows[0].source.side).toBe('both')
+  })
+})
+
+// Rows dated inside a checked period wait at the check instead of being planned (L4a,
+// shared/checkedPeriod.ts). Checking has an opening on 1 Oct and a check on 30 Nov.
+describe('rows dated inside a checked period', () => {
+  const anchor = (id: number, date: string, over: Partial<AnchorLike> = {}): AnchorLike => ({
+    id,
+    account_id: CHECKING,
+    as_of_date: date,
+    balance: 1000,
+    source: 'you',
+    accepted_at: null,
+    drift_at_save: 0,
+    ...over,
+  })
+  const ledgers = (check: Partial<AnchorLike> = {}, settings: CheckSettings = {}): CheckLedgers =>
+    checkLedgers(
+      [
+        anchor(1, '2026-10-01', { source: 'migrated', drift_at_save: null }),
+        anchor(2, '2026-11-30', check),
+      ],
+      new Map([[CHECKING, settings]])
+    )
+  const spend = (date: string, description: string, means = 'Checking') =>
+    row('Groceries', means, 'expense', { date, description, amount: '-10.25' })
+  const move = (date: string, from: string, to: string) =>
+    row(to, from, 'transfer', { date, description: `${from} to ${to}`, amount: '30.00' })
+
+  it('holds a row dated on or before the check, and plans the rest', () => {
+    const result = plan(
+      [
+        spend('2026-11-10', 'Market'),
+        spend('2026-11-30', 'On the day'),
+        spend('2026-12-03', 'After'),
+        spend('2026-10-01', 'History'),
+        spend('2026-11-10', 'Card market', 'Card'),
+      ],
+      { checks: ledgers() }
+    )
+    expect(result.checkedPeriod.map((held) => [held.index, held.description, held.checks])).toEqual(
+      [
+        [0, 'Market', [{ account_id: CHECKING, as_of_date: '2026-11-30' }]],
+        [1, 'On the day', [{ account_id: CHECKING, as_of_date: '2026-11-30' }]],
+      ]
+    )
+    // A row on the opening's day is history: it changes no check.
+    expect(result.rows.map((r) => r.description)).toEqual(['After', 'History', 'Card market'])
+    expect(result.checkedPeriod[0]).toMatchObject({
+      type: 'expense',
+      accountId: CHECKING,
+      transferAccountId: null,
+      date: '2026-11-10',
+    })
+    expect(result.checkedPeriod[0].amount).toBeCloseTo(10.25, 2)
+    expect(result.checkedPeriod[0].source.rawDescription).toBe('Market')
+  })
+
+  it('holds a transfer by the side that lands inside the check', () => {
+    const result = plan(
+      [move('2026-11-15', 'Checking', 'Jar'), move('2026-11-15', 'Jar', 'Card')],
+      { checks: ledgers(), categoryTypes: { Jar: 'account', Card: 'account', Checking: 'account' } }
+    )
+    expect(
+      result.checkedPeriod.map((held) => [held.index, held.type, held.transferAccountId])
+    ).toEqual([[0, 'transfer', JAR]])
+    expect(result.rows.map((r) => r.index)).toEqual([1])
+  })
+
+  it('holds nothing at a check that does not count', () => {
+    const rows = [spend('2026-11-10', 'Market')]
+    const flagged = plan(rows, { checks: ledgers({ drift_at_save: 46.25 }) })
+    expect(flagged.checkedPeriod).toEqual([])
+    expect(flagged.rows).toHaveLength(1)
+    const accepted = plan(rows, {
+      checks: ledgers({ drift_at_save: 46.25, accepted_at: '2026-12-01T10:00:00Z' }),
+    })
+    expect(accepted.checkedPeriod).toHaveLength(1)
+    const off = plan(rows, { checks: ledgers({}, { drift_check: 0 }) })
+    expect(off.checkedPeriod).toEqual([])
+    expect(plan(rows, { checks: null }).checkedPeriod).toEqual([])
+    expect(plan(rows).checkedPeriod).toEqual([])
+  })
+
+  it('finds a row that already waits, so it waits once', () => {
+    const held: ExistingImportSource = {
+      id: 5,
+      transaction_id: null,
+      kind: 'csv',
+      source_ref: null,
+      external_id: null,
+      posted_date: '2026-11-10',
+      raw_amount: -10.25,
+      raw_currency: 'EUR',
+      raw_description: 'Market',
+      raw_account: 'Checking',
+      state: null,
+      status: 'held',
+    }
+    const result = planImport(
+      [spend('2026-11-10', 'Market')],
+      { ...catalog(), sources: [held] },
+      {
+        today: '2026-12-13',
+        defaultCurrency: 'EUR',
+        preview: true,
+        noMeansOfPayment: 'credit-destination',
+        checks: ledgers(),
+      }
+    )
+    expect(result.duplicates).toEqual([0])
+    expect(result.alreadyWaiting).toEqual([0])
+    expect(result.checkedPeriod).toEqual([])
+    expect(result.rows).toEqual([])
+    // A waiting row is no deleted one: no issue says it stays out.
+    expect(result.issues).toEqual([])
   })
 })

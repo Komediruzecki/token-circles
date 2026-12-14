@@ -781,6 +781,21 @@ const routes: RouteDef[] = [
     handler: dispatch({ GET: (ctx) => h.transferReviewsList(ctx.headers) }),
   },
   {
+    pattern: /^\/transfer-reviews\/checked-period$/,
+    methods: ['GET'],
+    handler: dispatch({ GET: (ctx) => h.checkedPeriodList(ctx.query, ctx.headers) }),
+  },
+  {
+    pattern: /^\/transfer-reviews\/checked-period\/import$/,
+    methods: ['POST'],
+    handler: dispatch({ POST: (ctx) => h.checkedPeriodImport(ctx.body, ctx.headers) }),
+  },
+  {
+    pattern: /^\/transfer-reviews\/checked-period\/skip$/,
+    methods: ['POST'],
+    handler: dispatch({ POST: (ctx) => h.checkedPeriodSkip(ctx.body, ctx.headers) }),
+  },
+  {
     pattern: /^\/transfer-reviews\/decide-all$/,
     methods: ['POST'],
     handler: dispatch({ POST: (ctx) => h.transferReviewsDecideAll(ctx.body, ctx.headers) }),

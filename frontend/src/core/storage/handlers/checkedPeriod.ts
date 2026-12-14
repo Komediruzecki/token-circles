@@ -1,0 +1,261 @@
+// Rows waiting at a balance check (L4a, shared/checkedPeriod.ts), in local-first: the list, Import
+// anyway and Skip, as the Worker serves them (worker/src/checked-period.ts).
+import { ANCHOR_CHECK_CHANGES } from '../../../../../shared/balanceAnchors'
+import {
+  CHECKED_PERIOD_KIND,
+  CHECKED_PERIOD_MESSAGES,
+  checkedPeriodList,
+  chosenItems,
+  countOutcomes,
+  emptyCheckedPeriodResult,
+  listForAccount,
+  readCheckedPeriodDetail,
+  readCheckedPeriodRequest,
+  REPLAY_MAPPING,
+  replayGroups,
+  replayRows,
+} from '../../../../../shared/checkedPeriod'
+import { refusalOf } from '../../../../../shared/refusal'
+import { ROWS_CHANGED } from '../../../../../shared/rowGuard'
+import { minimalTombstone } from '../../../../../shared/transactionSources'
+import { getDB, REVIEWS_STORE, SOURCES_STORE } from '../idb'
+import { json, writeProfileIdFromHeaders } from './helpers'
+import { importExecute } from './importFlow'
+import type { AnchorChange } from '../../../../../shared/balanceAnchors'
+import type {
+  CheckedPeriodRequest,
+  CheckedPeriodResult,
+  HeldSource,
+  ReplayItem,
+} from '../../../../../shared/checkedPeriod'
+import type { TransferReviewRow } from '../../../../../shared/transferReviews'
+
+type Row = Record<string, any>
+
+async function accountNames(pid: number): Promise<(id: number | null) => string | null> {
+  const accounts = (await (await getDB()).getAllFromIndex('accounts', 'by_profile', pid)) as Row[]
+  const names = new Map(accounts.map((a) => [a.id as number, String(a.name ?? '')]))
+  return (id) => (id === null ? null : (names.get(id) ?? null))
+}
+
+async function openItems(pid: number): Promise<TransferReviewRow[]> {
+  const rows = (await (
+    await getDB()
+  ).getAllFromIndex(REVIEWS_STORE, 'by_profile', pid)) as TransferReviewRow[]
+  return rows
+    .filter((row) => row.kind === CHECKED_PERIOD_KIND && row.status === 'open')
+    .sort((a, b) => a.id - b.id)
+}
+
+// ── GET /transfer-reviews/checked-period ──
+export async function checkedPeriodListHandler(
+  query: URLSearchParams,
+  headers?: HeadersInit
+): Promise<Response> {
+  const pid = await writeProfileIdFromHeaders(headers)
+  const raw = query.get('account_id')
+  const accountId = raw === null || raw === '' ? null : Number(raw)
+  if (accountId !== null && (!Number.isSafeInteger(accountId) || accountId <= 0)) {
+    return json({ error: CHECKED_PERIOD_MESSAGES.account }, 400)
+  }
+  const list = checkedPeriodList(await openItems(pid), await accountNames(pid))
+  return json(accountId === null ? list : listForAccount(list, accountId))
+}
+
+async function chosen(
+  pid: number,
+  request: CheckedPeriodRequest
+): Promise<TransferReviewRow[] | { error: string }> {
+  const items = chosenItems(await openItems(pid), request)
+  const missing = request.ids?.find((id) => !items.some((item) => item.id === id))
+  if (missing !== undefined) return { error: CHECKED_PERIOD_MESSAGES.notFound(missing) }
+  return items
+}
+
+async function heldSources(
+  pid: number,
+  items: readonly TransferReviewRow[]
+): Promise<Map<number, HeldSource>> {
+  const db = await getDB()
+  const out = new Map<number, HeldSource>()
+  for (const item of items) {
+    if (item.first_source_id === null) continue
+    const source = (await db.get(SOURCES_STORE, item.first_source_id)) as Row | undefined
+    if (source?.profile_id !== pid || source.status !== 'held') continue
+    out.set(source.id as number, {
+      id: source.id as number,
+      import_id: (source.import_id as string | null) ?? null,
+      kind: (source.kind as string | null) ?? null,
+      source_ref: (source.source_ref as string | null) ?? null,
+      raw_row: (source.raw_row as string | null) ?? null,
+      occurrence: typeof source.occurrence === 'number' ? source.occurrence : null,
+    })
+  }
+  return out
+}
+
+/** One replay group sent to the import executor, as the Import page would send its rows. */
+async function runGroup(
+  group: readonly ReplayItem[],
+  dryRun: boolean,
+  confirm: boolean
+): Promise<{ status: number; body: Row }> {
+  const rows = replayRows(group)
+  const [first] = group
+  const { reading } = first!.detail
+  const res = await importExecute(
+    {
+      rows: rows.map((row) => row.cells),
+      mapping: REPLAY_MAPPING,
+      categoryTypes: reading.categoryTypes ?? {},
+      pickedCategoryTypes: reading.pickedCategoryTypes ?? undefined,
+      accountTypes: reading.accountTypes ?? {},
+      approvedCategories: reading.approvedCategories ?? undefined,
+      defaultCurrency: reading.defaultCurrency || undefined,
+      handling: reading.handling,
+      importId: first!.source.import_id,
+      source: {
+        kind: first!.source.kind ?? 'csv',
+        ref: first!.source.source_ref ?? '',
+        statement: reading.statement,
+      },
+      sourceRows: rows.map((row) => row.sourceRow),
+      occurrences: rows.map((row) => row.occurrence),
+      statementAccounts: reading.statement ? rows.map((row) => row.statementAccount ?? '') : null,
+      statementBanks: reading.statement ? rows.map((row) => row.statementBank ?? '') : null,
+      account_id: reading.defaultAccountId,
+      dry_run: dryRun,
+    },
+    { sourceIds: group.map((item) => item.source.id), confirm }
+  )
+  return { status: res.status, body: (await res.json()) as Row }
+}
+
+const indicesOf = (value: unknown): Set<number> =>
+  new Set(Array.isArray(value) ? value.map(Number) : [])
+
+// ── POST /transfer-reviews/checked-period/import — Import anyway ──
+export async function checkedPeriodImport(body: unknown, headers?: HeadersInit): Promise<Response> {
+  const pid = await writeProfileIdFromHeaders(headers)
+  const read = readCheckedPeriodRequest(body)
+  if (!read.ok) return json(refusalOf(read.fields), 400)
+  const request = read.value
+  const items = await chosen(pid, request)
+  if ('error' in items) return json(items, 404)
+  const result = emptyCheckedPeriodResult(request.dryRun)
+  const sources = await heldSources(pid, items)
+  const ready: ReplayItem[] = []
+  for (const review of items) {
+    const source = review.first_source_id === null ? undefined : sources.get(review.first_source_id)
+    if (!source) {
+      result.refused.push({ id: review.id, error: CHECKED_PERIOD_MESSAGES.notOpen(review.id) })
+      continue
+    }
+    ready.push({ review, source, detail: readCheckedPeriodDetail(review.detail) })
+  }
+  const groups = replayGroups(ready)
+  // The soft lock over the whole request first, as on the Worker: a dry run of every group.
+  if (!request.dryRun && !request.confirm) {
+    const changes: AnchorChange[] = []
+    let message: string | null = null
+    for (const group of groups) {
+      const preview = await runGroup(group, true, false)
+      if (preview.status !== 200) continue
+      changes.push(...((preview.body.check_changes as AnchorChange[] | undefined) ?? []))
+      if (message === null && typeof preview.body.check_message === 'string') {
+        message = preview.body.check_message
+      }
+    }
+    if (message !== null) {
+      return json({ error: message, code: ANCHOR_CHECK_CHANGES, changes }, 409)
+    }
+  }
+  const changes: AnchorChange[] = []
+  for (const group of groups) {
+    const ran = await runGroup(group, request.dryRun, request.confirm)
+    if (ran.status !== 200) {
+      const error =
+        ran.status === 409 && ran.body.code !== ANCHOR_CHECK_CHANGES
+          ? ROWS_CHANGED
+          : String(ran.body.error ?? ROWS_CHANGED)
+      for (const item of group) result.refused.push({ id: item.review.id, error })
+      continue
+    }
+    changes.push(...((ran.body.check_changes as AnchorChange[] | undefined) ?? []))
+    const imported = indicesOf(ran.body.imported_indices)
+    const linked = indicesOf(ran.body.linked_indices)
+    // A row the app holds already, or one that booked a pending row it holds: its wait ends.
+    const duplicates = new Set([
+      ...indicesOf(ran.body.duplicate_indices),
+      ...indicesOf(ran.body.booked_indices),
+    ])
+    const skipped = new Map(
+      ((ran.body.skipped_items as Array<{ index: number; reason: string }> | undefined) ?? []).map(
+        (s) => [s.index, s.reason]
+      )
+    )
+    group.forEach((item, index) => {
+      const outcome = imported.has(index)
+        ? 'imported'
+        : linked.has(index)
+          ? 'linked'
+          : duplicates.has(index)
+            ? 'already_in'
+            : null
+      if (outcome) result.items.push({ id: item.review.id, outcome })
+      else {
+        result.refused.push({
+          id: item.review.id,
+          error: skipped.get(index) ?? CHECKED_PERIOD_MESSAGES.notOpen(item.review.id),
+        })
+      }
+    })
+  }
+  const answer: CheckedPeriodResult & { check_changes?: AnchorChange[] } = countOutcomes(result)
+  if (request.dryRun) answer.check_changes = changes
+  return json(answer)
+}
+
+// ── POST /transfer-reviews/checked-period/skip — Skip ──
+export async function checkedPeriodSkip(body: unknown, headers?: HeadersInit): Promise<Response> {
+  const pid = await writeProfileIdFromHeaders(headers)
+  const read = readCheckedPeriodRequest(body)
+  if (!read.ok) return json(refusalOf(read.fields), 400)
+  const request = read.value
+  const items = await chosen(pid, request)
+  if ('error' in items) return json(items, 404)
+  const result = emptyCheckedPeriodResult(request.dryRun)
+  if (request.dryRun) {
+    const sources = await heldSources(pid, items)
+    for (const item of items) {
+      if (item.first_source_id !== null && sources.has(item.first_source_id)) {
+        result.items.push({ id: item.id, outcome: 'skipped' })
+      } else {
+        result.refused.push({ id: item.id, error: CHECKED_PERIOD_MESSAGES.notOpen(item.id) })
+      }
+    }
+    return json(countOutcomes(result))
+  }
+  // Each held source becomes a deleted row's tombstone and its item goes, in one transaction.
+  const db = await getDB()
+  const tx = db.transaction([SOURCES_STORE, REVIEWS_STORE], 'readwrite')
+  const now = new Date().toISOString()
+  for (const item of items) {
+    const source =
+      item.first_source_id === null
+        ? undefined
+        : ((await tx.objectStore(SOURCES_STORE).get(item.first_source_id)) as Row | undefined)
+    const stored = (await tx.objectStore(REVIEWS_STORE).get(item.id)) as Row | undefined
+    if (source?.profile_id !== pid || source.status !== 'held' || stored?.status !== 'open') {
+      result.refused.push({ id: item.id, error: CHECKED_PERIOD_MESSAGES.notOpen(item.id) })
+      continue
+    }
+    await tx
+      .objectStore(SOURCES_STORE)
+      .put(minimalTombstone({ ...source, status: 'deleted', updated_at: now }))
+    await tx.objectStore(REVIEWS_STORE).delete(item.id)
+    result.items.push({ id: item.id, outcome: 'skipped' })
+  }
+  await tx.done
+  return json(countOutcomes(result))
+}

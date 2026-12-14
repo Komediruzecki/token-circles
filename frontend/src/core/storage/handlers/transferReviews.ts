@@ -8,6 +8,7 @@ import {
   resolveEffectiveRules,
 } from '../../../../../shared/bankImport/rulesSpec'
 import { SUB_ACCOUNT_CATEGORY } from '../../../../../shared/bankImport/subAccounts'
+import { CHECKED_PERIOD_KIND, CHECKED_PERIOD_MESSAGES } from '../../../../../shared/checkedPeriod'
 import { kindForName } from '../../../../../shared/guidance/kinds'
 import { planImport } from '../../../../../shared/importPlan'
 import { rowAsRead, ROWS_CHANGED, stillAsRead } from '../../../../../shared/rowGuard'
@@ -315,6 +316,10 @@ export async function transferReviewsDecide(
   const review = (await (await getDB()).get(REVIEWS_STORE, id)) as TransferReviewRow | undefined
   if (!review || review.profile_id !== pid) {
     return json({ error: TRANSFER_REVIEW_MESSAGES.notFound(id) }, 404)
+  }
+  // A row waiting at a balance check is decided with Import anyway or Skip (handlers/checkedPeriod).
+  if (review.kind === CHECKED_PERIOD_KIND) {
+    return json({ error: CHECKED_PERIOD_MESSAGES.decideHere }, 409)
   }
   if (review.status !== 'open') return json({ error: TRANSFER_REVIEW_MESSAGES.notOpen(id) }, 409)
   const open = decision.sameRoute ? await openReviews(pid, review.kind) : [review]
