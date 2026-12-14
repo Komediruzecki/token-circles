@@ -63,7 +63,7 @@ import { initVersionWatch } from './core/appVersion'
 import { loadBillingPlan } from './core/billingStore'
 import { initDataRevalidation } from './core/dataRevalidation'
 import { entityVersion } from './core/dataVersions'
-import { DEMO_PROFILE_NAME, getDemoTier } from './core/demoMode'
+import { DEMO_PROFILE_NAME, getDemoTier, isExampleProfileName } from './core/demoMode'
 import { isEditableTarget, isInMainNav } from './core/domFocus'
 import { resolvePageFromHash } from './core/hashRoute.js'
 import { navigateWithTransition, preloadPageTransition } from './core/lazyPageTransition'
@@ -577,13 +577,15 @@ export function App() {
     })
 
     // Past each await below, a closed App stops (`disposed`, above loadProfiles).
-    const account = await api.signedInAccount()
+    // Local-first (serverless) mode has no account session: skip /api/auth/me so the app never
+    // treats a local workspace as signed in (no Manage Account or Logout without an account).
+    const account = serverMode ? await api.signedInAccount() : null
     if (disposed) return
     // A password account whose address is not confirmed gets Confirm your email and none of the
     // loads below, which the Worker would refuse (EMAIL_UNCONFIRMED). Local-first never waits.
     const waiting = serverMode && account !== null && waitsForConfirmLink(account)
     if (waiting) setConfirmGate(account)
-    const loggedIn = account !== null && !waiting
+    const loggedIn = serverMode && account !== null && !waiting
     setIsAuthenticated(loggedIn)
     // The theme follows the screen from here on: signed out (sign-in, Confirm your email) is dark
     // unless a theme was chosen, the app follows the system. theme-init.js stamped the same answer
@@ -612,12 +614,10 @@ export function App() {
       if (disposed) return
       void loadBillingPlan(() => disposed)
     } else if (!serverMode) {
-      // Client-only (serverless) mode: no login required — load local/demo profiles.
-      await loadProfiles(false)
+      // Client-only (serverless) mode: no login required; load local/demo profiles and preserve
+      // the saved currentProfileId across reloads.
+      await loadProfiles(true)
       if (disposed) return
-      if (profiles().length > 0) {
-        setCurrentProfile({ ...profiles()[0] })
-      }
     }
     // Server mode + no session: the gate renders <LoginScreen/>, so skip the profile and
     // category loads below that would otherwise 401 against the worker.
@@ -1188,7 +1188,7 @@ export function App() {
               profiles: uniqueProfiles,
               selectedIds: selectedProfileIds,
               currentId: () => currentProfile()?.id,
-              signedIn: () => Boolean(isAuthenticated() && currentProfile()),
+              signedIn: () => Boolean(serverMode && isAuthenticated() && currentProfile()),
               onToggleProfile: toggleProfileSelection,
               onSelectProfile: selectProfile,
               onCreateProfile: () => {
@@ -1332,7 +1332,7 @@ export function App() {
                           ? 'No profiles'
                           : `Profiles (${selectedProfileIds().length} of ${uniqueProfiles().length} selected)`}
                       </div>
-                      {uniqueProfiles().length > 0 ? (
+                      <Show when={uniqueProfiles().length > 0}>
                         <For each={uniqueProfiles()}>
                           {(profile) => (
                             <div
@@ -1386,11 +1386,7 @@ export function App() {
                             </div>
                           )}
                         </For>
-                      ) : (
-                        <div class={profileStyles.profileDropdownItem} onClick={handleLogin}>
-                          Sign In
-                        </div>
-                      )}
+                      </Show>
 
                       <div
                         class={profileStyles.profileDropdownItem}
@@ -1413,7 +1409,7 @@ export function App() {
                         Create Profile
                       </div>
 
-                      {isAuthenticated() && currentProfile() ? (
+                      {serverMode && isAuthenticated() && currentProfile() ? (
                         <>
                           <div class={profileStyles.profileDropdownDivider}></div>
                           <div
@@ -1439,7 +1435,22 @@ export function App() {
                       ) : (
                         <>
                           <div class={profileStyles.profileDropdownDivider}></div>
-                          <div class={profileStyles.profileDropdownItem} onClick={handleLogin}>
+                          <Show when={!serverMode && currentProfile()}>
+                            <div
+                              class={profileStyles.profileDropdownStatus}
+                              data-test-id="household-auth-status"
+                            >
+                              {isExampleProfileName(currentProfile()?.name)
+                                ? 'Example data'
+                                : 'This browser only'}
+                            </div>
+                          </Show>
+                          <button
+                            type="button"
+                            class={profileStyles.profileDropdownItem}
+                            data-test-id="household-sign-in"
+                            onClick={handleLogin}
+                          >
                             <svg
                               width="14"
                               height="14"
@@ -1452,51 +1463,72 @@ export function App() {
                               <path d="M15 3h4a2 2 0 012 2v14a2 2 0 01-2 2h-4M10 17l5-5-5-5M13.8 12H3" />
                             </svg>
                             Sign In
-                          </div>
+                          </button>
                         </>
                       )}
                     </div>
                   </div>
                 </div>
-                <div style={{ padding: '0 16px', 'margin-bottom': '12px' }}>
-                  {isAuthenticated() && currentProfile() ? (
-                    <div
-                      style={{
-                        display: 'flex',
-                        'align-items': 'center',
-                        gap: '8px',
-                        padding: '6px 0',
-                      }}
-                    >
-                      <svg
-                        width="16"
-                        height="16"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2"
-                        viewBox="0 0 24 24"
-                        style={{ 'flex-shrink': 0 }}
-                      >
-                        <path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2" />
-                        <circle cx="12" cy="7" r="4" />
-                      </svg>
-                      <span
+                <Show when={(serverMode && isAuthenticated() && currentProfile()) || !currentProfile()}>
+                  <div style={{ padding: '0 16px', 'margin-bottom': '12px' }}>
+                    {serverMode && isAuthenticated() && currentProfile() ? (
+                      <div
                         style={{
-                          flex: 1,
-                          'font-size': '13px',
-                          'font-weight': 500,
-                          overflow: 'hidden',
-                          'text-overflow': 'ellipsis',
-                          'white-space': 'nowrap',
+                          display: 'flex',
+                          'align-items': 'center',
+                          gap: '8px',
+                          padding: '6px 0',
                         }}
                       >
-                        {currentProfile()?.name}
-                      </span>
+                        <svg
+                          width="16"
+                          height="16"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="2"
+                          viewBox="0 0 24 24"
+                          style={{ 'flex-shrink': 0 }}
+                        >
+                          <path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2" />
+                          <circle cx="12" cy="7" r="4" />
+                        </svg>
+                        <span
+                          style={{
+                            flex: 1,
+                            'font-size': '13px',
+                            'font-weight': 500,
+                            overflow: 'hidden',
+                            'text-overflow': 'ellipsis',
+                            'white-space': 'nowrap',
+                          }}
+                        >
+                          {currentProfile()?.name}
+                        </span>
+                        <button
+                          type="button"
+                          class={`${layoutStyles.btn} ${layoutStyles.btnGhost} ${layoutStyles.btnSm}`}
+                          onClick={handleLogout}
+                          title="Logout"
+                          style={{ padding: '4px 6px', 'flex-shrink': 0 }}
+                        >
+                          <svg
+                            width="16"
+                            height="16"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="2"
+                            viewBox="0 0 24 24"
+                          >
+                            <path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4M16 17l5-5-5-5M21 12H9" />
+                          </svg>
+                        </button>
+                      </div>
+                    ) : (
                       <button
-                        class={`${layoutStyles.btn} ${layoutStyles.btnGhost} ${layoutStyles.btnSm}`}
-                        onClick={handleLogout}
-                        title="Logout"
-                        style={{ padding: '4px 6px', 'flex-shrink': 0 }}
+                        type="button"
+                        class={`${layoutStyles.btn} ${layoutStyles.btnPrimary}`}
+                        style={{ width: '100%' }}
+                        onClick={handleLogin}
                       >
                         <svg
                           width="16"
@@ -1506,30 +1538,13 @@ export function App() {
                           stroke-width="2"
                           viewBox="0 0 24 24"
                         >
-                          <path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4M16 17l5-5-5-5M21 12H9" />
+                          <path d="M15 3h4a2 2 0 012 2v14a2 2 0 01-2 2h-4M10 17l5-5-5-5M13.8 12H3" />
                         </svg>
+                        Login
                       </button>
-                    </div>
-                  ) : (
-                    <button
-                      class={`${layoutStyles.btn} ${layoutStyles.btnPrimary}`}
-                      style={{ width: '100%' }}
-                      onClick={handleLogin}
-                    >
-                      <svg
-                        width="16"
-                        height="16"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2"
-                        viewBox="0 0 24 24"
-                      >
-                        <path d="M15 3h4a2 2 0 012 2v14a2 2 0 01-2 2h-4M10 17l5-5-5-5M13.8 12H3" />
-                      </svg>
-                      Login
-                    </button>
-                  )}
-                </div>
+                    )}
+                  </div>
+                </Show>
                 <nav class={layoutStyles.sidebarNav}>
                   <For each={navSections}>
                     {(section) => (

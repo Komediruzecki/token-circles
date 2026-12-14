@@ -18,6 +18,7 @@
  * the chip and the popover by the old menu's `profileDropdown` class, which the wrapper wears.
  */
 import { createMemo, For, onCleanup, onMount, Show } from 'solid-js'
+import { isExampleProfileName } from '../../core/demoMode'
 import profileStyles from '../Profile.module.css'
 import { CONTROL_ICONS, RailIcon } from './icons'
 import { satelliteAngle } from './orbitGeometry'
@@ -256,6 +257,10 @@ function Popover(
     el.querySelector<HTMLElement>('input, button')?.focus()
   })
   const count = () => `${props.selectedIds().length} of ${props.profiles().length} selected`
+  const activeProfile = () =>
+    props.profiles().find((p) => p.id === props.currentId()) ?? props.profiles()[0]
+  const localStatus = () =>
+    isExampleProfileName(activeProfile()?.name) ? 'Example data' : 'This browser only'
   return (
     <div ref={el} id={POPOVER_ID} class={own.popover} role="dialog" aria-label="Profiles">
       <div class={own.popHead}>
@@ -313,18 +318,25 @@ function Popover(
         <Show
           when={props.signedIn()}
           fallback={
-            <button
-              type="button"
-              class={own.popAct}
-              onClick={() => {
-                // Closed first, as for Create Profile: nothing of it stays over what opens next.
-                props.close(false)
-                props.onLogin()
-              }}
-            >
-              <RailIcon glyph={CONTROL_ICONS.login} size={18} class={own.popIcon} />
-              Sign In
-            </button>
+            <>
+              <div class={own.popSep} />
+              <p class={own.popStatus} data-test-id="household-auth-status">
+                {localStatus()}
+              </p>
+              <button
+                type="button"
+                class={own.popAct}
+                data-test-id="household-sign-in"
+                onClick={() => {
+                  // Closed first, as for Create Profile: nothing of it stays over what opens next.
+                  props.close(false)
+                  props.onLogin()
+                }}
+              >
+                <RailIcon glyph={CONTROL_ICONS.login} size={18} class={own.popIcon} />
+                Sign In
+              </button>
+            </>
           }
         >
           <button
