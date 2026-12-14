@@ -442,7 +442,37 @@ export const ANCHOR_MESSAGES = {
   driftCheck: 'Turn the drift check on (1) or off (0).',
   list: `Send between 1 and ${MAX_ANCHORS_PER_REQUEST} balances.`,
   migrated: 'The opening balance is set from your starting balance and cannot be accepted.',
+  followsCheck:
+    "This account's balance follows its latest balance check, so it can't be typed here. Enter today's balance instead.",
 } as const;
+
+/**
+ * How an account edit moves its opening: by what it changes the starting balance by, or, when it
+ * leaves that alone, by what it changes the balance by. The balance itself is a cache of anchors
+ * and rows, so an edit never writes it: it moves the opening, as the Accounts form always has
+ * ("Correcting this adjusts the starting balance").
+ */
+export function openingMove(
+  stored: { balance?: unknown; starting_balance?: unknown },
+  edit: { balance?: unknown; starting_balance?: unknown }
+): number {
+  if (typeof edit.starting_balance === 'number') {
+    return toCents(edit.starting_balance - (Number(stored.starting_balance) || 0));
+  }
+  if (typeof edit.balance === 'number') {
+    return toCents(edit.balance - (Number(stored.balance) || 0));
+  }
+  return 0;
+}
+
+/**
+ * Whether moving the opening reaches today's balance: it does while the opening (a migrated
+ * anchor) is the latest anchor, or the account has none. After a later anchor, the balance follows
+ * that anchor, and an edit that types a balance is refused with `followsCheck`.
+ */
+export function openingReachesBalance(sorted: readonly AnchorLike[]): boolean {
+  return sorted.length === 0 || sorted[sorted.length - 1].source === 'migrated';
+}
 
 /** One anchor as a body gives it, read. */
 export interface AnchorInput {

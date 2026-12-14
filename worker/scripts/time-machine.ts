@@ -68,6 +68,11 @@ export const MOVED: ReadonlyArray<{ table: string; owner: Owner; columns: readon
   { table: 'custom_reports', owner: 'user', columns: ['created_at', 'updated_at'] },
   { table: 'accounts', owner: 'profile', columns: ['created_at'] },
   { table: 'account_balance_history', owner: 'account', columns: ['recorded_at'] },
+  {
+    table: 'account_anchors',
+    owner: 'profile',
+    columns: ['created_at', 'updated_at', 'accepted_at'],
+  },
   { table: 'bank_import_rules', owner: 'profile', columns: ['updated_at'] },
   { table: 'bills', owner: 'profile', columns: ['created_at'] },
   { table: 'budgets', owner: 'profile', columns: ['created_at'] },
@@ -135,6 +140,8 @@ export const CHOSEN: Readonly<Record<string, readonly string[]>> = {
   // The transfer a review item proposes, dated as its rows are.
   transfer_reviews: ['proposed_date', 'proposed_transfer_date'],
   accounts: ['starting_date'],
+  // The day a balance anchor holds the balance at the end of, as a transaction's date is.
+  account_anchors: ['as_of_date'],
   bills: ['day_of_month', 'due_date', 'next_due_date', 'last_paid', 'last_paid_date'],
   budgets: ['start_date', 'end_date'],
   budgets_zero_based: ['month'],

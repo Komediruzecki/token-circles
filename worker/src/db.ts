@@ -179,6 +179,23 @@ export async function update(
   return run(db, `UPDATE ${table} SET ${sets} WHERE ${where}`, ...Object.values(data), ...params);
 }
 
+/** The UPDATE `update` runs, as a statement to put in a batch. */
+export function updateStatement(
+  db: D1Database,
+  table: string,
+  data: Record<string, unknown>,
+  where: string,
+  ...params: unknown[]
+): D1PreparedStatement {
+  assertIdent(table);
+  const cols = Object.keys(data);
+  cols.forEach(assertIdent);
+  const sets = cols.map((k) => `${k} = ?`).join(', ');
+  return db
+    .prepare(`UPDATE ${table} SET ${sets} WHERE ${where}`)
+    .bind(...Object.values(data), ...params);
+}
+
 /** DELETE helper — `where` is required. */
 export async function del(
   db: D1Database,

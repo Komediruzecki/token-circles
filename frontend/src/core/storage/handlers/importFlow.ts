@@ -30,8 +30,15 @@ import { localToday } from '../../../utils/period'
 import { getLocalCurrency } from '../../api'
 import { normalizeCurrencyCode } from '../../currencies'
 import { parseImportNumber } from '../../importNumber'
+import {
+  ANCHORS_STORE,
+  anchorsOfAccount,
+  countingDeltas,
+  latestAnchorDays,
+  localComputedBalance,
+} from '../anchorStore'
 import { BaseCurrencyConflictError, ensureBaseCurrency } from '../baseCurrency'
-import { computeBalanceDeltas, getDB, REVIEWS_STORE, SOURCES_STORE } from '../idb'
+import { datedBalanceDeltas, getDB, REVIEWS_STORE, SOURCES_STORE } from '../idb'
 import { adapter, json, refuse } from './helpers'
 import { localBankImportRules } from './importRules'
 import { readUploadWithin, uploadReader } from './uploadRead'
@@ -548,15 +555,20 @@ export async function importExecute(body: unknown): Promise<Response> {
     const imported: number[] = []
     if (!dryRun) {
       for (const { record, amount, date } of startingBalanceUpdates) {
-        const before = typeof record.starting_balance === 'number' ? record.starting_balance : 0
-        const balance = typeof record.balance === 'number' ? record.balance : 0
-        // Balances here move by deltas, not a recompute: shift by what the starting balance moved.
-        await db.put('accounts', {
-          ...record,
-          starting_balance: amount,
-          starting_date: date,
-          balance: balance + (amount - before),
-        })
+        // These accounts have no rows yet (shared/importRowChecks.ts), so an opening anchor one
+        // holds was made from the old starting balance and says nothing more: it goes, and the
+        // account counts from its new starting balance, as on the Worker (executeImport).
+        const startTx = db.transaction(['accounts', ANCHORS_STORE], 'readwrite')
+        const anchorStore = startTx.objectStore(ANCHORS_STORE)
+        for (const anchor of await anchorsOfAccount(anchorStore, record.id as number)) {
+          if (anchor.source === 'migrated') await anchorStore.delete(anchor.id)
+        }
+        const next = { ...record, starting_balance: amount, starting_date: date }
+        const left = await anchorsOfAccount(anchorStore, record.id as number)
+        await startTx
+          .objectStore('accounts')
+          .put({ ...next, balance: localComputedBalance(next as never, left, []) })
+        await startTx.done
       }
       for (const account of plan.accounts) {
         const id = await db.add('accounts', {
@@ -676,14 +688,16 @@ export async function importExecute(body: unknown): Promise<Response> {
         // transaction. Balances are applied per delta in order against a lazily seeded in-memory
         // cache, and each touched account is written back exactly once.
         const tx = db.transaction(
-          ['transactions', 'accounts', SOURCES_STORE, REVIEWS_STORE],
+          ['transactions', 'accounts', SOURCES_STORE, REVIEWS_STORE, ANCHORS_STORE],
           'readwrite'
         )
         const txStore = tx.objectStore('transactions')
         const acctStore = tx.objectStore('accounts')
         const sourceStore = tx.objectStore(SOURCES_STORE)
         const reviewStore = tx.objectStore(REVIEWS_STORE)
-        const deltas: Array<{ accountId: number; delta: number }> = []
+        // Each move with the day it counts on: a row dated on or before its account's latest
+        // anchor moves that anchor's drift, not the balance (shared/balanceAnchors.ts).
+        const deltas: Array<{ accountId: number; delta: number; date: string }> = []
 
         // A pending row that booked updates its source and its transaction together; a reverted
         // one updates its source and leaves the transaction to the person.
@@ -716,10 +730,8 @@ export async function importExecute(body: unknown): Promise<Response> {
             amount_local: update.transaction.amountLocal,
             exchange_rate: update.transaction.exchangeRate,
           }
-          for (const adj of computeBalanceDeltas(old)) {
-            deltas.push({ accountId: adj.accountId, delta: -adj.delta })
-          }
-          deltas.push(...computeBalanceDeltas(next))
+          for (const adj of datedBalanceDeltas(old)) deltas.push({ ...adj, delta: -adj.delta })
+          deltas.push(...datedBalanceDeltas(next))
           await txStore.put(next)
         }
 
@@ -730,7 +742,7 @@ export async function importExecute(body: unknown): Promise<Response> {
           imported.push(id)
           const sourceId = (await sourceStore.add(sourceOf(plan.rows[index], id))) as number
           insertedByIndex.set(plan.rows[index].index, { transactionId: id, sourceId })
-          deltas.push(...computeBalanceDeltas(record))
+          deltas.push(...datedBalanceDeltas(record))
         }
         const idsOf = (ref: LinkRowRef) =>
           'index' in ref ? (insertedByIndex.get(ref.index) ?? null) : ref
@@ -780,10 +792,8 @@ export async function importExecute(body: unknown): Promise<Response> {
               ...cleared,
               updated_at: now,
             }
-            for (const adj of computeBalanceDeltas(old)) {
-              deltas.push({ accountId: adj.accountId, delta: -adj.delta })
-            }
-            deltas.push(...computeBalanceDeltas(next))
+            for (const adj of datedBalanceDeltas(old)) deltas.push({ ...adj, delta: -adj.delta })
+            deltas.push(...datedBalanceDeltas(next))
             await txStore.put(next)
             // A held sub-account row this one links into was waiting for it: its waiting item
             // closes, as on the Worker.
@@ -911,7 +921,11 @@ export async function importExecute(body: unknown): Promise<Response> {
 
         const balances = new Map<number, number>()
         const missing = new Set<number>()
-        for (const adj of deltas) {
+        const latest = await latestAnchorDays(
+          tx.objectStore(ANCHORS_STORE),
+          deltas.map((d) => d.accountId)
+        )
+        for (const adj of countingDeltas(deltas, latest)) {
           if (missing.has(adj.accountId)) continue
           let bal = balances.get(adj.accountId)
           if (bal === undefined) {

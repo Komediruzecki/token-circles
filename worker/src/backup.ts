@@ -95,6 +95,11 @@ export interface BackupData {
    * their sources by the backup's ids. A backup made before them has none.
    */
   transferReviews: Row[];
+  /**
+   * Balance anchors (migration 0048), each naming its account by the backup's id. A backup made
+   * before them has none: its restore leaves each account counting from its starting balance.
+   */
+  accountAnchors: Row[];
   categoryMappings: Row[];
   receipts: Row[];
   receiptFiles: ReceiptFileBackup[];
@@ -135,6 +140,7 @@ const PROFILE_SCOPED_KEYS = [
   'transactions',
   'transactionSources',
   'transferReviews',
+  'accountAnchors',
   'accounts',
   'budgets',
   'budgetsZeroBased',
@@ -178,6 +184,7 @@ const PROFILE_TABLES = [
   'tags',
   'loans',
   'categories',
+  'account_anchors',
   'accounts',
   'settings',
 ] as const;
@@ -356,6 +363,7 @@ function normalizeBackup(input: unknown): NormalizedBackup {
     transactionSources: rows(data.transactionSources, 'transactionSources'),
     carriesSources: Array.isArray(data.transactionSources),
     transferReviews: rows(data.transferReviews, 'transferReviews'),
+    accountAnchors: rows(data.accountAnchors, 'accountAnchors'),
     categoryMappings: rows(data.categoryMappings, 'categoryMappings'),
     receipts: rows(data.receipts, 'receipts'),
     receiptFiles,
@@ -466,6 +474,9 @@ function validateBackup(data: NormalizedBackup): Map<number, Uint8Array> {
   });
   data.tagRules.forEach((row, index) =>
     requireReference(row, 'tag_id', tagIds, `tagRules[${index}]`, false)
+  );
+  data.accountAnchors.forEach((row, index) =>
+    requireReference(row, 'account_id', accountIds, `accountAnchors[${index}]`, false)
   );
   data.receipts.forEach((row, index) =>
     requireReference(row, 'transaction_id', transactionIds, `receipts[${index}]`)
@@ -597,6 +608,7 @@ export async function exportBackup(env: Env, userId: number, pids: number[]): Pr
     transactionTags,
     transactionSources,
     transferReviews,
+    accountAnchors,
     categoryMappings,
     receipts,
     balanceHistoryRows,
@@ -639,6 +651,7 @@ export async function exportBackup(env: Env, userId: number, pids: number[]): Pr
     ),
     scoped('transaction_sources', 'ORDER BY id'),
     scoped('transfer_reviews', 'ORDER BY id'),
+    scoped('account_anchors', 'ORDER BY id'),
     scoped('category_mappings'),
     scoped('receipts'),
     child('account_balance_history', 'accounts', 'account_id'),
@@ -750,6 +763,7 @@ export async function exportBackup(env: Env, userId: number, pids: number[]): Pr
     transactionTags,
     transactionSources,
     transferReviews,
+    accountAnchors,
     categoryMappings,
     receipts: includedReceipts,
     receiptFiles,
@@ -1059,6 +1073,10 @@ export async function restoreBackup(
         `categoryMappings[${index}].category_id`,
         false
       ),
+    }));
+    await insertRows('account_anchors', data.accountAnchors, (row, index) => ({
+      ...withProfile(row, `accountAnchors[${index}]`),
+      account_id: mapped(accountMap, row.account_id, `accountAnchors[${index}].account_id`, false),
     }));
     await insertRows('account_balance_history', data.balanceHistoryRows, (row, index) => ({
       ...row,

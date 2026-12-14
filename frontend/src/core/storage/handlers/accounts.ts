@@ -2,9 +2,11 @@
  * Accounts handlers — IndexedDB-backed implementations
  */
 import { checkAccountCreate, checkAccountEdit } from '../../../../../shared/accountSchema'
+import { ANCHOR_MESSAGES, openingReachesBalance } from '../../../../../shared/balanceAnchors'
 import { netWorthTimeline, snapshotDay } from '../../../../../shared/netWorthTimeline'
 import { isoDate } from '../../../utils/period'
 import { getLocalCurrency } from '../../api'
+import { ANCHORS_STORE, anchorsOfAccount } from '../anchorStore'
 import { BaseCurrencyConflictError, ensureBaseCurrency } from '../baseCurrency'
 import { AccountInUseError, getDB } from '../idb'
 import {
@@ -89,6 +91,13 @@ export async function accountsUpdate(
       if (error instanceof BaseCurrencyConflictError) return json({ error: error.message }, 409)
       throw error
     }
+  }
+  // The stored balance is a cache of anchors and rows: an edit moves the opening instead, which
+  // stops reaching the balance once a later balance check exists (as on the Worker).
+  if (update.balance !== undefined) {
+    const db = await getDB()
+    const anchors = await anchorsOfAccount(db.transaction(ANCHORS_STORE).store, id)
+    if (!openingReachesBalance(anchors)) return refuse({ balance: ANCHOR_MESSAGES.followsCheck })
   }
   if (Object.keys(update).length > 0) await adapter.updateAccount(id, update)
   return ok()

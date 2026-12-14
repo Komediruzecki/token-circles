@@ -121,6 +121,8 @@ describe('the v17 upgrade', () => {
         starting_balance: 2000,
         starting_date: null,
       }),
+      // Neither a row nor a starting date, and a balance stored apart from its starting balance.
+      account(7, 'Float', { balance: 75, starting_balance: 0, starting_date: null }),
     ]
     const transactions = [
       tx({ account_id: 1, amount: 25, date: '2026-10-20' }),
@@ -160,6 +162,11 @@ describe('the v17 upgrade', () => {
         2
       )
     }
+    // An account with no anchor counts from its starting balance, which takes up the stored
+    // balance where the two had come apart. No other starting balance moves.
+    expect(stored.map((a) => [a.name, a.starting_balance])).toEqual(
+      accounts.map((a) => [a.name, a.name === 'Float' ? 75 : a.starting_balance])
+    )
     // Brokerage accounts start with the check off; no account has a tolerance of its own.
     expect(stored.map((a) => [a.name, a.drift_check, a.drift_tolerance])).toEqual([
       ['Everyday', 1, null],
@@ -168,6 +175,7 @@ describe('the v17 upgrade', () => {
       ['Pot', 1, null],
       ['Spare', 1, null],
       ['Broker', 0, null],
+      ['Float', 1, null],
     ])
 
     // Recomputing every balance from anchors and rows changes none of them.

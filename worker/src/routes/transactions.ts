@@ -26,6 +26,14 @@ import { internalTransferNettingSql } from '../cross-profile-netting';
 import * as db from '../db';
 import { localToday } from '../local-date';
 import { configuredBaseCurrency } from '../base-currency';
+import type { LedgerRow } from '../../../shared/balanceAnchors';
+import {
+  balanceRefreshStatements,
+  moveStatements,
+  profileBalanceRefreshStatement,
+  rowMoves,
+  undoneMoves,
+} from '../recompute-balances';
 
 // Port of backend/routes/transactions.js + backend/repositories/transactionsRepo.js.
 // Table: transactions (snake_case columns), LEFT JOINed to categories. The backend's
@@ -46,6 +54,8 @@ interface TxRow {
   reconciled?: number | null;
   transfer_group_id?: string | null;
   transfer_role?: string | null;
+  date?: string | null;
+  transfer_date?: string | null;
   [key: string]: unknown;
 }
 
@@ -107,38 +117,17 @@ export function balanceDeltasFor(
   return m;
 }
 
-/**
- * Net balance-correction statements for changing a transaction's `type` while its amount and
- * accounts stay the same (the only balance-relevant field a bulk update can change). Emits
- * apply(newType) − apply(oldType) per affected account, so a bulk income→expense flip corrects
- * the denormalized balance instead of leaving it double-counted (audit D1).
- */
-function typeChangeBalanceStmts(
-  d1: D1Database,
-  inClause: string,
-  pids: number[],
-  row: TxRow,
-  newType: string
-): D1PreparedStatement[] {
-  const v = baseAmount(row);
-  const oldD = balanceDeltasFor(row, row.type, v);
-  const newD = balanceDeltasFor(row, newType, v);
-  const net = new Map<number, number>();
-  for (const [acc, d] of oldD) net.set(acc, (net.get(acc) ?? 0) - d);
-  for (const [acc, d] of newD) net.set(acc, (net.get(acc) ?? 0) + d);
-  const stmts: D1PreparedStatement[] = [];
-  for (const [acc, d] of net) {
-    if (d !== 0) {
-      stmts.push(
-        d1
-          .prepare(
-            `UPDATE accounts SET balance = balance + ? WHERE id = ? AND profile_id IN (${inClause})`
-          )
-          .bind(d, acc, ...pids)
-      );
-    }
-  }
-  return stmts;
+/** A stored row as the balance reads it (shared/balanceAnchors.ts). */
+function ledgerRowOf(row: TxRow): LedgerRow {
+  return {
+    type: row.type,
+    amount: row.amount,
+    amount_local: row.amount_local ?? null,
+    account_id: row.account_id,
+    transfer_account_id: row.transfer_account_id,
+    date: String(row.date ?? ''),
+    transfer_date: row.transfer_date ?? null,
+  };
 }
 
 /**
@@ -155,16 +144,19 @@ function typeChangeBalanceStmts(
  * winner's committed row, matches nothing, and writes nothing — and says so with a 409 rather than
  * reporting a success that silently lost.
  *
- * The fields are exactly the ones the reversal arithmetic reads. An edit that only touches the
- * description does not collide with one that only touches the notes, because neither changes what
- * the other has to reverse.
+ * The fields are exactly the ones the balance reads, the dates included: since balance anchors (L3)
+ * a row moves today's balance only when it is dated after its account's latest anchor, and inside a
+ * checked period it moves that check instead. An edit that only touches the description does not
+ * collide with one that only touches the notes, because neither changes what the other has to
+ * reverse.
  */
 export function unchangedSince(row: TxRow, id: number | string, pid: number) {
   return {
     sql: `(SELECT COUNT(*) FROM transactions
             WHERE id = ? AND profile_id = ?
               AND type = ? AND amount = ?
-              AND amount_local IS ? AND account_id IS ? AND transfer_account_id IS ?) = 1`,
+              AND amount_local IS ? AND account_id IS ? AND transfer_account_id IS ?
+              AND date IS ? AND transfer_date IS ?) = 1`,
     binds: [
       id,
       pid,
@@ -173,6 +165,8 @@ export function unchangedSince(row: TxRow, id: number | string, pid: number) {
       row.amount_local ?? null,
       row.account_id ?? null,
       row.transfer_account_id ?? null,
+      row.date ?? null,
+      row.transfer_date ?? null,
     ] as const,
   };
 }
@@ -569,7 +563,7 @@ transactionsRoutes.put('/api/transactions/bulk', requireAuth, async (c) => {
   if (typeof action === 'string' && action.toLowerCase() === 'delete') {
     // Pass 1: inspect every chunk before mutating so a single transfer half that anyone can still
     // reverse, in any chunk, rejects the entire bulk delete atomically with 409 Conflict.
-    const chunkBatches: D1PreparedStatement[][] = [];
+    const chunkBatches: Array<{ stmts: D1PreparedStatement[]; deleteAt: number }> = [];
     const affectedCategories = new Set<number>();
     for (const chunk of idChunks) {
       const placeholders = chunk.map(() => '?').join(',');
@@ -578,7 +572,8 @@ transactionsRoutes.put('/api/transactions/bulk', requireAuth, async (c) => {
       // transfer_account_id) are reversed too — the old `if (!tx.account_id) continue` skipped them.
       const txRows = await db.all<TxRow>(
         c.env.DB,
-        `SELECT id, category_id, account_id, transfer_account_id, type, amount, amount_local, transfer_group_id
+        `SELECT id, category_id, account_id, transfer_account_id, type, amount, amount_local,
+                transfer_group_id, date, transfer_date
            FROM transactions WHERE profile_id IN (${inClause}) AND id IN (${placeholders})`,
         ...pids,
         ...chunk
@@ -587,53 +582,29 @@ transactionsRoutes.put('/api/transactions/bulk', requireAuth, async (c) => {
       const stmts: D1PreparedStatement[] = [];
       for (const tx of txRows) {
         if (tx.category_id) affectedCategories.add(tx.category_id);
-        const v = baseAmount(tx);
-        if (tx.account_id) {
-          if (tx.type === 'transfer' && tx.transfer_account_id) {
-            stmts.push(
-              c.env.DB.prepare(
-                `UPDATE accounts SET balance = balance + ? WHERE id = ? AND profile_id IN (${inClause})`
-              ).bind(v, tx.account_id, ...pids),
-              c.env.DB.prepare(
-                `UPDATE accounts SET balance = balance - ? WHERE id = ? AND profile_id IN (${inClause})`
-              ).bind(v, tx.transfer_account_id, ...pids)
-            );
-          } else if (tx.type === 'transfer') {
-            stmts.push(
-              c.env.DB.prepare(
-                `UPDATE accounts SET balance = balance + ? WHERE id = ? AND profile_id IN (${inClause})`
-              ).bind(v, tx.account_id, ...pids)
-            );
-          } else if (tx.type === 'income' || tx.type === 'expense') {
-            const delta = tx.type === 'income' ? -v : v;
-            stmts.push(
-              c.env.DB.prepare(
-                `UPDATE accounts SET balance = balance + ? WHERE id = ? AND profile_id IN (${inClause})`
-              ).bind(delta, tx.account_id, ...pids)
-            );
-          }
-        } else if (tx.transfer_account_id && tx.type === 'transfer') {
-          stmts.push(
-            c.env.DB.prepare(
-              `UPDATE accounts SET balance = balance - ? WHERE id = ? AND profile_id IN (${inClause})`
-            ).bind(v, tx.transfer_account_id, ...pids)
-          );
-        }
       }
       if (unlink.length > 0) stmts.push(unlinkTransferGroups(c.env.DB, unlink));
-      // Reversals and the delete for this chunk commit atomically; the DELETE is pushed last so its
-      // changes count is the final result in the batch.
+      // The delete for this chunk, then the balances of the accounts its rows moved, worked out
+      // again from anchors and rows in the same batch (recompute-balances.ts).
       stmts.push(
         c.env.DB.prepare(
           `DELETE FROM transactions WHERE profile_id IN (${inClause}) AND id IN (${placeholders})`
         ).bind(...pids, ...chunk)
       );
-      chunkBatches.push(stmts);
+      const deleteAt = stmts.length - 1;
+      stmts.push(
+        ...balanceRefreshStatements(
+          c.env.DB,
+          txRows.flatMap((tx) => [tx.account_id, tx.transfer_account_id]),
+          pid
+        )
+      );
+      chunkBatches.push({ stmts, deleteAt });
     }
     let deleted = 0;
-    for (const stmts of chunkBatches) {
+    for (const { stmts, deleteAt } of chunkBatches) {
       const results = await c.env.DB.batch(stmts);
-      deleted += results[results.length - 1].meta.changes ?? 0;
+      deleted += results[deleteAt].meta.changes ?? 0;
     }
     // Keep linked savings-goal progress in sync (the single-DELETE path does this too).
     for (const cat of affectedCategories) await recalcGoalsByCategory(c.env.DB, cat, pids);
@@ -729,13 +700,14 @@ transactionsRoutes.put('/api/transactions/bulk', requireAuth, async (c) => {
     const touchesCrossProfileField = allowedFields.some(
       (f) => !CROSS_PROFILE_SAFE_EDIT_KEYS.has(f) && Object.prototype.hasOwnProperty.call(data, f)
     );
-    const chunkBatches: D1PreparedStatement[][] = [];
+    const chunkBatches: Array<{ stmts: D1PreparedStatement[]; updateAt: number }> = [];
     for (const chunk of idChunks) {
       const placeholders = chunk.map(() => '?').join(',');
       const stmts: D1PreparedStatement[] = [];
       const rows = await db.all<TxRow>(
         c.env.DB,
-        `SELECT id, category_id, account_id, transfer_account_id, type, amount, amount_local, transfer_group_id
+        `SELECT id, category_id, account_id, transfer_account_id, type, amount, amount_local,
+                transfer_group_id, date, transfer_date
            FROM transactions WHERE profile_id IN (${inClause}) AND id IN (${placeholders})`,
         ...pids,
         ...chunk
@@ -756,26 +728,33 @@ transactionsRoutes.put('/api/transactions/bulk', requireAuth, async (c) => {
         });
         if (invariantError) throw new HttpError(400, invariantError);
         if (row.category_id) affectedCategories.add(row.category_id);
-        if (typeChanging && newType && row.type !== newType) {
-          stmts.push(...typeChangeBalanceStmts(c.env.DB, inClause, pids, row, newType));
-        }
       }
       if (unlink.length > 0) stmts.push(unlinkTransferGroups(c.env.DB, unlink));
-      // Balance corrections and the row UPDATE for this chunk commit atomically; the UPDATE is
-      // pushed last so its changes count is the final result in the batch.
+      // The row UPDATE for this chunk, then, when it changes how rows move money (a type change,
+      // audit D1), the balances of their accounts worked out again in the same batch.
       stmts.push(
         c.env.DB.prepare(
           `UPDATE transactions SET ${updates.join(', ')} WHERE profile_id IN (${inClause}) AND id IN (${placeholders})`
         ).bind(...setParams, ...pids, ...chunk)
       );
-      chunkBatches.push(stmts);
+      const updateAt = stmts.length - 1;
+      if (typeChanging && newType && rows.some((row) => row.type !== newType)) {
+        stmts.push(
+          ...balanceRefreshStatements(
+            c.env.DB,
+            rows.flatMap((row) => [row.account_id, row.transfer_account_id]),
+            pid
+          )
+        );
+      }
+      chunkBatches.push({ stmts, updateAt });
     }
 
     // Pass 2 — every row across every chunk passed validation, so apply them.
     let updated = 0;
-    for (const stmts of chunkBatches) {
+    for (const { stmts, updateAt } of chunkBatches) {
       const results = await c.env.DB.batch(stmts);
-      updated += results[results.length - 1].meta.changes ?? 0;
+      updated += results[updateAt].meta.changes ?? 0;
     }
 
     if (categoryChanging) {
@@ -963,49 +942,26 @@ transactionsRoutes.post('/api/transactions', requireAuth, async (c) => {
     ),
   ];
 
-  // Auto-update linked account balances using the base-currency value so balances
-  // stay in one currency even for foreign-currency transactions.
-  const balanceValue = amount_local ?? amount;
-  // Scope balance mutations to the single active write profile (`pid`), NOT the full selected
-  // set — the row itself is written to `pid`, its account was validated to belong to `pid`, and
-  // the local/IndexedDB runtime scopes its balance deltas the same way. Using `IN (pids)` let a
-  // household selection move a DIFFERENT profile's account balance on legacy cross-linked data
-  // (audit #3 / H-03), diverging from local.
-  if (resolvedAccountId && type === 'transfer' && resolvedTransferAccountId) {
-    stmts.push(
-      c.env.DB.prepare(
-        `UPDATE accounts SET balance = balance - ? WHERE id = ? AND profile_id = ?`
-      ).bind(balanceValue, resolvedAccountId, pid),
-      c.env.DB.prepare(
-        `UPDATE accounts SET balance = balance + ? WHERE id = ? AND profile_id = ?`
-      ).bind(balanceValue, resolvedTransferAccountId, pid)
-    );
-  } else if (resolvedAccountId && type === 'transfer') {
-    stmts.push(
-      c.env.DB.prepare(
-        `UPDATE accounts SET balance = balance - ? WHERE id = ? AND profile_id = ?`
-      ).bind(balanceValue, resolvedAccountId, pid)
-    );
-  } else if (resolvedAccountId && (type === 'income' || type === 'expense')) {
-    const delta = type === 'income' ? balanceValue : -balanceValue;
-    stmts.push(
-      c.env.DB.prepare(
-        `UPDATE accounts SET balance = balance + ? WHERE id = ? AND profile_id = ?`
-      ).bind(delta, resolvedAccountId, pid)
-    );
-  }
-  // If account_id is null but transfer_account_id is set, money flows TO that account.
-  if (
-    !resolvedAccountId &&
-    resolvedTransferAccountId &&
-    (type === 'income' || type === 'transfer')
-  ) {
-    stmts.push(
-      c.env.DB.prepare(
-        `UPDATE accounts SET balance = balance + ? WHERE id = ? AND profile_id = ?`
-      ).bind(balanceValue, resolvedTransferAccountId, pid)
-    );
-  }
+  // What the row moves, in base currency so balances stay in one currency even for
+  // foreign-currency transactions (recompute-balances.ts): a move dated after its account's latest
+  // anchor moves the balance, one on or before it changes that anchor's drift instead. Scoped to
+  // the single active write profile (`pid`), NOT the full selected set: the row is written to
+  // `pid`, its accounts were checked to belong to it, and local-first scopes its balance moves the
+  // same way (audit #3 / H-03).
+  stmts.push(
+    ...moveStatements(
+      c.env.DB,
+      rowMoves({
+        type,
+        amount,
+        amount_local: amount_local ?? amount,
+        account_id: resolvedAccountId,
+        transfer_account_id: resolvedTransferAccountId,
+        date,
+      }),
+      pid
+    )
+  );
   const [insertResult] = await c.env.DB.batch(stmts);
 
   // Return the created transaction with all fields including timestamps.
@@ -1130,70 +1086,37 @@ transactionsRoutes.put('/api/transactions/:id', requireAuth, async (c) => {
   if (updates.length === 0) return c.json({ ok: true });
 
   // The pre-fetched oldTx shares the UPDATE's WHERE clause, so a missing row means 404 — check it
-  // up front so the reverse / row-update / re-apply run as one atomic batch. Previously these were
-  // separate awaited writes with a hand-rolled "undo on 0 changes" compensation; a failure or
-  // eviction between them permanently drifted account balances.
-  // Use base-currency value for all balance math (matches create + delete paths).
-  const oldV = baseAmount(oldTx);
-
+  // up front so the row update and the balances it moves run as one atomic batch. Previously
+  // these were separate awaited writes with a hand-rolled "undo on 0 changes" compensation; a
+  // failure or eviction between them permanently drifted account balances.
   updates.push("updated_at = datetime('now')");
   params.push(id, pid);
 
   const stmts: D1PreparedStatement[] = [];
 
-  // Guarded on the row still being what the reversal below was computed from — see unchangedSince.
+  // Guarded on the row still being what the moves below were worked out from — see unchangedSince.
   const guard = unchangedSince(oldTx, id, pid);
-  const bal = (delta: number, accId: number) =>
-    c.env.DB.prepare(
-      `UPDATE accounts SET balance = balance + ? WHERE id = ? AND profile_id = ? AND ${guard.sql}`
-    ).bind(delta, accId, pid, ...guard.binds);
 
-  // Reverse old transaction effect on old account(s). Balance mutations are scoped to the single
-  // write profile `pid` (the row lives in `pid`; local scopes deltas the same way) — NOT the full
-  // selected set, which on legacy cross-linked data could move another profile's balance (#3).
-  if (oldTx.account_id) {
-    if (oldTx.type === 'transfer' && oldTx.transfer_account_id) {
-      stmts.push(bal(oldV, oldTx.account_id), bal(-oldV, oldTx.transfer_account_id));
-    } else if (oldTx.type === 'transfer') {
-      stmts.push(bal(oldV, oldTx.account_id));
-    } else if (oldTx.type === 'income' || oldTx.type === 'expense') {
-      stmts.push(bal(oldTx.type === 'income' ? -oldV : oldV, oldTx.account_id));
-    }
-  }
-  // Reverse old transfer TO effect (money added to transfer_account_id).
-  if (oldTx.transfer_account_id && oldTx.type === 'transfer' && !oldTx.account_id) {
-    stmts.push(bal(-oldV, oldTx.transfer_account_id));
-  }
-
-  // Apply new transaction effect on account(s).
-  const newAccountId = patch.account_id !== undefined ? patch.account_id : oldTx.account_id;
-  const newTransferAccountId =
-    patch.transfer_account_id !== undefined ? patch.transfer_account_id : oldTx.transfer_account_id;
-  const newType = patch.type ?? oldTx.type;
-  const newAmount = patch.amount ?? oldTx.amount;
-  // Compute the base-currency amount for the new balance effect, matching the reversal
-  // logic: the local amount the edit writes (given, or moved with the amount above); the new raw
-  // amount when there is none; otherwise the old base-currency value.
-  const newAmountLocal =
-    patch.amount_local !== undefined
-      ? (patch.amount_local ?? newAmount)
-      : patch.amount !== undefined
-        ? newAmount
-        : baseAmount(oldTx);
-  // No invariant check here: the edit check judged the row the edit leaves behind whenever the
-  // edit changed how it moves money (shared/transactionSchema.ts).
-  if (newAccountId) {
-    if (newType === 'transfer' && newTransferAccountId) {
-      stmts.push(bal(-newAmountLocal, newAccountId), bal(newAmountLocal, newTransferAccountId));
-    } else if (newType === 'transfer') {
-      stmts.push(bal(-newAmountLocal, newAccountId));
-    } else if (newType === 'income' || newType === 'expense') {
-      stmts.push(bal(newType === 'income' ? newAmountLocal : -newAmountLocal, newAccountId));
-    }
-  }
-  if (!newAccountId && newTransferAccountId && newType === 'transfer') {
-    stmts.push(bal(newAmountLocal, newTransferAccountId));
-  }
+  // Undo what the row moved, then apply what it moves once edited, in base currency, each move
+  // only when it is dated after its account's latest anchor (recompute-balances.ts). Scoped to the
+  // single write profile `pid` (the row lives in `pid`; local scopes deltas the same way) — NOT
+  // the full selected set, which on legacy cross-linked data could move another profile's balance
+  // (#3). No invariant check here: the edit check judged the row the edit leaves behind whenever
+  // the edit changed how it moves money (shared/transactionSchema.ts).
+  const before = ledgerRowOf(oldTx);
+  const after = {
+    ...before,
+    type: patch.type ?? before.type,
+    amount: patch.amount ?? before.amount,
+    amount_local: patch.amount_local !== undefined ? patch.amount_local : before.amount_local,
+    account_id: patch.account_id !== undefined ? patch.account_id : before.account_id,
+    transfer_account_id:
+      patch.transfer_account_id !== undefined
+        ? patch.transfer_account_id
+        : before.transfer_account_id,
+    date: patch.date ?? before.date,
+  };
+  stmts.push(...moveStatements(c.env.DB, [...undoneMoves(before), ...rowMoves(after)], pid, guard));
   // A half whose transfer can no longer be reversed: the edit drops the link on both halves.
   if (unlink.length > 0) stmts.push(unlinkTransferGroups(c.env.DB, unlink, guard));
 
@@ -1203,9 +1126,10 @@ transactionsRoutes.put('/api/transactions/:id', requireAuth, async (c) => {
       `UPDATE transactions SET ${updates.join(', ')} WHERE id = ? AND profile_id = ? AND ${guard.sql}`
     ).bind(...params, ...guard.binds)
   );
+  const rowAt = stmts.length - 1;
 
   const results = await c.env.DB.batch(stmts);
-  if ((results[results.length - 1]?.meta?.changes ?? 0) === 0) {
+  if ((results[rowAt]?.meta?.changes ?? 0) === 0) {
     throw new HttpError(409, CONCURRENT_EDIT);
   }
 
@@ -1233,7 +1157,9 @@ transactionsRoutes.delete('/api/transactions/:id', requireAuth, async (c) => {
   // Fetch full tx before delete for account reversal and goal recalc.
   const tx = await db.first<TxRow>(
     c.env.DB,
-    'SELECT category_id, account_id, transfer_account_id, type, amount, amount_local, transfer_group_id FROM transactions WHERE id = ? AND profile_id = ?',
+    `SELECT category_id, account_id, transfer_account_id, type, amount, amount_local,
+            transfer_group_id, date, transfer_date
+       FROM transactions WHERE id = ? AND profile_id = ?`,
     id,
     pid
   );
@@ -1243,44 +1169,33 @@ transactionsRoutes.delete('/api/transactions/:id', requireAuth, async (c) => {
   if (!tx) throw new HttpError(404, 'Not found');
   const unlink = await halvesToUnlink(c, [{ ...tx, id: Number(id) }]);
 
-  const v = baseAmount(tx);
-  // Same guard as the edit path: the reversal below is computed from a row read before the write,
-  // so a delete racing an edit would reverse an amount the row no longer has. See unchangedSince.
+  // Same guard as the edit path: the moves below are worked out from a row read before the write,
+  // so a delete racing an edit would undo an amount the row no longer has. See unchangedSince.
   const guard = unchangedSince(tx, id, pid);
-  const bal = (delta: number, accId: number) =>
-    c.env.DB.prepare(
-      `UPDATE accounts SET balance = balance + ? WHERE id = ? AND profile_id = ? AND ${guard.sql}`
-    ).bind(delta, accId, pid, ...guard.binds);
 
-  const stmts: D1PreparedStatement[] = [];
-  // Reverse transaction effect on linked account(s). Scoped to the single write profile `pid`
-  // (the row was fetched WHERE profile_id = pid; local reverses deltas the same way) — NOT the
-  // full selected set, which on legacy cross-linked data could move another profile's balance (#3).
-  if (tx.account_id) {
-    if (tx.type === 'transfer' && tx.transfer_account_id) {
-      stmts.push(bal(v, tx.account_id), bal(-v, tx.transfer_account_id));
-    } else if (tx.type === 'transfer') {
-      stmts.push(bal(v, tx.account_id));
-    } else if (tx.type === 'income' || tx.type === 'expense') {
-      stmts.push(bal(tx.type === 'income' ? -v : v, tx.account_id));
-    }
-  }
-  // Reverse transfer TO effect (remove money added to transfer_account_id).
-  if (tx.transfer_account_id && tx.type === 'transfer' && !tx.account_id) {
-    stmts.push(bal(-v, tx.transfer_account_id));
-  }
+  // Undo what the row moved, each move only when it is dated after its account's latest anchor
+  // (recompute-balances.ts). Scoped to the single write profile `pid` (the row was fetched WHERE
+  // profile_id = pid; local reverses deltas the same way) — NOT the full selected set, which on
+  // legacy cross-linked data could move another profile's balance (#3).
+  const stmts: D1PreparedStatement[] = moveStatements(
+    c.env.DB,
+    undoneMoves(ledgerRowOf(tx)),
+    pid,
+    guard
+  );
   // A half whose transfer can no longer be reversed: the other half stays, without its link.
   if (unlink.length > 0) stmts.push(unlinkTransferGroups(c.env.DB, unlink, guard));
 
-  // The DELETE goes last, so the reversals above still saw the row they were computed from.
+  // The DELETE goes last, so the moves above still saw the row they were worked out from.
   stmts.push(
     c.env.DB.prepare(
       `DELETE FROM transactions WHERE id = ? AND profile_id = ? AND ${guard.sql}`
     ).bind(id, pid, ...guard.binds)
   );
+  const rowAt = stmts.length - 1;
 
   const results = await c.env.DB.batch(stmts);
-  if ((results[results.length - 1]?.meta?.changes ?? 0) === 0) {
+  if ((results[rowAt]?.meta?.changes ?? 0) === 0) {
     throw new HttpError(409, CONCURRENT_EDIT);
   }
 
@@ -1318,10 +1233,10 @@ transactionsRoutes.delete('/api/transactions', requireAuth, async (c) => {
     c.env.DB.prepare('DELETE FROM transfer_reviews WHERE profile_id = ?').bind(pid),
     c.env.DB.prepare('DELETE FROM transaction_sources WHERE profile_id = ?').bind(pid),
     c.env.DB.prepare('DELETE FROM transactions WHERE profile_id = ?').bind(pid),
-    // Reset only the active write profile's account balances to starting_balance.
-    c.env.DB.prepare(
-      'UPDATE accounts SET balance = COALESCE(starting_balance, 0) WHERE profile_id = ?'
-    ).bind(pid),
+    // Only the active write profile's balances, worked out again with no rows left: each account's
+    // latest balance anchor, or its starting balance when it has none. The anchors stay: they are
+    // balances the person saw, not rows.
+    profileBalanceRefreshStatement(c.env.DB, pid),
   ]);
   return c.json({ ok: true, message: 'All transactions deleted' });
 });

@@ -7,7 +7,9 @@ import {
   computeInterProfileBalances,
   validateCrossProfileTransferInput,
 } from '../../../../../shared/crossProfileTransfer'
+import { toCents } from '../../../../../shared/money'
 import { localToday } from '../../../utils/period'
+import { ANCHORS_STORE, countingDeltas, latestAnchorDays } from '../anchorStore'
 import { ensureBaseCurrency } from '../baseCurrency'
 import {
   getDB,
@@ -155,7 +157,7 @@ export async function crossProfileTransferCreate(body: unknown): Promise<Respons
   // Both halves and both balances in one transaction, as the Worker writes them in one batch: a
   // failure part way (a full disk, a tab closed mid-save) leaves nothing behind, never one half
   // without its partner. The balances are read inside it, so a write in between is not lost.
-  const tx = db.transaction(['transactions', 'accounts'], 'readwrite')
+  const tx = db.transaction(['transactions', 'accounts', ANCHORS_STORE], 'readwrite')
   let outId: IDBValidKey
   let inId: IDBValidKey
   try {
@@ -169,8 +171,22 @@ export async function crossProfileTransferCreate(body: unknown): Promise<Respons
     const accounts = tx.objectStore('accounts')
     const from = (await accounts.get(input.fromAccountId)) ?? fromAcct
     const to = (await accounts.get(input.toAccountId)) ?? toAcct
-    await accounts.put({ ...from, balance: (from.balance || 0) - input.amount })
-    await accounts.put({ ...to, balance: (to.balance || 0) + input.amount })
+    // A half dated on or before its account's latest anchor moves that anchor's drift, not the
+    // balance (shared/balanceAnchors.ts).
+    const moves = countingDeltas(
+      [
+        { accountId: input.fromAccountId, delta: -input.amount, date: input.date },
+        { accountId: input.toAccountId, delta: input.amount, date: input.date },
+      ],
+      await latestAnchorDays(tx.objectStore(ANCHORS_STORE), [
+        input.fromAccountId,
+        input.toAccountId,
+      ])
+    )
+    for (const move of moves) {
+      const acct = move.accountId === input.fromAccountId ? from : to
+      await accounts.put({ ...acct, balance: toCents((acct.balance || 0) + move.delta) })
+    }
     await tx.done
   } catch (err) {
     abandon(tx)
@@ -212,7 +228,10 @@ export async function crossProfileTransferDelete(
 
   // Both halves and both balances in one transaction, as the Worker reverses them in one batch.
   const db = await getDB()
-  const tx = db.transaction(['transactions', 'accounts', SOURCES_STORE, REVIEWS_STORE], 'readwrite')
+  const tx = db.transaction(
+    ['transactions', 'accounts', SOURCES_STORE, REVIEWS_STORE, ANCHORS_STORE],
+    'readwrite'
+  )
   let legs: CrossProfileLeg[]
   try {
     const transactions = tx.objectStore('transactions')
@@ -220,14 +239,23 @@ export async function crossProfileTransferDelete(
     legs = ((await transactions.getAll()) as unknown as CrossProfileLeg[]).filter(
       (t) => t.transfer_group_id === groupId
     )
+    const latest = await latestAnchorDays(
+      tx.objectStore(ANCHORS_STORE),
+      legs.flatMap((leg) => (leg.account_id ? [leg.account_id] : []))
+    )
     for (const leg of legs) {
       const val = typeof leg.amount_local === 'number' ? leg.amount_local : leg.amount
       if (leg.account_id) {
         const acct = await accounts.get(leg.account_id)
         if (acct && acct.profile_id === leg.profile_id) {
           const reverseDelta = leg.type === 'expense' ? val : leg.type === 'income' ? -val : 0
-          if (reverseDelta !== 0) {
-            await accounts.put({ ...acct, balance: (acct.balance || 0) + reverseDelta })
+          // A half dated on or before its account's latest anchor never moved the balance.
+          const counts = countingDeltas(
+            [{ accountId: leg.account_id, delta: reverseDelta, date: leg.date }],
+            latest
+          )
+          if (reverseDelta !== 0 && counts.length > 0) {
+            await accounts.put({ ...acct, balance: toCents((acct.balance || 0) + reverseDelta) })
           }
         }
       }

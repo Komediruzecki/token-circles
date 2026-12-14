@@ -87,3 +87,31 @@ SELECT profile_id, account_id, day, balance - total, currency, 'migrated', datet
        datetime('now')
   FROM opening
  WHERE day IS NOT NULL AND (first_day IS NULL OR day < first_day);
+
+-- An account that got no anchor keeps the rule from before anchors: its starting balance plus every
+-- row. Where its stored balance had drifted from that (older data stored a new account's balance
+-- apart from its starting balance), the starting balance takes up the difference, so its balance
+-- does not change either.
+UPDATE accounts SET starting_balance = ROUND(balance
+       - COALESCE((SELECT SUM(CASE WHEN t.type = 'income' THEN COALESCE(t.amount_local, t.amount)
+                                   ELSE -COALESCE(t.amount_local, t.amount) END)
+                     FROM transactions t
+                    WHERE t.account_id = accounts.id
+                      AND t.type IN ('income', 'expense', 'transfer')), 0)
+       - COALESCE((SELECT SUM(COALESCE(t.amount_local, t.amount))
+                     FROM transactions t
+                    WHERE t.transfer_account_id = accounts.id
+                      AND (t.type = 'transfer' OR (t.type = 'income' AND t.account_id IS NULL))), 0),
+       2)
+ WHERE NOT EXISTS (SELECT 1 FROM account_anchors x WHERE x.account_id = accounts.id)
+   AND ABS(balance
+       - COALESCE((SELECT SUM(CASE WHEN t.type = 'income' THEN COALESCE(t.amount_local, t.amount)
+                                   ELSE -COALESCE(t.amount_local, t.amount) END)
+                     FROM transactions t
+                    WHERE t.account_id = accounts.id
+                      AND t.type IN ('income', 'expense', 'transfer')), 0)
+       - COALESCE((SELECT SUM(COALESCE(t.amount_local, t.amount))
+                     FROM transactions t
+                    WHERE t.transfer_account_id = accounts.id
+                      AND (t.type = 'transfer' OR (t.type = 'income' AND t.account_id IS NULL))), 0)
+       - COALESCE(starting_balance, 0)) >= 0.005;

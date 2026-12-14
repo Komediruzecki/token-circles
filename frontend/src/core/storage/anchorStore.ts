@@ -15,6 +15,7 @@ import {
   openingAnchorFor,
   rowEffects,
 } from '../../../../shared/balanceAnchors'
+import { toCents } from '../../../../shared/money'
 import type { AnchorLike, LedgerRow, RowEffect } from '../../../../shared/balanceAnchors'
 
 /** The store of anchors, the Worker's account_anchors. */
@@ -158,14 +159,26 @@ export async function writeOpeningAnchors(
     }
   }
   for (const account of accounts) {
-    const settings: Record<string, unknown> = {}
-    if (account.drift_tolerance === undefined) settings.drift_tolerance = null
-    if (account.drift_check === undefined) settings.drift_check = defaultDriftCheck(account.type)
-    if (Object.keys(settings).length > 0) await stores.accounts.put({ ...account, ...settings })
+    const changes: Record<string, unknown> = {}
+    if (account.drift_tolerance === undefined) changes.drift_tolerance = null
+    if (account.drift_check === undefined) changes.drift_check = defaultDriftCheck(account.type)
+    const effects = effectsOf.get(account.id as number) ?? []
     const opening = openingAnchorFor(
       { balance: Number(account.balance) || 0, starting_date: account.starting_date ?? null },
-      effectsOf.get(account.id as number) ?? []
+      effects
     )
+    if (opening === null) {
+      // No anchor: the account keeps the rule from before anchors, its starting balance plus every
+      // row. Where its stored balance had drifted from that, the starting balance takes up the
+      // difference, so its balance does not change either (migration 0048 does the same).
+      const start = toCents(
+        (Number(account.balance) || 0) - effects.reduce((sum, e) => sum + e.delta, 0)
+      )
+      if (Math.abs(start - (Number(account.starting_balance) || 0)) >= 0.005) {
+        changes.starting_balance = start
+      }
+    }
+    if (Object.keys(changes).length > 0) await stores.accounts.put({ ...account, ...changes })
     if (opening === null) continue
     await stores.anchors.add({
       profile_id: account.profile_id,
