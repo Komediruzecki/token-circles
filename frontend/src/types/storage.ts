@@ -17,7 +17,8 @@ export interface StorageAdapter {
   createTransaction(tx: Transaction): Promise<number>
   updateTransaction(id: number, tx: Partial<Transaction>): Promise<void>
   deleteTransaction(id: number): Promise<void>
-  bulkDeleteTransactions(ids: number[]): Promise<void>
+  /** Deletes the rows named, and answers how many it deleted. */
+  bulkDeleteTransactions(ids: number[]): Promise<number>
   deleteAllTransactions(): Promise<void>
 
   // Category management

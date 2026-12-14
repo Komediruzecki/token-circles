@@ -575,8 +575,9 @@ export async function transactionsBulk(body: unknown, headers?: HeadersInit): Pr
       // The soft lock (decision 4), over the whole selection before anything is written.
       const locked = await checkedPeriodRefusal(moves, [], confirmsCheckChange(data))
       if (locked) return json(locked, 409)
-      if (owned.length > 0) await adapter.bulkDeleteTransactions(owned)
-      return json({ ok: true, deleted: owned.length })
+      // The count is of the rows deleted, as the Worker answers it.
+      const deleted = owned.length > 0 ? await adapter.bulkDeleteTransactions(owned) : 0
+      return json({ ok: true, deleted })
     }
 
     if (action === 'update') {
