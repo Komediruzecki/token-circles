@@ -11,6 +11,7 @@ import {
 } from '../../../shared/transactionSources';
 import { HttpError, accept } from '../http';
 import * as db from '../db';
+import { ROWS_CHANGED } from '../../../shared/rowGuard';
 import {
   bankImportRulesPayload,
   loadProfileBankImportRules,
@@ -135,7 +136,11 @@ defineTool({
     // The batch's source records go with its rows, as the Import page's undo removes them
     // (routes/import-logs.ts): kept, they would mark every row deleted, and importing the file
     // again would skip them all.
-    const { deleted, changed } = await importBatchDeletes(c.env.DB, profileId, args.importId);
+    const { deleted, changed, changedElsewhere } = await importBatchDeletes(
+      c.env.DB,
+      profileId,
+      args.importId
+    );
     // Account balances are stored, not derived, so deleting rows without this leaves every
     // touched account silently wrong. routes/import-logs.ts does exactly the same after its
     // own batch delete; this mirrors it.
@@ -150,6 +155,8 @@ defineTool({
         accounts.map((r) => r.id)
       );
     }
+    // Another device changed a linked row meanwhile: nothing was deleted and the log stays.
+    if (changedElsewhere) throw new HttpError(409, ROWS_CHANGED);
     await db.run(
       c.env.DB,
       'DELETE FROM import_logs WHERE profile_id = ? AND import_id = ?',

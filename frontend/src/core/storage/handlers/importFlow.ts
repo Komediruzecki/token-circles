@@ -19,6 +19,7 @@ import {
 import { checkSheetFetch, SHEET_UNREADABLE } from '../../../../../shared/importSourceSchema'
 import { IMPORT_UPLOAD_MESSAGES, uploadRefusal } from '../../../../../shared/importUpload'
 import { refusalOf } from '../../../../../shared/refusal'
+import { rowAsRead, ROWS_CHANGED, stillAsRead } from '../../../../../shared/rowGuard'
 import { importPageSourceOf } from '../../../../../shared/transactionSources'
 import { transferPairKey, waitingPairKey } from '../../../../../shared/transferLinks'
 import {
@@ -702,6 +703,22 @@ export async function importExecute(body: unknown): Promise<Response> {
         const acctStore = tx.objectStore('accounts')
         const sourceStore = tx.objectStore(SOURCES_STORE)
         const reviewStore = tx.objectStore(REVIEWS_STORE)
+        // A stored row this import links into is read again inside the write, as the Worker's
+        // statements check it (shared/rowGuard.ts): when another device has changed or deleted
+        // it since the plan read it, nothing of the import's rows is written.
+        const readById = new Map(existingTxns.map((t) => [t.id as number, t]))
+        for (const link of plan.links) {
+          if (!link.update || 'index' in link.kept) continue
+          const read = readById.get(link.kept.transactionId) as
+            (Record<string, unknown> & { id: number }) | undefined
+          const again = (await txStore.get(link.kept.transactionId)) as
+            (Record<string, unknown> & { id: number }) | undefined
+          if (!read || !stillAsRead(rowAsRead(read), again)) {
+            tx.abort()
+            await tx.done.catch(() => undefined)
+            return json({ error: ROWS_CHANGED }, 409)
+          }
+        }
         // Each move with the day it counts on: a row dated on or before its account's latest
         // anchor moves that anchor's drift, not the balance (shared/balanceAnchors.ts).
         const deltas: Array<{ accountId: number; delta: number; date: string }> = []

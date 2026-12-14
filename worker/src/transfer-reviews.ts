@@ -3,6 +3,8 @@
 // routes (routes/transfer-reviews.ts) and the MCP tools (mcp/tools-transfers.ts) run these.
 import * as db from './db';
 import { recomputeBalancesForAccounts } from './recompute-balances';
+import { GUARD_READ_COLUMNS, landed, rowsStillAsRead } from './row-guard';
+import type { Guard } from './recompute-balances';
 import { loadProfileBankImportRules } from './bank-import-rules';
 import { resolveProfileBaseCurrency } from './base-currency';
 import { getCategoryIcon, NEW_CATEGORY_COLORS } from './routes/imports';
@@ -36,6 +38,8 @@ import type {
 } from '../../shared/transferReviews';
 import type { PlannedRow } from '../../shared/importPlan';
 import { effectiveLinkSettings, TRANSFER_REVIEW_MESSAGES } from '../../shared/transferLinks';
+import { ROWS_CHANGED, rowAsRead } from '../../shared/rowGuard';
+import type { RowAsRead } from '../../shared/rowGuard';
 import type {
   LinkSettings,
   TransferDecision,
@@ -50,18 +54,24 @@ const IDS_PER_STATEMENT = 90;
 
 const TRANSACTION_COLUMNS = `id, date, description, amount, currency, type, account_id,
   transfer_account_id, category_id, notes, transfer_date, import_id, reconciled, reconciled_at,
-  transfer_reconciled, transfer_reconciled_at`;
+  transfer_reconciled, transfer_reconciled_at, ${GUARD_READ_COLUMNS}`;
+
+/** A stored row as a plan reads it: what the plan needs, and what its write's guard checks. */
+type StoredTransaction = ReviewTransaction & {
+  amount_local?: number | null;
+  updated_at?: string | null;
+};
 
 async function transactionsById(
   DB: D1Database,
   pid: number,
   ids: Iterable<number | null>
-): Promise<Map<number, ReviewTransaction>> {
+): Promise<Map<number, StoredTransaction>> {
   const wanted = [...new Set([...ids].filter((id): id is number => id !== null))];
-  const out = new Map<number, ReviewTransaction>();
+  const out = new Map<number, StoredTransaction>();
   for (let i = 0; i < wanted.length; i += IDS_PER_STATEMENT) {
     const group = wanted.slice(i, i + IDS_PER_STATEMENT);
-    for (const row of await db.all<ReviewTransaction>(
+    for (const row of await db.all<StoredTransaction>(
       DB,
       `SELECT ${TRANSACTION_COLUMNS} FROM transactions
         WHERE profile_id = ? AND id IN (${group.map(() => '?').join(', ')})`,
@@ -121,50 +131,42 @@ export async function listTransferReviews(DB: D1Database, pid: number) {
 }
 
 /**
- * One link, in one batch: the kept row becomes the transfer, the other row's sources and tags move
- * onto it, the item is stored as linked, the other open items naming either row close (neither row
- * can pair with anything else now), and the other row is deleted.
+ * One link, in one batch: the other row's sources and tags move onto the kept row, the item is
+ * stored as linked, the other open items naming either row close (neither row can pair with
+ * anything else now), the kept row becomes the transfer, and the other row is deleted. Every
+ * statement checks that both rows are still as the plan read them (shared/rowGuard.ts); the two
+ * that change the rows go last, and the delete, last of all, checks the item is now linked. When
+ * the delete changed nothing, no statement did: another device changed a row in between.
  */
-function linkStatements(DB: D1Database, pid: number, plan: ReviewLinkPlan): D1PreparedStatement[] {
+function linkStatements(
+  DB: D1Database,
+  pid: number,
+  plan: ReviewLinkPlan,
+  read: readonly RowAsRead[]
+): D1PreparedStatement[] {
   const k = plan.kept;
   const r = plan.record;
+  const guard = rowsStillAsRead(read, pid);
+  const other = rowsStillAsRead(
+    read.filter((row) => row.id === plan.otherId),
+    pid
+  );
   return [
     DB.prepare(
-      `UPDATE transactions
-          SET type = 'transfer', account_id = ?, transfer_account_id = ?, category_id = NULL,
-              date = ?, transfer_date = ?, description = ?, notes = ?, reconciled = ?,
-              reconciled_at = ?, transfer_reconciled = ?, transfer_reconciled_at = ?,
-              updated_at = datetime('now')
-        WHERE id = ? AND profile_id = ?`
-    ).bind(
-      k.account_id,
-      k.transfer_account_id,
-      k.date,
-      k.transfer_date,
-      k.description,
-      k.notes,
-      k.reconciled,
-      k.reconciled_at,
-      k.transfer_reconciled,
-      k.transfer_reconciled_at,
-      plan.keptId,
-      pid
-    ),
-    DB.prepare(
       `UPDATE transaction_sources SET transaction_id = ?, updated_at = datetime('now')
-        WHERE transaction_id = ? AND profile_id = ? AND status = 'active'`
-    ).bind(plan.keptId, plan.otherId, pid),
+        WHERE transaction_id = ? AND profile_id = ? AND status = 'active' AND ${guard.sql}`
+    ).bind(plan.keptId, plan.otherId, pid, ...guard.binds),
     DB.prepare(
       `INSERT OR IGNORE INTO transaction_tags (transaction_id, tag_id)
-       SELECT ?, tag_id FROM transaction_tags WHERE transaction_id = ?`
-    ).bind(plan.keptId, plan.otherId),
+       SELECT ?, tag_id FROM transaction_tags WHERE transaction_id = ? AND ${guard.sql}`
+    ).bind(plan.keptId, plan.otherId, ...guard.binds),
     DB.prepare(
       `UPDATE transfer_reviews
           SET status = 'linked', first_transaction_id = ?, second_transaction_id = ?,
               proposed_from_account_id = ?, proposed_to_account_id = ?, proposed_amount = ?,
               proposed_currency = ?, proposed_date = ?, proposed_transfer_date = ?,
               proposed_description = ?, detail = ?, decided_at = datetime('now')
-        WHERE id = ? AND profile_id = ?`
+        WHERE id = ? AND profile_id = ? AND ${guard.sql}`
     ).bind(
       r.first_transaction_id,
       r.second_transaction_id,
@@ -177,14 +179,53 @@ function linkStatements(DB: D1Database, pid: number, plan: ReviewLinkPlan): D1Pr
       r.proposed_description,
       r.detail,
       plan.reviewId,
-      pid
+      pid,
+      ...guard.binds
     ),
     DB.prepare(
       `DELETE FROM transfer_reviews
         WHERE profile_id = ? AND status = 'open' AND id <> ?
-          AND (first_transaction_id IN (?, ?) OR second_transaction_id IN (?, ?))`
-    ).bind(pid, plan.reviewId, plan.keptId, plan.otherId, plan.keptId, plan.otherId),
-    DB.prepare('DELETE FROM transactions WHERE id = ? AND profile_id = ?').bind(plan.otherId, pid),
+          AND (first_transaction_id IN (?, ?) OR second_transaction_id IN (?, ?))
+          AND ${guard.sql}`
+    ).bind(
+      pid,
+      plan.reviewId,
+      plan.keptId,
+      plan.otherId,
+      plan.keptId,
+      plan.otherId,
+      ...guard.binds
+    ),
+    DB.prepare(
+      `UPDATE transactions
+          SET type = 'transfer', account_id = ?, transfer_account_id = ?, category_id = NULL,
+              date = ?, transfer_date = ?, description = ?, notes = ?, reconciled = ?,
+              reconciled_at = ?, transfer_reconciled = ?, transfer_reconciled_at = ?,
+              updated_at = datetime('now')
+        WHERE id = ? AND profile_id = ? AND ${guard.sql}`
+    ).bind(
+      k.account_id,
+      k.transfer_account_id,
+      k.date,
+      k.transfer_date,
+      k.description,
+      k.notes,
+      k.reconciled,
+      k.reconciled_at,
+      k.transfer_reconciled,
+      k.transfer_reconciled_at,
+      plan.keptId,
+      pid,
+      ...guard.binds
+    ),
+    // The kept row no longer reads as it did, so this one checks the other row and the item the
+    // statements above stored as linked.
+    DB.prepare(
+      `DELETE FROM transactions
+        WHERE id = ? AND profile_id = ? AND ${other.sql}
+          AND EXISTS (SELECT 1 FROM transfer_reviews
+                       WHERE id = ? AND profile_id = ? AND status = 'linked')`
+    ).bind(plan.otherId, pid, ...other.binds, plan.reviewId, pid),
   ];
 }
 
@@ -229,7 +270,7 @@ async function decide(
     pid,
     targets.flatMap((t) => [t.review.first_transaction_id, t.review.second_transaction_id])
   );
-  const plans: ReviewLinkPlan[] = [];
+  const plans: Array<{ plan: ReviewLinkPlan; read: RowAsRead[] }> = [];
   const used = new Set<number>();
   for (const [i, target] of targets.entries()) {
     const { review } = target;
@@ -261,7 +302,10 @@ async function decide(
     }
     used.add(plan.keptId);
     used.add(plan.otherId);
-    plans.push(plan);
+    plans.push({
+      plan,
+      read: [plan.keptId, plan.otherId].map((id) => rowAsRead(transactions.get(id)!)),
+    });
     result.linked.push({
       review_id: review.id,
       transaction_id: plan.keptId,
@@ -269,10 +313,23 @@ async function decide(
     });
   }
   if (!dryRun && plans.length > 0) {
-    for (const plan of plans) await DB.batch(linkStatements(DB, pid, plan));
+    const applied: ReviewLinkPlan[] = [];
+    for (const [i, { plan, read }] of plans.entries()) {
+      const statements = linkStatements(DB, pid, plan, read);
+      if (landed(await DB.batch(statements), statements.length - 1)) {
+        applied.push(plan);
+        continue;
+      }
+      // Another device changed a row since it was read: nothing of this link was written.
+      if (i === 0 && strictFirst && plan.reviewId === targets[0]?.review.id) {
+        return { status: 409, body: { error: ROWS_CHANGED } };
+      }
+      result.linked = result.linked.filter((link) => link.review_id !== plan.reviewId);
+      result.skipped.push({ review_id: plan.reviewId, error: ROWS_CHANGED });
+    }
     await recomputeBalancesForAccounts(
       DB,
-      plans.flatMap((plan) => plan.accounts)
+      applied.flatMap((plan) => plan.accounts)
     );
   }
   return { status: 200, body: result };
@@ -455,7 +512,8 @@ function waitingStatements(
   DB: D1Database,
   pid: number,
   rows: ReadonlyArray<HeldRow | null>,
-  settings: LinkSettings
+  settings: LinkSettings,
+  guard: Guard
 ): D1PreparedStatement[] {
   return rows
     .filter((row): row is HeldRow => row !== null)
@@ -466,9 +524,10 @@ function waitingStatements(
               first_source_id, pair_key, proposed_from_account_id, proposed_to_account_id,
               proposed_amount, proposed_currency, proposed_date, proposed_transfer_date,
               proposed_description, reason, detail)
-            VALUES (?, 'waiting', 'open',
+            SELECT ?, 'waiting', 'open',
               (SELECT transaction_id FROM transaction_sources WHERE id = ? AND profile_id = ?),
-              ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+              ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+             WHERE ${guard.sql}
             ON CONFLICT(profile_id, pair_key) DO NOTHING`
       ).bind(
         pid,
@@ -484,20 +543,29 @@ function waitingStatements(
         item.proposed_transfer_date,
         item.proposed_description,
         item.reason,
-        item.detail
+        item.detail,
+        ...guard.binds
       );
     });
 }
 
-/** The kept row put back as it was before linking. */
-function keptRowStatement(DB: D1Database, pid: number, ctx: UnlinkContext): D1PreparedStatement {
+/**
+ * The kept row put back as it was before linking. It changes the row the guard reads, so it goes
+ * last in its batch.
+ */
+function keptRowStatement(
+  DB: D1Database,
+  pid: number,
+  ctx: UnlinkContext,
+  guard: Guard
+): D1PreparedStatement {
   const kept = ctx.kept;
   return DB.prepare(
     `UPDATE transactions
         SET type = ?, account_id = ?, transfer_account_id = ?, category_id = ?, date = ?,
             transfer_date = ?, description = ?, notes = ?, reconciled = ?, reconciled_at = ?,
             transfer_reconciled = ?, transfer_reconciled_at = ?, updated_at = datetime('now')
-      WHERE id = ? AND profile_id = ?`
+      WHERE id = ? AND profile_id = ? AND ${guard.sql}`
   ).bind(
     kept.type,
     kept.account_id,
@@ -512,7 +580,8 @@ function keptRowStatement(DB: D1Database, pid: number, ctx: UnlinkContext): D1Pr
     kept.transfer_reconciled,
     kept.transfer_reconciled_at,
     ctx.transaction.id,
-    pid
+    pid,
+    ...guard.binds
   );
 }
 
@@ -524,7 +593,8 @@ function keptRowStatement(DB: D1Database, pid: number, ctx: UnlinkContext): D1Pr
 function rebuiltRowStatements(
   DB: D1Database,
   pid: number,
-  ctx: UnlinkContext
+  ctx: UnlinkContext,
+  guard: Guard
 ): D1PreparedStatement[] {
   const { row, rebuilt, plan } = ctx;
   return [
@@ -532,7 +602,7 @@ function rebuiltRowStatements(
       `INSERT INTO transactions (description, amount, date, beneficiary, payor, category_id,
           currency, amount_local, means_of_payment, exchange_rate, type, notes, profile_id,
           account_id, transfer_account_id, import_id, reconciled, reconciled_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE ${guard.sql}`
     ).bind(
       row.description,
       row.amount,
@@ -551,12 +621,16 @@ function rebuiltRowStatements(
       rebuilt.transfer_account_id,
       plan.secondSource.import_id ?? null,
       plan.secondCleared.reconciled,
-      plan.secondCleared.reconciled_at
+      plan.secondCleared.reconciled_at,
+      ...guard.binds
     ),
+    // Only off the linked row, and only after the insert above: a source never lands on a row
+    // that is not there.
     DB.prepare(
       `UPDATE transaction_sources SET transaction_id = last_insert_rowid(), updated_at = datetime('now')
-        WHERE id = ? AND profile_id = ?`
-    ).bind(plan.secondSource.id, pid),
+        WHERE id = ? AND profile_id = ? AND transaction_id = ? AND status = 'active'
+          AND ${guard.sql}`
+    ).bind(plan.secondSource.id, pid, ctx.transaction.id, ...guard.binds),
   ];
 }
 
@@ -639,31 +713,35 @@ export async function unlinkTransfer(
     };
   }
   await heldCategoryFor(DB, pid, ctx);
-  const results = await DB.batch([
-    keptRowStatement(DB, pid, ctx),
-    ...rebuiltRowStatements(DB, pid, ctx),
+  // Every statement checks the linked row is still as it was read (shared/rowGuard.ts); the kept
+  // row's update, which changes it, goes last. When that one changed nothing, nothing did.
+  const guard = rowsStillAsRead([rowAsRead(transaction)], pid);
+  const statements = [
+    ...rebuiltRowStatements(DB, pid, ctx, guard),
     plan.recordId !== null
       ? DB.prepare(
           `UPDATE transfer_reviews
               SET status = 'kept_apart', first_transaction_id = ?, first_source_id = ?,
                   second_transaction_id = (SELECT transaction_id FROM transaction_sources WHERE id = ?),
                   second_source_id = ?, decided_at = datetime('now')
-            WHERE id = ? AND profile_id = ?`
+            WHERE id = ? AND profile_id = ? AND ${guard.sql}`
         ).bind(
           transactionId,
           plan.firstSource.id,
           plan.secondSource.id,
           plan.secondSource.id,
           plan.recordId,
-          pid
+          pid,
+          ...guard.binds
         )
       : DB.prepare(
           `INSERT INTO transfer_reviews (profile_id, kind, status, first_transaction_id,
               first_source_id, second_transaction_id, second_source_id, pair_key,
               proposed_amount, proposed_currency, proposed_date, decided_at)
-            VALUES (?, 'pair', 'kept_apart', ?, ?,
+            SELECT ?, 'pair', 'kept_apart', ?, ?,
               (SELECT transaction_id FROM transaction_sources WHERE id = ?), ?, ?, ?, ?, ?,
-              datetime('now'))
+              datetime('now')
+             WHERE ${guard.sql}
             ON CONFLICT(profile_id, pair_key) DO UPDATE SET status = 'kept_apart',
               decided_at = datetime('now')`
         ).bind(
@@ -675,12 +753,18 @@ export async function unlinkTransfer(
           plan.pairKey,
           Math.abs(Number(transaction.amount) || 0),
           transaction.currency ?? '',
-          transaction.date
+          transaction.date,
+          ...guard.binds
         ),
     // A row that comes back as a held sub-account row waits again for the move that funded it.
-    ...waitingStatements(DB, pid, [ctx.held.kept, ctx.held.rebuilt], ctx.linkSettings),
-  ]);
-  const rebuiltId = Number(results[1]?.meta?.last_row_id) || null;
+    ...waitingStatements(DB, pid, [ctx.held.kept, ctx.held.rebuilt], ctx.linkSettings, guard),
+    keptRowStatement(DB, pid, ctx, guard),
+  ];
+  const results = await DB.batch(statements);
+  if (!landed(results, statements.length - 1)) {
+    return { status: 409, body: { error: ROWS_CHANGED } };
+  }
+  const rebuiltId = Number(results[0]?.meta?.last_row_id) || null;
   const reviewId =
     plan.recordId ??
     (
@@ -717,7 +801,7 @@ export async function undoLinksOfImport(
   DB: D1Database,
   pid: number,
   importId: string
-): Promise<number[]> {
+): Promise<{ accounts: number[]; changedElsewhere: boolean }> {
   const own = new Set(
     (
       await db.all<{ id: number }>(
@@ -728,7 +812,7 @@ export async function undoLinksOfImport(
       )
     ).map((s) => s.id)
   );
-  if (own.size === 0) return [];
+  if (own.size === 0) return { accounts: [], changedElsewhere: false };
   const linked = await db.all<TransferReviewRow>(
     DB,
     "SELECT * FROM transfer_reviews WHERE profile_id = ? AND status = 'linked'",
@@ -753,19 +837,27 @@ export async function undoLinksOfImport(
     );
     if ('error' in ctx) continue;
     // The kept row stays when it is another import's; the second row stays when it is. The one
-    // that stays waits again when it comes back as a held sub-account row.
+    // that stays waits again when it comes back as a held sub-account row. Each statement checks
+    // the linked row is still as it was read: the kept row's update, which changes it, goes last,
+    // and the source's move is what the other way round lands. When it changed nothing, another
+    // device changed the row, and the undo stops before deleting anything.
+    const guard = rowsStillAsRead([rowAsRead(transaction)], pid);
+    let moved: boolean;
     if (secondOwn) {
-      await DB.batch([
-        keptRowStatement(DB, pid, ctx),
-        ...waitingStatements(DB, pid, [ctx.held.kept], ctx.linkSettings),
-      ]);
+      const statements = [
+        ...waitingStatements(DB, pid, [ctx.held.kept], ctx.linkSettings, guard),
+        keptRowStatement(DB, pid, ctx, guard),
+      ];
+      moved = landed(await DB.batch(statements), statements.length - 1);
     } else {
       await heldCategoryFor(DB, pid, ctx);
-      await DB.batch([
-        ...rebuiltRowStatements(DB, pid, ctx),
-        ...waitingStatements(DB, pid, [ctx.held.rebuilt], ctx.linkSettings),
-      ]);
+      const statements = [
+        ...rebuiltRowStatements(DB, pid, ctx, guard),
+        ...waitingStatements(DB, pid, [ctx.held.rebuilt], ctx.linkSettings, guard),
+      ];
+      moved = landed(await DB.batch(statements), 1);
     }
+    if (!moved) return { accounts: touched, changedElsewhere: true };
     touched.push(...contextAccounts(ctx));
   }
   const ids = [...own];
@@ -781,5 +873,5 @@ export async function undoLinksOfImport(
     );
   }
   await DB.batch(statements);
-  return touched;
+  return { accounts: touched, changedElsewhere: false };
 }

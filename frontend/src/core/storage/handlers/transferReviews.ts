@@ -10,6 +10,7 @@ import {
 import { SUB_ACCOUNT_CATEGORY } from '../../../../../shared/bankImport/subAccounts'
 import { kindForName } from '../../../../../shared/guidance/kinds'
 import { planImport } from '../../../../../shared/importPlan'
+import { rowAsRead, ROWS_CHANGED, stillAsRead } from '../../../../../shared/rowGuard'
 import {
   effectiveLinkSettings,
   readTransferDecision,
@@ -41,6 +42,7 @@ import { CATEGORY_PALETTE } from './importFlow'
 import { localBankImportRules } from './importRules'
 import type { TransferRuleSet } from '../../../../../shared/bankImport/types'
 import type { PlannedRow } from '../../../../../shared/importPlan'
+import type { RowAsRead } from '../../../../../shared/rowGuard'
 import type { LinkSettings, TransferDecision } from '../../../../../shared/transferLinks'
 import type {
   HeldRow,
@@ -82,15 +84,20 @@ function asTransaction(row: Row): ReviewTransaction {
   }
 }
 
+/** The rows `ids` names, as a decision reads them; `asRead` gets what a write's guard checks. */
 async function transactionsById(
   pid: number,
-  ids: Iterable<number | null>
+  ids: Iterable<number | null>,
+  asRead?: Map<number, RowAsRead>
 ): Promise<Map<number, ReviewTransaction>> {
   const db = await getDB()
   const out = new Map<number, ReviewTransaction>()
   for (const id of new Set([...ids].filter((id): id is number => id !== null))) {
     const row = (await db.get('transactions', id)) as Row | undefined
-    if (row && row.profile_id === pid) out.set(id, asTransaction(row))
+    if (row && row.profile_id === pid) {
+      out.set(id, asTransaction(row))
+      asRead?.set(id, rowAsRead(row as Row & { id: number }))
+    }
   }
   return out
 }
@@ -154,9 +161,11 @@ async function decide(
     return json(result)
   }
   const name = await accountNames(pid)
+  const asRead = new Map<number, RowAsRead>()
   const transactions = await transactionsById(
     pid,
-    targets.flatMap((t) => [t.review.first_transaction_id, t.review.second_transaction_id])
+    targets.flatMap((t) => [t.review.first_transaction_id, t.review.second_transaction_id]),
+    asRead
   )
   const plans: ReviewLinkPlan[] = []
   const used = new Set<number>()
@@ -204,10 +213,24 @@ async function decide(
     const txStore = tx.objectStore('transactions')
     const sourceStore = tx.objectStore(SOURCES_STORE)
     const reviewStore = tx.objectStore(REVIEWS_STORE)
-    for (const plan of plans) {
+    for (const [i, plan] of plans.entries()) {
       const kept = (await txStore.get(plan.keptId)) as Row | undefined
       const other = (await txStore.get(plan.otherId)) as Row | undefined
-      if (!kept || !other) continue
+      // Both rows read again inside the write, as the Worker's statements check them
+      // (shared/rowGuard.ts): another device may have changed one since the plan read it.
+      const unchanged =
+        stillAsRead(asRead.get(plan.keptId)!, kept as Row & { id: number }) &&
+        stillAsRead(asRead.get(plan.otherId)!, other as Row & { id: number })
+      if (!kept || !other || !unchanged) {
+        if (i === 0 && strictFirst && plan.reviewId === targets[0]?.review.id) {
+          tx.abort()
+          await tx.done.catch(() => undefined)
+          return json({ error: ROWS_CHANGED }, 409)
+        }
+        result.linked = result.linked.filter((link) => link.review_id !== plan.reviewId)
+        result.skipped.push({ review_id: plan.reviewId, error: ROWS_CHANGED })
+        continue
+      }
       const tags = [
         ...new Set([
           ...(Array.isArray(kept.tag_ids) ? kept.tag_ids : []),
@@ -553,11 +576,22 @@ export async function transactionUnlink(
   const txStore = tx.objectStore('transactions')
   const sourceStore = tx.objectStore(SOURCES_STORE)
   const reviewStore = tx.objectStore(REVIEWS_STORE)
+  // The linked row and its second source read again inside the write, as the Worker's statements
+  // check them (shared/rowGuard.ts): another device may have changed the row since it was read.
+  const second = (await sourceStore.get(plan.secondSource.id)) as Row | undefined
+  const unchanged = stillAsRead(
+    rowAsRead(transaction as Row & { id: number }),
+    (await txStore.get(id)) as (Row & { id: number }) | undefined
+  )
+  if (!unchanged || second?.transaction_id !== id || second.status !== 'active') {
+    tx.abort()
+    await tx.done.catch(() => undefined)
+    return json({ error: ROWS_CHANGED }, 409)
+  }
   await heldCategoryOf(tx.objectStore('categories'), pid, ctx, new Map())
   await txStore.put(keptRecord(ctx, now))
   const rebuiltId = (await txStore.add(rebuiltRecord(ctx, pid, now))) as number
-  const second = (await sourceStore.get(plan.secondSource.id)) as Row | undefined
-  if (second) await sourceStore.put({ ...second, transaction_id: rebuiltId, updated_at: now })
+  await sourceStore.put({ ...second, transaction_id: rebuiltId, updated_at: now })
   const decision = {
     status: 'kept_apart',
     first_transaction_id: id,
@@ -612,19 +646,23 @@ export async function transactionUnlink(
  * comes apart, and every review item and decision naming one of its sources goes. A row of
  * another import that this one's row was linked into gets its values from before back; a row of
  * another import linked into one of this import's rows is read again from its source and stays.
- * Returns whether any row changed.
+ * `changed`: whether any row changed. `changedElsewhere`: another device changed a linked row
+ * since it was read, and nothing was written (the undo answers 409, as on the Worker).
  */
-export async function undoLinksOfImport(pid: number, importId: string): Promise<boolean> {
+export async function undoLinksOfImport(
+  pid: number,
+  importId: string
+): Promise<{ changed: boolean; changedElsewhere: boolean }> {
   const db = await getDB()
   const own = new Set(
     ((await db.getAllFromIndex(SOURCES_STORE, 'by_profile', pid)) as Row[])
       .filter((source) => source.import_id === importId)
       .map((source) => source.id as number)
   )
-  if (own.size === 0) return false
+  if (own.size === 0) return { changed: false, changedElsewhere: false }
   const reviews = (await db.getAllFromIndex(REVIEWS_STORE, 'by_profile', pid)) as Row[]
   const env = await rereadEnv(pid)
-  const contexts: Array<{ ctx: UnlinkContext; keepKept: boolean }> = []
+  const contexts: Array<{ ctx: UnlinkContext; keepKept: boolean; read: RowAsRead }> = []
   for (const record of reviews as TransferReviewRow[]) {
     if (record.status !== 'linked' || record.first_transaction_id === null) continue
     const firstOwn = record.first_source_id !== null && own.has(record.first_source_id)
@@ -635,7 +673,11 @@ export async function undoLinksOfImport(pid: number, importId: string): Promise<
     if (!transaction || transaction.profile_id !== pid) continue
     const ctx = unlinkContext(env, transaction, await activeSources(transaction.id), record)
     if ('error' in ctx) continue
-    contexts.push({ ctx, keepKept: secondOwn })
+    contexts.push({
+      ctx,
+      keepKept: secondOwn,
+      read: rowAsRead(transaction as Row & { id: number }),
+    })
   }
   const now = new Date().toISOString()
   const tx = db.transaction(
@@ -648,7 +690,19 @@ export async function undoLinksOfImport(pid: number, importId: string): Promise<
   const heldCategories = new Map<string, number>()
   // A row that stays and comes back as a held sub-account row waits again, as on the Worker.
   const waiting: Array<{ held: HeldRow | null; transactionId: number; ctx: UnlinkContext }> = []
-  for (const { ctx, keepKept } of contexts) {
+  for (const { ctx, keepKept, read } of contexts) {
+    // Each linked row read again inside the write (shared/rowGuard.ts): when another device has
+    // changed one, nothing of the undo is written.
+    const second = (await sourceStore.get(ctx.plan.secondSource.id)) as Row | undefined
+    const unchanged = stillAsRead(
+      read,
+      (await txStore.get(ctx.transaction.id)) as (Row & { id: number }) | undefined
+    )
+    if (!unchanged || second?.transaction_id !== ctx.transaction.id) {
+      tx.abort()
+      await tx.done.catch(() => undefined)
+      return { changed: false, changedElsewhere: true }
+    }
     if (keepKept) {
       // The kept row is another import's: it gets its values from before back.
       await txStore.put(keptRecord(ctx, now))
@@ -657,8 +711,7 @@ export async function undoLinksOfImport(pid: number, importId: string): Promise<
       // The second row is another import's: it stays, as its own transaction.
       await heldCategoryOf(tx.objectStore('categories'), pid, ctx, heldCategories)
       const rebuiltId = (await txStore.add(rebuiltRecord(ctx, pid, now))) as number
-      const second = (await sourceStore.get(ctx.plan.secondSource.id)) as Row | undefined
-      if (second) await sourceStore.put({ ...second, transaction_id: rebuiltId, updated_at: now })
+      await sourceStore.put({ ...second, transaction_id: rebuiltId, updated_at: now })
       waiting.push({ held: ctx.held.rebuilt, transactionId: rebuiltId, ctx })
     }
   }
@@ -671,5 +724,5 @@ export async function undoLinksOfImport(pid: number, importId: string): Promise<
     await addWaiting(reviewStore, pid, held, transactionId, ctx.linkSettings, now)
   }
   await tx.done
-  return contexts.length > 0
+  return { changed: contexts.length > 0, changedElsewhere: false }
 }
