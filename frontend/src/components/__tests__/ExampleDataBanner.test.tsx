@@ -1,0 +1,112 @@
+/**
+ * Slim Example data top strip shown only when browsing built-in example profiles in local-first
+ * mode. Never shown on own local-only profiles or while signed in to an account.
+ */
+import { render } from 'solid-js/web'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { setCurrentProfile } from '../../core/appStore'
+import { EXAMPLE_PROFILE_NAMES } from '../../core/demoMode'
+import { ExampleDataBanner } from '../ExampleDataBanner'
+import bannerCss from '../ExampleDataBanner.module.css?raw'
+import type { Profile } from '../../types/models'
+
+let host: HTMLDivElement
+let dispose: (() => void) | undefined
+
+const profile = (id: number, name: string): Profile => ({
+  id,
+  name,
+  created_at: '2026-01-01T00:00:00.000Z',
+})
+
+function mount(serverMode: boolean, onCreateAccount: () => void = () => undefined) {
+  host = document.createElement('div')
+  document.body.appendChild(host)
+  dispose = render(
+    () => <ExampleDataBanner serverMode={serverMode} onCreateAccount={onCreateAccount} />,
+    host
+  )
+}
+
+beforeEach(() => {
+  setCurrentProfile(null)
+})
+
+afterEach(() => {
+  dispose?.()
+  dispose = undefined
+  host?.remove()
+  setCurrentProfile(null)
+})
+
+describe('ExampleDataBanner visibility and action', () => {
+  it.each(EXAMPLE_PROFILE_NAMES)(
+    'shows for %s in local-first mode with a single Create account CTA',
+    (name) => {
+      const onCreateAccount = vi.fn()
+      setCurrentProfile(profile(1, name))
+      mount(false, onCreateAccount)
+
+      const banner = host.querySelector('[data-test-id="example-data-banner"]')
+      expect(banner).not.toBeNull()
+      expect(banner?.textContent).toContain('Example data.')
+      expect(banner?.textContent).toContain('Create an account to sync across devices.')
+
+      // Single compact CTA and no dismiss button.
+      const buttons = host.querySelectorAll('button')
+      expect(buttons).toHaveLength(1)
+      const cta = host.querySelector<HTMLButtonElement>('[data-test-id="example-data-cta"]')
+      expect(cta?.textContent?.trim()).toBe('Create account')
+
+      cta!.click()
+      expect(onCreateAccount).toHaveBeenCalledTimes(1)
+    }
+  )
+
+  it.each(['Personal Profile', 'Our flat', 'Household'])(
+    'stays hidden on own local-only profile %s',
+    (name) => {
+      setCurrentProfile(profile(10, name))
+      mount(false)
+
+      expect(host.querySelector('[data-test-id="example-data-banner"]')).toBeNull()
+    }
+  )
+
+  it('stays hidden when serverMode is true even if a profile shares an example name', () => {
+    setCurrentProfile(profile(1, 'Example Mid Income'))
+    mount(true)
+
+    expect(host.querySelector('[data-test-id="example-data-banner"]')).toBeNull()
+  })
+
+  it('stays hidden when no profile is selected', () => {
+    mount(false)
+
+    expect(host.querySelector('[data-test-id="example-data-banner"]')).toBeNull()
+  })
+
+  it('hides and reappears reactively when switching between example and own local profiles', () => {
+    setCurrentProfile(profile(1, 'Example Mid Income'))
+    mount(false)
+    expect(host.querySelector('[data-test-id="example-data-banner"]')).not.toBeNull()
+
+    setCurrentProfile(profile(4, 'Our flat'))
+    expect(host.querySelector('[data-test-id="example-data-banner"]')).toBeNull()
+
+    setCurrentProfile(profile(2, 'Example High Income'))
+    expect(host.querySelector('[data-test-id="example-data-banner"]')).not.toBeNull()
+  })
+})
+
+describe('ExampleDataBanner stylesheet rules', () => {
+  it('stays flat and in-flow with 44 px mobile touch target and no backdrop-filter', () => {
+    const css = bannerCss.replace(/\/\*[\s\S]*?\*\//g, '')
+    expect(css).toContain('background: var(--card-bg)')
+    expect(css).toContain('border: 1px solid var(--border)')
+    expect(css).not.toContain('backdrop-filter')
+    expect(css).not.toMatch(/position:\s*(?:fixed|sticky)/)
+    expect(css).toContain('@media (max-width: 768px), (pointer: coarse)')
+    expect(css).toContain('min-height: 44px')
+  })
+})

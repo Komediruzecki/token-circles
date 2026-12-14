@@ -241,6 +241,22 @@ describe('local-first', () => {
     }, waitLong)
     expect(gateShown()).toBe(false)
   })
+
+  it('keeps local-first signed out, never shows Logout or Manage Account, and offers one-click Sign In', async () => {
+    await mountApp('serverless')
+
+    await vi.waitFor(() => {
+      expect(appShown()).toBe(true)
+      expect(getCurrentProfile()).not.toBeNull()
+    }, waitLong)
+
+    expect(getIsAuthenticated()).toBe(false)
+    expect(document.querySelector('button[title="Logout"]')).toBeNull()
+    expect(host.textContent).not.toContain('Manage Account')
+    expect(byTestId('household-sign-in')?.textContent?.trim()).toBe('Sign In')
+    expect(byTestId('household-auth-status')?.textContent?.trim()).toBe('Example data')
+    expect(byTestId('example-data-banner')).not.toBeNull()
+  })
 })
 
 describe('whose setup decision the app reads', () => {
