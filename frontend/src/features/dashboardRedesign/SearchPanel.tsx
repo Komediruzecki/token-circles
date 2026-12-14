@@ -1,14 +1,27 @@
 import { createEffect, createMemo, createSignal, For, onMount, Show } from 'solid-js'
-import { fuzzyScoreFields, highlightMatches } from '../../../../shared/fuzzySearch'
+import {
+  fuzzyScoreFields,
+  highlightMatches,
+  normalizeSearchText,
+} from '../../../../shared/fuzzySearch'
 import { buildTransactionFilterHash } from '../../../../shared/transactionFilterUrl'
 import BadgeMedallion from '../../components/BadgeMedallion'
 import { getCategorySvg } from '../../components/CategoryIcon'
 import { ACHIEVEMENTS } from '../../core/achievements/definitions'
 import { snapshot, unlocks } from '../../core/achievementsStore'
-import { api, formatCurrency, formatDate, getLocalCurrency } from '../../core/api'
+import {
+  api,
+  apiGet,
+  formatCurrency,
+  formatDate,
+  formatWholeCurrency,
+  getLocalCurrency,
+} from '../../core/api'
 import { activeProfileId } from '../../core/apiProfileScope'
 import { setPage } from '../../core/appStore'
-import { activeIsTotalsOnly } from '../../core/profileAccess'
+import { usePeriod } from '../../core/periodStore'
+import { activeIsReadOnly, activeIsTotalsOnly } from '../../core/profileAccess'
+import { toRange, toYYYYMM } from '../../utils/period'
 import { matchBrand } from '../subscriptionBrands'
 import styles from './SearchPanel.module.css'
 import type { SearchField } from '../../../../shared/fuzzySearch'
@@ -17,7 +30,7 @@ import type * as Models from '../../types/models'
 import type { DashboardFocus } from './dashboardFocus'
 
 export type SearchScope =
-  'all' | 'transactions' | 'bills' | 'loans' | 'accounts' | 'goals' | 'badges'
+  'all' | 'categories' | 'transactions' | 'bills' | 'loans' | 'accounts' | 'goals' | 'badges'
 
 export interface SearchPanelProps {
   focus: DashboardFocus
@@ -25,8 +38,23 @@ export interface SearchPanelProps {
   onClose: () => void
 }
 
+interface SearchCategory {
+  id: number
+  name: string
+  type?: string
+  color?: string
+  icon?: string | null
+  kind?: string | null
+}
+
+interface CategoryBudgetReadout {
+  allocated: number
+  spent: number
+}
+
 interface SearchRecord {
   id: string
+  kind?: 'category'
   scope: Exclude<SearchScope, 'all'> | 'pages'
   groupLabel: string
   title: string
@@ -35,6 +63,12 @@ interface SearchRecord {
   amountTone?: 'income' | 'expense' | 'neutral'
   iconKind: 'category' | 'brand' | 'badge' | 'account' | 'loan' | 'goal' | 'page'
   iconKey?: string
+  iconName?: string | null
+  categoryId?: number
+  categoryColor?: string
+  allocated?: number
+  spent?: number
+  isExpense?: boolean
   badgeId?: AchievementId
   badgeBand?: Band
   badgeLit?: boolean
@@ -47,6 +81,7 @@ const MAX_RECENT = 4
 const MAX_RESULTS = 20
 
 const money = (amount: number) => formatCurrency(amount, getLocalCurrency())
+const wholeMoney = (amount: number) => formatWholeCurrency(amount, getLocalCurrency())
 
 function loadRecentQueries(): string[] {
   try {
@@ -186,8 +221,9 @@ function focusBoostScope(focus: DashboardFocus): SearchScope | null {
 }
 
 export default function SearchPanel(props: SearchPanelProps) {
+  const { period } = usePeriod()
   let inputRef: HTMLInputElement | undefined
-  const optionRefs: HTMLButtonElement[] = []
+  const optionRefs: HTMLElement[] = []
 
   const [query, setQuery] = createSignal('')
   const [scope, setScope] = createSignal<SearchScope>('all')
@@ -215,16 +251,23 @@ export default function SearchPanel(props: SearchPanelProps) {
       notes?: string | null
     }>
   >(snap?.goals ?? [])
-  const [categories, setCategories] = createSignal<Array<{ id: number; name: string }>>(
-    snap?.categories ?? []
+  const [categories, setCategories] = createSignal<SearchCategory[]>(snap?.categories ?? [])
+  const [categoryBudgets, setCategoryBudgets] = createSignal<Map<number, CategoryBudgetReadout>>(
+    new Map()
   )
 
   onMount(() => {
     inputRef?.focus()
     if (activeIsTotalsOnly()) return
 
-    const hasSeed = transactions().length > 0 || bills().length > 0 || accounts().length > 0
+    const hasSeed =
+      transactions().length > 0 ||
+      bills().length > 0 ||
+      accounts().length > 0 ||
+      categories().length > 0
     if (!hasSeed) setLoading(true)
+
+    const budgetMonth = toYYYYMM(period())
 
     void Promise.allSettled([
       api.getTransactions({ limit: 500 }),
@@ -234,7 +277,10 @@ export default function SearchPanel(props: SearchPanelProps) {
       api.getAccounts(),
       api.getGoals(),
       api.getCategories(),
-    ]).then(([txRes, billRes, recRes, loanRes, accRes, goalRes, catRes]) => {
+      apiGet<Models.ZeroBasedResponse>(
+        `/api/budgets/zero-based?month=${encodeURIComponent(budgetMonth)}`
+      ),
+    ]).then(([txRes, billRes, recRes, loanRes, accRes, goalRes, catRes, budgetRes]) => {
       if (txRes.status === 'fulfilled') {
         const raw = txRes.value as unknown
         const rows = Array.isArray(raw)
@@ -249,7 +295,47 @@ export default function SearchPanel(props: SearchPanelProps) {
       if (loanRes.status === 'fulfilled' && Array.isArray(loanRes.value)) setLoans(loanRes.value)
       if (accRes.status === 'fulfilled' && Array.isArray(accRes.value)) setAccounts(accRes.value)
       if (goalRes.status === 'fulfilled' && Array.isArray(goalRes.value)) setGoals(goalRes.value)
-      if (catRes.status === 'fulfilled' && Array.isArray(catRes.value)) setCategories(catRes.value)
+
+      const loadedCats: SearchCategory[] =
+        catRes.status === 'fulfilled' && Array.isArray(catRes.value) ? catRes.value : categories()
+
+      if (budgetRes.status === 'fulfilled' && budgetRes.value) {
+        const rawAlloc = (budgetRes.value.allocations ?? budgetRes.value.categories ?? []) as Array<
+          Models.ZeroBasedAllocation & {
+            category_icon?: string | null
+          }
+        >
+        const nextBudgets = new Map<number, CategoryBudgetReadout>()
+        const seenIds = new Set(loadedCats.map((c) => c.id))
+        const extraCats: SearchCategory[] = []
+        for (const item of rawAlloc) {
+          if (typeof item.category_id !== 'number') continue
+          nextBudgets.set(item.category_id, {
+            allocated: item.amount || item.allocated || 0,
+            spent: item.spent || 0,
+          })
+          if (!seenIds.has(item.category_id) && item.category_name) {
+            seenIds.add(item.category_id)
+            extraCats.push({
+              id: item.category_id,
+              name: item.category_name,
+              type: 'expense',
+              color: item.category_color,
+              icon: item.category_icon ?? null,
+            })
+          }
+        }
+        setCategoryBudgets(nextBudgets)
+        if (
+          extraCats.length > 0 ||
+          (catRes.status === 'fulfilled' && Array.isArray(catRes.value))
+        ) {
+          setCategories([...loadedCats, ...extraCats])
+        }
+      } else if (catRes.status === 'fulfilled' && Array.isArray(catRes.value)) {
+        setCategories(catRes.value)
+      }
+
       setLoading(false)
     })
   })
@@ -272,12 +358,79 @@ export default function SearchPanel(props: SearchPanelProps) {
     props.onClose()
   }
 
+  const recordRecentQuery = () => {
+    const q = query().trim()
+    if (q) setRecentQueries(saveRecentQuery(q))
+  }
+
+  const jumpToCategoryBudget = (categoryId: number) => {
+    recordRecentQuery()
+    navigatePage('budgets', `#budgets?focusCategory=${categoryId}`)
+  }
+
+  const jumpToCategoryEntries = (categoryId: number) => {
+    recordRecentQuery()
+    const current = period()
+    const { from, to } = toRange(current)
+    const hash = buildTransactionFilterHash(
+      current.preset === 'all' ? { categoryId, period: 'all' } : { categoryId, from, to }
+    )
+    navigatePage('transactions', hash)
+  }
+
   const allRecords = createMemo<SearchRecord[]>(() => {
     const records: SearchRecord[] = []
     const catMap = categoryNameMap()
+    const budgetMap = categoryBudgets()
     const totalsOnly = activeIsTotalsOnly()
+    const readOnly = activeIsReadOnly()
 
     if (!totalsOnly) {
+      // Categories (with live monthly budget & spend readout + direct Budgets/Entries actions)
+      for (const cat of categories()) {
+        const isExpense = cat.type !== 'income' && cat.type !== 'transfer' && cat.type !== 'account'
+        const budget = budgetMap.get(cat.id)
+        const allocated = budget?.allocated ?? 0
+        const spent = budget?.spent ?? 0
+        const pct = allocated > 0 ? Math.round((spent / allocated) * 100) : 0
+        const subtitle = !isExpense
+          ? spent > 0
+            ? `Income · ${wholeMoney(spent)}`
+            : 'Income category'
+          : allocated > 0
+            ? `${wholeMoney(spent)} / ${wholeMoney(allocated)} · ${pct}% used`
+            : `${wholeMoney(spent)} spent · No limit`
+
+        records.push({
+          id: `cat:${cat.id}`,
+          kind: 'category',
+          scope: 'categories',
+          groupLabel: 'Categories',
+          title: cat.name,
+          subtitle,
+          iconKind: 'category',
+          iconKey: cat.name,
+          iconName: cat.icon ?? null,
+          categoryId: cat.id,
+          categoryColor: cat.color,
+          allocated,
+          spent,
+          isExpense,
+          fields: [
+            { text: cat.name, weight: 1.3 },
+            { text: cat.kind ?? '', weight: 0.85 },
+            { text: isExpense ? 'category budget limit' : 'income category', weight: 0.7 },
+          ],
+          onSelect: () => {
+            if (isExpense && !readOnly) {
+              jumpToCategoryBudget(cat.id)
+            } else {
+              jumpToCategoryEntries(cat.id)
+            }
+          },
+        })
+      }
+
       // Transactions (most recent first, capped at 500)
       const sortedTx = [...transactions()]
         .sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id)
@@ -663,15 +816,33 @@ export default function SearchPanel(props: SearchPanelProps) {
     return records
   })
 
+  const showingResults = () => query().trim().length > 0 || scope() !== 'all'
+
   const rankedResults = createMemo(() => {
     const q = query().trim()
-    if (!q) return []
     const activeScope = scope()
+    if (!q) {
+      if (activeScope === 'all') return []
+      const pool = allRecords().filter((rec) => rec.scope === activeScope)
+      if (activeScope === 'categories') {
+        return [...pool]
+          .sort(
+            (a, b) =>
+              Number(Boolean(b.isExpense)) - Number(Boolean(a.isExpense)) ||
+              (b.spent ?? 0) - (a.spent ?? 0) ||
+              (b.allocated ?? 0) - (a.allocated ?? 0) ||
+              a.title.localeCompare(b.title)
+          )
+          .slice(0, MAX_RESULTS)
+      }
+      return pool.slice(0, MAX_RESULTS)
+    }
     const boosted = focusBoostScope(props.focus)
     const pool =
       activeScope === 'all' ? allRecords() : allRecords().filter((rec) => rec.scope === activeScope)
 
     const scored: Array<{ record: SearchRecord; score: number; index: number }> = []
+    const normQuery = normalizeSearchText(q)
     for (let i = 0; i < pool.length; i++) {
       const rec = pool[i]!
       let score = fuzzyScoreFields(q, rec.fields)
@@ -679,6 +850,13 @@ export default function SearchPanel(props: SearchPanelProps) {
       // Contextual tie-breaker boost when the user is searching from a matching focus preset.
       if (activeScope === 'all' && boosted && rec.scope === boosted) {
         score += 0.06
+      }
+      // Exact/prefix category matches surface above individual transactions in All scope.
+      if (activeScope === 'all' && rec.kind === 'category') {
+        const normTitle = normalizeSearchText(rec.title)
+        if (normTitle === normQuery || normTitle.startsWith(normQuery)) {
+          score += 0.14
+        }
       }
       scored.push({ record: rec, score, index: i })
     }
@@ -742,6 +920,7 @@ export default function SearchPanel(props: SearchPanelProps) {
 
   const scopes: ReadonlyArray<{ id: SearchScope; label: string }> = [
     { id: 'all', label: 'All' },
+    { id: 'categories', label: 'Categories' },
     { id: 'transactions', label: 'Transactions' },
     { id: 'bills', label: 'Bills' },
     { id: 'loans', label: 'Loans' },
@@ -774,7 +953,7 @@ export default function SearchPanel(props: SearchPanelProps) {
           type="search"
           class={styles.input}
           value={query()}
-          placeholder="Search entries, bills, loans, accounts, badges..."
+          placeholder="Search categories, entries, bills, loans, accounts..."
           aria-label="Search dashboard records"
           aria-controls="dashboard-search-results"
           aria-activedescendant={
@@ -842,7 +1021,7 @@ export default function SearchPanel(props: SearchPanelProps) {
       </Show>
 
       <Show
-        when={query().trim().length > 0}
+        when={showingResults()}
         fallback={
           <div class={styles.idleWrap} data-test-id="dashboard-search-idle">
             <Show when={recentQueries().length > 0}>
@@ -925,11 +1104,17 @@ export default function SearchPanel(props: SearchPanelProps) {
             when={rankedResults().length > 0}
             fallback={
               <div class={styles.emptyWrap} data-test-id="dashboard-search-empty">
-                <p class={styles.emptyTitle}>No matches for &ldquo;{query().trim()}&rdquo;.</p>
-                <p class={styles.hintText}>
-                  Try another keyword, switch scope to All, or search the full ledger.
+                <p class={styles.emptyTitle}>
+                  {query().trim().length > 0
+                    ? `No matches for "${query().trim()}".`
+                    : 'No items in this section yet.'}
                 </p>
-                <Show when={!activeIsTotalsOnly()}>
+                <p class={styles.hintText}>
+                  {query().trim().length > 0
+                    ? 'Try another keyword, switch scope to All, or search the full ledger.'
+                    : 'Switch scope to All or type a keyword to search across your workspace.'}
+                </p>
+                <Show when={!activeIsTotalsOnly() && query().trim().length > 0}>
                   <button
                     type="button"
                     class={styles.fullSearchBtn}
@@ -951,50 +1136,147 @@ export default function SearchPanel(props: SearchPanelProps) {
             >
               <For each={rankedResults()}>
                 {(rec, idx) => (
-                  <button
-                    ref={(el) => {
-                      optionRefs[idx()] = el
-                    }}
-                    id={`search-opt-${rec.id}`}
-                    type="button"
-                    role="option"
-                    aria-selected={activeIndex() === idx()}
-                    class={styles.resultRow}
-                    classList={{ [styles.resultRowActive]: activeIndex() === idx() }}
-                    data-test-id={`search-result-${rec.id}`}
-                    onMouseEnter={() => {
-                      setActiveIndex(idx())
-                    }}
-                    onClick={() => {
-                      runResult(rec)
-                    }}
-                  >
-                    {renderResultIcon(rec)}
-                    <span class={styles.resultCopy}>
-                      <span class={styles.resultTitle}>
-                        {renderHighlighted(query(), rec.title)}
-                      </span>
-                      <span class={styles.resultSub}>
-                        <span class={styles.resultGroup}>{rec.groupLabel}</span>
-                        <Show when={rec.subtitle}>
-                          <span> · {renderHighlighted(query(), rec.subtitle)}</span>
+                  <Show
+                    when={rec.kind === 'category' ? rec.categoryId : undefined}
+                    fallback={
+                      <button
+                        ref={(el) => {
+                          optionRefs[idx()] = el
+                        }}
+                        id={`search-opt-${rec.id}`}
+                        type="button"
+                        role="option"
+                        aria-selected={activeIndex() === idx()}
+                        class={styles.resultRow}
+                        classList={{ [styles.resultRowActive]: activeIndex() === idx() }}
+                        data-test-id={`search-result-${rec.id}`}
+                        onMouseEnter={() => {
+                          setActiveIndex(idx())
+                        }}
+                        onClick={() => {
+                          runResult(rec)
+                        }}
+                      >
+                        {renderResultIcon(rec)}
+                        <span class={styles.resultCopy}>
+                          <span class={styles.resultTitle}>
+                            {renderHighlighted(query(), rec.title)}
+                          </span>
+                          <span class={styles.resultSub}>
+                            <span class={styles.resultGroup}>{rec.groupLabel}</span>
+                            <Show when={rec.subtitle}>
+                              <span> · {renderHighlighted(query(), rec.subtitle)}</span>
+                            </Show>
+                          </span>
+                        </span>
+                        <Show when={rec.amountText}>
+                          {(amt) => (
+                            <span
+                              class={styles.resultAmount}
+                              classList={{
+                                [styles.amountIncome]: rec.amountTone === 'income',
+                                [styles.amountExpense]: rec.amountTone === 'expense',
+                              }}
+                            >
+                              {amt()}
+                            </span>
+                          )}
                         </Show>
-                      </span>
-                    </span>
-                    <Show when={rec.amountText}>
-                      {(amt) => (
-                        <span
-                          class={styles.resultAmount}
-                          classList={{
-                            [styles.amountIncome]: rec.amountTone === 'income',
-                            [styles.amountExpense]: rec.amountTone === 'expense',
+                      </button>
+                    }
+                  >
+                    {(catId) => {
+                      const allocated = rec.allocated ?? 0
+                      const spent = rec.spent ?? 0
+                      const hasLimit = Boolean(rec.isExpense && allocated > 0)
+                      const barPct = hasLimit
+                        ? Math.min(100, Math.max(0, Math.round((spent / allocated) * 100)))
+                        : 0
+                      const isOver = hasLimit && spent > allocated
+                      return (
+                        <div
+                          ref={(el) => {
+                            optionRefs[idx()] = el
+                          }}
+                          id={`search-opt-${rec.id}`}
+                          role="option"
+                          tabIndex={-1}
+                          aria-selected={activeIndex() === idx()}
+                          class={styles.categoryCard}
+                          classList={{ [styles.categoryCardActive]: activeIndex() === idx() }}
+                          data-test-id={`search-category-${catId()}`}
+                          onMouseEnter={() => {
+                            setActiveIndex(idx())
+                          }}
+                          onClick={() => {
+                            runResult(rec)
                           }}
                         >
-                          {amt()}
-                        </span>
-                      )}
-                    </Show>
-                  </button>
+                          <div class={styles.categoryCardTop}>
+                            <div class={styles.categoryCardLead}>
+                              <span
+                                class={styles.categoryIconCircle}
+                                style={
+                                  rec.categoryColor
+                                    ? { '--cat-accent': rec.categoryColor }
+                                    : undefined
+                                }
+                                aria-hidden="true"
+                              >
+                                {getCategorySvg(rec.title, 15, rec.iconName ?? null)}
+                              </span>
+                              <div class={styles.categoryCardCopy}>
+                                <span
+                                  class={styles.resultTitle}
+                                  data-test-id="search-category-title"
+                                >
+                                  {renderHighlighted(query(), rec.title)}
+                                </span>
+                                <span class={styles.categoryCardSub}>{rec.subtitle}</span>
+                              </div>
+                            </div>
+
+                            <div class={styles.categoryCardActions}>
+                              <Show when={rec.isExpense && !activeIsReadOnly()}>
+                                <button
+                                  type="button"
+                                  class={styles.quickJumpPrimary}
+                                  data-test-id={`search-set-budget-${catId()}`}
+                                  onClick={(e) => {
+                                    e.stopPropagation()
+                                    jumpToCategoryBudget(catId())
+                                  }}
+                                >
+                                  Set budget
+                                </button>
+                              </Show>
+                              <button
+                                type="button"
+                                class={styles.quickJumpGhost}
+                                data-test-id={`search-category-entries-${catId()}`}
+                                onClick={(e) => {
+                                  e.stopPropagation()
+                                  jumpToCategoryEntries(catId())
+                                }}
+                              >
+                                Entries
+                              </button>
+                            </div>
+                          </div>
+
+                          <Show when={hasLimit}>
+                            <div class={styles.categoryTrack} aria-hidden="true">
+                              <div
+                                class={styles.categoryFill}
+                                classList={{ [styles.categoryFillOver]: isOver }}
+                                style={{ width: `${barPct}%` }}
+                              />
+                            </div>
+                          </Show>
+                        </div>
+                      )
+                    }}
+                  </Show>
                 )}
               </For>
             </div>
@@ -1003,6 +1285,17 @@ export default function SearchPanel(props: SearchPanelProps) {
               <span class={styles.resultCount}>
                 {rankedResults().length} {rankedResults().length === 1 ? 'result' : 'results'}
               </span>
+              <Show when={scope() === 'categories' && !activeIsTotalsOnly()}>
+                <button
+                  type="button"
+                  class={styles.footerAction}
+                  onClick={() => {
+                    navigatePage('budgets')
+                  }}
+                >
+                  Open Budgets
+                </button>
+              </Show>
               <Show when={scope() === 'badges'}>
                 <button
                   type="button"
