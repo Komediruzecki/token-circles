@@ -10,6 +10,7 @@
  */
 import { createMemo, createSignal, For, onMount, Show } from 'solid-js'
 import { ChartFrame, ChartTooltip } from '../../components/charts'
+import { GlobalHeaderActions } from '../../components/GlobalUtility/GlobalHeaderActions'
 import PageTitle from '../../components/PageTitle'
 import { currencySymbol } from '../../core/currencies'
 import { signalPageReady } from '../../core/pageTransition'
@@ -341,6 +342,7 @@ export default function CompoundRedesign() {
           >
             Reset defaults
           </button>
+          <GlobalHeaderActions page="compound" />
         </div>
       </header>
 

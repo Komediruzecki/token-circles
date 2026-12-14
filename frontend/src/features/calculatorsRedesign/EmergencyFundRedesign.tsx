@@ -11,6 +11,7 @@
  */
 import { createMemo, createSignal, For, Show } from 'solid-js'
 import { ChartFrame, ChartTooltip } from '../../components/charts'
+import { GlobalHeaderActions } from '../../components/GlobalUtility/GlobalHeaderActions'
 import PageTitle from '../../components/PageTitle'
 import { apiGet } from '../../core/api'
 import { useAppState } from '../../core/appStore'
@@ -350,6 +351,7 @@ export default function EmergencyFundRedesign() {
           >
             Profile baseline
           </button>
+          <GlobalHeaderActions page="emergency" />
         </div>
       </header>
 

@@ -22,6 +22,7 @@ import {
   Show,
 } from 'solid-js'
 import { Field, FormNotice, SubmitButton } from '../../components/form'
+import { GlobalHeaderActions } from '../../components/GlobalUtility/GlobalHeaderActions'
 import SubscriptionCatalogModal from '../../components/SubscriptionCatalogModal'
 import { SubscriptionScanModal } from '../../components/SubscriptionScan'
 import ToggleField from '../../components/ToggleField'
@@ -743,9 +744,9 @@ export default function BillsRedesign() {
           </div>
         </div>
 
-        <Show when={headerAddsShown()}>
-          <Writable>
-            <div class={shell.headerRight}>
+        <div class={shell.headerRight}>
+          <Show when={headerAddsShown()}>
+            <Writable>
               <button
                 type="button"
                 class={shell.btnPrimary}
@@ -757,9 +758,10 @@ export default function BillsRedesign() {
               >
                 {billTab() === 'subscriptions' ? 'Add Subscription' : 'Add Bill'}
               </button>
-            </div>
-          </Writable>
-        </Show>
+            </Writable>
+          </Show>
+          <GlobalHeaderActions page="bills" />
+        </div>
       </header>
 
       <Show when={billsResource.error}>
