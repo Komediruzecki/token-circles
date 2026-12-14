@@ -21,6 +21,7 @@ import { ChunkBoundary } from './components/ChunkBoundary'
 import CommandBar from './components/CommandBar'
 import ConfirmDialog from './components/ConfirmDialog'
 import ConfirmEmailScreen from './components/ConfirmEmailScreen'
+import { ExampleDataBanner } from './components/ExampleDataBanner'
 import GuidedOrbit from './components/GuidedOrbit'
 import KeyboardShortcutsModal from './components/KeyboardShortcutsModal'
 import layoutStyles from './components/Layout.module.css'
@@ -1658,6 +1659,7 @@ export function App() {
                   pages here stay mounted and hidden, so a per-page home would render it once
                   per page. */}
                 <VerifyEmailBanner />
+                <ExampleDataBanner serverMode={serverMode} onCreateAccount={handleLogin} />
                 <AchievementsHost />
                 {Object.entries(allPages).map(([name, page]) => (
                   <Show when={mountedPages().has(name)}>
