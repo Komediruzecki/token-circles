@@ -198,13 +198,12 @@ async function updateThenGoOffline(
 const onScreen = (page: Page) =>
   page.evaluate(() => (document.querySelector('main') ?? document.body).innerText.trim())
 
-/** Whatever the app settles on for a page: the page itself, its error, or the crash screen. */
+/**
+ * Whatever the app settles on for a page: the page itself, the screen for a page that did not load
+ * (PageFailure), or the crash screen.
+ */
 const settledOn = (page: Page, ready: string) =>
-  page
-    .getByTestId(ready)
-    .or(page.getByRole('heading', { name: 'Page Error' }))
-    .or(crashScreen(page))
-    .first()
+  page.getByTestId(ready).or(page.getByTestId('page-failure')).or(crashScreen(page)).first()
 
 /** Open the app offline at 1280 x 720 and wait for its first full draw. */
 async function openOffline(context: BrowserContext) {
