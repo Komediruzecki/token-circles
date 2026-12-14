@@ -28,7 +28,7 @@
   background: var(--border);
 }
 
-/* Tab bar */
+/* Tab bar (legacy underline tabs when the redesign gate is closed) */
 .tabBar {
   display: flex;
   border-bottom: 1px solid var(--border);
@@ -54,6 +54,81 @@
 .tab.active {
   color: var(--primary-text);
   border-bottom-color: var(--primary);
+}
+
+/* Segmented pill-based import method switcher (Wave-3d when redesign gate is open) */
+.tabPillsWrap {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+  scroll-snap-type: x proximity;
+  align-self: flex-start;
+}
+
+.tabPillsWrap::-webkit-scrollbar {
+  display: none;
+}
+
+.pillTabBar {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border);
+  flex-wrap: nowrap;
+}
+
+.pillTab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 13px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 1;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  cursor: pointer;
+  scroll-snap-align: start;
+  flex: 0 0 auto;
+  transition:
+    background-color var(--motion-fast, 120ms) var(--ease-standard, cubic-bezier(0.2, 0, 0, 1)),
+    color var(--motion-fast, 120ms) var(--ease-standard, cubic-bezier(0.2, 0, 0, 1));
+}
+
+.pillTab:hover {
+  background: var(--surface-hover, var(--card-bg));
+  color: var(--text-primary, var(--text));
+}
+
+.pillTab:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.pillTabActive {
+  background: var(--primary);
+  color: var(--on-primary);
+  font-weight: 600;
+}
+
+.pillTabActive:hover {
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
+.tabIcon {
+  flex-shrink: 0;
 }
 
 /* Section header and divider */
@@ -1221,6 +1296,21 @@
   }
 }
 
+/* Phone & compact screens: single-row 44px horizontally scrollable pill rail so the
+   import methods and link field stay above the fold (import-page-top.spec.ts). */
+@media (max-width: 640px) {
+  .tabPillsWrap {
+    width: 100%;
+  }
+
+  .pillTab {
+    min-height: 44px;
+    height: 44px;
+    padding: 0 14px;
+    font-size: 13.5px;
+  }
+}
+
 /* A phone: the four ways in keep a line each, and the link's field takes the row, Fetch under
    it, so a message under the field has the screen's width (it wrapped "with" onto a line alone). */
 @media (max-width: 480px) {
@@ -1235,6 +1325,10 @@
     padding: 10px 6px;
     font-size: 13px;
     white-space: nowrap;
+  }
+
+  .tabIcon {
+    display: none;
   }
 
   .sheetsUrlRow {
@@ -1604,6 +1698,35 @@
   margin: 0;
 }
 
+/* Compact Wave-3 header when the redesign gate is open */
+.redesignPageHeader {
+  display: flex;
+  align-items: center;
+  min-height: 48px;
+  margin-bottom: 14px;
+}
+
+.redesignPageHeader h1 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.2;
+  word-spacing: var(--font-display-word-spacing);
+  color: var(--text-primary, var(--text));
+}
+
+@media (max-width: 768px) {
+  .redesignPageHeader {
+    min-height: 36px;
+    margin-bottom: 10px;
+  }
+
+  .redesignPageHeader h1 {
+    font-size: 21px;
+  }
+}
+
 /* Confirms a rules save right beside the button that did it. The page-top banner is a full
    screen away from this editor on a phone, which is how "Save rules" came to look like it did
    nothing. */
@@ -1656,7 +1779,8 @@ details[open] > .logSummary .logArrow {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .logArrow {
+  .logArrow,
+  .pillTab {
     transition: none;
   }
 }

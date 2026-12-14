@@ -19,6 +19,7 @@ import { Field, FormNotice, SubmitButton } from '../../components/form'
 import { OrbitSpinner } from '../../components/OrbitSpinner'
 import { Pill } from '../../components/Pill'
 import { listAdapters } from '../../core/bankImport'
+import { REDESIGN_CAN_OPEN, redesignShown } from '../../core/redesignGate'
 import styles from '../Import.module.css'
 import { BankRulesEditor } from './BankRulesEditor'
 import { namesItsAccounts } from './importFlow'
@@ -37,6 +38,74 @@ const TABS: { id: ImportTab; label: string }[] = [
   { id: 'bank-imports', label: 'Bank Imports' },
 ]
 
+function ImportTabIcon(props: { id: ImportTab }) {
+  if (props.id === 'google-sheets') {
+    return (
+      <svg
+        class={styles.tabIcon}
+        viewBox="0 0 24 24"
+        width="14"
+        height="14"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        aria-hidden="true"
+      >
+        <rect x="3" y="3" width="18" height="18" rx="2" />
+        <path d="M3 9h18M9 21V9" />
+      </svg>
+    )
+  }
+  if (props.id === 'file-upload') {
+    return (
+      <svg
+        class={styles.tabIcon}
+        viewBox="0 0 24 24"
+        width="14"
+        height="14"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        aria-hidden="true"
+      >
+        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+        <polyline points="14 2 14 8 20 8" />
+      </svg>
+    )
+  }
+  if (props.id === 'paste-csv') {
+    return (
+      <svg
+        class={styles.tabIcon}
+        viewBox="0 0 24 24"
+        width="14"
+        height="14"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        aria-hidden="true"
+      >
+        <rect x="8" y="2" width="8" height="4" rx="1" />
+        <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
+      </svg>
+    )
+  }
+  return (
+    <svg
+      class={styles.tabIcon}
+      viewBox="0 0 24 24"
+      width="14"
+      height="14"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="2"
+      aria-hidden="true"
+    >
+      <path d="M3 21h18M5 21V9l7-4 7 4v12M9 21v-6h6v6" />
+    </svg>
+  )
+}
+
 /**
  * `onProcessBank`: what Process & continue does on Bank Imports, when the page has its own way on
  * (the Import page's summary for a bank the app knows, review M4). The columns step without it.
@@ -47,11 +116,42 @@ export function ImportDataEntry(props: {
   onProcessBank?: () => Promise<void>
 }) {
   const flow = props.flow
+  const usePillTabs = REDESIGN_CAN_OPEN && redesignShown()
   // Inputs are targeted by <label for>; ids must be unique because the Import
   // page (keep-alive) and the onboarding wizard can be in the DOM at once.
   // The file upload's input takes its id from its form field.
   const uid = createUniqueId()
   const bankInputId = `bank-file-input-${uid}`
+  const tabRefs: Partial<Record<ImportTab, HTMLButtonElement>> = {}
+
+  const handleTabKeyDown = (e: KeyboardEvent, index: number) => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight' && e.key !== 'Home' && e.key !== 'End') {
+      return
+    }
+    e.preventDefault()
+    e.stopPropagation()
+    let nextIndex = index
+    if (e.key === 'ArrowRight') nextIndex = (index + 1) % TABS.length
+    else if (e.key === 'ArrowLeft') nextIndex = (index - 1 + TABS.length) % TABS.length
+    else if (e.key === 'Home') nextIndex = 0
+    else if (e.key === 'End') nextIndex = TABS.length - 1
+
+    const nextTab = TABS[nextIndex]!.id
+    flow.chooseImportTab(nextTab)
+    const el = tabRefs[nextTab]
+    el?.focus()
+    if (typeof el?.scrollIntoView === 'function') {
+      el.scrollIntoView({ inline: 'nearest', block: 'nearest' })
+    }
+  }
+
+  createEffect(() => {
+    const activeTab = flow.activeImportTab()
+    const el = tabRefs[activeTab]
+    if (typeof el?.scrollIntoView === 'function') {
+      el.scrollIntoView({ inline: 'nearest', block: 'nearest' })
+    }
+  })
 
   // The Google Sheets link, on the form kit: a bad link is marked at the field (sheetLinkForm.ts).
   const sheetForm = createSheetLinkForm(flow)
@@ -129,21 +229,81 @@ export function ImportDataEntry(props: {
   return (
     <div class={styles.uploadArea}>
       {/* Import method tabs */}
-      <div class={styles.tabBar} data-tour="import-methods">
-        <For each={TABS}>
-          {(tab) => (
-            <button
-              class={`${styles.tab} ${flow.activeImportTab() === tab.id ? styles.active : ''}`}
-              data-test-id={`import-tab-${tab.id}`}
-              onClick={() => {
-                flow.chooseImportTab(tab.id)
+      <Show
+        when={usePillTabs}
+        fallback={
+          <div
+            class={styles.tabBar}
+            role="tablist"
+            aria-label="Import methods"
+            data-tour="import-methods"
+          >
+            <For each={TABS}>
+              {(tab, index) => {
+                const active = () => flow.activeImportTab() === tab.id
+                return (
+                  <button
+                    ref={(el) => {
+                      tabRefs[tab.id] = el
+                    }}
+                    type="button"
+                    role="tab"
+                    aria-selected={active()}
+                    tabIndex={active() ? 0 : -1}
+                    class={`${styles.tab} ${active() ? styles.active : ''}`}
+                    data-test-id={`import-tab-${tab.id}`}
+                    onClick={() => {
+                      flow.chooseImportTab(tab.id)
+                    }}
+                    on:keydown={(e) => {
+                      handleTabKeyDown(e, index())
+                    }}
+                  >
+                    {tab.label}
+                  </button>
+                )
               }}
-            >
-              {tab.label}
-            </button>
-          )}
-        </For>
-      </div>
+            </For>
+          </div>
+        }
+      >
+        <div class={styles.tabPillsWrap}>
+          <div
+            class={styles.pillTabBar}
+            role="tablist"
+            aria-label="Import methods"
+            data-tour="import-methods"
+          >
+            <For each={TABS}>
+              {(tab, index) => {
+                const active = () => flow.activeImportTab() === tab.id
+                return (
+                  <button
+                    ref={(el) => {
+                      tabRefs[tab.id] = el
+                    }}
+                    type="button"
+                    role="tab"
+                    aria-selected={active()}
+                    tabIndex={active() ? 0 : -1}
+                    class={`${styles.pillTab} ${active() ? styles.pillTabActive : ''}`}
+                    data-test-id={`import-tab-${tab.id}`}
+                    onClick={() => {
+                      flow.chooseImportTab(tab.id)
+                    }}
+                    on:keydown={(e) => {
+                      handleTabKeyDown(e, index())
+                    }}
+                  >
+                    <ImportTabIcon id={tab.id} />
+                    <span>{tab.label}</span>
+                  </button>
+                )
+              }}
+            </For>
+          </div>
+        </div>
+      </Show>
 
       {/* Google Sheets Tab */}
       {flow.activeImportTab() === 'google-sheets' && (

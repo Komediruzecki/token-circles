@@ -51,6 +51,7 @@ import { UNDO_IMPORT_LINE } from '../core/deleteDisclosure'
 import { mappingToHeaderNames } from '../core/importMapping'
 import { noteImportWhileSetupWaits, setupWaiting } from '../core/onboardingStore'
 import { refetchOnActive, usePageActive } from '../core/pageVisibility'
+import { REDESIGN_CAN_OPEN, redesignShown } from '../core/redesignGate'
 import { addToast } from '../core/toastStore'
 import styles from './Import.module.css'
 import { BankImportSummary } from './import/BankImportSummary'
@@ -306,14 +307,27 @@ export default function Import() {
     )
   )
 
+  const showRedesignHeader = REDESIGN_CAN_OPEN && redesignShown()
+
   return (
     <div class={`${styles.container} ${styles.pageImport}`}>
-      <div class={styles.pageHeader}>
-        <h1 data-test-id="import-header" data-tour="import-header">
-          Import Transactions
-        </h1>
-        <p>Import transactions from CSV, Excel, or Google Sheets</p>
-      </div>
+      <Show
+        when={showRedesignHeader}
+        fallback={
+          <div class={styles.pageHeader}>
+            <h1 data-test-id="import-header" data-tour="import-header">
+              Import Transactions
+            </h1>
+            <p>Import transactions from CSV, Excel, or Google Sheets</p>
+          </div>
+        }
+      >
+        <header class={styles.redesignPageHeader}>
+          <h1 data-test-id="import-header" data-tour="import-header">
+            Import
+          </h1>
+        </header>
+      </Show>
 
       {/* Setup waiting for the statement it handed over, and the way back to it */}
       <SetupStrip />
