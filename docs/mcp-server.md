@@ -48,35 +48,38 @@ claude mcp add --transport http token-circles https://api.tokencircles.com/mcp \
 Call `whoami` first: it returns your profiles, their ids, and the scopes your token carries.
 Every tool takes an optional `profileId`, defaulting to the token's profile.
 
-| Tool                       | Scope  | What it does                                                                     |
-| -------------------------- | ------ | -------------------------------------------------------------------------------- |
-| `whoami`                   | read   | Account, plan, profiles, token scopes                                            |
-| `get_overview`             | read   | Balances, net worth, month totals, upcoming bills                                |
-| `list_transactions`        | read   | Filtered, cursor-paginated transactions                                          |
-| `summarize_spending`       | read   | Server-side totals by category, merchant, month or account                       |
-| `list_reference_data`      | read   | Accounts, categories, tags, counterparties                                       |
-| `get_budgets_and_goals`    | read   | Budgets with spend, savings goals, loans                                         |
-| `export_snapshot`          | read   | Signed URL for a full JSON download                                              |
-| `prepare_import`           | import | Signed upload URL plus a curl command                                            |
-| `list_imports`             | import | Recent import batches                                                            |
-| `undo_import`              | import | Delete one import batch                                                          |
-| `list_deleted_sources`     | import | Imported rows deleted in the app, which the next import leaves out               |
-| `restore_deleted_sources`  | import | Let deleted rows come back with the next import                                  |
-| `list_transfer_reviews`    | read   | Pairs of rows an import may have recorded twice, waiting for a decision          |
-| `decide_transfer_review`   | write  | Link, keep apart or dismiss one pair, or a section as suggested (dry run first)  |
-| `unlink_transfer`          | write  | Split a linked transfer back into two rows (dry run first)                       |
-| `list_anchors`             | read   | An account's balance checks, each with its computed balance, drift and period    |
-| `add_anchors`              | write  | Save one or many booked balances as balance checks (dry run first)               |
-| `accept_anchor`            | write  | Accept the drift of one balance check                                            |
-| `list_balance_checks`      | read   | Balance checks whose drift is past their account's tolerance                     |
-| `get_bank_import_rules`    | read   | Read account-synced bank-import category and transfer rules, and the sheet parts |
-| `upsert_bank_import_rules` | write  | Merge or replace bank-import rules and sheet parts (with dry-run preview)        |
-| `test_bank_import_rules`   | read   | Dry-run rules against samples or recent uncategorized rows                       |
-| `create_transactions`      | write  | Bulk add to existing accounts, duplicates skipped                                |
-| `create_account`           | write  | Add an account                                                                   |
-| `categorize_transactions`  | write  | Set category and tags by id                                                      |
-| `upsert_tag_rule`          | write  | Persist a categorization rule                                                    |
-| `upsert_budget`            | write  | Create or adjust a budget                                                        |
+| Tool                            | Scope  | What it does                                                                     |
+| ------------------------------- | ------ | -------------------------------------------------------------------------------- |
+| `whoami`                        | read   | Account, plan, profiles, token scopes                                            |
+| `get_overview`                  | read   | Balances, net worth, month totals, upcoming bills                                |
+| `list_transactions`             | read   | Filtered, cursor-paginated transactions                                          |
+| `summarize_spending`            | read   | Server-side totals by category, merchant, month or account                       |
+| `list_reference_data`           | read   | Accounts, categories, tags, counterparties                                       |
+| `get_budgets_and_goals`         | read   | Budgets with spend, savings goals, loans                                         |
+| `export_snapshot`               | read   | Signed URL for a full JSON download                                              |
+| `prepare_import`                | import | Signed upload URL plus a curl command                                            |
+| `list_imports`                  | import | Recent import batches                                                            |
+| `undo_import`                   | import | Delete one import batch                                                          |
+| `list_deleted_sources`          | import | Imported rows deleted in the app, which the next import leaves out               |
+| `restore_deleted_sources`       | import | Let deleted rows come back with the next import                                  |
+| `list_transfer_reviews`         | read   | Pairs of rows an import may have recorded twice, waiting for a decision          |
+| `decide_transfer_review`        | write  | Link, keep apart or dismiss one pair, or a section as suggested (dry run first)  |
+| `unlink_transfer`               | write  | Split a linked transfer back into two rows (dry run first)                       |
+| `list_anchors`                  | read   | An account's balance checks, each with its computed balance, drift and period    |
+| `add_anchors`                   | write  | Save one or many booked balances as balance checks (dry run first)               |
+| `accept_anchor`                 | write  | Accept the drift of one balance check                                            |
+| `list_balance_checks`           | read   | Balance checks whose drift is past their account's tolerance                     |
+| `list_rows_waiting_at_checks`   | read   | Rows an import left out because they would change a balance check                |
+| `import_rows_waiting_at_checks` | import | Import waiting rows anyway, after the check's question (dry run first)           |
+| `skip_rows_waiting_at_checks`   | import | Keep waiting rows out of this and later imports (dry run first)                  |
+| `get_bank_import_rules`         | read   | Read account-synced bank-import category and transfer rules, and the sheet parts |
+| `upsert_bank_import_rules`      | write  | Merge or replace bank-import rules and sheet parts (with dry-run preview)        |
+| `test_bank_import_rules`        | read   | Dry-run rules against samples or recent uncategorized rows                       |
+| `create_transactions`           | write  | Bulk add to existing accounts, duplicates skipped                                |
+| `create_account`                | write  | Add an account                                                                   |
+| `categorize_transactions`       | write  | Set category and tags by id                                                      |
+| `upsert_tag_rule`               | write  | Persist a categorization rule                                                    |
+| `upsert_budget`                 | write  | Create or adjust a budget                                                        |
 
 ### Dates are UTC
 
@@ -332,9 +335,21 @@ no check of an account with `drift_check: 0` does. Editing or deleting a row dat
 such a check (a transfer by each side's own date) answers 409 with `code:
 "anchor_check_changes"`, the change per check, and a question such as "This changes your 14 Oct
 2026 check by 12.40. Change it anyway?". Send the same change again with `confirmCheckChange:
-true` in the body, or `?confirmCheckChange=true` on a delete, to go ahead. An import still brings
-in rows dated inside a checked period; its answer's `check_changes` says which checks they change
-and by how much, with their transaction ids.
+true` in the body, or `?confirmCheckChange=true` on a delete, to go ahead.
+
+An import leaves out the rows dated inside a checked period (after the account's first check and
+on or before its latest check that counts): they wait at the check they would change, and no
+transaction is written for them. The import's answer counts them in `waiting_at_checks` (the rows
+and a line per check, such as "2 rows wait at your 30 Nov 2026 check on Everyday.") and
+`already_waiting` (rows of this import that were waiting already, which it doesn't hold twice).
+`list_rows_waiting_at_checks` lists every waiting row with its checks, by account if you like.
+`import_rows_waiting_at_checks` plans the rows again against today's data, so a row may link with
+its transfer or turn out to be in already; it asks first, with the same 409 and question, unless
+`confirmCheckChange: true`. `skip_rows_waiting_at_checks` keeps rows out for good: they become
+deleted rows, which `restore_deleted_sources` lets back in with the next import. Both act on
+`ids`, or on every row of one account (`accountId`, with `asOfDate` for one check), run as a dry
+run unless `dryRun: false`, and count the rows acted on. Undoing the import, deleting all
+transactions and clearing or deleting the profile remove waiting rows; backups keep them.
 
 The routes are `GET`, `POST /api/accounts/:id/anchors` (one check as the body, or `{ anchors:
 [...] }`, with `dryRun`), `PUT` and `DELETE /api/accounts/:id/anchors/:anchorId`, `POST
@@ -342,6 +357,10 @@ The routes are `GET`, `POST /api/accounts/:id/anchors` (one check as the body, o
 /api/accounts/:id/history` (Enter today's balance) saves today's check as well as the history
 entry, and `GET /api/accounts` gives each account its latest check (`anchor_date`,
 `anchor_balance`, `anchor_source`) and how many of its checks are flagged (`flagged_anchors`).
+The waiting rows have `GET /api/transfer-reviews/checked-period` (`?account_id=` for one
+account), `POST /api/transfer-reviews/checked-period/import` and `POST
+/api/transfer-reviews/checked-period/skip`, with `{ ids }` or `{ account_id, as_of_date? }`,
+`dryRun` and, for import, `confirmCheckChange`.
 
 ## Analysing locally
 
