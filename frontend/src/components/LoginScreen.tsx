@@ -245,10 +245,12 @@ export default function LoginScreen() {
     <div class={styles.screen}>
       <div class={styles.card}>
         <div class={styles.header}>
-          <div class={styles.brand}>
-            <LogoMark size={44} />
+          <div class={styles.brandRow}>
+            <div class={styles.brand}>
+              <LogoMark size={32} />
+            </div>
+            <h1 class={styles.title}>Token Circles</h1>
           </div>
-          <h1 class={styles.title}>Token Circles</h1>
           <p class={styles.subtitle}>
             {stage() === 'inbox'
               ? 'Check your inbox.'
