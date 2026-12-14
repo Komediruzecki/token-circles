@@ -87,27 +87,6 @@
   outline-offset: 2px;
 }
 
-.placeholderText {
-  margin: 0 0 12px;
-  font-size: 14px;
-  line-height: 1.5;
-  color: var(--text-secondary);
-}
-
-.panelLink {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--primary-text);
-  text-decoration: none;
-}
-
-.panelLink:hover {
-  text-decoration: underline;
-}
-
 .section {
   display: flex;
   flex-direction: column;

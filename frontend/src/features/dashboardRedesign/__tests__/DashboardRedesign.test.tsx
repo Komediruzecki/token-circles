@@ -168,22 +168,21 @@ describe('DashboardRedesign shell (PR 1)', () => {
     expect(document.activeElement).toBe(viewsBtn)
   })
 
-  it('opens placeholder Search and Activity panels with Escape closing and no bell dot', () => {
+  it('opens real Search and Activity panels with Escape closing', () => {
     const host = mount()
     const activityBtn = host.querySelector(
       '[data-test-id="dashboard-activity"]'
     ) as HTMLButtonElement
-    expect(activityBtn.querySelector('circle')).toBeNull()
     activityBtn.click()
-    expect(host.querySelector('[data-test-id="dashboard-panel-activity"]')?.textContent).toContain(
-      'Not built yet.'
-    )
+    expect(host.querySelector('[data-test-id="activity-panel-body"]')).not.toBeNull()
+    expect(host.querySelector('[data-test-id="activity-filter-all"]')).not.toBeNull()
 
     const searchBtn = host.querySelector('[data-test-id="dashboard-search"]') as HTMLButtonElement
     searchBtn.click()
-    expect(host.querySelector('[data-test-id="dashboard-panel-search"]')?.textContent).toContain(
-      'Not built yet.'
-    )
+    expect(host.querySelector('[data-test-id="dashboard-search-input"]')).not.toBeNull()
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    expect(host.querySelector('[data-test-id="dashboard-panel-search"]')).toBeNull()
   })
 
   it('renders period-pill-* test ids inside the period picker when opened', () => {
