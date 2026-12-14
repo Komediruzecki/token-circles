@@ -32,8 +32,9 @@ const settle = async () => {
   await new Promise((resolve) => setTimeout(resolve, 0))
 }
 
-async function mountScreen(options: { hash?: string; turnstile?: boolean } = {}) {
+async function mountScreen(options: { hash?: string; turnstile?: boolean; mode?: string } = {}) {
   vi.resetModules()
+  if (options.mode !== undefined) vi.stubEnv('MODE', options.mode)
   if (options.turnstile) vi.stubEnv('VITE_TURNSTILE_SITE_KEY', 'test-site-key')
   else vi.stubEnv('VITE_TURNSTILE_SITE_KEY', '')
 
@@ -383,5 +384,23 @@ describe('sign-in and captcha stylesheet rules', () => {
     expect(captchaCss).toContain('border-inline: 0')
     expect(captchaCss).toContain('border-bottom: 0')
     expect(captchaCss).toContain('env(safe-area-inset-bottom')
+  })
+})
+
+describe('sign-in footer version visibility by build mode', () => {
+  it('hides the version label in production builds', async () => {
+    await mountScreen({ mode: 'production' })
+
+    const footer = host.querySelector('[data-test-id="sign-in-footer"]')
+    expect(footer).not.toBeNull()
+    expect(footer!.textContent).not.toContain('v9.9.9')
+  })
+
+  it.each(['dev', 'development'])('shows the version label in %s builds', async (mode) => {
+    await mountScreen({ mode })
+
+    const footer = host.querySelector('[data-test-id="sign-in-footer"]')
+    expect(footer).not.toBeNull()
+    expect(footer!.textContent).toContain('v9.9.9')
   })
 })

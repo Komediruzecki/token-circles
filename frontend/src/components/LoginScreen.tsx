@@ -578,7 +578,9 @@ export default function LoginScreen() {
         <div class={styles.footer} data-test-id="sign-in-footer">
           <SupportContact />
           <LegalLinks />
-          <span class={styles.version}>v{displayVersion()}</span>
+          <Show when={import.meta.env.MODE !== 'production'}>
+            <span class={styles.version}>v{displayVersion()}</span>
+          </Show>
         </div>
       </div>
     </div>

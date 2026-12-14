@@ -114,6 +114,7 @@ afterEach(() => {
   dispose = undefined
   host.remove()
   vi.unstubAllGlobals()
+  vi.unstubAllEnvs()
   delete (document as unknown as { visibilityState?: unknown }).visibilityState
   vi.doUnmock('../../core/apiFetch')
   vi.doUnmock('../../core/appVersion')
@@ -376,5 +377,21 @@ describe('a confirm link that did not confirm', () => {
     })
 
     expect(said()).toBe("That link doesn't work anymore. Send the link again for a fresh one.")
+  })
+})
+
+describe('confirm-email footer version visibility by build mode', () => {
+  it('hides the version label in production builds', async () => {
+    vi.stubEnv('MODE', 'production')
+    await mount()
+
+    expect(host.textContent).not.toContain('v9.9.9')
+  })
+
+  it.each(['dev', 'development'])('shows the version label in %s builds', async (mode) => {
+    vi.stubEnv('MODE', mode)
+    await mount()
+
+    expect(host.textContent).toContain('v9.9.9')
   })
 })
