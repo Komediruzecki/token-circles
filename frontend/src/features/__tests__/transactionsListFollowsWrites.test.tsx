@@ -17,7 +17,9 @@
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { toast } from '../../core/api'
+import { ApiError } from '../../core/apiError'
 import { setCurrentProfile, setPage } from '../../core/appStore'
+import { showConfirm } from '../../core/confirmStore'
 import {
   __resetDataVersionsForTest,
   invalidateAllEntities,
@@ -1159,5 +1161,105 @@ describe("the filter bar and the bulk-tag modal offer the active profile's tags"
       b.textContent?.trim()
     )
     expect(chips).toEqual(['Holiday'])
+  })
+})
+
+describe('a change inside a checked period asks first', () => {
+  const QUESTION = 'This changes your 14 Oct 2026 check by 25.00. Change it anyway?'
+  /** What both runtimes answer for a row dated on or before an accepted balance check. */
+  const checkRefusal = () =>
+    Object.assign(new ApiError(409, QUESTION), { code: 'anchor_check_changes' })
+  /** A dialog with work (the delete's) runs it as usual; the question has none and is answered no. */
+  const answerNo = () => {
+    vi.mocked(showConfirm).mockImplementation(async (_message, options) => {
+      if (!options?.onConfirm) return false
+      try {
+        await options.onConfirm(() => {})
+      } catch {
+        return false
+      }
+      return true
+    })
+  }
+  let defaultConfirm: typeof showConfirm | undefined
+
+  beforeEach(() => {
+    defaultConfirm = vi.mocked(showConfirm).getMockImplementation()
+    vi.mocked(showConfirm).mockClear()
+  })
+
+  afterEach(() => {
+    if (defaultConfirm) vi.mocked(showConfirm).mockImplementation(defaultConfirm)
+  })
+
+  it('a yes deletes the row, sending the confirmation', async () => {
+    await mountTransactions()
+    writes.deleteTransaction.mockRejectedValueOnce(checkRefusal())
+
+    rowButton('Books', 'Delete transaction').click()
+    await settle()
+
+    expect(showConfirm).toHaveBeenCalledWith(QUESTION, {
+      title: 'Change a checked period?',
+      confirmText: 'Change it anyway',
+      cancelText: 'Keep my check',
+    })
+    expect(writes.deleteTransaction.mock.calls).toEqual([[2], [2, { confirmCheckChange: true }]])
+    expect(listReads).toBe(2)
+  })
+
+  it('a no keeps the row and sends nothing more', async () => {
+    await mountTransactions()
+    writes.deleteTransaction.mockRejectedValueOnce(checkRefusal())
+    answerNo()
+
+    rowButton('Books', 'Delete transaction').click()
+    await settle()
+
+    expect(writes.deleteTransaction.mock.calls).toEqual([[2]])
+    expect(rowFor('Books')).toBeDefined()
+    expect(listReads).toBe(1)
+  })
+
+  it('a yes deletes the selection, sending the confirmation', async () => {
+    await mountTransactions()
+    writes.bulkDeleteTransactions.mockRejectedValueOnce(checkRefusal())
+    tick('Coffee')
+    tick('Books')
+    await flush()
+
+    button('Delete Selected').click()
+    await settle()
+
+    expect(writes.bulkDeleteTransactions.mock.calls).toEqual([
+      [[1, 2]],
+      [[1, 2], { confirmCheckChange: true }],
+    ])
+  })
+
+  it('a yes saves the edit, sending the confirmation', async () => {
+    await mountTransactions()
+    await openEditor('Books')
+    writes.updateTransaction.mockRejectedValueOnce(checkRefusal())
+
+    byTestId('tx-save-btn').click()
+    await settle()
+
+    const [first, second] = writes.updateTransaction.mock.calls
+    expect(first).toHaveLength(2)
+    expect(second).toEqual([2, first[1], { confirmCheckChange: true }])
+  })
+
+  it('a no leaves the edit unsaved and says so', async () => {
+    await mountTransactions()
+    await openEditor('Books')
+    writes.updateTransaction.mockRejectedValueOnce(checkRefusal())
+    answerNo()
+
+    byTestId('tx-save-btn').click()
+    await settle()
+
+    expect(writes.updateTransaction).toHaveBeenCalledTimes(1)
+    expect(host.textContent).toContain('Not saved. Your balance check stays as it was.')
   })
 })

@@ -33,6 +33,7 @@
 
 import { createEffect, createMemo, createResource, createSignal, For, Show } from 'solid-js'
 import { takesCreditLine } from '../../../shared/accountSchema'
+import { checkDayLabel } from '../../../shared/balanceAnchors'
 import { formatDate } from '../../../shared/dateFormat'
 import AccountConstellation from '../components/AccountConstellation'
 import Badge from '../components/Badge'
@@ -50,6 +51,7 @@ import {
   PLAIN_ACCOUNT,
 } from '../core/accountTypes'
 import { apiDelete, apiGet, formatCurrency, getLocalCurrency, showToast } from '../core/api'
+import { activeProfileId } from '../core/apiProfileScope'
 import { useAppState } from '../core/appStore'
 import { entityVersion } from '../core/dataVersions'
 import { ACCOUNT_DELETE_LINE } from '../core/deleteDisclosure'
@@ -62,6 +64,9 @@ import { normalizedTransactionAmount } from '../core/transactionAmount'
 import { dialogFocus } from '../utils/dialogFocus'
 import { createAccountForm } from './accountForm'
 import styles from './AccountsPage.module.css'
+import { BalanceCheckDialog, BalanceChecksList } from './BalanceCheck'
+import checkStyles from './BalanceCheck.module.css'
+import type { BalanceCheckItem } from './BalanceCheck'
 
 interface Account {
   id: number
@@ -78,6 +83,12 @@ interface Account {
   credit_rate?: number | null
   last_activity?: string
   profile_id: number
+  /** The latest balance check (GET /api/accounts, L3): its day, balance and where it came from. */
+  anchor_date?: string | null
+  anchor_balance?: number | null
+  anchor_source?: string | null
+  /** How many of its checks are off by more than the account allows. */
+  flagged_anchors?: number
 }
 
 export default function Accounts() {
@@ -99,16 +110,19 @@ export default function Accounts() {
       ].join('|')
     ),
     async () => {
-      const [accountsRes, txRes, profilesRes] = await Promise.all([
+      const [accountsRes, txRes, profilesRes, checksRes] = await Promise.all([
         apiGet<Account[]>('/api/accounts'),
         apiGet<any>(`/api/transactions?limit=500`),
         apiGet<Array<{ id: number; name: string }>>('/api/profiles').catch(() => []),
+        // The flagged balance checks of the active profile; none when the list can't be read.
+        apiGet<{ checks: BalanceCheckItem[] }>('/api/balance-checks').catch(() => ({ checks: [] })),
       ])
       const txList = Array.isArray(txRes) ? txRes : txRes?.transactions || txRes?.rows || []
       return {
         accounts: accountsRes,
         transactions: Array.isArray(txList) ? txList : [],
         profiles: profilesRes,
+        checks: Array.isArray(checksRes?.checks) ? checksRes.checks : [],
       }
     }
   )
@@ -118,6 +132,10 @@ export default function Accounts() {
   const accounts = () => accountsResource.latest?.accounts ?? []
   const transactions = () => accountsResource.latest?.transactions ?? []
   const profiles = () => accountsResource.latest?.profiles ?? []
+  const balanceChecks = () => accountsResource.latest?.checks ?? []
+  // The account whose Balance check is open, or null. Checks are the active profile's: an account
+  // of another profile in the household view has none to open from here.
+  const [checking, setChecking] = createSignal<{ id: number; name: string } | null>(null)
   createEffect(() => {
     if (!accountsResource.loading) setInitialLoad(false)
   })
@@ -300,6 +318,13 @@ export default function Accounts() {
         </div>
       </div>
 
+      <BalanceChecksList
+        checks={balanceChecks()}
+        onOpen={(check) => {
+          setChecking({ id: check.account_id, name: check.account_name })
+        }}
+      />
+
       <Show when={accounts().length > 0}>
         <OrbitalDivider id="accounts-sec-networth" label="Net Worth Map" />
         <div class={styles.netWorthMap}>
@@ -415,6 +440,40 @@ export default function Accounts() {
                             {formatAmount(account.balance)}
                           </div>
                         </div>
+                        <Show when={account.profile_id === activeProfileId()}>
+                          <div class={checkStyles.cardLine} data-test-id="account-balance-check">
+                            <div class={checkStyles.cardText}>
+                              <span class={checkStyles.sub}>
+                                {account.anchor_date &&
+                                account.anchor_source !== 'migrated' &&
+                                typeof account.anchor_balance === 'number'
+                                  ? `Last check ${checkDayLabel(account.anchor_date)}: ${formatAmount(account.anchor_balance)}`
+                                  : 'No balance check yet'}
+                              </span>
+                              <Show when={(account.flagged_anchors ?? 0) > 0}>
+                                <span
+                                  class={checkStyles.cardFlag}
+                                  data-test-id="account-balance-check-flag"
+                                >
+                                  {account.flagged_anchors === 1
+                                    ? '1 check to look at'
+                                    : `${account.flagged_anchors} checks to look at`}
+                                </span>
+                              </Show>
+                            </div>
+                            <button
+                              type="button"
+                              class={`${checkStyles.button} ${checkStyles.secondary}`}
+                              aria-label={`Balance check for ${account.name}`}
+                              data-test-id="account-balance-check-open"
+                              onClick={() => {
+                                setChecking({ id: account.id, name: account.name })
+                              }}
+                            >
+                              Balance check
+                            </button>
+                          </div>
+                        </Show>
                         <div data-test-id="activity-section">
                           <div class={styles.activityHeader}>
                             <span class={styles.activityLabel}>Recent Activity</span>
@@ -465,6 +524,17 @@ export default function Accounts() {
           </For>
         )}
       </div>
+
+      <Show when={checking()} keyed>
+        {(account) => (
+          <BalanceCheckDialog
+            account={account}
+            onClose={() => {
+              setChecking(null)
+            }}
+          />
+        )}
+      </Show>
 
       {/* Add / Edit Account Modal */}
       {modalMode() !== null && (

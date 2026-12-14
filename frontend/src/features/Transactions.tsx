@@ -65,10 +65,11 @@ import { showReadOnlyNotice, Writable } from '../components/WriteGate'
 import { accountTypeBadge } from '../core/accountTypes'
 import { api, errorStatus, getLocalCurrency, toast } from '../core/api'
 import { apiPut } from '../core/api'
-import { plainMessage } from '../core/apiError'
+import { ApiError, plainMessage } from '../core/apiError'
 import { activeProfileId, householdProfileIds, profileReadScope } from '../core/apiProfileScope'
 import { bumpTagsVersion, useAppState } from '../core/appStore'
 import { receiptsLocked } from '../core/billingStore'
+import { CHECK_KEPT, withCheckChange } from '../core/checkChange'
 import { showConfirm } from '../core/confirmStore'
 import { txBaseValue } from '../core/currency'
 import { asOneWrite, entityVersion } from '../core/dataVersions'
@@ -553,7 +554,14 @@ export default function Transactions() {
       onConfirm: async (report) => {
         report({ label: 'Deleting the transaction…' })
         try {
-          await api.deleteTransaction(transaction.id)
+          // A row inside a checked period asks first (core/checkChange.ts); a no keeps the row.
+          // The first try is the plain delete; only a yes sends the confirmation with it.
+          const done = await withCheckChange((confirmCheckChange) =>
+            confirmCheckChange
+              ? api.deleteTransaction(transaction.id, { confirmCheckChange })
+              : api.deleteTransaction(transaction.id)
+          )
+          if (done.kept) return
         } catch (error) {
           // A 404 means the row is already gone, which is exactly what this action wanted.
           // Treating it as failure made Try again unwinnable: if the delete succeeded and only
@@ -587,7 +595,12 @@ export default function Transactions() {
       onConfirm: async (report) => {
         report({ label: `Deleting ${ids.length} ${noun}…` })
         try {
-          await api.bulkDeleteTransactions(ids)
+          const done = await withCheckChange((confirmCheckChange) =>
+            confirmCheckChange
+              ? api.bulkDeleteTransactions(ids, { confirmCheckChange })
+              : api.bulkDeleteTransactions(ids)
+          )
+          if (done.kept) return
         } catch (error) {
           // A bulk delete can fail part-way through, so the local list is no longer
           // trustworthy — pay for the refetch on the error path only.
@@ -624,7 +637,15 @@ export default function Transactions() {
     const ids = selectedTransactions()
     if (ids.length === 0) return
     try {
-      await apiPut('/api/transactions/bulk', { ids, action: 'update', data: { type } })
+      const done = await withCheckChange((confirmCheckChange) =>
+        apiPut('/api/transactions/bulk', {
+          ids,
+          action: 'update',
+          data: { type },
+          ...(confirmCheckChange ? { confirmCheckChange: true } : {}),
+        })
+      )
+      if (done.kept) return
       setSelectedTransactions([])
     } catch (error) {
       console.error('Failed to bulk change type:', error)
@@ -1265,7 +1286,14 @@ export default function Transactions() {
         let savedId: number
         if (txId) {
           savedId = parseInt(txId)
-          await api.updateTransaction(savedId, body as Parameters<typeof api.updateTransaction>[1])
+          const data = body as Parameters<typeof api.updateTransaction>[1]
+          const done = await withCheckChange((confirmCheckChange) =>
+            confirmCheckChange
+              ? api.updateTransaction(savedId, data, { confirmCheckChange })
+              : api.updateTransaction(savedId, data)
+          )
+          // The person kept their check: the form stays open, with this said under it.
+          if (done.kept) throw new ApiError(409, CHECK_KEPT)
         } else {
           const created = await api.createTransaction(
             body as Parameters<typeof api.createTransaction>[0]

@@ -23,6 +23,11 @@ export class ApiError extends Error {
    * captcha reads it (components/captchaGate.ts). Undefined for every other answer.
    */
   checkValidFor?: number
+  /**
+   * The answer's own code, when it sent one: `anchor_check_changes` for a change inside a checked
+   * period (shared/balanceAnchors.ts), which the screen asks about before sending it again.
+   */
+  code?: string
   /** Logged or deliberately not logged already, so `request()` does not log it again. */
   __handled?: boolean
 
@@ -94,6 +99,7 @@ export async function apiErrorFrom(response: Response): Promise<ApiError> {
   if (typeof seconds === 'number' && Number.isFinite(seconds) && seconds > 0) {
     error.checkValidFor = seconds
   }
+  if (typeof data.code === 'string' && data.code !== '') error.code = data.code
   return error
 }
 
