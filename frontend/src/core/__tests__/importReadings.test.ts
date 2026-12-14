@@ -431,4 +431,15 @@ describe('a row that moves money to or from a sub-account', () => {
       expect(result.reviews, description).toEqual([])
     }
   })
+
+  it('leaves a payee in capitals alone, though the first word is a currency code', () => {
+    for (const description of ['To BOB SMITH', 'To ALL STAR GYM', 'From CAD DESIGN LTD']) {
+      const result = plan([row(description, '-20.00', 'Revolut', { type: 'Expense' })], types)
+      expect(result.rows[0], description).toMatchObject({ type: 'expense', category: null })
+      expect(
+        result.issues.map((issue) => issue.kind),
+        description
+      ).not.toContain('sub_account_held')
+    }
+  })
 })

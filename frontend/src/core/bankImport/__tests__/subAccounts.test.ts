@@ -93,6 +93,35 @@ describe("each bank's own wording", () => {
     expect(match(null)).toBeNull()
     expect(match(42)).toBeNull()
   })
+
+  it('reads a currency code followed by a word in capitals as a payee, not a pocket', () => {
+    const match = subAccountMatcher(DEFAULT_SUB_ACCOUNT_PHRASES.revolut)
+    // BOB, ALL and CAD are currencies too: what follows the code tells a payment from a move.
+    for (const text of ['To BOB SMITH', 'To ALL STAR GYM', 'From CAD DESIGN LTD']) {
+      expect(match(text), text).toBeNull()
+    }
+    // Revolut's own wording: the code ends the text, or a name not written in capitals follows.
+    expect(match('To EUR Personal')).toBe('To <CCY>')
+    expect(match('To EUR Holiday fund')).toBe('To <CCY>')
+    expect(match('To USD')).toBe('To <CCY>')
+    expect(match('From GBP')).toBe('From <CCY>')
+    expect(match('To EUR 2027 trip')).toBe('To <CCY>')
+  })
+
+  it('leaves a pocket named in capitals to a phrase of the rule set', () => {
+    expect(subAccountMatcher(DEFAULT_SUB_ACCOUNT_PHRASES.revolut)('To EUR SAVINGS')).toBeNull()
+    // The rule set spells it out, so nothing after it is left to read.
+    const rules = subAccountMatcher([
+      'To EUR SAVINGS',
+      'Round-up to <CCY> <name>',
+      'Move <CCY> to <name>',
+    ])
+    expect(rules('To EUR SAVINGS')).toBe('To EUR SAVINGS')
+    expect(rules('Round-up to EUR Holiday')).toBe('Round-up to <CCY> <name>')
+    expect(rules('Round-up to EUR HOLIDAY')).toBeNull()
+    // Where the phrase spells out the word after the code, that word decides, in any case.
+    expect(rules('MOVE EUR TO HOLIDAY')).toBe('Move <CCY> to <name>')
+  })
 })
 
 describe('a phrase a rule set gives', () => {
