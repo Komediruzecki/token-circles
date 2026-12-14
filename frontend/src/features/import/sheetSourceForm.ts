@@ -3,12 +3,14 @@
  *
  * The link and the name are checked with the rules both runtimes run
  * (shared/importSourceSchema.ts) before anything is sent. Saving reads the sheet once, to remember
- * its columns by name, then saves the source. A sheet that cannot be read, and a source either
+ * its columns by name, then saves the source. A sheet an import has brought in before is saved with
+ * the choices that import made (shared/importChoices.ts). A sheet that cannot be read, and a source either
  * runtime refuses, are marked under the field they are about. Both used to end in a toast ("Could
  * not fetch that sheet", "Could not save the source") with the link still in the field and no word
  * at it.
  */
 import { freshImportTypes } from '../../../../shared/importCategoryTypes'
+import { rememberedImport } from '../../../../shared/importChoices'
 import { checkImportSourceCreate } from '../../../../shared/importSourceSchema'
 import { fieldErrorsOf } from '../../../../shared/refusal'
 import { createForm } from '../../components/form'
@@ -65,7 +67,18 @@ export function createSheetSourceForm(options: {
       await flow.fetchGoogleSheet({ navigate: false, rethrow: true })
       const headers = flow.currentHeaders()
       const sheetName = flow.selectedSheet()
-      const mapping = autoDetectMapping(headers)
+      // The columns and types the last import of this sheet chose, read with it, or what a fresh
+      // import finds: the types it gives its values, as the card's Save sheet keeps the import's.
+      // With saved types the daily sync types the rows as Sync does, where a sheet saved with none
+      // keeps its amounts' signs (worker/src/import-sync.ts).
+      const remembered = flow.rememberedChoices()
+      const start = remembered
+        ? rememberedImport(remembered, headers, flow.currentRows(), flow.typeHints())
+        : null
+      const mapping = start?.mapping ?? autoDetectMapping(headers)
+      const categoryTypes = start
+        ? start.categoryTypes
+        : freshImportTypes(flow.currentRows(), mapping, flow.typeHints())
       try {
         const created = await createImportSource(
           sourceBody(
@@ -75,10 +88,7 @@ export function createSheetSourceForm(options: {
                 ? { url: values.url.trim(), sheetName }
                 : { url: values.url.trim() },
               mapping: mappingToHeaderNames(mapping, headers),
-              // The types a fresh import gives its values, as the card's Save sheet keeps the
-              // import's: with saved types the daily sync types the rows as Sync does, where a
-              // sheet saved with none keeps its amounts' signs (worker/src/import-sync.ts).
-              category_types: freshImportTypes(flow.currentRows(), mapping, flow.typeHints()),
+              category_types: categoryTypes,
             }
           )
         )

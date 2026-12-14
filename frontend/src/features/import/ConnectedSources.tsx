@@ -103,7 +103,9 @@ export function ConnectedSources(props: {
       setBusy(null)
       return
     }
-    flow.applySavedMapping(src.mapping ?? undefined, src.category_types ?? undefined)
+    // Every choice the last import of this sheet made, or the sheet's own mapping and types when no
+    // import has remembered any (importFlow.ts applySheetChoices).
+    flow.applySheetChoices(src.mapping ?? undefined, src.category_types ?? undefined)
     // 'all' → send every row; the execute-side dedup skips anything already imported, so a
     // re-sync of a growing ledger only lands genuinely new rows and never duplicates.
     await flow.handleImport('all')
@@ -127,7 +129,7 @@ export function ConnectedSources(props: {
       setBusy(null)
       return
     }
-    flow.applySavedMapping(src.mapping ?? undefined, src.category_types ?? undefined)
+    flow.applySheetChoices(src.mapping ?? undefined, src.category_types ?? undefined)
     await flow.goToPreview()
     setBusy(null)
     setPreviewOpen(true)
