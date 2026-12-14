@@ -95,6 +95,29 @@ async function moreBills(page: Page) {
   )
 }
 
+/**
+ * Accounts as the page receives them, repeated so the compact redesigned accounts directory runs
+ * behind the bottom-right fan on desktop. Served to this page only: the database is not touched.
+ */
+async function moreAccounts(page: Page) {
+  await page.route(
+    (url) => url.pathname === '/api/accounts',
+    async (route) => {
+      if (route.request().method() !== 'GET') return route.fallback()
+      const response = await route.fetch()
+      const accounts = (await response.json()) as { id: number; name: string }[]
+      const copies = [1, 2, 3, 4].flatMap((n) =>
+        accounts.map((acc) => ({
+          ...acc,
+          id: acc.id + n * 100000,
+          name: `${acc.name} ${n + 1}`,
+        }))
+      )
+      return route.fulfill({ response, json: [...accounts, ...copies] })
+    }
+  )
+}
+
 async function shotWithAndWithoutGlyphs(page: Page) {
   const shown = await steadyShot(page)
   const style = await page.addStyleTag({ content: NO_PAGE_GLYPHS })
@@ -115,6 +138,7 @@ for (const { name, viewport } of SIZES) {
         }) => {
           await openGate(page, { theme })
           if (route === 'bills') await moreBills(page)
+          if (route === 'accounts') await moreAccounts(page)
           await waitForApp(page, route, ready)
           await page.waitForLoadState('networkidle')
           await openFan(page)
