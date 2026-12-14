@@ -33,7 +33,6 @@
     color-mix(in oklab, var(--bg-secondary) 92%, transparent) 78%,
     transparent 100%
   );
-  padding-bottom: 10px;
 }
 
 .titleWrap {
@@ -475,12 +474,14 @@
 
 .kpiValue {
   font-family: var(--font-display);
-  font-size: 24px;
+  font-size: clamp(18px, 2vw, 24px);
   font-weight: 600;
   line-height: 1.15;
   font-variant-numeric: tabular-nums;
   color: var(--text-primary, var(--text));
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .kpiIncome {
@@ -677,6 +678,12 @@
   text-decoration: underline;
 }
 
+.inlineLink:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
 /* Modals (flat border, dialogEdges + dialogsSayTheyAreModal compliant) */
 .modalOverlay {
   position: fixed;
@@ -736,6 +743,11 @@
   color: var(--text-primary, var(--text));
 }
 
+.modalClose:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
 .modalFooter {
   display: flex;
   align-items: center;
@@ -770,7 +782,7 @@
   font-size: 14px;
 }
 
-.textInput:focus {
+.textInput:focus-visible {
   outline: 2px solid var(--primary);
   outline-offset: -1px;
 }
@@ -779,11 +791,37 @@
   .threeColGrid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+
+  .cols4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .cols5 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .cols4 .kpiCell,
+  .cols5 .kpiCell {
+    border-bottom: 1px solid var(--border);
+  }
+
+  .cols4 .kpiCell:nth-child(odd)::before,
+  .cols5 .kpiCell:nth-child(3n + 1)::before {
+    display: none;
+  }
+
+  .cols4 .kpiCell:nth-last-child(-n + 2) {
+    border-bottom: 0;
+  }
+
+  .cols5 .kpiCell:nth-last-child(-n + 2) {
+    border-bottom: 0;
+  }
 }
 
 @media (max-width: 768px) {
   .headerSticky {
-    top: calc(var(--rail-strip, 44px) + 8px);
+    top: calc(44px + env(safe-area-inset-top, 0px) + 8px);
   }
 
   .pageGrid {
@@ -814,12 +852,20 @@
     border-bottom: 1px solid var(--border);
   }
 
+  .cols5 .kpiCell:nth-child(3n + 1)::before {
+    display: block;
+  }
+
   .kpiCell:nth-child(odd)::before {
     display: none;
   }
 
   .cols4 .kpiCell:nth-last-child(-n + 2) {
     border-bottom: 0;
+  }
+
+  .cols5 .kpiCell:nth-last-child(-n + 2) {
+    border-bottom: 1px solid var(--border);
   }
 
   .cols5 .kpiCell:last-child {
@@ -832,7 +878,7 @@
   }
 
   .kpiValue {
-    font-size: 20px;
+    font-size: clamp(16px, 4.6vw, 20px);
   }
 
   .threeColGrid,
@@ -854,13 +900,22 @@
   }
 
   .periodStep {
-    width: 36px;
-    height: 36px;
+    width: 44px;
+    height: 44px;
   }
 
   .tabPill {
-    height: 36px;
-    line-height: 36px;
+    min-height: 44px;
+    line-height: 44px;
+  }
+
+  .btnSecondary {
+    min-height: 44px;
+  }
+
+  .modalClose {
+    width: 44px;
+    height: 44px;
   }
 
   .textInput,

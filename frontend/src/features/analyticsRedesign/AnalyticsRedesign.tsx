@@ -41,23 +41,25 @@ import {
 import DataScopeInfo from '../../components/DataScopeInfo'
 import PageTitle from '../../components/PageTitle'
 import TraceDrawer from '../../components/TraceDrawer'
-import { TotalsOnlyNote } from '../../components/WidgetBoundary'
+import { TotalsOnlyNote, WidgetBoundary } from '../../components/WidgetBoundary'
 import { api, apiHouseholdGet, formatCurrency, getLocalCurrency, listRows } from '../../core/api'
 import { householdProfileIds } from '../../core/apiProfileScope'
 import { getProfileVersion, setPage, useAppState } from '../../core/appStore'
 import { entityVersion } from '../../core/dataVersions'
 import { setHashParam } from '../../core/hashRoute'
-import { describeFailure } from '../../core/loadFailure'
+import { describeFailure, withinTime } from '../../core/loadFailure'
 import { signalPageReady } from '../../core/pageTransition'
 import { gatedSource } from '../../core/pageVisibility'
 import { usePeriod } from '../../core/periodStore'
 import { activeIsTotalsOnly } from '../../core/profileAccess'
 import { stickyPeriodBar } from '../../core/uiPrefs'
-import { localToday, MONTH_NAMES_SHORT } from '../../utils/period'
+import { dialogFocus } from '../../utils/dialogFocus'
+import { localToday, MONTH_NAMES, MONTH_NAMES_SHORT } from '../../utils/period'
 import shell from '../redesignShell/RedesignShell.module.css'
 import { useStickyHeader } from '../redesignShell/useStickyHeader'
 import styles from './AnalyticsRedesign.module.css'
 import type { DataScopeSummary } from '../../../../shared/dataScope'
+import type { TransactionFilterParams } from '../../../../shared/transactionFilterUrl'
 import type { HeatDay, RankedBarItem, TooltipEntry } from '../../components/charts'
 import type { CalcTrace } from '../../components/TraceDrawer'
 import type { Transaction } from '../../types/models'
@@ -97,6 +99,12 @@ interface YearMonthPoint {
   kept: number
 }
 
+const ANALYTICS_TABS: readonly { id: AnalyticsTab; label: string }[] = [
+  { id: 'overview', label: 'Overview' },
+  { id: 'trends', label: 'Trends' },
+  { id: 'flow', label: 'Flow & Heatmap' },
+]
+
 const wholeMoney = (amount: number) =>
   formatCurrency(Math.round(amount), getLocalCurrency()).replace(/[.,]00(?=\D*$)/, '')
 
@@ -112,11 +120,15 @@ export default function AnalyticsRedesign() {
   const state = useAppState()
   const { period, setPeriod } = usePeriod()
   let headerRef: HTMLElement | undefined
-  const stuck = useStickyHeader(() => headerRef)
+  const stuck = useStickyHeader(() => headerRef, stickyPeriodBar)
+  const tabRefs: Partial<Record<AnalyticsTab, HTMLButtonElement>> = {}
 
   const [tab, setTab] = createSignal<AnalyticsTab>('overview')
   const [selectedYear, setSelectedYear] = createSignal<number>(
     period().year || Number(localToday().slice(0, 4))
+  )
+  const [selectedMonth, setSelectedMonth] = createSignal<number>(
+    period().month ?? new Date().getMonth()
   )
   const [includeExcluded, setIncludeExcluded] = createSignal(false)
   const [selectedTagId, setSelectedTagId] = createSignal<number | null>(readHashTagId())
@@ -135,12 +147,22 @@ export default function AnalyticsRedesign() {
   const [dayLoading, setDayLoading] = createSignal(false)
   const [dayNote, setDayNote] = createSignal<string | null>(null)
 
-  // Keep selectedYear aligned when user picks a year/month from global period store
+  // Keep selectedYear and selectedMonth aligned when user picks from global period store
   createEffect(() => {
     const p = period()
     if (p.mode === 'month' || p.mode === 'year') {
       setSelectedYear(p.year)
     }
+    if (p.mode === 'month' && p.month !== undefined) {
+      setSelectedMonth(p.month)
+    }
+  })
+
+  createEffect(() => {
+    void selectedYear()
+    void tab()
+    setLineHover(null)
+    setFlowHover(null)
   })
 
   // Sync tag filter with URL hash (#analytics?period=...&tag=...) preserving sibling params
@@ -176,11 +198,10 @@ export default function AnalyticsRedesign() {
       .filter((name): name is string => Boolean(name))
   })
 
-  const querySuffix = () => {
+  const buildQuerySuffix = (inc: boolean, tagId: number | null) => {
     const parts: string[] = []
-    if (includeExcluded()) parts.push('include_excluded=1')
-    const tid = selectedTagId()
-    if (tid !== null) parts.push(`tagId=${tid}`)
+    if (inc) parts.push('include_excluded=1')
+    if (tagId !== null) parts.push(`tagId=${tagId}`)
     return parts.length > 0 ? `&${parts.join('&')}` : ''
   }
 
@@ -194,6 +215,14 @@ export default function AnalyticsRedesign() {
       }
     }
   )
+
+  createEffect(() => {
+    const id = selectedTagId()
+    const list = tags.latest
+    if (id !== null && !tags.loading && list && !list.some((t) => t.id === id)) {
+      setSelectedTagId(null)
+    }
+  })
 
   const [yearsData] = createResource(
     gatedSource(
@@ -210,90 +239,95 @@ export default function AnalyticsRedesign() {
     }
   )
 
-  const [monthlyRes] = createResource(
-    gatedSource(
-      'analytics',
-      () =>
-        [
-          state.profileVersion,
-          entityVersion('analytics'),
-          includeExcluded(),
-          selectedTagId(),
-        ] as const
-    ),
-    async () => {
-      const suffix = querySuffix()
-      const data = await apiHouseholdGet<MonthlyStatsRow[]>(`/api/stats/monthly?months=60${suffix}`)
+  const [monthlyRes, { refetch: refetchMonthly }] = createResource(
+    gatedSource('analytics', () => ({
+      pv: state.profileVersion,
+      v: entityVersion('analytics'),
+      year: selectedYear(),
+      inc: includeExcluded(),
+      tagId: selectedTagId(),
+    })),
+    async ({ year, inc, tagId }) => {
+      const now = new Date()
+      const monthsNeeded = (now.getFullYear() - (year - 1)) * 12 + now.getMonth() + 1
+      const months = Math.max(24, monthsNeeded)
+      const suffix = buildQuerySuffix(inc, tagId)
+      const data = await withinTime(
+        apiHouseholdGet<MonthlyStatsRow[]>(`/api/stats/monthly?months=${months}${suffix}`)
+      )
       return Array.isArray(data) ? data : []
     }
   )
 
-  const [expenseCatsRes] = createResource(
-    gatedSource(
-      'analytics',
-      () =>
-        [
-          state.profileVersion,
-          entityVersion('analytics'),
-          selectedYear(),
-          includeExcluded(),
-          selectedTagId(),
-        ] as const
-    ),
-    async () => {
-      const y = selectedYear()
-      const suffix = querySuffix()
-      return apiHouseholdGet<CategoryTrendsResponse>(
-        `/api/analytics/category-trends?type=expense&year=${y}${suffix}`
-      )
-    }
-  )
-
-  const [incomeCatsRes] = createResource(
-    gatedSource(
-      'analytics',
-      () =>
-        [
-          state.profileVersion,
-          entityVersion('analytics'),
-          selectedYear(),
-          includeExcluded(),
-          selectedTagId(),
-        ] as const
-    ),
-    async () => {
-      const y = selectedYear()
-      const suffix = querySuffix()
-      try {
-        return await apiHouseholdGet<CategoryTrendsResponse>(
-          `/api/analytics/category-trends?type=income&year=${y}${suffix}`
+  const [expenseCatsRes, { refetch: refetchExpenseCats }] = createResource(
+    gatedSource('analytics', () => ({
+      pv: state.profileVersion,
+      v: entityVersion('analytics'),
+      year: selectedYear(),
+      inc: includeExcluded(),
+      tagId: selectedTagId(),
+    })),
+    async ({ year, inc, tagId }) => {
+      const suffix = buildQuerySuffix(inc, tagId)
+      return withinTime(
+        apiHouseholdGet<CategoryTrendsResponse>(
+          `/api/analytics/category-trends?type=expense&year=${year}${suffix}`
         )
-      } catch {
-        return { labels: [], datasets: [] }
-      }
-    }
-  )
-
-  const [heatmapRes] = createResource(
-    gatedSource(
-      'analytics',
-      () =>
-        [
-          state.profileVersion,
-          entityVersion('analytics'),
-          selectedYear(),
-          includeExcluded(),
-          selectedTagId(),
-        ] as const
-    ),
-    async () => {
-      const y = selectedYear()
-      const suffix = querySuffix()
-      return apiHouseholdGet<HeatmapResponse>(
-        `/api/analytics/daily-heatmap?year=${y}&type=expense${suffix}`
       )
     }
   )
+
+  const [incomeCatsRes, { refetch: refetchIncomeCats }] = createResource(
+    gatedSource('analytics', () => ({
+      pv: state.profileVersion,
+      v: entityVersion('analytics'),
+      year: selectedYear(),
+      inc: includeExcluded(),
+      tagId: selectedTagId(),
+    })),
+    async ({ year, inc, tagId }) => {
+      const suffix = buildQuerySuffix(inc, tagId)
+      return withinTime(
+        apiHouseholdGet<CategoryTrendsResponse>(
+          `/api/analytics/category-trends?type=income&year=${year}${suffix}`
+        )
+      )
+    }
+  )
+
+  const [heatmapRes, { refetch: refetchHeatmap }] = createResource(
+    gatedSource('analytics', () => ({
+      pv: state.profileVersion,
+      v: entityVersion('analytics'),
+      year: selectedYear(),
+      inc: includeExcluded(),
+      tagId: selectedTagId(),
+    })),
+    async ({ year, inc, tagId }) => {
+      const suffix = buildQuerySuffix(inc, tagId)
+      return withinTime(
+        apiHouseholdGet<HeatmapResponse>(
+          `/api/analytics/daily-heatmap?year=${year}&type=expense${suffix}`
+        )
+      )
+    }
+  )
+
+  const monthlyRows = (): MonthlyStatsRow[] =>
+    monthlyRes.state === 'errored' || monthlyRes.error ? [] : (monthlyRes.latest ?? [])
+  const expenseCatsData = (): CategoryTrendsResponse | undefined =>
+    expenseCatsRes.state === 'errored' || expenseCatsRes.error ? undefined : expenseCatsRes.latest
+  const incomeCatsData = (): CategoryTrendsResponse | undefined =>
+    incomeCatsRes.state === 'errored' || incomeCatsRes.error ? undefined : incomeCatsRes.latest
+  const heatmapData = (): HeatmapResponse | undefined =>
+    heatmapRes.state === 'errored' || heatmapRes.error ? undefined : heatmapRes.latest
+  const hasVisibleError = () =>
+    Boolean(
+      monthlyRes.error ||
+      expenseCatsRes.error ||
+      heatmapRes.error ||
+      (tab() === 'flow' && incomeCatsRes.error)
+    )
 
   createEffect(() => {
     if (!monthlyRes.loading && !expenseCatsRes.loading) {
@@ -302,7 +336,7 @@ export default function AnalyticsRedesign() {
   })
 
   const availableYears = createMemo(() => {
-    const raw = yearsData() ?? []
+    const raw = yearsData.latest ?? []
     const cur = selectedYear()
     const set = new Set<number>([...raw, cur])
     return [...set].sort((a, b) => a - b)
@@ -330,13 +364,13 @@ export default function AnalyticsRedesign() {
   const activeTag = createMemo(() => {
     const tid = selectedTagId()
     if (tid === null) return null
-    return (tags() ?? []).find((t) => t.id === tid) ?? null
+    return (tags.latest ?? []).find((t) => t.id === tid) ?? null
   })
 
   // 12-month series for selected year and previous year
   const yearMonths = createMemo<YearMonthPoint[]>(() => {
     const y = selectedYear()
-    const rows = monthlyRes() ?? []
+    const rows = monthlyRows()
     const byYm = new Map<string, MonthlyStatsRow>()
     for (const r of rows) byYm.set(r.month.slice(0, 7), r)
     return MONTH_NAMES_SHORT.map((label, i) => {
@@ -350,7 +384,7 @@ export default function AnalyticsRedesign() {
 
   const prevYearKept = createMemo<number | null>(() => {
     const prevY = selectedYear() - 1
-    const rows = (monthlyRes() ?? []).filter((r) => r.month.startsWith(`${prevY}-`))
+    const rows = monthlyRows().filter((r) => r.month.startsWith(`${prevY}-`))
     if (rows.length === 0) return null
     return rows.reduce((sum, r) => sum + ((r.income ?? 0) - (r.expense ?? 0)), 0)
   })
@@ -366,13 +400,8 @@ export default function AnalyticsRedesign() {
     return prev === null ? null : totalKept() - prev
   })
 
-  const hasYearData = createMemo(
-    () =>
-      totalIncome() > 0 || totalExpenses() > 0 || Object.keys(heatmapRes()?.dates ?? {}).length > 0
-  )
-
   const topCategories = createMemo(() => {
-    const datasets = expenseCatsRes()?.datasets ?? []
+    const datasets = expenseCatsData()?.datasets ?? []
     return datasets
       .map((ds) => ({
         name: ds.category_name || ds.category || 'Uncategorized',
@@ -381,6 +410,14 @@ export default function AnalyticsRedesign() {
       .filter((row) => row.amount > 0)
       .sort((a, b) => b.amount - a.amount)
   })
+
+  const hasYearData = createMemo(
+    () =>
+      totalIncome() > 0 ||
+      totalExpenses() > 0 ||
+      topCategories().length > 0 ||
+      Object.keys(heatmapData()?.dates ?? {}).length > 0
+  )
 
   const topFiveCategories = createMemo(() => topCategories().slice(0, 5))
   const topFiveSharePct = createMemo(() => {
@@ -400,7 +437,7 @@ export default function AnalyticsRedesign() {
   )
 
   const heatDays = createMemo<HeatDay[]>(() => {
-    const dates = heatmapRes()?.dates ?? {}
+    const dates = heatmapData()?.dates ?? {}
     return Object.entries(dates).map(([date, amount]) => ({ date, amount: amount || 0 }))
   })
 
@@ -418,7 +455,7 @@ export default function AnalyticsRedesign() {
   })
 
   const incomeSources = createMemo(() => {
-    const datasets = incomeCatsRes()?.datasets ?? []
+    const datasets = incomeCatsData()?.datasets ?? []
     const rows = datasets
       .map((ds) => ({
         name: ds.category_name || ds.category || 'Income',
@@ -432,7 +469,7 @@ export default function AnalyticsRedesign() {
   })
 
   const dataScope = createMemo(
-    () => expenseCatsRes()?.dataScope ?? heatmapRes()?.dataScope ?? undefined
+    () => expenseCatsData()?.dataScope ?? heatmapData()?.dataScope ?? undefined
   )
 
   // Trace drawer helpers
@@ -514,13 +551,48 @@ export default function AnalyticsRedesign() {
       scope: [String(y)],
       filter: {
         type: 'expense',
-        categoryName: item.label,
+        category: item.label,
         from: `${y}-01-01`,
         to: `${y}-12-31`,
         tagIds: selectedTagId() !== null ? [selectedTagId()!] : undefined,
       },
     })
   }
+
+  const activeTrace = createMemo<CalcTrace | null>(() => {
+    const raw = trace()
+    if (!raw) return null
+    const tag = activeTag()
+    const ds = dataScope()
+    const scope = [...(raw.scope ?? [])]
+    if (tag && !scope.some((s) => s.startsWith('Tag:'))) {
+      scope.push(`Tag: #${tag.name}`)
+    }
+    if (ds?.excludedCategories?.length && !scope.some((s) => /excluded:/i.test(s))) {
+      const names = ds.excludedCategories.map((c) => c.name).join(', ')
+      scope.push(`${ds.includeExcluded ? 'Including excluded' : 'Excluded'}: ${names}`)
+    }
+    const shouldExclude = !includeExcluded()
+    const shouldNet = householdProfileIds().length > 1
+    const attachScope = (f?: TransactionFilterParams): TransactionFilterParams | undefined => {
+      if (!f) return f
+      return {
+        ...f,
+        ...(tag && f.tag === undefined && !f.tagIds?.length ? { tag: tag.id } : {}),
+        ...(shouldExclude && f.excludeExcluded === undefined ? { excludeExcluded: true } : {}),
+        ...(shouldNet && f.netTransfers === undefined ? { netTransfers: true } : {}),
+      }
+    }
+    return {
+      ...raw,
+      scope,
+      filter: attachScope(raw.filter),
+      breakdown: raw.breakdown?.map((item) => ({
+        ...item,
+        filter: attachScope(item.filter),
+      })),
+    }
+  })
 
   const openDayDrillDown = async (day: HeatDay) => {
     setDayModalDate(day.date)
@@ -601,6 +673,29 @@ export default function AnalyticsRedesign() {
     }
     return { x: last.x + 10, incY, expY, inc: last.m.income, exp: last.m.expense }
   })
+
+  const hoveredLinePt = createMemo(() => {
+    const idx = lineHover()
+    if (idx === null) return null
+    return lineCoords()[idx] ?? null
+  })
+
+  const handleTabKeyDown = (e: KeyboardEvent, index: number) => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight' && e.key !== 'Home' && e.key !== 'End') {
+      return
+    }
+    e.preventDefault()
+    e.stopPropagation()
+    const count = ANALYTICS_TABS.length
+    let nextIndex = index
+    if (e.key === 'ArrowRight') nextIndex = (index + 1) % count
+    else if (e.key === 'ArrowLeft') nextIndex = (index - 1 + count) % count
+    else if (e.key === 'Home') nextIndex = 0
+    else if (e.key === 'End') nextIndex = count - 1
+    const nextTab = ANALYTICS_TABS[nextIndex]!.id
+    setTab(nextTab)
+    tabRefs[nextTab]?.focus()
+  }
 
   // Tokenized 3-column SVG Cash Flow layout
   const flowModel = createMemo(() => {
@@ -713,12 +808,7 @@ export default function AnalyticsRedesign() {
           <PageTitle>Analytics</PageTitle>
         </div>
 
-        <div
-          class={shell.periodCtrl}
-          role="group"
-          aria-label="Select year"
-          data-test-id="analytics-trends-year"
-        >
+        <div class={shell.periodCtrl} role="group" aria-label="Select year">
           <button
             type="button"
             class={shell.periodStep}
@@ -739,7 +829,27 @@ export default function AnalyticsRedesign() {
               />
             </svg>
           </button>
-          <span class={shell.periodLabel}>{selectedYear()}</span>
+          <select
+            class={styles.yearSelect}
+            aria-label="Select year"
+            data-test-id="analytics-trends-year"
+            value={String(selectedYear())}
+            onChange={(e) => {
+              const next = Number(e.currentTarget.value)
+              if (Number.isFinite(next)) {
+                setSelectedYear(next)
+                setPeriod({ mode: 'year', year: next })
+              }
+            }}
+          >
+            <For each={[...availableYears()].reverse()}>
+              {(yr) => (
+                <option value={String(yr)} selected={selectedYear() === yr}>
+                  {yr}
+                </option>
+              )}
+            </For>
+          </select>
           <button
             type="button"
             class={shell.periodStep}
@@ -764,27 +874,35 @@ export default function AnalyticsRedesign() {
 
         <div class={shell.tabPillsWrap}>
           <div class={shell.tabPills} role="tablist" aria-label="Analytics views">
-            {(
-              [
-                { id: 'overview', label: 'Overview' },
-                { id: 'trends', label: 'Trends' },
-                { id: 'flow', label: 'Flow & Heatmap' },
-              ] as const
-            ).map((item) => (
-              <button
-                type="button"
-                role="tab"
-                class={shell.tabPill}
-                classList={{ [shell.tabPillActive]: tab() === item.id }}
-                aria-selected={tab() === item.id}
-                data-test-id={`analytics-tab-${item.id}`}
-                onClick={() => {
-                  setTab(item.id)
-                }}
-              >
-                {item.label}
-              </button>
-            ))}
+            <For each={ANALYTICS_TABS}>
+              {(item, index) => {
+                const active = () => tab() === item.id
+                return (
+                  <button
+                    ref={(el) => {
+                      tabRefs[item.id] = el
+                    }}
+                    type="button"
+                    role="tab"
+                    id={`analytics-tab-${item.id}`}
+                    class={shell.tabPill}
+                    classList={{ [shell.tabPillActive]: active() }}
+                    aria-selected={active()}
+                    aria-controls={`analytics-panel-${item.id}`}
+                    tabIndex={active() ? 0 : -1}
+                    data-test-id={`analytics-tab-${item.id}`}
+                    onClick={() => {
+                      setTab(item.id)
+                    }}
+                    on:keydown={(e) => {
+                      handleTabKeyDown(e, index())
+                    }}
+                  >
+                    {item.label}
+                  </button>
+                )
+              }}
+            </For>
           </div>
         </div>
 
@@ -816,7 +934,7 @@ export default function AnalyticsRedesign() {
             <option value="" selected={selectedTagId() === null}>
               All tags
             </option>
-            <For each={tags() ?? []}>
+            <For each={tags.latest ?? []}>
               {(tag) => (
                 <option value={String(tag.id)} selected={selectedTagId() === tag.id}>
                   #{tag.name}
@@ -864,7 +982,7 @@ export default function AnalyticsRedesign() {
       </Show>
 
       <Show
-        when={!monthlyRes.loading || hasYearData()}
+        when={!monthlyRes.loading || hasYearData() || hasVisibleError()}
         fallback={
           <div class={shell.pageGrid}>
             <div class={`${shell.card} ${shell.c12}`}>
@@ -874,7 +992,7 @@ export default function AnalyticsRedesign() {
         }
       >
         <Show
-          when={hasYearData()}
+          when={hasYearData() || hasVisibleError()}
           fallback={
             <div class={shell.pageGrid}>
               <section class={`${shell.card} ${shell.c12} ${shell.emptyCard}`}>
@@ -899,645 +1017,807 @@ export default function AnalyticsRedesign() {
         >
           <div class={shell.pageGrid}>
             {/* Unified 4-cell KPI strip */}
-            <section
-              class={`${shell.kpiStrip} ${shell.cols4} ${shell.c12}`}
-              aria-label="Annual summary"
-              data-test-id="analytics-kpi-strip"
+            <WidgetBoundary
+              id="analytics-overview"
+              title="Annual summary"
+              error={monthlyRes.error}
+              class={`${shell.c12} ${styles.gridFailure}`}
+              onRetry={() => {
+                void refetchMonthly()
+              }}
             >
-              <div class={shell.kpiCell}>
-                <button
-                  type="button"
-                  class={shell.kpiButton}
-                  data-test-id="analytics-monthly-income"
-                  onClick={() => {
-                    openMetricTrace('income')
-                  }}
-                >
-                  <span class={shell.kpiLabel}>Income ({selectedYear()})</span>
-                  <span class={`${shell.kpiValue} ${shell.kpiIncome}`}>
-                    {wholeMoney(totalIncome())}
-                  </span>
-                  <span class={shell.kpiSub}>{wholeMoney(totalIncome() / 12)} / mo avg</span>
-                </button>
-              </div>
-
-              <div class={shell.kpiCell}>
-                <button
-                  type="button"
-                  class={shell.kpiButton}
-                  data-test-id="analytics-monthly-expense"
-                  onClick={() => {
-                    openMetricTrace('expense')
-                  }}
-                >
-                  <span class={shell.kpiLabel}>Expenses ({selectedYear()})</span>
-                  <span class={`${shell.kpiValue} ${shell.kpiExpense}`}>
-                    {wholeMoney(totalExpenses())}
-                  </span>
-                  <span class={shell.kpiSub}>{wholeMoney(totalExpenses() / 12)} / mo avg</span>
-                </button>
-              </div>
-
-              <div class={shell.kpiCell}>
-                <button
-                  type="button"
-                  class={shell.kpiButton}
-                  data-test-id="analytics-monthly-kept"
-                  onClick={() => {
-                    openMetricTrace('kept')
-                  }}
-                >
-                  <span class={shell.kpiLabel}>Kept</span>
-                  <span class={shell.kpiValue}>{wholeMoney(totalKept())}</span>
-                  <span
-                    class={shell.kpiSub}
-                    classList={{
-                      [shell.kpiPos]: (vsPrevYear() ?? 0) > 0,
-                      [shell.kpiNeg]: (vsPrevYear() ?? 0) < 0,
+              <section
+                class={`${shell.kpiStrip} ${shell.cols4} ${shell.c12}`}
+                aria-label="Annual summary"
+                data-test-id="analytics-kpi-strip"
+              >
+                <div class={shell.kpiCell}>
+                  <button
+                    type="button"
+                    class={shell.kpiButton}
+                    data-test-id="analytics-monthly-income"
+                    onClick={() => {
+                      openMetricTrace('income')
                     }}
                   >
-                    <Show
-                      when={vsPrevYear() !== null}
-                      fallback={`${wholeMoney(totalKept() / 12)} / mo avg`}
-                    >
-                      {`${vsPrevYear()! >= 0 ? '+' : ''}${wholeMoney(vsPrevYear()!)} vs ${selectedYear() - 1}`}
-                    </Show>
-                  </span>
-                </button>
-              </div>
+                    <span class={shell.kpiLabel}>Income ({selectedYear()})</span>
+                    <span class={`${shell.kpiValue} ${shell.kpiIncome}`}>
+                      {wholeMoney(totalIncome())}
+                    </span>
+                    <span class={shell.kpiSub}>{wholeMoney(totalIncome() / 12)} / mo avg</span>
+                  </button>
+                </div>
 
-              <div class={shell.kpiCell}>
-                <button
-                  type="button"
-                  class={shell.kpiButton}
-                  data-test-id="analytics-monthly-savings"
-                  onClick={() => {
-                    openMetricTrace('rate')
-                  }}
-                >
-                  <span class={shell.kpiLabel}>Savings rate</span>
-                  <span class={shell.kpiValue}>{savingsRate().toFixed(1)}%</span>
-                  <span class={shell.kpiSub}>
-                    Target 20% · {savingsRate() >= 20 ? 'on track' : 'below target'}
-                  </span>
-                </button>
-              </div>
-            </section>
+                <div class={shell.kpiCell}>
+                  <button
+                    type="button"
+                    class={shell.kpiButton}
+                    data-test-id="analytics-monthly-expense"
+                    onClick={() => {
+                      openMetricTrace('expense')
+                    }}
+                  >
+                    <span class={shell.kpiLabel}>Expenses ({selectedYear()})</span>
+                    <span class={`${shell.kpiValue} ${shell.kpiExpense}`}>
+                      {wholeMoney(totalExpenses())}
+                    </span>
+                    <span class={shell.kpiSub}>{wholeMoney(totalExpenses() / 12)} / mo avg</span>
+                  </button>
+                </div>
+
+                <div class={shell.kpiCell}>
+                  <button
+                    type="button"
+                    class={shell.kpiButton}
+                    data-test-id="analytics-monthly-kept"
+                    onClick={() => {
+                      openMetricTrace('kept')
+                    }}
+                  >
+                    <span class={shell.kpiLabel}>Kept</span>
+                    <span class={shell.kpiValue}>{wholeMoney(totalKept())}</span>
+                    <span
+                      class={shell.kpiSub}
+                      classList={{
+                        [shell.kpiPos]: (vsPrevYear() ?? 0) > 0,
+                        [shell.kpiNeg]: (vsPrevYear() ?? 0) < 0,
+                      }}
+                    >
+                      <Show
+                        when={vsPrevYear() !== null}
+                        fallback={`${wholeMoney(totalKept() / 12)} / mo avg`}
+                      >
+                        {`${vsPrevYear()! >= 0 ? '+' : ''}${wholeMoney(vsPrevYear()!)} vs ${selectedYear() - 1}`}
+                      </Show>
+                    </span>
+                  </button>
+                </div>
+
+                <div class={shell.kpiCell}>
+                  <button
+                    type="button"
+                    class={shell.kpiButton}
+                    data-test-id="analytics-monthly-savings"
+                    onClick={() => {
+                      openMetricTrace('rate')
+                    }}
+                  >
+                    <span class={shell.kpiLabel}>Savings rate</span>
+                    <span class={shell.kpiValue}>{savingsRate().toFixed(1)}%</span>
+                    <span class={shell.kpiSub}>
+                      Target 20% · {savingsRate() >= 20 ? 'on track' : 'below target'}
+                    </span>
+                  </button>
+                </div>
+              </section>
+            </WidgetBoundary>
 
             <Switch>
               <Match when={tab() === 'overview'}>
-                <section
-                  class={`${shell.card} ${shell.c7}`}
-                  data-test-id="analytics-income-expense-card"
-                  data-tour="analytics-trends"
+                <div
+                  id="analytics-panel-overview"
+                  role="tabpanel"
+                  aria-labelledby="analytics-tab-overview"
+                  class={`${shell.pageGrid} ${shell.c12}`}
                 >
-                  <div class={shell.cardHead}>
-                    <h2 class={shell.cardTitle}>Monthly income vs expenses</h2>
-                  </div>
-                  <p class={shell.cardDesc}>
-                    You kept {wholeMoney(totalKept())} across 12 months in {selectedYear()},
-                    averaging {wholeMoney(totalKept() / 12)} a month.
-                  </p>
-                  <div class={`${shell.cardBody} ${shell.chartWrap}`}>
-                    <ChartFrame
-                      sentence={`Monthly income versus expenses for ${selectedYear()}`}
-                      testId="analytics-income-expense-chart"
+                  <WidgetBoundary
+                    id="analytics-monthly"
+                    title="Monthly income vs expenses"
+                    error={monthlyRes.error}
+                    class={`${shell.c7} ${styles.gridFailure}`}
+                    onRetry={() => {
+                      void refetchMonthly()
+                    }}
+                  >
+                    <section
+                      class={`${shell.card} ${shell.c7}`}
+                      data-test-id="analytics-income-expense-card"
+                      data-tour="analytics-trends"
                     >
-                      <svg
-                        class={styles.chartSvg}
-                        viewBox={`0 0 ${LINE_W} ${LINE_H}`}
-                        role="img"
-                        aria-label={`Monthly income versus expenses for ${selectedYear()}`}
-                        onMouseLeave={() => {
-                          setLineHover(null)
-                        }}
-                      >
-                        <For each={lineScale().ticks}>
-                          {(tick) => {
-                            const y = scaleY(
-                              tick,
-                              lineScale().min,
-                              lineScale().max,
-                              LINE_PAD.top,
-                              LINE_PAD.top + linePlotH
-                            )
-                            return (
-                              <>
-                                <line
-                                  x1={LINE_PAD.left}
-                                  y1={y}
-                                  x2={LINE_W - LINE_PAD.right}
-                                  y2={y}
-                                  class={styles.gridLine}
-                                />
+                      <div class={shell.cardHead}>
+                        <h2 class={shell.cardTitle}>Monthly income vs expenses</h2>
+                        <select
+                          class={styles.monthSelect}
+                          aria-label="Inspect month"
+                          data-test-id="analytics-monthly-month"
+                          value={String(selectedMonth())}
+                          onChange={(e) => {
+                            const idx = Number(e.currentTarget.value)
+                            if (Number.isInteger(idx) && idx >= 0 && idx < 12) {
+                              setSelectedMonth(idx)
+                              setLineHover(idx)
+                            }
+                          }}
+                        >
+                          <For each={MONTH_NAMES}>
+                            {(monthName, idx) => (
+                              <option value={String(idx())} selected={selectedMonth() === idx()}>
+                                {monthName}
+                              </option>
+                            )}
+                          </For>
+                        </select>
+                      </div>
+                      <p class={shell.cardDesc}>
+                        You kept {wholeMoney(totalKept())} across 12 months in {selectedYear()},
+                        averaging {wholeMoney(totalKept() / 12)} a month.
+                      </p>
+                      <div class={`${shell.cardBody} ${shell.chartWrap}`}>
+                        <ChartFrame
+                          sentence={`Monthly income versus expenses for ${selectedYear()}`}
+                          testId="analytics-income-expense-chart"
+                        >
+                          <svg
+                            class={styles.chartSvg}
+                            viewBox={`0 0 ${LINE_W} ${LINE_H}`}
+                            role="img"
+                            aria-label={`Monthly income versus expenses for ${selectedYear()}`}
+                            onMouseLeave={() => {
+                              setLineHover(null)
+                            }}
+                          >
+                            <For each={lineScale().ticks}>
+                              {(tick) => {
+                                const y = () =>
+                                  scaleY(
+                                    tick,
+                                    lineScale().min,
+                                    lineScale().max,
+                                    LINE_PAD.top,
+                                    LINE_PAD.top + linePlotH
+                                  )
+                                return (
+                                  <>
+                                    <line
+                                      x1={LINE_PAD.left}
+                                      y1={y()}
+                                      x2={LINE_W - LINE_PAD.right}
+                                      y2={y()}
+                                      class={styles.gridLine}
+                                    />
+                                    <text
+                                      x={LINE_PAD.left - 8}
+                                      y={y() + 4}
+                                      text-anchor="end"
+                                      class={styles.axisText}
+                                    >
+                                      {formatAxisAmount(tick)}
+                                    </text>
+                                  </>
+                                )
+                              }}
+                            </For>
+
+                            <For each={lineCoords()}>
+                              {(pt) => (
                                 <text
-                                  x={LINE_PAD.left - 8}
-                                  y={y + 4}
-                                  text-anchor="end"
+                                  x={pt.x}
+                                  y={LINE_H - 6}
+                                  text-anchor="middle"
                                   class={styles.axisText}
                                 >
-                                  {formatAxisAmount(tick)}
+                                  {pt.m.label}
                                 </text>
-                              </>
-                            )
-                          }}
-                        </For>
+                              )}
+                            </For>
 
-                        <For each={lineCoords()}>
-                          {(pt) => (
-                            <text
-                              x={pt.x}
-                              y={LINE_H - 6}
-                              text-anchor="middle"
-                              class={styles.axisText}
-                            >
-                              {pt.m.label}
-                            </text>
-                          )}
-                        </For>
-
-                        <path
-                          d={lineCoords()
-                            .map(
-                              (p, i) =>
-                                `${i === 0 ? 'M' : 'L'}${p.x.toFixed(1)} ${p.incY.toFixed(1)}`
-                            )
-                            .join(' ')}
-                          class={styles.incomeStroke}
-                        />
-                        <path
-                          d={lineCoords()
-                            .map(
-                              (p, i) =>
-                                `${i === 0 ? 'M' : 'L'}${p.x.toFixed(1)} ${p.expY.toFixed(1)}`
-                            )
-                            .join(' ')}
-                          class={styles.expenseStroke}
-                        />
-
-                        <For each={lineCoords()}>
-                          {(pt) => (
-                            <>
-                              <circle cx={pt.x} cy={pt.incY} r={3.2} class={styles.incomeDot} />
-                              <circle cx={pt.x} cy={pt.expY} r={3.2} class={styles.expenseDot} />
-                              <rect
-                                x={pt.x - linePlotW / 24}
-                                y={LINE_PAD.top}
-                                width={linePlotW / 12}
-                                height={linePlotH}
-                                class={styles.hitCol}
-                                tabIndex={0}
-                                role="button"
-                                aria-label={`${pt.m.label} ${selectedYear()}: Income ${wholeMoney(pt.m.income)}, Expenses ${wholeMoney(pt.m.expense)}`}
-                                onMouseEnter={() => {
-                                  setLineHover(pt.m.index)
-                                }}
-                                onFocus={() => {
-                                  setLineHover(pt.m.index)
-                                }}
-                                onBlur={() => {
-                                  setLineHover(null)
-                                }}
-                              />
-                            </>
-                          )}
-                        </For>
-
-                        <Show when={lineEndLabels()}>
-                          {(lbl) => (
-                            <>
-                              <text x={lbl().x} y={lbl().incY - 2} class={styles.endLabelMuted}>
-                                Income
-                              </text>
-                              <text x={lbl().x} y={lbl().incY + 13} class={styles.endLabelIncome}>
-                                {wholeMoney(lbl().inc)}
-                              </text>
-                              <text x={lbl().x} y={lbl().expY - 2} class={styles.endLabelMuted}>
-                                Expenses
-                              </text>
-                              <text x={lbl().x} y={lbl().expY + 13} class={styles.endLabelExpense}>
-                                {wholeMoney(lbl().exp)}
-                              </text>
-                            </>
-                          )}
-                        </Show>
-                      </svg>
-
-                      <Show when={lineHover() !== null}>
-                        {(() => {
-                          const pt = lineCoords()[lineHover()!]
-                          if (!pt) return null
-                          const entries: TooltipEntry[] = [
-                            { label: 'Income', value: wholeMoney(pt.m.income), tone: 'positive' },
-                            {
-                              label: 'Expenses',
-                              value: wholeMoney(pt.m.expense),
-                              tone: 'negative',
-                            },
-                            {
-                              label: 'Kept',
-                              value: wholeMoney(pt.m.kept),
-                              tone: pt.m.kept >= 0 ? 'positive' : 'negative',
-                            },
-                          ]
-                          return (
-                            <ChartTooltip
-                              visible={true}
-                              xPercent={(pt.x / LINE_W) * 100}
-                              yPercent={(Math.min(pt.incY, pt.expY) / LINE_H) * 100}
-                              title={`${pt.m.label} ${selectedYear()}`}
-                              entries={entries}
+                            <path
+                              d={lineCoords()
+                                .map(
+                                  (p, i) =>
+                                    `${i === 0 ? 'M' : 'L'}${p.x.toFixed(1)} ${p.incY.toFixed(1)}`
+                                )
+                                .join(' ')}
+                              class={styles.incomeStroke}
                             />
-                          )
-                        })()}
-                      </Show>
-                    </ChartFrame>
-                  </div>
-                </section>
+                            <path
+                              d={lineCoords()
+                                .map(
+                                  (p, i) =>
+                                    `${i === 0 ? 'M' : 'L'}${p.x.toFixed(1)} ${p.expY.toFixed(1)}`
+                                )
+                                .join(' ')}
+                              class={styles.expenseStroke}
+                            />
 
-                <section class={`${shell.card} ${shell.c5}`} data-test-id="analytics-where-it-went">
-                  <div class={shell.cardHead}>
-                    <h2 class={shell.cardTitle}>Where it went</h2>
-                  </div>
-                  <p class={shell.cardDesc}>
-                    Top {topFiveCategories().length} categories account for {topFiveSharePct()}% of
-                    your {wholeMoney(totalExpenses())} annual spending.
-                  </p>
-                  <div class={shell.cardBody}>
-                    <Show
-                      when={rankedCategoryItems().length > 0}
-                      fallback={
-                        <p class={shell.cardDesc}>
-                          No categorized spending recorded in {selectedYear()}.
-                        </p>
-                      }
+                            <For each={lineCoords()}>
+                              {(pt) => (
+                                <>
+                                  <circle cx={pt.x} cy={pt.incY} r={3.2} class={styles.incomeDot} />
+                                  <circle
+                                    cx={pt.x}
+                                    cy={pt.expY}
+                                    r={3.2}
+                                    class={styles.expenseDot}
+                                  />
+                                  <rect
+                                    x={pt.x - linePlotW / 24}
+                                    y={LINE_PAD.top}
+                                    width={linePlotW / 12}
+                                    height={linePlotH}
+                                    class={styles.hitCol}
+                                    tabIndex={0}
+                                    aria-label={`${pt.m.label} ${selectedYear()}: Income ${wholeMoney(pt.m.income)}, Expenses ${wholeMoney(pt.m.expense)}`}
+                                    onMouseEnter={() => {
+                                      setLineHover(pt.m.index)
+                                    }}
+                                    onFocus={() => {
+                                      setLineHover(pt.m.index)
+                                    }}
+                                    onBlur={() => {
+                                      setLineHover(null)
+                                    }}
+                                  />
+                                </>
+                              )}
+                            </For>
+
+                            <Show when={lineEndLabels()}>
+                              {(lbl) => (
+                                <>
+                                  <text x={lbl().x} y={lbl().incY - 2} class={styles.endLabelMuted}>
+                                    Income
+                                  </text>
+                                  <text
+                                    x={lbl().x}
+                                    y={lbl().incY + 13}
+                                    class={styles.endLabelIncome}
+                                  >
+                                    {wholeMoney(lbl().inc)}
+                                  </text>
+                                  <text x={lbl().x} y={lbl().expY - 2} class={styles.endLabelMuted}>
+                                    Expenses
+                                  </text>
+                                  <text
+                                    x={lbl().x}
+                                    y={lbl().expY + 13}
+                                    class={styles.endLabelExpense}
+                                  >
+                                    {wholeMoney(lbl().exp)}
+                                  </text>
+                                </>
+                              )}
+                            </Show>
+                          </svg>
+
+                          <Show when={hoveredLinePt()}>
+                            {(pt) => (
+                              <ChartTooltip
+                                visible={true}
+                                xPercent={(pt().x / LINE_W) * 100}
+                                yPercent={(Math.min(pt().incY, pt().expY) / LINE_H) * 100}
+                                title={`${pt().m.label} ${selectedYear()}`}
+                                entries={[
+                                  {
+                                    label: 'Income',
+                                    value: wholeMoney(pt().m.income),
+                                    tone: 'positive',
+                                  },
+                                  {
+                                    label: 'Expenses',
+                                    value: wholeMoney(pt().m.expense),
+                                    tone: 'negative',
+                                  },
+                                  {
+                                    label: 'Kept',
+                                    value: wholeMoney(pt().m.kept),
+                                    tone: pt().m.kept >= 0 ? 'positive' : 'negative',
+                                  },
+                                ]}
+                              />
+                            )}
+                          </Show>
+                        </ChartFrame>
+                      </div>
+                    </section>
+                  </WidgetBoundary>
+
+                  <WidgetBoundary
+                    id="analytics-by-category"
+                    title="Where it went"
+                    error={expenseCatsRes.error}
+                    class={`${shell.c5} ${styles.gridFailure}`}
+                    onRetry={() => {
+                      void refetchExpenseCats()
+                    }}
+                  >
+                    <section
+                      class={`${shell.card} ${shell.c5}`}
+                      data-test-id="analytics-where-it-went"
                     >
-                      <RankedBars
-                        sentence={`Top spending categories in ${selectedYear()}`}
-                        items={rankedCategoryItems()}
-                        onItemTrace={openCategoryTrace}
-                      />
-                    </Show>
-                  </div>
-                </section>
-
-                <section
-                  class={`${shell.card} ${shell.c12}`}
-                  data-test-id="analytics-heatmap-card"
-                  data-tour="analytics-heatmap"
-                >
-                  <div class={shell.cardHead}>
-                    <div>
-                      <h2 class={shell.cardTitle}>Daily spending, {selectedYear()}</h2>
+                      <div class={shell.cardHead}>
+                        <h2 class={shell.cardTitle}>Where it went</h2>
+                      </div>
                       <p class={shell.cardDesc}>
-                        Daily spending intensity across {selectedYear()}. Select any day to inspect
-                        its entries.
+                        Top {topFiveCategories().length} categories account for {topFiveSharePct()}%
+                        of your {wholeMoney(totalExpenses())} annual spending.
                       </p>
-                    </div>
-                  </div>
-                  <div class={shell.cardBody}>
-                    <HeatGrid
-                      sentence={`Daily spending heatmap for ${selectedYear()}`}
-                      mode="year"
-                      year={selectedYear()}
-                      days={heatDays()}
-                      onDaySelect={(day) => {
-                        void openDayDrillDown(day)
-                      }}
-                    />
-                  </div>
-                </section>
+                      <div class={shell.cardBody}>
+                        <Show
+                          when={rankedCategoryItems().length > 0}
+                          fallback={
+                            <p class={shell.cardDesc}>
+                              No categorized spending recorded in {selectedYear()}.
+                            </p>
+                          }
+                        >
+                          <RankedBars
+                            sentence={`Top spending categories in ${selectedYear()}`}
+                            items={rankedCategoryItems()}
+                            onItemTrace={openCategoryTrace}
+                          />
+                        </Show>
+                      </div>
+                    </section>
+                  </WidgetBoundary>
+
+                  <WidgetBoundary
+                    id="analytics-heatmap"
+                    title="Daily spending"
+                    error={heatmapRes.error}
+                    class={`${shell.c12} ${styles.gridFailure}`}
+                    onRetry={() => {
+                      void refetchHeatmap()
+                    }}
+                  >
+                    <section
+                      class={`${shell.card} ${shell.c12}`}
+                      data-test-id="analytics-heatmap-card"
+                      data-tour="analytics-heatmap"
+                    >
+                      <div class={shell.cardHead}>
+                        <div>
+                          <h2 class={shell.cardTitle}>Daily spending, {selectedYear()}</h2>
+                          <p class={shell.cardDesc}>
+                            Daily spending intensity across {selectedYear()}. Select any day to
+                            inspect its entries.
+                          </p>
+                        </div>
+                      </div>
+                      <div class={shell.cardBody}>
+                        <HeatGrid
+                          sentence={`Daily spending heatmap for ${selectedYear()}`}
+                          mode="year"
+                          year={selectedYear()}
+                          days={heatDays()}
+                          onDaySelect={(day) => {
+                            void openDayDrillDown(day)
+                          }}
+                        />
+                      </div>
+                    </section>
+                  </WidgetBoundary>
+                </div>
               </Match>
 
               <Match when={tab() === 'trends'}>
-                <section class={`${shell.card} ${shell.c7}`} data-test-id="analytics-net-kept-card">
-                  <div class={shell.cardHead}>
-                    <h2 class={shell.cardTitle}>Monthly net kept, {selectedYear()}</h2>
-                  </div>
-                  <p class={shell.cardDesc}>
-                    Positive months sit above zero in neutral ink; deficit months drop below.
-                  </p>
-                  <div class={`${shell.cardBody} ${shell.chartWrap}`}>
-                    <BarChart
-                      sentence={`Monthly net kept across ${selectedYear()}`}
-                      seriesLabel="Net kept"
-                      tone="ink"
-                      bars={yearMonths().map((m) => ({
-                        label: m.label,
-                        value: m.kept,
-                        tooltipTitle: `${m.label} ${selectedYear()}`,
-                      }))}
-                    />
-                  </div>
-                </section>
-
-                <section class={`${shell.card} ${shell.c5}`} data-test-id="analytics-qrate-card">
-                  <div class={shell.cardHead}>
-                    <h2 class={shell.cardTitle}>Quarterly savings rate</h2>
-                  </div>
-                  <p class={shell.cardDesc}>
-                    Dashed guide marks your 20% savings target across each quarter.
-                  </p>
-                  <div class={shell.cardBody}>
-                    <div class={styles.quarterList}>
-                      <For each={quarters()}>
-                        {(q) => {
-                          const widthPct = Math.max(
-                            2,
-                            Math.min(100, (Math.max(0, q.rate) / 40) * 100)
-                          )
-                          return (
-                            <div class={styles.quarterItem}>
-                              <div class={styles.quarterTop}>
-                                <span class={styles.quarterName}>{q.label}</span>
-                                <span class={styles.quarterRight}>
-                                  <span class={styles.quarterRate}>{q.rate.toFixed(1)}%</span>
-                                  <span class={styles.quarterKept}>{wholeMoney(q.kept)}</span>
-                                </span>
-                              </div>
-                              <div class={styles.quarterTrack}>
-                                <div
-                                  class={styles.quarterFill}
-                                  style={{ width: `${widthPct.toFixed(1)}%` }}
-                                />
-                                <div class={styles.quarterTarget} title="20% target" />
-                              </div>
-                            </div>
-                          )
-                        }}
-                      </For>
-                    </div>
-                  </div>
-                </section>
-
-                <section
-                  class={`${shell.card} ${shell.c12}`}
-                  data-test-id="analytics-quarters-table"
+                <div
+                  id="analytics-panel-trends"
+                  role="tabpanel"
+                  aria-labelledby="analytics-tab-trends"
+                  class={`${shell.pageGrid} ${shell.c12}`}
                 >
-                  <div class={shell.cardHead}>
-                    <h2 class={shell.cardTitle}>Quarterly cash-flow summary</h2>
-                  </div>
-                  <div class={`${shell.cardBody} ${shell.scrollXWrap}`}>
-                    <table class={shell.dataTable}>
-                      <thead>
-                        <tr>
-                          <th>Quarter</th>
-                          <th class={shell.numCell}>Income</th>
-                          <th class={shell.numCell}>Expenses</th>
-                          <th class={shell.numCell}>Kept</th>
-                          <th class={shell.numCell}>Savings rate</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        <For each={quarters()}>
-                          {(q) => (
+                  <WidgetBoundary
+                    id="analytics-net-kept"
+                    title="Monthly net kept"
+                    error={monthlyRes.error}
+                    class={`${shell.c7} ${styles.gridFailure}`}
+                    onRetry={() => {
+                      void refetchMonthly()
+                    }}
+                  >
+                    <section
+                      class={`${shell.card} ${shell.c7}`}
+                      data-test-id="analytics-net-kept-card"
+                    >
+                      <div class={shell.cardHead}>
+                        <h2 class={shell.cardTitle}>Monthly net kept, {selectedYear()}</h2>
+                      </div>
+                      <p class={shell.cardDesc}>
+                        Positive months sit above zero in neutral ink; deficit months drop below.
+                      </p>
+                      <div class={`${shell.cardBody} ${shell.chartWrap}`}>
+                        <BarChart
+                          sentence={`Monthly net kept across ${selectedYear()}`}
+                          seriesLabel="Net kept"
+                          tone="ink"
+                          bars={yearMonths().map((m) => ({
+                            label: m.label,
+                            value: m.kept,
+                            tooltipTitle: `${m.label} ${selectedYear()}`,
+                          }))}
+                        />
+                      </div>
+                    </section>
+                  </WidgetBoundary>
+
+                  <WidgetBoundary
+                    id="analytics-qrate"
+                    title="Quarterly savings rate"
+                    error={monthlyRes.error}
+                    class={`${shell.c5} ${styles.gridFailure}`}
+                    onRetry={() => {
+                      void refetchMonthly()
+                    }}
+                  >
+                    <section
+                      class={`${shell.card} ${shell.c5}`}
+                      data-test-id="analytics-qrate-card"
+                    >
+                      <div class={shell.cardHead}>
+                        <h2 class={shell.cardTitle}>Quarterly savings rate</h2>
+                      </div>
+                      <p class={shell.cardDesc}>
+                        Dashed guide marks your 20% savings target across each quarter.
+                      </p>
+                      <div class={shell.cardBody}>
+                        <div class={styles.quarterList}>
+                          <For each={quarters()}>
+                            {(q) => {
+                              const widthPct = Math.max(
+                                2,
+                                Math.min(100, (Math.max(0, q.rate) / 40) * 100)
+                              )
+                              return (
+                                <div class={styles.quarterItem}>
+                                  <div class={styles.quarterTop}>
+                                    <span class={styles.quarterName}>{q.label}</span>
+                                    <span class={styles.quarterRight}>
+                                      <span class={styles.quarterRate}>{q.rate.toFixed(1)}%</span>
+                                      <span class={styles.quarterKept}>{wholeMoney(q.kept)}</span>
+                                    </span>
+                                  </div>
+                                  <div class={styles.quarterTrack}>
+                                    <div
+                                      class={styles.quarterFill}
+                                      style={{ width: `${widthPct.toFixed(1)}%` }}
+                                    />
+                                    <div class={styles.quarterTarget} title="20% target" />
+                                  </div>
+                                </div>
+                              )
+                            }}
+                          </For>
+                        </div>
+                      </div>
+                    </section>
+                  </WidgetBoundary>
+
+                  <WidgetBoundary
+                    id="analytics-quarters"
+                    title="Quarterly cash-flow summary"
+                    error={monthlyRes.error}
+                    class={`${shell.c12} ${styles.gridFailure}`}
+                    onRetry={() => {
+                      void refetchMonthly()
+                    }}
+                  >
+                    <section
+                      class={`${shell.card} ${shell.c12}`}
+                      data-test-id="analytics-quarters-table"
+                    >
+                      <div class={shell.cardHead}>
+                        <h2 class={shell.cardTitle}>Quarterly cash-flow summary</h2>
+                      </div>
+                      <div class={`${shell.cardBody} ${shell.scrollXWrap}`}>
+                        <table class={shell.dataTable}>
+                          <thead>
                             <tr>
-                              <td>{q.label}</td>
-                              <td class={`${shell.numCell} ${shell.kpiIncome}`}>
-                                {wholeMoney(q.income)}
-                              </td>
-                              <td class={`${shell.numCell} ${shell.kpiExpense}`}>
-                                {wholeMoney(q.expense)}
-                              </td>
-                              <td class={shell.numCell}>{wholeMoney(q.kept)}</td>
-                              <td class={shell.numCell}>{q.rate.toFixed(1)}%</td>
+                              <th>Quarter</th>
+                              <th class={shell.numCell}>Income</th>
+                              <th class={shell.numCell}>Expenses</th>
+                              <th class={shell.numCell}>Kept</th>
+                              <th class={shell.numCell}>Savings rate</th>
                             </tr>
-                          )}
-                        </For>
-                      </tbody>
-                    </table>
-                  </div>
-                </section>
+                          </thead>
+                          <tbody>
+                            <For each={quarters()}>
+                              {(q) => (
+                                <tr>
+                                  <td>{q.label}</td>
+                                  <td class={`${shell.numCell} ${shell.kpiIncome}`}>
+                                    {wholeMoney(q.income)}
+                                  </td>
+                                  <td class={`${shell.numCell} ${shell.kpiExpense}`}>
+                                    {wholeMoney(q.expense)}
+                                  </td>
+                                  <td class={shell.numCell}>{wholeMoney(q.kept)}</td>
+                                  <td class={shell.numCell}>{q.rate.toFixed(1)}%</td>
+                                </tr>
+                              )}
+                            </For>
+                          </tbody>
+                        </table>
+                      </div>
+                    </section>
+                  </WidgetBoundary>
+                </div>
               </Match>
 
               <Match when={tab() === 'flow'}>
-                <section
-                  class={`${shell.card} ${shell.c12}`}
-                  data-test-id="analytics-flow-card"
-                  data-tour="analytics-sankey"
+                <div
+                  id="analytics-panel-flow"
+                  role="tabpanel"
+                  aria-labelledby="analytics-tab-flow"
+                  class={`${shell.pageGrid} ${shell.c12}`}
                 >
-                  <div class={shell.cardHead}>
-                    <h2 class={shell.cardTitle}>Cash flow, {selectedYear()}</h2>
-                  </div>
-                  <p class={shell.cardDesc}>
-                    {wholeMoney(totalIncome())} in income flowed into {wholeMoney(totalExpenses())}{' '}
-                    of spending and {wholeMoney(Math.max(0, totalKept()))} kept.
-                  </p>
-                  <div class={`${shell.cardBody} ${shell.scrollXWrap}`}>
-                    <Show
-                      when={totalIncome() > 0 || totalExpenses() > 0}
-                      fallback={
-                        <p class={shell.cardDesc}>No cash-flow activity in {selectedYear()}.</p>
-                      }
+                  <WidgetBoundary
+                    id="analytics-flow"
+                    title="Cash flow"
+                    error={monthlyRes.error ?? expenseCatsRes.error ?? incomeCatsRes.error}
+                    class={`${shell.c12} ${styles.gridFailure}`}
+                    onRetry={() => {
+                      if (monthlyRes.error) void refetchMonthly()
+                      if (expenseCatsRes.error) void refetchExpenseCats()
+                      if (incomeCatsRes.error) void refetchIncomeCats()
+                    }}
+                  >
+                    <section
+                      class={`${shell.card} ${shell.c12}`}
+                      data-test-id="analytics-flow-card"
+                      data-tour="analytics-sankey"
                     >
-                      <ChartFrame
-                        sentence={`Cash flow for ${selectedYear()} from income into spending categories and savings`}
-                        testId="analytics-flow-svg"
-                      >
-                        <svg
-                          class={styles.flowSvg}
-                          viewBox={`0 0 ${flowModel().W} ${flowModel().H}`}
-                          role="img"
-                          aria-label={`Cash flow for ${selectedYear()}`}
-                          onMouseLeave={() => {
-                            setFlowHover(null)
-                          }}
+                      <div class={shell.cardHead}>
+                        <h2 class={shell.cardTitle}>Cash flow, {selectedYear()}</h2>
+                      </div>
+                      <p class={shell.cardDesc}>
+                        {wholeMoney(totalIncome())} in income flowed into{' '}
+                        {wholeMoney(totalExpenses())} of spending and{' '}
+                        {wholeMoney(Math.max(0, totalKept()))} kept.
+                      </p>
+                      <div class={`${shell.cardBody} ${shell.scrollXWrap}`}>
+                        <Show
+                          when={totalIncome() > 0 || totalExpenses() > 0}
+                          fallback={
+                            <p class={shell.cardDesc}>No cash-flow activity in {selectedYear()}.</p>
+                          }
                         >
-                          <For each={flowModel().leftLinks}>
-                            {(link) => (
-                              <path
-                                d={link.d}
-                                class={styles.flowRibbonPrimary}
-                                tabIndex={0}
-                                role="button"
-                                aria-label={`${link.name}: ${wholeMoney(link.amount)}`}
-                                onMouseEnter={() => {
-                                  setFlowHover({
-                                    title: link.name,
-                                    entries: [
-                                      {
-                                        label: 'Annual inflow',
-                                        value: wholeMoney(link.amount),
-                                        tone: 'positive',
-                                      },
-                                    ],
-                                    xPercent: link.xPct,
-                                    yPercent: link.yPct,
-                                  })
-                                }}
-                                onFocus={() => {
-                                  setFlowHover({
-                                    title: link.name,
-                                    entries: [
-                                      {
-                                        label: 'Annual inflow',
-                                        value: wholeMoney(link.amount),
-                                        tone: 'positive',
-                                      },
-                                    ],
-                                    xPercent: link.xPct,
-                                    yPercent: link.yPct,
-                                  })
-                                }}
-                                onBlur={() => {
+                          <div class={styles.flowFrameWrap}>
+                            <ChartFrame
+                              sentence={`Cash flow for ${selectedYear()} from income into spending categories and savings`}
+                              testId="analytics-flow-svg"
+                            >
+                              <svg
+                                class={styles.flowSvg}
+                                viewBox={`0 0 ${flowModel().W} ${flowModel().H}`}
+                                role="img"
+                                aria-label={`Cash flow for ${selectedYear()}`}
+                                onMouseLeave={() => {
                                   setFlowHover(null)
                                 }}
-                              />
-                            )}
-                          </For>
+                              >
+                                <For each={flowModel().leftLinks}>
+                                  {(link) => (
+                                    <path
+                                      d={link.d}
+                                      class={styles.flowRibbonPrimary}
+                                      tabIndex={0}
+                                      aria-label={`${link.name}: ${wholeMoney(link.amount)}`}
+                                      onMouseEnter={() => {
+                                        setFlowHover({
+                                          title: link.name,
+                                          entries: [
+                                            {
+                                              label: 'Annual inflow',
+                                              value: wholeMoney(link.amount),
+                                              tone: 'positive',
+                                            },
+                                          ],
+                                          xPercent: link.xPct,
+                                          yPercent: link.yPct,
+                                        })
+                                      }}
+                                      onFocus={() => {
+                                        setFlowHover({
+                                          title: link.name,
+                                          entries: [
+                                            {
+                                              label: 'Annual inflow',
+                                              value: wholeMoney(link.amount),
+                                              tone: 'positive',
+                                            },
+                                          ],
+                                          xPercent: link.xPct,
+                                          yPercent: link.yPct,
+                                        })
+                                      }}
+                                      onBlur={() => {
+                                        setFlowHover(null)
+                                      }}
+                                    />
+                                  )}
+                                </For>
 
-                          <For each={flowModel().rightLinks}>
-                            {(link) => (
-                              <path
-                                d={link.d}
-                                class={link.kept ? styles.flowRibbonKept : styles.flowRibbonPrimary}
-                                tabIndex={0}
-                                role="button"
-                                aria-label={`${link.name}: ${wholeMoney(link.amount)}`}
-                                onMouseEnter={() => {
-                                  setFlowHover({
-                                    title: link.name,
-                                    entries: [
-                                      {
-                                        label: link.kept ? 'Net kept' : 'Annual outflow',
-                                        value: wholeMoney(link.amount),
-                                        tone: link.kept ? 'positive' : 'default',
-                                      },
-                                    ],
-                                    xPercent: link.xPct,
-                                    yPercent: link.yPct,
-                                  })
-                                }}
-                                onFocus={() => {
-                                  setFlowHover({
-                                    title: link.name,
-                                    entries: [
-                                      {
-                                        label: link.kept ? 'Net kept' : 'Annual outflow',
-                                        value: wholeMoney(link.amount),
-                                        tone: link.kept ? 'positive' : 'default',
-                                      },
-                                    ],
-                                    xPercent: link.xPct,
-                                    yPercent: link.yPct,
-                                  })
-                                }}
-                                onBlur={() => {
-                                  setFlowHover(null)
-                                }}
-                              />
-                            )}
-                          </For>
+                                <For each={flowModel().rightLinks}>
+                                  {(link) => (
+                                    <path
+                                      d={link.d}
+                                      class={
+                                        link.kept ? styles.flowRibbonKept : styles.flowRibbonPrimary
+                                      }
+                                      tabIndex={0}
+                                      aria-label={`${link.name}: ${wholeMoney(link.amount)}`}
+                                      onMouseEnter={() => {
+                                        setFlowHover({
+                                          title: link.name,
+                                          entries: [
+                                            {
+                                              label: link.kept ? 'Net kept' : 'Annual outflow',
+                                              value: wholeMoney(link.amount),
+                                              tone: link.kept ? 'positive' : 'default',
+                                            },
+                                          ],
+                                          xPercent: link.xPct,
+                                          yPercent: link.yPct,
+                                        })
+                                      }}
+                                      onFocus={() => {
+                                        setFlowHover({
+                                          title: link.name,
+                                          entries: [
+                                            {
+                                              label: link.kept ? 'Net kept' : 'Annual outflow',
+                                              value: wholeMoney(link.amount),
+                                              tone: link.kept ? 'positive' : 'default',
+                                            },
+                                          ],
+                                          xPercent: link.xPct,
+                                          yPercent: link.yPct,
+                                        })
+                                      }}
+                                      onBlur={() => {
+                                        setFlowHover(null)
+                                      }}
+                                    />
+                                  )}
+                                </For>
 
-                          <For each={flowModel().srcNodes}>
-                            {(node) => (
-                              <>
+                                <For each={flowModel().srcNodes}>
+                                  {(node) => (
+                                    <>
+                                      <rect
+                                        x={flowModel().leftX}
+                                        y={node.y}
+                                        width={flowModel().nodeW}
+                                        height={node.h}
+                                        rx={3}
+                                        class={styles.flowNodePrimary}
+                                      />
+                                      <text
+                                        x={flowModel().leftX - 10}
+                                        y={node.y + node.h / 2 - 2}
+                                        text-anchor="end"
+                                        class={styles.flowLabel}
+                                      >
+                                        {node.name}
+                                      </text>
+                                      <text
+                                        x={flowModel().leftX - 10}
+                                        y={node.y + node.h / 2 + 13}
+                                        text-anchor="end"
+                                        class={styles.flowLabelMuted}
+                                      >
+                                        {wholeMoney(node.amount)}
+                                      </text>
+                                    </>
+                                  )}
+                                </For>
+
                                 <rect
-                                  x={flowModel().leftX}
-                                  y={node.y}
+                                  x={flowModel().midX}
+                                  y={flowModel().midY}
                                   width={flowModel().nodeW}
-                                  height={node.h}
+                                  height={flowModel().midH}
                                   rx={3}
                                   class={styles.flowNodePrimary}
                                 />
                                 <text
-                                  x={flowModel().leftX - 10}
-                                  y={node.y + node.h / 2 - 2}
-                                  text-anchor="end"
-                                  class={styles.flowLabel}
+                                  x={flowModel().midX + flowModel().nodeW / 2}
+                                  y={flowModel().midY - 8}
+                                  text-anchor="middle"
+                                  class={styles.flowLabelStrong}
                                 >
-                                  {node.name}
+                                  Income {wholeMoney(totalIncome())}
                                 </text>
-                                <text
-                                  x={flowModel().leftX - 10}
-                                  y={node.y + node.h / 2 + 13}
-                                  text-anchor="end"
-                                  class={styles.flowLabelMuted}
-                                >
-                                  {wholeMoney(node.amount)}
-                                </text>
-                              </>
-                            )}
-                          </For>
 
-                          <rect
-                            x={flowModel().midX}
-                            y={flowModel().midY}
-                            width={flowModel().nodeW}
-                            height={flowModel().midH}
-                            rx={3}
-                            class={styles.flowNodePrimary}
-                          />
-                          <text
-                            x={flowModel().midX + flowModel().nodeW / 2}
-                            y={flowModel().midY - 8}
-                            text-anchor="middle"
-                            class={styles.flowLabelStrong}
-                          >
-                            Income {wholeMoney(totalIncome())}
-                          </text>
+                                <For each={flowModel().sinkNodes}>
+                                  {(node) => (
+                                    <>
+                                      <rect
+                                        x={flowModel().rightX}
+                                        y={node.y}
+                                        width={flowModel().nodeW}
+                                        height={node.h}
+                                        rx={3}
+                                        class={
+                                          node.kept ? styles.flowNodeKept : styles.flowNodePrimary
+                                        }
+                                      />
+                                      <text
+                                        x={flowModel().rightX + flowModel().nodeW + 10}
+                                        y={node.y + node.h / 2 + 4}
+                                        class={
+                                          node.kept ? styles.flowLabelStrong : styles.flowLabel
+                                        }
+                                      >
+                                        {node.name} · {wholeMoney(node.amount)}
+                                      </text>
+                                    </>
+                                  )}
+                                </For>
+                              </svg>
 
-                          <For each={flowModel().sinkNodes}>
-                            {(node) => (
-                              <>
-                                <rect
-                                  x={flowModel().rightX}
-                                  y={node.y}
-                                  width={flowModel().nodeW}
-                                  height={node.h}
-                                  rx={3}
-                                  class={node.kept ? styles.flowNodeKept : styles.flowNodePrimary}
-                                />
-                                <text
-                                  x={flowModel().rightX + flowModel().nodeW + 10}
-                                  y={node.y + node.h / 2 + 4}
-                                  class={node.kept ? styles.flowLabelStrong : styles.flowLabel}
-                                >
-                                  {node.name} · {wholeMoney(node.amount)}
-                                </text>
-                              </>
-                            )}
-                          </For>
-                        </svg>
-
-                        <Show when={flowHover()}>
-                          {(tip) => (
-                            <ChartTooltip
-                              visible={true}
-                              xPercent={tip().xPercent}
-                              yPercent={tip().yPercent}
-                              title={tip().title}
-                              entries={tip().entries}
-                            />
-                          )}
+                              <Show when={flowHover()}>
+                                {(tip) => (
+                                  <ChartTooltip
+                                    visible={true}
+                                    xPercent={tip().xPercent}
+                                    yPercent={tip().yPercent}
+                                    title={tip().title}
+                                    entries={tip().entries}
+                                  />
+                                )}
+                              </Show>
+                            </ChartFrame>
+                          </div>
                         </Show>
-                      </ChartFrame>
-                    </Show>
-                  </div>
-                </section>
+                      </div>
+                    </section>
+                  </WidgetBoundary>
 
-                <section class={`${shell.card} ${shell.c12}`}>
-                  <div class={shell.cardHead}>
-                    <div>
-                      <h2 class={shell.cardTitle}>Daily spending, {selectedYear()}</h2>
-                      <p class={shell.cardDesc}>
-                        Daily spending intensity across {selectedYear()}. Select any day to inspect
-                        its entries.
-                      </p>
-                    </div>
-                  </div>
-                  <div class={shell.cardBody}>
-                    <HeatGrid
-                      sentence={`Daily spending heatmap for ${selectedYear()}`}
-                      mode="year"
-                      year={selectedYear()}
-                      days={heatDays()}
-                      onDaySelect={(day) => {
-                        void openDayDrillDown(day)
-                      }}
-                    />
-                  </div>
-                </section>
+                  <WidgetBoundary
+                    id="analytics-flow-heatmap"
+                    title="Daily spending"
+                    error={heatmapRes.error}
+                    class={`${shell.c12} ${styles.gridFailure}`}
+                    onRetry={() => {
+                      void refetchHeatmap()
+                    }}
+                  >
+                    <section class={`${shell.card} ${shell.c12}`}>
+                      <div class={shell.cardHead}>
+                        <div>
+                          <h2 class={shell.cardTitle}>Daily spending, {selectedYear()}</h2>
+                          <p class={shell.cardDesc}>
+                            Daily spending intensity across {selectedYear()}. Select any day to
+                            inspect its entries.
+                          </p>
+                        </div>
+                      </div>
+                      <div class={shell.cardBody}>
+                        <HeatGrid
+                          sentence={`Daily spending heatmap for ${selectedYear()}`}
+                          mode="year"
+                          year={selectedYear()}
+                          days={heatDays()}
+                          onDaySelect={(day) => {
+                            void openDayDrillDown(day)
+                          }}
+                        />
+                      </div>
+                    </section>
+                  </WidgetBoundary>
+                </div>
               </Match>
             </Switch>
           </div>
@@ -1548,10 +1828,18 @@ export default function AnalyticsRedesign() {
       <Show when={dayModalDate()}>
         {(dateIso) => (
           <div
+            ref={(el) => {
+              dialogFocus(el, {
+                onEscape: () => {
+                  setDayModalDate(null)
+                },
+              })
+            }}
             class={shell.modalOverlay}
             role="dialog"
             aria-modal="true"
             aria-labelledby="analytics-day-modal-title"
+            data-test-id="analytics-day-modal"
             onClick={(e) => {
               if (e.target === e.currentTarget) setDayModalDate(null)
             }}
@@ -1653,7 +1941,7 @@ export default function AnalyticsRedesign() {
       </Show>
 
       <TraceDrawer
-        trace={trace()}
+        trace={activeTrace()}
         onClose={() => {
           setTrace(null)
         }}

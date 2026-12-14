@@ -21,6 +21,7 @@
   gap: 8px;
 }
 
+.sliderHead label,
 .sliderLabel {
   font-size: 12px;
   font-weight: 500;
@@ -40,8 +41,12 @@
   height: 6px;
   border-radius: 999px;
   background: var(--budget-bar-bg);
-  outline: none;
   cursor: pointer;
+}
+
+.rangeInput:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 4px;
 }
 
 .rangeInput:disabled {
@@ -99,6 +104,16 @@
   font-size: 13.5px;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
+}
+
+.numInput:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -1px;
+}
+
+.tabPillDisabled:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 
 .lifestylePair {
@@ -273,6 +288,12 @@
   cursor: pointer;
 }
 
+.hitCol:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -1px;
+  fill: color-mix(in oklab, var(--primary) 8%, transparent);
+}
+
 /* 4-column readout strip */
 .readoutStrip {
   display: grid;
@@ -335,6 +356,11 @@
   color: var(--text-primary, var(--text));
 }
 
+.iconAction:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
 .retGoalAmt {
   font-size: 14px;
   font-variant-numeric: tabular-nums;
@@ -369,6 +395,21 @@
   margin-bottom: 10px;
 }
 
+.loadErrorBanner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  border: 1px solid var(--danger-outline);
+  border-radius: 10px;
+  background: var(--danger-bg);
+  color: var(--danger-text);
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+
 .loadingBlock {
   min-height: 260px;
   border-radius: 10px;
@@ -383,17 +424,19 @@
 
   .numInput {
     font-size: 16px;
-    height: 42px;
+    min-height: 44px;
+    height: 44px;
   }
 
   .toggleChip {
-    height: 36px;
-    padding: 0 12px;
+    min-height: 44px;
+    height: auto;
+    padding: 0 14px;
   }
 
   .iconAction {
-    width: 36px;
-    height: 36px;
+    width: 44px;
+    height: 44px;
   }
 }
 

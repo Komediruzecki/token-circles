@@ -52,10 +52,23 @@ test.describe('redesigned dashboard wealth, progress, and header panels', () => 
     await page.setViewportSize({ width: 1440, height: 700 })
     await waitForApp(page, 'dashboard')
 
-    // Activity bell clears its unread indicator dot once the Activity panel is opened.
+    // Opening the Activity panel and clicking Mark all read (when unread items exist) clears the bell dot.
     await page.getByTestId('dashboard-activity').click()
     await expect(page.getByTestId('dashboard-panel-activity')).toBeVisible()
+    const markAllRead = page.getByTestId('activity-mark-all-read')
+    if (await markAllRead.isVisible()) {
+      await markAllRead.click()
+      await expect(markAllRead).toHaveCount(0)
+    }
     await page.keyboard.press('Escape')
+    await expect(page.getByTestId('dashboard-panel-activity')).toHaveCount(0)
+    if ((await page.getByTestId('dashboard-activity-dot').count()) > 0) {
+      await page.getByTestId('dashboard-activity').click()
+      await expect(markAllRead).toBeVisible()
+      await markAllRead.click()
+      await page.keyboard.press('Escape')
+      await expect(page.getByTestId('dashboard-panel-activity')).toHaveCount(0)
+    }
     await expect(page.getByTestId('dashboard-activity-dot')).toHaveCount(0)
 
     const viewports = [

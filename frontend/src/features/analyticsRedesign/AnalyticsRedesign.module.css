@@ -69,11 +69,75 @@
 
 .hitCol {
   fill: transparent;
-  cursor: pointer;
+  cursor: default;
 }
 
 .hitCol:focus-visible {
+  fill: color-mix(in oklab, var(--primary) 8%, transparent);
+  stroke: var(--primary);
+  stroke-width: 1.5;
   outline: 2px solid var(--primary);
+  outline-offset: -1px;
+}
+
+.yearSelect {
+  appearance: none;
+  -webkit-appearance: none;
+  height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-primary, var(--text));
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  text-align-last: center;
+  cursor: pointer;
+}
+
+.yearSelect:hover {
+  background: var(--surface-hover, var(--bg-secondary));
+}
+
+.yearSelect:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.yearSelect option {
+  background: var(--card-bg);
+  color: var(--text-primary, var(--text));
+}
+
+.monthSelect {
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--card-bg);
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.monthSelect:hover {
+  color: var(--text-primary, var(--text));
+  background: var(--surface-hover, var(--bg-secondary));
+}
+
+.monthSelect:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.monthSelect option {
+  background: var(--card-bg);
+  color: var(--text-primary, var(--text));
 }
 
 .quarterList {
@@ -144,9 +208,13 @@
   border-left: 1px dashed var(--text-secondary);
 }
 
-.flowSvg {
+.flowFrameWrap {
   width: 100%;
   min-width: 660px;
+}
+
+.flowSvg {
+  width: 100%;
   height: auto;
   display: block;
 }
@@ -162,23 +230,37 @@
 .flowRibbonPrimary {
   fill: var(--primary);
   fill-opacity: 0.18;
-  cursor: pointer;
+  cursor: default;
 }
 
-.flowRibbonPrimary:hover,
+.flowRibbonPrimary:hover {
+  fill-opacity: 0.34;
+}
+
 .flowRibbonPrimary:focus-visible {
   fill-opacity: 0.34;
+  stroke: var(--primary);
+  stroke-width: 1.5;
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
 }
 
 .flowRibbonKept {
   fill: var(--income);
   fill-opacity: 0.24;
-  cursor: pointer;
+  cursor: default;
 }
 
-.flowRibbonKept:hover,
+.flowRibbonKept:hover {
+  fill-opacity: 0.4;
+}
+
 .flowRibbonKept:focus-visible {
   fill-opacity: 0.4;
+  stroke: var(--income);
+  stroke-width: 1.5;
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
 }
 
 .flowLabel {
@@ -261,4 +343,20 @@
   border-radius: 10px;
   background: var(--bg-secondary);
   opacity: 0.65;
+}
+
+.gridFailure {
+  margin-bottom: 0;
+}
+
+@media (max-width: 768px) {
+  .yearSelect {
+    font-size: 16px;
+    height: 44px;
+  }
+
+  .monthSelect {
+    font-size: 16px;
+    min-height: 44px;
+  }
 }

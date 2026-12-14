@@ -10,7 +10,8 @@
  * - Allocations tab: Budget Orbit with 31-day perimeter ticks + shared-guide Spending vs budget
  *   (strictly one warm touch) + live inline editable Category allocations table + Rollover toggles.
  * - Adherence & Forecast tab: 6-month adherence line chart + month-end category forecast.
- * - Full WriteGate protection (ViewOnlyBanner + Writable + disabled controls on View-only profiles).
+ * - Full WriteGate protection (Writable + disabled controls on View-only profiles; ViewOnlyBanner
+ *   is rendered by App.tsx above RECORD_PAGES).
  */
 import {
   createEffect,
@@ -31,7 +32,7 @@ import { ChartFrame, ChartTooltip, scaleX, scaleY } from '../../components/chart
 import { Field, FormNotice, SubmitButton } from '../../components/form'
 import PageTitle from '../../components/PageTitle'
 import PeriodOrbit from '../../components/PeriodOrbit'
-import { ViewOnlyBanner, Writable } from '../../components/WriteGate'
+import { Writable } from '../../components/WriteGate'
 import {
   apiGet,
   apiHouseholdGet,
@@ -67,6 +68,11 @@ import type { FromSpendingAnswer } from '../budgetToasts'
 import type { CopyLastMonthAnswer } from '../copyLastMonth'
 
 type BudgetsTab = 'allocations' | 'adherence'
+
+const BUDGETS_TABS: readonly { id: BudgetsTab; label: string }[] = [
+  { id: 'allocations', label: 'Allocations' },
+  { id: 'adherence', label: 'Adherence & Forecast' },
+]
 
 interface CategoryAllocation {
   budget_id: number | null
@@ -121,8 +127,9 @@ function currencySymbol(): string {
 export default function BudgetsRedesign() {
   const state = useAppState()
   const { period, step, helpers } = usePeriod()
-  let headerRef: HTMLElement | undefined
-  const stuck = useStickyHeader(() => headerRef)
+  let headerRef: HTMLDivElement | undefined
+  const stuck = useStickyHeader(() => headerRef, stickyPeriodBar)
+  const tabRefs: Partial<Record<BudgetsTab, HTMLButtonElement>> = {}
 
   const month = () => toYYYYMM(period())
   const [tab, setTab] = createSignal<BudgetsTab>('allocations')
@@ -213,33 +220,21 @@ export default function BudgetsRedesign() {
   const summaryRaw = () => budgetResource.latest?.summary ?? {}
   const improvements = () => budgetResource.latest?.improvements ?? []
 
-  // Live merged allocations reflecting any in-flight inline numeric edit
-  const liveAllocations = createMemo(() => {
-    const drafts = draftLimits()
-    return allocations().map((row) => {
-      const draftStr = drafts[row.category_id]
-      if (draftStr === undefined) return row
-      const parsed = parseDecimalInput(draftStr.trim())
-      if (parsed === null || parsed < 0) return row
-      const allocated = parsed
-      const remaining = allocated - row.spent
-      const pct = allocated > 0 ? Math.round((row.spent / allocated) * 100) : 0
-      return {
-        ...row,
-        allocated,
-        remaining_budget: remaining,
-        percent_used: pct,
-        is_budgeted: allocated > 0,
-      }
-    })
-  })
+  // Live draft-adjusted limit for a stable server row without cloning row objects
+  const effectiveAllocated = (row: CategoryAllocation): number => {
+    const draftStr = draftLimits()[row.category_id]
+    if (draftStr === undefined) return row.allocated
+    const parsed = parseDecimalInput(draftStr.trim())
+    if (parsed === null || parsed < 0) return row.allocated
+    return parsed
+  }
 
   const budgetedRows = createMemo(() =>
-    liveAllocations()
-      .filter((r) => r.allocated > 0 || r.spent > 0)
+    allocations()
+      .filter((r) => effectiveAllocated(r) > 0 || r.spent > 0)
       .sort((a, b) => {
-        const aHas = a.allocated > 0 ? 1 : 0
-        const bHas = b.allocated > 0 ? 1 : 0
+        const aHas = effectiveAllocated(a) > 0 ? 1 : 0
+        const bHas = effectiveAllocated(b) > 0 ? 1 : 0
         if (aHas !== bHas) return bHas - aHas
         return b.spent - a.spent
       })
@@ -274,9 +269,11 @@ export default function BudgetsRedesign() {
   })
 
   const incomeTotal = () => summaryRaw().income ?? 0
-  const allocatedTotal = createMemo(() => liveAllocations().reduce((s, r) => s + r.allocated, 0))
+  const allocatedTotal = createMemo(() =>
+    allocations().reduce((s, r) => s + effectiveAllocated(r), 0)
+  )
   const hasAnyBudget = createMemo(() => allocatedTotal() > 0)
-  const spentTotal = createMemo(() => liveAllocations().reduce((s, r) => s + r.spent, 0))
+  const spentTotal = createMemo(() => allocations().reduce((s, r) => s + r.spent, 0))
   const remainingTotal = () => allocatedTotal() - spentTotal()
   const unallocatedTotal = () => incomeTotal() - allocatedTotal()
 
@@ -288,8 +285,9 @@ export default function BudgetsRedesign() {
     let bestId: number | null = null
     let bestRatio = 0
     for (const r of budgetedRows()) {
-      if (r.allocated <= 0) continue
-      const ratio = r.spent / r.allocated
+      const alloc = effectiveAllocated(r)
+      if (alloc <= 0) continue
+      const ratio = r.spent / alloc
       const isHousing = /housing|rent|mortgage/i.test(r.category_name)
       const isUrgent = ratio > 1 || (!isHousing && ratio >= 0.8)
       if (isUrgent && ratio > bestRatio) {
@@ -308,10 +306,11 @@ export default function BudgetsRedesign() {
     if (wid === null) return 'Every budgeted category is comfortably within its monthly limit.'
     const row = budgetedRows().find((r) => r.category_id === wid)
     if (!row) return 'Every budgeted category is comfortably within its monthly limit.'
-    if (row.spent > row.allocated) {
-      return `${row.category_name} is ${wholeMoney(row.spent - row.allocated)} over its monthly limit.`
+    const alloc = effectiveAllocated(row)
+    if (row.spent > alloc) {
+      return `${row.category_name} is ${wholeMoney(row.spent - alloc)} over its monthly limit.`
     }
-    const budgetedCount = budgetedRows().filter((r) => r.allocated > 0).length
+    const budgetedCount = budgetedRows().filter((r) => effectiveAllocated(r) > 0).length
     const others = Math.max(0, budgetedCount - 1)
     return others > 0
       ? `${row.category_name} is near its monthly limit; ${others} other ${others === 1 ? 'category is' : 'categories are'} on pace.`
@@ -359,37 +358,50 @@ export default function BudgetsRedesign() {
   }
 
   const commitInlineLimit = async (row: CategoryAllocation, rawValue: string) => {
-    if (activeIsReadOnly()) return
-    const trimmed = rawValue.trim()
-    const parsed = trimmed === '' ? 0 : parseDecimalInput(trimmed)
-    if (parsed === null) {
-      showToast('Enter a valid amount.', 'error')
+    if (activeIsReadOnly() || savingRowId() === row.category_id) return
+    const clearDraft = () => {
       setDraftLimits((prev) => {
+        if (!(row.category_id in prev)) return prev
         const next = { ...prev }
         delete next[row.category_id]
         return next
       })
+    }
+    const trimmed = rawValue.trim()
+    const parsed = trimmed === '' ? 0 : parseDecimalInput(trimmed)
+    if (parsed === null) {
+      showToast('Enter a valid amount.', 'error')
+      clearDraft()
       return
     }
     const cents = toCents(parsed)
-    if (cents === toCents(row.allocated)) return
+    if (cents === toCents(row.allocated)) {
+      clearDraft()
+      return
+    }
 
     const body = { category_id: row.category_id, amount: cents, period: 'monthly' }
-    const refusal = checkAllocation(body)
-    if (refusal) {
-      showToast('Budget amount must be zero or more.', 'error')
+    const check = checkAllocation(body)
+    if (!check.ok) {
+      const msg =
+        check.fields.amount ??
+        Object.values(check.fields)[0] ??
+        'Budget amount must be zero or more.'
+      showToast(msg, 'error')
+      clearDraft()
       return
     }
 
     setSavingRowId(row.category_id)
     try {
-      await apiPost(`/api/budgets/allocate?month=${encodeURIComponent(month())}`, body)
+      await apiPost(`/api/budgets/allocate?month=${encodeURIComponent(month())}`, check.value)
       showToast(
         `Set ${row.category_name} budget for ${helpers.label(period())} to ${formatCurrency(cents, getLocalCurrency())}.`,
         'success'
       )
     } catch (err) {
       showToast(plainMessage(err, "Couldn't save the budget. Try again."), 'error')
+      clearDraft()
     } finally {
       setSavingRowId(null)
     }
@@ -450,10 +462,13 @@ export default function BudgetsRedesign() {
   }
 
   // Budget Orbit SVG geometry (matches verified R2 prototype: rOut=104, rIn=82)
-  const CX = 152
-  const CY = 128
+  const ORBIT_W = 352
+  const ORBIT_H = 280
+  const CX = ORBIT_W / 2
+  const CY = ORBIT_H / 2
   const R_OUT = 104
   const R_IN = 82
+  const R_LBL = R_OUT + 14
   const CIRC = 2 * Math.PI * R_IN
   const polar = (r: number, deg: number) => {
     const t = ((deg - 90) * Math.PI) / 180
@@ -465,12 +480,21 @@ export default function BudgetsRedesign() {
     return Array.from({ length: daysInMonth }, (_, i) => {
       const d = i + 1
       const deg = (i / daysInMonth) * 360
+      const rad = ((deg - 90) * Math.PI) / 180
+      const cos = Math.cos(rad)
+      const sin = Math.sin(rad)
+      const lblPos = { x: CX + R_LBL * cos, y: CY + R_LBL * sin }
+      const lblAnchor: 'start' | 'middle' | 'end' =
+        Math.abs(cos) < 0.2 ? 'middle' : cos > 0 ? 'start' : 'end'
+      const lblY = lblPos.y + (sin < -0.7 ? -1 : sin > 0.7 ? 9 : 4)
       return {
         d,
         isToday: d === day,
         isPast: d < day,
         pos: polar(R_OUT, deg),
-        lblPos: polar(R_OUT + 22, deg),
+        lblPos,
+        lblAnchor,
+        lblY,
       }
     })
   })
@@ -550,14 +574,25 @@ export default function BudgetsRedesign() {
     }
   })
 
+  const lastAdherencePt = createMemo(() => {
+    const pts = adherenceCoords().pts
+    return pts.length > 0 ? pts[pts.length - 1] : undefined
+  })
+
+  const hoveredAdherencePt = createMemo(() => {
+    const idx = adherenceHover()
+    if (idx === null) return undefined
+    return adherenceCoords().pts[idx]
+  })
+
   const forecastRows = createMemo(() => {
     const { day, daysInMonth } = monthParts()
-    const budgeted = budgetedRows().filter((r) => r.allocated > 0)
+    const budgeted = budgetedRows().filter((r) => effectiveAllocated(r) > 0)
     const source = budgeted.length > 0 ? budgeted.slice(0, 6) : budgetedRows().slice(0, 6)
     const projectedList = source.map((r) => {
       const isFixed = /housing|rent|mortgage/i.test(r.category_name)
       const projected = isFixed ? r.spent : Math.round((r.spent / Math.max(1, day)) * daysInMonth)
-      return { ...r, projected }
+      return { ...r, allocated: effectiveAllocated(r), projected }
     })
     const maxProj = Math.max(1, ...projectedList.map((r) => r.projected))
     return projectedList.map((r) => {
@@ -573,147 +608,190 @@ export default function BudgetsRedesign() {
   const todayGuidePct = () =>
     Math.min(100, Math.max(0, (monthParts().day / Math.max(1, monthParts().daysInMonth)) * 100))
 
+  const handleTabKeyDown = (e: KeyboardEvent, index: number) => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight' && e.key !== 'Home' && e.key !== 'End') {
+      return
+    }
+    e.preventDefault()
+    e.stopPropagation()
+    let nextIndex = index
+    if (e.key === 'ArrowRight') nextIndex = (index + 1) % BUDGETS_TABS.length
+    else if (e.key === 'ArrowLeft')
+      nextIndex = (index - 1 + BUDGETS_TABS.length) % BUDGETS_TABS.length
+    else if (e.key === 'Home') nextIndex = 0
+    else if (e.key === 'End') nextIndex = BUDGETS_TABS.length - 1
+
+    const nextTab = BUDGETS_TABS[nextIndex]!.id
+    setTab(nextTab)
+    tabRefs[nextTab]?.focus()
+  }
+
+  const showOrbitPaceTip = () => {
+    setOrbitTip({
+      title: 'Monthly pace',
+      entries: [
+        {
+          label: 'Spent',
+          value: wholeMoney(orbitStats().spent),
+          tone: 'negative',
+        },
+        { label: 'Allocated', value: wholeMoney(orbitStats().alloc) },
+        { label: 'Used', value: `${orbitStats().pct}%` },
+      ],
+      xPercent: 50,
+      yPercent: 25,
+    })
+  }
+
   return (
     <div class={shell.page} data-test-id="budgets-page">
-      <ViewOnlyBanner />
-
-      <header
+      <div
         ref={headerRef}
-        class={shell.pageHeader}
+        class={styles.headerHost}
         classList={{
           [shell.headerSticky]: stickyPeriodBar(),
           [shell.headerStuck]: stickyPeriodBar() && stuck(),
         }}
-        data-test-id="period-bar"
-        data-tour="budgets-header"
+        data-test-id="month-selector"
+        data-sticky={stickyPeriodBar() ? 'on' : 'off'}
+        data-stuck={stickyPeriodBar() && stuck() ? 'true' : 'false'}
       >
-        <div class={shell.titleWrap}>
-          <PageTitle>Budgets</PageTitle>
-        </div>
-
-        <div
-          class={shell.periodCtrl}
-          role="group"
-          aria-label="Select budget month"
-          data-test-id="month-selector"
-          data-tour="budgets-month"
+        <header
+          class={`${shell.pageHeader} ${styles.headerInner}`}
+          data-test-id="period-bar"
+          data-tour="budgets-header"
         >
-          <button
-            type="button"
-            class={shell.periodStep}
-            aria-label="Previous month"
-            data-test-id="period-prev"
-            onClick={() => {
-              step(-1)
-            }}
-          >
-            <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
-              <path
-                d="M15 6l-6 6 6 6"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              />
-            </svg>
-          </button>
-          <button
-            type="button"
-            class={shell.periodLabelBtn}
-            aria-haspopup="dialog"
-            aria-expanded={orbitPickerOpen()}
-            data-test-id="period-label"
-            onClick={() => {
-              setOrbitPickerOpen(true)
-            }}
-          >
-            {helpers.label(period())}
-          </button>
-          <button
-            type="button"
-            class={shell.periodStep}
-            aria-label="Next month"
-            data-test-id="period-next"
-            onClick={() => {
-              step(1)
-            }}
-          >
-            <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
-              <path
-                d="M9 6l6 6-6 6"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              />
-            </svg>
-          </button>
-        </div>
+          <div class={shell.titleWrap}>
+            <PageTitle>Budgets</PageTitle>
+          </div>
 
-        <div class={shell.tabPillsWrap}>
-          <div class={shell.tabPills} role="tablist" aria-label="Budgets views">
+          <div
+            class={shell.periodCtrl}
+            role="group"
+            aria-label="Select budget month"
+            data-tour="budgets-month"
+          >
             <button
               type="button"
-              role="tab"
-              class={shell.tabPill}
-              classList={{ [shell.tabPillActive]: tab() === 'allocations' }}
-              aria-selected={tab() === 'allocations'}
-              data-test-id="budgets-tab-allocations"
+              class={shell.periodStep}
+              aria-label="Previous month"
+              data-test-id="period-prev"
               onClick={() => {
-                setTab('allocations')
+                step(-1)
               }}
             >
-              Allocations
+              <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
+                <path
+                  d="M15 6l-6 6 6 6"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+              </svg>
             </button>
             <button
               type="button"
-              role="tab"
-              class={shell.tabPill}
-              classList={{ [shell.tabPillActive]: tab() === 'adherence' }}
-              aria-selected={tab() === 'adherence'}
-              data-test-id="budgets-tab-adherence"
+              class={shell.periodLabelBtn}
+              aria-haspopup="dialog"
+              aria-expanded={orbitPickerOpen()}
+              data-test-id="period-label"
               onClick={() => {
-                setTab('adherence')
+                setOrbitPickerOpen(true)
               }}
             >
-              Adherence &amp; Forecast
+              {helpers.label(period())}
+            </button>
+            <button
+              type="button"
+              class={shell.periodStep}
+              aria-label="Next month"
+              data-test-id="period-next"
+              onClick={() => {
+                step(1)
+              }}
+            >
+              <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
+                <path
+                  d="M9 6l6 6-6 6"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+              </svg>
             </button>
           </div>
-        </div>
 
-        <div class={shell.headerRight}>
-          <Writable>
-            <Show when={headerAddsShown()}>
+          <div class={shell.tabPillsWrap}>
+            <div class={shell.tabPills} role="tablist" aria-label="Budgets views">
+              <For each={BUDGETS_TABS}>
+                {(item, index) => {
+                  const active = () => tab() === item.id
+                  return (
+                    <button
+                      ref={(el) => {
+                        tabRefs[item.id] = el
+                      }}
+                      id={`budgets-tab-${item.id}`}
+                      type="button"
+                      role="tab"
+                      class={shell.tabPill}
+                      classList={{ [shell.tabPillActive]: active() }}
+                      aria-selected={active()}
+                      aria-controls={`budgets-panel-${item.id}`}
+                      tabIndex={active() ? 0 : -1}
+                      data-test-id={`budgets-tab-${item.id}`}
+                      onClick={() => {
+                        setTab(item.id)
+                      }}
+                      on:keydown={(e) => {
+                        handleTabKeyDown(e, index())
+                      }}
+                    >
+                      {item.label}
+                    </button>
+                  )
+                }}
+              </For>
+            </div>
+          </div>
+
+          <div class={shell.headerRight}>
+            <Writable>
+              <Show when={headerAddsShown()}>
+                <button
+                  type="button"
+                  class={shell.ctrlBtn}
+                  data-test-id="budgets-add-allocation-btn"
+                  disabled={allocations().length === 0}
+                  onClick={() => {
+                    const target =
+                      allocations().find((a) => !a.is_budgeted && a.can_allocate) ??
+                      allocations()[0]
+                    if (target) openAllocateModal(target)
+                  }}
+                >
+                  Add allocation
+                </button>
+              </Show>
               <button
                 type="button"
                 class={shell.ctrlBtn}
-                data-test-id="budgets-add-allocation-btn"
-                disabled={allocations().length === 0}
+                data-test-id="budgets-copy-last"
+                disabled={copying()}
                 onClick={() => {
-                  const target =
-                    allocations().find((a) => !a.is_budgeted && a.can_allocate) ?? allocations()[0]
-                  if (target) openAllocateModal(target)
+                  void handleCopyLastMonth()
                 }}
               >
-                Add allocation
+                Copy {monthParts().prevShort}
               </button>
-            </Show>
-            <button
-              type="button"
-              class={shell.ctrlBtn}
-              data-test-id="budgets-copy-last"
-              disabled={copying()}
-              onClick={() => {
-                void handleCopyLastMonth()
-              }}
-            >
-              Copy {monthParts().prevShort}
-            </button>
-          </Writable>
-        </div>
-      </header>
+            </Writable>
+          </div>
+        </header>
+      </div>
 
       <Show
         when={!loading()}
@@ -824,663 +902,688 @@ export default function BudgetsRedesign() {
 
             <Switch>
               <Match when={tab() === 'allocations'}>
-                {/* Left c-5: Monthly pace Budget Orbit */}
-                <section class={`${shell.card} ${shell.c5}`} data-test-id="budgets-orbit-card">
-                  <div class={shell.cardHead}>
-                    <h2 class={shell.cardTitle}>Monthly pace</h2>
-                  </div>
-                  <p class={shell.cardDesc}>
-                    {!hasAnyBudget()
-                      ? `Set limits below or copy ${monthParts().prevShort} to track your monthly pace.`
-                      : remainingTotal() >= 0
-                        ? `${wholeMoney(remainingTotal())} left for ${daysLeft()} ${daysLeft() === 1 ? 'day' : 'days'}, about ${wholeMoney(perDay())} a day.`
-                        : `${wholeMoney(Math.abs(remainingTotal()))} over budget with ${daysLeft()} ${daysLeft() === 1 ? 'day' : 'days'} left.`}
-                  </p>
-                  <div class={`${shell.cardBody} ${shell.chartWrap}`}>
-                    <ChartFrame
-                      sentence={`${orbitStats().topText} ${orbitStats().subText}, ${orbitStats().pct}% spent on day ${monthParts().day} of ${monthParts().daysInMonth}`}
-                      testId="budgets-orbit-chart"
-                    >
-                      <svg
-                        class={styles.orbitSvg}
-                        viewBox="0 0 304 258"
-                        role="img"
-                        aria-label={`${orbitStats().topText} ${orbitStats().subText}, ${orbitStats().pct}% spent on day ${monthParts().day} of ${monthParts().daysInMonth}`}
-                        onMouseLeave={() => {
-                          setOrbitTip(null)
-                        }}
-                      >
-                        <circle cx={CX} cy={CY} r={R_OUT} class={styles.orbitOuterTrack} />
-
-                        <For each={orbitTicks()}>
-                          {(t) => (
-                            <Show
-                              when={t.isToday}
-                              fallback={
-                                <circle
-                                  cx={t.pos.x}
-                                  cy={t.pos.y}
-                                  r={t.isPast ? 2.1 : 1.7}
-                                  class={t.isPast ? styles.orbitTickPast : styles.orbitTickFuture}
-                                />
-                              }
-                            >
-                              <>
-                                <circle
-                                  cx={t.pos.x}
-                                  cy={t.pos.y}
-                                  r={4.8}
-                                  class={styles.orbitTodayDot}
-                                  tabIndex={0}
-                                  role="button"
-                                  aria-label={`Today: Day ${t.d} of ${monthParts().daysInMonth}`}
-                                  onMouseEnter={() => {
-                                    setOrbitTip({
-                                      title: `Day ${t.d} of ${monthParts().daysInMonth}`,
-                                      entries: [
-                                        {
-                                          label: 'Month elapsed',
-                                          value: `${Math.round((t.d / monthParts().daysInMonth) * 100)}%`,
-                                        },
-                                      ],
-                                      xPercent: (t.pos.x / 304) * 100,
-                                      yPercent: (t.pos.y / 258) * 100,
-                                    })
-                                  }}
-                                  onFocus={() => {
-                                    setOrbitTip({
-                                      title: `Day ${t.d} of ${monthParts().daysInMonth}`,
-                                      entries: [
-                                        {
-                                          label: 'Month elapsed',
-                                          value: `${Math.round((t.d / monthParts().daysInMonth) * 100)}%`,
-                                        },
-                                      ],
-                                      xPercent: (t.pos.x / 304) * 100,
-                                      yPercent: (t.pos.y / 258) * 100,
-                                    })
-                                  }}
-                                  onBlur={() => {
-                                    setOrbitTip(null)
-                                  }}
-                                />
-                                <text
-                                  x={t.lblPos.x}
-                                  y={t.lblPos.y + 4}
-                                  text-anchor={t.lblPos.x >= CX ? 'start' : 'end'}
-                                  class={styles.orbitDayLabel}
-                                >
-                                  Day {t.d}
-                                </text>
-                              </>
-                            </Show>
-                          )}
-                        </For>
-
-                        <circle cx={CX} cy={CY} r={R_IN} class={styles.orbitInnerTrack} />
-                        <Show when={orbitStats().alloc > 0}>
-                          <circle
-                            cx={CX}
-                            cy={CY}
-                            r={R_IN}
-                            class={styles.orbitInnerArc}
-                            classList={{ [styles.orbitInnerArcOver]: orbitStats().isOver }}
-                            transform={`rotate(-90 ${CX} ${CY})`}
-                            stroke-dasharray={`${orbitStats().dashLen.toFixed(1)} ${CIRC.toFixed(1)}`}
-                            tabIndex={0}
-                            role="button"
-                            aria-label={`${orbitStats().pct}% of budget spent`}
-                            onMouseEnter={() => {
-                              setOrbitTip({
-                                title: 'Monthly pace',
-                                entries: [
-                                  {
-                                    label: 'Spent',
-                                    value: wholeMoney(orbitStats().spent),
-                                    tone: 'negative',
-                                  },
-                                  { label: 'Allocated', value: wholeMoney(orbitStats().alloc) },
-                                  { label: 'Used', value: `${orbitStats().pct}%` },
-                                ],
-                                xPercent: 50,
-                                yPercent: 25,
-                              })
-                            }}
-                            onBlur={() => {
-                              setOrbitTip(null)
-                            }}
-                          />
-                        </Show>
-
-                        <text
-                          x={CX}
-                          y={CY - 6}
-                          text-anchor="middle"
-                          class={styles.orbitValue}
-                          classList={{ [styles.orbitValueOver]: orbitStats().isOver }}
-                        >
-                          {orbitStats().topText}
-                        </text>
-                        <text x={CX} y={CY + 14} text-anchor="middle" class={styles.orbitSub}>
-                          {orbitStats().subText}
-                        </text>
-                        <text x={CX} y={CY + 32} text-anchor="middle" class={styles.orbitSub}>
-                          {orbitStats().hasLimits
-                            ? `${orbitStats().pct}% · Day ${monthParts().day} of ${monthParts().daysInMonth}`
-                            : `Day ${monthParts().day} of ${monthParts().daysInMonth}`}
-                        </text>
-                      </svg>
-
-                      <Show when={orbitTip()}>
-                        {(tip) => (
-                          <ChartTooltip
-                            visible={true}
-                            xPercent={tip().xPercent}
-                            yPercent={tip().yPercent}
-                            title={tip().title}
-                            entries={tip().entries}
-                          />
-                        )}
-                      </Show>
-                    </ChartFrame>
-                  </div>
-                </section>
-
-                {/* Right c-7: Spending vs budget shared-guide bars */}
-                <section class={`${shell.card} ${shell.c7}`} data-test-id="budgets-pace-card">
-                  <div class={shell.cardHead}>
-                    <h2 class={shell.cardTitle}>Spending vs budget</h2>
-                  </div>
-                  <p class={shell.cardDesc}>{paceLead()}</p>
-                  <div class={shell.cardBody}>
-                    <Show
-                      when={budgetedRows().length > 0}
-                      fallback={
-                        <p class={shell.cardDesc}>
-                          Set a limit below to compare category spending against today's pace.
-                        </p>
-                      }
-                    >
-                      <div class={styles.paceStage}>
-                        <Show when={hasAnyBudget()}>
-                          <div class={styles.paceGuideOverlay} aria-hidden="true">
-                            <span
-                              class={styles.paceGuideLabel}
-                              style={{ left: `${todayGuidePct().toFixed(1)}%` }}
-                            >
-                              Today · {monthParts().monthShort} {monthParts().day}
-                            </span>
-                            <span
-                              class={styles.paceGuideLine}
-                              style={{ left: `${todayGuidePct().toFixed(1)}%` }}
-                            />
-                          </div>
-                        </Show>
-
-                        <For each={paceTopRows()}>
-                          {(row) => {
-                            const ratio =
-                              row.allocated > 0
-                                ? row.spent / row.allocated
-                                : row.spent / maxUnbudgetedSpend()
-                            const pct = Math.min(100, Math.max(0, Math.round(ratio * 100)))
-                            const isOver = row.allocated > 0 && row.spent > row.allocated
-                            const isWarm = row.category_id === warmCategoryId()
-                            return (
-                              <div class={styles.paceRow}>
-                                <span class={styles.paceCat}>
-                                  <span class={styles.paceCatIcon} aria-hidden="true">
-                                    {getCategorySvg(row.category_name, 16, row.category_icon)}
-                                  </span>
-                                  <span class={styles.paceCatName}>{row.category_name}</span>
-                                </span>
-                                <div class={styles.paceTrack}>
-                                  <div
-                                    class={styles.paceFill}
-                                    classList={{ [styles.paceFillOver]: isOver }}
-                                    style={{ width: `${pct}%` }}
-                                  />
-                                </div>
-                                <div class={styles.paceVals}>
-                                  <span>
-                                    <span class={styles.paceSpent}>{wholeMoney(row.spent)}</span>{' '}
-                                    <span class={styles.paceBudget}>
-                                      {row.allocated > 0
-                                        ? `/ ${wholeMoney(row.allocated)}`
-                                        : '· no limit'}
-                                    </span>
-                                  </span>
-                                  <Show when={isWarm}>
-                                    <span class={shell.warmFlag} data-warm-touch="true">
-                                      <span class={shell.warmDot} aria-hidden="true" />
-                                      {isOver ? 'Over limit' : 'Near limit'}
-                                    </span>
-                                  </Show>
-                                </div>
-                              </div>
-                            )
-                          }}
-                        </For>
-                      </div>
-                    </Show>
-                  </div>
-                </section>
-
-                {/* Full c-12: Category allocations table + mobile cards */}
-                <section
-                  class={`${shell.card} ${shell.c12}`}
-                  data-test-id="budget-allocations"
-                  data-tour="budgets-allocations"
+                <div
+                  role="tabpanel"
+                  id="budgets-panel-allocations"
+                  aria-labelledby="budgets-tab-allocations"
+                  class={`${shell.pageGrid} ${shell.c12}`}
                 >
-                  <div class={shell.cardHead}>
-                    <h2 class={shell.cardTitle}>Category allocations</h2>
-                    <div class={styles.tableActions}>
-                      <span class={shell.headerMeta}>Edit any limit to recalculate pace live</span>
-                      <Writable>
-                        <button
-                          type="button"
-                          class={shell.btnSecondary}
-                          disabled={copying()}
-                          onClick={() => {
-                            void handleFromSpending()
+                  {/* Left c-5: Monthly pace Budget Orbit */}
+                  <section class={`${shell.card} ${shell.c5}`} data-test-id="budgets-orbit-card">
+                    <div class={shell.cardHead}>
+                      <h2 class={shell.cardTitle}>Monthly pace</h2>
+                    </div>
+                    <p class={shell.cardDesc}>
+                      {!hasAnyBudget()
+                        ? `Set limits below or copy ${monthParts().prevShort} to track your monthly pace.`
+                        : remainingTotal() >= 0
+                          ? `${wholeMoney(remainingTotal())} left for ${daysLeft()} ${daysLeft() === 1 ? 'day' : 'days'}, about ${wholeMoney(perDay())} a day.`
+                          : `${wholeMoney(Math.abs(remainingTotal()))} over budget with ${daysLeft()} ${daysLeft() === 1 ? 'day' : 'days'} left.`}
+                    </p>
+                    <div class={`${shell.cardBody} ${shell.chartWrap}`}>
+                      <ChartFrame
+                        sentence={`${orbitStats().topText} ${orbitStats().subText}, ${orbitStats().pct}% spent on day ${monthParts().day} of ${monthParts().daysInMonth}`}
+                        testId="budgets-orbit-chart"
+                      >
+                        <svg
+                          class={styles.orbitSvg}
+                          viewBox={`0 0 ${ORBIT_W} ${ORBIT_H}`}
+                          role="img"
+                          aria-label={`${orbitStats().topText} ${orbitStats().subText}, ${orbitStats().pct}% spent on day ${monthParts().day} of ${monthParts().daysInMonth}`}
+                          onMouseLeave={() => {
+                            setOrbitTip(null)
                           }}
                         >
-                          From {monthParts().prevShort} spending
-                        </button>
-                      </Writable>
-                    </div>
-                  </div>
+                          <circle cx={CX} cy={CY} r={R_OUT} class={styles.orbitOuterTrack} />
 
-                  <div class={shell.cardBody}>
-                    <div class={styles.tableDesktop}>
-                      <table class={shell.dataTable} data-test-id="data-table">
-                        <thead>
-                          <tr>
-                            <th>Category</th>
-                            <th class={shell.numCell}>Budget</th>
-                            <th class={shell.numCell}>Spent</th>
-                            <th class={shell.numCell}>Remaining</th>
-                            <th class={shell.centerCell}>Rollover</th>
-                            <th class={shell.numCell}>Status</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          <For each={liveAllocations()}>
-                            {(row) => {
-                              const rem = () => row.allocated - row.spent
-                              const pct = () =>
-                                row.allocated > 0
-                                  ? Math.round((row.spent / row.allocated) * 100)
-                                  : 0
-                              const isHousing = /housing|rent|mortgage/i.test(row.category_name)
-                              const inputVal = () =>
-                                draftLimits()[row.category_id] ??
-                                (row.allocated > 0 ? String(row.allocated) : '0')
+                          <For each={orbitTicks()}>
+                            {(t) => {
+                              const showTodayTip = () => {
+                                setOrbitTip({
+                                  title: `Day ${t.d} of ${monthParts().daysInMonth}`,
+                                  entries: [
+                                    {
+                                      label: 'Month elapsed',
+                                      value: `${Math.round((t.d / monthParts().daysInMonth) * 100)}%`,
+                                    },
+                                  ],
+                                  xPercent: (t.pos.x / ORBIT_W) * 100,
+                                  yPercent: (t.pos.y / ORBIT_H) * 100,
+                                })
+                              }
                               return (
-                                <tr data-test-id="budgets-allocation-row">
-                                  <td data-test-id="budgets-allocation-category">
-                                    <span class={styles.paceCat}>
-                                      <span class={styles.paceCatIcon} aria-hidden="true">
-                                        {getCategorySvg(row.category_name, 16, row.category_icon)}
-                                      </span>
-                                      <span class={styles.paceCatName}>{row.category_name}</span>
-                                    </span>
-                                  </td>
-                                  <td
-                                    class={shell.numCell}
-                                    data-test-id="budgets-allocation-amount"
-                                  >
-                                    <span class={styles.limitInputWrap}>
-                                      <span class={styles.limitCurrency}>{currencySymbol()}</span>
-                                      <input
-                                        type="text"
-                                        inputMode="decimal"
-                                        class={styles.limitInput}
-                                        value={inputVal()}
-                                        disabled={
-                                          activeIsReadOnly() || savingRowId() === row.category_id
-                                        }
-                                        aria-label={`${row.category_name} monthly budget limit`}
-                                        onInput={(e) => {
-                                          const v = e.currentTarget.value
-                                          setDraftLimits((prev) => ({
-                                            ...prev,
-                                            [row.category_id]: v,
-                                          }))
-                                        }}
-                                        onBlur={(e) => {
-                                          void commitInlineLimit(row, e.currentTarget.value)
-                                        }}
-                                        onKeyDown={(e) => {
-                                          if (e.key === 'Enter') {
-                                            e.currentTarget.blur()
-                                          }
-                                        }}
-                                      />
-                                    </span>
-                                  </td>
-                                  <td class={shell.numCell}>
-                                    {formatCurrency(row.spent, getLocalCurrency())}
-                                  </td>
-                                  <td
-                                    class={shell.numCell}
-                                    classList={{ [shell.kpiExpense]: rem() < 0 }}
-                                  >
-                                    {formatCurrency(rem(), getLocalCurrency())}
-                                  </td>
-                                  <td class={shell.centerCell}>
-                                    <button
-                                      type="button"
-                                      class={styles.rolloverPill}
-                                      classList={{
-                                        [styles.rolloverPillActive]: row.rollover_enabled,
-                                      }}
-                                      aria-pressed={row.rollover_enabled}
-                                      disabled={
-                                        activeIsReadOnly() ||
-                                        !row.budget_id ||
-                                        savingRowId() === row.category_id
+                                <Show
+                                  when={t.isToday}
+                                  fallback={
+                                    <circle
+                                      cx={t.pos.x}
+                                      cy={t.pos.y}
+                                      r={t.isPast ? 2.1 : 1.7}
+                                      class={
+                                        t.isPast ? styles.orbitTickPast : styles.orbitTickFuture
                                       }
-                                      onClick={() => {
-                                        void toggleRollover(row)
+                                    />
+                                  }
+                                >
+                                  <>
+                                    <circle
+                                      cx={t.pos.x}
+                                      cy={t.pos.y}
+                                      r={4.8}
+                                      class={styles.orbitTodayDot}
+                                      tabIndex={0}
+                                      aria-label={`Today: Day ${t.d} of ${monthParts().daysInMonth}`}
+                                      onMouseEnter={showTodayTip}
+                                      onFocus={showTodayTip}
+                                      onBlur={() => {
+                                        setOrbitTip(null)
                                       }}
+                                    />
+                                    <text
+                                      x={t.lblPos.x}
+                                      y={t.lblY}
+                                      text-anchor={t.lblAnchor}
+                                      class={styles.orbitDayLabel}
                                     >
-                                      {row.rollover_enabled ? 'On' : 'Off'}
-                                    </button>
-                                  </td>
-                                  <td
-                                    class={shell.numCell}
-                                    data-test-id="budgets-allocation-percent"
-                                  >
-                                    <Show
-                                      when={row.allocated > 0}
-                                      fallback={<span class={styles.statusText}>Unbudgeted</span>}
-                                    >
-                                      <Show
-                                        when={rem() >= 0}
-                                        fallback={<span class={styles.statusOverPill}>Over</span>}
-                                      >
-                                        <span
-                                          class={styles.statusText}
-                                          classList={{
-                                            [styles.statusStrong]: pct() >= 80,
-                                          }}
-                                        >
-                                          {isHousing && pct() >= 85
-                                            ? 'Funded'
-                                            : pct() >= 80
-                                              ? `${pct()}% used`
-                                              : 'On track'}
-                                        </span>
-                                      </Show>
-                                    </Show>
-                                  </td>
-                                </tr>
+                                      Day {t.d}
+                                    </text>
+                                  </>
+                                </Show>
                               )
                             }}
                           </For>
-                        </tbody>
-                      </table>
-                    </div>
 
-                    <div class={styles.mobileAllocList}>
-                      <For each={liveAllocations()}>
-                        {(row) => {
-                          const rem = () => row.allocated - row.spent
-                          const pct = () =>
-                            row.allocated > 0 ? Math.round((row.spent / row.allocated) * 100) : 0
-                          const inputVal = () =>
-                            draftLimits()[row.category_id] ??
-                            (row.allocated > 0 ? String(row.allocated) : '0')
-                          return (
-                            <div class={styles.mobileAllocCard}>
-                              <div class={styles.mobileAllocRow}>
-                                <span class={styles.paceCat}>
-                                  <span class={styles.paceCatIcon} aria-hidden="true">
-                                    {getCategorySvg(row.category_name, 16, row.category_icon)}
-                                  </span>
-                                  <span class={styles.paceCatName}>{row.category_name}</span>
-                                </span>
-                                <span
-                                  class={styles.statusText}
-                                  classList={{ [styles.statusStrong]: pct() >= 80 }}
-                                >
-                                  {row.allocated <= 0
-                                    ? 'Unbudgeted'
-                                    : rem() < 0
-                                      ? 'Over'
-                                      : pct() >= 80
-                                        ? `${pct()}% used`
-                                        : 'On track'}
-                                </span>
-                              </div>
-                              <div class={styles.mobileAllocRow}>
-                                <span class={shell.kpiSub}>
-                                  Spent {wholeMoney(row.spent)} · Left {wholeMoney(rem())}
-                                </span>
-                                <span class={styles.limitInputWrap}>
-                                  <span class={styles.limitCurrency}>{currencySymbol()}</span>
-                                  <input
-                                    type="text"
-                                    inputMode="decimal"
-                                    class={styles.limitInput}
-                                    value={inputVal()}
-                                    disabled={
-                                      activeIsReadOnly() || savingRowId() === row.category_id
-                                    }
-                                    aria-label={`${row.category_name} budget limit`}
-                                    onInput={(e) => {
-                                      const v = e.currentTarget.value
-                                      setDraftLimits((prev) => ({ ...prev, [row.category_id]: v }))
-                                    }}
-                                    onBlur={(e) => {
-                                      void commitInlineLimit(row, e.currentTarget.value)
-                                    }}
-                                  />
-                                </span>
-                              </div>
-                            </div>
-                          )
-                        }}
-                      </For>
-                    </div>
-                  </div>
-                </section>
-              </Match>
+                          <circle cx={CX} cy={CY} r={R_IN} class={styles.orbitInnerTrack} />
+                          <Show when={orbitStats().alloc > 0}>
+                            <circle
+                              cx={CX}
+                              cy={CY}
+                              r={R_IN}
+                              class={styles.orbitInnerArc}
+                              classList={{ [styles.orbitInnerArcOver]: orbitStats().isOver }}
+                              transform={`rotate(-90 ${CX} ${CY})`}
+                              stroke-dasharray={`${orbitStats().dashLen.toFixed(1)} ${CIRC.toFixed(1)}`}
+                              tabIndex={0}
+                              aria-label={`${orbitStats().pct}% of budget spent`}
+                              onMouseEnter={showOrbitPaceTip}
+                              onFocus={showOrbitPaceTip}
+                              onBlur={() => {
+                                setOrbitTip(null)
+                              }}
+                            />
+                          </Show>
 
-              <Match when={tab() === 'adherence'}>
-                <section class={`${shell.card} ${shell.c7}`} data-test-id="budgets-adherence-card">
-                  <div class={shell.cardHead}>
-                    <h2 class={shell.cardTitle}>Monthly adherence, 6 months</h2>
-                  </div>
-                  <p class={shell.cardDesc}>
-                    Share of monthly budget spent across the last six months against your 100%
-                    limit.
-                  </p>
-                  <div class={`${shell.cardBody} ${shell.chartWrap}`}>
-                    <ChartFrame
-                      sentence="Monthly budget adherence over the last six months"
-                      testId="budgets-adherence-chart"
-                    >
-                      <svg
-                        class={styles.adherenceSvg}
-                        viewBox={`0 0 ${ADH_W} ${ADH_H}`}
-                        role="img"
-                        aria-label="Monthly budget adherence over six months"
-                        onMouseLeave={() => {
-                          setAdherenceHover(null)
-                        }}
+                          <text
+                            x={CX}
+                            y={CY - 6}
+                            text-anchor="middle"
+                            class={styles.orbitValue}
+                            classList={{ [styles.orbitValueOver]: orbitStats().isOver }}
+                          >
+                            {orbitStats().topText}
+                          </text>
+                          <text x={CX} y={CY + 14} text-anchor="middle" class={styles.orbitSub}>
+                            {orbitStats().subText}
+                          </text>
+                          <text x={CX} y={CY + 32} text-anchor="middle" class={styles.orbitSub}>
+                            {orbitStats().hasLimits
+                              ? `${orbitStats().pct}% · Day ${monthParts().day} of ${monthParts().daysInMonth}`
+                              : `Day ${monthParts().day} of ${monthParts().daysInMonth}`}
+                          </text>
+                        </svg>
+
+                        <Show when={orbitTip()}>
+                          {(tip) => (
+                            <ChartTooltip
+                              visible={true}
+                              xPercent={tip().xPercent}
+                              yPercent={tip().yPercent}
+                              title={tip().title}
+                              entries={tip().entries}
+                            />
+                          )}
+                        </Show>
+                      </ChartFrame>
+                    </div>
+                  </section>
+
+                  {/* Right c-7: Spending vs budget shared-guide bars */}
+                  <section class={`${shell.card} ${shell.c7}`} data-test-id="budgets-pace-card">
+                    <div class={shell.cardHead}>
+                      <h2 class={shell.cardTitle}>Spending vs budget</h2>
+                    </div>
+                    <p class={shell.cardDesc}>{paceLead()}</p>
+                    <div class={shell.cardBody}>
+                      <Show
+                        when={budgetedRows().length > 0}
+                        fallback={
+                          <p class={shell.cardDesc}>
+                            Set a limit below to compare category spending against today's pace.
+                          </p>
+                        }
                       >
-                        <For each={[0, 50, 100, adherenceCoords().yMax]}>
-                          {(g) => {
-                            const y = scaleY(
-                              g,
-                              0,
-                              adherenceCoords().yMax,
-                              ADH_PAD.top,
-                              ADH_PAD.top + adhPlotH
-                            )
+                        <div class={styles.paceStage}>
+                          <Show when={hasAnyBudget()}>
+                            <div class={styles.paceGuideOverlay} aria-hidden="true">
+                              <span
+                                class={styles.paceGuideLabel}
+                                style={{ left: `${todayGuidePct().toFixed(1)}%` }}
+                              >
+                                Today · {monthParts().monthShort} {monthParts().day}
+                              </span>
+                              <span
+                                class={styles.paceGuideLine}
+                                style={{ left: `${todayGuidePct().toFixed(1)}%` }}
+                              />
+                            </div>
+                          </Show>
+
+                          <For each={paceTopRows()}>
+                            {(row) => {
+                              const alloc = () => effectiveAllocated(row)
+                              const ratio = () =>
+                                alloc() > 0 ? row.spent / alloc() : row.spent / maxUnbudgetedSpend()
+                              const pct = () =>
+                                Math.min(100, Math.max(0, Math.round(ratio() * 100)))
+                              const isOver = () => alloc() > 0 && row.spent > alloc()
+                              const isWarm = () => row.category_id === warmCategoryId()
+                              return (
+                                <div class={styles.paceRow}>
+                                  <span class={styles.paceCat}>
+                                    <span class={styles.paceCatIcon} aria-hidden="true">
+                                      {getCategorySvg(row.category_name, 16, row.category_icon)}
+                                    </span>
+                                    <span class={styles.paceCatName}>{row.category_name}</span>
+                                  </span>
+                                  <div class={styles.paceTrack}>
+                                    <div
+                                      class={styles.paceFill}
+                                      classList={{ [styles.paceFillOver]: isOver() }}
+                                      style={{ width: `${pct()}%` }}
+                                    />
+                                  </div>
+                                  <div class={styles.paceVals}>
+                                    <span class={styles.paceAmounts}>
+                                      <span class={styles.paceSpent}>{wholeMoney(row.spent)}</span>{' '}
+                                      <span class={styles.paceBudget}>
+                                        {alloc() > 0 ? `/ ${wholeMoney(alloc())}` : '· no limit'}
+                                      </span>
+                                    </span>
+                                    <Show when={isWarm()}>
+                                      <span class={shell.warmFlag} data-warm-touch="true">
+                                        <span class={shell.warmDot} aria-hidden="true" />
+                                        {isOver() ? 'Over limit' : 'Near limit'}
+                                      </span>
+                                    </Show>
+                                  </div>
+                                </div>
+                              )
+                            }}
+                          </For>
+                        </div>
+                      </Show>
+                    </div>
+                  </section>
+
+                  {/* Full c-12: Category allocations table + mobile cards */}
+                  <section
+                    class={`${shell.card} ${shell.c12}`}
+                    data-test-id="budget-allocations"
+                    data-tour="budgets-allocations"
+                  >
+                    <div class={shell.cardHead}>
+                      <h2 class={shell.cardTitle}>Category allocations</h2>
+                      <div class={styles.tableActions}>
+                        <span class={shell.headerMeta}>
+                          Edit any limit to recalculate pace live
+                        </span>
+                        <Writable>
+                          <button
+                            type="button"
+                            class={shell.btnSecondary}
+                            disabled={copying()}
+                            onClick={() => {
+                              void handleFromSpending()
+                            }}
+                          >
+                            From {monthParts().prevShort} spending
+                          </button>
+                        </Writable>
+                      </div>
+                    </div>
+
+                    <div class={shell.cardBody}>
+                      <div class={styles.tableDesktop}>
+                        <table class={shell.dataTable} data-test-id="data-table">
+                          <thead>
+                            <tr>
+                              <th>Category</th>
+                              <th class={shell.numCell}>Budget</th>
+                              <th class={shell.numCell}>Spent</th>
+                              <th class={shell.numCell}>Remaining</th>
+                              <th class={shell.centerCell}>Rollover</th>
+                              <th class={shell.numCell}>Status</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            <For each={allocations()}>
+                              {(row) => {
+                                const alloc = () => effectiveAllocated(row)
+                                const rem = () => alloc() - row.spent
+                                const pct = () =>
+                                  alloc() > 0 ? Math.round((row.spent / alloc()) * 100) : 0
+                                const isHousing = /housing|rent|mortgage/i.test(row.category_name)
+                                const inputVal = () =>
+                                  draftLimits()[row.category_id] ??
+                                  (row.allocated > 0 ? String(row.allocated) : '0')
+                                return (
+                                  <tr data-test-id="budgets-allocation-row">
+                                    <td data-test-id="budgets-allocation-category">
+                                      <span class={styles.paceCat}>
+                                        <span class={styles.paceCatIcon} aria-hidden="true">
+                                          {getCategorySvg(row.category_name, 16, row.category_icon)}
+                                        </span>
+                                        <span class={styles.paceCatName}>{row.category_name}</span>
+                                      </span>
+                                    </td>
+                                    <td
+                                      class={shell.numCell}
+                                      data-test-id="budgets-allocation-amount"
+                                    >
+                                      <span class={styles.limitInputWrap}>
+                                        <span class={styles.limitCurrency}>{currencySymbol()}</span>
+                                        <input
+                                          type="text"
+                                          inputMode="decimal"
+                                          class={styles.limitInput}
+                                          value={inputVal()}
+                                          disabled={
+                                            activeIsReadOnly() || savingRowId() === row.category_id
+                                          }
+                                          aria-label={`${row.category_name} monthly budget limit`}
+                                          onInput={(e) => {
+                                            const v = e.currentTarget.value
+                                            setDraftLimits((prev) => ({
+                                              ...prev,
+                                              [row.category_id]: v,
+                                            }))
+                                          }}
+                                          onBlur={(e) => {
+                                            void commitInlineLimit(row, e.currentTarget.value)
+                                          }}
+                                          onKeyDown={(e) => {
+                                            if (e.key === 'Enter') {
+                                              e.currentTarget.blur()
+                                            }
+                                          }}
+                                        />
+                                      </span>
+                                    </td>
+                                    <td class={shell.numCell}>
+                                      {formatCurrency(row.spent, getLocalCurrency())}
+                                    </td>
+                                    <td
+                                      class={shell.numCell}
+                                      classList={{ [shell.kpiExpense]: rem() < 0 }}
+                                    >
+                                      {formatCurrency(rem(), getLocalCurrency())}
+                                    </td>
+                                    <td class={shell.centerCell}>
+                                      <button
+                                        type="button"
+                                        class={styles.rolloverPill}
+                                        classList={{
+                                          [styles.rolloverPillActive]: row.rollover_enabled,
+                                        }}
+                                        aria-pressed={row.rollover_enabled}
+                                        disabled={
+                                          activeIsReadOnly() ||
+                                          !row.budget_id ||
+                                          savingRowId() === row.category_id
+                                        }
+                                        onClick={() => {
+                                          void toggleRollover(row)
+                                        }}
+                                      >
+                                        {row.rollover_enabled ? 'On' : 'Off'}
+                                      </button>
+                                    </td>
+                                    <td
+                                      class={shell.numCell}
+                                      data-test-id="budgets-allocation-percent"
+                                    >
+                                      <Show
+                                        when={alloc() > 0}
+                                        fallback={<span class={styles.statusText}>Unbudgeted</span>}
+                                      >
+                                        <Show
+                                          when={rem() >= 0}
+                                          fallback={<span class={styles.statusOverPill}>Over</span>}
+                                        >
+                                          <span
+                                            class={styles.statusText}
+                                            classList={{
+                                              [styles.statusStrong]: pct() >= 80,
+                                            }}
+                                          >
+                                            {isHousing && pct() >= 85
+                                              ? 'Funded'
+                                              : pct() >= 80
+                                                ? `${pct()}% used`
+                                                : 'On track'}
+                                          </span>
+                                        </Show>
+                                      </Show>
+                                    </td>
+                                  </tr>
+                                )
+                              }}
+                            </For>
+                          </tbody>
+                        </table>
+                      </div>
+
+                      <div class={styles.mobileAllocList}>
+                        <For each={allocations()}>
+                          {(row) => {
+                            const alloc = () => effectiveAllocated(row)
+                            const rem = () => alloc() - row.spent
+                            const pct = () =>
+                              alloc() > 0 ? Math.round((row.spent / alloc()) * 100) : 0
+                            const isHousing = /housing|rent|mortgage/i.test(row.category_name)
+                            const inputVal = () =>
+                              draftLimits()[row.category_id] ??
+                              (row.allocated > 0 ? String(row.allocated) : '0')
                             return (
-                              <>
-                                <line
-                                  x1={ADH_PAD.left}
-                                  y1={y}
-                                  x2={ADH_W - ADH_PAD.right}
-                                  y2={y}
-                                  class={g === 100 ? styles.limitLine : styles.gridLine}
-                                />
-                                <text
-                                  x={ADH_PAD.left - 8}
-                                  y={y + 4}
-                                  text-anchor="end"
-                                  class={styles.axisText}
-                                >
-                                  {Math.round(g)}%
-                                </text>
-                              </>
+                              <div class={styles.mobileAllocCard}>
+                                <div class={styles.mobileAllocRow}>
+                                  <span class={styles.paceCat}>
+                                    <span class={styles.paceCatIcon} aria-hidden="true">
+                                      {getCategorySvg(row.category_name, 16, row.category_icon)}
+                                    </span>
+                                    <span class={styles.paceCatName}>{row.category_name}</span>
+                                  </span>
+                                  <Show
+                                    when={alloc() > 0}
+                                    fallback={<span class={styles.statusText}>Unbudgeted</span>}
+                                  >
+                                    <Show
+                                      when={rem() >= 0}
+                                      fallback={<span class={styles.statusOverPill}>Over</span>}
+                                    >
+                                      <span
+                                        class={styles.statusText}
+                                        classList={{ [styles.statusStrong]: pct() >= 80 }}
+                                      >
+                                        {isHousing && pct() >= 85
+                                          ? 'Funded'
+                                          : pct() >= 80
+                                            ? `${pct()}% used`
+                                            : 'On track'}
+                                      </span>
+                                    </Show>
+                                  </Show>
+                                </div>
+                                <div class={styles.mobileAllocRow}>
+                                  <span class={shell.kpiSub}>
+                                    Spent {wholeMoney(row.spent)} · Left {wholeMoney(rem())}
+                                  </span>
+                                  <span class={styles.limitInputWrap}>
+                                    <span class={styles.limitCurrency}>{currencySymbol()}</span>
+                                    <input
+                                      type="text"
+                                      inputMode="decimal"
+                                      class={styles.limitInput}
+                                      value={inputVal()}
+                                      disabled={
+                                        activeIsReadOnly() || savingRowId() === row.category_id
+                                      }
+                                      aria-label={`${row.category_name} budget limit`}
+                                      onInput={(e) => {
+                                        const v = e.currentTarget.value
+                                        setDraftLimits((prev) => ({
+                                          ...prev,
+                                          [row.category_id]: v,
+                                        }))
+                                      }}
+                                      onBlur={(e) => {
+                                        void commitInlineLimit(row, e.currentTarget.value)
+                                      }}
+                                      onKeyDown={(e) => {
+                                        if (e.key === 'Enter') {
+                                          e.currentTarget.blur()
+                                        }
+                                      }}
+                                    />
+                                  </span>
+                                </div>
+                                <div class={styles.mobileAllocRow}>
+                                  <span class={shell.kpiSub}>Rollover</span>
+                                  <button
+                                    type="button"
+                                    class={styles.rolloverPill}
+                                    classList={{
+                                      [styles.rolloverPillActive]: row.rollover_enabled,
+                                    }}
+                                    aria-pressed={row.rollover_enabled}
+                                    disabled={
+                                      activeIsReadOnly() ||
+                                      !row.budget_id ||
+                                      savingRowId() === row.category_id
+                                    }
+                                    onClick={() => {
+                                      void toggleRollover(row)
+                                    }}
+                                  >
+                                    {row.rollover_enabled ? 'On' : 'Off'}
+                                  </button>
+                                </div>
+                              </div>
                             )
                           }}
                         </For>
+                      </div>
+                    </div>
+                  </section>
+                </div>
+              </Match>
 
-                        <Show when={adherenceCoords().pts.length > 1}>
-                          <path
-                            d={adherenceCoords()
-                              .pts.map(
-                                (p, i) =>
-                                  `${i === 0 ? 'M' : 'L'}${p.x.toFixed(1)} ${p.y.toFixed(1)}`
+              <Match when={tab() === 'adherence'}>
+                <div
+                  role="tabpanel"
+                  id="budgets-panel-adherence"
+                  aria-labelledby="budgets-tab-adherence"
+                  class={`${shell.pageGrid} ${shell.c12}`}
+                >
+                  <section
+                    class={`${shell.card} ${shell.c7}`}
+                    data-test-id="budgets-adherence-card"
+                  >
+                    <div class={shell.cardHead}>
+                      <h2 class={shell.cardTitle}>Monthly adherence, 6 months</h2>
+                    </div>
+                    <p class={shell.cardDesc}>
+                      Share of monthly budget spent across the last six months against your 100%
+                      limit.
+                    </p>
+                    <div class={`${shell.cardBody} ${shell.chartWrap}`}>
+                      <ChartFrame
+                        sentence="Monthly budget adherence over the last six months"
+                        testId="budgets-adherence-chart"
+                      >
+                        <svg
+                          class={styles.adherenceSvg}
+                          viewBox={`0 0 ${ADH_W} ${ADH_H}`}
+                          role="img"
+                          aria-label="Monthly budget adherence over six months"
+                          onMouseLeave={() => {
+                            setAdherenceHover(null)
+                          }}
+                        >
+                          <For each={[0, 50, 100, adherenceCoords().yMax]}>
+                            {(g) => {
+                              const y = () =>
+                                scaleY(
+                                  g,
+                                  0,
+                                  adherenceCoords().yMax,
+                                  ADH_PAD.top,
+                                  ADH_PAD.top + adhPlotH
+                                )
+                              return (
+                                <>
+                                  <line
+                                    x1={ADH_PAD.left}
+                                    y1={y()}
+                                    x2={ADH_W - ADH_PAD.right}
+                                    y2={y()}
+                                    class={g === 100 ? styles.limitLine : styles.gridLine}
+                                  />
+                                  <text
+                                    x={ADH_PAD.left - 8}
+                                    y={y() + 4}
+                                    text-anchor="end"
+                                    class={styles.axisText}
+                                  >
+                                    {Math.round(g)}%
+                                  </text>
+                                </>
                               )
-                              .join(' ')}
-                            class={styles.adherenceLine}
-                          />
-                        </Show>
+                            }}
+                          </For>
 
-                        <For each={adherenceCoords().pts}>
-                          {(p, idx) => (
-                            <>
-                              <text
-                                x={p.x}
-                                y={ADH_H - 6}
-                                text-anchor="middle"
-                                class={styles.axisText}
-                              >
-                                {p.label}
+                          <Show when={adherenceCoords().pts.length > 1}>
+                            <path
+                              d={adherenceCoords()
+                                .pts.map(
+                                  (p, i) =>
+                                    `${i === 0 ? 'M' : 'L'}${p.x.toFixed(1)} ${p.y.toFixed(1)}`
+                                )
+                                .join(' ')}
+                              class={styles.adherenceLine}
+                            />
+                          </Show>
+
+                          <For each={adherenceCoords().pts}>
+                            {(p, idx) => (
+                              <>
+                                <text
+                                  x={p.x}
+                                  y={ADH_H - 6}
+                                  text-anchor="middle"
+                                  class={styles.axisText}
+                                >
+                                  {p.label}
+                                </text>
+                                <circle
+                                  cx={p.x}
+                                  cy={p.y}
+                                  r={4.2}
+                                  class={styles.adherenceDot}
+                                  tabIndex={0}
+                                  aria-label={`${p.fullLabel}: ${p.pct}% of budget`}
+                                  onMouseEnter={() => {
+                                    setAdherenceHover(idx())
+                                  }}
+                                  onFocus={() => {
+                                    setAdherenceHover(idx())
+                                  }}
+                                  onBlur={() => {
+                                    setAdherenceHover(null)
+                                  }}
+                                />
+                              </>
+                            )}
+                          </For>
+
+                          <Show when={lastAdherencePt()}>
+                            {(pt) => (
+                              <text x={pt().x + 10} y={pt().y + 4} class={styles.adherenceEnd}>
+                                {pt().pct}%
                               </text>
-                              <circle
-                                cx={p.x}
-                                cy={p.y}
-                                r={4.2}
-                                class={styles.adherenceDot}
-                                tabIndex={0}
-                                role="button"
-                                aria-label={`${p.fullLabel}: ${p.pct}% of budget`}
-                                onMouseEnter={() => {
-                                  setAdherenceHover(idx())
-                                }}
-                                onFocus={() => {
-                                  setAdherenceHover(idx())
-                                }}
-                                onBlur={() => {
-                                  setAdherenceHover(null)
-                                }}
-                              />
-                            </>
-                          )}
-                        </For>
+                            )}
+                          </Show>
+                        </svg>
 
-                        <Show when={adherenceCoords().pts.length > 0}>
-                          {(() => {
-                            const last = adherenceCoords().pts[adherenceCoords().pts.length - 1]!
-                            return (
-                              <text x={last.x + 10} y={last.y + 4} class={styles.adherenceEnd}>
-                                {last.pct}%
-                              </text>
-                            )
-                          })()}
-                        </Show>
-                      </svg>
-
-                      <Show when={adherenceHover() !== null}>
-                        {(() => {
-                          const pt = adherenceCoords().pts[adherenceHover()!]
-                          if (!pt) return null
-                          return (
+                        <Show when={hoveredAdherencePt()}>
+                          {(pt) => (
                             <ChartTooltip
                               visible={true}
-                              xPercent={(pt.x / ADH_W) * 100}
-                              yPercent={(pt.y / ADH_H) * 100}
-                              title={pt.fullLabel}
-                              entries={[{ label: 'Budget used', value: `${pt.pct}%` }]}
+                              xPercent={(pt().x / ADH_W) * 100}
+                              yPercent={(pt().y / ADH_H) * 100}
+                              title={pt().fullLabel}
+                              entries={[{ label: 'Budget used', value: `${pt().pct}%` }]}
                             />
-                          )
-                        })()}
-                      </Show>
-                    </ChartFrame>
-                  </div>
-                </section>
-
-                <section class={`${shell.card} ${shell.c5}`} data-test-id="budgets-forecast">
-                  <div class={shell.cardHead}>
-                    <h2 class={shell.cardTitle}>Month-end forecast</h2>
-                  </div>
-                  <p class={shell.cardDesc}>
-                    {hasAnyBudget()
-                      ? 'Projected spend by month end at your current daily pace.'
-                      : 'Projected month-end spend at your current daily pace. Set limits on Allocations to compare against targets.'}
-                  </p>
-                  <div class={shell.cardBody}>
-                    <Show
-                      when={forecastRows().length > 0}
-                      fallback={
-                        <p class={shell.cardDesc}>
-                          No spending or budget limits recorded for {helpers.label(period())} yet.
-                        </p>
-                      }
-                    >
-                      <div class={styles.forecastList}>
-                        <For each={forecastRows()}>
-                          {(row) => (
-                            <div class={styles.forecastItem}>
-                              <div class={styles.forecastTop}>
-                                <span class={styles.paceCat}>
-                                  <span class={styles.paceCatIcon} aria-hidden="true">
-                                    {getCategorySvg(row.category_name, 16, row.category_icon)}
-                                  </span>
-                                  <span class={styles.paceCatName}>{row.category_name}</span>
-                                </span>
-                                <span class={styles.forecastRight}>
-                                  <span class={styles.forecastAmt}>
-                                    {wholeMoney(row.projected)}
-                                  </span>
-                                  <span
-                                    class={styles.forecastDelta}
-                                    classList={{
-                                      [styles.forecastDeltaOver]: row.hasLimit && row.diff < 0,
-                                    }}
-                                  >
-                                    {!row.hasLimit
-                                      ? 'at current pace'
-                                      : row.diff < 0
-                                        ? `${wholeMoney(Math.abs(row.diff))} over`
-                                        : `${wholeMoney(row.diff)} left`}
-                                  </span>
-                                </span>
-                              </div>
-                              <div class={styles.paceTrack}>
-                                <div
-                                  class={styles.paceFill}
-                                  classList={{
-                                    [styles.paceFillOver]: row.hasLimit && row.diff < 0,
-                                  }}
-                                  style={{ width: `${row.pct}%` }}
-                                />
-                              </div>
-                            </div>
                           )}
-                        </For>
-                      </div>
-                    </Show>
-                  </div>
-                </section>
+                        </Show>
+                      </ChartFrame>
+                    </div>
+                  </section>
+
+                  <section class={`${shell.card} ${shell.c5}`} data-test-id="budgets-forecast">
+                    <div class={shell.cardHead}>
+                      <h2 class={shell.cardTitle}>Month-end forecast</h2>
+                    </div>
+                    <p class={shell.cardDesc}>
+                      {hasAnyBudget()
+                        ? 'Projected spend by month end at your current daily pace.'
+                        : 'Projected month-end spend at your current daily pace. Set limits on Allocations to compare against targets.'}
+                    </p>
+                    <div class={shell.cardBody}>
+                      <Show
+                        when={forecastRows().length > 0}
+                        fallback={
+                          <p class={shell.cardDesc}>
+                            No spending or budget limits recorded for {helpers.label(period())} yet.
+                          </p>
+                        }
+                      >
+                        <div class={styles.forecastList}>
+                          <For each={forecastRows()}>
+                            {(row) => (
+                              <div class={styles.forecastItem}>
+                                <div class={styles.forecastTop}>
+                                  <span class={styles.paceCat}>
+                                    <span class={styles.paceCatIcon} aria-hidden="true">
+                                      {getCategorySvg(row.category_name, 16, row.category_icon)}
+                                    </span>
+                                    <span class={styles.paceCatName}>{row.category_name}</span>
+                                  </span>
+                                  <span class={styles.forecastRight}>
+                                    <span class={styles.forecastAmt}>
+                                      {wholeMoney(row.projected)}
+                                    </span>
+                                    <span
+                                      class={styles.forecastDelta}
+                                      classList={{
+                                        [styles.forecastDeltaOver]: row.hasLimit && row.diff < 0,
+                                      }}
+                                    >
+                                      {!row.hasLimit
+                                        ? 'at current pace'
+                                        : row.diff < 0
+                                          ? `${wholeMoney(Math.abs(row.diff))} over`
+                                          : `${wholeMoney(row.diff)} left`}
+                                    </span>
+                                  </span>
+                                </div>
+                                <div class={styles.paceTrack}>
+                                  <div
+                                    class={styles.paceFill}
+                                    classList={{
+                                      [styles.paceFillOver]: row.hasLimit && row.diff < 0,
+                                    }}
+                                    style={{ width: `${row.pct}%` }}
+                                  />
+                                </div>
+                              </div>
+                            )}
+                          </For>
+                        </div>
+                      </Show>
+                    </div>
+                  </section>
+                </div>
               </Match>
             </Switch>
           </div>
@@ -1531,13 +1634,7 @@ export default function BudgetsRedesign() {
               </button>
             </div>
 
-            <form
-              class={shell.formGrid}
-              onSubmit={(e) => {
-                void allocateForm.submit(e)
-              }}
-              noValidate
-            >
+            <form class={shell.formGrid} {...allocateForm.attrs}>
               <FormNotice form={allocateForm} testId="budgets-allocate-notice" />
 
               <Field form={allocateForm} name="category_id" label="Category">
