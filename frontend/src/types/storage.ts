@@ -121,6 +121,10 @@ export interface Account {
   notes: string
   starting_balance?: number
   starting_date?: string
+  /** The drift an anchor may have before it is flagged; null for the default of 0.01. */
+  drift_tolerance?: number | null
+  /** 1 checks new anchors for drift, 0 does not (decision 11: brokerage accounts start at 0). */
+  drift_check?: number
 }
 
 export interface Budget {
@@ -234,6 +238,11 @@ export interface ExportData {
    * rows and their sources. Files made before them have none.
    */
   transferReviews?: Record<string, unknown>[]
+  /**
+   * Balance anchors (shared/balanceAnchors.ts), each naming its account by the file's id. Files
+   * made before anchors have none, and their accounts keep the rule from before them.
+   */
+  accountAnchors?: Record<string, unknown>[]
   customReports?: Record<string, unknown>[]
   settingsRows?: Record<string, unknown>[]
 

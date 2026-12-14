@@ -3,6 +3,7 @@
  * Implements StorageAdapter for serverless/client-only operation using IndexedDB
  */
 import { openDB } from 'idb'
+import { defaultDriftCheck } from '../../../../shared/balanceAnchors'
 import {
   checkBankImportRulesSpec,
   defaultBankImportRulesSpec,
@@ -32,6 +33,12 @@ import {
 } from '../../../../shared/transactionSources'
 import { transferPairKey, waitingPairKey } from '../../../../shared/transferLinks'
 import { householdProfileIds } from '../apiProfileScope'
+import {
+  ANCHORS_STORE,
+  anchorsOfAccount,
+  localComputedBalance,
+  writeOpeningAnchors,
+} from './anchorStore'
 import {
   BACKUP_EXTENSION_SETTINGS_KEY,
   BACKUP_VERSION,
@@ -67,7 +74,7 @@ import type {
 } from '../../types/storage'
 
 const DB_NAME = 'finance-manager'
-const DB_VERSION = 16
+const DB_VERSION = 17
 
 /** The store of source records (shared/transactionSources.ts), the Worker's transaction_sources. */
 export const SOURCES_STORE = 'transaction_sources'
@@ -359,6 +366,16 @@ async function upgradeSchema(
     reviews.createIndex('by_second', 'second_transaction_id')
   }
 
+  // v17: balance anchors (mirrors worker migration 0048): one per account per day, as the Worker's
+  // unique (account_id, as_of_date). Created here, above the first `await`; each account's opening
+  // anchor is written at the end of this function.
+  if (oldVersion < 17) {
+    const anchors = db.createObjectStore(ANCHORS_STORE, { keyPath: 'id', autoIncrement: true })
+    anchors.createIndex('by_profile', 'profile_id')
+    anchors.createIndex('by_account', 'account_id')
+    anchors.createIndex('by_account_day', ['account_id', 'as_of_date'], { unique: true })
+  }
+
   // v10: unify the account starting-date field name (audit D7). The same concept was
   // written under three names — canonical `starting_date` (read by the UI + worker), plus
   // legacy `starting_balance_date` (demo seed) and `balance_date` (CSV/bank import). Only
@@ -499,6 +516,21 @@ async function upgradeSchema(
     for (const source of (await sources.getAll()) as Record<string, unknown>[]) {
       if (needsMinimizing(source)) await sources.put(minimalTombstone(source))
     }
+  }
+
+  // v17: each account's drift settings and opening anchor, as worker migration 0048 writes them
+  // (anchorStore.ts writeOpeningAnchors): no balance anyone sees changes.
+  if (oldVersion < 17 && oldVersion >= 1 && tx && db.objectStoreNames.contains('accounts')) {
+    await writeOpeningAnchors(
+      {
+        accounts: tx.objectStore('accounts'),
+        transactions: db.objectStoreNames.contains('transactions')
+          ? tx.objectStore('transactions')
+          : null,
+        anchors: tx.objectStore(ANCHORS_STORE),
+      },
+      new Date().toISOString()
+    )
   }
 }
 
@@ -887,6 +919,7 @@ export class IndexedDBAdapter implements StorageAdapter {
       'categoryMappings',
       'import_logs',
       'import_sources',
+      ANCHORS_STORE,
     ].filter((store) => db.objectStoreNames.contains(store))
     const transactionStores = [
       ...profileStores,
@@ -1523,8 +1556,12 @@ export class IndexedDBAdapter implements StorageAdapter {
 
   async createAccount(account: Account): Promise<number> {
     const db = await getDB()
-    const data = { ...account }
+    const data = { ...account } as Account & Record<string, unknown>
     if (!data.profile_id) data.profile_id = await this.getCurrentProfileId()
+    // The drift settings migration 0048 gave every account: no tolerance of its own (0.01), and
+    // the drift check on except for a brokerage account (decision 11).
+    if (data.drift_tolerance === undefined) data.drift_tolerance = null
+    if (data.drift_check === undefined) data.drift_check = defaultDriftCheck(data.type)
     return (await db.add('accounts', data)) as number
   }
 
@@ -1550,38 +1587,39 @@ export class IndexedDBAdapter implements StorageAdapter {
       throw new AccountInUseError()
     }
     const history = await db.getAllFromIndex('balanceHistory', 'by_account', id)
-    const t = db.transaction(['accounts', 'balanceHistory'], 'readwrite')
+    const t = db.transaction(['accounts', 'balanceHistory', ANCHORS_STORE], 'readwrite')
     for (const h of history) await t.objectStore('balanceHistory').delete(h.id as number)
+    // Its anchors go with it, as the Worker's cascade takes them (migration 0048).
+    const anchors = t.objectStore(ANCHORS_STORE)
+    for (const anchor of await anchors.index('by_account').getAll(id)) {
+      await anchors.delete((anchor as { id: number }).id)
+    }
     await t.objectStore('accounts').delete(id)
     await t.done
   }
 
   /**
-   * Repair/recompute stored account balances for a profile (audit A1/D3). For each account,
-   * balance := starting_balance + the sum of that account's balance deltas across the profile's
-   * transactions, using the SAME convention as the create/update paths (computeBalanceDeltas,
-   * base currency via amount_local). Fixes balances that drifted from a crash, an interrupted
-   * write, or a legacy bug.
+   * Repair/recompute stored account balances for a profile (audit A1/D3). Each account's balance
+   * becomes the one worked out from its anchors and the profile's rows (anchorStore.ts
+   * localComputedBalance): its latest anchor plus the rows after it, or its starting balance plus
+   * every row while it has no anchor. The same moves as the create/update paths, to the cent, as
+   * the Worker's recompute. Fixes balances that drifted from a crash, an interrupted write, or a
+   * legacy bug.
    */
   async recomputeBalances(profileId: number): Promise<void> {
     const db = await getDB()
-    const accounts = await db.getAllFromIndex('accounts', 'by_profile', profileId)
-    const txns = await db.getAllFromIndex('transactions', 'by_profile', profileId)
-    const balances = new Map<number, number>()
-    for (const a of accounts) balances.set(a.id, a.starting_balance ?? 0)
-    for (const tx of txns as Transaction[]) {
-      for (const { accountId, delta } of computeBalanceDeltas(tx)) {
-        // Only touch this profile's accounts (a transfer's legs are same-profile).
-        if (balances.has(accountId)) {
-          balances.set(accountId, (balances.get(accountId) ?? 0) + delta)
-        }
-      }
-    }
+    const t = db.transaction(['accounts', 'transactions', ANCHORS_STORE], 'readwrite')
+    const accounts = await t.objectStore('accounts').index('by_profile').getAll(profileId)
+    const txns = (await t
+      .objectStore('transactions')
+      .index('by_profile')
+      .getAll(profileId)) as Transaction[]
+    const anchors = t.objectStore(ANCHORS_STORE)
     for (const a of accounts) {
-      // Round to cents to avoid float drift, matching the worker recompute.
-      a.balance = Math.round((balances.get(a.id) ?? a.starting_balance ?? 0) * 100) / 100
-      await db.put('accounts', a)
+      a.balance = localComputedBalance(a, await anchorsOfAccount(anchors, a.id), txns)
+      await t.objectStore('accounts').put(a)
     }
+    await t.done
   }
 
   // ---- Budgets ----
@@ -1771,6 +1809,7 @@ export class IndexedDBAdapter implements StorageAdapter {
       importSources,
       transactionSources,
       transferReviews,
+      accountAnchors,
       profiles,
       rawSettings,
       settings,
@@ -1795,6 +1834,7 @@ export class IndexedDBAdapter implements StorageAdapter {
       db.objectStoreNames.contains('import_sources') ? db.getAll('import_sources') : [],
       db.objectStoreNames.contains(SOURCES_STORE) ? db.getAll(SOURCES_STORE) : [],
       db.objectStoreNames.contains(REVIEWS_STORE) ? db.getAll(REVIEWS_STORE) : [],
+      db.objectStoreNames.contains(ANCHORS_STORE) ? db.getAll(ANCHORS_STORE) : [],
       db.getAll('profiles'),
       db.getAll('settings'),
       this.getSettings(),
@@ -1935,6 +1975,7 @@ export class IndexedDBAdapter implements StorageAdapter {
       importSources: filterByProfile(importSources),
       transactionSources: filterByProfile(transactionSources),
       transferReviews: filterByProfile(transferReviews),
+      accountAnchors: filterByProfile(accountAnchors),
       bankImportRules,
       budgetsZeroBased: filterExtensionByProfile(extensions.budgetsZeroBased),
       retirementGoals: filterByProfile(retirementGoals),
@@ -1998,6 +2039,7 @@ export class IndexedDBAdapter implements StorageAdapter {
       'import_sources',
       SOURCES_STORE,
       REVIEWS_STORE,
+      ANCHORS_STORE,
       'settings',
     ]
     const stores = requestedStores.filter((store) => db.objectStoreNames.contains(store))
@@ -2157,6 +2199,9 @@ export class IndexedDBAdapter implements StorageAdapter {
       await addAll('housings', data.housings)
       await addAll('categoryMappings', data.categoryMappings)
       await addAll('import_logs', data.importLogs)
+      // Balance anchors keep their ids and their accounts', as the accounts do. A file made before
+      // anchors has none: its accounts keep the rule from before them until their first one.
+      await addAll(ANCHORS_STORE, data.accountAnchors)
       if (data.importSources && stores.includes('import_sources')) {
         // Stored as objects here; a Worker backup carries them the same way, but read text too.
         for (const source of data.importSources) {
@@ -2325,6 +2370,7 @@ export class IndexedDBAdapter implements StorageAdapter {
       'import_sources',
       SOURCES_STORE,
       REVIEWS_STORE,
+      ANCHORS_STORE,
     ]
     if (options.includeProfiles) stores.push('profiles')
     const existingStores = stores.filter((store) => db.objectStoreNames.contains(store))

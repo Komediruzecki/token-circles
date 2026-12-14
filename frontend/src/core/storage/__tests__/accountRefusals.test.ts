@@ -132,6 +132,8 @@ describe('a new account in local-first', () => {
       notes: '',
       credit_limit: null,
       credit_rate: null,
+      drift_tolerance: null,
+      drift_check: 1,
     })
   })
 

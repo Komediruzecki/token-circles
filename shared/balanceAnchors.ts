@@ -1,0 +1,592 @@
+/**
+ * Balance anchors (L3, migration 0048): an account's real booked balance at the end of a day, and
+ * the balance and drift worked out from them. Both runtimes use these rules, so the Worker and
+ * local-first agree on every figure.
+ *
+ * - An anchor is the booked balance at the end of its day (`as_of_date`), after every row of that
+ *   day. Holds are kept beside it, so available = booked minus holds, and never count as drift.
+ * - The balance is the latest anchor plus the rows after it. Money leaving an account counts on
+ *   the row's date; money arriving by transfer counts on `transfer_date`, or on the date when that
+ *   is empty. A row dated on or before the first anchor changes no balance: it is history.
+ * - An account with no anchor yet keeps the rule from before anchors: its starting balance plus
+ *   every row.
+ * - The drift of an anchor is its balance minus the balance computed from the anchor before it,
+ *   worked out when it is read. The first anchor has none: rows before it never have to add up.
+ * - Each account gets one `migrated` anchor (the opening), on its starting date or the day before
+ *   its first row when that is earlier. Migrated anchors are never flagged and never locked.
+ * - The soft lock (decision 4): a change to a row dated on or before an accepted anchor of its
+ *   account is confirmed first. Each side of a transfer counts on its own date.
+ */
+import { storedAccountType } from './accountSchema';
+import { addDays } from './calendarMonths';
+import { toCents } from './money';
+import { isCalendarDate } from './transactionSchema';
+import type { Checked, FieldErrors } from './refusal';
+
+/** Where an anchor came from. `migrated` is the opening the migration (or a first anchor) wrote. */
+export const ANCHOR_SOURCES = ['you', 'statement', 'bank_api', 'migrated'] as const;
+export type AnchorSource = (typeof ANCHOR_SOURCES)[number];
+
+/** The sources an anchor can be saved with through the API and MCP. */
+export const SAVED_ANCHOR_SOURCES = ['you', 'statement', 'bank_api'] as const;
+export type SavedAnchorSource = (typeof SAVED_ANCHOR_SOURCES)[number];
+
+/** An account's tolerance when it has none of its own: one cent. */
+export const DEFAULT_DRIFT_TOLERANCE = 0.01;
+
+/** The most anchors one request may save. */
+export const MAX_ANCHORS_PER_REQUEST = 500;
+
+/** The code a refused change to a checked period answers with. */
+export const ANCHOR_CHECK_CHANGES = 'anchor_check_changes';
+
+/**
+ * Whether a new account checks its drift: brokerage accounts start with the check off until price
+ * feeds exist (decision 11), by type and never by name. Every other type starts with it on.
+ */
+export function defaultDriftCheck(type: unknown): 0 | 1 {
+  return storedAccountType(type) === 'ib' ? 0 : 1;
+}
+
+/** An account's tolerance: its own, or one cent. */
+export function driftToleranceOf(account: { drift_tolerance?: number | null }): number {
+  const own = account.drift_tolerance;
+  return typeof own === 'number' && Number.isFinite(own) && own >= 0
+    ? own
+    : DEFAULT_DRIFT_TOLERANCE;
+}
+
+/** The day before `date`, or null when `date` is not a calendar date. */
+export function dayBefore(date: string): string | null {
+  return isCalendarDate(date) ? addDays(date, -1) : null;
+}
+
+/** A transaction as the balance reads it. */
+export interface LedgerRow {
+  id?: number;
+  type: string | null;
+  amount: number;
+  amount_local?: number | null;
+  account_id: number | null;
+  transfer_account_id: number | null;
+  date: string;
+  transfer_date?: string | null;
+}
+
+/** How one row moves one account, on the day it counts there. */
+export interface RowEffect {
+  accountId: number;
+  date: string;
+  delta: number;
+  rowId?: number;
+}
+
+export interface EffectOptions {
+  /**
+   * A transfer stored without a destination: older data only, as both runtimes refuse a new one.
+   * The Worker always debited its account and local-first never moved anything for it; each keeps
+   * its own rule, so no balance changes for it.
+   */
+  transferWithoutDestination?: 'debit' | 'skip';
+}
+
+/** The base-currency value of a row, which every balance is kept in. */
+export function baseValue(row: { amount: number; amount_local?: number | null }): number {
+  return typeof row.amount_local === 'number' ? row.amount_local : Number(row.amount) || 0;
+}
+
+/**
+ * How a row moves each account it touches, each side dated where it counts: money leaving on the
+ * row's date, money arriving by transfer on `transfer_date` (or the date when that is empty).
+ *
+ * - An expense takes from `account_id`; an income adds to it.
+ * - An income with no `account_id` adds to `transfer_account_id`.
+ * - A transfer takes from `account_id` and adds to `transfer_account_id`.
+ */
+export function rowEffects(row: LedgerRow, options: EffectOptions = {}): RowEffect[] {
+  const value = baseValue(row);
+  const effects: RowEffect[] = [];
+  const add = (accountId: number, date: string, delta: number) => {
+    effects.push(
+      row.id === undefined ? { accountId, date, delta } : { accountId, date, delta, rowId: row.id }
+    );
+  };
+  const arrives = row.transfer_date ? row.transfer_date : row.date;
+  if (row.account_id) {
+    if (row.type === 'transfer' && row.transfer_account_id) {
+      add(row.account_id, row.date, -value);
+      add(row.transfer_account_id, arrives, value);
+    } else if (row.type === 'transfer') {
+      if ((options.transferWithoutDestination ?? 'debit') === 'debit') {
+        add(row.account_id, row.date, -value);
+      }
+    } else if (row.type === 'income') {
+      add(row.account_id, row.date, value);
+    } else if (row.type === 'expense') {
+      add(row.account_id, row.date, -value);
+    }
+  } else if (row.transfer_account_id && (row.type === 'income' || row.type === 'transfer')) {
+    add(row.transfer_account_id, arrives, value);
+  }
+  return effects;
+}
+
+/** An anchor as the balance reads it. */
+export interface AnchorLike {
+  id: number;
+  account_id: number;
+  as_of_date: string;
+  balance: number;
+  source: string;
+  holds?: number | null;
+  accepted_at?: string | null;
+  drift_at_save?: number | null;
+}
+
+/** An account's anchors, oldest first. */
+export function anchorsInOrder<T extends AnchorLike>(anchors: readonly T[]): T[] {
+  return [...anchors].sort((a, b) =>
+    a.as_of_date < b.as_of_date ? -1 : a.as_of_date > b.as_of_date ? 1 : a.id - b.id
+  );
+}
+
+/** The anchors of each account, oldest first. */
+export function anchorsByAccount<T extends AnchorLike>(anchors: readonly T[]): Map<number, T[]> {
+  const out = new Map<number, T[]>();
+  for (const anchor of anchors) {
+    const list = out.get(anchor.account_id) ?? [];
+    list.push(anchor);
+    out.set(anchor.account_id, list);
+  }
+  for (const [account, list] of out) out.set(account, anchorsInOrder(list));
+  return out;
+}
+
+/**
+ * Where a day falls among an account's anchors (oldest first):
+ *
+ * - `before`: on or before the first anchor. It is history and moves nothing.
+ * - `period`: inside the period that ends at `anchors[index]`, so it moves that anchor's drift.
+ * - `after`: after the latest anchor, so it moves the balance. With no anchor, every day is.
+ */
+export type Landing = { at: 'before' } | { at: 'period'; index: number } | { at: 'after' };
+
+export function landingOf(sorted: readonly AnchorLike[], date: string): Landing {
+  if (sorted.length === 0) return { at: 'after' };
+  if (date <= sorted[0].as_of_date) return { at: 'before' };
+  for (let index = 1; index < sorted.length; index++) {
+    if (date <= sorted[index].as_of_date) return { at: 'period', index };
+  }
+  return { at: 'after' };
+}
+
+/**
+ * An account's balance now: its latest anchor plus the effects after it, or, with no anchor yet,
+ * its starting balance plus every effect. To the cent.
+ */
+export function computedBalance(
+  sorted: readonly AnchorLike[],
+  effects: readonly RowEffect[],
+  startingBalance: number
+): number {
+  const latest = sorted.length > 0 ? sorted[sorted.length - 1] : null;
+  let total = latest ? Number(latest.balance) || 0 : Number(startingBalance) || 0;
+  for (const effect of effects) {
+    if (latest === null || effect.date > latest.as_of_date) total += effect.delta;
+  }
+  return toCents(total);
+}
+
+/** One anchor and the period that ends at it. */
+export interface AnchorPeriod<T extends AnchorLike = AnchorLike> {
+  anchor: T;
+  /** The anchor the period starts from. Null for the first anchor, which has no period. */
+  previous: T | null;
+  /** The balance at the end of the anchor's day, computed from the anchor before it. */
+  computed: number | null;
+  /** The anchor's balance minus the computed one. Null for the first anchor. */
+  drift: number | null;
+  /** How many effects the period counts. */
+  rows: number;
+  /** The day the period starts after (the previous anchor's day), or null for the first. */
+  from: string | null;
+  /** The anchor's own day: the period runs up to the end of it. */
+  to: string;
+}
+
+/** Every anchor of one account (oldest first) with its period, computed balance and drift. */
+export function anchorPeriods<T extends AnchorLike>(
+  sorted: readonly T[],
+  effects: readonly RowEffect[]
+): AnchorPeriod<T>[] {
+  const sums = sorted.map(() => 0);
+  const counts = sorted.map(() => 0);
+  for (const effect of effects) {
+    const where = landingOf(sorted, effect.date);
+    if (where.at !== 'period') continue;
+    sums[where.index] += effect.delta;
+    counts[where.index] += 1;
+  }
+  return sorted.map((anchor, index) => {
+    const previous = index > 0 ? sorted[index - 1] : null;
+    const computed = previous ? toCents((Number(previous.balance) || 0) + sums[index]) : null;
+    return {
+      anchor,
+      previous,
+      computed,
+      drift: computed === null ? null : toCents((Number(anchor.balance) || 0) - computed),
+      rows: counts[index],
+      from: previous ? previous.as_of_date : null,
+      to: anchor.as_of_date,
+    };
+  });
+}
+
+/** Whether a drift is past an account's tolerance. */
+export function overTolerance(drift: number | null | undefined, tolerance: number): boolean {
+  return typeof drift === 'number' && Math.abs(toCents(drift)) > tolerance + 1e-9;
+}
+
+/**
+ * Whether an anchor waits in Balance checks: the drift it was saved with is past its account's
+ * tolerance, the account checks its drift, and nobody has accepted it. A migrated anchor never
+ * does.
+ */
+export function isFlagged(
+  anchor: AnchorLike,
+  account: { drift_tolerance?: number | null; drift_check?: number | null }
+): boolean {
+  if (anchor.source === 'migrated') return false;
+  if (account.drift_check === 0) return false;
+  if (anchor.accepted_at) return false;
+  return overTolerance(anchor.drift_at_save, driftToleranceOf(account));
+}
+
+/** Available = booked minus holds, beside an anchor that carries holds. Null without holds. */
+export function availableOf(anchor: { balance: number; holds?: number | null }): number | null {
+  return typeof anchor.holds === 'number' ? toCents(Number(anchor.balance) - anchor.holds) : null;
+}
+
+/**
+ * The day of an account's opening anchor: its starting date, or the day before its first effect
+ * when that is earlier. Null when it has neither, or when the day would not come before every
+ * effect (a row with a date this cannot read), so the account keeps the rule from before anchors.
+ */
+export function openingAnchorDay(
+  startingDate: string | null | undefined,
+  effects: readonly RowEffect[]
+): string | null {
+  const start =
+    typeof startingDate === 'string' && isCalendarDate(startingDate.slice(0, 10))
+      ? startingDate.slice(0, 10)
+      : null;
+  if (effects.length === 0) return start;
+  let first = effects[0].date;
+  for (const effect of effects) if (effect.date < first) first = effect.date;
+  const before = dayBefore(first);
+  const day = start !== null && (before === null || start < before) ? start : before;
+  return day !== null && day < first ? day : null;
+}
+
+/**
+ * The opening anchor an account gets once: by migration 0048 for an account that already had
+ * rows or a starting date, and before the first anchor of an account that has none. Every effect
+ * comes after its day, so its balance is the balance now less all of them: no balance anyone sees
+ * changes. Null when the account has no day for it.
+ */
+export function openingAnchorFor(
+  account: { balance: number; starting_date?: string | null },
+  effects: readonly RowEffect[]
+): { as_of_date: string; balance: number } | null {
+  const day = openingAnchorDay(account.starting_date, effects);
+  if (day === null) return null;
+  let total = 0;
+  for (const effect of effects) total += effect.delta;
+  return { as_of_date: day, balance: (Number(account.balance) || 0) - total };
+}
+
+/** How a write moves one anchor's drift. */
+export interface AnchorChange {
+  anchor_id: number;
+  account_id: number;
+  as_of_date: string;
+  /** Whether the anchor itself is accepted. */
+  accepted: boolean;
+  /** How much the anchor's drift changes: positive when it grows. */
+  change: number;
+}
+
+/**
+ * How replacing the `before` effects with the `after` ones moves each anchor's drift. An effect
+ * inside a period moves that period's computed balance, and the drift the other way. One before
+ * the first anchor or after the latest moves no anchor. Only changes of a cent or more are named.
+ */
+export function anchorChanges(
+  anchors: ReadonlyMap<number, readonly AnchorLike[]>,
+  before: readonly RowEffect[],
+  after: readonly RowEffect[]
+): AnchorChange[] {
+  const moved = new Map<number, { anchor: AnchorLike; computed: number }>();
+  const apply = (effect: RowEffect, sign: number) => {
+    const sorted = anchors.get(effect.accountId) ?? [];
+    const where = landingOf(sorted, effect.date);
+    if (where.at !== 'period') return;
+    const anchor = sorted[where.index];
+    const entry = moved.get(anchor.id) ?? { anchor, computed: 0 };
+    entry.computed += sign * effect.delta;
+    moved.set(anchor.id, entry);
+  };
+  for (const effect of before) apply(effect, -1);
+  for (const effect of after) apply(effect, 1);
+  const changes: AnchorChange[] = [];
+  for (const { anchor, computed } of moved.values()) {
+    const change = toCents(-computed);
+    if (Math.abs(change) < 0.005) continue;
+    changes.push({
+      anchor_id: anchor.id,
+      account_id: anchor.account_id,
+      as_of_date: anchor.as_of_date,
+      accepted: Boolean(anchor.accepted_at) && anchor.source !== 'migrated',
+      change,
+    });
+  }
+  return changes.sort((a, b) =>
+    a.as_of_date < b.as_of_date ? -1 : a.as_of_date > b.as_of_date ? 1 : a.anchor_id - b.anchor_id
+  );
+}
+
+/** The latest accepted anchor of an account (a migrated one never counts), or null. */
+export function lastAcceptedAnchor<T extends AnchorLike>(sorted: readonly T[]): T | null {
+  for (let i = sorted.length - 1; i >= 0; i--) {
+    if (sorted[i].accepted_at && sorted[i].source !== 'migrated') return sorted[i];
+  }
+  return null;
+}
+
+/**
+ * Whether the soft lock asks first: a write changes an anchor of an account that has an accepted
+ * anchor on or after it, so the write reaches into a checked period.
+ */
+export function needsCheckConfirmation(
+  anchors: ReadonlyMap<number, readonly AnchorLike[]>,
+  changes: readonly AnchorChange[]
+): boolean {
+  return changes.some((change) => {
+    const accepted = lastAcceptedAnchor(anchors.get(change.account_id) ?? []);
+    return accepted !== null && accepted.as_of_date >= change.as_of_date;
+  });
+}
+
+/**
+ * Whether one dated effect lands on or before its account's last accepted anchor: the rows an
+ * import reports (L3) and will hold for review (L4).
+ */
+export function insideCheckedPeriod(
+  anchors: ReadonlyMap<number, readonly AnchorLike[]>,
+  effect: RowEffect
+): boolean {
+  const accepted = lastAcceptedAnchor(anchors.get(effect.accountId) ?? []);
+  return accepted !== null && effect.date <= accepted.as_of_date;
+}
+
+/** Whether a request body asks to go ahead with a change to a checked period. */
+export function confirmsCheckChange(body: unknown): boolean {
+  if (body === null || typeof body !== 'object') return false;
+  const value = (body as Record<string, unknown>).confirmCheckChange;
+  return value === true || value === 'true' || value === 1;
+}
+
+/** "30 Nov 2026" for an anchor's day, in the words the app shows. */
+export function checkDayLabel(date: string): string {
+  if (!isCalendarDate(date)) return date;
+  const [year, month, day] = date.split('-').map(Number);
+  const months = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
+  ];
+  return `${day} ${months[month - 1]} ${year}`;
+}
+
+/** An amount as the lock's message shows it: two decimals, no sign. */
+function plainAmount(amount: number): string {
+  return Math.abs(toCents(amount)).toFixed(2);
+}
+
+/** The words of a refused change to a checked period, naming the first check it changes. */
+export function checkChangeMessage(changes: readonly AnchorChange[]): string {
+  if (changes.length === 0) return 'This changes a balance check. Change it anyway?';
+  const first = changes[0];
+  const more = changes.length > 1 ? ` and ${changes.length - 1} more` : '';
+  return `This changes your ${checkDayLabel(first.as_of_date)} check by ${plainAmount(first.change)}${more}. Change it anyway?`;
+}
+
+/** The words for each refused anchor field. */
+export const ANCHOR_MESSAGES = {
+  date: 'Enter the day as a real date, written like 2026-10-14.',
+  balance: 'Enter the balance as a number, like 1250.00.',
+  holds: 'Enter the holds as an amount of 0 or more, like 25.00, or leave them blank.',
+  note: 'Write the note as text.',
+  source: 'Choose you, statement or bank_api as the source.',
+  currency: 'Use a three-letter currency code, like EUR.',
+  tolerance: 'Enter the tolerance as an amount of 0 or more, like 0.01, or leave it blank.',
+  driftCheck: 'Turn the drift check on (1) or off (0).',
+  list: `Send between 1 and ${MAX_ANCHORS_PER_REQUEST} balances.`,
+  migrated: 'The opening balance is set from your starting balance and cannot be accepted.',
+} as const;
+
+/** One anchor as a body gives it, read. */
+export interface AnchorInput {
+  as_of_date: string;
+  balance: number;
+  holds: number | null;
+  note: string;
+  source: SavedAnchorSource;
+  currency: string | null;
+}
+
+const isBlank = (raw: unknown): boolean =>
+  raw === undefined || raw === null || (typeof raw === 'string' && raw.trim() === '');
+
+function asNumber(raw: unknown): number | null {
+  if (typeof raw === 'number') return Number.isFinite(raw) ? raw : null;
+  if (typeof raw !== 'string' || raw.trim() === '') return null;
+  const number = Number(raw.trim());
+  return Number.isFinite(number) ? number : null;
+}
+
+function readAnchorFields(
+  record: Record<string, unknown>,
+  only?: ReadonlySet<string>
+): { value: Partial<AnchorInput>; fields: FieldErrors } {
+  const value: Partial<AnchorInput> = {};
+  const fields: FieldErrors = {};
+  const wants = (key: string) => !only || only.has(key);
+  if (wants('as_of_date')) {
+    const raw = record.as_of_date ?? record.date;
+    const date = typeof raw === 'string' ? raw.trim() : '';
+    if (isCalendarDate(date)) value.as_of_date = date;
+    else fields.as_of_date = ANCHOR_MESSAGES.date;
+  }
+  if (wants('balance')) {
+    const number = asNumber(record.balance);
+    if (number === null) fields.balance = ANCHOR_MESSAGES.balance;
+    else value.balance = number;
+  }
+  if (wants('holds')) {
+    if (isBlank(record.holds)) value.holds = null;
+    else {
+      const number = asNumber(record.holds);
+      if (number === null || number < 0) fields.holds = ANCHOR_MESSAGES.holds;
+      else value.holds = number;
+    }
+  }
+  if (wants('note')) {
+    const raw = record.note;
+    if (raw === undefined || raw === null) value.note = '';
+    else if (typeof raw === 'string') value.note = raw.trim().slice(0, 500);
+    else fields.note = ANCHOR_MESSAGES.note;
+  }
+  if (wants('source')) {
+    const raw = isBlank(record.source) ? 'you' : String(record.source).trim().toLowerCase();
+    if ((SAVED_ANCHOR_SOURCES as readonly string[]).includes(raw)) {
+      value.source = raw as SavedAnchorSource;
+    } else fields.source = ANCHOR_MESSAGES.source;
+  }
+  if (wants('currency')) {
+    if (isBlank(record.currency)) value.currency = null;
+    else {
+      const code = typeof record.currency === 'string' ? record.currency.trim().toUpperCase() : '';
+      if (/^[A-Z]{3}$/.test(code)) value.currency = code;
+      else fields.currency = ANCHOR_MESSAGES.currency;
+    }
+  }
+  return { value, fields };
+}
+
+function asRecord(body: unknown): Record<string, unknown> {
+  return body !== null && typeof body === 'object' && !Array.isArray(body)
+    ? (body as Record<string, unknown>)
+    : {};
+}
+
+/** A new anchor: the day and the balance are required; holds, note, source and currency are not. */
+export function checkAnchorInput(body: unknown): Checked<AnchorInput> {
+  const { value, fields } = readAnchorFields(asRecord(body));
+  return Object.keys(fields).length > 0
+    ? { ok: false, fields }
+    : { ok: true, value: value as AnchorInput };
+}
+
+/** An edit of an anchor: only the fields the body sends are read. */
+export function checkAnchorEdit(body: unknown): Checked<Partial<AnchorInput>> {
+  const record = asRecord(body);
+  const sent = new Set(
+    ['as_of_date', 'balance', 'holds', 'note', 'source', 'currency'].filter((key) =>
+      key === 'as_of_date'
+        ? record.as_of_date !== undefined || record.date !== undefined
+        : record[key] !== undefined
+    )
+  );
+  const { value, fields } = readAnchorFields(record, sent);
+  return Object.keys(fields).length > 0 ? { ok: false, fields } : { ok: true, value };
+}
+
+/**
+ * The anchors a POST sends: one anchor as the body, or `{ anchors: [...] }`. Each refused anchor
+ * is named by its place in the list.
+ */
+export function checkAnchorList(body: unknown): Checked<AnchorInput[]> {
+  const record = asRecord(body);
+  const list = Array.isArray(record.anchors) ? record.anchors : Array.isArray(body) ? body : [body];
+  if (list.length === 0 || list.length > MAX_ANCHORS_PER_REQUEST) {
+    return { ok: false, fields: { anchors: ANCHOR_MESSAGES.list } };
+  }
+  const out: AnchorInput[] = [];
+  const fields: FieldErrors = {};
+  list.forEach((item, index) => {
+    const checked = checkAnchorInput(item);
+    if (checked.ok) out.push(checked.value);
+    else {
+      for (const [field, message] of Object.entries(checked.fields)) {
+        fields[
+          list.length === 1 && !Array.isArray(record.anchors) ? field : `anchors.${index}.${field}`
+        ] = message;
+      }
+    }
+  });
+  return Object.keys(fields).length > 0 ? { ok: false, fields } : { ok: true, value: out };
+}
+
+/** The drift settings an account body may carry: `drift_tolerance` and `drift_check`. */
+export function checkDriftSettings(
+  body: unknown
+): Checked<{ drift_tolerance?: number | null; drift_check?: 0 | 1 }> {
+  const record = asRecord(body);
+  const value: { drift_tolerance?: number | null; drift_check?: 0 | 1 } = {};
+  const fields: FieldErrors = {};
+  if (record.drift_tolerance !== undefined) {
+    if (isBlank(record.drift_tolerance)) value.drift_tolerance = null;
+    else {
+      const number = asNumber(record.drift_tolerance);
+      if (number === null || number < 0) fields.drift_tolerance = ANCHOR_MESSAGES.tolerance;
+      else value.drift_tolerance = number;
+    }
+  }
+  if (record.drift_check !== undefined) {
+    const raw = record.drift_check;
+    if (raw === true || raw === 1 || raw === '1' || raw === 'true') value.drift_check = 1;
+    else if (raw === false || raw === 0 || raw === '0' || raw === 'false') value.drift_check = 0;
+    else fields.drift_check = ANCHOR_MESSAGES.driftCheck;
+  }
+  return Object.keys(fields).length > 0 ? { ok: false, fields } : { ok: true, value };
+}
