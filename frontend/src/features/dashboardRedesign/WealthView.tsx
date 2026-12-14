@@ -10,10 +10,12 @@ import { gatedSource } from '../../core/pageVisibility'
 import { householdHoldings } from '../../core/portfolioHoldings'
 import { activeIsTotalsOnly } from '../../core/profileAccess'
 import DashboardCard from './DashboardCard'
+import { shortMonthTick } from './OverviewHero'
 import styles from './WealthView.module.css'
 import type { RankedBarItem } from '../../components/charts'
 import type { GuidanceView } from '../../core/guidance'
 import type * as Models from '../../types/models'
+import type { MonthChange } from '../dashboardMonth'
 
 interface Holding {
   id: number
@@ -25,6 +27,7 @@ interface Holding {
 export interface WealthViewProps {
   periodLabel: string
   netWorth: number
+  netWorthDelta?: MonthChange | null
   monthlyData: Models.DashboardChartData | null
   loadingCharts: boolean
   chartsError: string | null
@@ -74,8 +77,9 @@ export default function WealthView(props: WealthViewProps) {
     if (!data) return []
     const labels = data.labels.slice(-12)
     const values = data.netWorth.slice(-12)
-    return labels.map((label, i) => ({
-      label,
+    return labels.map((fullLabel, i) => ({
+      label: shortMonthTick(fullLabel),
+      tooltipTitle: fullLabel,
       value: values[i] ?? 0,
     }))
   })
@@ -128,6 +132,25 @@ export default function WealthView(props: WealthViewProps) {
       <DashboardCard
         title="Net worth"
         sentence={netWorthSentence()}
+        headerAction={
+          <div class={styles.nwHeaderStat}>
+            <span class={styles.nwHeaderValue}>{money(props.netWorth)}</span>
+            <Show when={props.netWorthDelta}>
+              {(delta) => (
+                <span
+                  class={styles.nwHeaderDelta}
+                  classList={{
+                    [styles.deltaPositive]: delta().direction === 'up',
+                    [styles.deltaNegative]: delta().direction === 'down',
+                  }}
+                >
+                  {delta().arrow} {delta().amount.replace(/[.,]00(?=\D*$)/, '')}{' '}
+                  {delta().against.replace(/\b([A-Z][a-z]{2})[a-z]+\b/, '$1')}
+                </span>
+              )}
+            </Show>
+          </div>
+        }
         loading={props.loadingCharts}
         loadingVariant="plot"
         minBodyHeight={260}
@@ -172,20 +195,38 @@ export default function WealthView(props: WealthViewProps) {
           </div>
           <div class={styles.listRows}>
             <For each={rankedAccounts().slice(0, 6)}>
-              {(acc) => (
-                <div class={styles.listRow} data-test-id="wealth-account-row">
-                  <div style={{ 'min-width': 0 }}>
-                    <div class={styles.rowPrimary}>{acc.name}</div>
-                    <div class={styles.rowMeta}>{accountTypeLabel(acc.type)}</div>
+              {(acc) => {
+                const positiveTotal = () =>
+                  rankedAccounts().reduce((s, a) => s + Math.max(0, a.balance || 0), 0)
+                const sharePct = () => {
+                  const total = positiveTotal()
+                  if (total <= 0 || acc.balance <= 0) return 0
+                  return Math.min(100, (acc.balance / total) * 100)
+                }
+                return (
+                  <div class={styles.listRow} data-test-id="wealth-account-row">
+                    <div class={styles.accountRowHead}>
+                      <span class={styles.rowPrimary}>{acc.name}</span>
+                      <span
+                        class={styles.rowAmount}
+                        classList={{ [styles.rowNegative]: acc.balance < 0 }}
+                      >
+                        {money(acc.balance)}
+                      </span>
+                    </div>
+                    <div class={styles.accountTrack} aria-hidden="true">
+                      <div
+                        class={styles.accountFill}
+                        style={{ width: `${sharePct().toFixed(1)}%` }}
+                      />
+                    </div>
+                    <div class={styles.rowMeta}>
+                      {accountTypeLabel(acc.type)}
+                      {sharePct() > 0 ? ` · ${sharePct().toFixed(1)}%` : ''}
+                    </div>
                   </div>
-                  <span
-                    class={styles.rowAmount}
-                    classList={{ [styles.rowNegative]: acc.balance < 0 }}
-                  >
-                    {money(acc.balance)}
-                  </span>
-                </div>
-              )}
+                )
+              }}
             </For>
           </div>
           <a href="#accounts" class={styles.ctaLink}>

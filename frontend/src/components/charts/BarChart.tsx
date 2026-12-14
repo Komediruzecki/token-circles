@@ -1,4 +1,4 @@
-import { createMemo, createSignal, For, Show } from 'solid-js'
+import { createMemo, createSignal, For, onCleanup, onMount, Show } from 'solid-js'
 import { createLongPressController } from '../../utils/useTraceTrigger'
 import ChartFrame from './ChartFrame'
 import styles from './charts.module.css'
@@ -28,12 +28,29 @@ export interface BarChartProps {
   onBarTrace?: (bar: BarDatum, index: number) => void
 }
 
-const VIEW_W = 640
+const DEFAULT_VIEW_W = 640
 
 export default function BarChart(props: BarChartProps) {
+  let frameRef: HTMLDivElement | undefined
+  const [viewW, setViewW] = createSignal(DEFAULT_VIEW_W)
   const viewH = () => props.height ?? 220
   const pad = { top: 26, right: 20, bottom: 28, left: 66 }
-  const plotW = VIEW_W - pad.left - pad.right
+  const plotW = () => Math.max(120, viewW() - pad.left - pad.right)
+
+  onMount(() => {
+    const syncWidth = () => {
+      const w = frameRef?.clientWidth ?? 0
+      if (w > 0) setViewW(Math.max(320, Math.round(w)))
+    }
+    syncWidth()
+    if (typeof ResizeObserver !== 'undefined' && frameRef) {
+      const ro = new ResizeObserver(syncWidth)
+      ro.observe(frameRef)
+      onCleanup(() => {
+        ro.disconnect()
+      })
+    }
+  })
 
   const [activeIndex, setActiveIndex] = createSignal<number | null>(null)
   const [focusIndex, setFocusIndex] = createSignal(0)
@@ -75,8 +92,8 @@ export default function BarChart(props: BarChartProps) {
   const barRects = createMemo(() => {
     const list = props.bars
     const count = Math.max(1, list.length)
-    const slot = plotW / count
-    const barW = Math.max(10, Math.min(34, slot * 0.58))
+    const slot = plotW() / count
+    const barW = Math.max(10, Math.min(34, slot * 0.56))
     const s = scale()
     const baseY = zeroY()
     return list.map((bar, i) => {
@@ -125,11 +142,25 @@ export default function BarChart(props: BarChartProps) {
     }
   }
 
+  const xLabelStride = () => {
+    const n = props.bars.length
+    if (n <= 1) return 1
+    const slot = plotW() / n
+    if (slot >= 36 && n <= 12) return 1
+    return Math.max(1, Math.ceil(36 / Math.max(1, slot)))
+  }
+
   return (
-    <ChartFrame sentence={props.sentence} testId={props.testId}>
+    <ChartFrame
+      ref={(el) => {
+        frameRef = el
+      }}
+      sentence={props.sentence}
+      testId={props.testId}
+    >
       <svg
         class={styles.svg}
-        viewBox={`0 0 ${VIEW_W} ${viewH()}`}
+        viewBox={`0 0 ${viewW()} ${viewH()}`}
         role="img"
         aria-label={props.sentence}
         onMouseLeave={() => {
@@ -143,7 +174,7 @@ export default function BarChart(props: BarChartProps) {
               <g>
                 <line
                   x1={pad.left}
-                  x2={pad.left + plotW}
+                  x2={pad.left + plotW()}
                   y1={y()}
                   y2={y()}
                   class={tick === 0 ? styles.zeroLine : styles.gridLine}
@@ -220,7 +251,7 @@ export default function BarChart(props: BarChartProps) {
                   y={r.y}
                   width={r.width}
                   height={r.height}
-                  rx={3}
+                  rx={4}
                   class={`${styles.barRect} ${toneClass()}`}
                   classList={{
                     [styles.barActive]: isHighlighted() || isActive(),
@@ -239,9 +270,19 @@ export default function BarChart(props: BarChartProps) {
                     {formatAxisAmount(r.bar.value)}
                   </text>
                 </Show>
-                <text x={r.cx} y={viewH() - 6} text-anchor="middle" class={styles.axisText}>
-                  {r.bar.label}
-                </text>
+                <Show
+                  when={(() => {
+                    const lastIdx = props.bars.length - 1
+                    const stride = xLabelStride()
+                    if (r.index === lastIdx) return true
+                    if (r.index % stride !== 0) return false
+                    return lastIdx - r.index >= stride
+                  })()}
+                >
+                  <text x={r.cx} y={viewH() - 6} text-anchor="middle" class={styles.axisText}>
+                    {r.bar.label}
+                  </text>
+                </Show>
               </g>
             )
           }}
@@ -250,7 +291,7 @@ export default function BarChart(props: BarChartProps) {
 
       <ChartTooltip
         visible={activeBar() !== null}
-        xPercent={activeBar() ? (activeBar()!.cx / VIEW_W) * 100 : 50}
+        xPercent={activeBar() ? (activeBar()!.cx / viewW()) * 100 : 50}
         yPercent={activeBar() ? (activeBar()!.y / viewH()) * 100 : 20}
         title={activeBar()?.bar.tooltipTitle ?? activeBar()?.bar.label ?? ''}
         entries={

@@ -10,6 +10,7 @@ import { gatedSource } from '../../core/pageVisibility'
 import { activeIsTotalsOnly } from '../../core/profileAccess'
 import { localToday } from '../../utils/period'
 import { nextDue } from '../billDue'
+import { matchBrand } from '../subscriptionBrands'
 import DashboardCard from './DashboardCard'
 import styles from './SubscriptionsView.module.css'
 import type { RankedBarItem } from '../../components/charts'
@@ -31,6 +32,8 @@ export interface DayChargeCluster {
   items: UnifiedRecurringItem[]
   total: number
   warm: boolean
+  /** Collision-adjusted percentage position along the 30-day track (6..94). */
+  posPercent: number
 }
 
 const money = (amount: number) => formatCurrency(amount, getLocalCurrency())
@@ -68,6 +71,76 @@ function formatFrequency(freq: string): string {
   const clean = freq.trim().toLowerCase()
   if (!clean) return 'Monthly'
   return clean.charAt(0).toUpperCase() + clean.slice(1)
+}
+
+function cadenceSuffix(freq: string): string {
+  const f = freq.trim().toLowerCase()
+  if (f === 'yearly' || f === 'annual') return '/yr'
+  if (f === 'weekly') return '/wk'
+  if (f === 'biweekly') return '/2wk'
+  return ''
+}
+
+function dueCue(daysAhead: number, dateIso: string): string {
+  if (daysAhead === 0) return 'Today'
+  if (daysAhead === 1) return 'Tomorrow'
+  return formatDate(dateIso, 'dayMonth')
+}
+
+const CATEGORY_ICON_HINT: Record<string, string> = {
+  streaming: 'tv',
+  music: 'music',
+  cloud: 'globe',
+  software: 'monitor',
+  security: 'shield',
+  ai: 'zap',
+  gaming: 'gamepad',
+  productivity: 'folder',
+  shopping: 'shoppingbag',
+  telecom: 'smartphone',
+  phone: 'smartphone',
+  home: 'home',
+  bills: 'calendar',
+  subscriptions: 'clock',
+}
+
+function renderServiceGlyph(name: string) {
+  const brand = matchBrand(name)
+  if (brand.displayName) {
+    return <span class={styles.brandGlyph}>{brand.icon()}</span>
+  }
+  return getCategorySvg(name, 16)
+}
+
+function renderCategoryGlyph(category: string) {
+  const hint = CATEGORY_ICON_HINT[category.trim().toLowerCase()]
+  return getCategorySvg(category, 16, hint)
+}
+
+/** Spread nodes apart horizontally when dates cluster tightly so labels and circles stay legible. */
+function spreadNodePositions(raw: number[], isMulti: boolean[]): number[] {
+  if (raw.length <= 1) return raw.map((v) => Math.min(88, Math.max(10, v)))
+  const baseGap = Math.min(14, 78 / raw.length)
+  const out = raw.map((v) => Math.min(88, Math.max(10, v)))
+  for (let i = 1; i < out.length; i++) {
+    const gap = isMulti[i] || isMulti[i - 1] ? Math.max(baseGap, 17) : baseGap
+    if (out[i]! - out[i - 1]! < gap) {
+      out[i] = out[i - 1]! + gap
+    }
+  }
+  const overflow = out[out.length - 1]! - 88
+  if (overflow > 0) {
+    for (let i = out.length - 1; i >= 0; i--) {
+      out[i] = Math.max(10, out[i]! - overflow)
+      if (i > 0) {
+        const gap = isMulti[i] || isMulti[i - 1] ? Math.max(baseGap, 17) : baseGap
+        if (out[i]! - out[i - 1]! < gap) {
+          out[i - 1] = Math.max(10, out[i]! - gap)
+        }
+      }
+    }
+  }
+  return out
 }
 
 export interface SubscriptionsViewProps {
@@ -108,7 +181,15 @@ export default function SubscriptionsView(props: SubscriptionsViewProps) {
         if (bill.is_active === 0 || bill.is_active === false) continue
         const iso = billToIso(bill)
         const freq = bill.frequency || 'monthly'
-        const category = bill.type === 'subscription' ? 'Subscriptions' : 'Bills'
+        const brand = matchBrand(bill.name)
+        const category =
+          bill.type === 'subscription'
+            ? brand.displayName
+              ? brand.defaultCategory
+              : 'Subscriptions'
+            : brand.displayName
+              ? brand.defaultCategory
+              : 'Bills'
         const key = `${bill.name.toLowerCase()}|${iso}|${bill.amount}`
         seenKeys.add(key)
         out.push({
@@ -164,8 +245,12 @@ export default function SubscriptionsView(props: SubscriptionsViewProps) {
       grouped.set(item.nextDate, list)
     }
     const sorted = [...grouped.entries()].sort((a, b) => a[0].localeCompare(b[0]))
+    const rawPositions = sorted.map(([date]) => (daysBetweenIso(start, date) / 30) * 78 + 10)
+    const multiFlags = sorted.map(([, groupItems]) => groupItems.length > 1)
+    const spread = spreadNodePositions(rawPositions, multiFlags)
+
     let warmUsed = false
-    return sorted.map(([date, groupItems]) => {
+    return sorted.map(([date, groupItems], idx) => {
       const daysAhead = daysBetweenIso(start, date)
       const warm = !warmUsed && daysAhead >= 0 && daysAhead <= 3
       if (warm) warmUsed = true
@@ -175,6 +260,7 @@ export default function SubscriptionsView(props: SubscriptionsViewProps) {
         items: groupItems,
         total: groupItems.reduce((s, it) => s + it.amount, 0),
         warm,
+        posPercent: spread[idx] ?? 50,
       }
     })
   })
@@ -200,12 +286,25 @@ export default function SubscriptionsView(props: SubscriptionsViewProps) {
         id: name,
         label: name,
         amount,
-        icon: getCategorySvg(name, 16),
+        icon: renderCategoryGlyph(name),
       }))
   })
 
-  const midIso = () => addDaysIso(todayIso(), 15)
   const endIso = () => addDaysIso(todayIso(), 30)
+  const tickDates = createMemo(() => [
+    todayIso(),
+    addDaysIso(todayIso(), 7),
+    addDaysIso(todayIso(), 15),
+    addDaysIso(todayIso(), 22),
+    endIso(),
+  ])
+
+  const soonestWarmItemId = createMemo(() => {
+    const first = next30Items()[0]
+    if (!first) return null
+    const diff = daysBetweenIso(todayIso(), first.nextDate)
+    return diff >= 0 && diff <= 3 ? first.id : null
+  })
 
   return (
     <div class={styles.grid} data-test-id="dashboard-subscriptions-view">
@@ -213,11 +312,11 @@ export default function SubscriptionsView(props: SubscriptionsViewProps) {
         title="Next 30 days"
         sentence={
           next30Items().length > 0
-            ? `${money(next30Total())} due across ${next30Items().length} ${next30Items().length === 1 ? 'charge' : 'charges'} in the next 30 days.`
+            ? `${money(next30Total())} due across ${next30Items().length} ${next30Items().length === 1 ? 'charge' : 'charges'} between ${formatDate(todayIso())} and ${formatDate(endIso())}.`
             : 'No recurring charges due in the next 30 days.'
         }
         loading={loading()}
-        minBodyHeight={220}
+        minBodyHeight={240}
         error={subsResource.error ? "Couldn't load this. Try again." : null}
         onRetry={() => void refetch()}
         empty={!loading() && items().length === 0}
@@ -238,51 +337,113 @@ export default function SubscriptionsView(props: SubscriptionsViewProps) {
               </p>
             }
           >
+            <div class={styles.nextHeroBand}>
+              <span class={styles.nextHeroValue}>{money(next30Total())}</span>
+              <span class={styles.nextHeroMeta}>
+                {next30Items().length} {next30Items().length === 1 ? 'charge' : 'charges'} in the
+                next 30 days
+              </span>
+            </div>
+
             <div class={styles.timelineDesktop} data-test-id="subs-timeline-desktop">
-              <div class={styles.timelineTrackWrap}>
+              <div class={styles.timelineStage}>
                 <div class={styles.timelineAxis}>
                   <For each={dayClusters()}>
-                    {(cluster) => {
-                      const pct = Math.min(96, Math.max(4, (cluster.daysAhead / 30) * 100))
+                    {(cluster, idx) => {
                       const isMulti = cluster.items.length > 1
                       const isOpen = () => selectedDate() === cluster.date
+                      const above = () => idx() % 2 === 0
+                      const primaryItem = () => cluster.items[0]!
                       const label = isMulti
                         ? `${cluster.items.length} charges on ${formatDate(cluster.date)}, totalling ${money(cluster.total)}`
-                        : `${cluster.items[0]!.name}, ${money(cluster.total)} on ${formatDate(cluster.date)}`
+                        : `${primaryItem().name}, ${money(cluster.total)} on ${formatDate(cluster.date)}`
                       return (
-                        <div class={styles.tokenWrap} style={{ left: `${pct.toFixed(1)}%` }}>
-                          <button
-                            type="button"
-                            class={styles.tokenBtn}
-                            classList={{ [styles.tokenBtnSelected]: isOpen() }}
-                            aria-expanded={isOpen()}
-                            aria-label={label}
-                            data-test-id={
-                              isMulti ? `subs-cluster-${cluster.date}` : `subs-day-${cluster.date}`
+                        <div
+                          class={styles.nodeAnchor}
+                          style={{ left: `${cluster.posPercent.toFixed(1)}%` }}
+                        >
+                          <Show
+                            when={isMulti}
+                            fallback={
+                              <>
+                                <div
+                                  class={styles.nodeCallout}
+                                  classList={{
+                                    [styles.nodeCalloutAbove]: above(),
+                                    [styles.nodeCalloutBelow]: !above(),
+                                  }}
+                                  aria-hidden="true"
+                                >
+                                  <span class={styles.calloutName}>{primaryItem().name}</span>
+                                  <span class={styles.calloutMeta}>
+                                    {dueCue(cluster.daysAhead, cluster.date)} ·{' '}
+                                    {money(cluster.total)}
+                                  </span>
+                                </div>
+                                <button
+                                  type="button"
+                                  class={styles.circleNode}
+                                  classList={{
+                                    [styles.circleNodeWarm]: cluster.warm,
+                                    [styles.circleNodeSelected]: isOpen(),
+                                  }}
+                                  aria-expanded={isOpen()}
+                                  aria-label={label}
+                                  data-test-id={`subs-day-${cluster.date}`}
+                                  data-warm-touch={cluster.warm ? 'true' : undefined}
+                                  onClick={() => {
+                                    setSelectedDate((cur) =>
+                                      cur === cluster.date ? null : cluster.date
+                                    )
+                                  }}
+                                >
+                                  {renderServiceGlyph(primaryItem().name)}
+                                </button>
+                              </>
                             }
-                            data-warm-touch={cluster.warm ? 'true' : undefined}
-                            onClick={() => {
-                              setSelectedDate((cur) => (cur === cluster.date ? null : cluster.date))
-                            }}
                           >
-                            <Show when={cluster.warm}>
-                              <span class={styles.warmDot} aria-hidden="true" />
-                            </Show>
-                            <span>
-                              {isMulti
-                                ? `${cluster.items.length} · ${wholeMoney(cluster.total)}`
-                                : wholeMoney(cluster.total)}
-                            </span>
-                          </button>
+                            <div
+                              class={`${styles.nodeCallout} ${styles.nodeCalloutAbove}`}
+                              aria-hidden="true"
+                            >
+                              <span class={styles.calloutName}>
+                                {formatDate(cluster.date, 'dayMonth')}
+                              </span>
+                            </div>
+                            <button
+                              type="button"
+                              class={styles.clusterNode}
+                              classList={{ [styles.clusterNodeWarm]: cluster.warm }}
+                              aria-expanded={isOpen()}
+                              aria-label={label}
+                              data-test-id={`subs-cluster-${cluster.date}`}
+                              data-warm-touch={cluster.warm ? 'true' : undefined}
+                              onClick={() => {
+                                setSelectedDate((cur) =>
+                                  cur === cluster.date ? null : cluster.date
+                                )
+                              }}
+                            >
+                              <span>
+                                {cluster.items.length} due · {money(cluster.total)}
+                              </span>
+                            </button>
+                            <div
+                              class={`${styles.nodeCallout} ${styles.nodeCalloutBelow}`}
+                              aria-hidden="true"
+                            >
+                              <span class={styles.clusterCue}>
+                                {isOpen() ? 'Hide list' : 'Open list'}
+                              </span>
+                            </div>
+                          </Show>
                         </div>
                       )
                     }}
                   </For>
                 </div>
                 <div class={styles.timelineTicks}>
-                  <span>{formatDate(todayIso())}</span>
-                  <span>{formatDate(midIso())}</span>
-                  <span>{formatDate(endIso())}</span>
+                  <For each={tickDates()}>{(d) => <span>{formatDate(d, 'dayMonth')}</span>}</For>
                 </div>
               </div>
 
@@ -314,10 +475,15 @@ export default function SubscriptionsView(props: SubscriptionsViewProps) {
                       <For each={cluster().items}>
                         {(item) => (
                           <div class={styles.listRow} data-test-id={`subs-cluster-item-${item.id}`}>
-                            <div style={{ 'min-width': 0 }}>
-                              <div class={styles.rowPrimary}>{item.name}</div>
-                              <div class={styles.rowMeta}>
-                                {formatFrequency(item.frequency)} · {item.category}
+                            <div class={styles.rowLead}>
+                              <span class={styles.rowIcon} aria-hidden="true">
+                                {renderServiceGlyph(item.name)}
+                              </span>
+                              <div style={{ 'min-width': 0 }}>
+                                <div class={styles.rowPrimary}>{item.name}</div>
+                                <div class={styles.rowMeta}>
+                                  {formatFrequency(item.frequency)} · {item.category}
+                                </div>
                               </div>
                             </div>
                             <span class={styles.rowAmount}>{money(item.amount)}</span>
@@ -335,11 +501,21 @@ export default function SubscriptionsView(props: SubscriptionsViewProps) {
                 <For each={next30Items()}>
                   {(item) => (
                     <div class={styles.listRow}>
-                      <div style={{ 'min-width': 0 }}>
-                        <div class={styles.rowPrimary}>{item.name}</div>
-                        <div class={styles.rowMeta}>{formatDate(item.nextDate)}</div>
+                      <div class={styles.rowLead}>
+                        <span class={styles.rowIcon} aria-hidden="true">
+                          {renderServiceGlyph(item.name)}
+                        </span>
+                        <div style={{ 'min-width': 0 }}>
+                          <div class={styles.rowPrimary}>{item.name}</div>
+                          <div class={styles.rowMeta}>{formatDate(item.nextDate)}</div>
+                        </div>
                       </div>
-                      <span class={styles.rowAmount}>{money(item.amount)}</span>
+                      <span class={styles.rowRight}>
+                        <span class={styles.rowAmount}>{money(item.amount)}</span>
+                        <Show when={soonestWarmItemId() === item.id}>
+                          <span class={styles.warmDot} aria-hidden="true" />
+                        </Show>
+                      </span>
                     </div>
                   )}
                 </For>
@@ -357,7 +533,7 @@ export default function SubscriptionsView(props: SubscriptionsViewProps) {
             : 'Monthly standing cost across your recurring items.'
         }
         loading={loading()}
-        minBodyHeight={220}
+        minBodyHeight={240}
         empty={!loading() && items().length === 0}
         emptyMessage="No recurring bills or subscriptions yet."
         testId="subs-every-month"
@@ -370,7 +546,7 @@ export default function SubscriptionsView(props: SubscriptionsViewProps) {
           <div class={styles.monthlyHero}>
             <div class={styles.monthlyValue}>{money(monthlyTotal())}</div>
             <div class={styles.monthlySub}>
-              {wholeMoney(yearlyTotal())} a year across {items().length}{' '}
+              {wholeMoney(yearlyTotal())} a year · {items().length}{' '}
               {items().length === 1 ? 'item' : 'items'}
             </div>
           </div>
@@ -385,7 +561,7 @@ export default function SubscriptionsView(props: SubscriptionsViewProps) {
 
       <DashboardCard
         title="Recurring items"
-        sentence="All active subscriptions and regular bills ordered by next date."
+        sentence="Every active subscription and regular bill in date order. Yearly plans show their monthly share."
         loading={loading()}
         empty={!loading() && items().length === 0}
         emptyTitle="No recurring bills or subscriptions yet."
@@ -403,20 +579,34 @@ export default function SubscriptionsView(props: SubscriptionsViewProps) {
                 <tr>
                   <th>Name</th>
                   <th>Category</th>
-                  <th>Cycle</th>
+                  <th>Cadence</th>
                   <th>Next due</th>
-                  <th class={styles.numCol}>Amount</th>
+                  <th class={styles.numCol}>Monthly share</th>
+                  <th class={styles.numCol}>Charge</th>
                 </tr>
               </thead>
               <tbody>
                 <For each={items()}>
                   {(item) => (
                     <tr data-test-id="subs-table-row">
-                      <td>{item.name}</td>
-                      <td>{item.category}</td>
-                      <td>{formatFrequency(item.frequency)}</td>
+                      <td>
+                        <span class={styles.nameCell}>
+                          <span class={styles.rowIcon} aria-hidden="true">
+                            {renderServiceGlyph(item.name)}
+                          </span>
+                          <span>{item.name}</span>
+                        </span>
+                      </td>
+                      <td class={styles.mutedCell}>{item.category}</td>
+                      <td class={styles.mutedCell}>{formatFrequency(item.frequency)}</td>
                       <td>{formatDate(item.nextDate)}</td>
-                      <td class={styles.numCol}>{money(item.amount)}</td>
+                      <td class={`${styles.numCol} ${styles.mutedCell}`}>
+                        {money(item.monthlyEquivalent)}/mo
+                      </td>
+                      <td class={styles.numCol}>
+                        {money(item.amount)}
+                        {cadenceSuffix(item.frequency)}
+                      </td>
                     </tr>
                   )}
                 </For>

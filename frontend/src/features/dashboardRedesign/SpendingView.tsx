@@ -255,15 +255,20 @@ export default function SpendingView(props: SpendingViewProps) {
       })
     }
     for (const cat of props.metrics?.expenseByCategory ?? []) {
+      const catAmt = cat.total ?? cat.amount ?? 0
       const id = typeof cat.category_id === 'number' ? cat.category_id : -1
-      const existing = id >= 0 ? byId.get(id) : undefined
+      const existing =
+        (id >= 0 ? byId.get(id) : undefined) ??
+        [...byId.values()].find(
+          (entry) => entry.label.toLowerCase() === (cat.category_name || '').toLowerCase()
+        )
       if (existing) {
-        if (cat.amount > existing.amount) existing.amount = cat.amount
-      } else if ((cat.amount ?? 0) > 0) {
+        if (catAmt > existing.amount) existing.amount = catAmt
+      } else if (catAmt > 0) {
         byId.set(id >= 0 ? id : -(byId.size + 1), {
           id: cat.category_id ?? cat.category_name,
           label: cat.category_name || 'Uncategorised',
-          amount: cat.amount ?? 0,
+          amount: catAmt,
         })
       }
     }
@@ -384,6 +389,7 @@ export default function SpendingView(props: SpendingViewProps) {
             values: paceSeries().prevCumulative,
           }}
           includeZero={true}
+          fillArea={true}
           height={196}
           testId="spending-pace-chart"
         />

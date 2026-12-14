@@ -12,20 +12,24 @@ export interface OverviewBadgeStripProps {
   class?: string
 }
 
-const MAX_RECENT_BADGES = 7
+const MAX_RECENT_BADGES = 12
 
 /**
  * Compact Overview footer strip for streak and recent badges:
- * - Left: circular streak token button showing month count (`mo`), opening Progress on click.
- * - Middle: up to 7 newest earned badges at 46 px with interactive hover tilt/orbit/glow.
+ * - Left: 62 px circular streak token showing month count, opening Progress on click.
+ * - Middle: up to 12 newest earned badges (sorted by earnedOn, then unlockedAt) at 48 px with
+ *   native interactive 3D pointer tilt, orbiting satellites, and band-coloured glow on hover.
  * - Right: integrated See all pill with earned/total count opening Progress.
  */
 export default function OverviewBadgeStrip(props: OverviewBadgeStripProps) {
   const earnedSorted = createMemo(() =>
-    [...unlocks()].sort((a, b) => b.unlockedAt.localeCompare(a.unlockedAt))
+    [...unlocks()].sort(
+      (a, b) => b.earnedOn.localeCompare(a.earnedOn) || b.unlockedAt.localeCompare(a.unlockedAt)
+    )
   )
   const recentBadges = createMemo(() => earnedSorted().slice(0, MAX_RECENT_BADGES))
   const currentStreak = () => streak()
+  const unitLabel = () => (currentStreak() === 1 ? 'month' : 'months')
 
   return (
     <section
@@ -43,9 +47,14 @@ export default function OverviewBadgeStrip(props: OverviewBadgeStripProps) {
           props.onOpenProgress()
         }}
       >
-        <span class={styles.streakValue}>{currentStreak()}</span>
+        <span
+          class={styles.streakCount}
+          classList={{ [styles.streakCountWide]: currentStreak() >= 100 }}
+        >
+          {currentStreak()}
+        </span>
         <span class={styles.streakUnit} aria-hidden="true">
-          mo
+          {unitLabel()}
         </span>
       </button>
 
@@ -82,11 +91,12 @@ export default function OverviewBadgeStrip(props: OverviewBadgeStripProps) {
                   <BadgeMedallion
                     id={def.id}
                     band={def.band}
-                    size={46}
+                    size={48}
                     interactive
                     label={`${def.name}: ${def.rule}`}
                   />
                   <span class={styles.badgeLabel}>{def.name}</span>
+                  <span class={styles.badgeDate}>{earnedDate()}</span>
                 </button>
               )
             }}

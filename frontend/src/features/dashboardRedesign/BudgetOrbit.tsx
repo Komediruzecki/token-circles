@@ -52,6 +52,17 @@ export default function BudgetOrbit(props: BudgetOrbitProps) {
   const share = () => (hasBudget() ? Math.min(1, Math.max(0, props.spent / props.budget)) : 0)
   const arcOffset = () => INNER_CIRC * (1 - share())
 
+  const dayTicks = createMemo(() => {
+    const total = Math.max(1, props.daysInMonth)
+    return Array.from({ length: total }, (_, i) => {
+      const day = i + 1
+      return {
+        day,
+        pos: polarPoint(OUTER_R, day / total),
+      }
+    })
+  })
+
   const todayPoint = createMemo(() => {
     const frac = Math.min(1, Math.max(0, props.dayOfMonth / Math.max(1, props.daysInMonth)))
     return polarPoint(OUTER_R, frac)
@@ -77,15 +88,16 @@ export default function BudgetOrbit(props: BudgetOrbitProps) {
   const centerPrimary = () => {
     if (!hasBudget()) return wholeMoney(props.spent)
     if (isOver()) return `${wholeMoney(Math.abs(remaining()))} over`
-    return `${wholeMoney(remaining())} left`
+    return wholeMoney(remaining())
   }
 
   const centerSub = () => {
-    if (!hasBudget()) return `spent · day ${props.dayOfMonth} of ${props.daysInMonth}`
+    if (!hasBudget()) return 'spent so far'
     if (isOver()) return `${wholeMoney(props.spent)} of ${wholeMoney(props.budget)}`
-    const daysLeft = Math.max(0, props.daysInMonth - props.dayOfMonth)
-    return `of ${wholeMoney(props.budget)} · ${daysLeft} ${daysLeft === 1 ? 'day' : 'days'} left`
+    return `left of ${wholeMoney(props.budget)}`
   }
+
+  const centerDay = () => `Day ${props.dayOfMonth} of ${props.daysInMonth}`
 
   const textEquivalent = createMemo(() => {
     const bill = nextBill()
@@ -112,6 +124,18 @@ export default function BudgetOrbit(props: BudgetOrbitProps) {
           data-test-id="budget-orbit-svg"
         >
           <circle cx={CX} cy={CY} r={OUTER_R} class={styles.outerTrack} />
+
+          <For each={dayTicks()}>
+            {(tick) => (
+              <circle
+                cx={tick.pos.x}
+                cy={tick.pos.y}
+                r={tick.day <= props.dayOfMonth ? 1.8 : 1.2}
+                class={tick.day <= props.dayOfMonth ? styles.dayTickPast : styles.dayTickFuture}
+                aria-hidden="true"
+              />
+            )}
+          </For>
 
           <Show when={hasBudget()}>
             <circle cx={CX} cy={CY} r={INNER_R} class={styles.innerTrack} />
@@ -194,15 +218,18 @@ export default function BudgetOrbit(props: BudgetOrbitProps) {
 
           <text
             x={CX}
-            y={CY - 4}
+            y={CY - 8}
             text-anchor="middle"
             class={isOver() ? `${styles.centerValue} ${styles.centerOver}` : styles.centerValue}
             data-test-id="budget-orbit-primary"
           >
             {centerPrimary()}
           </text>
-          <text x={CX} y={CY + 18} text-anchor="middle" class={styles.centerSub}>
+          <text x={CX} y={CY + 12} text-anchor="middle" class={styles.centerSub}>
             {centerSub()}
+          </text>
+          <text x={CX} y={CY + 28} text-anchor="middle" class={styles.centerDay}>
+            {centerDay()}
           </text>
         </svg>
       </div>

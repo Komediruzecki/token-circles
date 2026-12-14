@@ -28,6 +28,10 @@ export default function DashboardHeader(props: DashboardHeaderProps) {
   const [openPanel, setOpenPanel] = createSignal<HeaderPanelKind | null>(null)
   const [stuck, setStuck] = createSignal(false)
   const [clipInset, setClipInset] = createSignal<string | null>(null)
+  const [litTrackWidth, setLitTrackWidth] = createSignal<number | null>(null)
+  const [pillBoxes, setPillBoxes] = createSignal<
+    Partial<Record<DashboardFocus, { left: number; top: number; width: number; height: number }>>
+  >({})
 
   let headerRef: HTMLElement | undefined
   let focusListRef: HTMLDivElement | undefined
@@ -45,9 +49,47 @@ export default function DashboardHeader(props: DashboardHeaderProps) {
       setClipInset(null)
       return
     }
-    const left = Math.max(0, activeEl.offsetLeft)
-    const right = Math.max(0, totalW - (activeEl.offsetLeft + activeEl.offsetWidth))
-    setClipInset(`inset(3px ${right.toFixed(1)}px 3px ${left.toFixed(1)}px round 999px)`)
+    const listRect = list.getBoundingClientRect()
+    const useRect = listRect.width > 0
+    const borderLeft = list.clientLeft
+    const borderTop = list.clientTop
+    const boxes: Partial<
+      Record<DashboardFocus, { left: number; top: number; width: number; height: number }>
+    > = {}
+    for (const key of DASHBOARD_FOCUSES) {
+      const btn = pillRefs[key]
+      if (!btn || btn.offsetWidth <= 0) continue
+      if (useRect) {
+        const r = btn.getBoundingClientRect()
+        boxes[key] = {
+          left: r.left - listRect.left - borderLeft + list.scrollLeft,
+          top: r.top - listRect.top - borderTop + list.scrollTop,
+          width: r.width,
+          height: r.height,
+        }
+      } else {
+        boxes[key] = {
+          left: btn.offsetLeft,
+          top: btn.offsetTop,
+          width: btn.offsetWidth,
+          height: btn.offsetHeight,
+        }
+      }
+    }
+    const activeBox = boxes[activeFocus]
+    if (!activeBox) {
+      setClipInset(null)
+      return
+    }
+    setPillBoxes(boxes)
+    setLitTrackWidth(totalW)
+    const left = Math.max(0, activeBox.left)
+    const right = Math.max(0, totalW - (activeBox.left + activeBox.width))
+    const top = Math.max(0, activeBox.top)
+    const bottom = Math.max(0, list.clientHeight - (activeBox.top + activeBox.height))
+    setClipInset(
+      `inset(${top.toFixed(1)}px ${right.toFixed(1)}px ${bottom.toFixed(1)}px ${left.toFixed(1)}px round 999px)`
+    )
   }
 
   createEffect(() => {
@@ -56,6 +98,16 @@ export default function DashboardHeader(props: DashboardHeaderProps) {
 
   onMount(() => {
     measureFocusClip()
+    const fontsReady = document.fonts?.ready
+    if (fontsReady) {
+      let alive = true
+      onCleanup(() => {
+        alive = false
+      })
+      void fontsReady.then(() => {
+        if (alive) measureFocusClip()
+      })
+    }
     if (typeof ResizeObserver !== 'undefined' && focusListRef) {
       const ro = new ResizeObserver(() => {
         measureFocusClip()
@@ -226,10 +278,32 @@ export default function DashboardHeader(props: DashboardHeaderProps) {
                 class={styles.focusLitLayer}
                 aria-hidden="true"
                 data-test-id="dashboard-focus-lit"
-                style={{ 'clip-path': clip() }}
+                style={{
+                  'clip-path': clip(),
+                  width: litTrackWidth() ? `${litTrackWidth()}px` : undefined,
+                }}
               >
                 <For each={FOCUS_ITEMS}>
-                  {(item) => <span class={styles.focusLitItem}>{item.label}</span>}
+                  {(item) => {
+                    const box = () => pillBoxes()[item.id]
+                    return (
+                      <span
+                        class={styles.focusLitItem}
+                        style={
+                          box()
+                            ? {
+                                left: `${box()!.left.toFixed(2)}px`,
+                                top: `${box()!.top.toFixed(2)}px`,
+                                width: `${box()!.width.toFixed(2)}px`,
+                                height: `${box()!.height.toFixed(2)}px`,
+                              }
+                            : undefined
+                        }
+                      >
+                        {item.label}
+                      </span>
+                    )
+                  }}
                 </For>
               </div>
             )}

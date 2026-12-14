@@ -12,9 +12,24 @@ export function resetHeroDrawState(): void {
   heroDrawnOnce = false
 }
 
+/**
+ * Strip the 4-digit year from `formatDate(ym, 'month')` ("Jan 2026" -> "Jan") so 12 monthly ticks
+ * sit with generous breathing room on the X-axis while tooltips keep the full "Jan 2026" label.
+ */
+export function shortMonthTick(fullLabel: string): string {
+  const trimmed = fullLabel.trim()
+  const parts = trimmed.split(/\s+/)
+  if (parts.length >= 2 && /^\d{4}$/.test(parts[parts.length - 1]!)) {
+    return parts.slice(0, -1).join(' ')
+  }
+  return trimmed
+}
+
 export interface OverviewHeroProps {
   metric: SummaryMetric
   periodLabel: string
+  /** Optional YYYY-MM for the active month period so the matching bar is highlighted. */
+  selectedMonthIso?: string
   income: number
   expenses: number
   kept: number
@@ -57,8 +72,9 @@ export default function OverviewHero(props: OverviewHeroProps) {
     if (!data) return []
     const labels = data.labels.slice(-12)
     const values = data.netWorth.slice(-12)
-    return labels.map((label, i) => ({
-      label,
+    return labels.map((fullLabel, i) => ({
+      label: shortMonthTick(fullLabel),
+      tooltipTitle: fullLabel,
       value: values[i] ?? 0,
     }))
   })
@@ -71,18 +87,29 @@ export default function OverviewHero(props: OverviewHeroProps) {
     const income = data.income.slice(-12)
     const expenses = data.expenses.slice(-12)
 
-    return labels.map((label, i) => {
+    return labels.map((fullLabel, i) => {
       const inc = income[i] ?? 0
       const exp = expenses[i] ?? 0
       let value = inc - exp
       if (props.metric === 'income') value = inc
       else if (props.metric === 'expenses') value = exp
       return {
-        label,
+        label: shortMonthTick(fullLabel),
+        tooltipTitle: fullLabel,
         value,
         monthIso: months[i]?.month,
       }
     })
+  })
+
+  const highlightedBarIndex = createMemo(() => {
+    const bars = monthlyBars()
+    if (bars.length === 0) return 0
+    if (props.selectedMonthIso) {
+      const idx = bars.findIndex((b) => b.monthIso === props.selectedMonthIso)
+      if (idx >= 0) return idx
+    }
+    return bars.length - 1
   })
 
   const isEmpty = () => {
@@ -158,11 +185,17 @@ export default function OverviewHero(props: OverviewHeroProps) {
                     : 'ink'
               }
               bars={monthlyBars()}
+              highlightIndex={highlightedBarIndex()}
               animateDraw={shouldDraw()}
               height={240}
               testId="overview-hero-bars"
               onBarTrace={(bar, idx) => {
-                props.onMonthTrace(props.metric, bar.label, bar.value, monthlyBars()[idx]?.monthIso)
+                props.onMonthTrace(
+                  props.metric,
+                  bar.tooltipTitle ?? bar.label,
+                  bar.value,
+                  monthlyBars()[idx]?.monthIso
+                )
               }}
             />
           }
@@ -176,7 +209,7 @@ export default function OverviewHero(props: OverviewHeroProps) {
             height={240}
             testId="overview-hero-line"
             onPointTrace={(pt) => {
-              props.onMonthTrace('networth', pt.label, pt.value)
+              props.onMonthTrace('networth', pt.tooltipTitle ?? pt.label, pt.value)
             }}
           />
         </Show>

@@ -174,7 +174,9 @@ export default function DashboardCard(props: DashboardCardProps) {
                 </div>
               }
             >
-              <div class={landed() ? styles.bodyLanded : undefined}>{props.children}</div>
+              <div class={landed() ? `${styles.bodyInner} ${styles.bodyLanded}` : styles.bodyInner}>
+                {props.children}
+              </div>
             </Show>
           </Show>
         </Show>
