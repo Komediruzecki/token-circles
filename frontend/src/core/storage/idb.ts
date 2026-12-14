@@ -1328,7 +1328,8 @@ export class IndexedDBAdapter implements StorageAdapter {
     await t.done
   }
 
-  async bulkDeleteTransactions(ids: number[]): Promise<void> {
+  /** Deletes the rows `ids` names that are still there, and answers how many it deleted. */
+  async bulkDeleteTransactions(ids: number[]): Promise<number> {
     const db = await getDB()
     const t = db.transaction(
       ['transactions', 'accounts', SOURCES_STORE, REVIEWS_STORE, ANCHORS_STORE],
@@ -1353,6 +1354,7 @@ export class IndexedDBAdapter implements StorageAdapter {
       await this._applyDeltasInTx(t, deltas, profileId)
     }
     await t.done
+    return deleted.length
   }
 
   async deleteAllTransactions(pids?: number[]): Promise<void> {

@@ -262,6 +262,23 @@ export const sourceRecords = [
     expectMoney(expect, await balanceOf(api, expect, everyday), 1015, 'Everyday');
   }),
 
+  scenario('a bulk delete of imported rows counts the rows it deleted', async (api, expect) => {
+    await account(api, expect, 'Everyday', 1000);
+    await run(api, expect, FILE, { importId: 'sources-bulk-count' });
+    const bakery = await rowNamed(api, expect, 'Bakery');
+    const bus = await rowNamed(api, expect, 'Bus ticket');
+    // An id no row has is named too: only the rows deleted count.
+    const reply = await api.put('/api/transactions/bulk', {
+      ids: [bakery.id, bus.id, 987654],
+      action: 'delete',
+    });
+    expectOk(expect, reply, 'bulk delete');
+    // Each row's source stays as a tombstone, a change of its own; the answer counts the rows.
+    expect(reply.body.deleted).toBe(2);
+    expect((await deletedSources(api, expect)).total).toBe(2);
+    expect(await descriptions(api, expect)).toEqual(['Refund from shop']);
+  }),
+
   scenario(
     'undoing an import, then importing its file again, brings the rows back',
     async (api, expect) => {

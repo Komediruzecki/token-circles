@@ -294,14 +294,16 @@ class SelfHostedAdapter implements StorageAdapter {
     })
   }
 
-  async bulkDeleteTransactions(ids: number[]): Promise<void> {
-    if (!ids.length) return
-    await fetch('/api/transactions/bulk', {
+  async bulkDeleteTransactions(ids: number[]): Promise<number> {
+    if (!ids.length) return 0
+    const res = await fetch('/api/transactions/bulk', {
       method: 'PUT',
       credentials: 'include',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ ids, action: 'delete' }),
     })
+    const body = (await res.json().catch(() => null)) as { deleted?: unknown } | null
+    return Number(body?.deleted) || 0
   }
 
   async deleteAllTransactions(): Promise<void> {

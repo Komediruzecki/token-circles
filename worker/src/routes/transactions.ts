@@ -593,10 +593,13 @@ transactionsRoutes.put('/api/transactions/bulk', requireAuth, async (c) => {
       deletedRows.push(...txRows);
       if (unlink.length > 0) stmts.push(unlinkTransferGroups(c.env.DB, unlink));
       // The delete for this chunk, then the balances of the accounts its rows moved, worked out
-      // again from anchors and rows in the same batch (recompute-balances.ts).
+      // again from anchors and rows in the same batch (recompute-balances.ts). It returns the ids
+      // it deleted: D1's change count adds the rows its triggers change (each row's source kept
+      // as a tombstone, migration 0047), so it would count an imported row twice.
       stmts.push(
         c.env.DB.prepare(
-          `DELETE FROM transactions WHERE profile_id IN (${inClause}) AND id IN (${placeholders})`
+          `DELETE FROM transactions WHERE profile_id IN (${inClause}) AND id IN (${placeholders})
+           RETURNING id`
         ).bind(...pids, ...chunk)
       );
       const deleteAt = stmts.length - 1;
@@ -624,7 +627,7 @@ transactionsRoutes.put('/api/transactions/bulk', requireAuth, async (c) => {
     let deleted = 0;
     for (const { stmts, deleteAt } of chunkBatches) {
       const results = await c.env.DB.batch(stmts);
-      deleted += results[deleteAt].meta.changes ?? 0;
+      deleted += results[deleteAt].results?.length ?? 0;
     }
     // Keep linked savings-goal progress in sync (the single-DELETE path does this too).
     for (const cat of affectedCategories) await recalcGoalsByCategory(c.env.DB, cat, pids);
