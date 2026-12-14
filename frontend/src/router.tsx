@@ -37,9 +37,21 @@ export const pages: Record<PageName, PageComponent> = {
   ),
   bills: lazy(() => import('./features/Bills.tsx')),
   progress: lazy(() => import('./features/Progress.tsx')),
-  rentBuy: lazy(() => import('./features/RentBuyCalculator.tsx')),
-  compound: lazy(() => import('./features/CompoundInterestCalculator.tsx')),
-  emergency: lazy(() => import('./features/EmergencyFundCalculator.tsx')),
+  rentBuy: lazy(() =>
+    CAN_LOAD_REDESIGN && redesignShown()
+      ? import('./features/calculatorsRedesign/RentBuyRedesign.tsx')
+      : import('./features/RentBuyCalculator.tsx')
+  ),
+  compound: lazy(() =>
+    CAN_LOAD_REDESIGN && redesignShown()
+      ? import('./features/calculatorsRedesign/CompoundRedesign.tsx')
+      : import('./features/CompoundInterestCalculator.tsx')
+  ),
+  emergency: lazy(() =>
+    CAN_LOAD_REDESIGN && redesignShown()
+      ? import('./features/calculatorsRedesign/EmergencyFundRedesign.tsx')
+      : import('./features/EmergencyFundCalculator.tsx')
+  ),
   import: lazy(() => import('./features/Import.tsx')),
   accounts: lazy(() =>
     CAN_LOAD_REDESIGN && redesignShown()

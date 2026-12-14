@@ -1,0 +1,1119 @@
+/**
+ * Redesigned Rent vs. Buy calculator (Wave-3c, behind core/redesignGate.ts in router.tsx).
+ *
+ * - Synchronous createMemo math (zero 400ms loading flicker; only localStorage write debounced).
+ * - Preserves props.currency override + falls back to reactive getLocalCurrency().
+ * - Preserves all 17+ data-test-id hooks required by frontend/tests/rent-buy.spec.ts and
+ *   s11-base-currency.spec.ts, keeping the 8 core rent & buy inputs upfront and tucking the
+ *   4 ownership holding-cost inputs under the collapsible Ownership costs / Advanced panel.
+ * - Fixes legacy "Annual HOA Fees" mislabeling -> "Monthly HOA" (since formula multiplies by 12).
+ * - Flat native SVG crossover chart with Net cost | Total cash paid | Equity vs. invested modes.
+ */
+import { createEffect, createMemo, createSignal, For, onCleanup, onMount, Show } from 'solid-js'
+import { ChartFrame, ChartTooltip } from '../../components/charts'
+import PageTitle from '../../components/PageTitle'
+import { currencySymbol } from '../../core/currencies'
+import { signalPageReady } from '../../core/pageTransition'
+import { stickyPeriodBar } from '../../core/uiPrefs'
+import shell from '../redesignShell/RedesignShell.module.css'
+import { useStickyHeader } from '../redesignShell/useStickyHeader'
+import {
+  compactMoney,
+  computeRentBuy,
+  DEFAULT_RENT_BUY_INPUT,
+  niceMax,
+  parseLocaleNumber,
+  tickMoney,
+  useBaseCurrency,
+  useNarrowContainer,
+  wholeMoney,
+} from './calcHelpers'
+import styles from './CalculatorsRedesign.module.css'
+import MobileVerdictBar from './MobileVerdictBar'
+import SliderNumberField from './SliderNumberField'
+import type { TooltipEntry } from '../../components/charts'
+import type * as Models from '../../types/models'
+import type { RentBuyInput } from './calcHelpers'
+
+interface Props {
+  currency?: Models.Currency
+}
+
+type CalcMode = 'simple' | 'advanced'
+type ChartMetric = 'net' | 'paid' | 'wealth'
+
+interface FormStrings {
+  rentMonthly: string
+  rentIncrease: string
+  investReturn: string
+  horizon: string
+  homePrice: string
+  downPayment: string
+  loanTerm: string
+  interestRate: string
+  propertyTax: string
+  insurance: string
+  maintenance: string
+  hoa: string
+}
+
+const DEFAULT_STRINGS: FormStrings = {
+  rentMonthly: String(DEFAULT_RENT_BUY_INPUT.rentMonthly),
+  rentIncrease: String(DEFAULT_RENT_BUY_INPUT.rentIncrease),
+  investReturn: String(DEFAULT_RENT_BUY_INPUT.investReturn),
+  horizon: String(DEFAULT_RENT_BUY_INPUT.horizon),
+  homePrice: String(DEFAULT_RENT_BUY_INPUT.homePrice),
+  downPayment: String(DEFAULT_RENT_BUY_INPUT.downPayment),
+  loanTerm: String(DEFAULT_RENT_BUY_INPUT.loanTerm),
+  interestRate: String(DEFAULT_RENT_BUY_INPUT.interestRate),
+  propertyTax: String(DEFAULT_RENT_BUY_INPUT.propertyTax),
+  insurance: String(DEFAULT_RENT_BUY_INPUT.insurance),
+  maintenance: String(DEFAULT_RENT_BUY_INPUT.maintenance),
+  hoa: String(DEFAULT_RENT_BUY_INPUT.hoa),
+}
+
+const MODES = [
+  { id: 'simple', label: 'Simple', testId: 'rent-buy-mode-simple' },
+  { id: 'advanced', label: 'Advanced', testId: 'rent-buy-mode-advanced' },
+] as const
+
+const CHART_VIEWS = [
+  { id: 'net', label: 'Net cost', testId: 'rent-buy-chart-net' },
+  { id: 'paid', label: 'Total cash paid', testId: 'rent-buy-chart-paid' },
+  { id: 'wealth', label: 'Equity vs. invested', testId: 'rent-buy-chart-wealth' },
+] as const
+
+function CheckMark() {
+  return (
+    <svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true">
+      <path
+        d="M5 12.5l4.5 4.5 9.5-9.5"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2.6"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      />
+    </svg>
+  )
+}
+
+export default function RentBuyRedesign(props: Props) {
+  const currency = useBaseCurrency('rentBuy', () => props.currency)
+  const currPrefix = () => currencySymbol(currency(), 'en-US')
+
+  let headerRef: HTMLElement | undefined
+  let kpiRef: HTMLDivElement | undefined
+  const stuck = useStickyHeader(() => headerRef, stickyPeriodBar)
+  const tabRefs: Partial<Record<CalcMode, HTMLButtonElement>> = {}
+  const { isNarrow: isNarrowChart, bindRef: bindChartBox } = useNarrowContainer(460)
+
+  const [form, setForm] = createSignal<FormStrings>({ ...DEFAULT_STRINGS })
+  const [advOpen, setAdvOpen] = createSignal(false)
+  const [chartView, setChartView] = createSignal<ChartMetric>('net')
+  const [hoverIdx, setHoverIdx] = createSignal<number | null>(null)
+  const [hydrated, setHydrated] = createSignal(false)
+
+  const mode = (): CalcMode => (advOpen() ? 'advanced' : 'simple')
+
+  onMount(() => {
+    try {
+      const saved = localStorage.getItem('rentBuyCalculatorSettings')
+      if (saved) {
+        const parsed = JSON.parse(saved) as Partial<Record<keyof FormStrings, unknown>>
+        const next: FormStrings = { ...DEFAULT_STRINGS }
+        for (const key of Object.keys(DEFAULT_STRINGS) as (keyof FormStrings)[]) {
+          const val = parsed[key]
+          if (
+            (typeof val === 'string' && val.trim() !== '') ||
+            (typeof val === 'number' && Number.isFinite(val))
+          ) {
+            next[key] = String(val)
+          }
+        }
+        setForm(next)
+      }
+    } catch {
+      /* ignore malformed saved settings */
+    }
+    setHydrated(true)
+    signalPageReady('rentBuy')
+  })
+
+  const parsedInput = createMemo<RentBuyInput>(() => {
+    const f = form()
+    const horizon = Math.max(1, Math.min(50, Math.round(parseLocaleNumber(f.horizon, 30)) || 30))
+    return {
+      rentMonthly: parseLocaleNumber(f.rentMonthly, 0),
+      rentIncrease: parseLocaleNumber(f.rentIncrease, 0),
+      investReturn: parseLocaleNumber(f.investReturn, 7),
+      horizon,
+      homePrice: parseLocaleNumber(f.homePrice, 0),
+      downPayment: parseLocaleNumber(f.downPayment, 0),
+      loanTerm: Math.max(0, Math.round(parseLocaleNumber(f.loanTerm, 0))),
+      interestRate: parseLocaleNumber(f.interestRate, 0),
+      propertyTax: parseLocaleNumber(f.propertyTax, 0),
+      insurance: parseLocaleNumber(f.insurance, 0),
+      maintenance: parseLocaleNumber(f.maintenance, 0),
+      hoa: parseLocaleNumber(f.hoa, 0),
+    }
+  })
+
+  // Debounce localStorage persistence only; math updates synchronously in createMemo.
+  let saveTimer: number | null = null
+  createEffect(() => {
+    if (!hydrated()) return
+    const snapshot = parsedInput()
+    if (saveTimer) clearTimeout(saveTimer)
+    saveTimer = window.setTimeout(() => {
+      try {
+        localStorage.setItem('rentBuyCalculatorSettings', JSON.stringify(snapshot))
+      } catch {
+        /* ignore storage quota failures */
+      }
+    }, 250)
+  })
+
+  onCleanup(() => {
+    if (saveTimer) clearTimeout(saveTimer)
+  })
+
+  const updateField = (field: keyof FormStrings, value: string) => {
+    setForm((prev) => ({ ...prev, [field]: value }))
+  }
+
+  const handleModeKeyDown = (e: KeyboardEvent, currentIdx: number) => {
+    let nextIdx: number | null = null
+    if (e.key === 'ArrowRight') nextIdx = (currentIdx + 1) % MODES.length
+    else if (e.key === 'ArrowLeft') nextIdx = (currentIdx - 1 + MODES.length) % MODES.length
+    else if (e.key === 'Home') nextIdx = 0
+    else if (e.key === 'End') nextIdx = MODES.length - 1
+    if (nextIdx === null) return
+    e.preventDefault()
+    e.stopPropagation()
+    const nextMode = MODES[nextIdx]!.id
+    setAdvOpen(nextMode === 'advanced')
+    tabRefs[nextMode]?.focus()
+  }
+
+  const resetDefaults = () => {
+    setForm({ ...DEFAULT_STRINGS })
+    setChartView('net')
+    setHoverIdx(null)
+  }
+
+  const calc = createMemo(() => computeRentBuy(parsedInput()))
+
+  const downPct = createMemo(() => {
+    const inp = parsedInput()
+    return inp.homePrice > 0 ? Math.round((inp.downPayment / inp.homePrice) * 100) : 0
+  })
+
+  const seriesMeta = createMemo(() => {
+    const view = chartView()
+    if (view === 'paid') {
+      return {
+        buyKey: 'buyCumulative' as const,
+        rentKey: 'rentCumulative' as const,
+        buyLabel: 'Buy paid',
+        rentLabel: 'Rent paid',
+        buyLegend: 'Buying cash paid',
+        rentLegend: 'Renting cash paid',
+        lead: 'Total cumulative cash outflow for ownership (mortgage, tax, insurance, maintenance, HOA) vs. rent.',
+      }
+    }
+    if (view === 'wealth') {
+      return {
+        buyKey: 'buyEquity' as const,
+        rentKey: 'rentInvestmentValue' as const,
+        buyLabel: 'Equity',
+        rentLabel: 'Invested',
+        buyLegend: 'Home principal equity',
+        rentLegend: 'Down payment invested',
+        lead: 'Principal equity accumulated through mortgage payments vs. down payment compounded at your return rate.',
+      }
+    }
+    return {
+      buyKey: 'buyNetCost' as const,
+      rentKey: 'rentNetCost' as const,
+      buyLabel: 'Buy',
+      rentLabel: 'Rent',
+      buyLegend: 'Buying net cost',
+      rentLegend: 'Renting net cost',
+      lead: 'Buying net cost subtracts principal equity built; break-even marks when buying turns cheaper.',
+    }
+  })
+
+  const svgGeom = createMemo(() => {
+    const phone = isNarrowChart()
+    const W = phone ? 332 : 680
+    const H = phone ? 220 : 256
+    const pad = phone
+      ? { top: 28, right: 64, bottom: 28, left: 48 }
+      : { top: 28, right: 92, bottom: 28, left: 58 }
+    const pw = W - pad.left - pad.right
+    const ph = H - pad.top - pad.bottom
+
+    const { rows } = calc()
+    const meta = seriesMeta()
+    const peakVal = Math.max(...rows.map((p) => Math.max(p[meta.buyKey], p[meta.rentKey])), 10000)
+    const { step, yMax } = niceMax(peakVal * 1.08, 10000)
+    const yTicks = phone ? [0, step * 2, yMax] : [0, step, step * 2, step * 3, yMax]
+
+    const horizon = Math.max(1, parsedInput().horizon)
+    const xPos = (yr: number) =>
+      horizon <= 1 ? pad.left + pw / 2 : pad.left + ((yr - 1) / (horizon - 1)) * pw
+    const yPos = (val: number) => pad.top + ph - (Math.max(0, val) / Math.max(1, yMax)) * ph
+
+    const xStepCount = phone ? 3 : 5
+    const xTickSet = new Set<number>([1, horizon])
+    for (let i = 1; i < xStepCount; i++) {
+      xTickSet.add(Math.max(1, Math.round(1 + ((horizon - 1) / xStepCount) * i)))
+    }
+    const xTicks = Array.from(xTickSet).sort((a, b) => a - b)
+
+    return { phone, W, H, pad, pw, ph, yMax, yTicks, xTicks, xPos, yPos }
+  })
+
+  const paths = createMemo(() => {
+    const { rows } = calc()
+    const meta = seriesMeta()
+    const g = svgGeom()
+    const buyPath = rows
+      .map(
+        (p, i) =>
+          `${i === 0 ? 'M' : 'L'}${g.xPos(p.year).toFixed(1)} ${g.yPos(p[meta.buyKey]).toFixed(1)}`
+      )
+      .join(' ')
+    const rentPath = rows
+      .map(
+        (p, i) =>
+          `${i === 0 ? 'M' : 'L'}${g.xPos(p.year).toFixed(1)} ${g.yPos(p[meta.rentKey]).toFixed(1)}`
+      )
+      .join(' ')
+    return { buyPath, rentPath }
+  })
+
+  const endLabels = createMemo(() => {
+    const { last } = calc()
+    const meta = seriesMeta()
+    const g = svgGeom()
+    const ex = g.xPos(last.year)
+    const eyBuy = g.yPos(last[meta.buyKey])
+    const eyRent = g.yPos(last[meta.rentKey])
+    let lblBuyY = eyBuy + 4
+    let lblRentY = eyRent + 4
+    if (Math.abs(lblBuyY - lblRentY) < 18) {
+      if (eyBuy < eyRent) {
+        lblBuyY = eyBuy - 4
+        lblRentY = eyRent + 13
+      } else {
+        lblRentY = eyRent - 4
+        lblBuyY = eyBuy + 13
+      }
+    }
+    const curr = currency()
+    return {
+      ex,
+      eyBuy,
+      eyRent,
+      lblBuyY,
+      lblRentY,
+      buyText: `${meta.buyLabel} ${compactMoney(last[meta.buyKey], curr)}`,
+      rentText: `${meta.rentLabel} ${compactMoney(last[meta.rentKey], curr)}`,
+    }
+  })
+
+  const breakEvenMarker = createMemo(() => {
+    if (chartView() !== 'net') return null
+    const { rows, breakEvenYear } = calc()
+    if (!breakEvenYear) return null
+    const row = rows[breakEvenYear - 1]
+    if (!row) return null
+    const g = svgGeom()
+    const bx = g.xPos(breakEvenYear)
+    const by = g.yPos((row.buyNetCost + row.rentNetCost) / 2)
+    const label = `Break-even · Yr ${breakEvenYear}`
+    const tagW = label.length * 6.4 + 22
+    const tx = Math.min(g.W - g.pad.right - tagW - 2, Math.max(g.pad.left + 4, bx - tagW / 2))
+    const ty = Math.max(4, Math.min(g.pad.top + g.ph - 30, by - 36))
+    return { bx, by, tx, ty, tagW, label }
+  })
+
+  const hoverTooltip = createMemo(() => {
+    const idx = hoverIdx()
+    if (idx === null) return null
+    const row = calc().rows[idx]
+    if (!row) return null
+    const g = svgGeom()
+    const meta = seriesMeta()
+    const curr = currency()
+    const diff = row.rentNetCost - row.buyNetCost
+    const entries: TooltipEntry[] = [
+      { label: meta.buyLabel, value: wholeMoney(row[meta.buyKey], curr) },
+      { label: meta.rentLabel, value: wholeMoney(row[meta.rentKey], curr) },
+    ]
+    if (chartView() === 'net') {
+      entries.push({
+        label: diff >= 0 ? 'Buy saves' : 'Rent saves',
+        value: wholeMoney(Math.abs(diff), curr),
+        tone: 'positive',
+      })
+    }
+    const cx = g.xPos(row.year)
+    const cy = g.yPos(Math.min(row[meta.buyKey], row[meta.rentKey]))
+    return {
+      cx,
+      xPercent: (cx / g.W) * 100,
+      yPercent: (cy / g.H) * 100,
+      title: `Year ${row.year}`,
+      entries,
+    }
+  })
+
+  const chartSentence = createMemo(() => {
+    const res = calc()
+    const curr = currency()
+    const winLabel = res.winner === 'buy' ? 'Buying' : 'Renting'
+    const bePart = res.breakEvenYear
+      ? `Break-even occurs at year ${res.breakEvenYear}.`
+      : `Break-even is not reached within ${parsedInput().horizon} years.`
+    return `${winLabel} saves ${wholeMoney(res.savings, curr)} over ${parsedInput().horizon} years. ${bePart}`
+  })
+
+  const priceSliderMax = createMemo(() =>
+    Math.max(1000000, Math.ceil((parsedInput().homePrice * 1.3) / 50000) * 50000)
+  )
+  const downSliderMax = createMemo(() =>
+    Math.max(300000, Math.min(parsedInput().homePrice || 300000, 1000000))
+  )
+
+  return (
+    <div class={`${shell.page} ${styles.calcPage}`} data-test-id="rent-buy-page">
+      <header
+        ref={headerRef}
+        class={`${shell.pageHeader} ${styles.calcHeader}`}
+        classList={{
+          [shell.headerSticky]: stickyPeriodBar(),
+          [shell.headerStuck]: stickyPeriodBar() && stuck(),
+        }}
+        data-test-id="rent-buy-header"
+      >
+        <div class={shell.titleWrap}>
+          <PageTitle data-tour="calc-rentbuy">Rent vs. Buy</PageTitle>
+        </div>
+
+        <div class={shell.tabPillsWrap}>
+          <div
+            class={shell.tabPills}
+            role="tablist"
+            aria-label="Rent vs Buy assumptions complexity"
+          >
+            <For each={MODES}>
+              {(item, idx) => (
+                <button
+                  ref={(el) => {
+                    tabRefs[item.id] = el
+                  }}
+                  type="button"
+                  role="tab"
+                  class={shell.tabPill}
+                  classList={{ [shell.tabPillActive]: mode() === item.id }}
+                  aria-selected={mode() === item.id}
+                  tabIndex={mode() === item.id ? 0 : -1}
+                  data-test-id={item.testId}
+                  data-read-only-ok=""
+                  onClick={() => {
+                    setAdvOpen(item.id === 'advanced')
+                  }}
+                  onKeyDown={(e) => {
+                    handleModeKeyDown(e, idx())
+                  }}
+                >
+                  {item.label}
+                </button>
+              )}
+            </For>
+          </div>
+        </div>
+
+        <div class={shell.headerRight}>
+          <span class={shell.headerMeta} data-test-id="rent-buy-header-meta">
+            {parsedInput().horizon}-year horizon · Auto-saved
+          </span>
+          <button
+            type="button"
+            class={shell.ctrlBtn}
+            data-test-id="rent-buy-reset-defaults"
+            data-read-only-ok=""
+            onClick={resetDefaults}
+          >
+            Reset defaults
+          </button>
+        </div>
+      </header>
+
+      <MobileVerdictBar
+        target={() => kpiRef}
+        leftLabel="Verdict"
+        leftValue={calc().winner === 'buy' ? 'Buying' : 'Renting'}
+        leftPositive={calc().winner === 'buy'}
+        rightLabel="Break-even"
+        rightValue={calc().breakEvenYear ? `Year ${calc().breakEvenYear}` : 'Not reached'}
+        testId="rent-buy-mobile-verdict"
+      />
+
+      <div class={`${shell.pageGrid} ${styles.calcGrid}`}>
+        {/* Unified 4-cell KPI Verdict Strip */}
+        <div
+          ref={kpiRef}
+          class={`${shell.kpiStrip} ${shell.cols4} ${shell.c12} ${styles.mobileFirstKpi}`}
+          data-test-id="comparison-card"
+        >
+          <div class={shell.kpiCell}>
+            <span class={shell.kpiLabel}>Verdict</span>
+            <span
+              class={shell.kpiValue}
+              classList={{ [shell.kpiPos]: calc().winner === 'buy' }}
+              data-test-id="winner-value"
+            >
+              {calc().winner === 'buy' ? 'Buying' : 'Renting'}
+            </span>
+            <span class={shell.kpiSub} data-test-id="savings-value">
+              Saves {wholeMoney(calc().savings, currency())}
+            </span>
+          </div>
+          <div class={shell.kpiCell}>
+            <span class={shell.kpiLabel}>Break-even</span>
+            <span
+              class={`${shell.kpiValue} ${styles.kpiValueInline}`}
+              data-test-id="break-even-value"
+            >
+              <Show when={calc().breakEvenYear !== null} fallback="Not reached">
+                <span class={styles.warmDot} aria-hidden="true" />
+                Year {calc().breakEvenYear}
+              </Show>
+            </span>
+            <span class={shell.kpiSub}>
+              {calc().breakEvenYear !== null
+                ? 'Buying turns cheaper'
+                : `Over ${parsedInput().horizon} years`}
+            </span>
+          </div>
+          <div class={shell.kpiCell}>
+            <span class={shell.kpiLabel}>Rent net cost</span>
+            <span class={shell.kpiValue} data-test-id="rent-buy-kpi-rent-net">
+              {wholeMoney(calc().last.rentNetCost, currency())}
+            </span>
+            <span class={shell.kpiSub}>
+              {wholeMoney(parsedInput().rentMonthly, currency())}/mo +{parsedInput().rentIncrease}
+              %/yr
+            </span>
+          </div>
+          <div class={shell.kpiCell}>
+            <span class={shell.kpiLabel}>Buy net cost</span>
+            <span class={shell.kpiValue} data-test-id="rent-buy-kpi-buy-net">
+              {wholeMoney(calc().last.buyNetCost, currency())}
+            </span>
+            <span class={shell.kpiSub}>
+              {wholeMoney(calc().monthlyPayment, currency())}/mo mortgage
+            </span>
+          </div>
+        </div>
+
+        {/* Left c-4: Assumptions (8 core inputs upfront + collapsible Ownership costs) */}
+        <section class={`${shell.card} ${shell.c4}`} data-test-id="rent-buy-assumptions">
+          <div class={shell.cardHead}>
+            <h2 class={shell.cardTitle}>Assumptions</h2>
+          </div>
+          <p class={shell.cardDesc}>
+            Core rent and mortgage inputs stay upfront; holding costs sit in Advanced.
+          </p>
+
+          <div class={shell.cardBody}>
+            <div class={styles.sliderStack}>
+              <div class={styles.subGroupLabel}>
+                <span>Rent scenario</span>
+                <span>{parsedInput().horizon} yrs</span>
+              </div>
+
+              <SliderNumberField
+                id="rb-rent-num"
+                label="Monthly rent"
+                rawValue={form().rentMonthly}
+                numericValue={parsedInput().rentMonthly}
+                min={300}
+                max={5000}
+                step={50}
+                inputMin={0}
+                inputMax={50000}
+                prefix={currPrefix()}
+                inputTestId="rent-monthly-input"
+                sliderTestId="rent-monthly-slider"
+                readOnlyOk
+                onTextChange={(raw) => {
+                  updateField('rentMonthly', raw)
+                }}
+                onSliderChange={(val) => {
+                  updateField('rentMonthly', String(val))
+                }}
+              />
+
+              <div class={styles.advGridCompactPair}>
+                <div class={styles.numBox}>
+                  <label for="rb-rent-inc">Rent increase (%/yr)</label>
+                  <input
+                    id="rb-rent-inc"
+                    type="text"
+                    inputmode="decimal"
+                    class={styles.numInput}
+                    data-test-id="rent-increase-input"
+                    data-read-only-ok=""
+                    value={form().rentIncrease}
+                    onInput={(e) => {
+                      updateField('rentIncrease', e.currentTarget.value)
+                    }}
+                  />
+                </div>
+                <div class={styles.numBox}>
+                  <label for="rb-invest-ret">Invest return (%/yr)</label>
+                  <input
+                    id="rb-invest-ret"
+                    type="text"
+                    inputmode="decimal"
+                    class={styles.numInput}
+                    data-test-id="invest-return-input"
+                    data-read-only-ok=""
+                    value={form().investReturn}
+                    onInput={(e) => {
+                      updateField('investReturn', e.currentTarget.value)
+                    }}
+                  />
+                </div>
+              </div>
+
+              <SliderNumberField
+                id="rb-horizon-num"
+                label="Time horizon"
+                rawValue={form().horizon}
+                numericValue={parsedInput().horizon}
+                min={5}
+                max={40}
+                step={1}
+                inputMin={1}
+                inputMax={50}
+                suffix="yrs"
+                narrow
+                inputMode="numeric"
+                inputTestId="horizon-input"
+                sliderTestId="horizon-slider"
+                readOnlyOk
+                onTextChange={(raw) => {
+                  updateField('horizon', raw)
+                }}
+                onSliderChange={(val) => {
+                  updateField('horizon', String(Math.round(val)))
+                }}
+              />
+
+              <div class={styles.subGroupLabel}>
+                <span>Buy scenario</span>
+                <span>{downPct()}% down</span>
+              </div>
+
+              <SliderNumberField
+                id="rb-price-num"
+                label="Home price"
+                rawValue={form().homePrice}
+                numericValue={parsedInput().homePrice}
+                min={100000}
+                max={priceSliderMax()}
+                step={10000}
+                inputMin={0}
+                inputMax={10000000}
+                prefix={currPrefix()}
+                inputTestId="home-price-input"
+                sliderTestId="home-price-slider"
+                readOnlyOk
+                onTextChange={(raw) => {
+                  updateField('homePrice', raw)
+                }}
+                onSliderChange={(val) => {
+                  updateField('homePrice', String(val))
+                }}
+              />
+
+              <SliderNumberField
+                id="rb-down-num"
+                label="Down payment"
+                rawValue={form().downPayment}
+                numericValue={parsedInput().downPayment}
+                min={0}
+                max={downSliderMax()}
+                step={5000}
+                inputMin={0}
+                inputMax={10000000}
+                prefix={currPrefix()}
+                inputTestId="down-payment-input"
+                sliderTestId="down-payment-slider"
+                readOnlyOk
+                onTextChange={(raw) => {
+                  updateField('downPayment', raw)
+                }}
+                onSliderChange={(val) => {
+                  updateField('downPayment', String(val))
+                }}
+              />
+
+              <div class={styles.advGridCompactPair}>
+                <div class={styles.numBox}>
+                  <label for="rb-rate-num">Interest rate (%)</label>
+                  <input
+                    id="rb-rate-num"
+                    type="text"
+                    inputmode="decimal"
+                    class={styles.numInput}
+                    data-test-id="interest-rate-input"
+                    data-read-only-ok=""
+                    value={form().interestRate}
+                    onInput={(e) => {
+                      updateField('interestRate', e.currentTarget.value)
+                    }}
+                  />
+                </div>
+                <div class={styles.numBox}>
+                  <label for="rb-term-num">Loan term (yrs)</label>
+                  <input
+                    id="rb-term-num"
+                    type="text"
+                    inputmode="numeric"
+                    class={styles.numInput}
+                    data-test-id="loan-term-input"
+                    data-read-only-ok=""
+                    value={form().loanTerm}
+                    onInput={(e) => {
+                      updateField('loanTerm', e.currentTarget.value)
+                    }}
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div class={styles.advToggleRow}>
+              <button
+                type="button"
+                class={styles.advDisclosureBtn}
+                aria-expanded={advOpen()}
+                data-test-id="rent-buy-ownership-toggle"
+                data-read-only-ok=""
+                onClick={() => {
+                  setAdvOpen((v) => !v)
+                }}
+              >
+                <span>Ownership costs (tax, insurance, maintenance, HOA)</span>
+                <svg
+                  class={styles.advChevron}
+                  classList={{ [styles.advChevronOpen]: advOpen() }}
+                  width="16"
+                  height="16"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  aria-hidden="true"
+                >
+                  <path d="M6 9l6 6 6-6" />
+                </svg>
+              </button>
+
+              <Show when={advOpen()}>
+                <div class={styles.advGrid} data-test-id="rent-buy-ownership-panel">
+                  <div class={styles.numBox}>
+                    <label for="rb-tax-num">Annual property tax</label>
+                    <input
+                      id="rb-tax-num"
+                      type="text"
+                      inputmode="decimal"
+                      class={styles.numInput}
+                      data-test-id="property-tax-input"
+                      data-read-only-ok=""
+                      value={form().propertyTax}
+                      onInput={(e) => {
+                        updateField('propertyTax', e.currentTarget.value)
+                      }}
+                    />
+                  </div>
+                  <div class={styles.numBox}>
+                    <label for="rb-ins-num">Annual insurance</label>
+                    <input
+                      id="rb-ins-num"
+                      type="text"
+                      inputmode="decimal"
+                      class={styles.numInput}
+                      data-test-id="insurance-input"
+                      data-read-only-ok=""
+                      value={form().insurance}
+                      onInput={(e) => {
+                        updateField('insurance', e.currentTarget.value)
+                      }}
+                    />
+                  </div>
+                  <div class={styles.numBox}>
+                    <label for="rb-maint-num">Maintenance (%/yr)</label>
+                    <input
+                      id="rb-maint-num"
+                      type="text"
+                      inputmode="decimal"
+                      class={styles.numInput}
+                      data-test-id="maintenance-input"
+                      data-read-only-ok=""
+                      value={form().maintenance}
+                      onInput={(e) => {
+                        updateField('maintenance', e.currentTarget.value)
+                      }}
+                    />
+                  </div>
+                  <div class={styles.numBox}>
+                    <label for="rb-hoa-num">Monthly HOA</label>
+                    <input
+                      id="rb-hoa-num"
+                      type="text"
+                      inputmode="decimal"
+                      class={styles.numInput}
+                      data-test-id="hoa-input"
+                      data-read-only-ok=""
+                      value={form().hoa}
+                      onInput={(e) => {
+                        updateField('hoa', e.currentTarget.value)
+                      }}
+                    />
+                  </div>
+                </div>
+              </Show>
+            </div>
+          </div>
+        </section>
+
+        {/* Right c-8: Native Flat SVG Crossover Chart + Scenario Breakdown */}
+        <section
+          class={`${shell.card} ${shell.c8} ${styles.mobileFirstChart}`}
+          data-test-id="rent-buy-chart-card"
+        >
+          <div class={shell.cardHead}>
+            <h2 class={shell.cardTitle}>Cumulative net cost</h2>
+            <span class={shell.headerMeta}>
+              {chartView() === 'wealth' ? 'Higher is better' : 'Lower is better'}
+            </span>
+          </div>
+          <p class={shell.cardDesc}>{seriesMeta().lead}</p>
+
+          <div class={shell.cardBody}>
+            <div class={styles.chartToggles} role="group" aria-label="Rent vs Buy chart metric">
+              <For each={CHART_VIEWS}>
+                {(item) => (
+                  <button
+                    type="button"
+                    class={styles.toggleChip}
+                    classList={{ [styles.toggleChipActive]: chartView() === item.id }}
+                    aria-pressed={chartView() === item.id}
+                    data-test-id={item.testId}
+                    data-read-only-ok=""
+                    onClick={() => {
+                      setChartView(item.id)
+                      setHoverIdx(null)
+                    }}
+                  >
+                    <Show when={chartView() === item.id}>
+                      <CheckMark />
+                    </Show>
+                    {item.label}
+                  </button>
+                )}
+              </For>
+            </div>
+
+            <ChartFrame sentence={chartSentence()} testId="rent-buy-chart" ref={bindChartBox}>
+              <svg
+                class={styles.chartSvg}
+                viewBox={`0 0 ${svgGeom().W} ${svgGeom().H}`}
+                role="img"
+                aria-label="Rent versus Buy comparison chart"
+                data-test-id="rent-buy-chart-svg"
+                onMouseLeave={() => {
+                  setHoverIdx(null)
+                }}
+              >
+                <For each={svgGeom().yTicks}>
+                  {(tv) => {
+                    const y = () => svgGeom().yPos(tv)
+                    return (
+                      <>
+                        <line
+                          x1={svgGeom().pad.left}
+                          y1={y().toFixed(1)}
+                          x2={svgGeom().W - svgGeom().pad.right}
+                          y2={y().toFixed(1)}
+                          class={styles.gridLine}
+                        />
+                        <text
+                          x={svgGeom().pad.left - 8}
+                          y={(y() + 4).toFixed(1)}
+                          text-anchor="end"
+                          class={styles.axisText}
+                        >
+                          {tickMoney(tv, currency())}
+                        </text>
+                      </>
+                    )
+                  }}
+                </For>
+
+                <For each={svgGeom().xTicks}>
+                  {(yr) => (
+                    <text
+                      x={svgGeom().xPos(yr).toFixed(1)}
+                      y={svgGeom().H - 6}
+                      text-anchor="middle"
+                      class={styles.axisText}
+                    >
+                      Yr {yr}
+                    </text>
+                  )}
+                </For>
+
+                {/* Break-even vertical guide in Net cost mode */}
+                <Show when={breakEvenMarker()}>
+                  {(be) => (
+                    <line
+                      x1={be().bx.toFixed(1)}
+                      y1={svgGeom().pad.top}
+                      x2={be().bx.toFixed(1)}
+                      y2={svgGeom().pad.top + svgGeom().ph}
+                      class={styles.guideDashed}
+                    />
+                  )}
+                </Show>
+
+                {/* Rent dashed secondary curve & Buy primary azure curve */}
+                <path d={paths().rentPath} class={styles.lineRentDashed} />
+                <path d={paths().buyPath} class={styles.linePrimary} />
+
+                {/* Collision-checked right-edge endpoint dots & direct labels */}
+                <circle
+                  cx={endLabels().ex.toFixed(1)}
+                  cy={endLabels().eyRent.toFixed(1)}
+                  r="3.5"
+                  class={styles.endpointDotSecondary}
+                />
+                <circle
+                  cx={endLabels().ex.toFixed(1)}
+                  cy={endLabels().eyBuy.toFixed(1)}
+                  r="4.5"
+                  class={styles.endpointDot}
+                />
+                <text
+                  x={(endLabels().ex + 6).toFixed(1)}
+                  y={endLabels().lblRentY.toFixed(1)}
+                  class={styles.endCaption}
+                >
+                  {endLabels().rentText}
+                </text>
+                <text
+                  x={(endLabels().ex + 6).toFixed(1)}
+                  y={endLabels().lblBuyY.toFixed(1)}
+                  class={styles.endLabel}
+                >
+                  {endLabels().buyText}
+                </text>
+
+                {/* Single warm break-even pill */}
+                <Show when={breakEvenMarker()}>
+                  {(be) => (
+                    <>
+                      <circle
+                        cx={be().bx.toFixed(1)}
+                        cy={be().by.toFixed(1)}
+                        r="5"
+                        class={styles.warmMarkerDot}
+                      />
+                      <rect
+                        x={be().tx.toFixed(1)}
+                        y={be().ty.toFixed(1)}
+                        width={be().tagW.toFixed(1)}
+                        height="22"
+                        rx="6"
+                        class={styles.tagBg}
+                      />
+                      <circle
+                        cx={(be().tx + 9).toFixed(1)}
+                        cy={(be().ty + 11).toFixed(1)}
+                        r="3.2"
+                        class={styles.warmPillDot}
+                      />
+                      <text
+                        x={(be().tx + 17).toFixed(1)}
+                        y={(be().ty + 15).toFixed(1)}
+                        class={styles.tagText}
+                      >
+                        {be().label}
+                      </text>
+                    </>
+                  )}
+                </Show>
+
+                <Show when={hoverTooltip()}>
+                  {(tip) => (
+                    <line
+                      x1={tip().cx.toFixed(1)}
+                      y1={svgGeom().pad.top}
+                      x2={tip().cx.toFixed(1)}
+                      y2={svgGeom().pad.top + svgGeom().ph}
+                      class={styles.crosshairLine}
+                    />
+                  )}
+                </Show>
+
+                <For each={calc().rows}>
+                  {(row, idx) => {
+                    const colW = () => Math.max(8, svgGeom().pw / Math.max(1, calc().rows.length))
+                    const cx = () => svgGeom().xPos(row.year)
+                    return (
+                      <rect
+                        x={(cx() - colW() / 2).toFixed(1)}
+                        y={svgGeom().pad.top}
+                        width={colW().toFixed(1)}
+                        height={svgGeom().ph}
+                        class={styles.hitCol}
+                        tabIndex={0}
+                        role="button"
+                        aria-label={`Year ${row.year}: ${seriesMeta().buyLabel} ${wholeMoney(row[seriesMeta().buyKey], currency())}, ${seriesMeta().rentLabel} ${wholeMoney(row[seriesMeta().rentKey], currency())}`}
+                        onMouseEnter={() => {
+                          setHoverIdx(idx())
+                        }}
+                        onFocus={() => {
+                          setHoverIdx(idx())
+                        }}
+                        onBlur={() => {
+                          setHoverIdx(null)
+                        }}
+                        onClick={() => {
+                          setHoverIdx(idx())
+                        }}
+                      />
+                    )
+                  }}
+                </For>
+              </svg>
+
+              <Show when={hoverTooltip()}>
+                {(tip) => (
+                  <ChartTooltip
+                    visible
+                    xPercent={tip().xPercent}
+                    yPercent={tip().yPercent}
+                    title={tip().title}
+                    entries={tip().entries}
+                  />
+                )}
+              </Show>
+            </ChartFrame>
+
+            <div class={styles.legendRow}>
+              <span class={styles.legendItem}>
+                <span class={styles.legendSwatchPrimary} />
+                {seriesMeta().buyLegend}
+              </span>
+              <span class={styles.legendItem}>
+                <span class={styles.legendSwatchDashed} />
+                {seriesMeta().rentLegend}
+              </span>
+              <Show when={chartView() === 'net'}>
+                <span class={styles.legendItem}>
+                  <span class={styles.warmDot} />
+                  Break-even year
+                </span>
+              </Show>
+            </div>
+
+            <div class={styles.breakdownWrap}>
+              <div class={styles.verdictNote} data-test-id="break-even-message">
+                <Show
+                  when={calc().breakEvenYear !== null}
+                  fallback={
+                    <>
+                      <strong>
+                        Renting stays lower in net cost across this {parsedInput().horizon}-year
+                        horizon.
+                      </strong>
+                      <span class={styles.verdictNoteSub}>
+                        Extend the horizon or lower ownership costs to reach a buying crossover.
+                      </span>
+                    </>
+                  }
+                >
+                  <strong>
+                    After {calc().breakEvenYear} years, buying becomes cheaper than renting.
+                  </strong>
+                  <span class={styles.verdictNoteSub}>
+                    Principal equity ({wholeMoney(calc().last.buyEquity, currency())}) reduces net
+                    ownership cost below cumulative rent.
+                  </span>
+                </Show>
+              </div>
+
+              <div class={styles.comparePair}>
+                <div class={styles.compareCol} data-test-id="rent-scenario-card">
+                  <div class={styles.compareColHead}>
+                    <span>Rent Scenario ({parsedInput().horizon} years)</span>
+                  </div>
+                  <div class={styles.kvRow} data-test-id="total-rent-paid">
+                    <span class={styles.kvKey}>Total rent paid</span>
+                    <span class={styles.kvValue}>
+                      {wholeMoney(calc().last.rentCumulative, currency())}
+                    </span>
+                  </div>
+                  <div class={styles.kvRow}>
+                    <span class={styles.kvKey}>Down payment invested</span>
+                    <span class={styles.kvValue}>
+                      {wholeMoney(calc().last.rentInvestmentValue, currency())}
+                    </span>
+                  </div>
+                  <div class={`${styles.kvRow} ${styles.kvTotal}`} data-test-id="rent-net-cost">
+                    <span class={styles.kvKey}>Net cost</span>
+                    <span class={styles.kvValue}>
+                      {wholeMoney(calc().last.rentNetCost, currency())}
+                    </span>
+                  </div>
+                </div>
+
+                <div class={styles.compareCol} data-test-id="buy-scenario-card">
+                  <div class={styles.compareColHead}>
+                    <span>Buy Scenario ({parsedInput().horizon} years)</span>
+                  </div>
+                  <div class={styles.kvRow} data-test-id="total-mortgage-costs">
+                    <span class={styles.kvKey}>Mortgage + holding costs</span>
+                    <span class={styles.kvValue}>
+                      {wholeMoney(calc().last.buyCumulative, currency())}
+                    </span>
+                  </div>
+                  <div class={styles.kvRow}>
+                    <span class={styles.kvKey}>Principal equity built</span>
+                    <span class={styles.kvValue}>
+                      {wholeMoney(calc().last.buyEquity, currency())}
+                    </span>
+                  </div>
+                  <div class={`${styles.kvRow} ${styles.kvTotal}`} data-test-id="buy-net-cost">
+                    <span class={styles.kvKey}>Net cost</span>
+                    <span class={styles.kvValue}>
+                      {wholeMoney(calc().last.buyNetCost, currency())}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+  )
+}
