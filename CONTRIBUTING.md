@@ -81,7 +81,7 @@ The Playwright suite is the exception — it drives the real built app against a
 
 ```bash
 pnpm run test:e2e                     # everything
-pnpm -C frontend run test:e2e:smoke   # the @smoke subset CI runs on pull requests
+pnpm -C frontend run test:e2e:smoke   # the @smoke subset, a quick check before a push
 ```
 
 It starts both servers itself, applies the migrations, registers a fixture account and seeds it.
