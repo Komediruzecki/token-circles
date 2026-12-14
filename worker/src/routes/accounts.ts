@@ -2,12 +2,20 @@ import { Hono } from 'hono';
 import type { AppEnv } from '../index';
 import { requireAuth } from '../auth';
 import { getProfileId, getProfileIds } from '../profile';
-import { accept, HttpError } from '../http';
+import { accept, HttpError, refuse } from '../http';
 import * as db from '../db';
 import { resolveProfileBaseCurrency } from '../base-currency';
 import { recomputeBalancesForAccounts } from '../recompute-balances';
 import { normalizedTransactionAmountSql } from '../transaction-amount';
 import { checkAccountCreate, checkAccountEdit } from '../../../shared/accountSchema';
+import {
+  ANCHOR_MESSAGES,
+  anchorsInOrder,
+  openingMove,
+  openingReachesBalance,
+} from '../../../shared/balanceAnchors';
+import type { AnchorLike } from '../../../shared/balanceAnchors';
+import { toCents } from '../../../shared/money';
 import { calendarDateIn } from '../../../shared/calendarDate';
 import { netWorthTimeline, snapshotDay } from '../../../shared/netWorthTimeline';
 import { requestTimeZone } from '../local-date';
@@ -110,9 +118,11 @@ accountsRoutes.get('/api/accounts/:id', requireAuth, async (c) => {
 
 // Partial update: only the fields the body changes are checked and written (shared/
 // accountSchema.ts, decision 2), so a row stored under older rules can still be edited, and
-// editing account info never wipes notes or the currency. `balance` is starting_balance + the
-// ledger (see recompute-balances.ts), so a durable balance correction shifts starting_balance by
-// the same delta: the frontend sends both the new starting_balance and the matching balance.
+// editing account info never wipes notes or the currency. `balance` is a cache of the balance
+// anchors and rows give (recompute-balances.ts), so it is never written from the body: a durable
+// balance correction moves the opening, and the frontend sends the new starting_balance with the
+// matching balance. Moving the starting balance moves the account's opening anchor (the migrated
+// one) by as much, since that anchor stands for the opening once the account has one.
 accountsRoutes.put('/api/accounts/:id', requireAuth, async (c) => {
   const pid = await getProfileId(c);
   const id = c.req.param('id');
@@ -130,9 +140,45 @@ accountsRoutes.put('/api/accounts/:id', requireAuth, async (c) => {
     data.currency = await resolveProfileBaseCurrency(c.env.DB, pid, data.currency);
     if (data.currency === existing.currency) delete data.currency;
   }
+  // The stored balance is a cache of anchors and rows: an edit moves the opening instead.
+  const moved = openingMove(existing, data);
+  if (data.balance !== undefined) {
+    const anchors = await db.all<AnchorLike>(
+      c.env.DB,
+      'SELECT * FROM account_anchors WHERE account_id = ? AND profile_id = ?',
+      id,
+      pid
+    );
+    if (!openingReachesBalance(anchorsInOrder(anchors))) {
+      throw refuse({ balance: ANCHOR_MESSAGES.followsCheck });
+    }
+  }
+  delete data.balance;
+  if (moved !== 0 && data.starting_balance === undefined) {
+    data.starting_balance = toCents((Number(existing.starting_balance) || 0) + moved);
+  }
   if (Object.keys(data).length === 0) return c.json({ message: 'No changes' });
 
-  await db.update(c.env.DB, 'accounts', data, 'id = ? AND profile_id = ?', id, pid);
+  const statements: D1PreparedStatement[] = [
+    db.updateStatement(c.env.DB, 'accounts', data, 'id = ? AND profile_id = ?', id, pid),
+  ];
+  if (moved !== 0) {
+    statements.push(
+      c.env.DB.prepare(
+        `UPDATE account_anchors SET balance = ROUND(balance + ?, 2), updated_at = datetime('now')
+          WHERE account_id = ? AND profile_id = ? AND source = 'migrated'`
+      ).bind(moved, id, pid),
+      // The move reaches today's balance while the opening is the latest anchor, or the account
+      // has none; after a later anchor it changes that anchor's drift instead.
+      c.env.DB.prepare(
+        `UPDATE accounts SET balance = ROUND(balance + ?, 2)
+          WHERE id = ? AND profile_id = ?
+            AND COALESCE((SELECT x.source FROM account_anchors x WHERE x.account_id = accounts.id
+                           ORDER BY x.as_of_date DESC LIMIT 1), 'migrated') = 'migrated'`
+      ).bind(moved, id, pid)
+    );
+  }
+  await c.env.DB.batch(statements);
   return c.json({ message: 'Account updated' });
 });
 

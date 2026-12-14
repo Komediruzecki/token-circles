@@ -638,14 +638,20 @@ export async function executeImport(
 
   if (startingBalanceUpdates.length > 0) {
     // The balance follows at the recompute below, which runs over every account of the profile.
+    // These accounts have no rows yet (shared/importRowChecks.ts), so an opening anchor one holds
+    // was made from the old starting balance and says nothing more: it goes, and the account
+    // counts from its new starting balance, as before anchors.
     await DB.batch(
-      startingBalanceUpdates.map((u) =>
+      startingBalanceUpdates.flatMap((u) => [
         DB.prepare('UPDATE accounts SET starting_balance = ?, starting_date = ? WHERE id = ?').bind(
           u.amount,
           u.date,
           u.id
-        )
-      )
+        ),
+        DB.prepare("DELETE FROM account_anchors WHERE account_id = ? AND source = 'migrated'").bind(
+          u.id
+        ),
+      ])
     );
   }
 

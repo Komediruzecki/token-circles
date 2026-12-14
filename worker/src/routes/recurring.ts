@@ -233,10 +233,14 @@ export function populateStatements(
   //      - income/expense with an account: move that one account;
   //      - a transfer missing a leg makes NO change (money can't vanish);
   //      - an account-less recurring is a pure reminder (no balance change).
+  //    A move dated on or before the account's latest balance anchor changes that anchor's drift
+  //    instead, and leaves the balance alone (recompute-balances.ts).
   const bal = (delta: number, accId: number) =>
     DB.prepare(
-      `UPDATE accounts SET balance = balance + ?4 WHERE id = ?5 AND profile_id = ?2 AND ${guard}`
-    ).bind(...claim, delta, accId);
+      `UPDATE accounts SET balance = balance + ?4 WHERE id = ?5 AND profile_id = ?2 AND ${guard}
+         AND NOT EXISTS (SELECT 1 FROM account_anchors x
+                          WHERE x.account_id = accounts.id AND x.as_of_date >= ?6)`
+    ).bind(...claim, delta, accId, date);
   if (r.account_id != null) {
     if (r.type === 'transfer' && r.transfer_account_id != null) {
       stmts.push(bal(-r.amount, r.account_id), bal(r.amount, r.transfer_account_id));

@@ -3,7 +3,11 @@
  * Implements StorageAdapter for serverless/client-only operation using IndexedDB
  */
 import { openDB } from 'idb'
-import { defaultDriftCheck } from '../../../../shared/balanceAnchors'
+import {
+  defaultDriftCheck,
+  openingMove,
+  openingReachesBalance,
+} from '../../../../shared/balanceAnchors'
 import {
   checkBankImportRulesSpec,
   defaultBankImportRulesSpec,
@@ -36,7 +40,10 @@ import { householdProfileIds } from '../apiProfileScope'
 import {
   ANCHORS_STORE,
   anchorsOfAccount,
+  countingDeltas,
+  latestAnchorDays,
   localComputedBalance,
+  localEffects,
   writeOpeningAnchors,
 } from './anchorStore'
 import {
@@ -770,6 +777,26 @@ export function computeBalanceDeltas(tx: {
 }
 
 /**
+ * How a transaction moves account balances, each move with the day it counts on: money leaving on
+ * the row's date, money arriving by transfer on `transfer_date` (or the date). The same moves as
+ * computeBalanceDeltas, through the rule both runtimes share (shared/balanceAnchors.ts), so a
+ * write can tell which of them change today's balance and which change an anchor's drift.
+ */
+export function datedBalanceDeltas(tx: {
+  id?: number
+  profile_id?: number
+  account_id?: number | null
+  transfer_account_id?: number | null
+  type: string
+  amount: number
+  amount_local?: number | null
+  date?: string | null
+  transfer_date?: string | null
+}): Array<BalanceAdjustment & { date: string }> {
+  return localEffects(tx).map(({ accountId, delta, date }) => ({ accountId, delta, date }))
+}
+
+/**
  * The profile a settings key belongs to, for the settings local-first keeps per profile by naming
  * the profile in the key (`retirement_settings:<id>`, `achievements:<id>`), or null for a setting
  * of the whole browser.
@@ -1186,10 +1213,10 @@ export class IndexedDBAdapter implements StorageAdapter {
     // Row insert + balance adjustment share one transaction so the read-modify-write
     // on accounts is atomic and IndexedDB serializes concurrent balance mutations
     // (otherwise interleaved create/update calls lost-update the balance — see audit D4).
-    const t = db.transaction(['transactions', 'accounts', 'categories'], 'readwrite')
+    const t = db.transaction(['transactions', 'accounts', 'categories', ANCHORS_STORE], 'readwrite')
     await this._assertTransactionLinks(t, data)
     const id = (await t.objectStore('transactions').add(data)) as number
-    await this._applyDeltasInTx(t, computeBalanceDeltas(data), data.profile_id)
+    await this._applyDeltasInTx(t, datedBalanceDeltas(data), data.profile_id)
     await t.done
     return id
   }
@@ -1208,7 +1235,10 @@ export class IndexedDBAdapter implements StorageAdapter {
     isPaid: (bill: Record<string, unknown>) => boolean
   ): Promise<{ transactionId: number } | 'missing' | 'already-paid'> {
     const db = await getDB()
-    const t = db.transaction(['bills', 'transactions', 'accounts', 'categories'], 'readwrite')
+    const t = db.transaction(
+      ['bills', 'transactions', 'accounts', 'categories', ANCHORS_STORE],
+      'readwrite'
+    )
     const bill = (await t.objectStore('bills').get(billId)) as Record<string, unknown> | undefined
     if (!bill || bill.profile_id !== profileId) {
       await t.done
@@ -1239,7 +1269,7 @@ export class IndexedDBAdapter implements StorageAdapter {
     await this._assertTransactionLinks(t, row)
     const transactionId = (await t.objectStore('transactions').add(row)) as number
     // To the cent, as the Worker's mark-paid: 10.3 less 0.1 less 0.2 is 10, not 10.000000000000002.
-    await this._applyDeltasInTx(t, computeBalanceDeltas(row), profileId, { toCents: true })
+    await this._applyDeltasInTx(t, datedBalanceDeltas(row), profileId, { toCents: true })
     await t
       .objectStore('bills')
       .put({ ...bill, last_paid_date: payment.date, last_paid: payment.date })
@@ -1249,7 +1279,7 @@ export class IndexedDBAdapter implements StorageAdapter {
 
   async updateTransaction(id: number, tx: Partial<Transaction>): Promise<void> {
     const db = await getDB()
-    const t = db.transaction(['transactions', 'accounts', 'categories'], 'readwrite')
+    const t = db.transaction(['transactions', 'accounts', 'categories', ANCHORS_STORE], 'readwrite')
     const txStore = t.objectStore('transactions')
     const existing = await txStore.get(id)
     if (!existing) {
@@ -1257,10 +1287,7 @@ export class IndexedDBAdapter implements StorageAdapter {
       return
     }
     // Reverse the old row's effect, apply the new one — all in one transaction.
-    const deltas = computeBalanceDeltas(existing).map((adj) => ({
-      accountId: adj.accountId,
-      delta: -adj.delta,
-    }))
+    const deltas = datedBalanceDeltas(existing).map((adj) => ({ ...adj, delta: -adj.delta }))
     // Merge the patch, handling amount_local so a partial edit can't drift the balance:
     //  - if the caller sent amount_local, honour it (including an explicit null);
     //  - else if the caller changed amount, the local amount follows it, by the rule the Worker's
@@ -1278,7 +1305,7 @@ export class IndexedDBAdapter implements StorageAdapter {
     // on a legacy row must not block an unrelated edit (audit H-03).
     await this._assertTransactionLinks(t, existing, new Set(Object.keys(tx)))
     await txStore.put(existing)
-    deltas.push(...computeBalanceDeltas(existing))
+    deltas.push(...datedBalanceDeltas(existing))
     await this._applyDeltasInTx(t, deltas, existing.profile_id)
     await t.done
   }
@@ -1286,16 +1313,13 @@ export class IndexedDBAdapter implements StorageAdapter {
   async deleteTransaction(id: number): Promise<void> {
     const db = await getDB()
     const t = db.transaction(
-      ['transactions', 'accounts', SOURCES_STORE, REVIEWS_STORE],
+      ['transactions', 'accounts', SOURCES_STORE, REVIEWS_STORE, ANCHORS_STORE],
       'readwrite'
     )
     const txStore = t.objectStore('transactions')
     const old = await txStore.get(id)
     if (old) {
-      const deltas = computeBalanceDeltas(old).map((adj) => ({
-        accountId: adj.accountId,
-        delta: -adj.delta,
-      }))
+      const deltas = datedBalanceDeltas(old).map((adj) => ({ ...adj, delta: -adj.delta }))
       await txStore.delete(id)
       await keepSourcesOfDeleted(t.objectStore(SOURCES_STORE), [id])
       await settleReviewsOfDeleted(t.objectStore(REVIEWS_STORE), [id])
@@ -1307,19 +1331,17 @@ export class IndexedDBAdapter implements StorageAdapter {
   async bulkDeleteTransactions(ids: number[]): Promise<void> {
     const db = await getDB()
     const t = db.transaction(
-      ['transactions', 'accounts', SOURCES_STORE, REVIEWS_STORE],
+      ['transactions', 'accounts', SOURCES_STORE, REVIEWS_STORE, ANCHORS_STORE],
       'readwrite'
     )
     const txStore = t.objectStore('transactions')
-    const deltasByProfile = new Map<number, { accountId: number; delta: number }[]>()
+    const deltasByProfile = new Map<number, { accountId: number; delta: number; date: string }[]>()
     const deleted: number[] = []
     for (const id of ids) {
       const old = await txStore.get(id)
       if (old) {
         const deltas = deltasByProfile.get(old.profile_id) ?? []
-        for (const adj of computeBalanceDeltas(old)) {
-          deltas.push({ accountId: adj.accountId, delta: -adj.delta })
-        }
+        for (const adj of datedBalanceDeltas(old)) deltas.push({ ...adj, delta: -adj.delta })
         deltasByProfile.set(old.profile_id, deltas)
         await txStore.delete(id)
         deleted.push(id)
@@ -1342,10 +1364,11 @@ export class IndexedDBAdapter implements StorageAdapter {
     // came from, as clearing the profile does, so the next import brings them back (the Worker's
     // DELETE /api/transactions).
     const t = db.transaction(
-      ['accounts', 'transactions', SOURCES_STORE, REVIEWS_STORE],
+      ['accounts', 'transactions', SOURCES_STORE, REVIEWS_STORE, ANCHORS_STORE],
       'readwrite'
     )
     const accounts = t.objectStore('accounts')
+    const anchors = t.objectStore(ANCHORS_STORE)
     const transactions = t.objectStore('transactions')
     await unlinkTransferHalvesOutside(transactions, new Set(targets))
     await purgeSourcesOfProfiles(
@@ -1354,8 +1377,9 @@ export class IndexedDBAdapter implements StorageAdapter {
       targets
     )
     for (const pid of targets) {
+      // With no rows left, a balance is its latest anchor, or its starting balance without one.
       for (const a of await accounts.index('by_profile').getAll(pid)) {
-        a.balance = a.starting_balance ?? 0
+        a.balance = localComputedBalance(a, await anchorsOfAccount(anchors, a.id), [])
         await accounts.put(a)
       }
       for (const row of await transactions.index('by_profile').getAll(pid)) {
@@ -1370,6 +1394,10 @@ export class IndexedDBAdapter implements StorageAdapter {
    * includes the 'accounts' store. Deltas are coalesced per account so a transfer
    * (two deltas) or a batch touches each account with a single read-modify-write,
    * and the whole thing commits atomically with the caller's row change.
+   *
+   * Only a move dated after its account's latest anchor changes the balance (anchorStore.ts
+   * countingDeltas): one dated on or before it changes that anchor's drift instead. The anchors
+   * are read inside the same transaction, which therefore includes the anchors store.
    */
   private async _applyDeltasInTx(
     t: {
@@ -1377,11 +1405,20 @@ export class IndexedDBAdapter implements StorageAdapter {
         get(key: number): Promise<any>
         put(value: any): Promise<unknown>
       }
+      objectStore(name: typeof ANCHORS_STORE): {
+        index(name: 'by_account'): { getAll(query: IDBValidKey): Promise<unknown[]> }
+      }
     },
-    deltas: { accountId: number; delta: number }[],
+    dated: { accountId: number; delta: number; date: string }[],
     profileId?: number,
     options: { toCents?: boolean } = {}
   ): Promise<void> {
+    if (dated.length === 0) return
+    const latest = await latestAnchorDays(
+      t.objectStore(ANCHORS_STORE),
+      dated.map((d) => d.accountId)
+    )
+    const deltas = countingDeltas(dated, latest)
     if (deltas.length === 0) return
     const byAccount = new Map<number, number>()
     for (const { accountId, delta } of deltas) {
@@ -1567,13 +1604,43 @@ export class IndexedDBAdapter implements StorageAdapter {
 
   async updateAccount(id: number, account: Partial<Account>): Promise<void> {
     const db = await getDB()
-    const existing = await db.get('accounts', id)
+    // The stored balance is a cache of the one anchors and rows give (anchorStore.ts), so it is
+    // never written from the edit: a durable correction moves the opening, and the form sends the
+    // new starting balance with the matching balance. Moving the starting balance moves the
+    // account's opening anchor (the migrated one) by as much, since that anchor stands for the
+    // opening once the account has one, as on the Worker (PUT /api/accounts/:id).
+    const t = db.transaction(['accounts', ANCHORS_STORE], 'readwrite')
+    const accounts = t.objectStore('accounts')
+    const existing = await accounts.get(id)
     if (existing) {
       const patch = { ...account }
       delete patch.profile_id
+      const moved = openingMove(existing, patch)
+      delete patch.balance
+      if (moved !== 0 && patch.starting_balance === undefined) {
+        patch.starting_balance = toCents((Number(existing.starting_balance) || 0) + moved)
+      }
       Object.assign(existing, patch)
-      await db.put('accounts', existing)
+      if (moved !== 0) {
+        const anchors = t.objectStore(ANCHORS_STORE)
+        const own = await anchorsOfAccount(anchors, id)
+        for (const anchor of own) {
+          if (anchor.source !== 'migrated') continue
+          await anchors.put({
+            ...anchor,
+            balance: toCents(anchor.balance + moved),
+            updated_at: new Date().toISOString(),
+          })
+        }
+        // The move reaches today's balance while the opening is the latest anchor, or the account
+        // has none; after a later anchor it changes that anchor's drift instead.
+        if (openingReachesBalance(own)) {
+          existing.balance = toCents((Number(existing.balance) || 0) + moved)
+        }
+      }
+      await accounts.put(existing)
     }
+    await t.done
   }
 
   async deleteAccount(id: number): Promise<void> {

@@ -232,7 +232,7 @@ describe('editing the same transaction from two devices at once', () => {
     // already made. `unchangedSince` is what every statement in those batches carries, so a
     // predicate that still matches here is a batch that would apply a stale reversal.
     const before = (await env.DB.prepare(
-      'SELECT account_id, transfer_account_id, type, amount, amount_local FROM transactions WHERE id = ?'
+      'SELECT account_id, transfer_account_id, type, amount, amount_local, date, transfer_date FROM transactions WHERE id = ?'
     )
       .bind(TX)
       .first())!;

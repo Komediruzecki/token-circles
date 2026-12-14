@@ -153,6 +153,14 @@ describe('migration 0048 on accounts with rows', () => {
       starting_balance: 0,
       starting_date: null,
     });
+    // Float: neither a row nor a starting date, and a stored balance apart from its starting
+    // balance, as older data could hold one.
+    const float = await account({
+      name: 'Float',
+      balance: 75,
+      starting_balance: 0,
+      starting_date: null,
+    });
     // Broker: a brokerage account, its row in another currency.
     const broker = await account({
       name: 'Broker',
@@ -187,6 +195,7 @@ describe('migration 0048 on accounts with rows', () => {
       .run();
     await env.DB.prepare(migrationStatement('UPDATE accounts SET drift_check')).run();
     await env.DB.prepare(migrationStatement('INSERT INTO account_anchors')).run();
+    await env.DB.prepare(migrationStatement('UPDATE accounts SET starting_balance')).run();
     const after = await stored();
 
     expect(after.anchors.map((a) => [a.account_id, a.as_of_date, a.source])).toEqual([
@@ -203,6 +212,12 @@ describe('migration 0048 on accounts with rows', () => {
     expect(anchorOf.get(pot)).toBeCloseTo(50, 6);
     expect(anchorOf.get(broker)).toBeCloseTo(2000, 6);
     expect(anchorOf.has(spare)).toBe(false);
+    expect(anchorOf.has(float)).toBe(false);
+    // An account with no anchor counts from its starting balance, which takes up the stored
+    // balance where the two had come apart. No other starting balance moves.
+    expect(after.accounts.map((a) => [a.name, a.starting_balance])).toEqual(
+      before.accounts.map((a) => [a.name, a.name === 'Float' ? 75 : a.starting_balance])
+    );
 
     // No stored balance changed, and each is the balance its anchor and rows give.
     expect(after.accounts.map((a) => a.balance)).toEqual(before.accounts.map((a) => a.balance));
@@ -231,6 +246,7 @@ describe('migration 0048 on accounts with rows', () => {
       ['Wallet', 1],
       ['Pot', 1],
       ['Spare', 1],
+      ['Float', 1],
       ['Broker', 0],
     ]);
 
@@ -244,17 +260,21 @@ describe('migration 0048 on accounts with rows', () => {
   });
 
   it('gives no anchor to an account whose first row has a date it cannot read', async () => {
+    // Its rows make 90.00 from its starting balance; its stored balance says 80.00.
     const odd = await account({
       name: 'Odd',
-      balance: 90,
+      balance: 80,
       starting_balance: 100,
       starting_date: null,
     });
     await tx({ account_id: odd, amount: 10, date: '14/10/2026' });
     await env.DB.prepare(migrationStatement('INSERT INTO account_anchors')).run();
+    await env.DB.prepare(migrationStatement('UPDATE accounts SET starting_balance')).run();
     const { anchors, accounts } = await stored();
     expect(anchors).toEqual([]);
+    expect(accounts[0].starting_balance).toBeCloseTo(90, 6);
+    expect(accounts[0].balance).toBeCloseTo(80, 6);
     await recomputeBalancesForAccounts(env.DB, [odd]);
-    expect((await stored()).accounts[0].balance).toBeCloseTo(accounts[0].balance, 2);
+    expect((await stored()).accounts[0].balance).toBeCloseTo(80, 2);
   });
 });

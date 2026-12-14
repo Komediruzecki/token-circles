@@ -78,6 +78,16 @@ function getMockDB() {
         delete: async (id: number) => {
           mockStores[storeName]?.delete(id)
         },
+        // The anchors a write reads for the accounts it touches (by_account), or a profile's rows.
+        index: (indexName: string) => ({
+          getAll: async (key: unknown) =>
+            Array.from(mockStores[storeName]?.values() ?? []).filter((row) => {
+              const record = row as Record<string, unknown>
+              if (indexName === 'by_account') return record.account_id === key
+              if (indexName === 'by_profile') return record.profile_id === key
+              return true
+            }),
+        }),
       })
       const first = Array.isArray(names) ? names[0] : (names ?? '')
       return {

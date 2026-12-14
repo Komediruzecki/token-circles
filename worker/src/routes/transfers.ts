@@ -12,6 +12,7 @@ import { HttpError } from '../http';
 import * as db from '../db';
 import { localToday } from '../local-date';
 import { configuredBaseCurrency } from '../base-currency';
+import { moveStatements } from '../recompute-balances';
 import {
   categoryNameForTransferRole,
   computeInterProfileBalances,
@@ -198,12 +199,18 @@ transfersRoutes.post('/api/transfers/cross-profile', requireAuth, async (c) => {
       groupId,
       input.role
     ),
-    c.env.DB.prepare(
-      'UPDATE accounts SET balance = balance - ? WHERE id = ? AND profile_id = ?'
-    ).bind(input.amount, input.fromAccountId, input.fromProfileId),
-    c.env.DB.prepare(
-      'UPDATE accounts SET balance = balance + ? WHERE id = ? AND profile_id = ?'
-    ).bind(input.amount, input.toAccountId, input.toProfileId),
+    // Each half moves its account's balance unless it is dated on or before that account's latest
+    // balance anchor, where it changes the anchor's drift instead (recompute-balances.ts).
+    ...moveStatements(
+      c.env.DB,
+      [{ accountId: input.fromAccountId, delta: -input.amount, date: input.date }],
+      input.fromProfileId
+    ),
+    ...moveStatements(
+      c.env.DB,
+      [{ accountId: input.toAccountId, delta: input.amount, date: input.date }],
+      input.toProfileId
+    ),
   ]);
 
   return c.json(
@@ -284,13 +291,15 @@ transfersRoutes.delete('/api/transfers/cross-profile/:groupId', requireAuth, asy
     const val = typeof leg.amount_local === 'number' ? leg.amount_local : leg.amount;
     if (leg.account_id) {
       const reverseDelta = leg.type === 'expense' ? val : leg.type === 'income' ? -val : 0;
-      if (reverseDelta !== 0) {
-        stmts.push(
-          c.env.DB.prepare(
-            `UPDATE accounts SET balance = balance + ? WHERE id = ? AND profile_id = ? AND ${guard.sql}`
-          ).bind(reverseDelta, leg.account_id, leg.profile_id, ...guard.binds)
-        );
-      }
+      // A half dated on or before its account's latest balance anchor never moved the balance.
+      stmts.push(
+        ...moveStatements(
+          c.env.DB,
+          [{ accountId: leg.account_id, delta: reverseDelta, date: leg.date }],
+          leg.profile_id,
+          guard
+        )
+      );
     }
   }
   // Last, and one statement for every half: the balance moves above still saw the halves they
