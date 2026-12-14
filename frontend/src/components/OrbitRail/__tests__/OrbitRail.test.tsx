@@ -745,11 +745,14 @@ describe("the rail's household", () => {
     expect(calls.logout).toBe(1)
   })
 
-  it('keeps the chip while no one is signed in, with Sign In in the popover, and no Login token', () => {
+  it('keeps the chip while no one is signed in, with status caption and Sign In in the popover, and no Login token', () => {
     const { host, calls, q } = mount({ signedIn: false })
     const buttons = () => [...host.querySelectorAll('button')].map((b) => b.textContent?.trim())
     expect(buttons()).not.toContain('Login')
     click(q('[data-test-id="profile-dropdown-btn"]'), 1)
+    expect(q('[data-test-id="household-auth-status"]').textContent?.trim()).toBe(
+      'This browser only'
+    )
     expect(actions(host)).toEqual(['Create Profile', 'Sign In'])
     click(
       [...host.querySelectorAll<HTMLElement>('#rail-household button')].find(
@@ -758,6 +761,17 @@ describe("the rail's household", () => {
       1
     )
     expect(calls.login).toBe(1)
+  })
+
+  it('shows "Example data" in the popover status caption when viewing an example profile signed out', () => {
+    const demo: Profile[] = [
+      { id: 1, name: 'Example Low Income' },
+      { id: 2, name: 'Example Mid Income' },
+    ]
+    const { host, q } = mount({ profiles: demo, selected: [2], current: 2, signedIn: false })
+    click(q('[data-test-id="profile-dropdown-btn"]'), 1)
+    expect(q('[data-test-id="household-auth-status"]').textContent?.trim()).toBe('Example data')
+    expect(actions(host)).toEqual(['Create Profile', 'Sign In'])
   })
 
   it('shows Login in place of the chip when there is no profile at all', () => {

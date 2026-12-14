@@ -675,9 +675,9 @@ for (const boot of BOOTS) {
         await bootApp(context, boot, email)
         await page.goto(`${E2E_BASE}/`)
         if (boot === 'prod') {
-          // A fresh browser starts local-first: Manage Account moves it to account mode.
+          // A fresh browser starts local-first: Sign In moves it to account mode.
           await page.getByTestId('profile-dropdown-btn').click()
-          await page.getByText('Manage Account', { exact: true }).click()
+          await page.getByRole('button', { name: 'Sign In', exact: true }).click()
         }
 
         await expect(page.getByTestId('confirm-email-address')).toHaveText(email, {

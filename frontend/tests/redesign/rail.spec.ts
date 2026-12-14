@@ -1856,28 +1856,30 @@ test.describe('the captioned rail on a tablet', () => {
 })
 
 /**
- * The household without a server account: local-first mode, signed in as its local user. The chip
- * stays when someone signs out, offering Sign In. (The Login token takes its place only when there
- * is no profile at all, which local-first never shows: it makes a profile before the first page.)
+ * The household without a server account: local-first mode has no account session. The chip stays
+ * visible and opens straight to a quiet status caption and one-click Sign In, never showing Logout
+ * or Manage Account. (The Login token takes its place only when there is no profile at all, which
+ * local-first never shows: it makes a profile before the first page.)
  */
 test.describe('the household in local-first mode', () => {
   test.use({ viewport: { width: 1280, height: 720 }, storageState: { cookies: [], origins: [] } })
 
-  test('shows the chip, never Login beside it, signed in and after Logout @smoke', async ({
+  test('shows the chip, never Login beside it, and offers Sign In without Logout or Manage Account @smoke', async ({
     page,
   }) => {
     await openRail(page, { store: { finance_storage_mode: 'serverless' } })
     const login = railBox(page).getByRole('button', { name: 'Login', exact: true })
     await expect(login).toHaveCount(0)
     await chipOf(page).click()
-    await expect(popover(page).getByRole('button', { name: 'Manage Account' })).toBeVisible()
-    await popover(page).getByRole('button', { name: 'Logout' }).click()
-    await expect(popover(page)).toHaveCount(0)
-    await expect(chipOf(page)).toBeVisible()
-    await expect(login).toHaveCount(0)
-    await chipOf(page).click()
+    await expect(popover(page).getByTestId('household-auth-status')).toHaveText('Example data')
     await expect(popover(page).getByRole('button', { name: 'Sign In' })).toBeVisible()
+    await expect(popover(page).getByRole('button', { name: 'Manage Account' })).toHaveCount(0)
     await expect(popover(page).getByRole('button', { name: 'Logout' })).toHaveCount(0)
+    await popover(page).getByRole('button', { name: 'Sign In' }).click()
+    await expect(page.locator('#login-email')).toBeVisible({ timeout: 30_000 })
+    expect(await page.evaluate(() => localStorage.getItem('finance_storage_mode'))).toBe(
+      'self-hosted'
+    )
   })
 
   test("stops the pill of a long name at the open rail's width on the 76 px rail, and cuts the name", async ({
