@@ -40,6 +40,29 @@ function typeButton(page: Page, value: string, type: string): Locator {
     .getByRole('button', { name: type, exact: true })
 }
 
+/** Each button's size as a tap meets it, named by its words and, in Category types, its value. */
+function buttonSizes(buttons: Locator) {
+  return buttons.evaluateAll((all) =>
+    all.map((button) => {
+      const box = button.getBoundingClientRect()
+      const value = (button.closest('tr')?.firstElementChild?.textContent ?? '').trim()
+      return {
+        name: `${value} ${(button.textContent ?? '').trim()}`.trim(),
+        w: Math.round(box.width),
+        h: Math.round(box.height),
+      }
+    })
+  )
+}
+
+/** A fingertip: 44 px or more both ways. */
+function expectFingertips(sizes: { name: string; w: number; h: number }[]): void {
+  for (const button of sizes) {
+    expect(button.h, `${button.name}: ${button.w}x${button.h}`).toBeGreaterThanOrEqual(44)
+    expect(button.w, `${button.name}: ${button.w}x${button.h}`).toBeGreaterThanOrEqual(44)
+  }
+}
+
 async function importAll(page: Page): Promise<void> {
   await page.getByTestId('import-continue-preview').click()
   await page.getByTestId('import-execute-all').click({ timeout: 20_000 })
@@ -118,26 +141,18 @@ test.describe('the choices an import of a sheet made, at 360 px', () => {
       360
     )
 
-    // Every button that holds a remembered choice, as a tap meets it: the four types of each value.
-    const buttons = await page
-      .getByTestId('import-category-types')
-      .locator('button')
-      .evaluateAll((all) =>
-        all.map((button) => {
-          const box = button.getBoundingClientRect()
-          return {
-            name: `${(button.closest('tr')?.firstElementChild?.textContent ?? '').trim()} ${(button.textContent ?? '').trim()}`,
-            w: Math.round(box.width),
-            h: Math.round(box.height),
-          }
-        })
-      )
-    // Four types for each of three values: Cafes, Salary and Example Card.
-    expect(buttons).toHaveLength(12)
-    for (const button of buttons) {
-      expect(button.h, `${button.name}: ${button.w}x${button.h}`).toBeGreaterThanOrEqual(44)
-      expect(button.w, `${button.name}: ${button.w}x${button.h}`).toBeGreaterThanOrEqual(44)
-    }
+    // Every button that holds a remembered choice: the four types of each value, for each of three
+    // values (Cafes, Salary and Example Card).
+    const types = await buttonSizes(page.getByTestId('import-category-types').locator('button'))
+    expect(types).toHaveLength(12)
+    expectFingertips(types)
+
+    // And the step's own two, beside its row count: Cancel and Continue to preview.
+    const actions = await buttonSizes(
+      page.getByTestId('import-continue-preview').locator('..').getByRole('button')
+    )
+    expect(actions.map((button) => button.name)).toEqual(['Cancel', 'Continue to preview'])
+    expectFingertips(actions)
 
     // Cafes an expense this time: the import keeps that, and the next read starts from it.
     await typeButton(page, 'Cafes', 'Expense').click()

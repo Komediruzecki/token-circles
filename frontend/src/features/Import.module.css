@@ -1493,10 +1493,12 @@
 
 /* The columns view on a phone (review D3): the mapping selects were 38px tall, the Expense, Income
    and Account toggles 28px and the row checkboxes 13px in rows of 30. Each is a fingertip now; a
-   row's checkbox takes a tap anywhere in its 44px cell. */
+   row's checkbox takes a tap anywhere in its 44px cell. So are the step's Cancel and Continue to
+   preview, which were 39px: .previewActions is Map columns' own, so no other button grows. */
 @media (pointer: coarse), (max-width: 768px) {
   .mappingSelect,
-  .pill {
+  .pill,
+  .previewActions .btn {
     min-height: 44px;
   }
 
