@@ -7,6 +7,8 @@
  * before the handler's write, which is opened after the plan. Every name and amount is invented.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { processFiles } from '../../../../../shared/bankImport/process'
+import { autoDetectMapping } from '../../../../../shared/importMapping'
 import { ROWS_CHANGED } from '../../../../../shared/rowGuard'
 import { undoLinksOfImport } from '../handlers/transferReviews.js'
 import { getDB } from '../idb.js'
@@ -284,5 +286,79 @@ describe("undoing an import's links", () => {
       [transfer.id, 'transfer', 265],
     ])
     expect((await reviews()).map((review) => review.status)).toEqual(['linked'])
+  })
+})
+
+/**
+ * A pocket move linked into the other account's row reads back, when the link comes apart, as a
+ * held sub-account row under Sub-account moves, a category the profile does not have yet. As in
+ * the Worker, a refused unlink or undo makes none: here the category is written in the same
+ * transaction as the rows, after the guard.
+ */
+describe('a held row coming back from a refused unlink makes no category (L4a)', () => {
+  const REVOLUT_HEADER =
+    'Type,Product,Started Date,Completed Date,Description,Amount,Fee,Currency,State,Balance'
+
+  async function categoryNames(): Promise<string[]> {
+    const all = (await (await getDB()).getAllFromIndex('categories', 'by_profile', 1)) as Row[]
+    return all.map((c) => c.name as string)
+  }
+
+  /** Everyday's income row first, then a Revolut pocket move that links into it. */
+  async function pocketLinkedIntoEveryday() {
+    const first = await importExecute({
+      rows: [['2026-10-15', 'From Revolut Holiday', '150.00', '', 'Everyday', 'Income', '']],
+      mapping: MAPPING,
+      categoryTypes: { Everyday: 'account' },
+      importId: 'guards-everyday',
+    })
+    expect(first.status).toBe(200)
+    const lines = [
+      'Transfer,Current,2026-10-14 09:12:00,2026-10-14 09:12:01,To EUR Holiday,-150.00,0.00,EUR,COMPLETED,850.00',
+    ]
+    const read = await processFiles([
+      {
+        filename: 'account-statement.csv',
+        bytes: new TextEncoder().encode([REVOLUT_HEADER, ...lines].join('\n')),
+        targetAccount: 'Revolut',
+      },
+    ])
+    const res = await importExecute({
+      rows: read.rows,
+      mapping: autoDetectMapping(read.headers),
+      sourceRows: read.sourceRows,
+      occurrences: read.occurrences,
+      statementAccounts: read.statementAccounts,
+      statementBanks: read.statementBanks,
+      categoryTypes: { Revolut: 'account', Everyday: 'account' },
+      defaultCurrency: 'EUR',
+      source: { kind: 'csv', ref: 'account-statement.csv', statement: true },
+      importId: 'guards-revolut',
+    })
+    expect(await res.json()).toMatchObject({ imported: 0, linked: 1 })
+    const [transfer] = await rows()
+    expect(transfer.type).toBe('transfer')
+    expect(await categoryNames()).not.toContain('Sub-account moves')
+    return transfer
+  }
+
+  it('an unlink refused because the linked row changed leaves no Sub-account moves category', async () => {
+    const transfer = await pocketLinkedIntoEveryday()
+    otherDevice = editAmount(transfer, 155)
+    const res = await transactionUnlink({ p1: String(transfer.id) }, {})
+    expect(otherDevice).toBeNull()
+    expect(res.status).toBe(409)
+    expect(await res.json()).toEqual({ error: ROWS_CHANGED })
+    expect(await categoryNames()).not.toContain('Sub-account moves')
+  })
+
+  it('an undo refused because the linked row changed leaves no Sub-account moves category', async () => {
+    const transfer = await pocketLinkedIntoEveryday()
+    otherDevice = editAmount(transfer, 155)
+    expect(await undoLinksOfImport(1, 'guards-everyday')).toEqual({
+      changed: false,
+      changedElsewhere: true,
+    })
+    expect(await categoryNames()).not.toContain('Sub-account moves')
   })
 })
