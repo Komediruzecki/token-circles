@@ -22,6 +22,8 @@ import CommandBar from './components/CommandBar'
 import ConfirmDialog from './components/ConfirmDialog'
 import ConfirmEmailScreen from './components/ConfirmEmailScreen'
 import { ExampleDataBanner } from './components/ExampleDataBanner'
+import { GlobalHeaderActions } from './components/GlobalUtility/GlobalHeaderActions'
+import { LazyGlobalUtilityHost } from './components/GlobalUtility/lazyGlobalUtility'
 import GuidedOrbit from './components/GuidedOrbit'
 import KeyboardShortcutsModal from './components/KeyboardShortcutsModal'
 import layoutStyles from './components/Layout.module.css'
@@ -1156,11 +1158,7 @@ export function App() {
         <RailStrip
           name={() => navByName[activePage()]?.label}
           page={activePage}
-          trailingActive={() =>
-            railMode() === 'drawer' &&
-            !serverMode &&
-            Boolean(currentProfile() && isExampleProfileName(currentProfile()!.name))
-          }
+          trailingActive={() => railMode() === 'drawer'}
           trailing={(titleShown) => (
             <Show when={railMode() === 'drawer'}>
               <ExampleDataBanner
@@ -1169,6 +1167,7 @@ export function App() {
                 serverMode={serverMode}
                 onCreateAccount={handleLogin}
               />
+              <GlobalHeaderActions variant="strip" />
             </Show>
           )}
         />,
@@ -1680,6 +1679,7 @@ export function App() {
                 <Show when={!(railShown && railMode() === 'drawer')}>
                   <ExampleDataBanner serverMode={serverMode} onCreateAccount={handleLogin} />
                 </Show>
+                {REDESIGN_CAN_OPEN && railShown ? <GlobalHeaderActions variant="fallback" /> : null}
                 <AchievementsHost />
                 {Object.entries(allPages).map(([name, page]) => (
                   <Show when={mountedPages().has(name)}>
@@ -1752,6 +1752,14 @@ export function App() {
                   }}
                 />
               </Show>
+
+              {REDESIGN_CAN_OPEN && railShown ? (
+                <ErrorBoundary fallback={() => null}>
+                  <Suspense fallback={null}>
+                    <LazyGlobalUtilityHost />
+                  </Suspense>
+                </ErrorBoundary>
+              ) : null}
 
               <CommandBar
                 isOpen={isQuickAddOpen}

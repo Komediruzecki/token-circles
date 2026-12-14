@@ -26,6 +26,7 @@ import {
 import { getCategorySvg } from '../../components/CategoryIcon'
 import ConfirmButton from '../../components/ConfirmButton'
 import { Field, FormNotice, SubmitButton } from '../../components/form'
+import { GlobalHeaderActions } from '../../components/GlobalUtility/GlobalHeaderActions'
 import IconPicker from '../../components/IconPicker'
 import PageTitle from '../../components/PageTitle'
 import { Writable } from '../../components/WriteGate'
@@ -466,6 +467,7 @@ export default function CategoriesRedesign() {
               </button>
             </Show>
           </Writable>
+          <GlobalHeaderActions page="categories" />
         </div>
       </header>
 

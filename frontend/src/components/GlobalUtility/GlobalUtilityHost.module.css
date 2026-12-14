@@ -1,0 +1,109 @@
+/* App-level fixed host for the lifted Search and Activity panels.
+   Anchored cleanly under the top-right header controls on desktop/tablet and full-width under
+   the 44 px phone RailStrip, capped so it never overlaps the bottom-right Orbit add button. */
+
+.panel {
+  position: fixed;
+  top: 68px;
+  right: 24px;
+  z-index: 96;
+  width: min(400px, calc(100vw - 32px));
+  max-height: calc(100dvh - 188px);
+  overflow-y: auto;
+  background: var(--surface-floating);
+  border: 1px solid var(--border-floating);
+  border-radius: 12px;
+  box-shadow: var(--shadow-lg);
+  padding: 16px;
+  color: var(--text-primary, var(--text));
+  animation:
+    globalPanelReveal var(--motion-base, 200ms) var(--ease-standard, cubic-bezier(0.22, 1, 0.36, 1))
+      both,
+    globalPanelFadeIn var(--motion-fast, 120ms) var(--ease-standard, cubic-bezier(0.22, 1, 0.36, 1))
+      both;
+}
+
+@keyframes globalPanelReveal {
+  from {
+    clip-path: circle(0px at 88% 0%);
+  }
+  to {
+    clip-path: circle(150% at 88% 0%);
+  }
+}
+
+@keyframes globalPanelFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .panel {
+    animation: globalPanelFadeIn var(--motion-fast, 120ms)
+      var(--ease-standard, cubic-bezier(0.22, 1, 0.36, 1)) both;
+  }
+}
+
+.panelHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.panelTitle {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text-primary, var(--text));
+  word-spacing: var(--font-display-word-spacing);
+}
+
+.closeBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.closeBtn:hover {
+  background: var(--surface-hover, var(--bg-secondary));
+  color: var(--text-primary, var(--text));
+}
+
+.closeBtn:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+@media (max-width: 768px) {
+  .panel {
+    top: calc(var(--rail-strip, 44px) + env(safe-area-inset-top, 0px) + 8px);
+    left: 12px;
+    right: 12px;
+    width: auto;
+    max-height: calc(
+      100dvh - var(--rail-strip, 44px) - env(safe-area-inset-top, 0px) - 104px -
+        env(safe-area-inset-bottom, 0px)
+    );
+  }
+}
+
+@media (max-width: 768px), (pointer: coarse) {
+  .closeBtn {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}

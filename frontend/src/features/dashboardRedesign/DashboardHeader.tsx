@@ -1,7 +1,13 @@
 import { createEffect, createMemo, createSignal, For, onCleanup, onMount, Show } from 'solid-js'
+import { GlobalHeaderActions } from '../../components/GlobalUtility/GlobalHeaderActions'
 import PageTitle from '../../components/PageTitle'
 import PeriodOrbit from '../../components/PeriodOrbit'
 import { useAppState } from '../../core/appStore'
+import {
+  closeGlobalUtilityPanel,
+  globalUtilityHostMounted,
+  globalUtilityPanel,
+} from '../../core/globalUtilityStore'
 import { usePeriod } from '../../core/periodStore'
 import { stickyPeriodBar } from '../../core/uiPrefs'
 import { getUnreadActivityCount } from './activityStore'
@@ -100,6 +106,12 @@ export default function DashboardHeader(props: DashboardHeaderProps) {
     measureFocusClip(props.focus)
   })
 
+  createEffect(() => {
+    if (globalUtilityPanel() !== null) {
+      setOpenPanel(null)
+    }
+  })
+
   onMount(() => {
     measureFocusClip()
     const fontsReady = document.fonts?.ready
@@ -122,6 +134,7 @@ export default function DashboardHeader(props: DashboardHeaderProps) {
       })
     }
     const onSlashKey = (e: KeyboardEvent) => {
+      if (globalUtilityHostMounted()) return
       if (state.page !== 'dashboard') return
       if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return
       const target = e.target as HTMLElement | null
@@ -164,6 +177,9 @@ export default function DashboardHeader(props: DashboardHeaderProps) {
   }
 
   const togglePanel = (kind: HeaderPanelKind) => {
+    if (kind === 'views' && globalUtilityHostMounted()) {
+      closeGlobalUtilityPanel(false)
+    }
     setOpenPanel((cur) => (cur === kind ? null : kind))
   }
 
@@ -337,68 +353,23 @@ export default function DashboardHeader(props: DashboardHeaderProps) {
       </div>
 
       <div class={styles.actionsWrap}>
-        <button
-          ref={searchBtn}
-          type="button"
-          class={styles.iconBtn}
-          classList={{ [styles.iconBtnActive]: openPanel() === 'search' }}
-          aria-label="Search"
-          aria-expanded={openPanel() === 'search'}
-          aria-haspopup="dialog"
-          data-header-panel-trigger=""
-          data-test-id="dashboard-search"
-          onClick={() => {
-            togglePanel('search')
+        <GlobalHeaderActions
+          page="dashboard"
+          activePanelOverride={() => {
+            const p = openPanel()
+            return p === 'search' || p === 'activity' ? p : null
           }}
-        >
-          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
-            <circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="1.8" />
-            <path
-              d="M20 20l-3.8-3.8"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.8"
-              stroke-linecap="round"
-            />
-          </svg>
-        </button>
-
-        <button
-          ref={activityBtn}
-          type="button"
-          class={styles.iconBtn}
-          classList={{ [styles.iconBtnActive]: openPanel() === 'activity' }}
-          aria-label={
-            unreadActivityCount() > 0 ? `Activity (${unreadActivityCount()} unread)` : 'Activity'
-          }
-          aria-expanded={openPanel() === 'activity'}
-          aria-haspopup="dialog"
-          data-header-panel-trigger=""
-          data-test-id="dashboard-activity"
-          onClick={() => {
-            togglePanel('activity')
+          unreadOverride={unreadActivityCount}
+          onToggleOverride={(kind) => {
+            togglePanel(kind)
           }}
-        >
-          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
-            <path
-              d="M18 8a6 6 0 10-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.73 21a2 2 0 01-3.46 0"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.8"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            />
-            <Show when={unreadActivityCount() > 0}>
-              <circle
-                cx="18.5"
-                cy="5.5"
-                r="3"
-                fill="var(--primary)"
-                data-test-id="dashboard-activity-dot"
-              />
-            </Show>
-          </svg>
-        </button>
+          searchRef={(el) => {
+            searchBtn = el
+          }}
+          activityRef={(el) => {
+            activityBtn = el
+          }}
+        />
 
         <button
           ref={viewsBtn}

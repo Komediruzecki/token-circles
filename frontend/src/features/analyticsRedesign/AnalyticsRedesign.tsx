@@ -39,6 +39,7 @@ import {
   scaleY,
 } from '../../components/charts'
 import DataScopeInfo from '../../components/DataScopeInfo'
+import { GlobalHeaderActions } from '../../components/GlobalUtility/GlobalHeaderActions'
 import PageTitle from '../../components/PageTitle'
 import TraceDrawer from '../../components/TraceDrawer'
 import { TotalsOnlyNote, WidgetBoundary } from '../../components/WidgetBoundary'
@@ -944,6 +945,7 @@ export default function AnalyticsRedesign() {
               )}
             </For>
           </select>
+          <GlobalHeaderActions page="analytics" />
         </div>
       </header>
 

@@ -36,6 +36,10 @@ import {
 } from '../../core/dashboardWidgets'
 import { entityVersion } from '../../core/dataVersions'
 import { gettingStartedKnown, gettingStartedRecord } from '../../core/gettingStarted'
+import {
+  registerDashboardFocusHandler,
+  setActiveDashboardFocus,
+} from '../../core/globalUtilityStore'
 import { useGuidance } from '../../core/guidance'
 import { withinTime } from '../../core/loadFailure'
 import { signalPageReady } from '../../core/pageTransition'
@@ -142,6 +146,14 @@ export default function DashboardRedesign() {
     setFocusSignal(next)
     persistFocus(next)
   }
+
+  registerDashboardFocusHandler(selectFocus)
+  createEffect(() => {
+    setActiveDashboardFocus(focus())
+  })
+  onCleanup(() => {
+    registerDashboardFocusHandler(null)
+  })
 
   const selectSummaryMetric = (next: SummaryMetric) => {
     setSummaryMetricSignal(next)

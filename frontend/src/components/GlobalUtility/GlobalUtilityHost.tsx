@@ -1,0 +1,227 @@
+/**
+ * Lazy-loaded app-wide host for the lifted Search and Activity (notifications) panels.
+ *
+ * Mounted once inside App.tsx when REDESIGN_CAN_OPEN && redesignShown(). Owns:
+ * - Global `/` keyboard shortcut to open Search from any page
+ * - Live Activity unread-dot synchronization across profiles
+ * - Auto-closing panels on page switch or phone drawer open
+ * - Single fixed panel surface anchored cleanly clear of the Orbit add button
+ */
+import { createEffect, on, onCleanup, onMount, Show } from 'solid-js'
+import { getSidebarCollapsed, useAppState } from '../../core/appStore'
+import {
+  activeDashboardFocus,
+  closeGlobalUtilityPanel,
+  globalUtilityPanel,
+  openGlobalUtilityPanel,
+  selectDashboardFocusGlobal,
+  setGlobalUnreadActivity,
+  setGlobalUtilityHostMounted,
+} from '../../core/globalUtilityStore'
+import ActivityPanel from '../../features/dashboardRedesign/ActivityPanel'
+import {
+  getUnreadActivityCount,
+  refreshActivityFeeds,
+} from '../../features/dashboardRedesign/activityStore'
+import SearchPanel from '../../features/dashboardRedesign/SearchPanel'
+import { railMode } from '../OrbitRail/railState'
+import styles from './GlobalUtilityHost.module.css'
+import type { GlobalUtilityPanelKind } from '../../core/globalUtilityStore'
+
+const PANEL_TITLE: Record<GlobalUtilityPanelKind, string> = {
+  search: 'Search',
+  activity: 'Activity',
+}
+
+function GlobalPanelFrame(props: {
+  readonly kind: GlobalUtilityPanelKind
+  readonly activePage: string
+  readonly onClose: (returnFocus: boolean) => void
+}) {
+  let panelRef: HTMLDivElement | undefined
+  let closing = false
+
+  const closeWithFade = (returnFocus: boolean) => {
+    if (closing) return
+    closing = true
+    const el = panelRef
+    if (el && typeof el.animate === 'function') {
+      const anim = el.animate([{ opacity: 1 }, { opacity: 0 }], {
+        duration: 120,
+        easing: 'cubic-bezier(0.4, 0, 1, 1)',
+        fill: 'forwards',
+      })
+      void anim.finished.finally(() => {
+        props.onClose(returnFocus)
+      })
+      return
+    }
+    props.onClose(returnFocus)
+  }
+
+  onMount(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (props.kind === 'search') {
+          const active = document.activeElement
+          if (
+            active instanceof HTMLInputElement &&
+            active.getAttribute('data-test-id') === 'dashboard-search-input' &&
+            active.value.trim().length > 0
+          ) {
+            return
+          }
+        }
+        e.preventDefault()
+        e.stopPropagation()
+        closeWithFade(true)
+      }
+    }
+    const onPointerDown = (e: PointerEvent) => {
+      const target = e.target as Node | null
+      if (!target || !panelRef) return
+      if (panelRef.contains(target)) return
+      const button = (target as HTMLElement).closest?.('[data-header-panel-trigger]')
+      if (button) return
+      closeWithFade(false)
+    }
+    document.addEventListener('keydown', onKeyDown, true)
+    document.addEventListener('pointerdown', onPointerDown)
+    onCleanup(() => {
+      document.removeEventListener('keydown', onKeyDown, true)
+      document.removeEventListener('pointerdown', onPointerDown)
+    })
+  })
+
+  return (
+    <div
+      ref={panelRef}
+      class={styles.panel}
+      role="dialog"
+      aria-label={PANEL_TITLE[props.kind]}
+      data-test-id={`dashboard-panel-${props.kind}`}
+    >
+      <div class={styles.panelHeader}>
+        <h2 class={styles.panelTitle}>{PANEL_TITLE[props.kind]}</h2>
+        <button
+          type="button"
+          class={styles.closeBtn}
+          aria-label={`Close ${PANEL_TITLE[props.kind]}`}
+          onClick={() => {
+            props.onClose(true)
+          }}
+        >
+          <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+            <path
+              d="M6 6l12 12M18 6L6 18"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+            />
+          </svg>
+        </button>
+      </div>
+
+      <Show when={props.kind === 'search'}>
+        <SearchPanel
+          focus={activeDashboardFocus()}
+          activePage={props.activePage}
+          onSelectFocus={selectDashboardFocusGlobal}
+          onClose={() => {
+            props.onClose(false)
+          }}
+        />
+      </Show>
+
+      <Show when={props.kind === 'activity'}>
+        <ActivityPanel
+          onSelectFocus={selectDashboardFocusGlobal}
+          onClose={() => {
+            props.onClose(false)
+          }}
+        />
+      </Show>
+    </div>
+  )
+}
+
+export function GlobalUtilityHost() {
+  const state = useAppState()
+
+  onMount(() => {
+    setGlobalUtilityHostMounted(true)
+
+    const onSlashKey = (e: KeyboardEvent) => {
+      if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return
+      const target = e.target as HTMLElement | null
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return
+      }
+      if (document.querySelector('[aria-modal="true"]')) return
+      e.preventDefault()
+      const trigger = document.querySelector<HTMLElement>('[data-global-utility="search"]')
+      openGlobalUtilityPanel('search', trigger)
+    }
+
+    document.addEventListener('keydown', onSlashKey)
+    onCleanup(() => {
+      document.removeEventListener('keydown', onSlashKey)
+      setGlobalUtilityHostMounted(false)
+    })
+  })
+
+  // Keep global unread count synced reactively with activityStore.
+  createEffect(() => {
+    setGlobalUnreadActivity(getUnreadActivityCount())
+  })
+
+  // Hydrate activity feeds once and whenever the active profile changes so the bell dot stays
+  // accurate on every page without waiting for a Dashboard visit.
+  createEffect(
+    on(
+      () => state.profileVersion,
+      () => {
+        void refreshActivityFeeds()
+      }
+    )
+  )
+
+  // Close an open Search/Activity panel when navigating to another page.
+  createEffect(
+    on(
+      () => state.page,
+      () => {
+        if (globalUtilityPanel() !== null) closeGlobalUtilityPanel(false)
+      },
+      { defer: true }
+    )
+  )
+
+  // Close an open Search/Activity panel if the phone Orbit drawer slides open.
+  createEffect(() => {
+    if (railMode() === 'drawer' && !getSidebarCollapsed() && globalUtilityPanel() !== null) {
+      closeGlobalUtilityPanel(false)
+    }
+  })
+
+  return (
+    <Show when={globalUtilityPanel()}>
+      {(kind) => (
+        <GlobalPanelFrame
+          kind={kind()}
+          activePage={state.page}
+          onClose={(returnFocus) => {
+            closeGlobalUtilityPanel(returnFocus)
+          }}
+        />
+      )}
+    </Show>
+  )
+}

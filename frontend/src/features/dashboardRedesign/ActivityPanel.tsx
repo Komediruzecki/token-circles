@@ -115,7 +115,19 @@ export default function ActivityPanel(props: ActivityPanelProps) {
     }
     const page = item.targetHref.replace(/^#/, '').split('?')[0]
     window.location.hash = item.targetHref
-    if (page === 'budgets' || page === 'transactions' || page === 'bills' || page === 'progress') {
+    if (
+      page === 'dashboard' ||
+      page === 'budgets' ||
+      page === 'transactions' ||
+      page === 'bills' ||
+      page === 'progress' ||
+      page === 'accounts' ||
+      page === 'categories' ||
+      page === 'import' ||
+      page === 'goals' ||
+      page === 'loans' ||
+      page === 'portfolio'
+    ) {
       setPage(page)
     }
     props.onClose()

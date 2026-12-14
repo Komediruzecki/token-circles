@@ -35,6 +35,7 @@ import { isUncategorised } from '../../../../shared/uncategorised'
 import AutoCategorizeModal from '../../components/AutoCategorizeModal'
 import { getCategorySvg } from '../../components/CategoryIcon'
 import { createForm } from '../../components/form'
+import { GlobalHeaderActions } from '../../components/GlobalUtility/GlobalHeaderActions'
 import PageTitle from '../../components/PageTitle'
 import PeriodOrbit from '../../components/PeriodOrbit'
 import ReconciliationModal from '../../components/ReconciliationModal'
@@ -1890,6 +1891,7 @@ export default function TransactionsRedesign() {
               </button>
             </Show>
           </Writable>
+          <GlobalHeaderActions page="transactions" />
         </div>
 
         {/* Mobile expandable search input (16px floor) */}
