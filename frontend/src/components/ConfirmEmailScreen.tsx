@@ -157,10 +157,12 @@ export default function ConfirmEmailScreen(props: {
     <div class={styles.screen}>
       <div class={styles.card} data-test-id="confirm-email-screen">
         <div class={styles.header}>
-          <div class={styles.brand}>
-            <LogoMark size={44} />
+          <div class={styles.brandRow}>
+            <div class={styles.brand}>
+              <LogoMark size={32} />
+            </div>
+            <h1 class={styles.title}>Confirm your email</h1>
           </div>
-          <h1 class={styles.title}>Confirm your email</h1>
         </div>
         <p class={stepStyles.lead} data-test-id="confirm-email-lead">
           Open the link we sent to{' '}

@@ -38,25 +38,38 @@
 
 .header {
   text-align: center;
-  margin-bottom: 22px;
+  margin-bottom: 16px;
+}
+
+.brandRow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
 }
 
 .brand {
-  display: flex;
-  justify-content: center;
-  margin-bottom: 10px;
+  display: inline-flex;
+  flex-shrink: 0;
 }
 
 .title {
-  font-size: 26px;
+  font-size: 22px;
   font-weight: 600;
-  margin: 0 0 4px;
+  line-height: 1.2;
+  margin: 0;
 }
 
 .subtitle {
-  margin: 0;
+  margin: 6px 0 0;
   color: var(--text-secondary);
   font-size: 14px;
+}
+
+@media (max-height: 560px) {
+  .subtitle {
+    display: none;
+  }
 }
 
 /* ---------- notice ---------- */
