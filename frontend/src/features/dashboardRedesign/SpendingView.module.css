@@ -5,6 +5,7 @@
 .grid {
   display: grid;
   grid-template-columns: repeat(12, minmax(0, 1fr));
+  align-items: stretch;
   gap: 16px;
   min-width: 0;
 }

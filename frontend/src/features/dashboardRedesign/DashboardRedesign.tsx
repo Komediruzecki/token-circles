@@ -18,16 +18,12 @@ import {
   untrack,
 } from 'solid-js'
 import { parseTagIdParam } from '../../../../shared/tagFilter'
-import BadgeMedallion from '../../components/BadgeMedallion'
-import { streakLabel } from '../../components/BadgeRail'
 import { getCategorySvg } from '../../components/CategoryIcon'
 import { HeatGrid, RankedBars } from '../../components/charts'
 import DataScopeInfo from '../../components/DataScopeInfo'
 import DashboardNextStep from '../../components/guidance/DashboardNextStep'
 import TraceDrawer from '../../components/TraceDrawer'
 import { TotalsOnlyNote } from '../../components/WidgetBoundary'
-import { achievementById } from '../../core/achievements/definitions'
-import { streak, unlocks } from '../../core/achievementsStore'
 import { api, apiHouseholdGet, formatCurrency, formatDate, getLocalCurrency } from '../../core/api'
 import { householdProfileIds } from '../../core/apiProfileScope'
 import { useAppState } from '../../core/appStore'
@@ -63,6 +59,7 @@ import {
 } from './dashboardFocus'
 import DashboardHeader from './DashboardHeader'
 import styles from './DashboardRedesign.module.css'
+import OverviewBadgeStrip from './OverviewBadgeStrip'
 import OverviewHero from './OverviewHero'
 import ProgressView from './ProgressView'
 import SpendingView from './SpendingView'
@@ -591,10 +588,6 @@ export default function DashboardRedesign() {
 
   const recentEntries = createMemo(() => (metrics()?.recentTransactions ?? []).slice(0, 6))
 
-  const earnedBadges = createMemo(() =>
-    [...unlocks()].sort((a, b) => b.unlockedAt.localeCompare(a.unlockedAt)).slice(0, 5)
-  )
-
   const selectedProfileNames = () => state.profiles.map((p) => p.name)
   const circlesProfile = () =>
     circlesProfileName(state.currentProfile?.id ?? 0, householdProfileIds(), state.profiles)
@@ -805,53 +798,12 @@ export default function DashboardRedesign() {
         </Show>
 
         <Show when={isVisible('badges')}>
-          <section
-            class={`${styles.span12} ${styles.badgeStrip}`}
-            data-test-id="badge-rail"
-            aria-label="Badges"
-          >
-            <div class={styles.badgeStripLeft}>
-              <span class={styles.badgeStreak}>{streakLabel(streak())}</span>
-              <Show
-                when={earnedBadges().length > 0}
-                fallback={
-                  <span class={styles.badgeEmpty} data-test-id="badge-rail-empty">
-                    Your first badge lands after three entries in a month.
-                  </span>
-                }
-              >
-                <div class={styles.badgeList}>
-                  <For each={earnedBadges()}>
-                    {(rec) => {
-                      const def = achievementById(rec.id)
-                      return (
-                        <span class={styles.badgeItem}>
-                          <BadgeMedallion
-                            id={def.id}
-                            band={def.band}
-                            size={24}
-                            label={`${def.name}: ${def.rule}`}
-                          />
-                          <span class={styles.badgeName}>{def.name}</span>
-                          <span>{formatDate(rec.earnedOn.slice(0, 7), 'month')}</span>
-                        </span>
-                      )
-                    }}
-                  </For>
-                </div>
-              </Show>
-            </div>
-            <button
-              type="button"
-              class={styles.badgeSeeAll}
-              data-test-id="badges-see-all"
-              onClick={() => {
-                selectFocus('progress')
-              }}
-            >
-              See all
-            </button>
-          </section>
+          <OverviewBadgeStrip
+            class={styles.span12}
+            onOpenProgress={() => {
+              selectFocus('progress')
+            }}
+          />
         </Show>
       </div>
     </>
