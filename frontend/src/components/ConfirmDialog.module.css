@@ -6,8 +6,10 @@
   align-items: center;
   justify-content: center;
   /* A confirm must sit above whatever asked for it — including full-screen
-     surfaces like the onboarding wizard (z 3000). Toasts (10000) stay on top. */
-  z-index: 5000;
+     surfaces like the onboarding wizard (z 3000) and the dialogs at 9999, such as an
+     account's Balance check, whose Import anyway asks first. Toasts share 10000 and stay
+     on top, as they mount after the app (Root.tsx). */
+  z-index: 10000;
 }
 
 .dialog {

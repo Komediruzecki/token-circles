@@ -2,16 +2,24 @@
  * An account's Balance check (L3, BalanceCheck.tsx), through the real local-first router: a check
  * off by more than the account allows shows the reset view (what the app counted, your balance,
  * the difference and the period) with Accept; Accept keeps the difference on record; Enter today's
- * balance saves a check for today; Balance checks lists what is flagged. Invented names, dates and
- * amounts only.
+ * balance saves a check for today; Balance checks lists what is flagged. The rows an import left
+ * waiting at one of the account's checks are listed by check, with Import anyway and Skip (L4a).
+ * Invented names, dates and amounts only.
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { apiPost } from '../../core/api'
+import { apiGet, apiPost } from '../../core/api'
 import { __resetDataVersionsForTest } from '../../core/dataVersions'
-import { getDB } from '../../core/storage/idb'
+import { getDB, SOURCES_STORE } from '../../core/storage/idb'
 import { BalanceCheckDialog, BalanceChecksList, periodLabel } from '../BalanceCheck'
+import type { showConfirm as ShowConfirm } from '../../core/confirmStore'
 import type { BalanceCheckItem } from '../BalanceCheck'
+
+const confirmSpy = vi.fn<typeof ShowConfirm>(() => Promise.resolve(true))
+vi.mock('../../core/confirmStore', async (importOriginal) => ({
+  ...(await importOriginal<{ showConfirm: typeof ShowConfirm }>()),
+  showConfirm: (...args: Parameters<typeof ShowConfirm>) => confirmSpy(...args),
+}))
 
 let host: HTMLElement
 let dispose: (() => void) | null = null
@@ -159,5 +167,72 @@ describe('Balance check', () => {
       '14 Oct 2026, 3 rows'
     )
     expect(periodLabel({ from: null, to: '2026-10-14', rows: 0 })).toBe('Up to 14 Oct 2026, 0 rows')
+  })
+})
+
+describe('rows waiting at a check of the account', () => {
+  /** Accepts the 14 Oct check, so it counts, and imports rows dated inside it: they wait. */
+  async function waitingRows(rows: string[][]): Promise<void> {
+    const report = await apiGet<{ anchors: Array<{ id: number; source: string }> }>(
+      `/api/accounts/${everyday}/anchors`
+    )
+    const check = report.anchors.find((a) => a.source === 'statement')!
+    await apiPost(`/api/accounts/${everyday}/anchors/${check.id}/accept`, {})
+    const answer = await apiPost<{ imported: number; waiting_at_checks: { total: number } }>(
+      '/api/import/execute',
+      {
+        rows,
+        mapping: { date: 0, description: 1, amount: 2, category: 3, means_of_payment: 4, type: 5 },
+        categoryTypes: { Food: 'expense', Everyday: 'account' },
+        defaultCurrency: 'EUR',
+      }
+    )
+    expect(answer.waiting_at_checks.total).toBe(rows.length)
+  }
+
+  it('lists them by check, and Skip keeps one out', async () => {
+    await waitingRows([['2026-10-12', 'Market', '-12.25', 'Food', 'Everyday', 'expense']])
+    show()
+    await vi.waitFor(() => {
+      expect(text('balance-check-waiting')).toContain(
+        '1 row waits at your 14 Oct 2026 check on Everyday.'
+      )
+    })
+    expect(text('balance-check-waiting')).toContain('Market')
+    expect(text('balance-check-waiting')).toContain('-')
+    // One row: its own buttons, and no Import all anyway.
+    expect(host.querySelector('[data-test-id="waiting-import-all"]')).toBeNull()
+    ;(host.querySelector('[data-test-id="waiting-row-skip"]') as HTMLButtonElement).click()
+    await vi.waitFor(() => {
+      expect(host.querySelector('[data-test-id="balance-check-waiting"]')).toBeNull()
+    })
+    const db = await getDB()
+    const sources = (await db.getAll(SOURCES_STORE)) as Array<{ status: string }>
+    expect(sources.map((source) => source.status)).toEqual(['deleted'])
+  })
+
+  it('imports every row at a check anyway with one answer to the soft lock', async () => {
+    confirmSpy.mockClear()
+    await waitingRows([
+      ['2026-10-12', 'Market', '-12.25', 'Food', 'Everyday', 'expense'],
+      ['2026-10-13', 'Bakery', '-2.50', 'Food', 'Everyday', 'expense'],
+    ])
+    show()
+    await vi.waitFor(() => {
+      expect(text('balance-check-waiting')).toContain(
+        '2 rows wait at your 14 Oct 2026 check on Everyday.'
+      )
+    })
+    ;(host.querySelector('[data-test-id="waiting-import-all"]') as HTMLButtonElement).click()
+    await vi.waitFor(() => {
+      expect(host.querySelector('[data-test-id="balance-check-waiting"]')).toBeNull()
+    })
+    expect(confirmSpy).toHaveBeenCalledTimes(1)
+    expect(confirmSpy.mock.calls[0][0]).toBe(
+      'This changes your 14 Oct 2026 check by 14.75. Change it anyway?'
+    )
+    const db = await getDB()
+    const rows = (await db.getAll('transactions')) as Array<{ description: string }>
+    expect(rows.map((row) => row.description).sort()).toEqual(['Bakery', 'Groceries', 'Market'])
   })
 })
