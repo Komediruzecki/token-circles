@@ -7,7 +7,7 @@
  * which clears the hash — left the user on it.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { resolvePageFromHash, takeHashFlag } from '../hashRoute'
+import { resolvePageFromHash, setHashParam, takeHashFlag } from '../hashRoute'
 
 const PAGES = new Set([
   'dashboard',
@@ -122,5 +122,59 @@ describe('takeHashFlag', () => {
     history.replaceState(null, '', '#bills?scan=yes')
     expect(takeHashFlag('bills', 'scan')).toBe(false)
     expect(window.location.hash).toBe('#bills?scan=yes')
+  })
+})
+
+describe('setHashParam', () => {
+  afterEach(() => {
+    history.replaceState(null, '', '#')
+  })
+
+  it("sets one parameter on its page's address and keeps the rest, without a hashchange", () => {
+    history.replaceState(null, '', '#analytics?period=2026-07')
+    const changes = vi.fn()
+    window.addEventListener('hashchange', changes)
+
+    setHashParam('analytics', 'tag', '3')
+    expect(window.location.hash).toBe('#analytics?period=2026-07&tag=3')
+    setHashParam('analytics', 'tag', '5')
+    expect(window.location.hash).toBe('#analytics?period=2026-07&tag=5')
+
+    window.removeEventListener('hashchange', changes)
+    expect(changes).not.toHaveBeenCalled()
+  })
+
+  it('takes it off for null, and leaves the rest of the query', () => {
+    history.replaceState(null, '', '#analytics?period=2026-07&tag=3')
+    setHashParam('analytics', 'tag', null)
+    expect(window.location.hash).toBe('#analytics?period=2026-07')
+
+    history.replaceState(null, '', '#analytics?tag=3')
+    setHashParam('analytics', 'tag', null)
+    expect(window.location.hash).toBe('#analytics')
+  })
+
+  it("leaves another page's address alone", () => {
+    history.replaceState(null, '', '#transactions?period=2026-07&tag=3')
+    setHashParam('analytics', 'tag', null)
+    setHashParam('dashboard', 'tag', '5')
+    expect(window.location.hash).toBe('#transactions?period=2026-07&tag=3')
+  })
+
+  it("counts an address with no route as the Dashboard's, the page it opens", () => {
+    history.replaceState(null, '', '#')
+    setHashParam('analytics', 'tag', '3')
+    expect(window.location.hash).toBe('')
+    setHashParam('dashboard', 'tag', '3')
+    expect(window.location.hash).toBe('#dashboard?tag=3')
+  })
+
+  it('writes nothing when the address already says it', () => {
+    history.replaceState(null, '', '#dashboard?period=2026-07&tag=3')
+    const replace = vi.spyOn(history, 'replaceState')
+    setHashParam('dashboard', 'tag', '3')
+    setHashParam('dashboard', 'tagId', null)
+    expect(replace).not.toHaveBeenCalled()
+    replace.mockRestore()
   })
 })

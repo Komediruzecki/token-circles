@@ -57,6 +57,7 @@ import { apiHouseholdGet, listRows } from '../core/api'
 import { householdProfileIds } from '../core/apiProfileScope'
 import { getProfileVersion, useAppState } from '../core/appStore'
 import { entityVersion } from '../core/dataVersions'
+import { setHashParam } from '../core/hashRoute'
 import { describeFailure, withinTime } from '../core/loadFailure'
 import { gatedSource, refetchOnActive } from '../core/pageVisibility'
 import { usePeriod } from '../core/periodStore'
@@ -139,15 +140,11 @@ export default function Analytics() {
     return parseTagIdParam(params.get('tag') ?? params.get('tagId'))
   }
   const [selectedTagId, setSelectedTagId] = createSignal<number | null>(readHashTagId())
+  // The tag joins whatever else the address holds, the period beside it
+  // (`#analytics?period=2026&tag=3`); `tagId`, which an older link may carry, gives way to it.
   const syncAnalyticsTagHash = (id: number | null) => {
-    const raw = window.location.hash.replace(/^#/, '')
-    const q = raw.indexOf('?')
-    const route = q < 0 ? raw : raw.slice(0, q)
-    if (route !== 'analytics') return
-    const next = id !== null ? `#analytics?tag=${id}` : '#analytics'
-    if (window.location.hash !== next) {
-      history.replaceState(history.state, '', next)
-    }
+    setHashParam('analytics', 'tagId', null)
+    setHashParam('analytics', 'tag', id === null ? null : String(id))
   }
   const onHashChange = () => {
     const raw = window.location.hash.replace(/^#/, '')
@@ -159,6 +156,9 @@ export default function Analytics() {
     }
     const fromHash = readHashTagId()
     if (fromHash !== null) setSelectedTagId(fromHash)
+    // A link to the page alone (the menu's `#analytics`) leaves the filter on: put it back on the
+    // address, as the period store does for the period, so a reload keeps it.
+    syncAnalyticsTagHash(selectedTagId())
   }
   window.addEventListener('hashchange', onHashChange)
   onCleanup(() => {

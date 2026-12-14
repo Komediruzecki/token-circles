@@ -89,3 +89,24 @@ export function takeHashFlag(page: string, flag: string): boolean {
   history.replaceState(history.state, '', rest ? `#${page}?${rest}` : `#${page}`)
   return true
 }
+
+/**
+ * Sets `name` to `value` in the query of the address while it shows `page`, or takes it off for
+ * null: how a page keeps what it shows in the address, such as the tag filter in
+ * `#analytics?period=2026-07&tag=3`. The rest of the query (the period) stays. Written with
+ * history.replaceState, which fires no hashchange, and only when the address changes. An address
+ * that names no route is the Dashboard's, the page the app opens on (resolvePageFromHash); any
+ * other page's address is left alone.
+ */
+export function setHashParam(page: string, name: string, value: string | null): void {
+  const raw = window.location.hash.replace(/^#/, '')
+  const q = raw.indexOf('?')
+  const route = q < 0 ? raw : raw.slice(0, q)
+  if (route !== page && !(route === '' && page === 'dashboard')) return
+  const params = new URLSearchParams(q < 0 ? '' : raw.slice(q + 1))
+  if (value === null) params.delete(name)
+  else params.set(name, value)
+  const query = params.toString()
+  const next = query ? `#${page}?${query}` : `#${page}`
+  if (window.location.hash !== next) history.replaceState(history.state, '', next)
+}
