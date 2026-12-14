@@ -53,18 +53,21 @@ const copyRule = (rule: CategoryRuleDraft): CategoryRuleDraft => ({
 
 /**
  * What a rule file changes in the sheet parts the editor does not show: names given a type,
- * account types and handling settings. Empty when it changes none, or the answer has no counts.
+ * account types, handling settings and sub-account phrases. Empty when it changes none, or the
+ * answer has no counts.
  */
 export function sheetPartsSummary(diff: BankRulesImportPreview['diff']): string {
   const names = diff.nameRolesChanged ?? 0
   const accounts = diff.accountTypesChanged ?? 0
   const settings = diff.handlingChanged ?? []
+  const phrases = diff.subAccountPhrasesChanged ?? 0
   return [
     names > 0 ? ` · Types for ${names} ${names === 1 ? 'name' : 'names'}` : '',
     accounts > 0
       ? ` · Account types for ${accounts} ${accounts === 1 ? 'account' : 'accounts'}`
       : '',
     settings.length > 0 ? ` · Handling: ${settings.join(', ')}` : '',
+    phrases > 0 ? ` · Sub-account phrases: ${phrases}` : '',
   ].join('')
 }
 

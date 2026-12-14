@@ -10,13 +10,17 @@
  * Sheet, a last row says whether the sheet is in Connected sources, where Sync reads it again, and
  * offers to save it there when it is not (keepSheet.ts).
  */
-import { createResource, createSignal, createUniqueId, Show } from 'solid-js'
+import { createResource, createSignal, createUniqueId, For, Show } from 'solid-js'
 import { Field, FormNotice, SubmitButton } from '../../components/form'
+import { toast } from '../../core/api'
+import { plainMessage } from '../../core/apiError'
 import { listImportSources } from '../../core/importSources'
 import pageStyles from '../Import.module.css'
 import { ImportBalances } from './ImportBalances'
+import { runFindingAction } from './importFlow'
 import styles from './ImportNotices.module.css'
 import { createKeepSheetForm, sourceForSheet } from './keepSheet'
+import type { ImportIssue } from '../../../../shared/importPlan'
 import type { StoredAccount } from '../../core/balanceToday'
 import type { SheetToKeep } from './keepSheet'
 
@@ -36,6 +40,8 @@ export interface AfterImport {
   leftOut: number
   /** Moves between accounts it linked, or found recorded twice, and pairs to check (importFlow.ts). */
   mirrored?: string
+  /** Categories set to Excluded from totals in it that still count in totals (importFlow.ts). */
+  excluded?: ImportIssue[]
 }
 
 /** Balances open by themselves up to this many accounts: one or two lines. */
@@ -111,6 +117,8 @@ export function ImportAfter(props: {
         )}
       </Show>
 
+      <For each={props.after.excluded ?? []}>{(issue) => <ExcludedRow issue={issue} />}</For>
+
       <Show when={count() > 0}>
         <div class={styles.afterRow} data-test-id="import-after-balances">
           <div class={styles.text}>
@@ -163,6 +171,56 @@ export function ImportAfter(props: {
         {(sheet) => <SheetRow sheet={sheet} leftOut={props.after.leftOut} />}
       </Show>
     </section>
+  )
+}
+
+/**
+ * A category the rows were filed under as Excluded from totals that still counts in totals: what
+ * the import found, and Turn it on, which saves the category's switch. The import itself never
+ * changes a category.
+ */
+function ExcludedRow(props: { issue: ImportIssue }) {
+  const [busy, setBusy] = createSignal(false)
+  const [done, setDone] = createSignal(false)
+  const name = () => props.issue.category?.name ?? props.issue.names[0] ?? ''
+  const turnOn = async () => {
+    const action = props.issue.action
+    if (!action) return
+    setBusy(true)
+    try {
+      await runFindingAction(action)
+      setDone(true)
+    } catch (err) {
+      toast(plainMessage(err, 'The category was not changed. Try again.'), 'error')
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <div class={styles.afterRow} data-test-id="import-after-excluded">
+      <div class={styles.text}>
+        <h3 class={styles.rowLabel}>Excluded from totals</h3>
+        <Show when={done()} fallback={<p class={styles.sub}>{props.issue.message}</p>}>
+          <p class={styles.sub} data-test-id="import-after-excluded-on">
+            Exclude from totals & charts is on for {name()}. Its rows are out of your totals and
+            charts.
+          </p>
+        </Show>
+      </div>
+      <Show when={!done() && props.issue.action}>
+        {(action) => (
+          <button
+            type="button"
+            class={`${pageStyles.btn} ${pageStyles.btnSecondary} ${styles.action} ${styles.fingertip}`}
+            disabled={busy()}
+            data-test-id="import-after-turn-on"
+            onClick={() => void turnOn()}
+          >
+            {action().label}
+          </button>
+        )}
+      </Show>
+    </div>
   )
 }
 

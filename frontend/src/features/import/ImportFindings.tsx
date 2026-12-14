@@ -67,6 +67,8 @@ export function ImportFindings(props: { flow: ImportFlow }) {
   const flow = props.flow
   const [showAllPairs, setShowAllPairs] = createSignal(false)
   const [switching, setSwitching] = createSignal(false)
+  // The finding whose action runs (Turn it on), by its message: one at a time.
+  const [acting, setActing] = createSignal<string | null>(null)
 
   const waiting = () => flow.previewValidationIssues()
   const issues = () => flow.previewIssues()
@@ -113,6 +115,15 @@ export function ImportFindings(props: { flow: ImportFlow }) {
       parts.push(n(flow.newAccounts().length, 'new account', 'new accounts'))
     if (noteCount() > 0) parts.push(n(noteCount(), 'note', 'notes'))
     return parts
+  }
+
+  const act = async (issue: ImportIssue) => {
+    setActing(issue.message)
+    try {
+      await flow.runPreviewAction(issue)
+    } finally {
+      setActing(null)
+    }
   }
 
   const switchMirrored = async () => {
@@ -298,6 +309,23 @@ export function ImportFindings(props: { flow: ImportFlow }) {
                 <div class={styles.finding} data-test-id="import-issue-notes">
                   <p class={styles.findingText}>{issue.message}</p>
                   <RowChips rows={issue.rows} />
+                  {/* A category the rows file under as Excluded from totals still counts: the
+                      switch is one tap away, and the preview reads again after it. */}
+                  <Show when={issue.action}>
+                    {(action) => (
+                      <div class={styles.findingActions}>
+                        <button
+                          type="button"
+                          class={`${styles.btn} ${styles.btnSm} ${styles.btnSecondary}`}
+                          data-test-id="import-issue-action"
+                          disabled={acting() !== null}
+                          onClick={() => void act(issue)}
+                        >
+                          {action().label}
+                        </button>
+                      </div>
+                    )}
+                  </Show>
                 </div>
               )}
             </For>
