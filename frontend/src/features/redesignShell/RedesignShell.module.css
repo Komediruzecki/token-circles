@@ -927,6 +927,27 @@
   .formTwoCol {
     grid-template-columns: 1fr;
   }
+
+  .modalOverlay {
+    align-items: flex-end;
+    padding: 0;
+  }
+
+  .modal {
+    width: 100%;
+    max-height: calc(var(--vvh, 100dvh) - 16px);
+    border-radius: 16px 16px 0 0;
+    border-bottom: 0;
+    padding: 16px 16px calc(16px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+@media (pointer: coarse) {
+  .textInput,
+  .ctrlSelect {
+    font-size: 16px;
+    min-height: 44px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -39,6 +39,7 @@ import { refetchOnActive } from '../../core/pageVisibility'
 import { activeIsReadOnly } from '../../core/profileAccess'
 import { REDESIGN_CAN_OPEN } from '../../core/redesignGate'
 import { stickyPeriodBar } from '../../core/uiPrefs'
+import { useSheetViewport } from '../../core/visualViewport'
 import { dialogFocus } from '../../utils/dialogFocus'
 import { localToday } from '../../utils/period'
 import { createContributionForm, createGoalForm } from '../goalForm'
@@ -124,6 +125,7 @@ export default function GoalsRedesign() {
 
   const [showAddModal, setShowAddModal] = createSignal(false)
   const [editingGoal, setEditingGoal] = createSignal<Goal | null>(null)
+  useSheetViewport(() => showAddModal() || editingGoal() !== null)
   const [contributingGoalId, setContributingGoalId] = createSignal<number | null>(null)
   const [projTip, setProjTip] = createSignal<{
     title: string

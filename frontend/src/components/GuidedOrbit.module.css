@@ -422,6 +422,7 @@ button.sumRow[aria-disabled='true'] {
   }
   .dateInput,
   .noteInput {
+    font-size: 16px;
     min-height: 46px;
   }
 }

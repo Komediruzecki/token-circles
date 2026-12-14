@@ -63,6 +63,11 @@
   --btn-primary-border-hover: var(--primary);
 }
 
+html {
+  touch-action: manipulation;
+  overscroll-behavior-x: none;
+}
+
 body {
   font-family: var(--font-inter);
   background: var(--bg);
@@ -72,6 +77,7 @@ body {
   min-height: 100dvh;
   margin: 0;
   padding-bottom: env(safe-area-inset-bottom, 0px);
+  overscroll-behavior-x: none;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -136,14 +142,17 @@ h2 {
 }
 
 /* iOS-safe form controls: mobile Safari force-zooms the page when a focused
-   input/select/textarea has a font-size below 16px — with our overflow-x:hidden
-   containers that reads as the app breaking/"crashing" when a dropdown is opened.
-   Keep controls at >=16px on touch devices so focusing never triggers the zoom. */
+   input/select/textarea has a font-size below 16px, and keeps visualViewport.scale > 1
+   after keyboard dismissal which breaks horizontal lock and displaces fixed chrome.
+   Use !important so (0, 1, 0) CSS module classes cannot silently lower touch inputs
+   below 16px, while preserving WCAG 1.4.4 pinch-zoom (never user-scalable=no). */
 @media (pointer: coarse), (max-width: 768px) {
-  input,
+  input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='button']):not(
+      [type='submit']
+    ):not([type='reset']):not([data-allow-large-font]),
   select,
   textarea {
-    font-size: 16px;
+    font-size: 16px !important;
   }
 }
 

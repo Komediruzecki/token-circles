@@ -91,6 +91,24 @@ export function takeHashFlag(page: string, flag: string): boolean {
 }
 
 /**
+ * Reads and consumes a one-shot query parameter `name` from `#page?...` (such as
+ * `#budgets?focusCategory=12`), preserving any sibling query params (like `period`) and replacing
+ * history without firing hashchange so reloads do not re-trigger the jump.
+ */
+export function takeHashParam(page: string, name: string): string | null {
+  const raw = window.location.hash.replace(/^#/, '')
+  const q = raw.indexOf('?')
+  if (q < 0 || raw.slice(0, q) !== page) return null
+  const params = new URLSearchParams(raw.slice(q + 1))
+  const value = params.get(name)
+  if (value === null || value === '') return null
+  params.delete(name)
+  const rest = params.toString()
+  history.replaceState(history.state, '', rest ? `#${page}?${rest}` : `#${page}`)
+  return value
+}
+
+/**
  * Sets `name` to `value` in the query of the address while it shows `page`, or takes it off for
  * null: how a page keeps what it shows in the address, such as the tag filter in
  * `#analytics?period=2026-07&tag=3`. The rest of the query (the period) stays. Written with
