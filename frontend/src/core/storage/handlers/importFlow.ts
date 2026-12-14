@@ -2,11 +2,19 @@
  * Import handlers — IndexedDB-backed implementations
  */
 import { importedAccountTypeError } from '../../../../../shared/accountSchema'
-import { defaultDriftCheck, importCheckChanges } from '../../../../../shared/balanceAnchors'
+import { checkChangeRefusal, defaultDriftCheck } from '../../../../../shared/balanceAnchors'
 import {
   importOptionsWithRules,
   resolveEffectiveRules,
 } from '../../../../../shared/bankImport/rulesSpec'
+import {
+  checkedPeriodItemFields,
+  checkedPeriodList,
+  checkedPeriodPairKey,
+  planEffects,
+  previewWaitingList,
+  readingOf,
+} from '../../../../../shared/checkedPeriod'
 import { kindForName } from '../../../../../shared/guidance/kinds'
 import { parseImportCsv } from '../../../../../shared/importCsv'
 import { readImportDate } from '../../../../../shared/importDate'
@@ -39,14 +47,13 @@ import {
   countingDeltas,
   latestAnchorDays,
   localComputedBalance,
-  localEffects,
 } from '../anchorStore'
 import { BaseCurrencyConflictError, ensureBaseCurrency } from '../baseCurrency'
 import { datedBalanceDeltas, getDB, REVIEWS_STORE, SOURCES_STORE } from '../idb'
 import { adapter, json, refuse } from './helpers'
 import { localBankImportRules } from './importRules'
 import { readUploadWithin, uploadReader } from './uploadRead'
-import type { ImportCheckChange } from '../../../../../shared/balanceAnchors'
+import type { LedgerRow } from '../../../../../shared/balanceAnchors'
 import type {
   AccountRef,
   ExistingImportSource,
@@ -58,7 +65,7 @@ import type {
 } from '../../../../../shared/importPlan'
 import type { ImportNote, ImportRowWarning } from '../../../../../shared/importRowChecks'
 import type { TransactionSourceRecord } from '../../../../../shared/transactionSources'
-import type { StoredLinkRestore } from '../../../../../shared/transferReviews'
+import type { StoredLinkRestore, TransferReviewRow } from '../../../../../shared/transferReviews'
 
 /** Parse a spreadsheet amount cell that may be numeric or locale-formatted text
  *  ("1.234,56", "1,234.56", "1234,56"). Bare parseFloat truncated these — a 1000x
@@ -332,7 +339,18 @@ export async function importGoogleSheet(body: unknown): Promise<Response> {
   }
 }
 
-export async function importExecute(body: unknown): Promise<Response> {
+/**
+ * Import anyway (L4a, handlers/checkedPeriod.ts), as on the Worker (executeImport `release`): the
+ * rows are rows that wait at a balance check, imported again. Their held sources are left out of
+ * matching and deleted once their rows are in; no row waits; and the write asks first when it
+ * changes a checked period, unless `confirm`.
+ */
+export interface ReleaseHeld {
+  sourceIds: number[]
+  confirm: boolean
+}
+
+export async function importExecute(body: unknown, release?: ReleaseHeld): Promise<Response> {
   try {
     const data = body as Record<string, unknown>
     const mapping = (data.mapping as Record<string, string>) || {}
@@ -395,6 +413,22 @@ export async function importExecute(body: unknown): Promise<Response> {
       'by_profile',
       profileId
     )) as Record<string, unknown>[]
+    // Import anyway plans its rows without their own held sources, and holds none of them again;
+    // any other import holds a row dated inside a checked period (L4a, shared/checkedPeriod.ts).
+    const released = new Set(release?.sourceIds ?? [])
+    const catalogSources = release
+      ? existingSources.filter((row) => !released.has(row.id as number))
+      : existingSources
+    const checkRead = db.transaction([ANCHORS_STORE, 'accounts'])
+    const checks = release
+      ? null
+      : await checksForAccounts(
+          {
+            anchors: checkRead.objectStore(ANCHORS_STORE) as never,
+            accounts: checkRead.objectStore('accounts'),
+          },
+          existingAccounts.map((a) => a.id as number)
+        )
     // The connection the rows came from, as the Import page names it.
     const source = importPageSourceOf(data.source)
     const importId =
@@ -440,7 +474,7 @@ export async function importExecute(body: unknown): Promise<Response> {
           transfer_date: t.transfer_date,
           transfer_group_id: t.transfer_group_id,
         })),
-        sources: existingSources
+        sources: catalogSources
           .filter((row) => typeof row.id === 'number')
           .map((row): ExistingImportSource => ({
             ...row,
@@ -460,6 +494,7 @@ export async function importExecute(body: unknown): Promise<Response> {
         reviews: existingReviews as unknown as ExistingTransferReview[],
       },
       {
+        checks,
         categoryTypes,
         // The names whose type the person picked by hand: their choice, as the rule set's roles.
         pickedCategoryTypes: data.pickedCategoryTypes,
@@ -504,6 +539,38 @@ export async function importExecute(body: unknown): Promise<Response> {
         },
         422
       )
+    }
+
+    // Rows that wait at a balance check (L4a): what the person reads about them, by check.
+    const accountNameOf = (id: number | null): string | null => {
+      if (id === null) return null
+      const found = existingAccounts.find((a) => a.id === id)
+      return found ? toStr(found.name) : null
+    }
+    // Import anyway changes a checked period only once the person says so (the soft lock), before
+    // anything is written; a dry run says what it would change. As on the Worker.
+    let releaseChanges: Record<string, unknown> = {}
+    if (release) {
+      const storedRows = new Map(
+        existingTxns
+          .filter((t) => typeof t.id === 'number')
+          .map((t) => [t.id as number, t as unknown as LedgerRow])
+      )
+      const { before, after } = planEffects(plan, storedRows)
+      const read = db.transaction([ANCHORS_STORE, 'accounts'])
+      const ledgers = await checksForAccounts(
+        {
+          anchors: read.objectStore(ANCHORS_STORE) as never,
+          accounts: read.objectStore('accounts'),
+        },
+        [...before, ...after].map((effect) => effect.accountId)
+      )
+      const refusal = checkChangeRefusal(ledgers, before, after, false)
+      if (refusal && !dryRun && !release.confirm) return json(refusal, 409)
+      releaseChanges = {
+        check_changes: refusal?.changes ?? [],
+        check_message: refusal?.error ?? null,
+      }
     }
 
     // Trim as well as lowercase: the row side trims its values, so an account stored as
@@ -558,6 +625,7 @@ export async function importExecute(body: unknown): Promise<Response> {
     const newlyCreatedAccounts: string[] = []
     const newlyCreatedCategories: string[] = []
     const imported: number[] = []
+    const heldSourceIds: number[] = []
     if (!dryRun) {
       for (const { record, amount, date } of startingBalanceUpdates) {
         // These accounts have no rows yet (shared/importRowChecks.ts), so an opening anchor one
@@ -689,7 +757,9 @@ export async function importExecute(body: unknown): Promise<Response> {
         toInsert.length > 0 ||
         plan.sourceUpdates.length > 0 ||
         plan.links.length > 0 ||
-        plan.reviews.length > 0
+        plan.reviews.length > 0 ||
+        plan.checkedPeriod.length > 0 ||
+        released.size > 0
       ) {
         // Insert every row with its source, update the sources (and transactions) of pending rows
         // that booked, and apply all account-balance adjustments inside ONE atomic IndexedDB
@@ -943,6 +1013,84 @@ export async function importExecute(body: unknown): Promise<Response> {
           })
         }
 
+        // Rows dated inside a checked period wait at the check (L4a), as on the Worker: each keeps
+        // its source as held, with no transaction, and a checked_period item names it.
+        const readingInput = {
+          categoryTypes,
+          pickedCategoryTypes: data.pickedCategoryTypes,
+          accountTypes,
+          approvedCategories: data.approvedCategories ?? data.createCategories,
+          handling: plan.handling,
+          defaultCurrency,
+          statement: Boolean(source.statement),
+          statementAccounts: Array.isArray(data.statementAccounts)
+            ? (data.statementAccounts as unknown[])
+            : null,
+          statementBanks: Array.isArray(data.statementBanks)
+            ? (data.statementBanks as unknown[])
+            : null,
+          defaultAccountId: data.account_id ? Number(data.account_id) : null,
+        }
+        for (const held of plan.checkedPeriod) {
+          const sourceId = (await sourceStore.add({
+            profile_id: profileId,
+            transaction_id: null,
+            side: held.source.side,
+            kind: source.kind,
+            source_ref: source.ref,
+            external_id: held.source.externalId,
+            posted_date: held.source.postedDate,
+            raw_amount: held.source.rawAmount,
+            raw_currency: held.source.rawCurrency,
+            raw_description: held.source.rawDescription,
+            raw_account: held.source.rawAccount,
+            raw_counterparty: held.source.rawCounterparty,
+            raw_type: held.source.rawType,
+            raw_category: held.source.rawCategory,
+            raw_row: held.source.rawRow,
+            raw_fingerprint: held.source.rawFingerprint,
+            occurrence: held.source.occurrence,
+            state: held.source.state,
+            status: 'held',
+            import_id: importId,
+            row_number: held.source.rowNumber,
+            created_at: now,
+            updated_at: now,
+          })) as number
+          heldSourceIds.push(sourceId)
+          await addReview({
+            ...checkedPeriodItemFields(held, readingOf(held, readingInput), accountNameOf),
+            first_transaction_id: null,
+            first_source_id: sourceId,
+            second_transaction_id: null,
+            second_source_id: null,
+            pair_key: checkedPeriodPairKey(sourceId),
+            decided_at: null,
+          })
+        }
+        // Import anyway: the rows now in end their wait. Their held sources and items go; a row
+        // the plan could not take keeps waiting.
+        if (release) {
+          // A row that booked a pending one is in too: its values are.
+          const settled = new Set([
+            ...plan.rows.map((r) => r.index),
+            ...plan.linked,
+            ...plan.duplicates,
+            ...plan.booked,
+          ])
+          for (const [index, sourceId] of release.sourceIds.entries()) {
+            if (!settled.has(index)) continue
+            const heldSource = (await sourceStore.get(sourceId)) as
+              Record<string, unknown> | undefined
+            if (heldSource?.profile_id !== profileId || heldSource.status !== 'held') continue
+            await sourceStore.delete(sourceId)
+            const item = (await reviewStore
+              .index('by_pair')
+              .get([profileId, checkedPeriodPairKey(sourceId)])) as { id: number } | undefined
+            if (item) await reviewStore.delete(item.id)
+          }
+        }
+
         const balances = new Map<number, number>()
         const missing = new Set<number>()
         const latest = await latestAnchorDays(
@@ -977,28 +1125,26 @@ export async function importExecute(body: unknown): Promise<Response> {
     }
 
     const newAccounts = plan.accounts.map((a) => a.name)
-    // Rows dated inside a checked period are imported, and the result says which checks they
-    // change and by how much (L3; from L4 on they are held for review instead), as on the Worker.
-    let checkChanges: ImportCheckChange[] = []
-    if (!dryRun && imported.length > 0) {
-      const read = db.transaction(['transactions', ANCHORS_STORE, 'accounts'])
-      const written: Array<{ id: number; effects: ReturnType<typeof localEffects> }> = []
-      for (const id of imported) {
-        const stored = await read.objectStore('transactions').get(id)
-        if (stored) written.push({ id, effects: localEffects(stored as never) })
+    // The rows that wait at a balance check, by check: the items written, or what a dry run says
+    // will wait.
+    let waitingAtChecks = previewWaitingList(plan.checkedPeriod, accountNameOf)
+    if (!dryRun) {
+      const items: TransferReviewRow[] = []
+      for (const sourceId of heldSourceIds) {
+        const item = (await db.getFromIndex(REVIEWS_STORE, 'by_pair', [
+          profileId,
+          checkedPeriodPairKey(sourceId),
+        ])) as TransferReviewRow | undefined
+        if (item) items.push(item)
       }
-      const checks = await checksForAccounts(
-        {
-          anchors: read.objectStore(ANCHORS_STORE) as never,
-          accounts: read.objectStore('accounts'),
-        },
-        written.flatMap((row) => row.effects.map((e) => e.accountId))
-      )
-      checkChanges = importCheckChanges(checks, written)
+      waitingAtChecks = checkedPeriodList(items, accountNameOf)
     }
     return json({
       imported: dryRun ? plan.rows.length : imported.length,
-      check_changes: checkChanges,
+      waiting_at_checks: waitingAtChecks,
+      already_waiting: plan.alreadyWaiting.length,
+      imported_indices: plan.rows.map((r) => r.index),
+      ...releaseChanges,
       skipped: plan.skipped.length,
       dry_run: dryRun,
       imported_ids: dryRun ? [] : imported,

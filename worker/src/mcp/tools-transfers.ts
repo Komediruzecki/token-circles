@@ -8,6 +8,8 @@ import {
   listTransferReviews,
   unlinkTransfer,
 } from '../transfer-reviews';
+import { importCheckedPeriod, listCheckedPeriod, skipCheckedPeriod } from '../checked-period';
+import { MAX_CHECKED_PERIOD_IDS, readCheckedPeriodRequest } from '../../../shared/checkedPeriod';
 
 // Transfers to check and linked transfers (shared/transferReviews.ts), as the review routes serve
 // them. The two tools that change data run as a dry run unless dryRun: false is sent, so an agent
@@ -93,6 +95,106 @@ defineTool({
       args.transactionId,
       args.dryRun
     );
+    if (status !== 200) throw new HttpError(status, String((body as { error: string }).error));
+    return body;
+  },
+});
+
+// Rows waiting at a balance check (L4a, shared/checkedPeriod.ts), as the review routes serve them.
+// Import anyway and Skip run as a dry run unless dryRun: false is sent.
+
+const waitingChoice = {
+  ids: z
+    .array(z.number().int().positive())
+    .min(1)
+    .max(MAX_CHECKED_PERIOD_IDS)
+    .optional()
+    .describe('The rows to act on, by their ids from list_rows_waiting_at_checks.'),
+  accountId: z
+    .number()
+    .int()
+    .positive()
+    .optional()
+    .describe("Act on every row waiting at one of this account's checks, instead of ids."),
+  asOfDate: z
+    .string()
+    .optional()
+    .describe('With accountId: only the rows waiting at the check of this day (YYYY-MM-DD).'),
+};
+
+function waitingRequest(args: {
+  ids?: number[];
+  accountId?: number;
+  asOfDate?: string;
+  dryRun: boolean;
+  confirmCheckChange?: boolean;
+}) {
+  const request = readCheckedPeriodRequest({
+    ids: args.ids,
+    account_id: args.accountId,
+    as_of_date: args.asOfDate,
+    dryRun: args.dryRun,
+    confirmCheckChange: args.confirmCheckChange === true,
+  });
+  if (!request.ok) throw new HttpError(400, Object.values(request.fields).join(' '));
+  return request.value;
+}
+
+defineTool({
+  name: 'list_rows_waiting_at_checks',
+  title: 'List rows waiting at a balance check',
+  description:
+    "Import rows that were not imported because they are dated inside a balance check: on or before an account's latest check that matched the count or was accepted, so importing them would change that check. Each row names its date, description, amount, accounts and the checks it waits at; the checks list says how many rows wait at each. Nothing of these rows is in the balances until import_rows_waiting_at_checks imports them, or skip_rows_waiting_at_checks skips them for good. accountId lists only the rows waiting at that account's checks.",
+  scope: 'read',
+  input: z
+    .object({
+      ...profileArg,
+      accountId: z.number().int().positive().optional().describe("Only this account's rows."),
+    })
+    .strict(),
+  handler: async (c, args, profileId) =>
+    guardSize(await listCheckedPeriod(c.env.DB, profileId, args.accountId ?? null)),
+});
+
+defineTool({
+  name: 'import_rows_waiting_at_checks',
+  title: 'Import rows waiting at a balance check anyway',
+  description:
+    'Import rows from list_rows_waiting_at_checks, by ids, or every row waiting at one account\'s checks (accountId, with asOfDate for one check). Each row is planned again against the data of today, as its import read it: it may link with a stored row as the other record of a transfer, or turn out to be in the app already. Importing changes the checks the rows are dated in: without confirmCheckChange the call refuses with the change in words, such as "This changes your 30 Nov 2026 check by 12.40. Change it anyway?", and a dry run lists every check change it would make. Send confirmCheckChange: true to go ahead. The counts are of the rows acted on. Runs as a dry run unless dryRun is false.',
+  scope: 'import',
+  input: z
+    .object({
+      ...profileArg,
+      ...waitingChoice,
+      confirmCheckChange: z
+        .boolean()
+        .default(false)
+        .describe('Go ahead although importing changes a balance check.'),
+      dryRun: z.boolean().default(true).describe('Show what importing does without doing it.'),
+    })
+    .strict(),
+  handler: async (c, args, profileId) => {
+    const { status, body } = await importCheckedPeriod(c.env.DB, profileId, waitingRequest(args));
+    if (status !== 200) throw new HttpError(status, String((body as { error: string }).error));
+    return body;
+  },
+});
+
+defineTool({
+  name: 'skip_rows_waiting_at_checks',
+  title: 'Skip rows waiting at a balance check',
+  description:
+    "Skip rows from list_rows_waiting_at_checks, by ids, or every row waiting at one account's checks (accountId, with asOfDate for one check). A skipped row is not imported, and later imports of its file skip it too: it is listed by list_deleted_sources, and restore_deleted_sources lets it come back with the next import. The counts are of the rows skipped. Runs as a dry run unless dryRun is false.",
+  scope: 'import',
+  input: z
+    .object({
+      ...profileArg,
+      ...waitingChoice,
+      dryRun: z.boolean().default(true).describe('Show what skipping does without doing it.'),
+    })
+    .strict(),
+  handler: async (c, args, profileId) => {
+    const { status, body } = await skipCheckedPeriod(c.env.DB, profileId, waitingRequest(args));
     if (status !== 200) throw new HttpError(status, String((body as { error: string }).error));
     return body;
   },

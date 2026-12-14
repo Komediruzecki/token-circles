@@ -44,8 +44,15 @@ import { enforce } from '../ratelimit';
 import * as db from '../db';
 import { resolveProfileBaseCurrency } from '../base-currency';
 import { recomputeBalancesForAccounts } from '../recompute-balances';
-import { defaultDriftCheck, importCheckChanges, rowEffects } from '../../../shared/balanceAnchors';
-import type { LedgerRow } from '../../../shared/balanceAnchors';
+import { checkChangeRefusal, defaultDriftCheck } from '../../../shared/balanceAnchors';
+import {
+  checkedPeriodItemFields,
+  checkedPeriodList,
+  planEffects,
+  previewWaitingList,
+  readingOf,
+} from '../../../shared/checkedPeriod';
+import type { TransferReviewRow } from '../../../shared/transferReviews';
 import { checksForAccounts } from '../anchors';
 import { GUARD_READ_COLUMNS, landed, rowsStillAsRead } from '../row-guard';
 import type { Guard } from '../recompute-balances';
@@ -345,6 +352,13 @@ export interface ExecuteImportInput {
    */
   statementBanks?: unknown;
   dryRun?: boolean;
+  /**
+   * Import anyway (L4a, worker/src/checked-period.ts), never a request's own field: the rows are
+   * rows that wait at a balance check, imported again. Their held sources are left out of matching
+   * and deleted once their rows are in; no row waits; and the write asks first when it changes a
+   * checked period (the soft lock), unless `confirm`. A dry run answers the change it would make.
+   */
+  release?: { sourceIds: number[]; confirm: boolean };
   approvedCategories?: any;
   defaultCurrency?: any;
   /**
@@ -487,6 +501,17 @@ export async function executeImport(
       WHERE profile_id = ?`,
     pid
   );
+  // Import anyway plans its rows without their own held sources, and holds none of them again.
+  const release = input.release ?? null;
+  const released = new Set(release?.sourceIds ?? []);
+  const catalogSources = release ? sources.filter((s) => !released.has(s.id)) : sources;
+  // A row dated inside a checked period waits at the check instead (L4a, shared/checkedPeriod.ts).
+  const checks = release
+    ? null
+    : await checksForAccounts(
+        DB,
+        accounts.map((a) => a.id)
+      );
 
   // The profile's rule set gives the account types and handling the request leaves out, so the
   // Import page, a Sync, the daily sheet sync, the v1 API and the MCP read a sheet alike.
@@ -506,10 +531,11 @@ export async function executeImport(
         ...t,
         imported: typeof t.import_id === 'string' && t.import_id !== '',
       })),
-      sources,
+      sources: catalogSources,
       reviews,
     },
     {
+      checks,
       categoryTypes: input.categoryTypes,
       pickedCategoryTypes: input.pickedCategoryTypes,
       accountTypes: fromRules.accountTypes,
@@ -619,11 +645,39 @@ export async function executeImport(
     // Pairs only: a held sub-account row waiting alone has its own finding (sub_account_held).
     to_check: plan.reviews.filter((review) => review.kind !== 'waiting').length,
   };
+  // Rows that wait at a balance check (L4a): what the person reads about them, by check.
+  const accountNameOf = (id: number | null): string | null =>
+    id === null ? null : (accounts.find((a) => a.id === id)?.name ?? null);
+  const waitingOutcome = {
+    already_waiting: plan.alreadyWaiting.length,
+    imported_indices: plan.rows.map((r) => r.index),
+  };
+  // Import anyway changes a checked period only once the person says so (the soft lock), before
+  // anything is written; a dry run says what it would change.
+  let releaseChanges: Record<string, unknown> = {};
+  if (release) {
+    const storedRows = new Map(stored.map((row) => [row.id, row]));
+    const { before, after } = planEffects(plan, storedRows);
+    const ledgers = await checksForAccounts(
+      DB,
+      [...before, ...after].map((effect) => effect.accountId)
+    );
+    const refusal = checkChangeRefusal(ledgers, before, after, false);
+    if (refusal && !dryRun && !release.confirm) return { status: 409, body: { ...refusal } };
+    releaseChanges = {
+      check_changes: refusal?.changes ?? [],
+      check_message: refusal?.error ?? null,
+    };
+  }
+
   if (dryRun) {
     return {
       status: 200,
       body: {
         imported: plan.rows.length,
+        waiting_at_checks: previewWaitingList(plan.checkedPeriod, accountNameOf),
+        ...waitingOutcome,
+        ...releaseChanges,
         skipped: plan.skipped.length,
         skipped_items: plan.skipped,
         warnings,
@@ -1098,31 +1152,127 @@ export async function executeImport(
   // two never diverge.
   await recomputeBalancesForAccounts(DB, [...accountIdByKey.values()]);
 
-  // Rows dated inside a checked period are imported, and the result says which checks they change
-  // and by how much (L3; from L4 on they are held for review instead).
-  const writtenIds = [...insertedByIndex.values()].map((ids) => ids.transactionId);
-  const written =
-    writtenIds.length === 0
-      ? []
-      : await db.all<LedgerRow & { id: number }>(
-          DB,
-          `SELECT id, type, amount, amount_local, account_id, transfer_account_id, date, transfer_date
-             FROM transactions WHERE id IN (SELECT value FROM json_each(?))`,
-          JSON.stringify(writtenIds)
-        );
-  const checkChanges = importCheckChanges(
-    await checksForAccounts(
-      DB,
-      written.flatMap((row) => [row.account_id, row.transfer_account_id])
-    ),
-    written.map((row) => ({ id: row.id, effects: rowEffects(row) }))
+  // Rows dated inside a checked period wait at the check (L4a): each keeps its source as held,
+  // with no transaction, and a checked_period item names it. The item reads the source's id with
+  // last_insert_rowid() in the same batch, for its key too (checkedPeriodPairKey).
+  const readingInput = {
+    categoryTypes: input.categoryTypes,
+    pickedCategoryTypes: input.pickedCategoryTypes,
+    accountTypes: input.accountTypes,
+    approvedCategories: input.approvedCategories,
+    handling: plan.handling,
+    defaultCurrency,
+    statement: Boolean(source.statement),
+    statementAccounts: Array.isArray(input.statementAccounts)
+      ? (input.statementAccounts as unknown[])
+      : null,
+    statementBanks: Array.isArray(input.statementBanks)
+      ? (input.statementBanks as unknown[])
+      : null,
+  };
+  const heldResults = await batchInGroups(
+    DB,
+    plan.checkedPeriod.map((held) => {
+      const item = checkedPeriodItemFields(held, readingOf(held, readingInput), accountNameOf);
+      return [
+        DB.prepare(
+          `INSERT INTO transaction_sources (profile_id, transaction_id, side, kind, source_ref,
+              external_id, posted_date, raw_amount, raw_currency, raw_description, raw_account,
+              raw_counterparty, raw_type, raw_category, raw_row, raw_fingerprint, occurrence, state,
+              status, import_id, row_number)
+            VALUES (?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'held', ?, ?)`
+        ).bind(
+          pid,
+          held.source.side,
+          source.kind,
+          source.ref,
+          held.source.externalId,
+          held.source.postedDate,
+          held.source.rawAmount,
+          held.source.rawCurrency,
+          held.source.rawDescription,
+          held.source.rawAccount,
+          held.source.rawCounterparty,
+          held.source.rawType,
+          held.source.rawCategory,
+          held.source.rawRow,
+          held.source.rawFingerprint,
+          held.source.occurrence,
+          held.source.state,
+          importId,
+          held.source.rowNumber
+        ),
+        DB.prepare(
+          `INSERT INTO transfer_reviews (profile_id, kind, status, first_transaction_id,
+              first_source_id, pair_key, proposed_from_account_id, proposed_to_account_id,
+              proposed_amount, proposed_currency, proposed_date, proposed_transfer_date,
+              proposed_description, reason, detail)
+            VALUES (?, ?, 'open', NULL, last_insert_rowid(), 'checked:' || last_insert_rowid(),
+              ?, ?, ?, ?, ?, NULL, ?, ?, ?)
+            ON CONFLICT(profile_id, pair_key) DO NOTHING`
+        ).bind(
+          pid,
+          item.kind,
+          item.proposed_from_account_id,
+          item.proposed_to_account_id,
+          item.proposed_amount,
+          item.proposed_currency,
+          item.proposed_date,
+          item.proposed_description,
+          item.reason,
+          item.detail
+        ),
+      ];
+    })
   );
+  const heldSourceIds = plan.checkedPeriod
+    .map((_, i) => Number(heldResults[2 * i]?.meta?.last_row_id))
+    .filter((id) => id > 0);
+  const waitingItems =
+    heldSourceIds.length === 0
+      ? []
+      : await db.all<TransferReviewRow>(
+          DB,
+          `SELECT * FROM transfer_reviews
+            WHERE profile_id = ? AND kind = 'checked_period'
+              AND first_source_id IN (SELECT value FROM json_each(?))`,
+          pid,
+          JSON.stringify(heldSourceIds)
+        );
+
+  // Import anyway: the rows now in end their wait. Their held sources and items go; a row the plan
+  // could not take keeps waiting.
+  if (release) {
+    // A row that booked a pending one is in too: its values are.
+    const settled = new Set([
+      ...plan.rows.map((r) => r.index),
+      ...plan.linked,
+      ...plan.duplicates,
+      ...plan.booked,
+    ]);
+    const done = release.sourceIds.filter((_, index) => settled.has(index));
+    if (done.length > 0) {
+      await DB.batch([
+        DB.prepare(
+          `DELETE FROM transfer_reviews
+            WHERE profile_id = ? AND kind = 'checked_period'
+              AND first_source_id IN (SELECT value FROM json_each(?))`
+        ).bind(pid, JSON.stringify(done)),
+        DB.prepare(
+          `DELETE FROM transaction_sources
+            WHERE profile_id = ? AND status = 'held' AND id IN (SELECT value FROM json_each(?))`
+        ).bind(pid, JSON.stringify(done)),
+      ]);
+    }
+  }
 
   return {
     status: 200,
     body: {
       imported,
-      check_changes: checkChanges,
+      waiting_at_checks: checkedPeriodList(waitingItems, accountNameOf),
+      ...waitingOutcome,
+      ...releaseChanges,
       skipped: plan.skipped.length,
       skipped_items: plan.skipped,
       warnings,

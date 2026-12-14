@@ -21,6 +21,12 @@ import {
 import { backfillSourceOf, minimalTombstone } from '../../shared/transactionSources';
 import { transferPairKey, waitingPairKey } from '../../shared/transferLinks';
 import { readReviewDetail, writeReviewDetail } from '../../shared/transferReviews';
+import {
+  CHECKED_PERIOD_KIND,
+  checkedPeriodPairKey,
+  namesOneRow,
+  remapCheckedPeriodDetail,
+} from '../../shared/checkedPeriod';
 
 /**
  * A review item's detail with its ids moved to the restored ones: the accounts a card top-up could
@@ -1140,10 +1146,10 @@ export async function restoreBackup(
     }
     // Review items and decisions follow their rows and sources to the new ids, the pair key made
     // again from the new source ids. One naming a source the file lacks is about rows that can no
-    // longer pair, and is left out. A waiting item names one row and no second source.
-    const oneRow = (row: Row) =>
-      row.kind === 'waiting' &&
-      (row.second_source_id === null || row.second_source_id === undefined);
+    // longer pair, and is left out. A waiting item, and a row waiting at a balance check (L4a),
+    // names one row and no second source.
+    const oneRow = (row: Row) => namesOneRow(row);
+    const waitsAtCheck = (row: Row) => row.kind === CHECKED_PERIOD_KIND;
     const reviews = data.transferReviews.filter(
       (row) =>
         sourceMap.has(Number(row.first_source_id)) &&
@@ -1166,10 +1172,17 @@ export async function restoreBackup(
         ),
         first_source_id: first,
         second_source_id: second,
-        pair_key: second === null ? waitingPairKey(first) : transferPairKey(first, second),
+        pair_key:
+          second !== null
+            ? transferPairKey(first, second)
+            : waitsAtCheck(row)
+              ? checkedPeriodPairKey(first)
+              : waitingPairKey(first),
         proposed_from_account_id: accountMap.get(Number(row.proposed_from_account_id)) ?? null,
         proposed_to_account_id: accountMap.get(Number(row.proposed_to_account_id)) ?? null,
-        detail: remapReviewDetail(row.detail, accountMap, categoryMap),
+        detail: waitsAtCheck(row)
+          ? remapCheckedPeriodDetail(row.detail, accountMap)
+          : remapReviewDetail(row.detail, accountMap, categoryMap),
       };
     });
     await insertRows('tag_rules', data.tagRules, (row, index) => ({
