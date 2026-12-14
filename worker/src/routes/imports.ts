@@ -44,6 +44,7 @@ import { enforce } from '../ratelimit';
 import * as db from '../db';
 import { resolveProfileBaseCurrency } from '../base-currency';
 import { recomputeBalancesForAccounts } from '../recompute-balances';
+import { defaultDriftCheck } from '../../../shared/balanceAnchors';
 import { localToday } from '../local-date';
 
 // Parse CSV text into headers + data rows. The implementation moved to shared/ so this and the
@@ -659,8 +660,18 @@ export async function executeImport(
     await DB.batch(
       plan.accounts.map((a) =>
         DB.prepare(
-          'INSERT INTO accounts (name, type, currency, balance, notes, profile_id, starting_balance, starting_date) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
-        ).bind(a.name, a.type, defaultCurrency, a.balance, '', pid, a.balance, a.balanceDate)
+          'INSERT INTO accounts (name, type, currency, balance, notes, profile_id, starting_balance, starting_date, drift_check) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+        ).bind(
+          a.name,
+          a.type,
+          defaultCurrency,
+          a.balance,
+          '',
+          pid,
+          a.balance,
+          a.balanceDate,
+          defaultDriftCheck(a.type)
+        )
       )
     );
     // Pick up the new ids. The planner never plans an account a name already has.

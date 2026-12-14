@@ -2,13 +2,25 @@
  * Accounts handlers — IndexedDB-backed implementations
  */
 import { checkAccountCreate, checkAccountEdit } from '../../../../../shared/accountSchema'
-import { ANCHOR_MESSAGES, openingReachesBalance } from '../../../../../shared/balanceAnchors'
-import { netWorthTimeline, snapshotDay } from '../../../../../shared/netWorthTimeline'
-import { isoDate } from '../../../utils/period'
+import {
+  accountAnchorSummary,
+  ANCHOR_MESSAGES,
+  anchorsInOrder,
+  checkDriftSettings,
+  defaultDriftCheck,
+  openingReachesBalance,
+} from '../../../../../shared/balanceAnchors'
+import {
+  netWorthTimeline,
+  snapshotDay,
+  snapshotsWithAnchors,
+} from '../../../../../shared/netWorthTimeline'
+import { isoDate, localToday } from '../../../utils/period'
 import { getLocalCurrency } from '../../api'
 import { ANCHORS_STORE, anchorsOfAccount } from '../anchorStore'
 import { BaseCurrencyConflictError, ensureBaseCurrency } from '../baseCurrency'
 import { AccountInUseError, getDB } from '../idb'
+import { saveLocalAnchors } from './anchors'
 import {
   adapter,
   currentProfileRecord,
@@ -21,19 +33,56 @@ import {
   targetProfileIdsFromHeaders,
 } from './helpers'
 import { normalizeAccount } from './normalize'
+import type { AnchorAccount, StoredAnchor } from '../../../../../shared/balanceAnchors'
+import type { AnchorSnapshot } from '../../../../../shared/netWorthTimeline'
 import type { BalanceSnapshot } from '../../../../../shared/netWorthTimeline'
 
 export async function accountsList(headers?: HeadersInit): Promise<Response> {
   const explicit = targetProfileIdsFromHeaders(headers)
-  if (explicit && explicit.length > 0) {
-    const db = await getDB()
-    const rows = (
-      await Promise.all(explicit.map((pid) => db.getAllFromIndex('accounts', 'by_profile', pid)))
-    ).flat()
-    return json(rows.map(normalizeAccount))
+  const db = await getDB()
+  const rows =
+    explicit && explicit.length > 0
+      ? (
+          await Promise.all(
+            explicit.map((pid) => db.getAllFromIndex('accounts', 'by_profile', pid))
+          )
+        ).flat()
+      : await adapter.listAccounts()
+  return json(await withAnchorSummaries(rows.map(normalizeAccount) as Array<Record<string, any>>))
+}
+
+/**
+ * Each account with what GET /api/accounts says about its anchors, as the Worker answers
+ * (shared/balanceAnchors.ts accountAnchorSummary): the latest anchor, how many wait in Balance
+ * checks, and current_balance, the latest balance anyone typed or saved.
+ */
+async function withAnchorSummaries(
+  accounts: Array<Record<string, any>>
+): Promise<Array<Record<string, any>>> {
+  const db = await getDB()
+  const out: Array<Record<string, any>> = []
+  for (const account of accounts) {
+    const anchors = anchorsInOrder(
+      (await db.getAllFromIndex(ANCHORS_STORE, 'by_account', account.id)) as StoredAnchor[]
+    )
+    let typed: { balance: number; day: string; at: string } | null = null
+    for (const entry of (await db.getAllFromIndex(
+      'balanceHistory',
+      'by_account',
+      account.id
+    )) as Array<Record<string, unknown>>) {
+      const raw = entry.recorded_at ?? entry.date
+      const at = typeof raw === 'string' ? raw : ''
+      if (typed === null || at > typed.at) {
+        typed = { balance: Number(entry.balance) || 0, day: snapshotDay(at, isoDate), at }
+      }
+    }
+    out.push({
+      ...account,
+      ...accountAnchorSummary(account as AnchorAccount, anchors, typed),
+    })
   }
-  const accts = await adapter.listAccounts()
-  return json(accts.map(normalizeAccount))
+  return out
 }
 
 export async function accountsCreate(body: unknown): Promise<Response> {
@@ -50,7 +99,16 @@ export async function accountsCreate(body: unknown): Promise<Response> {
     if (error instanceof BaseCurrencyConflictError) return json({ error: error.message }, 409)
     throw error
   }
-  const acct = { ...checked.value, currency, profile_id: await adapter.getCurrentProfileId() }
+  // The drift check starts off for a brokerage account until price feeds exist (decision 11).
+  const drift = checkDriftSettings(body)
+  if (!drift.ok) return refuse(drift.fields)
+  const acct = {
+    ...checked.value,
+    drift_tolerance: drift.value.drift_tolerance ?? null,
+    drift_check: drift.value.drift_check ?? defaultDriftCheck(checked.value.type),
+    currency,
+    profile_id: await adapter.getCurrentProfileId(),
+  }
   const id = await adapter.createAccount(
     acct as unknown as Parameters<typeof adapter.createAccount>[0]
   )
@@ -81,7 +139,9 @@ export async function accountsUpdate(
     console.error('[accountsUpdate] Validation failed', { id, body, fields: checked.fields })
     return refuse(checked.fields)
   }
-  const update: Record<string, unknown> = { ...checked.value }
+  const drift = checkDriftSettings(body)
+  if (!drift.ok) return refuse(drift.fields)
+  const update: Record<string, unknown> = { ...checked.value, ...drift.value }
   // A currency the edit changes has to be the base currency: another one is the 409.
   if (typeof update.currency === 'string') {
     try {
@@ -143,7 +203,23 @@ export async function accountsHistoryRecord(
   const accountId = idParam(params)
   if (!(await currentProfileRecord('accounts', accountId))) return notFound('Account')
   const id = await adapter.recordBalance(accountId, balance)
-  return json({ id, account_id: accountId, balance, date: new Date().toISOString() }, 201)
+  // From L3 on, "Record balance" also saves a balance anchor for today, as on the Worker.
+  const saved = await saveLocalAnchors(
+    accountId,
+    [{ as_of_date: localToday(), balance, holds: null, note: '', source: 'you', currency: null }],
+    false
+  )
+  const anchor = ((await saved.json()) as { anchors?: Array<{ id: number }> }).anchors?.[0]
+  return json(
+    {
+      id,
+      account_id: accountId,
+      balance,
+      date: new Date().toISOString(),
+      anchor_id: anchor ? anchor.id : null,
+    },
+    201
+  )
 }
 
 export async function accountsHistoryDelete(params: Record<string, string>): Promise<Response> {
@@ -183,7 +259,12 @@ export async function accountsTimeline(): Promise<Response> {
         balance: entry.balance as number,
       })
     }
-    return json(netWorthTimeline(snapshots))
+    // The balances saved as anchors (L3), "Enter today's balance" among them.
+    const anchors: AnchorSnapshot[] = []
+    for (const pid of pids) {
+      anchors.push(...((await db.getAllFromIndex(ANCHORS_STORE, 'by_profile', pid)) as never[]))
+    }
+    return json(netWorthTimeline(snapshotsWithAnchors(snapshots, anchors)))
   } catch (err) {
     return json({ error: (err as Error).message }, 500)
   }

@@ -196,3 +196,16 @@ export async function writeOpeningAnchors(
     })
   }
 }
+
+/** The anchors of each account named, oldest first, for the soft lock and the import report. */
+export async function anchorsForAccounts(
+  store: AnchorReader,
+  accountIds: Iterable<number | null | undefined>
+): Promise<Map<number, LocalAnchor[]>> {
+  const out = new Map<number, LocalAnchor[]>()
+  for (const id of new Set(accountIds)) {
+    if (typeof id !== 'number' || !Number.isInteger(id) || id <= 0) continue
+    out.set(id, await anchorsOfAccount(store, id))
+  }
+  return out
+}

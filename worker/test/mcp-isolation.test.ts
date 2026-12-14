@@ -34,6 +34,14 @@ const ARGS: Record<string, Record<string, unknown>> = {
   list_transfer_reviews: {},
   decide_transfer_review: { section: 'pair', action: 'keep_apart', dryRun: false },
   unlink_transfer: { transactionId: 97001, dryRun: false },
+  list_anchors: { accountId: 97003 },
+  add_anchors: {
+    accountId: 97003,
+    anchors: [{ date: '2026-04-01', balance: 1250 }],
+    dryRun: false,
+  },
+  accept_anchor: { accountId: 97003, anchorId: 1 },
+  list_balance_checks: {},
   get_bank_import_rules: {},
   upsert_bank_import_rules: {
     categoryRules: [{ category: 'Intruder', keywords: ['evil'] }],

@@ -2,6 +2,7 @@
  * Import handlers — IndexedDB-backed implementations
  */
 import { importedAccountTypeError } from '../../../../../shared/accountSchema'
+import { defaultDriftCheck } from '../../../../../shared/balanceAnchors'
 import {
   importOptionsWithRules,
   resolveEffectiveRules,
@@ -578,6 +579,9 @@ export async function importExecute(body: unknown): Promise<Response> {
           starting_balance: account.balance,
           starting_date: account.balanceDate,
           currency: defaultCurrency,
+          // The drift check starts off for a brokerage account (decision 11), as on the Worker.
+          drift_tolerance: null,
+          drift_check: defaultDriftCheck(account.type),
           profile_id: profileId,
           created_at: new Date().toISOString(),
         })

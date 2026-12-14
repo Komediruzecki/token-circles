@@ -61,6 +61,7 @@ export interface ContractApi {
 /** The kinds of row `ContractApi.stored` counts. */
 export const STORED_KINDS = [
   'accounts',
+  'balance anchors',
   'balance history',
   'bills',
   'budgets',

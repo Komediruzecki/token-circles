@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { defaultDriftCheck } from '../../../shared/balanceAnchors';
 import { defineTool } from './registry';
 import { executeImport } from '../routes/imports';
 import { recalcGoalsByCategory } from '../recalc-goals';
@@ -195,6 +196,8 @@ defineTool({
       bank_name: args.bankName ?? '',
       balance: args.startingBalance,
       starting_balance: args.startingBalance,
+      // The drift check starts off for a brokerage account until price feeds exist (decision 11).
+      drift_check: defaultDriftCheck(args.type),
       profile_id: profileId,
     });
     return { id: Number(res.meta.last_row_id), name: args.name };

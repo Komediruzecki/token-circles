@@ -61,6 +61,14 @@ export {
   accountsTimeline,
   accountsUpdate,
 } from './handlers/accounts'
+export {
+  anchorsAccept,
+  anchorsAdd,
+  anchorsDelete,
+  anchorsEdit,
+  anchorsList,
+  balanceChecks,
+} from './handlers/anchors'
 
 // Goals
 export { goalsContribute, goalsCreate, goalsDelete, goalsList, goalsUpdate } from './handlers/goals'

@@ -290,6 +290,34 @@ const routes: RouteDef[] = [
     handler: dispatch({ DELETE: (ctx) => h.accountsHistoryDelete(ctx.params) }),
   },
 
+  // ── Balance anchors (L3) ──
+  {
+    pattern: /^\/accounts\/(\d+)\/anchors$/,
+    methods: ['GET', 'POST'],
+    handler: dispatch({
+      GET: (ctx) => h.anchorsList(ctx.params),
+      POST: (ctx) => h.anchorsAdd(ctx.params, ctx.body, ctx.query),
+    }),
+  },
+  {
+    pattern: /^\/accounts\/(\d+)\/anchors\/(\d+)$/,
+    methods: ['PUT', 'DELETE'],
+    handler: dispatch({
+      PUT: (ctx) => h.anchorsEdit(ctx.params, ctx.body),
+      DELETE: (ctx) => h.anchorsDelete(ctx.params),
+    }),
+  },
+  {
+    pattern: /^\/accounts\/(\d+)\/anchors\/(\d+)\/accept$/,
+    methods: ['POST'],
+    handler: dispatch({ POST: (ctx) => h.anchorsAccept(ctx.params) }),
+  },
+  {
+    pattern: /^\/balance-checks$/,
+    methods: ['GET'],
+    handler: dispatch({ GET: () => h.balanceChecks() }),
+  },
+
   // ── Budgets ──
   {
     pattern: /^\/budgets$/,

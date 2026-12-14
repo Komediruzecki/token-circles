@@ -153,6 +153,7 @@ function apiFor(profile: number, partner: () => ContractApi, scope: Scope = 'act
 /** Each profile-scoped kind `stored` counts, by its object store. */
 const PROFILE_STORES: Partial<Record<StoredKind, string>> = {
   accounts: 'accounts',
+  'balance anchors': 'account_anchors',
   bills: 'bills',
   budgets: 'budgets',
   categories: 'categories',
