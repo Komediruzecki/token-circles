@@ -339,3 +339,18 @@
   font-weight: 600;
   color: var(--warning-text);
 }
+
+/* Under the redesign gate the add button sits at the bottom right with no lane on a phone, so the
+   page scrolls under it (AccountsPage.module.css). A card's Balance check and a listed check's
+   Open start at the left, under their words, clear of it, as the card's other tools do. */
+@media (max-width: 768px) {
+  :root[data-redesign] .card-line,
+  :root[data-redesign] .check-item {
+    justify-content: flex-start;
+  }
+
+  :root[data-redesign] .card-text,
+  :root[data-redesign] .check-text {
+    flex-basis: 100%;
+  }
+}

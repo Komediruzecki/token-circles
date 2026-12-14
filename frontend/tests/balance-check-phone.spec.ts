@@ -177,3 +177,43 @@ test.describe('balance checks, at 360 px', () => {
     await expect(page.getByTestId('balance-checks')).toHaveCount(0)
   })
 })
+
+test.describe('balance checks under the redesign gate, on a 390 px phone', () => {
+  test.use({ viewport: { width: 390, height: 844 } })
+
+  test("the card's Balance check and the list's Open stay clear of the add button", async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      localStorage.setItem('tc_redesign', '1')
+    })
+    await gotoServerlessZeroState(page, 'dashboard', 'onboarding-wizard')
+    await page.getByTestId('onboarding-skip').click()
+    await page.getByTestId('confirm-accept').click()
+    await expect(page.getByTestId('onboarding-wizard')).toHaveCount(0)
+    await seedCheckedAccount(page)
+    await page.evaluate(() => {
+      window.location.hash = 'accounts'
+    })
+    const open = page.getByTestId('balance-checks-open')
+    const check = page.getByTestId('account-balance-check-open')
+    await expect(open).toBeVisible({ timeout: 30_000 })
+    await expect(check).toBeVisible()
+
+    // A phone has no lane: the add button rests at the bottom right and the page scrolls under
+    // it. A control is clear of it at every scroll position when it ends left of the button's
+    // disc and the 6 px halo around it, the circle redesign/add-button-sweep.ts measures.
+    const discLeft = await page.getByTestId('orbit-add-btn').evaluate((el) => {
+      const box = el.getBoundingClientRect()
+      return box.left - 6
+    })
+    for (const control of [open, check]) {
+      const box = await control.boundingBox()
+      expect(box, 'the control is on the page').not.toBeNull()
+      const right = Math.round((box?.x ?? 0) + (box?.width ?? 0))
+      expect(right, `${await control.innerText()} ends at ${right}px`).toBeLessThanOrEqual(
+        Math.floor(discLeft)
+      )
+    }
+  })
+})
