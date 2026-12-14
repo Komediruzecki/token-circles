@@ -136,7 +136,7 @@ export default function Import() {
       leftOut: summary.leftOut,
       mirrored: summary.mirrored ?? '',
       excluded: summary.excluded ?? [],
-      checkChanges: summary.checkChanges ?? [],
+      waiting: summary.waiting ?? null,
     })
     const before = heldBefore
     heldBefore = null

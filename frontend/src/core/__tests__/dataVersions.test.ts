@@ -100,6 +100,18 @@ describe('tagsForPath', () => {
     expect(tagsForPath('/api/import-logs')).toEqual(['import-logs'])
   })
 
+  it('moves what an import moves when rows waiting at a balance check are imported anyway', () => {
+    // Import anyway writes the rows as an import does (L4a); Skip writes deleted rows' records,
+    // which the Import page lists under Deleted rows your imports skip.
+    expect(tagsForPath('/api/transfer-reviews/checked-period/import')).toEqual(
+      expect.arrayContaining(['transfer-reviews', ...tagsForPath('/api/import/execute')])
+    )
+    expect(tagsForPath('/api/transfer-reviews/checked-period/skip')).toEqual([
+      'transfer-reviews',
+      'transaction-sources',
+    ])
+  })
+
   it('moves only the goal when money is put towards it', () => {
     // A contribution raises the goal's saved amount and nothing else, in the worker and in the
     // local handler alike: no transaction row, no account balance. The table used to claim both,

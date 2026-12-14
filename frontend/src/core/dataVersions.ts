@@ -129,6 +129,10 @@ const ALSO_INVALIDATES: Record<string, readonly string[]> = {
  */
 const WRITES_THAT_ALSO_MOVE: readonly { path: RegExp; moves: string }[] = [
   { path: /^\/api\/import-logs\/[^/?]+/, moves: 'transactions' },
+  // Import anyway imports rows that waited at a balance check, as an import does; Skip makes them
+  // deleted rows, which the Import page lists (L4a).
+  { path: /^\/api\/transfer-reviews\/checked-period\/import/, moves: 'import' },
+  { path: /^\/api\/transfer-reviews\/checked-period\/skip/, moves: 'transaction-sources' },
 ]
 
 /**

@@ -185,6 +185,14 @@
   color: var(--text);
 }
 
+/* The rows waiting at the account's checks (WaitingRows.tsx): a block per check. */
+.waiting {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
 .lines {
   list-style: none;
   margin: 0;

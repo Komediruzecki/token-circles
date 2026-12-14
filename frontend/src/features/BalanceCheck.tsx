@@ -12,6 +12,10 @@
  *
  * Balance checks (BalanceChecksList) lists the flagged checks across the profile, on the Accounts
  * page. Both read the anchors API (worker/src/routes/anchors.ts, the local router's twin).
+ *
+ * The rows an import left out because they are dated inside one of the account's checks wait here
+ * too, by check, with Import anyway and Skip (L4a, WaitingRows.tsx), so they can be found again
+ * after a reload.
  */
 import { createResource, createSignal, createUniqueId, For, Show } from 'solid-js'
 import { checkDayLabel } from '../../../shared/balanceAnchors'
@@ -19,10 +23,13 @@ import { addDays } from '../../../shared/calendarMonths'
 import { Writable } from '../components/WriteGate'
 import { apiGet, apiPost, formatCurrency, toast } from '../core/api'
 import { plainMessage } from '../core/apiError'
+import { listWaiting } from '../core/checkedPeriod'
 import { entityVersion } from '../core/dataVersions'
 import { dialogFocus } from '../utils/dialogFocus'
 import styles from './BalanceCheck.module.css'
+import { WaitingRows } from './WaitingRows'
 import type { AnchorReport, AnchorView } from '../../../shared/balanceAnchors'
+import type { CheckedPeriodList } from '../../../shared/checkedPeriod'
 
 /** A flagged check as GET /api/balance-checks lists it: the check, and its account's name. */
 export type BalanceCheckItem = AnchorView & { account_name: string }
@@ -241,6 +248,14 @@ export function BalanceCheckDialog(props: { account: BalanceCheckAccount; onClos
     () => [props.account.id, entityVersion('accounts'), entityVersion('transactions')].join('|'),
     () => apiGet<AnchorReport>(`/api/accounts/${props.account.id}/anchors`)
   )
+  // The rows waiting at this account's checks: none when the list can't be read.
+  const [waiting, { refetch: refetchWaiting }] = createResource(
+    () =>
+      [props.account.id, entityVersion('transfer-reviews'), entityVersion('transactions')].join(
+        '|'
+      ),
+    () => listWaiting(props.account.id).catch((): CheckedPeriodList | null => null)
+  )
   const newestFirst = () => [...(report.latest?.anchors ?? [])].reverse()
   const latest = () => newestFirst()[0] as AnchorView | undefined
 
@@ -358,6 +373,35 @@ export function BalanceCheckDialog(props: { account: BalanceCheckAccount; onClos
                 <p class={styles.sub} data-test-id="balance-check-off">
                   Drift checks are off for this account, so its checks are never flagged.
                 </p>
+              </Show>
+
+              <Show when={(waiting.latest?.total ?? 0) > 0 ? waiting.latest : null} keyed>
+                {(list) => (
+                  <section
+                    class={styles.waiting}
+                    aria-labelledby={`${id}-waiting`}
+                    data-test-id="balance-check-waiting"
+                  >
+                    <h3 id={`${id}-waiting`} class={styles.listTitle}>
+                      Waiting at a balance check
+                    </h3>
+                    <p class={styles.sub}>
+                      An import left these rows out: importing them would change the check. Skip
+                      keeps a row out of later imports as well.
+                    </p>
+                    <For each={list.checks}>
+                      {(group) => (
+                        <WaitingRows
+                          lines={[group.message]}
+                          items={list.items.filter((item) => group.item_ids.includes(item.id))}
+                          all={{ account_id: group.account_id, as_of_date: group.as_of_date }}
+                          onActed={() => void refetchWaiting()}
+                          testId="balance-check-waiting-group"
+                        />
+                      )}
+                    </For>
+                  </section>
+                )}
               </Show>
 
               <h3 class={styles.listTitle}>Checks</h3>

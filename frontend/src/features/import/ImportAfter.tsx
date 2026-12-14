@@ -10,18 +10,19 @@
  * Sheet, a last row says whether the sheet is in Connected sources, where Sync reads it again, and
  * offers to save it there when it is not (keepSheet.ts).
  */
-import { createResource, createSignal, createUniqueId, For, Show } from 'solid-js'
-import { checkDayLabel } from '../../../../shared/balanceAnchors'
+import { createMemo, createResource, createSignal, createUniqueId, For, Show } from 'solid-js'
+import { waitingAtCheckLine } from '../../../../shared/checkedPeriod'
 import { Field, FormNotice, SubmitButton } from '../../components/form'
-import { api, toast } from '../../core/api'
+import { toast } from '../../core/api'
 import { plainMessage } from '../../core/apiError'
 import { listImportSources } from '../../core/importSources'
 import pageStyles from '../Import.module.css'
+import { WaitingRows } from '../WaitingRows'
 import { ImportBalances } from './ImportBalances'
 import { runFindingAction } from './importFlow'
 import styles from './ImportNotices.module.css'
 import { createKeepSheetForm, sourceForSheet } from './keepSheet'
-import type { ImportCheckChange } from '../../../../shared/balanceAnchors'
+import type { CheckedPeriodList } from '../../../../shared/checkedPeriod'
 import type { ImportIssue } from '../../../../shared/importPlan'
 import type { StoredAccount } from '../../core/balanceToday'
 import type { SheetToKeep } from './keepSheet'
@@ -44,8 +45,8 @@ export interface AfterImport {
   mirrored?: string
   /** Categories set to Excluded from totals in it that still count in totals (importFlow.ts). */
   excluded?: ImportIssue[]
-  /** Rows dated inside a checked period, per check they change (L3, importFlow.ts). */
-  checkChanges?: ImportCheckChange[]
+  /** Rows it left out because they are dated inside a checked period, by check (L4a, importFlow.ts). */
+  waiting?: CheckedPeriodList | null
 }
 
 /** Balances open by themselves up to this many accounts: one or two lines. */
@@ -123,9 +124,9 @@ export function ImportAfter(props: {
 
       <For each={props.after.excluded ?? []}>{(issue) => <ExcludedRow issue={issue} />}</For>
 
-      <For each={props.after.checkChanges ?? []}>
-        {(change) => <CheckChangeRow change={change} />}
-      </For>
+      <Show when={(props.after.waiting?.total ?? 0) > 0 ? props.after.waiting : null} keyed>
+        {(waiting) => <WaitingRow waiting={waiting} />}
+      </Show>
 
       <Show when={count() > 0}>
         <div class={styles.afterRow} data-test-id="import-after-balances">
@@ -182,55 +183,49 @@ export function ImportAfter(props: {
   )
 }
 
+/** What the waiting row says once, under its lines: why the rows are out, and where they wait. */
+export const WAITING_AFTER_IMPORT =
+  "Importing them would change the check, so they stay out until you choose. Skip keeps a row out of later imports as well. They also wait in the account's Balance check on Accounts."
+
 /**
- * Rows this import brought in dated inside a checked period (L3): they are in, and the row says
- * which check they change and by how much. Delete these rows takes them out again, as deleted
- * rows the next import skips, and the check is back as it was.
+ * Rows this import left out because each is dated inside a checked period (L4a): one line per
+ * check, each row with Import anyway and Skip, and both for all the rows. A row decided here
+ * leaves the list; the lines count what still waits.
  */
-function CheckChangeRow(props: { change: ImportCheckChange }) {
-  const [state, setState] = createSignal<'idle' | 'deleting' | 'done'>('idle')
-  const [error, setError] = createSignal<string | null>(null)
-  const label = () => checkDayLabel(props.change.as_of_date)
+function WaitingRow(props: { waiting: CheckedPeriodList }) {
+  const [decided, setDecided] = createSignal<ReadonlySet<number>>(new Set())
+  const items = () => props.waiting.items.filter((item) => !decided().has(item.id))
+  const lines = createMemo(() =>
+    props.waiting.checks.flatMap((group) => {
+      const rows = group.item_ids.filter((id) => !decided().has(id)).length
+      return rows === 0 ? [] : [waitingAtCheckLine(rows, group.as_of_date, group.account)]
+    })
+  )
   return (
-    <div class={styles.afterRow} data-test-id="import-after-check-change">
+    <div class={styles.afterRow} data-test-id="import-after-waiting">
       <div class={styles.text}>
-        <h3 class={styles.rowLabel}>Inside a balance check</h3>
-        <p class={styles.sub}>
-          {state() === 'done'
-            ? `Deleted. Your ${label()} check is back as it was.`
-            : props.change.message}
-        </p>
-        <Show when={error()}>
-          {(message) => (
-            <p class={styles.sub} role="alert">
-              {message()}
+        <h3 class={styles.rowLabel}>Waiting at a balance check</h3>
+        <Show
+          when={items().length > 0}
+          fallback={
+            <p class={styles.sub} data-test-id="import-after-waiting-done">
+              Nothing from this import waits at a check now.
             </p>
-          )}
+          }
+        >
+          <p class={styles.sub}>{WAITING_AFTER_IMPORT}</p>
         </Show>
       </div>
-      <Show when={state() !== 'done'}>
-        <button
-          type="button"
-          class={`${pageStyles.btn} ${pageStyles.btnSecondary} ${styles.action} ${styles.fingertip}`}
-          data-test-id="import-after-delete-rows"
-          disabled={state() === 'deleting'}
-          onClick={() => {
-            setState('deleting')
-            setError(null)
-            api
-              .bulkDeleteTransactions(props.change.transaction_ids, { confirmCheckChange: true })
-              .then(() => {
-                setState('done')
-                toast(`Deleted. Your ${label()} check is back as it was.`, 'success')
-              })
-              .catch((err: unknown) => {
-                setState('idle')
-                setError(plainMessage(err, "Couldn't delete the rows."))
-              })
-          }}
-        >
-          {state() === 'deleting' ? 'Deleting…' : 'Delete these rows'}
-        </button>
+      <Show when={items().length > 0}>
+        <div class={styles.rowBody}>
+          <WaitingRows
+            lines={lines()}
+            items={items()}
+            all={{ ids: items().map((item) => item.id) }}
+            onActed={(ids) => setDecided(new Set([...decided(), ...ids]))}
+            testId="import-after-waiting-rows"
+          />
+        </div>
       </Show>
     </div>
   )

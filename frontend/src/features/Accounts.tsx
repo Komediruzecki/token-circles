@@ -53,6 +53,7 @@ import {
 import { apiDelete, apiGet, formatCurrency, getLocalCurrency, showToast } from '../core/api'
 import { activeProfileId } from '../core/apiProfileScope'
 import { useAppState } from '../core/appStore'
+import { listWaiting } from '../core/checkedPeriod'
 import { entityVersion } from '../core/dataVersions'
 import { ACCOUNT_DELETE_LINE } from '../core/deleteDisclosure'
 import { headerAddsShown } from '../core/orbitAdd'
@@ -66,6 +67,7 @@ import { createAccountForm } from './accountForm'
 import styles from './AccountsPage.module.css'
 import { BalanceCheckDialog, BalanceChecksList } from './BalanceCheck'
 import checkStyles from './BalanceCheck.module.css'
+import type { CheckedPeriodList } from '../../../shared/checkedPeriod'
 import type { BalanceCheckItem } from './BalanceCheck'
 
 interface Account {
@@ -107,15 +109,18 @@ export default function Accounts() {
         entityVersion('accounts'),
         entityVersion('transactions'),
         entityVersion('profiles'),
+        entityVersion('transfer-reviews'),
       ].join('|')
     ),
     async () => {
-      const [accountsRes, txRes, profilesRes, checksRes] = await Promise.all([
+      const [accountsRes, txRes, profilesRes, checksRes, waitingRes] = await Promise.all([
         apiGet<Account[]>('/api/accounts'),
         apiGet<any>(`/api/transactions?limit=500`),
         apiGet<Array<{ id: number; name: string }>>('/api/profiles').catch(() => []),
         // The flagged balance checks of the active profile; none when the list can't be read.
         apiGet<{ checks: BalanceCheckItem[] }>('/api/balance-checks').catch(() => ({ checks: [] })),
+        // The rows an import left waiting at a check; none when the list can't be read.
+        listWaiting().catch((): CheckedPeriodList | null => null),
       ])
       const txList = Array.isArray(txRes) ? txRes : txRes?.transactions || txRes?.rows || []
       return {
@@ -123,6 +128,7 @@ export default function Accounts() {
         transactions: Array.isArray(txList) ? txList : [],
         profiles: profilesRes,
         checks: Array.isArray(checksRes?.checks) ? checksRes.checks : [],
+        waiting: waitingRes,
       }
     }
   )
@@ -133,6 +139,11 @@ export default function Accounts() {
   const transactions = () => accountsResource.latest?.transactions ?? []
   const profiles = () => accountsResource.latest?.profiles ?? []
   const balanceChecks = () => accountsResource.latest?.checks ?? []
+  /** How many rows wait at the checks of account `id` (L4a): its Balance check lists them. */
+  const waitingAt = (id: number) =>
+    (accountsResource.latest?.waiting?.items ?? []).filter((item) =>
+      item.checks.some((check) => check.account_id === id)
+    ).length
   // The account whose Balance check is open, or null. Checks are the active profile's: an account
   // of another profile in the household view has none to open from here.
   const [checking, setChecking] = createSignal<{ id: number; name: string } | null>(null)
@@ -458,6 +469,16 @@ export default function Accounts() {
                                   {account.flagged_anchors === 1
                                     ? '1 check to look at'
                                     : `${account.flagged_anchors} checks to look at`}
+                                </span>
+                              </Show>
+                              <Show when={waitingAt(account.id) > 0}>
+                                <span
+                                  class={checkStyles.cardFlag}
+                                  data-test-id="account-balance-check-waiting"
+                                >
+                                  {waitingAt(account.id) === 1
+                                    ? '1 row waiting at a check'
+                                    : `${waitingAt(account.id)} rows waiting at a check`}
                                 </span>
                               </Show>
                             </div>

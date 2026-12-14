@@ -53,8 +53,8 @@ import {
   filterCounts as filterCountsPure,
   visibleRowIndices as visibleRowIndicesPure,
 } from './previewFilter'
-import type { ImportCheckChange } from '../../../../shared/balanceAnchors'
 import type { ImportPlannerRules } from '../../../../shared/bankImport/rulesSpec'
+import type { CheckedPeriodList } from '../../../../shared/checkedPeriod'
 import type { ImportTypeHints, ImportValueType } from '../../../../shared/importCategoryTypes'
 import type { ImportHandling, ImportIssue, ImportIssueAction } from '../../../../shared/importPlan'
 import type {
@@ -269,10 +269,10 @@ export interface ImportSummary {
    */
   excluded?: ImportIssue[]
   /**
-   * Rows it brought in dated inside a checked period, per check: which check they change and by
-   * how much, each with Delete these rows (L3, shared/balanceAnchors.ts importCheckChanges).
+   * Rows it left out because each is dated inside a checked period, by the check they wait at,
+   * each with Import anyway and Skip (L4a, shared/checkedPeriod.ts).
    */
-  checkChanges?: ImportCheckChange[]
+  waiting?: CheckedPeriodList | null
 }
 
 /**
@@ -284,6 +284,18 @@ export function excludedToTurnOn(issues: unknown): ImportIssue[] {
   return (issues as ImportIssue[]).filter(
     (issue) => issue?.kind === 'excluded_counted' && issue.action?.method === 'PUT'
   )
+}
+
+/**
+ * The rows an import's answer left waiting at a balance check (L4a): the list it sent, or null
+ * when it sent none, or none wait.
+ */
+export function waitingOf(value: unknown): CheckedPeriodList | null {
+  if (!value || typeof value !== 'object') return null
+  const list = value as Partial<CheckedPeriodList>
+  if (!Array.isArray(list.items) || !Array.isArray(list.checks)) return null
+  const total = typeof list.total === 'number' ? list.total : list.items.length
+  return total > 0 ? { total, items: list.items, checks: list.checks } : null
 }
 
 /** What the page says when a finding asks for a change it does not make. */
@@ -2434,7 +2446,12 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
       // skipped as already-imported are named, and an all-duplicates run says
       // "nothing new" instead of a bare "Imported 0".
       const importedCount: number = data.imported ?? 0
-      const alreadyExisted: number = data.duplicates ?? 0
+      // Rows an earlier import left waiting at a balance check are found again, not imported
+      // before: the answer counts them among its duplicates.
+      const alreadyWaiting: number =
+        typeof data.already_waiting === 'number' ? data.already_waiting : 0
+      const alreadyExisted: number = Math.max(0, (data.duplicates ?? 0) - alreadyWaiting)
+      const waitingNow: number = waitingOf(data.waiting_at_checks)?.total ?? 0
       const invalidSkipped: number = data.skipped ?? 0
       // Rows linked into another row's transfer instead of coming in, and pairs left for review.
       const linkedCount: number = Array.isArray(data.linked_indices)
@@ -2442,7 +2459,13 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
         : 0
       const toCheck: number = typeof data.to_check === 'number' ? data.to_check : 0
       let text: string
-      if (importedCount === 0 && alreadyExisted > 0 && linkedCount === 0) {
+      if (
+        importedCount === 0 &&
+        alreadyExisted > 0 &&
+        linkedCount === 0 &&
+        alreadyWaiting === 0 &&
+        waitingNow === 0
+      ) {
         text =
           alreadyExisted === 1
             ? 'No new transactions. Its one row was imported before, so it was skipped.'
@@ -2455,6 +2478,8 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
           parts.push(`${linkedCount} linked into ${linkedCount === 1 ? 'a transfer' : 'transfers'}`)
         }
         if (toCheck > 0) parts.push(`${toCheck} ${toCheck === 1 ? 'pair' : 'pairs'} to check`)
+        if (waitingNow > 0) parts.push(`${waitingNow} waiting at a balance check`)
+        if (alreadyWaiting > 0) parts.push(`${alreadyWaiting} already waiting at a balance check`)
         if (dateSkipped > 0) parts.push(`${dateSkipped} outside date range`)
         text = `Imported ${importedCount} transaction${importedCount === 1 ? '' : 's'}${parts.length > 0 ? ` (${parts.join(', ')})` : ''}`
       }
@@ -2558,7 +2583,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
         leftOut,
         mirrored: mirroredAfterImport(data.issues, linkedCount, toCheck),
         excluded: excludedToTurnOn(data.issues),
-        checkChanges: Array.isArray(data.check_changes) ? data.check_changes : [],
+        waiting: waitingOf(data.waiting_at_checks),
         statements: statementRows.map((row) => ({
           bankId: row.bankId as BankId,
           currency: (row.meta.currency || getLocalCurrency()).toUpperCase(),
