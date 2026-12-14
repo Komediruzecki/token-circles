@@ -280,12 +280,37 @@ export function excludedToTurnOn(issues: unknown): ImportIssue[] {
   )
 }
 
+/** What the page says when a finding asks for a change it does not make. */
+export const FINDING_ACTION_REFUSED =
+  'Nothing was changed: the Import page only turns on Exclude from totals & charts for a category.'
+
+/**
+ * Whether `action` is the one change a finding may ask the page to make: PUT /api/categories/:id
+ * with exactly `{ exclude_from_totals: true }`, the switch Turn it on saves.
+ */
+export function isTurnOnAction(action: unknown): action is ImportIssueAction {
+  if (!action || typeof action !== 'object') return false
+  const { method, path, body } = action as Record<string, unknown>
+  if (method !== 'PUT' || typeof path !== 'string' || !/^\/api\/categories\/\d+$/.test(path)) {
+    return false
+  }
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return false
+  const keys = Object.keys(body)
+  return (
+    keys.length === 1 &&
+    keys[0] === 'exclude_from_totals' &&
+    (body as Record<string, unknown>).exclude_from_totals === true
+  )
+}
+
 /**
  * Runs the action a finding offers, through the route it names: Turn it on saves the category's
- * "Exclude from totals & charts" switch. Throws the route's refusal.
+ * "Exclude from totals & charts" switch. Any other action is refused before a request goes out.
+ * Throws the route's refusal, or the page's own.
  */
 export async function runFindingAction(action: ImportIssueAction): Promise<void> {
-  await apiPut(action.path, action.body)
+  if (!isTurnOnAction(action)) throw new ApiError(400, FINDING_ACTION_REFUSED)
+  await apiPut(action.path, { exclude_from_totals: true })
 }
 
 /**
