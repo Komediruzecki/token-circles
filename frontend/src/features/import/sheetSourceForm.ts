@@ -3,11 +3,11 @@
  *
  * The link and the name are checked with the rules both runtimes run
  * (shared/importSourceSchema.ts) before anything is sent. Saving reads the sheet once, to remember
- * its columns by name, then saves the source. A sheet an import has brought in before is saved with
- * the choices that import made (shared/importChoices.ts). A sheet that cannot be read, and a source either
- * runtime refuses, are marked under the field they are about. Both used to end in a toast ("Could
- * not fetch that sheet", "Could not save the source") with the link still in the field and no word
- * at it.
+ * its columns by name, then saves the source. A sheet an import has brought in before is saved
+ * with the columns and types that import chose (shared/importChoices.ts). A sheet that cannot be
+ * read, and a source either runtime refuses, are marked under the field they are about. Both used
+ * to end in a toast ("Could not fetch that sheet", "Could not save the source") with the link
+ * still in the field and no word at it.
  */
 import { freshImportTypes } from '../../../../shared/importCategoryTypes'
 import { rememberedImport } from '../../../../shared/importChoices'

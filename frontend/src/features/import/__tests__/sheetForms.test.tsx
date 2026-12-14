@@ -382,6 +382,45 @@ describe('Connected Sources: Add a sheet', () => {
     ])
   })
 
+  // F4: a sheet an import has brought in is saved with the choices that import made
+  // (shared/importChoices.ts): Means of Payment left unmapped and Groceries picked as excluded
+  // from totals, where a fresh read maps the column and types Groceries an expense.
+  it('saves a sheet an import has brought in with the columns and types that import chose', async () => {
+    const { apiFetch } = await import('../../../core/apiFetch')
+    const remembered = await apiFetch('/api/import-choices', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', 'X-Profile-Id': '1' },
+      body: JSON.stringify({
+        url: TYPED,
+        mapping: {
+          date: 'Date',
+          amount: 'Amount',
+          description: 'Description',
+          category: 'Category',
+          means_of_payment: '',
+        },
+        category_types: { Groceries: 'excluded', Salary: 'income' },
+        picked_types: ['Groceries'],
+      }),
+    })
+    expect(remembered.ok).toBe(true)
+    await openAdd()
+    type(urlInput(), TYPED)
+    submit(save())
+    await vi.waitFor(() => {
+      expect(byTestId('source-add-form')).toBeNull()
+    })
+    const [saved, ...rest] = await storedSources()
+    expect(rest).toEqual([])
+    expect(saved.mapping).toEqual({
+      date: 'Date',
+      amount: 'Amount',
+      description: 'Description',
+      category: 'Category',
+    })
+    expect(saved.category_types).toEqual({ Groceries: 'excluded', Salary: 'income' })
+  })
+
   it('names a sheet saved without a name a Google Sheet, and opens empty the next time', async () => {
     await openAdd()
     type(urlInput(), LEDGER)
