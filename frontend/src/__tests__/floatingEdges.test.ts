@@ -45,6 +45,11 @@ const FLOATING: ReadonlyArray<readonly [file: string, selector: string, what: st
     '.panel',
     'the redesigned dashboard header panels',
   ],
+  [
+    'components/GlobalUtility/GlobalUtilityHost.module.css',
+    '.panel',
+    'the app-wide lifted search and activity panels',
+  ],
   ['components/charts/charts.module.css', '.tooltip', 'the SVG dashboard chart tooltip'],
   [
     'components/CaptchaCheck.module.css',
@@ -205,6 +210,7 @@ const TEXT_ON_FLOATING: ReadonlyArray<readonly [file: string, inside: RegExp]> =
   ['components/SectionRail.module.css', /\.tip\b/],
   ['components/PasskeyNudge.module.css', /^\./],
   ['features/dashboardRedesign/HeaderPanel.module.css', /^\./],
+  ['components/GlobalUtility/GlobalUtilityHost.module.css', /^\./],
   ['components/charts/charts.module.css', /^\.tooltip/],
   ['components/CaptchaCheck.module.css', /^\.(?:bottomSheet|sheet)/],
 ]

@@ -34,6 +34,7 @@ export type SearchScope =
 
 export interface SearchPanelProps {
   focus: DashboardFocus
+  activePage?: string
   onSelectFocus: (focus: DashboardFocus) => void
   onClose: () => void
 }
@@ -212,7 +213,16 @@ function renderResultIcon(rec: SearchRecord) {
   )
 }
 
-function focusBoostScope(focus: DashboardFocus): SearchScope | null {
+function focusBoostScope(focus: DashboardFocus, activePage?: string): SearchScope | null {
+  if (activePage && activePage !== 'dashboard') {
+    if (activePage === 'accounts' || activePage === 'portfolio') return 'accounts'
+    if (activePage === 'budgets' || activePage === 'categories') return 'categories'
+    if (activePage === 'transactions' || activePage === 'counterparties') return 'transactions'
+    if (activePage === 'bills') return 'bills'
+    if (activePage === 'loans') return 'loans'
+    if (activePage === 'goals') return 'goals'
+    if (activePage === 'progress') return 'badges'
+  }
   if (focus === 'subscriptions') return 'bills'
   if (focus === 'wealth') return 'accounts'
   if (focus === 'progress') return 'badges'
@@ -837,7 +847,7 @@ export default function SearchPanel(props: SearchPanelProps) {
       }
       return pool.slice(0, MAX_RESULTS)
     }
-    const boosted = focusBoostScope(props.focus)
+    const boosted = focusBoostScope(props.focus, props.activePage)
     const pool =
       activeScope === 'all' ? allRecords() : allRecords().filter((rec) => rec.scope === activeScope)
 

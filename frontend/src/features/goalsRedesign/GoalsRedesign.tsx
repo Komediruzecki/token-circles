@@ -19,6 +19,7 @@ import { addMonths } from '../../../../shared/retirement'
 import { ChartFrame, ChartTooltip, scaleY } from '../../components/charts'
 import ConfirmButton from '../../components/ConfirmButton'
 import { Field, FormNotice, SubmitButton } from '../../components/form'
+import { GlobalHeaderActions } from '../../components/GlobalUtility/GlobalHeaderActions'
 import PageTitle from '../../components/PageTitle'
 import { Writable } from '../../components/WriteGate'
 import {
@@ -448,6 +449,7 @@ export default function GoalsRedesign() {
               </button>
             </Show>
           </Writable>
+          <GlobalHeaderActions page="goals" />
         </div>
       </header>
 

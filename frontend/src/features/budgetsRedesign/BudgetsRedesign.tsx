@@ -32,6 +32,7 @@ import { toCents } from '../../../../shared/money'
 import { getCategorySvg } from '../../components/CategoryIcon'
 import { ChartFrame, ChartTooltip, scaleX, scaleY } from '../../components/charts'
 import { Field, FormNotice, SubmitButton } from '../../components/form'
+import { GlobalHeaderActions } from '../../components/GlobalUtility/GlobalHeaderActions'
 import PageTitle from '../../components/PageTitle'
 import PeriodOrbit from '../../components/PeriodOrbit'
 import { Writable } from '../../components/WriteGate'
@@ -940,6 +941,7 @@ export default function BudgetsRedesign() {
                 Copy {monthParts().prevShort}
               </button>
             </Writable>
+            <GlobalHeaderActions page="budgets" />
           </div>
         </header>
       </div>

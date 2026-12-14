@@ -28,6 +28,7 @@ import {
 import { ChartFrame, ChartTooltip, scaleY } from '../../components/charts'
 import ConfirmButton from '../../components/ConfirmButton'
 import { createForm, Field, FormNotice, SubmitButton } from '../../components/form'
+import { GlobalHeaderActions } from '../../components/GlobalUtility/GlobalHeaderActions'
 import NumberField from '../../components/NumberField'
 import PageTitle from '../../components/PageTitle'
 import { Writable, WriteForm } from '../../components/WriteGate'
@@ -715,6 +716,7 @@ export default function RetirementRedesign() {
               Reset defaults
             </button>
           </Writable>
+          <GlobalHeaderActions page="retirement" />
         </div>
       </header>
 

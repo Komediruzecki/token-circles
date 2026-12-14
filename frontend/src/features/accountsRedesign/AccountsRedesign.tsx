@@ -17,6 +17,7 @@ import { createMemo, createSignal, For, Show } from 'solid-js'
 import { takesCreditLine } from '../../../../shared/accountSchema'
 import { formatDate } from '../../../../shared/dateFormat'
 import { Field, FormNotice, SubmitButton } from '../../components/form'
+import { GlobalHeaderActions } from '../../components/GlobalUtility/GlobalHeaderActions'
 import PageTitle from '../../components/PageTitle'
 import { Writable } from '../../components/WriteGate'
 import {
@@ -554,6 +555,7 @@ export default function AccountsRedesign() {
               </button>
             </Show>
           </Writable>
+          <GlobalHeaderActions page="accounts" />
         </div>
 
         <Show when={mobileSearchOpen() || searchQuery().length > 0}>

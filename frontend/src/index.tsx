@@ -2,6 +2,7 @@
 import './styles/index.css'
 import { installPwaInstallListeners, registerServiceWorker } from '@pwa-kit'
 import { render } from 'solid-js/web'
+import { preloadGlobalUtilityIfShown } from './components/GlobalUtility/lazyGlobalUtility'
 import { preloadOrbitAddIfShown } from './components/OrbitAdd/lazyOrbitAdd'
 import { preloadOrbitRailIfShown } from './components/OrbitRail/lazyOrbitRail'
 import { consumeAccessClearedRedirect } from './core/accessCleared'
@@ -42,6 +43,7 @@ preloadOrbitRailIfShown()
 // The add button and its fan, on every width, asked for the same way (lazyOrbitAdd.ts). Until it is
 // in, and if it never comes, App draws the quick-add button in its place.
 preloadOrbitAddIfShown()
+preloadGlobalUtilityIfShown()
 
 // `beforeinstallprompt` fires early and is never replayed, and the event itself is the only
 // handle on the native install sheet — miss it and the app can never offer installation at all.
