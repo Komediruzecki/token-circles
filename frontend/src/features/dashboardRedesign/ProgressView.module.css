@@ -5,6 +5,7 @@
 .grid {
   display: grid;
   grid-template-columns: repeat(12, minmax(0, 1fr));
+  align-items: stretch;
   gap: 16px;
   min-width: 0;
 }
@@ -13,7 +14,18 @@
   grid-column: span 8;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
+}
+
+.stepsCol > section {
+  flex: 1 1 auto;
+  height: 100%;
+  margin-bottom: 0;
+  border-radius: 12px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
 }
 
 .streakCol {
@@ -30,30 +42,79 @@
   color: var(--text-secondary);
 }
 
+.streakBody {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 12px;
+  flex: 1 1 auto;
+}
+
+.streakTop {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.streakRing {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  border: 2px solid var(--primary);
+  background: var(--bg-secondary);
+  flex-shrink: 0;
+}
+
 .streakValue {
   font-family: var(--font-display);
-  font-size: 26px;
+  font-size: 18px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   color: var(--text-primary, var(--text));
-  line-height: 1.2;
+  line-height: 1;
+}
+
+.streakUnit {
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+  margin-top: 2px;
+}
+
+.streakCopy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.streakHeading {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-primary, var(--text));
 }
 
 .streakSub {
-  margin: 6px 0 14px;
-  font-size: 13px;
+  margin: 0;
+  font-size: 12px;
   color: var(--text-secondary);
+  line-height: 1.4;
 }
 
 .monthDots {
   display: grid;
   grid-template-columns: repeat(12, minmax(0, 1fr));
-  gap: 6px;
-  margin-bottom: 12px;
+  gap: 5px;
 }
 
 .monthDot {
-  height: 10px;
+  height: 8px;
   border-radius: 999px;
   background: var(--surface-hover, var(--bg-secondary));
   border: 1px solid var(--border);
@@ -218,6 +279,18 @@
   .stepsCol,
   .streakCol {
     grid-column: span 12;
+  }
+
+  .streakBody {
+    flex-direction: row;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px 20px;
+  }
+
+  .monthDots {
+    flex: 1 1 200px;
+    max-width: 320px;
   }
 
   .circlesRow {

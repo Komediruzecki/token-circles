@@ -124,30 +124,42 @@ export default function ProgressView(props: ProgressViewProps) {
               : 'Every streak mark reached.'
             : 'Three entries in a month starts your streak.'
         }
+        headerAction={
+          <a href="#progress" class={styles.ctaLink}>
+            Open Progress
+          </a>
+        }
         testId="progress-streak-card"
         class={styles.streakCol}
       >
-        <div class={styles.streakValue} data-test-id="progress-streak-value">
-          {streakLabel(currentStreak())}
+        <div class={styles.streakBody}>
+          <div class={styles.streakTop}>
+            <span class={styles.streakRing} aria-hidden="true">
+              <span class={styles.streakValue}>{currentStreak()}</span>
+              <span class={styles.streakUnit}>mo</span>
+            </span>
+            <div class={styles.streakCopy}>
+              <span class={styles.streakHeading} data-test-id="progress-streak-value">
+                {streakLabel(currentStreak())}
+              </span>
+              <p class={styles.streakSub}>
+                {currentStreak() > 0
+                  ? 'Tracked months in a row up to this month or last.'
+                  : 'Nothing expires when you miss a month.'}
+              </p>
+            </div>
+          </div>
+          <div class={styles.monthDots} aria-hidden="true">
+            <For each={Array.from({ length: 12 }, (_, i) => i)}>
+              {(i) => (
+                <span
+                  class={styles.monthDot}
+                  classList={{ [styles.monthDotLit]: i < Math.min(12, currentStreak()) }}
+                />
+              )}
+            </For>
+          </div>
         </div>
-        <p class={styles.streakSub}>
-          {currentStreak() > 0
-            ? 'Tracked months in a row up to this month or last.'
-            : 'Nothing expires or resets harshly when you miss a month.'}
-        </p>
-        <div class={styles.monthDots} aria-hidden="true">
-          <For each={Array.from({ length: 12 }, (_, i) => i)}>
-            {(i) => (
-              <span
-                class={styles.monthDot}
-                classList={{ [styles.monthDotLit]: i < Math.min(12, currentStreak()) }}
-              />
-            )}
-          </For>
-        </div>
-        <a href="#progress" class={styles.ctaLink}>
-          Open full Progress page
-        </a>
       </DashboardCard>
 
       <DashboardCard

@@ -1,0 +1,208 @@
+/* Overview bottom badge strip: circular streak token button on the left, larger interactive
+   medallions in the middle with native tilt/orbit/glow hover feedback, and integrated trailing
+   See all button. */
+
+.strip {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 14px 18px;
+  background: var(--card-bg);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  min-width: 0;
+}
+
+.streakCircle {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  border: 2px solid var(--primary);
+  background: var(--bg-secondary);
+  color: var(--text-primary, var(--text));
+  cursor: pointer;
+  flex-shrink: 0;
+  transition:
+    background-color var(--motion-fast, 120ms) var(--ease-standard, cubic-bezier(0.22, 1, 0.36, 1)),
+    border-color var(--motion-fast, 120ms) var(--ease-standard, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+.streakCircle:hover {
+  background: var(--surface-hover, var(--bg-secondary));
+  border-color: var(--primary-hover, var(--primary));
+}
+
+.streakCircle:active {
+  transition-duration: 0ms;
+}
+
+.streakCircle:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.streakValue {
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  color: var(--text-primary, var(--text));
+}
+
+.streakUnit {
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+  margin-top: 3px;
+}
+
+.divider {
+  width: 1px;
+  height: 38px;
+  background: var(--border);
+  flex-shrink: 0;
+}
+
+.shelf {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-x: auto;
+  padding: 6px 4px;
+  scrollbar-width: none;
+}
+
+.shelf::-webkit-scrollbar {
+  display: none;
+}
+
+.badgeBtn {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text-primary, var(--text));
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color var(--motion-fast, 120ms)
+    var(--ease-standard, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+.badgeBtn:hover {
+  background: var(--surface-hover, var(--bg-secondary));
+}
+
+.badgeBtn:active {
+  transition-duration: 0ms;
+}
+
+.badgeBtn:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.badgeLabel {
+  max-width: 82px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.badgeBtn:hover .badgeLabel {
+  color: var(--text-primary, var(--text));
+}
+
+.emptyText {
+  flex: 1 1 auto;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.seeAllBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--primary-text);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color var(--motion-fast, 120ms)
+    var(--ease-standard, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+.seeAllBtn:hover {
+  background: var(--surface-hover, var(--bg-secondary));
+}
+
+.seeAllBtn:active {
+  transition-duration: 0ms;
+}
+
+.seeAllBtn:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+@media (max-width: 768px) {
+  .strip {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    grid-template-areas:
+      'streak action'
+      'shelf shelf';
+    align-items: center;
+    gap: 10px 12px;
+    padding: 14px;
+  }
+
+  .streakCircle {
+    grid-area: streak;
+  }
+
+  .divider {
+    display: none;
+  }
+
+  .seeAllBtn {
+    grid-area: action;
+    justify-self: end;
+    min-height: 44px;
+  }
+
+  .shelf,
+  .emptyText {
+    grid-area: shelf;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .streakCircle,
+  .badgeBtn,
+  .seeAllBtn {
+    transition: none;
+  }
+}
