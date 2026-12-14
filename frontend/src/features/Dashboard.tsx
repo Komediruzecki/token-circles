@@ -122,12 +122,19 @@ export default function Dashboard() {
     return parseTagIdParam(params.get('tag') ?? params.get('tagId'))
   }
   const [selectedTagId, setSelectedTagId] = createSignal<number | null>(readDashboardHashTagId())
+  // The tag joins whatever else the address holds: the period store keeps the period there
+  // (`#dashboard?period=2026-07&tag=3`), and a replaceState fires no hashchange to put it back.
   const syncDashboardTagHash = (id: number | null) => {
     const raw = window.location.hash.replace(/^#/, '')
     const q = raw.indexOf('?')
     const route = q < 0 ? raw : raw.slice(0, q)
     if (route !== '' && route !== 'dashboard') return
-    const next = id !== null ? `#dashboard?tag=${id}` : '#dashboard'
+    const params = new URLSearchParams(q < 0 ? '' : raw.slice(q + 1))
+    params.delete('tagId')
+    if (id !== null) params.set('tag', String(id))
+    else params.delete('tag')
+    const query = params.toString()
+    const next = query ? `#dashboard?${query}` : '#dashboard'
     if (window.location.hash !== next) {
       history.replaceState(history.state, '', next)
     }
