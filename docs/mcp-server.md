@@ -149,7 +149,15 @@ kind, each with a `message`, the `rows` it is about (indices into the file's row
 
 - read differently from the Type column (`group: "read_differently"`): an expense into one of your
   accounts imports as a transfer, a transfer to a category as an expense in it, a refund with its
-  columns swapped as income into its account;
+  columns swapped as income into its account. An income whose Category is one of your accounts
+  and whose Means of Payment is another imports as a transfer from the Category's account into
+  the Means of Payment's (`kind: "income_from_account"`), as an expense into an account already
+  did. A row that moves money between a bank account and its own sub-account (a pocket, a vault,
+  a Pro account, a crypto wallet) is never income or spending: it imports as a transfer when you
+  have an account for the sub-account (`kind: "sub_account_move"`); otherwise it is the second leg
+  of the move that funded it when that move is in the file or the app, and without one it files
+  under Sub-account moves, a category kept out of totals, and waits in the transfers to check
+  (`kind: "sub_account_held"`);
 - linked moves, the same move recorded twice, once from each account (`kind: "mirrored_move"`):
   two rows with the same accounts, currency and amount, dated at most 2 days apart, each the
   other's only candidate. They become one transfer that keeps both rows' source records: the
@@ -163,16 +171,26 @@ kind, each with a `message`, the `rows` it is about (indices into the file's row
   that could pair with more than one other, a pair filed under a category that counts in totals,
   card top-ups, and pairs before `autoLinkFrom`. Both rows import as they are, `toCheck` counts
   the pairs, and `list_transfer_reviews` lists them;
-- notes (`group: "notes"`): rows skipped as imported before under an older reading, and Means of
-  Payment values that name no account.
+- notes (`group: "notes"`): rows skipped as imported before under an older reading, Means of
+  Payment values that name no account, and rows that file under a category set to `excluded`
+  that still counts in totals (`kind: "excluded_counted"`). That finding names the `category`
+  and carries an `action`: `PUT /api/categories/{id}` with `{ "exclude_from_totals": true }`
+  turns the category's Exclude from totals & charts on. The import never changes a category
+  itself.
 
 `handling` in the response is how the rows were read. Next to its keyword and transfer rules, a
-profile's rule set can hold three parts a sheet import reads, set with `upsert_bank_import_rules`:
+profile's rule set can hold four parts an import reads, set with `upsert_bank_import_rules`:
 
 - `nameRoles`: whether a value in the Category or Means of Payment column is an `account`, an
-  `income` or an `expense` category, as the Map columns step asks it. The Import page and a saved
-  sheet's Sync and daily sync type those names that way. A name it calls an account becomes one
-  when a row moves money into or out of it, even where the profile has a category of that name;
+  `income` or an `expense` category, or `excluded`, as the Map columns step asks it. The Import
+  page and a saved sheet's Sync and daily sync type those names that way. A name it calls an
+  account becomes one when a row moves money into or out of it, even where the profile has a
+  category of that name. A row filed under an `excluded` name keeps its own type, from its Type
+  column or its amount's sign, and moves balances as usual; the category stays out of totals and
+  charts. A category the import creates for it gets Exclude from totals & charts on; an existing
+  one with the switch off stays as it is, and the import says so (`excluded_counted`). This
+  upload and `create_transactions` read only the `excluded` roles, for a category the profile has
+  or one `autoCreateCategories: true` lets the upload create;
 - `accountTypes`: the type an account the import creates gets (`giro`, `savings`, `ib`, `cash`,
   `credit`);
 - `handling`: the settings above (`accountInCategory`, `transferWithCategory`, `swappedColumns`,
@@ -180,7 +198,17 @@ profile's rule set can hold three parts a sheet import reads, set with `upsert_b
   which imports both rows of every pair and only names them (`keep-one`, the setting before
   linking, is read as `link`); `linkWindowDays` (default 2) and `reviewWindowDays` (default 5),
   0 to 14 days; `autoLinkFrom`, a day as YYYY-MM-DD before which pairs wait for review instead
-  of linking on their own.
+  of linking on their own;
+- `subAccountPhrases`: more wording that marks a row as a move between a bank account and its own
+  sub-account, on top of each bank's built-in wording. A phrase matches the start of a row's
+  description without case, and ends where a word ends; `<CCY>` stands for a currency code in
+  capitals and `<name>` for the sub-account's name: `"To <CCY> <name>"`, `"Move to savings"`. At
+  most 100 phrases of up to 120 characters, each with two letters of its own wording at least.
+  Revolut's built-in wording is `To <CCY>`, `From <CCY>`, `To pocket`, `From pocket`,
+  `Pro to Personal`, `Personal to Pro`, `Transfer to Revolut Digital Assets` and
+  `Transfer from Revolut Digital Assets`; the other banks have none yet. A bank's wording applies
+  to rows of its statements and of accounts whose name or bank names it; the rule set's applies
+  to every row with an account. `test_bank_import_rules` shows which phrase each sample matches.
 
 Every import of the profile reads `accountTypes` and `handling`, this one and `create_transactions`
 included; a value the request gives wins. A part you leave out of `upsert_bank_import_rules` keeps
@@ -211,7 +239,10 @@ Payment and amount instead.
 that may be one move) and `card_wallet` (a card top-up the bank booked to one account while a
 wallet recorded the money arriving). Each item names both rows, the transfer linking would make,
 the reason in words, and whether it is `suggested`, which is what deciding a section "as
-suggested" takes.
+suggested" takes. A third kind, `waiting`, names one row: a sub-account row with no account for
+the sub-account and no move to pair with yet. It sits under Sub-account moves, out of totals,
+until an import brings the move that funded it, which links the two and closes the item. A
+waiting item cannot be linked by hand; keep it apart or dismiss it.
 
 `decide_transfer_review` decides one item by `id`, or every suggested item of a `section`:
 
