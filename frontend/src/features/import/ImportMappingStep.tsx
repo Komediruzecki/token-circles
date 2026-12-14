@@ -57,6 +57,13 @@ export function ImportMappingStep(props: { flow: ImportFlow; embedded?: boolean 
             </p>
           )}
         </Show>
+        {/* A sheet an import brought in before starts from that import's choices (F4). */}
+        <Show when={flow.activeImportTab() === 'google-sheets' && flow.rememberedChoices()}>
+          <p class={styles.mappingSource} data-test-id="import-map-remembered">
+            Filled in from your last import of this sheet. What you change here is remembered for
+            next time.
+          </p>
+        </Show>
         <Show when={sheets()}>
           {(names) => (
             <div

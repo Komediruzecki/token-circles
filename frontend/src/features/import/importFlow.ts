@@ -19,6 +19,7 @@ import {
   freshImportTypes,
   syncTypes,
 } from '../../../../shared/importCategoryTypes'
+import { mappingByHeader, rememberedImport } from '../../../../shared/importChoices'
 import { issueMessagesForLog, skippedRowsForLog } from '../../../../shared/importLogDetails'
 import { readImportHandling } from '../../../../shared/importPlan'
 import { readSheetUrl, SHEET_EMPTY } from '../../../../shared/importSourceSchema'
@@ -56,6 +57,7 @@ import {
 import type { ImportPlannerRules } from '../../../../shared/bankImport/rulesSpec'
 import type { CheckedPeriodList } from '../../../../shared/checkedPeriod'
 import type { ImportTypeHints, ImportValueType } from '../../../../shared/importCategoryTypes'
+import type { ImportChoicesRecord } from '../../../../shared/importChoices'
 import type { ImportHandling, ImportIssue, ImportIssueAction } from '../../../../shared/importPlan'
 import type {
   BankId,
@@ -549,6 +551,10 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
   const [sheetUrl, setSheetUrl] = createSignal<string>('')
   const [sheetResult, setSheetResult] = createSignal<SheetResult | null>(null)
   const [sheetNames, setSheetNames] = createSignal<string[]>([])
+  // The choices the last import of this sheet's tab made (shared/importChoices.ts), read with the
+  // sheet: Map columns, Sync and Fetch & preview start from them. Null for a sheet no import has
+  // remembered yet.
+  const [rememberedChoices, setRememberedChoices] = createSignal<ImportChoicesRecord | null>(null)
 
   // Paste CSV state
   const [pastedText, setPastedText] = createSignal('')
@@ -948,6 +954,12 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
     // A banner about the previous step must not follow the user onto this one.
     setResultMessage(null)
     setActiveStep('mapping')
+    // A sheet an import has brought in before starts from every choice that import made.
+    const remembered = rememberedChoices()
+    if (remembered && activeImportTab() === 'google-sheets' && sheetResult()) {
+      applyRememberedChoices(remembered)
+      return
+    }
     const mapping = autoDetectMapping(headers)
     setColumnMapping(mapping)
 
@@ -979,6 +991,84 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
      */
     const types = syncTypes(currentRows(), resolved, savedCategoryTypes, typeHints())
     if (types) typesAfresh(types)
+  }
+
+  /**
+   * Start from the choices the last import of this sheet made (shared/importChoices.ts): its
+   * columns, its types with the ones picked by hand, each account's type, starting balance and
+   * date, the tracking start date and the handling picked on the preview. A value the sheet gained
+   * since is typed as a fresh import types it. The person can change any of them, and this import
+   * keeps the change (rememberChoices).
+   */
+  const applyRememberedChoices = (choices: ImportChoicesRecord) => {
+    const headers = currentHeaders()
+    if (headers.length === 0) return
+    const start = rememberedImport(choices, headers, currentRows(), typeHints())
+    setColumnMapping(start.mapping)
+    setCategoryTypes(start.categoryTypes ?? {})
+    setPickedTypes(new Set(start.pickedCategoryTypes))
+    setAccountTypes(start.accountTypes)
+    setAccountBalances(start.accountBalances)
+    setAccountBalanceDates(start.accountBalanceDates)
+    setUniversalStartDate(start.startDate)
+    setMirroredChoice(start.handling.mirroredMoves ?? null)
+  }
+
+  /**
+   * A saved sheet's Sync and Fetch & preview: the choices the last import of the sheet made, else
+   * the sheet's own saved mapping and types, as before any import remembered them.
+   */
+  const applySheetChoices = (
+    headerMapping?: Record<string, string> | null,
+    savedCategoryTypes?: Record<string, ImportValueType> | null
+  ) => {
+    const remembered = rememberedChoices()
+    if (remembered) applyRememberedChoices(remembered)
+    else applySavedMapping(headerMapping, savedCategoryTypes)
+  }
+
+  /** The choices kept for the sheet a link names, or null: none kept, or they could not be read. */
+  const loadRememberedChoices = async (url: string): Promise<ImportChoicesRecord | null> => {
+    try {
+      const response = await apiFetch(`/api/import-choices?url=${encodeURIComponent(url)}`, {
+        headers: profileHeaders(),
+      })
+      if (!response.ok) return null
+      const data = (await response.json()) as { choices?: ImportChoicesRecord | null } | null
+      return data?.choices ?? null
+    } catch (err) {
+      console.error('Reading the choices of the last import of this sheet:', err)
+      return null
+    }
+  }
+
+  /**
+   * Keeps what this import of a sheet chose, for the next import of it, from any screen. Only the
+   * memory is lost when it fails: the rows are in either way.
+   */
+  const rememberChoices = async () => {
+    const link = readSheetUrl(sheetUrl())
+    if ('error' in link) return
+    try {
+      const response = await apiFetch('/api/import-choices', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', ...profileHeaders() },
+        body: JSON.stringify({
+          url: link.value.url,
+          mapping: mappingByHeader(columnMapping(), currentHeaders()),
+          category_types: categoryTypes(),
+          picked_types: [...pickedTypes()],
+          account_types: accountTypes(),
+          account_balances: accountBalances(),
+          account_balance_dates: accountBalanceDates(),
+          start_date: universalStartDate(),
+          handling: importHandling(),
+        }),
+      })
+      if (!response.ok) console.error('Keeping the choices of this import:', response.status)
+    } catch (err) {
+      console.error('Keeping the choices of this import:', err)
+    }
   }
 
   const goToPreview = async () => {
@@ -1132,8 +1222,9 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
     return choice ? { mirroredMoves: choice } : {}
   }
 
-  // "Import both rows of each pair" and back to linking. Changes only this preview, which is asked
-  // again, and the import that follows it; nothing is saved.
+  // "Import both rows of each pair" and back to linking. Changes this preview, which is asked
+  // again, and the import that follows it. An import of a sheet remembers it for the next import
+  // of that sheet (rememberChoices).
   const setMirroredMovesAndPreview = async (choice: ImportHandling['mirroredMoves']) => {
     if (choice === mirroredMoves()) return
     setMirroredChoice(choice)
@@ -1173,6 +1264,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
     // The tabs of the sheet just read go with its link: kept, they offered "Sheet1" under an empty
     // link after an import, and choosing it said the link was missing (maff, 19 Nov).
     setSheetNames([])
+    setRememberedChoices(null)
     setColumnMapping({})
     typesAfresh({})
     setNewCategories([])
@@ -2131,6 +2223,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
 
     setLoading(true)
     setError(null)
+    setRememberedChoices(null)
 
     try {
       const response = await apiFetch('/api/import/googlesheet', {
@@ -2165,6 +2258,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
       setSelectedSheet(data.selectedSheet || data.sheetNames?.[0] || '')
       setHeaders(data.headers || [])
       setRows(data.rows || [])
+      if (hasHeaders) setRememberedChoices(await loadRememberedChoices(link.value.url))
 
       if (navigate) {
         // On to Map columns with the tab's headers. Neither runtime names the tab (the link's gid
@@ -2434,6 +2528,9 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
 
       if (!response.ok) throw new Error(data.error || 'Import failed')
 
+      // What this import of a sheet chose, for the next import of it (shared/importChoices.ts).
+      if (activeImportTab() === 'google-sheets') await rememberChoices()
+
       // What the first Sync of this sheet brings in, once this import is in: only a sheet's card
       // says it, and only rows this import did not send can be in it.
       const leftOut =
@@ -2660,6 +2757,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
     accountBalanceDates,
     setAccountBalanceDates,
     universalStartDate,
+    rememberedChoices,
     importStartDate,
     setImportStartDate,
     importEndDate,
@@ -2713,6 +2811,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
     goToMapping,
     goToPreview,
     applySavedMapping,
+    applySheetChoices,
     toggleApprovedCategory,
     resetForm,
     handleFileSelect,
