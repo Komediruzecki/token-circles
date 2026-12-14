@@ -48,9 +48,27 @@ difference. From then on, editing or deleting a row dated on or before it asks f
 go ahead, or **Keep my check** to leave the row as it is. A check still waiting under **Balance
 checks** doesn't ask yet, and neither does an account with drift checks off.
 
-An import still brings in rows dated inside a checked period. The card after the import says which
-check they change and by how much, with **Delete these rows** to take them out again. Deleted
-that way, the next import skips them.
+## Rows an import leaves out
+
+An import doesn't change a check behind your back. A row dated inside a checked period (after the
+account's first check and on or before its latest check that counts) stays out and waits at the
+check it would change. The card after the import says how many wait where, for example "2 rows
+wait at your 30 Nov 2026 check on Everyday.", and lists each row with **Import anyway** and
+**Skip**. **Import all anyway** and **Skip all** decide every row on the card at once.
+
+The rows also wait in the account's **Balance check** on Accounts, grouped by check, where the
+account's card says "2 rows waiting at a check". A reload or another day loses nothing.
+
+- **Import anyway** asks first, as an edit would ("This changes your 30 Nov 2026 check by 10.25.
+  Change it anyway?"), then imports the row as an import would today: it joins its transfer if
+  the other side is in by now, and a row that turns out to be in already is counted as already in.
+- **Skip** keeps the row out, and later imports skip it too. It is listed under **Deleted rows
+  your imports skip** on the Import page, where **Import again** lets the next import bring it
+  back. If the check still counts then, it waits there again.
+
+A waiting row is not a transaction yet: it moves no balance and shows up nowhere else. Importing
+the same file again finds it waiting and doesn't hold it twice. Undoing its import, Delete all
+transactions, and clearing or deleting the profile remove it; a backup keeps it.
 
 ## Holds and investment accounts
 

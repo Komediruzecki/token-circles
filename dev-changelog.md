@@ -9,7 +9,65 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
-### Ledger: balance anchors, drift and the soft lock (L3)
+### Ledger: rows held at a balance check, checks that count, and three fixes (L4a)
+
+- **What counts as a check** (`shared/balanceAnchors.ts`: `countsAsCheck`, `checkLedgers`,
+  `lastCheckedAnchor`, which replaces `lastAcceptedAnchor`). An anchor counts once its
+  `drift_at_save` was within its account's tolerance (or there was none to compare) or once it
+  was accepted. A `migrated` anchor never counts, and no anchor of an account with `drift_check` 0
+  does. Both runtimes load each account's drift settings beside its anchors (`checksForAccounts`),
+  and the soft lock's changes say whether their anchor is a check. A row on or before an account's
+  first anchor is history and changes no check.
+- **An import holds the rows dated inside a checked period** (plan option b). The planner
+  (`shared/importPlan.ts`) takes `checks` and, after the duplicate pass and before linking (step
+  4b), holds every surviving row with an effect inside a checked period (`insideCheckedPeriod`:
+  after the account's first anchor, on or before its last check) as `plan.checkedPeriod`. A held
+  row is not linked and not written; no balance moves. Its source is stored with status `held`
+  and `transaction_id` NULL, beside a `transfer_reviews` item of kind `checked_period` (open,
+  `first_source_id` the source, `pair_key` `checked:<sourceId>`) whose `detail` keeps the checks,
+  the row and how its import read it (category and account types, handling, statement, default
+  account), so it can be planned again (`shared/checkedPeriod.ts`). No migration: kind and status
+  are free TEXT. The catalog finds a held source like any other, so the same row in a later
+  import is a duplicate counted in `already_waiting` and is never held twice.
+- **The import's answer** carries `waiting_at_checks` (`{ total, checks, items }`, a line per
+  check such as "2 rows wait at your 30 Nov 2026 check on Everyday."), `already_waiting` and
+  `imported_indices`. L3's `check_changes` and `importCheckChanges` are gone.
+- **Import anyway and Skip.** `GET /api/transfer-reviews/checked-period` (`?account_id=`), `POST
+/api/transfer-reviews/checked-period/import` and `.../skip`, with `{ ids }` or `{ account_id,
+as_of_date? }` and `dryRun`, in both runtimes (`worker/src/checked-period.ts`,
+  `handlers/checkedPeriod.ts`). Import anyway replays the rows through the import executor in
+  release mode (`release: { sourceIds, confirm }`): the released sources leave the catalog,
+  nothing is held again, links and booked updates go through L2's row guards, and the soft lock
+  answers 409 `anchor_check_changes` before any write unless `confirmCheckChange` is sent. A
+  preflight dry run gives that 409 for the whole request; the executor checks again inside the
+  write, so a check saved in between still refuses. Each settled source loses its item, and the
+  answer counts `imported`, `linked`, `already_in` and `refused`. Skip makes each source an F3
+  tombstone (status `deleted`, minimal fields) and closes its item; Import again under Deleted
+  rows deletes the tombstone, and the next import plans the row afresh. `decide` refuses a
+  `checked_period` item (409), and the transfers list leaves them out (they name no transaction).
+- **Lifecycle.** Undoing the import, Delete all transactions, Clear profile data and Delete
+  profile remove held sources and their items. Backups carry them; a restore remaps the item's
+  pair key and the ids in its detail.
+- **MCP.** `list_rows_waiting_at_checks` (read), `import_rows_waiting_at_checks` and
+  `skip_rows_waiting_at_checks` (import scope, dry run unless `dryRun: false`, by `ids` or
+  `accountId` with `asOfDate`).
+- **Screens.** The after-import card "Waiting at a balance check" lists the rows with Import
+  anyway and Skip each, and Import all anyway and Skip all (`features/WaitingRows.tsx`,
+  `core/checkedPeriod.ts`). Import anyway asks the soft lock's question first
+  (`withCheckChange`). The account's Balance check dialog lists the rows waiting at its checks,
+  by check, with the same actions, and the account card's Balance check line says "3 rows waiting
+  at a check". The confirm dialog moves to z-index 10000, above the 9999 dialogs it is asked from
+  and level with the toasts, which mount after it. `dataVersions`: Import anyway moves what an
+  import moves, Skip moves `transaction-sources`. `tests/waiting-rows-phone.spec.ts` (@smoke):
+  held in the result, found again after a reload, one imported anyway and one skipped, at 360 px
+  with no sideways scroll and 44 px targets.
+- **Fixes.** Keep apart or dismiss on a pair naming a held sub-account row gives the row its
+  `waiting` item back, in the same write as the decision, unless an item is stored for its source
+  (both runtimes). The Worker unlink and undo make the Sub-account moves category as the first
+  statement of the guarded batch, so a refused write leaves none. The Worker bulk delete counts
+  the ids its `DELETE ... RETURNING id` removed: D1's change count added the tombstones the
+  delete trigger writes, so two imported rows read as four. The local runtime counts the rows its
+  adapter deleted. The other bulk counts are UPDATE counts with no trigger behind them.
 
 - **Migration 0048 `account_anchors`** (`id, profile_id, account_id, as_of_date, balance,
 currency, source, holds, note, drift_at_save, accepted_at, created_at, updated_at`; unique
@@ -55,9 +113,9 @@ currency, source, holds, note, drift_at_save, accepted_at, created_at, updated_a
   (each side of a transfer by its own date), one row, a bulk delete or a bulk type change, answers
   409 `{ error, code: "anchor_check_changes", changes }` unless the request carries
   `confirmCheckChange: true` (a delete may send `?confirmCheckChange=true`). Both runtimes and the
-  MCP. Creates and imports are not held: an import's answer lists `check_changes` (anchor, rows,
-  change, transaction ids, message), so it can switch to holding in L4. The screen asks the
-  refusal's question (`core/checkChange.ts`) and sends the write again on a yes.
+  MCP. Creates are not held, and an import holds the rows dated inside a checked period instead of
+  writing them (L4a, above). The screen asks the refusal's question (`core/checkChange.ts`) and
+  sends the write again on a yes.
 - **Guards on L2's link and unlink paths** (`shared/rowGuard.ts`, `worker/src/row-guard.ts`).
   `linkStatements`, an import linking a row into a stored one, `unlinkTransfer` and
   `undoLinksOfImport` carry, in every statement, "each row the plan read is still there with its
@@ -69,8 +127,8 @@ currency, source, holds, note, drift_at_save, accepted_at, created_at, updated_a
 - **Screens.** Accounts shows each account's last check with Balance check, and a Balance checks
   list of flagged checks. The Balance check dialog shows the balance now, Enter today's balance,
   and every check as a dated line; a flagged one shows the app's count, your balance, the
-  difference and the period, with Accept. The import's after-card lists `check_changes` with
-  Delete these rows (a bulk delete, so the rows leave minimal records). The Import page's "Set
+  difference and the period, with Accept. The import's after-card lists the rows waiting at a
+  check (L4a, above). The Import page's "Set
   today's balance" saves a check instead of moving the opening once the account has one.
   `tests/balance-check-phone.spec.ts` (@smoke) checks 360 px, no sideways scroll and 44 px
   targets.

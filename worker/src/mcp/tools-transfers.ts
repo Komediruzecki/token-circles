@@ -144,7 +144,7 @@ defineTool({
   name: 'list_rows_waiting_at_checks',
   title: 'List rows waiting at a balance check',
   description:
-    "Import rows that were not imported because they are dated inside a balance check: on or before an account's latest check that matched the count or was accepted, so importing them would change that check. Each row names its date, description, amount, accounts and the checks it waits at; the checks list says how many rows wait at each. Nothing of these rows is in the balances until import_rows_waiting_at_checks imports them, or skip_rows_waiting_at_checks skips them for good. accountId lists only the rows waiting at that account's checks.",
+    "Rows an import left out because they are dated inside a checked period: after an account's first check and on or before its latest check that matched the count or was accepted, so importing them would change a check. Each row names its date, description, amount, accounts and the checks it waits at; the checks list says how many rows wait at each. Nothing of these rows is in the balances until import_rows_waiting_at_checks imports them, or skip_rows_waiting_at_checks skips them for good. accountId lists only the rows waiting at that account's checks.",
   scope: 'read',
   input: z
     .object({
