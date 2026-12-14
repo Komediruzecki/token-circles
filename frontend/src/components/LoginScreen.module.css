@@ -9,18 +9,25 @@
 
 .screen {
   position: fixed;
-  inset: 0;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 100vh;
+  height: 100dvh;
   display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 24px;
+  flex-direction: column;
+  padding: max(24px, env(safe-area-inset-top, 0px)) max(24px, env(safe-area-inset-right, 0px))
+    max(24px, env(safe-area-inset-bottom, 0px)) max(24px, env(safe-area-inset-left, 0px));
   background: var(--bg, #0b0e14);
   overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .card {
   width: 100%;
   max-width: 380px;
+  margin: auto;
+  flex-shrink: 0;
   padding: 32px;
   border-radius: 16px;
   background: var(--surface, #151a23);
