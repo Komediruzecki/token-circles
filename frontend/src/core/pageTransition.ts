@@ -45,6 +45,8 @@ const readyWaiters = new Map<string, Set<() => void>>()
 let consecutiveSlowWipes = 0
 let wipeDisabled = false
 let inFlightPage: string | null = null
+let activeTransition: ViewTransitionLike | null = null
+let activeCleanup: (() => void) | null = null
 
 export function markPageVisited(page: string): void {
   visitedPages.add(page)
@@ -68,6 +70,8 @@ export function resetPageTransitionState(): void {
   consecutiveSlowWipes = 0
   wipeDisabled = false
   inFlightPage = null
+  activeTransition = null
+  activeCleanup = null
 }
 
 function prefersReducedMotion(): boolean {
@@ -131,21 +135,20 @@ const LIFTED_CHROME: ReadonlyArray<{ selector: string; name: string }> = [
   { selector: '[data-toast-container]', name: 'tc-toasts' },
 ]
 
-function applyTemporaryTransitionNames(): Array<{ el: HTMLElement; prev: string }> {
-  const applied: Array<{ el: HTMLElement; prev: string }> = []
+function applyTemporaryTransitionNames(): HTMLElement[] {
+  const applied: HTMLElement[] = []
   for (const { selector, name } of LIFTED_CHROME) {
     const el = document.querySelector<HTMLElement>(selector)
     if (!el) continue
-    const prev = el.style.viewTransitionName
     el.style.viewTransitionName = name
-    applied.push({ el, prev })
+    applied.push(el)
   }
   return applied
 }
 
-function restoreTransitionNames(applied: Array<{ el: HTMLElement; prev: string }>): void {
-  for (const { el, prev } of applied) {
-    el.style.viewTransitionName = prev
+function restoreTransitionNames(applied: HTMLElement[]): void {
+  for (const el of applied) {
+    el.style.viewTransitionName = ''
   }
 }
 
@@ -187,19 +190,7 @@ function mountEdgeLine(
 
   svg.appendChild(circle)
   host.appendChild(svg)
-
-  const popoverHost = host as HTMLElement & { popover?: string; showPopover?: () => void }
-  if (typeof popoverHost.showPopover === 'function') {
-    popoverHost.popover = 'manual'
-    document.body.appendChild(host)
-    try {
-      popoverHost.showPopover()
-    } catch {
-      /* continue with fixed layer fallback */
-    }
-  } else {
-    document.body.appendChild(host)
-  }
+  document.body.appendChild(host)
 
   const ratio = r1 / Math.max(1, r0)
   const animations: Animation[] = []
@@ -247,6 +238,24 @@ export async function transitionToPage(
 ): Promise<void> {
   if (inFlightPage === page) return
 
+  // Never overlap two View Transitions: rapid programmatic or keyboard navigation skips the
+  // in-flight wipe cleanly and swaps immediately so Chromium never stacks top-layer snapshots.
+  if (activeTransition) {
+    const prev = activeTransition
+    activeTransition = null
+    activeCleanup?.()
+    activeCleanup = null
+    try {
+      prev.skipTransition?.()
+    } catch {
+      /* ignore already finished */
+    }
+    inFlightPage = null
+    apply()
+    visitedPages.add(page)
+    return
+  }
+
   const doc = document as DocumentWithVT
   const canWipe =
     !options.fromDrawer &&
@@ -273,7 +282,30 @@ export async function transitionToPage(
   let rafId = 0
   let frames = 0
   let counting = false
+  let cleaned = false
+  let applied = false
   const startTime = window.performance.now()
+
+  const runApplyOnce = () => {
+    if (applied) return
+    applied = true
+    apply()
+  }
+
+  const cleanup = () => {
+    if (cleaned) return
+    cleaned = true
+    counting = false
+    if (rafId) window.cancelAnimationFrame(rafId)
+    edge?.cleanup()
+    edge = null
+    restoreTransitionNames(appliedNames)
+    if (applied) visitedPages.add(page)
+    if (inFlightPage === page) inFlightPage = null
+    if (activeCleanup === cleanup) activeCleanup = null
+  }
+
+  activeCleanup = cleanup
 
   const tick = () => {
     if (!counting) return
@@ -281,13 +313,17 @@ export async function transitionToPage(
     rafId = window.requestAnimationFrame(tick)
   }
 
+  let vt: ViewTransitionLike | null = null
   try {
-    const vt = doc.startViewTransition!(async () => {
-      apply()
+    vt = doc.startViewTransition!(async () => {
+      if (cleaned) return
+      runApplyOnce()
       await waitForPageReady(page, holdMs)
     })
+    activeTransition = vt
 
     await vt.ready
+    if (cleaned) return
 
     counting = true
     rafId = window.requestAnimationFrame(tick)
@@ -311,7 +347,7 @@ export async function transitionToPage(
     await vt.finished
 
     const elapsed = window.performance.now() - startTime
-    if (elapsed >= 200) {
+    if (!cleaned && elapsed >= 200) {
       if (frames < MIN_WIPE_FRAMES) {
         consecutiveSlowWipes += 1
         if (consecutiveSlowWipes >= 2) wipeDisabled = true
@@ -320,14 +356,11 @@ export async function transitionToPage(
       }
     }
   } catch {
-    // If startViewTransition throws or is aborted, ensure state still updated cleanly.
-    apply()
+    // If startViewTransition throws or is aborted on its own, ensure state still updated cleanly.
+    // Never run apply() if a newer navigation already superseded and cleaned up this transition.
+    if (!cleaned) runApplyOnce()
   } finally {
-    counting = false
-    if (rafId) window.cancelAnimationFrame(rafId)
-    edge?.cleanup()
-    restoreTransitionNames(appliedNames)
-    visitedPages.add(page)
-    if (inFlightPage === page) inFlightPage = null
+    if (vt && activeTransition === vt) activeTransition = null
+    cleanup()
   }
 }

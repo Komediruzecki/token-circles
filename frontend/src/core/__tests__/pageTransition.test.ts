@@ -172,4 +172,83 @@ describe('pageTransition (PR 4)', () => {
     await transitionToPage('pageC', () => undefined, { holdMs: 0 })
     expect(vtSpy.mock.calls.length).toBe(callsBefore)
   })
+
+  it('skips an in-flight transition on rapid navigation and leaves zero leaked view-transition-name', async () => {
+    const rail = document.createElement('div')
+    rail.setAttribute('data-orbit-rail', '')
+    document.body.append(rail)
+
+    let releaseFirst!: () => void
+    const skipSpy = vi.fn()
+    const vtSpy = vi.fn((cb: () => void | Promise<void>) => {
+      const ready = Promise.resolve(cb())
+      const finished = new Promise<void>((resolve) => {
+        releaseFirst = resolve
+      })
+      return { ready, finished, skipTransition: skipSpy }
+    })
+    setStartViewTransition(vtSpy)
+
+    const apply1 = vi.fn(() => {
+      signalPageReady('transactions')
+    })
+    const apply2 = vi.fn()
+
+    const first = transitionToPage('transactions', apply1, { holdMs: 0 })
+    await vi.waitFor(() => {
+      expect(rail.style.viewTransitionName).toBe('tc-rail')
+    })
+
+    // Rapid second navigation while the first wipe is still animating.
+    await transitionToPage('bills', apply2, { holdMs: 0 })
+    expect(skipSpy).toHaveBeenCalledTimes(1)
+    expect(vtSpy).toHaveBeenCalledTimes(1)
+    expect(apply2).toHaveBeenCalledTimes(1)
+    expect(rail.style.viewTransitionName).toBe('')
+
+    releaseFirst()
+    await first
+    expect(rail.style.viewTransitionName).toBe('')
+  })
+
+  it('never runs a superseded transition callback or catch fallback after a newer navigation', async () => {
+    let runDeferredCb!: () => void | Promise<void>
+    let rejectReady!: (err: Error) => void
+    const skipSpy = vi.fn(() => {
+      rejectReady(new DOMException('Transition skipped', 'AbortError'))
+    })
+    const vtSpy = vi.fn((cb: () => void | Promise<void>) => {
+      runDeferredCb = cb
+      const ready = new Promise<void>((_, reject) => {
+        rejectReady = reject
+      })
+      const finished = ready.catch(() => undefined)
+      return { ready, finished, skipTransition: skipSpy }
+    })
+    setStartViewTransition(vtSpy)
+
+    let currentPage = 'dashboard'
+    const first = transitionToPage(
+      'settings',
+      () => {
+        currentPage = 'settings'
+      },
+      { holdMs: 0 }
+    )
+
+    // Newer navigation arrives before the first transition's updateCallback ran.
+    await transitionToPage(
+      'bills',
+      () => {
+        currentPage = 'bills'
+      },
+      { holdMs: 0 }
+    )
+    expect(currentPage).toBe('bills')
+
+    // Even if the browser invokes the skipped updateCallback late, it must not overwrite 'bills'.
+    await runDeferredCb()
+    await first
+    expect(currentPage).toBe('bills')
+  })
 })

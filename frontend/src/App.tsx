@@ -638,9 +638,16 @@ export function App() {
       }
     }
 
-    // Parse initial hash from URL (supports #pagename?param=value)
+    // Parse initial hash from URL (supports #pagename?param=value).
+    // Set the initial page directly without running a page wipe on boot: a View Transition
+    // during initial hydration hijacks hit-testing on <html> for 320 ms.
     const initialPage = resolvePageFromHash(window.location.hash, (name) => name in allPages)
-    if (initialPage) setActivePage(initialPage)
+    if (initialPage) {
+      setPage(initialPage)
+      if (REDESIGN_CAN_OPEN && redesignShown()) {
+        preloadPageTransition(initialPage)
+      }
+    }
 
     // (The quick entries' categories and accounts load when one opens; see quickCategories above.)
 

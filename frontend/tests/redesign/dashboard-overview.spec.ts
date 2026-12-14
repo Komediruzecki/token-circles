@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { E2E_BASE } from '../test-helpers'
 import { openGate, waitForApp } from './orbit-add-helpers'
 
 /**
@@ -12,9 +13,12 @@ test.describe('redesigned dashboard overview', () => {
   test('matches closed-gate four figures, links Summary to hero, and loads no chart.js or d3', async ({
     page,
   }) => {
-    // Capture closed-gate figures first.
+    // Capture closed-gate figures first (gate off, so orbit-add-btn is absent).
     await page.setViewportSize({ width: 1440, height: 900 })
-    await waitForApp(page, 'dashboard')
+    await page.goto(`${E2E_BASE}/?redesign=0#dashboard`, { waitUntil: 'domcontentloaded' })
+    await expect(page.getByTestId('dashboard-metric-networth-value')).toBeVisible({
+      timeout: 30000,
+    })
     const closedNetWorth = await page.getByTestId('dashboard-metric-networth-value').textContent()
 
     // Open gate and track all script requests.
@@ -66,8 +70,9 @@ test.describe('redesigned dashboard overview', () => {
     await expect(page.getByTestId('summary-select-income')).toHaveAttribute('aria-checked', 'true')
 
     await page.getByTestId('dashboard-trace-income').click()
-    await expect(page.getByRole('dialog')).toBeVisible()
+    await expect(page.getByTestId('trace-drawer')).toBeVisible()
     await page.keyboard.press('Escape')
+    await expect(page.getByTestId('trace-drawer')).toHaveCount(0)
 
     // At most one warm element and zero backdrop-filter anywhere inside dashboard-container.
     const audit = await page.evaluate(() => {
