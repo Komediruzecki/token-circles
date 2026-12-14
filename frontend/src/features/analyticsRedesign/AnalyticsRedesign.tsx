@@ -53,6 +53,7 @@ import { gatedSource } from '../../core/pageVisibility'
 import { usePeriod } from '../../core/periodStore'
 import { activeIsTotalsOnly } from '../../core/profileAccess'
 import { stickyPeriodBar } from '../../core/uiPrefs'
+import { useSheetViewport } from '../../core/visualViewport'
 import { dialogFocus } from '../../utils/dialogFocus'
 import { localToday, MONTH_NAMES, MONTH_NAMES_SHORT } from '../../utils/period'
 import shell from '../redesignShell/RedesignShell.module.css'
@@ -143,6 +144,7 @@ export default function AnalyticsRedesign() {
 
   // Heatmap day drill-down modal state
   const [dayModalDate, setDayModalDate] = createSignal<string | null>(null)
+  useSheetViewport(() => dayModalDate() !== null)
   const [dayRows, setDayRows] = createSignal<Transaction[]>([])
   const [dayLoading, setDayLoading] = createSignal(false)
   const [dayNote, setDayNote] = createSignal<string | null>(null)

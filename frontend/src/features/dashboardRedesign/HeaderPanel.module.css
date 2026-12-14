@@ -190,7 +190,9 @@
     width: auto;
     max-height: calc(100dvh - var(--rail-strip, 44px) - 104px - env(safe-area-inset-bottom, 0px));
   }
+}
 
+@media (max-width: 768px), (pointer: coarse) {
   .select {
     font-size: 16px;
     min-height: 44px;

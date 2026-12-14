@@ -1,0 +1,49 @@
+import { createRoot, createSignal } from 'solid-js'
+import { afterEach, describe, expect, it } from 'vitest'
+import { takeHashParam } from '../hashRoute'
+import { useSheetViewport } from '../visualViewport'
+
+afterEach(() => {
+  document.documentElement.style.removeProperty('--vvh')
+  document.documentElement.style.overflow = ''
+  window.history.replaceState(null, '', '#dashboard')
+})
+
+describe('useSheetViewport', () => {
+  it('sets --vvh and locks document scroll while active and cleans up on close', () => {
+    const [open, setOpen] = createSignal(false)
+    let disposeRoot!: () => void
+    createRoot((dispose) => {
+      disposeRoot = dispose
+      useSheetViewport(open)
+    })
+
+    expect(document.documentElement.style.getPropertyValue('--vvh')).toBe('')
+    expect(document.documentElement.style.overflow).toBe('')
+
+    setOpen(true)
+    expect(document.documentElement.style.getPropertyValue('--vvh')).toMatch(/^\d+px$/)
+    expect(document.documentElement.style.overflow).toBe('hidden')
+
+    setOpen(false)
+    expect(document.documentElement.style.getPropertyValue('--vvh')).toBe('')
+    expect(document.documentElement.style.overflow).toBe('')
+
+    disposeRoot()
+  })
+})
+
+describe('takeHashParam', () => {
+  it('consumes a one-shot param while preserving sibling params such as period', () => {
+    window.history.replaceState(null, '', '#budgets?period=2026-12&focusCategory=14')
+    expect(takeHashParam('budgets', 'focusCategory')).toBe('14')
+    expect(window.location.hash).toBe('#budgets?period=2026-12')
+    expect(takeHashParam('budgets', 'focusCategory')).toBeNull()
+  })
+
+  it('ignores params belonging to a different page', () => {
+    window.history.replaceState(null, '', '#analytics?focusCategory=14')
+    expect(takeHashParam('budgets', 'focusCategory')).toBeNull()
+    expect(window.location.hash).toBe('#analytics?focusCategory=14')
+  })
+})

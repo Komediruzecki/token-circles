@@ -50,6 +50,7 @@ import { refetchOnActive } from '../../core/pageVisibility'
 import { activeIsReadOnly } from '../../core/profileAccess'
 import { REDESIGN_CAN_OPEN } from '../../core/redesignGate'
 import { stickyPeriodBar } from '../../core/uiPrefs'
+import { useSheetViewport } from '../../core/visualViewport'
 import { dialogFocus } from '../../utils/dialogFocus'
 import shell from '../redesignShell/RedesignShell.module.css'
 import { useStickyHeader } from '../redesignShell/useStickyHeader'
@@ -169,6 +170,7 @@ export default function RetirementRedesign() {
   const [goals, setGoals] = createSignal<RetirementGoal[]>([])
   const [showAddModal, setShowAddModal] = createSignal(false)
   const [editingGoal, setEditingGoal] = createSignal<RetirementGoal | null>(null)
+  useSheetViewport(() => showAddModal() || editingGoal() !== null)
 
   let loadedForProfile = -1
 
