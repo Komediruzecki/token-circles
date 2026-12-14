@@ -211,6 +211,35 @@ describe('rows waiting at a check of the account', () => {
     expect(sources.map((source) => source.status)).toEqual(['deleted'])
   })
 
+  it('groups the rows by the check each waits at', async () => {
+    // A second check on 30 Nov matches the count (950.00): it counts too.
+    await apiPost(`/api/accounts/${everyday}/anchors`, {
+      as_of_date: '2026-11-30',
+      balance: 950,
+      source: 'statement',
+    })
+    await waitingRows([
+      ['2026-10-12', 'Market', '-12.25', 'Food', 'Everyday', 'expense'],
+      ['2026-11-10', 'Bakery', '-2.50', 'Food', 'Everyday', 'expense'],
+    ])
+    show()
+    await vi.waitFor(() => {
+      expect(host.querySelectorAll('[data-test-id="balance-check-waiting-group"]')).toHaveLength(2)
+    })
+    const groups = [...host.querySelectorAll('[data-test-id="balance-check-waiting-group"]')].map(
+      (group) => ({
+        line: group.querySelector('[data-test-id="waiting-line"]')?.textContent,
+        rows: [...group.querySelectorAll('[data-test-id="waiting-row"] span')]
+          .slice(0, 1)
+          .map((span) => span.textContent),
+      })
+    )
+    expect(groups).toEqual([
+      { line: '1 row waits at your 14 Oct 2026 check on Everyday.', rows: ['Market'] },
+      { line: '1 row waits at your 30 Nov 2026 check on Everyday.', rows: ['Bakery'] },
+    ])
+  })
+
   it('imports every row at a check anyway with one answer to the soft lock', async () => {
     confirmSpy.mockClear()
     await waitingRows([
