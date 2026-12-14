@@ -14,6 +14,7 @@
 import { createEffect, createMemo, createSignal, For, Show } from 'solid-js'
 import { RankedBars } from '../../components/charts'
 import { Field, FormNotice, SubmitButton } from '../../components/form'
+import { GlobalHeaderActions } from '../../components/GlobalUtility/GlobalHeaderActions'
 import { Writable } from '../../components/WriteGate'
 import {
   apiDelete,
@@ -361,6 +362,7 @@ export default function PortfolioRedesign() {
               </button>
             </Writable>
           </Show>
+          <GlobalHeaderActions page="portfolio" />
         </div>
       </header>
 

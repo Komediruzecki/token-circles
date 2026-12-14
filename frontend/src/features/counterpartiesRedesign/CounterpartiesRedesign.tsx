@@ -19,6 +19,7 @@
  */
 import { createEffect, createMemo, createSignal, For, on, Show } from 'solid-js'
 import { formatDate } from '../../../../shared/dateFormat'
+import { GlobalHeaderActions } from '../../components/GlobalUtility/GlobalHeaderActions'
 import PageTitle from '../../components/PageTitle'
 import { api, formatWholeCurrency, showToast } from '../../core/api'
 import { plainMessage } from '../../core/apiError'
@@ -646,6 +647,7 @@ export default function CounterpartiesRedesign() {
               <path d="M20 20l-3.8-3.8" stroke-linecap="round" />
             </svg>
           </button>
+          <GlobalHeaderActions page="counterparties" />
         </div>
 
         <Show when={mobileSearchOpen() || searchQuery().length > 0}>

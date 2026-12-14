@@ -11,6 +11,7 @@
  */
 import { createEffect, createMemo, createSignal, For, onCleanup, onMount, Show } from 'solid-js'
 import { ChartFrame, ChartTooltip } from '../../components/charts'
+import { GlobalHeaderActions } from '../../components/GlobalUtility/GlobalHeaderActions'
 import PageTitle from '../../components/PageTitle'
 import { currencySymbol } from '../../core/currencies'
 import { signalPageReady } from '../../core/pageTransition'
@@ -450,6 +451,7 @@ export default function RentBuyRedesign(props: Props) {
           >
             Reset defaults
           </button>
+          <GlobalHeaderActions page="rentBuy" />
         </div>
       </header>
 
