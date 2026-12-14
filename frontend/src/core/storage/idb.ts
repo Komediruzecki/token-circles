@@ -30,7 +30,7 @@ import {
   minimalTombstone,
   needsMinimizing,
 } from '../../../../shared/transactionSources'
-import { transferPairKey } from '../../../../shared/transferLinks'
+import { transferPairKey, waitingPairKey } from '../../../../shared/transferLinks'
 import { householdProfileIds } from '../apiProfileScope'
 import {
   BACKUP_EXTENSION_SETTINGS_KEY,
@@ -2117,14 +2117,18 @@ export class IndexedDBAdapter implements StorageAdapter {
       }
       // Review items and decisions follow their rows and sources to the new ids, the pair key made
       // again from the new source ids, as on the Worker. One naming a source the file lacks is
-      // about rows that can no longer pair, and is left out.
+      // about rows that can no longer pair, and is left out. A waiting item names one row and no
+      // second source.
       if (stores.includes(REVIEWS_STORE) && Array.isArray(data.transferReviews)) {
         const reviewStore = tx.objectStore(REVIEWS_STORE)
         const transactionOf = (id: unknown) =>
           id === null || id === undefined ? null : (transactionIdMap.get(Number(id)) ?? null)
         for (const review of data.transferReviews) {
+          const oneRow =
+            review.kind === 'waiting' &&
+            (review.second_source_id === null || review.second_source_id === undefined)
           const first = sourceIdMap.get(Number(review.first_source_id))
-          const second = sourceIdMap.get(Number(review.second_source_id))
+          const second = oneRow ? null : sourceIdMap.get(Number(review.second_source_id))
           if (first === undefined || second === undefined) continue
           const row: Record<string, unknown> = {
             ...remap(review),
@@ -2132,7 +2136,7 @@ export class IndexedDBAdapter implements StorageAdapter {
             second_transaction_id: transactionOf(review.second_transaction_id),
             first_source_id: first,
             second_source_id: second,
-            pair_key: transferPairKey(first, second),
+            pair_key: second === null ? waitingPairKey(first) : transferPairKey(first, second),
           }
           delete row.id
           await reviewStore.add(row)

@@ -24,8 +24,8 @@ import { readImportHandling } from '../../../../shared/importPlan'
 import { readSheetUrl, SHEET_EMPTY } from '../../../../shared/importSourceSchema'
 import { IMPORT_UPLOAD_MESSAGES } from '../../../../shared/importUpload'
 import { rawOccurrencesOf } from '../../../../shared/transactionSources'
-import { getLocalCurrency, toast } from '../../core/api'
-import { ApiError, apiErrorFrom } from '../../core/apiError'
+import { apiPut, getLocalCurrency, toast } from '../../core/api'
+import { ApiError, apiErrorFrom, plainMessage } from '../../core/apiError'
 import { apiFetch } from '../../core/apiFetch'
 import {
   buildPersonalRulesSpec,
@@ -54,8 +54,8 @@ import {
   visibleRowIndices as visibleRowIndicesPure,
 } from './previewFilter'
 import type { ImportPlannerRules } from '../../../../shared/bankImport/rulesSpec'
-import type { ImportTypeHints } from '../../../../shared/importCategoryTypes'
-import type { ImportHandling, ImportIssue } from '../../../../shared/importPlan'
+import type { ImportTypeHints, ImportValueType } from '../../../../shared/importCategoryTypes'
+import type { ImportHandling, ImportIssue, ImportIssueAction } from '../../../../shared/importPlan'
 import type {
   BankId,
   BankImportRulesDiff,
@@ -118,6 +118,8 @@ export interface UploadResult {
   occurrences?: (number | null)[]
   /** A bank upload's account each row's statement is of, '' for none (processFiles). */
   statementAccounts?: string[]
+  /** A bank upload's bank whose adapter read each row's statement (processFiles). */
+  statementBanks?: string[]
 }
 
 export interface SheetResult {
@@ -130,18 +132,20 @@ export interface SheetResult {
 }
 
 /**
- * The fields an import request carries for rowIdentities: the lines, and the account each line's
- * statement is of, only for a bank upload.
+ * The fields an import request carries for rowIdentities: the lines, and the account and bank each
+ * line's statement is of, only for a bank upload.
  */
 function withIdentities(identities: RowIdentities): {
   sourceRows?: string[][]
   occurrences: (number | null)[]
   statementAccounts?: string[]
+  statementBanks?: string[]
 } {
   return {
     ...(identities.sourceRows ? { sourceRows: identities.sourceRows } : {}),
     occurrences: identities.occurrences,
     ...(identities.statementAccounts ? { statementAccounts: identities.statementAccounts } : {}),
+    ...(identities.statementBanks ? { statementBanks: identities.statementBanks } : {}),
   }
 }
 
@@ -150,6 +154,7 @@ interface RowIdentities {
   sourceRows: string[][] | null
   occurrences: (number | null)[]
   statementAccounts: string[] | null
+  statementBanks: string[] | null
 }
 
 export type ImportStep = 'upload' | 'mapping' | 'preview' | 'importing' | 'done'
@@ -256,6 +261,31 @@ export interface ImportSummary {
    * card is where this is said.
    */
   mirrored?: string
+  /**
+   * Categories the rows filed under as Excluded from totals that still count in totals, each with
+   * Turn it on (shared/importPlan.ts, excluded_counted). The import never changes a category
+   * itself; the card offers the switch.
+   */
+  excluded?: ImportIssue[]
+}
+
+/**
+ * The findings of an import's answer that offer Turn it on: a category set to Excluded from totals
+ * in the import that counts in totals (shared/importPlan.ts, excluded_counted).
+ */
+export function excludedToTurnOn(issues: unknown): ImportIssue[] {
+  if (!Array.isArray(issues)) return []
+  return (issues as ImportIssue[]).filter(
+    (issue) => issue?.kind === 'excluded_counted' && issue.action?.method === 'PUT'
+  )
+}
+
+/**
+ * Runs the action a finding offers, through the route it names: Turn it on saves the category's
+ * "Exclude from totals & charts" switch. Throws the route's refusal.
+ */
+export async function runFindingAction(action: ImportIssueAction): Promise<void> {
+  await apiPut(action.path, action.body)
 }
 
 /**
@@ -314,8 +344,9 @@ function namesList(names: readonly string[]): string {
 /**
  * What an import's card says about moves between the person's accounts that came in twice, once
  * from each account (shared/importPlan.ts, mirrored_move): that each pair was linked into one
- * transfer, or how to fix it when both rows came in; and the pairs left in the transfers to check
- * (transfer_review). '' when the import found neither.
+ * transfer, or how to fix it when both rows came in; the pairs left in the transfers to check
+ * (transfer_review); and rows that moved money to or from a sub-account the person has no account
+ * for (sub_account_held). '' when the import found none of these.
  */
 export function mirroredAfterImport(issues: unknown, linked: number, toCheck: number): string {
   const issue = Array.isArray(issues)
@@ -347,6 +378,10 @@ export function mirroredAfterImport(issues: unknown, linked: number, toCheck: nu
         : `${toCheck}${more} pairs of rows may each be one move recorded twice, but not surely enough to link on their own. The rows came in as they are, and the pairs wait in the transfers to check.`
     )
   }
+  const held = Array.isArray(issues)
+    ? (issues as ImportIssue[]).find((found) => found?.kind === 'sub_account_held')
+    : undefined
+  if (held?.message) said.push(held.message)
   return said.join(' ')
 }
 
@@ -557,14 +592,12 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
 
   // Column mapping
   const [columnMapping, setColumnMapping] = createSignal<Record<string, number>>({})
-  const [categoryTypes, setCategoryTypes] = createSignal<
-    Record<string, 'income' | 'expense' | 'account'>
-  >({})
+  const [categoryTypes, setCategoryTypes] = createSignal<Record<string, ImportValueType>>({})
   // The names whose Category type pill the person picked by hand. The import reads each one's type
   // as their choice, as it reads a role the rule set gives (shared/importPlan.ts); every other type
   // is the default Map columns set. Typed afresh, a file starts with none picked.
   const [pickedTypes, setPickedTypes] = createSignal<ReadonlySet<string>>(new Set<string>())
-  const typesAfresh = (types: Record<string, 'income' | 'expense' | 'account'>) => {
+  const typesAfresh = (types: Record<string, ImportValueType>) => {
     setPickedTypes(new Set<string>())
     setCategoryTypes(types)
   }
@@ -714,9 +747,16 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
             : rawOccurrencesOf(upload.sourceRows),
         statementAccounts:
           upload.statementAccounts?.length === rows.length ? upload.statementAccounts : null,
+        statementBanks:
+          upload.statementBanks?.length === rows.length ? upload.statementBanks : null,
       }
     }
-    return { sourceRows: null, occurrences: rawOccurrencesOf(rows), statementAccounts: null }
+    return {
+      sourceRows: null,
+      occurrences: rawOccurrencesOf(rows),
+      statementAccounts: null,
+      statementBanks: null,
+    }
   }
 
   // Rows flagged as within-batch duplicates (identical to an earlier row in this
@@ -855,7 +895,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
   }
 
   /** The types a fresh import gives the rows' values (shared/importCategoryTypes.ts). */
-  const classifyAfresh = (): Record<string, 'income' | 'expense' | 'account'> =>
+  const classifyAfresh = (): Record<string, ImportValueType> =>
     freshImportTypes(currentRows(), columnMapping(), typeHints())
 
   // Step navigation
@@ -880,7 +920,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
   // afresh. No step navigation — the caller (auto-sync / fetch-&-preview) decides what's next.
   const applySavedMapping = (
     headerMapping?: Record<string, string> | null,
-    savedCategoryTypes?: Record<string, 'income' | 'expense' | 'account'> | null
+    savedCategoryTypes?: Record<string, ImportValueType> | null
   ) => {
     const headers = currentHeaders()
     if (headers.length === 0) return
@@ -1055,6 +1095,22 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
     if (choice === mirroredMoves()) return
     setMirroredChoice(choice)
     await fetchDryRunPreview()
+  }
+
+  /**
+   * A finding's action on the preview (Turn it on): run, then the dry run again, so the preview
+   * shows the import as it now goes. False when the route refused; a toast says why.
+   */
+  const runPreviewAction = async (issue: ImportIssue): Promise<boolean> => {
+    if (!issue.action) return false
+    try {
+      await runFindingAction(issue.action)
+    } catch (err) {
+      toast(plainMessage(err, 'The category was not changed. Try again.'), 'error')
+      return false
+    }
+    await fetchDryRunPreview()
+    return true
   }
 
   const toggleApprovedCategory = (name: string, checked: boolean) => {
@@ -1413,6 +1469,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
       sourceRows: string[][]
       occurrences: (number | null)[]
       statementAccounts: string[]
+      statementBanks: string[]
     },
     filename: string
   ) => ({
@@ -1428,6 +1485,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
     sourceRows: result.sourceRows,
     occurrences: result.occurrences,
     statementAccounts: result.statementAccounts,
+    statementBanks: result.statementBanks,
   })
 
   /**
@@ -1983,7 +2041,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
       }
       if (mapping['category'] !== undefined) {
         const existing = categoryTypes()
-        const merged: Record<string, 'income' | 'expense' | 'account'> = {}
+        const merged: Record<string, ImportValueType> = {}
         for (const cat of detectCategories()) {
           merged[cat] = existing[cat] ?? classifyCategory(cat)
         }
@@ -2104,7 +2162,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
   // Category type toggle: the person's pick, which the import reads as their choice. A name set to
   // Account after the Tracking start date was chosen takes that date too, unless it has a date of
   // its own.
-  const handleCategoryTypeToggle = (category: string, type: 'income' | 'expense' | 'account') => {
+  const handleCategoryTypeToggle = (category: string, type: ImportValueType) => {
     const types = { ...categoryTypes() }
     types[category] = type
     setCategoryTypes(types)
@@ -2308,6 +2366,8 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
             statementAccounts:
               identities.statementAccounts &&
               sent.map((i) => identities.statementAccounts![i] ?? ''),
+            statementBanks:
+              identities.statementBanks && sent.map((i) => identities.statementBanks![i] ?? ''),
           }),
           mapping,
           categoryTypes: types,
@@ -2466,6 +2526,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
         importId: iid,
         leftOut,
         mirrored: mirroredAfterImport(data.issues, linkedCount, toCheck),
+        excluded: excludedToTurnOn(data.issues),
         statements: statementRows.map((row) => ({
           bankId: row.bankId as BankId,
           currency: (row.meta.currency || getLocalCurrency()).toUpperCase(),
@@ -2576,6 +2637,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
     linkedRows,
     mirroredMoves,
     setMirroredMovesAndPreview,
+    runPreviewAction,
     repeatsAreCopies,
     previewRowSets,
     previewFilter,

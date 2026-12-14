@@ -188,7 +188,7 @@ export const transferLinks = [
         await run(api, expect, rows, { categoryTypes: { Jar: 'account', Shopping: 'expense' } })
       ).toMatchObject({ imported: 2, linked: 0, to_check: 1 });
       const listed = await toCheck(api, expect);
-      expect(listed.counts).toEqual({ pair: 1, card_wallet: 0 });
+      expect(listed.counts).toEqual({ pair: 1, card_wallet: 0, waiting: 0 });
       const [item] = listed.items;
       expect(item).toMatchObject({
         kind: 'pair',
@@ -450,7 +450,7 @@ export const transferLinks = [
       ];
       expect(await run(api, expect, rows)).toMatchObject({ imported: 4, linked: 0, to_check: 2 });
       const listed = await toCheck(api, expect);
-      expect(listed.counts).toEqual({ pair: 0, card_wallet: 2 });
+      expect(listed.counts).toEqual({ pair: 0, card_wallet: 2, waiting: 0 });
       const [first, second] = listed.items;
       expect(first).toMatchObject({
         kind: 'card_wallet',

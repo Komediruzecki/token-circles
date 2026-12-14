@@ -11,6 +11,7 @@ import { checkImportSourceCreate } from '../../../../shared/importSourceSchema'
 import { fieldErrorsOf } from '../../../../shared/refusal'
 import { createForm } from '../../components/form'
 import { createImportSource, parseSheetUrl } from '../../core/importSources'
+import type { ImportValueType } from '../../../../shared/importCategoryTypes'
 import type { Form } from '../../components/form'
 import type { ImportSource } from '../../core/importSources'
 
@@ -21,7 +22,7 @@ export interface SheetToKeep {
   sheetName: string
   /** The columns as this import matched them: field to header name. */
   mapping: Record<string, string>
-  categoryTypes: Record<string, 'income' | 'expense' | 'account'>
+  categoryTypes: Record<string, ImportValueType>
 }
 
 /**

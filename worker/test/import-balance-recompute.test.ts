@@ -59,11 +59,12 @@ describe('import balance recompute — no double-credit', () => {
       body: JSON.stringify({
         // Row columns: [means_of_payment, category, type, amount].
         // "Checking" is flagged account-typed and created; the income resolves account_id from
-        // it, and "Savings" is its category.
+        // it, and "Savings", set to Income, is its category. (An income whose Category is set to
+        // Account is a transfer from that account now, so the account's name is typed Income.)
         rows: [['Checking', 'Savings', 'income', '100']],
         mapping: { means_of_payment: 0, category: 1, type: 2, amount: 3 },
-        categoryTypes: { Checking: 'account', Savings: 'account' },
-        accountBalances: { Checking: '1000', Savings: '500' },
+        categoryTypes: { Checking: 'account', Savings: 'income' },
+        accountBalances: { Checking: '1000' },
       }),
     });
     expect(res.status).toBe(200);

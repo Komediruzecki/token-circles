@@ -151,6 +151,13 @@ export interface BankAdapter {
   label: string;
   /** Accepted file extensions (lowercase, no dot), e.g. ['csv'] or ['xls']. */
   accept: string[];
+  /**
+   * The bank's own generic wording for a move between its accounts, pockets and wallets, such as
+   * Revolut's "To pocket" (shared/bankImport/subAccounts.ts): a row of its statements that starts
+   * with one is a move inside the bank, never income or spending. Empty for a bank whose exports
+   * have no such rows the app knows of.
+   */
+  subAccountPhrases: readonly string[];
   /** Confidence in [0, 1] that this file belongs to this bank. */
   detect(input: DetectInput): number;
   /**

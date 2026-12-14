@@ -10,6 +10,7 @@
  */
 import { buildTxn } from '../classify';
 import { decodeText, normalizeDate, parseDotNumber, splitDelimited } from '../parse';
+import { DEFAULT_SUB_ACCOUNT_PHRASES } from '../subAccounts';
 import type { RawTxn } from '../classify';
 import type {
   BankAdapter,
@@ -38,6 +39,7 @@ export const revolutAdapter: BankAdapter = {
   id: 'revolut',
   label: 'Revolut',
   accept: ['csv'],
+  subAccountPhrases: DEFAULT_SUB_ACCOUNT_PHRASES.revolut,
 
   detect(input: DetectInput): number {
     const head = input.textPreview.slice(0, 400).toLowerCase().replace(/\s+/g, ' ');

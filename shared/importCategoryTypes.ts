@@ -5,7 +5,21 @@
  */
 import { classifyCategory } from './categoryClassifier';
 
-export type ImportValueType = 'income' | 'expense' | 'account';
+/**
+ * What a value is: an income or an expense category, an account, or a category kept out of totals
+ * (`excluded`). An excluded value's rows keep their type, Expense or Income from the Type column or
+ * the amount's sign, and file under that category, which counts in no total or chart
+ * (`categories.exclude_from_totals`, migration 0042); balances move as usual.
+ */
+export type ImportValueType = 'income' | 'expense' | 'account' | 'excluded';
+
+/** Every type, in the order Map columns offers them. */
+export const IMPORT_VALUE_TYPES: readonly ImportValueType[] = [
+  'expense',
+  'income',
+  'account',
+  'excluded',
+];
 
 /**
  * What the import knows before it reads a row: the profile's accounts and categories, and the
@@ -58,7 +72,7 @@ export function accountValues(rows: Rows, mapping: Mapping): string[] {
 
 /**
  * The types a fresh import gives the rows' values, first rule that applies:
- *   1. the role a rule set gives the name;
+ *   1. the role a rule set gives the name (the only way a value starts as `excluded`);
  *   2. an account the profile has is an account;
  *   3. a category the profile has under one type keeps that type;
  *   4. a value the keyword guess reads as an account is one;

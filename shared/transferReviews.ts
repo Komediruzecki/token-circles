@@ -343,19 +343,26 @@ export function sameRouteReviews(
   );
 }
 
-/** The profile's open items with the rows they name, the oldest first, and a count per section. */
+/**
+ * The profile's open items with the rows they name, the oldest first, and a count per section. A
+ * waiting item names one row: a sub-account row whose funding move no import has brought yet.
+ */
 export function transferReviewList(
   open: readonly TransferReviewRow[],
   transactions: ReadonlyMap<number, ReviewTransaction>,
   accountName: (id: number | null) => string | null
-): { items: TransferReviewItem[]; counts: { pair: number; card_wallet: number } } {
+): {
+  items: TransferReviewItem[];
+  counts: { pair: number; card_wallet: number; waiting: number };
+} {
   const live = open.filter(
     (review) =>
       review.status === 'open' &&
       review.first_transaction_id !== null &&
-      review.second_transaction_id !== null &&
       transactions.has(review.first_transaction_id) &&
-      transactions.has(review.second_transaction_id)
+      (review.kind === 'waiting'
+        ? review.second_transaction_id === null
+        : review.second_transaction_id !== null && transactions.has(review.second_transaction_id))
   );
   const suggested = new Set<number>([
     ...suggestedReviews(live.filter((review) => review.kind === 'pair')).map((r) => r.id),
@@ -389,10 +396,13 @@ export function transferReviewList(
         reason: review.reason,
         reasons: detail.reasons,
         gap: detail.gap,
-        rows: [
-          rowView(review.first_transaction_id!, review.first_source_id),
-          rowView(review.second_transaction_id!, review.second_source_id),
-        ],
+        rows:
+          review.second_transaction_id === null
+            ? [rowView(review.first_transaction_id!, review.first_source_id)]
+            : [
+                rowView(review.first_transaction_id!, review.first_source_id),
+                rowView(review.second_transaction_id, review.second_source_id),
+              ],
         proposal: {
           from_account_id: review.proposed_from_account_id,
           from_account: accountName(review.proposed_from_account_id),
@@ -417,6 +427,7 @@ export function transferReviewList(
     counts: {
       pair: items.filter((item) => item.kind === 'pair').length,
       card_wallet: items.filter((item) => item.kind === 'card_wallet').length,
+      waiting: items.filter((item) => item.kind === 'waiting').length,
     },
   };
 }
@@ -481,6 +492,10 @@ export function planReviewLink(args: {
   const { review, first, second } = args;
   if (review.status !== 'open') {
     return { status: 409, error: TRANSFER_REVIEW_MESSAGES.notOpen(review.id) };
+  }
+  // One row, and nothing to link it with until an import brings the move that funded it.
+  if (review.kind === 'waiting') {
+    return { status: 409, error: TRANSFER_REVIEW_MESSAGES.waiting(review.id) };
   }
   if (!first || !second || first.id === second.id) {
     return { status: 409, error: TRANSFER_REVIEW_MESSAGES.rowsGone(review.id) };

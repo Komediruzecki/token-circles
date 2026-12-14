@@ -18,10 +18,20 @@
  *   - Expense whose Category is one of the person's accounts: a transfer into that account (an
  *     owner decision, 13 Dec 2026). An explicit Income or Expense type for the name in the
  *     mapping step keeps it a category.
- *   - Income whose Category is an account: income into the Means of Payment, with no category.
+ *   - Income whose Category is an account, with an account in Means of Payment: a transfer from
+ *     the Category account into the Means of Payment (account beats Type, L2b). Every type reads a
+ *     row between two of the person's accounts as a move.
  *   - A category in Means of Payment and an account in Category (the columns swapped, as a refund
  *     row often is): the row books to the account, in that category.
  *   - No Means of Payment: as each runtime always booked it (`noMeansOfPayment`).
+ *   - A row whose description starts with a bank's wording for a move between its own pockets,
+ *     vaults and wallets (shared/bankImport/subAccounts.ts) is a move inside the bank, never income
+ *     or spending: a transfer to or from the sub-account's account when the profile has one, else
+ *     the second leg of the move that funded it, else a row under SUB_ACCOUNT_CATEGORY, kept out of
+ *     totals, waiting in the transfers to check.
+ *   - A value set to Excluded from totals is a category whose rows keep their type: a category the
+ *     import makes for it has "Exclude from totals & charts" on, and one the profile has with the
+ *     switch off is named, with a way to turn it on, and never changed by the import.
  *
  * An account is created only for a name the mapping step sets to Account that some row books into
  * or from, and never for a name that is already a category the rows file expenses or income
@@ -67,6 +77,14 @@ import {
 } from './importRowChecks';
 import { importRowLabel } from './importRowLabel';
 import { transactionInvariantError } from './transactionInvariant';
+import { accountNamesBank } from './bankImport/accountResolver';
+import {
+  BANKS_WITH_SUB_ACCOUNT_PHRASES,
+  DEFAULT_SUB_ACCOUNT_PHRASES,
+  readBankId,
+  SUB_ACCOUNT_CATEGORY,
+  subAccountMatcher,
+} from './bankImport/subAccounts';
 import { isTransfer, resolveCounterpart } from './bankImport/transferRules';
 import {
   DEFAULT_LINK_WINDOW_DAYS,
@@ -105,7 +123,7 @@ import {
 import type { AccountType } from './accountSchema';
 import type { ImportNote, ImportRowWarning } from './importRowChecks';
 import type { SourceConnection, SourceSide, SourceState } from './transactionSources';
-import type { TransferRuleSet } from './bankImport/types';
+import type { BankId, TransferRuleSet } from './bankImport/types';
 import type {
   LinkCandidate,
   LinkMatch,
@@ -199,7 +217,11 @@ export interface ExistingTransferReview {
 }
 
 export interface ImportCatalog {
-  accounts: ReadonlyArray<{ id: number; name: string }>;
+  /**
+   * The profile's accounts. `bank_name`, where a runtime gives it, says which bank an account is
+   * at: that bank's sub-account wording applies to its rows (shared/bankImport/subAccounts.ts).
+   */
+  accounts: ReadonlyArray<{ id: number; name: string; bank_name?: unknown }>;
   categories: ReadonlyArray<{
     id: number;
     name: string;
@@ -280,9 +302,22 @@ export interface ImportPlanOptions {
   /**
    * The profile's transfer rules (keywords, own accounts, card fragments): a pair of an outflow and
    * an inflow whose text names one is signalled as a move (shared/transferLinks.ts). Absent: no
-   * row carries that signal.
+   * row carries that signal. A sub-account row finds its sub-account's account through them too.
    */
   transferRules?: TransferRuleSet | null;
+  /**
+   * The rule set's own wording for a move between a bank's pockets, vaults and wallets
+   * (shared/bankImport/rulesSpec.ts subAccountPhrases). It applies to every row. A bank's default
+   * wording (shared/bankImport/subAccounts.ts) applies to the rows of its statements
+   * (`statementBanks`) and to the rows whose account names that bank, by its bank name or its own.
+   */
+  subAccountPhrases?: readonly string[] | null;
+  /**
+   * For a bank statement's rows: the bank whose adapter read each row's statement, by id, by index
+   * (shared/bankImport/process.ts statementBanks). Absent, or empty for a row: the bank its account
+   * names, if any.
+   */
+  statementBanks?: ReadonlyArray<unknown> | null;
 }
 
 /**
@@ -295,9 +330,10 @@ export type ImportRole = 'account' | 'category' | 'income' | 'expense';
 /** How rows that do not say what they are get read. A rule set can switch each part. */
 export interface ImportHandling {
   /**
-   * A row whose Category names an account. `transfer`: an expense moves the money into that
-   * account, and an income comes in with no category. `category`: the Category is a category of
-   * that name, as the importer read it before.
+   * A row whose Category names an account, paid from an account. `transfer`: an expense moves the
+   * money into that account, and an income moves it from that account into the Means of Payment
+   * (account beats Type). `category`: the Category is a category of that name, as the importer read
+   * it before.
    */
   accountInCategory: 'transfer' | 'category';
   /** A Transfer row with a category on one side: read as an expense or income in it, or held. */
@@ -405,6 +441,11 @@ export interface PlannedCategory {
   name: string;
   key: string;
   type: 'income' | 'expense';
+  /**
+   * Made with "Exclude from totals & charts" on: a value set to Excluded from totals, or
+   * SUB_ACCOUNT_CATEGORY.
+   */
+  excludeFromTotals: boolean;
 }
 
 export interface PlannedRow {
@@ -595,12 +636,17 @@ export interface PlannedPairDetail {
   destinations: Array<AccountRef | null>;
 }
 
-/** A pair that may be one move: both rows import as they are, and the pair waits for a person. */
+/**
+ * A pair that may be one move: both rows import as they are, and the pair waits for a person. Or,
+ * kind `waiting`, one sub-account row that found no move that funded it: it imports under
+ * SUB_ACCOUNT_CATEGORY and waits for that move, or for an account for its sub-account.
+ */
 export interface PlannedReview {
-  kind: 'pair' | 'card_wallet';
+  kind: 'pair' | 'card_wallet' | 'waiting';
   /** The row PR 2's order keeps, then the other. */
   first: LinkRowRef;
-  second: LinkRowRef;
+  /** Null for a `waiting` item: there is no other row yet. */
+  second: LinkRowRef | null;
   /** Why it waits, in words. */
   reason: string;
   proposal: PlannedTransferProposal;
@@ -621,7 +667,10 @@ export type ImportIssueKind =
   | 'transfer_review'
   | 'deleted_before'
   | 'pending_booked'
-  | 'reverted';
+  | 'reverted'
+  | 'sub_account_move'
+  | 'sub_account_held'
+  | 'excluded_counted';
 
 /**
  * Rows read differently from what their Type column says, and notes about the import. Rows held
@@ -639,6 +688,35 @@ export interface ImportIssue {
   message: string;
   /** For `mirrored_move`: each pair of rows, in the sheet's order. */
   pairs?: ImportMirrorPair[];
+  /** For `excluded_counted`: the profile's category the rows file under, which counts in totals. */
+  category?: { id: number; name: string };
+  /** For `excluded_counted`: what turns the category's switch on, through the category route. */
+  action?: ImportIssueAction;
+}
+
+/**
+ * A change a finding offers, made through an existing route: the Import page's button sends it, and
+ * an API or MCP caller can send the same request.
+ */
+export interface ImportIssueAction {
+  /** The button's words. */
+  label: string;
+  method: 'PUT';
+  path: string;
+  body: Record<string, unknown>;
+}
+
+/** The words of the button that turns a category's "Exclude from totals & charts" on. */
+export const TURN_EXCLUDED_ON = 'Turn it on';
+
+/** The action that turns `categoryId`'s "Exclude from totals & charts" on (PUT /api/categories/:id). */
+export function excludeCategoryAction(categoryId: number): ImportIssueAction {
+  return {
+    label: TURN_EXCLUDED_ON,
+    method: 'PUT',
+    path: `/api/categories/${categoryId}`,
+    body: { exclude_from_totals: true },
+  };
 }
 
 /** Two rows that look like one move between two accounts, recorded once from each account. */
@@ -719,6 +797,9 @@ const text = (value: unknown): string => {
 };
 
 const keyOf = (value: unknown): string => text(value).trim().toLowerCase();
+
+/** A category's "Exclude from totals & charts", as either runtime stores it. */
+const excludedFlag = (flag: unknown): boolean => flag === true || flag === 1 || flag === '1';
 
 /** The worker's and the browser's normalizeCurrencyCode, which are the same function. */
 const currencyOf = sourceCurrencyOf;
@@ -821,7 +902,7 @@ export function importIssueMessage(
     case 'expense_into_account':
       return `${rows} Expense ${one ? 'row' : 'rows'} ${has} an account as ${its} Category (${list}), so ${imports} as ${one ? 'a transfer' : 'transfers'} from the Means of Payment into that account.`;
     case 'income_from_account':
-      return `${rows} Income ${one ? 'row' : 'rows'} ${has} an account as ${its} Category (${list}), so ${imports} into the Means of Payment with no category.`;
+      return `${rows} Income ${one ? 'row' : 'rows'} ${has} an account as ${its} Category (${list}), so ${imports} as ${one ? 'a transfer' : 'transfers'} from that account into the Means of Payment.`;
     case 'transfer_to_category':
       return `${rows} Transfer ${one ? 'row goes' : 'rows go'} to ${list}, which ${single ? 'is a category' : 'are categories'}, not ${single ? 'an account' : 'accounts'}, so ${imports} as ${one ? 'an expense' : 'expenses'} in that category.`;
     case 'transfer_from_category':
@@ -868,6 +949,18 @@ export function importIssueMessage(
         ? `${found} Both rows were imported, so the move counts twice. To fix it, delete this import under Recent imports and import again linking the pair.`
         : `${found} Both rows of each pair were imported, so each of these moves counts twice. To fix it, delete this import under Recent imports and import again linking the pairs.`;
     }
+    case 'sub_account_move':
+      return `${rows} ${one ? 'row moves' : 'rows move'} money between a bank account and ${single ? 'its sub-account' : 'its sub-accounts'} (${list}), such as a pocket or a vault, so ${imports} as ${one ? 'a transfer' : 'transfers'}, not as income or spending.`;
+    case 'sub_account_held': {
+      const filed = preview
+        ? `${one ? 'It imports' : 'They import'}`
+        : `${one ? 'It was imported' : 'They were imported'}`;
+      return `${rows} ${one ? 'row moves' : 'rows move'} money to or from a sub-account of ${list}, such as a pocket or a vault, that you have no account for. ${filed} under ${SUB_ACCOUNT_CATEGORY}, kept out of your totals, and ${one ? 'waits' : 'wait'} in the transfers to check for the move that funded ${one ? 'it' : 'them'}. To book ${one ? 'it as a transfer' : 'them as transfers'}, add an account for the sub-account with the name the row uses, or map the row's wording to an account under Transfer rules.`;
+    }
+    case 'excluded_counted':
+      return preview
+        ? `${n} ${one ? 'files' : 'file'} under ${list}, which is set to Excluded from totals here, but that category counts in your totals and charts. The import does not change it: turn on Exclude from totals & charts for ${list} to keep ${one ? 'it' : 'them'} out.`
+        : `${n} ${one ? 'was' : 'were'} filed under ${list}, which was set to Excluded from totals, but that category counts in your totals and charts. The import did not change it: turn on Exclude from totals & charts for ${list} to keep ${one ? 'it' : 'them'} out.`;
     case 'transfer_review': {
       const onePair = pairing.pairs === 1;
       const what = `${pairing.pairs} ${onePair ? 'pair of rows' : 'pairs of rows'} may be one move recorded twice, but not surely enough to link on ${onePair ? 'its' : 'their'} own.`;
@@ -893,6 +986,9 @@ const ISSUE_GROUP: Record<ImportIssueKind, ImportIssueGroup> = {
   deleted_before: 'notes',
   pending_booked: 'notes',
   reverted: 'notes',
+  sub_account_move: 'read_differently',
+  sub_account_held: 'read_differently',
+  excluded_counted: 'notes',
 };
 
 interface ReadableRow {
@@ -934,6 +1030,11 @@ interface ResolvedRow extends ReadableRow {
   /** The move between two accounts the row records, if it records one: account ids, from and to. */
   moveFrom: number | null;
   moveTo: number | null;
+  /**
+   * A sub-account row with no account for its sub-account: it files under SUB_ACCOUNT_CATEGORY and
+   * goes to the matcher as one leg of a move.
+   */
+  held: boolean;
 }
 
 interface Entry {
@@ -1000,6 +1101,15 @@ export function planImport(
   for (const [name, type] of Object.entries(options.categoryTypes ?? {})) {
     const key = keyOf(name);
     if (key && !typing.has(key)) typing.set(key, { name: name.trim(), type: text(type) });
+  }
+  // A name the rule set calls excluded is excluded wherever the request does not type it: the
+  // Import page and a Sync type every value, so their choice stands, and an import that sends no
+  // types for it (the v1 API, the MCP's statement import) keeps the rule set's.
+  for (const [name, role] of Object.entries(options.ruleRoles ?? {})) {
+    const key = keyOf(name);
+    if (key && keyOf(role) === 'excluded' && !typing.has(key)) {
+      typing.set(key, { name: name.trim(), type: 'excluded' });
+    }
   }
   const typeOf = (key: string): string | undefined => typing.get(key)?.type;
   const byName = (map: Readonly<Record<string, unknown>> | null | undefined) => {
@@ -1082,7 +1192,7 @@ export function planImport(
   // account has, and that are not a category the rows file expenses or income under. Both limits
   // guard against a guessed type; a name the rule set calls an account (`ruleRoles`), or the person
   // picked as Account (`pickedCategoryTypes`), is not a guess, so an expense into it books into it,
-  // and a category of the same name does not stop it.
+  // an income from it books from it, and a category of the same name does not stop it.
   const ruleAccounts = new Set<string>();
   const ruleIncome = new Set<string>();
   for (const [name, role] of Object.entries(options.ruleRoles ?? {})) {
@@ -1126,7 +1236,7 @@ export function planImport(
       else if (
         namedAccount(row.cat) &&
         handling.accountInCategory === 'transfer' &&
-        rowTypeOf(row) === 'expense'
+        rowTypeOf(row) !== 'transfer'
       ) {
         useAsAccount(row.cat, row.date);
       }
@@ -1195,12 +1305,66 @@ export function planImport(
   const isAccount = (key: string): boolean => key !== '' && idByKey.has(key);
   const setAsCategory = (key: string): boolean => {
     const role = typeOf(key);
-    return role === 'income' || role === 'expense' || role === 'category';
+    return role === 'income' || role === 'expense' || role === 'category' || role === 'excluded';
   };
   const isCategoryName = (key: string): boolean =>
     key !== '' && (categoryKeys.has(key) || setAsCategory(key));
   const accountName = (key: string): string =>
     accountByKey.get(key)?.name ?? plannedByKey.get(key)?.name ?? key;
+  const keyOfId = (id: number): string => keyOf(nameById.get(id));
+
+  // Sub-account wording (shared/bankImport/subAccounts.ts): the rule set's phrases for every row,
+  // and a bank's defaults for the rows of its statements and of accounts that name it.
+  const rulePhrases = subAccountMatcher(options.subAccountPhrases ?? []);
+  const bankPhrases = new Map<BankId, ReturnType<typeof subAccountMatcher>>();
+  const phrasesOfBank = (bank: BankId) => {
+    let matcher = bankPhrases.get(bank);
+    if (!matcher) {
+      matcher = subAccountMatcher(DEFAULT_SUB_ACCOUNT_PHRASES[bank]);
+      bankPhrases.set(bank, matcher);
+    }
+    return matcher;
+  };
+  const bankNameById = new Map<number, string>();
+  for (const account of catalog.accounts) bankNameById.set(account.id, text(account.bank_name));
+  const banksOfAccount = new Map<number, BankId[]>();
+  const banksOf = (id: number): BankId[] => {
+    let banks = banksOfAccount.get(id);
+    if (!banks) {
+      const named = { name: nameById.get(id) ?? '', bank_name: bankNameById.get(id) ?? '' };
+      banks = BANKS_WITH_SUB_ACCOUNT_PHRASES.filter((bank) => accountNamesBank(named, bank));
+      banksOfAccount.set(id, banks);
+    }
+    return banks;
+  };
+  const subAccountPhraseOf = (row: ReadableRow, accountId: number): string | null => {
+    const fromRules = rulePhrases(row.description);
+    if (fromRules !== null) return fromRules;
+    const banks = new Set<BankId>(banksOf(accountId));
+    const statementBank = readBankId(options.statementBanks?.[row.index]);
+    if (statementBank !== null) banks.add(statementBank);
+    for (const bank of banks) {
+      const phrase = phrasesOfBank(bank)(row.description);
+      if (phrase !== null) return phrase;
+    }
+    return null;
+  };
+  // The sub-account's own account, found as a transfer's other account is: a card fragment or a
+  // keyword the transfer rules map to an account, else an account named in the description.
+  const subAccountRules: TransferRuleSet = {
+    ownAccounts: [
+      ...(options.transferRules?.ownAccounts ?? []),
+      ...catalog.accounts.map((account) => account.name),
+      ...accounts.map((account) => account.name),
+    ],
+    keywords: [],
+    counterparts: options.transferRules?.counterparts ?? {},
+  };
+  const subAccountTargetOf = (row: ReadableRow, accountId: number): number | null => {
+    const name = resolveCounterpart(row.description, subAccountRules);
+    const id = name === null ? undefined : idByKey.get(keyOf(name));
+    return id !== undefined && id !== accountId ? id : null;
+  };
 
   // 3. What each row becomes.
   const resolved: ResolvedRow[] = [];
@@ -1243,13 +1407,18 @@ export function planImport(
         account = row.mop;
         categoryName = row.catRaw;
       } else if (paidFromAccount && intoAccount) {
-        account = row.mop;
         issueName = accountName(row.cat);
         if (type === 'expense') {
           type = 'transfer';
+          account = row.mop;
           transferAccount = row.cat;
           issue = 'expense_into_account';
         } else {
+          // Account beats Type: the money moves from the Category account into the Means of
+          // Payment, as an Expense or Transfer row moves it the other way.
+          type = 'transfer';
+          account = row.cat;
+          transferAccount = row.mop;
           issue = 'income_from_account';
         }
       } else if (paidFromAccount) {
@@ -1281,11 +1450,46 @@ export function planImport(
       categoryName = row.catRaw;
     }
 
-    const accountId =
+    let accountId =
       (account !== null ? (idByKey.get(account) ?? null) : null) ??
       (options.defaultAccountId ? Number(options.defaultAccountId) : null);
-    const transferAccountId =
+    let transferAccountId =
       transferAccount !== null ? (idByKey.get(transferAccount) ?? null) : null;
+    // A move between a bank's own pockets, vaults or wallets is never income or spending: a
+    // transfer to or from the sub-account's account when the profile has one, else a held row the
+    // matcher pairs with the move that funded it (step 5).
+    let held = false;
+    if ((type === 'income' || type === 'expense') && accountId !== null) {
+      if (subAccountPhraseOf(row, accountId) !== null) {
+        const target = subAccountTargetOf(row, accountId);
+        markedCategory = false;
+        unknownMop = '';
+        if (target !== null) {
+          const own = keyOfId(accountId);
+          const other = keyOfId(target);
+          if (type === 'expense') {
+            account = own;
+            transferAccount = other;
+            transferAccountId = target;
+          } else {
+            account = other;
+            transferAccount = own;
+            transferAccountId = accountId;
+            accountId = target;
+          }
+          type = 'transfer';
+          categoryName = '';
+          issue = 'sub_account_move';
+          issueName = nameById.get(target) ?? '';
+        } else {
+          held = true;
+          categoryName = SUB_ACCOUNT_CATEGORY;
+          mayCreate = true;
+          issue = 'sub_account_held';
+          issueName = nameById.get(accountId) ?? '';
+        }
+      }
+    }
     const invariantError = transactionInvariantError({
       type,
       amount: row.amount,
@@ -1326,16 +1530,9 @@ export function planImport(
       });
       continue;
     }
-    // A transfer moves money between its two accounts. An income whose Category names an account
-    // records the money arriving from that account, though it books only the arriving side.
-    const moveFrom =
-      type === 'transfer'
-        ? accountId
-        : issue === 'income_from_account'
-          ? (idByKey.get(row.cat) ?? null)
-          : null;
-    const moveTo =
-      type === 'transfer' ? transferAccountId : issue === 'income_from_account' ? accountId : null;
+    // A transfer moves money between its two accounts.
+    const moveFrom = type === 'transfer' ? accountId : null;
+    const moveTo = type === 'transfer' ? transferAccountId : null;
     resolved.push({
       ...row,
       type,
@@ -1351,6 +1548,7 @@ export function planImport(
       unknownMop,
       moveFrom,
       moveTo,
+      held,
     });
   }
 
@@ -1784,9 +1982,13 @@ export function planImport(
   const categoryById = new Map(catalog.categories.map((category) => [category.id, category]));
   const excludedNames = new Set<string>();
   for (const category of catalog.categories) {
-    const flag = category.exclude_from_totals;
-    if (flag === true || flag === 1 || flag === '1') excludedNames.add(keyOf(category.name));
+    if (excludedFlag(category.exclude_from_totals)) excludedNames.add(keyOf(category.name));
   }
+  // A category the import makes for a value set to Excluded from totals, or for held sub-account
+  // rows, is made excluded, so its rows are already rows of an excluded category.
+  const heldKey = keyOf(SUB_ACCOUNT_CATEGORY);
+  const excludedCategory = (key: string): boolean =>
+    categoryKeys.has(key) ? excludedNames.has(key) : typeOf(key) === 'excluded' || key === heldKey;
   const categoryKeyOf = (name: string): string | null => keyOf(name) || null;
   const candidateOfRow = (row: ResolvedRow): LinkCandidate | null => {
     const move = row.moveFrom !== null && row.moveTo !== null && row.moveFrom !== row.moveTo;
@@ -1826,8 +2028,9 @@ export function planImport(
       mop: row.mop,
       text: keyOf(row.description),
       category,
-      categoryExcluded: category !== null && excludedNames.has(category),
-      transferSignal: signalled(row.description, row.row.beneficiary, row.row.payor),
+      // A held sub-account row is one leg of a move by its wording, whatever its category counts.
+      categoryExcluded: row.held || (category !== null && excludedCategory(category)),
+      transferSignal: row.held || signalled(row.description, row.row.beneficiary, row.row.payor),
       rank: [
         1,
         row.type === 'transfer' ? 0 : 1,
@@ -1928,7 +2131,9 @@ export function planImport(
         text: keyOf(source.raw_description),
         category,
         categoryExcluded: category !== null && excludedNames.has(category),
-        transferSignal: signalled(stored.description, source.raw_counterparty),
+        // A row an earlier import held as a sub-account move still waits for its funding move.
+        transferSignal:
+          category === heldKey || signalled(stored.description, source.raw_counterparty),
         rank: [0, kind === 'move' ? 0 : 1, rawType === 'transfer' ? 0 : 1, day, stored.id],
         sourceId: source.id,
       });
@@ -2051,6 +2256,11 @@ export function planImport(
       keptRow.transferAccountId = match.to;
       keptRow.categoryName = '';
       keptRow.markedCategory = false;
+      // A held sub-account row that links is the transfer it was waiting for.
+      if (keptRow.held) {
+        keptRow.held = false;
+        keptRow.issue = null;
+      }
       keptRow.date = match.date;
       keptRow.description = description;
       linkedPlans.set(keptRow.index, { transferDate: match.transferDate, notes });
@@ -2107,6 +2317,39 @@ export function planImport(
       detail: detailOf(match),
     };
   });
+  // A held sub-account row that pairs with nothing waits on its own: for the move that funded it to
+  // come in with a later import, or for an account for its sub-account.
+  if (linking) {
+    const paired = new Set(matches.flatMap((match) => [match.kept.ref, match.other.ref]));
+    for (const row of survivors) {
+      if (!row.held || paired.has(`i${row.index}`)) continue;
+      const leaving = row.type === 'expense';
+      reviews.push({
+        kind: 'waiting',
+        first: { index: row.index },
+        second: null,
+        reason: transferReviewReason(['sub_account'], linkSettings),
+        proposal: {
+          from: leaving ? refOfAccount(row.accountId) : null,
+          to: leaving ? null : refOfAccount(row.accountId),
+          amount: row.amount,
+          currency: row.currency,
+          date: row.date,
+          transferDate: null,
+          description: row.description,
+        },
+        detail: {
+          reasons: ['sub_account'],
+          gap: 0,
+          shape: 'a',
+          bothMoves: false,
+          secondLeg: leaving ? 'to' : 'from',
+          secondStatement: false,
+          destinations: [],
+        },
+      });
+    }
+  }
 
   // 6. Categories, for the rows that will be imported. A row files under the category of its name
   // and type; an income row with none files under the expense category of its name, as money
@@ -2136,6 +2379,11 @@ export function planImport(
     catalog.categories.find((category) => keyOf(category.name) === key && category.type === type);
   const toMake: PlannedCategory[] = [];
   const madeKeys = new Set<string>();
+  // Held sub-account rows file under SUB_ACCOUNT_CATEGORY whatever the approved list says: it is
+  // how they are read, not a name from the sheet, and without it they would count as income or
+  // spending. So it is made unasked, and the preview names it in the held rows' issue instead.
+  const heldUsed = survivors.some((row) => row.held);
+  const unasked = (key: string): boolean => heldUsed && key === heldKey;
   const categoryOf = (row: ResolvedRow): CategoryRef | null => {
     const key = keyOf(row.categoryName);
     if (!key || row.type === 'transfer') return null;
@@ -2164,10 +2412,15 @@ export function planImport(
           : bothWays
             ? 'expense'
             : row.type;
-      toMake.push({ name: usage.get(key)?.name ?? row.categoryName, key, type });
+      toMake.push({
+        name: usage.get(key)?.name ?? row.categoryName,
+        key,
+        type,
+        excludeFromTotals: role === 'excluded' || unasked(key),
+      });
       madeKeys.add(key);
     }
-    return !gated || approved.has(key) ? { make: key } : null;
+    return !gated || approved.has(key) || unasked(key) ? { make: key } : null;
   };
   // Expense rows first, so the list of new categories reads expense names before income ones.
   const categoryByIndex = new Map<number, CategoryRef | null>();
@@ -2190,6 +2443,22 @@ export function planImport(
     if (filed?.type !== 'income') continue;
     expenseInIncome.rows.push(row.index);
     if (!expenseInIncome.names.includes(filed.name)) expenseInIncome.names.push(filed.name);
+  }
+
+  // Rows of a value set to Excluded from totals, or held sub-account rows, that file under a
+  // category the profile has with "Exclude from totals & charts" off still count. The import never
+  // switches it: it names the category, per category, with the route that turns it on.
+  const countedExcluded = new Map<number, { name: string; rows: number[] }>();
+  for (const row of survivors) {
+    if (row.type === 'transfer') continue;
+    if (!row.held && typeOf(keyOf(row.categoryName)) !== 'excluded') continue;
+    const ref = categoryByIndex.get(row.index) ?? null;
+    if (ref === null || !('id' in ref)) continue;
+    const filed = categoryById.get(ref.id);
+    if (!filed || excludedFlag(filed.exclude_from_totals)) continue;
+    const seen = countedExcluded.get(ref.id) ?? { name: filed.name, rows: [] };
+    seen.rows.push(row.index);
+    countedExcluded.set(ref.id, seen);
   }
 
   const refOf = (key: string | null, id: number | null): AccountRef | null => {
@@ -2290,7 +2559,8 @@ export function planImport(
       }),
     });
   }
-  if (reviews.length > 0) {
+  // The pairs that wait: a held row waiting alone is no pair, and its own finding names it.
+  if (reviewMatches.length > 0) {
     const inReview = [
       ...new Set(
         reviewMatches.flatMap((match) =>
@@ -2304,10 +2574,21 @@ export function planImport(
       rows: inReview,
       names: [],
       message: importIssueMessage('transfer_review', inReview.length, [], preview, {
-        pairs: reviews.length,
+        pairs: reviewMatches.length,
         linked: false,
         windowDays: linkSettings.linkWindowDays,
       }),
+    });
+  }
+  for (const [id, { name, rows: indices }] of countedExcluded) {
+    issues.push({
+      kind: 'excluded_counted',
+      group: ISSUE_GROUP.excluded_counted,
+      rows: indices,
+      names: [name],
+      message: importIssueMessage('excluded_counted', indices.length, [name], preview),
+      category: { id, name },
+      action: excludeCategoryAction(id),
     });
   }
   if (expenseInIncome.rows.length > 0) {
@@ -2366,8 +2647,8 @@ export function planImport(
   return {
     accountErrors,
     accounts,
-    categories: toMake.filter(({ key }) => !gated || approved.has(key)),
-    newCategories: toMake.map(({ name }) => name),
+    categories: toMake.filter(({ key }) => !gated || approved.has(key) || unasked(key)),
+    newCategories: toMake.filter(({ key }) => !unasked(key)).map(({ name }) => name),
     rows: plannedRows,
     skipped,
     rowWarnings,

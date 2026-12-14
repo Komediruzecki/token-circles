@@ -87,7 +87,7 @@ describe('checkBankImportRulesSpec with the sheet parts', () => {
       'nameRoles.Brokerage',
     ])
     expect(checked.fields['nameRoles.Brokerage']).toBe(
-      'Set each name in nameRoles to "account", "income" or "expense".'
+      'Set each name in nameRoles to "account", "income", "expense" or "excluded".'
     )
     expect(checked.fields['handling.mirroredMoves']).toBe(
       'Choose "link" or "keep-both" for handling.mirroredMoves.'
@@ -216,9 +216,10 @@ describe('importOptionsWithRules', () => {
       accountTypes: { Brokerage: 'ib', Wallet: 'cash' },
       handling: { mirroredMoves: 'keep-one', swappedColumns: 'as-written' },
       ruleRoles: {},
+      subAccountPhrases: [],
     })
     expect(
       importOptionsWithRules(defaultBankImportRulesSpec(), { accountTypes: 'nonsense' })
-    ).toEqual({ accountTypes: {}, handling: {}, ruleRoles: {} })
+    ).toEqual({ accountTypes: {}, handling: {}, ruleRoles: {}, subAccountPhrases: [] })
   })
 })

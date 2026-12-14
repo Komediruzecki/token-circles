@@ -6,12 +6,14 @@
  * selected built-in group (`croatian` or `worldwide`) so upstream built-in improvements keep
  * flowing in without overwriting personal mappings.
  *
- * Three optional parts tell a sheet import how to read the sheet, so a person's conventions live
- * in their rule set and not in code: `nameRoles` (what a Category or Means of Payment value is, as
- * Map columns asks it), `accountTypes` (the type of an account the import creates) and `handling`
- * (shared/importPlan.ts ImportHandling). A rule file from before them loads unchanged. A write
- * that does not send a part keeps the stored one, so the rules editor, which shows keyword rules
- * only, never drops them (keepUnsentPlannerRules).
+ * Four optional parts tell an import how to read its rows, so a person's conventions live in their
+ * rule set and not in code: `nameRoles` (what a Category or Means of Payment value is, as Map
+ * columns asks it: an account, an income or expense category, or a category excluded from totals),
+ * `accountTypes` (the type of an account the import creates), `handling` (shared/importPlan.ts
+ * ImportHandling) and `subAccountPhrases` (a bank's wording for a move between its own pockets,
+ * vaults and wallets, on top of each bank's defaults: shared/bankImport/subAccounts.ts). A rule
+ * file from before them loads unchanged. A write that does not send a part keeps the stored one,
+ * so the rules editor, which shows keyword rules only, never drops them (keepUnsentPlannerRules).
  */
 import { ACCOUNT_TYPES, readAccountType } from '../accountSchema';
 import { asRecord } from '../fieldReaders';
@@ -34,6 +36,12 @@ import {
   rulesForGroup,
 } from './categoryRules';
 import { splitDelimited } from './parse';
+import {
+  MAX_SUB_ACCOUNT_PHRASE_LEN,
+  MAX_SUB_ACCOUNT_PHRASES,
+  readSubAccountPhrase,
+  subAccountMatcher,
+} from './subAccounts';
 import { DEFAULT_TRANSFER_RULES } from './transferRules';
 import type { CategoryRule, CategoryRuleSet, TransferRuleSet } from './types';
 
@@ -54,8 +62,12 @@ export const MAX_NOTES_LEN = 1000;
 export const MAX_NAME_ROLES = 500;
 export const MAX_ACCOUNT_TYPES = 100;
 
-/** The roles a rule set gives names: the choices Map columns offers for a value. */
-export const NAME_ROLES: readonly ImportValueType[] = ['account', 'income', 'expense'];
+/**
+ * The roles a rule set gives names: the choices Map columns offers for a value. `excluded` keeps a
+ * category out of totals: its rows keep their type and file under it, and a category the import
+ * makes for it gets "Exclude from totals & charts" on (shared/importPlan.ts).
+ */
+export const NAME_ROLES: readonly ImportValueType[] = ['account', 'income', 'expense', 'excluded'];
 
 /** The parts of a rule set a sheet import reads. Each is optional; an absent part changes nothing. */
 export interface ImportPlannerRules {
@@ -65,9 +77,20 @@ export interface ImportPlannerRules {
   accountTypes?: Record<string, AccountType>;
   /** How the rows a Type column does not describe are read. Unset settings take the defaults. */
   handling?: Partial<ImportHandling>;
+  /**
+   * The starts of descriptions that mean a move between a bank's own accounts, pockets, vaults
+   * or wallets, on top of each bank's defaults (shared/bankImport/subAccounts.ts). They apply to
+   * every row of every import, whatever its bank.
+   */
+  subAccountPhrases?: string[];
 }
 
-export const PLANNER_RULE_PARTS = ['nameRoles', 'accountTypes', 'handling'] as const;
+export const PLANNER_RULE_PARTS = [
+  'nameRoles',
+  'accountTypes',
+  'handling',
+  'subAccountPhrases',
+] as const;
 
 export interface BankImportRulesSpec extends ImportPlannerRules {
   version: 1;
@@ -102,6 +125,8 @@ export interface BankImportRulesDiff {
   accountTypesChanged: number;
   /** The handling settings whose value changes. */
   handlingChanged: string[];
+  /** Sub-account phrases added or removed. */
+  subAccountPhrasesChanged: number;
   modeChanged: boolean;
   baseGroupChanged: boolean;
   warnings: string[];
@@ -120,6 +145,14 @@ export interface RuleTestRowResult {
   changed: boolean;
   matchedKeywordBefore: string | null;
   matchedKeywordAfter: string | null;
+  /** The category it gets after the change is one the candidate's nameRoles set to excluded. */
+  excludedAfter: boolean;
+  /**
+   * The sub-account phrase its description starts with (the candidate's subAccountPhrases, then
+   * the bank's defaults the test was given), or null: such a row is a move inside the bank, not
+   * income or spending.
+   */
+  subAccountPhrase: string | null;
 }
 
 export interface RuleTestSummary {
@@ -130,6 +163,10 @@ export interface RuleTestSummary {
   newlyMatched: number;
   recategorized: number;
   unmatchedAfter: number;
+  /** Rows whose category after the change is excluded from totals. */
+  excludedAfter: number;
+  /** Rows that read as moves inside a bank. */
+  subAccountMoves: number;
 }
 
 export interface RuleTestOutcome {
@@ -156,9 +193,12 @@ export const BANK_IMPORT_RULES_MESSAGES = {
   counterparts: `Send up to ${MAX_COUNTERPARTS} signature-to-account mappings in transferRules.counterparts.`,
   strategy: 'Choose strategy "merge" or "replace".',
   csvEmpty: 'Provide at least one category,keyword row in the CSV.',
-  csvRow: 'Each CSV row needs a category and a keyword (category,keyword).',
-  nameRoles: `Send nameRoles as an object of up to ${MAX_NAME_ROLES} names, each set to "account", "income" or "expense".`,
-  nameRole: 'Set each name in nameRoles to "account", "income" or "expense".',
+  csvRow:
+    'Each CSV row needs a category and a keyword (category,keyword), or a category and a role (category,,role).',
+  csvRole:
+    'Set the role column to "account", "income", "expense" or "excluded", or leave it empty.',
+  nameRoles: `Send nameRoles as an object of up to ${MAX_NAME_ROLES} names, each set to "account", "income", "expense" or "excluded".`,
+  nameRole: 'Set each name in nameRoles to "account", "income", "expense" or "excluded".',
   accountTypes: `Send accountTypes as an object of up to ${MAX_ACCOUNT_TYPES} account names, each set to an account type.`,
   accountType: `Set each account in accountTypes to one of: ${ACCOUNT_TYPES.join(', ')}.`,
   handling: `Send handling as an object with any of: ${IMPORT_HANDLING_SETTINGS.join(', ')}.`,
@@ -166,6 +206,8 @@ export const BANK_IMPORT_RULES_MESSAGES = {
     `Set handling.${setting} to a whole number of days from 0 to ${MAX_LINK_WINDOW_DAYS}.`,
   autoLinkFrom:
     'Set handling.autoLinkFrom to a day as YYYY-MM-DD, or to an empty value so every pair may link on its own.',
+  subAccountPhrases: `Send subAccountPhrases as a list of up to ${MAX_SUB_ACCOUNT_PHRASES} phrases.`,
+  subAccountPhrase: `Write each phrase as the start of the bank's own wording, such as "To pocket", in ${MAX_SUB_ACCOUNT_PHRASE_LEN} characters or fewer: some words of it, with <CCY> for a currency code and <name> for a sub-account's name (twice at most).`,
 } as const;
 
 const M = BANK_IMPORT_RULES_MESSAGES;
@@ -225,6 +267,9 @@ export function plannerRulesOf(spec: ImportPlannerRules): ImportPlannerRules {
   if (spec.handling && Object.keys(spec.handling).length > 0) {
     out.handling = { ...spec.handling };
   }
+  if (spec.subAccountPhrases && spec.subAccountPhrases.length > 0) {
+    out.subAccountPhrases = [...spec.subAccountPhrases];
+  }
   return out;
 }
 
@@ -267,7 +312,7 @@ function withPlannerRules(
   spec: BankImportRulesSpec,
   parts: ImportPlannerRules
 ): BankImportRulesSpec {
-  const { nameRoles: _n, accountTypes: _a, handling: _h, ...rest } = spec;
+  const { nameRoles: _n, accountTypes: _a, handling: _h, subAccountPhrases: _s, ...rest } = spec;
   return { ...rest, ...plannerRulesOf(parts) };
 }
 
@@ -315,6 +360,16 @@ function mergeByName<T>(
     if (!done.has(key)) out[name] = value;
   }
   return out;
+}
+
+/** How many entries of two lists differ, without case: added or removed. */
+function listChanged(before: readonly string[] | undefined, after: readonly string[] | undefined) {
+  const a = new Set((before ?? []).map(fold));
+  const b = new Set((after ?? []).map(fold));
+  let changed = 0;
+  for (const key of b) if (!a.has(key)) changed++;
+  for (const key of a) if (!b.has(key)) changed++;
+  return changed;
 }
 
 /** How many names differ between two name-keyed maps: added, removed or given another value. */
@@ -444,7 +499,29 @@ function readPlannerParts(raw: Record<string, unknown>, fields: FieldErrors): Im
     const handling = readHandlingPart(raw.handling, fields);
     if (handling) parts.handling = handling;
   }
+  if (raw.subAccountPhrases !== undefined) {
+    const phrases = readPhrasesPart(raw.subAccountPhrases, fields);
+    if (phrases) parts.subAccountPhrases = phrases;
+  }
   return parts;
+}
+
+/**
+ * Read the sub-account phrases: each trimmed, with its spaces collapsed, kept once whatever its
+ * case. Each phrase that cannot be used is named by its place in the list.
+ */
+function readPhrasesPart(value: unknown, fields: FieldErrors): string[] | undefined {
+  if (!Array.isArray(value) || value.length > MAX_SUB_ACCOUNT_PHRASES) {
+    fields.subAccountPhrases = M.subAccountPhrases;
+    return undefined;
+  }
+  const out: string[] = [];
+  value.forEach((raw, index) => {
+    const phrase = readSubAccountPhrase(raw);
+    if (phrase === null) fields[`subAccountPhrases.${index}`] = M.subAccountPhrase;
+    else out.push(phrase);
+  });
+  return dedupeStrings(out);
 }
 
 /**
@@ -453,7 +530,8 @@ function readPlannerParts(raw: Record<string, unknown>, fields: FieldErrors): Im
  * as sent, for the planner to refuse a type it does not have. Both runtimes' import engines call
  * this, so a sheet comes in the same from the Import page, a Sync, the daily sync and the API.
  * `ruleRoles` is the rule set's nameRoles, for the planner to tell an account the person named
- * from a guessed one (shared/importPlan.ts ImportPlanOptions.ruleRoles).
+ * from a guessed one (shared/importPlan.ts ImportPlanOptions.ruleRoles), and `subAccountPhrases`
+ * the rule set's own wording for moves inside a bank (ImportPlanOptions.subAccountPhrases).
  */
 export function importOptionsWithRules(
   rules: ImportPlannerRules,
@@ -462,6 +540,7 @@ export function importOptionsWithRules(
   accountTypes: Record<string, unknown>;
   handling: Partial<ImportHandling>;
   ruleRoles: Record<string, ImportValueType>;
+  subAccountPhrases: string[];
 } {
   const given =
     request.accountTypes &&
@@ -473,6 +552,7 @@ export function importOptionsWithRules(
     accountTypes: mergeByName<unknown>(rules.accountTypes, given),
     handling: { ...(rules.handling ?? {}), ...readImportHandling(request.handling) },
     ruleRoles: { ...(rules.nameRoles ?? {}) },
+    subAccountPhrases: [...(rules.subAccountPhrases ?? [])],
   };
 }
 
@@ -1093,6 +1173,13 @@ export function mergeBankImportRulesSpec(
             incoming.handling === undefined
               ? current.handling
               : { ...(current.handling ?? {}), ...incoming.handling },
+          subAccountPhrases:
+            incoming.subAccountPhrases === undefined
+              ? current.subAccountPhrases
+              : dedupeStrings([
+                  ...(current.subAccountPhrases ?? []),
+                  ...incoming.subAccountPhrases,
+                ]),
         }
   );
   const handlingChanged = IMPORT_HANDLING_SETTINGS.filter(
@@ -1180,6 +1267,7 @@ export function mergeBankImportRulesSpec(
       nameRolesChanged: namesChanged(current.nameRoles, next.nameRoles),
       accountTypesChanged: namesChanged(current.accountTypes, next.accountTypes),
       handlingChanged,
+      subAccountPhrasesChanged: listChanged(current.subAccountPhrases, next.subAccountPhrases),
       modeChanged: current.mode !== next.mode,
       baseGroupChanged: current.baseGroup !== next.baseGroup,
       warnings,
@@ -1187,8 +1275,23 @@ export function mergeBankImportRulesSpec(
   };
 }
 
-/** Parse a compact two-column CSV (`category,keyword`) into a `CategoryRuleSet`. */
-export function parseCategoryRulesCsv(text: string): Checked<CategoryRuleSet> {
+/** What a rules CSV holds: keyword rules, and the roles a third column gives names. */
+export interface RulesCsv {
+  categoryRules: CategoryRuleSet;
+  /**
+   * The role column's names and roles (nameRoles), or null when the CSV has no role column, so a
+   * two-column file leaves the stored roles alone.
+   */
+  nameRoles: Record<string, ImportValueType> | null;
+}
+
+/**
+ * Parse a rules CSV: `category,keyword` rows, with an optional third column `role` that sets the
+ * category's role ("account", "income", "expense" or "excluded", as nameRoles). A row may give a
+ * role and no keyword (`Business costs,,excluded`). A header row and lines starting with # are
+ * skipped; a semicolon delimiter is read when the first data line has more semicolons than commas.
+ */
+export function parseRulesCsv(text: string): Checked<RulesCsv> {
   const trimmed = text.trim();
   if (!trimmed) return { ok: false, fields: { csv: M.csvEmpty } };
   const firstDataLine =
@@ -1202,14 +1305,17 @@ export function parseCategoryRulesCsv(text: string): Checked<CategoryRuleSet> {
 
   const byCategory = new Map<string, CategoryRule>();
   const seenKwByCategory = new Map<string, Set<string>>();
+  const roles = new Map<string, [string, ImportValueType]>();
   const fields: FieldErrors = {};
   let seenHeaderOrRow = false;
+  let roleColumn = false;
 
   for (let i = 0; i < rows.length; i++) {
     const row = rows[i]!;
     const col0 = (row[0] ?? '').trim();
     const col1 = (row[1] ?? '').trim();
-    if (!col0 && !col1) continue;
+    const col2 = (row[2] ?? '').trim();
+    if (!col0 && !col1 && !col2) continue;
     if (col0.startsWith('#')) continue;
     // Skip an optional header row (even when preceded by comment lines).
     if (
@@ -1218,10 +1324,12 @@ export function parseCategoryRulesCsv(text: string): Checked<CategoryRuleSet> {
       (fold(col1) === 'keyword' || fold(col1) === 'keywords')
     ) {
       seenHeaderOrRow = true;
+      if (fold(col2) === 'role') roleColumn = true;
       continue;
     }
     seenHeaderOrRow = true;
-    if (!col0 || !col1) {
+    if (col2) roleColumn = true;
+    if (!col0 || (!col1 && !col2)) {
       fields[`csv.${i + 1}`] = M.csvRow;
       continue;
     }
@@ -1234,6 +1342,15 @@ export function parseCategoryRulesCsv(text: string): Checked<CategoryRuleSet> {
       continue;
     }
     const key = fold(col0);
+    if (col2) {
+      const role = readNameRole(col2);
+      if (role === null) {
+        fields[`csv.${i + 1}.role`] = M.csvRole;
+        continue;
+      }
+      if (!roles.has(key)) roles.set(key, [col0, role]);
+    }
+    if (!col1) continue;
     let rule = byCategory.get(key);
     let kwSet = seenKwByCategory.get(key);
     if (!rule || !kwSet) {
@@ -1251,9 +1368,24 @@ export function parseCategoryRulesCsv(text: string): Checked<CategoryRuleSet> {
 
   if (Object.keys(fields).length > 0) return { ok: false, fields };
   const rules = [...byCategory.values()];
-  if (rules.length === 0) return { ok: false, fields: { csv: M.csvEmpty } };
+  if (rules.length === 0 && roles.size === 0) return { ok: false, fields: { csv: M.csvEmpty } };
   if (rules.length > MAX_CATEGORY_RULES) return { ok: false, fields: { csv: M.tooManyRules } };
-  return { ok: true, value: rules };
+  if (roles.size > MAX_NAME_ROLES) return { ok: false, fields: { csv: M.nameRoles } };
+  return {
+    ok: true,
+    value: {
+      categoryRules: rules,
+      nameRoles: roleColumn ? Object.fromEntries(roles.values()) : null,
+    },
+  };
+}
+
+/** Parse a compact two-column CSV (`category,keyword`) into a `CategoryRuleSet`. */
+export function parseCategoryRulesCsv(text: string): Checked<CategoryRuleSet> {
+  const parsed = parseRulesCsv(text);
+  if (!parsed.ok) return parsed;
+  if (parsed.value.categoryRules.length === 0) return { ok: false, fields: { csv: M.csvEmpty } };
+  return { ok: true, value: parsed.value.categoryRules };
 }
 
 function escapeCsvCell(value: string): string {
@@ -1263,13 +1395,38 @@ function escapeCsvCell(value: string): string {
   return safe;
 }
 
-/** Serialize category rules as a compact `category,keyword` CSV for spreadsheet workflows. */
-export function formatCategoryRulesCsv(rules: CategoryRuleSet): string {
-  const lines = ['category,keyword'];
-  for (const rule of rules) {
-    for (const kw of rule.keywords) {
-      lines.push(`${escapeCsvCell(rule.category)},${escapeCsvCell(kw)}`);
+/**
+ * Serialize category rules as a compact `category,keyword` CSV for spreadsheet workflows. Given
+ * the rule set's nameRoles, a third column `role` carries each category's role, and a name with a
+ * role and no rule gets a row of its own (`Business costs,,excluded`).
+ */
+export function formatCategoryRulesCsv(
+  rules: CategoryRuleSet,
+  nameRoles?: Readonly<Record<string, ImportValueType>>
+): string {
+  const roleByKey = new Map(
+    Object.entries(nameRoles ?? {}).map(([name, role]) => [fold(name), [name, role] as const])
+  );
+  if (roleByKey.size === 0) {
+    const lines = ['category,keyword'];
+    for (const rule of rules) {
+      for (const kw of rule.keywords) {
+        lines.push(`${escapeCsvCell(rule.category)},${escapeCsvCell(kw)}`);
+      }
     }
+    return `${lines.join('\n')}\n`;
+  }
+  const lines = ['category,keyword,role'];
+  const written = new Set<string>();
+  for (const rule of rules) {
+    const role = roleByKey.get(fold(rule.category))?.[1] ?? '';
+    for (const kw of rule.keywords) {
+      lines.push(`${escapeCsvCell(rule.category)},${escapeCsvCell(kw)},${role}`);
+    }
+    if (role) written.add(fold(rule.category));
+  }
+  for (const [key, [name, role]] of roleByKey) {
+    if (!written.has(key)) lines.push(`${escapeCsvCell(name)},,${role}`);
   }
   return `${lines.join('\n')}\n`;
 }
@@ -1307,12 +1464,24 @@ function matchFragments(
   return { category: 'Other', matchedKeyword: null };
 }
 
+/** What a rule test reads besides the keyword rules: the candidate's roles and sub-account wording. */
+export interface RuleTestOptions {
+  /** The candidate's nameRoles: a row whose category after the change is excluded is flagged. */
+  nameRoles?: Readonly<Record<string, ImportValueType>>;
+  /**
+   * The phrases that make a row a move inside a bank: the candidate's subAccountPhrases and the
+   * defaults of the banks the test is about (shared/bankImport/subAccounts.ts).
+   */
+  subAccountPhrases?: readonly string[];
+}
+
 /** Evaluate sample descriptions before vs after a rule change, reporting diffs and warnings. */
 export function testBankImportRules(
   samples: readonly RuleTestSample[],
   currentRules: CategoryRuleSet,
   candidateRules: CategoryRuleSet,
-  categoryNames?: readonly string[]
+  categoryNames?: readonly string[],
+  options: RuleTestOptions = {}
 ): RuleTestOutcome {
   let matchedBefore = 0;
   let matchedAfter = 0;
@@ -1320,12 +1489,22 @@ export function testBankImportRules(
   let newlyMatched = 0;
   let recategorized = 0;
   let unmatchedAfter = 0;
+  let excludedAfter = 0;
+  let subAccountMoves = 0;
+  const excluded = new Set(
+    Object.entries(options.nameRoles ?? {})
+      .filter(([, role]) => role === 'excluded')
+      .map(([name]) => fold(name))
+  );
+  const subAccountOf = subAccountMatcher(options.subAccountPhrases ?? []);
 
   const results: RuleTestRowResult[] = samples.map((sample) => {
     const frags = [sample.description, sample.counterparty];
     const before = matchFragments(frags, currentRules, categoryNames);
     const after = matchFragments(frags, candidateRules, categoryNames);
     const didChange = before.category !== after.category;
+    const isExcluded = excluded.has(fold(after.category));
+    const phrase = subAccountOf(sample.description);
 
     if (before.matchedKeyword !== null) matchedBefore++;
     if (after.matchedKeyword !== null) matchedAfter++;
@@ -1335,6 +1514,8 @@ export function testBankImportRules(
       if (before.matchedKeyword === null && after.matchedKeyword !== null) newlyMatched++;
       else if (before.matchedKeyword !== null && after.matchedKeyword !== null) recategorized++;
     }
+    if (isExcluded) excludedAfter++;
+    if (phrase !== null) subAccountMoves++;
 
     return {
       description: sample.description,
@@ -1344,6 +1525,8 @@ export function testBankImportRules(
       changed: didChange,
       matchedKeywordBefore: before.matchedKeyword,
       matchedKeywordAfter: after.matchedKeyword,
+      excludedAfter: isExcluded,
+      subAccountPhrase: phrase,
     };
   });
 
@@ -1357,6 +1540,8 @@ export function testBankImportRules(
       newlyMatched,
       recategorized,
       unmatchedAfter,
+      excludedAfter,
+      subAccountMoves,
     },
     warnings: collectRuleWarnings(candidateRules),
   };

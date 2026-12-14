@@ -11,7 +11,7 @@ import {
   formatCategoryRulesCsv,
   keepUnsentPlannerRules,
   mergeBankImportRulesSpec,
-  parseCategoryRulesCsv,
+  parseRulesCsv,
   plannerRulesOf,
   resolveEffectiveRules,
 } from '../../../../../shared/bankImport/rulesSpec'
@@ -62,6 +62,7 @@ function readStoredSpec(stored: unknown): BankImportRulesSpec {
       nameRoles: _n,
       accountTypes: _a,
       handling: _h,
+      subAccountPhrases: _s,
       ...rest
     } = stored as Record<string, unknown>
     const withoutParts = checkBankImportRulesSpec(rest)
@@ -184,15 +185,18 @@ export async function importRulesImport(
   let incoming: BankImportRulesSpec
 
   if (typeof raw.csv === 'string') {
-    const parsedCsv = parseCategoryRulesCsv(raw.csv)
+    // A third column `role` gives names their role (nameRoles), as on the Worker; a two-column
+    // file sends none, so the stored roles stay.
+    const parsedCsv = parseRulesCsv(raw.csv)
     if (!parsedCsv.ok) return refuse(parsedCsv.fields)
     const checked = checkBankImportRulesSpec({
       version: 1,
       mode: raw.mode ?? current.spec.mode,
       baseGroup: raw.baseGroup ?? current.spec.baseGroup,
       ...(typeof raw.notes === 'string' ? { notes: raw.notes } : {}),
-      categoryRules: parsedCsv.value,
+      categoryRules: parsedCsv.value.categoryRules,
       transferRules: current.spec.transferRules,
+      ...(parsedCsv.value.nameRoles ? { nameRoles: parsedCsv.value.nameRoles } : {}),
     })
     if (!checked.ok) return refuse(checked.fields)
     incoming = checked.value
@@ -228,7 +232,7 @@ export async function importRulesExport(
     const scope = query.get('scope') === 'effective' ? 'effective' : 'custom'
     const effective = resolveEffectiveRules(loaded.spec)
     const rules = scope === 'effective' ? effective.categoryRules : loaded.spec.categoryRules
-    return new Response(formatCategoryRulesCsv(rules), {
+    return new Response(formatCategoryRulesCsv(rules, loaded.spec.nameRoles), {
       status: 200,
       headers: {
         'Content-Type': 'text/csv; charset=utf-8',

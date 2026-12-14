@@ -9,6 +9,7 @@
  */
 import { apiErrorFrom } from './apiError'
 import { apiFetch } from './apiFetch'
+import type { ImportValueType } from '../../../shared/importCategoryTypes'
 
 export type SourceKind = 'google_sheet' | 'google_drive_folder' | 'bank_aggregator'
 export type SourceSchedule = 'manual' | 'on_open' | 'daily'
@@ -20,7 +21,7 @@ export interface ImportSource {
   label: string
   config: { url?: string; sheetName?: string; [k: string]: unknown }
   mapping?: Record<string, string> | null
-  category_types?: Record<string, 'income' | 'expense' | 'account'> | null
+  category_types?: Record<string, ImportValueType> | null
   default_account_id?: number | null
   schedule: SourceSchedule
   last_synced_at?: string | null

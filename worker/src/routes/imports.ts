@@ -8,7 +8,7 @@ import { importOptionsWithRules } from '../../../shared/bankImport/rulesSpec';
 import { DEFAULT_SOURCE_CONNECTION, importPageSourceOf } from '../../../shared/transactionSources';
 import { loadProfileBankImportRules } from '../bank-import-rules';
 import { keptLegOf, writeReviewDetail } from '../../../shared/transferReviews';
-import { transferPairKey } from '../../../shared/transferLinks';
+import { transferPairKey, waitingPairKey } from '../../../shared/transferLinks';
 import type {
   AccountRef,
   CategoryRef,
@@ -333,6 +333,11 @@ export interface ExecuteImportInput {
    * this says which side of a move a statement's transfer row records (planImport).
    */
   statementAccounts?: unknown;
+  /**
+   * For a bank statement's rows: the bank whose adapter read each row's statement, by index. That
+   * bank's sub-account wording applies to the row (planImport `statementBanks`).
+   */
+  statementBanks?: unknown;
   dryRun?: boolean;
   approvedCategories?: any;
   defaultCurrency?: any;
@@ -418,9 +423,9 @@ export async function executeImport(
   // Currency for accounts this import creates — the client's base currency (Settings; EUR by
   // default), falling back to EUR when the request does not contain a valid code.
   const defaultCurrency = await resolveProfileBaseCurrency(DB, pid, input.defaultCurrency, !dryRun);
-  const accounts = await db.all<{ id: number; name: string }>(
+  const accounts = await db.all<{ id: number; name: string; bank_name: string | null }>(
     DB,
-    'SELECT id, name FROM accounts WHERE profile_id = ?',
+    'SELECT id, name, bank_name FROM accounts WHERE profile_id = ?',
     pid
   );
   const categories = await db.all<{
@@ -515,7 +520,11 @@ export async function executeImport(
       statementAccounts: Array.isArray(input.statementAccounts)
         ? (input.statementAccounts as unknown[])
         : null,
+      statementBanks: Array.isArray(input.statementBanks)
+        ? (input.statementBanks as unknown[])
+        : null,
       transferRules: rules.effective.transferRules,
+      subAccountPhrases: fromRules.subAccountPhrases,
     }
   );
   const warnings: Array<ImportRowWarning | ImportNote> = [...plan.rowWarnings];
@@ -598,7 +607,8 @@ export async function executeImport(
   const linkOutcome = {
     linked: plan.links.length,
     linked_indices: plan.linked,
-    to_check: plan.reviews.length,
+    // Pairs only: a held sub-account row waiting alone has its own finding (sub_account_held).
+    to_check: plan.reviews.filter((review) => review.kind !== 'waiting').length,
   };
   if (dryRun) {
     return {
@@ -672,15 +682,17 @@ export async function executeImport(
   const madeCategoryIds = new Map<string, number>();
   if (plan.categories.length > 0) {
     await DB.batch(
-      plan.categories.map(({ name, type }, i) => {
+      plan.categories.map(({ name, type, excludeFromTotals }, i) => {
         const color = NEW_CATEGORY_COLORS[i % NEW_CATEGORY_COLORS.length];
         // An expense category takes the kind its name suggests, as in local-first: "Restaurant"
         // is eating out (shared/guidance/kinds.ts). In the cloud, where a new account starts with
         // no categories, this is how most categories get one.
         const kind = type === 'expense' ? kindForName(name) : null;
+        // A value set to Excluded from totals, and the held sub-account rows' category, are made
+        // with "Exclude from totals & charts" on (migration 0042).
         return DB.prepare(
-          'INSERT INTO categories (name, type, color, icon, kind, profile_id) VALUES (?, ?, ?, ?, ?, ?)'
-        ).bind(name, type, color, getCategoryIcon(name), kind, pid);
+          'INSERT INTO categories (name, type, color, icon, kind, profile_id, exclude_from_totals) VALUES (?, ?, ?, ?, ?, ?, ?)'
+        ).bind(name, type, color, getCategoryIcon(name), kind, pid, excludeFromTotals ? 1 : 0);
       })
     );
     // Pick up the new ids: the planner makes a category only where none of that name and type is.
@@ -940,16 +952,54 @@ export async function executeImport(
         })
       )
     );
+    // A held sub-account row this one links into was waiting for it: its waiting item closes.
+    if (link.update) {
+      group.push(
+        DB.prepare(
+          `DELETE FROM transfer_reviews
+            WHERE profile_id = ? AND status = 'open' AND kind = 'waiting'
+              AND first_transaction_id = ?`
+        ).bind(pid, kept.transactionId)
+      );
+    }
     linkStatements.push(group);
   }
   await batchInGroups(DB, linkStatements);
 
-  // The pairs that wait for a person: both rows imported as they are.
+  // The pairs that wait for a person: both rows imported as they are. A waiting item has one row.
   const reviewStatements: D1PreparedStatement[][] = [];
   for (const review of plan.reviews) {
     const first = idsOf(review.first);
+    if (!first) continue;
+    if (review.second === null) {
+      reviewStatements.push([
+        DB.prepare(
+          `INSERT INTO transfer_reviews (profile_id, kind, status, first_transaction_id,
+                first_source_id, pair_key, proposed_from_account_id, proposed_to_account_id,
+                proposed_amount, proposed_currency, proposed_date, proposed_transfer_date,
+                proposed_description, reason, detail)
+              VALUES (?, 'waiting', 'open', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+              ON CONFLICT(profile_id, pair_key) DO NOTHING`
+        ).bind(
+          pid,
+          first.transactionId,
+          first.sourceId,
+          waitingPairKey(first.sourceId),
+          accountIdOf(review.proposal.from),
+          accountIdOf(review.proposal.to),
+          review.proposal.amount,
+          review.proposal.currency,
+          review.proposal.date,
+          review.proposal.transferDate,
+          review.proposal.description,
+          review.reason,
+          detailOf(review.detail)
+        ),
+      ]);
+      continue;
+    }
     const second = idsOf(review.second);
-    if (!first || !second) continue;
+    if (!second) continue;
     reviewStatements.push([
       DB.prepare(
         `INSERT INTO transfer_reviews (profile_id, kind, status, first_transaction_id,
@@ -1032,6 +1082,7 @@ importRoutes.post('/api/import/execute', requireAuth, async (c) => {
     sourceRows: b.sourceRows,
     occurrences: b.occurrences,
     statementAccounts: b.statementAccounts,
+    statementBanks: b.statementBanks,
     dryRun: Boolean(b.dry_run ?? b.dryRun),
     approvedCategories: b.approvedCategories ?? b.createCategories,
     defaultCurrency: b.defaultCurrency,

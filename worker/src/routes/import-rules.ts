@@ -16,7 +16,7 @@ import {
   formatCategoryRulesCsv,
   keepUnsentPlannerRules,
   mergeBankImportRulesSpec,
-  parseCategoryRulesCsv,
+  parseRulesCsv,
   resolveEffectiveRules,
 } from '../../../shared/bankImport/rulesSpec';
 import type {
@@ -73,15 +73,18 @@ importRulesRoutes.post('/api/import-rules/import', requireAuth, async (c) => {
   let incoming: BankImportRulesSpec;
 
   if (typeof body.csv === 'string') {
-    const parsedCsv = accept(parseCategoryRulesCsv(body.csv));
+    // A third column `role` gives names their role (nameRoles); a two-column file sends none, so
+    // the stored roles stay.
+    const parsedCsv = accept(parseRulesCsv(body.csv));
     incoming = accept(
       checkBankImportRulesSpec({
         version: 1,
         mode: body.mode ?? current.spec.mode,
         baseGroup: body.baseGroup ?? current.spec.baseGroup,
         ...(typeof body.notes === 'string' ? { notes: body.notes } : {}),
-        categoryRules: parsedCsv,
+        categoryRules: parsedCsv.categoryRules,
         transferRules: current.spec.transferRules,
+        ...(parsedCsv.nameRoles ? { nameRoles: parsedCsv.nameRoles } : {}),
       })
     );
   } else {
@@ -118,7 +121,7 @@ importRulesRoutes.get('/api/import-rules/export', requireAuth, async (c) => {
       scope === 'effective' ? loaded.effective.categoryRules : loaded.spec.categoryRules;
     c.header('Content-Type', 'text/csv; charset=utf-8');
     c.header('Content-Disposition', 'attachment; filename="bank-import-rules.csv"');
-    return c.body(formatCategoryRulesCsv(rules));
+    return c.body(formatCategoryRulesCsv(rules, loaded.spec.nameRoles));
   }
 
   const exported = exportBankImportRulesJson(loaded.spec);

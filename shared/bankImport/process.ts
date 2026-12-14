@@ -81,6 +81,11 @@ export interface ProcessResult {
    * (planImport `statementAccounts`).
    */
   statementAccounts: string[];
+  /**
+   * The bank whose adapter read each row's statement, by id: the bank's own sub-account wording
+   * (BankAdapter.subAccountPhrases) applies to its rows (planImport `statementBanks`).
+   */
+  statementBanks: string[];
 }
 
 /** Build the signature-matching input for detection from raw bytes. */
@@ -129,6 +134,7 @@ export async function processFiles(
   const allLines: string[][] = []; // the statement line of each row, aligned with allRows
   const allOccurrences: (number | null)[] = [];
   const allStatementAccounts: string[] = [];
+  const allStatementBanks: string[] = [];
   const perFile: FileResult[] = [];
   const warnings: string[] = [];
   let headers: string[] = [];
@@ -206,6 +212,7 @@ export async function processFiles(
       allOccurrences.push(...rawOccurrencesOf(lines));
       const statementAccount = parsed.meta.accounts?.length ? '' : targetAccount;
       allStatementAccounts.push(...txns.map(() => statementAccount));
+      allStatementBanks.push(...txns.map(() => adapter.id));
       perFile.push({
         filename: file.filename,
         bankId: adapter.id,
@@ -239,5 +246,6 @@ export async function processFiles(
     sourceRows: allLines,
     occurrences: allOccurrences,
     statementAccounts: allStatementAccounts,
+    statementBanks: allStatementBanks,
   };
 }
