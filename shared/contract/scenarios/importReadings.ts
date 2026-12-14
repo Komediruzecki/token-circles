@@ -1,9 +1,9 @@
 import { autoDetectMapping } from '../../importMapping';
 import { processFiles } from '../../bankImport/process';
 import { addCategory, balanceOf, expectMoney, listTransactions, rowsOf } from '../helpers';
-import { expectOk, scenario } from '../types';
+import { added, expectOk, scenario } from '../types';
 import type { ContractApi, Expect, Json } from '../types';
-import { account } from './accounts';
+import { account, accountBody } from './accounts';
 import { profileList } from './profiles';
 
 // Three readings the import got wrong (L2b, shared/importPlan.ts): a value the rule set calls
@@ -98,6 +98,183 @@ async function importRevolut(
   });
   expectOk(expect, reply, 'POST /api/import/execute (a Revolut statement)');
   return reply.body;
+}
+
+/** A transfer-to-check item without its own id and time: what it says. */
+function said(item: Json): Json {
+  const { id: _id, created_at: _created, ...rest } = item;
+  return rest;
+}
+
+/** Undo an import by its id, as Recent imports does. */
+async function undoImport(api: ContractApi, expect: Expect, importId: string): Promise<void> {
+  const logged = await api.post('/api/import-logs', {
+    import_id: importId,
+    source: `${importId}.csv`,
+    imported: 1,
+    duplicates_skipped: 0,
+    accounts_created: 0,
+    categories_created: 0,
+  });
+  expectOk(expect, logged, 'POST /api/import-logs');
+  expectOk(
+    expect,
+    await api.delete(`/api/import-logs/${logged.body.id}`),
+    'DELETE /api/import-logs/:id'
+  );
+}
+
+/**
+ * A pocket move on a Revolut statement that nothing pairs with: held under Sub-account moves,
+ * waiting. Then a Checking row of a later import links into it. Returns the ids and the waiting
+ * item as the import left it.
+ */
+async function heldThenLinked(api: ContractApi, expect: Expect) {
+  const revolut = await account(api, expect, 'Revolut', 1000);
+  const checking = await account(api, expect, 'Checking', 1000);
+  await importRevolut(
+    api,
+    expect,
+    [
+      'Transfer,Current,2026-10-14 09:12:00,2026-10-14 09:12:01,From EUR Rainy day,200.00,0.00,EUR,COMPLETED,1200.00',
+    ],
+    { Revolut: 'account' }
+  );
+  const [waiting] = (await toCheck(api, expect)).items;
+  expect(waiting).toMatchObject({ kind: 'waiting' });
+  const held = await categoryNamed(api, expect, 'Sub-account moves');
+  expect(
+    await run(
+      api,
+      expect,
+      [['2026-10-13', 'Transfer to Revolut', '-200.00', '', 'Checking', 'Expense', '']],
+      { categoryTypes: { Checking: 'account', Revolut: 'account' }, importId: 'l2b1-checking' }
+    )
+  ).toMatchObject({ imported: 0, linked: 1 });
+  const [move] = await listTransactions(api, expect);
+  expect(move).toMatchObject({
+    type: 'transfer',
+    account_id: checking,
+    transfer_account_id: revolut,
+  });
+  expect((await toCheck(api, expect)).counts).toEqual({ pair: 0, card_wallet: 0, waiting: 0 });
+  return { revolut, checking, held, waiting, move };
+}
+
+/**
+ * The other account's row first, then a pocket move on a Revolut statement that links into it:
+ * one transfer, and no Sub-account moves category, since no row was left held.
+ */
+async function linkedIntoOtherRow(api: ContractApi, expect: Expect) {
+  const revolut = await account(api, expect, 'Revolut', 1000);
+  const everyday = await account(api, expect, 'Everyday', 0);
+  await run(
+    api,
+    expect,
+    [['2026-10-15', 'From Revolut Holiday', '150.00', '', 'Everyday', 'Income', '']],
+    { categoryTypes: { Everyday: 'account' }, importId: 'l2b1-everyday' }
+  );
+  expect(
+    await importRevolut(
+      api,
+      expect,
+      [
+        'Transfer,Current,2026-10-14 09:12:00,2026-10-14 09:12:01,To EUR Holiday,-150.00,0.00,EUR,COMPLETED,850.00',
+      ],
+      { Revolut: 'account', Everyday: 'account' }
+    )
+  ).toMatchObject({ imported: 0, linked: 1 });
+  const [move] = await listTransactions(api, expect);
+  expect(move).toMatchObject({
+    type: 'transfer',
+    account_id: revolut,
+    transfer_account_id: everyday,
+  });
+  const names = (await rowsOf(api, expect, '/api/categories')).map((c) => c.name);
+  expect(names).not.toContain('Sub-account moves');
+  return { revolut, everyday, move };
+}
+
+/** The pocket row read again into Sub-account moves, made out of totals, waiting on its own. */
+async function expectPocketRowWaits(
+  api: ContractApi,
+  expect: Expect,
+  revolut: number,
+  transactionId: number
+) {
+  const held = await categoryNamed(api, expect, 'Sub-account moves');
+  expect(held).toMatchObject({ type: 'expense' });
+  expect(Boolean(held.exclude_from_totals)).toBe(true);
+  const pocket = (await listTransactions(api, expect)).find((t) => t.id === transactionId);
+  expect(pocket).toMatchObject({
+    type: 'expense',
+    account_id: revolut,
+    category_id: held.id,
+    description: 'To EUR Holiday',
+  });
+  const listed = await toCheck(api, expect);
+  expect(listed.counts).toEqual({ pair: 0, card_wallet: 0, waiting: 1 });
+  const [item] = listed.items;
+  expect(item).toMatchObject({
+    kind: 'waiting',
+    reasons: ['sub_account'],
+    proposal: {
+      from_account_id: revolut,
+      to_account_id: null,
+      amount: 150,
+      currency: 'EUR',
+      date: '2026-10-14',
+      transfer_date: null,
+      description: 'To EUR Holiday',
+    },
+  });
+  expect(item.rows).toHaveLength(1);
+  expect(item.rows[0]).toMatchObject({ transaction_id: transactionId });
+  expect(item.reason).toContain('sub-account you have no account for');
+}
+
+/**
+ * A pocket move on the Spending account that links into the Everyday account's row, a day later,
+ * then unlinked: the pocket row is read again on its own, with the rule set and the account's bank.
+ * Returns the ids and the row read again.
+ */
+async function unlinkedPocketRow(
+  api: ContractApi,
+  expect: Expect,
+  spending: number,
+  description: string
+): Promise<number> {
+  const everyday = await account(api, expect, 'Everyday', 0);
+  await run(
+    api,
+    expect,
+    [['2026-10-16', 'Top-up from Spending', '60.00', '', 'Everyday', 'Income', '']],
+    {
+      categoryTypes: { Everyday: 'account' },
+    }
+  );
+  expect(
+    await run(api, expect, [['2026-10-15', description, '-60.00', '', 'Spending', 'Expense', '']], {
+      categoryTypes: { Spending: 'account', Everyday: 'account' },
+    })
+  ).toMatchObject({ imported: 0, linked: 1 });
+  const [move] = await listTransactions(api, expect);
+  expect(move).toMatchObject({
+    type: 'transfer',
+    account_id: spending,
+    transfer_account_id: everyday,
+  });
+  const split = await api.post(`/api/transactions/${move.id}/unlink`, {});
+  expectOk(expect, split, 'POST /api/transactions/:id/unlink');
+  const held = await categoryNamed(api, expect, 'Sub-account moves');
+  const pocket = (await listTransactions(api, expect)).find(
+    (t) => t.id === split.body.rebuilt_transaction_id
+  );
+  expect(pocket).toMatchObject({ type: 'expense', account_id: spending, category_id: held.id });
+  const listed = await toCheck(api, expect);
+  expect(listed.counts).toEqual({ pair: 0, card_wallet: 0, waiting: 1 });
+  expect(listed.items[0].rows[0]).toMatchObject({ transaction_id: pocket!.id, description });
+  return pocket!.id as number;
 }
 
 export const importReadings = [
@@ -452,4 +629,117 @@ export const importReadings = [
       expectMoney(expect, await balanceOf(api, expect, holiday), 80, 'Holiday');
     }
   ),
+  scenario(
+    'unlinking a transfer made into a held row puts it back under Sub-account moves, waiting',
+    async (api, expect) => {
+      const { revolut, checking, held, waiting, move } = await heldThenLinked(api, expect);
+
+      const split = await api.post(`/api/transactions/${move.id}/unlink`, {});
+      expectOk(expect, split, 'POST /api/transactions/:id/unlink');
+
+      // The held row is as the first import left it, and waits again, with the same item.
+      const rows = await listTransactions(api, expect);
+      expect(rows.find((t) => t.id === move.id)).toMatchObject({
+        type: 'income',
+        account_id: revolut,
+        category_id: held.id,
+        description: 'From EUR Rainy day',
+      });
+      const listed = await toCheck(api, expect);
+      expect(listed.counts).toEqual({ pair: 0, card_wallet: 0, waiting: 1 });
+      expect(said(listed.items[0])).toEqual(said(waiting));
+      // The Checking row is its own expense again; the held row still counts in no total.
+      expect(rows.find((t) => t.id === split.body.rebuilt_transaction_id)).toMatchObject({
+        type: 'expense',
+        account_id: checking,
+        category_id: null,
+      });
+      expect(await read(api, expect, '/api/dashboard?month=10&year=2026')).toMatchObject({
+        totalIncome: 0,
+        totalExpenses: 200,
+        dataScope: { excludedIncome: 200, excludedCount: 1 },
+      });
+      expectMoney(expect, await balanceOf(api, expect, revolut), 1200, 'Revolut');
+      expectMoney(expect, await balanceOf(api, expect, checking), 800, 'Checking');
+    }
+  ),
+
+  scenario(
+    'undoing the import that linked into a held row puts it back to waiting',
+    async (api, expect) => {
+      const { revolut, checking, held, waiting, move } = await heldThenLinked(api, expect);
+
+      await undoImport(api, expect, 'l2b1-checking');
+
+      const rows = await listTransactions(api, expect);
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({
+        id: move.id,
+        type: 'income',
+        account_id: revolut,
+        category_id: held.id,
+      });
+      const listed = await toCheck(api, expect);
+      expect(listed.counts).toEqual({ pair: 0, card_wallet: 0, waiting: 1 });
+      expect(said(listed.items[0])).toEqual(said(waiting));
+      expectMoney(expect, await balanceOf(api, expect, revolut), 1200, 'Revolut');
+      expectMoney(expect, await balanceOf(api, expect, checking), 1000, 'Checking');
+    }
+  ),
+
+  scenario(
+    "unlinking a pocket move linked into the other account's row reads it back into Sub-account moves, waiting",
+    async (api, expect) => {
+      const { revolut, everyday, move } = await linkedIntoOtherRow(api, expect);
+
+      const split = await api.post(`/api/transactions/${move.id}/unlink`, {});
+      expectOk(expect, split, 'POST /api/transactions/:id/unlink');
+
+      // The other account's row is its income again; the pocket row waits, out of totals.
+      expect((await listTransactions(api, expect)).find((t) => t.id === move.id)).toMatchObject({
+        type: 'income',
+        account_id: everyday,
+        category_id: null,
+      });
+      await expectPocketRowWaits(api, expect, revolut, split.body.rebuilt_transaction_id);
+      expect(await read(api, expect, '/api/dashboard?month=10&year=2026')).toMatchObject({
+        totalIncome: 150,
+        totalExpenses: 0,
+        dataScope: { excludedExpense: 150, excludedCount: 1 },
+      });
+      expectMoney(expect, await balanceOf(api, expect, revolut), 850, 'Revolut');
+      expectMoney(expect, await balanceOf(api, expect, everyday), 150, 'Everyday');
+    }
+  ),
+
+  scenario(
+    "undoing the other account's import reads a pocket move linked into it back into Sub-account moves, waiting",
+    async (api, expect) => {
+      const { revolut, everyday } = await linkedIntoOtherRow(api, expect);
+
+      await undoImport(api, expect, 'l2b1-everyday');
+
+      const rows = await listTransactions(api, expect);
+      expect(rows).toHaveLength(1);
+      await expectPocketRowWaits(api, expect, revolut, rows[0].id as number);
+      expectMoney(expect, await balanceOf(api, expect, revolut), 850, 'Revolut');
+      expectMoney(expect, await balanceOf(api, expect, everyday), 0, 'Everyday');
+    }
+  ),
+  scenario(
+    "an unlinked pocket row is read again with the rule set's own phrases",
+    async (api, expect) => {
+      await rules(api, expect, { subAccountPhrases: ['Move to <name>'] });
+      const spending = await account(api, expect, 'Spending', 500);
+      await unlinkedPocketRow(api, expect, spending, 'Move to Rainy day');
+    }
+  ),
+
+  scenario("an unlinked pocket row is read again with its account's bank", async (api, expect) => {
+    const spending = await added(api, expect, '/api/accounts', {
+      ...accountBody('Spending', 500),
+      bank_name: 'Revolut',
+    });
+    await unlinkedPocketRow(api, expect, spending, 'To EUR Holiday');
+  }),
 ];

@@ -3,9 +3,15 @@
 // one item or a whole section, unlinking a transfer, and taking an import's links apart before it
 // is undone. Rules, accounts and categories are read before each write transaction opens, so the
 // transaction only reads and writes its own stores.
-import { importOptionsWithRules } from '../../../../../shared/bankImport/rulesSpec'
+import {
+  importOptionsWithRules,
+  resolveEffectiveRules,
+} from '../../../../../shared/bankImport/rulesSpec'
+import { SUB_ACCOUNT_CATEGORY } from '../../../../../shared/bankImport/subAccounts'
+import { kindForName } from '../../../../../shared/guidance/kinds'
 import { planImport } from '../../../../../shared/importPlan'
 import {
+  effectiveLinkSettings,
   readTransferDecision,
   readTransferSectionDecision,
   TRANSFER_REVIEW_MESSAGES,
@@ -13,11 +19,13 @@ import {
 import {
   decisionTargets,
   emptyDecisionResult,
+  heldRowWaitingItem,
   planReviewLink,
   planUnlink,
   rebuiltRow,
   suggestedReviews,
   transferReviewList,
+  unlinkHeldRows,
 } from '../../../../../shared/transferReviews'
 import { localToday } from '../../../utils/period'
 import { getLocalCurrency } from '../../api'
@@ -29,16 +37,20 @@ import {
   SOURCES_STORE,
 } from '../idb'
 import { adapter, idParam, json, writeProfileIdFromHeaders } from './helpers'
+import { CATEGORY_PALETTE } from './importFlow'
 import { localBankImportRules } from './importRules'
+import type { TransferRuleSet } from '../../../../../shared/bankImport/types'
 import type { PlannedRow } from '../../../../../shared/importPlan'
-import type { TransferDecision } from '../../../../../shared/transferLinks'
+import type { LinkSettings, TransferDecision } from '../../../../../shared/transferLinks'
 import type {
+  HeldRow,
   PlanRefusal,
   ReviewLinkPlan,
   ReviewSource,
   ReviewTransaction,
   TransferDecisionResult,
   TransferReviewRow,
+  UnlinkHeldRows,
   UnlinkPlan,
   UnlinkResult,
 } from '../../../../../shared/transferReviews'
@@ -284,16 +296,17 @@ export async function transferReviewsDecideAll(
 
 /** What the second row is read again with: the profile's accounts, categories and rules. */
 interface RereadEnv {
-  accounts: Array<{ id: number; name: string }>
+  accounts: Array<{ id: number; name: string; bank_name: unknown }>
   categories: Array<{ id: number; name: string; type: string | null }>
   options: ReturnType<typeof importOptionsWithRules>
+  transferRules: TransferRuleSet
 }
 
 async function rereadEnv(pid: number): Promise<RereadEnv> {
   const db = await getDB()
   const accounts = ((await db.getAllFromIndex('accounts', 'by_profile', pid)) as Row[])
     .filter((a) => typeof a.id === 'number')
-    .map((a) => ({ id: a.id as number, name: String(a.name ?? '') }))
+    .map((a) => ({ id: a.id as number, name: String(a.name ?? ''), bank_name: a.bank_name }))
   const categories = ((await db.getAllFromIndex('categories', 'by_profile', pid)) as Row[]).map(
     (c) => ({
       id: c.id as number,
@@ -301,10 +314,11 @@ async function rereadEnv(pid: number): Promise<RereadEnv> {
       type: typeof c.type === 'string' ? c.type : null,
     })
   )
-  const options = importOptionsWithRules(await localBankImportRules(pid), {
+  const spec = await localBankImportRules(pid)
+  const options = importOptionsWithRules(spec, {
     handling: { mirroredMoves: 'keep-both' },
   })
-  return { accounts, categories, options }
+  return { accounts, categories, options, transferRules: resolveEffectiveRules(spec).transferRules }
 }
 
 interface UnlinkContext {
@@ -313,12 +327,15 @@ interface UnlinkContext {
   row: PlannedRow
   kept: UnlinkResult['kept']
   rebuilt: UnlinkResult['rebuilt']
+  /** The rows that come back as held sub-account rows, to wait again. */
+  held: UnlinkHeldRows
+  linkSettings: LinkSettings
 }
 
 /**
  * What unlinking would write: the kept row's values, and its second row read again from its
  * source with the profile's rules, with nothing stored to match, nothing to link and no category
- * made, as on the Worker.
+ * made but the held sub-account rows' own, as on the Worker.
  */
 function unlinkContext(
   env: RereadEnv,
@@ -340,6 +357,9 @@ function unlinkContext(
       noMeansOfPayment: 'book-into-account',
       handling: { ...env.options.handling, mirroredMoves: 'keep-both' },
       ruleRoles: env.options.ruleRoles,
+      // The rule set's transfer rules and sub-account wording, as an import reads the row.
+      transferRules: env.transferRules,
+      subAccountPhrases: env.options.subAccountPhrases,
     }
   )
   const row = rebuiltRow(reread, transaction.id)
@@ -367,9 +387,76 @@ function unlinkContext(
       currency: row.currency,
       account_id: accountOf(row.account),
       transfer_account_id: accountOf(row.transferAccount),
+      // A held row's category not made yet is made on the real run (heldCategoryOf).
       category_id: row.category !== null && 'id' in row.category ? row.category.id : null,
     },
+    held: unlinkHeldRows({
+      plan,
+      transaction: asTransaction(transaction),
+      keptCategoryId: keptCategory,
+      row,
+      categories: env.categories,
+    }),
+    linkSettings: effectiveLinkSettings(env.options.handling),
   }
+}
+
+/**
+ * The second row's category when it comes back as a held sub-account row the profile has no
+ * category for yet: SUB_ACCOUNT_CATEGORY, made once per type in `made`, as an import makes it, out
+ * of totals. Without it the row would count as income or spending.
+ */
+async function heldCategoryOf(
+  categoryStore: { add(value: Row): Promise<IDBValidKey> },
+  pid: number,
+  ctx: UnlinkContext,
+  made: Map<string, number>
+): Promise<void> {
+  const held = ctx.held.rebuilt
+  if (!held || !ctx.held.makeHeldCategory) return
+  let id = made.get(held.type)
+  if (id === undefined) {
+    id = (await categoryStore.add({
+      name: SUB_ACCOUNT_CATEGORY,
+      type: held.type,
+      color: CATEGORY_PALETTE[0],
+      icon: 'tag',
+      tax_deductible: false,
+      kind: held.type === 'expense' ? kindForName(SUB_ACCOUNT_CATEGORY) : null,
+      essential: null,
+      exclude_from_totals: true,
+      profile_id: pid,
+    })) as number
+    made.set(held.type, id)
+  }
+  ctx.rebuilt.category_id = id
+}
+
+/**
+ * A held sub-account row a link let go of waits again for the move that funded it: its waiting
+ * item, unless one is stored for its source (an item someone decided stays as they left it).
+ */
+async function addWaiting(
+  reviewStore: {
+    add(value: Row): Promise<IDBValidKey>
+    index(name: 'by_pair'): { get(key: IDBValidKey): Promise<unknown> }
+  },
+  pid: number,
+  held: HeldRow | null,
+  transactionId: number,
+  settings: LinkSettings,
+  now: string
+): Promise<void> {
+  if (!held) return
+  const item = heldRowWaitingItem(held, settings)
+  if (await reviewStore.index('by_pair').get([pid, item.pair_key])) return
+  await reviewStore.add({
+    ...item,
+    profile_id: pid,
+    first_transaction_id: transactionId,
+    created_at: now,
+    decided_at: null,
+  })
 }
 
 /** The kept row as it was before linking, keeping the fields linking never touched. */
@@ -459,10 +546,14 @@ export async function transactionUnlink(
     } satisfies UnlinkResult)
   }
   const now = new Date().toISOString()
-  const tx = db.transaction(['transactions', SOURCES_STORE, REVIEWS_STORE], 'readwrite')
+  const tx = db.transaction(
+    ['transactions', 'categories', SOURCES_STORE, REVIEWS_STORE],
+    'readwrite'
+  )
   const txStore = tx.objectStore('transactions')
   const sourceStore = tx.objectStore(SOURCES_STORE)
   const reviewStore = tx.objectStore(REVIEWS_STORE)
+  await heldCategoryOf(tx.objectStore('categories'), pid, ctx, new Map())
   await txStore.put(keptRecord(ctx, now))
   const rebuiltId = (await txStore.add(rebuiltRecord(ctx, pid, now))) as number
   const second = (await sourceStore.get(plan.secondSource.id)) as Row | undefined
@@ -501,6 +592,9 @@ export async function transactionUnlink(
       ...decision,
     })) as number
   }
+  // A row that comes back as a held sub-account row waits again for the move that funded it.
+  await addWaiting(reviewStore, pid, ctx.held.kept, id, ctx.linkSettings, now)
+  await addWaiting(reviewStore, pid, ctx.held.rebuilt, rebuiltId, ctx.linkSettings, now)
   await tx.done
   await adapter.recomputeBalances(pid)
   return json({
@@ -544,25 +638,37 @@ export async function undoLinksOfImport(pid: number, importId: string): Promise<
     contexts.push({ ctx, keepKept: secondOwn })
   }
   const now = new Date().toISOString()
-  const tx = db.transaction(['transactions', SOURCES_STORE, REVIEWS_STORE], 'readwrite')
+  const tx = db.transaction(
+    ['transactions', 'categories', SOURCES_STORE, REVIEWS_STORE],
+    'readwrite'
+  )
   const txStore = tx.objectStore('transactions')
   const sourceStore = tx.objectStore(SOURCES_STORE)
   const reviewStore = tx.objectStore(REVIEWS_STORE)
+  const heldCategories = new Map<string, number>()
+  // A row that stays and comes back as a held sub-account row waits again, as on the Worker.
+  const waiting: Array<{ held: HeldRow | null; transactionId: number; ctx: UnlinkContext }> = []
   for (const { ctx, keepKept } of contexts) {
     if (keepKept) {
       // The kept row is another import's: it gets its values from before back.
       await txStore.put(keptRecord(ctx, now))
+      waiting.push({ held: ctx.held.kept, transactionId: ctx.transaction.id, ctx })
     } else {
       // The second row is another import's: it stays, as its own transaction.
+      await heldCategoryOf(tx.objectStore('categories'), pid, ctx, heldCategories)
       const rebuiltId = (await txStore.add(rebuiltRecord(ctx, pid, now))) as number
       const second = (await sourceStore.get(ctx.plan.secondSource.id)) as Row | undefined
       if (second) await sourceStore.put({ ...second, transaction_id: rebuiltId, updated_at: now })
+      waiting.push({ held: ctx.held.rebuilt, transactionId: rebuiltId, ctx })
     }
   }
   for (const review of reviews) {
     if (own.has(review.first_source_id) || own.has(review.second_source_id)) {
       await reviewStore.delete(review.id)
     }
+  }
+  for (const { held, transactionId, ctx } of waiting) {
+    await addWaiting(reviewStore, pid, held, transactionId, ctx.linkSettings, now)
   }
   await tx.done
   return contexts.length > 0

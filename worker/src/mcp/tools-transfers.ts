@@ -77,7 +77,7 @@ defineTool({
   name: 'unlink_transfer',
   title: 'Split a linked transfer back into two rows',
   description:
-    'A transfer that holds two source records (one move recorded by both accounts, linked at import or from list_transfer_reviews) splits back into two rows: the kept row as it was before linking, wherever it still reads as linking left it, and the second row read again from its source with the rules of today. The pair is kept apart from then on: no import proposes it again. Runs as a dry run unless dryRun is false.',
+    'A transfer that holds two source records (one move recorded by both accounts, linked at import or from list_transfer_reviews) splits back into two rows: the kept row as it was before linking, wherever it still reads as linking left it, and the second row read again from its source with the rules of today. The pair is kept apart from then on: no import proposes it again. A row that comes back as a sub-account row (a pocket or vault move the profile has no account for) files under Sub-account moves and waits again in list_transfer_reviews. Runs as a dry run unless dryRun is false.',
   scope: 'write',
   input: z
     .object({

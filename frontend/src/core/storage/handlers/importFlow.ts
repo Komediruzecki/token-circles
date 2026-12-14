@@ -980,7 +980,7 @@ export async function importExecute(body: unknown): Promise<Response> {
   }
 }
 
-const CATEGORY_PALETTE = [
+export const CATEGORY_PALETTE = [
   '#EF4444',
   '#F97316',
   '#EAB308',

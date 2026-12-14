@@ -73,7 +73,7 @@ export const importRoutes = new Hono<AppEnv>();
 // Maps a category name to an icon key when /execute auto-creates a category. Groceries and
 // meals get the icons the app's own name matching draws for them (CategoryIcon.tsx): a stored
 // icon counts as chosen, so a mug stored here would outlast what local-first shows.
-function getCategoryIcon(name: string): string {
+export function getCategoryIcon(name: string): string {
   const lower = name.toLowerCase();
   const patterns: Array<[RegExp, string]> = [
     [/car|auto|vehicle|transport|gas|fuel|parking|uber|lyft|toll/i, 'car'],
@@ -139,7 +139,7 @@ function pick(row: Record<string, any>, mapping: Record<string, any>, key: strin
   return undefined;
 }
 
-const NEW_CATEGORY_COLORS = [
+export const NEW_CATEGORY_COLORS = [
   '#ef4444',
   '#f97316',
   '#f59e0b',
