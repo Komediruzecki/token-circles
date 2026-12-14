@@ -85,12 +85,24 @@ async function moreBills(page: Page) {
     (url) => url.pathname === '/api/bills',
     async (route) => {
       if (route.request().method() !== 'GET') return route.fallback()
-      const response = await route.fetch()
-      const bills = (await response.json()) as { id: number; name: string }[]
-      const copies = [1, 2, 3].flatMap((n) =>
-        bills.map((bill) => ({ ...bill, id: bill.id + n * 100000, name: `${bill.name} ${n + 1}` }))
-      )
-      return route.fulfill({ response, json: [...bills, ...copies] })
+      try {
+        const response = await route.fetch()
+        if (!response.ok()) {
+          await route.fulfill({ response })
+          return
+        }
+        const bills = (await response.json()) as { id: number; name: string }[]
+        const copies = [1, 2, 3].flatMap((n) =>
+          bills.map((bill) => ({
+            ...bill,
+            id: bill.id + n * 100000,
+            name: `${bill.name} ${n + 1}`,
+          }))
+        )
+        await route.fulfill({ response, json: [...bills, ...copies] })
+      } catch {
+        // Test tore down while a background refetch was still in flight.
+      }
     }
   )
 }
@@ -104,19 +116,103 @@ async function moreAccounts(page: Page) {
     (url) => url.pathname === '/api/accounts',
     async (route) => {
       if (route.request().method() !== 'GET') return route.fallback()
-      const response = await route.fetch()
-      const accounts = (await response.json()) as { id: number; name: string }[]
-      const copies = [1, 2, 3, 4].flatMap((n) =>
-        accounts.map((acc) => ({
-          ...acc,
-          id: acc.id + n * 100000,
-          name: `${acc.name} ${n + 1}`,
-        }))
-      )
-      return route.fulfill({ response, json: [...accounts, ...copies] })
+      try {
+        const response = await route.fetch()
+        if (!response.ok()) {
+          await route.fulfill({ response })
+          return
+        }
+        const accounts = (await response.json()) as { id: number; name: string }[]
+        const copies = [1, 2, 3, 4].flatMap((n) =>
+          accounts.map((acc) => ({
+            ...acc,
+            id: acc.id + n * 100000,
+            name: `${acc.name} ${n + 1}`,
+          }))
+        )
+        await route.fulfill({ response, json: [...accounts, ...copies] })
+      } catch {
+        // Test tore down while a background refetch was still in flight.
+      }
     }
   )
 }
+
+/**
+ * Holdings as the page receives them, repeated so the compact redesigned holdings and allocation
+ * cards extend behind the bottom-right fan on desktop. Served to this page only: the database is
+ * not touched.
+ */
+async function moreHoldings(page: Page) {
+  await page.route(
+    (url) => url.pathname === '/api/portfolio/holdings',
+    async (route) => {
+      if (route.request().method() !== 'GET') return route.fallback()
+      try {
+        const response = await route.fetch()
+        if (!response.ok()) {
+          await route.fulfill({ response })
+          return
+        }
+        const raw = (await response.json()) as {
+          id: number
+          ticker: string
+          shares: number
+          purchase_price: number
+          purchase_date: string
+          notes?: string | null
+          profile_id?: number
+        }[]
+        const base =
+          raw.length > 0
+            ? raw
+            : [
+                {
+                  id: 8001,
+                  ticker: 'VWCE',
+                  shares: 42,
+                  purchase_price: 108.4,
+                  purchase_date: '2025-03-10',
+                  notes: 'Global All-World UCITS ETF',
+                  profile_id: 1,
+                },
+                {
+                  id: 8002,
+                  ticker: 'MSFT',
+                  shares: 12,
+                  purchase_price: 380.0,
+                  purchase_date: '2025-05-14',
+                  notes: 'Microsoft Corporation',
+                  profile_id: 1,
+                },
+                {
+                  id: 8003,
+                  ticker: 'SGLD',
+                  shares: 18,
+                  purchase_price: 195.5,
+                  purchase_date: '2025-07-02',
+                  notes: 'Physical Gold ETC',
+                  profile_id: 1,
+                },
+              ]
+        const copies = [1, 2, 3, 4].flatMap((n) =>
+          base.map((holding) => ({
+            ...holding,
+            id: holding.id + n * 100000,
+            ticker: `${holding.ticker}${n + 1}`,
+          }))
+        )
+        await route.fulfill({ response, json: [...base, ...copies] })
+      } catch {
+        // Test tore down while a background refetch was still in flight.
+      }
+    }
+  )
+}
+
+test.afterEach(async ({ page }) => {
+  await page.unrouteAll({ behavior: 'ignoreErrors' })
+})
 
 async function shotWithAndWithoutGlyphs(page: Page) {
   const shown = await steadyShot(page)
@@ -139,6 +235,7 @@ for (const { name, viewport } of SIZES) {
           await openGate(page, { theme })
           if (route === 'bills') await moreBills(page)
           if (route === 'accounts') await moreAccounts(page)
+          if (route === 'portfolio') await moreHoldings(page)
           await waitForApp(page, route, ready)
           await page.waitForLoadState('networkidle')
           await openFan(page)

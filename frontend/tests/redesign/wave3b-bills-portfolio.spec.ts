@@ -256,6 +256,97 @@ async function mockRichBillsAndCalendar(page: Page) {
   )
 }
 
+/** Realistic multi-class portfolio payload served to this test page only (does not mutate DB). */
+async function mockRichPortfolio(page: Page) {
+  const holdings = [
+    {
+      id: 9501,
+      ticker: 'VWCE',
+      shares: 42,
+      purchase_price: 108.4,
+      purchase_date: '2025-03-10',
+      notes: 'Vanguard FTSE All-World UCITS ETF',
+      profile_id: 1,
+      created_at: '2025-03-10T10:00:00Z',
+      currentPrice: 124.5,
+      marketValue: 5229,
+      costBasis: 4552.8,
+      gain: 676.2,
+      gainPercent: 14.85,
+    },
+    {
+      id: 9502,
+      ticker: 'AAPL',
+      shares: 12,
+      purchase_price: 176.2,
+      purchase_date: '2025-06-15',
+      notes: 'Apple Inc.',
+      profile_id: 1,
+      created_at: '2025-06-15T10:00:00Z',
+      currentPrice: 210.0,
+      marketValue: 2520,
+      costBasis: 2114.4,
+      gain: 405.6,
+      gainPercent: 19.18,
+    },
+    {
+      id: 9503,
+      ticker: 'MSFT',
+      shares: 8,
+      purchase_price: 402.1,
+      purchase_date: '2025-08-20',
+      notes: 'Microsoft Corporation',
+      profile_id: 1,
+      created_at: '2025-08-20T10:00:00Z',
+      currentPrice: 430.0,
+      marketValue: 3440,
+      costBasis: 3216.8,
+      gain: 223.2,
+      gainPercent: 6.94,
+    },
+    {
+      id: 9504,
+      ticker: 'SGLD',
+      shares: 15,
+      purchase_price: 192.0,
+      purchase_date: '2025-09-05',
+      notes: 'Physical Gold ETC',
+      profile_id: 1,
+      created_at: '2025-09-05T10:00:00Z',
+      currentPrice: 212.0,
+      marketValue: 3180,
+      costBasis: 2880.0,
+      gain: 300.0,
+      gainPercent: 10.42,
+    },
+  ]
+
+  await page.route(
+    (url) => url.pathname === '/api/portfolio/holdings',
+    async (route) => {
+      if (route.request().method() !== 'GET') return route.fallback()
+      await route.fulfill({ status: 200, json: holdings })
+    }
+  )
+
+  await page.route(
+    (url) => url.pathname === '/api/portfolio/summary',
+    async (route) => {
+      if (route.request().method() !== 'GET') return route.fallback()
+      await route.fulfill({
+        status: 200,
+        json: {
+          totalValue: 14369,
+          totalCostBasis: 12764,
+          totalGain: 1605,
+          totalGainPercent: 12.57,
+          holdingCount: holdings.length,
+        },
+      })
+    }
+  )
+}
+
 test.afterEach(async ({ page }) => {
   await page.unrouteAll({ behavior: 'ignoreErrors' })
 })
@@ -389,6 +480,7 @@ test.describe('Wave-3b Portfolio desktop + standard theme tokens + drawer', () =
       page,
     }) => {
       await page.setViewportSize({ width: 1440, height: 900 })
+      await mockRichPortfolio(page)
       await openGate(page, { theme })
       await waitForApp(page, 'portfolio', 'portfolio-header')
 
@@ -499,6 +591,7 @@ test.describe('Wave-3b mobile viewports (390x844 and 360x740)', () => {
       test('Portfolio renders mobile cards with zero overflow and touch-safe HoldingDetailDrawer', async ({
         page,
       }) => {
+        await mockRichPortfolio(page)
         await openGate(page, { theme: 'dark' })
         await waitForApp(page, 'portfolio', 'portfolio-header')
 
