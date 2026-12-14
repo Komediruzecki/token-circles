@@ -26,7 +26,13 @@ import { internalTransferNettingSql } from '../cross-profile-netting';
 import * as db from '../db';
 import { localToday } from '../local-date';
 import { configuredBaseCurrency } from '../base-currency';
-import type { LedgerRow } from '../../../shared/balanceAnchors';
+import {
+  checkChangeRefusal,
+  confirmsCheckChange,
+  confirmsCheckChangeQuery,
+} from '../../../shared/balanceAnchors';
+import type { LedgerRow, RowEffect } from '../../../shared/balanceAnchors';
+import { anchorsForAccounts } from '../anchors';
 import {
   balanceRefreshStatements,
   moveStatements,
@@ -565,6 +571,7 @@ transactionsRoutes.put('/api/transactions/bulk', requireAuth, async (c) => {
     // reverse, in any chunk, rejects the entire bulk delete atomically with 409 Conflict.
     const chunkBatches: Array<{ stmts: D1PreparedStatement[]; deleteAt: number }> = [];
     const affectedCategories = new Set<number>();
+    const deletedRows: TxRow[] = [];
     for (const chunk of idChunks) {
       const placeholders = chunk.map(() => '?').join(',');
       // Reverse account balance effects before deleting. Mirrors the single-DELETE handler so
@@ -583,6 +590,7 @@ transactionsRoutes.put('/api/transactions/bulk', requireAuth, async (c) => {
       for (const tx of txRows) {
         if (tx.category_id) affectedCategories.add(tx.category_id);
       }
+      deletedRows.push(...txRows);
       if (unlink.length > 0) stmts.push(unlinkTransferGroups(c.env.DB, unlink));
       // The delete for this chunk, then the balances of the accounts its rows moved, worked out
       // again from anchors and rows in the same batch (recompute-balances.ts).
@@ -601,6 +609,18 @@ transactionsRoutes.put('/api/transactions/bulk', requireAuth, async (c) => {
       );
       chunkBatches.push({ stmts, deleteAt });
     }
+    // The soft lock (decision 4), over the whole selection before anything is written.
+    const deletedMoves = deletedRows.flatMap((tx) => rowMoves(ledgerRowOf(tx)));
+    const lockedDelete = checkChangeRefusal(
+      await anchorsForAccounts(
+        c.env.DB,
+        deletedMoves.map((move) => move.accountId)
+      ),
+      deletedMoves,
+      [],
+      confirmsCheckChange(b)
+    );
+    if (lockedDelete) return c.json(lockedDelete, 409);
     let deleted = 0;
     for (const { stmts, deleteAt } of chunkBatches) {
       const results = await c.env.DB.batch(stmts);
@@ -701,6 +721,8 @@ transactionsRoutes.put('/api/transactions/bulk', requireAuth, async (c) => {
       (f) => !CROSS_PROFILE_SAFE_EDIT_KEYS.has(f) && Object.prototype.hasOwnProperty.call(data, f)
     );
     const chunkBatches: Array<{ stmts: D1PreparedStatement[]; updateAt: number }> = [];
+    const movesBefore: RowEffect[] = [];
+    const movesAfter: RowEffect[] = [];
     for (const chunk of idChunks) {
       const placeholders = chunk.map(() => '?').join(',');
       const stmts: D1PreparedStatement[] = [];
@@ -728,6 +750,11 @@ transactionsRoutes.put('/api/transactions/bulk', requireAuth, async (c) => {
         });
         if (invariantError) throw new HttpError(400, invariantError);
         if (row.category_id) affectedCategories.add(row.category_id);
+        if (typeChanging && newType && row.type !== newType) {
+          const stored = ledgerRowOf(row);
+          movesBefore.push(...rowMoves(stored));
+          movesAfter.push(...rowMoves({ ...stored, type: newType, transfer_account_id: null }));
+        }
       }
       if (unlink.length > 0) stmts.push(unlinkTransferGroups(c.env.DB, unlink));
       // The row UPDATE for this chunk, then, when it changes how rows move money (a type change,
@@ -749,6 +776,18 @@ transactionsRoutes.put('/api/transactions/bulk', requireAuth, async (c) => {
       }
       chunkBatches.push({ stmts, updateAt });
     }
+
+    // The soft lock (decision 4), over the whole selection before anything is written.
+    const lockedUpdate = checkChangeRefusal(
+      await anchorsForAccounts(
+        c.env.DB,
+        [...movesBefore, ...movesAfter].map((move) => move.accountId)
+      ),
+      movesBefore,
+      movesAfter,
+      confirmsCheckChange(b)
+    );
+    if (lockedUpdate) return c.json(lockedUpdate, 409);
 
     // Pass 2 — every row across every chunk passed validation, so apply them.
     let updated = 0;
@@ -1116,6 +1155,19 @@ transactionsRoutes.put('/api/transactions/:id', requireAuth, async (c) => {
         : before.transfer_account_id,
     date: patch.date ?? before.date,
   };
+  // The soft lock (decision 4): an edit that changes a checked period asks first.
+  const locked = checkChangeRefusal(
+    await anchorsForAccounts(c.env.DB, [
+      before.account_id,
+      before.transfer_account_id,
+      after.account_id,
+      after.transfer_account_id,
+    ]),
+    rowMoves(before),
+    rowMoves(after),
+    confirmsCheckChange(body)
+  );
+  if (locked) return c.json(locked, 409);
   stmts.push(...moveStatements(c.env.DB, [...undoneMoves(before), ...rowMoves(after)], pid, guard));
   // A half whose transfer can no longer be reversed: the edit drops the link on both halves.
   if (unlink.length > 0) stmts.push(unlinkTransferGroups(c.env.DB, unlink, guard));
@@ -1168,6 +1220,17 @@ transactionsRoutes.delete('/api/transactions/:id', requireAuth, async (c) => {
   // up front so the balance reversal and the delete can commit as one atomic batch.
   if (!tx) throw new HttpError(404, 'Not found');
   const unlink = await halvesToUnlink(c, [{ ...tx, id: Number(id) }]);
+
+  // The soft lock (decision 4): a delete that changes a checked period asks first. The
+  // confirmation comes as ?confirmCheckChange=true, or in a body.
+  const body: unknown = await c.req.json().catch(() => null);
+  const locked = checkChangeRefusal(
+    await anchorsForAccounts(c.env.DB, [tx.account_id, tx.transfer_account_id]),
+    rowMoves(ledgerRowOf(tx)),
+    [],
+    confirmsCheckChangeQuery(c.req.query('confirmCheckChange')) || confirmsCheckChange(body)
+  );
+  if (locked) return c.json(locked, 409);
 
   // Same guard as the edit path: the moves below are worked out from a row read before the write,
   // so a delete racing an edit would undo an amount the row no longer has. See unchangedSince.

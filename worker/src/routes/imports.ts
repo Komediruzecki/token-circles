@@ -44,7 +44,9 @@ import { enforce } from '../ratelimit';
 import * as db from '../db';
 import { resolveProfileBaseCurrency } from '../base-currency';
 import { recomputeBalancesForAccounts } from '../recompute-balances';
-import { defaultDriftCheck } from '../../../shared/balanceAnchors';
+import { defaultDriftCheck, importCheckChanges, rowEffects } from '../../../shared/balanceAnchors';
+import type { LedgerRow } from '../../../shared/balanceAnchors';
+import { anchorsForAccounts } from '../anchors';
 import { localToday } from '../local-date';
 
 // Parse CSV text into headers + data rows. The implementation moved to shared/ so this and the
@@ -1053,10 +1055,31 @@ export async function executeImport(
   // two never diverge.
   await recomputeBalancesForAccounts(DB, [...accountIdByKey.values()]);
 
+  // Rows dated inside a checked period are imported, and the result says which checks they change
+  // and by how much (L3; from L4 on they are held for review instead).
+  const writtenIds = [...insertedByIndex.values()].map((ids) => ids.transactionId);
+  const written =
+    writtenIds.length === 0
+      ? []
+      : await db.all<LedgerRow & { id: number }>(
+          DB,
+          `SELECT id, type, amount, amount_local, account_id, transfer_account_id, date, transfer_date
+             FROM transactions WHERE id IN (SELECT value FROM json_each(?))`,
+          JSON.stringify(writtenIds)
+        );
+  const checkChanges = importCheckChanges(
+    await anchorsForAccounts(
+      DB,
+      written.flatMap((row) => [row.account_id, row.transfer_account_id])
+    ),
+    written.map((row) => ({ id: row.id, effects: rowEffects(row) }))
+  );
+
   return {
     status: 200,
     body: {
       imported,
+      check_changes: checkChanges,
       skipped: plan.skipped.length,
       skipped_items: plan.skipped,
       warnings,

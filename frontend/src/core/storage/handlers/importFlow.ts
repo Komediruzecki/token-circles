@@ -2,7 +2,7 @@
  * Import handlers — IndexedDB-backed implementations
  */
 import { importedAccountTypeError } from '../../../../../shared/accountSchema'
-import { defaultDriftCheck } from '../../../../../shared/balanceAnchors'
+import { defaultDriftCheck, importCheckChanges } from '../../../../../shared/balanceAnchors'
 import {
   importOptionsWithRules,
   resolveEffectiveRules,
@@ -33,16 +33,19 @@ import { normalizeCurrencyCode } from '../../currencies'
 import { parseImportNumber } from '../../importNumber'
 import {
   ANCHORS_STORE,
+  anchorsForAccounts,
   anchorsOfAccount,
   countingDeltas,
   latestAnchorDays,
   localComputedBalance,
+  localEffects,
 } from '../anchorStore'
 import { BaseCurrencyConflictError, ensureBaseCurrency } from '../baseCurrency'
 import { datedBalanceDeltas, getDB, REVIEWS_STORE, SOURCES_STORE } from '../idb'
 import { adapter, json, refuse } from './helpers'
 import { localBankImportRules } from './importRules'
 import { readUploadWithin, uploadReader } from './uploadRead'
+import type { ImportCheckChange } from '../../../../../shared/balanceAnchors'
 import type {
   AccountRef,
   ExistingImportSource,
@@ -957,8 +960,25 @@ export async function importExecute(body: unknown): Promise<Response> {
     }
 
     const newAccounts = plan.accounts.map((a) => a.name)
+    // Rows dated inside a checked period are imported, and the result says which checks they
+    // change and by how much (L3; from L4 on they are held for review instead), as on the Worker.
+    let checkChanges: ImportCheckChange[] = []
+    if (!dryRun && imported.length > 0) {
+      const read = db.transaction(['transactions', ANCHORS_STORE])
+      const written: Array<{ id: number; effects: ReturnType<typeof localEffects> }> = []
+      for (const id of imported) {
+        const stored = await read.objectStore('transactions').get(id)
+        if (stored) written.push({ id, effects: localEffects(stored as never) })
+      }
+      const anchors = await anchorsForAccounts(
+        read.objectStore(ANCHORS_STORE) as never,
+        written.flatMap((row) => row.effects.map((e) => e.accountId))
+      )
+      checkChanges = importCheckChanges(anchors, written)
+    }
     return json({
       imported: dryRun ? plan.rows.length : imported.length,
+      check_changes: checkChanges,
       skipped: plan.skipped.length,
       dry_run: dryRun,
       imported_ids: dryRun ? [] : imported,

@@ -202,7 +202,7 @@ const routes: RouteDef[] = [
     handler: dispatch({
       GET: (ctx) => h.transactionsGet(ctx.params),
       PUT: (ctx) => h.transactionsUpdate(ctx.params, ctx.body, ctx.headers),
-      DELETE: (ctx) => h.transactionsDelete(ctx.params, ctx.headers),
+      DELETE: (ctx) => h.transactionsDelete(ctx.params, ctx.headers, ctx.query, ctx.body),
     }),
   },
   {
