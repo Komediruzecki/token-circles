@@ -10,9 +10,9 @@
  *   ±3% return range, opaque >= 12px milestone tags, 4-column readout strip).
  * - Full-width 3-column Retirement goals card row (fixes legacy 50%-width desktop bug) with
  *   real CRUD modal via createRetirementGoalForm + usePageAdds('retirement', { 'retirement-goal' }).
- * - Full WriteGate protection (ViewOnlyBanner, WriteForm, Writable).
+ * - Full WriteGate protection (WriteForm, Writable).
  */
-import { createMemo, createSignal, For, onCleanup, onMount, Show } from 'solid-js'
+import { createMemo, createSignal, For, onCleanup, Show } from 'solid-js'
 import { formatDate } from '../../../../shared/dateFormat'
 import { fieldErrorsOf } from '../../../../shared/refusal'
 import { projectRetirement } from '../../../../shared/retirement'
@@ -28,8 +28,9 @@ import {
 import { ChartFrame, ChartTooltip, scaleY } from '../../components/charts'
 import ConfirmButton from '../../components/ConfirmButton'
 import { createForm, Field, FormNotice, SubmitButton } from '../../components/form'
+import NumberField from '../../components/NumberField'
 import PageTitle from '../../components/PageTitle'
-import { ViewOnlyBanner, Writable, WriteForm } from '../../components/WriteGate'
+import { Writable, WriteForm } from '../../components/WriteGate'
 import {
   apiDelete,
   apiGet,
@@ -41,6 +42,7 @@ import {
 import { plainMessage } from '../../core/apiError'
 import { useAppState } from '../../core/appStore'
 import { entityVersion } from '../../core/dataVersions'
+import { describeFailure } from '../../core/loadFailure'
 import { headerAddsShown } from '../../core/orbitAdd'
 import { usePageAdds } from '../../core/pageAddsRegistry'
 import { signalPageReady } from '../../core/pageTransition'
@@ -53,6 +55,7 @@ import shell from '../redesignShell/RedesignShell.module.css'
 import { useStickyHeader } from '../redesignShell/useStickyHeader'
 import { createRetirementGoalForm } from '../retirementGoalForm'
 import styles from './RetirementRedesign.module.css'
+import type { LifestyleResult, RetirementProjection } from '../../../../shared/retirement'
 import type { DerivedField, RetirementSettings } from '../../../../shared/retirementSettings'
 import type { TooltipEntry } from '../../components/charts'
 import type { EditableRetirementGoal } from '../retirementGoalForm'
@@ -72,8 +75,24 @@ interface RetirementGoal extends EditableRetirementGoal {
   profile_id: number
 }
 
+const PLANNER_MODES = [
+  { id: 'simple', label: 'Simple', testId: 'retirement-mode-simple' },
+  { id: 'advanced', label: 'Advanced', testId: 'retirement-mode-advanced' },
+] as const
+
 const storedNumber = (value: unknown): number | null =>
   typeof value === 'number' && Number.isFinite(value) ? value : null
+
+function milestoneValue(
+  life: LifestyleResult,
+  nominal: boolean,
+  base: RetirementProjection
+): number {
+  if (!nominal) return life.targetToday
+  if (life.crossing) return life.crossing.targetNominal
+  const lastIdx = base.rows[base.rows.length - 1]?.index ?? 0
+  return life.targetToday * Math.pow(1 + base.monthlyInflationRate, lastIdx)
+}
 
 const wholeMoney = (amount: number) =>
   formatCurrency(Math.round(amount), getLocalCurrency()).replace(/[.,]00(?=\D*$)/, '')
@@ -112,18 +131,40 @@ function CheckMark() {
 export default function RetirementRedesign() {
   const state = useAppState()
   let headerRef: HTMLElement | undefined
-  let chartBoxRef: HTMLDivElement | undefined
-  const stuck = useStickyHeader(() => headerRef)
+  const stuck = useStickyHeader(() => headerRef, stickyPeriodBar)
+  const tabRefs: Partial<Record<RetirementSettings['mode'], HTMLButtonElement>> = {}
 
   const [startMonth, setStartMonth] = createSignal(monthOf(new Date()))
   const [loading, setLoading] = createSignal(true)
+  const [settingsError, setSettingsError] = createSignal<string | null>(null)
+  const [goalsError, setGoalsError] = createSignal<string | null>(null)
   const [dirty, setDirty] = createSignal(false)
   const [savedLabel, setSavedLabel] = createSignal('Saved')
   const [showNominal, setShowNominal] = createSignal(false)
   const [showBand, setShowBand] = createSignal(true)
   const [showMarkers, setShowMarkers] = createSignal(true)
   const [hoverIdx, setHoverIdx] = createSignal<number | null>(null)
-  const [isNarrowChart, setIsNarrowChart] = createSignal(false)
+  const [isNarrowChart, setIsNarrowChart] = createSignal(
+    typeof window !== 'undefined' && window.innerWidth < 520
+  )
+  let chartRo: ResizeObserver | null = null
+
+  const bindChartBox = (el: HTMLDivElement) => {
+    chartRo?.disconnect()
+    const syncNarrow = () => {
+      if (el.clientWidth > 0) {
+        setIsNarrowChart(el.clientWidth < 460)
+      }
+    }
+    syncNarrow()
+    if (typeof ResizeObserver === 'undefined') return
+    chartRo = new ResizeObserver(syncNarrow)
+    chartRo.observe(el)
+  }
+
+  onCleanup(() => {
+    chartRo?.disconnect()
+  })
 
   const [goals, setGoals] = createSignal<RetirementGoal[]>([])
   const [showAddModal, setShowAddModal] = createSignal(false)
@@ -150,7 +191,6 @@ export default function RetirementRedesign() {
   const goalForm = createRetirementGoalForm({
     onSaved: () => {
       closeGoalModal()
-      void loadGoals()
     },
   })
 
@@ -176,6 +216,7 @@ export default function RetirementRedesign() {
   const loadSettings = async () => {
     const pv = state.profileVersion
     if (dirty() && loadedForProfile === pv) return
+    setSettingsError(null)
     try {
       const res = await apiGet<SettingsResponse>('/api/retirement/settings')
       const norm = normalizeSettings(res.settings)
@@ -184,8 +225,8 @@ export default function RetirementRedesign() {
       setDirty(false)
       setSavedLabel('Saved')
       loadedForProfile = pv
-    } catch {
-      /* keep current defaults */
+    } catch (err) {
+      setSettingsError(describeFailure(err).message)
     } finally {
       setLoading(false)
       signalPageReady('retirement')
@@ -193,6 +234,7 @@ export default function RetirementRedesign() {
   }
 
   const loadGoals = async () => {
+    setGoalsError(null)
     try {
       const data = await apiGet<{ settings?: unknown; goals?: Record<string, unknown>[] }>(
         '/api/retirement-goals'
@@ -203,7 +245,12 @@ export default function RetirementRedesign() {
           name: typeof g.name === 'string' ? g.name : '',
           target_amount: storedNumber(g.target_amount) ?? 0,
           current_amount: storedNumber(g.current_amount) ?? 0,
-          deadline: typeof g.target_date === 'string' ? g.target_date : null,
+          deadline:
+            typeof g.deadline === 'string' && g.deadline
+              ? g.deadline
+              : typeof g.target_date === 'string' && g.target_date
+                ? g.target_date
+                : null,
           monthly_contribution: storedNumber(g.monthly_contribution),
           expected_return_rate: storedNumber(g.expected_return_rate),
           current_age: storedNumber(g.current_age),
@@ -211,41 +258,62 @@ export default function RetirementRedesign() {
           profile_id: storedNumber(g.profile_id) ?? 0,
         }))
       )
-    } catch {
-      /* ignore transient fetch failure */
+    } catch (err) {
+      setGoalsError(describeFailure(err).message)
     }
   }
 
   refetchOnActive(
     'retirement',
-    () => [state.profileVersion, entityVersion('retirement')] as const,
+    () =>
+      [
+        state.profileVersion,
+        entityVersion('transactions'),
+        entityVersion('accounts'),
+        entityVersion('retirement-goals'),
+      ] as const,
     () => {
       void loadSettings()
+    }
+  )
+
+  refetchOnActive(
+    'retirement',
+    () => [state.profileVersion, entityVersion('retirement-goals')] as const,
+    () => {
       void loadGoals()
     }
   )
 
-  onMount(() => {
-    const syncNarrow = () => {
-      const w = chartBoxRef?.clientWidth ?? window.innerWidth
-      setIsNarrowChart(w < 460)
-    }
-    syncNarrow()
-    if (typeof ResizeObserver !== 'undefined' && chartBoxRef) {
-      const ro = new ResizeObserver(syncNarrow)
-      ro.observe(chartBoxRef)
-      onCleanup(() => {
-        ro.disconnect()
-      })
-    }
-  })
-
   const plan = () => form.values
 
   const updatePlan = <K extends keyof RetirementSettings>(key: K, value: RetirementSettings[K]) => {
+    if (activeIsReadOnly()) return
     form.set(key, value)
     setDirty(true)
     setSavedLabel('Unsaved changes')
+  }
+
+  const selectMode = (mode: RetirementSettings['mode']) => {
+    if (activeIsReadOnly()) return
+    if (plan().mode === mode) return
+    updatePlan('mode', mode)
+  }
+
+  const handleModeKeyDown = (e: KeyboardEvent, currentIdx: number) => {
+    let nextIdx: number | null = null
+    if (e.key === 'ArrowRight') nextIdx = (currentIdx + 1) % PLANNER_MODES.length
+    else if (e.key === 'ArrowLeft')
+      nextIdx = (currentIdx - 1 + PLANNER_MODES.length) % PLANNER_MODES.length
+    else if (e.key === 'Home') nextIdx = 0
+    else if (e.key === 'End') nextIdx = PLANNER_MODES.length - 1
+    if (nextIdx === null) return
+    e.preventDefault()
+    e.stopPropagation()
+    if (activeIsReadOnly()) return
+    const nextMode = PLANNER_MODES[nextIdx]!.id
+    selectMode(nextMode)
+    tabRefs[nextMode]?.focus()
   }
 
   const handleResetDefaults = () => {
@@ -268,7 +336,6 @@ export default function RetirementRedesign() {
     try {
       await apiDelete(`/api/retirement-goals/${goal.id}`)
       showToast(`Deleted "${goal.name}".`, 'success')
-      void loadGoals()
     } catch (err) {
       showToast(plainMessage(err, "Couldn't delete that retirement goal."), 'error')
     }
@@ -276,7 +343,7 @@ export default function RetirementRedesign() {
 
   // Real projection via shared/retirement.ts (base + optimistic + pessimistic scenarios)
   const projectionBundle = createMemo(() => {
-    const cur = plan()
+    const cur = normalizeSettings(plan())
     const baseInput = settingsToInput(cur, startMonth())
     const base = projectRetirement(baseInput)
     const nominalReturn = effectiveReturnPct(cur)
@@ -293,8 +360,12 @@ export default function RetirementRedesign() {
   const chartPoints = createMemo(() => {
     const { base, high, low } = projectionBundle()
     const nominal = showNominal()
+    const rows = base.rows
+    const openingNw = rows[0]?.netWorth ?? 0
+    const startYr = rows[0] ? Number(rows[0].month.slice(0, 4)) : Number(startMonth().slice(0, 4))
     const pts: Array<{
       year: number
+      xYr: number
       month: string
       age: number | null
       val: number
@@ -302,7 +373,6 @@ export default function RetirementRedesign() {
       lo: number
       paid: number
     }> = []
-    const rows = base.rows
     for (let i = 0; i < rows.length; i += 12) {
       const r = rows[i]!
       const hr = high?.rows[i]
@@ -310,12 +380,13 @@ export default function RetirementRedesign() {
       const val = nominal ? r.netWorth : r.netWorthReal
       pts.push({
         year: Number(r.month.slice(0, 4)),
+        xYr: startYr + r.index / 12,
         month: r.month,
         age: r.age !== null ? Math.floor(r.age) : null,
         val: Math.max(0, Math.round(val)),
         hi: Math.max(0, Math.round(hr ? (nominal ? hr.netWorth : hr.netWorthReal) : val)),
         lo: Math.max(0, Math.round(lr ? (nominal ? lr.netWorth : lr.netWorthReal) : val)),
-        paid: Math.round(plan().netWorth + r.cumulativeSaved),
+        paid: Math.round(openingNw + r.cumulativeSaved),
       })
     }
     if (rows.length > 1 && (rows.length - 1) % 12 !== 0) {
@@ -325,12 +396,13 @@ export default function RetirementRedesign() {
       const val = nominal ? last.netWorth : last.netWorthReal
       pts.push({
         year: Number(last.month.slice(0, 4)),
+        xYr: startYr + last.index / 12,
         month: last.month,
         age: last.age !== null ? Math.floor(last.age) : null,
         val: Math.max(0, Math.round(val)),
         hi: Math.max(0, Math.round(hLast ? (nominal ? hLast.netWorth : hLast.netWorthReal) : val)),
         lo: Math.max(0, Math.round(lLast ? (nominal ? lLast.netWorth : lLast.netWorthReal) : val)),
-        paid: Math.round(plan().netWorth + last.cumulativeSaved),
+        paid: Math.round(openingNw + last.cumulativeSaved),
       })
     }
     return pts
@@ -363,8 +435,19 @@ export default function RetirementRedesign() {
     const ph = H - pad.top - pad.bottom
 
     const pts = chartPoints()
+    const nominal = showNominal()
     const maxLifestyle = showMarkers()
-      ? Math.max(0, ...primaryLifestyles().map((l) => l.targetToday * 1.12))
+      ? Math.max(
+          0,
+          ...primaryLifestyles().map((l) => {
+            const target = nominal
+              ? l.crossing
+                ? l.crossing.targetNominal
+                : l.targetToday
+              : l.targetToday
+            return target * 1.12
+          })
+        )
       : 0
     const last = pts[pts.length - 1]
     const maxVal = Math.max(showBand() ? (last?.hi ?? 0) : (last?.val ?? 0), maxLifestyle, 200_000)
@@ -377,24 +460,161 @@ export default function RetirementRedesign() {
     const yMax = step * 4
     const gridVals = phone ? [0, step * 2, yMax] : [0, step, step * 2, step * 3, yMax]
 
-    const minYr = pts[0]?.year ?? Number(startMonth().slice(0, 4))
-    const maxYr = last?.year ?? minYr + 25
+    const minYr = pts[0]?.xYr ?? Number(startMonth().slice(0, 4))
+    const maxYr = last?.xYr ?? minYr + 25
     const xPos = (yr: number) => pad.left + ((yr - minYr) / Math.max(1, maxYr - minYr)) * pw
     const yPos = (val: number) => scaleY(Math.max(0, val), 0, yMax, pad.top, pad.top + ph)
 
     const xCount = phone ? 2 : 5
-    const xTicks = Array.from({ length: xCount + 1 }, (_, i) =>
-      Math.round(minYr + ((maxYr - minYr) / xCount) * i)
+    const xTicks = Array.from(
+      new Set(
+        Array.from({ length: xCount + 1 }, (_, i) =>
+          Math.round(minYr + ((maxYr - minYr) / xCount) * i)
+        )
+      )
     )
 
     return { phone, W, H, pad, pw, ph, yMax, gridVals, xTicks, xPos, yPos }
+  })
+
+  const mainLinePath = createMemo(() => {
+    const pts = chartPoints()
+    if (pts.length <= 1) return null
+    const g = svgGeom()
+    return pts
+      .map(
+        (p, i) => `${i === 0 ? 'M' : 'L'}${g.xPos(p.xYr).toFixed(1)} ${g.yPos(p.val).toFixed(1)}`
+      )
+      .join(' ')
+  })
+
+  const rangeBandData = createMemo(() => {
+    if (!showBand()) return null
+    const pts = chartPoints()
+    if (pts.length <= 1) return null
+    const g = svgGeom()
+    const last = pts[pts.length - 1]!
+    return {
+      hiPath: pts
+        .map(
+          (p, i) => `${i === 0 ? 'M' : 'L'}${g.xPos(p.xYr).toFixed(1)} ${g.yPos(p.hi).toFixed(1)}`
+        )
+        .join(' '),
+      loPath: pts
+        .map(
+          (p, i) => `${i === 0 ? 'M' : 'L'}${g.xPos(p.xYr).toFixed(1)} ${g.yPos(p.lo).toFixed(1)}`
+        )
+        .join(' '),
+      endX: g.xPos(last.xYr) + 6,
+      hiEndY: g.yPos(last.hi) + 4,
+      loEndY: g.yPos(last.lo) + 4,
+    }
+  })
+
+  const endpointData = createMemo(() => {
+    const pts = chartPoints()
+    if (pts.length === 0) return null
+    const last = pts[pts.length - 1]!
+    const g = svgGeom()
+    return {
+      ex: g.xPos(last.xYr),
+      ey: g.yPos(last.val),
+      caption: g.phone ? 'End' : 'Projected',
+      value: compactMoney(last.val),
+    }
+  })
+
+  const milestoneTags = createMemo(() => {
+    if (!showMarkers()) return []
+    const g = svgGeom()
+    const pts = chartPoints()
+    const nominal = showNominal()
+    const startYr = pts[0]?.xYr ?? Number(startMonth().slice(0, 4))
+
+    const curveValAt = (xYr: number, fallback: number): number => {
+      if (pts.length === 0) return fallback
+      if (xYr <= pts[0]!.xYr) return pts[0]!.val
+      const lastPt = pts[pts.length - 1]!
+      if (xYr >= lastPt.xYr) return lastPt.val
+      for (let i = 1; i < pts.length; i++) {
+        const prev = pts[i - 1]!
+        const curr = pts[i]!
+        if (xYr <= curr.xYr) {
+          const span = curr.xYr - prev.xYr
+          const frac = span > 0 ? (xYr - prev.xYr) / span : 0
+          return prev.val + (curr.val - prev.val) * frac
+        }
+      }
+      return fallback
+    }
+
+    const placed: Array<{
+      id: string
+      cx: number
+      cy: number
+      tx: number
+      ty: number
+      tagW: number
+      ageStr: string
+    }> = []
+
+    for (const life of primaryLifestyles()) {
+      const cross = life.crossing
+      if (!cross) continue
+      const crossYr = startYr + cross.index / 12
+      const targetVal = nominal ? cross.targetNominal : life.targetToday
+      const dotVal = curveValAt(crossYr, targetVal)
+      const cx = g.xPos(crossYr)
+      const cy = g.yPos(dotVal)
+      if (cy < g.pad.top || cy > g.pad.top + g.ph) continue
+      const ageStr =
+        cross.age !== null
+          ? g.phone
+            ? `${life.label} · ${Math.floor(cross.age)}`
+            : `Age ${Math.floor(cross.age)} · ${life.label}`
+          : `${formatDate(cross.month, 'month')} · ${life.label}`
+      const tagW = ageStr.length * 7.1 + 18
+      const tx = Math.min(g.W - g.pad.right - tagW - 4, Math.max(g.pad.left + 4, cx - tagW / 2))
+      let ty = Math.max(g.pad.top + 2, cy - 38)
+      for (const prev of placed) {
+        const overlapX = tx < prev.tx + prev.tagW + 6 && tx + tagW + 6 > prev.tx
+        const overlapY = Math.abs(ty - prev.ty) < 28
+        if (overlapX && overlapY) {
+          ty = Math.max(g.pad.top + 2, prev.ty - 30)
+        }
+      }
+      placed.push({ id: life.id, cx, cy, tx, ty, tagW, ageStr })
+    }
+    return placed
+  })
+
+  const hoverTooltip = createMemo(() => {
+    const idx = hoverIdx()
+    if (idx === null) return null
+    const pt = chartPoints()[idx]
+    if (!pt) return null
+    const g = svgGeom()
+    const entries: TooltipEntry[] = [
+      { label: 'Projected', value: wholeMoney(pt.val) },
+      { label: 'Paid in', value: wholeMoney(pt.paid) },
+    ]
+    if (showBand()) {
+      entries.push({ label: '+3% return', value: wholeMoney(pt.hi) })
+      entries.push({ label: '-3% return', value: wholeMoney(pt.lo) })
+    }
+    return {
+      xPercent: (g.xPos(pt.xYr) / g.W) * 100,
+      yPercent: (g.yPos(pt.val) / g.H) * 100,
+      title: pt.age !== null ? `${pt.year} · Age ${pt.age}` : String(pt.year),
+      entries,
+    }
   })
 
   const finalStats = createMemo(() => {
     const base = projectionBundle().base
     const nominal = showNominal()
     const finalNw = nominal ? base.finalNetWorth : base.finalNetWorthReal
-    const paidIn = plan().netWorth + base.totalSaved
+    const paidIn = (base.rows[0]?.netWorth ?? 0) + base.totalSaved
     const growth = finalNw - paidIn
     const swr = plan().safeWithdrawalRatePct
     const monthlyDraw = Math.max(0, (finalNw * (swr / 100)) / 12)
@@ -423,8 +643,6 @@ export default function RetirementRedesign() {
 
   return (
     <div class={shell.page} data-test-id="retirement-page">
-      <ViewOnlyBanner />
-
       <header
         ref={headerRef}
         class={shell.pageHeader}
@@ -441,32 +659,33 @@ export default function RetirementRedesign() {
 
         <div class={shell.tabPillsWrap}>
           <div class={shell.tabPills} role="tablist" aria-label="Retirement planner complexity">
-            <button
-              type="button"
-              role="tab"
-              class={shell.tabPill}
-              classList={{ [shell.tabPillActive]: plan().mode === 'simple' }}
-              aria-selected={plan().mode === 'simple'}
-              data-test-id="retirement-mode-simple"
-              onClick={() => {
-                updatePlan('mode', 'simple')
-              }}
-            >
-              Simple
-            </button>
-            <button
-              type="button"
-              role="tab"
-              class={shell.tabPill}
-              classList={{ [shell.tabPillActive]: plan().mode === 'advanced' }}
-              aria-selected={plan().mode === 'advanced'}
-              data-test-id="retirement-mode-advanced"
-              onClick={() => {
-                updatePlan('mode', 'advanced')
-              }}
-            >
-              Advanced
-            </button>
+            <For each={PLANNER_MODES}>
+              {(item, idx) => (
+                <button
+                  ref={(el) => {
+                    tabRefs[item.id] = el
+                  }}
+                  id={`retirement-tab-${item.id}`}
+                  type="button"
+                  role="tab"
+                  class={`${shell.tabPill} ${styles.tabPillDisabled}`}
+                  classList={{ [shell.tabPillActive]: plan().mode === item.id }}
+                  aria-selected={plan().mode === item.id}
+                  aria-controls="retirement-assumptions-panel"
+                  tabIndex={plan().mode === item.id ? 0 : -1}
+                  disabled={activeIsReadOnly()}
+                  data-test-id={item.testId}
+                  onClick={() => {
+                    selectMode(item.id)
+                  }}
+                  onKeyDown={(e) => {
+                    handleModeKeyDown(e, idx())
+                  }}
+                >
+                  {item.label}
+                </button>
+              )}
+            </For>
           </div>
         </div>
 
@@ -512,6 +731,27 @@ export default function RetirementRedesign() {
           data-test-id="retirement-planner"
           data-tour="retirement-planner"
         >
+          <Show when={settingsError()}>
+            {(msg) => (
+              <div
+                class={`${styles.loadErrorBanner} ${shell.c12}`}
+                role="alert"
+                data-test-id="retirement-settings-error"
+              >
+                <span>Could not load your retirement assumptions: {msg()}</span>
+                <button
+                  type="button"
+                  class={shell.btnSecondary}
+                  onClick={() => {
+                    void loadSettings()
+                  }}
+                >
+                  Retry
+                </button>
+              </div>
+            )}
+          </Show>
+
           {/* Left c-4: Plan assumptions */}
           <section class={`${shell.card} ${shell.c4}`} data-test-id="retirement-assumptions">
             <div class={shell.cardHead}>
@@ -521,12 +761,23 @@ export default function RetirementRedesign() {
               Derived from {wholeMoney(plan().netWorth)} net worth and{' '}
               {wholeMoney(plan().monthlyContribution)} monthly savings.
             </p>
-            <div class={shell.cardBody}>
+            <div
+              id="retirement-assumptions-panel"
+              role="tabpanel"
+              aria-labelledby={
+                plan().mode === 'simple' ? 'retirement-tab-simple' : 'retirement-tab-advanced'
+              }
+              class={shell.cardBody}
+            >
               <WriteForm
+                {...form.attrs}
                 onSubmit={(e) => {
+                  if (!dirty()) {
+                    e.preventDefault()
+                    return
+                  }
                   void form.submit(e)
                 }}
-                noValidate
               >
                 <div class={styles.formNoticeBox}>
                   <FormNotice form={form} testId="retirement-assumptions-notice" />
@@ -534,174 +785,224 @@ export default function RetirementRedesign() {
 
                 <div class={styles.sliderStack}>
                   <Show when={plan().mode === 'simple'}>
-                    <div class={styles.sliderField}>
-                      <div class={styles.sliderHead}>
-                        <label class={styles.sliderLabel} for="ret-sl-contrib">
-                          Monthly contribution
-                        </label>
+                    <Field
+                      form={form}
+                      name="monthlyContribution"
+                      label="Monthly contribution"
+                      id="ret-sl-contrib"
+                      class={styles.sliderField}
+                      labelClass={styles.sliderHead}
+                      tip={
                         <span class={styles.sliderVal}>
                           {wholeMoney(plan().monthlyContribution)}
                         </span>
-                      </div>
-                      <input
-                        id="ret-sl-contrib"
-                        type="range"
-                        class={styles.rangeInput}
-                        data-test-id="retirement-input-contribution"
-                        min={0}
-                        max={contributionSliderMax()}
-                        step={50}
-                        value={plan().monthlyContribution}
-                        onInput={(e) => {
-                          updatePlan('monthlyContribution', Number(e.currentTarget.value))
-                        }}
-                      />
-                    </div>
+                      }
+                    >
+                      {(control) => (
+                        <input
+                          {...control}
+                          type="range"
+                          class={styles.rangeInput}
+                          data-test-id="retirement-input-contribution"
+                          min={0}
+                          max={contributionSliderMax()}
+                          step={50}
+                          value={plan().monthlyContribution}
+                          onInput={(e) => {
+                            updatePlan('monthlyContribution', Number(e.currentTarget.value))
+                          }}
+                        />
+                      )}
+                    </Field>
                   </Show>
 
-                  <div class={styles.sliderField}>
-                    <div class={styles.sliderHead}>
-                      <label class={styles.sliderLabel} for="ret-sl-return">
-                        Expected return
-                      </label>
+                  <Field
+                    form={form}
+                    name="annualReturnPct"
+                    label="Expected return"
+                    id="ret-sl-return"
+                    class={styles.sliderField}
+                    labelClass={styles.sliderHead}
+                    tip={
                       <span class={styles.sliderVal}>
                         {round(plan().annualReturnPct, 1).toFixed(1)}%
                       </span>
-                    </div>
-                    <input
-                      id="ret-sl-return"
-                      type="range"
-                      class={styles.rangeInput}
-                      data-test-id="retirement-input-return"
-                      min={0}
-                      max={14}
-                      step={0.5}
-                      value={plan().annualReturnPct}
-                      onInput={(e) => {
-                        updatePlan('annualReturnPct', parseFloat(e.currentTarget.value))
-                      }}
-                    />
-                  </div>
+                    }
+                  >
+                    {(control) => (
+                      <input
+                        {...control}
+                        type="range"
+                        class={styles.rangeInput}
+                        data-test-id="retirement-input-return"
+                        min={0}
+                        max={14}
+                        step={0.5}
+                        value={plan().annualReturnPct}
+                        onInput={(e) => {
+                          updatePlan('annualReturnPct', parseFloat(e.currentTarget.value))
+                        }}
+                      />
+                    )}
+                  </Field>
 
-                  <div class={styles.sliderField}>
-                    <div class={styles.sliderHead}>
-                      <label class={styles.sliderLabel} for="ret-sl-life">
-                        Plan horizon
-                      </label>
+                  <Field
+                    form={form}
+                    name="lifeExpectancyAge"
+                    label="Plan horizon"
+                    id="ret-sl-life"
+                    class={styles.sliderField}
+                    labelClass={styles.sliderHead}
+                    tip={
                       <span class={styles.sliderVal}>
                         Age {plan().lifeExpectancyAge} ({horizonYears()} yrs)
                       </span>
-                    </div>
-                    <input
-                      id="ret-sl-life"
-                      type="range"
-                      class={styles.rangeInput}
-                      data-test-id="retirement-input-life"
-                      min={45}
-                      max={100}
-                      step={1}
-                      value={plan().lifeExpectancyAge}
-                      onInput={(e) => {
-                        updatePlan('lifeExpectancyAge', Number(e.currentTarget.value))
-                      }}
-                    />
-                  </div>
+                    }
+                  >
+                    {(control) => (
+                      <input
+                        {...control}
+                        type="range"
+                        class={styles.rangeInput}
+                        data-test-id="retirement-input-life"
+                        min={45}
+                        max={100}
+                        step={1}
+                        value={plan().lifeExpectancyAge}
+                        onInput={(e) => {
+                          updatePlan('lifeExpectancyAge', Number(e.currentTarget.value))
+                        }}
+                      />
+                    )}
+                  </Field>
 
-                  <div class={styles.sliderField}>
-                    <div class={styles.sliderHead}>
-                      <label class={styles.sliderLabel} for="ret-sl-swr">
-                        Safe withdrawal rate
-                      </label>
+                  <Field
+                    form={form}
+                    name="safeWithdrawalRatePct"
+                    label="Safe withdrawal rate"
+                    id="ret-sl-swr"
+                    class={styles.sliderField}
+                    labelClass={styles.sliderHead}
+                    tip={
                       <span class={styles.sliderVal}>
                         {round(plan().safeWithdrawalRatePct, 1).toFixed(1)}%
                       </span>
-                    </div>
-                    <input
-                      id="ret-sl-swr"
-                      type="range"
-                      class={styles.rangeInput}
-                      data-test-id="retirement-slider-swr"
-                      min={2}
-                      max={6}
-                      step={0.1}
-                      value={plan().safeWithdrawalRatePct}
-                      onInput={(e) => {
-                        updatePlan('safeWithdrawalRatePct', parseFloat(e.currentTarget.value))
-                      }}
-                    />
-                  </div>
+                    }
+                  >
+                    {(control) => (
+                      <input
+                        {...control}
+                        type="range"
+                        class={styles.rangeInput}
+                        data-test-id="retirement-slider-swr"
+                        min={2}
+                        max={6}
+                        step={0.1}
+                        value={plan().safeWithdrawalRatePct}
+                        onInput={(e) => {
+                          updatePlan('safeWithdrawalRatePct', parseFloat(e.currentTarget.value))
+                        }}
+                      />
+                    )}
+                  </Field>
 
                   <Show when={plan().mode === 'advanced'}>
                     <div class={styles.advGrid}>
-                      <div class={styles.numBox}>
-                        <label for="ret-in-nw">Current net worth</label>
-                        <input
-                          id="ret-in-nw"
-                          type="number"
-                          class={styles.numInput}
-                          data-test-id="retirement-input-networth"
-                          step={1000}
-                          value={plan().netWorth}
-                          onChange={(e) => {
-                            updatePlan('netWorth', Number(e.currentTarget.value) || 0)
-                          }}
-                        />
-                      </div>
+                      <Field
+                        form={form}
+                        name="netWorth"
+                        label="Current net worth"
+                        id="ret-in-nw"
+                        class={styles.numBox}
+                      >
+                        {(control) => (
+                          <NumberField
+                            id={control.id}
+                            ariaInvalid={control['aria-invalid']}
+                            ariaDescribedBy={control['aria-describedby']}
+                            step="1000"
+                            class={styles.numInput}
+                            testId="retirement-input-networth"
+                            value={plan().netWorth}
+                            onChange={(v) => {
+                              updatePlan('netWorth', v)
+                            }}
+                          />
+                        )}
+                      </Field>
 
-                      <div class={styles.numBox}>
-                        <label for="ret-in-inf">Inflation (%)</label>
-                        <input
-                          id="ret-in-inf"
-                          type="number"
-                          class={styles.numInput}
-                          data-test-id="retirement-input-inflation"
-                          step={0.1}
-                          min={0}
-                          max={15}
-                          value={plan().annualInflationPct}
-                          onChange={(e) => {
-                            updatePlan('annualInflationPct', parseFloat(e.currentTarget.value) || 0)
-                          }}
-                        />
-                      </div>
+                      <Field
+                        form={form}
+                        name="annualInflationPct"
+                        label="Inflation (%)"
+                        id="ret-in-inf"
+                        class={styles.numBox}
+                      >
+                        {(control) => (
+                          <NumberField
+                            id={control.id}
+                            ariaInvalid={control['aria-invalid']}
+                            ariaDescribedBy={control['aria-describedby']}
+                            step="0.1"
+                            min="0"
+                            max="15"
+                            class={styles.numInput}
+                            testId="retirement-input-inflation"
+                            value={plan().annualInflationPct}
+                            onChange={(v) => {
+                              updatePlan('annualInflationPct', v)
+                            }}
+                          />
+                        )}
+                      </Field>
 
-                      <div class={styles.numBox}>
-                        <label for="ret-in-inc">Monthly income</label>
-                        <input
-                          id="ret-in-inc"
-                          type="number"
-                          class={styles.numInput}
-                          data-test-id="retirement-input-income"
-                          step={100}
-                          min={0}
-                          value={plan().monthlyIncome}
-                          onChange={(e) => {
-                            updatePlan(
-                              'monthlyIncome',
-                              Math.max(0, Number(e.currentTarget.value) || 0)
-                            )
-                          }}
-                        />
-                      </div>
+                      <Field
+                        form={form}
+                        name="monthlyIncome"
+                        label="Monthly income"
+                        id="ret-in-inc"
+                        class={styles.numBox}
+                      >
+                        {(control) => (
+                          <NumberField
+                            id={control.id}
+                            ariaInvalid={control['aria-invalid']}
+                            ariaDescribedBy={control['aria-describedby']}
+                            step="100"
+                            min="0"
+                            class={styles.numInput}
+                            testId="retirement-input-income"
+                            value={plan().monthlyIncome}
+                            onChange={(v) => {
+                              updatePlan('monthlyIncome', v)
+                            }}
+                          />
+                        )}
+                      </Field>
 
-                      <div class={styles.numBox}>
-                        <label for="ret-in-exp">Monthly expenses</label>
-                        <input
-                          id="ret-in-exp"
-                          type="number"
-                          class={styles.numInput}
-                          data-test-id="retirement-input-expenses"
-                          step={100}
-                          min={0}
-                          value={plan().monthlyExpenses}
-                          onChange={(e) => {
-                            updatePlan(
-                              'monthlyExpenses',
-                              Math.max(0, Number(e.currentTarget.value) || 0)
-                            )
-                          }}
-                        />
-                      </div>
+                      <Field
+                        form={form}
+                        name="monthlyExpenses"
+                        label="Monthly expenses"
+                        id="ret-in-exp"
+                        class={styles.numBox}
+                      >
+                        {(control) => (
+                          <NumberField
+                            id={control.id}
+                            ariaInvalid={control['aria-invalid']}
+                            ariaDescribedBy={control['aria-describedby']}
+                            step="100"
+                            min="0"
+                            class={styles.numInput}
+                            testId="retirement-input-expenses"
+                            value={plan().monthlyExpenses}
+                            onChange={(v) => {
+                              updatePlan('monthlyExpenses', v)
+                            }}
+                          />
+                        )}
+                      </Field>
                     </div>
                   </Show>
                 </div>
@@ -721,10 +1022,11 @@ export default function RetirementRedesign() {
                 <Writable>
                   <SubmitButton
                     busy={form.submitting()}
+                    unchanged={!dirty()}
                     class={`${shell.btnPrimary} ${styles.saveFull}`}
                     data-test-id="retirement-save-settings"
                   >
-                    Save assumptions
+                    {dirty() ? 'Save assumptions' : 'Saved'}
                   </SubmitButton>
                 </Writable>
               </WriteForm>
@@ -789,7 +1091,7 @@ export default function RetirementRedesign() {
                 </button>
               </div>
 
-              <div ref={chartBoxRef} class={shell.chartWrap} data-test-id="retirement-chart">
+              <div ref={bindChartBox} class={shell.chartWrap} data-test-id="retirement-chart">
                 <ChartFrame
                   sentence={`Projected net worth over ${horizonYears()} years`}
                   testId="retirement-chart-frame"
@@ -805,19 +1107,19 @@ export default function RetirementRedesign() {
                   >
                     <For each={svgGeom().gridVals}>
                       {(g) => {
-                        const y = svgGeom().yPos(g)
+                        const y = () => svgGeom().yPos(g)
                         return (
                           <>
                             <line
                               x1={svgGeom().pad.left}
-                              y1={y}
+                              y1={y()}
                               x2={svgGeom().W - svgGeom().pad.right}
-                              y2={y}
+                              y2={y()}
                               class={styles.gridLine}
                             />
                             <text
                               x={svgGeom().pad.left - 8}
-                              y={y + 4}
+                              y={y() + 4}
                               text-anchor="end"
                               class={styles.axisText}
                             >
@@ -845,16 +1147,21 @@ export default function RetirementRedesign() {
                     <Show when={showMarkers()}>
                       <For each={primaryLifestyles()}>
                         {(life) => {
-                          const y = svgGeom().yPos(life.targetToday)
+                          const y = () =>
+                            svgGeom().yPos(
+                              milestoneValue(life, showNominal(), projectionBundle().base)
+                            )
                           return (
                             <Show
-                              when={y >= svgGeom().pad.top && y <= svgGeom().pad.top + svgGeom().ph}
+                              when={
+                                y() >= svgGeom().pad.top && y() <= svgGeom().pad.top + svgGeom().ph
+                              }
                             >
                               <line
                                 x1={svgGeom().pad.left}
-                                y1={y}
+                                y1={y()}
                                 x2={svgGeom().W - svgGeom().pad.right}
-                                y2={y}
+                                y2={y()}
                                 class={styles.milestoneGuide}
                               />
                             </Show>
@@ -864,178 +1171,86 @@ export default function RetirementRedesign() {
                     </Show>
 
                     {/* Neutral dashed ±3% return range */}
-                    <Show when={showBand() && chartPoints().length > 1}>
-                      {(() => {
-                        const pts = chartPoints()
-                        const g = svgGeom()
-                        const last = pts[pts.length - 1]!
-                        return (
-                          <>
-                            <path
-                              d={pts
-                                .map(
-                                  (p, i) =>
-                                    `${i === 0 ? 'M' : 'L'}${g.xPos(p.year).toFixed(1)} ${g.yPos(p.hi).toFixed(1)}`
-                                )
-                                .join(' ')}
-                              class={styles.rangeStroke}
-                            />
-                            <path
-                              d={pts
-                                .map(
-                                  (p, i) =>
-                                    `${i === 0 ? 'M' : 'L'}${g.xPos(p.year).toFixed(1)} ${g.yPos(p.lo).toFixed(1)}`
-                                )
-                                .join(' ')}
-                              class={styles.rangeStroke}
-                            />
-                            <text
-                              x={g.xPos(last.year) + 6}
-                              y={g.yPos(last.hi) + 4}
-                              class={styles.rangeLabel}
-                            >
-                              +3%
-                            </text>
-                            <text
-                              x={g.xPos(last.year) + 6}
-                              y={g.yPos(last.lo) + 4}
-                              class={styles.rangeLabel}
-                            >
-                              -3%
-                            </text>
-                          </>
-                        )
-                      })()}
+                    <Show when={rangeBandData()}>
+                      {(band) => (
+                        <>
+                          <path d={band().hiPath} class={styles.rangeStroke} />
+                          <path d={band().loPath} class={styles.rangeStroke} />
+                          <text x={band().endX} y={band().hiEndY} class={styles.rangeLabel}>
+                            +3%
+                          </text>
+                          <text x={band().endX} y={band().loEndY} class={styles.rangeLabel}>
+                            -3%
+                          </text>
+                        </>
+                      )}
                     </Show>
 
                     {/* Main straight-segment azure projection line */}
-                    <Show when={chartPoints().length > 1}>
-                      <path
-                        d={chartPoints()
-                          .map(
-                            (p, i) =>
-                              `${i === 0 ? 'M' : 'L'}${svgGeom().xPos(p.year).toFixed(1)} ${svgGeom().yPos(p.val).toFixed(1)}`
-                          )
-                          .join(' ')}
-                        class={styles.mainStroke}
-                      />
+                    <Show when={mainLinePath()}>
+                      {(d) => <path d={d()} class={styles.mainStroke} />}
                     </Show>
 
                     {/* Endpoint dot and direct neutral ink label */}
-                    <Show when={chartPoints().length > 0}>
-                      {(() => {
-                        const pts = chartPoints()
-                        const last = pts[pts.length - 1]!
-                        const g = svgGeom()
-                        const ex = g.xPos(last.year)
-                        const ey = g.yPos(last.val)
-                        return (
-                          <>
-                            <circle cx={ex} cy={ey} r={4.5} class={styles.endDot} />
-                            <text x={ex + 6} y={ey - 3} class={styles.endCaption}>
-                              {g.phone ? 'End' : 'Projected'}
-                            </text>
-                            <text x={ex + 6} y={ey + 13} class={styles.endValue}>
-                              {compactMoney(last.val)}
-                            </text>
-                          </>
-                        )
-                      })()}
+                    <Show when={endpointData()}>
+                      {(ep) => (
+                        <>
+                          <circle cx={ep().ex} cy={ep().ey} r={4.5} class={styles.endDot} />
+                          <text x={ep().ex + 6} y={ep().ey - 3} class={styles.endCaption}>
+                            {ep().caption}
+                          </text>
+                          <text x={ep().ex + 6} y={ep().ey + 13} class={styles.endValue}>
+                            {ep().value}
+                          </text>
+                        </>
+                      )}
                     </Show>
 
                     {/* Opaque milestone tags layered cleanly above curves with vertical leader stems */}
-                    <Show when={showMarkers()}>
-                      {(() => {
-                        const g = svgGeom()
-                        const placed: Array<{
-                          life: typeof primaryLifestyles extends () => Array<infer T> ? T : never
-                          cx: number
-                          cy: number
-                          tx: number
-                          ty: number
-                          tagW: number
-                          ageStr: string
-                        }> = []
-                        for (const life of primaryLifestyles()) {
-                          const cross = life.crossing
-                          if (!cross) continue
-                          const crossYr =
-                            Number(cross.month.slice(0, 4)) +
-                            (Number(cross.month.slice(5, 7)) - 1) / 12
-                          const cx = g.xPos(crossYr)
-                          const cy = g.yPos(life.targetToday)
-                          if (cy < g.pad.top || cy > g.pad.top + g.ph) continue
-                          const ageStr =
-                            cross.age !== null
-                              ? g.phone
-                                ? `${life.label} · ${Math.floor(cross.age)}`
-                                : `Age ${Math.floor(cross.age)} · ${life.label}`
-                              : `${formatDate(cross.month, 'month')} · ${life.label}`
-                          const tagW = ageStr.length * 7.1 + 18
-                          const tx = Math.min(
-                            g.W - g.pad.right - tagW - 4,
-                            Math.max(g.pad.left + 4, cx - tagW / 2)
-                          )
-                          let ty = Math.max(g.pad.top + 2, cy - 38)
-                          for (const prev of placed) {
-                            const overlapX = tx < prev.tx + prev.tagW + 6 && tx + tagW + 6 > prev.tx
-                            const overlapY = Math.abs(ty - prev.ty) < 28
-                            if (overlapX && overlapY) {
-                              ty = Math.max(g.pad.top + 2, prev.ty - 30)
-                            }
-                          }
-                          placed.push({ life, cx, cy, tx, ty, tagW, ageStr })
-                        }
-                        return (
-                          <For each={placed}>
-                            {(item) => (
-                              <>
-                                <line
-                                  x1={item.cx}
-                                  y1={item.ty + 24}
-                                  x2={item.cx}
-                                  y2={Math.max(item.ty + 24, item.cy - 5)}
-                                  class={styles.milestoneStem}
-                                />
-                                <circle cx={item.cx} cy={item.cy} r={4.5} class={styles.endDot} />
-                                <rect
-                                  x={item.tx}
-                                  y={item.ty}
-                                  width={item.tagW}
-                                  height={24}
-                                  rx={6}
-                                  class={styles.milestoneTagBg}
-                                />
-                                <text
-                                  x={item.tx + item.tagW / 2}
-                                  y={item.ty + 16}
-                                  text-anchor="middle"
-                                  class={styles.milestoneTagText}
-                                >
-                                  {item.ageStr}
-                                </text>
-                              </>
-                            )}
-                          </For>
-                        )
-                      })()}
-                    </Show>
+                    <For each={milestoneTags()}>
+                      {(item) => (
+                        <>
+                          <line
+                            x1={item.cx}
+                            y1={item.ty + 24}
+                            x2={item.cx}
+                            y2={Math.max(item.ty + 24, item.cy - 5)}
+                            class={styles.milestoneStem}
+                          />
+                          <circle cx={item.cx} cy={item.cy} r={4.5} class={styles.endDot} />
+                          <rect
+                            x={item.tx}
+                            y={item.ty}
+                            width={item.tagW}
+                            height={24}
+                            rx={6}
+                            class={styles.milestoneTagBg}
+                          />
+                          <text
+                            x={item.tx + item.tagW / 2}
+                            y={item.ty + 16}
+                            text-anchor="middle"
+                            class={styles.milestoneTagText}
+                          >
+                            {item.ageStr}
+                          </text>
+                        </>
+                      )}
+                    </For>
 
                     {/* Accessible hover/focus columns */}
                     <For each={chartPoints()}>
                       {(pt, idx) => {
-                        const g = svgGeom()
-                        const cx = g.xPos(pt.year)
-                        const colW = g.pw / Math.max(1, chartPoints().length)
+                        const colW = () => svgGeom().pw / Math.max(1, chartPoints().length)
+                        const x = () => svgGeom().xPos(pt.xYr) - colW() / 2
                         return (
                           <rect
-                            x={cx - colW / 2}
-                            y={g.pad.top}
-                            width={colW}
-                            height={g.ph}
+                            x={x()}
+                            y={svgGeom().pad.top}
+                            width={colW()}
+                            height={svgGeom().ph}
                             class={styles.hitCol}
                             tabIndex={0}
-                            role="button"
                             aria-label={`${pt.year}${pt.age !== null ? ` (Age ${pt.age})` : ''}: ${wholeMoney(pt.val)}`}
                             onMouseEnter={() => {
                               setHoverIdx(idx())
@@ -1052,29 +1267,16 @@ export default function RetirementRedesign() {
                     </For>
                   </svg>
 
-                  <Show when={hoverIdx() !== null}>
-                    {(() => {
-                      const pt = chartPoints()[hoverIdx()!]
-                      if (!pt) return null
-                      const g = svgGeom()
-                      const entries: TooltipEntry[] = [
-                        { label: 'Projected', value: wholeMoney(pt.val) },
-                        { label: 'Paid in', value: wholeMoney(pt.paid) },
-                      ]
-                      if (showBand()) {
-                        entries.push({ label: '+3% return', value: wholeMoney(pt.hi) })
-                        entries.push({ label: '-3% return', value: wholeMoney(pt.lo) })
-                      }
-                      return (
-                        <ChartTooltip
-                          visible={true}
-                          xPercent={(g.xPos(pt.year) / g.W) * 100}
-                          yPercent={(g.yPos(pt.val) / g.H) * 100}
-                          title={pt.age !== null ? `${pt.year} · Age ${pt.age}` : String(pt.year)}
-                          entries={entries}
-                        />
-                      )
-                    })()}
+                  <Show when={hoverTooltip()}>
+                    {(tip) => (
+                      <ChartTooltip
+                        visible={true}
+                        xPercent={tip().xPercent}
+                        yPercent={tip().yPercent}
+                        title={tip().title}
+                        entries={tip().entries}
+                      />
+                    )}
                   </Show>
                 </ChartFrame>
               </div>
@@ -1120,31 +1322,56 @@ export default function RetirementRedesign() {
             <span class={shell.sectionSub}>
               {goals().length > 0
                 ? `${wholeMoney(goalsAllocatedTotal())} allocated across ${goals().length} ${goals().length === 1 ? 'pot' : 'pots'}`
-                : 'No separate retirement pots added yet'}
+                : goalsError()
+                  ? 'Could not load retirement goals'
+                  : 'No separate retirement pots added yet'}
             </span>
           </div>
+
+          <Show when={goalsError()}>
+            {(msg) => (
+              <div
+                class={`${styles.loadErrorBanner} ${shell.c12}`}
+                role="alert"
+                data-test-id="retirement-goals-error"
+              >
+                <span>Could not load retirement goals: {msg()}</span>
+                <button
+                  type="button"
+                  class={shell.btnSecondary}
+                  onClick={() => {
+                    void loadGoals()
+                  }}
+                >
+                  Retry
+                </button>
+              </div>
+            )}
+          </Show>
 
           <Show
             when={goals().length > 0}
             fallback={
-              <section class={`${shell.card} ${shell.c12} ${shell.emptyCard}`}>
-                <h3 class={shell.emptyTitle}>Add your first retirement goal</h3>
-                <p class={shell.emptyCopy}>
-                  Track dedicated pots such as an early retirement fund, pension bridge, or
-                  healthcare reserve alongside your overall projection.
-                </p>
-                <Writable>
-                  <button
-                    type="button"
-                    class={shell.btnPrimary}
-                    onClick={() => {
-                      openGoalModal(null)
-                    }}
-                  >
-                    Add retirement goal
-                  </button>
-                </Writable>
-              </section>
+              <Show when={!goalsError()}>
+                <section class={`${shell.card} ${shell.c12} ${shell.emptyCard}`}>
+                  <h3 class={shell.emptyTitle}>Add your first retirement goal</h3>
+                  <p class={shell.emptyCopy}>
+                    Track dedicated pots such as an early retirement fund, pension bridge, or
+                    healthcare reserve alongside your overall projection.
+                  </p>
+                  <Writable>
+                    <button
+                      type="button"
+                      class={shell.btnPrimary}
+                      onClick={() => {
+                        openGoalModal(null)
+                      }}
+                    >
+                      Add retirement goal
+                    </button>
+                  </Writable>
+                </section>
+              </Show>
             }
           >
             <div
@@ -1153,20 +1380,22 @@ export default function RetirementRedesign() {
             >
               <For each={goals()}>
                 {(goal) => {
-                  const pct = Math.min(
-                    100,
-                    Math.max(
-                      0,
-                      Math.round((goal.current_amount / Math.max(1, goal.target_amount)) * 100)
+                  const pct = () =>
+                    Math.min(
+                      100,
+                      Math.max(
+                        0,
+                        Math.round((goal.current_amount / Math.max(1, goal.target_amount)) * 100)
+                      )
                     )
-                  )
-                  const metaParts = [
-                    goal.retirement_age ? `Age ${goal.retirement_age}` : null,
-                    goal.monthly_contribution !== null
-                      ? `${wholeMoney(goal.monthly_contribution)}/mo`
-                      : null,
-                    goal.expected_return_rate !== null ? `${goal.expected_return_rate}%` : null,
-                  ].filter(Boolean)
+                  const metaParts = () =>
+                    [
+                      goal.retirement_age ? `Age ${goal.retirement_age}` : null,
+                      goal.monthly_contribution !== null
+                        ? `${wholeMoney(goal.monthly_contribution)}/mo`
+                        : null,
+                      goal.expected_return_rate !== null ? `${goal.expected_return_rate}%` : null,
+                    ].filter(Boolean)
                   return (
                     <section
                       class={`${shell.card} ${styles.retGoalCard}`}
@@ -1224,16 +1453,16 @@ export default function RetirementRedesign() {
 
                       <div class={styles.retGoalAmt} data-test-id="retirement-goal-balance">
                         <strong>{wholeMoney(goal.current_amount)}</strong> of{' '}
-                        {wholeMoney(goal.target_amount)} ({pct}%)
+                        {wholeMoney(goal.target_amount)} ({pct()}%)
                       </div>
                       <div class={styles.progressTrack} data-test-id="retirement-progress-bar">
                         <div
                           class={styles.progressFill}
-                          style={{ width: `${Math.max(4, pct)}%` }}
+                          style={{ width: `${Math.max(4, pct())}%` }}
                         />
                       </div>
                       <div class={styles.retGoalMeta}>
-                        {metaParts.length > 0 ? metaParts.join(' · ') : 'Target pot'}
+                        {metaParts().length > 0 ? metaParts().join(' · ') : 'Target pot'}
                       </div>
                     </section>
                   )
@@ -1287,13 +1516,7 @@ export default function RetirementRedesign() {
               </button>
             </div>
 
-            <form
-              class={shell.formGrid}
-              onSubmit={(e) => {
-                void goalForm.submit(e)
-              }}
-              noValidate
-            >
+            <form class={shell.formGrid} {...goalForm.attrs}>
               <FormNotice form={goalForm} testId="retirement-form-notice" />
 
               <Field form={goalForm} name="name" label="Goal name">

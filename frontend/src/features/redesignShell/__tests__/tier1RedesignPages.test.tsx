@@ -125,6 +125,11 @@ describe('Tier-1 non-Dashboard redesigned pages', () => {
       expect(host.querySelector('[data-test-id="analytics-kpi-strip"]')).not.toBeNull()
       expect(host.querySelector('[data-test-id="analytics-income-expense-chart"]')).not.toBeNull()
       expect(host.querySelector('[data-test-id="analytics-where-it-went"]')).not.toBeNull()
+      expect(host.querySelector('[data-test-id="analytics-trends-year"]')).not.toBeNull()
+      expect(host.querySelector('[data-test-id="analytics-monthly-income"]')).not.toBeNull()
+      expect(host.querySelector('[data-test-id="analytics-monthly-expense"]')).not.toBeNull()
+      expect(host.querySelector('[data-test-id="analytics-monthly-savings"]')).not.toBeNull()
+      expect(host.querySelector('[data-test-id="analytics-monthly-month"]')).not.toBeNull()
     })
 
     // Switch to Trends tab
@@ -215,8 +220,28 @@ describe('Tier-1 non-Dashboard redesigned pages', () => {
       expect(host.querySelector('[data-test-id="budget-allocations"]')).not.toBeNull()
     })
 
-    // Strictly one warm touch on Dining only
+    // Strictly one warm touch on Dining only, and no duplicate view-only-banner (App renders it).
     expect(host.querySelectorAll('[data-warm-touch="true"]').length).toBe(1)
+    expect(host.querySelectorAll('[data-test-id="view-only-banner"]').length).toBe(0)
+
+    // Inline budget limit editing keeps the same input DOM node on keystrokes and saves on blur.
+    mockApiPost.mockResolvedValue({ ok: true })
+    const housingInput = host.querySelector(
+      'input[aria-label="Housing monthly budget limit"]'
+    ) as HTMLInputElement
+    expect(housingInput).not.toBeNull()
+    housingInput.value = '1550'
+    housingInput.dispatchEvent(new Event('input', { bubbles: true }))
+    expect(host.querySelector('input[aria-label="Housing monthly budget limit"]')).toBe(
+      housingInput
+    )
+    housingInput.dispatchEvent(new Event('blur', { bubbles: true }))
+    await vi.waitFor(() => {
+      expect(mockApiPost).toHaveBeenCalledWith(
+        '/api/budgets/allocate?month=2026-12',
+        expect.objectContaining({ category_id: 10, amount: 1550 })
+      )
+    })
 
     // Switch to Adherence & Forecast tab
     ;(host.querySelector('[data-test-id="budgets-tab-adherence"]') as HTMLButtonElement).click()
@@ -257,6 +282,7 @@ describe('Tier-1 non-Dashboard redesigned pages', () => {
             expected_return_rate: 7,
             retirement_age: 48,
             current_age: 34,
+            deadline: '2040-06-30',
             profile_id: 1,
           },
         ],
@@ -272,6 +298,19 @@ describe('Tier-1 non-Dashboard redesigned pages', () => {
       expect(host.querySelector('[data-test-id="retirement-chart-frame"]')).not.toBeNull()
       expect(host.querySelector('[data-test-id="retirement-goals-grid"]')).not.toBeNull()
     })
+
+    // Worker deadline column is preserved when editing a goal, and no duplicate view-only-banner.
+    expect(host.querySelectorAll('[data-test-id="view-only-banner"]').length).toBe(0)
+    const editBtn = host.querySelector(
+      'button[aria-label*="Edit Early retirement pot"]'
+    ) as HTMLButtonElement | null
+    if (editBtn) {
+      editBtn.click()
+      const dateInput = host.querySelector('input[type="date"]') as HTMLInputElement | null
+      expect(dateInput?.value).toBe('2040-06-30')
+      const closeBtn = host.querySelector('button[aria-label="Close"]') as HTMLButtonElement | null
+      closeBtn?.click()
+    }
 
     // Toggle Advanced mode reveals net worth & inflation fields
     ;(host.querySelector('[data-test-id="retirement-mode-advanced"]') as HTMLButtonElement).click()
@@ -299,7 +338,7 @@ describe('Tier-1 non-Dashboard redesigned pages', () => {
             target_amount: 38000,
             current_amount: 20850,
             monthly_contribution: 1100,
-            target_date: '2028-04-30',
+            deadline: '2028-04-30',
             profile_id: 1,
             created_at: '2026-01-01',
           },
@@ -309,7 +348,7 @@ describe('Tier-1 non-Dashboard redesigned pages', () => {
             target_amount: 6000,
             current_amount: 3000,
             monthly_contribution: 350,
-            target_date: '2027-01-31',
+            deadline: '2027-01-31',
             profile_id: 1,
             created_at: '2026-01-01',
           },
@@ -329,8 +368,10 @@ describe('Tier-1 non-Dashboard redesigned pages', () => {
     })
 
     // Zero SVG <defs> gradient ID collisions; strictly one warm deadline flag (Tax reserve)
+    // normalized from Worker's `deadline` column; no duplicate view-only-banner.
     expect(host.querySelectorAll('defs').length).toBe(0)
     expect(host.querySelectorAll('[data-warm-touch="true"]').length).toBe(1)
+    expect(host.querySelectorAll('[data-test-id="view-only-banner"]').length).toBe(0)
 
     // Filter Reached -> 1 card
     ;(host.querySelector('[data-test-id="goals-filter-reached"]') as HTMLButtonElement).click()

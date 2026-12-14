@@ -1,8 +1,16 @@
 /* Budgets redesign styles: Budget Orbit, shared-guide Spending vs budget bars,
    inline editable allocation limits, Rollover pills, and Adherence line chart. */
 
+.headerHost {
+  margin-bottom: 16px;
+}
+
+.headerHost .headerInner {
+  margin-bottom: 0;
+}
+
 .orbitSvg {
-  width: 304px;
+  width: 352px;
   max-width: 100%;
   height: auto;
   display: block;
@@ -34,6 +42,11 @@
   cursor: pointer;
 }
 
+.orbitTodayDot:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 3px;
+}
+
 .orbitDayLabel {
   fill: var(--text-secondary);
   font-size: 12px;
@@ -53,6 +66,11 @@
   stroke-width: 10;
   stroke-linecap: round;
   cursor: pointer;
+}
+
+.orbitInnerArc:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
 }
 
 .orbitInnerArcOver {
@@ -79,6 +97,9 @@
 
 /* Spending vs budget shared-guide stage */
 .paceStage {
+  --pace-cat-w: 112px;
+  --pace-val-w: 178px;
+  --pace-gap: 14px;
   position: relative;
   display: flex;
   flex-direction: column;
@@ -86,14 +107,16 @@
   padding-top: 22px;
   flex: 1 1 auto;
   justify-content: center;
+  min-width: 0;
+  width: 100%;
 }
 
 .paceGuideOverlay {
   position: absolute;
   top: 0;
   bottom: 0;
-  left: 126px;
-  right: 192px;
+  left: calc(var(--pace-cat-w) + var(--pace-gap));
+  right: calc(var(--pace-val-w) + var(--pace-gap));
   pointer-events: none;
 }
 
@@ -118,9 +141,10 @@
 
 .paceRow {
   display: grid;
-  grid-template-columns: 112px minmax(0, 1fr) 178px;
+  grid-template-columns: var(--pace-cat-w) minmax(0, 1fr) var(--pace-val-w);
   align-items: center;
-  gap: 14px;
+  gap: var(--pace-gap);
+  min-width: 0;
 }
 
 .paceCat {
@@ -147,6 +171,8 @@
 
 .paceTrack {
   position: relative;
+  width: 100%;
+  min-width: 0;
   height: 10px;
   border-radius: 999px;
   background: var(--budget-bar-bg);
@@ -171,6 +197,10 @@
   gap: 8px;
   font-size: 12px;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.paceAmounts {
   white-space: nowrap;
 }
 
@@ -254,6 +284,11 @@
 .rolloverPill:disabled {
   opacity: 0.45;
   cursor: not-allowed;
+}
+
+.rolloverPill:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
 }
 
 .statusText {
@@ -351,6 +386,11 @@
   cursor: pointer;
 }
 
+.adherenceDot:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 3px;
+}
+
 .adherenceEnd {
   fill: var(--text-primary, var(--text));
   font-size: 12px;
@@ -411,17 +451,56 @@
   opacity: 0.65;
 }
 
-@media (max-width: 768px) {
+@media (max-width: 1200px) {
+  .paceStage {
+    --pace-cat-w: 100px;
+    --pace-val-w: 156px;
+    --pace-gap: 10px;
+  }
+}
+
+@media (max-width: 1024px) {
   .paceGuideOverlay {
     display: none;
   }
 
   .paceStage {
     padding-top: 0;
+    gap: 12px;
   }
 
   .paceRow {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'cat vals'
+      'track track';
+    gap: 6px 10px;
+  }
+
+  .paceCat {
+    grid-area: cat;
+  }
+
+  .paceTrack {
+    grid-area: track;
+  }
+
+  .paceVals {
+    grid-area: vals;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    row-gap: 2px;
+    white-space: normal;
+  }
+}
+
+@media (max-width: 768px) {
+  .paceRow {
     grid-template-columns: 1fr;
+    grid-template-areas:
+      'cat'
+      'track'
+      'vals';
     gap: 6px;
   }
 
@@ -442,6 +521,11 @@
   .limitInput {
     font-size: 16px;
     width: 88px;
+  }
+
+  .mobileAllocCard .rolloverPill {
+    min-height: 44px;
+    min-width: 56px;
   }
 }
 

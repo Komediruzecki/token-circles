@@ -11,7 +11,7 @@
  *   strict One Warm Touch on the single soonest active deadline, inline real contribution form,
  *   and Edit/Delete actions.
  * - Straight-segment Goal projections SVG from zero baseline with neutral --text direct endpoint labels.
- * - Full WriteGate protection (ViewOnlyBanner + Writable) and shared createGoalForm / createContributionForm.
+ * - Full WriteGate protection (Writable; App.tsx renders ViewOnlyBanner) and shared createGoalForm / createContributionForm.
  */
 import { createMemo, createSignal, For, onCleanup, Show } from 'solid-js'
 import { formatDate } from '../../../../shared/dateFormat'
@@ -20,7 +20,7 @@ import { ChartFrame, ChartTooltip, scaleY } from '../../components/charts'
 import ConfirmButton from '../../components/ConfirmButton'
 import { Field, FormNotice, SubmitButton } from '../../components/form'
 import PageTitle from '../../components/PageTitle'
-import { ViewOnlyBanner, Writable } from '../../components/WriteGate'
+import { Writable } from '../../components/WriteGate'
 import {
   apiDelete,
   apiHouseholdGet,
@@ -49,6 +49,12 @@ import type { TooltipEntry } from '../../components/charts'
 
 type GoalFilter = 'all' | 'active' | 'reached'
 
+const GOAL_FILTERS: readonly { id: GoalFilter; label: string }[] = [
+  { id: 'all', label: 'All' },
+  { id: 'active', label: 'Active' },
+  { id: 'reached', label: 'Reached' },
+]
+
 interface Goal {
   id: number
   name: string
@@ -56,10 +62,16 @@ interface Goal {
   current_amount: number
   monthly_contribution?: number | null
   target_date: string | null
+  deadline?: string | null
   tracking_start_date?: string | null
   profile_id: number
   created_at: string
   category_id?: number | null
+}
+
+interface RawGoal extends Omit<Goal, 'target_date'> {
+  target_date?: string | null
+  deadline?: string | null
 }
 
 interface CategoryOption {
@@ -85,7 +97,9 @@ export default function GoalsRedesign() {
   const [goals, setGoals] = createSignal<Goal[]>([])
   const [categories, setCategories] = createSignal<CategoryOption[]>([])
   const [loading, setLoading] = createSignal(true)
+  const [loadError, setLoadError] = createSignal<string | null>(null)
   const [filter, setFilter] = createSignal<GoalFilter>('all')
+  const filterTabRefs: Partial<Record<GoalFilter, HTMLButtonElement>> = {}
   const [isNarrowChart, setIsNarrowChart] = createSignal(
     typeof window !== 'undefined' && window.innerWidth < 600
   )
@@ -124,16 +138,12 @@ export default function GoalsRedesign() {
   }
 
   const goalForm = createGoalForm({
-    onSaved: () => {
-      closeGoalModal()
-      void loadGoals()
-    },
+    onSaved: closeGoalModal,
   })
 
   const contribForm = createContributionForm({
     onSaved: () => {
       setContributingGoalId(null)
-      void loadGoals()
     },
   })
 
@@ -159,11 +169,28 @@ export default function GoalsRedesign() {
   }
 
   const loadGoals = async () => {
+    setLoadError(null)
     try {
-      const data = await apiHouseholdGet<Goal[]>('/api/savings-goals')
-      setGoals(Array.isArray(data) ? data : [])
-    } catch {
-      /* keep current goals */
+      const data = await apiHouseholdGet<RawGoal[]>('/api/savings-goals')
+      setGoals(
+        Array.isArray(data)
+          ? data.map((s) => {
+              const targetDate = s.target_date || s.deadline || null
+              return {
+                ...s,
+                target_amount: s.target_amount || 0,
+                current_amount: s.current_amount || 0,
+                monthly_contribution: s.monthly_contribution ?? 0,
+                target_date: targetDate,
+                deadline: s.deadline || targetDate,
+                category_id: s.category_id ?? null,
+                tracking_start_date: s.tracking_start_date ?? null,
+              }
+            })
+          : []
+      )
+    } catch (err) {
+      setLoadError(plainMessage(err, "Couldn't load your savings goals. Try again."))
     } finally {
       setLoading(false)
       signalPageReady('goals')
@@ -205,7 +232,6 @@ export default function GoalsRedesign() {
     try {
       await apiDelete(`/api/savings-goals/${g.id}`)
       showToast(`Deleted "${g.name}".`, 'success')
-      void loadGoals()
     } catch (err) {
       if (errorStatus(err) === 404) {
         showToast(`"${g.name}" was already deleted.`, 'info')
@@ -335,13 +361,29 @@ export default function GoalsRedesign() {
     return `At ${wholeMoney(totalMonthly())} a month, ${parts.join(' and ')}.`
   })
 
+  const handleFilterKeyDown = (e: KeyboardEvent, index: number) => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight' && e.key !== 'Home' && e.key !== 'End') {
+      return
+    }
+    e.preventDefault()
+    e.stopPropagation()
+    let nextIndex = index
+    if (e.key === 'ArrowRight') nextIndex = (index + 1) % GOAL_FILTERS.length
+    else if (e.key === 'ArrowLeft')
+      nextIndex = (index - 1 + GOAL_FILTERS.length) % GOAL_FILTERS.length
+    else if (e.key === 'Home') nextIndex = 0
+    else if (e.key === 'End') nextIndex = GOAL_FILTERS.length - 1
+
+    const nextFilter = GOAL_FILTERS[nextIndex]!.id
+    setFilter(nextFilter)
+    filterTabRefs[nextFilter]?.focus()
+  }
+
   const RING_R = 36
   const RING_CIRC = 2 * Math.PI * RING_R
 
   return (
     <div class={shell.page} data-test-id="page-goals">
-      <ViewOnlyBanner />
-
       <header
         ref={headerRef}
         class={shell.pageHeader}
@@ -358,27 +400,35 @@ export default function GoalsRedesign() {
 
         <div class={shell.tabPillsWrap}>
           <div class={shell.tabPills} role="tablist" aria-label="Filter goals">
-            {(
-              [
-                { id: 'all', label: 'All' },
-                { id: 'active', label: 'Active' },
-                { id: 'reached', label: 'Reached' },
-              ] as const
-            ).map((item) => (
-              <button
-                type="button"
-                role="tab"
-                class={shell.tabPill}
-                classList={{ [shell.tabPillActive]: filter() === item.id }}
-                aria-selected={filter() === item.id}
-                data-test-id={`goals-filter-${item.id}`}
-                onClick={() => {
-                  setFilter(item.id)
-                }}
-              >
-                {item.label}
-              </button>
-            ))}
+            <For each={GOAL_FILTERS}>
+              {(item, index) => {
+                const active = () => filter() === item.id
+                return (
+                  <button
+                    ref={(el) => {
+                      filterTabRefs[item.id] = el
+                    }}
+                    id={`goals-tab-${item.id}`}
+                    type="button"
+                    role="tab"
+                    class={shell.tabPill}
+                    classList={{ [shell.tabPillActive]: active() }}
+                    aria-selected={active()}
+                    aria-controls="goals-filter-panel"
+                    tabIndex={active() ? 0 : -1}
+                    data-test-id={`goals-filter-${item.id}`}
+                    onClick={() => {
+                      setFilter(item.id)
+                    }}
+                    on:keydown={(e) => {
+                      handleFilterKeyDown(e, index())
+                    }}
+                  >
+                    {item.label}
+                  </button>
+                )
+              }}
+            </For>
           </div>
         </div>
 
@@ -399,188 +449,193 @@ export default function GoalsRedesign() {
         </div>
       </header>
 
-      <Show
-        when={!loading()}
-        fallback={
-          <div class={shell.pageGrid}>
-            <div class={`${shell.card} ${shell.c12}`}>
-              <div class={styles.loadingBlock} />
-            </div>
+      <Show when={loadError()}>
+        {(message) => (
+          <div class={styles.errorBanner} role="alert" data-test-id="goals-load-error">
+            <span>{message()}</span>
+            <button
+              type="button"
+              class={shell.btnSecondary}
+              data-test-id="goals-retry-btn"
+              onClick={() => {
+                void loadGoals()
+              }}
+            >
+              Retry
+            </button>
           </div>
-        }
-      >
+        )}
+      </Show>
+
+      <div id="goals-filter-panel" role="tabpanel" aria-labelledby={`goals-tab-${filter()}`}>
         <Show
-          when={goals().length > 0}
+          when={!loading()}
           fallback={
             <div class={shell.pageGrid}>
-              <section
-                class={`${shell.card} ${shell.c12} ${shell.emptyCard}`}
-                data-test-id="goals-empty"
-              >
-                <h2 class={shell.emptyTitle}>No savings goals yet</h2>
-                <p class={shell.emptyCopy}>
-                  Create your first savings goal to track progress rings and project when each
-                  target is reached.
-                </p>
-                <Writable>
-                  <button type="button" class={shell.btnPrimary} onClick={openNewGoal}>
-                    Create your first goal
-                  </button>
-                </Writable>
-              </section>
+              <div class={`${shell.card} ${shell.c12}`}>
+                <div class={styles.loadingBlock} />
+              </div>
             </div>
           }
         >
-          <div class={shell.pageGrid}>
-            {/* Unified 4-cell KPI strip */}
-            <section
-              class={`${shell.kpiStrip} ${shell.cols4} ${shell.c12}`}
-              aria-label="Savings goals summary"
-              data-test-id="goals-kpi-strip"
-            >
-              <div class={shell.kpiCell}>
-                <span class={shell.kpiLabel}>Total saved</span>
-                <span class={shell.kpiValue}>{wholeMoney(totalSaved())}</span>
-                <span class={shell.kpiSub}>
-                  {overallPct()}% of {wholeMoney(totalTarget())} target
-                </span>
-              </div>
-              <div class={shell.kpiCell}>
-                <span class={shell.kpiLabel}>Remaining to save</span>
-                <span class={shell.kpiValue}>{wholeMoney(totalRemaining())}</span>
-                <span class={shell.kpiSub}>
-                  Across {activeGoals().length} active{' '}
-                  {activeGoals().length === 1 ? 'goal' : 'goals'}
-                </span>
-              </div>
-              <div class={shell.kpiCell}>
-                <span class={shell.kpiLabel}>Monthly contributions</span>
-                <span class={shell.kpiValue}>{wholeMoney(totalMonthly())}</span>
-                <span class={shell.kpiSub}>Planned monthly pace</span>
-              </div>
-              <div class={shell.kpiCell}>
-                <span class={shell.kpiLabel}>Reached</span>
-                <span class={shell.kpiValue}>
-                  {reachedGoals().length} of {goals().length}
-                </span>
-                <span class={shell.kpiSub}>
-                  {reachedGoals().length > 0
-                    ? `${reachedGoals()[0]!.name} complete`
-                    : 'None reached yet'}
-                </span>
-              </div>
-            </section>
-
-            {/* Equal-height 3-column goal cards */}
-            <Show
-              when={filteredGoals().length > 0}
-              fallback={
-                <section class={`${shell.card} ${shell.c12}`}>
-                  <p class={shell.cardDesc}>No savings goals match the selected filter.</p>
-                </section>
-              }
-            >
-              <div
-                class={`${filteredGoals().length === 1 ? shell.oneColGrid : filteredGoals().length === 2 ? shell.twoColGrid : shell.threeColGrid} ${shell.c12}`}
-                data-test-id="goals-grid"
-                data-tour="goals-list"
+          <Show
+            when={goals().length > 0}
+            fallback={
+              <Show when={!loadError()}>
+                <div class={shell.pageGrid}>
+                  <section
+                    class={`${shell.card} ${shell.c12} ${shell.emptyCard}`}
+                    data-test-id="goals-empty"
+                  >
+                    <h2 class={shell.emptyTitle}>No savings goals yet</h2>
+                    <p class={shell.emptyCopy}>
+                      Create your first savings goal to track progress rings and project when each
+                      target is reached.
+                    </p>
+                    <Writable>
+                      <button type="button" class={shell.btnPrimary} onClick={openNewGoal}>
+                        Create your first goal
+                      </button>
+                    </Writable>
+                  </section>
+                </div>
+              </Show>
+            }
+          >
+            <div class={shell.pageGrid}>
+              {/* Unified 4-cell KPI strip */}
+              <section
+                class={`${shell.kpiStrip} ${shell.cols4} ${shell.c12}`}
+                aria-label="Savings goals summary"
+                data-test-id="goals-kpi-strip"
               >
-                <For each={filteredGoals()}>
-                  {(goal) => {
-                    const reached = () => goal.current_amount >= goal.target_amount
-                    const pct = () =>
-                      Math.min(
-                        100,
-                        Math.max(
-                          0,
-                          Math.round((goal.current_amount / Math.max(1, goal.target_amount)) * 100)
-                        )
-                      )
-                    const dash = () => (pct() / 100) * RING_CIRC
-                    const linkedName = () =>
-                      goal.category_id ? categoryNameById().get(goal.category_id) : null
-                    const monthly = () => {
-                      const raw = goal.monthly_contribution ?? 0
-                      return Number.isFinite(raw) && raw > 0 ? raw : 0
-                    }
-                    const monthsNeeded = () =>
-                      !reached() && monthly() > 0
-                        ? Math.ceil(
-                            Math.max(0, goal.target_amount - goal.current_amount) / monthly()
-                          )
-                        : null
-                    const isWarm = () => goal.id === urgentGoalId() && !reached()
-                    return (
-                      <section class={`${shell.card} ${styles.goalCard}`} data-test-id="goal-card">
-                        <div class={styles.goalCardInner}>
-                          <div class={styles.ringBox}>
-                            <svg
-                              width="88"
-                              height="88"
-                              viewBox="0 0 88 88"
-                              class={styles.ringSvg}
-                              role="img"
-                              aria-label={`${pct()}% saved`}
-                            >
-                              <circle cx={44} cy={44} r={RING_R} class={styles.ringTrack} />
-                              <circle
-                                cx={44}
-                                cy={44}
-                                r={RING_R}
-                                class={styles.ringArc}
-                                classList={{ [styles.ringArcReached]: reached() }}
-                                transform="rotate(-90 44 44)"
-                                stroke-dasharray={`${dash().toFixed(1)} ${RING_CIRC.toFixed(1)}`}
-                              />
-                              <text
-                                x={44}
-                                y={49}
-                                text-anchor="middle"
-                                class={styles.ringPct}
-                                data-test-id="goal-progress-percent"
-                              >
-                                {pct()}%
-                              </text>
-                            </svg>
-                          </div>
+                <div class={shell.kpiCell}>
+                  <span class={shell.kpiLabel}>Total saved</span>
+                  <span class={shell.kpiValue}>{wholeMoney(totalSaved())}</span>
+                  <span class={shell.kpiSub}>
+                    {overallPct()}% of {wholeMoney(totalTarget())} target
+                  </span>
+                </div>
+                <div class={shell.kpiCell}>
+                  <span class={shell.kpiLabel}>Remaining to save</span>
+                  <span class={shell.kpiValue}>{wholeMoney(totalRemaining())}</span>
+                  <span class={shell.kpiSub}>
+                    Across {activeGoals().length} active{' '}
+                    {activeGoals().length === 1 ? 'goal' : 'goals'}
+                  </span>
+                </div>
+                <div class={shell.kpiCell}>
+                  <span class={shell.kpiLabel}>Monthly contributions</span>
+                  <span class={shell.kpiValue}>{wholeMoney(totalMonthly())}</span>
+                  <span class={shell.kpiSub}>Planned monthly pace</span>
+                </div>
+                <div class={shell.kpiCell}>
+                  <span class={shell.kpiLabel}>Reached</span>
+                  <span class={shell.kpiValue}>
+                    {reachedGoals().length} of {goals().length}
+                  </span>
+                  <span class={shell.kpiSub}>
+                    {reachedGoals().length > 0
+                      ? `${reachedGoals()[0]!.name} complete`
+                      : 'None reached yet'}
+                  </span>
+                </div>
+              </section>
 
-                          <div class={styles.goalInfo}>
-                            <div class={styles.goalTopRow}>
-                              <h2 class={styles.goalTitle} data-test-id="goal-name">
-                                {goal.name}
-                              </h2>
-                              <Writable>
-                                <div class={styles.goalIconBtns} data-test-id="goal-actions">
-                                  <button
-                                    type="button"
-                                    class={styles.iconAction}
-                                    aria-label={`Edit ${goal.name}`}
-                                    data-test-id="goal-edit-btn"
-                                    onClick={() => {
-                                      openEditGoal(goal)
-                                    }}
-                                  >
-                                    <svg
-                                      viewBox="0 0 24 24"
-                                      width="14"
-                                      height="14"
-                                      aria-hidden="true"
+              {/* Equal-height 3-column goal cards */}
+              <Show
+                when={filteredGoals().length > 0}
+                fallback={
+                  <section class={`${shell.card} ${shell.c12}`}>
+                    <p class={shell.cardDesc}>No savings goals match the selected filter.</p>
+                  </section>
+                }
+              >
+                <div
+                  class={`${filteredGoals().length === 1 ? shell.oneColGrid : filteredGoals().length === 2 ? shell.twoColGrid : shell.threeColGrid} ${shell.c12}`}
+                  data-test-id="goals-grid"
+                  data-tour="goals-list"
+                >
+                  <For each={filteredGoals()}>
+                    {(goal) => {
+                      const reached = () => goal.current_amount >= goal.target_amount
+                      const pct = () =>
+                        Math.min(
+                          100,
+                          Math.max(
+                            0,
+                            Math.round(
+                              (goal.current_amount / Math.max(1, goal.target_amount)) * 100
+                            )
+                          )
+                        )
+                      const dash = () => (pct() / 100) * RING_CIRC
+                      const linkedName = () =>
+                        goal.category_id ? categoryNameById().get(goal.category_id) : null
+                      const monthly = () => {
+                        const raw = goal.monthly_contribution ?? 0
+                        return Number.isFinite(raw) && raw > 0 ? raw : 0
+                      }
+                      const monthsNeeded = () =>
+                        !reached() && monthly() > 0
+                          ? Math.ceil(
+                              Math.max(0, goal.target_amount - goal.current_amount) / monthly()
+                            )
+                          : null
+                      const isWarm = () => goal.id === urgentGoalId() && !reached()
+                      return (
+                        <section
+                          class={`${shell.card} ${styles.goalCard}`}
+                          data-test-id="goal-card"
+                        >
+                          <div class={styles.goalCardInner}>
+                            <div class={styles.ringBox}>
+                              <svg
+                                width="88"
+                                height="88"
+                                viewBox="0 0 88 88"
+                                class={styles.ringSvg}
+                                role="img"
+                                aria-label={`${pct()}% saved`}
+                              >
+                                <circle cx={44} cy={44} r={RING_R} class={styles.ringTrack} />
+                                <circle
+                                  cx={44}
+                                  cy={44}
+                                  r={RING_R}
+                                  class={styles.ringArc}
+                                  classList={{ [styles.ringArcReached]: reached() }}
+                                  transform="rotate(-90 44 44)"
+                                  stroke-dasharray={`${dash().toFixed(1)} ${RING_CIRC.toFixed(1)}`}
+                                />
+                                <text
+                                  x={44}
+                                  y={49}
+                                  text-anchor="middle"
+                                  class={styles.ringPct}
+                                  data-test-id="goal-progress-percent"
+                                >
+                                  {pct()}%
+                                </text>
+                              </svg>
+                            </div>
+
+                            <div class={styles.goalInfo}>
+                              <div class={styles.goalTopRow}>
+                                <h2 class={styles.goalTitle} data-test-id="goal-name">
+                                  {goal.name}
+                                </h2>
+                                <Writable>
+                                  <div class={styles.goalIconBtns} data-test-id="goal-actions">
+                                    <button
+                                      type="button"
+                                      class={styles.iconAction}
+                                      aria-label={`Edit ${goal.name}`}
+                                      data-test-id="goal-edit-btn"
+                                      onClick={() => {
+                                        openEditGoal(goal)
+                                      }}
                                     >
-                                      <path
-                                        d="M12 20h9M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4 12.5-12.5z"
-                                        fill="none"
-                                        stroke="currentColor"
-                                        stroke-width="1.8"
-                                        stroke-linecap="round"
-                                        stroke-linejoin="round"
-                                      />
-                                    </svg>
-                                  </button>
-                                  <ConfirmButton
-                                    class={styles.iconAction}
-                                    aria-label={`Delete ${goal.name}`}
-                                    data-test-id="goal-delete-btn"
-                                    label={
                                       <svg
                                         viewBox="0 0 24 24"
                                         width="14"
@@ -588,7 +643,7 @@ export default function GoalsRedesign() {
                                         aria-hidden="true"
                                       >
                                         <path
-                                          d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"
+                                          d="M12 20h9M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4 12.5-12.5z"
                                           fill="none"
                                           stroke="currentColor"
                                           stroke-width="1.8"
@@ -596,319 +651,349 @@ export default function GoalsRedesign() {
                                           stroke-linejoin="round"
                                         />
                                       </svg>
-                                    }
-                                    onConfirm={() => {
-                                      void handleDeleteGoal(goal)
-                                    }}
-                                  />
-                                </div>
-                              </Writable>
-                            </div>
-
-                            <div class={styles.goalAmounts}>
-                              <strong data-test-id="goal-progress-current">
-                                {wholeMoney(goal.current_amount)}
-                              </strong>{' '}
-                              of{' '}
-                              <span data-test-id="goal-progress-target">
-                                {wholeMoney(goal.target_amount)}
-                              </span>
-                            </div>
-
-                            <div class={styles.goalMeta}>
-                              <Show
-                                when={!reached()}
-                                fallback={
-                                  goal.target_date
-                                    ? `Target ${formatDate(goal.target_date)}`
-                                    : 'Target reached'
-                                }
-                              >
-                                {monthly() > 0
-                                  ? `${wholeMoney(monthly())} / mo · Projected ${monthLabelFromNow(monthsNeeded() ?? 0)}`
-                                  : goal.target_date
-                                    ? `Target ${formatDate(goal.target_date)}`
-                                    : 'No monthly pace set'}
-                              </Show>
-                            </div>
-
-                            <Show when={isWarm() && goal.target_date}>
-                              <div
-                                class={shell.warmFlag}
-                                data-warm-touch="true"
-                                data-test-id="goal-date"
-                              >
-                                <span class={shell.warmDot} aria-hidden="true" />
-                                Due {formatDate(goal.target_date!)}
-                              </div>
-                            </Show>
-
-                            <div class={styles.goalActions}>
-                              <Show
-                                when={!reached() && !goal.category_id}
-                                fallback={
-                                  <span class={styles.neutralPill}>
-                                    {linkedName()
-                                      ? `Linked: ${linkedName()}`
-                                      : reached()
-                                        ? 'Completed'
-                                        : 'Category linked'}
-                                  </span>
-                                }
-                              >
-                                <Writable>
-                                  <button
-                                    type="button"
-                                    class={shell.btnSecondary}
-                                    data-test-id="goal-contribute-btn"
-                                    onClick={() => {
-                                      openContribute(goal)
-                                    }}
-                                  >
-                                    Add funds
-                                  </button>
-                                </Writable>
-                              </Show>
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* Inline real contribution form */}
-                        <Show when={contributingGoalId() === goal.id}>
-                          <form
-                            class={styles.contribForm}
-                            data-test-id="goal-contribute-form"
-                            ref={(el) => {
-                              dialogFocus(el, {
-                                inPlace: true,
-                                onEscape: () => {
-                                  setContributingGoalId(null)
-                                },
-                              })
-                            }}
-                            onSubmit={(e) => {
-                              void contribForm.submit(e)
-                            }}
-                            noValidate
-                          >
-                            <FormNotice form={contribForm} testId="goal-contribute-notice" />
-                            <div class={styles.contribRow}>
-                              <input
-                                type="text"
-                                inputMode="decimal"
-                                class={styles.contribInput}
-                                data-test-id="goal-contribute-amount"
-                                placeholder="Amount"
-                                aria-label={`Contribution amount for ${goal.name}`}
-                                value={contribForm.values.amount}
-                                onInput={(e) => {
-                                  contribForm.set('amount', e.currentTarget.value)
-                                }}
-                              />
-                              <button
-                                type="button"
-                                class={shell.btnSecondary}
-                                onClick={() => {
-                                  contribForm.set('amount', '250')
-                                }}
-                              >
-                                +250
-                              </button>
-                              <SubmitButton
-                                busy={contribForm.submitting()}
-                                class={shell.btnPrimary}
-                              >
-                                Save
-                              </SubmitButton>
-                              <button
-                                type="button"
-                                class={shell.btnSecondary}
-                                onClick={() => {
-                                  setContributingGoalId(null)
-                                }}
-                              >
-                                Cancel
-                              </button>
-                            </div>
-                          </form>
-                        </Show>
-                      </section>
-                    )
-                  }}
-                </For>
-              </div>
-            </Show>
-
-            {/* Full-width zero-baseline Goal projections chart */}
-            <section class={`${shell.card} ${shell.c12}`} data-test-id="goals-projections-card">
-              <div class={shell.cardHead}>
-                <h2 class={shell.cardTitle}>Goal projections</h2>
-              </div>
-              <p class={shell.cardDesc}>{projLead()}</p>
-              <div ref={bindChartBox} class={shell.cardBody}>
-                <Show
-                  when={projGeom().lines.length > 0}
-                  fallback={
-                    <p class={shell.cardDesc}>All savings goals have reached their target.</p>
-                  }
-                >
-                  <ChartFrame
-                    sentence="Savings goal balance projections from zero baseline"
-                    testId="goals-projections-chart"
-                  >
-                    <svg
-                      class={styles.projSvg}
-                      viewBox={`0 0 ${projGeom().W} ${projGeom().H}`}
-                      role="img"
-                      aria-label="Savings goal balance projections from zero baseline"
-                      onMouseLeave={() => {
-                        setProjTip(null)
-                      }}
-                    >
-                      <For each={projGeom().gridVals}>
-                        {(g) => {
-                          const y = projGeom().yPos(g)
-                          return (
-                            <>
-                              <line
-                                x1={projGeom().pad.left}
-                                y1={y}
-                                x2={projGeom().W - projGeom().pad.right}
-                                y2={y}
-                                class={styles.gridLine}
-                              />
-                              <text
-                                x={projGeom().pad.left - 10}
-                                y={y + 4}
-                                text-anchor="end"
-                                class={styles.axisText}
-                              >
-                                {wholeMoney(g)}
-                              </text>
-                            </>
-                          )
-                        }}
-                      </For>
-
-                      <For each={projGeom().xTicks}>
-                        {(m) => (
-                          <text
-                            x={projGeom().xPos(m)}
-                            y={projGeom().H - 6}
-                            text-anchor="middle"
-                            class={styles.axisText}
-                          >
-                            {monthLabelFromNow(m)}
-                          </text>
-                        )}
-                      </For>
-
-                      <For each={projGeom().lines}>
-                        {(line) => {
-                          const waypoints = [
-                            0,
-                            Math.round(line.monthsNeeded / 2),
-                            line.monthsNeeded,
-                          ]
-                          return (
-                            <>
-                              <line
-                                x1={line.x0}
-                                y1={line.y0}
-                                x2={line.x1}
-                                y2={line.y1}
-                                class={
-                                  line.isPrimary ? styles.projLinePrimary : styles.projLineSecondary
-                                }
-                              />
-                              <For each={waypoints}>
-                                {(m) => {
-                                  const val = Math.min(line.target, line.current + line.rate * m)
-                                  const wx = projGeom().xPos(m)
-                                  const wy = projGeom().yPos(val)
-                                  const isEnd = m === line.monthsNeeded
-                                  const showTip = () => {
-                                    setProjTip({
-                                      title: `${line.g.name} · ${monthLabelFromNow(m)}`,
-                                      entries: [
-                                        { label: 'Projected', value: wholeMoney(val) },
-                                        { label: 'Target', value: wholeMoney(line.target) },
-                                        {
-                                          label: line.isImplied ? 'Implied pace' : 'Monthly pace',
-                                          value: `${wholeMoney(line.rate)} / mo`,
-                                        },
-                                      ],
-                                      xPercent: (wx / projGeom().W) * 100,
-                                      yPercent: (wy / projGeom().H) * 100,
-                                    })
-                                  }
-                                  return (
-                                    <circle
-                                      cx={wx}
-                                      cy={wy}
-                                      r={isEnd ? 4.5 : 3}
-                                      class={
-                                        line.isPrimary
-                                          ? styles.projDotPrimary
-                                          : styles.projDotSecondary
+                                    </button>
+                                    <ConfirmButton
+                                      class={styles.iconAction}
+                                      aria-label={`Delete ${goal.name}`}
+                                      data-test-id="goal-delete-btn"
+                                      label={
+                                        <svg
+                                          viewBox="0 0 24 24"
+                                          width="14"
+                                          height="14"
+                                          aria-hidden="true"
+                                        >
+                                          <path
+                                            d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"
+                                            fill="none"
+                                            stroke="currentColor"
+                                            stroke-width="1.8"
+                                            stroke-linecap="round"
+                                            stroke-linejoin="round"
+                                          />
+                                        </svg>
                                       }
-                                      tabIndex={0}
-                                      role="button"
-                                      aria-label={`${line.g.name} in ${monthLabelFromNow(m)}: ${wholeMoney(val)}`}
-                                      onMouseEnter={showTip}
-                                      onFocus={showTip}
-                                      onBlur={() => {
-                                        setProjTip(null)
+                                      onConfirm={() => {
+                                        void handleDeleteGoal(goal)
                                       }}
                                     />
-                                  )
-                                }}
-                              </For>
-                              <Show
-                                when={!projGeom().phone}
-                                fallback={
+                                  </div>
+                                </Writable>
+                              </div>
+
+                              <div class={styles.goalAmounts}>
+                                <strong data-test-id="goal-progress-current">
+                                  {wholeMoney(goal.current_amount)}
+                                </strong>{' '}
+                                of{' '}
+                                <span data-test-id="goal-progress-target">
+                                  {wholeMoney(goal.target_amount)}
+                                </span>
+                              </div>
+
+                              <div class={styles.goalMeta}>
+                                <Show
+                                  when={!reached()}
+                                  fallback={
+                                    goal.target_date
+                                      ? `Target ${formatDate(goal.target_date)}`
+                                      : 'Target reached'
+                                  }
+                                >
+                                  {monthly() > 0
+                                    ? `${wholeMoney(monthly())} / mo · Projected ${monthLabelFromNow(monthsNeeded() ?? 0)}`
+                                    : goal.target_date
+                                      ? `Target ${formatDate(goal.target_date)}`
+                                      : 'No monthly pace set'}
+                                </Show>
+                              </div>
+
+                              <Show when={isWarm() && goal.target_date}>
+                                <div
+                                  class={shell.warmFlag}
+                                  data-warm-touch="true"
+                                  data-test-id="goal-date"
+                                >
+                                  <span class={shell.warmDot} aria-hidden="true" />
+                                  Due {formatDate(goal.target_date!)}
+                                </div>
+                              </Show>
+
+                              <div class={styles.goalActions}>
+                                <Show
+                                  when={!reached() && !goal.category_id}
+                                  fallback={
+                                    <span class={styles.neutralPill}>
+                                      {linkedName()
+                                        ? `Linked: ${linkedName()}`
+                                        : reached()
+                                          ? 'Completed'
+                                          : 'Category linked'}
+                                    </span>
+                                  }
+                                >
+                                  <Writable>
+                                    <button
+                                      type="button"
+                                      class={shell.btnSecondary}
+                                      data-test-id="goal-contribute-btn"
+                                      onClick={() => {
+                                        openContribute(goal)
+                                      }}
+                                    >
+                                      Add funds
+                                    </button>
+                                  </Writable>
+                                </Show>
+                              </div>
+                            </div>
+                          </div>
+
+                          {/* Inline real contribution form */}
+                          <Show when={contributingGoalId() === goal.id}>
+                            <form
+                              class={styles.contribForm}
+                              data-test-id="goal-contribute-form"
+                              ref={(el) => {
+                                dialogFocus(el, {
+                                  inPlace: true,
+                                  onEscape: () => {
+                                    setContributingGoalId(null)
+                                  },
+                                })
+                              }}
+                              {...contribForm.attrs}
+                            >
+                              <FormNotice form={contribForm} testId="goal-contribute-notice" />
+                              <div class={styles.contribRow}>
+                                <Field
+                                  form={contribForm}
+                                  name="amount"
+                                  label={`Amount to add to ${goal.name}`}
+                                  class={styles.contribField}
+                                  labelClass={styles.visuallyHidden}
+                                >
+                                  {(control) => (
+                                    <input
+                                      {...control}
+                                      type="text"
+                                      inputMode="decimal"
+                                      class={styles.contribInput}
+                                      data-test-id="goal-contribute-amount"
+                                      placeholder="Amount"
+                                      value={contribForm.values.amount}
+                                      onInput={(e) => {
+                                        contribForm.set('amount', e.currentTarget.value)
+                                      }}
+                                    />
+                                  )}
+                                </Field>
+                                <button
+                                  type="button"
+                                  class={shell.btnSecondary}
+                                  onClick={() => {
+                                    contribForm.set('amount', '250')
+                                  }}
+                                >
+                                  +250
+                                </button>
+                                <SubmitButton
+                                  busy={contribForm.submitting()}
+                                  class={shell.btnPrimary}
+                                >
+                                  Save
+                                </SubmitButton>
+                                <button
+                                  type="button"
+                                  class={shell.btnSecondary}
+                                  onClick={() => {
+                                    setContributingGoalId(null)
+                                  }}
+                                >
+                                  Cancel
+                                </button>
+                              </div>
+                            </form>
+                          </Show>
+                        </section>
+                      )
+                    }}
+                  </For>
+                </div>
+              </Show>
+
+              {/* Full-width zero-baseline Goal projections chart */}
+              <section class={`${shell.card} ${shell.c12}`} data-test-id="goals-projections-card">
+                <div class={shell.cardHead}>
+                  <h2 class={shell.cardTitle}>Goal projections</h2>
+                </div>
+                <p class={shell.cardDesc}>{projLead()}</p>
+                <div ref={bindChartBox} class={shell.cardBody}>
+                  <Show
+                    when={projGeom().lines.length > 0}
+                    fallback={
+                      <p class={shell.cardDesc}>All savings goals have reached their target.</p>
+                    }
+                  >
+                    <ChartFrame
+                      sentence="Savings goal balance projections from zero baseline"
+                      testId="goals-projections-chart"
+                    >
+                      <svg
+                        class={styles.projSvg}
+                        viewBox={`0 0 ${projGeom().W} ${projGeom().H}`}
+                        role="img"
+                        aria-label="Savings goal balance projections from zero baseline"
+                        onMouseLeave={() => {
+                          setProjTip(null)
+                        }}
+                      >
+                        <For each={projGeom().gridVals}>
+                          {(g) => {
+                            const y = () => projGeom().yPos(g)
+                            return (
+                              <>
+                                <line
+                                  x1={projGeom().pad.left}
+                                  y1={y()}
+                                  x2={projGeom().W - projGeom().pad.right}
+                                  y2={y()}
+                                  class={styles.gridLine}
+                                />
+                                <text
+                                  x={projGeom().pad.left - 10}
+                                  y={y() + 4}
+                                  text-anchor="end"
+                                  class={styles.axisText}
+                                >
+                                  {wholeMoney(g)}
+                                </text>
+                              </>
+                            )
+                          }}
+                        </For>
+
+                        <For each={projGeom().xTicks}>
+                          {(m) => (
+                            <text
+                              x={projGeom().xPos(m)}
+                              y={projGeom().H - 6}
+                              text-anchor="middle"
+                              class={styles.axisText}
+                            >
+                              {monthLabelFromNow(m)}
+                            </text>
+                          )}
+                        </For>
+
+                        <For each={projGeom().lines}>
+                          {(line) => {
+                            const waypoints = [
+                              0,
+                              Math.round(line.monthsNeeded / 2),
+                              line.monthsNeeded,
+                            ]
+                            return (
+                              <>
+                                <line
+                                  x1={line.x0}
+                                  y1={line.y0}
+                                  x2={line.x1}
+                                  y2={line.y1}
+                                  class={
+                                    line.isPrimary
+                                      ? styles.projLinePrimary
+                                      : styles.projLineSecondary
+                                  }
+                                />
+                                <For each={waypoints}>
+                                  {(m) => {
+                                    const val = Math.min(line.target, line.current + line.rate * m)
+                                    const wx = projGeom().xPos(m)
+                                    const wy = projGeom().yPos(val)
+                                    const isEnd = m === line.monthsNeeded
+                                    const showTip = () => {
+                                      setProjTip({
+                                        title: `${line.g.name} · ${monthLabelFromNow(m)}`,
+                                        entries: [
+                                          { label: 'Projected', value: wholeMoney(val) },
+                                          { label: 'Target', value: wholeMoney(line.target) },
+                                          {
+                                            label: line.isImplied ? 'Implied pace' : 'Monthly pace',
+                                            value: `${wholeMoney(line.rate)} / mo`,
+                                          },
+                                        ],
+                                        xPercent: (wx / projGeom().W) * 100,
+                                        yPercent: (wy / projGeom().H) * 100,
+                                      })
+                                    }
+                                    return (
+                                      <circle
+                                        cx={wx}
+                                        cy={wy}
+                                        r={isEnd ? 4.5 : 3}
+                                        class={
+                                          line.isPrimary
+                                            ? styles.projDotPrimary
+                                            : styles.projDotSecondary
+                                        }
+                                        tabIndex={0}
+                                        aria-label={`${line.g.name} in ${monthLabelFromNow(m)}: ${wholeMoney(val)}`}
+                                        onMouseEnter={showTip}
+                                        onFocus={showTip}
+                                        onBlur={() => {
+                                          setProjTip(null)
+                                        }}
+                                      />
+                                    )
+                                  }}
+                                </For>
+                                <Show
+                                  when={!projGeom().phone}
+                                  fallback={
+                                    <text
+                                      x={line.x1 - 4}
+                                      y={Math.max(projGeom().pad.top + 10, line.lblY - 8)}
+                                      text-anchor="end"
+                                      class={styles.projEndLabel}
+                                    >
+                                      {line.g.name} · {wholeMoney(line.target)}
+                                    </text>
+                                  }
+                                >
                                   <text
-                                    x={line.x1 - 4}
-                                    y={Math.max(projGeom().pad.top + 10, line.lblY - 8)}
-                                    text-anchor="end"
+                                    x={line.x1 + 10}
+                                    y={line.lblY + 4}
                                     class={styles.projEndLabel}
                                   >
-                                    {line.g.name} · {wholeMoney(line.target)}
+                                    {line.g.name} · {wholeMoney(line.target)} · {line.endLabel}
                                   </text>
-                                }
-                              >
-                                <text
-                                  x={line.x1 + 10}
-                                  y={line.lblY + 4}
-                                  class={styles.projEndLabel}
-                                >
-                                  {line.g.name} · {wholeMoney(line.target)} · {line.endLabel}
-                                </text>
-                              </Show>
-                            </>
-                          )
-                        }}
-                      </For>
-                    </svg>
+                                </Show>
+                              </>
+                            )
+                          }}
+                        </For>
+                      </svg>
 
-                    <Show when={projTip()}>
-                      {(tip) => (
-                        <ChartTooltip
-                          visible={true}
-                          xPercent={tip().xPercent}
-                          yPercent={tip().yPercent}
-                          title={tip().title}
-                          entries={tip().entries}
-                        />
-                      )}
-                    </Show>
-                  </ChartFrame>
-                </Show>
-              </div>
-            </section>
-          </div>
+                      <Show when={projTip()}>
+                        {(tip) => (
+                          <ChartTooltip
+                            visible={true}
+                            xPercent={tip().xPercent}
+                            yPercent={tip().yPercent}
+                            title={tip().title}
+                            entries={tip().entries}
+                          />
+                        )}
+                      </Show>
+                    </ChartFrame>
+                  </Show>
+                </div>
+              </section>
+            </div>
+          </Show>
         </Show>
-      </Show>
+      </div>
 
       {/* Add / Edit Savings Goal modal */}
       <Show when={showAddModal()}>
@@ -948,13 +1033,7 @@ export default function GoalsRedesign() {
               </button>
             </div>
 
-            <form
-              class={shell.formGrid}
-              onSubmit={(e) => {
-                void goalForm.submit(e)
-              }}
-              noValidate
-            >
+            <form class={shell.formGrid} {...goalForm.attrs}>
               <FormNotice form={goalForm} testId="goals-form-notice" />
 
               <Field form={goalForm} name="name" label="Goal name">
