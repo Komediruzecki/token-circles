@@ -200,7 +200,7 @@ const TEXT_ON_FLOATING: ReadonlyArray<readonly [file: string, inside: RegExp]> =
   ['features/BillCalendar.module.css', /^\.(?:popover(?!Backdrop|BillColor)|amountOverdue)/],
   ['components/InfoTip.module.css', /^\.(?!trigger\b)/],
   ['components/Spotlight.module.css', /^\.(?!overlay\b|backdropSvg\b)/],
-  ['components/Profile.module.css', /^\.profileDropdown(?:Menu|Item|Header)\b/],
+  ['components/Profile.module.css', /^\.profileDropdown(?:Menu|Item|Header|Status)\b/],
   ['components/Toast.module.css', /^\.(?!toastContainer\b)/],
   ['components/SectionRail.module.css', /\.tip\b/],
   ['components/PasskeyNudge.module.css', /^\./],

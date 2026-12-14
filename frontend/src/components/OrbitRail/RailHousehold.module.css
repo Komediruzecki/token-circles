@@ -175,6 +175,14 @@
   flex-direction: column;
 }
 
+.pop-status {
+  margin: 0;
+  padding: 4px 10px 2px 13px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--sidebar-text);
+}
+
 /* An action: its 18 px icon on the checkboxes' centre line, 22 px into the row, and its words on
    the names' line, 48 px in. */
 .pop-act {

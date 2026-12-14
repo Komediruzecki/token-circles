@@ -45,13 +45,18 @@
 }
 
 .profileDropdownItem {
+  width: 100%;
   padding: 10px 16px;
+  border: none;
+  background: transparent;
   cursor: pointer;
   display: flex;
   align-items: center;
   transition: background 0.2s;
   color: var(--text-primary);
+  font-family: inherit;
   font-size: 14px;
+  text-align: left;
 }
 
 /* The checkbox draws at 16px; its label is the 44px fingertip around it. The negative margins
@@ -107,4 +112,11 @@
   height: 1px;
   background: var(--border);
   margin: 4px 0;
+}
+
+.profileDropdownStatus {
+  padding: 6px 16px 2px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--text-secondary);
 }
