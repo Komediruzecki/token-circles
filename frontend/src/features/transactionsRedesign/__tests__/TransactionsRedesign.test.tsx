@@ -430,4 +430,73 @@ describe('TransactionsRedesign component integration', () => {
     expect(tableText).toContain('Savings Deposit')
     expect(tableText).not.toContain('Checking Coffee')
   })
+
+  it('uses type="text" search inputs and non-button mobile row containers with an inner title button', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query.includes('max-width: 768px'),
+      media: query,
+      onchange: null,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      addListener: () => {},
+      removeListener: () => {},
+      dispatchEvent: () => false,
+    }))
+    vi.spyOn(api, 'getTransactions').mockResolvedValue([
+      makeTx({ id: 401, description: 'Corner Market', amount: 12.4, date: '2026-12-14' }),
+    ])
+    vi.spyOn(api, 'getCategories').mockResolvedValue([])
+    vi.spyOn(api, 'getAccounts').mockResolvedValue([
+      {
+        id: 1,
+        name: 'Main Checking',
+        type: 'giro',
+        balance: 900,
+        currency: 'EUR',
+        profile_id: 1,
+      } as never,
+    ])
+    vi.spyOn(api, 'getTags').mockResolvedValue([])
+    vi.spyOn(api, 'getRecurring').mockResolvedValue([])
+
+    dispose = render(() => <TransactionsRedesign />, host)
+
+    await vi.waitFor(() => {
+      expect(host.querySelector('[data-test-id="transactions-mobile-list"]')).not.toBeNull()
+    })
+
+    // Desktop search input uses type="text" (ARIA role textbox)
+    const desktopSearch = host.querySelector<HTMLInputElement>(
+      '[data-test-id="transactions-search-input"]'
+    )
+    expect(desktopSearch?.type).toBe('text')
+
+    // Mobile search toggle reveals a type="text" input
+    ;(
+      host.querySelector('[data-test-id="transactions-mobile-search-toggle"]') as HTMLButtonElement
+    ).click()
+    await vi.waitFor(() => {
+      expect(host.querySelector('[data-test-id="transactions-mobile-search-input"]')).not.toBeNull()
+    })
+    expect(
+      host.querySelector<HTMLInputElement>('[data-test-id="transactions-mobile-search-input"]')
+        ?.type
+    ).toBe('text')
+
+    // Outer mobile row is a clickable div; only the left title is a semantic button
+    const row = host.querySelector<HTMLElement>('[data-test-id="transactions-row"]')!
+    expect(row.tagName).toBe('DIV')
+    const titleBtn = row.querySelector<HTMLElement>(
+      '[data-test-id="transactions-cell-description"]'
+    )!
+    expect(titleBtn.tagName).toBe('BUTTON')
+    const amountEl = row.querySelector<HTMLElement>('[data-test-id="transactions-cell-amount"]')!
+    expect(amountEl.closest('button')).toBeNull()
+
+    // Clicking the title button opens TransactionDetailDrawer
+    titleBtn.click()
+    await vi.waitFor(() => {
+      expect(host.querySelector('[data-test-id="tx-detail-drawer"]')).not.toBeNull()
+    })
+  })
 })

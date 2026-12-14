@@ -1779,7 +1779,7 @@ export default function TransactionsRedesign() {
                 <path d="M20 20l-3.8-3.8" stroke-linecap="round" />
               </svg>
               <input
-                type="search"
+                type="text"
                 class={styles.searchInput}
                 placeholder="Search entries..."
                 aria-label="Search transactions"
@@ -1910,7 +1910,7 @@ export default function TransactionsRedesign() {
               </svg>
               <input
                 ref={mobileSearchInputRef}
-                type="search"
+                type="text"
                 class={styles.searchInput}
                 placeholder="Search entries..."
                 aria-label="Search transactions"
@@ -2370,19 +2370,19 @@ export default function TransactionsRedesign() {
                             return flow ? `${cat} · ${flow}` : cat
                           }
                           const fxLine = () => fxLineFor(tx)
+                          const activateMobileRow = () => {
+                            if (mobileSelectMode()) {
+                              if (!foreign()) toggleRowSelection(tx.id)
+                              return
+                            }
+                            openInspectOrEditDrawer(tx)
+                          }
                           return (
-                            <button
-                              type="button"
+                            <div
                               class={styles.txRowMobile}
                               classList={{ [styles.txRowMobileSelected]: selected() }}
                               data-test-id="transactions-row"
-                              onClick={() => {
-                                if (mobileSelectMode()) {
-                                  if (!foreign()) toggleRowSelection(tx.id)
-                                  return
-                                }
-                                openInspectOrEditDrawer(tx)
-                              }}
+                              onClick={activateMobileRow}
                             >
                               <span
                                 class={styles.txTile}
@@ -2417,12 +2417,17 @@ export default function TransactionsRedesign() {
 
                               <span class={styles.txMid}>
                                 <span class={styles.txLine1}>
-                                  <span
-                                    class={styles.txTitle}
+                                  <button
+                                    type="button"
+                                    class={styles.txTitleBtn}
                                     data-test-id="transactions-cell-description"
+                                    onClick={(e) => {
+                                      e.stopPropagation()
+                                      activateMobileRow()
+                                    }}
                                   >
                                     {tx.description || 'Untitled entry'}
-                                  </span>
+                                  </button>
                                   <Show when={typeof tx.receipt_id === 'number'}>
                                     <svg
                                       class={styles.txMicroIcon}
@@ -2478,7 +2483,7 @@ export default function TransactionsRedesign() {
                                   {(fx) => <span class={styles.amtFx}>{fx()}</span>}
                                 </Show>
                               </span>
-                            </button>
+                            </div>
                           )
                         }}
                       </For>
