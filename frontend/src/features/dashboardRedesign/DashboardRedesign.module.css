@@ -10,6 +10,15 @@
   max-width: 100%;
 }
 
+.nextStepWrap:empty {
+  display: none;
+}
+
+.nextStepWrap > section {
+  margin: 0;
+  border-radius: 12px;
+}
+
 .focusBody {
   min-width: 0;
 }

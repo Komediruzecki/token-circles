@@ -1,4 +1,4 @@
-import { createMemo, For, onMount, Show } from 'solid-js'
+import { createMemo, createSignal, For, onMount, Show } from 'solid-js'
 import { CIRCLE_NAMES } from '../../../../shared/guidance/circles'
 import BadgeMedallion from '../../components/BadgeMedallion'
 import { streakLabel } from '../../components/BadgeRail'
@@ -45,7 +45,11 @@ export interface ProgressViewProps {
   profile: Accessor<string | null>
 }
 
+type BadgeFilter = 'all' | 'earned' | 'remaining'
+
 export default function ProgressView(props: ProgressViewProps) {
+  const [badgeFilter, setBadgeFilter] = createSignal<BadgeFilter>('all')
+
   const earnedById = createMemo(() => {
     const map = new Map<AchievementId, { earnedOn: string; unlockedAt: string }>()
     for (const rec of unlocks()) {
@@ -89,9 +93,25 @@ export default function ProgressView(props: ProgressViewProps) {
   })
 
   const currentStreak = () => streak()
+  const streakUnitLabel = () => (currentStreak() === 1 ? 'month' : 'months')
   const nextStreakMark = createMemo(() => STREAK_MARKS.find((m) => m > currentStreak()) ?? null)
 
   const earnedCount = () => earnedById().size
+  const remainingCount = () => Math.max(0, ACHIEVEMENTS.length - earnedCount())
+
+  const reachedCirclesCount = createMemo(() => {
+    const p = placement()
+    if (!p) return 0
+    return p.circles.filter((c) => c.reached).length
+  })
+
+  const filteredAchievements = createMemo(() => {
+    const filter = badgeFilter()
+    const earnedMap = earnedById()
+    if (filter === 'earned') return ACHIEVEMENTS.filter((def) => earnedMap.has(def.id))
+    if (filter === 'remaining') return ACHIEVEMENTS.filter((def) => !earnedMap.has(def.id))
+    return ACHIEVEMENTS
+  })
 
   const circleStatus = (num: CircleNumber): 'reached' | 'current' | 'upcoming' => {
     const p = placement()
@@ -135,8 +155,13 @@ export default function ProgressView(props: ProgressViewProps) {
         <div class={styles.streakBody}>
           <div class={styles.streakTop}>
             <span class={styles.streakRing} aria-hidden="true">
-              <span class={styles.streakValue}>{currentStreak()}</span>
-              <span class={styles.streakUnit}>mo</span>
+              <span
+                class={styles.streakValue}
+                classList={{ [styles.streakValueWide]: currentStreak() >= 100 }}
+              >
+                {currentStreak()}
+              </span>
+              <span class={styles.streakUnit}>{streakUnitLabel()}</span>
             </span>
             <div class={styles.streakCopy}>
               <span class={styles.streakHeading} data-test-id="progress-streak-value">
@@ -144,8 +169,8 @@ export default function ProgressView(props: ProgressViewProps) {
               </span>
               <p class={styles.streakSub}>
                 {currentStreak() > 0
-                  ? 'Tracked months in a row up to this month or last.'
-                  : 'Nothing expires when you miss a month.'}
+                  ? 'Consecutive months with three or more recorded entries.'
+                  : 'Three entries in a month starts your streak.'}
               </p>
             </div>
           </div>
@@ -159,12 +184,28 @@ export default function ProgressView(props: ProgressViewProps) {
               )}
             </For>
           </div>
+          <div class={styles.streakFooter}>
+            <Show when={nextStreakMark()}>
+              {(mark) => (
+                <p class={styles.streakNote}>
+                  <strong>Next mark:</strong> {mark()} months ({mark() - currentStreak()}{' '}
+                  {mark() - currentStreak() === 1 ? 'month' : 'months'} to go).
+                </p>
+              )}
+            </Show>
+            <p class={styles.streakNote}>Nothing expires if you miss a month.</p>
+          </div>
         </div>
       </DashboardCard>
 
       <DashboardCard
         title="Seven circles"
         sentence={currentCircleSentence()}
+        headerAction={
+          <span class={styles.circlesMeta} data-test-id="progress-circles-summary">
+            {reachedCirclesCount()} of 7 reached
+          </span>
+        }
         testId="progress-circles-card"
         class={styles.fullCol}
       >
@@ -220,15 +261,50 @@ export default function ProgressView(props: ProgressViewProps) {
         title="Badges"
         sentence={`Earned ${earnedCount()} of ${ACHIEVEMENTS.length}. Each badge names its rule and the date earned.`}
         headerAction={
-          <a href="#progress" class={styles.ctaLink}>
-            Open Progress
-          </a>
+          <div class={styles.badgeFilters} role="group" aria-label="Filter badges">
+            <button
+              type="button"
+              class={styles.filterBtn}
+              classList={{ [styles.filterBtnActive]: badgeFilter() === 'all' }}
+              aria-pressed={badgeFilter() === 'all'}
+              data-test-id="progress-badges-filter-all"
+              onClick={() => {
+                setBadgeFilter('all')
+              }}
+            >
+              All ({ACHIEVEMENTS.length})
+            </button>
+            <button
+              type="button"
+              class={styles.filterBtn}
+              classList={{ [styles.filterBtnActive]: badgeFilter() === 'earned' }}
+              aria-pressed={badgeFilter() === 'earned'}
+              data-test-id="progress-badges-filter-earned"
+              onClick={() => {
+                setBadgeFilter('earned')
+              }}
+            >
+              Earned ({earnedCount()})
+            </button>
+            <button
+              type="button"
+              class={styles.filterBtn}
+              classList={{ [styles.filterBtnActive]: badgeFilter() === 'remaining' }}
+              aria-pressed={badgeFilter() === 'remaining'}
+              data-test-id="progress-badges-filter-remaining"
+              onClick={() => {
+                setBadgeFilter('remaining')
+              }}
+            >
+              Remaining ({remainingCount()})
+            </button>
+          </div>
         }
         testId="progress-badges-card"
         class={styles.fullCol}
       >
         <div class={styles.badgeGrid} data-test-id="progress-badges-grid">
-          <For each={ACHIEVEMENTS}>
+          <For each={filteredAchievements()}>
             {(def) => {
               const earned = () => earnedById().get(def.id)
               const isWiping = () => Boolean(earned()) && newlyEarnedIds.has(def.id)
@@ -247,8 +323,9 @@ export default function ProgressView(props: ProgressViewProps) {
                         <BadgeMedallion
                           id={def.id}
                           band={def.band}
-                          size={44}
+                          size={48}
                           lit={Boolean(earned())}
+                          interactive={Boolean(earned())}
                           label={`${def.name}: ${def.rule}`}
                         />
                       }
@@ -256,7 +333,7 @@ export default function ProgressView(props: ProgressViewProps) {
                       <BadgeMedallion
                         id={def.id}
                         band={def.band}
-                        size={44}
+                        size={48}
                         lit={false}
                         label={`${def.name}: ${def.rule}`}
                       />
@@ -264,8 +341,9 @@ export default function ProgressView(props: ProgressViewProps) {
                         <BadgeMedallion
                           id={def.id}
                           band={def.band}
-                          size={44}
+                          size={48}
                           lit={true}
+                          interactive
                           label={`${def.name}: ${def.rule}`}
                         />
                       </div>

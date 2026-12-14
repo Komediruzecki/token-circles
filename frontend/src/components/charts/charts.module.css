@@ -238,11 +238,11 @@
 
 .rankedGuideLine {
   position: absolute;
-  top: 0;
-  bottom: 0;
-  width: 1px;
-  border-left: 1px dashed var(--text-secondary);
-  opacity: 0.6;
+  top: -3px;
+  bottom: -3px;
+  width: 2px;
+  border-left: 1.5px solid var(--text-primary);
+  opacity: 0.72;
   pointer-events: none;
 }
 
@@ -293,6 +293,11 @@
   min-width: 0;
   font-weight: 500;
   color: var(--text-primary);
+}
+
+.rankedName svg {
+  flex-shrink: 0;
+  color: var(--text-secondary);
 }
 
 .rankedNameText {

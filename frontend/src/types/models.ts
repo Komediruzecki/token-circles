@@ -497,6 +497,8 @@ export interface CategoryBalance {
   category_name: string
   category_color: string
   amount: number
+  /** Returned by /api/dashboard (both Worker D1 and local IndexedDB) in place of `amount`. */
+  total?: number
 }
 
 // ============ ANALYTICS ============

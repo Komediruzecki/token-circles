@@ -365,7 +365,7 @@ export default function DashboardRedesign() {
         id: item.category_id ?? item.category_name,
         categoryId: typeof item.category_id === 'number' ? item.category_id : undefined,
         name: item.category_name || 'Uncategorised',
-        amount: item.amount ?? 0,
+        amount: item.total ?? item.amount ?? 0,
       }))
       .filter((c) => c.amount > 0)
       .sort((a, b) => b.amount - a.amount)
@@ -614,12 +614,15 @@ export default function DashboardRedesign() {
 
   const renderOverview = () => (
     <>
-      <DashboardNextStep view={guidance} profile={circlesProfile} />
+      <div class={styles.nextStepWrap}>
+        <DashboardNextStep view={guidance} profile={circlesProfile} />
+      </div>
 
       <div class={styles.grid}>
         <OverviewHero
           metric={summaryMetric()}
           periodLabel={periodText()}
+          selectedMonthIso={period().mode === 'month' ? toYYYYMM(period()) : undefined}
           income={metrics()?.totalIncome ?? 0}
           expenses={metrics()?.totalExpenses ?? 0}
           kept={keptAmount()}
@@ -666,7 +669,11 @@ export default function DashboardRedesign() {
         >
           <DashboardCard
             title="Where it went"
-            sentence={`Spending by category in ${periodText()}.`}
+            sentence={
+              expenseCategories().length > 0
+                ? `${expenseCategories().length} ${expenseCategories().length === 1 ? 'category' : 'categories'} made up ${money(expenseCategories().reduce((s, c) => s + c.amount, 0))} in ${periodText()}.`
+                : `Spending by category in ${periodText()}.`
+            }
             loading={loadingMetrics()}
             empty={!loadingMetrics() && rankedCategoryItems().length === 0}
             emptyMessage={`No categorised expenses in ${periodText()} yet.`}
@@ -703,7 +710,7 @@ export default function DashboardRedesign() {
                           <div style={{ 'min-width': 0 }}>
                             <div class={styles.rowPrimary}>{bill.name}</div>
                             <div class={styles.rowMeta}>
-                              {dueDateLabel(nextDue(bill))}{' '}
+                              {dueDateLabel(nextDue(bill))} ·{' '}
                               <Show when={isSoonestUrgent()} fallback={dueInWords(days())}>
                                 <span class={styles.warmUrgent} data-warm-touch="true">
                                   <span class={styles.warmDot} aria-hidden="true" />
@@ -743,7 +750,10 @@ export default function DashboardRedesign() {
                         <div class={styles.rowPrimary}>
                           {tx.description || tx.category_name || 'Transaction'}
                         </div>
-                        <div class={styles.rowMeta}>{formatDate(tx.date)}</div>
+                        <div class={styles.rowMeta}>
+                          {tx.category_name ? `${tx.category_name} · ` : ''}
+                          {formatDate(tx.date)}
+                        </div>
                       </div>
                       <span
                         class={styles.rowAmount}
@@ -831,6 +841,7 @@ export default function DashboardRedesign() {
     <WealthView
       periodLabel={periodText()}
       netWorth={metrics()?.balance ?? 0}
+      netWorthDelta={netWorthDelta()}
       monthlyData={monthlyData()}
       loadingCharts={loadingCharts()}
       chartsError={chartsError()}

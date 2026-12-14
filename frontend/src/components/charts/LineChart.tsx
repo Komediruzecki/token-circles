@@ -1,4 +1,4 @@
-import { createMemo, createSignal, For, Show } from 'solid-js'
+import { createMemo, createSignal, For, onCleanup, onMount, Show } from 'solid-js'
 import { createLongPressController } from '../../utils/useTraceTrigger'
 import ChartFrame from './ChartFrame'
 import styles from './charts.module.css'
@@ -35,12 +35,29 @@ export interface LineChartProps {
   onPointTrace?: (point: LinePoint, index: number) => void
 }
 
-const VIEW_W = 640
+const DEFAULT_VIEW_W = 640
 
 export default function LineChart(props: LineChartProps) {
+  let frameRef: HTMLDivElement | undefined
+  const [viewW, setViewW] = createSignal(DEFAULT_VIEW_W)
   const viewH = () => props.height ?? 220
   const pad = { top: 24, right: 80, bottom: 28, left: 66 }
-  const plotW = VIEW_W - pad.left - pad.right
+  const plotW = () => Math.max(120, viewW() - pad.left - pad.right)
+
+  onMount(() => {
+    const syncWidth = () => {
+      const w = frameRef?.clientWidth ?? 0
+      if (w > 0) setViewW(Math.max(320, Math.round(w)))
+    }
+    syncWidth()
+    if (typeof ResizeObserver !== 'undefined' && frameRef) {
+      const ro = new ResizeObserver(syncWidth)
+      ro.observe(frameRef)
+      onCleanup(() => {
+        ro.disconnect()
+      })
+    }
+  })
 
   const [activeIndex, setActiveIndex] = createSignal<number | null>(null)
   const [focusIndex, setFocusIndex] = createSignal(0)
@@ -65,8 +82,9 @@ export default function LineChart(props: LineChartProps) {
   const primaryCoords = createMemo(() => {
     const s = scale()
     const pts = props.points
+    const rightX = pad.left + plotW()
     return pts.map((p, i) => ({
-      x: scaleX(i, pts.length, pad.left, pad.left + plotW),
+      x: scaleX(i, pts.length, pad.left, rightX),
       y: scaleY(p.value, s.min, s.max, pad.top, plotBottom()),
       point: p,
       index: i,
@@ -95,8 +113,9 @@ export default function LineChart(props: LineChartProps) {
     const sec = props.secondary
     if (!sec || sec.values.length === 0) return []
     const s = scale()
+    const rightX = pad.left + plotW()
     return sec.values.map((v, i) => ({
-      x: scaleX(i, sec.values.length, pad.left, pad.left + plotW),
+      x: scaleX(i, sec.values.length, pad.left, rightX),
       y: scaleY(v, s.min, s.max, pad.top, plotBottom()),
       value: v,
     }))
@@ -152,9 +171,10 @@ export default function LineChart(props: LineChartProps) {
 
   const xLabelStride = () => {
     const n = props.points.length
-    if (n <= 7) return 1
-    if (n <= 14) return 2
-    return Math.ceil(n / 6)
+    if (n <= 1) return 1
+    const stepPx = plotW() / Math.max(1, n - 1)
+    if (stepPx >= 52 && n <= 12) return 1
+    return Math.max(2, Math.ceil(52 / Math.max(1, stepPx)))
   }
 
   const lastPrimary = () => {
@@ -168,10 +188,16 @@ export default function LineChart(props: LineChartProps) {
   }
 
   return (
-    <ChartFrame sentence={props.sentence} testId={props.testId}>
+    <ChartFrame
+      ref={(el) => {
+        frameRef = el
+      }}
+      sentence={props.sentence}
+      testId={props.testId}
+    >
       <svg
         class={styles.svg}
-        viewBox={`0 0 ${VIEW_W} ${viewH()}`}
+        viewBox={`0 0 ${viewW()} ${viewH()}`}
         role="img"
         aria-label={props.sentence}
         onMouseLeave={() => {
@@ -185,7 +211,7 @@ export default function LineChart(props: LineChartProps) {
               <g>
                 <line
                   x1={pad.left}
-                  x2={pad.left + plotW}
+                  x2={pad.left + plotW()}
                   y1={y()}
                   y2={y()}
                   class={tick === 0 && scale().min < 0 ? styles.zeroLine : styles.gridLine}
@@ -224,8 +250,13 @@ export default function LineChart(props: LineChartProps) {
 
         <For each={primaryCoords()}>
           {(c, idx) => {
-            const showXLabel = () =>
-              idx() % xLabelStride() === 0 || idx() === props.points.length - 1
+            const showXLabel = () => {
+              const lastIdx = props.points.length - 1
+              const stride = xLabelStride()
+              if (idx() === lastIdx) return true
+              if (idx() % stride !== 0) return false
+              return lastIdx - idx() >= stride
+            }
             const isActive = () => activeIndex() === c.index
             const isTabStop = () =>
               focusIndex() === c.index ||
@@ -322,7 +353,7 @@ export default function LineChart(props: LineChartProps) {
 
       <ChartTooltip
         visible={activeCoord() !== null}
-        xPercent={activeCoord() ? (activeCoord()!.x / VIEW_W) * 100 : 50}
+        xPercent={activeCoord() ? (activeCoord()!.x / viewW()) * 100 : 50}
         yPercent={activeCoord() ? (activeCoord()!.y / viewH()) * 100 : 20}
         title={activeCoord()?.point.tooltipTitle ?? activeCoord()?.point.label ?? ''}
         entries={tooltipEntries()}
