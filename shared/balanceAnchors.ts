@@ -442,6 +442,8 @@ export const ANCHOR_MESSAGES = {
   driftCheck: 'Turn the drift check on (1) or off (0).',
   list: `Send between 1 and ${MAX_ANCHORS_PER_REQUEST} balances.`,
   migrated: 'The opening balance is set from your starting balance and cannot be accepted.',
+  dayTaken: 'This account already has a balance for that day. Change that one instead.',
+  notFound: 'This account has no balance check with that id.',
   followsCheck:
     "This account's balance follows its latest balance check, so it can't be typed here. Enter today's balance instead.",
 } as const;
@@ -619,4 +621,289 @@ export function checkDriftSettings(
     else fields.drift_check = ANCHOR_MESSAGES.driftCheck;
   }
   return Object.keys(fields).length > 0 ? { ok: false, fields } : { ok: true, value };
+}
+
+/** An anchor as either runtime stores it. */
+export interface StoredAnchor extends AnchorLike {
+  profile_id?: number;
+  currency?: string | null;
+  note?: string | null;
+  created_at?: string;
+  updated_at?: string;
+}
+
+/** The account fields the anchor routes read. */
+export interface AnchorAccount {
+  id: number;
+  name?: string;
+  currency?: string | null;
+  starting_balance?: number | null;
+  starting_date?: string | null;
+  drift_tolerance?: number | null;
+  drift_check?: number | null;
+}
+
+/** An anchor as both runtimes answer it: the anchor, its period, its computed balance and drift. */
+export interface AnchorView {
+  id: number;
+  account_id: number;
+  as_of_date: string;
+  balance: number;
+  source: string;
+  currency: string;
+  holds: number | null;
+  /** Booked minus holds, when the anchor carries holds. Holds are never drift. */
+  available: number | null;
+  note: string;
+  /** The balance at the end of the day, computed from the anchor before it. */
+  computed: number | null;
+  /** Balance minus computed, read now. Null for the first anchor. */
+  drift: number | null;
+  drift_at_save: number | null;
+  accepted: boolean;
+  accepted_at: string | null;
+  flagged: boolean;
+  period: { from: string | null; to: string; rows: number };
+  created_at: string | null;
+  updated_at: string | null;
+}
+
+/** Every anchor of an account (oldest first) as the API answers it. */
+export function anchorViews(
+  account: AnchorAccount,
+  sorted: readonly StoredAnchor[],
+  effects: readonly RowEffect[]
+): AnchorView[] {
+  return anchorPeriods(sorted, effects).map(({ anchor, computed, drift, rows, from, to }) => ({
+    id: anchor.id,
+    account_id: anchor.account_id,
+    as_of_date: anchor.as_of_date,
+    balance: toCents(Number(anchor.balance) || 0),
+    source: anchor.source,
+    currency: anchor.currency || account.currency || '',
+    holds: typeof anchor.holds === 'number' ? anchor.holds : null,
+    available: availableOf(anchor),
+    note: anchor.note ?? '',
+    computed,
+    drift,
+    drift_at_save: typeof anchor.drift_at_save === 'number' ? anchor.drift_at_save : null,
+    accepted: Boolean(anchor.accepted_at),
+    accepted_at: anchor.accepted_at ?? null,
+    flagged: isFlagged(anchor, account),
+    period: { from, to, rows },
+    created_at: anchor.created_at ?? null,
+    updated_at: anchor.updated_at ?? null,
+  }));
+}
+
+/** What GET /api/accounts/:id/anchors answers. */
+export interface AnchorReport {
+  account_id: number;
+  /** The balance now: the latest anchor plus the rows after it. */
+  balance: number;
+  drift_tolerance: number;
+  drift_check: number;
+  anchors: AnchorView[];
+}
+
+export function anchorReport(
+  account: AnchorAccount,
+  sorted: readonly StoredAnchor[],
+  effects: readonly RowEffect[]
+): AnchorReport {
+  return {
+    account_id: account.id,
+    balance: computedBalance(sorted, effects, account.starting_balance ?? 0),
+    drift_tolerance: driftToleranceOf(account),
+    drift_check: account.drift_check === 0 ? 0 : 1,
+    anchors: anchorViews(account, sorted, effects),
+  };
+}
+
+/** One anchor a save writes: new, or in place of the anchor its account has on that day. */
+export interface PlannedAnchor {
+  input: AnchorInput;
+  /** The stored anchor it replaces, on the same day. */
+  replaces: StoredAnchor | null;
+  /** Its drift as saved: past the account's tolerance, it waits in Balance checks. */
+  drift_at_save: number | null;
+  /** The id it will have: the replaced anchor's, or a negative stand-in for a new one. */
+  id: number;
+}
+
+/** What saving anchors writes, and what the account looks like after. */
+export interface AnchorSavePlan {
+  /**
+   * The opening anchor written first, when the account has no anchor yet and a day for one
+   * (openingAnchorFor): the first check then has a period and a drift.
+   */
+  opening: { as_of_date: string; balance: number } | null;
+  saves: PlannedAnchor[];
+  /** Every anchor of the account after the save, oldest first. */
+  anchors: StoredAnchor[];
+  /** The balance after the save. */
+  balance: number;
+}
+
+/**
+ * Plans saving `inputs` on an account with `sorted` anchors and rows moving it by `effects`. A
+ * second anchor for a day replaces the first, in the store and within one request. An anchor that
+ * replaces another starts unaccepted.
+ */
+export function planAnchorSave(
+  account: AnchorAccount,
+  sorted: readonly StoredAnchor[],
+  inputs: readonly AnchorInput[],
+  effects: readonly RowEffect[],
+  now: string
+): AnchorSavePlan {
+  const byDay = new Map<string, AnchorInput>();
+  for (const input of inputs) byDay.set(input.as_of_date, input);
+  const wanted = [...byDay.values()].sort((a, b) =>
+    a.as_of_date < b.as_of_date ? -1 : a.as_of_date > b.as_of_date ? 1 : 0
+  );
+  const startingBalance = account.starting_balance ?? 0;
+  let opening: AnchorSavePlan['opening'] = null;
+  if (sorted.length === 0 && wanted.length > 0) {
+    const candidate = openingAnchorFor(
+      {
+        balance: computedBalance([], effects, startingBalance),
+        starting_date: account.starting_date ?? null,
+      },
+      effects
+    );
+    if (candidate && candidate.as_of_date < wanted[0].as_of_date) {
+      opening = { as_of_date: candidate.as_of_date, balance: toCents(candidate.balance) };
+    }
+  }
+  let nextId = -1;
+  const after: StoredAnchor[] = sorted.filter((anchor) => !byDay.has(anchor.as_of_date));
+  if (opening) {
+    after.push({
+      id: nextId--,
+      account_id: account.id,
+      as_of_date: opening.as_of_date,
+      balance: opening.balance,
+      source: 'migrated',
+      currency: account.currency ?? '',
+      holds: null,
+      note: '',
+      drift_at_save: null,
+      accepted_at: null,
+      created_at: now,
+      updated_at: now,
+    });
+  }
+  const planned = wanted.map((input) => {
+    const replaces = sorted.find((anchor) => anchor.as_of_date === input.as_of_date) ?? null;
+    const anchor: StoredAnchor = {
+      id: replaces ? replaces.id : nextId--,
+      account_id: account.id,
+      as_of_date: input.as_of_date,
+      balance: input.balance,
+      source: input.source,
+      currency: input.currency ?? account.currency ?? '',
+      holds: input.holds,
+      note: input.note,
+      drift_at_save: null,
+      accepted_at: null,
+      created_at: replaces?.created_at ?? now,
+      updated_at: now,
+    };
+    after.push(anchor);
+    return { input, replaces, anchor };
+  });
+  const ordered = anchorsInOrder(after);
+  const drifts = new Map(anchorPeriods(ordered, effects).map((p) => [p.anchor.id, p.drift]));
+  for (const { anchor } of planned) anchor.drift_at_save = drifts.get(anchor.id) ?? null;
+  return {
+    opening,
+    saves: planned.map(({ input, replaces, anchor }) => ({
+      input,
+      replaces,
+      drift_at_save: anchor.drift_at_save ?? null,
+      id: anchor.id,
+    })),
+    anchors: ordered,
+    balance: computedBalance(ordered, effects, startingBalance),
+  };
+}
+
+/**
+ * An edit of one stored anchor: the anchor after it, and whether it starts unaccepted again (a
+ * new balance or day is a new check). Its drift as saved is worked out again.
+ */
+export function planAnchorEdit(
+  sorted: readonly StoredAnchor[],
+  anchor: StoredAnchor,
+  edit: Partial<AnchorInput>,
+  effects: readonly RowEffect[],
+  now: string
+): StoredAnchor {
+  const changesCheck =
+    (edit.balance !== undefined && toCents(edit.balance) !== toCents(Number(anchor.balance))) ||
+    (edit.as_of_date !== undefined && edit.as_of_date !== anchor.as_of_date);
+  const next: StoredAnchor = {
+    ...anchor,
+    ...(edit.as_of_date !== undefined ? { as_of_date: edit.as_of_date } : {}),
+    ...(edit.balance !== undefined ? { balance: edit.balance } : {}),
+    ...(edit.holds !== undefined ? { holds: edit.holds } : {}),
+    ...(edit.note !== undefined ? { note: edit.note } : {}),
+    ...(edit.currency ? { currency: edit.currency } : {}),
+    // A migrated anchor stays the opening.
+    ...(edit.source !== undefined && anchor.source !== 'migrated' ? { source: edit.source } : {}),
+    updated_at: now,
+  };
+  if (changesCheck) {
+    next.accepted_at = null;
+    if (next.source !== 'migrated') {
+      const ordered = anchorsInOrder(sorted.map((a) => (a.id === anchor.id ? next : a)));
+      const period = anchorPeriods(ordered, effects).find((p) => p.anchor.id === anchor.id);
+      next.drift_at_save = period ? period.drift : null;
+    }
+  }
+  return next;
+}
+
+/** What GET /api/accounts says about each account's anchors, in both runtimes. */
+export interface AccountAnchorSummary {
+  /**
+   * The latest balance anyone typed or saved: the newest of the typed balance (balance history)
+   * and the anchors the person saved, by day, an anchor winning its day; else the starting
+   * balance. No screen shows it; the stored `balance` is the one the app shows.
+   */
+  current_balance: number;
+  /** The latest anchor, which the balance counts from. */
+  anchor_id: number | null;
+  anchor_date: string | null;
+  anchor_balance: number | null;
+  anchor_source: string | null;
+  /** How many of the account's anchors wait in Balance checks. */
+  flagged_anchors: number;
+}
+
+export function accountAnchorSummary(
+  account: AnchorAccount,
+  sorted: readonly StoredAnchor[],
+  typed: { balance: number; day: string } | null
+): AccountAnchorSummary {
+  const latest = sorted.length > 0 ? sorted[sorted.length - 1] : null;
+  let saved: StoredAnchor | null = null;
+  for (let i = sorted.length - 1; i >= 0 && saved === null; i--) {
+    if (sorted[i].source !== 'migrated') saved = sorted[i];
+  }
+  const current =
+    saved && (typed === null || saved.as_of_date >= typed.day)
+      ? Number(saved.balance) || 0
+      : typed
+        ? typed.balance
+        : Number(account.starting_balance) || 0;
+  return {
+    current_balance: toCents(current),
+    anchor_id: latest ? latest.id : null,
+    anchor_date: latest ? latest.as_of_date : null,
+    anchor_balance: latest ? toCents(Number(latest.balance) || 0) : null,
+    anchor_source: latest ? latest.source : null,
+    flagged_anchors: sorted.filter((anchor) => isFlagged(anchor, account)).length,
+  };
 }

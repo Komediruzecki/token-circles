@@ -112,6 +112,7 @@ function apiFor(
 /** Each profile-scoped kind `stored` counts, by its table. */
 const PROFILE_TABLES: Partial<Record<StoredKind, string>> = {
   accounts: 'accounts',
+  'balance anchors': 'account_anchors',
   bills: 'bills',
   budgets: 'budgets',
   categories: 'categories',

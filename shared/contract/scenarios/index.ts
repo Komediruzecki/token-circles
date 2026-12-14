@@ -1,5 +1,6 @@
 import type { Scenario } from '../types';
 import { accounts } from './accounts';
+import { anchors } from './anchors';
 import { analytics } from './analytics';
 import { backup } from './backup';
 import { bills } from './bills';
@@ -32,6 +33,7 @@ import { transfers } from './transfers';
 export const SCENARIOS: Readonly<Record<string, readonly Scenario[]>> = {
   accounts,
   analytics,
+  anchors,
   backup,
   bills,
   budgets,

@@ -112,7 +112,9 @@ export const backup = [
       ]);
       const accounts = (await back.get('/api/accounts')).body as Json[];
       const everyday = accounts.find((a) => a.name === 'Everyday');
-      expectMoney(expect, await balanceOf(back, expect, everyday.id), 954.5, 'Everyday');
+      // The balance recorded today (980.00) is the anchor Everyday counts from since L3: the rows
+      // fillProfile adds are dated before it, so they are history and move nothing.
+      expectMoney(expect, await balanceOf(back, expect, everyday.id), 980, 'Everyday');
       expect((await api.stored(partner)).accounts).toBe(1);
     }
   ),

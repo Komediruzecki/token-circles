@@ -10,31 +10,72 @@ import { normalizedTransactionAmountSql } from '../transaction-amount';
 import { checkAccountCreate, checkAccountEdit } from '../../../shared/accountSchema';
 import {
   ANCHOR_MESSAGES,
+  accountAnchorSummary,
+  anchorsByAccount,
   anchorsInOrder,
+  checkDriftSettings,
+  defaultDriftCheck,
   openingMove,
   openingReachesBalance,
 } from '../../../shared/balanceAnchors';
-import type { AnchorLike } from '../../../shared/balanceAnchors';
+import type { AnchorAccount, AnchorLike, StoredAnchor } from '../../../shared/balanceAnchors';
 import { toCents } from '../../../shared/money';
 import { calendarDateIn } from '../../../shared/calendarDate';
-import { netWorthTimeline, snapshotDay } from '../../../shared/netWorthTimeline';
-import { requestTimeZone } from '../local-date';
+import {
+  netWorthTimeline,
+  snapshotDay,
+  snapshotsWithAnchors,
+} from '../../../shared/netWorthTimeline';
+import type { AnchorSnapshot } from '../../../shared/netWorthTimeline';
+import { localToday, requestTimeZone } from '../local-date';
+import { accountOf, saveAnchors } from '../anchors';
 
 // Port of backend/routes/accounts.js + backend/repositories/accountsRepo.js.
 // Accounts are profile-scoped; balance history is keyed by account_id and only
 // reachable after the parent account is verified to belong to the active profile.
 export const accountsRoutes = new Hono<AppEnv>();
 
-// accountsRepo.list — current_balance is the latest balance-history entry,
-// falling back to starting_balance, then 0 (correlated subquery replicated).
+// accountsRepo.list — `balance` is the stored balance, a cache of the latest anchor plus the rows
+// after it (recompute-balances.ts). `current_balance` is the latest balance anyone typed or saved:
+// the newest balance-history row or anchor the person saved, by day, an anchor winning its day,
+// falling back to starting_balance, then 0. Each account also names its latest anchor and how
+// many of its anchors wait in Balance checks (shared/balanceAnchors.ts accountAnchorSummary).
 accountsRoutes.get('/api/accounts', requireAuth, async (c) => {
   const pid = await getProfileId(c);
-  const rows = await db.all(
-    c.env.DB,
-    `SELECT a.*, COALESCE((SELECT balance FROM account_balance_history bh WHERE bh.account_id = a.id ORDER BY bh.recorded_at DESC LIMIT 1), a.starting_balance, 0) as current_balance FROM accounts a WHERE a.profile_id = ? ORDER BY a.name`,
-    pid
+  const [rows, anchors] = await Promise.all([
+    db.all<Record<string, unknown> & { id: number; history_at: string | null }>(
+      c.env.DB,
+      `SELECT a.*,
+              (SELECT bh.balance FROM account_balance_history bh WHERE bh.account_id = a.id
+                ORDER BY bh.recorded_at DESC LIMIT 1) AS history_balance,
+              (SELECT bh.recorded_at FROM account_balance_history bh WHERE bh.account_id = a.id
+                ORDER BY bh.recorded_at DESC LIMIT 1) AS history_at
+         FROM accounts a WHERE a.profile_id = ? ORDER BY a.name`,
+      pid
+    ),
+    db.all<StoredAnchor>(
+      c.env.DB,
+      'SELECT * FROM account_anchors WHERE profile_id = ? ORDER BY as_of_date, id',
+      pid
+    ),
+  ]);
+  const zone = requestTimeZone(c);
+  const byAccount = anchorsByAccount(anchors);
+  return c.json(
+    rows.map(({ history_balance, history_at, ...row }) => ({
+      ...row,
+      ...accountAnchorSummary(
+        row as AnchorAccount & { starting_balance?: number | null },
+        byAccount.get(row.id) ?? [],
+        history_at === null
+          ? null
+          : {
+              balance: Number(history_balance) || 0,
+              day: snapshotDay(history_at, (instant) => calendarDateIn(zone, instant)),
+            }
+      ),
+    }))
   );
-  return c.json(rows);
 });
 
 // The body is checked by shared/accountSchema.ts, the rules local-first runs too: a refusal is a
@@ -43,9 +84,13 @@ accountsRoutes.post('/api/accounts', requireAuth, async (c) => {
   const pid = await getProfileId(c);
   const b = (await c.req.json()) as Record<string, unknown>;
   const account = accept(checkAccountCreate(b));
+  // The drift check starts off for a brokerage account until price feeds exist (decision 11).
+  const drift = accept(checkDriftSettings(b));
   const baseCurrency = await resolveProfileBaseCurrency(c.env.DB, pid, account.currency, true);
   const res = await db.insert(c.env.DB, 'accounts', {
     ...account,
+    drift_tolerance: drift.drift_tolerance ?? null,
+    drift_check: drift.drift_check ?? defaultDriftCheck(account.type),
     currency: baseCurrency,
     profile_id: pid,
   });
@@ -78,28 +123,42 @@ accountsRoutes.post('/api/accounts/recompute-balances', requireAuth, async (c) =
 accountsRoutes.get('/api/accounts/history/timeline', requireAuth, async (c) => {
   const pids = await getProfileIds(c);
   const inClause = pids.map(() => '?').join(',');
-  const rows = await db.all<{
-    id: number;
-    account_id: number;
-    recorded_at: string;
-    balance: number;
-  }>(
-    c.env.DB,
-    `SELECT abh.id, abh.account_id, abh.recorded_at, abh.balance
-     FROM account_balance_history abh
-     JOIN accounts a ON abh.account_id = a.id
-     WHERE a.profile_id IN (${inClause})`,
-    ...pids
-  );
+  const [rows, anchors] = await Promise.all([
+    db.all<{
+      id: number;
+      account_id: number;
+      recorded_at: string;
+      balance: number;
+    }>(
+      c.env.DB,
+      `SELECT abh.id, abh.account_id, abh.recorded_at, abh.balance
+       FROM account_balance_history abh
+       JOIN accounts a ON abh.account_id = a.id
+       WHERE a.profile_id IN (${inClause})`,
+      ...pids
+    ),
+    // The balances saved as anchors (L3), "Enter today's balance" among them.
+    db.all<AnchorSnapshot>(
+      c.env.DB,
+      `SELECT x.id, x.account_id, x.as_of_date, x.balance, x.source
+         FROM account_anchors x
+         JOIN accounts a ON x.account_id = a.id
+        WHERE a.profile_id IN (${inClause})`,
+      ...pids
+    ),
+  ]);
   const zone = requestTimeZone(c);
   return c.json(
     netWorthTimeline(
-      rows.map((row) => ({
-        account: row.account_id,
-        day: snapshotDay(row.recorded_at, (instant) => calendarDateIn(zone, instant)),
-        id: row.id,
-        balance: row.balance,
-      }))
+      snapshotsWithAnchors(
+        rows.map((row) => ({
+          account: row.account_id,
+          day: snapshotDay(row.recorded_at, (instant) => calendarDateIn(zone, instant)),
+          id: row.id,
+          balance: row.balance,
+        })),
+        anchors
+      )
     )
   );
 });
@@ -134,7 +193,10 @@ accountsRoutes.put('/api/accounts/:id', requireAuth, async (c) => {
     pid
   );
   if (!existing) throw new HttpError(404, 'Account not found');
-  const data: Record<string, unknown> = { ...accept(checkAccountEdit(b, existing)) };
+  const data: Record<string, unknown> = {
+    ...accept(checkAccountEdit(b, existing)),
+    ...accept(checkDriftSettings(b)),
+  };
   // A currency the edit changes has to be the base currency: another one is the 409.
   if (typeof data.currency === 'string') {
     data.currency = await resolveProfileBaseCurrency(c.env.DB, pid, data.currency);
@@ -232,15 +294,13 @@ accountsRoutes.get('/api/accounts/:id/history', requireAuth, async (c) => {
   return c.json(history);
 });
 
+// "Record balance", today's balance as the person reads it. From L3 on it also saves a balance
+// anchor for today on the caller's calendar ("Enter today's balance"), which the balance counts
+// from and the drift is checked against. The history row stays, so the history reads as before.
 accountsRoutes.post('/api/accounts/:id/history', requireAuth, async (c) => {
   const pid = await getProfileId(c);
   const id = c.req.param('id');
-  const account = await db.first<{ balance: number }>(
-    c.env.DB,
-    'SELECT balance FROM accounts WHERE id = ? AND profile_id = ?',
-    id,
-    pid
-  );
+  const account = await accountOf(c.env.DB, pid, id);
   if (!account) throw new HttpError(404, 'Account not found');
   const b = (await c.req.json()) as Record<string, any>;
   const balance = parseFloat(b.balance ?? account.balance);
@@ -251,7 +311,28 @@ accountsRoutes.post('/api/accounts/:id/history', requireAuth, async (c) => {
     balance,
     recorded_at: recordedAt,
   });
-  return c.json({ id: res.meta.last_row_id, balance, recorded_at: recordedAt });
+  const saved = await saveAnchors(
+    c.env.DB,
+    account,
+    [
+      {
+        as_of_date: localToday(c),
+        balance,
+        holds: null,
+        note: '',
+        source: 'you',
+        currency: null,
+      },
+    ],
+    { dryRun: false }
+  );
+  const anchor = (saved.body as { anchors?: Array<{ id: number }> }).anchors?.[0] ?? null;
+  return c.json({
+    id: res.meta.last_row_id,
+    balance,
+    recorded_at: recordedAt,
+    anchor_id: anchor ? anchor.id : null,
+  });
 });
 
 // Reconciliation summary for one account: the transactions drawn on it (account_id), as

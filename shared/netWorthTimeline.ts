@@ -63,3 +63,36 @@ export function netWorthTimeline(snapshots: readonly BalanceSnapshot[]): NetWort
   });
   return timeline;
 }
+
+/** A balance anchor as the timeline reads it (shared/balanceAnchors.ts). */
+export interface AnchorSnapshot {
+  id: number;
+  account_id: number;
+  as_of_date: string;
+  balance: number;
+  source: string;
+}
+
+/**
+ * The typed balances and the balance anchors (L3) as one list of snapshots. "Enter today's
+ * balance" saves an anchor from L3 on, so the timeline reads anchors as well, and keeps every
+ * point it had. An anchor wins its account's day over a typed balance of the same day: it is the
+ * balance the person saved last for it. The opening anchors (`migrated`) are left out: they were
+ * worked out from the stored balance, not seen, and would add points the timeline never had.
+ */
+export function snapshotsWithAnchors(
+  history: readonly BalanceSnapshot[],
+  anchors: readonly AnchorSnapshot[]
+): BalanceSnapshot[] {
+  const saved = anchors.filter((anchor) => anchor.source !== 'migrated');
+  const taken = new Set(saved.map((anchor) => `${anchor.account_id}|${anchor.as_of_date}`));
+  return [
+    ...history.filter((snapshot) => !taken.has(`${snapshot.account}|${snapshot.day}`)),
+    ...saved.map((anchor) => ({
+      account: anchor.account_id,
+      day: anchor.as_of_date,
+      id: anchor.id,
+      balance: Number(anchor.balance) || 0,
+    })),
+  ];
+}
