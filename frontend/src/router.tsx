@@ -63,7 +63,11 @@ export const pages: Record<PageName, PageComponent> = {
       ? import('./features/analyticsRedesign/AnalyticsRedesign.tsx')
       : import('./features/Analytics.tsx')
   ),
-  counterparties: lazy(() => import('./features/Counterparties.tsx')),
+  counterparties: lazy(() =>
+    CAN_LOAD_REDESIGN && redesignShown()
+      ? import('./features/counterpartiesRedesign/CounterpartiesRedesign.tsx')
+      : import('./features/Counterparties.tsx')
+  ),
   portfolio: lazy(() => import('./features/Portfolio.tsx')),
   tags: lazy(() => import('./features/Tags.tsx')),
   notFound: lazy(() => import('./features/NotFound.tsx')),
