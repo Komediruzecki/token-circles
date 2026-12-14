@@ -11,8 +11,9 @@
  * offers to save it there when it is not (keepSheet.ts).
  */
 import { createResource, createSignal, createUniqueId, For, Show } from 'solid-js'
+import { checkDayLabel } from '../../../../shared/balanceAnchors'
 import { Field, FormNotice, SubmitButton } from '../../components/form'
-import { toast } from '../../core/api'
+import { api, toast } from '../../core/api'
 import { plainMessage } from '../../core/apiError'
 import { listImportSources } from '../../core/importSources'
 import pageStyles from '../Import.module.css'
@@ -20,6 +21,7 @@ import { ImportBalances } from './ImportBalances'
 import { runFindingAction } from './importFlow'
 import styles from './ImportNotices.module.css'
 import { createKeepSheetForm, sourceForSheet } from './keepSheet'
+import type { ImportCheckChange } from '../../../../shared/balanceAnchors'
 import type { ImportIssue } from '../../../../shared/importPlan'
 import type { StoredAccount } from '../../core/balanceToday'
 import type { SheetToKeep } from './keepSheet'
@@ -42,6 +44,8 @@ export interface AfterImport {
   mirrored?: string
   /** Categories set to Excluded from totals in it that still count in totals (importFlow.ts). */
   excluded?: ImportIssue[]
+  /** Rows dated inside a checked period, per check they change (L3, importFlow.ts). */
+  checkChanges?: ImportCheckChange[]
 }
 
 /** Balances open by themselves up to this many accounts: one or two lines. */
@@ -119,6 +123,10 @@ export function ImportAfter(props: {
 
       <For each={props.after.excluded ?? []}>{(issue) => <ExcludedRow issue={issue} />}</For>
 
+      <For each={props.after.checkChanges ?? []}>
+        {(change) => <CheckChangeRow change={change} />}
+      </For>
+
       <Show when={count() > 0}>
         <div class={styles.afterRow} data-test-id="import-after-balances">
           <div class={styles.text}>
@@ -171,6 +179,60 @@ export function ImportAfter(props: {
         {(sheet) => <SheetRow sheet={sheet} leftOut={props.after.leftOut} />}
       </Show>
     </section>
+  )
+}
+
+/**
+ * Rows this import brought in dated inside a checked period (L3): they are in, and the row says
+ * which check they change and by how much. Delete these rows takes them out again, as deleted
+ * rows the next import skips, and the check is back as it was.
+ */
+function CheckChangeRow(props: { change: ImportCheckChange }) {
+  const [state, setState] = createSignal<'idle' | 'deleting' | 'done'>('idle')
+  const [error, setError] = createSignal<string | null>(null)
+  const label = () => checkDayLabel(props.change.as_of_date)
+  return (
+    <div class={styles.afterRow} data-test-id="import-after-check-change">
+      <div class={styles.text}>
+        <h3 class={styles.rowLabel}>Inside a balance check</h3>
+        <p class={styles.sub}>
+          {state() === 'done'
+            ? `Deleted. Your ${label()} check is back as it was.`
+            : props.change.message}
+        </p>
+        <Show when={error()}>
+          {(message) => (
+            <p class={styles.sub} role="alert">
+              {message()}
+            </p>
+          )}
+        </Show>
+      </div>
+      <Show when={state() !== 'done'}>
+        <button
+          type="button"
+          class={`${pageStyles.btn} ${pageStyles.btnSecondary} ${styles.action} ${styles.fingertip}`}
+          data-test-id="import-after-delete-rows"
+          disabled={state() === 'deleting'}
+          onClick={() => {
+            setState('deleting')
+            setError(null)
+            api
+              .bulkDeleteTransactions(props.change.transaction_ids, { confirmCheckChange: true })
+              .then(() => {
+                setState('done')
+                toast(`Deleted. Your ${label()} check is back as it was.`, 'success')
+              })
+              .catch((err: unknown) => {
+                setState('idle')
+                setError(plainMessage(err, "Couldn't delete the rows."))
+              })
+          }}
+        >
+          {state() === 'deleting' ? 'Deleting…' : 'Delete these rows'}
+        </button>
+      </Show>
+    </div>
   )
 }
 

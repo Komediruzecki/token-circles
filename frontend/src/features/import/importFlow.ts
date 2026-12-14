@@ -53,6 +53,7 @@ import {
   filterCounts as filterCountsPure,
   visibleRowIndices as visibleRowIndicesPure,
 } from './previewFilter'
+import type { ImportCheckChange } from '../../../../shared/balanceAnchors'
 import type { ImportPlannerRules } from '../../../../shared/bankImport/rulesSpec'
 import type { ImportTypeHints, ImportValueType } from '../../../../shared/importCategoryTypes'
 import type { ImportHandling, ImportIssue, ImportIssueAction } from '../../../../shared/importPlan'
@@ -267,6 +268,11 @@ export interface ImportSummary {
    * itself; the card offers the switch.
    */
   excluded?: ImportIssue[]
+  /**
+   * Rows it brought in dated inside a checked period, per check: which check they change and by
+   * how much, each with Delete these rows (L3, shared/balanceAnchors.ts importCheckChanges).
+   */
+  checkChanges?: ImportCheckChange[]
 }
 
 /**
@@ -2552,6 +2558,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
         leftOut,
         mirrored: mirroredAfterImport(data.issues, linkedCount, toCheck),
         excluded: excludedToTurnOn(data.issues),
+        checkChanges: Array.isArray(data.check_changes) ? data.check_changes : [],
         statements: statementRows.map((row) => ({
           bankId: row.bankId as BankId,
           currency: (row.meta.currency || getLocalCurrency()).toUpperCase(),

@@ -53,6 +53,14 @@ export function waitsForConfirmLink(account: SignedInAccount): boolean {
 /**
  * API Client class for making authenticated requests
  */
+/**
+ * A row dated inside a checked period changes that check (L3 soft lock): the write is refused with
+ * `anchor_check_changes` until it is sent again with this (core/checkChange.ts).
+ */
+export interface CheckChangeOptions {
+  confirmCheckChange?: boolean
+}
+
 export class ApiClient {
   /**
    * Make an HTTP request to the API
@@ -476,29 +484,35 @@ export class ApiClient {
    */
   async updateTransaction(
     id: number,
-    data: Partial<ApiTypes.TransactionCreateParams>
+    data: Partial<ApiTypes.TransactionCreateParams>,
+    options: CheckChangeOptions = {}
   ): Promise<void> {
     await this.request(`/transactions/${id}`, undefined, {
       method: 'PUT',
-      body: data,
+      body: options.confirmCheckChange ? { ...data, confirmCheckChange: true } : data,
     })
   }
 
   /**
    * Delete a transaction
    */
-  async deleteTransaction(id: number): Promise<void> {
-    await this.request(`/transactions/${id}`, undefined, { method: 'DELETE' })
+  async deleteTransaction(id: number, options: CheckChangeOptions = {}): Promise<void> {
+    const confirm = options.confirmCheckChange ? '?confirmCheckChange=true' : ''
+    await this.request(`/transactions/${id}${confirm}`, undefined, { method: 'DELETE' })
   }
 
   /**
    * Bulk delete transactions
    */
-  async bulkDeleteTransactions(ids: number[]): Promise<void> {
+  async bulkDeleteTransactions(ids: number[], options: CheckChangeOptions = {}): Promise<void> {
     if (!ids.length) return
     await this.request(`/transactions/bulk`, undefined, {
       method: 'PUT',
-      body: { ids, action: 'delete' },
+      body: {
+        ids,
+        action: 'delete',
+        ...(options.confirmCheckChange ? { confirmCheckChange: true } : {}),
+      },
     })
   }
 

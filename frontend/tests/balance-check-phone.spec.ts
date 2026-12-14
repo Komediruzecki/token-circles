@@ -1,0 +1,179 @@
+/**
+ * Balance checks on a phone (L3): the Accounts page lists a check that is off, an account's
+ * Balance check opens with the reset view (what the app counted, your balance, the difference and
+ * the period), and it all fits a 360 px wide screen with no sideways scroll and every button a
+ * fingertip target (44 px or more both ways). Accept keeps the difference on record. Local-first,
+ * with a made-up account, row and checks written straight into this browser's store.
+ */
+import { expect, test } from '@playwright/test'
+import { gotoServerlessZeroState } from './test-helpers'
+import type { Locator, Page } from '@playwright/test'
+
+test.use({ viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true })
+
+const LONG_ACCOUNT = 'Example everyday account with a name long enough to wrap'
+
+/** An account with one row, its opening check and a statement check 20.00 below the app's count. */
+async function seedCheckedAccount(page: Page): Promise<void> {
+  await page.evaluate(
+    (name) =>
+      new Promise<void>((resolve, reject) => {
+        const profileId = Number(localStorage.getItem('currentProfileId') ?? '1')
+        const request = indexedDB.open('finance-manager')
+        request.onsuccess = () => {
+          const db = request.result
+          const tx = db.transaction(['accounts', 'transactions', 'account_anchors'], 'readwrite')
+          const add = tx.objectStore('accounts').add({
+            name,
+            type: 'giro',
+            balance: 950,
+            starting_balance: 1000,
+            starting_date: '2026-10-01',
+            currency: 'EUR',
+            drift_tolerance: null,
+            drift_check: 1,
+            profile_id: profileId,
+            created_at: '2026-10-01T08:00:00.000Z',
+          })
+          add.onsuccess = () => {
+            const accountId = add.result as number
+            tx.objectStore('transactions').add({
+              profile_id: profileId,
+              type: 'expense',
+              description: 'Example groceries',
+              amount: 30,
+              currency: 'EUR',
+              date: '2026-10-10',
+              account_id: accountId,
+              created_at: '2026-10-10T08:00:00.000Z',
+            })
+            const anchor = (fields: Record<string, unknown>) => ({
+              account_id: accountId,
+              profile_id: profileId,
+              currency: 'EUR',
+              holds: null,
+              note: '',
+              drift_at_save: null,
+              accepted_at: null,
+              created_at: '2026-10-15T08:00:00.000Z',
+              updated_at: '2026-10-15T08:00:00.000Z',
+              ...fields,
+            })
+            tx.objectStore('account_anchors').add(
+              anchor({ as_of_date: '2026-09-30', balance: 1000, source: 'migrated' })
+            )
+            tx.objectStore('account_anchors').add(
+              anchor({
+                as_of_date: '2026-10-14',
+                balance: 950,
+                source: 'statement',
+                holds: 70,
+                drift_at_save: -20,
+              })
+            )
+          }
+          tx.oncomplete = () => {
+            db.close()
+            resolve()
+          }
+          tx.onerror = () => {
+            reject(tx.error ?? new Error('could not seed the account'))
+          }
+        }
+        request.onerror = () => {
+          reject(request.error ?? new Error('could not open the store'))
+        }
+      }),
+    LONG_ACCOUNT
+  )
+}
+
+/** Nothing inside `root` reaches past its right edge, it scrolls nowhere sideways, and it fits. */
+async function expectFits(root: Locator): Promise<void> {
+  const overflow = await root.evaluate((el) => {
+    const edge = el.getBoundingClientRect().right
+    const past = [...el.querySelectorAll('*')]
+      .filter((child) => child.getBoundingClientRect().right > edge + 0.5)
+      .map((child) => (child.textContent ?? '').trim().slice(0, 40))
+    return { past, scrolls: el.scrollWidth - el.clientWidth }
+  })
+  expect(overflow).toEqual({ past: [], scrolls: 0 })
+  expect(await root.evaluate((el) => el.getBoundingClientRect().right)).toBeLessThanOrEqual(360)
+}
+
+/** Every button in `root`, as a tap meets it, is 44 px or more both ways. */
+async function expectFingertips(root: Locator, atLeast: number): Promise<void> {
+  const buttons = await root.locator('button').evaluateAll((all) =>
+    all.map((button) => {
+      const box = button.getBoundingClientRect()
+      return {
+        name: button.getAttribute('aria-label') ?? (button.textContent ?? '').trim(),
+        w: Math.round(box.width),
+        h: Math.round(box.height),
+      }
+    })
+  )
+  expect(buttons.length).toBeGreaterThanOrEqual(atLeast)
+  for (const button of buttons) {
+    expect(button.h, `${button.name}: ${button.w}x${button.h}`).toBeGreaterThanOrEqual(44)
+    expect(button.w, `${button.name}: ${button.w}x${button.h}`).toBeGreaterThanOrEqual(44)
+  }
+}
+
+test.describe('balance checks, at 360 px', () => {
+  test('list a check that is off, open its reset view, fit the screen and accept @smoke', async ({
+    page,
+  }) => {
+    await gotoServerlessZeroState(page, 'dashboard', 'onboarding-wizard')
+    await page.getByTestId('onboarding-skip').click()
+    await page.getByTestId('confirm-accept').click()
+    await expect(page.getByTestId('onboarding-wizard')).toHaveCount(0)
+    await seedCheckedAccount(page)
+    await page.evaluate(() => {
+      window.location.hash = 'accounts'
+    })
+
+    // Balance checks, at the top of Accounts: the one check that is off.
+    const checks = page.getByTestId('balance-checks')
+    await expect(checks).toBeVisible({ timeout: 30_000 })
+    await expect(checks.getByTestId('balance-checks-item')).toHaveCount(1)
+    await expect(checks).toContainText('1 check is off by more than its account allows.')
+    await expectFits(checks)
+    await expectFingertips(checks, 1)
+
+    // The account's own line, and its Balance check.
+    const line = page.getByTestId('account-balance-check')
+    await expect(line).toContainText('Last check 14 Oct 2026')
+    await expect(line).toContainText('1 check to look at')
+    await expectFingertips(line, 1)
+    await expectFits(page.getByTestId('account-card'))
+    await line.getByTestId('account-balance-check-open').click()
+
+    const dialog = page.getByTestId('balance-check')
+    await expect(dialog).toBeVisible()
+    const reset = dialog.getByTestId('balance-check-reset')
+    await expect(reset).toBeVisible()
+    await expect(reset).toContainText('The app counted')
+    await expect(reset).toContainText('970.00')
+    await expect(reset).toContainText('Your balance')
+    await expect(reset).toContainText('950.00')
+    await expect(reset).toContainText('Difference')
+    await expect(reset).toContainText('20.00')
+    await expect(reset).toContainText('1 Oct to 14 Oct 2026, 1 row')
+    await expect(dialog.getByTestId('balance-check-holds')).toContainText('70.00 held')
+    await expectFits(dialog)
+    await expectFingertips(dialog, 3)
+
+    // Today's balance opens its form, which fits too.
+    await dialog.getByTestId('balance-check-enter-today').click()
+    await expect(dialog.getByTestId('balance-check-today-input')).toBeVisible()
+    await expectFits(dialog)
+    await expectFingertips(dialog, 4)
+
+    await reset.getByTestId('balance-check-accept').click()
+    await expect(dialog.getByTestId('balance-check-reset')).toHaveCount(0)
+    await expect(dialog.getByTestId('balance-check-line').first()).toContainText('accepted')
+    await dialog.getByTestId('balance-check-close').click()
+    await expect(page.getByTestId('balance-checks')).toHaveCount(0)
+  })
+})

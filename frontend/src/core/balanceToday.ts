@@ -10,7 +10,7 @@
 import { balancesForToday, movedAfterToday } from '../../../shared/balanceToday'
 import { addDays } from '../../../shared/calendarMonths'
 import { localToday } from '../utils/period'
-import { apiGet, apiPut } from './api'
+import { apiGet, apiPost, apiPut } from './api'
 import type { FactsEntry } from '../../../shared/guidance/facts'
 
 /** An account as both runtimes store it: its balance holds every entry. */
@@ -19,6 +19,11 @@ export interface StoredAccount {
   name: string
   balance: number
   starting_balance?: number | null
+  /**
+   * Where the account's latest balance check came from (GET /api/accounts, L3): `migrated` for the
+   * opening one every account was given, null when it has none.
+   */
+  anchor_source?: string | null
 }
 
 /** The active profile's accounts, as stored. */
@@ -53,6 +58,17 @@ export async function setBalanceToday(
   figure: number,
   today = localToday()
 ): Promise<boolean> {
+  // An account with a balance check of its own counts from that check (L3), so its balance can no
+  // longer be typed over: the figure becomes a check for the day, as Enter today's balance saves
+  // one, and the opening balance stays where it is.
+  if (account.anchor_source && account.anchor_source !== 'migrated') {
+    await apiPost(`/api/accounts/${account.id}/anchors`, {
+      as_of_date: today,
+      balance: figure,
+      source: 'you',
+    })
+    return true
+  }
   const next = balancesForToday(account, await laterOn(account.id, today), figure)
   if (
     Math.abs(next.balance - account.balance) < 0.005 &&

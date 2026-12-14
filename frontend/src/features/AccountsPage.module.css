@@ -147,6 +147,9 @@
   border-radius: var(--radius);
   box-shadow: var(--shadow);
   padding: 16px;
+  /* A grid item sizes to its content by default: a long account name, which never wraps, made the
+     card wider than a 360px screen and pushed its buttons out of reach. The name ellipsizes. */
+  min-width: 0;
 }
 
 .account-card:hover {
