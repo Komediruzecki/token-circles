@@ -13,6 +13,7 @@
  *   categoryId=<id>        (or legacy `category=<name>`)
  *   accountId=<id>         (or legacy `account=<id[,id2]>`)
  *   tag=<id[,id2]>
+ *   q=<search>             (pre-fills the Transactions search input)
  *   uncategorised=1
  *   trace=<label>          (shows "Filtered from Trace" banner on Transactions)
  */
@@ -30,6 +31,7 @@ export interface TransactionFilterParams {
   accountIds?: number[];
   tag?: number;
   tagIds?: number[];
+  search?: string;
   uncategorised?: boolean;
   excludeExcluded?: boolean;
   netTransfers?: boolean;
@@ -110,6 +112,10 @@ export function buildTransactionFilterHash(params: TransactionFilterParams): str
   }
   if (tagIds.size > 0) {
     qs.set('tag', [...tagIds].join(','));
+  }
+
+  if (typeof params.search === 'string' && params.search.trim().length > 0) {
+    qs.set('q', params.search.trim().slice(0, MAX_TRACE_LABEL_LEN));
   }
 
   if (params.uncategorised) {
@@ -193,6 +199,12 @@ export function parseTransactionFilterHash(rawHash: string): TransactionFilterPa
     found = true;
   }
 
+  const q = qs.get('q')?.trim();
+  if (q) {
+    out.search = q.slice(0, MAX_TRACE_LABEL_LEN);
+    found = true;
+  }
+
   const uncat = qs.get('uncategorised');
   if (uncat === '1' || uncat === 'true') {
     out.uncategorised = true;
@@ -239,6 +251,10 @@ export function buildTransactionsApiQuery(
   if (params.type && VALID_TYPES.has(params.type)) {
     qs.set('type', params.type);
   }
+  if (typeof params.search === 'string' && params.search.trim().length > 0) {
+    qs.set('q', params.search.trim().slice(0, MAX_TRACE_LABEL_LEN));
+  }
+
   if (params.uncategorised) {
     qs.set('uncategorised', '1');
   } else {
@@ -300,6 +316,7 @@ export function hasTraceFilterCriteria(params: TransactionFilterParams | undefin
     (params.accountIds && params.accountIds.length > 0) ||
     toPositiveInt(params.tag) !== null ||
     (params.tagIds && params.tagIds.length > 0) ||
+    (params.search && params.search.trim().length > 0) ||
     params.uncategorised
   );
 }

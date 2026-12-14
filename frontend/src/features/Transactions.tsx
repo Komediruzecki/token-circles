@@ -1472,6 +1472,10 @@ export default function Transactions() {
         setTraceRangeOverride(null)
         setTraceExcludeExcluded(false)
         setTraceNetTransfers(false)
+        if (parsed.search) {
+          setSearchTerm(parsed.search)
+          setCurrentPage(1)
+        }
         if (parsed.type) setFilterType(parsed.type)
         if (categories().length > 0) {
           const catIds = resolveCategoryFilter(parsed, categories())

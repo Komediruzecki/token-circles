@@ -1,13 +1,18 @@
 import { For, onCleanup, onMount, Show } from 'solid-js'
 import { ALL_WIDGET_IDS, DEFAULT_VISIBLE } from '../../core/dashboardWidgets'
 import { widgetTitle } from '../dashboardWidgetTitles'
+import ActivityPanel from './ActivityPanel'
 import styles from './HeaderPanel.module.css'
+import SearchPanel from './SearchPanel'
 import type * as Models from '../../types/models'
+import type { DashboardFocus } from './dashboardFocus'
 
 export type HeaderPanelKind = 'search' | 'activity' | 'views'
 
 export interface HeaderPanelProps {
   kind: HeaderPanelKind
+  focus: DashboardFocus
+  onSelectFocus: (focus: DashboardFocus) => void
   onClose: () => void
   tags: Models.Tag[]
   selectedTagId: number | null
@@ -49,6 +54,16 @@ export default function HeaderPanel(props: HeaderPanelProps) {
   onMount(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        if (props.kind === 'search') {
+          const active = document.activeElement
+          if (
+            active instanceof HTMLInputElement &&
+            active.getAttribute('data-test-id') === 'dashboard-search-input' &&
+            active.value.trim().length > 0
+          ) {
+            return
+          }
+        }
         e.preventDefault()
         e.stopPropagation()
         closeWithFade()
@@ -101,35 +116,15 @@ export default function HeaderPanel(props: HeaderPanelProps) {
       </div>
 
       <Show when={props.kind === 'search'}>
-        <p class={styles.placeholderText}>
-          Not built yet. Search will find transactions, loans and subscriptions and take you to
-          them.
-        </p>
-        <a
-          href="#transactions"
-          class={styles.panelLink}
-          onClick={() => {
-            props.onClose()
-          }}
-        >
-          Open Transactions
-        </a>
+        <SearchPanel
+          focus={props.focus}
+          onSelectFocus={props.onSelectFocus}
+          onClose={props.onClose}
+        />
       </Show>
 
       <Show when={props.kind === 'activity'}>
-        <p class={styles.placeholderText}>
-          Not built yet. Due bills, finished imports and earned badges will be listed here. A badge
-          stays until you remove it.
-        </p>
-        <a
-          href="#progress"
-          class={styles.panelLink}
-          onClick={() => {
-            props.onClose()
-          }}
-        >
-          See your badges
-        </a>
+        <ActivityPanel onSelectFocus={props.onSelectFocus} onClose={props.onClose} />
       </Show>
 
       <Show when={props.kind === 'views'}>

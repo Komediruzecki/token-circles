@@ -50,6 +50,7 @@ import {
   monthChange,
   takeWeekOneMonth,
 } from '../dashboardMonth'
+import { primeActivityBills, refreshActivityFeeds } from './activityStore'
 import DashboardCard from './DashboardCard'
 import {
   loadInitialFocus,
@@ -266,6 +267,8 @@ export default function DashboardRedesign() {
           setLoadingMetrics(false)
           setPeriodRefetching(false)
         })
+        if (Array.isArray(value.upcomingBills)) primeActivityBills(value.upcomingBills)
+        void refreshActivityFeeds()
         signalPageReady('dashboard')
       })
       .catch(() => {

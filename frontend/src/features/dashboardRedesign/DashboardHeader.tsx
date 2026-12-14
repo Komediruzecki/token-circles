@@ -1,8 +1,10 @@
-import { createEffect, createSignal, For, onCleanup, onMount, Show } from 'solid-js'
+import { createEffect, createMemo, createSignal, For, onCleanup, onMount, Show } from 'solid-js'
 import PageTitle from '../../components/PageTitle'
 import PeriodOrbit from '../../components/PeriodOrbit'
+import { useAppState } from '../../core/appStore'
 import { usePeriod } from '../../core/periodStore'
 import { stickyPeriodBar } from '../../core/uiPrefs'
+import { getUnreadActivityCount } from './activityStore'
 import { DASHBOARD_FOCUSES, FOCUS_ITEMS } from './dashboardFocus'
 import styles from './DashboardHeader.module.css'
 import HeaderPanel from './HeaderPanel'
@@ -23,10 +25,12 @@ export interface DashboardHeaderProps {
 }
 
 export default function DashboardHeader(props: DashboardHeaderProps) {
+  const state = useAppState()
   const { period, step, helpers } = usePeriod()
   const [orbitOpen, setOrbitOpen] = createSignal(false)
   const [openPanel, setOpenPanel] = createSignal<HeaderPanelKind | null>(null)
   const [stuck, setStuck] = createSignal(false)
+  const unreadActivityCount = createMemo(() => getUnreadActivityCount())
   const [clipInset, setClipInset] = createSignal<string | null>(null)
   const [litTrackWidth, setLitTrackWidth] = createSignal<number | null>(null)
   const [pillBoxes, setPillBoxes] = createSignal<
@@ -117,6 +121,27 @@ export default function DashboardHeader(props: DashboardHeaderProps) {
         ro.disconnect()
       })
     }
+    const onSlashKey = (e: KeyboardEvent) => {
+      if (state.page !== 'dashboard') return
+      if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return
+      const target = e.target as HTMLElement | null
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return
+      }
+      e.preventDefault()
+      setOpenPanel('search')
+    }
+    document.addEventListener('keydown', onSlashKey)
+    onCleanup(() => {
+      document.removeEventListener('keydown', onSlashKey)
+    })
+
     if (typeof IntersectionObserver === 'undefined' || !headerRef) return
     const top = parseFloat(window.getComputedStyle(headerRef).top)
     const observer = new IntersectionObserver(
@@ -343,7 +368,9 @@ export default function DashboardHeader(props: DashboardHeaderProps) {
           type="button"
           class={styles.iconBtn}
           classList={{ [styles.iconBtnActive]: openPanel() === 'activity' }}
-          aria-label="Activity"
+          aria-label={
+            unreadActivityCount() > 0 ? `Activity (${unreadActivityCount()} unread)` : 'Activity'
+          }
           aria-expanded={openPanel() === 'activity'}
           aria-haspopup="dialog"
           data-header-panel-trigger=""
@@ -361,6 +388,15 @@ export default function DashboardHeader(props: DashboardHeaderProps) {
               stroke-linecap="round"
               stroke-linejoin="round"
             />
+            <Show when={unreadActivityCount() > 0}>
+              <circle
+                cx="18.5"
+                cy="5.5"
+                r="3"
+                fill="var(--primary)"
+                data-test-id="dashboard-activity-dot"
+              />
+            </Show>
           </svg>
         </button>
 
@@ -418,6 +454,8 @@ export default function DashboardHeader(props: DashboardHeaderProps) {
         {(kind) => (
           <HeaderPanel
             kind={kind()}
+            focus={props.focus}
+            onSelectFocus={props.onSelectFocus}
             onClose={() => {
               closePanel(true)
             }}
