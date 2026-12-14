@@ -14,12 +14,12 @@ import type { Page } from '@playwright/test'
  */
 
 const PAGES = [
-  { name: 'Bills', route: 'bills', rows: 'bill-edit-btn' },
+  { name: 'Bills', route: 'bills', rows: 'recurring-row' },
   {
     name: 'Subscriptions on Bills',
     route: 'bills',
     tab: 'bills-tab-subscriptions',
-    rows: 'sub-menu-btn',
+    rows: 'recurring-row',
   },
   { name: 'Accounts', route: 'accounts', rows: 'account-card' },
   { name: 'Transactions with Recurring open', route: 'transactions', rows: 'recurring-add-row' },

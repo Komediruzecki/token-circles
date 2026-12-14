@@ -1,0 +1,92 @@
+/* Flat theme-aware brand and bill icon tile across Orbit, Calendar, List, and Drawers.
+   Monochrome marks (Apple, GitHub, Resend, Vercel, Notion, ChatGPT, Linear) inherit
+   var(--text-primary) on var(--bg-secondary) + 1px solid var(--border), eliminating both
+   invisible dark-on-dark marks and harsh white sticker squares. */
+
+.tile {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border);
+  color: var(--text-primary, var(--text));
+}
+
+.tileColor {
+  color: var(--brand-light, var(--text-primary, var(--text)));
+}
+
+:global([data-theme='dark']) .tileColor {
+  color: var(--brand-dark, var(--text-primary, var(--text)));
+}
+
+.glyphColor {
+  color: var(--brand-light, var(--text-primary, var(--text)));
+}
+
+:global([data-theme='dark']) .glyphColor {
+  color: var(--brand-dark, var(--text-primary, var(--text)));
+}
+
+.glyphMono {
+  color: var(--text-primary, var(--text));
+}
+
+.mini {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+}
+
+.mini svg {
+  width: 13px;
+  height: 13px;
+  display: block;
+}
+
+.sm {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+}
+
+.sm svg {
+  width: 19px;
+  height: 19px;
+  display: block;
+}
+
+.lg {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+}
+
+.lg svg {
+  width: 23px;
+  height: 23px;
+  display: block;
+}
+
+.paid {
+  opacity: 0.48;
+}
+
+@media (max-width: 768px) {
+  .mini {
+    width: 18px;
+    height: 18px;
+    border-radius: 5px;
+  }
+
+  .mini svg {
+    width: 11px;
+    height: 11px;
+  }
+
+  .sm {
+    width: 34px;
+    height: 34px;
+  }
+}
