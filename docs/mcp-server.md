@@ -202,8 +202,13 @@ profile's rule set can hold four parts an import reads, set with `upsert_bank_im
 - `subAccountPhrases`: more wording that marks a row as a move between a bank account and its own
   sub-account, on top of each bank's built-in wording. A phrase matches the start of a row's
   description without case, and ends where a word ends; `<CCY>` stands for a currency code in
-  capitals and `<name>` for the sub-account's name: `"To <CCY> <name>"`, `"Move to savings"`. At
-  most 100 phrases of up to 120 characters, each with two letters of its own wording at least.
+  capitals and `<name>` for the sub-account's name: `"To <CCY> <name>"`, `"Move to savings"`.
+  Where a phrase ends after `<CCY>` or goes on with `<name>`, the code must end the description or
+  be followed by a word that is not all capitals: `To <CCY>` reads "To EUR Holiday fund" and "To
+  USD" as moves, and "To BOB SMITH" as a payment. A pocket whose name is all capitals ("To EUR
+  SAVINGS") therefore reads as an ordinary row; a phrase that spells it out, `"To EUR SAVINGS"`,
+  covers it. At most 100 phrases of up to 120 characters, each with two letters of its own
+  wording at least.
   Revolut's built-in wording is `To <CCY>`, `From <CCY>`, `To pocket`, `From pocket`,
   `Pro to Personal`, `Personal to Pro`, `Transfer to Revolut Digital Assets` and
   `Transfer from Revolut Digital Assets`; the other banks have none yet. A bank's wording applies
@@ -242,7 +247,9 @@ the reason in words, and whether it is `suggested`, which is what deciding a sec
 suggested" takes. A third kind, `waiting`, names one row: a sub-account row with no account for
 the sub-account and no move to pair with yet. It sits under Sub-account moves, out of totals,
 until an import brings the move that funded it, which links the two and closes the item. A
-waiting item cannot be linked by hand; keep it apart or dismiss it.
+waiting item cannot be linked by hand; keep it apart or dismiss it. When a link with a sub-account
+row comes apart (`unlink_transfer`, or undoing the import that linked it), the row goes back under
+Sub-account moves and waits again, with the same kind of item.
 
 `decide_transfer_review` decides one item by `id`, or every suggested item of a `section`:
 
@@ -256,9 +263,12 @@ waiting item cannot be linked by hand; keep it apart or dismiss it.
 
 `unlink_transfer` splits a transfer that holds two source records back into two rows: the kept
 row as it was before linking, wherever it still reads as linking left it, and the second row read
-again from its source with today's rules. The pair is then kept apart. Both tools run as a dry run
-unless `dryRun: false` is sent. Undoing an import takes its links apart first, so the other
-import's row stays whole.
+again from its source with today's rules, the rule set's sub-account phrases and the account's bank
+included. The pair is then kept apart. A row that comes back as a sub-account row waits again in
+the transfers to check, under Sub-account moves; the category is made, out of totals, if the
+profile has none. Both tools run as a dry run unless `dryRun: false` is sent (a dry run shows such
+a row's category as null until it is made). Undoing an import takes its links apart first, so the
+other import's row stays whole.
 
 To bring back rows that were deleted in the app without undoing their whole import, call
 `list_deleted_sources` to see them and their ids, then `restore_deleted_sources` with `ids`, or
