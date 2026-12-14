@@ -40,6 +40,7 @@ import { gaugeInTail, hasFixedSpot, loadWidgetPrefs } from '../core/dashboardWid
 import { entityVersion } from '../core/dataVersions'
 import { gettingStartedKnown, gettingStartedRecord } from '../core/gettingStarted'
 import { useGuidance } from '../core/guidance'
+import { setHashParam } from '../core/hashRoute'
 import { withinTime } from '../core/loadFailure'
 import { gatedSource, refetchOnActive } from '../core/pageVisibility'
 import { usePeriod } from '../core/periodStore'
@@ -122,22 +123,11 @@ export default function Dashboard() {
     return parseTagIdParam(params.get('tag') ?? params.get('tagId'))
   }
   const [selectedTagId, setSelectedTagId] = createSignal<number | null>(readDashboardHashTagId())
-  // The tag joins whatever else the address holds: the period store keeps the period there
-  // (`#dashboard?period=2026-07&tag=3`), and a replaceState fires no hashchange to put it back.
+  // The tag joins whatever else the address holds, the period beside it
+  // (`#dashboard?period=2026-07&tag=3`); `tagId`, which an older link may carry, gives way to it.
   const syncDashboardTagHash = (id: number | null) => {
-    const raw = window.location.hash.replace(/^#/, '')
-    const q = raw.indexOf('?')
-    const route = q < 0 ? raw : raw.slice(0, q)
-    if (route !== '' && route !== 'dashboard') return
-    const params = new URLSearchParams(q < 0 ? '' : raw.slice(q + 1))
-    params.delete('tagId')
-    if (id !== null) params.set('tag', String(id))
-    else params.delete('tag')
-    const query = params.toString()
-    const next = query ? `#dashboard?${query}` : '#dashboard'
-    if (window.location.hash !== next) {
-      history.replaceState(history.state, '', next)
-    }
+    setHashParam('dashboard', 'tagId', null)
+    setHashParam('dashboard', 'tag', id === null ? null : String(id))
   }
   const onDashboardHashChange = () => {
     const raw = window.location.hash.replace(/^#/, '')
@@ -149,6 +139,9 @@ export default function Dashboard() {
     }
     const fromHash = readDashboardHashTagId()
     if (fromHash !== null) setSelectedTagId(fromHash)
+    // A link to the page alone (the menu's `#dashboard`) leaves the filter on: put it back on the
+    // address, as the period store does for the period, so a reload keeps it.
+    syncDashboardTagHash(selectedTagId())
   }
   window.addEventListener('hashchange', onDashboardHashChange)
   onCleanup(() => {
