@@ -65,6 +65,10 @@ Every tool takes an optional `profileId`, defaulting to the token's profile.
 | `list_transfer_reviews`    | read   | Pairs of rows an import may have recorded twice, waiting for a decision          |
 | `decide_transfer_review`   | write  | Link, keep apart or dismiss one pair, or a section as suggested (dry run first)  |
 | `unlink_transfer`          | write  | Split a linked transfer back into two rows (dry run first)                       |
+| `list_anchors`             | read   | An account's balance checks, each with its computed balance, drift and period    |
+| `add_anchors`              | write  | Save one or many booked balances as balance checks (dry run first)               |
+| `accept_anchor`            | write  | Accept the drift of one balance check                                            |
+| `list_balance_checks`      | read   | Balance checks whose drift is past their account's tolerance                     |
 | `get_bank_import_rules`    | read   | Read account-synced bank-import category and transfer rules, and the sheet parts |
 | `upsert_bank_import_rules` | write  | Merge or replace bank-import rules and sheet parts (with dry-run preview)        |
 | `test_bank_import_rules`   | read   | Dry-run rules against samples or recent uncategorized rows                       |
@@ -270,6 +274,12 @@ profile has none. Both tools run as a dry run unless `dryRun: false` is sent (a 
 a row's category as null until it is made). Undoing an import takes its links apart first, so the
 other import's row stays whole.
 
+Linking, unlinking, an import that links a row into a stored one, and undoing an import's links
+each check that the rows they read are still there with the values they read (type, amounts,
+accounts, dates and the last change). When another device edited or deleted one in between, the
+call writes nothing and answers 409 with "These rows were changed on another device. Reload and
+try again." `undo_import` then keeps the import, so it can run again.
+
 To bring back rows that were deleted in the app without undoing their whole import, call
 `list_deleted_sources` to see them and their ids, then `restore_deleted_sources` with `ids`, or
 with `all: true`. The Import page does the same under Deleted rows your imports skip, with Import
@@ -291,6 +301,45 @@ Supported formats are CSV and XLSX. For a PDF statement, parse it yourself and c
 API imports read the profile's synced rules: the keyword and transfer rules the Import page's
 rules editor saves, and the sheet parts above. Rules a browser kept before rules were synced reach
 the Worker only once that browser saves them.
+
+### Balance checks
+
+A balance check (an anchor) is an account's booked balance at the end of one day: from a
+statement, the bank or the person. The account's balance is its latest check plus the rows dated
+after it. A row dated on or before the latest check no longer moves the balance; it changes that
+check's drift instead. A transfer counts on its date for the account it leaves and on its
+`transfer_date` (or its date) for the account it reaches.
+
+- **Drift** is a check's balance minus what the rows computed for its day from the check before.
+  It is worked out when read, so a row added later changes it. The first check has none.
+- **Opening.** Every account has an opening check with source `migrated`, worked out from its
+  starting balance so that no balance changed when checks arrived. It is where counting starts,
+  and it is never flagged or accepted.
+- **Tolerance.** A check saved with a drift past its account's `drift_tolerance` (0.01 unless
+  set) is listed by `list_balance_checks` until accepted. `drift_check: 0` turns that off;
+  brokerage accounts (`ib`, `investment`, `retirement`) start with it off. Both are fields of
+  `create_account` and the account routes.
+- **Holds** sit beside the balance as `available` (booked minus holds) and never count as drift.
+
+`add_anchors` saves up to 500 checks for one account and runs as a dry run unless `dryRun: false`
+is sent: read each check's drift first. A second check for the same day replaces the first.
+`accept_anchor` accepts one check's drift: it stays recorded on the check, as a dated line in the
+account's register, out of spending and income. No transaction is written for it.
+
+Changing a row inside a checked period asks first. Editing or deleting a row dated on or before
+an accepted check (a transfer by each side's own date) answers 409 with `code:
+"anchor_check_changes"`, the change per check, and a question such as "This changes your 14 Oct
+2026 check by 12.40. Change it anyway?". Send the same change again with `confirmCheckChange:
+true` in the body, or `?confirmCheckChange=true` on a delete, to go ahead. An import still brings
+in rows dated inside a checked period; its answer's `check_changes` says which checks they change
+and by how much, with their transaction ids.
+
+The routes are `GET`, `POST /api/accounts/:id/anchors` (one check as the body, or `{ anchors:
+[...] }`, with `dryRun`), `PUT` and `DELETE /api/accounts/:id/anchors/:anchorId`, `POST
+/api/accounts/:id/anchors/:anchorId/accept` and `GET /api/balance-checks`. `POST
+/api/accounts/:id/history` (Enter today's balance) saves today's check as well as the history
+entry, and `GET /api/accounts` gives each account its latest check (`anchor_date`,
+`anchor_balance`, `anchor_source`) and how many of its checks are flagged (`flagged_anchors`).
 
 ## Analysing locally
 
