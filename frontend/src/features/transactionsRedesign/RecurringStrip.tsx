@@ -166,15 +166,21 @@ export default function RecurringStrip(props: RecurringStripProps) {
 
   return (
     <section class={styles.recurringCard} data-test-id="recurring-strip">
-      <button
-        type="button"
-        class={styles.recurringToggle}
-        aria-expanded={expanded()}
+      <div
+        class={styles.recurringHeader}
         onClick={() => {
           setExpanded(!expanded())
         }}
       >
-        <span class={styles.recurringLeft}>
+        <button
+          type="button"
+          class={styles.recurringToggle}
+          aria-expanded={expanded()}
+          onClick={(e) => {
+            e.stopPropagation()
+            setExpanded(!expanded())
+          }}
+        >
           <svg
             width="15"
             height="15"
@@ -189,9 +195,9 @@ export default function RecurringStrip(props: RecurringStripProps) {
             <path d="M9 18l6-6-6-6" stroke-linecap="round" stroke-linejoin="round" />
           </svg>
           <h2 class={styles.recurringHeading}>Recurring Transactions</h2>
-        </span>
+        </button>
         <span class={styles.recurringMeta}>{summaryMeta()}</span>
-      </button>
+      </div>
 
       <Show when={expanded()}>
         <div class={styles.recurringBody}>

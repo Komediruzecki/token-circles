@@ -87,7 +87,17 @@ for (const viewport of [
       await waitForApp(page, 'transactions')
 
       // Typing: the letters go into the search field.
-      const search = page.getByTestId('filter-bar').getByRole('textbox').first()
+      const mobileSearchToggle = page.getByTestId('transactions-mobile-search-toggle')
+      const desktopSearch = page.getByTestId('transactions-search-input')
+      let search
+      if (await mobileSearchToggle.isVisible()) {
+        await mobileSearchToggle.click()
+        search = page.getByTestId('transactions-mobile-search-input')
+      } else if (await desktopSearch.isVisible()) {
+        search = desktopSearch
+      } else {
+        search = page.getByTestId('filter-bar').getByRole('textbox').first()
+      }
       await search.click()
       await page.keyboard.type('nt')
       await expect(search).toHaveValue('nt')

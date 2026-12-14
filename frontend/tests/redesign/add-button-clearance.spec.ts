@@ -103,11 +103,18 @@ test.describe('the add button never sits on the page data, on a 390 px phone', (
     })
   }
 
-  test('Transactions with its table scrolled to the far end: the row tools stop clear of the button', async ({
+  test('Transactions on a 390 px phone avoids sideways-scrolling tables and stays clear of the button', async ({
     page,
   }) => {
     await openPage(page, PAGES[3])
-    expect(await scrollSidewaysToEnd(page), 'a table that scrolls sideways').toBeGreaterThan(0)
+    expect(
+      await scrollSidewaysToEnd(page),
+      'redesigned transactions avoids sideways-scrolling tables on 390 px'
+    ).toBe(0)
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth + 1
+    )
+    expect(overflow, 'no horizontal document overflow at 390 px').toBe(true)
     const sweep = await sweepUnderAddButton(page)
     expect(sweep.controlHits).toEqual([])
     expect(sweep.end).toEqual(nothingAtTheEnd)
