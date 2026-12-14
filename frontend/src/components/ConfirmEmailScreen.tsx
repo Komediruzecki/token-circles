@@ -227,7 +227,9 @@ export default function ConfirmEmailScreen(props: {
         <div class={styles.footer}>
           <SupportContact />
           <LegalLinks />
-          <span class={styles.version}>v{displayVersion()}</span>
+          <Show when={import.meta.env.MODE !== 'production'}>
+            <span class={styles.version}>v{displayVersion()}</span>
+          </Show>
         </div>
       </div>
     </div>
