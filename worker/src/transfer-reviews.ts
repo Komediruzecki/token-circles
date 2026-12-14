@@ -16,6 +16,7 @@ import { calendarDateIn } from '../../shared/calendarDate';
 import {
   decisionTargets,
   emptyDecisionResult,
+  heldRowsOfDecidedPair,
   heldRowWaitingItem,
   planReviewLink,
   planUnlink,
@@ -258,6 +259,14 @@ async function decide(
           ).bind(action === 'keep_apart' ? 'kept_apart' : 'dismissed', pid, ...group)
         );
       }
+      // The held sub-account rows the pairs let go of wait again, in the same batch.
+      statements.push(
+        ...(await heldRowsWaitAgain(
+          DB,
+          pid,
+          targets.map((t) => t.review)
+        ))
+      );
       await DB.batch(statements);
     }
     if (action === 'keep_apart') result.kept_apart = ids;
@@ -333,6 +342,51 @@ async function decide(
     );
   }
   return { status: 200, body: result };
+}
+
+/**
+ * A pair kept apart or dismissed lets go of its held sub-account rows: each waits again for the
+ * move that funded it, unless an item is stored for its source (shared/transferReviews.ts
+ * heldRowsOfDecidedPair). The reason reads the profile's link settings, as an unlink's does.
+ */
+async function heldRowsWaitAgain(
+  DB: D1Database,
+  pid: number,
+  reviews: readonly TransferReviewRow[]
+): Promise<D1PreparedStatement[]> {
+  const pairs = reviews.filter((review) => review.status === 'open' && review.kind !== 'waiting');
+  if (pairs.length === 0) return [];
+  const transactions = await transactionsById(
+    DB,
+    pid,
+    pairs.flatMap((review) => [review.first_transaction_id, review.second_transaction_id])
+  );
+  const categories = new Map(
+    (
+      await db.all<{ id: number; name: string }>(
+        DB,
+        'SELECT id, name FROM categories WHERE profile_id = ?',
+        pid
+      )
+    ).map((c) => [c.id, c.name])
+  );
+  const held = pairs.flatMap((review) =>
+    heldRowsOfDecidedPair(review, transactions, (id) =>
+      id === null ? '' : (categories.get(id) ?? '')
+    )
+  );
+  if (held.length === 0) return [];
+  const rules = await loadProfileBankImportRules(DB, pid);
+  const fromRules = importOptionsWithRules(rules.spec, {
+    handling: { mirroredMoves: 'keep-both' },
+  });
+  return waitingStatements(
+    DB,
+    pid,
+    held,
+    effectiveLinkSettings(fromRules.handling),
+    rowsStillAsRead([], pid)
+  );
 }
 
 /** A decision on one open item; for a card top-up, on the others of its route too when asked. */

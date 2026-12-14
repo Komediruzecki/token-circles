@@ -277,6 +277,49 @@ async function unlinkedPocketRow(
   return pocket!.id as number;
 }
 
+/**
+ * Two moves on Spending the rule set reads as held sub-account rows, each with a Checking row four
+ * days away: too far apart to link, so each waits as a pair to check and neither waits alone.
+ */
+async function heldInPairs(api: ContractApi, expect: Expect) {
+  await rules(api, expect, { subAccountPhrases: ['Move to <name>'] });
+  const spending = await account(api, expect, 'Spending', 500);
+  await account(api, expect, 'Checking', 1000);
+  const body = await run(
+    api,
+    expect,
+    [
+      ['2026-10-14', 'Move to Rainy day', '-80.00', '', 'Spending', 'Expense', ''],
+      ['2026-10-18', 'From spending', '80.00', '', 'Checking', 'Income', ''],
+      ['2026-10-20', 'Move to Holiday', '-45.50', '', 'Spending', 'Expense', ''],
+      ['2026-10-24', 'Spending top-up', '45.50', '', 'Checking', 'Income', ''],
+    ],
+    { categoryTypes: { Checking: 'account', Spending: 'account' }, importId: 'l4a-pairs' }
+  );
+  expect(body).toMatchObject({ imported: 4, linked: 0, to_check: 2 });
+  const listed = await toCheck(api, expect);
+  expect(listed.counts).toEqual({ pair: 2, card_wallet: 0, waiting: 0 });
+  const pairOf = (description: string): Json => {
+    const found = listed.items.find((item: Json) =>
+      item.rows.some((row: Json) => row.description === description)
+    );
+    expect(found, `the pair with ${description}`).toBeDefined();
+    return found;
+  };
+  return { spending, rainy: pairOf('Move to Rainy day'), holiday: pairOf('Move to Holiday') };
+}
+
+async function decideItem(
+  api: ContractApi,
+  expect: Expect,
+  id: number,
+  action: string
+): Promise<Json> {
+  const reply = await api.post(`/api/transfer-reviews/${id}/decide`, { action });
+  expectOk(expect, reply, 'POST /api/transfer-reviews/:id/decide');
+  return reply.body;
+}
+
 export const importReadings = [
   scenario(
     'a name the rule set calls excluded files its rows under a category made out of totals, once',
@@ -742,4 +785,86 @@ export const importReadings = [
     });
     await unlinkedPocketRow(api, expect, spending, 'To EUR Holiday');
   }),
+  scenario(
+    'keeping apart or dismissing a pair gives its held sub-account row its waiting item back',
+    async (api, expect) => {
+      const { spending, rainy, holiday } = await heldInPairs(api, expect);
+      const heldRow = (pair: Json, description: string) =>
+        pair.rows.find((row: Json) => row.description === description);
+      const rainyRow = heldRow(rainy, 'Move to Rainy day');
+      const holidayRow = heldRow(holiday, 'Move to Holiday');
+
+      expect(await decideItem(api, expect, rainy.id, 'keep_apart')).toMatchObject({
+        kept_apart: [rainy.id],
+      });
+      expect(await decideItem(api, expect, holiday.id, 'dismiss')).toMatchObject({
+        dismissed: [holiday.id],
+      });
+
+      // Each held row waits again for the move that funded it, as the import would have left it
+      // had nothing paired with it.
+      const listed = await toCheck(api, expect);
+      expect(listed.counts).toEqual({ pair: 0, card_wallet: 0, waiting: 2 });
+      const waitingFor = (transactionId: number): Json =>
+        listed.items.find((item: Json) => item.rows[0].transaction_id === transactionId);
+      expect(waitingFor(rainyRow.transaction_id)).toMatchObject({
+        kind: 'waiting',
+        reasons: ['sub_account'],
+        proposal: {
+          from_account_id: spending,
+          to_account_id: null,
+          amount: 80,
+          currency: 'EUR',
+          date: '2026-10-14',
+          description: 'Move to Rainy day',
+        },
+      });
+      expect(waitingFor(holidayRow.transaction_id)).toMatchObject({
+        kind: 'waiting',
+        proposal: { from_account_id: spending, amount: 45.5, date: '2026-10-20' },
+      });
+      expect(waitingFor(rainyRow.transaction_id).reason).toContain(
+        'sub-account you have no account for'
+      );
+      // The rows are as they were: two held rows out of totals, two incomes.
+      expect(await read(api, expect, '/api/dashboard?month=10&year=2026')).toMatchObject({
+        totalIncome: 125.5,
+        totalExpenses: 0,
+      });
+    }
+  ),
+
+  scenario(
+    'keeping apart a pair whose held row already waits leaves that one waiting item as it was',
+    async (api, expect) => {
+      await account(api, expect, 'Revolut', 1000);
+      await account(api, expect, 'Checking', 1000);
+      await importRevolut(
+        api,
+        expect,
+        [
+          'Transfer,Current,2026-10-14 09:12:00,2026-10-14 09:12:01,From EUR Rainy day,200.00,0.00,EUR,COMPLETED,1200.00',
+        ],
+        { Revolut: 'account' }
+      );
+      const [waiting] = (await toCheck(api, expect)).items;
+      expect(waiting).toMatchObject({ kind: 'waiting' });
+      // A Checking row four days earlier pairs with the held row, too far apart to link.
+      await run(
+        api,
+        expect,
+        [['2026-10-10', 'Transfer to Revolut', '-200.00', '', 'Checking', 'Expense', '']],
+        { categoryTypes: { Checking: 'account', Revolut: 'account' }, importId: 'l4a-checking' }
+      );
+      const before = await toCheck(api, expect);
+      expect(before.counts).toEqual({ pair: 1, card_wallet: 0, waiting: 1 });
+      const pair = before.items.find((item: Json) => item.kind === 'pair');
+
+      await decideItem(api, expect, pair.id, 'keep_apart');
+
+      const listed = await toCheck(api, expect);
+      expect(listed.counts).toEqual({ pair: 0, card_wallet: 0, waiting: 1 });
+      expect(said(listed.items[0])).toEqual(said(waiting));
+    }
+  ),
 ];

@@ -20,6 +20,7 @@ import {
 import {
   decisionTargets,
   emptyDecisionResult,
+  heldRowsOfDecidedPair,
   heldRowWaitingItem,
   planReviewLink,
   planUnlink,
@@ -115,6 +116,33 @@ async function openReviews(pid: number, kind?: string): Promise<TransferReviewRo
   return rows.filter((row) => row.status === 'open' && (kind === undefined || row.kind === kind))
 }
 
+/**
+ * The held sub-account rows the pairs in `reviews` let go of when kept apart or dismissed, as the
+ * Worker reads them (worker/src/transfer-reviews.ts heldRowsWaitAgain), and the link settings
+ * their waiting items' reason reads.
+ */
+async function heldRowsWaitAgain(
+  pid: number,
+  reviews: readonly TransferReviewRow[]
+): Promise<{ rows: Array<HeldRow & { transactionId: number }>; settings: LinkSettings }> {
+  const pairs = reviews.filter((review) => review.status === 'open' && review.kind !== 'waiting')
+  if (pairs.length === 0) return { rows: [], settings: effectiveLinkSettings({}) }
+  const transactions = await transactionsById(
+    pid,
+    pairs.flatMap((review) => [review.first_transaction_id, review.second_transaction_id])
+  )
+  const env = await rereadEnv(pid)
+  const names = new Map(env.categories.map((c) => [c.id, c.name]))
+  return {
+    rows: pairs.flatMap((review) =>
+      heldRowsOfDecidedPair(review, transactions, (id) =>
+        id === null ? '' : (names.get(id) ?? '')
+      )
+    ),
+    settings: effectiveLinkSettings(env.options.handling),
+  }
+}
+
 // ── GET /transfer-reviews ──
 export async function transferReviewsList(headers?: HeadersInit): Promise<Response> {
   const pid = await writeProfileIdFromHeaders(headers)
@@ -144,6 +172,10 @@ async function decide(
   if (action !== 'link') {
     const ids = targets.map((t) => t.review.id)
     if (!dryRun && ids.length > 0) {
+      const waitAgain = await heldRowsWaitAgain(
+        pid,
+        targets.map((t) => t.review)
+      )
       const tx = db.transaction(REVIEWS_STORE, 'readwrite')
       for (const id of ids) {
         const row = (await tx.store.get(id)) as Row | undefined
@@ -153,6 +185,10 @@ async function decide(
           status: action === 'keep_apart' ? 'kept_apart' : 'dismissed',
           decided_at: now,
         })
+      }
+      // The held sub-account rows the pairs let go of wait again, in the same transaction.
+      for (const held of waitAgain.rows) {
+        await addWaiting(tx.store, pid, held, held.transactionId, waitAgain.settings, now)
       }
       await tx.done
     }
