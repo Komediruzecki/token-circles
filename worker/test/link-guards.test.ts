@@ -10,6 +10,8 @@
  */
 import { env } from 'cloudflare:test';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { processFiles } from '../../shared/bankImport/process';
+import { autoDetectMapping } from '../../shared/importMapping';
 import { ROWS_CHANGED } from '../../shared/rowGuard';
 import { executeImport } from '../src/routes/imports';
 import { importBatchDeletes } from '../src/routes/import-logs';
@@ -310,5 +312,110 @@ describe("undoing an import's links (undoLinksOfImport)", () => {
     expect(await rows()).toEqual([{ ...transfer, amount: 265 }]);
     expect(await sources()).toHaveLength(2);
     expect((await reviews()).map((r) => r.status)).toEqual(['linked']);
+  });
+});
+
+/**
+ * A pocket move linked into the other account's row reads back, when the link comes apart, as a
+ * held sub-account row under Sub-account moves, a category the profile does not have yet. The
+ * category is part of the guarded write: a refused unlink or undo makes none.
+ */
+describe('a held row coming back from a refused unlink makes no category (L4a)', () => {
+  const PLAN_READ = /^SELECT id, name, type FROM categories WHERE profile_id = \?$/;
+  const REVOLUT_HEADER =
+    'Type,Product,Started Date,Completed Date,Description,Amount,Fee,Currency,State,Balance';
+
+  /** Everyday's income row first, then a Revolut pocket move that links into it. */
+  async function pocketLinkedIntoEveryday() {
+    await realDb
+      .prepare(
+        'INSERT INTO accounts (name, type, currency, balance, starting_balance, profile_id) VALUES (?, ?, ?, ?, ?, ?)'
+      )
+      .bind('Revolut', 'giro', 'EUR', 1000, 1000, PROFILE)
+      .run();
+    await run(
+      [['2026-10-15', 'From Revolut Holiday', '150.00', '', 'Everyday', 'Income', '']],
+      'guards-everyday'
+    );
+    const lines = [
+      'Transfer,Current,2026-10-14 09:12:00,2026-10-14 09:12:01,To EUR Holiday,-150.00,0.00,EUR,COMPLETED,850.00',
+    ];
+    const read = await processFiles([
+      {
+        filename: 'account-statement.csv',
+        bytes: new TextEncoder().encode([REVOLUT_HEADER, ...lines].join('\n')),
+        targetAccount: 'Revolut',
+      },
+    ]);
+    const { status, body } = await executeImport(realDb, PROFILE, {
+      rows: read.rows,
+      mapping: autoDetectMapping(read.headers),
+      sourceRows: read.sourceRows,
+      occurrences: read.occurrences,
+      statementAccounts: read.statementAccounts,
+      statementBanks: read.statementBanks,
+      categoryTypes: { Revolut: 'account', Everyday: 'account' },
+      defaultCurrency: 'EUR',
+      source: { kind: 'csv', ref: 'account-statement.csv', statement: true },
+      importId: 'guards-revolut',
+      today: '2026-10-20',
+    });
+    expect(status).toBe(200);
+    expect(body).toMatchObject({ imported: 0, linked: 1 });
+    const [transfer] = await rows();
+    expect(transfer.type).toBe('transfer');
+    expect(await categoryNames()).not.toContain('Sub-account moves');
+    return transfer;
+  }
+
+  async function categoryNames(): Promise<string[]> {
+    const { results } = await env.DB.prepare(
+      'SELECT name FROM categories WHERE profile_id = ? ORDER BY id'
+    )
+      .bind(PROFILE)
+      .all<{ name: string }>();
+    return results.map((c) => c.name);
+  }
+
+  it('an unlink refused because the linked row changed leaves no Sub-account moves category', async () => {
+    const transfer = await pocketLinkedIntoEveryday();
+    const racing = dbWithStep(realDb, PLAN_READ, editAmount(transfer.id, 155));
+    const outcome = await unlinkTransfer(racing.db, PROFILE, transfer.id, false);
+    expect(racing.ran()).toBe(true);
+    expect(outcome).toEqual({ status: 409, body: { error: ROWS_CHANGED } });
+    expect(await categoryNames()).not.toContain('Sub-account moves');
+    expect(await rows()).toEqual([{ ...transfer, amount: 155 }]);
+  });
+
+  it('an undo refused because the linked row changed leaves no Sub-account moves category', async () => {
+    const transfer = await pocketLinkedIntoEveryday();
+    const racing = dbWithStep(realDb, PLAN_READ, editAmount(transfer.id, 155));
+    const undone = await importBatchDeletes(racing.db, PROFILE, 'guards-everyday');
+    expect(racing.ran()).toBe(true);
+    expect(undone).toMatchObject({ deleted: 0, changedElsewhere: true });
+    expect(await categoryNames()).not.toContain('Sub-account moves');
+    expect(await rows()).toEqual([{ ...transfer, amount: 155 }]);
+  });
+
+  it('an unlink that goes through makes the category and files the pocket row under it', async () => {
+    const transfer = await pocketLinkedIntoEveryday();
+    const outcome = await unlinkTransfer(realDb, PROFILE, transfer.id, false);
+    expect(outcome.status).toBe(200);
+    const { results } = await env.DB.prepare(
+      "SELECT id FROM categories WHERE profile_id = ? AND name = 'Sub-account moves'"
+    )
+      .bind(PROFILE)
+      .all<{ id: number }>();
+    expect(results).toHaveLength(1);
+    const made = results[0].id;
+    const body = outcome.body as {
+      rebuilt_transaction_id: number;
+      rebuilt: { category_id: number };
+    };
+    expect(body.rebuilt.category_id).toBe(made);
+    const pocket = await env.DB.prepare('SELECT category_id FROM transactions WHERE id = ?')
+      .bind(body.rebuilt_transaction_id)
+      .first<{ category_id: number }>();
+    expect(pocket?.category_id).toBe(made);
   });
 });

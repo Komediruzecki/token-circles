@@ -472,7 +472,7 @@ async function unlinkContext(
       currency: row.currency,
       account_id: accountOf(row.account),
       transfer_account_id: accountOf(row.transferAccount),
-      // A held row's category not made yet is made on the real run (heldCategoryFor).
+      // A held row's category not made yet is made on the real run (heldCategoryStatement).
       category_id: row.category !== null && 'id' in row.category ? row.category.id : null,
     },
     held: unlinkHeldRows({ plan, transaction, keptCategoryId: keptCategory, row, categories }),
@@ -483,24 +483,44 @@ async function unlinkContext(
 /**
  * The second row's category when it comes back as a held sub-account row the profile has no
  * category for yet: SUB_ACCOUNT_CATEGORY, made as an import makes it, out of totals. Without it
- * the row would count as income or spending.
+ * the row would count as income or spending. It goes first in the guarded batch, so a write the
+ * guard refuses makes no category; the rebuilt row reads its id in the same batch
+ * (rebuiltCategory).
  */
-async function heldCategoryFor(DB: D1Database, pid: number, ctx: UnlinkContext): Promise<void> {
+function heldCategoryStatement(
+  DB: D1Database,
+  pid: number,
+  ctx: UnlinkContext,
+  guard: Guard
+): D1PreparedStatement | null {
   const held = ctx.held.rebuilt;
-  if (!held || !ctx.held.makeHeldCategory) return;
-  const made = await DB.prepare(
-    'INSERT INTO categories (name, type, color, icon, kind, profile_id, exclude_from_totals) VALUES (?, ?, ?, ?, ?, ?, 1)'
-  )
-    .bind(
-      SUB_ACCOUNT_CATEGORY,
-      held.type,
-      NEW_CATEGORY_COLORS[0],
-      getCategoryIcon(SUB_ACCOUNT_CATEGORY),
-      held.type === 'expense' ? kindForName(SUB_ACCOUNT_CATEGORY) : null,
-      pid
-    )
-    .run();
-  ctx.rebuilt.category_id = Number(made.meta?.last_row_id) || null;
+  if (!held || !ctx.held.makeHeldCategory) return null;
+  return DB.prepare(
+    `INSERT INTO categories (name, type, color, icon, kind, profile_id, exclude_from_totals)
+      SELECT ?, ?, ?, ?, ?, ?, 1 WHERE ${guard.sql}`
+  ).bind(
+    SUB_ACCOUNT_CATEGORY,
+    held.type,
+    NEW_CATEGORY_COLORS[0],
+    getCategoryIcon(SUB_ACCOUNT_CATEGORY),
+    held.type === 'expense' ? kindForName(SUB_ACCOUNT_CATEGORY) : null,
+    pid,
+    ...guard.binds
+  );
+}
+
+/**
+ * The rebuilt row's category in its insert: the one heldCategoryStatement made earlier in the
+ * same batch, or the one planned.
+ */
+function rebuiltCategory(pid: number, ctx: UnlinkContext): { sql: string; binds: unknown[] } {
+  const held = ctx.held.rebuilt;
+  if (!held || !ctx.held.makeHeldCategory) return { sql: '?', binds: [ctx.rebuilt.category_id] };
+  return {
+    sql: `(SELECT id FROM categories WHERE profile_id = ? AND name = ? AND type = ?
+            ORDER BY id DESC LIMIT 1)`,
+    binds: [pid, SUB_ACCOUNT_CATEGORY, held.type],
+  };
 }
 
 /**
@@ -597,19 +617,21 @@ function rebuiltRowStatements(
   guard: Guard
 ): D1PreparedStatement[] {
   const { row, rebuilt, plan } = ctx;
+  const category = rebuiltCategory(pid, ctx);
   return [
     DB.prepare(
       `INSERT INTO transactions (description, amount, date, beneficiary, payor, category_id,
           currency, amount_local, means_of_payment, exchange_rate, type, notes, profile_id,
           account_id, transfer_account_id, import_id, reconciled, reconciled_at)
-        SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE ${guard.sql}`
+        SELECT ?, ?, ?, ?, ?, ${category.sql}, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+         WHERE ${guard.sql}`
     ).bind(
       row.description,
       row.amount,
       row.date,
       row.beneficiary,
       row.payor,
-      rebuilt.category_id,
+      ...category.binds,
       row.currency,
       row.amountLocal,
       row.meansOfPayment,
@@ -712,11 +734,13 @@ export async function unlinkTransfer(
       },
     };
   }
-  await heldCategoryFor(DB, pid, ctx);
   // Every statement checks the linked row is still as it was read (shared/rowGuard.ts); the kept
-  // row's update, which changes it, goes last. When that one changed nothing, nothing did.
+  // row's update, which changes it, goes last. When that one changed nothing, nothing did: not
+  // even the held row's category, made first.
   const guard = rowsStillAsRead([rowAsRead(transaction)], pid);
+  const category = heldCategoryStatement(DB, pid, ctx, guard);
   const statements = [
+    ...(category ? [category] : []),
     ...rebuiltRowStatements(DB, pid, ctx, guard),
     plan.recordId !== null
       ? DB.prepare(
@@ -764,7 +788,8 @@ export async function unlinkTransfer(
   if (!landed(results, statements.length - 1)) {
     return { status: 409, body: { error: ROWS_CHANGED } };
   }
-  const rebuiltId = Number(results[0]?.meta?.last_row_id) || null;
+  if (category) ctx.rebuilt.category_id = Number(results[0]?.meta?.last_row_id) || null;
+  const rebuiltId = Number(results[category ? 1 : 0]?.meta?.last_row_id) || null;
   const reviewId =
     plan.recordId ??
     (
@@ -850,12 +875,14 @@ export async function undoLinksOfImport(
       ];
       moved = landed(await DB.batch(statements), statements.length - 1);
     } else {
-      await heldCategoryFor(DB, pid, ctx);
+      // The held row's category first, when it needs one; the source's move lands after the row.
+      const category = heldCategoryStatement(DB, pid, ctx, guard);
       const statements = [
+        ...(category ? [category] : []),
         ...rebuiltRowStatements(DB, pid, ctx, guard),
         ...waitingStatements(DB, pid, [ctx.held.rebuilt], ctx.linkSettings, guard),
       ];
-      moved = landed(await DB.batch(statements), 1);
+      moved = landed(await DB.batch(statements), category ? 2 : 1);
     }
     if (!moved) return { accounts: touched, changedElsewhere: true };
     touched.push(...contextAccounts(ctx));
