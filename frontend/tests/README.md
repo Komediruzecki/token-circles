@@ -1,8 +1,8 @@
 # E2E test conventions
 
 Playwright end-to-end tests live here. They run against the built SPA proxied to the
-backend (see `playwright.config.ts`). CI runs the `@smoke` subset on pull requests and the
-full suite on `main`.
+backend (see `playwright.config.ts`). CI runs the full suite on pull requests and on `main`;
+the `@smoke` subset (`pnpm -C frontend run test:e2e:smoke`) is a quick check to run locally.
 
 ## Select by `data-test-id`, not by copy
 
