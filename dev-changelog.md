@@ -9,6 +9,59 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
+### Import: three readings the import got wrong (L2b)
+
+- **The rule-set role `excluded`** (`NAME_ROLES`, `ImportValueType`). A row whose Category value is
+  typed `excluded` (Map columns' fourth pill, or the rule set's `nameRoles` for a name the request
+  does not type, as `/api/v1/import`, `create_transactions` and the e-mail import send) keeps its
+  type from its Type column or its amount's sign and files under that category. A category the
+  import creates for it is inserted with `exclude_from_totals = 1` (`PlannedCategory.excludeFromTotals`,
+  both runtimes). An existing category of that name with the switch off is never changed: the plan
+  carries an `excluded_counted` issue (group `notes`) with `category: { id, name }` and an
+  `action` labelled Turn it on that sends `PUT /api/categories/:id` with
+  `{ exclude_from_totals: true }`; the preview's findings and the after-import card run it through
+  the category route. No migration. `pickedCategoryTypes` takes it like any other pill. The approval
+  gate still holds: an unticked excluded category is not made.
+- **Rules CSV third column `role`** (`parseRulesCsv`, `formatCategoryRulesCsv(rules, nameRoles)`):
+  `category,keyword,role`, and role-only rows `category,,role`. A two-column file sends no
+  `nameRoles`, so the stored roles stay; the export writes the third column when the rule set has
+  roles. Both runtimes' `/api/import-rules/import` and `/export?format=csv`.
+- **Account beats Type for Income (6.3).** An Income row whose Category and Means of Payment are
+  both accounts is a transfer from the Category account into the Means of Payment account
+  (`income_from_account`, message changed). A named or picked account used as an income's Category
+  is made when the import creates accounts, as for an expense. An Income row whose Means of Payment
+  names no account keeps the swapped reading (`refund_swapped`).
+- **Sub-account moves (6.4b).** `BankAdapter.subAccountPhrases` (`shared/bankImport/subAccounts.ts`,
+  `DEFAULT_SUB_ACCOUNT_PHRASES`): Revolut `To <CCY>`, `From <CCY>`, `To pocket`, `From pocket`,
+  `Pro to Personal`, `Personal to Pro`, `Transfer to Revolut Digital Assets` and
+  `Transfer from Revolut Digital Assets`; every other adapter none. A phrase matches the start of
+  the description, ignoring case, and ends at a word end; `<CCY>` is an ISO 4217 code in capitals,
+  `<name>` one or more words.
+  The rule set's new planner part `subAccountPhrases` (at most 100, 120 characters each, checked by
+  `readSubAccountPhrase`, merged as a case-insensitive union, counted in
+  `diff.subAccountPhrasesChanged`) applies to every row with an account; a bank's defaults apply to
+  rows of its statements (`ProcessResult.statementBanks`, sent as `statementBanks` by the Import page
+  and `/api/v1/import`) and of accounts whose name or `bank_name` names the bank
+  (`accountNamesBank`). A matching income or expense row becomes a transfer to or from the account
+  its description names (`resolveCounterpart` over transfer-rule counterparts and every account
+  name; `sub_account_move`). Without one it is held: filed under the import-made category
+  `Sub-account moves` (`exclude_from_totals = 1`, made whatever `approvedCategories` says, not
+  listed in `newCategories`), offered to the matcher as a signalled, excluded leg, and linked into
+  its funding move when one pairs (auto at 2 days, review to 5). A held row nothing pairs with gets
+  a `transfer_reviews` item of kind `waiting` (one row, `second_*` null, `pair_key`
+  `waiting:<sourceId>`, reason `sub_account`; `sub_account_held`). A later import whose row links
+  into the held row deletes its open waiting item. `GET /api/transfer-reviews` lists waiting items
+  with one row and `counts.waiting`; linking one refuses (409, `TRANSFER_REVIEW_MESSAGES.waiting`);
+  keep apart and dismiss work. `to_check` and the `transfer_review` finding count pairs only.
+  Backups restore waiting items in both runtimes. MCP: `upsert_bank_import_rules` and
+  `get_bank_import_rules` carry `subAccountPhrases`; `test_bank_import_rules` takes candidate
+  `nameRoles` and `subAccountPhrases` and reports `excludedAfter` and `subAccountPhrase` per row.
+- **Import page.** Map columns has the pill Excluded from totals; on screens up to 480px each value
+  is a block (its name, the four types two to a line), measured at 360px: the table is 310px in a
+  310px box, each pill 154x44. The preview's notes show Turn it on for `excluded_counted`; the
+  after-import card has an Excluded from totals row with Turn it on, and its moves row passes the
+  `sub_account_held` finding on.
+
 ### Import: what a delete leaves behind (F3)
 
 - **D1 migration `0047_minimal_tombstones.sql`** recreates `transaction_sources_keep_when_deleted`:
