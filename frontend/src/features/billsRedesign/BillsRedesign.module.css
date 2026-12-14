@@ -1,0 +1,1417 @@
+/* Redesigned Bills & Subscriptions page (Wave-3b, behind core/redesignGate.ts).
+   Zero backdrop-filter, zero neon glow, flat 1px hairlines, strictly camelCase classes,
+   Orbit Dark & Dawn Light token parity, 360px/390px zero horizontal overflow + FAB clearance. */
+
+.billsPage {
+  --cluster-0: #169a6b;
+  --cluster-1: #3b6fe0;
+  --cluster-2: #7c62db;
+  --cluster-3: #c9526c;
+  --cluster-4: #1e88a8;
+}
+
+:global([data-theme='dark']) .billsPage {
+  --cluster-0: #2fb886;
+  --cluster-1: #6e9bff;
+  --cluster-2: #9b82f3;
+  --cluster-3: #e26b82;
+  --cluster-4: #38a8c7;
+}
+
+.billsHeader {
+  align-items: center;
+}
+
+.tabCount {
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.85;
+  margin-left: 4px;
+}
+
+.kpiHeaderNote {
+  font-size: 12px;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+.toneWarn {
+  color: var(--warning-text);
+  font-weight: 500;
+}
+
+.tonePaid {
+  color: var(--success-text);
+  font-weight: 500;
+}
+
+.loadingBlock {
+  height: 180px;
+  border-radius: 8px;
+  background: linear-gradient(
+    90deg,
+    var(--skeleton-base) 25%,
+    var(--skeleton-shine) 50%,
+    var(--skeleton-base) 75%
+  );
+  background-size: 200% 100%;
+}
+
+.errorBanner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+  padding: 12px 16px;
+  border: 1px solid var(--danger-outline);
+  border-radius: 10px;
+  background: var(--danger-bg);
+  color: var(--danger-text);
+  font-size: 13.5px;
+}
+
+.emptyActions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 6px;
+}
+
+/* =====================================================================
+   2-Tier Clustered Orbital Constellation ("Recurring Orbit")
+   ===================================================================== */
+.orbitStage {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.orbitSvg {
+  width: 100%;
+  max-width: 560px;
+  height: auto;
+  display: block;
+  overflow: visible;
+  user-select: none;
+}
+
+.orbitTrack {
+  fill: none;
+  stroke: var(--ring-track);
+  stroke-width: 1.25;
+  stroke-dasharray: 2 6;
+}
+
+.orbitCoreGroup {
+  cursor: pointer;
+  outline: none;
+}
+
+.orbitCoreGroup:focus-visible .orbitCoreRing {
+  stroke-width: 2.4;
+}
+
+.orbitCoreRing {
+  fill: var(--card-bg);
+  stroke: var(--primary);
+  stroke-width: 1.6;
+}
+
+.orbitCoreValue {
+  fill: var(--text-primary, var(--text));
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+.orbitCoreLabel {
+  fill: var(--text-secondary);
+  font-family: var(--font-inter);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  pointer-events: none;
+}
+
+.orbitCoreSub {
+  fill: var(--text-secondary);
+  font-family: var(--font-inter);
+  font-size: 9.5px;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+.clusterGroup {
+  cursor: pointer;
+  outline: none;
+  transition: opacity var(--motion-base, 200ms) var(--ease-standard, cubic-bezier(0.2, 0, 0, 1));
+}
+
+.clusterGroupDimmed {
+  opacity: 0.22;
+}
+
+.clusterFocusRing {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 2;
+  transition: stroke var(--motion-fast, 120ms) var(--ease-standard, cubic-bezier(0.2, 0, 0, 1));
+}
+
+.clusterGroup:focus-visible .clusterFocusRing {
+  stroke: var(--primary);
+}
+
+.clusterAmount {
+  fill: var(--on-primary);
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+.clusterRestLabel {
+  transition: opacity var(--motion-fast, 120ms) var(--ease-standard, cubic-bezier(0.2, 0, 0, 1));
+  pointer-events: none;
+}
+
+.clusterRestTitle {
+  fill: var(--text-primary, var(--text));
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.clusterRestMeta {
+  fill: var(--text-secondary);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.satLayer {
+  transition: opacity var(--motion-base, 200ms) var(--ease-standard, cubic-bezier(0.2, 0, 0, 1));
+}
+
+.satNode {
+  cursor: pointer;
+  outline: none;
+}
+
+.satDisc {
+  fill: var(--bg-secondary);
+  stroke-width: 1.5;
+  transition: fill var(--motion-fast, 120ms) var(--ease-standard, cubic-bezier(0.2, 0, 0, 1));
+}
+
+.satNode:hover .satDisc,
+.satNode:focus-visible .satDisc {
+  fill: var(--surface-hover, var(--card-bg));
+  stroke-width: 2.2;
+}
+
+.satMoreCount {
+  fill: var(--text-primary, var(--text));
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+.satLabelName {
+  fill: var(--text-primary, var(--text));
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.satLabelMeta {
+  fill: var(--text-secondary);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.satLabelWarm {
+  fill: var(--warning-text);
+  font-weight: 600;
+}
+
+.orbitClusterChips {
+  width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+.clusterChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 28px;
+  padding: 0 9px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg-secondary);
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  font-variant-numeric: tabular-nums;
+  transition:
+    border-color var(--motion-fast, 120ms) var(--ease-standard, cubic-bezier(0.2, 0, 0, 1)),
+    color var(--motion-fast, 120ms) var(--ease-standard, cubic-bezier(0.2, 0, 0, 1)),
+    background-color var(--motion-fast, 120ms) var(--ease-standard, cubic-bezier(0.2, 0, 0, 1));
+}
+
+.clusterChip:hover {
+  color: var(--text-primary, var(--text));
+  border-color: color-mix(in oklab, var(--primary) 55%, var(--border));
+}
+
+.clusterChip:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.clusterChipActive {
+  background: var(--primary-bg);
+  border-color: var(--primary);
+  color: var(--text-primary, var(--text));
+  font-weight: 600;
+}
+
+.chipDot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.chipAmount {
+  opacity: 0.85;
+}
+
+/* Mobile-only expanded cluster tray (hidden on desktop so Orbit and Calendar keep equal height) */
+.expandedTray {
+  display: none;
+  width: 100%;
+  margin-top: 12px;
+  padding: 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--bg-secondary);
+  flex-direction: column;
+  gap: 8px;
+}
+
+.expandedTrayHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-primary, var(--text));
+}
+
+.expandedTrayTitle {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.trayClearBtn {
+  min-height: 32px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+
+.expandedTrayList {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.expandedTrayItem {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--card-bg);
+  cursor: pointer;
+  min-height: 44px;
+}
+
+.expandedTrayItem:hover {
+  border-color: var(--primary);
+}
+
+.trayItemLeft {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.trayItemCopy {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.trayItemOpenBtn {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  background: transparent;
+  color: var(--text-primary, var(--text));
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+  border-radius: 4px;
+}
+
+.trayItemOpenBtn:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.trayItemMeta {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.trayItemAmount {
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary, var(--text));
+  white-space: nowrap;
+  min-width: 74px;
+  text-align: right;
+  flex-shrink: 0;
+}
+
+/* =====================================================================
+   Interactive Monthly Calendar
+   ===================================================================== */
+.calHeaderRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+
+.calStepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 32px;
+  padding: 0 3px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg-secondary);
+}
+
+.calStepBtn {
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-secondary);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.calStepBtn:hover {
+  background: var(--surface-hover, var(--card-bg));
+  color: var(--text-primary, var(--text));
+}
+
+.calStepBtn:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.calMonthName {
+  font-size: 13px;
+  font-weight: 600;
+  padding: 0 8px;
+  color: var(--text-primary, var(--text));
+  white-space: nowrap;
+}
+
+.calLoading {
+  padding: 36px 12px;
+  text-align: center;
+  font-size: 13.5px;
+  color: var(--text-secondary);
+}
+
+.calGrid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 1px;
+  background: var(--border);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+  flex: 1 1 auto;
+}
+
+.calDow {
+  background: var(--bg-secondary);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  text-align: center;
+  padding: 7px 2px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.calCell {
+  background: var(--card-bg);
+  min-height: 62px;
+  padding: 5px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  position: relative;
+  text-align: left;
+  border: 0;
+  font-family: inherit;
+  color: inherit;
+}
+
+.calCellEmpty {
+  background: color-mix(in oklab, var(--bg-secondary) 65%, var(--card-bg));
+}
+
+.calCellInteractive {
+  cursor: pointer;
+  transition: background-color var(--motion-fast, 120ms)
+    var(--ease-standard, cubic-bezier(0.2, 0, 0, 1));
+}
+
+.calCellInteractive:hover {
+  background: var(--surface-hover, var(--bg-secondary));
+}
+
+.calCellInteractive:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+  z-index: 1;
+}
+
+.calCellToday {
+  box-shadow: inset 0 0 0 1.5px var(--primary);
+}
+
+.calCellSelected {
+  background: var(--primary-bg);
+}
+
+.calDayTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px;
+}
+
+.calDayNum {
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+  line-height: 1;
+}
+
+.calCellToday .calDayNum {
+  color: var(--primary-text);
+}
+
+.calDayTotal {
+  font-size: 10.5px;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+  display: none;
+}
+
+.calSoonTag {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--warning-text);
+  line-height: 1;
+}
+
+.calFullView .calCell {
+  min-height: 86px;
+  padding: 8px;
+}
+
+.calFullView .calDayTotal {
+  display: inline;
+}
+
+.calIcons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  margin-top: auto;
+  align-items: center;
+}
+
+.calMoreCount {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.calFoot {
+  margin-top: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.mobileUpcomingStrip {
+  display: none;
+}
+
+/* =====================================================================
+   Unified Recurring List & Tools
+   ===================================================================== */
+.subTools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.listToolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 6px;
+  margin-bottom: 12px;
+}
+
+.filterRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  max-width: 100%;
+}
+
+.filterChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 0 11px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg-secondary);
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--motion-fast, 120ms) var(--ease-standard, cubic-bezier(0.2, 0, 0, 1)),
+    color var(--motion-fast, 120ms) var(--ease-standard, cubic-bezier(0.2, 0, 0, 1));
+}
+
+.filterChip:hover {
+  color: var(--text-primary, var(--text));
+}
+
+.filterChip:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.filterChipActive {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--on-primary);
+  font-weight: 600;
+}
+
+.filterChipActive:hover {
+  color: var(--on-primary);
+}
+
+.listTools {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.recurringList {
+  display: flex;
+  flex-direction: column;
+}
+
+.recurringRow {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) auto auto 16px;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 8px;
+  border-bottom: 1px solid var(--border);
+  cursor: pointer;
+  border-radius: 6px;
+  transition: background-color var(--motion-fast, 120ms)
+    var(--ease-standard, cubic-bezier(0.2, 0, 0, 1));
+}
+
+.recurringRow:last-child {
+  border-bottom: 0;
+}
+
+.recurringRow:hover {
+  background: var(--surface-hover, var(--bg-secondary));
+}
+
+.recurringRowHighlighted {
+  background: var(--primary-bg);
+}
+
+.recurringRowPaused {
+  opacity: 0.62;
+}
+
+.rowCopy {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.rowTitleLine {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.rowOpenBtn {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  background: transparent;
+  color: var(--text-primary, var(--text));
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.3;
+  text-align: left;
+  cursor: pointer;
+  min-width: 0;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  border-radius: 4px;
+}
+
+.rowOpenBtn:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.kindBadge {
+  font-size: 12px;
+  font-weight: 500;
+  padding: 1px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg-secondary);
+  color: var(--text-secondary);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.rowMeta {
+  font-size: 12px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rowAmountCol {
+  text-align: right;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  min-width: 82px;
+}
+
+.rowAmount {
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--text-primary, var(--text));
+}
+
+.rowFreq {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--text-secondary);
+}
+
+.rowDue {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.rowDuePaid {
+  color: var(--success-text);
+}
+
+.rowDueSoon {
+  color: var(--warning-text);
+  font-weight: 500;
+}
+
+.rowActionCol {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.quickPayBtn {
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--bg-secondary);
+  color: var(--text-primary, var(--text));
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.quickPayBtn:hover:not(:disabled) {
+  border-color: var(--primary);
+  color: var(--primary-text);
+}
+
+.quickPayBtn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.quickPayBtn:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.paidPill {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--success-text);
+  padding: 0 8px;
+  white-space: nowrap;
+}
+
+.chev {
+  color: var(--text-secondary);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+/* =====================================================================
+   Flat Slide-Over Drawer (Desktop 420px) / Bottom Sheet (Mobile <= 768px)
+   Uses .overlay (coversScreen -> skipped by floatingEdges) and .sheet
+   (--border-dialog checked by dialogEdges, no position: fixed/absolute).
+   ===================================================================== */
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: flex;
+  justify-content: flex-end;
+  background: var(--modal-overlay, rgba(4, 6, 14, 0.72));
+}
+
+.sheet {
+  box-sizing: border-box;
+  width: min(420px, 100%);
+  max-width: 100%;
+  height: 100%;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  padding: 20px;
+  background: var(--card-bg);
+  border: 1px solid var(--border-dialog);
+  box-shadow: var(--shadow-lg);
+  color: var(--text-primary, var(--text));
+}
+
+.sheetHandle {
+  display: none;
+}
+
+.drawerHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--border);
+}
+
+.drawerHeadLeft {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.drawerIdentity {
+  min-width: 0;
+}
+
+.drawerTitle {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 19px;
+  font-weight: 600;
+  line-height: 1.25;
+  word-spacing: var(--font-display-word-spacing);
+  color: var(--text-primary, var(--text));
+  overflow-wrap: anywhere;
+}
+
+.drawerSub {
+  margin-top: 2px;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.drawerClose {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--text-primary, var(--text)) 10%, var(--card-bg));
+  color: var(--text-primary, var(--text));
+  cursor: pointer;
+  transition:
+    background-color var(--motion-fast, 120ms) var(--ease-standard, cubic-bezier(0.2, 0, 0, 1)),
+    transform var(--motion-fast, 120ms) var(--ease-standard, cubic-bezier(0.2, 0, 0, 1));
+}
+
+.drawerClose:hover {
+  background: color-mix(in oklab, var(--text-primary, var(--text)) 17%, var(--card-bg));
+}
+
+.drawerClose:active {
+  transform: scale(0.94);
+}
+
+.drawerClose:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.drawerHero {
+  padding: 16px 0;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.drawerHeroValue {
+  font-family: var(--font-display);
+  font-size: 28px;
+  font-weight: 600;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary, var(--text));
+}
+
+.drawerHeroFreq {
+  font-family: var(--font-inter);
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.drawerHeroMeta {
+  font-size: 12.5px;
+  color: var(--text-secondary);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.drawerMetaGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.drawerStat {
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border);
+}
+
+.drawerStatLabel {
+  font-size: 12px;
+  color: var(--text-secondary);
+  margin-bottom: 2px;
+}
+
+.drawerStatValue {
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary, var(--text));
+}
+
+.drawerActions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.drawerActionPrimary {
+  flex: 1 1 130px;
+}
+
+.drawerActionBtn {
+  flex: 1 1 90px;
+  background: var(--bg-secondary);
+}
+
+.drawerDangerFooter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: auto;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+
+.drawerDangerCopy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.drawerDangerTitle {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary, var(--text));
+}
+
+.drawerDangerHint {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.dangerBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1px solid color-mix(in oklab, var(--danger-outline, var(--danger)) 55%, var(--border));
+  border-radius: 8px;
+  background: var(--danger-bg, transparent);
+  color: var(--danger-text);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.dangerBtn:hover {
+  border-color: var(--danger-outline, var(--danger));
+  background: color-mix(in oklab, var(--danger) 12%, transparent);
+}
+
+.dangerBtn:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+/* Day Drawer list */
+.dayDrawerList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 14px;
+}
+
+.dayDrawerRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--bg-secondary);
+}
+
+.dayDrawerLeft {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1 1 auto;
+  cursor: pointer;
+}
+
+.dayDrawerCopy {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.dayDrawerRight {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.dayDrawerAmt {
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary, var(--text));
+  white-space: nowrap;
+}
+
+/* Form helpers inside Add/Edit Bill & Category modals */
+.formGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.formLabel {
+  display: block;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.formSelect {
+  width: 100%;
+}
+
+.colorInput {
+  width: 100%;
+  min-height: 40px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-secondary);
+  cursor: pointer;
+}
+
+/* =====================================================================
+   Responsive Breakpoints (1120px Split Collapse / 768px & 360px Mobile)
+   ===================================================================== */
+@media (max-width: 1120px) {
+  .billsSplitGrid > :global(*) {
+    grid-column: span 12;
+  }
+}
+
+@media (max-width: 768px) {
+  .billsHeader {
+    gap: 8px;
+    min-height: 44px;
+    margin-bottom: 12px;
+  }
+
+  .billsTabWrap {
+    order: 3;
+    width: 100%;
+  }
+
+  .billsTabPill {
+    min-height: 40px;
+    line-height: 40px;
+    padding: 0 10px;
+    font-size: 12.5px;
+  }
+
+  .billsKpiStrip .kpiSubHide {
+    display: none;
+  }
+
+  .billsKpiCell {
+    padding: 10px 12px;
+    gap: 2px;
+  }
+
+  .billsKpiValue {
+    font-size: 17px;
+  }
+
+  .mobileHideDesc {
+    display: none;
+  }
+
+  .expandedTray {
+    display: flex;
+  }
+
+  /* Keep wrapped chip/tool strips clear of the bottom-right OrbitAdd FAB lane (76px) */
+  .orbitClusterChips,
+  .filterRow,
+  .subTools,
+  .listTools {
+    padding-right: 76px;
+  }
+
+  .clusterChip,
+  .filterChip {
+    min-height: 44px;
+    padding: 0 12px;
+  }
+
+  .calHeaderRow {
+    justify-content: flex-start;
+    padding-right: 76px;
+  }
+
+  .calStepBtn {
+    width: 36px;
+    height: 36px;
+  }
+
+  .calStepper {
+    height: 44px;
+  }
+
+  .calCell {
+    min-height: 46px;
+    padding: 4px 3px;
+  }
+
+  .mobileUpcomingStrip {
+    display: flex;
+    gap: 8px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding-bottom: 2px;
+    margin-bottom: 10px;
+  }
+
+  .mobileUpcomingStrip::-webkit-scrollbar {
+    display: none;
+  }
+
+  .upChip {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 10px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: var(--bg-secondary);
+    color: var(--text-primary, var(--text));
+    cursor: pointer;
+    min-height: 44px;
+  }
+
+  .upChipCopy {
+    display: flex;
+    flex-direction: column;
+    line-height: 1.2;
+  }
+
+  .upChipDate {
+    font-size: 12px;
+    font-weight: 600;
+  }
+
+  .upChipAmt {
+    font-size: 12px;
+    color: var(--text-secondary);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .recurringRow {
+    grid-template-columns: 34px minmax(0, 1fr) auto 14px;
+    gap: 9px;
+    padding: 10px 2px;
+  }
+
+  .rowActionCol,
+  .kindBadge {
+    display: none;
+  }
+
+  .rowAmountCol {
+    min-width: 78px;
+  }
+
+  .overlay {
+    align-items: flex-end;
+    justify-content: stretch;
+    padding: var(--vvt, 0px) 0 var(--vvb, 0px);
+    overflow: hidden;
+  }
+
+  .sheet {
+    width: 100%;
+    height: auto;
+    max-height: calc(var(--vvh, 100dvh) - 16px);
+    border-radius: 16px 16px 0 0;
+    border-bottom-width: 0;
+    padding: 10px 16px calc(20px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .sheetHandle {
+    display: block;
+    width: 36px;
+    height: 4px;
+    margin: 0 auto 12px;
+    border-radius: 999px;
+    background: color-mix(in oklab, var(--text-secondary) 38%, transparent);
+    flex-shrink: 0;
+  }
+
+  .drawerClose {
+    width: 44px;
+    height: 44px;
+  }
+
+  .drawerHeroMeta {
+    text-align: left;
+  }
+
+  .drawerActions button,
+  .dangerBtn,
+  .quickPayBtn {
+    min-height: 44px;
+  }
+}
+
+@media (pointer: coarse) {
+  .drawerClose,
+  .drawerActions button,
+  .dangerBtn,
+  .quickPayBtn,
+  .clusterChip,
+  .filterChip,
+  .calStepBtn {
+    min-height: 44px;
+  }
+
+  .calStepBtn {
+    min-width: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .clusterGroup,
+  .clusterFocusRing,
+  .clusterRestLabel,
+  .satLayer,
+  .satDisc,
+  .clusterChip,
+  .filterChip,
+  .calCellInteractive,
+  .recurringRow,
+  .drawerClose {
+    transition: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .orbitCoreRing,
+  .satDisc,
+  .clusterChip,
+  .filterChip,
+  .calGrid,
+  .sheet {
+    forced-color-adjust: auto;
+  }
+}

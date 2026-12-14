@@ -1,0 +1,549 @@
+/**
+ * Flat Hairline Monthly Calendar for Bills & Subscriptions + CalendarDayDrawer.
+ *
+ * Fetches /api/bills/calendar?year=Y&month=M and displays theme-safe mini brand/bill
+ * icon tiles (<RecurringIconTile size="mini" />) directly inside day cells with zero
+ * border-left warning spam. Selecting any scheduled day opens the flat CalendarDayDrawer
+ * (420px right slide-over on desktop, keyboard-aware bottom sheet on <= 768px phones)
+ * instead of the legacy fixed bottom:10px popover.
+ */
+import {
+  createEffect,
+  createMemo,
+  createResource,
+  createSignal,
+  For,
+  onCleanup,
+  onMount,
+  Show,
+} from 'solid-js'
+import { formatDate } from '../../../../shared/dateFormat'
+import { Writable } from '../../components/WriteGate'
+import { apiHouseholdGet, formatCurrency, getLocalCurrency } from '../../core/api'
+import { useAppState } from '../../core/appStore'
+import { entityVersion } from '../../core/dataVersions'
+import { gatedSource } from '../../core/pageVisibility'
+import { usePeriod } from '../../core/periodStore'
+import { useSheetViewport } from '../../core/visualViewport'
+import { dialogFocus } from '../../utils/dialogFocus'
+import { localToday, toYYYYMM } from '../../utils/period'
+import shell from '../redesignShell/RedesignShell.module.css'
+import styles from './BillsRedesign.module.css'
+import { compactDueWords, isRecurringActive } from './clusterRecurringItems'
+import RecurringIconTile from './RecurringIconTile'
+import { wholeMoney } from './RecurringOrbit'
+import type { CalendarBill, CalendarData } from '../BillCalendar'
+import type { RecurringRecord } from './clusterRecurringItems'
+
+export interface RecurringCalendarProps {
+  fullView?: boolean
+  bills: readonly RecurringRecord[]
+  soonestItemId: number | null
+  markingPaid: () => Set<number>
+  onMarkPaid: (id: number) => Promise<void>
+  onOpenItem: (id: number) => void
+  monthlyPaceTotal: number
+}
+
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const
+const MONTH_NAMES = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+] as const
+
+function stepYearMonth(
+  year: number,
+  month: number,
+  delta: number
+): { year: number; month: number } {
+  const zeroBased = month - 1 + delta
+  const dt = new Date(year, zeroBased, 1)
+  return { year: dt.getFullYear(), month: dt.getMonth() + 1 }
+}
+
+function formatDayIso(year: number, month: number, day: number): string {
+  return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`
+}
+
+function useNarrowViewport() {
+  const [narrow, setNarrow] = createSignal(false)
+  onMount(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return
+    const mq = window.matchMedia('(max-width: 768px)')
+    const sync = () => setNarrow(mq.matches)
+    sync()
+    mq.addEventListener('change', sync)
+    onCleanup(() => {
+      mq.removeEventListener('change', sync)
+    })
+  })
+  return narrow
+}
+
+export default function RecurringCalendar(props: RecurringCalendarProps) {
+  const state = useAppState()
+  const { period } = usePeriod()
+  const narrow = useNarrowViewport()
+
+  const initialYm = () => {
+    const [y, m] = toYYYYMM(period()).split('-').map(Number)
+    return { year: y!, month: m! }
+  }
+
+  const [focusYm, setFocusYm] = createSignal(initialYm())
+  const [selectedDay, setSelectedDay] = createSignal<number | null>(null)
+
+  useSheetViewport(() => selectedDay() !== null)
+
+  // Follow global period changes when the user navigates months elsewhere.
+  createEffect(() => {
+    const next = initialYm()
+    setFocusYm((prev) => (prev.year === next.year && prev.month === next.month ? prev : next))
+    setSelectedDay(null)
+  })
+
+  const [calendarResource] = createResource(
+    gatedSource('bills', () => ({
+      year: focusYm().year,
+      month: focusYm().month,
+      v: state.profileVersion,
+      bills: entityVersion('bills'),
+      categories: entityVersion('categories'),
+    })),
+    async ({ year, month }) =>
+      apiHouseholdGet<CalendarData>(`/api/bills/calendar?year=${year}&month=${month}`)
+  )
+
+  const answered = () =>
+    calendarResource.state !== 'unresolved' && calendarResource.state !== 'pending'
+  const cal = () => (answered() ? calendarResource.latest : undefined)
+  const loading = () => calendarResource.loading && !cal()
+
+  const monthLabel = createMemo(() => {
+    const data = cal()
+    if (data?.monthLabel) return data.monthLabel
+    const { year, month } = focusYm()
+    return `${MONTH_NAMES[month - 1] ?? ''} ${year}`
+  })
+
+  const monthShort = createMemo(() => MONTH_NAMES[focusYm().month - 1] ?? '')
+
+  const daysArray = createMemo(() => {
+    const data = cal()
+    if (!data) return []
+    const lastDay = new Date(data.year, data.month, 0).getDate()
+    return Array.from({ length: lastDay }, (_, idx) => idx + 1)
+  })
+
+  const todayParts = createMemo(() => {
+    const [y, m, d] = localToday().split('-').map(Number)
+    return { year: y!, month: m!, day: d! }
+  })
+
+  const isToday = (day: number) => {
+    const t = todayParts()
+    return day === t.day && focusYm().month === t.month && focusYm().year === t.year
+  }
+
+  // Merge live paid flag from parent's optimistic bills list so Mark Paid updates immediately.
+  const billsById = createMemo(() => {
+    const map = new Map<number, RecurringRecord>()
+    for (const b of props.bills) map.set(b.id, b)
+    return map
+  })
+
+  const dayItems = (day: number): CalendarBill[] => {
+    const raw = cal()?.days[String(day)] ?? []
+    const lookup = billsById()
+    return raw.map((entry) => {
+      const live = lookup.get(entry.id)
+      return live ? { ...entry, paid: live.paid } : entry
+    })
+  }
+
+  const selectedDayBills = createMemo(() => {
+    const d = selectedDay()
+    if (d === null) return []
+    return dayItems(d)
+  })
+
+  const selectedDayTotal = createMemo(() =>
+    selectedDayBills().reduce((sum, item) => sum + item.amount, 0)
+  )
+
+  const selectedDayDateLabel = createMemo(() => {
+    const d = selectedDay()
+    if (d === null) return ''
+    return formatDate(formatDayIso(focusYm().year, focusYm().month, d))
+  })
+
+  const upcomingStripItems = createMemo(() => {
+    const today = localToday()
+    return [...props.bills]
+      .filter((b) => isRecurringActive(b) && !b.paid)
+      .sort((a, b) => (a.next_due_date || a.due_date).localeCompare(b.next_due_date || b.due_date))
+      .slice(0, 5)
+      .map((item) => ({
+        item,
+        dateLabel: formatDate(item.next_due_date || item.due_date, 'dayMonth'),
+        due: compactDueWords(item, today),
+      }))
+  })
+
+  const stepMonth = (delta: number) => {
+    setFocusYm((cur) => stepYearMonth(cur.year, cur.month, delta))
+    setSelectedDay(null)
+  }
+
+  const paidCount = createMemo(() => {
+    const data = cal()
+    if (!data) return 0
+    let count = 0
+    const lookup = billsById()
+    for (const list of Object.values(data.days)) {
+      for (const entry of list) {
+        const live = lookup.get(entry.id)
+        if (live ? live.paid : entry.paid) count += 1
+      }
+    }
+    return count
+  })
+
+  const maxIconsPerCell = () => (props.fullView ? 4 : 3)
+
+  return (
+    <section
+      class={`${shell.card} ${props.fullView ? `${shell.c12} ${styles.calFullView}` : shell.c5}`}
+      data-test-id="bills-calendar-card"
+    >
+      <div class={styles.calHeaderRow}>
+        <h2 class={shell.cardTitle}>{props.fullView ? 'Billing calendar' : monthLabel()}</h2>
+        <div class={styles.calStepper} role="group" aria-label="Calendar month navigation">
+          <button
+            type="button"
+            class={styles.calStepBtn}
+            data-read-only-ok="true"
+            data-test-id="cal-prev-month"
+            aria-label="Previous month"
+            onClick={() => {
+              stepMonth(-1)
+            }}
+          >
+            <svg
+              width="14"
+              height="14"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              aria-hidden="true"
+            >
+              <path d="M15 6l-6 6 6 6" />
+            </svg>
+          </button>
+          <span class={styles.calMonthName} data-test-id="cal-month-label">
+            {props.fullView ? monthLabel() : monthShort()}
+          </span>
+          <button
+            type="button"
+            class={styles.calStepBtn}
+            data-read-only-ok="true"
+            data-test-id="cal-next-month"
+            aria-label="Next month"
+            onClick={() => {
+              stepMonth(1)
+            }}
+          >
+            <svg
+              width="14"
+              height="14"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              aria-hidden="true"
+            >
+              <path d="M9 6l6 6-6 6" />
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <p class={`${shell.cardDesc} ${styles.mobileHideDesc}`}>
+        Select any day to inspect scheduled charges and mark them paid.
+      </p>
+
+      {/* Mobile horizontal upcoming strip (clickable <div> chips stay clear of bottom-right FAB) */}
+      <Show when={upcomingStripItems().length > 0}>
+        <div
+          class={styles.mobileUpcomingStrip}
+          aria-label="Next due charges"
+          data-test-id="mobile-upcoming-strip"
+        >
+          <For each={upcomingStripItems()}>
+            {({ item, dateLabel }) => (
+              <div
+                class={styles.upChip}
+                data-test-id={`upcoming-chip-${item.id}`}
+                onClick={() => {
+                  props.onOpenItem(item.id)
+                }}
+              >
+                <RecurringIconTile item={item} size="mini" />
+                <span class={styles.upChipCopy}>
+                  <span class={styles.upChipDate}>{dateLabel}</span>
+                  <span class={styles.upChipAmt}>
+                    {formatCurrency(item.amount, getLocalCurrency())}
+                  </span>
+                </span>
+              </div>
+            )}
+          </For>
+        </div>
+      </Show>
+
+      <Show when={loading()}>
+        <div class={styles.calLoading} data-test-id="bill-calendar-loading">
+          Loading calendar...
+        </div>
+      </Show>
+
+      <Show when={cal()}>
+        {(data) => (
+          <>
+            <div class={styles.calGrid} data-test-id="bill-calendar-grid">
+              <For each={WEEKDAYS}>{(dow) => <div class={styles.calDow}>{dow}</div>}</For>
+
+              {Array.from({ length: data().firstDow }, () => (
+                <div class={`${styles.calCell} ${styles.calCellEmpty}`} aria-hidden="true" />
+              ))}
+
+              <For each={daysArray()}>
+                {(day) => {
+                  const list = () => dayItems(day)
+                  const daySum = () => list().reduce((sum, item) => sum + item.amount, 0)
+                  const hasSoonest = () =>
+                    props.soonestItemId !== null &&
+                    list().some((item) => item.id === props.soonestItemId && !item.paid)
+                  const isSel = () => selectedDay() === day
+
+                  const cellInner = () => (
+                    <>
+                      <div class={styles.calDayTop}>
+                        <span class={styles.calDayNum}>{day}</span>
+                        <Show
+                          when={hasSoonest()}
+                          fallback={
+                            <Show when={daySum() > 0}>
+                              <span class={styles.calDayTotal}>{wholeMoney(daySum())}</span>
+                            </Show>
+                          }
+                        >
+                          <span class={styles.calSoonTag}>Next</span>
+                        </Show>
+                      </div>
+                      <Show when={list().length > 0}>
+                        <div class={styles.calIcons}>
+                          <For each={list().slice(0, maxIconsPerCell())}>
+                            {(entry) => (
+                              <RecurringIconTile
+                                item={{ name: entry.name, type: entry.type }}
+                                size="mini"
+                                paid={entry.paid}
+                                title={entry.name}
+                              />
+                            )}
+                          </For>
+                          <Show when={list().length > maxIconsPerCell()}>
+                            <span class={styles.calMoreCount}>
+                              +{list().length - maxIconsPerCell()}
+                            </span>
+                          </Show>
+                        </div>
+                      </Show>
+                    </>
+                  )
+
+                  // On desktop (> 768px) interactive day cells are native <button> elements; on
+                  // narrow phone screens (<= 768px) Friday/Saturday columns share the right edge
+                  // with OrbitAdd, so tappable <div> cells keep tap inspection working while
+                  // preventing FAB scroll-sweep collisions.
+                  return (
+                    <Show
+                      when={list().length > 0 && !narrow()}
+                      fallback={
+                        <div
+                          class={styles.calCell}
+                          classList={{
+                            [styles.calCellInteractive]: list().length > 0,
+                            [styles.calCellToday]: isToday(day),
+                            [styles.calCellSelected]: isSel(),
+                          }}
+                          data-test-id={list().length > 0 ? `cal-day-${day}` : undefined}
+                          onClick={() => {
+                            if (list().length > 0) setSelectedDay(day)
+                          }}
+                        >
+                          {cellInner()}
+                        </div>
+                      }
+                    >
+                      <button
+                        type="button"
+                        class={`${styles.calCell} ${styles.calCellInteractive}`}
+                        classList={{
+                          [styles.calCellToday]: isToday(day),
+                          [styles.calCellSelected]: isSel(),
+                        }}
+                        data-read-only-ok="true"
+                        data-test-id={`cal-day-${day}`}
+                        aria-label={`${monthLabel()} ${day}: ${list().length} ${list().length === 1 ? 'charge' : 'charges'}`}
+                        onClick={() => setSelectedDay(day)}
+                      >
+                        {cellInner()}
+                      </button>
+                    </Show>
+                  )
+                }}
+              </For>
+            </div>
+
+            <div class={styles.calFoot}>
+              <span>
+                {data().summary.billCount} scheduled · {paidCount()} paid
+              </span>
+              <span class={styles.tabular}>{wholeMoney(props.monthlyPaceTotal)}/mo pace</span>
+            </div>
+          </>
+        )}
+      </Show>
+
+      {/* Flat CalendarDayDrawer (replaces legacy fixed bottom:10px popover) */}
+      <Show when={selectedDay() !== null && selectedDayBills().length > 0}>
+        <div
+          class={styles.overlay}
+          data-test-id="calendar-day-drawer"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setSelectedDay(null)
+          }}
+        >
+          <div
+            ref={(el) => {
+              dialogFocus(el, { onEscape: () => setSelectedDay(null) })
+            }}
+            class={styles.sheet}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="calendar-day-drawer-title"
+            onClick={(e) => {
+              e.stopPropagation()
+            }}
+          >
+            <div class={styles.sheetHandle} aria-hidden="true" />
+            <div class={styles.drawerHead}>
+              <div class={styles.drawerIdentity}>
+                <h2 id="calendar-day-drawer-title" class={styles.drawerTitle}>
+                  {selectedDayDateLabel()}
+                </h2>
+                <div class={styles.drawerSub}>
+                  {selectedDayBills().length}{' '}
+                  {selectedDayBills().length === 1 ? 'scheduled charge' : 'scheduled charges'} ·{' '}
+                  {formatCurrency(selectedDayTotal(), getLocalCurrency())} total
+                </div>
+              </div>
+              <button
+                type="button"
+                class={styles.drawerClose}
+                data-read-only-ok="true"
+                data-test-id="calendar-day-drawer-close"
+                aria-label="Close day details"
+                onClick={() => setSelectedDay(null)}
+              >
+                <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+                  <path
+                    d="M6 6l12 12M18 6L6 18"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                  />
+                </svg>
+              </button>
+            </div>
+
+            <div class={styles.dayDrawerList}>
+              <For each={selectedDayBills()}>
+                {(entry) => (
+                  <div class={styles.dayDrawerRow} data-test-id={`day-drawer-item-${entry.id}`}>
+                    <div
+                      class={styles.dayDrawerLeft}
+                      onClick={() => {
+                        setSelectedDay(null)
+                        props.onOpenItem(entry.id)
+                      }}
+                    >
+                      <RecurringIconTile
+                        item={{ name: entry.name, type: entry.type }}
+                        size="sm"
+                        paid={entry.paid}
+                      />
+                      <div class={styles.dayDrawerCopy}>
+                        <button
+                          type="button"
+                          class={styles.rowOpenBtn}
+                          data-read-only-ok="true"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            setSelectedDay(null)
+                            props.onOpenItem(entry.id)
+                          }}
+                        >
+                          {entry.name}
+                        </button>
+                        <div class={styles.rowMeta}>
+                          {entry.category_name ||
+                            (entry.type === 'subscription' ? 'Subscription' : 'Regular bill')}
+                          {entry.paid ? ' · Paid' : entry.is_overdue ? ' · Overdue' : ''}
+                        </div>
+                      </div>
+                    </div>
+                    <div class={styles.dayDrawerRight}>
+                      <span class={styles.dayDrawerAmt}>
+                        {formatCurrency(entry.amount, getLocalCurrency())}
+                      </span>
+                      <Show when={!entry.paid} fallback={<span class={styles.paidPill}>Paid</span>}>
+                        <Writable>
+                          <button
+                            type="button"
+                            class={styles.quickPayBtn}
+                            data-test-id={`day-drawer-pay-${entry.id}`}
+                            disabled={props.markingPaid().has(entry.id)}
+                            onClick={() => void props.onMarkPaid(entry.id)}
+                          >
+                            {props.markingPaid().has(entry.id) ? 'Paying...' : 'Pay'}
+                          </button>
+                        </Writable>
+                      </Show>
+                    </div>
+                  </div>
+                )}
+              </For>
+            </div>
+          </div>
+        </div>
+      </Show>
+    </section>
+  )
+}
