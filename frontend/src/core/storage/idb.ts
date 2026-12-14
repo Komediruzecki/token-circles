@@ -20,6 +20,7 @@ import {
   namesOneRow,
 } from '../../../../shared/checkedPeriod'
 import { planCategoryReset, resetKeepsIcon } from '../../../../shared/defaultCategories'
+import { storedImportChoices } from '../../../../shared/importChoices'
 import {
   isImportSourceKind,
   isImportSourceSchedule,
@@ -86,10 +87,16 @@ import type {
 } from '../../types/storage'
 
 const DB_NAME = 'finance-manager'
-const DB_VERSION = 17
+const DB_VERSION = 18
 
 /** The store of source records (shared/transactionSources.ts), the Worker's transaction_sources. */
 export const SOURCES_STORE = 'transaction_sources'
+
+/**
+ * The store of the choices each sheet tab's import made (shared/importChoices.ts), the Worker's
+ * import_choices (migration 0049): one per profile per sheet tab.
+ */
+export const CHOICES_STORE = 'import_choices'
 
 /**
  * The store of transfers to check and decisions on pairs of rows (shared/transferReviews.ts), the
@@ -386,6 +393,15 @@ async function upgradeSchema(
     anchors.createIndex('by_profile', 'profile_id')
     anchors.createIndex('by_account', 'account_id')
     anchors.createIndex('by_account_day', ['account_id', 'as_of_date'], { unique: true })
+  }
+
+  // v18: the choices each sheet tab's import made (mirrors worker migration 0049), one per profile
+  // per sheet tab, as the Worker's unique (profile_id, sheet_id, tab). A new store and nothing to
+  // move: the choices start with the first import of each sheet after it.
+  if (oldVersion < 18) {
+    const choices = db.createObjectStore(CHOICES_STORE, { keyPath: 'id', autoIncrement: true })
+    choices.createIndex('by_profile', 'profile_id')
+    choices.createIndex('by_sheet', ['profile_id', 'sheet_id', 'tab'], { unique: true })
   }
 
   // v10: unify the account starting-date field name (audit D7). The same concept was
@@ -952,6 +968,10 @@ export class IndexedDBAdapter implements StorageAdapter {
       'import_logs',
       'import_sources',
       ANCHORS_STORE,
+      // How the profile's imports read their rows (each sheet tab's choices; its rule set is a
+      // setting, below) goes with the profile only: clearing its data keeps them (maff, 14 Dec), so
+      // the next import of the cleared profile reads its rows as the last one did.
+      ...(options.deleteProfiles ? [CHOICES_STORE] : []),
     ].filter((store) => db.objectStoreNames.contains(store))
     const transactionStores = [
       ...profileStores,
@@ -1008,8 +1028,8 @@ export class IndexedDBAdapter implements StorageAdapter {
     if (transactionStores.includes('settings')) {
       const settingsStore = tx.objectStore('settings')
       for (const profileId of pidSet) {
-        await settingsStore.delete(bankImportRulesKey(profileId))
         if (options.deleteProfiles) {
+          await settingsStore.delete(bankImportRulesKey(profileId))
           for (const key of PROFILE_SETTING_KEYS) {
             await settingsStore.delete(localProfileSettingKey(key, profileId))
           }
@@ -1881,6 +1901,7 @@ export class IndexedDBAdapter implements StorageAdapter {
       balanceHistoryRows,
       importLogs,
       importSources,
+      importChoices,
       transactionSources,
       transferReviews,
       accountAnchors,
@@ -1906,6 +1927,7 @@ export class IndexedDBAdapter implements StorageAdapter {
       db.getAll('balanceHistory'),
       db.getAll('import_logs'),
       db.objectStoreNames.contains('import_sources') ? db.getAll('import_sources') : [],
+      db.objectStoreNames.contains(CHOICES_STORE) ? db.getAll(CHOICES_STORE) : [],
       db.objectStoreNames.contains(SOURCES_STORE) ? db.getAll(SOURCES_STORE) : [],
       db.objectStoreNames.contains(REVIEWS_STORE) ? db.getAll(REVIEWS_STORE) : [],
       db.objectStoreNames.contains(ANCHORS_STORE) ? db.getAll(ANCHORS_STORE) : [],
@@ -2047,6 +2069,14 @@ export class IndexedDBAdapter implements StorageAdapter {
       balanceHistoryRows: exportedBalanceHistory,
       importLogs: filterByProfile(importLogs),
       importSources: filterByProfile(importSources),
+      // As GET /api/import-choices answers them, which is how the Worker's backup carries them.
+      importChoices: filterByProfile(importChoices).map((row) => ({
+        id: row.id,
+        profile_id: row.profile_id,
+        ...storedImportChoices(row),
+        created_at: row.created_at ?? null,
+        updated_at: row.updated_at ?? null,
+      })),
       transactionSources: filterByProfile(transactionSources),
       transferReviews: filterByProfile(transferReviews),
       accountAnchors: filterByProfile(accountAnchors),
@@ -2111,6 +2141,8 @@ export class IndexedDBAdapter implements StorageAdapter {
       // A backup carries the profiles' saved import sources; older ones have none, and the
       // sources of the profiles being replaced go with those profiles either way.
       'import_sources',
+      // So it does each sheet tab's import choices.
+      CHOICES_STORE,
       SOURCES_STORE,
       REVIEWS_STORE,
       ANCHORS_STORE,
@@ -2294,6 +2326,25 @@ export class IndexedDBAdapter implements StorageAdapter {
           )
         }
       }
+      if (Array.isArray(data.importChoices) && stores.includes(CHOICES_STORE)) {
+        // Each tab's choices, read as a body is: a choice that does not read comes back empty. A
+        // file that names a tab twice for one profile keeps the last, as a second import of it
+        // would, where the store's unique index would refuse the second.
+        const byTab = new Map<string, Record<string, unknown>>()
+        for (const row of data.importChoices) {
+          const choices = storedImportChoices(row)
+          if (!choices.sheet_id) continue
+          const { profile_id } = remap({ profile_id: row.profile_id })
+          const now = new Date().toISOString()
+          byTab.set(`${String(profile_id)} ${choices.sheet_id} ${choices.tab}`, {
+            profile_id,
+            ...choices,
+            created_at: typeof row.created_at === 'string' ? row.created_at : now,
+            updated_at: typeof row.updated_at === 'string' ? row.updated_at : now,
+          })
+        }
+        for (const row of byTab.values()) await tx.objectStore(CHOICES_STORE).add(row)
+      }
       if (data.receipts && stores.includes('receipts')) {
         for (const receipt of data.receipts) {
           const id = Number(receipt.id)
@@ -2445,6 +2496,7 @@ export class IndexedDBAdapter implements StorageAdapter {
       'categoryMappings',
       'import_logs',
       'import_sources',
+      CHOICES_STORE,
       SOURCES_STORE,
       REVIEWS_STORE,
       ANCHORS_STORE,

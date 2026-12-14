@@ -6,7 +6,7 @@ import { outbound } from '../../../../../shared/contract/outbound'
 import { CONTRACT_ROUTES, LOCAL_ONLY, UNCOVERED } from '../../../../../shared/contract/routes'
 import { SCENARIOS } from '../../../../../shared/contract/scenarios'
 import { readUploadedSheet } from '../../../../../shared/importUpload'
-import { getDB } from '../idb.js'
+import { bankImportRulesKey, getDB } from '../idb.js'
 import { localRoutes, routeApiRequest } from '../localApiRouter.js'
 import type { Hit, RouteKey } from '../../../../../shared/contract/guard'
 import type {
@@ -161,6 +161,7 @@ const PROFILE_STORES: Partial<Record<StoredKind, string>> = {
   goals: 'goals',
   holdings: 'portfolioHoldings',
   housing: 'housings',
+  'import choices': 'import_choices',
   'import logs': 'import_logs',
   'import sources': 'import_sources',
   loans: 'loans',
@@ -195,6 +196,8 @@ async function stored(profile: number, owned: Owned = {}): Promise<Record<Stored
     ? 1
     : 0
   counts['guidance answers'] = (await db.get('settings', `guidance:${profile}`)) ? 1 : 0
+  // The import rule set is a setting of the profile here, a row of bank_import_rules there.
+  counts['import rules'] = (await db.get('settings', bankImportRulesKey(profile))) ? 1 : 0
   const within = (rows: Row[], ids: readonly number[] = []) =>
     rows.filter((r) => ids.includes(Number(r.id)) && r.profile_id === profile)
   const lengthOf = (value: unknown) => (Array.isArray(value) ? value.length : 0)

@@ -824,6 +824,14 @@ const routes: RouteDef[] = [
     }),
   },
   {
+    pattern: /^\/import-choices$/,
+    methods: ['GET', 'PUT'],
+    handler: dispatch({
+      GET: (ctx) => h.importChoicesGet(ctx.query, ctx.headers),
+      PUT: (ctx) => h.importChoicesPut(ctx.body, ctx.headers),
+    }),
+  },
+  {
     pattern: /^\/import-rules$/,
     methods: ['GET', 'PUT', 'DELETE'],
     handler: dispatch({

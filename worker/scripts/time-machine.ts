@@ -80,6 +80,7 @@ export const MOVED: ReadonlyArray<{ table: string; owner: Owner; columns: readon
   { table: 'categories', owner: 'profile', columns: ['created_at'] },
   { table: 'category_mappings', owner: 'profile', columns: ['created_at'] },
   { table: 'housings', owner: 'profile', columns: ['created_at'] },
+  { table: 'import_choices', owner: 'profile', columns: ['created_at', 'updated_at'] },
   { table: 'import_logs', owner: 'profile', columns: ['created_at'] },
   {
     table: 'import_sources',
@@ -146,6 +147,8 @@ export const CHOSEN: Readonly<Record<string, readonly string[]>> = {
   budgets: ['start_date', 'end_date'],
   budgets_zero_based: ['month'],
   housings: ['due_date'],
+  // The tracking start date a sheet's last import was given, as a person types it.
+  import_choices: ['start_date'],
   loans: ['start_date'],
   loan_prepayments: ['month'],
   loan_rate_periods: ['start_month', 'end_month'],

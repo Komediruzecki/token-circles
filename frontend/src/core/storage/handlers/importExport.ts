@@ -165,6 +165,7 @@ const RESTORED_ROWS = [
   'tagRules',
   'importLogs',
   'importSources',
+  'importChoices',
   'transactionSources',
   'transferReviews',
   'receipts',

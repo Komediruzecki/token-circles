@@ -12,6 +12,7 @@ import { counterparties } from './counterparties';
 import { dashboard } from './dashboard';
 import { goalScenarios } from './goals';
 import { housing } from './housing';
+import { importChoices } from './importChoices';
 import { imports } from './imports';
 import { importReadings } from './importReadings';
 import { importSources } from './importSources';
@@ -45,6 +46,7 @@ export const SCENARIOS: Readonly<Record<string, readonly Scenario[]>> = {
   dashboard,
   goals: goalScenarios,
   housing,
+  importChoices,
   imports,
   importReadings,
   importSources,

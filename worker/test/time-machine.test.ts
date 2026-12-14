@@ -125,6 +125,8 @@ function fixture(user: number): string[] {
      VALUES (${b}, ${b}, '2026-10-30 09:32:00', '2026-10-31T09:32:00.000Z', '2026-10-31T09:32:00.000Z')`,
     `INSERT INTO bank_import_rules (profile_id, base_group, mode, notes, category_rules_json, transfer_rules_json, updated_at)
      VALUES (${b}, 'croatian', 'extend', '', '[]', '{}', '2026-10-31T09:33:00.000Z')`,
+    `INSERT INTO import_choices (id, profile_id, sheet_id, tab, start_date, created_at, updated_at)
+     VALUES (${b}, ${b}, 'time-machine-sheet', '0', '2026-10-01', '2026-10-30 09:34:00', '2026-10-31T09:34:00.000Z')`,
     `INSERT INTO reminder_dedup (user_id, dedup_key, sent_at) VALUES (${user}, '${DAY_ZERO_KEY}', '${DAY_ZERO}')`,
     `INSERT INTO reminder_dedup (user_id, dedup_key, sent_at) VALUES (${user}, 'bills:2026-10-31', '2026-10-31 08:00:02')`,
     // KEPT: a session and a confirm link keep their real time.
@@ -159,6 +161,7 @@ function removal(user: number): string[] {
       'portfolio_holdings',
       'import_logs',
       'import_sources',
+      'import_choices',
       'bank_import_rules',
       'accounts',
       'categories',

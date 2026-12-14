@@ -6,6 +6,7 @@ import { account } from './accounts';
 import { billForm } from './bills';
 import { goalForm } from './goals';
 import { housingForm } from './housing';
+import { choicesForm, RULES } from './importChoices';
 import { sourceForm } from './importSources';
 import { loanForm } from './loans';
 import { holdingForm } from './portfolio';
@@ -146,6 +147,8 @@ export async function fillProfile(api: ContractApi, expect: Expect): Promise<Own
   expectOk(expect, await api.post('/api/housing', housingForm()), 'POST the housing expense');
   await added(api, expect, '/api/portfolio/holdings', holdingForm());
   await added(api, expect, '/api/import-sources', sourceForm());
+  expectOk(expect, await api.put('/api/import-rules', RULES), 'PUT the import rules');
+  expectOk(expect, await api.put('/api/import-choices', choicesForm()), 'PUT the import choices');
   expectOk(
     expect,
     await api.post('/api/import-logs', {
@@ -257,10 +260,14 @@ export const profiles = [
 
     // Both keep the profile's retirement plan and its guidance answers, and delete its import
     // sources with the rest: a source on the daily schedule would fill the cleared profile again.
+    // They keep its import rules and the choices each sheet's import made (maff, 14 Dec), so the
+    // next import of the cleared profile reads its rows as the last one did.
     expect(await api.stored(api.profile, mine)).toEqual({
       ...NONE,
       'retirement settings': 1,
       'guidance answers': 1,
+      'import rules': 1,
+      'import choices': 1,
     });
     expect((await profileList(api, expect)).map((p) => p.name)).toEqual(['Me', 'Partner']);
     expect(await api.stored(api.other.profile, theirs)).toEqual(theirsBefore);

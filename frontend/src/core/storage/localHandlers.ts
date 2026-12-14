@@ -230,6 +230,7 @@ export {
   importSourcesList,
   importSourcesUpdate,
 } from './handlers/importSources'
+export { importChoicesGet, importChoicesPut } from './handlers/importChoices'
 export {
   importRulesDelete,
   importRulesExport,

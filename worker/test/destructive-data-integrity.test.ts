@@ -2,7 +2,11 @@ import { env, SELF } from 'cloudflare:test';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { sessionCookie } from './helpers/session';
-import { DEFAULT_CATEGORIES, PROFILE_TABLES as CLEARED_TABLES } from '../src/profileData';
+import {
+  DEFAULT_CATEGORIES,
+  PROFILE_SETUP_TABLES,
+  PROFILE_TABLES as CLEARED_TABLES,
+} from '../src/profileData';
 
 const TABLES = [
   'custom_reports',
@@ -561,8 +565,14 @@ describe('account deletion and the rows its routes save', () => {
       }>();
       if (columns.some((column) => column.name === 'profile_id')) withProfileId.push(name);
     }
-    // Settings go when account deletion asks for them; API tokens go with the user's row.
-    const cleared = new Set<string>([...CLEARED_TABLES, 'settings', 'api_tokens']);
+    // Settings, the import rule set and each sheet's import choices go when account deletion asks
+    // for them; API tokens go with the user's row.
+    const cleared = new Set<string>([
+      ...CLEARED_TABLES,
+      ...PROFILE_SETUP_TABLES,
+      'settings',
+      'api_tokens',
+    ]);
     expect(withProfileId.length).toBeGreaterThan(CLEARED_TABLES.length);
     expect(withProfileId.filter((name) => !cleared.has(name))).toEqual([]);
   });
@@ -599,5 +609,44 @@ describe('account deletion and the rows its routes save', () => {
     });
     expect(response.status).toBe(200);
     expect([await rowsOf('import_sources', 700), await rowsOf('tag_rules', 700)]).toEqual([0, 0]);
+  });
+
+  // Clearing a profile keeps both (maff, 14 Dec); deleting the sign-in account does not.
+  it("deletes the account's import rules and each sheet's import choices", async () => {
+    await env.DB.prepare('DELETE FROM bank_import_rules').run();
+    await env.DB.prepare('DELETE FROM import_choices').run();
+    const put = (path: string, body: unknown): Promise<Response> =>
+      SELF.fetch(`https://example.com${path}`, {
+        method: 'PUT',
+        headers: { Cookie: cookie, 'Content-Type': 'application/json', 'X-Profile-Id': '700' },
+        body: JSON.stringify(body),
+      });
+    const rules = await put('/api/import-rules', {
+      version: 1,
+      mode: 'extend',
+      baseGroup: 'croatian',
+      categoryRules: [{ category: 'Company', keywords: ['acme saas'] }],
+      transferRules: { ownAccounts: [], keywords: [], counterparts: {} },
+    });
+    expect(rules.status).toBe(200);
+    const choices = await put('/api/import-choices', {
+      url: 'https://docs.google.com/spreadsheets/d/example-account-delete/edit',
+      category_types: { Savings: 'account' },
+      picked_types: ['Savings'],
+    });
+    expect(choices.status).toBe(200);
+    const kept = async () => [
+      await rowsOf('bank_import_rules', 700),
+      await rowsOf('import_choices', 700),
+    ];
+    expect(await kept()).toEqual([1, 1]);
+
+    const response = await SELF.fetch('https://example.com/api/account', {
+      method: 'DELETE',
+      headers: { Cookie: cookie, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ confirm: 'delete' }),
+    });
+    expect(response.status).toBe(200);
+    expect(await kept()).toEqual([0, 0]);
   });
 });
