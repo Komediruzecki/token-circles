@@ -20,6 +20,8 @@ import {
   createSignal,
   For,
   Match,
+  onCleanup,
+  onMount,
   Show,
   Switch,
   untrack,
@@ -46,6 +48,7 @@ import { plainMessage } from '../../core/apiError'
 import { useAppState } from '../../core/appStore'
 import { entityVersion } from '../../core/dataVersions'
 import { parseDecimalInput } from '../../core/decimalInput'
+import { takeHashParam } from '../../core/hashRoute'
 import { headerAddsShown } from '../../core/orbitAdd'
 import { usePageAdds } from '../../core/pageAddsRegistry'
 import { signalPageReady } from '../../core/pageTransition'
@@ -54,6 +57,7 @@ import { usePeriod } from '../../core/periodStore'
 import { activeIsReadOnly } from '../../core/profileAccess'
 import { REDESIGN_CAN_OPEN } from '../../core/redesignGate'
 import { stickyPeriodBar } from '../../core/uiPrefs'
+import { useSheetViewport } from '../../core/visualViewport'
 import { dialogFocus } from '../../utils/dialogFocus'
 import { localToday, MONTH_NAMES_SHORT, toYYYYMM } from '../../utils/period'
 import { createBudgetForm } from '../budgetForm'
@@ -68,6 +72,7 @@ import type { FromSpendingAnswer } from '../budgetToasts'
 import type { CopyLastMonthAnswer } from '../copyLastMonth'
 
 type BudgetsTab = 'allocations' | 'adherence'
+type AllocFilter = 'all' | 'near' | 'unbudgeted'
 
 const BUDGETS_TABS: readonly { id: BudgetsTab; label: string }[] = [
   { id: 'allocations', label: 'Allocations' },
@@ -130,9 +135,21 @@ export default function BudgetsRedesign() {
   let headerRef: HTMLDivElement | undefined
   const stuck = useStickyHeader(() => headerRef, stickyPeriodBar)
   const tabRefs: Partial<Record<BudgetsTab, HTMLButtonElement>> = {}
+  const desktopRowRefs: Partial<Record<number, HTMLTableRowElement>> = {}
+  const desktopInputRefs: Partial<Record<number, HTMLInputElement>> = {}
+  const mobileRowRefs: Partial<Record<number, HTMLDivElement>> = {}
+  const mobileInputRefs: Partial<Record<number, HTMLInputElement>> = {}
 
   const month = () => toYYYYMM(period())
+  const budgetsShown = usePageActive('budgets')
   const [tab, setTab] = createSignal<BudgetsTab>('allocations')
+  const [allocQuery, setAllocQuery] = createSignal('')
+  const [allocFilter, setAllocFilter] = createSignal<AllocFilter>('all')
+  const [pendingFocusCategoryId, setPendingFocusCategoryId] = createSignal<number | null>(null)
+  const [focusedCategoryId, setFocusedCategoryId] = createSignal<number | null>(null)
+  const [editingLimitRow, setEditingLimitRow] = createSignal<CategoryAllocation | null>(null)
+  const [sheetAmount, setSheetAmount] = createSignal('')
+  const [sheetSaving, setSheetSaving] = createSignal(false)
   const [orbitPickerOpen, setOrbitPickerOpen] = createSignal(false)
   const [showAllocateModal, setShowAllocateModal] = createSignal(false)
   const [copying, setCopying] = createSignal(false)
@@ -145,6 +162,8 @@ export default function BudgetsRedesign() {
     yPercent: number
   } | null>(null)
   const [adherenceHover, setAdherenceHover] = createSignal<number | null>(null)
+
+  useSheetViewport(() => showAllocateModal() || editingLimitRow() !== null)
 
   const [budgetResource] = createResource(
     gatedSource('budgets', () => ({
@@ -228,6 +247,120 @@ export default function BudgetsRedesign() {
     if (parsed === null || parsed < 0) return row.allocated
     return parsed
   }
+
+  // Filter predicates read saved server row.allocated so typing into an inline input never
+  // removes or unmounts the active row mid-keystroke.
+  const isNearOrOver = (row: CategoryAllocation) =>
+    row.allocated > 0 && row.spent / row.allocated >= 0.8
+  const isUnbudgeted = (row: CategoryAllocation) => row.allocated <= 0
+
+  const nearCount = createMemo(() => allocations().filter(isNearOrOver).length)
+  const unbudgetedCount = createMemo(() => allocations().filter(isUnbudgeted).length)
+
+  const filteredAllocations = createMemo(() => {
+    const q = allocQuery().trim().toLowerCase()
+    const filter = allocFilter()
+    return allocations().filter((row) => {
+      if (q && !row.category_name.toLowerCase().includes(q)) return false
+      if (filter === 'near') return isNearOrOver(row)
+      if (filter === 'unbudgeted') return isUnbudgeted(row)
+      return true
+    })
+  })
+
+  const activeSheetRow = createMemo(() => {
+    const current = editingLimitRow()
+    if (!current) return null
+    return allocations().find((a) => a.category_id === current.category_id) ?? current
+  })
+
+  const openLimitSheet = (row: CategoryAllocation) => {
+    setEditingLimitRow(row)
+    const liveVal = effectiveAllocated(row)
+    setSheetAmount(liveVal > 0 ? String(liveVal) : '0')
+  }
+
+  const nudgeSheetAmount = (delta: number) => {
+    const parsed = parseDecimalInput(sheetAmount().trim()) ?? 0
+    const next = Math.max(0, Math.round((parsed + delta) * 100) / 100)
+    setSheetAmount(Number.isInteger(next) ? String(next) : next.toFixed(2))
+  }
+
+  const readPendingFocusCategory = () => {
+    const raw = takeHashParam('budgets', 'focusCategory')
+    if (!raw) return
+    const id = Number(raw)
+    if (Number.isInteger(id) && id > 0) {
+      setPendingFocusCategoryId(id)
+    }
+  }
+
+  createEffect(() => {
+    if (budgetsShown()) readPendingFocusCategory()
+  })
+
+  onMount(() => {
+    readPendingFocusCategory()
+    const onHash = () => {
+      readPendingFocusCategory()
+    }
+    window.addEventListener('hashchange', onHash)
+    onCleanup(() => {
+      window.removeEventListener('hashchange', onHash)
+    })
+  })
+
+  let focusTimer: number | undefined
+  let focusFrame: number | undefined
+  onCleanup(() => {
+    if (focusTimer !== undefined) window.clearTimeout(focusTimer)
+    if (focusFrame !== undefined) window.cancelAnimationFrame(focusFrame)
+  })
+
+  createEffect(() => {
+    const targetId = pendingFocusCategoryId()
+    if (targetId === null) return
+    const list = allocations()
+    const match = list.find((r) => r.category_id === targetId)
+    if (!match) {
+      if (budgetResource.state === 'ready' || budgetResource.state === 'errored') {
+        setPendingFocusCategoryId(null)
+      }
+      return
+    }
+
+    setPendingFocusCategoryId(null)
+    setTab('allocations')
+    setAllocQuery('')
+    setAllocFilter('all')
+    setFocusedCategoryId(targetId)
+
+    if (focusTimer !== undefined) window.clearTimeout(focusTimer)
+    focusTimer = window.setTimeout(() => {
+      setFocusedCategoryId((cur) => (cur === targetId ? null : cur))
+      focusTimer = undefined
+    }, 2600)
+
+    if (focusFrame !== undefined) window.cancelAnimationFrame(focusFrame)
+    focusFrame = window.requestAnimationFrame(() => {
+      focusFrame = undefined
+      const isMobile =
+        typeof window !== 'undefined' &&
+        typeof window.matchMedia === 'function' &&
+        window.matchMedia('(max-width: 768px)').matches
+      const rowEl = isMobile
+        ? (mobileRowRefs[targetId] ?? desktopRowRefs[targetId])
+        : (desktopRowRefs[targetId] ?? mobileRowRefs[targetId])
+      const inputEl = isMobile
+        ? (mobileInputRefs[targetId] ?? desktopInputRefs[targetId])
+        : (desktopInputRefs[targetId] ?? mobileInputRefs[targetId])
+      rowEl?.scrollIntoView?.({ behavior: 'smooth', block: 'center' })
+      if (inputEl && !inputEl.disabled) {
+        inputEl.focus()
+        inputEl.select()
+      }
+    })
+  })
 
   const budgetedRows = createMemo(() =>
     allocations()
@@ -337,7 +470,6 @@ export default function BudgetsRedesign() {
       if (target) openAllocateModal(target)
       else showToast('Add an expense category first, then give it a budget here.', 'info')
     }
-    const budgetsShown = usePageActive('budgets')
     const [allocationWaits, setAllocationWaits] = createSignal(false)
     createEffect(() => {
       if (!allocationWaits()) return
@@ -357,8 +489,8 @@ export default function BudgetsRedesign() {
     })
   }
 
-  const commitInlineLimit = async (row: CategoryAllocation, rawValue: string) => {
-    if (activeIsReadOnly() || savingRowId() === row.category_id) return
+  const commitInlineLimit = async (row: CategoryAllocation, rawValue: string): Promise<boolean> => {
+    if (activeIsReadOnly() || savingRowId() === row.category_id) return false
     const clearDraft = () => {
       setDraftLimits((prev) => {
         if (!(row.category_id in prev)) return prev
@@ -372,12 +504,12 @@ export default function BudgetsRedesign() {
     if (parsed === null) {
       showToast('Enter a valid amount.', 'error')
       clearDraft()
-      return
+      return false
     }
     const cents = toCents(parsed)
     if (cents === toCents(row.allocated)) {
       clearDraft()
-      return
+      return true
     }
 
     const body = { category_id: row.category_id, amount: cents, period: 'monthly' }
@@ -389,7 +521,7 @@ export default function BudgetsRedesign() {
         'Budget amount must be zero or more.'
       showToast(msg, 'error')
       clearDraft()
-      return
+      return false
     }
 
     setSavingRowId(row.category_id)
@@ -399,11 +531,26 @@ export default function BudgetsRedesign() {
         `Set ${row.category_name} budget for ${helpers.label(period())} to ${formatCurrency(cents, getLocalCurrency())}.`,
         'success'
       )
+      return true
     } catch (err) {
       showToast(plainMessage(err, "Couldn't save the budget. Try again."), 'error')
       clearDraft()
+      return false
     } finally {
       setSavingRowId(null)
+    }
+  }
+
+  const handleSheetSave = async (e: Event) => {
+    e.preventDefault()
+    const row = activeSheetRow()
+    if (!row || activeIsReadOnly() || sheetSaving()) return
+    setSheetSaving(true)
+    try {
+      const ok = await commitInlineLimit(row, sheetAmount())
+      if (ok) setEditingLimitRow(null)
+    } finally {
+      setSheetSaving(false)
     }
   }
 
@@ -661,19 +808,19 @@ export default function BudgetsRedesign() {
           data-test-id="period-bar"
           data-tour="budgets-header"
         >
-          <div class={shell.titleWrap}>
+          <div class={`${shell.titleWrap} ${styles.headerTitle}`}>
             <PageTitle>Budgets</PageTitle>
           </div>
 
           <div
-            class={shell.periodCtrl}
+            class={`${shell.periodCtrl} ${styles.headerPeriod}`}
             role="group"
             aria-label="Select budget month"
             data-tour="budgets-month"
           >
             <button
               type="button"
-              class={shell.periodStep}
+              class={`${shell.periodStep} ${styles.headerPeriodStep}`}
               aria-label="Previous month"
               data-test-id="period-prev"
               onClick={() => {
@@ -693,7 +840,7 @@ export default function BudgetsRedesign() {
             </button>
             <button
               type="button"
-              class={shell.periodLabelBtn}
+              class={`${shell.periodLabelBtn} ${styles.headerPeriodLabel}`}
               aria-haspopup="dialog"
               aria-expanded={orbitPickerOpen()}
               data-test-id="period-label"
@@ -705,7 +852,7 @@ export default function BudgetsRedesign() {
             </button>
             <button
               type="button"
-              class={shell.periodStep}
+              class={`${shell.periodStep} ${styles.headerPeriodStep}`}
               aria-label="Next month"
               data-test-id="period-next"
               onClick={() => {
@@ -725,8 +872,12 @@ export default function BudgetsRedesign() {
             </button>
           </div>
 
-          <div class={shell.tabPillsWrap}>
-            <div class={shell.tabPills} role="tablist" aria-label="Budgets views">
+          <div class={`${shell.tabPillsWrap} ${styles.headerTabs}`}>
+            <div
+              class={`${shell.tabPills} ${styles.headerTabList}`}
+              role="tablist"
+              aria-label="Budgets views"
+            >
               <For each={BUDGETS_TABS}>
                 {(item, index) => {
                   const active = () => tab() === item.id
@@ -738,7 +889,7 @@ export default function BudgetsRedesign() {
                       id={`budgets-tab-${item.id}`}
                       type="button"
                       role="tab"
-                      class={shell.tabPill}
+                      class={`${shell.tabPill} ${styles.headerTabPill}`}
                       classList={{ [shell.tabPillActive]: active() }}
                       aria-selected={active()}
                       aria-controls={`budgets-panel-${item.id}`}
@@ -759,12 +910,12 @@ export default function BudgetsRedesign() {
             </div>
           </div>
 
-          <div class={shell.headerRight}>
+          <div class={`${shell.headerRight} ${styles.headerActions}`}>
             <Writable>
               <Show when={headerAddsShown()}>
                 <button
                   type="button"
-                  class={shell.ctrlBtn}
+                  class={`${shell.ctrlBtn} ${styles.headerActionBtn}`}
                   data-test-id="budgets-add-allocation-btn"
                   disabled={allocations().length === 0}
                   onClick={() => {
@@ -779,7 +930,7 @@ export default function BudgetsRedesign() {
               </Show>
               <button
                 type="button"
-                class={shell.ctrlBtn}
+                class={`${shell.ctrlBtn} ${styles.headerActionBtn}`}
                 data-test-id="budgets-copy-last"
                 disabled={copying()}
                 onClick={() => {
@@ -842,42 +993,58 @@ export default function BudgetsRedesign() {
           }
         >
           <div class={shell.pageGrid}>
-            {/* Unified 5-cell flat KPI strip */}
+            {/* Unified 5-cell flat KPI strip (2-row 3+2 compact layout on mobile) */}
             <section
-              class={`${shell.kpiStrip} ${shell.cols5} ${shell.c12}`}
+              class={`${shell.kpiStrip} ${styles.budgetKpiStrip} ${shell.c12}`}
               aria-label="Budget summary"
               data-test-id="budget-summary"
               data-tour="budgets-summary"
             >
-              <div class={shell.kpiCell} data-test-id="budgets-summary-income">
+              <div
+                class={`${shell.kpiCell} ${styles.kpiCellCompact} ${styles.kpiIncomeCell}`}
+                data-test-id="budgets-summary-income"
+              >
                 <span class={shell.kpiLabel}>Income</span>
-                <span class={`${shell.kpiValue} ${shell.kpiIncome}`}>
+                <span class={`${shell.kpiValue} ${styles.kpiVal} ${shell.kpiIncome}`}>
                   {wholeMoney(incomeTotal())}
                 </span>
               </div>
-              <div class={shell.kpiCell} data-test-id="budgets-summary-allocated">
+              <div
+                class={`${shell.kpiCell} ${styles.kpiCellCompact} ${styles.kpiAllocated}`}
+                data-test-id="budgets-summary-allocated"
+              >
                 <span class={shell.kpiLabel}>Allocated</span>
-                <span class={shell.kpiValue}>{wholeMoney(allocatedTotal())}</span>
+                <span class={`${shell.kpiValue} ${styles.kpiVal}`}>
+                  {wholeMoney(allocatedTotal())}
+                </span>
               </div>
-              <div class={shell.kpiCell} data-test-id="budgets-summary-spent">
+              <div
+                class={`${shell.kpiCell} ${styles.kpiCellCompact} ${styles.kpiSpent}`}
+                data-test-id="budgets-summary-spent"
+              >
                 <span class={shell.kpiLabel}>Spent</span>
-                <span class={`${shell.kpiValue} ${shell.kpiExpense}`}>
+                <span class={`${shell.kpiValue} ${styles.kpiVal} ${shell.kpiExpense}`}>
                   {wholeMoney(spentTotal())}
                 </span>
               </div>
-              <div class={shell.kpiCell} data-test-id="budgets-summary-remaining">
+              <div
+                class={`${shell.kpiCell} ${styles.kpiCellCompact} ${styles.kpiRemaining}`}
+                data-test-id="budgets-summary-remaining"
+              >
                 <span class={shell.kpiLabel}>Remaining</span>
                 <Show
                   when={hasAnyBudget()}
                   fallback={
                     <>
-                      <span class={shell.kpiValue}>--</span>
-                      <span class={shell.kpiSub}>No limits set</span>
+                      <span class={`${shell.kpiValue} ${styles.kpiVal}`}>--</span>
+                      <span class={`${shell.kpiSub} ${styles.kpiMobileHideSub}`}>
+                        No limits set
+                      </span>
                     </>
                   }
                 >
                   <span
-                    class={shell.kpiValue}
+                    class={`${shell.kpiValue} ${styles.kpiVal}`}
                     classList={{ [shell.kpiExpense]: remainingTotal() < 0 }}
                   >
                     {remainingTotal() < 0
@@ -886,15 +1053,18 @@ export default function BudgetsRedesign() {
                   </span>
                 </Show>
               </div>
-              <div class={shell.kpiCell} data-test-id="budgets-summary-unallocated">
+              <div
+                class={`${shell.kpiCell} ${styles.kpiCellCompact} ${styles.kpiUnallocated}`}
+                data-test-id="budgets-summary-unallocated"
+              >
                 <span class={shell.kpiLabel}>Unallocated</span>
                 <span
-                  class={shell.kpiValue}
+                  class={`${shell.kpiValue} ${styles.kpiVal}`}
                   classList={{ [shell.kpiExpense]: unallocatedTotal() < 0 }}
                 >
                   {wholeMoney(unallocatedTotal())}
                 </span>
-                <span class={shell.kpiSub}>
+                <span class={`${shell.kpiSub} ${styles.kpiMobileHideSub}`}>
                   {unallocatedTotal() >= 0 ? 'Ready to assign' : 'Over income'}
                 </span>
               </div>
@@ -1125,7 +1295,7 @@ export default function BudgetsRedesign() {
                     </div>
                   </section>
 
-                  {/* Full c-12: Category allocations table + mobile cards */}
+                  {/* Full c-12: Category allocations table + compact mobile rows */}
                   <section
                     class={`${shell.card} ${shell.c12}`}
                     data-test-id="budget-allocations"
@@ -1134,7 +1304,7 @@ export default function BudgetsRedesign() {
                     <div class={shell.cardHead}>
                       <h2 class={shell.cardTitle}>Category allocations</h2>
                       <div class={styles.tableActions}>
-                        <span class={shell.headerMeta}>
+                        <span class={`${shell.headerMeta} ${styles.desktopOnlyMeta}`}>
                           Edit any limit to recalculate pace live
                         </span>
                         <Writable>
@@ -1152,185 +1322,417 @@ export default function BudgetsRedesign() {
                       </div>
                     </div>
 
-                    <div class={shell.cardBody}>
-                      <div class={styles.tableDesktop}>
-                        <table class={shell.dataTable} data-test-id="data-table">
-                          <thead>
-                            <tr>
-                              <th>Category</th>
-                              <th class={shell.numCell}>Budget</th>
-                              <th class={shell.numCell}>Spent</th>
-                              <th class={shell.numCell}>Remaining</th>
-                              <th class={shell.centerCell}>Rollover</th>
-                              <th class={shell.numCell}>Status</th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            <For each={allocations()}>
-                              {(row) => {
-                                const alloc = () => effectiveAllocated(row)
-                                const rem = () => alloc() - row.spent
-                                const pct = () =>
-                                  alloc() > 0 ? Math.round((row.spent / alloc()) * 100) : 0
-                                const isHousing = /housing|rent|mortgage/i.test(row.category_name)
-                                const inputVal = () =>
-                                  draftLimits()[row.category_id] ??
-                                  (row.allocated > 0 ? String(row.allocated) : '0')
-                                return (
-                                  <tr data-test-id="budgets-allocation-row">
-                                    <td data-test-id="budgets-allocation-category">
-                                      <span class={styles.paceCat}>
-                                        <span class={styles.paceCatIcon} aria-hidden="true">
-                                          {getCategorySvg(row.category_name, 16, row.category_icon)}
-                                        </span>
-                                        <span class={styles.paceCatName}>{row.category_name}</span>
-                                      </span>
-                                    </td>
-                                    <td
-                                      class={shell.numCell}
-                                      data-test-id="budgets-allocation-amount"
-                                    >
-                                      <span class={styles.limitInputWrap}>
-                                        <span class={styles.limitCurrency}>{currencySymbol()}</span>
-                                        <input
-                                          type="text"
-                                          inputMode="decimal"
-                                          class={styles.limitInput}
-                                          value={inputVal()}
-                                          disabled={
-                                            activeIsReadOnly() || savingRowId() === row.category_id
-                                          }
-                                          aria-label={`${row.category_name} monthly budget limit`}
-                                          onInput={(e) => {
-                                            const v = e.currentTarget.value
-                                            setDraftLimits((prev) => ({
-                                              ...prev,
-                                              [row.category_id]: v,
-                                            }))
-                                          }}
-                                          onBlur={(e) => {
-                                            void commitInlineLimit(row, e.currentTarget.value)
-                                          }}
-                                          onKeyDown={(e) => {
-                                            if (e.key === 'Enter') {
-                                              e.currentTarget.blur()
-                                            }
-                                          }}
-                                        />
-                                      </span>
-                                    </td>
-                                    <td class={shell.numCell}>
-                                      {formatCurrency(row.spent, getLocalCurrency())}
-                                    </td>
-                                    <td
-                                      class={shell.numCell}
-                                      classList={{ [shell.kpiExpense]: rem() < 0 }}
-                                    >
-                                      {formatCurrency(rem(), getLocalCurrency())}
-                                    </td>
-                                    <td class={shell.centerCell}>
-                                      <button
-                                        type="button"
-                                        class={styles.rolloverPill}
-                                        classList={{
-                                          [styles.rolloverPillActive]: row.rollover_enabled,
-                                        }}
-                                        aria-pressed={row.rollover_enabled}
-                                        disabled={
-                                          activeIsReadOnly() ||
-                                          !row.budget_id ||
-                                          savingRowId() === row.category_id
-                                        }
-                                        onClick={() => {
-                                          void toggleRollover(row)
-                                        }}
-                                      >
-                                        {row.rollover_enabled ? 'On' : 'Off'}
-                                      </button>
-                                    </td>
-                                    <td
-                                      class={shell.numCell}
-                                      data-test-id="budgets-allocation-percent"
-                                    >
-                                      <Show
-                                        when={alloc() > 0}
-                                        fallback={<span class={styles.statusText}>Unbudgeted</span>}
-                                      >
-                                        <Show
-                                          when={rem() >= 0}
-                                          fallback={<span class={styles.statusOverPill}>Over</span>}
-                                        >
-                                          <span
-                                            class={styles.statusText}
-                                            classList={{
-                                              [styles.statusStrong]: pct() >= 80,
-                                            }}
-                                          >
-                                            {isHousing && pct() >= 85
-                                              ? 'Funded'
-                                              : pct() >= 80
-                                                ? `${pct()}% used`
-                                                : 'On track'}
-                                          </span>
-                                        </Show>
-                                      </Show>
-                                    </td>
-                                  </tr>
-                                )
-                              }}
-                            </For>
-                          </tbody>
-                        </table>
+                    <div class={styles.filterToolbar}>
+                      <div class={styles.catSearchWrap}>
+                        <svg
+                          viewBox="0 0 24 24"
+                          width="15"
+                          height="15"
+                          class={styles.catSearchIcon}
+                          aria-hidden="true"
+                        >
+                          <circle
+                            cx="11"
+                            cy="11"
+                            r="7"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="2"
+                          />
+                          <path
+                            d="M20 20l-3.8-3.8"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="2"
+                            stroke-linecap="round"
+                          />
+                        </svg>
+                        <input
+                          type="search"
+                          class={styles.catSearchInput}
+                          value={allocQuery()}
+                          placeholder="Find category..."
+                          aria-label="Find category"
+                          data-test-id="budgets-category-search"
+                          autocomplete="off"
+                          onInput={(e) => {
+                            setAllocQuery(e.currentTarget.value)
+                          }}
+                        />
+                        <Show when={allocQuery().trim().length > 0}>
+                          <button
+                            type="button"
+                            class={styles.catSearchClear}
+                            aria-label="Clear category search"
+                            onClick={() => {
+                              setAllocQuery('')
+                            }}
+                          >
+                            <svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true">
+                              <path
+                                d="M6 6l12 12M18 6L6 18"
+                                fill="none"
+                                stroke="currentColor"
+                                stroke-width="2"
+                                stroke-linecap="round"
+                              />
+                            </svg>
+                          </button>
+                        </Show>
                       </div>
 
-                      <div class={styles.mobileAllocList}>
-                        <For each={allocations()}>
-                          {(row) => {
-                            const alloc = () => effectiveAllocated(row)
-                            const rem = () => alloc() - row.spent
-                            const pct = () =>
-                              alloc() > 0 ? Math.round((row.spent / alloc()) * 100) : 0
-                            const isHousing = /housing|rent|mortgage/i.test(row.category_name)
-                            const inputVal = () =>
-                              draftLimits()[row.category_id] ??
-                              (row.allocated > 0 ? String(row.allocated) : '0')
-                            return (
-                              <div class={styles.mobileAllocCard}>
-                                <div class={styles.mobileAllocRow}>
-                                  <span class={styles.paceCat}>
-                                    <span class={styles.paceCatIcon} aria-hidden="true">
-                                      {getCategorySvg(row.category_name, 16, row.category_icon)}
-                                    </span>
-                                    <span class={styles.paceCatName}>{row.category_name}</span>
-                                  </span>
-                                  <Show
-                                    when={alloc() > 0}
-                                    fallback={<span class={styles.statusText}>Unbudgeted</span>}
-                                  >
-                                    <Show
-                                      when={rem() >= 0}
-                                      fallback={<span class={styles.statusOverPill}>Over</span>}
+                      <div
+                        class={styles.filterPills}
+                        role="group"
+                        aria-label="Filter categories by status"
+                      >
+                        <button
+                          type="button"
+                          class={styles.filterPill}
+                          classList={{ [styles.filterPillActive]: allocFilter() === 'all' }}
+                          aria-pressed={allocFilter() === 'all'}
+                          data-test-id="budgets-filter-all"
+                          onClick={() => {
+                            setAllocFilter('all')
+                          }}
+                        >
+                          All {allocations().length}
+                        </button>
+                        <button
+                          type="button"
+                          class={styles.filterPill}
+                          classList={{ [styles.filterPillActive]: allocFilter() === 'near' }}
+                          aria-pressed={allocFilter() === 'near'}
+                          data-test-id="budgets-filter-near"
+                          onClick={() => {
+                            setAllocFilter('near')
+                          }}
+                        >
+                          Over / Near {nearCount()}
+                        </button>
+                        <button
+                          type="button"
+                          class={styles.filterPill}
+                          classList={{ [styles.filterPillActive]: allocFilter() === 'unbudgeted' }}
+                          aria-pressed={allocFilter() === 'unbudgeted'}
+                          data-test-id="budgets-filter-unbudgeted"
+                          onClick={() => {
+                            setAllocFilter('unbudgeted')
+                          }}
+                        >
+                          Unbudgeted {unbudgetedCount()}
+                        </button>
+                      </div>
+                    </div>
+
+                    <div class={shell.cardBody}>
+                      <Show
+                        when={filteredAllocations().length > 0}
+                        fallback={
+                          <div class={styles.filterEmpty} data-test-id="budgets-filter-empty">
+                            <span class={styles.statusText}>No categories match this filter.</span>
+                            <button
+                              type="button"
+                              class={shell.inlineLink}
+                              onClick={() => {
+                                setAllocQuery('')
+                                setAllocFilter('all')
+                              }}
+                            >
+                              Reset filters
+                            </button>
+                          </div>
+                        }
+                      >
+                        <div class={styles.tableDesktop}>
+                          <table
+                            class={`${shell.dataTable} ${styles.allocTable}`}
+                            data-test-id="data-table"
+                          >
+                            <colgroup>
+                              <col class={styles.colCategory} />
+                              <col class={styles.colBudget} />
+                              <col class={styles.colSpent} />
+                              <col class={styles.colRemaining} />
+                              <col class={styles.colRollover} />
+                              <col class={styles.colStatus} />
+                            </colgroup>
+                            <thead>
+                              <tr>
+                                <th>Category</th>
+                                <th class={shell.numCell}>Budget</th>
+                                <th class={shell.numCell}>Spent</th>
+                                <th class={shell.numCell}>Remaining</th>
+                                <th class={shell.centerCell}>Rollover</th>
+                                <th class={shell.numCell}>Status</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              <For each={filteredAllocations()}>
+                                {(row) => {
+                                  const alloc = () => effectiveAllocated(row)
+                                  const rem = () => alloc() - row.spent
+                                  const pct = () =>
+                                    alloc() > 0 ? Math.round((row.spent / alloc()) * 100) : 0
+                                  const barPct = () => Math.min(100, Math.max(0, pct()))
+                                  const isOver = () => alloc() > 0 && rem() < 0
+                                  const isHousing = /housing|rent|mortgage/i.test(row.category_name)
+                                  const inputVal = () =>
+                                    draftLimits()[row.category_id] ??
+                                    (row.allocated > 0 ? String(row.allocated) : '0')
+                                  const focused = () => focusedCategoryId() === row.category_id
+                                  return (
+                                    <tr
+                                      ref={(el) => {
+                                        desktopRowRefs[row.category_id] = el
+                                      }}
+                                      class={styles.allocTr}
+                                      classList={{ [styles.rowFocused]: focused() }}
+                                      data-test-id="budgets-allocation-row"
+                                      data-category-id={row.category_id}
+                                      data-focused={focused() ? 'true' : undefined}
                                     >
-                                      <span
-                                        class={styles.statusText}
-                                        classList={{ [styles.statusStrong]: pct() >= 80 }}
+                                      <td
+                                        class={styles.catCell}
+                                        data-test-id="budgets-allocation-category"
                                       >
-                                        {isHousing && pct() >= 85
-                                          ? 'Funded'
-                                          : pct() >= 80
-                                            ? `${pct()}% used`
-                                            : 'On track'}
+                                        <div class={styles.allocCatWrap}>
+                                          <span
+                                            class={styles.catGlyph}
+                                            style={
+                                              row.category_color
+                                                ? { '--cat-accent': row.category_color }
+                                                : undefined
+                                            }
+                                            aria-hidden="true"
+                                          >
+                                            {getCategorySvg(
+                                              row.category_name,
+                                              15,
+                                              row.category_icon
+                                            )}
+                                          </span>
+                                          <div class={styles.allocCatCopy}>
+                                            <span class={styles.allocCatName}>
+                                              {row.category_name}
+                                            </span>
+                                            <div
+                                              class={styles.slimTrack}
+                                              data-test-id="budgets-allocation-progress"
+                                            >
+                                              <div
+                                                class={styles.slimFill}
+                                                classList={{ [styles.slimFillOver]: isOver() }}
+                                                style={{
+                                                  width: `${alloc() > 0 ? barPct() : 0}%`,
+                                                }}
+                                              />
+                                            </div>
+                                          </div>
+                                        </div>
+                                      </td>
+                                      <td
+                                        class={`${shell.numCell} ${styles.budgetCell}`}
+                                        data-test-id="budgets-allocation-amount"
+                                      >
+                                        <span class={styles.limitInputWrap}>
+                                          <span class={styles.limitCurrency}>
+                                            {currencySymbol()}
+                                          </span>
+                                          <input
+                                            ref={(el) => {
+                                              desktopInputRefs[row.category_id] = el
+                                            }}
+                                            type="text"
+                                            inputMode="decimal"
+                                            class={styles.limitInput}
+                                            value={inputVal()}
+                                            disabled={
+                                              activeIsReadOnly() ||
+                                              savingRowId() === row.category_id
+                                            }
+                                            aria-label={`${row.category_name} monthly budget limit`}
+                                            onInput={(e) => {
+                                              const v = e.currentTarget.value
+                                              setDraftLimits((prev) => ({
+                                                ...prev,
+                                                [row.category_id]: v,
+                                              }))
+                                            }}
+                                            onBlur={(e) => {
+                                              void commitInlineLimit(row, e.currentTarget.value)
+                                            }}
+                                            onKeyDown={(e) => {
+                                              if (e.key === 'Enter') {
+                                                e.currentTarget.blur()
+                                              }
+                                            }}
+                                          />
+                                        </span>
+                                      </td>
+                                      <td class={`${shell.numCell} ${styles.moneyCell}`}>
+                                        {formatCurrency(row.spent, getLocalCurrency())}
+                                      </td>
+                                      <td
+                                        class={`${shell.numCell} ${styles.moneyCell}`}
+                                        classList={{ [shell.kpiExpense]: rem() < 0 }}
+                                      >
+                                        {formatCurrency(rem(), getLocalCurrency())}
+                                      </td>
+                                      <td class={shell.centerCell}>
+                                        <button
+                                          type="button"
+                                          class={styles.rolloverPill}
+                                          classList={{
+                                            [styles.rolloverPillActive]: row.rollover_enabled,
+                                          }}
+                                          aria-pressed={row.rollover_enabled}
+                                          disabled={
+                                            activeIsReadOnly() ||
+                                            !row.budget_id ||
+                                            savingRowId() === row.category_id
+                                          }
+                                          onClick={() => {
+                                            void toggleRollover(row)
+                                          }}
+                                        >
+                                          {row.rollover_enabled ? 'On' : 'Off'}
+                                        </button>
+                                      </td>
+                                      <td
+                                        class={`${shell.numCell} ${styles.statusCell}`}
+                                        data-test-id="budgets-allocation-percent"
+                                      >
+                                        <Show
+                                          when={alloc() > 0}
+                                          fallback={
+                                            <span class={styles.statusText}>Unbudgeted</span>
+                                          }
+                                        >
+                                          <Show
+                                            when={rem() >= 0}
+                                            fallback={
+                                              <span class={styles.statusOverPill}>Over</span>
+                                            }
+                                          >
+                                            <span
+                                              class={styles.statusText}
+                                              classList={{
+                                                [styles.statusStrong]: pct() >= 80,
+                                              }}
+                                            >
+                                              {isHousing && pct() >= 85
+                                                ? 'Funded'
+                                                : pct() >= 80
+                                                  ? `${pct()}% used`
+                                                  : 'On track'}
+                                            </span>
+                                          </Show>
+                                        </Show>
+                                      </td>
+                                    </tr>
+                                  )
+                                }}
+                              </For>
+                            </tbody>
+                          </table>
+                        </div>
+
+                        <div class={styles.mobileAllocList}>
+                          <For each={filteredAllocations()}>
+                            {(row) => {
+                              const alloc = () => effectiveAllocated(row)
+                              const rem = () => alloc() - row.spent
+                              const pct = () =>
+                                alloc() > 0 ? Math.round((row.spent / alloc()) * 100) : 0
+                              const barPct = () => Math.min(100, Math.max(0, pct()))
+                              const isOver = () => alloc() > 0 && rem() < 0
+                              const isWarm = () => !isOver() && row.category_id === warmCategoryId()
+                              const inputVal = () =>
+                                draftLimits()[row.category_id] ??
+                                (row.allocated > 0 ? String(row.allocated) : '0')
+                              const focused = () => focusedCategoryId() === row.category_id
+                              return (
+                                <div
+                                  ref={(el) => {
+                                    mobileRowRefs[row.category_id] = el
+                                  }}
+                                  class={styles.mobileAllocRow}
+                                  classList={{ [styles.rowFocused]: focused() }}
+                                  data-test-id="budgets-mobile-allocation-row"
+                                  data-category-id={row.category_id}
+                                  data-focused={focused() ? 'true' : undefined}
+                                >
+                                  <button
+                                    type="button"
+                                    class={styles.mobileRowMain}
+                                    aria-label={`Edit ${row.category_name} limit and rollover`}
+                                    onClick={() => {
+                                      openLimitSheet(row)
+                                    }}
+                                  >
+                                    <span class={styles.mobileRowTop}>
+                                      <span
+                                        class={styles.catGlyphSmall}
+                                        style={
+                                          row.category_color
+                                            ? { '--cat-accent': row.category_color }
+                                            : undefined
+                                        }
+                                        aria-hidden="true"
+                                      >
+                                        {getCategorySvg(row.category_name, 14, row.category_icon)}
                                       </span>
-                                    </Show>
-                                  </Show>
-                                </div>
-                                <div class={styles.mobileAllocRow}>
-                                  <span class={shell.kpiSub}>
-                                    Spent {wholeMoney(row.spent)} · Left {wholeMoney(rem())}
-                                  </span>
-                                  <span class={styles.limitInputWrap}>
+                                      <span class={styles.mobileCatName}>{row.category_name}</span>
+                                      <Show when={row.rollover_enabled}>
+                                        <span class={styles.rolloverTag}>Rollover</span>
+                                      </Show>
+                                    </span>
+
+                                    <span class={styles.mobileRowMeta}>
+                                      <span class={styles.slimTrack} aria-hidden="true">
+                                        <span
+                                          class={styles.slimFill}
+                                          classList={{ [styles.slimFillOver]: isOver() }}
+                                          style={{ width: `${alloc() > 0 ? barPct() : 0}%` }}
+                                        />
+                                      </span>
+                                      <span class={styles.mobileMetaLine}>
+                                        <span class={styles.mobileMetaAmounts}>
+                                          <span class={styles.mobileMetaSpent}>
+                                            {wholeMoney(row.spent)}
+                                          </span>
+                                          {alloc() > 0 ? ` / ${wholeMoney(alloc())}` : ' spent'}
+                                        </span>
+                                        <Show when={alloc() > 0} fallback={<span>Unbudgeted</span>}>
+                                          <Show
+                                            when={!isOver()}
+                                            fallback={
+                                              <span class={styles.mobileOverText}>
+                                                {wholeMoney(Math.abs(rem()))} over
+                                              </span>
+                                            }
+                                          >
+                                            <Show when={isWarm()} fallback={<span>{pct()}%</span>}>
+                                              <span class={styles.mobileWarmStatus}>
+                                                <span class={shell.warmDot} aria-hidden="true" />
+                                                {pct()}%
+                                              </span>
+                                            </Show>
+                                          </Show>
+                                        </Show>
+                                      </span>
+                                    </span>
+                                  </button>
+
+                                  <span
+                                    class={`${styles.limitInputWrap} ${styles.mobileLimitWrap}`}
+                                  >
                                     <span class={styles.limitCurrency}>{currencySymbol()}</span>
                                     <input
+                                      ref={(el) => {
+                                        mobileInputRefs[row.category_id] = el
+                                      }}
                                       type="text"
                                       inputMode="decimal"
                                       class={styles.limitInput}
@@ -1357,32 +1759,11 @@ export default function BudgetsRedesign() {
                                     />
                                   </span>
                                 </div>
-                                <div class={styles.mobileAllocRow}>
-                                  <span class={shell.kpiSub}>Rollover</span>
-                                  <button
-                                    type="button"
-                                    class={styles.rolloverPill}
-                                    classList={{
-                                      [styles.rolloverPillActive]: row.rollover_enabled,
-                                    }}
-                                    aria-pressed={row.rollover_enabled}
-                                    disabled={
-                                      activeIsReadOnly() ||
-                                      !row.budget_id ||
-                                      savingRowId() === row.category_id
-                                    }
-                                    onClick={() => {
-                                      void toggleRollover(row)
-                                    }}
-                                  >
-                                    {row.rollover_enabled ? 'On' : 'Off'}
-                                  </button>
-                                </div>
-                              </div>
-                            )
-                          }}
-                        </For>
-                      </div>
+                              )
+                            }}
+                          </For>
+                        </div>
+                      </Show>
                     </div>
                   </section>
                 </div>
@@ -1701,6 +2082,164 @@ export default function BudgetsRedesign() {
             </form>
           </div>
         </div>
+      </Show>
+
+      {/* Compact mobile Category Limit bottom sheet (steppers, 16px limit input, rollover) */}
+      <Show when={activeSheetRow()}>
+        {(row) => (
+          <div
+            class={shell.modalOverlay}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="budgets-limit-sheet-title"
+            data-test-id="budgets-limit-sheet"
+            ref={(el) => {
+              dialogFocus(el, {
+                onEscape: () => {
+                  setEditingLimitRow(null)
+                },
+              })
+            }}
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setEditingLimitRow(null)
+            }}
+          >
+            <div class={shell.modal}>
+              <div class={shell.modalHeader}>
+                <div class={styles.sheetHeadIdentity}>
+                  <span
+                    class={styles.catGlyph}
+                    style={
+                      row().category_color ? { '--cat-accent': row().category_color } : undefined
+                    }
+                    aria-hidden="true"
+                  >
+                    {getCategorySvg(row().category_name, 16, row().category_icon)}
+                  </span>
+                  <h2 id="budgets-limit-sheet-title" class={shell.modalTitle}>
+                    {row().category_name}
+                  </h2>
+                </div>
+                <button
+                  type="button"
+                  class={shell.modalClose}
+                  aria-label="Close category budget editor"
+                  onClick={() => {
+                    setEditingLimitRow(null)
+                  }}
+                >
+                  <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+                    <path
+                      d="M6 6l12 12M18 6L6 18"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2"
+                      stroke-linecap="round"
+                    />
+                  </svg>
+                </button>
+              </div>
+
+              <p class={styles.sheetSummary}>
+                Spent {formatCurrency(row().spent, getLocalCurrency())} in {helpers.label(period())}
+              </p>
+
+              <form
+                class={shell.formGrid}
+                onSubmit={(e) => {
+                  void handleSheetSave(e)
+                }}
+              >
+                <div class={styles.sheetField}>
+                  <label class={styles.sheetLabel} for="budgets-sheet-limit-input">
+                    Monthly limit ({currencySymbol()})
+                  </label>
+                  <div class={styles.sheetStepperRow}>
+                    <button
+                      type="button"
+                      class={styles.stepperBtn}
+                      data-test-id="budgets-sheet-minus-50"
+                      disabled={activeIsReadOnly() || sheetSaving()}
+                      onClick={() => {
+                        nudgeSheetAmount(-50)
+                      }}
+                    >
+                      -{currencySymbol()}50
+                    </button>
+                    <input
+                      id="budgets-sheet-limit-input"
+                      type="text"
+                      inputMode="decimal"
+                      class={`${shell.textInput} ${styles.sheetAmountInput}`}
+                      value={sheetAmount()}
+                      disabled={activeIsReadOnly() || sheetSaving()}
+                      aria-label={`${row().category_name} monthly limit`}
+                      onInput={(e) => {
+                        setSheetAmount(e.currentTarget.value)
+                      }}
+                    />
+                    <button
+                      type="button"
+                      class={styles.stepperBtn}
+                      data-test-id="budgets-sheet-plus-50"
+                      disabled={activeIsReadOnly() || sheetSaving()}
+                      onClick={() => {
+                        nudgeSheetAmount(50)
+                      }}
+                    >
+                      +{currencySymbol()}50
+                    </button>
+                  </div>
+                </div>
+
+                <div class={styles.sheetRolloverRow}>
+                  <div class={styles.sheetRolloverCopy}>
+                    <span class={styles.sheetLabel}>Rollover unused budget</span>
+                    <span class={styles.statusText}>
+                      {row().budget_id
+                        ? 'Carry leftover balance into next month'
+                        : 'Save a limit first to turn on rollover'}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    class={styles.rolloverPill}
+                    classList={{ [styles.rolloverPillActive]: row().rollover_enabled }}
+                    aria-pressed={row().rollover_enabled}
+                    data-test-id="budgets-sheet-rollover"
+                    disabled={
+                      activeIsReadOnly() || !row().budget_id || savingRowId() === row().category_id
+                    }
+                    onClick={() => {
+                      void toggleRollover(row())
+                    }}
+                  >
+                    {row().rollover_enabled ? 'On' : 'Off'}
+                  </button>
+                </div>
+
+                <div class={shell.modalFooter}>
+                  <button
+                    type="button"
+                    class={shell.btnSecondary}
+                    onClick={() => {
+                      setEditingLimitRow(null)
+                    }}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    class={shell.btnPrimary}
+                    disabled={activeIsReadOnly() || sheetSaving()}
+                  >
+                    {sheetSaving() ? 'Saving...' : 'Save limit'}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
       </Show>
 
       <Show when={orbitPickerOpen()}>

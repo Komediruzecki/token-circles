@@ -245,6 +245,170 @@
   outline-offset: 2px;
 }
 
+/* Rich category result card with live monthly progress & quick-action pills */
+.categoryCard {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex-shrink: 0;
+  width: 100%;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--card-bg);
+  cursor: pointer;
+  transition:
+    background-color var(--motion-fast, 120ms) var(--ease-standard, cubic-bezier(0.2, 0, 0, 1)),
+    border-color var(--motion-fast, 120ms) var(--ease-standard, cubic-bezier(0.2, 0, 0, 1));
+}
+
+.categoryCard:hover {
+  background: var(--surface-hover, var(--bg-secondary));
+}
+
+.categoryCardActive {
+  border-color: color-mix(in oklab, var(--primary) 55%, var(--border));
+  background: color-mix(in oklab, var(--primary) 7%, var(--card-bg));
+}
+
+.categoryCard:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.categoryCardTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.categoryCardLead {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  flex: 1 1 150px;
+}
+
+.categoryIconCircle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  color: var(--cat-accent, var(--text-secondary));
+  background: color-mix(in oklab, var(--cat-accent, var(--text-secondary)) 15%, transparent);
+  border: 1px solid color-mix(in oklab, var(--cat-accent, var(--border)) 30%, var(--border));
+  flex-shrink: 0;
+}
+
+.categoryCardCopy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.categoryCardSub {
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.categoryCardActions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.quickJumpPrimary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in oklab, var(--primary) 50%, var(--border));
+  background: var(--primary-bg);
+  color: var(--primary-text);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--motion-fast, 120ms) var(--ease-standard, cubic-bezier(0.2, 0, 0, 1)),
+    color var(--motion-fast, 120ms) var(--ease-standard, cubic-bezier(0.2, 0, 0, 1)),
+    border-color var(--motion-fast, 120ms) var(--ease-standard, cubic-bezier(0.2, 0, 0, 1));
+}
+
+.quickJumpPrimary:hover {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
+.quickJumpPrimary:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.quickJumpGhost {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--motion-fast, 120ms) var(--ease-standard, cubic-bezier(0.2, 0, 0, 1)),
+    color var(--motion-fast, 120ms) var(--ease-standard, cubic-bezier(0.2, 0, 0, 1));
+}
+
+.quickJumpGhost:hover {
+  background: var(--surface-hover, var(--bg-secondary));
+  color: var(--text-primary, var(--text));
+}
+
+.quickJumpGhost:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.categoryTrack {
+  width: 100%;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--budget-bar-bg);
+  overflow: hidden;
+}
+
+.categoryFill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--primary);
+}
+
+.categoryFillOver {
+  background: var(--expense);
+}
+
 .iconCircle {
   display: inline-flex;
   align-items: center;
@@ -402,11 +566,20 @@
   .resultRow {
     min-height: 44px;
   }
+
+  .quickJumpPrimary,
+  .quickJumpGhost {
+    min-height: 36px;
+    padding: 0 12px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .scopeChip,
-  .resultRow {
+  .resultRow,
+  .categoryCard,
+  .quickJumpPrimary,
+  .quickJumpGhost {
     transition: none;
   }
 }
