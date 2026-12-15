@@ -24,7 +24,7 @@ import {
   gettingStartedRecord,
   loadGettingStarted,
 } from '../../core/gettingStarted'
-import { activeIsReadOnly, activeIsTotalsOnly } from '../../core/profileAccess'
+import { activeIsReadOnly } from '../../core/profileAccess'
 import { GettingStartedCard } from '../GettingStarted'
 import NextStepCard, { AllCircles } from './NextStepCard'
 import type { JSX } from 'solid-js'
@@ -40,12 +40,9 @@ export default function DashboardNextStep(props: {
   })
   const known = () => props.view() !== null && gettingStartedKnown()
   const gettingStarted = () =>
-    !activeIsReadOnly() &&
-    known() &&
-    gettingStartedRecord()?.hidden === false &&
-    !props.view()!.facts.firm
+    known() && gettingStartedRecord()?.hidden === false && !props.view()!.facts.firm
   return (
-    <Show when={!activeIsTotalsOnly()}>
+    <Show when={!activeIsReadOnly()}>
       <Switch>
         <Match when={gettingStarted()}>
           <GettingStartedCard />

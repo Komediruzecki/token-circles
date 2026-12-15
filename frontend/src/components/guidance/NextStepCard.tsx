@@ -149,155 +149,155 @@ export default function NextStepCard(props: NextStepCardProps): JSX.Element {
   }
 
   return (
-    <section
-      class={`${styles.card} ${props.compact ? styles.compact : ''} ${props.class ?? ''}`}
-      aria-labelledby={headingId}
-      data-test-id="next-step-card"
-      data-step={props.step.id}
-    >
-      <div class={styles.head}>
-        <Dynamic component={level() === 2 ? 'h2' : 'h3'} id={headingId} class={styles.eyebrow}>
-          <span class={styles.sun} aria-hidden="true" />
-          Your next step
-        </Dynamic>
-        <Show when={row()}>
-          {(r) => (
-            <span class={styles.circle} data-test-id="next-step-circle">
-              <CircleGlyph
-                circle={r().circle}
-                state={r().state}
-                measure={r().measure}
-                months={r().months}
-                size={20}
-              />
-              {stepCircleName(props.step)}
-            </span>
+    <Show when={!activeIsReadOnly()}>
+      <section
+        class={`${styles.card} ${props.compact ? styles.compact : ''} ${props.class ?? ''}`}
+        aria-labelledby={headingId}
+        data-test-id="next-step-card"
+        data-step={props.step.id}
+      >
+        <div class={styles.head}>
+          <Dynamic component={level() === 2 ? 'h2' : 'h3'} id={headingId} class={styles.eyebrow}>
+            <span class={styles.sun} aria-hidden="true" />
+            Your next step
+          </Dynamic>
+          <Show when={row()}>
+            {(r) => (
+              <span class={styles.circle} data-test-id="next-step-circle">
+                <CircleGlyph
+                  circle={r().circle}
+                  state={r().state}
+                  measure={r().measure}
+                  months={r().months}
+                  size={20}
+                />
+                {stepCircleName(props.step)}
+              </span>
+            )}
+          </Show>
+        </div>
+        <Show when={props.profile}>
+          {(name) => (
+            <p class={styles.profile} data-test-id="next-step-profile">
+              {circlesProfileLine(name())}
+            </p>
           )}
         </Show>
-      </div>
-      <Show when={props.profile}>
-        {(name) => (
-          <p class={styles.profile} data-test-id="next-step-profile">
-            {circlesProfileLine(name())}
-          </p>
-        )}
-      </Show>
-      <Dynamic
-        component={level() === 2 ? 'h3' : 'h4'}
-        class={styles.title}
-        data-test-id="next-step-title"
-      >
-        {props.step.title}
-      </Dynamic>
-      <Show when={props.inCircle ? props.step.whyHere : props.step.why}>
-        {(why) => (
-          <p class={styles.why} data-test-id="next-step-why">
-            {why()}
-          </p>
-        )}
-      </Show>
-      <Show when={props.step.article}>
-        {(article) => <ArticleLink article={article()} class={styles.article} />}
-      </Show>
+        <Dynamic
+          component={level() === 2 ? 'h3' : 'h4'}
+          class={styles.title}
+          data-test-id="next-step-title"
+        >
+          {props.step.title}
+        </Dynamic>
+        <Show when={props.inCircle ? props.step.whyHere : props.step.why}>
+          {(why) => (
+            <p class={styles.why} data-test-id="next-step-why">
+              {why()}
+            </p>
+          )}
+        </Show>
+        <Show when={props.step.article}>
+          {(article) => <ArticleLink article={article()} class={styles.article} />}
+        </Show>
 
-      <Show when={!activeIsReadOnly() && question() === 'yearly-bills'}>
-        <Choices
-          name={`${headingId}-yearly`}
-          question={props.step.title}
-          options={YEARLY_BILLS_OPTIONS}
-          chosen={picked() as boolean | undefined}
-          disabled={saving() || activeIsReadOnly()}
-          onChoose={(pick) => void answer({ setsAsideYearly: pick }, pick)}
-        />
-      </Show>
-      <Show when={!activeIsReadOnly() && question() === 'free-money' ? freeMoney() : null}>
-        {(asked) => (
+        <Show when={question() === 'yearly-bills'}>
           <Choices
-            name={`${headingId}-free`}
-            question={asked().question}
-            options={asked().options}
-            chosen={picked() as FreeMoneyAnswer | undefined}
-            disabled={saving() || activeIsReadOnly()}
-            onChoose={(pick) =>
-              void answer({ freeMoney: { region: props.view.region.region, answer: pick } }, pick)
+            name={`${headingId}-yearly`}
+            question={props.step.title}
+            options={YEARLY_BILLS_OPTIONS}
+            chosen={picked() as boolean | undefined}
+            disabled={saving()}
+            onChoose={(pick) => void answer({ setsAsideYearly: pick }, pick)}
+          />
+        </Show>
+        <Show when={question() === 'free-money' ? freeMoney() : null}>
+          {(asked) => (
+            <Choices
+              name={`${headingId}-free`}
+              question={asked().question}
+              options={asked().options}
+              chosen={picked() as FreeMoneyAnswer | undefined}
+              disabled={saving()}
+              onChoose={(pick) =>
+                void answer({ freeMoney: { region: props.view.region.region, answer: pick } }, pick)
+              }
+            />
+          )}
+        </Show>
+        <Show when={question() === 'enough'}>
+          <AmountForm
+            currency={props.view.inputs.currency}
+            label={`A year of more than enough, in ${props.view.inputs.currency}`}
+            emptyProblem={ENOUGH_ABOVE_ZERO}
+            disabled={saving()}
+            testId="next-step-amount"
+            onSave={(amount) =>
+              void answer(
+                { enoughPerYear: { amount, currency: props.view.inputs.currency } },
+                amount
+              )
             }
           />
-        )}
-      </Show>
-      <Show when={!activeIsReadOnly() && question() === 'enough'}>
-        <AmountForm
-          currency={props.view.inputs.currency}
-          label={`A year of more than enough, in ${props.view.inputs.currency}`}
-          emptyProblem={ENOUGH_ABOVE_ZERO}
-          disabled={saving() || activeIsReadOnly()}
-          testId="next-step-amount"
-          onSave={(amount) =>
-            void answer({ enoughPerYear: { amount, currency: props.view.inputs.currency } }, amount)
-          }
-        />
-      </Show>
-      <Show when={activeIsReadOnly() && question() !== null}>
-        <p class={styles.fine} data-test-id="next-step-read-only">
-          Only the profile owner can answer this question.
-        </p>
-      </Show>
-      <Show when={problem()}>
-        <p class={styles.problem} role="alert" data-test-id="next-step-problem">
-          {problem()}
-        </p>
-      </Show>
-      <Show when={props.step.fine}>
-        <p class={styles.fine}>{props.step.fine}</p>
-      </Show>
-      <Show when={!activeIsReadOnly() && question() === 'free-money'}>
-        <p class={styles.fine}>{GUIDANCE_LINE}</p>
-      </Show>
-
-      <Show when={props.inCircle ? null : props.step.meter}>
-        {(meter) => <Meter meter={meter()} />}
-      </Show>
-
-      <Show when={link()}>
-        {(action) => (
-          <div class={styles.foot}>
-            <a class={styles.primary} href={action().hash} data-test-id="next-step-action">
-              {action().label}
-              <ArrowIcon />
-            </a>
-          </div>
-        )}
-      </Show>
-      <Show when={reload()}>
-        {(action) => (
-          <div class={styles.foot}>
-            <button
-              type="button"
-              class={styles.primary}
-              data-test-id="next-step-action"
-              disabled={reloading()}
-              onClick={() => {
-                setReloading(true)
-                refreshAchievements()
-                  .catch(() => undefined)
-                  .finally(() => setReloading(false))
-              }}
-            >
-              <ReloadIcon />
-              {action().label}
-            </button>
-          </div>
-        )}
-      </Show>
-
-      <Show when={props.step.then}>
-        {(then) => (
-          <p class={styles.then} data-test-id="next-step-then">
-            <b>Then:</b> {then().replace(/^Then: /, '')}
+        </Show>
+        <Show when={problem()}>
+          <p class={styles.problem} role="alert" data-test-id="next-step-problem">
+            {problem()}
           </p>
-        )}
-      </Show>
-      {props.footer}
-    </section>
+        </Show>
+        <Show when={props.step.fine}>
+          <p class={styles.fine}>{props.step.fine}</p>
+        </Show>
+        <Show when={question() === 'free-money'}>
+          <p class={styles.fine}>{GUIDANCE_LINE}</p>
+        </Show>
+
+        <Show when={props.inCircle ? null : props.step.meter}>
+          {(meter) => <Meter meter={meter()} />}
+        </Show>
+
+        <Show when={link()}>
+          {(action) => (
+            <div class={styles.foot}>
+              <a class={styles.primary} href={action().hash} data-test-id="next-step-action">
+                {action().label}
+                <ArrowIcon />
+              </a>
+            </div>
+          )}
+        </Show>
+        <Show when={reload()}>
+          {(action) => (
+            <div class={styles.foot}>
+              <button
+                type="button"
+                class={styles.primary}
+                data-test-id="next-step-action"
+                disabled={reloading()}
+                onClick={() => {
+                  setReloading(true)
+                  refreshAchievements()
+                    .catch(() => undefined)
+                    .finally(() => setReloading(false))
+                }}
+              >
+                <ReloadIcon />
+                {action().label}
+              </button>
+            </div>
+          )}
+        </Show>
+
+        <Show when={props.step.then}>
+          {(then) => (
+            <p class={styles.then} data-test-id="next-step-then">
+              <b>Then:</b> {then().replace(/^Then: /, '')}
+            </p>
+          )}
+        </Show>
+        {props.footer}
+      </section>
+    </Show>
   )
 }
 

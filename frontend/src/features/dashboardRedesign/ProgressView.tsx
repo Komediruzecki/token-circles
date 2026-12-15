@@ -129,16 +129,32 @@ export default function ProgressView(props: ProgressViewProps) {
   return (
     <Show when={!activeIsTotalsOnly()} fallback={<TotalsOnlyNote id="progress" title="Progress" />}>
       <div class={styles.grid} data-test-id="dashboard-progress-view">
-        <div class={styles.stepsCol} data-test-id="progress-next-steps">
-          <Show when={props.profile()}>
-            {(name) => (
-              <p class={styles.profileNote} data-test-id="progress-profile-note">
-                Showing progress for {name()}.
-              </p>
-            )}
-          </Show>
-          <DashboardNextStep view={props.guidance} profile={props.profile} />
-        </div>
+        <Show
+          when={!activeIsReadOnly()}
+          fallback={
+            <Show when={props.profile()}>
+              {(name) => (
+                <p
+                  class={`${styles.profileNote} ${styles.fullCol}`}
+                  data-test-id="progress-profile-note"
+                >
+                  Showing progress for {name()}.
+                </p>
+              )}
+            </Show>
+          }
+        >
+          <div class={styles.stepsCol} data-test-id="progress-next-steps">
+            <Show when={props.profile()}>
+              {(name) => (
+                <p class={styles.profileNote} data-test-id="progress-profile-note">
+                  Showing progress for {name()}.
+                </p>
+              )}
+            </Show>
+            <DashboardNextStep view={props.guidance} profile={props.profile} />
+          </div>
+        </Show>
 
         <DashboardCard
           title="Streak"
@@ -157,7 +173,7 @@ export default function ProgressView(props: ProgressViewProps) {
             </a>
           }
           testId="progress-streak-card"
-          class={styles.streakCol}
+          class={activeIsReadOnly() ? styles.fullCol : styles.streakCol}
         >
           <div class={styles.streakBody}>
             <div class={styles.streakTop}>

@@ -1,6 +1,12 @@
-import { describe, expect, it } from 'vitest'
-import { groupByMonth } from '../BadgeTimeline'
+import { render } from 'solid-js/web'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { setCurrentProfile } from '../../core/appStore'
+import BadgeTimeline, { groupByMonth } from '../BadgeTimeline'
 import type { UnlockRecord } from '../../core/achievements/records'
+
+vi.mock('../../core/achievementsStore', () => ({
+  unlocks: () => [],
+}))
 
 const rec = (id: string, earnedOn: string): UnlockRecord =>
   ({ id, earnedOn, unlockedAt: '2026-09-07T10:00:00.000Z' }) as UnlockRecord
@@ -28,5 +34,42 @@ describe('groupByMonth', () => {
 
   it('is empty for a profile with nothing earned', () => {
     expect(groupByMonth([])).toEqual([])
+  })
+})
+
+describe('BadgeTimeline empty copy', () => {
+  let host: HTMLDivElement | undefined
+  let dispose: (() => void) | undefined
+
+  afterEach(() => {
+    dispose?.()
+    host?.remove()
+    setCurrentProfile(null)
+  })
+
+  it('shows the prompt copy on the person own profile', () => {
+    host = document.createElement('div')
+    document.body.appendChild(host)
+    dispose = render(() => <BadgeTimeline />, host)
+    expect(host.querySelector('[data-test-id="timeline-empty"]')?.textContent).toBe(
+      'Your first badge will appear here, dated to the month you earned it.'
+    )
+  })
+
+  it('shows quiet copy on a View only shared profile', () => {
+    setCurrentProfile({
+      id: 2,
+      name: 'Robin Sample',
+      created_at: '2026-01-01T00:00:00.000Z',
+      visibility: 'household_view',
+      is_owner: false,
+    })
+    host = document.createElement('div')
+    document.body.appendChild(host)
+    dispose = render(() => <BadgeTimeline />, host)
+    expect(host.querySelector('[data-test-id="timeline-empty"]')?.textContent).toBe(
+      'No badges earned yet.'
+    )
+    expect(host.textContent).not.toContain('Your first badge will appear here')
   })
 })

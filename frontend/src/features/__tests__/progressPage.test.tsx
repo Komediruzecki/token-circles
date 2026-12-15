@@ -270,13 +270,17 @@ describe('Progress page', () => {
     })
     try {
       const c = mount(() => <Progress />)
+      expect(c.querySelector('[data-test-id="progress-next-step"]')).toBeNull()
+      expect(c.querySelector('[data-test-id="next-step-card"]')).toBeNull()
+      expect(c.querySelector('a[href="#import"]')).toBeNull()
       expect(c.querySelector('[data-test-id="progress-streak"]')!.textContent).toBe('No streak yet')
       expect(c.textContent).not.toContain('Start a streak')
       expect(c.textContent).not.toContain('One entry has no category')
       expect(c.textContent).not.toContain('Restore dismissed')
       expect(c.querySelectorAll('[data-dismiss]')).toHaveLength(0)
-      // Observational advice like over-budget still renders without a dismiss button.
+      // Observational advice like over-budget and the circles ledger still render cleanly.
       expect(c.textContent).toContain('Food is over budget')
+      expect(c.querySelector('[data-test-id="circles-ledger"]')).not.toBeNull()
     } finally {
       for (const key of Object.keys(g.__snap)) delete g.__snap[key]
       Object.assign(g.__snap, before)

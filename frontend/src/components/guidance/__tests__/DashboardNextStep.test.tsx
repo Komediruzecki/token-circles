@@ -11,6 +11,7 @@ import { facts, words } from '../../../core/__tests__/guidanceFixtures'
 import { setCurrentProfile } from '../../../core/appStore'
 import { saveAnswers } from '../../../core/guidanceAnswers'
 import DashboardNextStep from '../DashboardNextStep'
+import NextStepCard from '../NextStepCard'
 import type { GuidanceFacts } from '../../../../../shared/guidance/facts'
 import type { OrientationStep } from '../../../../../shared/orientation'
 import type { GuidanceView } from '../../../core/guidance'
@@ -203,7 +204,7 @@ describe('the profile Your next step is for', () => {
 })
 
 describe('read-only shared profiles in DashboardNextStep and NextStepCard', () => {
-  it('hides interactive question inputs on a View only profile and never writes settings', async () => {
+  it('hides Getting started and NextStepCard on a View only profile so no Open Import or write prompts render', async () => {
     setCurrentProfile({
       id: 2,
       name: 'Robin Sample',
@@ -211,15 +212,40 @@ describe('read-only shared profiles in DashboardNextStep and NextStepCard', () =
       visibility: 'household_view',
       is_owner: false,
     })
+    // Case 1: less than a year on file with Import CTA (hidden: false and hidden: true).
     record.set!({ hidden: false })
+    const c = await mount(viewOf(SEVEN_MONTHS, [YEAR_STEP, SORT_STEP]))
+    expect(shows(c)).toEqual({ gettingStarted: false, nextStep: false })
+    expect(c.querySelector('a[href="#import"]')).toBeNull()
+    expect(c.textContent).not.toContain('Import the rest of your year')
+    expect(c.textContent).not.toContain('Open Import')
+    dispose?.()
+    host.remove()
+
+    record.set!({ hidden: true })
+    const afterHidden = await mount(viewOf(SEVEN_MONTHS, [YEAR_STEP, SORT_STEP]))
+    expect(shows(afterHidden)).toEqual({ gettingStarted: false, nextStep: false })
+    expect(afterHidden.textContent).not.toContain('Sort the 30 entries without a category')
+    dispose?.()
+    host.remove()
+
+    // Case 2: question step (yearly bills) renders no interactive controls and never writes settings.
     const yearlyView = viewOf(facts({ yearlyBills: { count: 1, perYear: 600, perMonth: 50 } }))
-    const c = await mount(yearlyView)
-    expect(shows(c)).toEqual({ gettingStarted: false, nextStep: true })
-    expect(c.querySelectorAll('[data-test-id="next-step-choice"]')).toHaveLength(0)
-    expect(c.querySelector('[data-test-id="next-step-read-only"]')?.textContent).toContain(
-      'Only the profile owner can answer this question.'
-    )
+    const withQuestion = await mount(yearlyView)
+    expect(shows(withQuestion)).toEqual({ gettingStarted: false, nextStep: false })
+    expect(withQuestion.querySelectorAll('[data-test-id="next-step-choice"]')).toHaveLength(0)
     expect(saveAnswers).not.toHaveBeenCalled()
+    dispose?.()
+    host.remove()
+
+    // Case 3: direct NextStepCard render on View only also suppresses owner prompts and Open Import.
+    const importView = viewOf(facts({ firm: false, monthsInYear: 0 }), [])
+    host = document.createElement('div')
+    document.body.appendChild(host)
+    dispose = render(() => <NextStepCard step={importView.next} view={importView} />, host)
+    expect(host.querySelector('[data-test-id="next-step-card"]')).toBeNull()
+    expect(host.querySelector('a[href="#import"]')).toBeNull()
+    expect(host.textContent).not.toContain('Import a year of statements')
   })
 
   it('renders nothing on a Totals only profile', async () => {

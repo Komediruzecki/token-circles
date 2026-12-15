@@ -106,13 +106,14 @@ describe('redesigned Dashboard streak nudges on read-only profiles', () => {
     expect(host.textContent).not.toContain('Your first badge lands after three entries in a month.')
   })
 
-  it('shows quiet non-actionable copy in ProgressView on View only', () => {
+  it('shows quiet non-actionable copy in ProgressView on View only and hides owner next steps', () => {
     setProfiles([VIEW_ONLY])
     setCurrentProfile(VIEW_ONLY)
     const host = document.createElement('div')
     document.body.append(host)
     dispose = render(() => <ProgressView guidance={() => null} profile={() => null} />, host)
 
+    expect(host.querySelector('[data-test-id="progress-next-steps"]')).toBeNull()
     expect(host.querySelector('[data-test-id="progress-streak-value"]')?.textContent).toBe(
       'No streak yet'
     )
