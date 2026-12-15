@@ -17,19 +17,27 @@ test.describe('People Ledger (Who owes whom)', () => {
     await page.getByTestId('nav-link-people').click()
     await expect(page.getByTestId('page-people')).toBeVisible({ timeout: 15000 })
 
-    // Add first person.
+    // Add first person and wait for the list refresh before reading Settled state.
     await page.getByTestId('add-person-btn').click()
     await expect(page.getByTestId('person-modal')).toBeVisible()
     await page.getByTestId('person-name-input').fill(anaName)
     await page.getByTestId('person-note-input').fill('E2E friend')
-    await page.getByTestId('person-save-btn').click()
+    await Promise.all([
+      page.waitForResponse(
+        (res) =>
+          new URL(res.url()).pathname === '/api/people' &&
+          res.request().method() === 'GET' &&
+          res.ok()
+      ),
+      page.getByTestId('person-save-btn').click(),
+    ])
     await expect(page.getByTestId('person-modal')).toBeHidden()
 
     // Open Ana's detail page (expand Settled if collapsed).
     const toggleSettled = page.getByTestId('toggle-settled-btn')
-    if (await toggleSettled.isVisible()) {
-      const expanded = await toggleSettled.getAttribute('aria-expanded')
-      if (expanded !== 'true') await toggleSettled.click()
+    await expect(toggleSettled).toBeVisible()
+    if ((await toggleSettled.getAttribute('aria-expanded')) !== 'true') {
+      await toggleSettled.click()
     }
     const anaRow = page.getByTestId('person-row').filter({ hasText: anaName }).first()
     await expect(anaRow).toBeVisible()
@@ -60,15 +68,25 @@ test.describe('People Ledger (Who owes whom)', () => {
     await expect(page.getByTestId('add-person-btn')).toBeVisible()
     await page.getByTestId('add-person-btn').click()
     await page.getByTestId('person-name-input').fill(anaAltName)
-    await page.getByTestId('person-save-btn').click()
+    await Promise.all([
+      page.waitForResponse(
+        (res) =>
+          new URL(res.url()).pathname === '/api/people' &&
+          res.request().method() === 'GET' &&
+          res.ok()
+      ),
+      page.getByTestId('person-save-btn').click(),
+    ])
     await expect(page.getByTestId('person-modal')).toBeHidden()
 
     const settledBtn2 = page.getByTestId('toggle-settled-btn')
-    if (await settledBtn2.isVisible()) {
-      const expanded = await settledBtn2.getAttribute('aria-expanded')
-      if (expanded !== 'true') await settledBtn2.click()
+    await expect(settledBtn2).toBeVisible()
+    if ((await settledBtn2.getAttribute('aria-expanded')) !== 'true') {
+      await settledBtn2.click()
     }
-    await page.getByTestId('person-row').filter({ hasText: anaAltName }).first().click()
+    const anaAltRow = page.getByTestId('person-row').filter({ hasText: anaAltName }).first()
+    await expect(anaAltRow).toBeVisible()
+    await anaAltRow.click()
     await expect(page.getByTestId('person-detail-name')).toHaveText(anaAltName)
 
     await page.getByTestId('record-loan-btn').click()

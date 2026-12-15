@@ -58,23 +58,38 @@ function toLedgerInputRow(
   }
 }
 
+function isCrossProfileLoanLeg(row: Record<string, any>): boolean {
+  return (
+    Boolean(row.transfer_group_id) &&
+    (row.transfer_role === 'borrowed' || row.transfer_role === 'reimbursement') &&
+    (row.type === 'expense' || row.type === 'income')
+  )
+}
+
 async function loadLocalHouseholdContext(
   profileId: number,
   defaultCurrency: string,
-  excludeCounterpartProfiles?: ReadonlySet<number>
+  excludeCounterpartProfiles?: ReadonlySet<number>,
+  preloaded?: { profiles: Record<string, any>[]; crossLegs: Record<string, any>[] }
 ): Promise<{
   profileNames: Map<number, string>
   householdLegs: HouseholdTransferLegForPerson[]
 }> {
-  const db = await getDB()
-  const [profiles, allTxns] = await Promise.all([db.getAll('profiles'), db.getAll('transactions')])
+  let profiles: Record<string, any>[]
+  let crossLegs: Record<string, any>[]
+  if (preloaded) {
+    profiles = preloaded.profiles
+    crossLegs = preloaded.crossLegs
+  } else {
+    const db = await getDB()
+    const [allProfiles, allTxns] = await Promise.all([
+      db.getAll('profiles'),
+      db.getAll('transactions'),
+    ])
+    profiles = allProfiles as Record<string, any>[]
+    crossLegs = (allTxns as Record<string, any>[]).filter(isCrossProfileLoanLeg)
+  }
   const profileNames = new Map(profiles.map((p) => [Number(p.id), String(p.name)]))
-  const crossLegs = (allTxns as Record<string, any>[]).filter(
-    (t) =>
-      Boolean(t.transfer_group_id) &&
-      (t.transfer_role === 'borrowed' || t.transfer_role === 'reimbursement') &&
-      (t.type === 'expense' || t.type === 'income')
-  )
   const allLegs = householdTransferLegsForProfile(
     profileId,
     crossLegs as never,
@@ -94,19 +109,44 @@ export async function loadLocalPeopleSummary(
 ): Promise<PeopleListSummary> {
   const db = await getDB()
   const defaultCurrency = await ensureBaseCurrency(undefined, false)
-  const [people, cats, accts, txns, hh] = await Promise.all([
+  const [people, cats, accts, profiles] = await Promise.all([
     db.getAllFromIndex(PEOPLE_STORE, 'by_profile', profileId) as Promise<PersonRecord[]>,
     db.getAllFromIndex('categories', 'by_profile', profileId),
     db.getAllFromIndex('accounts', 'by_profile', profileId),
-    db.getAllFromIndex('transactions', 'by_profile', profileId),
-    loadLocalHouseholdContext(profileId, defaultCurrency, opts?.excludeCounterpartProfiles),
+    db.getAll('profiles'),
   ])
 
   const loanCatIds = new Set(cats.filter((c) => Boolean(c.holds_loans)).map((c) => Number(c.id)))
   const catNames = new Map(cats.map((c) => [Number(c.id), String(c.name)]))
   const acctNames = new Map(accts.map((a) => [Number(a.id), String(a.name)]))
 
-  const loanRows = (txns as Record<string, any>[])
+  // Avoid scanning all transactions across every profile when there is only one profile,
+  // and never scan the transactions store twice (by_profile + getAll).
+  let profileTxns: Record<string, any>[]
+  let crossLegs: Record<string, any>[]
+  if (profiles.length <= 1) {
+    profileTxns =
+      loanCatIds.size > 0
+        ? ((await db.getAllFromIndex('transactions', 'by_profile', profileId)) as Record<
+            string,
+            any
+          >[])
+        : []
+    crossLegs = []
+  } else {
+    const allTxns = (await db.getAll('transactions')) as Record<string, any>[]
+    profileTxns = allTxns.filter((t) => Number(t.profile_id) === profileId)
+    crossLegs = allTxns.filter(isCrossProfileLoanLeg)
+  }
+
+  const hh = await loadLocalHouseholdContext(
+    profileId,
+    defaultCurrency,
+    opts?.excludeCounterpartProfiles,
+    { profiles: profiles as Record<string, any>[], crossLegs }
+  )
+
+  const loanRows = profileTxns
     .filter(
       (t) =>
         typeof t.category_id === 'number' && loanCatIds.has(t.category_id) && !t.transfer_group_id
@@ -122,19 +162,120 @@ export async function loadLocalPeopleSummary(
   })
 }
 
-/** Aggregate open people-ledger balances across one or more profiles for Dashboard / Net Worth. */
+/**
+ * Aggregate open people-ledger balances across one or more profiles for Dashboard / Net Worth.
+ *
+ * Uses already-loaded transactions/categories when provided and short-circuits before touching
+ * IndexedDB's transactions store when no loan category or cross-profile loan leg exists, so
+ * large multi-profile demo workspaces never trigger redundant full-store scans on Dashboard load.
+ */
 export async function computeLocalPeopleLoansNetWorth(
-  profileIds: readonly number[]
+  profileIds: readonly number[],
+  preloaded?: {
+    txns?: readonly Record<string, any>[]
+    cats?: readonly Record<string, any>[]
+  }
 ): Promise<PeopleLoansNetWorth | undefined> {
   if (profileIds.length === 0) return undefined
+  const db = await getDB()
   const selectedSet = new Set(profileIds)
-  const summaries = await Promise.all(
-    profileIds.map((pid) =>
-      loadLocalPeopleSummary(pid, {
-        excludeCounterpartProfiles: profileIds.length > 1 ? selectedSet : undefined,
+
+  const cats = (preloaded?.cats ? [...preloaded.cats] : await db.getAll('categories')) as Record<
+    string,
+    any
+  >[]
+  const loanCatIdsByProfile = new Map<number, Set<number>>()
+  const catNamesByProfile = new Map<number, Map<number, string>>()
+  let hasAnyLoanCategory = false
+  for (const c of cats) {
+    const pid = Number(c.profile_id)
+    if (!selectedSet.has(pid)) continue
+    let names = catNamesByProfile.get(pid)
+    if (!names) {
+      names = new Map()
+      catNamesByProfile.set(pid, names)
+    }
+    names.set(Number(c.id), String(c.name))
+    if (c.holds_loans) {
+      hasAnyLoanCategory = true
+      let ids = loanCatIdsByProfile.get(pid)
+      if (!ids) {
+        ids = new Set()
+        loanCatIdsByProfile.set(pid, ids)
+      }
+      ids.add(Number(c.id))
+    }
+  }
+
+  const preloadedTxns = preloaded?.txns
+  const hasPreloadedCrossLeg = preloadedTxns
+    ? preloadedTxns.some((t) => selectedSet.has(Number(t.profile_id)) && isCrossProfileLoanLeg(t))
+    : false
+
+  if (!hasAnyLoanCategory && !hasPreloadedCrossLeg) {
+    return undefined
+  }
+
+  const defaultCurrency = await ensureBaseCurrency(undefined, false)
+  const [allPeople, profiles, allAccts] = await Promise.all([
+    db.getAll(PEOPLE_STORE) as Promise<PersonRecord[]>,
+    db.getAll('profiles') as Promise<Record<string, any>[]>,
+    db.getAll('accounts') as Promise<Record<string, any>[]>,
+  ])
+
+  const needsCrossProfileScan = profiles.length > 1 && (hasPreloadedCrossLeg || !preloadedTxns)
+  let allTxnsForCross: Record<string, any>[] | null = null
+  if (needsCrossProfileScan) {
+    allTxnsForCross = (await db.getAll('transactions')) as Record<string, any>[]
+  }
+
+  const crossLegs = allTxnsForCross ? allTxnsForCross.filter(isCrossProfileLoanLeg) : []
+  const profileNames = new Map(profiles.map((p) => [Number(p.id), String(p.name)]))
+  const excludeCounterpart = profileIds.length > 1 ? selectedSet : undefined
+
+  const summaries: PeopleListSummary[] = []
+  for (const pid of profileIds) {
+    const people = allPeople.filter((p) => p.profile_id === pid)
+    const loanCatIds = loanCatIdsByProfile.get(pid) ?? new Set<number>()
+    const catNames = catNamesByProfile.get(pid) ?? new Map<number, string>()
+    const acctNames = new Map(
+      allAccts
+        .filter((a) => Number(a.profile_id) === pid)
+        .map((a) => [Number(a.id), String(a.name)])
+    )
+
+    const sourceTxns = preloadedTxns
+      ? preloadedTxns.filter((t) => Number(t.profile_id) === pid)
+      : allTxnsForCross
+        ? allTxnsForCross.filter((t) => Number(t.profile_id) === pid)
+        : ((await db.getAllFromIndex('transactions', 'by_profile', pid)) as Record<string, any>[])
+
+    const loanRows = sourceTxns
+      .filter(
+        (t) =>
+          typeof t.category_id === 'number' && loanCatIds.has(t.category_id) && !t.transfer_group_id
+      )
+      .map((t) => toLedgerInputRow(t, catNames, acctNames))
+
+    const allLegs =
+      crossLegs.length > 0
+        ? householdTransferLegsForProfile(pid, crossLegs as never, profileNames, defaultCurrency)
+        : []
+    const householdLegs = excludeCounterpart
+      ? allLegs.filter((l) => !excludeCounterpart.has(l.counterpart_profile_id))
+      : allLegs
+
+    summaries.push(
+      computePeopleSummary({
+        people,
+        loanRows,
+        householdLegs,
+        profileNames,
+        defaultCurrency,
       })
     )
-  )
+  }
+
   return computePeopleLoansNetWorthMany(summaries)
 }
 
