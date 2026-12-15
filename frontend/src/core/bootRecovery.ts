@@ -146,6 +146,25 @@ export function isChunkLoadError(err: unknown): boolean {
 }
 
 /**
+ * Trigger the one-time stale-chunk reload when an ErrorBoundary catches a rejected lazy() import
+ * directly. Solid's lazy() handles the dynamic import promise internally, so window
+ * unhandledrejection never fires for it; without this, a lazy route whose chunk vanished after a
+ * deploy would never trigger bootRecovery when vite:preloadError did not intercept it.
+ *
+ * Returns true if recovery is now in flight (started here or already running), false if `err` is
+ * not a chunk load error, belongs to a held ChunkBoundary request, or recovery already ran once
+ * this session.
+ */
+export function recoverFromChunkError(err: unknown): boolean {
+  if (!isChunkLoadError(err)) return false
+  if (REDESIGN_CAN_OPEN && failedWhileHeld(err)) return false
+  if (recoveryInFlight()) return true
+  if (hasReloadedThisSession()) return false
+  reloadForNewBuild()
+  return true
+}
+
+/**
  * A successful reload clears the guard so a LATER deploy in the same long-lived session can
  * auto-recover again. Called once the app has booted and settled.
  */

@@ -64,6 +64,11 @@ import {
 } from './core/appStore'
 import { initVersionWatch } from './core/appVersion'
 import { loadBillingPlan } from './core/billingStore'
+import {
+  isChunkLoadError,
+  isChunkRecoveryInFlight,
+  recoverFromChunkError,
+} from './core/bootRecovery'
 import { initDataRevalidation } from './core/dataRevalidation'
 import { entityVersion } from './core/dataVersions'
 import { DEMO_PROFILE_NAME, getDemoTier, isExampleProfileName } from './core/demoMode'
@@ -1690,11 +1695,21 @@ export function App() {
                       <Suspense fallback={<div class={layoutStyles.pageLoader}>Loading...</div>}>
                         {/* The page's last resort, for whatever escaped its widgets' own
                             boundaries: plain words and a way on (PageFailure), never the raw
-                            error. */}
+                            error. Stale-chunk rejections from Solid's lazy() routes escalate to
+                            the root ErrorBoundary instead: Try again calls reset() against the
+                            already-rejected lazy() promise and cannot recover, whereas root
+                            handles the one-time reloadToLatest() or shows the update screen. */}
                         <ErrorBoundary
-                          fallback={(err: unknown, reset) => (
-                            <PageFailure error={err} onRetry={reset} />
-                          )}
+                          fallback={(err: unknown, reset) => {
+                            if (isChunkLoadError(err)) {
+                              recoverFromChunkError(err)
+                              throw err
+                            }
+                            if (isChunkRecoveryInFlight()) {
+                              throw err
+                            }
+                            return <PageFailure error={err} onRetry={reset} />
+                          }}
                         >
                           {/* A page made of single records, on a profile shared with this person
                               as totals only, says why it is empty instead of asking for records

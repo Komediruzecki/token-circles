@@ -158,3 +158,65 @@ describe('the one reload for a chunk that failed', () => {
     expect(pwa.reloadToLatest).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('recoverFromChunkError', () => {
+  async function freshRecovery(): Promise<typeof BootRecovery> {
+    vi.resetModules()
+    return import('../bootRecovery')
+  }
+
+  afterEach(() => {
+    sessionStorage.clear()
+    pwa.reloadToLatest.mockClear()
+    vi.useRealTimers()
+  })
+
+  const missing = (chunk: string) =>
+    new TypeError(`Failed to fetch dynamically imported module: https://x/assets/${chunk}.js`)
+
+  it('reloads once and marks recovery in flight for a chunk load error', async () => {
+    const recovery = await freshRecovery()
+    const err = missing('Transactions-b2')
+
+    expect(recovery.isChunkRecoveryInFlight()).toBe(false)
+    expect(recovery.recoverFromChunkError(err)).toBe(true)
+    expect(recovery.isChunkRecoveryInFlight()).toBe(true)
+    expect(pwa.reloadToLatest).toHaveBeenCalledTimes(1)
+
+    // Already in flight: returns true without triggering a second reload.
+    expect(recovery.recoverFromChunkError(missing('Budgets-c3'))).toBe(true)
+    expect(pwa.reloadToLatest).toHaveBeenCalledTimes(1)
+  })
+
+  it('stands down once this session has already reloaded', async () => {
+    sessionStorage.setItem('tc-chunk-reloaded', '1')
+    const recovery = await freshRecovery()
+
+    expect(recovery.recoverFromChunkError(missing('Transactions-b2'))).toBe(false)
+    expect(recovery.isChunkRecoveryInFlight()).toBe(false)
+    expect(pwa.reloadToLatest).not.toHaveBeenCalled()
+  })
+
+  it('ignores non-chunk errors', async () => {
+    const recovery = await freshRecovery()
+
+    expect(recovery.recoverFromChunkError(new Error('Cannot read properties of undefined'))).toBe(
+      false
+    )
+    expect(recovery.isChunkRecoveryInFlight()).toBe(false)
+    expect(pwa.reloadToLatest).not.toHaveBeenCalled()
+  })
+
+  it('does not reload for a held ChunkBoundary request that already failed', async () => {
+    const recovery = await freshRecovery()
+    const failure = missing('OrbitRail-a1')
+    const rejected = Promise.reject(failure)
+    recovery.holdChunkReload(rejected)
+    // Wait for the rejection handler inside holdChunkReload to record the failure.
+    await rejected.catch(() => undefined)
+
+    expect(recovery.recoverFromChunkError(failure)).toBe(false)
+    expect(recovery.isChunkRecoveryInFlight()).toBe(false)
+    expect(pwa.reloadToLatest).not.toHaveBeenCalled()
+  })
+})
