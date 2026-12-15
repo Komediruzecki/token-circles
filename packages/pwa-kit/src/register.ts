@@ -44,6 +44,13 @@ const STALE_BUILD_CHECK_INTERVAL_MS = 10_000;
 const BUILD_ID_TIMEOUT_MS = 2_000;
 
 /**
+ * How long `reloadToLatest` waits for an installing worker to finish installing into `waiting`
+ * before falling back to unregistering. Keeping this short bounds reload latency while still
+ * giving a freshly fetched worker enough time to precache so multi-tab sessions adopt it cleanly.
+ */
+const INSTALL_WAIT_TIMEOUT_MS = 2_500;
+
+/**
  * How long `reloadToLatest` waits for an adopted worker to take control before giving up on the
  * graceful path and unregistering instead. Generous — the swap is normally near-instant — but
  * bounded, because the whole point of that function is that it always ends in a reload.
@@ -158,6 +165,36 @@ export interface ReloadToLatestOptions {
 }
 
 /**
+ * Wait briefly for a registration's installing worker to reach `installed` (becoming `waiting`)
+ * or `redundant`. Resolves with `registration.waiting` as soon as the install settles or the
+ * timeout expires.
+ */
+async function waitForInstalledWorker(
+  registration: ServiceWorkerRegistration
+): Promise<ServiceWorker | null> {
+  const installing = registration.installing;
+  if (installing === null) return registration.waiting;
+  if (installing.state === 'installed' || installing.state === 'redundant') {
+    return registration.waiting;
+  }
+
+  return new Promise<ServiceWorker | null>((resolve) => {
+    const finish = (): void => {
+      clearTimeout(timer);
+      installing.removeEventListener('statechange', onStateChange);
+      resolve(registration.waiting);
+    };
+    const onStateChange = (): void => {
+      if (installing.state === 'installed' || installing.state === 'redundant') {
+        finish();
+      }
+    };
+    const timer = setTimeout(finish, INSTALL_WAIT_TIMEOUT_MS);
+    installing.addEventListener('statechange', onStateChange);
+  });
+}
+
+/**
  * Reload in a way that is guaranteed to land on the newest build the origin serves — unlike
  * `location.reload()`, which the controlling worker answers from its own precache. That difference
  * is the trap this function exists for: when the running build's chunks are gone from the origin
@@ -167,12 +204,17 @@ export interface ReloadToLatestOptions {
  * The escape ladder:
  *   1. a waiting worker exists — adopt it (SKIP_WAITING) and reload when it takes control; that is
  *      the newest build already downloaded.
- *   2. no waiting worker, and the network is reachable — unregister, then reload: an unregistered
- *      worker does not claim the next navigation, so the shell comes from the origin and the
- *      current build reinstalls clean.
- *   3. offline, or no worker at all — plain reload; the cache is all there is.
+ *   2. no waiting worker yet, and the network is reachable — ask the registration to update (if not
+ *      already installing) and wait briefly for an installing worker to finish into `waiting`, then
+ *      adopt it as in rung 1. With multiple tabs open on the same origin, unregistering first only
+ *      marks the registration for removal while other tabs keep the old active worker alive, and
+ *      re-registering on reload resurrects it.
+ *   3. still no waiting worker, and the network is reachable — unregister, then reload: an
+ *      unregistered worker does not claim the next navigation, so the shell comes from the origin
+ *      and the current build reinstalls clean.
+ *   4. offline, or no worker at all — plain reload; the cache is all there is.
  *
- * Rung 1 falls through to rung 2 if the adopted worker never takes control. Every path ends in
+ * Rung 1 falls through to rung 3 if the adopted worker never takes control. Every path ends in
  * exactly one reload, shared with the update flow's guard.
  */
 export async function reloadToLatest(options: ReloadToLatestOptions = {}): Promise<void> {
@@ -219,29 +261,48 @@ export async function reloadToLatest(options: ReloadToLatestOptions = {}): Promi
     doReload();
   };
 
-  const waiting = finalRegistration.waiting;
+  let waiting = finalRegistration.waiting;
+  if (waiting === null && navigator.onLine !== false) {
+    if (finalRegistration.installing === null) {
+      try {
+        await finalRegistration.update();
+      } catch {
+        // Ignore update errors; inspect whatever worker state exists below.
+      }
+    }
+    waiting = finalRegistration.waiting;
+    if (waiting === null && finalRegistration.installing !== null) {
+      waiting = await waitForInstalledWorker(finalRegistration);
+    }
+  }
+
   if (waiting === null) {
     await unregisterAndReload();
     return;
   }
+  const waitingWorker = waiting;
 
   // Same contract as applyUpdate: this tab has decided to move, so the update flow's own
   // controllerchange listener may reload too — harmless, both share the `reloading` guard.
   updateAccepted = true;
   await new Promise<void>((resolve) => {
+    const onControllerChange = (): void => {
+      clearTimeout(timer);
+      doReload();
+      resolve();
+    };
     const timer = setTimeout(() => {
+      container.removeEventListener('controllerchange', onControllerChange);
       void unregisterAndReload().then(resolve);
     }, CONTROLLER_CHANGE_TIMEOUT_MS);
-    container.addEventListener(
-      'controllerchange',
-      () => {
-        clearTimeout(timer);
-        doReload();
-        resolve();
-      },
-      { once: true }
-    );
-    waiting.postMessage({ type: SKIP_WAITING_MESSAGE });
+    container.addEventListener('controllerchange', onControllerChange, { once: true });
+    try {
+      waitingWorker.postMessage({ type: SKIP_WAITING_MESSAGE });
+    } catch {
+      clearTimeout(timer);
+      container.removeEventListener('controllerchange', onControllerChange);
+      void unregisterAndReload().then(resolve);
+    }
   });
 }
 

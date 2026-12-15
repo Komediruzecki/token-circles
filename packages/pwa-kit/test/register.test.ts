@@ -42,6 +42,11 @@ class FakeWorker extends EventTarget {
     this.state = 'installed';
     this.dispatchEvent(new Event('statechange'));
   }
+
+  becomeRedundant(): void {
+    this.state = 'redundant';
+    this.dispatchEvent(new Event('statechange'));
+  }
 }
 
 class FakeRegistration extends EventTarget {
@@ -496,10 +501,125 @@ describe('reloadToLatest — the reload that escapes the worker cache', () => {
 
     await module.reloadToLatest({ container: asContainer(container), reload });
 
-    // An unregistered worker does not claim the next navigation, so the shell comes from the
-    // origin and the current build reinstalls clean.
+    // Checked for a new worker first, found none, then unregistered so the next navigation comes
+    // from the origin and the current build reinstalls clean.
+    expect(container.registration.update).toHaveBeenCalledTimes(1);
     expect(container.registration.unregister).toHaveBeenCalledTimes(1);
     expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('checks update(), waits for an installing worker, and adopts it without unregistering', async () => {
+    const module = await freshModule();
+    const container = new FakeContainer();
+    const incoming = new FakeWorker('99f00d1');
+    container.registration.waiting = null;
+    container.registration.update.mockImplementationOnce(async () => {
+      container.registration.installing = incoming;
+      return Promise.resolve(undefined);
+    });
+    const reload = vi.fn();
+
+    const pending = module.reloadToLatest({ container: asContainer(container), reload });
+    await settle();
+
+    expect(container.registration.update).toHaveBeenCalledTimes(1);
+    expect(container.registration.unregister).not.toHaveBeenCalled();
+    expect(reload).not.toHaveBeenCalled();
+
+    // The newly fetched worker finishes installing and moves into `waiting`.
+    container.registration.installing = null;
+    container.registration.waiting = incoming;
+    incoming.install();
+    await settle();
+
+    expect(incoming.received).toContainEqual({ type: SKIP_WAITING_MESSAGE });
+    expect(container.registration.unregister).not.toHaveBeenCalled();
+
+    container.dispatchEvent(new Event('controllerchange'));
+    await pending;
+
+    expect(container.registration.unregister).not.toHaveBeenCalled();
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('waits for an already-installing worker without calling update() again', async () => {
+    const module = await freshModule();
+    const container = new FakeContainer();
+    const incoming = new FakeWorker('99f00d1');
+    container.registration.waiting = null;
+    container.registration.installing = incoming;
+    const reload = vi.fn();
+
+    const pending = module.reloadToLatest({ container: asContainer(container), reload });
+    await settle();
+
+    expect(container.registration.update).not.toHaveBeenCalled();
+    expect(container.registration.unregister).not.toHaveBeenCalled();
+
+    container.registration.installing = null;
+    container.registration.waiting = incoming;
+    incoming.install();
+    await settle();
+
+    expect(incoming.received).toContainEqual({ type: SKIP_WAITING_MESSAGE });
+    container.dispatchEvent(new Event('controllerchange'));
+    await pending;
+
+    expect(container.registration.unregister).not.toHaveBeenCalled();
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('falls back to unregistering when an installing worker stalls past the timeout', async () => {
+    vi.useFakeTimers();
+    try {
+      const module = await freshModule();
+      const container = new FakeContainer();
+      const stalled = new FakeWorker('99f00d1');
+      container.registration.waiting = null;
+      container.registration.update.mockImplementationOnce(async () => {
+        container.registration.installing = stalled;
+        return Promise.resolve(undefined);
+      });
+      const reload = vi.fn();
+
+      const pending = module.reloadToLatest({ container: asContainer(container), reload });
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(container.registration.unregister).not.toHaveBeenCalled();
+      expect(reload).not.toHaveBeenCalled();
+
+      await vi.advanceTimersByTimeAsync(1_000);
+      await pending;
+
+      expect(container.registration.unregister).toHaveBeenCalledTimes(1);
+      expect(reload).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('falls back immediately when an installing worker becomes redundant', async () => {
+    vi.useFakeTimers();
+    try {
+      const module = await freshModule();
+      const container = new FakeContainer();
+      const broken = new FakeWorker('99f00d1');
+      container.registration.waiting = null;
+      container.registration.installing = broken;
+      const reload = vi.fn();
+
+      const pending = module.reloadToLatest({ container: asContainer(container), reload });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(reload).not.toHaveBeenCalled();
+
+      container.registration.installing = null;
+      broken.becomeRedundant();
+      await pending;
+
+      expect(container.registration.unregister).toHaveBeenCalledTimes(1);
+      expect(reload).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('keeps the registration when offline — the cache is all there is', async () => {
