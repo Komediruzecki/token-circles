@@ -173,7 +173,16 @@ for (const viewport of PHONES) {
     test('names a page with no title of its own all the time: one that failed to load', async ({
       page,
     }) => {
-      await page.route(/\/src\/features\/Tags\.tsx/, (route) => route.abort())
+      // Throw inside the loaded page component rather than aborting its module request: an aborted
+      // dynamic import is a stale-chunk error that escalates to bootRecovery / the root update
+      // screen, whereas a render failure inside the page stays in the per-page PageFailure view.
+      await page.route(/\/src\/features\/Tags\.tsx/, (route) =>
+        route.fulfill({
+          status: 200,
+          contentType: 'application/javascript; charset=utf-8',
+          body: 'export default function BrokenTags() { throw new Error("Simulated page failure"); }',
+        })
+      )
       await openGate(page, { insets: PORTRAIT_INSETS })
       await page.evaluate(() => {
         window.location.hash = 'tags'
