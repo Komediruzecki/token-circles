@@ -10,6 +10,7 @@ import { createMemo, For, onCleanup, Show } from 'solid-js'
 import { formatDate } from '../../../shared/dateFormat'
 import { achievementById } from '../core/achievements/definitions'
 import { unlocks } from '../core/achievementsStore'
+import { activeIsReadOnly } from '../core/profileAccess'
 import { scrollHorizontallyOnWheel } from '../utils/horizontalWheel'
 import BadgeMedallion from './BadgeMedallion'
 import styles from './BadgeTimeline.module.css'
@@ -44,7 +45,9 @@ export default function BadgeTimeline(): JSX.Element {
       when={stops().length > 0}
       fallback={
         <p class={styles.empty} data-test-id="timeline-empty">
-          Your first badge will appear here, dated to the month you earned it.
+          {activeIsReadOnly()
+            ? 'No badges earned yet.'
+            : 'Your first badge will appear here, dated to the month you earned it.'}
         </p>
       }
     >

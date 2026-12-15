@@ -44,6 +44,7 @@ import {
 import { apiPut } from '../../core/api'
 import { asOneWrite } from '../../core/dataVersions'
 import { saveAnswers } from '../../core/guidanceAnswers'
+import { activeIsReadOnly } from '../../core/profileAccess'
 import { circleHash } from '../../core/progressRoute'
 import { setSettingsTab } from '../../core/settingsStore'
 import ArticleLink from './ArticleLink'
@@ -121,6 +122,8 @@ export interface CircleViewProps {
   view: GuidanceView | null
   /** Back to the list: "All seven circles", or Escape. */
   onClose: () => void
+  /** True on shared View only / Totals only profiles: hides interactive write controls. */
+  readOnly?: boolean
 }
 
 /** The question a check row asks, by the check it settles. */
@@ -132,11 +135,18 @@ const ASKED_UNDER: Partial<Record<CheckRow['id'], CircleQuestion>> = {
 
 export default function CircleView(props: CircleViewProps): JSX.Element {
   let heading!: HTMLHeadingElement
+  const readOnly = () => props.readOnly ?? activeIsReadOnly()
   const row = () => props.view?.rows[props.circle - 1]
   const name = () => CIRCLE_NAMES[props.circle]
   const answerSave = createAnswerSave(() => props.view?.profileId ?? 0)
   // The cards' questions save on their own, so a failed save is said beside the card.
   const cardSave = createAnswerSave(() => props.view?.profileId ?? 0)
+  const saveAnswer: SaveAnswer = (changes) =>
+    readOnly() ? Promise.resolve(false) : answerSave.save(changes)
+  const runAnswer = (work: () => Promise<Answers>): Promise<boolean> =>
+    readOnly() ? Promise.resolve(false) : answerSave.run(work)
+  const saveCard: SaveAnswer = (changes) =>
+    readOnly() ? Promise.resolve(false) : cardSave.save(changes)
   // The household chip picked while it saves: a failed save puts the one before back.
   const [householdPick, setHouseholdPick] = createSignal<AnswerChanges | null>(null)
   const withHouseholdPick = (answers: Answers): Answers => {
@@ -148,8 +158,9 @@ export default function CircleView(props: CircleViewProps): JSX.Element {
     heading.focus()
   })
 
-  /** Your next step, while this is the circle being worked on. */
-  const step = () => (props.view && row()?.state === 'current' ? props.view.next : null)
+  /** Your next step, while this is the circle being worked on (owner only). */
+  const step = () =>
+    !readOnly() && props.view && row()?.state === 'current' ? props.view.next : null
   const checks = createMemo(() => {
     const view = props.view
     if (!view) return []
@@ -180,12 +191,13 @@ export default function CircleView(props: CircleViewProps): JSX.Element {
       current: view.placement.current,
       gate: view.gate,
     })
-    const action = row()?.state === 'current' ? view.next.action : null
+    const action = !readOnly() && row()?.state === 'current' ? view.next.action : null
     const stepAsks = action?.kind === 'question' ? action.question : null
     return asked.filter((question) => question !== stepAsks)
   })
   const asks = (question: CircleQuestion | undefined): question is CircleQuestion =>
     question !== undefined && questions().includes(question)
+  const asksNumbersQuestion = () => asks('support') || asks('essentials') || asks('saved-elsewhere')
 
   // How you compare: cards.ts and benchmarks.json load as their own chunk when the first card is
   // due, and never while the benchmarks gate is closed (core/guidanceGate.ts).
@@ -274,7 +286,7 @@ export default function CircleView(props: CircleViewProps): JSX.Element {
       </Show>
       <div class={styles.columns} data-two={cards().length > 0 ? 'true' : undefined}>
         <div class={styles.main}>
-          <Show when={props.view && row()?.state === 'current' ? props.view : null}>
+          <Show when={!readOnly() && props.view && row()?.state === 'current' ? props.view : null}>
             {(view) => (
               <NextStepCard
                 class={styles.next}
@@ -340,12 +352,24 @@ export default function CircleView(props: CircleViewProps): JSX.Element {
                             when={asks(ASKED_UNDER[check().id]) ? ASKED_UNDER[check().id] : null}
                           >
                             {(question) => (
-                              <CheckQuestion
-                                question={question()}
-                                view={view()}
-                                disabled={answerSave.saving()}
-                                onSave={answerSave.save}
-                              />
+                              <Show
+                                when={!readOnly()}
+                                fallback={
+                                  <p
+                                    class={styles.checkNote}
+                                    data-test-id="circle-question-read-only"
+                                  >
+                                    Only the profile owner can answer this question.
+                                  </p>
+                                }
+                              >
+                                <CheckQuestion
+                                  question={question()}
+                                  view={view()}
+                                  disabled={answerSave.saving()}
+                                  onSave={saveAnswer}
+                                />
+                              </Show>
                             )}
                           </Show>
                         </li>
@@ -372,7 +396,7 @@ export default function CircleView(props: CircleViewProps): JSX.Element {
                               <Show when={number.note}>
                                 <p class={styles.numberNote}>{number.note}</p>
                               </Show>
-                              <Show when={number.link}>
+                              <Show when={!readOnly() && number.link ? number.link : null}>
                                 {(link) => (
                                   <a class={styles.numberLink} href={link().hash}>
                                     {link().label}
@@ -388,28 +412,40 @@ export default function CircleView(props: CircleViewProps): JSX.Element {
                           )}
                         </For>
                       </dl>
-                      <Show when={asks('support')}>
-                        <SupportQuestion
-                          view={view()}
-                          disabled={answerSave.saving()}
-                          onSave={answerSave.save}
-                        />
-                      </Show>
-                      <Show when={asks('essentials')}>
-                        <EssentialsQuestion
-                          view={view()}
-                          disabled={answerSave.saving()}
-                          run={answerSave.run}
-                        />
-                      </Show>
-                      <Show when={asks('saved-elsewhere')}>
-                        <SavedElsewhereQuestion
-                          given={view().inputs.answers.savedElsewhere}
-                          currency={view().inputs.currency}
-                          disabled={answerSave.saving()}
-                          idPrefix="circle"
-                          onSave={answerSave.save}
-                        />
+                      <Show
+                        when={!readOnly()}
+                        fallback={
+                          <Show when={asksNumbersQuestion()}>
+                            <p class={styles.numberNote} data-test-id="circle-question-read-only">
+                              The owner shares this profile as View only, so its answers are theirs
+                              to change.
+                            </p>
+                          </Show>
+                        }
+                      >
+                        <Show when={asks('support')}>
+                          <SupportQuestion
+                            view={view()}
+                            disabled={answerSave.saving()}
+                            onSave={saveAnswer}
+                          />
+                        </Show>
+                        <Show when={asks('essentials')}>
+                          <EssentialsQuestion
+                            view={view()}
+                            disabled={answerSave.saving()}
+                            run={runAnswer}
+                          />
+                        </Show>
+                        <Show when={asks('saved-elsewhere')}>
+                          <SavedElsewhereQuestion
+                            given={view().inputs.answers.savedElsewhere}
+                            currency={view().inputs.currency}
+                            disabled={answerSave.saving()}
+                            idPrefix="circle"
+                            onSave={saveAnswer}
+                          />
+                        </Show>
                       </Show>
                     </section>
                   )}
@@ -431,28 +467,35 @@ export default function CircleView(props: CircleViewProps): JSX.Element {
                   {COMPARE_TITLE}
                 </h3>
                 <p class={styles.partLead} data-test-id="circle-compare-region">
-                  {regionReasonText(view().region)}{' '}
-                  <a
-                    class={styles.inlineLink}
-                    href="#settings"
-                    onClick={() => {
-                      setSettingsTab('general')
-                    }}
-                  >
-                    Change
-                  </a>
+                  {regionReasonText(view().region)}
+                  <Show when={!readOnly()}>
+                    {' '}
+                    <a
+                      class={styles.inlineLink}
+                      href="#settings"
+                      onClick={() => {
+                        setSettingsTab('general')
+                      }}
+                    >
+                      Change
+                    </a>
+                  </Show>
                 </p>
                 <BenchmarkCards
                   cards={cards()}
                   question={(ask) =>
-                    ask === 'household' ? (
+                    readOnly() ? (
+                      <p class={styles.checkNote} data-test-id="circle-question-read-only">
+                        Only the profile owner can answer this question.
+                      </p>
+                    ) : ask === 'household' ? (
                       <HouseholdQuestion
                         idPrefix="circle-space"
                         answers={withHouseholdPick(view().inputs.answers)}
                         disabled={cardSave.saving()}
                         onChoose={(changes) => {
                           setHouseholdPick(changes)
-                          void cardSave.save(changes).finally(() => setHouseholdPick(null))
+                          void saveCard(changes).finally(() => setHouseholdPick(null))
                         }}
                       />
                     ) : (
@@ -468,7 +511,7 @@ export default function CircleView(props: CircleViewProps): JSX.Element {
                           answered={view().inputs.answers.tenure}
                           disabled={cardSave.saving()}
                           testId="circle-tenure-choice"
-                          onChoose={(answer) => cardSave.save({ tenure: answer })}
+                          onChoose={(answer) => saveCard({ tenure: answer })}
                         />
                       </Question>
                     )

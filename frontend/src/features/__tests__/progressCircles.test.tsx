@@ -60,6 +60,7 @@ vi.mock('../../core/achievementsStore', () => ({
 import { CircleAnswers } from '../../components/guidance/CircleAnswers'
 import { refreshAchievements } from '../../core/achievementsStore'
 import { apiPut } from '../../core/api'
+import { setCurrentProfile } from '../../core/appStore'
 import { takeAnswers } from '../../core/guidance'
 import { openPrints } from '../../core/progressRoute'
 import { settingsTab } from '../../core/settingsStore'
@@ -111,6 +112,7 @@ beforeEach(() => {
 afterEach(() => {
   dispose?.()
   host?.remove()
+  setCurrentProfile(null)
 })
 const mount = (el: () => JSX.Element): HTMLDivElement => {
   host = document.createElement('div')
@@ -1314,5 +1316,101 @@ describe('the articles a circle links to', () => {
     expect(view.querySelector('[data-test-id="next-step-card"]')).toBeNull()
     expect(articles(view)).toEqual(['first-cushion'])
     expect(articles(q(view, '[data-check="first-cushion"]'))).toEqual(['first-cushion'])
+  })
+})
+
+describe('CircleView on a View only profile', () => {
+  const VIEW_ONLY_PROFILE = {
+    id: 2,
+    name: 'Robin Sample',
+    created_at: '2026-01-01T00:00:00.000Z',
+    visibility: 'household_view',
+    is_owner: false,
+  } as const
+
+  const windowCategories: WindowCategory[] = [
+    { id: 10, name: 'Salary', type: 'income', perMonth: 3000, essential: false, via: 'no-kind' },
+    { id: 11, name: 'Rent', type: 'expense', perMonth: 1200, essential: true, via: 'no-kind' },
+  ]
+
+  it('hides NextStepCard and all interactive write controls across circles 1 to 7', async () => {
+    setCurrentProfile(VIEW_ONLY_PROFILE as never)
+    guidance.set!(
+      viewOf(
+        facts({
+          region: 'UK',
+          windowCategories,
+          unsure: { categories: 1, uncategorised: 0, all: false },
+          yearlyBills: { count: 1, perYear: 600, perMonth: 50 },
+          spendingByKind: { housing: 900 },
+          subscriptions: { count: 4, perMonth: 60 },
+        }),
+        true
+      )
+    )
+    const c = mount(() => <Progress />)
+
+    // Circle 2: SupportQuestion + BenchmarkCards (HouseholdQuestion, Tenure) + Change region link.
+    go('#progress/2')
+    const c2 = q(c, '[data-test-id="circle-view"]')
+    await vi.waitFor(() => {
+      expect(c2.querySelector('[data-test-id="circle-compare"]')).not.toBeNull()
+    })
+    expect(c2.querySelector('[data-test-id="circle-question-support"]')).toBeNull()
+    expect(c2.querySelector('[data-test-id="circle-space-household"]')).toBeNull()
+    expect(c2.querySelector('[data-test-id="circle-question-tenure"]')).toBeNull()
+    expect(c2.querySelector('[data-test-id="circle-compare-region"] a')).toBeNull()
+    expect(
+      c2.querySelectorAll('input, button[type="submit"], [data-test-id$="-save"]')
+    ).toHaveLength(0)
+    expect(
+      c2.querySelectorAll('[data-test-id="circle-question-read-only"]').length
+    ).toBeGreaterThan(0)
+
+    // Circle 4 (current): NextStepCard + CheckQuestion (yearly-bills, free-money) + EssentialsQuestion.
+    go('#progress/4')
+    const c4 = q(c, '[data-test-id="circle-view"]')
+    expect(c4.querySelector('[data-test-id="next-step-card"]')).toBeNull()
+    expect(c4.querySelector('[data-test-id="circle-question-yearly-bills"]')).toBeNull()
+    expect(c4.querySelector('[data-test-id="circle-question-free-money"]')).toBeNull()
+    expect(c4.querySelector('[data-test-id="circle-question-essentials"]')).toBeNull()
+    expect(c4.querySelectorAll('input, button')).toHaveLength(0)
+    expect(
+      c4.querySelectorAll('[data-test-id="circle-question-read-only"]').length
+    ).toBeGreaterThan(0)
+
+    // Circle 5: SavedElsewhereQuestion hidden, owner note shown.
+    go('#progress/5')
+    const c5 = q(c, '[data-test-id="circle-view"]')
+    expect(c5.querySelector('[data-test-id="circle-saved-elsewhere"]')).toBeNull()
+    expect(c5.querySelectorAll('input, button')).toHaveLength(0)
+    expect(c5.querySelector('[data-test-id="circle-question-read-only"]')).not.toBeNull()
+
+    // Circle 6: Change it on Retirement link hidden.
+    go('#progress/6')
+    const c6 = q(c, '[data-test-id="circle-view"]')
+    expect(c6.querySelector('a[href="#retirement"]')).toBeNull()
+
+    // Circle 7 (when current): CheckQuestion enough hidden, owner note shown.
+    guidance.set!(
+      viewOf(
+        facts({
+          liquid: 20000,
+          cushionMonths: 10,
+          invested: 900000,
+          enoughPerYear: null,
+        }),
+        false
+      )
+    )
+    go('#progress/7')
+    const c7 = q(c, '[data-test-id="circle-view"]')
+    expect(c7.querySelector('[data-test-id="next-step-card"]')).toBeNull()
+    expect(c7.querySelector('[data-test-id="circle-question-enough"]')).toBeNull()
+    expect(c7.querySelectorAll('input, button')).toHaveLength(0)
+    expect(c7.querySelector('[data-test-id="circle-question-read-only"]')).not.toBeNull()
+
+    expect(saves.calls).toEqual([])
+    expect(vi.mocked(apiPut)).not.toHaveBeenCalled()
   })
 })

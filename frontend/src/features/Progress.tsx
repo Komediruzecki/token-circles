@@ -233,19 +233,28 @@ export default function Progress(): JSX.Element {
       </div>
 
       <Show when={opened()} keyed>
-        {(circle) => <CircleView circle={circle} view={guidance()} onClose={closeCircle} />}
+        {(circle) => (
+          <CircleView
+            circle={circle}
+            view={guidance()}
+            onClose={closeCircle}
+            readOnly={activeIsReadOnly()}
+          />
+        )}
       </Show>
 
       <div hidden={opened() !== null} data-test-id="progress-list">
-        <div
-          class={styles.nextStep}
-          data-tour="progress-next-step"
-          data-test-id="progress-next-step"
-        >
-          <Show when={guidance()} fallback={<NextStepPending />}>
-            {(view) => <NextStepCard step={view().next} view={view()} />}
-          </Show>
-        </div>
+        <Show when={!activeIsReadOnly()}>
+          <div
+            class={styles.nextStep}
+            data-tour="progress-next-step"
+            data-test-id="progress-next-step"
+          >
+            <Show when={guidance()} fallback={<NextStepPending />}>
+              {(view) => <NextStepCard step={view().next} view={view()} />}
+            </Show>
+          </div>
+        </Show>
 
         <CircleLedger view={guidance()} />
 
