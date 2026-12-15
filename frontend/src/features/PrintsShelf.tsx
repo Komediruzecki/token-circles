@@ -318,7 +318,7 @@ export default function PrintsShelf(): JSX.Element {
       data-test-id="progress-prints"
       aria-busy={view() === null ? 'true' : undefined}
     >
-      <Show when={featured()} fallback={<div class={styles.pending} />}>
+      <Show when={featured()} fallback={<div class={styles.pending} aria-busy="true" />}>
         {(f) => (
           <div class={styles.shelf} data-state={f().kind}>
             <div class={styles.head}>

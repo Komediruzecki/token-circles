@@ -56,6 +56,7 @@ import { signalPageReady } from '../../core/pageTransition'
 import { gatedSource, usePageActive } from '../../core/pageVisibility'
 import { usePeriod } from '../../core/periodStore'
 import { activeIsReadOnly } from '../../core/profileAccess'
+import { spotlightActive, spotlightStep, tourSteps } from '../../core/spotlightStore'
 import { stickyPeriodBar } from '../../core/uiPrefs'
 import { useSheetViewport } from '../../core/visualViewport'
 import { dialogFocus } from '../../utils/dialogFocus'
@@ -143,6 +144,15 @@ export default function BudgetsRedesign() {
   const month = () => toYYYYMM(period())
   const budgetsShown = usePageActive('budgets')
   const [tab, setTab] = createSignal<BudgetsTab>('allocations')
+
+  // Switch back to Allocations when the guided tour highlights category allocations.
+  createEffect(() => {
+    if (!spotlightActive()) return
+    const step = tourSteps()[spotlightStep()]
+    if (step?.targetSelector === '[data-tour="budgets-allocations"]' && tab() !== 'allocations') {
+      setTab('allocations')
+    }
+  })
   const [allocQuery, setAllocQuery] = createSignal('')
   const [allocFilter, setAllocFilter] = createSignal<AllocFilter>('all')
   const [pendingFocusCategoryId, setPendingFocusCategoryId] = createSignal<number | null>(null)
@@ -946,7 +956,7 @@ export default function BudgetsRedesign() {
       <Show
         when={!loading()}
         fallback={
-          <div class={shell.pageGrid} data-test-id="loading-state">
+          <div class={shell.pageGrid} data-test-id="loading-state" aria-busy="true">
             <div class={`${shell.card} ${shell.c12}`}>
               <div class={styles.loadingBlock} />
             </div>
@@ -957,7 +967,12 @@ export default function BudgetsRedesign() {
           when={allocations().length > 0}
           fallback={
             <div class={shell.pageGrid}>
-              <section class={`${shell.card} ${shell.c12} ${shell.emptyCard}`}>
+              <section
+                class={`${shell.card} ${shell.c12} ${shell.emptyCard}`}
+                data-test-id="budgets-empty"
+                data-tour="budgets-allocations"
+                data-tour-empty="true"
+              >
                 <h2 class={shell.emptyTitle}>No budgets set for {helpers.label(period())}</h2>
                 <p class={shell.emptyCopy}>
                   Assign monthly limits to your expense categories, copy last month, or generate a
@@ -1299,6 +1314,7 @@ export default function BudgetsRedesign() {
                     class={`${shell.card} ${shell.c12}`}
                     data-test-id="budget-allocations"
                     data-tour="budgets-allocations"
+                    data-tour-empty={!hasAnyBudget() ? 'true' : undefined}
                   >
                     <div class={shell.cardHead}>
                       <h2 class={shell.cardTitle}>Category allocations</h2>

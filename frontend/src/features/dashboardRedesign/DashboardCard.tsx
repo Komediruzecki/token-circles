@@ -69,6 +69,7 @@ export default function DashboardCard(props: DashboardCardProps) {
       class={`${styles.card} ${props.class ?? ''}`}
       data-test-id={props.testId}
       data-tour={props.tourAnchor}
+      data-tour-empty={props.empty ? 'true' : undefined}
       data-loading={props.loading ? 'true' : undefined}
     >
       <header class={styles.header}>

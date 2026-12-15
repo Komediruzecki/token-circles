@@ -494,7 +494,7 @@ export default function CategoriesRedesign() {
         <Show
           when={!loading()}
           fallback={
-            <div class={shell.pageGrid} data-test-id="loading-state">
+            <div class={shell.pageGrid} data-test-id="loading-state" aria-busy="true">
               <div class={`${shell.card} ${shell.c12}`}>
                 <span class={styles.visuallyHidden}>Loading categories...</span>
                 <div class={styles.loadingBlock} />
@@ -510,6 +510,8 @@ export default function CategoriesRedesign() {
                   <section
                     class={`${shell.card} ${shell.c12} ${shell.emptyCard}`}
                     data-test-id="categories-empty"
+                    data-tour="categories-list"
+                    data-tour-empty="true"
                   >
                     <h2 class={shell.emptyTitle}>No categories yet</h2>
                     <p class={shell.emptyCopy}>
@@ -569,7 +571,11 @@ export default function CategoriesRedesign() {
                 <Show
                   when={filteredCategories().length > 0}
                   fallback={
-                    <div class={styles.emptyFilterState} data-test-id="categories-filter-empty">
+                    <div
+                      class={styles.emptyFilterState}
+                      data-test-id="categories-filter-empty"
+                      data-tour="categories-list"
+                    >
                       <p class={styles.emptyFilterCopy}>
                         {searchQuery().trim()
                           ? `No categories match "${searchQuery().trim()}".`

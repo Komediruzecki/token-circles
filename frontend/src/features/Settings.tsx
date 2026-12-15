@@ -74,6 +74,7 @@ import { activeIsTotalsOnly, activeIsViewOnly } from '../core/profileAccess'
 import { isTabVisible, setSettingsTab, settingsTab } from '../core/settingsStore'
 import { setShowShortcuts } from '../core/shortcutsStore'
 import { setSingleKeyShortcuts, singleKeyShortcuts } from '../core/singleKeySwitch'
+import { spotlightActive, spotlightStep, tourSteps } from '../core/spotlightStore'
 import {
   getStorageAdapter,
   getStorageMode,
@@ -491,6 +492,20 @@ export default function Settings() {
       // user lands on a tab that is not in the rail, with no obvious way back.
       if (isTabVisible(requested, getStorageMode())) setActiveTab(requested)
       setSettingsTab(null)
+    }
+  })
+
+  // Keep the General tab visible when the guided tour highlights appearance, currency, or storage.
+  createEffect(() => {
+    if (!spotlightActive()) return
+    const sel = tourSteps()[spotlightStep()]?.targetSelector
+    if (
+      (sel === '[data-tour="settings-theme"]' ||
+        sel === '[data-tour="settings-currency"]' ||
+        sel === '[data-tour="settings-storage"]') &&
+      activeTab() !== 'general'
+    ) {
+      setActiveTab('general')
     }
   })
 

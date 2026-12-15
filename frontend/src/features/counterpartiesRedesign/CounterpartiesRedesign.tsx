@@ -724,11 +724,12 @@ export default function CounterpartiesRedesign() {
         role="tabpanel"
         aria-labelledby={`cp-tab-${view()}`}
         data-tour="counterparties-content"
+        data-tour-empty={!loading() && allEntities().length === 0 ? 'true' : undefined}
       >
         <Show
           when={!loading() || allEntities().length > 0}
           fallback={
-            <div class={shell.pageGrid}>
+            <div class={shell.pageGrid} data-test-id="loading-state" aria-busy="true">
               <div class={`${shell.card} ${shell.c12}`}>
                 <div class={styles.loadingBlock} />
               </div>

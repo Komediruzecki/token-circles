@@ -472,7 +472,7 @@ export default function PortfolioRedesign() {
         <Show
           when={!initialLoad() || holdings().length > 0}
           fallback={
-            <div class={`${shell.card} ${shell.c12}`} data-tour="portfolio-holdings">
+            <div class={`${shell.card} ${shell.c12}`} data-test-id="loading-state" aria-busy="true">
               <div class={styles.loadingBlock} />
             </div>
           }
@@ -484,6 +484,7 @@ export default function PortfolioRedesign() {
                 class={`${shell.card} ${shell.c12} ${shell.emptyCard}`}
                 data-test-id="portfolio-empty"
                 data-tour="portfolio-holdings"
+                data-tour-empty="true"
               >
                 <h2 class={shell.emptyTitle}>No holdings yet</h2>
                 <p class={shell.emptyCopy}>

@@ -33,6 +33,7 @@ import { activeProfileId } from '../core/apiProfileScope'
 import { useAppState } from '../core/appStore'
 import { entityVersion, invalidateEntity } from '../core/dataVersions'
 import { usePageAdds } from '../core/pageAddsRegistry'
+import { markPageReady } from '../core/pageReadiness'
 import { refetchOnActive } from '../core/pageVisibility'
 import { spotlightActive, spotlightStep, tourSteps } from '../core/spotlightStore'
 import { localToday } from '../utils/period'
@@ -113,6 +114,7 @@ export default function Loans() {
         setRows(next)
       })
       setStatus('ready')
+      markPageReady('loans')
       // An open chart goes with its loan, deleted here or elsewhere: were the loan to come back
       // into the list, its chart would come back open with it.
       const open = openId()
@@ -125,6 +127,7 @@ export default function Loans() {
         showToast('Your loans did not refresh. The figures shown may be out of date.', 'error')
       }
       setStatus('error')
+      markPageReady('loans')
     }
   }
 
