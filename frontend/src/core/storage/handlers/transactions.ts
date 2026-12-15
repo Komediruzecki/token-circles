@@ -7,6 +7,12 @@ import {
   confirmsCheckChangeQuery,
 } from '../../../../../shared/balanceAnchors'
 import { internalTransferGroupIds } from '../../../../../shared/crossProfileTransfer'
+import {
+  assignChronologicalLoanRoles,
+  PERSON_MESSAGES,
+  readLoanRole,
+  validateTransactionLoanFields,
+} from '../../../../../shared/peopleLedger'
 import { parseTagIdParam } from '../../../../../shared/tagFilter'
 import { transactionInvariantError } from '../../../../../shared/transactionInvariant'
 import {
@@ -18,7 +24,7 @@ import {
 import { localTransactionDefaults } from '../../validation'
 import { ANCHORS_STORE, checksForAccounts, localEffects } from '../anchorStore'
 import { ensureBaseCurrency } from '../baseCurrency'
-import { getDB, SOURCES_STORE } from '../idb'
+import { getDB, PEOPLE_STORE, SOURCES_STORE } from '../idb'
 import { excludedCategoryIds } from './dataScope'
 import { recalcGoalsByCategory } from './goals'
 import {
@@ -34,8 +40,11 @@ import {
   writeProfileIdFromHeaders,
 } from './helpers'
 import { normalizeTransaction } from './normalize'
+import { findOrCreateLocalPerson, loadLocalPersonExistingLoanRows } from './people'
 import { autoApplyTagRules } from './tagRules'
+import { ensureLoanCategoryLocal } from './transfers'
 import type { CheckChangeRefusal, RowEffect } from '../../../../../shared/balanceAnchors'
+import type { LoanRole, PersonRecord } from '../../../../../shared/peopleLedger'
 import type { FieldErrors } from '../../../../../shared/refusal'
 import type { TransactionDefaults } from '../../../../../shared/transactionSchema'
 
@@ -136,6 +145,10 @@ function narrowList<T extends Record<string, any>>(
   const accountId = parseInt(query.get('account_id') ?? '', 10)
   if (!isNaN(accountId)) {
     out = out.filter((t) => t.account_id === accountId || t.transfer_account_id === accountId)
+  }
+  const personId = parseInt(query.get('person_id') ?? '', 10)
+  if (!isNaN(personId)) {
+    out = out.filter((t) => t.person_id === personId)
   }
   const reconciled = query.get('reconciled')
   if (reconciled === '0' || reconciled === 'false') out = out.filter((t) => !t.reconciled)
@@ -243,10 +256,14 @@ export async function transactionsList(query: URLSearchParams): Promise<Response
   const pids = adapter.getCurrentProfileIds()
   const needsNetting =
     (query.get('net_transfers') === '1' || query.get('net_transfers') === 'true') && pids.length > 1
-  const [rawTxns, cats, receipts, tagRows, sourceRows, allProfileTxns] = await Promise.all([
+  const [rawTxns, cats, peopleRows, receipts, tagRows, sourceRows, allProfileTxns] =
+    await Promise.all([
     adapter.listTransactions(filters as Parameters<typeof adapter.listTransactions>[0]),
     Promise.all(pids.map((p) => db.getAllFromIndex('categories', 'by_profile', p))).then((a) =>
       a.flat()
+    ),
+    Promise.all(pids.map((p) => db.getAllFromIndex(PEOPLE_STORE, 'by_profile', p))).then(
+      (a) => a.flat() as PersonRecord[]
     ),
     Promise.all(pids.map((p) => db.getAllFromIndex('receipts', 'by_profile', p))).then((a) =>
       a.flat()
@@ -265,6 +282,7 @@ export async function transactionsList(query: URLSearchParams): Promise<Response
   ])
 
   const catMap = new Map(cats.map((c) => [c.id, c]))
+  const personMap = new Map(peopleRows.map((p) => [p.id, p]))
   const excludedCatIds = excludedCategoryIds(cats as any[])
   const tagMap = new Map(tagRows.map((tag) => [tag.id as number, tag]))
   const validTagProfileById = new Map(
@@ -298,6 +316,8 @@ export async function transactionsList(query: URLSearchParams): Promise<Response
   const enriched = txns.map((t) => {
     const linked = catMap.get(t.category_id)
     const cat = linked?.profile_id === t.profile_id ? linked : undefined
+    const linkedPerson = typeof t.person_id === 'number' ? personMap.get(t.person_id) : undefined
+    const person = linkedPerson?.profile_id === t.profile_id ? linkedPerson : undefined
     const receipt = receiptByTx.get(receiptKey(t.profile_id, t.id))
     const tagIds = t.tag_ids as number[] | undefined
     const tags = Array.isArray(tagIds)
@@ -311,6 +331,8 @@ export async function transactionsList(query: URLSearchParams): Promise<Response
       tags,
       category_name: cat?.name || null,
       category_color: cat?.color || null,
+      category_holds_loans: Boolean(cat?.holds_loans),
+      person_name: person?.name ?? null,
       receipt_id: receipt?.id ?? null,
       receipt_name: receipt?.original_name ?? null,
       source_count: sourcesByTx.get(receiptKey(t.profile_id, t.id)) ?? 0,
@@ -334,7 +356,12 @@ export async function transactionsList(query: URLSearchParams): Promise<Response
  * ones it changes.
  */
 async function foreignLinks(
-  links: { account_id?: unknown; transfer_account_id?: unknown; category_id?: unknown },
+  links: {
+    account_id?: unknown
+    transfer_account_id?: unknown
+    category_id?: unknown
+    person_id?: unknown
+  },
   profileId: number
 ): Promise<FieldErrors> {
   const fields: FieldErrors = {}
@@ -347,7 +374,19 @@ async function foreignLinks(
   if (!(await currentProfileOwns('categories', links.category_id, profileId))) {
     fields.category_id = TRANSACTION_MESSAGES.category
   }
+  if (!(await currentProfileOwns(PEOPLE_STORE, links.person_id, profileId))) {
+    fields.person_id = PERSON_MESSAGES.person
+  }
   return fields
+}
+
+async function localCategoryHoldsLoans(
+  categoryId: number | null | undefined,
+  profileId: number
+): Promise<boolean> {
+  if (categoryId === null || categoryId === undefined) return false
+  const cat = await currentProfileRecord('categories', categoryId, profileId)
+  return Boolean(cat?.holds_loans)
 }
 
 export async function transactionsCreate(body: unknown, headers?: HeadersInit): Promise<Response> {
@@ -358,6 +397,14 @@ export async function transactionsCreate(body: unknown, headers?: HeadersInit): 
   const profileId = await writeProfileIdFromHeaders(headers)
   const foreign = await foreignLinks(checked.value, profileId)
   if (Object.keys(foreign).length > 0) return refuse(foreign)
+  const holdsLoans = await localCategoryHoldsLoans(checked.value.category_id, profileId)
+  const loanProblems = validateTransactionLoanFields({
+    type: checked.value.type,
+    categoryHoldsLoans: holdsLoans,
+    personId: checked.value.person_id,
+    loanRole: checked.value.loan_role,
+  })
+  if (Object.keys(loanProblems).length > 0) return refuse(loanProblems)
   // The row the Worker stores, not the body as it came: every field the read schema needs, with
   // its default, and nothing the body made up.
   const now = new Date().toISOString()
@@ -392,7 +439,24 @@ export async function transactionsGet(params: Record<string, string>): Promise<R
   const sourceCount = sources.filter(
     (s) => s.profile_id === txn.profile_id && s.status === 'active'
   ).length
-  return json(normalizeTransaction({ ...txn, source_count: sourceCount }))
+  const cat =
+    typeof txn.category_id === 'number' ? await db.get('categories', txn.category_id) : undefined
+  const validCat = cat && cat.profile_id === txn.profile_id ? cat : undefined
+  const person =
+    typeof txn.person_id === 'number'
+      ? ((await db.get(PEOPLE_STORE, txn.person_id)) as PersonRecord | undefined)
+      : undefined
+  const validPerson = person && person.profile_id === txn.profile_id ? person : undefined
+  return json(
+    normalizeTransaction({
+      ...txn,
+      source_count: sourceCount,
+      category: validCat?.name ?? null,
+      category_color: validCat?.color ?? null,
+      category_holds_loans: Boolean(validCat?.holds_loans),
+      person_name: validPerson?.name ?? null,
+    })
+  )
 }
 
 export async function transactionsUpdate(
@@ -429,6 +493,54 @@ export async function transactionsUpdate(
   }
   const foreign = await foreignLinks(patch, profileId)
   if (Object.keys(foreign).length > 0) return refuse(foreign)
+
+  const resultingCatId =
+    patch.category_id !== undefined ? patch.category_id : toCat(before.category_id)
+  const resultingType = patch.type ?? before.type
+  const resultingHoldsLoans = await localCategoryHoldsLoans(resultingCatId, profileId)
+  if (!resultingHoldsLoans) {
+    if (
+      (patch.person_id !== null && patch.person_id !== undefined) ||
+      (patch.loan_role !== null && patch.loan_role !== undefined)
+    ) {
+      const errs = validateTransactionLoanFields({
+        type: resultingType,
+        categoryHoldsLoans: false,
+        personId: patch.person_id ?? null,
+        loanRole: patch.loan_role ?? null,
+      })
+      if (Object.keys(errs).length > 0) return refuse(errs)
+    }
+    if (
+      before.person_id !== null &&
+      before.person_id !== undefined &&
+      patch.person_id === undefined
+    )
+      patch.person_id = null
+    if (
+      before.loan_role !== null &&
+      before.loan_role !== undefined &&
+      patch.loan_role === undefined
+    )
+      patch.loan_role = null
+  } else {
+    const resultingPersonId =
+      patch.person_id !== undefined
+        ? patch.person_id
+        : ((before.person_id as number | null) ?? null)
+    const resultingLoanRole =
+      patch.loan_role !== undefined
+        ? patch.loan_role
+        : ((before.loan_role as LoanRole | null) ?? null)
+    const errs = validateTransactionLoanFields({
+      type: resultingType,
+      categoryHoldsLoans: true,
+      personId: resultingPersonId,
+      loanRole: resultingLoanRole,
+    })
+    if (Object.keys(errs).length > 0) return refuse(errs)
+  }
+
   // Nothing to change: a save that changed only the tags, which go in a request of their own.
   if (Object.keys(patch).length === 0) return ok()
   // The soft lock (decision 4): an edit that changes a checked period asks first, as on the
@@ -608,6 +720,10 @@ export async function transactionsBulk(body: unknown, headers?: HeadersInit): Pr
       ) {
         return json({ error: 'Category does not belong to this profile' }, 400)
       }
+      const bulkTargetCatHoldsLoans =
+        'category_id' in updateData
+          ? await localCategoryHoldsLoans(toCat(updateData.category_id), pid)
+          : null
       const allowedFields = [
         'category_id',
         'type',
@@ -653,6 +769,10 @@ export async function transactionsBulk(body: unknown, headers?: HeadersInit): Pr
           if (patch.type !== undefined && tx.type === 'transfer') {
             patch.transfer_account_id = null
           }
+          if ('category_id' in patch && !bulkTargetCatHoldsLoans) {
+            patch.person_id = null
+            patch.loan_role = null
+          }
           const invariantError = transactionInvariantError({ ...tx, ...patch })
           if (invariantError) return json({ error: invariantError }, 400)
           const unlink =
@@ -684,6 +804,185 @@ export async function transactionsBulk(body: unknown, headers?: HeadersInit): Pr
   } catch (err) {
     return json({ error: (err as Error).message }, 500)
   }
+}
+
+export async function transactionsMarkLoan(
+  body: unknown,
+  headers?: HeadersInit
+): Promise<Response> {
+  const db = await getDB()
+  const pid = await writeProfileIdFromHeaders(headers)
+  const b =
+    body && typeof body === 'object' && !Array.isArray(body)
+      ? (body as Record<string, unknown>)
+      : {}
+  const rawIds = b.ids ?? b.transactionIds
+  if (!Array.isArray(rawIds) || rawIds.length === 0) {
+    return json({ error: 'No transaction IDs provided' }, 400)
+  }
+  if (rawIds.length > 1000) {
+    return json({ error: 'Cannot update more than 1000 transactions at once' }, 400)
+  }
+  const uniqueIds = [
+    ...new Set(
+      rawIds
+        .map((x) => (typeof x === 'number' ? x : parseInt(String(x), 10)))
+        .filter((n) => Number.isInteger(n) && n > 0)
+    ),
+  ]
+  if (uniqueIds.length === 0) {
+    return json({ error: 'No valid transaction IDs provided' }, 400)
+  }
+
+  const roleRead = readLoanRole(b.loan_role)
+  if ('error' in roleRead) return refuse({ loan_role: roleRead.error })
+  const explicitRole: LoanRole | null = roleRead.value
+
+  const cats = await db.getAllFromIndex('categories', 'by_profile', pid)
+  const loanCatIds = new Set(cats.filter((c) => Boolean(c.holds_loans)).map((c) => Number(c.id)))
+
+  const rows: Record<string, any>[] = []
+  for (const id of uniqueIds) {
+    const tx = await db.get('transactions', id)
+    if (tx && tx.profile_id === pid) rows.push(tx)
+  }
+  if (rows.length === 0) {
+    return json({ error: 'No matching transactions found' }, 404)
+  }
+
+  for (const row of rows) {
+    if (row.type !== 'expense' && row.type !== 'income') {
+      return json(
+        {
+          error:
+            'Only money out (expense) and money in (income) transactions can be marked as loans.',
+        },
+        400
+      )
+    }
+    if (explicitRole) {
+      const errs = validateTransactionLoanFields({
+        type: row.type,
+        categoryHoldsLoans: true,
+        personId: null,
+        loanRole: explicitRole,
+      })
+      if (Object.keys(errs).length > 0) return refuse(errs)
+    }
+  }
+
+  const halves = rows
+    .filter((r) => Boolean(r.transfer_group_id))
+    .map((r) => ({ id: r.id, transfer_group_id: r.transfer_group_id }))
+  if ((await reversibleGroups(halves)).size > 0) {
+    return json({ error: CROSS_PROFILE_LEG_CONFLICT }, 409)
+  }
+
+  let resolvedPerson: PersonRecord | null = null
+  if (b.person_id !== undefined && b.person_id !== null && b.person_id !== '') {
+    const personId =
+      typeof b.person_id === 'number'
+        ? b.person_id
+        : typeof b.person_id === 'string'
+          ? Number(b.person_id.trim())
+          : Number.NaN
+    if (!Number.isInteger(personId) || personId <= 0) {
+      return refuse({ person_id: PERSON_MESSAGES.person })
+    }
+    const found = (await db.get(PEOPLE_STORE, personId)) as PersonRecord | undefined
+    if (!found || found.profile_id !== pid) {
+      return refuse({ person_id: PERSON_MESSAGES.person })
+    }
+    resolvedPerson = found
+  } else if (typeof b.person_name === 'string' && b.person_name.trim() !== '') {
+    const res = await findOrCreateLocalPerson(pid, b.person_name)
+    if ('errorResponse' in res) return res.errorResponse
+    resolvedPerson = res
+  }
+
+  const needsExpenseCat = rows.some(
+    (r) =>
+      r.type === 'expense' && !(typeof r.category_id === 'number' && loanCatIds.has(r.category_id))
+  )
+  const needsIncomeCat = rows.some(
+    (r) =>
+      r.type === 'income' && !(typeof r.category_id === 'number' && loanCatIds.has(r.category_id))
+  )
+  const [expenseLoanCatId, incomeLoanCatId, fallbackCurrency] = await Promise.all([
+    needsExpenseCat ? ensureLoanCategoryLocal(pid, 'expense') : Promise.resolve(null),
+    needsIncomeCat ? ensureLoanCategoryLocal(pid, 'income') : Promise.resolve(null),
+    ensureBaseCurrency(undefined, false),
+  ])
+
+  let inferredRoles: Map<number, LoanRole> | null = null
+  if (!explicitRole && resolvedPerson) {
+    const existingRows = await loadLocalPersonExistingLoanRows(pid, resolvedPerson)
+    inferredRoles = assignChronologicalLoanRoles(
+      existingRows,
+      rows.map((r) => ({
+        id: Number(r.id),
+        date: String(r.date ?? ''),
+        type: String(r.type ?? 'expense'),
+        amount: Number(r.amount) || 0,
+        currency: (r.currency as string | null) ?? fallbackCurrency,
+      })),
+      fallbackCurrency
+    )
+  }
+
+  const affectedCategories = new Set<number>()
+  const updatesOut: Array<{
+    id: number
+    category_id: number
+    person_id: number | null
+    loan_role: LoanRole
+  }> = []
+  const now = new Date().toISOString()
+  const writeTx = db.transaction(['transactions'], 'readwrite')
+  const txStore = writeTx.objectStore('transactions')
+  for (const row of rows) {
+    const alreadyLoan = typeof row.category_id === 'number' && loanCatIds.has(row.category_id)
+    const targetCatId = alreadyLoan
+      ? Number(row.category_id)
+      : row.type === 'expense'
+        ? (expenseLoanCatId as number)
+        : (incomeLoanCatId as number)
+    const role: LoanRole =
+      explicitRole ??
+      inferredRoles?.get(Number(row.id)) ??
+      (row.type === 'expense' ? 'lent' : 'borrowed')
+
+    if (typeof row.category_id === 'number') affectedCategories.add(row.category_id)
+    affectedCategories.add(targetCatId)
+
+    const updatedRow = {
+      ...row,
+      category_id: targetCatId,
+      person_id: resolvedPerson?.id ?? null,
+      loan_role: role,
+      ...(row.transfer_group_id ? { transfer_group_id: null, transfer_role: null } : {}),
+      updated_at: now,
+    }
+    await txStore.put(updatedRow as never)
+    updatesOut.push({
+      id: Number(row.id),
+      category_id: targetCatId,
+      person_id: resolvedPerson?.id ?? null,
+      loan_role: role,
+    })
+  }
+  await writeTx.done
+
+  for (const catId of affectedCategories) await recalcGoalsByCategory(catId)
+
+  return json({
+    ok: true,
+    updated: updatesOut.length,
+    person: resolvedPerson,
+    person_id: resolvedPerson?.id ?? null,
+    person_name: resolvedPerson?.name ?? null,
+    rows: updatesOut,
+  })
 }
 
 export async function reconcileBatch(body: unknown, headers?: HeadersInit): Promise<Response> {

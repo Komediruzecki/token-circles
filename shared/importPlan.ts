@@ -121,6 +121,15 @@ import {
   TOMBSTONE_CLEARED,
 } from './transactionSources';
 import { checkOfEffect, rowEffects } from './balanceAnchors';
+import {
+  extractLoanPersonName,
+  inferLoanRole,
+  loanRowDelta,
+  personNameKey,
+  readLoanRole,
+  validateTransactionLoanFields,
+  type LoanRole,
+} from './peopleLedger';
 import type { AccountType } from './accountSchema';
 import type { CheckLedgers } from './balanceAnchors';
 import type { ImportNote, ImportRowWarning } from './importRowChecks';
@@ -146,7 +155,11 @@ export type ImportRowFields = Partial<
     /** pending; booked or completed; reverted, declined or failed (readSourceState). */
     | 'state'
     /** The source's own id for the row: a bank's transaction id, a mail's id. */
-    | 'external_id',
+    | 'external_id'
+    /** Optional explicit person name for loan rows (API / MCP / CSV). */
+    | 'person'
+    /** Optional explicit loan role (`lent`, `borrowed`, `repaid`) for loan rows. */
+    | 'loan_role',
     unknown
   >
 >;
@@ -172,6 +185,9 @@ export interface ExistingImportTransaction {
   transfer_date?: unknown;
   /** One half of a transfer between profiles (migration 0043): never linked within a profile. */
   transfer_group_id?: unknown;
+  /** The person a loan row names (migration 0050), for chronological role inference on import. */
+  person_id?: number | null;
+  loan_role?: string | null;
 }
 
 /** A source record already in the profile (shared/transactionSources.ts), as matching reads it. */
@@ -225,7 +241,11 @@ export interface ImportCatalog {
     type?: string | null;
     /** "Exclude from totals & charts" (migration 0042): the same such category on both rows signals a move. */
     exclude_from_totals?: unknown;
+    /** "Holds money lent or borrowed" (migration 0050): marks categories whose rows are tracked per person. */
+    holds_loans?: unknown;
   }>;
+  /** The profile's existing people (migration 0050), matched by `name_key`. */
+  people?: ReadonlyArray<{ id: number; name: string; name_key: string }>;
   transactions: ReadonlyArray<ExistingImportTransaction>;
   /** The profile's source records. None: every stored transaction is matched as it reads now. */
   sources?: ReadonlyArray<ExistingImportSource>;
@@ -429,6 +449,12 @@ export function readImportHandling(value: unknown): Partial<ImportHandling> {
 
 export type AccountRef = { id: number } | { planned: string };
 export type CategoryRef = { id: number } | { make: string };
+export type PersonRef = { id: number } | { make: string };
+
+export interface PlannedPerson {
+  name: string;
+  key: string;
+}
 
 export interface PlannedAccount {
   /** As the mapping step spells it. */
@@ -446,10 +472,12 @@ export interface PlannedCategory {
   key: string;
   type: 'income' | 'expense';
   /**
-   * Made with "Exclude from totals & charts" on: a value set to Excluded from totals, or
-   * SUB_ACCOUNT_CATEGORY.
+   * Made with "Exclude from totals & charts" on: a value set to Excluded from totals, a loan
+   * category, or SUB_ACCOUNT_CATEGORY.
    */
   excludeFromTotals: boolean;
+  /** Made with "Holds money lent or borrowed" on: a value set to `loan`. */
+  holdsLoans: boolean;
 }
 
 export interface PlannedRow {
@@ -476,6 +504,10 @@ export interface PlannedRow {
   transferDate: string | null;
   /** The source record the row gets, written with its transaction. */
   source: PlannedSource;
+  /** The person a loan row names (null for non-loan rows, linked transfers, or unnamed loans). */
+  person: PersonRef | null;
+  /** The loan role for a loan row (`lent`, `borrowed`, `repaid`), or null for non-loan rows. */
+  loanRole: LoanRole | null;
 }
 
 /** A new row's source record, as both runtimes write it (shared/transactionSources.ts). */
@@ -674,7 +706,9 @@ export type ImportIssueKind =
   | 'reverted'
   | 'sub_account_move'
   | 'sub_account_held'
-  | 'excluded_counted';
+  | 'excluded_counted'
+  | 'loan_not_marked'
+  | 'unnamed_loan_rows';
 
 /**
  * Rows read differently from what their Type column says, and notes about the import. Rows held
@@ -720,6 +754,16 @@ export function excludeCategoryAction(categoryId: number): ImportIssueAction {
     method: 'PUT',
     path: `/api/categories/${categoryId}`,
     body: { exclude_from_totals: true },
+  };
+}
+
+/** The action that turns `categoryId`'s "Holds money lent or borrowed" on (PUT /api/categories/:id). */
+export function markLoanCategoryAction(categoryId: number): ImportIssueAction {
+  return {
+    label: TURN_EXCLUDED_ON,
+    method: 'PUT',
+    path: `/api/categories/${categoryId}`,
+    body: { holds_loans: true, exclude_from_totals: true },
   };
 }
 
@@ -783,6 +827,10 @@ export interface ImportPlan {
   categories: PlannedCategory[];
   /** Every category the import would make, approved or not: the preview asks about these. */
   newCategories: string[];
+  /** New people created by surviving loan rows (never created by duplicates or linked transfers). */
+  people: PlannedPerson[];
+  /** Count of surviving loan rows with no person name ("Not named yet"). */
+  unnamedLoanRows: number;
   rows: PlannedRow[];
   skipped: Array<{ index: number; reason: string; label?: string }>;
   rowWarnings: ImportRowWarning[];
@@ -994,6 +1042,14 @@ export function importIssueMessage(
       return preview
         ? `${n} ${one ? 'files' : 'file'} under ${list}, which is set to Excluded from totals here, but that category counts in your totals and charts. The import does not change it: turn on Exclude from totals & charts for ${list} to keep ${one ? 'it' : 'them'} out.`
         : `${n} ${one ? 'was' : 'were'} filed under ${list}, which was set to Excluded from totals, but that category counts in your totals and charts. The import did not change it: turn on Exclude from totals & charts for ${list} to keep ${one ? 'it' : 'them'} out.`;
+    case 'loan_not_marked':
+      return preview
+        ? `${n} ${one ? 'files' : 'file'} under ${list}, which is set to Money lent or borrowed here, but that category does not hold loans yet. The import does not change it: turn on Holds money lent or borrowed for ${list} to track ${one ? 'it' : 'them'} in Who owes whom.`
+        : `${n} ${one ? 'was' : 'were'} filed under ${list}, which was set to Money lent or borrowed, but that category does not hold loans yet. The import did not change it: turn on Holds money lent or borrowed for ${list} to track ${one ? 'it' : 'them'} in Who owes whom.`;
+    case 'unnamed_loan_rows':
+      return one
+        ? '1 loan row has no name yet. Name it in Who owes whom.'
+        : `${rows} loan rows have no name yet. Name them in Who owes whom.`;
     case 'transfer_review': {
       const onePair = pairing.pairs === 1;
       const what = `${pairing.pairs} ${onePair ? 'pair of rows' : 'pairs of rows'} may be one move recorded twice, but not surely enough to link on ${onePair ? 'its' : 'their'} own.`;
@@ -1022,6 +1078,8 @@ const ISSUE_GROUP: Record<ImportIssueKind, ImportIssueGroup> = {
   sub_account_move: 'read_differently',
   sub_account_held: 'read_differently',
   excluded_counted: 'notes',
+  loan_not_marked: 'notes',
+  unnamed_loan_rows: 'notes',
 };
 
 interface ReadableRow {
@@ -1137,13 +1195,14 @@ export function planImport(
     const key = keyOf(name);
     if (key && !typing.has(key)) typing.set(key, { name: name.trim(), type: text(type) });
   }
-  // A name the rule set calls excluded is excluded wherever the request does not type it: the
-  // Import page and a Sync type every value, so their choice stands, and an import that sends no
-  // types for it (the v1 API, the MCP's statement import) keeps the rule set's.
+  // A name the rule set calls excluded or loan keeps that role wherever the request does not type
+  // it: the Import page and a Sync type every value, so their choice stands, and an import that
+  // sends no types for it (the v1 API, the MCP's statement import) keeps the rule set's.
   for (const [name, role] of Object.entries(options.ruleRoles ?? {})) {
     const key = keyOf(name);
-    if (key && keyOf(role) === 'excluded' && !typing.has(key)) {
-      typing.set(key, { name: name.trim(), type: 'excluded' });
+    const r = keyOf(role);
+    if (key && (r === 'excluded' || r === 'loan') && !typing.has(key)) {
+      typing.set(key, { name: name.trim(), type: r });
     }
   }
   const typeOf = (key: string): string | undefined => typing.get(key)?.type;
@@ -1340,7 +1399,13 @@ export function planImport(
   const isAccount = (key: string): boolean => key !== '' && idByKey.has(key);
   const setAsCategory = (key: string): boolean => {
     const role = typeOf(key);
-    return role === 'income' || role === 'expense' || role === 'category' || role === 'excluded';
+    return (
+      role === 'income' ||
+      role === 'expense' ||
+      role === 'category' ||
+      role === 'excluded' ||
+      role === 'loan'
+    );
   };
   const isCategoryName = (key: string): boolean =>
     key !== '' && (categoryKeys.has(key) || setAsCategory(key));
@@ -2066,14 +2131,20 @@ export function planImport(
     });
   const categoryById = new Map(catalog.categories.map((category) => [category.id, category]));
   const excludedNames = new Set<string>();
+  const loanNames = new Set<string>();
   for (const category of catalog.categories) {
     if (excludedFlag(category.exclude_from_totals)) excludedNames.add(keyOf(category.name));
+    if (excludedFlag(category.holds_loans)) loanNames.add(keyOf(category.name));
   }
-  // A category the import makes for a value set to Excluded from totals, or for held sub-account
-  // rows, is made excluded, so its rows are already rows of an excluded category.
+  // A category the import makes for a value set to Excluded from totals or Loan, or for held
+  // sub-account rows, is made excluded, so its rows are already rows of an excluded category.
   const heldKey = keyOf(SUB_ACCOUNT_CATEGORY);
   const excludedCategory = (key: string): boolean =>
-    categoryKeys.has(key) ? excludedNames.has(key) : typeOf(key) === 'excluded' || key === heldKey;
+    categoryKeys.has(key)
+      ? excludedNames.has(key)
+      : typeOf(key) === 'excluded' || typeOf(key) === 'loan' || key === heldKey;
+  const loanCategory = (key: string): boolean =>
+    categoryKeys.has(key) ? loanNames.has(key) : typeOf(key) === 'loan';
   const categoryKeyOf = (name: string): string | null => keyOf(name) || null;
   const candidateOfRow = (row: ResolvedRow): LinkCandidate | null => {
     const move = row.moveFrom !== null && row.moveTo !== null && row.moveFrom !== row.moveTo;
@@ -2115,6 +2186,7 @@ export function planImport(
       category,
       // A held sub-account row is one leg of a move by its wording, whatever its category counts.
       categoryExcluded: row.held || (category !== null && excludedCategory(category)),
+      categoryLoan: category !== null && loanCategory(category),
       transferSignal: row.held || signalled(row.description, row.row.beneficiary, row.row.payor),
       rank: [
         1,
@@ -2414,7 +2486,8 @@ export function planImport(
         name: usage.get(key)?.name ?? row.categoryName,
         key,
         type,
-        excludeFromTotals: role === 'excluded' || unasked(key),
+        excludeFromTotals: role === 'excluded' || role === 'loan' || unasked(key),
+        holdsLoans: role === 'loan',
       });
       madeKeys.add(key);
     }
@@ -2446,18 +2519,127 @@ export function planImport(
   // Rows of a value set to Excluded from totals, or held sub-account rows, that file under a
   // category the profile has with "Exclude from totals & charts" off still count. The import never
   // switches it: it names the category, per category, with the route that turns it on.
+  // Likewise for a value set to Money lent or borrowed (`loan`) filing under an existing category
+  // that has `holds_loans` off.
   const countedExcluded = new Map<number, { name: string; rows: number[] }>();
+  const unmarkedLoan = new Map<number, { name: string; rows: number[] }>();
   for (const row of survivors) {
     if (row.type === 'transfer') continue;
-    if (!row.held && typeOf(keyOf(row.categoryName)) !== 'excluded') continue;
+    const catKey = keyOf(row.categoryName);
+    const role = typeOf(catKey);
     const ref = categoryByIndex.get(row.index) ?? null;
     if (ref === null || !('id' in ref)) continue;
     const filed = categoryById.get(ref.id);
-    if (!filed || excludedFlag(filed.exclude_from_totals)) continue;
+    if (!filed) continue;
+    if (role === 'loan') {
+      if (!excludedFlag(filed.holds_loans)) {
+        const seen = unmarkedLoan.get(ref.id) ?? { name: filed.name, rows: [] };
+        seen.rows.push(row.index);
+        unmarkedLoan.set(ref.id, seen);
+      }
+      continue;
+    }
+    if (!row.held && role !== 'excluded') continue;
+    if (excludedFlag(filed.exclude_from_totals)) continue;
     const seen = countedExcluded.get(ref.id) ?? { name: filed.name, rows: [] };
     seen.rows.push(row.index);
     countedExcluded.set(ref.id, seen);
   }
+
+  // 6b. People & loan roles for surviving non-transfer loan rows (after dedup & transfer linking).
+  const existingPersonByKey = new Map<string, { id: number; name: string }>();
+  const existingPersonKeyById = new Map<number, string>();
+  for (const p of catalog.people ?? []) {
+    const pKey = p.name_key || personNameKey(p.name);
+    if (pKey && !existingPersonByKey.has(pKey)) existingPersonByKey.set(pKey, p);
+    if (pKey) existingPersonKeyById.set(p.id, pKey);
+  }
+  const plannedPeople: PlannedPerson[] = [];
+  const plannedPeopleByKey = new Map<string, PlannedPerson>();
+  const runningOpen = new Map<string, number>();
+  for (const stored of catalog.transactions) {
+    if (typeof stored.transfer_group_id === 'string' && stored.transfer_group_id !== '') continue;
+    if (typeof stored.person_id !== 'number') continue;
+    if (typeof stored.category_id !== 'number') continue;
+    const cat = categoryById.get(stored.category_id);
+    if (!cat || !excludedFlag(cat.holds_loans)) continue;
+    const pKey = existingPersonKeyById.get(stored.person_id);
+    if (!pKey) continue;
+    const curr = currencyOf(stored.currency, defaultCurrency);
+    const openKey = `${pKey}\x00${curr}`;
+    const prev = runningOpen.get(openKey) ?? 0;
+    runningOpen.set(
+      openKey,
+      prev + loanRowDelta(text(stored.type), Math.abs(Number(stored.amount) || 0))
+    );
+  }
+
+  const madeByKey = new Map(toMake.map((c) => [c.key, c]));
+  const isLoanRow = (row: ResolvedRow): boolean => {
+    if (row.type !== 'expense' && row.type !== 'income') return false;
+    const ref = categoryByIndex.get(row.index) ?? null;
+    if (ref === null) return false;
+    if ('id' in ref) return excludedFlag(categoryById.get(ref.id)?.holds_loans);
+    return Boolean(madeByKey.get(ref.make)?.holdsLoans);
+  };
+
+  const personByIndex = new Map<number, PersonRef | null>();
+  const loanRoleByIndex = new Map<number, LoanRole | null>();
+  const unnamedLoanIndices: number[] = [];
+  const survivingLoanRows = survivors
+    .filter(isLoanRow)
+    .sort((a, b) => a.date.localeCompare(b.date) || a.index - b.index);
+
+  for (const row of survivingLoanRows) {
+    const flowType = row.type as 'expense' | 'income';
+    const rawName = extractLoanPersonName({
+      type: flowType,
+      person: row.row.person,
+      beneficiary: row.row.beneficiary,
+      payor: row.row.payor,
+    });
+    const parsedRole = readLoanRole(row.row.loan_role);
+    let explicitRole: LoanRole | null = 'value' in parsedRole ? parsedRole.value : null;
+    if (explicitRole !== null) {
+      const roleErrs = validateTransactionLoanFields({
+        type: flowType,
+        categoryHoldsLoans: true,
+        personId: null,
+        loanRole: explicitRole,
+      });
+      if (Object.keys(roleErrs).length > 0) explicitRole = null;
+    }
+
+    if (rawName === null) {
+      personByIndex.set(row.index, null);
+      loanRoleByIndex.set(
+        row.index,
+        explicitRole ?? (flowType === 'expense' ? 'lent' : 'borrowed')
+      );
+      unnamedLoanIndices.push(row.index);
+      continue;
+    }
+
+    const pKey = personNameKey(rawName);
+    const existing = existingPersonByKey.get(pKey);
+    if (existing) {
+      personByIndex.set(row.index, { id: existing.id });
+    } else {
+      if (!plannedPeopleByKey.has(pKey)) {
+        const planned: PlannedPerson = { name: rawName, key: pKey };
+        plannedPeople.push(planned);
+        plannedPeopleByKey.set(pKey, planned);
+      }
+      personByIndex.set(row.index, { make: pKey });
+    }
+
+    const openKey = `${pKey}\x00${row.currency}`;
+    const openBefore = runningOpen.get(openKey) ?? 0;
+    const role = explicitRole ?? inferLoanRole(flowType, openBefore);
+    loanRoleByIndex.set(row.index, role);
+    runningOpen.set(openKey, openBefore + loanRowDelta(flowType, row.amount));
+  }
+  unnamedLoanIndices.sort((a, b) => a - b);
 
   const refOf = (key: string | null, id: number | null): AccountRef | null => {
     if (key !== null && plannedByKey.has(key)) return { planned: key };
@@ -2481,6 +2663,8 @@ export function planImport(
     notes: linkedPlans.get(row.index)?.notes ?? text(row.row.notes),
     transferDate: linkedPlans.get(row.index)?.transferDate ?? null,
     source: sourceByIndex.get(row.index) ?? sourceFor(row),
+    person: personByIndex.get(row.index) ?? null,
+    loanRole: loanRoleByIndex.get(row.index) ?? null,
   }));
 
   // 7. What the person should know. One issue per kind of reading, counted over the rows that
@@ -2589,6 +2773,26 @@ export function planImport(
       action: excludeCategoryAction(id),
     });
   }
+  for (const [id, { name, rows: indices }] of unmarkedLoan) {
+    issues.push({
+      kind: 'loan_not_marked',
+      group: ISSUE_GROUP.loan_not_marked,
+      rows: indices,
+      names: [name],
+      message: importIssueMessage('loan_not_marked', indices.length, [name], preview),
+      category: { id, name },
+      action: markLoanCategoryAction(id),
+    });
+  }
+  if (unnamedLoanIndices.length > 0) {
+    issues.push({
+      kind: 'unnamed_loan_rows',
+      group: ISSUE_GROUP.unnamed_loan_rows,
+      rows: unnamedLoanIndices,
+      names: [],
+      message: importIssueMessage('unnamed_loan_rows', unnamedLoanIndices.length, [], preview),
+    });
+  }
   if (expenseInIncome.rows.length > 0) {
     issues.push({
       kind: 'expense_in_income_category',
@@ -2647,6 +2851,8 @@ export function planImport(
     accounts,
     categories: toMake.filter(({ key }) => !gated || approved.has(key) || unasked(key)),
     newCategories: toMake.filter(({ key }) => !unasked(key)).map(({ name }) => name),
+    people: plannedPeople,
+    unnamedLoanRows: unnamedLoanIndices.length,
     rows: plannedRows,
     skipped,
     rowWarnings,

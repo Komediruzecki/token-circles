@@ -35,6 +35,15 @@ import {
 import type { LedgerRow, RowEffect } from '../../../shared/balanceAnchors';
 import { checksForAccounts } from '../anchors';
 import {
+  assignChronologicalLoanRoles,
+  PERSON_MESSAGES,
+  readLoanRole,
+  validateTransactionLoanFields,
+  type LoanRole,
+} from '../../../shared/peopleLedger';
+import { ensureLoanCategory } from './transfers';
+import { findOrCreatePerson, loadPersonLedger } from './people';
+import {
   balanceRefreshStatements,
   moveStatements,
   profileBalanceRefreshStatement,
@@ -61,6 +70,9 @@ interface TxRow {
   reconciled?: number | null;
   transfer_group_id?: string | null;
   transfer_role?: string | null;
+  person_id?: number | null;
+  loan_role?: string | null;
+  currency?: string | null;
   date?: string | null;
   transfer_date?: string | null;
   [key: string]: unknown;
@@ -205,6 +217,7 @@ async function refuseForeignLinks(
     account_id?: number | null;
     transfer_account_id?: number | null;
     category_id?: number | null;
+    person_id?: number | null;
   }
 ): Promise<void> {
   const fields: FieldErrors = {};
@@ -223,7 +236,25 @@ async function refuseForeignLinks(
   ) {
     fields.category_id = TRANSACTION_MESSAGES.category;
   }
+  if (links.person_id != null && !(await db.personBelongsToProfile(d1, links.person_id, pid))) {
+    fields.person_id = PERSON_MESSAGES.person;
+  }
   if (Object.keys(fields).length > 0) throw refuse(fields);
+}
+
+async function categoryHoldsLoans(
+  d1: D1Database,
+  categoryId: number | null | undefined,
+  profileId: number
+): Promise<boolean> {
+  if (categoryId == null) return false;
+  const row = await db.first<{ holds_loans: number | null }>(
+    d1,
+    'SELECT holds_loans FROM categories WHERE id = ? AND profile_id = ?',
+    categoryId,
+    profileId
+  );
+  return Boolean(row?.holds_loans);
 }
 
 interface TagRow {
@@ -274,6 +305,7 @@ transactionsRoutes.get('/api/transactions', requireAuth, async (c) => {
   const search = c.req.query('search');
   const reconciled = c.req.query('reconciled');
   const accountId = c.req.query('account_id');
+  const personIdQ = c.req.query('person_id');
   const sort = c.req.query('sort');
   const order = c.req.query('order');
   const limit = c.req.query('limit');
@@ -323,6 +355,13 @@ transactionsRoutes.get('/api/transactions', requireAuth, async (c) => {
       params.push(aid, aid);
     }
   }
+  if (personIdQ) {
+    const peid = parseInt(personIdQ, 10);
+    if (!isNaN(peid)) {
+      where.push('t.person_id = ?');
+      params.push(peid);
+    }
+  }
   if (search) {
     where.push(
       '(t.description LIKE ? OR t.beneficiary LIKE ? OR t.payor LIKE ? OR t.notes LIKE ?)'
@@ -363,9 +402,12 @@ transactionsRoutes.get('/api/transactions', requireAuth, async (c) => {
   // LEFT JOIN stays 1:1. Exposing receipt_id/receipt_name lets the table show the chip.
   let sql = `
     SELECT t.*, c.name as category_name, c.color as category_color, c.icon as category_icon,
+           COALESCE(c.holds_loans, 0) as category_holds_loans,
+           p.name as person_name,
            r.id as receipt_id, r.original_name as receipt_name
     FROM transactions t
     LEFT JOIN categories c ON t.category_id = c.id AND c.profile_id = t.profile_id
+    LEFT JOIN people p ON t.person_id = p.id AND p.profile_id = t.profile_id
     LEFT JOIN receipts r ON r.transaction_id = t.id AND r.profile_id = t.profile_id
     WHERE t.profile_id IN (${inClause})${whereSql}${exclSql}${netT.clause}
   `;
@@ -726,6 +768,15 @@ transactionsRoutes.put('/api/transactions/bulk', requireAuth, async (c) => {
     if (typeChanging) {
       updates.push('transfer_account_id = NULL');
     }
+    if (categoryChanging) {
+      const targetCatId =
+        data.category_id === null || data.category_id === ''
+          ? null
+          : parseInt(data.category_id, 10);
+      if (!(await categoryHoldsLoans(c.env.DB, targetCatId, pid))) {
+        updates.push('person_id = NULL', 'loan_role = NULL');
+      }
+    }
     const affectedCategories = new Set<number>();
 
     // Pass 1 — validate every affected row against the shared transaction invariant and stage
@@ -898,6 +949,193 @@ transactionsRoutes.put('/api/transactions/reconcile-batch', requireAuth, async (
   });
 });
 
+// ── POST /api/transactions/mark-loan — move rows into a loan category & name a person ──
+// Registered before /api/transactions/:id so it isn't shadowed.
+transactionsRoutes.post('/api/transactions/mark-loan', requireAuth, async (c) => {
+  const pid = await getProfileId(c);
+  const pids = await getProfileIds(c);
+  const b = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
+  const rawIds = b.ids ?? b.transactionIds;
+  if (!Array.isArray(rawIds) || rawIds.length === 0) {
+    throw new HttpError(400, 'No transaction IDs provided');
+  }
+  if (rawIds.length > 1000) {
+    throw new HttpError(400, 'Cannot update more than 1000 transactions at once');
+  }
+  const uniqueIds = [
+    ...new Set(
+      rawIds
+        .map((x) => (typeof x === 'number' ? x : parseInt(String(x), 10)))
+        .filter((n) => Number.isInteger(n) && n > 0)
+    ),
+  ];
+  if (uniqueIds.length === 0) {
+    throw new HttpError(400, 'No valid transaction IDs provided');
+  }
+
+  const roleRead = readLoanRole(b.loan_role);
+  if ('error' in roleRead) throw refuse({ loan_role: roleRead.error });
+  const explicitRole: LoanRole | null = roleRead.value;
+
+  // Fetch all owned rows in chunks.
+  const rows: (TxRow & { category_holds_loans?: number | null })[] = [];
+  for (const chunk of chunkIds(uniqueIds, 80)) {
+    const ph = chunk.map(() => '?').join(',');
+    const batchRows = await db.all<TxRow & { category_holds_loans?: number | null }>(
+      c.env.DB,
+      `SELECT t.id, t.date, t.type, t.amount, t.amount_local, t.currency, t.category_id,
+              t.account_id, t.transfer_account_id, t.transfer_group_id, t.transfer_role,
+              t.person_id, t.loan_role, COALESCE(c.holds_loans, 0) AS category_holds_loans
+         FROM transactions t
+         LEFT JOIN categories c ON t.category_id = c.id AND c.profile_id = t.profile_id
+        WHERE t.profile_id = ? AND t.id IN (${ph})`,
+      pid,
+      ...chunk
+    );
+    rows.push(...batchRows);
+  }
+  if (rows.length === 0) {
+    throw new HttpError(404, 'No matching transactions found');
+  }
+
+  for (const row of rows) {
+    if (row.type !== 'expense' && row.type !== 'income') {
+      throw new HttpError(
+        400,
+        'Only money out (expense) and money in (income) transactions can be marked as loans.'
+      );
+    }
+    if (explicitRole) {
+      const errs = validateTransactionLoanFields({
+        type: row.type,
+        categoryHoldsLoans: true,
+        personId: null,
+        loanRole: explicitRole,
+      });
+      if (Object.keys(errs).length > 0) throw refuse(errs);
+    }
+  }
+
+  const unlink = await halvesToUnlink(c, rows);
+
+  // Resolve target person (by id, by name, or leave unnamed).
+  let resolvedPerson: {
+    id: number;
+    profile_id: number;
+    name: string;
+    name_key: string;
+    note: string;
+    linked_profile_id: number | null;
+  } | null = null;
+  if (b.person_id !== undefined && b.person_id !== null && b.person_id !== '') {
+    const personId =
+      typeof b.person_id === 'number' ? b.person_id : Number(String(b.person_id).trim());
+    if (!Number.isInteger(personId) || personId <= 0) {
+      throw refuse({ person_id: PERSON_MESSAGES.person });
+    }
+    const found = await db.first<{
+      id: number;
+      profile_id: number;
+      name: string;
+      name_key: string;
+      note: string;
+      linked_profile_id: number | null;
+    }>(
+      c.env.DB,
+      'SELECT id, profile_id, name, name_key, note, linked_profile_id FROM people WHERE id = ? AND profile_id = ?',
+      personId,
+      pid
+    );
+    if (!found) throw refuse({ person_id: PERSON_MESSAGES.person });
+    resolvedPerson = found;
+  } else if (typeof b.person_name === 'string' && b.person_name.trim() !== '') {
+    resolvedPerson = await findOrCreatePerson(c.env.DB, pid, b.person_name);
+  }
+
+  // Ensure default loan categories only for rows not already in a loan category.
+  const needsExpenseCat = rows.some((r) => r.type === 'expense' && !r.category_holds_loans);
+  const needsIncomeCat = rows.some((r) => r.type === 'income' && !r.category_holds_loans);
+  const [expenseLoanCatId, incomeLoanCatId, baseCurrency] = await Promise.all([
+    needsExpenseCat ? ensureLoanCategory(c.env.DB, pid, 'expense') : Promise.resolve(null),
+    needsIncomeCat ? ensureLoanCategory(c.env.DB, pid, 'income') : Promise.resolve(null),
+    configuredBaseCurrency(c.env.DB, pid),
+  ]);
+  const fallbackCurrency = baseCurrency ?? 'EUR';
+
+  // Determine roles chronologically against existing rows for the resolved person.
+  let inferredRoles: Map<number, LoanRole> | null = null;
+  if (!explicitRole && resolvedPerson) {
+    const existingLedger = await loadPersonLedger(
+      c.env.DB,
+      c.get('userId'),
+      pid,
+      resolvedPerson.id
+    );
+    inferredRoles = assignChronologicalLoanRoles(
+      existingLedger?.rows ?? [],
+      rows.map((r) => ({
+        id: r.id,
+        date: String(r.date ?? ''),
+        type: String(r.type ?? 'expense'),
+        amount: Number(r.amount) || 0,
+        currency: r.currency ?? fallbackCurrency,
+      })),
+      fallbackCurrency
+    );
+  }
+
+  const affectedCategories = new Set<number>();
+  const updatesOut: Array<{
+    id: number;
+    category_id: number;
+    person_id: number | null;
+    loan_role: LoanRole;
+  }> = [];
+  const stmts: D1PreparedStatement[] = [];
+  if (unlink.length > 0) stmts.push(unlinkTransferGroups(c.env.DB, unlink));
+
+  for (const row of rows) {
+    const targetCatId = row.category_holds_loans
+      ? (row.category_id as number)
+      : row.type === 'expense'
+        ? (expenseLoanCatId as number)
+        : (incomeLoanCatId as number);
+    const role: LoanRole =
+      explicitRole ?? inferredRoles?.get(row.id) ?? (row.type === 'expense' ? 'lent' : 'borrowed');
+
+    if (row.category_id != null) affectedCategories.add(row.category_id);
+    affectedCategories.add(targetCatId);
+    updatesOut.push({
+      id: row.id,
+      category_id: targetCatId,
+      person_id: resolvedPerson?.id ?? null,
+      loan_role: role,
+    });
+    stmts.push(
+      c.env.DB.prepare(
+        "UPDATE transactions SET category_id = ?, person_id = ?, loan_role = ?, updated_at = datetime('now') WHERE id = ? AND profile_id = ?"
+      ).bind(targetCatId, resolvedPerson?.id ?? null, role, row.id, pid)
+    );
+  }
+
+  // Execute in atomic chunks if large; single batch for normal selections.
+  for (const chunk of chunkIds(stmts, 100)) {
+    await c.env.DB.batch(chunk);
+  }
+  for (const catId of affectedCategories) {
+    await recalcGoalsByCategory(c.env.DB, catId, pids);
+  }
+
+  return c.json({
+    ok: true,
+    updated: updatesOut.length,
+    person: resolvedPerson,
+    person_id: resolvedPerson?.id ?? null,
+    person_name: resolvedPerson?.name ?? null,
+    rows: updatesOut,
+  });
+});
+
 // ── POST /api/transactions — create ───────────────────────────────────────────
 // The body is checked with the rules local-first and the Transactions form run
 // (shared/transactionSchema.ts): a refused body answers 400 naming each field, in their words.
@@ -928,10 +1166,22 @@ transactionsRoutes.post('/api/transactions', requireAuth, async (c) => {
     exchange_rate,
     type,
     notes,
+    person_id,
+    loan_role,
   } = input;
 
-  // Validate account and category ownership before accepting ids from client input.
+  // Validate account, category, and person ownership before accepting ids from client input.
   await refuseForeignLinks(c.env.DB, pid, input);
+
+  // Enforce loan fields against the chosen category and transaction type.
+  const holdsLoans = await categoryHoldsLoans(c.env.DB, category_id, pid);
+  const loanProblems = validateTransactionLoanFields({
+    type,
+    categoryHoldsLoans: holdsLoans,
+    personId: person_id,
+    loanRole: loan_role,
+  });
+  if (Object.keys(loanProblems).length > 0) throw refuse(loanProblems);
 
   // Resolve account_id from means_of_payment (FROM) if not explicitly provided.
   let resolvedAccountId: number | null = input.account_id;
@@ -979,8 +1229,8 @@ transactionsRoutes.post('/api/transactions', requireAuth, async (c) => {
   // its generated id can be read back from the batch result.
   const stmts: D1PreparedStatement[] = [
     c.env.DB.prepare(
-      `INSERT INTO transactions (description, amount, date, beneficiary, payor, category_id, currency, amount_local, means_of_payment, exchange_rate, type, notes, profile_id, account_id, transfer_account_id)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO transactions (description, amount, date, beneficiary, payor, category_id, currency, amount_local, means_of_payment, exchange_rate, type, notes, profile_id, account_id, transfer_account_id, person_id, loan_role)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     ).bind(
       description,
       amount,
@@ -996,7 +1246,9 @@ transactionsRoutes.post('/api/transactions', requireAuth, async (c) => {
       notes,
       pid,
       resolvedAccountId,
-      resolvedTransferAccountId
+      resolvedTransferAccountId,
+      person_id,
+      loan_role
     ),
   ];
 
@@ -1052,9 +1304,12 @@ transactionsRoutes.get('/api/transactions/:id', requireAuth, async (c) => {
     c.env.DB,
     `
     SELECT t.*, c.name as category_name, c.color as category_color,
+           COALESCE(c.holds_loans, 0) as category_holds_loans,
+           p.name as person_name,
            r.id as receipt_id, r.original_name as receipt_name
     FROM transactions t
     LEFT JOIN categories c ON t.category_id = c.id AND c.profile_id = t.profile_id
+    LEFT JOIN people p ON t.person_id = p.id AND p.profile_id = t.profile_id
     LEFT JOIN receipts r ON r.transaction_id = t.id AND r.profile_id = t.profile_id
     WHERE t.id = ? AND t.profile_id = ?
     `,
@@ -1111,6 +1366,39 @@ transactionsRoutes.put('/api/transactions/:id', requireAuth, async (c) => {
   // Only the links the edit changes: an unchanged link on a legacy row must not block it.
   await refuseForeignLinks(c.env.DB, pid, patch);
 
+  // Enforce loan fields against the resulting category and type; moving a loan row to a
+  // non-loan category clears person_id and loan_role unless the edit explicitly tried to set them.
+  const resultingCatId = patch.category_id !== undefined ? patch.category_id : oldTx.category_id;
+  const resultingType = patch.type ?? oldTx.type;
+  const resultingHoldsLoans = await categoryHoldsLoans(c.env.DB, resultingCatId, pid);
+  if (!resultingHoldsLoans) {
+    if (patch.person_id != null || patch.loan_role != null) {
+      const errs = validateTransactionLoanFields({
+        type: resultingType,
+        categoryHoldsLoans: false,
+        personId: patch.person_id ?? null,
+        loanRole: patch.loan_role ?? null,
+      });
+      if (Object.keys(errs).length > 0) throw refuse(errs);
+    }
+    if (oldTx.person_id != null && patch.person_id === undefined) patch.person_id = null;
+    if (oldTx.loan_role != null && patch.loan_role === undefined) patch.loan_role = null;
+  } else {
+    const resultingPersonId =
+      patch.person_id !== undefined ? patch.person_id : (oldTx.person_id ?? null);
+    const resultingLoanRole =
+      patch.loan_role !== undefined
+        ? patch.loan_role
+        : ((oldTx.loan_role as LoanRole | null) ?? null);
+    const errs = validateTransactionLoanFields({
+      type: resultingType,
+      categoryHoldsLoans: true,
+      personId: resultingPersonId,
+      loanRole: resultingLoanRole,
+    });
+    if (Object.keys(errs).length > 0) throw refuse(errs);
+  }
+
   // A new amount without a local amount of its own moves the local amount with it, as local-first
   // does (shared/transactionSchema.ts, editedLocalAmount): a 100 USD hotel worth 92 EUR, edited to
   // 110 USD, is worth 101.20 EUR, and its account moves by that. The route used to clear the local
@@ -1136,6 +1424,8 @@ transactionsRoutes.put('/api/transactions/:id', requireAuth, async (c) => {
     'notes',
     'account_id',
     'transfer_account_id',
+    'person_id',
+    'loan_role',
   ] as const;
   for (const column of COLUMNS) {
     if (patch[column] === undefined) continue;

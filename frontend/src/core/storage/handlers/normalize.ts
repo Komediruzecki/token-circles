@@ -36,6 +36,7 @@ export function normalizeCategory<T>(cat: T): T {
     created_at: row.created_at ?? '',
     tax_deductible: row.tax_deductible ?? false,
     exclude_from_totals: Boolean(row.exclude_from_totals),
+    holds_loans: Boolean(row.holds_loans),
     kind: row.kind ?? null,
     essential: row.essential ?? null,
   } as T
@@ -51,15 +52,18 @@ export function normalizeAccount<T>(acct: T): T {
 }
 
 export function normalizeTransaction<T>(tx: T): T {
+  const row = tx as Row
   return {
     beneficiary: '',
     payor: '',
     notes: '',
     amount_local: null,
     exchange_rate: 1,
+    person_id: null,
+    loan_role: null,
     created_at: '',
     updated_at: '',
-    ...(tx as Row),
+    ...row,
   } as T
 }
 

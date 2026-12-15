@@ -51,6 +51,7 @@ export type EntityTag =
   | 'housing'
   | 'import'
   | 'loans'
+  | 'people'
   | 'portfolio'
   | 'profiles'
   | 'receipts'
@@ -108,18 +109,30 @@ export function invalidateEntity(tag: string): void {
  * transaction entry by hand is how marking a bill paid came to skip the budgets and the reports.
  */
 const ALSO_INVALIDATES: Record<string, readonly string[]> = {
-  transactions: ['dashboard', 'analytics', 'budgets', 'reports', 'accounts', 'transfer-reviews'],
+  transactions: [
+    'dashboard',
+    'analytics',
+    'budgets',
+    'reports',
+    'accounts',
+    'transfer-reviews',
+    'people',
+  ],
   // Recurring rows materialise into transactions.
   recurring: ['transactions'],
   // Marking a bill paid writes a transaction, and the dashboard lists the upcoming bills.
   bills: ['transactions', 'dashboard'],
   // Renaming or deleting a category re-labels transactions and re-buckets every derived view.
-  categories: ['dashboard', 'analytics', 'budgets', 'reports'],
+  categories: ['dashboard', 'analytics', 'budgets', 'reports', 'people'],
   // Budget allocation changes what the dashboard's budget card reports.
   budgets: ['dashboard'],
-  // Imports create transactions in bulk, and may create accounts and categories on the way. The
+  // People changes (renaming, merging, linking a household profile) move transactions and net worth.
+  people: ['transactions', 'dashboard'],
+  // Cross-profile transfers create loan legs and change household balances in Who owes whom.
+  transfers: ['transactions', 'people'],
+  // Imports create transactions in bulk, and may create accounts, categories, and people on the way. The
   // routes are `/api/import/*`, singular: keyed `imports`, this entry matched no URL at all.
-  import: ['transactions', 'accounts', 'categories', 'transfer-reviews'],
+  import: ['transactions', 'accounts', 'categories', 'transfer-reviews', 'people'],
 }
 
 /**

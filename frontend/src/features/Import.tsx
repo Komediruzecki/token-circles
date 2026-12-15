@@ -140,6 +140,8 @@ export default function Import() {
       mirrored: summary.mirrored ?? '',
       toCheck: summary.toCheck ?? 0,
       excluded: summary.excluded ?? [],
+      unnamedLoanRows: summary.unnamedLoanRows,
+      unnamedLoanMessage: summary.unnamedLoanMessage,
       waiting: summary.waiting ?? null,
     })
     const before = heldBefore

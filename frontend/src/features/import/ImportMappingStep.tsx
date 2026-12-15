@@ -211,7 +211,7 @@ export function ImportMappingStep(props: {
               data-test-id="import-category-types-empty"
             >
               Map a Category or Means of Payment column to choose, for each of its values, whether
-              it's an expense, income, an account or excluded from totals.
+              it's an expense, income, an account, excluded from totals, or money lent or borrowed.
             </p>
           }
         >
@@ -270,6 +270,15 @@ export function ImportMappingStep(props: {
                               }}
                             >
                               Excluded from totals
+                            </button>
+                            <button
+                              class={`${styles.pill} ${currentType() === 'loan' ? styles.loanActive : ''}`}
+                              data-test-id="import-type-loan"
+                              onClick={() => {
+                                flow.handleCategoryTypeToggle(category, 'loan')
+                              }}
+                            >
+                              Money lent or borrowed
                             </button>
                           </div>
                         </td>

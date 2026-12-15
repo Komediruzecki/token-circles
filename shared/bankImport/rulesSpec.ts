@@ -67,7 +67,13 @@ export const MAX_ACCOUNT_TYPES = 100;
  * category out of totals: its rows keep their type and file under it, and a category the import
  * makes for it gets "Exclude from totals & charts" on (shared/importPlan.ts).
  */
-export const NAME_ROLES: readonly ImportValueType[] = ['account', 'income', 'expense', 'excluded'];
+export const NAME_ROLES: readonly ImportValueType[] = [
+  'account',
+  'income',
+  'expense',
+  'excluded',
+  'loan',
+];
 
 /** The parts of a rule set a sheet import reads. Each is optional; an absent part changes nothing. */
 export interface ImportPlannerRules {
@@ -196,9 +202,9 @@ export const BANK_IMPORT_RULES_MESSAGES = {
   csvRow:
     'Each CSV row needs a category and a keyword (category,keyword), or a category and a role (category,,role).',
   csvRole:
-    'Set the role column to "account", "income", "expense" or "excluded", or leave it empty.',
-  nameRoles: `Send nameRoles as an object of up to ${MAX_NAME_ROLES} names, each set to "account", "income", "expense" or "excluded".`,
-  nameRole: 'Set each name in nameRoles to "account", "income", "expense" or "excluded".',
+    'Set the role column to "account", "income", "expense", "excluded" or "loan", or leave it empty.',
+  nameRoles: `Send nameRoles as an object of up to ${MAX_NAME_ROLES} names, each set to "account", "income", "expense", "excluded" or "loan".`,
+  nameRole: 'Set each name in nameRoles to "account", "income", "expense", "excluded" or "loan".',
   accountTypes: `Send accountTypes as an object of up to ${MAX_ACCOUNT_TYPES} account names, each set to an account type.`,
   accountType: `Set each account in accountTypes to one of: ${ACCOUNT_TYPES.join(', ')}.`,
   handling: `Send handling as an object with any of: ${IMPORT_HANDLING_SETTINGS.join(', ')}.`,
@@ -1493,7 +1499,7 @@ export function testBankImportRules(
   let subAccountMoves = 0;
   const excluded = new Set(
     Object.entries(options.nameRoles ?? {})
-      .filter(([, role]) => role === 'excluded')
+      .filter(([, role]) => role === 'excluded' || role === 'loan')
       .map(([name]) => fold(name))
   );
   const subAccountOf = subAccountMatcher(options.subAccountPhrases ?? []);

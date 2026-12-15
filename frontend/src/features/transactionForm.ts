@@ -17,6 +17,7 @@ import { fieldErrorsOf } from '../../../shared/refusal'
 import { checkTransactionCreate, checkTransactionEdit } from '../../../shared/transactionSchema'
 import { getLocalCurrency } from '../core/api'
 import { localToday } from '../utils/period'
+import type { LoanRole } from '../../../shared/peopleLedger'
 import type { FieldErrors } from '../../../shared/refusal'
 import type { TransactionDefaults } from '../../../shared/transactionSchema'
 import type { TransactionDraft } from '../core/transactionDraft'
@@ -38,6 +39,12 @@ export interface TransactionFormValues {
   amount_local: string
   exchange_rate: string
   notes: string
+  /** Loan ledger person (only when category has holds_loans). */
+  person_id: number | null
+  /** New person name typed inline when adding a person from the transaction drawer. */
+  person_name: string
+  /** Loan role (only when category has holds_loans). */
+  loan_role: LoanRole | null
   /** Not shown: kept from the row an edit or a copy opened with, and sent back as it came. */
   means_of_payment: string
 }
@@ -74,6 +81,9 @@ export function blankTransaction(account_id: number | null): TransactionFormValu
     amount_local: '',
     exchange_rate: '1',
     notes: '',
+    person_id: null,
+    person_name: '',
+    loan_role: null,
     means_of_payment: '',
   }
 }
@@ -98,6 +108,9 @@ export function transactionValues(row: Transaction): TransactionFormValues {
     amount_local: '',
     exchange_rate: String(row.exchange_rate ?? 1),
     notes: row.notes || '',
+    person_id: row.person_id ?? null,
+    person_name: '',
+    loan_role: (row.loan_role ?? null) as LoanRole | null,
     means_of_payment: row.means_of_payment || '',
   }
 }
@@ -155,6 +168,8 @@ export function transactionBody(values: TransactionFormValues): Record<string, u
     amount_local: typed(values.amount_local),
     exchange_rate: typed(values.exchange_rate),
     notes: values.notes,
+    person_id: transfer ? null : values.person_id,
+    loan_role: transfer ? null : values.loan_role,
     means_of_payment: values.means_of_payment || undefined,
   }
 }

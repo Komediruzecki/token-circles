@@ -221,6 +221,8 @@ export interface LinkCandidate {
   category: string | null;
   /** That category is excluded from totals. */
   categoryExcluded: boolean;
+  /** That category holds money lent or borrowed (`holds_loans = 1`). */
+  categoryLoan?: boolean;
   /** Its text has a transfer keyword, an own account or a card fragment from the transfer rules. */
   transferSignal: boolean;
   /** PR 2's keep order, smaller first: in the app, books both accounts, typed Transfer, date. */
@@ -397,11 +399,12 @@ function edgeOf(a: LinkCandidate, b: LinkCandidate, gap: number): Edge | null {
   if (out.from === into.to) return null;
   const sameCategory = out.category !== null && out.category === into.category;
   const excluded = sameCategory && out.categoryExcluded && into.categoryExcluded;
-  if (sameCategory && !excluded) {
+  const bothLoan = Boolean(out.categoryLoan && into.categoryLoan);
+  if (sameCategory && !excluded && !bothLoan) {
     return { a, b, shape: 'a', gap, linkable: false, sharedCategory: true };
   }
   const bothNone = out.category === null && into.category === null;
-  const signal = out.transferSignal || into.transferSignal || bothNone || excluded;
+  const signal = out.transferSignal || into.transferSignal || bothNone || excluded || bothLoan;
   if (!signal) return null;
   return { a, b, shape: 'a', gap, linkable: true, sharedCategory: false };
 }

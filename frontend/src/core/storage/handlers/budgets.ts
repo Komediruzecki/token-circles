@@ -15,6 +15,7 @@ import { formatDate } from '../../../../../shared/dateFormat'
 import { toCents } from '../../../../../shared/money'
 import { localMonth } from '../../../utils/period'
 import { getDB } from '../idb'
+import { excludedCategoryIds, filterExcludedTransactions } from './dataScope'
 import {
   adapter,
   currentProfileOwns,
@@ -143,10 +144,12 @@ export async function budgetsAlerts(query: URLSearchParams): Promise<Response> {
       return start >= startDate && start < endDate
     })
 
+    const excludedIds = excludedCategoryIds(allCats as any[])
     const txns = allTxns.filter(
       (t: Record<string, unknown>) =>
         t.type === 'expense' &&
         t.category_id !== null &&
+        !excludedIds.has(t.category_id as number) &&
         (t.date as string) >= startDate &&
         (t.date as string) < endDate
     )
@@ -207,9 +210,13 @@ export async function budgetsHistory(query: URLSearchParams): Promise<Response> 
         (b.start_date as string).localeCompare(a.start_date as string)
       )
 
-    const txns = (await getAllForProfiles('transactions')).filter(
-      (t: Record<string, unknown>) => t.type === 'expense' && t.category_id === categoryId
-    )
+    const cats = await getAllForProfiles('categories')
+    const excludedIds = excludedCategoryIds(cats as any[])
+    const txns = excludedIds.has(categoryId)
+      ? []
+      : (await getAllForProfiles('transactions')).filter(
+          (t: Record<string, unknown>) => t.type === 'expense' && t.category_id === categoryId
+        )
 
     // Bucket this category's expenses by YYYY-MM in ONE pass so each budget row
     // is a map lookup rather than a full rescan. A budget window is
@@ -288,7 +295,13 @@ export async function budgetsImprovements(query: URLSearchParams): Promise<Respo
     // Multi-profile (household) selection, mirroring budgetsList: aggregate across
     // all selected profiles so the summary matches the list's profile scope.
     const budgets = await getAllForProfiles('budgets')
-    const txns = await getAllForProfiles('transactions')
+    const catsForImprovements = await getAllForProfiles('categories')
+    const excludedIds = excludedCategoryIds(catsForImprovements as any[])
+    const txns = filterExcludedTransactions(
+      await getAllForProfiles('transactions'),
+      excludedIds,
+      false
+    )
 
     // Each month's budgets, and what their categories spent: every expense of the month was
     // counted, unbudgeted and uncategorised included, where the Worker counts the budgeted
@@ -368,6 +381,8 @@ export async function budgetsSummary(query: URLSearchParams): Promise<Response> 
     // covers the same profiles as the list.
     const allBudgets = await getAllForProfiles('budgets')
     const allTxns = await getAllForProfiles('transactions')
+    const cats = await getAllForProfiles('categories')
+    const excludedIds = excludedCategoryIds(cats as any[])
 
     // D13: budgetsAllocate writes one row per month with no end_date, so the old
     // `!end_date || end_date >= startDate` filter stacked every prior month's row
@@ -386,6 +401,7 @@ export async function budgetsSummary(query: URLSearchParams): Promise<Response> 
       (t: Record<string, unknown>) =>
         t.type === 'expense' &&
         t.category_id !== null &&
+        !excludedIds.has(t.category_id as number) &&
         (t.date as string) >= startDate &&
         (t.date as string) < endDate
     )
@@ -394,6 +410,7 @@ export async function budgetsSummary(query: URLSearchParams): Promise<Response> 
       (t: Record<string, unknown>) =>
         t.type === 'expense' &&
         t.category_id !== null &&
+        !excludedIds.has(t.category_id as number) &&
         (t.date as string) >= prevStart &&
         (t.date as string) < startDate
     )
@@ -424,7 +441,6 @@ export async function budgetsSummary(query: URLSearchParams): Promise<Response> 
     const prevByCategory: Record<number, Record<string, unknown>> = {}
     for (const pb of prevBudgets) prevByCategory[pb.category_id as number] = pb
 
-    const cats = await getAllForProfiles('categories')
     const catMap: Record<number, Record<string, unknown>> = {}
     for (const c of cats) catMap[c.id as number] = c
 
@@ -476,8 +492,12 @@ export async function budgetsZeroBased(query: URLSearchParams): Promise<Response
     const endOfMonth = endOfNextMonth(startOfMonth)
 
     // Multi-profile (household) selection, mirroring budgetsList.
-    const cats = (await getAllForProfiles('categories'))
-      .filter((c: Record<string, unknown>) => c.type === 'expense')
+    const allCats = await getAllForProfiles('categories')
+    const excludedIds = excludedCategoryIds(allCats as any[])
+    const cats = allCats
+      .filter(
+        (c: Record<string, unknown>) => c.type === 'expense' && !excludedIds.has(c.id as number)
+      )
       .sort((a: Record<string, unknown>, b: Record<string, unknown>) =>
         (a.name as string).localeCompare(b.name as string)
       )
@@ -496,7 +516,11 @@ export async function budgetsZeroBased(query: URLSearchParams): Promise<Response
     const budgetMap: Record<number, Record<string, unknown>> = {}
     for (const b of budgets) budgetMap[b.category_id as number] = b
 
-    const txns = await getAllForProfiles('transactions')
+    const txns = filterExcludedTransactions(
+      await getAllForProfiles('transactions'),
+      excludedIds,
+      false
+    )
     const spentMap: Record<number, number> = {}
     for (const t of txns) {
       if (t.type !== 'expense' || !t.category_id) continue
@@ -586,7 +610,13 @@ export async function budgetsZeroBasedSummary(query: URLSearchParams): Promise<R
         b.period === 'monthly'
     )
 
-    const txns = await db.getAllFromIndex('transactions', 'by_profile', pid)
+    const cats = await db.getAllFromIndex('categories', 'by_profile', pid)
+    const excludedIds = excludedCategoryIds(cats as any[])
+    const txns = filterExcludedTransactions(
+      await db.getAllFromIndex('transactions', 'by_profile', pid),
+      excludedIds,
+      false
+    )
     const spentMap: Record<number, number> = {}
     for (const t of txns) {
       if (t.type !== 'expense' || !t.category_id) continue
@@ -609,7 +639,6 @@ export async function budgetsZeroBasedSummary(query: URLSearchParams): Promise<R
         .reduce((sum: number, t: Record<string, unknown>) => sum + getAmount(t), 0)
     )
 
-    const cats = await db.getAllFromIndex('categories', 'by_profile', pid)
     const catMap: Record<number, Record<string, unknown>> = {}
     for (const c of cats) catMap[c.id as number] = c
 
@@ -830,10 +859,12 @@ export async function budgetsFromExpenses(body: unknown): Promise<Response> {
     const nm = nextMonth(targetYear, targetMonth)
     const currEnd = monthStart(nm.year, nm.month)
 
-    // The profile's own categories, as the Worker's JOIN reads them: spending on a category that
-    // is gone sets no budget.
+    // The profile's own non-excluded categories, as the Worker's JOIN reads them: spending on a
+    // category that is gone or excluded from totals (including loan categories) sets no budget.
+    const allCats = await db.getAllFromIndex('categories', 'by_profile', pid)
+    const excludedIds = excludedCategoryIds(allCats as any[])
     const categories = new Set(
-      (await db.getAllFromIndex('categories', 'by_profile', pid)).map((c) => c.id as number)
+      allCats.filter((c) => !excludedIds.has(c.id as number)).map((c) => c.id as number)
     )
     const txns = (await db.getAllFromIndex('transactions', 'by_profile', pid)).filter(
       (t: Record<string, unknown>) =>
@@ -901,8 +932,11 @@ export async function budgetsBackfillFromSpending(body: unknown): Promise<Respon
       typeof b.from_month === 'string' && monthRe.test(b.from_month) ? b.from_month : null
     let toMonth = typeof b.to_month === 'string' && monthRe.test(b.to_month) ? b.to_month : null
 
+    const allCats = await db.getAllFromIndex('categories', 'by_profile', pid)
+    const excludedIds = excludedCategoryIds(allCats as any[])
     const allTxns = (await db.getAllFromIndex('transactions', 'by_profile', pid)).filter(
-      (t: Record<string, unknown>) => t.type === 'expense' && t.category_id !== null
+      (t: Record<string, unknown>) =>
+        t.type === 'expense' && t.category_id !== null && !excludedIds.has(t.category_id as number)
     )
     if (allTxns.length === 0) return json({ ok: false, message: 'No expenses to backfill' })
 
@@ -1075,7 +1109,13 @@ export async function budgetsForecast(query: URLSearchParams): Promise<Response>
       })
     }
 
-    const txns = await getAllForProfiles('transactions')
+    const catsForForecast = await getAllForProfiles('categories')
+    const excludedIds = excludedCategoryIds(catsForForecast as any[])
+    const txns = filterExcludedTransactions(
+      await getAllForProfiles('transactions'),
+      excludedIds,
+      false
+    )
 
     // Precompute expense totals bucketed by (category_id, YYYY-MM) in ONE pass
     // over the transactions, instead of rescanning the full list per budget.

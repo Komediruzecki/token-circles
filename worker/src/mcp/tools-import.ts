@@ -234,7 +234,7 @@ const transferRulesInputSchema = z
 const nameRolesInputSchema = z
   .record(z.string().min(1).max(120), z.string())
   .describe(
-    'What a value in a sheet\'s Category or Means of Payment column is, by name: "account", "income", "expense" or "excluded". The answers the Map columns step asks for, saved; the profile\'s imports and syncs type these names this way. "excluded" files a row under that category with its own type (its Type column or its amount\'s sign) and keeps the category out of totals and charts: a category the import creates for it gets Exclude from totals & charts on, and an existing one with the switch off is never changed, the import says so instead. Names match without case.'
+    'What a value in a sheet\'s Category or Means of Payment column is, by name: "account", "income", "expense", "excluded" or "loan". The answers the Map columns step asks for, saved; the profile\'s imports and syncs type these names this way. "excluded" files a row under that category with its own type (its Type column or its amount\'s sign) and keeps the category out of totals and charts: a category the import creates for it gets Exclude from totals & charts on, and an existing one with the switch off is never changed, the import says so instead. "loan" does the same and also marks the category as holding money lent or borrowed, extracting the person from the counterparty column and tracking open balances in Who owes whom. Names match without case.'
   );
 const subAccountPhrasesInputSchema = z
   .array(z.string().min(1).max(120))

@@ -9,6 +9,7 @@ import './tools-import';
 import './tools-write';
 import './tools-transfers';
 import './tools-anchors';
+import './tools-people';
 
 export const mcpRoutes = new Hono<AppEnv>();
 

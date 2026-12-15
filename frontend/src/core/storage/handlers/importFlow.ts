@@ -49,7 +49,7 @@ import {
   localComputedBalance,
 } from '../anchorStore'
 import { BaseCurrencyConflictError, ensureBaseCurrency } from '../baseCurrency'
-import { datedBalanceDeltas, getDB, REVIEWS_STORE, SOURCES_STORE } from '../idb'
+import { datedBalanceDeltas, getDB, PEOPLE_STORE, REVIEWS_STORE, SOURCES_STORE } from '../idb'
 import { adapter, json, refuse } from './helpers'
 import { localBankImportRules } from './importRules'
 import { readUploadWithin, uploadReader } from './uploadRead'
@@ -60,6 +60,7 @@ import type {
   ExistingTransferReview,
   ImportRowFields,
   LinkRowRef,
+  PersonRef,
   PlannedPairDetail,
   PlannedRow,
 } from '../../../../../shared/importPlan'
@@ -390,6 +391,11 @@ export async function importExecute(body: unknown, release?: ReleaseHeld): Promi
     const profileId = await adapter.getCurrentProfileId()
     const db = await getDB()
     const categories = await db.getAllFromIndex('categories', 'by_profile', profileId)
+    const existingPeople = (await db.getAllFromIndex(
+      PEOPLE_STORE,
+      'by_profile',
+      profileId
+    )) as Array<{ id: number; name: string; name_key: string }>
     const existingAccounts = (await db.getAllFromIndex(
       'accounts',
       'by_profile',
@@ -456,7 +462,9 @@ export async function importExecute(body: unknown, release?: ReleaseHeld): Promi
           name: toStr(c.name),
           type: typeof c.type === 'string' ? c.type : null,
           exclude_from_totals: c.exclude_from_totals,
+          holds_loans: c.holds_loans,
         })),
+        people: existingPeople,
         transactions: existingTxns.map((t) => ({
           id: typeof t.id === 'number' ? t.id : null,
           date: t.date,
@@ -473,6 +481,8 @@ export async function importExecute(body: unknown, release?: ReleaseHeld): Promi
           notes: t.notes,
           transfer_date: t.transfer_date,
           transfer_group_id: t.transfer_group_id,
+          person_id: typeof t.person_id === 'number' ? t.person_id : null,
+          loan_role: typeof t.loan_role === 'string' ? t.loan_role : null,
         })),
         sources: catalogSources
           .filter((row) => typeof row.id === 'number')
@@ -624,6 +634,7 @@ export async function importExecute(body: unknown, release?: ReleaseHeld): Promi
     // Names of the records this import actually created, for the import session log.
     const newlyCreatedAccounts: string[] = []
     const newlyCreatedCategories: string[] = []
+    const newlyCreatedPeople: string[] = []
     const imported: number[] = []
     const heldSourceIds: number[] = []
     if (!dryRun) {
@@ -678,17 +689,47 @@ export async function importExecute(body: unknown, release?: ReleaseHeld): Promi
           // is eating out (shared/guidance/kinds.ts).
           kind: category.type === 'expense' ? kindForName(storedName) : null,
           essential: null,
-          // A value set to Excluded from totals, and the held sub-account rows' category, are made
-          // with "Exclude from totals & charts" on, as on the Worker.
-          exclude_from_totals: category.excludeFromTotals,
+          // A value set to Excluded from totals or Loan, and the held sub-account rows' category,
+          // are made with "Exclude from totals & charts" on, as on the Worker.
+          exclude_from_totals: category.excludeFromTotals || category.holdsLoans,
+          holds_loans: category.holdsLoans,
           profile_id: profileId,
         })
         madeCategoryIds.set(category.key, id as number)
         newlyCreatedCategories.push(storedName)
       }
 
+      const madePersonIds = new Map<string, number>()
+      if (plan.people.length > 0) {
+        const nowIso = new Date().toISOString()
+        const currentPeople = (await db.getAllFromIndex(
+          PEOPLE_STORE,
+          'by_profile',
+          profileId
+        )) as Array<{ id: number; name_key: string }>
+        for (const p of currentPeople) madePersonIds.set(p.name_key, p.id)
+        for (const plannedPerson of plan.people) {
+          if (madePersonIds.has(plannedPerson.key)) continue
+          const id = Number(
+            await db.add(PEOPLE_STORE, {
+              profile_id: profileId,
+              name: plannedPerson.name,
+              name_key: plannedPerson.key,
+              note: '',
+              linked_profile_id: null,
+              created_at: nowIso,
+              updated_at: nowIso,
+            } as never)
+          )
+          madePersonIds.set(plannedPerson.key, id)
+          newlyCreatedPeople.push(plannedPerson.name)
+        }
+      }
+
       const accountIdOf = (ref: AccountRef | null): number | null =>
         ref === null ? null : 'id' in ref ? ref.id : (accountIdByKey.get(ref.planned) ?? null)
+      const personIdOf = (ref: PersonRef | null): number | null =>
+        ref === null ? null : 'id' in ref ? ref.id : (madePersonIds.get(ref.make) ?? null)
       const toInsert = plan.rows.map((r) => ({
         profile_id: profileId,
         type: r.type,
@@ -704,6 +745,8 @@ export async function importExecute(body: unknown, release?: ReleaseHeld): Promi
             : 'id' in r.category
               ? r.category.id
               : (madeCategoryIds.get(r.category.make) ?? null),
+        person_id: personIdOf(r.person),
+        loan_role: r.loanRole,
         notes: r.notes,
         beneficiary: r.beneficiary,
         payor: r.payor,
@@ -879,6 +922,8 @@ export async function importExecute(body: unknown, release?: ReleaseHeld): Promi
               account_id: accountIdOf(link.update.account),
               transfer_account_id: accountIdOf(link.update.transferAccount),
               category_id: null,
+              person_id: null,
+              loan_role: null,
               date: link.update.date,
               transfer_date: link.update.transferDate,
               description: link.update.description,
@@ -1174,10 +1219,14 @@ export async function importExecute(body: unknown, release?: ReleaseHeld): Promi
       new_categories: plan.newCategories,
       // The accounts the import creates: the same list the preview shows.
       new_accounts: newAccounts,
+      new_people: plan.people.map((p) => p.name),
+      unnamed_loan_rows: plan.unnamedLoanRows,
       accounts_created: newlyCreatedAccounts.length,
       categories_created: newlyCreatedCategories.length,
+      people_created: newlyCreatedPeople.length,
       created_accounts: newlyCreatedAccounts,
       created_categories: newlyCreatedCategories,
+      created_people: newlyCreatedPeople,
     })
   } catch (err) {
     return json({ error: (err as Error).message }, 500)

@@ -106,7 +106,34 @@ export async function categoriesUpdate(
     if (clash !== null) return refuse(categoryNameTaken(clash))
   }
   if (Object.keys(patch).length > 0) {
-    await adapter.updateCategory(id, patch as Parameters<typeof adapter.updateCategory>[1])
+    const turningOffLoans = Boolean(current.holds_loans) && patch.holds_loans === false
+    if (turningOffLoans) {
+      const db = await getDB()
+      const tx = db.transaction(['categories', 'transactions'], 'readwrite')
+      const catStore = tx.objectStore('categories')
+      const stored = await catStore.get(id)
+      if (stored) {
+        const cleanPatch = { ...patch }
+        delete (cleanPatch as Record<string, unknown>).profile_id
+        await catStore.put({ ...stored, ...cleanPatch })
+      }
+      const txStore = tx.objectStore('transactions')
+      const rows = (await txStore.index('by_profile').getAll(current.profile_id)) as Array<
+        Record<string, unknown>
+      >
+      for (const row of rows) {
+        if (
+          row.category_id === id &&
+          ((row.person_id !== null && row.person_id !== undefined) ||
+            (row.loan_role !== null && row.loan_role !== undefined))
+        ) {
+          await txStore.put({ ...row, person_id: null, loan_role: null })
+        }
+      }
+      await tx.done
+    } else {
+      await adapter.updateCategory(id, patch as Parameters<typeof adapter.updateCategory>[1])
+    }
   }
   return ok()
 }

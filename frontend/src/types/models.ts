@@ -41,6 +41,7 @@ export type PageName =
   | 'emergency'
   | 'rentBuy'
   | 'counterparties'
+  | 'people'
   | 'portfolio'
   | 'tags'
   | 'transferReviews'
@@ -85,6 +86,10 @@ export interface Transaction {
   receipt_name?: string | null
   transfer_group_id?: string | null
   transfer_role?: string | null
+  person_id?: number | null
+  person_name?: string | null
+  loan_role?: 'lent' | 'borrowed' | 'repaid' | null
+  category_holds_loans?: boolean
   /** The batch an import stamped the row with; none on a row typed in the app. */
   import_id?: string | null
   /** Number of active imported source rows merged into this transaction (2+ = linked transfer). */
@@ -193,6 +198,8 @@ export interface Category {
   tax_deductible: boolean
   /** When true, excluded from income/expense totals and charts by default. */
   exclude_from_totals?: boolean
+  /** When true, rows in this category are tracked in Who owes whom; keeps exclude_from_totals on. */
+  holds_loans?: boolean
   /** What an expense category holds (shared/guidance/kinds.ts), or null: the name decides. */
   kind?: string | null
   /** Whether it is needed every month, once the person says; null while the kind decides. */
@@ -461,6 +468,12 @@ export interface DashboardMetrics {
   momExpenseDelta?: number | null
   momBalanceDelta?: number | null
   dataScope?: DataScopeSummary
+  peopleLoans?: {
+    owedToYou: number
+    youOwe: number
+    net: number
+    byCurrency: Array<{ currency: string; owedToYou: number; youOwe: number; net: number }>
+  }
 }
 
 export interface DashboardMonthMetrics {
@@ -495,6 +508,12 @@ export interface DashboardChartsResponse {
 export interface NetWorthResponse {
   totalNetWorth: number
   timeline: { month: string; balance: number; netChange: number }[]
+  peopleLoans?: {
+    owedToYou: number
+    youOwe: number
+    net: number
+    byCurrency: Array<{ currency: string; owedToYou: number; youOwe: number; net: number }>
+  }
 }
 
 export interface CategoryBalance {

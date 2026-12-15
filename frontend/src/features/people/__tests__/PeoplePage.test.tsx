@@ -1,0 +1,275 @@
+/**
+ * Unit tests for PeoplePage ("Who owes whom"):
+ * - list view (open people sorted first, multi-currency lines, unnamed banner, collapsible settled)
+ * - detail view (#people/:id running balance, role-disagreement flag shown verbatim, merge, record repayment)
+ * - unnamed view (#people/unnamed naming a row)
+ */
+import { render } from 'solid-js/web'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { PeopleListSummary } from '../../../../../shared/peopleLedger'
+import type * as ApiModule from '../../../core/api'
+import type * as PageVisModule from '../../../core/pageVisibility'
+import type * as ProfileAccessModule from '../../../core/profileAccess'
+
+const mockReadOnly = vi.hoisted(() => ({ value: false }))
+
+vi.mock('../../../core/api', async (importOriginal) => {
+  const actual = await importOriginal<typeof ApiModule>()
+  return {
+    ...actual,
+    showToast: vi.fn(),
+  }
+})
+
+vi.mock('../../../core/pageVisibility', async (importOriginal) => {
+  const actual = await importOriginal<typeof PageVisModule>()
+  return {
+    ...actual,
+    refetchOnActive: (_page: string, _track: () => unknown, run: () => void) => {
+      run()
+    },
+    usePageActive: () => () => true,
+  }
+})
+
+vi.mock('../../../core/profileAccess', async (importOriginal) => {
+  const actual = await importOriginal<typeof ProfileAccessModule>()
+  return {
+    ...actual,
+    activeIsReadOnly: () => mockReadOnly.value,
+  }
+})
+
+import { api } from '../../../core/api'
+import PeoplePage from '../PeoplePage'
+
+const SAMPLE_SUMMARY: PeopleListSummary = {
+  people: [
+    {
+      id: 1,
+      profile_id: 1,
+      name: 'Ana',
+      note: 'Flatmate',
+      linked_profile_id: null,
+      linked_profile_name: null,
+      balances: [
+        { currency: 'EUR', open: 50, open_local: 50 },
+        { currency: 'USD', open: -20, open_local: -20 },
+      ],
+      is_open: true,
+      last_date: '2026-05-03',
+      row_count: 3,
+      flag_count: 1,
+      created_at: '2026-05-01',
+      updated_at: '2026-05-03',
+    },
+    {
+      id: 2,
+      profile_id: 1,
+      name: 'Ben',
+      note: '',
+      linked_profile_id: null,
+      linked_profile_name: null,
+      balances: [],
+      is_open: false,
+      last_date: '2026-04-20',
+      row_count: 2,
+      flag_count: 0,
+      created_at: '2026-04-01',
+      updated_at: '2026-04-20',
+    },
+  ],
+  household_members: [],
+  unnamed: {
+    count: 2,
+    balances: [{ currency: 'EUR', open: 35, open_local: 35 }],
+    last_date: '2026-05-04',
+  },
+}
+
+const disposers: (() => void)[] = []
+
+async function flush() {
+  for (let i = 0; i < 6; i++) await Promise.resolve()
+}
+
+beforeEach(() => {
+  mockReadOnly.value = false
+  window.location.hash = '#people'
+  localStorage.setItem('currentProfileId', '1')
+  vi.spyOn(api, 'getPeople').mockResolvedValue(SAMPLE_SUMMARY)
+  vi.spyOn(api, 'getAccounts').mockResolvedValue([
+    {
+      id: 10,
+      profile_id: 1,
+      name: 'Checking',
+      type: 'giro',
+      balance: 1000,
+      currency: 'EUR',
+    } as never,
+  ])
+  vi.spyOn(api, 'getCategories').mockResolvedValue([
+    {
+      id: 20,
+      profile_id: 1,
+      name: 'Borrowed',
+      type: 'expense',
+      color: '#f59e0b',
+      icon: 'arrow-left-right',
+      holds_loans: true,
+      exclude_from_totals: true,
+    } as never,
+  ])
+  vi.spyOn(api, 'getPersonRows').mockResolvedValue({
+    person: {
+      id: 1,
+      profile_id: 1,
+      name: 'Ana',
+      name_key: 'ana',
+      note: 'Flatmate',
+      linked_profile_id: null,
+      linked_profile_name: null,
+      created_at: '2026-05-01',
+      updated_at: '2026-05-03',
+    },
+    rows: [
+      {
+        id: 101,
+        date: '2026-05-01',
+        description: 'Tickets',
+        type: 'expense',
+        amount: 50,
+        currency: 'EUR',
+        loan_role: 'lent',
+        category_name: 'Borrowed',
+        account_name: 'Checking',
+        source: 'loan',
+        open_before: 0,
+        open_after: 50,
+        flag: null,
+      },
+      {
+        id: 102,
+        date: '2026-05-03',
+        description: 'Extra paid back',
+        type: 'income',
+        amount: 10,
+        currency: 'EUR',
+        loan_role: 'repaid',
+        category_name: 'Borrowed',
+        account_name: 'Checking',
+        source: 'loan',
+        open_before: 0,
+        open_after: -10,
+        flag: 'Repaid, but nothing was open with Ana on 3 May.',
+      },
+    ],
+    balances: [{ currency: 'EUR', open: 50, open_local: 50 }],
+    last_date: '2026-05-03',
+    flag_count: 1,
+  })
+  vi.spyOn(api, 'getUnnamedLoanRows').mockResolvedValue({
+    rows: [
+      {
+        id: 201,
+        date: '2026-05-04',
+        description: 'Cash loan',
+        type: 'expense',
+        amount: 35,
+        currency: 'EUR',
+        loan_role: 'lent',
+        category_name: 'Borrowed',
+        account_name: 'Checking',
+        source: 'loan',
+        open_before: 0,
+        open_after: 35,
+        flag: null,
+      },
+    ],
+    balances: [{ currency: 'EUR', open: 35, open_local: 35 }],
+    count: 1,
+    last_date: '2026-05-04',
+  })
+})
+
+afterEach(() => {
+  while (disposers.length) disposers.pop()?.()
+  document.body.innerHTML = ''
+  vi.restoreAllMocks()
+})
+
+describe('PeoplePage', () => {
+  it('renders open people with multi-currency lines, unnamed banner, and collapsible settled section', async () => {
+    const host = document.createElement('div')
+    document.body.append(host)
+    disposers.push(render(() => <PeoplePage />, host))
+    await flush()
+
+    expect(host.querySelector('[data-test-id="people-unnamed-banner"]')?.textContent).toContain(
+      'Not named yet (2)'
+    )
+    const openRows = host.querySelectorAll(
+      '[data-test-id="people-open-list"] [data-test-id="person-row"]'
+    )
+    expect(openRows).toHaveLength(1)
+    expect(openRows[0]!.textContent).toContain('Ana owes you €50.00')
+    expect(openRows[0]!.textContent).toContain('You owe Ana $20.00')
+    expect(openRows[0]!.textContent).toContain('1 note to check')
+
+    // Settled section starts collapsed when open people exist, and expands on click.
+    expect(host.querySelector('[data-test-id="people-settled-list"]')).toBeNull()
+    const toggle = host.querySelector<HTMLButtonElement>('[data-test-id="toggle-settled-btn"]')!
+    toggle.click()
+    await flush()
+    const settledRows = host.querySelectorAll(
+      '[data-test-id="people-settled-list"] [data-test-id="person-row"]'
+    )
+    expect(settledRows).toHaveLength(1)
+    expect(settledRows[0]!.textContent).toContain('Ben')
+  })
+
+  it('renders person detail view with chronological running balances and verbatim role-disagreement flag', async () => {
+    window.location.hash = '#people/1'
+    const host = document.createElement('div')
+    document.body.append(host)
+    disposers.push(render(() => <PeoplePage />, host))
+    await flush()
+
+    expect(host.querySelector('[data-test-id="person-detail-name"]')?.textContent).toBe('Ana')
+    const rows = host.querySelectorAll('[data-test-id="person-ledger-row"]')
+    expect(rows).toHaveLength(2)
+    expect(rows[0]!.textContent).toContain('After: Ana owes you €50.00')
+    const flag = host.querySelector('[data-test-id="ledger-row-flag"]')
+    expect(flag?.textContent).toBe('Repaid, but nothing was open with Ana on 3 May.')
+  })
+
+  it('lets the user name unnamed rows from #people/unnamed via markTransactionsAsLoan', async () => {
+    window.location.hash = '#people/unnamed'
+    const markSpy = vi.spyOn(api, 'markTransactionsAsLoan').mockResolvedValue({
+      ok: true,
+      updated: 1,
+      person_id: 1,
+      person_name: 'Ana',
+      created_person: false,
+    })
+
+    const host = document.createElement('div')
+    document.body.append(host)
+    disposers.push(render(() => <PeoplePage />, host))
+    await flush()
+
+    const nameBtn = host.querySelector<HTMLButtonElement>('[data-test-id="unnamed-name-row-btn"]')!
+    nameBtn.click()
+    await flush()
+
+    const modal = host.querySelector('[data-test-id="name-person-modal"]')
+    expect(modal?.getAttribute('role')).toBe('dialog')
+    expect(modal?.getAttribute('aria-modal')).toBe('true')
+
+    const submit = host.querySelector<HTMLButtonElement>('[data-test-id="name-person-submit"]')!
+    submit.click()
+    await flush()
+
+    expect(markSpy).toHaveBeenCalledWith({ ids: [201], person_id: 1 })
+  })
+})

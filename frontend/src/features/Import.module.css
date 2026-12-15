@@ -873,6 +873,13 @@
   font-weight: 600;
 }
 
+/* Money lent or borrowed: excluded from totals and tracked per person in Who owes whom. */
+.pill.loanActive {
+  background: color-mix(in oklab, var(--warning, #d9a441) 18%, transparent);
+  color: var(--text);
+  font-weight: 600;
+}
+
 /* Category table config column */
 .categoryTableConfig {
   text-align: left;

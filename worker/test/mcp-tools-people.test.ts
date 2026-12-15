@@ -1,0 +1,196 @@
+/**
+ * MCP People Ledger tools: list_people, get_person_rows, mark_loan_rows (dryRun + commit),
+ * merge_people (dryRun + commit), and create_transactions with personName & loanRole.
+ */
+import { env, SELF } from 'cloudflare:test';
+import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { mintApiToken } from '../src/apitoken';
+
+const USER_ID = 98510;
+const PROFILE_ID = 98511;
+let tokenSecret = '';
+
+async function callMcp(name: string, args: Record<string, unknown> = {}): Promise<any> {
+  const res = await SELF.fetch('https://api.example.com/mcp', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${tokenSecret}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'tools/call',
+      params: { name, arguments: args },
+    }),
+  });
+  return ((await res.json()) as any).result;
+}
+
+const unwrap = (result: any): any => {
+  if (result?.isError) throw new Error(result.content?.[0]?.text ?? 'MCP tool error');
+  return result.structuredContent;
+};
+
+beforeAll(async () => {
+  await env.DB.prepare(
+    "INSERT OR IGNORE INTO users (id, email, password_hash, auth_provider, email_verified, token_version, plan) VALUES (?, 'mcp-people@example.test', 'pbkdf2$100000$x$y', 'password', 1, 1, 'ultimate')"
+  )
+    .bind(USER_ID)
+    .run();
+  await env.DB.prepare(
+    "INSERT OR IGNORE INTO profiles (id, name, user_id) VALUES (?, 'MCP People', ?)"
+  )
+    .bind(PROFILE_ID, USER_ID)
+    .run();
+  tokenSecret = (
+    await mintApiToken(env.DB, USER_ID, {
+      name: 'mcp-people-token',
+      scopes: ['read', 'write', 'import'],
+      defaultProfileId: PROFILE_ID,
+    })
+  ).secret;
+});
+
+beforeEach(async () => {
+  await env.DB.batch([
+    env.DB.prepare('DELETE FROM transactions WHERE profile_id = ?').bind(PROFILE_ID),
+    env.DB.prepare('DELETE FROM people WHERE profile_id = ?').bind(PROFILE_ID),
+    env.DB.prepare('DELETE FROM categories WHERE profile_id = ?').bind(PROFILE_ID),
+    env.DB.prepare('DELETE FROM accounts WHERE profile_id = ?').bind(PROFILE_ID),
+  ]);
+  await env.DB.batch([
+    env.DB.prepare(
+      "INSERT INTO accounts (id, profile_id, name, type, balance, currency) VALUES (98521, ?, 'Checking', 'giro', 1000, 'EUR')"
+    ).bind(PROFILE_ID),
+    env.DB.prepare(
+      "INSERT INTO categories (id, profile_id, name, type, color, icon, exclude_from_totals, holds_loans) VALUES (98531, ?, 'Groceries', 'expense', '#22c55e', 'food', 0, 0)"
+    ).bind(PROFILE_ID),
+    env.DB.prepare(
+      "INSERT INTO categories (id, profile_id, name, type, color, icon, exclude_from_totals, holds_loans) VALUES (98532, ?, 'Loans Out', 'expense', '#f59e0b', 'arrow-left-right', 1, 1)"
+    ).bind(PROFILE_ID),
+    env.DB.prepare(
+      "INSERT INTO categories (id, profile_id, name, type, color, icon, exclude_from_totals, holds_loans) VALUES (98533, ?, 'Loans In', 'income', '#10b981', 'refresh-cw', 1, 1)"
+    ).bind(PROFILE_ID),
+  ]);
+});
+
+describe('MCP people ledger tools', () => {
+  it('creates loan transactions with personName/loanRole, lists people, and computes running rows & flags', async () => {
+    const created = unwrap(
+      await callMcp('create_transactions', {
+        transactions: [
+          {
+            date: '2026-05-01',
+            description: 'Lent for tickets',
+            amount: 80,
+            type: 'expense',
+            currency: 'EUR',
+            accountName: 'Checking',
+            categoryName: 'Loans Out',
+            personName: 'Ana',
+            loanRole: 'lent',
+          },
+          {
+            date: '2026-05-03',
+            description: 'Partial payback',
+            amount: 30,
+            type: 'income',
+            currency: 'EUR',
+            accountName: 'Checking',
+            categoryName: 'Loans In',
+            personName: 'ana',
+            loanRole: 'repaid',
+          },
+        ],
+      })
+    );
+    expect(created.imported).toBe(2);
+
+    const listed = unwrap(await callMcp('list_people', {}));
+    expect(listed.people).toHaveLength(1);
+    expect(listed.people[0].name).toBe('Ana');
+    expect(listed.people[0].balances).toEqual([
+      expect.objectContaining({ currency: 'EUR', open: 50 }),
+    ]);
+
+    const ledger = unwrap(await callMcp('get_person_rows', { personName: 'Ana' }));
+    expect(ledger.person.name).toBe('Ana');
+    expect(ledger.rows).toHaveLength(2);
+    expect(ledger.rows[0].open_after).toBe(80);
+    expect(ledger.rows[1].open_after).toBe(50);
+    expect(ledger.flag_count).toBe(0);
+  });
+
+  it('supports mark_loan_rows and merge_people with dryRun before committing', async () => {
+    await env.DB.batch([
+      env.DB.prepare(
+        "INSERT INTO transactions (id, profile_id, account_id, category_id, type, amount, amount_local, currency, date, description) VALUES (98541, ?, 98521, 98531, 'expense', 45, 45, 'EUR', '2026-05-02', 'Paid dinner for Ben')"
+      ).bind(PROFILE_ID),
+      env.DB.prepare(
+        "INSERT INTO transactions (id, profile_id, account_id, category_id, type, amount, amount_local, currency, date, description) VALUES (98542, ?, 98521, 98531, 'expense', 20, 20, 'EUR', '2026-05-04', 'Taxi for Ben K')"
+      ).bind(PROFILE_ID),
+    ]);
+
+    // Dry run mark_loan_rows leaves DB untouched.
+    const dryMark = unwrap(
+      await callMcp('mark_loan_rows', {
+        transactionIds: [98541],
+        personName: 'Ben',
+        dryRun: true,
+      })
+    );
+    expect(dryMark.dryRun).toBe(true);
+    expect(dryMark.count).toBe(1);
+    expect(dryMark.wouldCreatePerson).toBe(true);
+    expect(unwrap(await callMcp('list_people', {})).people).toHaveLength(0);
+
+    // Commit both under slightly different names, then merge Ben K -> Ben.
+    unwrap(
+      await callMcp('mark_loan_rows', {
+        transactionIds: [98541],
+        personName: 'Ben',
+        dryRun: false,
+      })
+    );
+    unwrap(
+      await callMcp('mark_loan_rows', {
+        transactionIds: [98542],
+        personName: 'Ben K',
+        dryRun: false,
+      })
+    );
+
+    const beforeMerge = unwrap(await callMcp('list_people', {}));
+    expect(beforeMerge.people).toHaveLength(2);
+    const ben = beforeMerge.people.find((p: any) => p.name === 'Ben');
+    const benK = beforeMerge.people.find((p: any) => p.name === 'Ben K');
+
+    const dryMerge = unwrap(
+      await callMcp('merge_people', {
+        sourcePersonId: benK.id,
+        intoPersonId: ben.id,
+        dryRun: true,
+      })
+    );
+    expect(dryMerge.dryRun).toBe(true);
+    expect(dryMerge.rowsToMove).toBe(1);
+
+    const committedMerge = unwrap(
+      await callMcp('merge_people', {
+        sourcePersonId: benK.id,
+        intoPersonId: ben.id,
+        dryRun: false,
+      })
+    );
+    expect(committedMerge.dryRun).toBe(false);
+    expect(committedMerge.mergedRows).toBe(1);
+
+    const afterMerge = unwrap(await callMcp('list_people', {}));
+    expect(afterMerge.people).toHaveLength(1);
+    expect(afterMerge.people[0].name).toBe('Ben');
+    expect(afterMerge.people[0].balances).toEqual([
+      expect.objectContaining({ currency: 'EUR', open: 65 }),
+    ]);
+  });
+});

@@ -83,7 +83,13 @@ describe('a value set to Excluded from totals', () => {
       categoryTypes: { Checking: 'account', 'Business costs': 'excluded' },
     })
     expect(result.categories).toEqual([
-      { name: 'Business costs', key: 'business costs', type: 'expense', excludeFromTotals: true },
+      {
+        name: 'Business costs',
+        key: 'business costs',
+        type: 'expense',
+        excludeFromTotals: true,
+        holdsLoans: false,
+      },
     ])
     expect(result.rows).toHaveLength(1)
     expect(result.rows[0]).toMatchObject({
@@ -100,7 +106,13 @@ describe('a value set to Excluded from totals', () => {
       ruleRoles: { 'business costs': 'excluded' },
     })
     expect(result.categories).toEqual([
-      { name: 'Business costs', key: 'business costs', type: 'expense', excludeFromTotals: true },
+      {
+        name: 'Business costs',
+        key: 'business costs',
+        type: 'expense',
+        excludeFromTotals: true,
+        holdsLoans: false,
+      },
     ])
   })
 
@@ -110,7 +122,13 @@ describe('a value set to Excluded from totals', () => {
       ruleRoles: { 'Business costs': 'excluded' },
     })
     expect(result.categories).toEqual([
-      { name: 'Business costs', key: 'business costs', type: 'expense', excludeFromTotals: false },
+      {
+        name: 'Business costs',
+        key: 'business costs',
+        type: 'expense',
+        excludeFromTotals: false,
+        holdsLoans: false,
+      },
     ])
   })
 
@@ -277,6 +295,7 @@ describe('a row that moves money to or from a sub-account', () => {
         key: 'sub-account moves',
         type: 'expense',
         excludeFromTotals: true,
+        holdsLoans: false,
       },
     ])
     // Made unasked: it is how the row is read, not a name from the sheet to tick.

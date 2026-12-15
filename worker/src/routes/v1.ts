@@ -234,6 +234,8 @@ v1Routes.post('/api/v1/import', async (c) => {
       : [],
     accountsCreated: Number(body.accounts_created ?? 0),
     categoriesCreated: Number(body.categories_created ?? 0),
+    peopleCreated: Number(body.people_created ?? 0),
+    unnamedLoanRows: Number(body.unnamed_loan_rows ?? 0),
     // executeImport calls these "skipped": rows it could not turn into a transaction.
     skipped: Number(body.skipped ?? 0),
     skippedItems: Array.isArray(body.skipped_items) ? body.skipped_items : [],

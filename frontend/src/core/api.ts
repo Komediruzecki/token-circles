@@ -11,6 +11,13 @@ import { profileRequestHeaders } from './apiProfileScope'
 import { normalizeCurrencyCode } from './currencies'
 import { logger } from './logger.js'
 import type { ClearedKind } from '../../../shared/accessCleared'
+import type {
+  CurrencyOpenBalance,
+  LoanRole,
+  PeopleListSummary,
+  PersonLedgerRow,
+  PersonRecord,
+} from '../../../shared/peopleLedger'
 import type * as ApiTypes from '../types/api.js'
 import type * as Models from '../types/models.js'
 import type { ApiProfileScope } from './apiProfileScope'
@@ -446,6 +453,8 @@ export class ApiClient {
     if (params?.offset !== undefined) queryParams.append('offset', params.offset.toString())
     if (params?.account_id !== undefined)
       queryParams.append('account_id', params.account_id.toString())
+    if (params?.person_id !== undefined)
+      queryParams.append('person_id', params.person_id.toString())
     // Explicitly '1'/'0': the worker tests the string, and `String(false)` is 'false', which it
     // also accepts — but only these two are documented on both sides.
     if (params?.reconciled !== undefined)
@@ -1338,6 +1347,91 @@ export class ApiClient {
     id: number
   ): Promise<{ ok: boolean; transactionId: number; next_date: string }> {
     return this.request(`/recurring/${id}/populate`, undefined, { method: 'POST' })
+  }
+
+  // ============ PEOPLE LEDGER ("WHO OWES WHOM") ============
+
+  getPeople(): Promise<PeopleListSummary> {
+    return this.request<PeopleListSummary>('/people', undefined, { profileScope: 'active' })
+  }
+
+  createPerson(data: {
+    name: string
+    note?: string
+    linked_profile_id?: number | null
+  }): Promise<PersonRecord> {
+    return this.request<PersonRecord>('/people', undefined, {
+      method: 'POST',
+      body: data,
+      profileScope: 'active',
+    })
+  }
+
+  updatePerson(
+    id: number,
+    data: { name?: string; note?: string; linked_profile_id?: number | null }
+  ): Promise<{ ok: boolean; person: PersonRecord }> {
+    return this.request<{ ok: boolean; person: PersonRecord }>(`/people/${id}`, undefined, {
+      method: 'PUT',
+      body: data,
+      profileScope: 'active',
+    })
+  }
+
+  deletePerson(id: number): Promise<{ ok: boolean }> {
+    return this.request<{ ok: boolean }>(`/people/${id}`, undefined, {
+      method: 'DELETE',
+      profileScope: 'active',
+    })
+  }
+
+  getPersonRows(id: number): Promise<{
+    person: PersonRecord & { linked_profile_name: string | null }
+    rows: PersonLedgerRow[]
+    balances: CurrencyOpenBalance[]
+    last_date: string | null
+    flag_count: number
+  }> {
+    return this.request(`/people/${id}/rows`, undefined, { profileScope: 'active' })
+  }
+
+  getUnnamedLoanRows(): Promise<{
+    rows: PersonLedgerRow[]
+    balances: CurrencyOpenBalance[]
+    count: number
+    last_date: string | null
+  }> {
+    return this.request('/people/unnamed/rows', undefined, { profileScope: 'active' })
+  }
+
+  mergePerson(
+    sourceId: number,
+    intoPersonId: number
+  ): Promise<{ ok: boolean; merged_rows: number; into_person_id: number }> {
+    return this.request(`/people/${sourceId}/merge`, undefined, {
+      method: 'POST',
+      body: { into_person_id: intoPersonId },
+      profileScope: 'active',
+    })
+  }
+
+  markTransactionsAsLoan(data: {
+    ids: number[]
+    person_id?: number | null
+    person_name?: string | null
+    loan_role?: LoanRole | null
+  }): Promise<{
+    ok: boolean
+    updated: number
+    person_id: number | null
+    person_name: string | null
+    created_person: boolean
+  }> {
+    return this.request('/transactions/mark-loan', undefined, {
+      method: 'POST',
+      body: data,
+      profileScope: 'active',
+    })
   }
 }
 

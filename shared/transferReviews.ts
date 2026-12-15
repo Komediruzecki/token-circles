@@ -1006,6 +1006,7 @@ export interface StoredCandidateCategory {
   id: number;
   name: string;
   exclude_from_totals?: unknown;
+  holds_loans?: unknown;
 }
 
 /** A stored review or decision as stored-row matching reads it. */
@@ -1058,8 +1059,10 @@ export function storedLinkCandidates<
 } {
   const categoryById = new Map(args.categories.map((category) => [category.id, category]));
   const excludedNames = new Set<string>();
+  const loanNames = new Set<string>();
   for (const category of args.categories) {
     if (isExcludedFlag(category.exclude_from_totals)) excludedNames.add(keyText(category.name));
+    if (isExcludedFlag(category.holds_loans)) loanNames.add(keyText(category.name));
   }
   const heldKey = keyText(SUB_ACCOUNT_CATEGORY);
   const rules = args.transferRules;
@@ -1151,6 +1154,7 @@ export function storedLinkCandidates<
       text: keyText(source.raw_description),
       category,
       categoryExcluded: category !== null && excludedNames.has(category),
+      categoryLoan: category !== null && loanNames.has(category),
       transferSignal:
         category === heldKey || signalled(stored.description, source.raw_counterparty),
       rank: [0, kind === 'move' ? 0 : 1, rawType === 'transfer' ? 0 : 1, day, stored.id],

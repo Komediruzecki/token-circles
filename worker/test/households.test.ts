@@ -384,15 +384,26 @@ describe('cross-profile transfers, who owes whom, and combined household netting
       ).status
     ).toBe(200);
 
-    // Single-profile view on Alice still shows her outflows (500 + 150 = 650) and reimbursement inflow (200).
+    // Single-profile view on Alice excludes Borrowed (500) and Reimbursements (200) legs by default
+    // because household loan legs file under holds_loans=1 / exclude_from_totals=1 categories; only
+    // the 150 standard funding transfer counts unless include_excluded=1 is requested. Balance stays 550.
     const aliceSingle = (await (
       await req(aliceCookie, 'GET', '/api/dashboard?year=2026&month=3', {
         profileId: ALICE.profile,
       })
     ).json()) as { totalExpenses: number; totalIncome: number; balance: number };
-    expect(aliceSingle.totalExpenses).toBe(650);
-    expect(aliceSingle.totalIncome).toBe(200);
+    expect(aliceSingle.totalExpenses).toBe(150);
+    expect(aliceSingle.totalIncome).toBe(0);
     expect(aliceSingle.balance).toBe(550);
+
+    const aliceSingleIncl = (await (
+      await req(aliceCookie, 'GET', '/api/dashboard?year=2026&month=3&include_excluded=1', {
+        profileId: ALICE.profile,
+      })
+    ).json()) as { totalExpenses: number; totalIncome: number; balance: number };
+    expect(aliceSingleIncl.totalExpenses).toBe(650);
+    expect(aliceSingleIncl.totalIncome).toBe(200);
+    expect(aliceSingleIncl.balance).toBe(550);
 
     // Combined household view [Alice, Joint] nets ALL internal pairs to 0 -> only the 60 supermarket expense counts!
     const combinedDash = (await (

@@ -806,6 +806,15 @@ export default function SearchPanel(props: SearchPanelProps) {
         },
       },
       {
+        id: 'page-people',
+        title: 'Who owes whom',
+        subtitle: 'Page · Money lent, borrowed, and repaid per person',
+        keywords: 'who owes whom people lent borrowed repaid loans',
+        action: () => {
+          navigatePage('people')
+        },
+      },
+      {
         id: 'page-settings',
         title: 'Settings',
         subtitle: 'Page · Currency, themes, profiles, backups',

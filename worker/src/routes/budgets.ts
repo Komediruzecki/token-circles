@@ -118,10 +118,12 @@ budgetsRoutes.get('/api/budgets/summary', requireAuth, async (c) => {
 
   const spent = await db.all<{ category_id: number; total: number }>(
     c.env.DB,
-    `SELECT category_id, SUM(COALESCE(amount_local, amount)) as total
-       FROM transactions
-       WHERE profile_id IN (${inClause}) AND date >= ? AND date < ? AND type = 'expense' AND category_id IS NOT NULL
-       GROUP BY category_id`,
+    `SELECT t.category_id, SUM(COALESCE(t.amount_local, t.amount)) as total
+       FROM transactions t
+       JOIN categories c ON t.category_id = c.id AND c.profile_id = t.profile_id
+       WHERE t.profile_id IN (${inClause}) AND t.date >= ? AND t.date < ? AND t.type = 'expense'
+         AND t.category_id IS NOT NULL AND COALESCE(c.exclude_from_totals, 0) = 0
+       GROUP BY t.category_id`,
     ...pids,
     startDate,
     endDate
@@ -155,10 +157,12 @@ budgetsRoutes.get('/api/budgets/summary', requireAuth, async (c) => {
 
   const prevSpent = await db.all<{ category_id: number; total: number }>(
     c.env.DB,
-    `SELECT category_id, SUM(COALESCE(amount_local, amount)) as total
-       FROM transactions
-       WHERE profile_id IN (${inClause}) AND date >= ? AND date < ? AND type = 'expense' AND category_id IS NOT NULL
-       GROUP BY category_id`,
+    `SELECT t.category_id, SUM(COALESCE(t.amount_local, t.amount)) as total
+       FROM transactions t
+       JOIN categories c ON t.category_id = c.id AND c.profile_id = t.profile_id
+       WHERE t.profile_id IN (${inClause}) AND t.date >= ? AND t.date < ? AND t.type = 'expense'
+         AND t.category_id IS NOT NULL AND COALESCE(c.exclude_from_totals, 0) = 0
+       GROUP BY t.category_id`,
     ...pids,
     prevStart,
     prevEnd
@@ -206,8 +210,9 @@ budgetsRoutes.get('/api/budgets/history', requireAuth, async (c) => {
   const history = await db.all(
     c.env.DB,
     `SELECT b.start_date as month, b.amount as budget_amount,
-            COALESCE(SUM(COALESCE(t.amount_local, t.amount)), 0) as spent
+            COALESCE(SUM(CASE WHEN COALESCE(c.exclude_from_totals, 0) = 0 THEN COALESCE(t.amount_local, t.amount) ELSE 0 END), 0) as spent
        FROM budgets b
+       JOIN categories c ON c.id = b.category_id AND c.profile_id = b.profile_id
        LEFT JOIN transactions t ON t.category_id = b.category_id
          AND t.profile_id = b.profile_id
          AND t.date >= b.start_date
@@ -239,8 +244,9 @@ budgetsRoutes.get('/api/budgets/improvements', requireAuth, async (c) => {
         SELECT
           strftime('%Y-%m', b.start_date) as month,
           b.amount as budget_amount,
-          COALESCE(SUM(CASE WHEN t.type = 'expense' THEN COALESCE(t.amount_local, t.amount) ELSE 0 END), 0) as spent
+          COALESCE(SUM(CASE WHEN t.type = 'expense' AND COALESCE(c.exclude_from_totals, 0) = 0 THEN COALESCE(t.amount_local, t.amount) ELSE 0 END), 0) as spent
         FROM budgets b
+        LEFT JOIN categories c ON c.id = b.category_id AND c.profile_id = b.profile_id
         LEFT JOIN transactions t ON t.category_id = b.category_id
           AND t.profile_id = b.profile_id
           AND t.date >= b.start_date
@@ -345,10 +351,12 @@ budgetsRoutes.get('/api/budgets/alerts', requireAuth, async (c) => {
 
   const spent = await db.all<{ category_id: number; total: number }>(
     c.env.DB,
-    `SELECT category_id, SUM(COALESCE(amount_local, amount)) as total
-       FROM transactions
-       WHERE profile_id = ? AND date >= ? AND date < ? AND type = 'expense' AND category_id IS NOT NULL
-       GROUP BY category_id`,
+    `SELECT t.category_id, SUM(COALESCE(t.amount_local, t.amount)) as total
+       FROM transactions t
+       JOIN categories c ON t.category_id = c.id AND c.profile_id = t.profile_id
+       WHERE t.profile_id = ? AND t.date >= ? AND t.date < ? AND t.type = 'expense'
+         AND t.category_id IS NOT NULL AND COALESCE(c.exclude_from_totals, 0) = 0
+       GROUP BY t.category_id`,
     pid,
     startDate,
     endDate
@@ -415,10 +423,12 @@ budgetsRoutes.get('/api/budgets/zero-based/summary', requireAuth, async (c) => {
 
   const spent = await db.all<{ category_id: number; total: number }>(
     c.env.DB,
-    `SELECT category_id, SUM(COALESCE(amount_local, amount)) as total
-       FROM transactions
-       WHERE profile_id = ? AND date >= ? AND date < ? AND type = 'expense' AND category_id IS NOT NULL
-       GROUP BY category_id`,
+    `SELECT t.category_id, SUM(COALESCE(t.amount_local, t.amount)) as total
+       FROM transactions t
+       JOIN categories c ON t.category_id = c.id AND c.profile_id = t.profile_id
+       WHERE t.profile_id = ? AND t.date >= ? AND t.date < ? AND t.type = 'expense'
+         AND t.category_id IS NOT NULL AND COALESCE(c.exclude_from_totals, 0) = 0
+       GROUP BY t.category_id`,
     pid,
     startOfMonth,
     endOfMonth
@@ -429,9 +439,11 @@ budgetsRoutes.get('/api/budgets/zero-based/summary', requireAuth, async (c) => {
 
   const incomeRow = await db.first<{ total: number | null }>(
     c.env.DB,
-    `SELECT SUM(COALESCE(amount_local, amount)) as total
-       FROM transactions
-       WHERE profile_id = ? AND date >= ? AND date < ? AND type = 'income'`,
+    `SELECT SUM(COALESCE(t.amount_local, t.amount)) as total
+       FROM transactions t
+       LEFT JOIN categories c ON t.category_id = c.id AND c.profile_id = t.profile_id
+       WHERE t.profile_id = ? AND t.date >= ? AND t.date < ? AND t.type = 'income'
+         AND COALESCE(c.exclude_from_totals, 0) = 0`,
     pid,
     startOfMonth,
     endOfMonth
@@ -519,7 +531,9 @@ budgetsRoutes.get('/api/budgets/zero-based', requireAuth, async (c) => {
 
   const categories = await db.all<{ id: number; name: string; color: string; icon: string }>(
     c.env.DB,
-    `SELECT id, name, color, icon FROM categories WHERE profile_id IN (${inClause}) AND type = 'expense' ORDER BY name`,
+    `SELECT id, name, color, icon FROM categories
+      WHERE profile_id IN (${inClause}) AND type = 'expense' AND COALESCE(exclude_from_totals, 0) = 0
+      ORDER BY name`,
     ...pids
   );
 
@@ -538,10 +552,12 @@ budgetsRoutes.get('/api/budgets/zero-based', requireAuth, async (c) => {
 
   const spent = await db.all<{ category_id: number; total: number }>(
     c.env.DB,
-    `SELECT category_id, SUM(COALESCE(amount_local, amount)) as total
-       FROM transactions
-       WHERE profile_id IN (${inClause}) AND date >= ? AND date < ? AND type = 'expense' AND category_id IS NOT NULL
-       GROUP BY category_id`,
+    `SELECT t.category_id, SUM(COALESCE(t.amount_local, t.amount)) as total
+       FROM transactions t
+       JOIN categories c ON t.category_id = c.id AND c.profile_id = t.profile_id
+       WHERE t.profile_id IN (${inClause}) AND t.date >= ? AND t.date < ? AND t.type = 'expense'
+         AND t.category_id IS NOT NULL AND COALESCE(c.exclude_from_totals, 0) = 0
+       GROUP BY t.category_id`,
     ...pids,
     startOfMonth,
     endOfMonth
@@ -552,9 +568,11 @@ budgetsRoutes.get('/api/budgets/zero-based', requireAuth, async (c) => {
 
   const incomeRow = await db.first<{ total: number | null }>(
     c.env.DB,
-    `SELECT SUM(COALESCE(amount_local, amount)) as total
-       FROM transactions
-       WHERE profile_id IN (${inClause}) AND date >= ? AND date < ? AND type = 'income'`,
+    `SELECT SUM(COALESCE(t.amount_local, t.amount)) as total
+       FROM transactions t
+       LEFT JOIN categories c ON t.category_id = c.id AND c.profile_id = t.profile_id
+       WHERE t.profile_id IN (${inClause}) AND t.date >= ? AND t.date < ? AND t.type = 'income'
+         AND COALESCE(c.exclude_from_totals, 0) = 0`,
     ...pids,
     startOfMonth,
     endOfMonth
@@ -647,11 +665,12 @@ budgetsRoutes.get('/api/budgets/forecast', requireAuth, async (c) => {
   }>(
     c.env.DB,
     `SELECT
-        strftime('%Y-%m', date) as month,
+        strftime('%Y-%m', t.date) as month,
         b.category_id,
         b.period,
-        COALESCE(SUM(CASE WHEN t.type = 'expense' THEN COALESCE(t.amount_local, t.amount) ELSE 0 END), 0) as spent
+        COALESCE(SUM(CASE WHEN t.type = 'expense' AND COALESCE(c.exclude_from_totals, 0) = 0 THEN COALESCE(t.amount_local, t.amount) ELSE 0 END), 0) as spent
       FROM budgets b
+      LEFT JOIN categories c ON c.id = b.category_id AND c.profile_id = b.profile_id
       LEFT JOIN transactions t ON t.category_id = b.category_id
         AND t.profile_id = b.profile_id
         AND t.date >= b.start_date
@@ -736,8 +755,9 @@ budgetsRoutes.get('/api/budgets/forecast', requireAuth, async (c) => {
         SELECT
           strftime('%Y-%m', b.start_date) as month,
           b.amount as budget_amount,
-          COALESCE(SUM(CASE WHEN t.type = 'expense' THEN COALESCE(t.amount_local, t.amount) ELSE 0 END), 0) as spent
+          COALESCE(SUM(CASE WHEN t.type = 'expense' AND COALESCE(c.exclude_from_totals, 0) = 0 THEN COALESCE(t.amount_local, t.amount) ELSE 0 END), 0) as spent
         FROM budgets b
+        LEFT JOIN categories c ON c.id = b.category_id AND c.profile_id = b.profile_id
         LEFT JOIN transactions t ON t.category_id = b.category_id
           AND t.profile_id = b.profile_id
           AND t.date >= b.start_date
@@ -863,7 +883,8 @@ budgetsRoutes.post('/api/budgets/from-expenses', requireAuth, async (c) => {
     `SELECT t.category_id, c.name, SUM(COALESCE(t.amount_local, t.amount)) as total
        FROM transactions t
        JOIN categories c ON t.category_id = c.id AND c.profile_id = t.profile_id
-       WHERE t.profile_id = ? AND t.date >= ? AND t.date < ? AND t.type = 'expense' AND t.category_id IS NOT NULL
+       WHERE t.profile_id = ? AND t.date >= ? AND t.date < ? AND t.type = 'expense'
+         AND t.category_id IS NOT NULL AND COALESCE(c.exclude_from_totals, 0) = 0
        GROUP BY t.category_id`,
     pid,
     prevStart,
@@ -906,8 +927,10 @@ budgetsRoutes.post('/api/budgets/backfill-from-spending', requireAuth, async (c)
   if (!fromMonth || !toMonth) {
     const range = await db.first<{ minm: string | null; maxm: string | null }>(
       c.env.DB,
-      `SELECT substr(MIN(date),1,7) minm, substr(MAX(date),1,7) maxm
-         FROM transactions WHERE profile_id = ? AND type = 'expense'`,
+      `SELECT substr(MIN(t.date),1,7) minm, substr(MAX(t.date),1,7) maxm
+         FROM transactions t
+         LEFT JOIN categories c ON t.category_id = c.id AND c.profile_id = t.profile_id
+        WHERE t.profile_id = ? AND t.type = 'expense' AND COALESCE(c.exclude_from_totals, 0) = 0`,
       pid
     );
     if (!range?.minm || !range?.maxm) {
@@ -926,7 +949,9 @@ budgetsRoutes.post('/api/budgets/backfill-from-spending', requireAuth, async (c)
     c.env.DB,
     `SELECT substr(t.date,1,7) ym, t.category_id, SUM(COALESCE(t.amount_local, t.amount)) total
        FROM transactions t
+       JOIN categories c ON t.category_id = c.id AND c.profile_id = t.profile_id
        WHERE t.profile_id = ? AND t.type = 'expense' AND t.category_id IS NOT NULL
+         AND COALESCE(c.exclude_from_totals, 0) = 0
          AND t.date >= ? AND t.date < ?
        GROUP BY ym, t.category_id`,
     pid,

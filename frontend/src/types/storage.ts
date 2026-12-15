@@ -100,6 +100,8 @@ export interface Transaction {
   tag_ids?: number[]
   reconciled?: number
   reconciled_at?: string
+  person_id?: number | null
+  loan_role?: 'lent' | 'borrowed' | 'repaid' | null
 }
 
 export interface Category {
@@ -110,6 +112,8 @@ export interface Category {
   color: string
   icon: string
   tax_deductible: boolean
+  exclude_from_totals?: boolean
+  holds_loans?: boolean
 }
 
 export interface Account {
@@ -197,6 +201,7 @@ export interface ExportData {
 
   profiles: ExportProfile[]
   categories: ExportCategory[]
+  people?: Record<string, unknown>[]
   transactions: ExportTransaction[]
   accounts: ExportAccount[]
   budgets: ExportBudget[]
@@ -277,6 +282,8 @@ export interface ExportCategory {
   name: string
   color: string
   tax_deductible: boolean
+  exclude_from_totals?: boolean
+  holds_loans?: boolean
 }
 
 export type ExportTransaction = Transaction

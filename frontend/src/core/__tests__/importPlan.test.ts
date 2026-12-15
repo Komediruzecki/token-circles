@@ -329,7 +329,13 @@ describe('what an import creates', () => {
       { categoryTypes: { Paybacks: 'income' } }
     )
     expect(result.categories).toEqual([
-      { name: 'Paybacks', key: 'paybacks', type: 'income', excludeFromTotals: false },
+      {
+        name: 'Paybacks',
+        key: 'paybacks',
+        type: 'income',
+        excludeFromTotals: false,
+        holdsLoans: false,
+      },
     ])
     expect(new Set(result.rows.map((r) => JSON.stringify(r.category)))).toEqual(
       new Set([JSON.stringify({ make: 'paybacks' })])
@@ -352,7 +358,7 @@ describe('what an import creates', () => {
       categoryTypes: { Gifts: 'income' },
     })
     expect(result.categories).toEqual([
-      { name: 'Gifts', key: 'gifts', type: 'expense', excludeFromTotals: false },
+      { name: 'Gifts', key: 'gifts', type: 'expense', excludeFromTotals: false, holdsLoans: false },
     ])
     expect(result.rows.map((r) => r.category)).toEqual([{ id: GIFTS }, { make: 'gifts' }])
   })
@@ -363,7 +369,7 @@ describe('what an import creates', () => {
       ruleRoles: { Gifts: 'income' },
     })
     expect(result.categories).toEqual([
-      { name: 'Gifts', key: 'gifts', type: 'expense', excludeFromTotals: false },
+      { name: 'Gifts', key: 'gifts', type: 'expense', excludeFromTotals: false, holdsLoans: false },
     ])
     expect(result.rows[0].category).toEqual({ make: 'gifts' })
   })
@@ -392,7 +398,13 @@ describe('what an import creates', () => {
         { categoryTypes: { Gifts: 'income', Salary: 'income' }, pickedCategoryTypes: ['Salary'] }
       )
       expect(result.categories).toEqual([
-        { name: 'Gifts', key: 'gifts', type: 'expense', excludeFromTotals: false },
+        {
+          name: 'Gifts',
+          key: 'gifts',
+          type: 'expense',
+          excludeFromTotals: false,
+          holdsLoans: false,
+        },
       ])
       expect(result.rows.map((r) => r.category)).toEqual([{ make: 'gifts' }, { id: SALARY }])
     })
@@ -445,7 +457,13 @@ describe('what an import creates', () => {
         pickedCategoryTypes: ['Gifts'],
       })
       expect(result.categories).toEqual([
-        { name: 'Gifts', key: 'gifts', type: 'expense', excludeFromTotals: false },
+        {
+          name: 'Gifts',
+          key: 'gifts',
+          type: 'expense',
+          excludeFromTotals: false,
+          holdsLoans: false,
+        },
       ])
       expect(result.rows[0].category).toEqual({ make: 'gifts' })
     })
@@ -456,7 +474,13 @@ describe('what an import creates', () => {
         pickedCategoryTypes: 'Gifts',
       })
       expect(result.categories).toEqual([
-        { name: 'Gifts', key: 'gifts', type: 'expense', excludeFromTotals: false },
+        {
+          name: 'Gifts',
+          key: 'gifts',
+          type: 'expense',
+          excludeFromTotals: false,
+          holdsLoans: false,
+        },
       ])
     })
   })
@@ -464,7 +488,7 @@ describe('what an import creates', () => {
   it('gives a present bought its own expense category beside income Gifts', () => {
     const result = plan([row('Gifts', 'Checking', 'Income'), row('Gifts', 'Checking', 'Expense')])
     expect(result.categories).toEqual([
-      { name: 'Gifts', key: 'gifts', type: 'expense', excludeFromTotals: false },
+      { name: 'Gifts', key: 'gifts', type: 'expense', excludeFromTotals: false, holdsLoans: false },
     ])
     expect(result.rows.map((r) => r.category)).toEqual([{ id: GIFTS }, { make: 'gifts' }])
   })
@@ -472,7 +496,7 @@ describe('what an import creates', () => {
   it('still makes an expense category for an expense under a name only income has', () => {
     const result = plan([row('Gifts', 'Checking', 'Expense')])
     expect(result.categories).toEqual([
-      { name: 'Gifts', key: 'gifts', type: 'expense', excludeFromTotals: false },
+      { name: 'Gifts', key: 'gifts', type: 'expense', excludeFromTotals: false, holdsLoans: false },
     ])
   })
 
@@ -529,7 +553,13 @@ describe('expense rows filed under an income category', () => {
       { categoryTypes: { Interest: 'income', Groceries: 'expense' } }
     )
     expect(result.categories).toEqual([
-      { name: 'Interest', key: 'interest', type: 'income', excludeFromTotals: false },
+      {
+        name: 'Interest',
+        key: 'interest',
+        type: 'income',
+        excludeFromTotals: false,
+        holdsLoans: false,
+      },
     ])
     expect(found(result)).toEqual({
       kind: 'expense_in_income_category',
@@ -598,7 +628,7 @@ describe("a row's amount, where no Type column says which way the money went", (
       ['income', 50, { id: GIFTS }],
     ])
     expect(result.categories).toEqual([
-      { name: 'Gifts', key: 'gifts', type: 'expense', excludeFromTotals: false },
+      { name: 'Gifts', key: 'gifts', type: 'expense', excludeFromTotals: false, holdsLoans: false },
     ])
   })
 

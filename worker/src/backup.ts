@@ -28,6 +28,7 @@ import {
   namesOneRow,
   remapCheckedPeriodDetail,
 } from '../../shared/checkedPeriod';
+import { personNameKey } from '../../shared/peopleLedger';
 
 /**
  * A review item's detail with its ids moved to the restored ones: the accounts a card top-up could
@@ -74,6 +75,7 @@ export interface BackupData {
   storage_mode: 'serverless' | 'self-hosted';
   profiles: Row[];
   categories: Row[];
+  people: Row[];
   transactions: Row[];
   accounts: Row[];
   budgets: Row[];
@@ -149,6 +151,7 @@ interface NormalizedBackup extends Omit<BackupData, 'receiptFiles'> {
 
 const PROFILE_SCOPED_KEYS = [
   'categories',
+  'people',
   'transactions',
   'transactionSources',
   'transferReviews',
@@ -194,6 +197,7 @@ const PROFILE_TABLES = [
   'transfer_reviews',
   'transaction_sources',
   'transactions',
+  'people',
   'tag_rules',
   'tags',
   'loans',
@@ -357,6 +361,7 @@ function normalizeBackup(input: unknown): NormalizedBackup {
     storage_mode: data.storage_mode === 'serverless' ? 'serverless' : 'self-hosted',
     profiles,
     categories: rows(data.categories, 'categories'),
+    people: rows(data.people, 'people'),
     transactions,
     accounts: rows(data.accounts, 'accounts'),
     budgets: rows(data.budgets, 'budgets'),
@@ -425,11 +430,23 @@ function validateBackup(data: NormalizedBackup): Map<number, Uint8Array> {
   }
 
   const categoryIds = uniqueIds(data.categories, 'categories');
+  const personIds = uniqueIds(data.people, 'people');
   const accountIds = uniqueIds(data.accounts, 'accounts');
   const loanIds = uniqueIds(data.loans, 'loans');
   const transactionIds = uniqueIds(data.transactions, 'transactions');
   const tagIds = uniqueIds(data.tags, 'tags');
   const receiptIds = uniqueIds(data.receipts, 'receipts');
+
+  const personNames = new Set<string>();
+  data.people.forEach((row, index) => {
+    const name = String(row.name ?? '').trim();
+    if (!name) throw new HttpError(422, `people[${index}].name is required`);
+    const key = JSON.stringify([Number(row.profile_id), personNameKey(name)]);
+    if (personNames.has(key)) {
+      throw new HttpError(422, `Duplicate person "${name}" in profile ${row.profile_id}`);
+    }
+    personNames.add(key);
+  });
 
   data.categories.forEach((row, index) =>
     requireReference(row, 'parent_id', categoryIds, `categories[${index}]`)
@@ -439,6 +456,7 @@ function validateBackup(data: NormalizedBackup): Map<number, Uint8Array> {
     requireReference(row, 'account_id', accountIds, `transactions[${index}]`);
     requireReference(row, 'transfer_account_id', accountIds, `transactions[${index}]`);
     requireReference(row, 'receipt_id', receiptIds, `transactions[${index}]`);
+    requireReference(row, 'person_id', personIds, `transactions[${index}]`);
   });
   data.budgets.forEach((row, index) =>
     requireReference(row, 'category_id', categoryIds, `budgets[${index}]`, false)
@@ -604,6 +622,7 @@ export async function exportBackup(env: Env, userId: number, pids: number[]): Pr
   const [
     profiles,
     categories,
+    people,
     transactions,
     accounts,
     budgets,
@@ -642,6 +661,7 @@ export async function exportBackup(env: Env, userId: number, pids: number[]): Pr
       ...pids
     ),
     scoped('categories'),
+    scoped('people', 'ORDER BY id'),
     scoped('transactions', 'ORDER BY date DESC'),
     scoped('accounts'),
     scoped('budgets'),
@@ -770,6 +790,7 @@ export async function exportBackup(env: Env, userId: number, pids: number[]): Pr
     storage_mode: 'self-hosted',
     profiles,
     categories,
+    people,
     transactions,
     accounts,
     budgets,
@@ -972,6 +993,21 @@ export async function restoreBackup(
       ...withProfile(row, `categories[${index}]`),
       parent_id: null,
     }));
+    const personMap = await insertMappedRows('people', data.people, (row, index) => {
+      const name = String(row.name ?? '').trim();
+      const oldLinked = row.linked_profile_id;
+      const linkedProfileId =
+        oldLinked === null || oldLinked === undefined || oldLinked === ''
+          ? null
+          : (profileMap.get(Number(oldLinked)) ?? null);
+      return {
+        ...withProfile(row, `people[${index}]`),
+        name,
+        name_key: personNameKey(name),
+        note: typeof row.note === 'string' ? row.note : '',
+        linked_profile_id: linkedProfileId,
+      };
+    });
     const accountMap = await insertMappedRows('accounts', data.accounts, (row, index) =>
       withProfile(row, `accounts[${index}]`)
     );
@@ -1033,6 +1069,8 @@ export async function restoreBackup(
             row.transfer_account_id,
             `transactions[${index}].transfer_account_id`
           ),
+          person_id: mapped(personMap, row.person_id, `transactions[${index}].person_id`),
+          loan_role: row.loan_role ?? null,
           transfer_group_id: newGroupId ?? null,
           transfer_role: newGroupId ? (row.transfer_role ?? null) : null,
           receipt_id: null,

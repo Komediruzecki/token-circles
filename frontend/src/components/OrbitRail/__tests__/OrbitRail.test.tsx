@@ -36,6 +36,7 @@ const LABELS: Record<string, string> = {
   tags: 'Tags',
   housing: 'Housing',
   counterparties: 'Counterparties',
+  people: 'Who owes whom',
   import: 'Import',
   settings: 'Settings',
 }

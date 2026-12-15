@@ -3,7 +3,7 @@
  * on mobile (<= 768px), matching AccountDetailDrawer 1:1. Handles Add, Edit, Copy/Duplicate, and
  * read-only inspection of foreign-profile or view-only entries.
  */
-import { createMemo, For, Match, onCleanup, Show, Switch } from 'solid-js'
+import { createMemo, createSignal, For, Match, onCleanup, Show, Switch } from 'solid-js'
 import { formatDate } from '../../../../shared/dateFormat'
 import ConfirmButton from '../../components/ConfirmButton'
 import { Field, FormNotice, SubmitButton } from '../../components/form'
@@ -19,6 +19,7 @@ import { useSheetViewport } from '../../core/visualViewport'
 import { dialogFocus } from '../../utils/dialogFocus'
 import shell from '../redesignShell/RedesignShell.module.css'
 import styles from './TransactionsRedesign.module.css'
+import type { LoanRole } from '../../../../shared/peopleLedger'
 import type { Form } from '../../components/form'
 import type { Category, Receipt, Tag, Transaction, TransactionType } from '../../types/models'
 import type { TransactionFormValues } from '../transactionForm'
@@ -57,6 +58,7 @@ export interface TransactionDetailDrawerProps {
   readOnlyReason: string | null
   txForm: Form<TransactionFormValues>
   filteredCategories: Category[]
+  people: Array<{ id: number; name: string }>
   formAccounts: Array<{ id: number; name: string; type: string }>
   accountsAreIn: boolean
   accountsFailed: boolean
@@ -93,6 +95,17 @@ export default function TransactionDetailDrawer(props: TransactionDetailDrawerPr
   const isReadOnly = () => props.mode === 'readonly'
   const isEditing = () => props.mode === 'edit' && props.transaction !== null
   const currentType = () => props.txForm.values.type
+  const [creatingPerson, setCreatingPerson] = createSignal(false)
+
+  const selectedCategory = createMemo(() => {
+    const id = props.txForm.values.category_id
+    if (id === null) return null
+    return props.filteredCategories.find((c) => c.id === id) ?? null
+  })
+
+  const isLoanCategory = createMemo(
+    () => currentType() !== 'transfer' && Boolean(selectedCategory()?.holds_loans)
+  )
 
   const headingTitle = createMemo(() => {
     if (props.mode === 'add') return 'Add transaction'
@@ -425,7 +438,25 @@ export default function TransactionDetailDrawer(props: TransactionDetailDrawerPr
                     value={props.txForm.values.category_id ?? ''}
                     onChange={(e) => {
                       const val = e.currentTarget.value
-                      props.txForm.set('category_id', val !== '' ? parseInt(val, 10) : null)
+                      const nextId = val !== '' ? parseInt(val, 10) : null
+                      props.txForm.set('category_id', nextId)
+                      const nextCat =
+                        nextId !== null
+                          ? props.filteredCategories.find((c) => c.id === nextId)
+                          : undefined
+                      if (nextCat?.holds_loans) {
+                        if (!props.txForm.values.loan_role) {
+                          props.txForm.set(
+                            'loan_role',
+                            currentType() === 'income' ? 'borrowed' : 'lent'
+                          )
+                        }
+                      } else {
+                        setCreatingPerson(false)
+                        props.txForm.set('person_id', null)
+                        props.txForm.set('person_name', '')
+                        props.txForm.set('loan_role', null)
+                      }
                     }}
                   >
                     <option value="">Uncategorized</option>
@@ -442,6 +473,108 @@ export default function TransactionDetailDrawer(props: TransactionDetailDrawerPr
                   </select>
                 )}
               </Field>
+
+              <Show when={isLoanCategory()}>
+                <div class={styles.fieldGrid2} data-test-id="tx-loan-fields">
+                  <Field
+                    form={props.txForm}
+                    name="person_id"
+                    label="Person"
+                    class={styles.fieldGroup}
+                    labelClass={styles.fieldLabel}
+                  >
+                    {(control) => (
+                      <select
+                        {...control}
+                        class={styles.fieldControl}
+                        data-test-id="tx-person"
+                        disabled={isReadOnly()}
+                        value={
+                          creatingPerson()
+                            ? '__new__'
+                            : props.txForm.values.person_id !== null
+                              ? String(props.txForm.values.person_id)
+                              : ''
+                        }
+                        onChange={(e) => {
+                          const raw = e.currentTarget.value
+                          if (raw === '__new__') {
+                            setCreatingPerson(true)
+                            props.txForm.set('person_id', null)
+                          } else {
+                            setCreatingPerson(false)
+                            props.txForm.set('person_name', '')
+                            props.txForm.set('person_id', raw ? parseInt(raw, 10) : null)
+                          }
+                        }}
+                      >
+                        <option value="">Not named yet</option>
+                        <For each={props.people}>
+                          {(person) => (
+                            <option
+                              value={String(person.id)}
+                              selected={
+                                !creatingPerson() && person.id === props.txForm.values.person_id
+                              }
+                            >
+                              {person.name}
+                            </option>
+                          )}
+                        </For>
+                        <option value="__new__">+ New person...</option>
+                      </select>
+                    )}
+                  </Field>
+
+                  <Field
+                    form={props.txForm}
+                    name="loan_role"
+                    label="Loan role"
+                    class={styles.fieldGroup}
+                    labelClass={styles.fieldLabel}
+                  >
+                    {(control) => (
+                      <select
+                        {...control}
+                        class={styles.fieldControl}
+                        data-test-id="tx-loan-role"
+                        disabled={isReadOnly()}
+                        value={props.txForm.values.loan_role ?? ''}
+                        onChange={(e) => {
+                          const raw = e.currentTarget.value
+                          props.txForm.set('loan_role', raw ? (raw as LoanRole) : null)
+                        }}
+                      >
+                        <option value="">Not set</option>
+                        <Show when={currentType() === 'expense'}>
+                          <option value="lent">Lent (they owe you)</option>
+                        </Show>
+                        <Show when={currentType() === 'income'}>
+                          <option value="borrowed">Borrowed (you owe them)</option>
+                        </Show>
+                        <option value="repaid">Repaid</option>
+                      </select>
+                    )}
+                  </Field>
+                </div>
+
+                <Show when={creatingPerson() && !isReadOnly()}>
+                  <div class={styles.fieldGroup}>
+                    <label class={styles.fieldLabel} for="tx-person-new-name">
+                      New person name
+                    </label>
+                    <input
+                      id="tx-person-new-name"
+                      type="text"
+                      class={styles.fieldControl}
+                      data-test-id="tx-person-new-input"
+                      placeholder="e.g. Ana"
+                      value={props.txForm.values.person_name}
+                      onInput={(e) => props.txForm.set('person_name', e.currentTarget.value)}
+                    />
+                  </div>
+                </Show>
+              </Show>
             </Show>
 
             <div ref={accountFieldRef} tabindex="-1">

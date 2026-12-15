@@ -17,6 +17,7 @@ import type {
   ImportHandling,
   ImportRowFields,
   LinkRowRef,
+  PersonRef,
   PlannedPairDetail,
 } from '../../../shared/importPlan';
 import type { SourceConnection } from '../../../shared/transactionSources';
@@ -141,6 +142,7 @@ function pick(row: Record<string, any>, mapping: Record<string, any>, key: strin
     amount_local: ['AmountLocal'],
     means_of_payment: ['MeansOfPayment', 'MEANS_OF_PAYMENT'],
     exchange_rate: ['ExchangeRate'],
+    loan_role: ['LoanRole'],
   };
   if (camelMap[key]) variants.push(...camelMap[key]);
   for (const v of variants) {
@@ -397,6 +399,8 @@ const IMPORT_ROW_FIELDS = [
   'notes',
   'state',
   'external_id',
+  'person',
+  'loan_role',
 ] as const;
 
 /** How many rows go in one D1 batch: each is two statements, the transaction and its source. */
@@ -453,7 +457,17 @@ export async function executeImport(
     name: string;
     type: string | null;
     exclude_from_totals: number | null;
-  }>(DB, 'SELECT id, name, type, exclude_from_totals FROM categories WHERE profile_id = ?', pid);
+    holds_loans: number | null;
+  }>(
+    DB,
+    'SELECT id, name, type, exclude_from_totals, holds_loans FROM categories WHERE profile_id = ?',
+    pid
+  );
+  const people = await db.all<{ id: number; name: string; name_key: string }>(
+    DB,
+    'SELECT id, name, name_key FROM people WHERE profile_id = ?',
+    pid
+  );
   // Every stored row counts, this import's own included: a retry finds the first attempt's rows
   // through their sources (a row stored without one, by the row itself) and adds only the rest.
   const stored = await db.all<{
@@ -471,12 +485,15 @@ export async function executeImport(
     notes: string | null;
     transfer_date: string | null;
     transfer_group_id: string | null;
+    person_id: number | null;
+    loan_role: string | null;
     amount_local: number | null;
     updated_at: string | null;
   }>(
     DB,
     `SELECT id, date, description, amount, type, currency, account_id, import_id, means_of_payment,
             transfer_account_id, category_id, notes, transfer_date, transfer_group_id,
+            person_id, loan_role,
             ${GUARD_READ_COLUMNS}
        FROM transactions
       WHERE profile_id = ?`,
@@ -527,6 +544,7 @@ export async function executeImport(
     {
       accounts,
       categories,
+      people,
       transactions: stored.map((t) => ({
         ...t,
         imported: typeof t.import_id === 'string' && t.import_id !== '',
@@ -690,10 +708,14 @@ export async function executeImport(
         handling: plan.handling,
         new_categories: plan.newCategories,
         new_accounts: newAccounts,
+        new_people: plan.people.map((p) => p.name),
+        unnamed_loan_rows: plan.unnamedLoanRows,
         accounts_created: 0,
         categories_created: 0,
+        people_created: 0,
         created_accounts: [],
         created_categories: [],
+        created_people: [],
         message: 'Dry run — no changes made',
       },
     };
@@ -761,17 +783,26 @@ export async function executeImport(
   const madeCategoryIds = new Map<string, number>();
   if (plan.categories.length > 0) {
     await DB.batch(
-      plan.categories.map(({ name, type, excludeFromTotals }, i) => {
+      plan.categories.map(({ name, type, excludeFromTotals, holdsLoans }, i) => {
         const color = NEW_CATEGORY_COLORS[i % NEW_CATEGORY_COLORS.length];
         // An expense category takes the kind its name suggests, as in local-first: "Restaurant"
         // is eating out (shared/guidance/kinds.ts). In the cloud, where a new account starts with
         // no categories, this is how most categories get one.
         const kind = type === 'expense' ? kindForName(name) : null;
-        // A value set to Excluded from totals, and the held sub-account rows' category, are made
-        // with "Exclude from totals & charts" on (migration 0042).
+        // A value set to Excluded from totals or Loan, and the held sub-account rows' category,
+        // are made with "Exclude from totals & charts" on (migration 0042 / 0050).
         return DB.prepare(
-          'INSERT INTO categories (name, type, color, icon, kind, profile_id, exclude_from_totals) VALUES (?, ?, ?, ?, ?, ?, ?)'
-        ).bind(name, type, color, getCategoryIcon(name), kind, pid, excludeFromTotals ? 1 : 0);
+          'INSERT INTO categories (name, type, color, icon, kind, profile_id, exclude_from_totals, holds_loans) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+        ).bind(
+          name,
+          type,
+          color,
+          getCategoryIcon(name),
+          kind,
+          pid,
+          excludeFromTotals || holdsLoans ? 1 : 0,
+          holdsLoans ? 1 : 0
+        );
       })
     );
     // Pick up the new ids: the planner makes a category only where none of that name and type is.
@@ -789,10 +820,33 @@ export async function executeImport(
     }
   }
 
+  const madePersonIds = new Map<string, number>();
+  const createdPeopleNames: string[] = [];
+  if (plan.people.length > 0) {
+    const insertResults = await DB.batch(
+      plan.people.map((p) =>
+        DB.prepare(
+          'INSERT OR IGNORE INTO people (profile_id, name, name_key, note) VALUES (?, ?, ?, ?)'
+        ).bind(pid, p.name, p.key, '')
+      )
+    );
+    plan.people.forEach((p, idx) => {
+      if ((insertResults[idx]?.meta?.changes ?? 0) > 0) createdPeopleNames.push(p.name);
+    });
+    const afterPeople = await db.all<{ id: number; name_key: string }>(
+      DB,
+      'SELECT id, name_key FROM people WHERE profile_id = ?',
+      pid
+    );
+    for (const row of afterPeople) madePersonIds.set(row.name_key, row.id);
+  }
+
   const accountIdOf = (ref: AccountRef | null): number | null =>
     ref === null ? null : 'id' in ref ? ref.id : (accountIdByKey.get(ref.planned) ?? null);
   const categoryIdOf = (ref: CategoryRef | null): number | null =>
     ref === null ? null : 'id' in ref ? ref.id : (madeCategoryIds.get(ref.make) ?? null);
+  const personIdOf = (ref: PersonRef | null): number | null =>
+    ref === null ? null : 'id' in ref ? ref.id : (madePersonIds.get(ref.make) ?? null);
 
   const detailOf = (detail: PlannedPairDetail, restore: unknown = null): string =>
     writeReviewDetail({
@@ -906,6 +960,7 @@ export async function executeImport(
         DB.prepare(
           `UPDATE transactions
               SET type = 'transfer', account_id = ?, transfer_account_id = ?, category_id = NULL,
+                  person_id = NULL, loan_role = NULL,
                   date = ?, transfer_date = ?, description = ?, notes = ?,
                   transfer_reconciled = CASE WHEN ? = 'to' THEN IFNULL(reconciled, 0) ELSE 0 END,
                   transfer_reconciled_at = CASE WHEN ? = 'to' THEN reconciled_at ELSE NULL END,
@@ -1010,8 +1065,8 @@ export async function executeImport(
   // those rows, through their sources or as stored rows, and left them out.
   const TX_SQL = `INSERT INTO transactions (description, amount, date, beneficiary, payor, category_id,
         currency, amount_local, means_of_payment, exchange_rate, type, notes, profile_id, account_id,
-        transfer_account_id, import_id, transfer_date)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
+        transfer_account_id, import_id, transfer_date, person_id, loan_role)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
   const SOURCE_SQL = `INSERT INTO transaction_sources (profile_id, transaction_id, side, kind,
         source_ref, external_id, posted_date, raw_amount, raw_currency, raw_description,
         raw_account, raw_counterparty, raw_type, raw_category, raw_row, raw_fingerprint,
@@ -1035,7 +1090,9 @@ export async function executeImport(
       accountIdOf(r.account),
       accountIdOf(r.transferAccount),
       importId,
-      r.transferDate
+      r.transferDate,
+      personIdOf(r.person),
+      r.loanRole
     ),
     DB.prepare(SOURCE_SQL).bind(
       pid,
@@ -1284,10 +1341,14 @@ export async function executeImport(
       handling: plan.handling,
       new_categories: plan.newCategories,
       new_accounts: newAccounts,
+      new_people: plan.people.map((p) => p.name),
+      unnamed_loan_rows: plan.unnamedLoanRows,
       accounts_created: plan.accounts.length,
       categories_created: plan.categories.length,
+      people_created: createdPeopleNames.length,
       created_accounts: newAccounts,
       created_categories: plan.categories.map((c) => c.name),
+      created_people: createdPeopleNames,
       message: `Successfully imported ${imported} transactions`,
     },
   };

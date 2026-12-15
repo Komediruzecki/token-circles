@@ -175,6 +175,17 @@ export const PAGE_ICONS: Record<RailPage, Glyph> = {
       <path d="M17 14.4a5.5 5.5 0 0 1 3.5 5.1" />
     </>
   ),
+  /** Two people with a directional ledger arrow between them: Who owes whom. */
+  people: () => (
+    <>
+      <circle cx="7" cy="7" r="2.5" />
+      <path d="M3.5 15a3.5 3.5 0 0 1 7 0" />
+      <circle cx="17" cy="7" r="2.5" />
+      <path d="M13.5 15a3.5 3.5 0 0 1 7 0" />
+      <path d="M7.5 19h9" />
+      <path d="M14 16.5l2.5 2.5-2.5 2.5" />
+    </>
+  ),
   import: () => (
     <>
       <path d="M12 4v10.5" />

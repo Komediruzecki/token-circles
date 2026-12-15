@@ -189,6 +189,8 @@ export const PROFILE_TABLES = [
   // as deleted, and importing again into the cleared profile would skip them all.
   'transaction_sources',
   'transactions',
+  // People are referenced by transactions.person_id, so delete them after transactions.
+  'people',
   'categories',
   'accounts',
   'loans',
@@ -424,11 +426,20 @@ function categoryReferenceStatements(
 ): D1PreparedStatement[] {
   const statements: D1PreparedStatement[] = [];
   for (const table of NULLABLE_CATEGORY_TABLES) {
-    statements.push(
-      DB.prepare(
-        `UPDATE ${table} SET category_id = ? WHERE profile_id = ? AND category_id = ?`
-      ).bind(replacementId, profileId, categoryId)
-    );
+    if (table === 'transactions') {
+      // Leaving a deleted or replaced category clears any loan person/role attached to it.
+      statements.push(
+        DB.prepare(
+          `UPDATE transactions SET category_id = ?, person_id = NULL, loan_role = NULL WHERE profile_id = ? AND category_id = ?`
+        ).bind(replacementId, profileId, categoryId)
+      );
+    } else {
+      statements.push(
+        DB.prepare(
+          `UPDATE ${table} SET category_id = ? WHERE profile_id = ? AND category_id = ?`
+        ).bind(replacementId, profileId, categoryId)
+      );
+    }
   }
   if (replacementId === null) {
     for (const table of REQUIRED_CATEGORY_TABLES) {
@@ -511,7 +522,7 @@ export async function resetProfileCategories(DB: D1Database, profileId: number):
       DB.prepare(
         `UPDATE categories
          SET name = ?, color = ?, icon = ?, type = ?, tax_deductible = ?, kind = ?,
-             essential = NULL, parent_id = NULL
+             essential = NULL, parent_id = NULL, holds_loans = 0
          WHERE id = ? AND profile_id = ?`
       ).bind(
         defaultCategory.name,
@@ -522,7 +533,12 @@ export async function resetProfileCategories(DB: D1Database, profileId: number):
         defaultCategory.kind,
         category.id,
         profileId
-      )
+      ),
+      DB.prepare(
+        `UPDATE transactions
+         SET person_id = NULL, loan_role = NULL
+         WHERE profile_id = ? AND category_id = ? AND (person_id IS NOT NULL OR loan_role IS NOT NULL)`
+      ).bind(profileId, category.id)
     );
   }
 

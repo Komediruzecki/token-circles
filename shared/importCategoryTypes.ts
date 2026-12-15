@@ -6,12 +6,14 @@
 import { classifyCategory } from './categoryClassifier';
 
 /**
- * What a value is: an income or an expense category, an account, or a category kept out of totals
- * (`excluded`). An excluded value's rows keep their type, Expense or Income from the Type column or
- * the amount's sign, and file under that category, which counts in no total or chart
- * (`categories.exclude_from_totals`, migration 0042); balances move as usual.
+ * What a value is: an income or an expense category, an account, a category kept out of totals
+ * (`excluded`), or a category holding money lent or borrowed (`loan`). Both `excluded` and `loan`
+ * rows keep their type, Expense or Income from the Type column or the amount's sign, and file
+ * under that category, which counts in no total or chart (`categories.exclude_from_totals`,
+ * migration 0042); balances move as usual. `loan` also sets `categories.holds_loans` (migration
+ * 0050) and tracks per-person open balances in Who owes whom.
  */
-export type ImportValueType = 'income' | 'expense' | 'account' | 'excluded';
+export type ImportValueType = 'income' | 'expense' | 'account' | 'excluded' | 'loan';
 
 /** Every type, in the order Map columns offers them. */
 export const IMPORT_VALUE_TYPES: readonly ImportValueType[] = [
@@ -19,6 +21,7 @@ export const IMPORT_VALUE_TYPES: readonly ImportValueType[] = [
   'income',
   'account',
   'excluded',
+  'loan',
 ];
 
 /**
@@ -29,8 +32,12 @@ export const IMPORT_VALUE_TYPES: readonly ImportValueType[] = [
 export interface ImportTypeHints {
   /** The names of the profile's accounts: each is an account. */
   accounts?: readonly string[];
-  /** The profile's categories: a name only one type has takes that type. */
-  categories?: ReadonlyArray<{ name: string; type?: string | null }>;
+  /** The profile's categories: a name only one type has takes that type; a loan category takes `loan`. */
+  categories?: ReadonlyArray<{
+    name: string;
+    type?: string | null;
+    holds_loans?: boolean | number | null;
+  }>;
   /** Roles a rule set gives by name. They win over everything but a saved sheet's own types. */
   roles?: Readonly<Record<string, ImportValueType>>;
 }
@@ -96,11 +103,14 @@ export function freshImportTypes(
   }
   const accounts = new Set((hints.accounts ?? []).map(fold));
   const categoryTypes = new Map<string, Set<string>>();
-  for (const { name, type } of hints.categories ?? []) {
+  const loanCategoryKeys = new Set<string>();
+  for (const { name, type, holds_loans } of hints.categories ?? []) {
     if (type !== 'income' && type !== 'expense') continue;
-    const types = categoryTypes.get(fold(name)) ?? new Set<string>();
+    const folded = fold(name);
+    const types = categoryTypes.get(folded) ?? new Set<string>();
     types.add(type);
-    categoryTypes.set(fold(name), types);
+    categoryTypes.set(folded, types);
+    if (holds_loans === true || holds_loans === 1) loanCategoryKeys.add(folded);
   }
   const asAccount = new Map<string, number>();
   const asCategory = new Map<string, number>();
@@ -126,11 +136,13 @@ export function freshImportTypes(
       role ??
       (accounts.has(key)
         ? 'account'
-        : known?.size === 1
-          ? ([...known][0] as ImportValueType)
-          : guess === 'account' || (asAccount.get(name) ?? 0) > (asCategory.get(name) ?? 0)
-            ? 'account'
-            : guess);
+        : loanCategoryKeys.has(key)
+          ? 'loan'
+          : known?.size === 1
+            ? ([...known][0] as ImportValueType)
+            : guess === 'account' || (asAccount.get(name) ?? 0) > (asCategory.get(name) ?? 0)
+              ? 'account'
+              : guess);
   }
   return types;
 }

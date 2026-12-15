@@ -14,12 +14,12 @@ import { localToday } from '../local-date';
 import { configuredBaseCurrency } from '../base-currency';
 import { moveStatements } from '../recompute-balances';
 import {
-  categoryNameForTransferRole,
   computeInterProfileBalances,
   validateCrossProfileTransferInput,
   type CrossProfileLeg,
   type CrossProfileTransferRole,
 } from '../../../shared/crossProfileTransfer';
+import { loanCategoryDefaults, pickLoanCategoryName } from '../../../shared/peopleLedger';
 
 export const transfersRoutes = new Hono<AppEnv>();
 
@@ -47,29 +47,34 @@ function halvesStillLinked(groupId: string, legs: readonly CrossProfileLeg[]) {
   };
 }
 
-async function ensureRoleCategory(
+/**
+ * Return the oldest loan category (`holds_loans = 1`) for `(profileId, type)`, creating one with
+ * `holds_loans = 1, exclude_from_totals = 1` and a non-clashing name if none exists yet.
+ * Never matches or mutates an ordinary category by name.
+ */
+export async function ensureLoanCategory(
   d1: D1Database,
   profileId: number,
-  role: CrossProfileTransferRole,
   type: 'expense' | 'income'
-): Promise<number | null> {
-  const name = categoryNameForTransferRole(role);
-  if (!name) return null;
-
+): Promise<number> {
   const existing = await db.first<{ id: number }>(
     d1,
-    'SELECT id FROM categories WHERE profile_id = ? AND LOWER(name) = LOWER(?) AND type = ? ORDER BY id LIMIT 1',
+    'SELECT id FROM categories WHERE profile_id = ? AND type = ? AND COALESCE(holds_loans, 0) = 1 ORDER BY id ASC LIMIT 1',
     profileId,
-    name,
     type
   );
   if (existing) return existing.id;
 
-  const color = role === 'borrowed' ? '#f59e0b' : '#10b981';
-  const icon = role === 'borrowed' ? 'arrow-left-right' : 'refresh-cw';
+  const allCats = await db.all<{ name: string }>(
+    d1,
+    'SELECT name FROM categories WHERE profile_id = ?',
+    profileId
+  );
+  const name = pickLoanCategoryName(allCats.map((c) => c.name));
+  const { color, icon } = loanCategoryDefaults(type);
   const inserted = await db.run(
     d1,
-    'INSERT INTO categories (name, color, icon, type, parent_id, tax_deductible, profile_id) VALUES (?, ?, ?, ?, NULL, 0, ?)',
+    'INSERT INTO categories (name, color, icon, type, parent_id, tax_deductible, exclude_from_totals, holds_loans, profile_id) VALUES (?, ?, ?, ?, NULL, 0, 1, 1, ?)',
     name,
     color,
     icon,
@@ -77,6 +82,16 @@ async function ensureRoleCategory(
     profileId
   );
   return inserted.meta.last_row_id as number;
+}
+
+async function ensureRoleLoanCategory(
+  d1: D1Database,
+  profileId: number,
+  role: CrossProfileTransferRole,
+  type: 'expense' | 'income'
+): Promise<number | null> {
+  if (role === 'standard') return null;
+  return ensureLoanCategory(d1, profileId, type);
 }
 
 // ── POST /api/transfers/cross-profile — create two balanced cross-profile legs
@@ -129,8 +144,8 @@ transfersRoutes.post('/api/transfers/cross-profile', requireAuth, async (c) => {
         'SELECT name FROM profiles WHERE id = ?',
         input.toProfileId
       ),
-      ensureRoleCategory(c.env.DB, input.fromProfileId, input.role, 'expense'),
-      ensureRoleCategory(c.env.DB, input.toProfileId, input.role, 'income'),
+      ensureRoleLoanCategory(c.env.DB, input.fromProfileId, input.role, 'expense'),
+      ensureRoleLoanCategory(c.env.DB, input.toProfileId, input.role, 'income'),
       configuredBaseCurrency(c.env.DB, input.fromProfileId),
       configuredBaseCurrency(c.env.DB, input.toProfileId),
     ]);

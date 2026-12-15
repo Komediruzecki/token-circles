@@ -123,6 +123,7 @@ describe('the Excluded from totals pill in Map columns', () => {
         'Income',
         'Account',
         'Excluded from totals',
+        'Money lent or borrowed',
       ])
       pills[3].click()
       expect(flow.categoryTypes()['Business costs']).toBe('excluded')

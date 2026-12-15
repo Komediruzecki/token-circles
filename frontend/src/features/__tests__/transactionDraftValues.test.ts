@@ -21,6 +21,9 @@ const BLANK: TransactionFormValues = {
   amount_local: '',
   exchange_rate: '1',
   notes: '',
+  person_id: null,
+  person_name: '',
+  loan_role: null,
   means_of_payment: '',
 }
 

@@ -81,6 +81,7 @@ interface Category {
   kind?: string | null
   essential?: number | boolean | null
   exclude_from_totals?: number | boolean | null
+  holds_loans?: number | boolean | null
 }
 
 interface CategoryBudgetInfo {
@@ -656,6 +657,14 @@ export default function CategoriesRedesign() {
                                     {formatCompactMoney(spent())} spent
                                   </span>
                                 </Show>
+                                <Show when={Boolean(cat.holds_loans)}>
+                                  <span
+                                    class={styles.excludedPill}
+                                    data-test-id="category-holds-loans-badge"
+                                  >
+                                    Loans
+                                  </span>
+                                </Show>
                                 <Show when={Boolean(cat.exclude_from_totals)}>
                                   <span
                                     class={styles.excludedPill}
@@ -901,9 +910,29 @@ export default function CategoriesRedesign() {
                 <label class={styles.checkRow}>
                   <input
                     type="checkbox"
+                    data-test-id="category-holds-loans"
+                    aria-describedby="category-holds-loans-hint"
+                    checked={categoryForm.values.holds_loans}
+                    onChange={(e) => {
+                      categoryForm.chooseHoldsLoans(e.currentTarget.checked)
+                    }}
+                  />
+                  <span>Holds money lent or borrowed</span>
+                </label>
+                <span id="category-holds-loans-hint" class={styles.fieldHint}>
+                  Rows in this category can name a person and appear in Who owes whom. Turning this
+                  off clears the person and loan role on its rows.
+                </span>
+              </div>
+
+              <div class={styles.formGroup}>
+                <label class={styles.checkRow}>
+                  <input
+                    type="checkbox"
                     data-test-id="category-exclude-from-totals"
                     aria-describedby="category-exclude-hint"
                     checked={categoryForm.values.exclude_from_totals}
+                    disabled={categoryForm.values.holds_loans}
                     onChange={(e) => {
                       categoryForm.set('exclude_from_totals', e.currentTarget.checked)
                     }}
@@ -911,8 +940,9 @@ export default function CategoriesRedesign() {
                   <span>Exclude from totals &amp; charts</span>
                 </label>
                 <span id="category-exclude-hint" class={styles.fieldHint}>
-                  Leave transactions in this category out of income, expense, and chart totals.
-                  Account balances stay unchanged.
+                  {categoryForm.values.holds_loans
+                    ? 'Loan categories stay out of income, expense, budget, and chart totals. Account balances stay unchanged.'
+                    : 'Leave transactions in this category out of income, expense, and chart totals. Account balances stay unchanged.'}
                 </span>
               </div>
 

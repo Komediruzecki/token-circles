@@ -281,7 +281,14 @@ async function decide(
           ...(Array.isArray(other.tag_ids) ? other.tag_ids : []),
         ]),
       ]
-      await txStore.put({ ...kept, ...plan.kept, tag_ids: tags, updated_at: now })
+      await txStore.put({
+        ...kept,
+        ...plan.kept,
+        person_id: null,
+        loan_role: null,
+        tag_ids: tags,
+        updated_at: now,
+      })
       for (const source of (await sourceStore
         .index('by_transaction')
         .getAll(plan.otherId)) as Row[]) {

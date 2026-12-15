@@ -29,7 +29,7 @@ export const RAIL_GROUPS: readonly RailGroup[] = [
   { id: 'planning', label: 'Planning', pages: ['budgets', 'goals', 'loans', 'retirement'] },
   { id: 'calculators', label: 'Calculators', pages: ['compound', 'emergency', 'rentBuy'] },
   { id: 'reports', label: 'Reports', pages: ['analytics', 'portfolio', 'tags'] },
-  { id: 'tools', label: 'Tools', pages: ['housing', 'counterparties', 'import'] },
+  { id: 'tools', label: 'Tools', pages: ['housing', 'counterparties', 'people', 'import'] },
 ]
 
 export const FOOT_PAGES: readonly RailPage[] = ['settings']

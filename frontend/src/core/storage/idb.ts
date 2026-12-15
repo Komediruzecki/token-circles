@@ -27,6 +27,11 @@ import {
   sourceJsonObject,
 } from '../../../../shared/importSourceSchema'
 import { toCents } from '../../../../shared/money'
+import {
+  loanCategoryDefaults,
+  personNameKey,
+  pickLoanCategoryName,
+} from '../../../../shared/peopleLedger'
 import { distinctProfileNames } from '../../../../shared/profileSchema'
 import {
   belongsToOneProfile,
@@ -88,7 +93,10 @@ import type {
 } from '../../types/storage'
 
 const DB_NAME = 'finance-manager'
-const DB_VERSION = 18
+const DB_VERSION = 19
+
+/** The store of people for the People Ledger (shared/peopleLedger.ts), the Worker's `people` table. */
+export const PEOPLE_STORE = 'people'
 
 /** The store of source records (shared/transactionSources.ts), the Worker's transaction_sources. */
 export const SOURCES_STORE = 'transaction_sources'
@@ -428,6 +436,15 @@ async function upgradeSchema(
     choices.createIndex('by_sheet', ['profile_id', 'sheet_id', 'tab'], { unique: true })
   }
 
+  // v19: people store (mirrors worker migration 0050_people_ledger.sql), keyed per profile by
+  // unique (profile_id, name_key). Created here, above the first `await`; existing cross-profile
+  // borrowed/reimbursement legs move to a dedicated holds_loans category at the end of this function.
+  if (oldVersion < 19) {
+    const people = db.createObjectStore(PEOPLE_STORE, { keyPath: 'id', autoIncrement: true })
+    people.createIndex('by_profile', 'profile_id')
+    people.createIndex('by_name_key', ['profile_id', 'name_key'], { unique: true })
+  }
+
   // v10: unify the account starting-date field name (audit D7). The same concept was
   // written under three names — canonical `starting_date` (read by the UI + worker), plus
   // legacy `starting_balance_date` (demo seed) and `balance_date` (CSV/bank import). Only
@@ -583,6 +600,80 @@ async function upgradeSchema(
       },
       new Date().toISOString()
     )
+  }
+
+  // v19: move existing cross-profile borrowed/reimbursement legs into a dedicated holds_loans
+  // category per (profile_id, type), leaving ordinary categories (like Reimbursements) and their
+  // other rows completely untouched (mirrors worker migration 0050_people_ledger.sql).
+  if (
+    oldVersion < 19 &&
+    oldVersion >= 1 &&
+    tx &&
+    db.objectStoreNames.contains('transactions') &&
+    db.objectStoreNames.contains('categories')
+  ) {
+    const catStore = tx.objectStore('categories')
+    const txStore = tx.objectStore('transactions')
+    const allCats = (await catStore.getAll()) as Array<Record<string, unknown>>
+    const allTxns = (await txStore.getAll()) as Array<Record<string, unknown>>
+    const crossLoanLegs = allTxns.filter(
+      (row) =>
+        typeof row.transfer_group_id === 'string' &&
+        row.transfer_group_id !== '' &&
+        (row.transfer_role === 'borrowed' || row.transfer_role === 'reimbursement') &&
+        (row.type === 'expense' || row.type === 'income')
+    )
+    if (crossLoanLegs.length > 0) {
+      const neededByProfile = new Map<number, Set<'expense' | 'income'>>()
+      for (const leg of crossLoanLegs) {
+        const pid = Number(leg.profile_id)
+        const set = neededByProfile.get(pid) ?? new Set<'expense' | 'income'>()
+        set.add(leg.type as 'expense' | 'income')
+        neededByProfile.set(pid, set)
+      }
+      const now = new Date().toISOString()
+      const loanCatByProfileType = new Map<string, number>()
+      for (const [pid, types] of neededByProfile) {
+        const profileCats = allCats
+          .filter((c) => Number(c.profile_id) === pid)
+          .sort((a, b) => Number(a.id) - Number(b.id))
+        const existingNames = new Set(
+          profileCats.map((c) => (typeof c.name === 'string' ? c.name.trim().toLowerCase() : ''))
+        )
+        for (const type of ['expense', 'income'] as const) {
+          if (!types.has(type)) continue
+          const existing = profileCats.find((c) => c.type === type && Boolean(c.holds_loans))
+          if (existing && typeof existing.id === 'number') {
+            loanCatByProfileType.set(`${pid}:${type}`, existing.id)
+            continue
+          }
+          const name = pickLoanCategoryName(existingNames)
+          existingNames.add(name.toLowerCase())
+          const defaults = loanCategoryDefaults(type)
+          const createdId = (await catStore.add({
+            name,
+            color: defaults.color,
+            icon: defaults.icon,
+            type,
+            parent_id: null,
+            tax_deductible: false,
+            exclude_from_totals: true,
+            holds_loans: true,
+            kind: null,
+            essential: null,
+            profile_id: pid,
+            created_at: now,
+          })) as number
+          loanCatByProfileType.set(`${pid}:${type}`, createdId)
+        }
+      }
+      for (const leg of crossLoanLegs) {
+        const targetId = loanCatByProfileType.get(`${Number(leg.profile_id)}:${String(leg.type)}`)
+        if (targetId !== undefined && leg.category_id !== targetId) {
+          await txStore.put({ ...leg, category_id: targetId })
+        }
+      }
+    }
   }
 }
 
@@ -975,6 +1066,7 @@ export class IndexedDBAdapter implements StorageAdapter {
       SOURCES_STORE,
       // And the transfers to check and decisions that name those rows and sources.
       REVIEWS_STORE,
+      PEOPLE_STORE,
       'categories',
       'accounts',
       'budgets',
@@ -1113,6 +1205,10 @@ export class IndexedDBAdapter implements StorageAdapter {
         for (const row of rows) {
           if (row.profile_id === profileId && row.category_id === categoryId) {
             row.category_id = replacementId
+            if (storeName === 'transactions') {
+              row.person_id = null
+              row.loan_role = null
+            }
             await store.put(row)
           }
         }
@@ -1187,8 +1283,24 @@ export class IndexedDBAdapter implements StorageAdapter {
           : {}),
         essential: null,
         parent_id: null,
+        holds_loans: false,
         profile_id: profileId,
       })
+      if (stores.includes('transactions')) {
+        const txStore = tx.objectStore('transactions')
+        for (const row of rowsByStore.get('transactions') ?? []) {
+          if (
+            row.profile_id === profileId &&
+            row.category_id === id &&
+            ((row.person_id !== null && row.person_id !== undefined) ||
+              (row.loan_role !== null && row.loan_role !== undefined))
+          ) {
+            row.person_id = null
+            row.loan_role = null
+            await txStore.put(row)
+          }
+        }
+      }
     }
     for (const [id, into] of removed) {
       await replaceCategoryReferences(id, into)
@@ -1271,7 +1383,10 @@ export class IndexedDBAdapter implements StorageAdapter {
     // Row insert + balance adjustment share one transaction so the read-modify-write
     // on accounts is atomic and IndexedDB serializes concurrent balance mutations
     // (otherwise interleaved create/update calls lost-update the balance — see audit D4).
-    const t = db.transaction(['transactions', 'accounts', 'categories', ANCHORS_STORE], 'readwrite')
+    const t = db.transaction(
+      ['transactions', 'accounts', 'categories', PEOPLE_STORE, ANCHORS_STORE],
+      'readwrite'
+    )
     await this._assertTransactionLinks(t, data)
     const id = (await t.objectStore('transactions').add(data)) as number
     await this._applyDeltasInTx(t, datedBalanceDeltas(data), data.profile_id)
@@ -1294,7 +1409,7 @@ export class IndexedDBAdapter implements StorageAdapter {
   ): Promise<{ transactionId: number } | 'missing' | 'already-paid'> {
     const db = await getDB()
     const t = db.transaction(
-      ['bills', 'transactions', 'accounts', 'categories', ANCHORS_STORE],
+      ['bills', 'transactions', 'accounts', 'categories', PEOPLE_STORE, ANCHORS_STORE],
       'readwrite'
     )
     const bill = (await t.objectStore('bills').get(billId)) as Record<string, unknown> | undefined
@@ -1337,7 +1452,10 @@ export class IndexedDBAdapter implements StorageAdapter {
 
   async updateTransaction(id: number, tx: Partial<Transaction>): Promise<void> {
     const db = await getDB()
-    const t = db.transaction(['transactions', 'accounts', 'categories', ANCHORS_STORE], 'readwrite')
+    const t = db.transaction(
+      ['transactions', 'accounts', 'categories', PEOPLE_STORE, ANCHORS_STORE],
+      'readwrite'
+    )
     const txStore = t.objectStore('transactions')
     const existing = await txStore.get(id)
     if (!existing) {
@@ -1510,7 +1628,7 @@ export class IndexedDBAdapter implements StorageAdapter {
    */
   private async _assertTransactionLinks(
     t: {
-      objectStore(name: 'accounts' | 'categories'): {
+      objectStore(name: 'accounts' | 'categories' | typeof PEOPLE_STORE): {
         get(key: number): Promise<any>
       }
     },
@@ -1538,6 +1656,16 @@ export class IndexedDBAdapter implements StorageAdapter {
       const category = await t.objectStore('categories').get(transaction.category_id)
       if (!category || category.profile_id !== profileId) {
         throw new ProfileOwnershipError('The category does not belong to this profile.')
+      }
+    }
+    if (
+      isChanged('person_id') &&
+      transaction.person_id !== null &&
+      transaction.person_id !== undefined
+    ) {
+      const person = await t.objectStore(PEOPLE_STORE).get(transaction.person_id)
+      if (!person || person.profile_id !== profileId) {
+        throw new ProfileOwnershipError('The person does not belong to this profile.')
       }
     }
   }
@@ -1606,6 +1734,10 @@ export class IndexedDBAdapter implements StorageAdapter {
       for (const row of rowsByStore.get(storeName) ?? []) {
         if (row.profile_id === profileId && row.category_id === id) {
           row.category_id = null
+          if (storeName === 'transactions') {
+            row.person_id = null
+            row.loan_role = null
+          }
           await store.put(row)
         }
       }
@@ -1921,6 +2053,7 @@ export class IndexedDBAdapter implements StorageAdapter {
     const [
       transactions,
       categories,
+      people,
       accounts,
       budgets,
       goals,
@@ -1947,6 +2080,7 @@ export class IndexedDBAdapter implements StorageAdapter {
     ] = await Promise.all([
       db.getAll('transactions'),
       db.getAll('categories'),
+      db.objectStoreNames.contains(PEOPLE_STORE) ? db.getAll(PEOPLE_STORE) : [],
       db.getAll('accounts'),
       db.getAll('budgets'),
       db.getAll('goals'),
@@ -2085,6 +2219,7 @@ export class IndexedDBAdapter implements StorageAdapter {
       storage_mode: 'serverless',
       profiles: exportedProfiles,
       categories: filterByProfile(categories),
+      people: filterByProfile(people),
       transactions: exportedTransactions,
       accounts: exportedAccounts,
       budgets: filterByProfile(budgets),
@@ -2157,6 +2292,7 @@ export class IndexedDBAdapter implements StorageAdapter {
 
     const requestedStores = [
       'transactions',
+      PEOPLE_STORE,
       'categories',
       'accounts',
       'budgets',
@@ -2222,6 +2358,32 @@ export class IndexedDBAdapter implements StorageAdapter {
       if (data.categories)
         for (const category of data.categories)
           await tx.objectStore('categories').add(remap(category))
+      const personIdMap = new Map<number, number>()
+      if (Array.isArray(data.people) && stores.includes(PEOPLE_STORE)) {
+        const peopleStore = tx.objectStore(PEOPLE_STORE)
+        const now = new Date().toISOString()
+        for (const person of data.people) {
+          const oldId = Number(person.id)
+          const name = typeof person.name === 'string' ? person.name.trim() : ''
+          const oldLinked = person.linked_profile_id
+          const linkedProfileId =
+            oldLinked === null || oldLinked === undefined || oldLinked === ''
+              ? null
+              : (profileIdMap.get(Number(oldLinked)) ?? null)
+          const row: Record<string, unknown> = {
+            ...remap(person),
+            name,
+            name_key: personNameKey(name),
+            note: typeof person.note === 'string' ? person.note : '',
+            linked_profile_id: linkedProfileId,
+            created_at: typeof person.created_at === 'string' ? person.created_at : now,
+            updated_at: typeof person.updated_at === 'string' ? person.updated_at : now,
+          }
+          delete row.id
+          const storedId = (await peopleStore.add(row)) as number
+          if (Number.isSafeInteger(oldId) && oldId > 0) personIdMap.set(oldId, storedId)
+        }
+      }
       if (data.accounts)
         for (const account of data.accounts) await tx.objectStore('accounts').add(remap(account))
       if (data.budgets)
@@ -2260,6 +2422,11 @@ export class IndexedDBAdapter implements StorageAdapter {
           const id = transaction.id
           const row = remap({
             ...transaction,
+            person_id:
+              transaction.person_id === null || transaction.person_id === undefined
+                ? null
+                : (personIdMap.get(transaction.person_id) ?? null),
+            loan_role: transaction.loan_role ?? null,
             tag_ids: tagsByTransaction.get(id) ?? transaction.tag_ids ?? [],
           })
           const storedId = (await tx.objectStore('transactions').add(row)) as number
@@ -2513,6 +2680,7 @@ export class IndexedDBAdapter implements StorageAdapter {
     const db = await getDB()
     const stores = [
       'transactions',
+      PEOPLE_STORE,
       'categories',
       'accounts',
       'budgets',

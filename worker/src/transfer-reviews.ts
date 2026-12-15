@@ -208,6 +208,7 @@ function linkStatements(
     DB.prepare(
       `UPDATE transactions
           SET type = 'transfer', account_id = ?, transfer_account_id = ?, category_id = NULL,
+              person_id = NULL, loan_role = NULL,
               date = ?, transfer_date = ?, description = ?, notes = ?, reconciled = ?,
               reconciled_at = ?, transfer_reconciled = ?, transfer_reconciled_at = ?,
               updated_at = datetime('now')
