@@ -144,3 +144,51 @@ describe('failed requests', () => {
     expect(modal()).toBe(false)
   })
 })
+
+describe('crash modal theming and issue link', () => {
+  it('uses real theme tokens (--card-bg, --bg-secondary, --border-dialog, --on-primary) and never undefined --bg-card/--bg-body', async () => {
+    await mount()
+    rejectWith('Cannot read properties of undefined')
+
+    const card = document.querySelector<HTMLElement>('[data-test-id="crash-modal"]')
+    expect(card).not.toBeNull()
+    const cardStyle = card!.getAttribute('style') ?? ''
+    expect(cardStyle).toContain('--card-bg')
+    expect(cardStyle).toContain('--border-dialog')
+    expect(cardStyle).toContain('--text-primary')
+    expect(cardStyle).not.toContain('--bg-card')
+
+    document.querySelector<HTMLButtonElement>('[data-test-id="crash-details-toggle"]')!.click()
+    const details = document.querySelector<HTMLElement>('[data-test-id="crash-details"]')
+    expect(details).not.toBeNull()
+    expect(details!.tagName).toBe('PRE')
+    const detailsStyle = details!.getAttribute('style') ?? ''
+    expect(detailsStyle).toContain('--bg-secondary')
+    expect(detailsStyle).not.toContain('--bg-body')
+
+    const reloadBtn = [...card!.querySelectorAll('button')].find(
+      (b) => b.textContent === 'Reload App'
+    )
+    expect(reloadBtn).toBeDefined()
+    const reloadStyle = reloadBtn!.getAttribute('style') ?? ''
+    expect(reloadStyle).toContain('--primary')
+    expect(reloadStyle).toContain('--on-primary')
+    expect(reloadStyle).toContain('min-height: 44px')
+
+    // Check full serialized HTML has no references to nonexistent tokens.
+    expect(card!.outerHTML).not.toContain('--bg-card')
+    expect(card!.outerHTML).not.toContain('--bg-body')
+  })
+
+  it('links bug reports to Komediruzecki/token-circles', async () => {
+    await mount()
+    rejectWith('Cannot read properties of undefined')
+
+    const link = document.querySelector<HTMLAnchorElement>('[data-test-id="crash-modal"] a')
+    expect(link).not.toBeNull()
+    expect(link!.getAttribute('href')).toBe(
+      'https://github.com/Komediruzecki/token-circles/issues/new'
+    )
+    expect(link!.getAttribute('href')).not.toContain('finance-manager')
+  })
+})
