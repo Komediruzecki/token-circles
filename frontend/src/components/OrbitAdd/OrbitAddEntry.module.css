@@ -54,7 +54,7 @@
 }
 
 @media (min-width: 769px) {
-  :global(main) {
+  :global(:root main) {
     padding-right: calc(
       var(--fab-offset) + var(--fab-size) + var(--fab-halo) + var(--fab-lane-gap)
     );

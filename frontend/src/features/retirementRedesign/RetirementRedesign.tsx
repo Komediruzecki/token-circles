@@ -12,7 +12,7 @@
  *   real CRUD modal via createRetirementGoalForm + usePageAdds('retirement', { 'retirement-goal' }).
  * - Full WriteGate protection (WriteForm, Writable).
  */
-import { createMemo, createSignal, For, onCleanup, Show } from 'solid-js'
+import { createMemo, createSignal, For, Index, onCleanup, Show } from 'solid-js'
 import { formatDate } from '../../../../shared/dateFormat'
 import { fieldErrorsOf } from '../../../../shared/refusal'
 import { projectRetirement } from '../../../../shared/retirement'
@@ -56,7 +56,11 @@ import shell from '../redesignShell/RedesignShell.module.css'
 import { useStickyHeader } from '../redesignShell/useStickyHeader'
 import { createRetirementGoalForm } from '../retirementGoalForm'
 import styles from './RetirementRedesign.module.css'
-import type { LifestyleResult, RetirementProjection } from '../../../../shared/retirement'
+import type {
+  Lifestyle,
+  LifestyleResult,
+  RetirementProjection,
+} from '../../../../shared/retirement'
 import type { DerivedField, RetirementSettings } from '../../../../shared/retirementSettings'
 import type { TooltipEntry } from '../../components/charts'
 import type { EditableRetirementGoal } from '../retirementGoalForm'
@@ -298,6 +302,30 @@ export default function RetirementRedesign() {
     if (activeIsReadOnly()) return
     if (plan().mode === mode) return
     updatePlan('mode', mode)
+  }
+
+  const addLifestyle = () => {
+    if (activeIsReadOnly()) return
+    const next: Lifestyle = {
+      id: `lifestyle-${Date.now()}`,
+      label: 'New lifestyle',
+      monthlySpendToday: 2000,
+    }
+    updatePlan('lifestyles', [...plan().lifestyles, next])
+  }
+
+  const updateLifestyle = (id: string, patch: Partial<Lifestyle>) => {
+    if (activeIsReadOnly()) return
+    updatePlan(
+      'lifestyles',
+      plan().lifestyles.map((l) => (l.id === id ? { ...l, ...patch } : l))
+    )
+  }
+
+  const removeLifestyle = (id: string) => {
+    if (activeIsReadOnly()) return
+    const remaining = plan().lifestyles.filter((l) => l.id !== id)
+    if (remaining.length > 0) updatePlan('lifestyles', remaining)
   }
 
   const handleModeKeyDown = (e: KeyboardEvent, currentIdx: number) => {
@@ -848,65 +876,67 @@ export default function RetirementRedesign() {
                     )}
                   </Field>
 
-                  <Field
-                    form={form}
-                    name="lifeExpectancyAge"
-                    label="Plan horizon"
-                    id="ret-sl-life"
-                    class={styles.sliderField}
-                    labelClass={styles.sliderHead}
-                    tip={
-                      <span class={styles.sliderVal}>
-                        Age {plan().lifeExpectancyAge} ({horizonYears()} yrs)
-                      </span>
-                    }
-                  >
-                    {(control) => (
-                      <input
-                        {...control}
-                        type="range"
-                        class={styles.rangeInput}
-                        data-test-id="retirement-input-life"
-                        min={45}
-                        max={100}
-                        step={1}
-                        value={plan().lifeExpectancyAge}
-                        onInput={(e) => {
-                          updatePlan('lifeExpectancyAge', Number(e.currentTarget.value))
-                        }}
-                      />
-                    )}
-                  </Field>
+                  <Show when={plan().mode === 'simple'}>
+                    <Field
+                      form={form}
+                      name="lifeExpectancyAge"
+                      label="Plan horizon"
+                      id="ret-sl-life"
+                      class={styles.sliderField}
+                      labelClass={styles.sliderHead}
+                      tip={
+                        <span class={styles.sliderVal}>
+                          Age {plan().lifeExpectancyAge} ({horizonYears()} yrs)
+                        </span>
+                      }
+                    >
+                      {(control) => (
+                        <input
+                          {...control}
+                          type="range"
+                          class={styles.rangeInput}
+                          data-test-id="retirement-input-life"
+                          min={45}
+                          max={100}
+                          step={1}
+                          value={plan().lifeExpectancyAge}
+                          onInput={(e) => {
+                            updatePlan('lifeExpectancyAge', Number(e.currentTarget.value))
+                          }}
+                        />
+                      )}
+                    </Field>
 
-                  <Field
-                    form={form}
-                    name="safeWithdrawalRatePct"
-                    label="Safe withdrawal rate"
-                    id="ret-sl-swr"
-                    class={styles.sliderField}
-                    labelClass={styles.sliderHead}
-                    tip={
-                      <span class={styles.sliderVal}>
-                        {round(plan().safeWithdrawalRatePct, 1).toFixed(1)}%
-                      </span>
-                    }
-                  >
-                    {(control) => (
-                      <input
-                        {...control}
-                        type="range"
-                        class={styles.rangeInput}
-                        data-test-id="retirement-slider-swr"
-                        min={2}
-                        max={6}
-                        step={0.1}
-                        value={plan().safeWithdrawalRatePct}
-                        onInput={(e) => {
-                          updatePlan('safeWithdrawalRatePct', parseFloat(e.currentTarget.value))
-                        }}
-                      />
-                    )}
-                  </Field>
+                    <Field
+                      form={form}
+                      name="safeWithdrawalRatePct"
+                      label="Safe withdrawal rate"
+                      id="ret-sl-swr"
+                      class={styles.sliderField}
+                      labelClass={styles.sliderHead}
+                      tip={
+                        <span class={styles.sliderVal}>
+                          {round(plan().safeWithdrawalRatePct, 1).toFixed(1)}%
+                        </span>
+                      }
+                    >
+                      {(control) => (
+                        <input
+                          {...control}
+                          type="range"
+                          class={styles.rangeInput}
+                          data-test-id="retirement-slider-swr"
+                          min={2}
+                          max={6}
+                          step={0.1}
+                          value={plan().safeWithdrawalRatePct}
+                          onInput={(e) => {
+                            updatePlan('safeWithdrawalRatePct', parseFloat(e.currentTarget.value))
+                          }}
+                        />
+                      )}
+                    </Field>
+                  </Show>
 
                   <Show when={plan().mode === 'advanced'}>
                     <div class={styles.advGrid}>
@@ -946,8 +976,6 @@ export default function RetirementRedesign() {
                             ariaInvalid={control['aria-invalid']}
                             ariaDescribedBy={control['aria-describedby']}
                             step="0.1"
-                            min="0"
-                            max="15"
                             class={styles.numInput}
                             testId="retirement-input-inflation"
                             value={plan().annualInflationPct}
@@ -971,7 +999,6 @@ export default function RetirementRedesign() {
                             ariaInvalid={control['aria-invalid']}
                             ariaDescribedBy={control['aria-describedby']}
                             step="100"
-                            min="0"
                             class={styles.numInput}
                             testId="retirement-input-income"
                             value={plan().monthlyIncome}
@@ -995,7 +1022,6 @@ export default function RetirementRedesign() {
                             ariaInvalid={control['aria-invalid']}
                             ariaDescribedBy={control['aria-describedby']}
                             step="100"
-                            min="0"
                             class={styles.numInput}
                             testId="retirement-input-expenses"
                             value={plan().monthlyExpenses}
@@ -1005,21 +1031,159 @@ export default function RetirementRedesign() {
                           />
                         )}
                       </Field>
+
+                      <Field
+                        form={form}
+                        name="safeWithdrawalRatePct"
+                        label="Withdrawal rate (%)"
+                        id="ret-in-swr"
+                        class={styles.numBox}
+                      >
+                        {(control) => (
+                          <NumberField
+                            id={control.id}
+                            ariaInvalid={control['aria-invalid']}
+                            ariaDescribedBy={control['aria-describedby']}
+                            step="0.01"
+                            class={styles.numInput}
+                            testId="retirement-input-swr"
+                            value={plan().safeWithdrawalRatePct}
+                            onChange={(v) => {
+                              updatePlan('safeWithdrawalRatePct', v)
+                            }}
+                          />
+                        )}
+                      </Field>
+
+                      <Field
+                        form={form}
+                        name="lifeExpectancyAge"
+                        label="Plan until age"
+                        id="ret-in-life"
+                        class={styles.numBox}
+                      >
+                        {(control) => (
+                          <NumberField
+                            id={control.id}
+                            ariaInvalid={control['aria-invalid']}
+                            ariaDescribedBy={control['aria-describedby']}
+                            step="1"
+                            class={styles.numInput}
+                            testId="retirement-input-life"
+                            value={plan().lifeExpectancyAge}
+                            onChange={(v) => {
+                              updatePlan('lifeExpectancyAge', v)
+                            }}
+                          />
+                        )}
+                      </Field>
                     </div>
                   </Show>
                 </div>
 
-                <div class={styles.lifestylePair}>
-                  <For each={primaryLifestyles()}>
-                    {(life) => (
-                      <div>
-                        <div class={styles.lifeKey}>{life.label}</div>
-                        <div class={styles.lifeVal}>{wholeMoney(life.monthlySpendToday)} / mo</div>
-                        <div class={styles.lifeSub}>{compactMoney(life.targetToday)} pot</div>
-                      </div>
-                    )}
-                  </For>
-                </div>
+                <Show when={plan().mode === 'simple'}>
+                  <div class={styles.lifestylePair}>
+                    <For each={primaryLifestyles()}>
+                      {(life) => (
+                        <div>
+                          <div class={styles.lifeKey}>{life.label}</div>
+                          <div class={styles.lifeVal}>
+                            {wholeMoney(life.monthlySpendToday)} / mo
+                          </div>
+                          <div class={styles.lifeSub}>{compactMoney(life.targetToday)} pot</div>
+                        </div>
+                      )}
+                    </For>
+                  </div>
+                </Show>
+
+                <Show when={plan().mode === 'advanced'}>
+                  <fieldset class={styles.lifestylesSection} data-test-id="retirement-lifestyles">
+                    <legend class={styles.lifestylesLegend}>Retirement lifestyles</legend>
+                    <div class={styles.lifestyleList}>
+                      <Index each={plan().lifestyles}>
+                        {(lifestyle, i) => (
+                          <div class={styles.lifestyleRow}>
+                            <Field
+                              form={form}
+                              name={`lifestyles.${i}.label`}
+                              label="Lifestyle name"
+                              class={styles.lifestyleField}
+                              labelClass={styles.visuallyHidden}
+                            >
+                              {(control) => (
+                                <input
+                                  {...control}
+                                  type="text"
+                                  class={styles.numInput}
+                                  aria-label="Lifestyle name"
+                                  value={lifestyle().label}
+                                  onInput={(e) => {
+                                    updateLifestyle(lifestyle().id, {
+                                      label: e.currentTarget.value,
+                                    })
+                                  }}
+                                />
+                              )}
+                            </Field>
+                            <Field
+                              form={form}
+                              name={`lifestyles.${i}.monthlySpendToday`}
+                              label="Monthly spending in today's money"
+                              class={styles.lifestyleField}
+                              labelClass={styles.visuallyHidden}
+                            >
+                              {(control) => (
+                                <NumberField
+                                  id={control.id}
+                                  ariaInvalid={control['aria-invalid']}
+                                  ariaDescribedBy={control['aria-describedby']}
+                                  step="0.01"
+                                  class={styles.numInput}
+                                  ariaLabel="Monthly spending in today's money"
+                                  value={lifestyle().monthlySpendToday}
+                                  onChange={(v) => {
+                                    updateLifestyle(lifestyle().id, {
+                                      monthlySpendToday: v,
+                                    })
+                                  }}
+                                />
+                              )}
+                            </Field>
+                            <button
+                              type="button"
+                              class={`${styles.iconAction} ${styles.removeLifestyleBtn}`}
+                              aria-label="Remove lifestyle"
+                              disabled={activeIsReadOnly() || plan().lifestyles.length === 1}
+                              onClick={() => {
+                                removeLifestyle(lifestyle().id)
+                              }}
+                            >
+                              <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
+                                <path
+                                  d="M6 6l12 12M18 6L6 18"
+                                  fill="none"
+                                  stroke="currentColor"
+                                  stroke-width="2"
+                                  stroke-linecap="round"
+                                />
+                              </svg>
+                            </button>
+                          </div>
+                        )}
+                      </Index>
+                    </div>
+                    <button
+                      type="button"
+                      class={`${shell.btnSecondary} ${styles.addLifestyleBtn}`}
+                      data-test-id="retirement-add-lifestyle"
+                      disabled={activeIsReadOnly()}
+                      onClick={addLifestyle}
+                    >
+                      Add a lifestyle
+                    </button>
+                  </fieldset>
+                </Show>
 
                 <Writable>
                   <SubmitButton
