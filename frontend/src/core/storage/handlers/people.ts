@@ -212,7 +212,7 @@ export async function computeLocalPeopleLoansNetWorth(
     ? preloadedTxns.some((t) => selectedSet.has(Number(t.profile_id)) && isCrossProfileLoanLeg(t))
     : false
 
-  if (!hasAnyLoanCategory && !hasPreloadedCrossLeg) {
+  if (!hasAnyLoanCategory && preloadedTxns && !hasPreloadedCrossLeg) {
     return undefined
   }
 

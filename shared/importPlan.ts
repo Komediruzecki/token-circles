@@ -2166,6 +2166,16 @@ export function planImport(
           ? 'to'
           : null;
     const category = kind === 'move' ? null : categoryKeyOf(row.categoryName);
+    const isLoan = category !== null && loanCategory(category);
+    const extractedPerson =
+      isLoan && (row.type === 'expense' || row.type === 'income')
+        ? extractLoanPersonName({
+            type: row.type,
+            person: row.row.person,
+            beneficiary: row.row.beneficiary,
+            payor: row.row.payor,
+          })
+        : null;
     return {
       ref: `i${row.index}`,
       incoming: true,
@@ -2186,7 +2196,8 @@ export function planImport(
       category,
       // A held sub-account row is one leg of a move by its wording, whatever its category counts.
       categoryExcluded: row.held || (category !== null && excludedCategory(category)),
-      categoryLoan: category !== null && loanCategory(category),
+      categoryLoan: isLoan,
+      personKey: extractedPerson ? personNameKey(extractedPerson) : null,
       transferSignal: row.held || signalled(row.description, row.row.beneficiary, row.row.payor),
       rank: [
         1,
@@ -2217,6 +2228,7 @@ export function planImport(
       transactions: catalog.transactions,
       sources: catalog.sources ?? [],
       categories: catalog.categories,
+      people: catalog.people ?? [],
       transferRules: rules,
       defaultCurrency,
       dayRange: {
@@ -2556,7 +2568,19 @@ export function planImport(
   }
   const plannedPeople: PlannedPerson[] = [];
   const plannedPeopleByKey = new Map<string, PlannedPerson>();
-  const runningOpen = new Map<string, number>();
+
+  // Index existing stored loan rows by (personKey, currency) with dates so importing historical
+  // statements interleaves chronologically rather than treating every older row as occurring after
+  // later repayments.
+  type LoanTimelineEntry = {
+    date: string;
+    isIncoming: boolean;
+    orderId: number;
+    type: 'expense' | 'income';
+    amount: number;
+    explicitRole: LoanRole | null;
+  };
+  const storedLoanTimeline = new Map<string, LoanTimelineEntry[]>();
   for (const stored of catalog.transactions) {
     if (typeof stored.transfer_group_id === 'string' && stored.transfer_group_id !== '') continue;
     if (typeof stored.person_id !== 'number') continue;
@@ -2565,13 +2589,21 @@ export function planImport(
     if (!cat || !excludedFlag(cat.holds_loans)) continue;
     const pKey = existingPersonKeyById.get(stored.person_id);
     if (!pKey) continue;
+    const sType = text(stored.type);
+    if (sType !== 'expense' && sType !== 'income') continue;
     const curr = currencyOf(stored.currency, defaultCurrency);
     const openKey = `${pKey}\x00${curr}`;
-    const prev = runningOpen.get(openKey) ?? 0;
-    runningOpen.set(
-      openKey,
-      prev + loanRowDelta(text(stored.type), Math.abs(Number(stored.amount) || 0))
-    );
+    const entry: LoanTimelineEntry = {
+      date: readImportDate(stored.date) || text(stored.date),
+      isIncoming: false,
+      orderId: typeof stored.id === 'number' ? stored.id : 0,
+      type: sType,
+      amount: Math.abs(Number(stored.amount) || 0),
+      explicitRole: null,
+    };
+    const list = storedLoanTimeline.get(openKey);
+    if (list) list.push(entry);
+    else storedLoanTimeline.set(openKey, [entry]);
   }
 
   const madeByKey = new Map(toMake.map((c) => [c.key, c]));
@@ -2590,6 +2622,7 @@ export function planImport(
     .filter(isLoanRow)
     .sort((a, b) => a.date.localeCompare(b.date) || a.index - b.index);
 
+  const incomingByBucket = new Map<string, LoanTimelineEntry[]>();
   for (const row of survivingLoanRows) {
     const flowType = row.type as 'expense' | 'income';
     const rawName = extractLoanPersonName({
@@ -2634,10 +2667,37 @@ export function planImport(
     }
 
     const openKey = `${pKey}\x00${row.currency}`;
-    const openBefore = runningOpen.get(openKey) ?? 0;
-    const role = explicitRole ?? inferLoanRole(flowType, openBefore);
-    loanRoleByIndex.set(row.index, role);
-    runningOpen.set(openKey, openBefore + loanRowDelta(flowType, row.amount));
+    const entry: LoanTimelineEntry = {
+      date: row.date,
+      isIncoming: true,
+      orderId: row.index,
+      type: flowType,
+      amount: row.amount,
+      explicitRole,
+    };
+    const bucket = incomingByBucket.get(openKey);
+    if (bucket) bucket.push(entry);
+    else incomingByBucket.set(openKey, [entry]);
+  }
+
+  for (const [openKey, incomingEntries] of incomingByBucket) {
+    const combined: LoanTimelineEntry[] = [
+      ...(storedLoanTimeline.get(openKey) ?? []),
+      ...incomingEntries,
+    ].sort((a, b) => {
+      const cmp = a.date.localeCompare(b.date);
+      if (cmp !== 0) return cmp;
+      if (a.isIncoming !== b.isIncoming) return a.isIncoming ? 1 : -1;
+      return a.orderId - b.orderId;
+    });
+    let open = 0;
+    for (const item of combined) {
+      if (item.isIncoming) {
+        const role = item.explicitRole ?? inferLoanRole(item.type, open);
+        loanRoleByIndex.set(item.orderId, role);
+      }
+      open += loanRowDelta(item.type, item.amount);
+    }
   }
   unnamedLoanIndices.sort((a, b) => a - b);
 

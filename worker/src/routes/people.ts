@@ -482,6 +482,20 @@ async function validateLinkedProfile(
   }
 }
 
+function rethrowUniqueConflict(err: unknown, attemptedName?: string): never {
+  const msg = err instanceof Error ? err.message : String(err);
+  if (/UNIQUE constraint failed/i.test(msg)) {
+    if (/linked_profile_id/i.test(msg)) {
+      throw new HttpError(409, PERSON_MESSAGES.linkedProfileTaken, {
+        linked_profile_id: PERSON_MESSAGES.linkedProfileTaken,
+      });
+    }
+    const fields = personNameTaken(attemptedName ?? 'that person');
+    throw new HttpError(409, summarizeFields(fields), fields);
+  }
+  throw err;
+}
+
 // ── GET /api/people ───────────────────────────────────────────────────────────
 peopleRoutes.get('/api/people', requireAuth, async (c) => {
   const pid = await getProfileId(c);
@@ -508,15 +522,20 @@ peopleRoutes.post('/api/people', requireAuth, async (c) => {
 
   await validateLinkedProfile(c.env.DB, c.get('userId'), pid, input.linked_profile_id);
 
-  const res = await db.run(
-    c.env.DB,
-    'INSERT INTO people (profile_id, name, name_key, note, linked_profile_id) VALUES (?, ?, ?, ?, ?)',
-    pid,
-    input.name,
-    key,
-    input.note,
-    input.linked_profile_id
-  );
+  let res: D1Result;
+  try {
+    res = await db.run(
+      c.env.DB,
+      'INSERT INTO people (profile_id, name, name_key, note, linked_profile_id) VALUES (?, ?, ?, ?, ?)',
+      pid,
+      input.name,
+      key,
+      input.note,
+      input.linked_profile_id
+    );
+  } catch (err) {
+    rethrowUniqueConflict(err, input.name);
+  }
   const created = await db.first<PersonRecord>(
     c.env.DB,
     'SELECT id, profile_id, name, name_key, note, linked_profile_id, created_at, updated_at FROM people WHERE id = ? AND profile_id = ?',
@@ -596,11 +615,15 @@ peopleRoutes.put('/api/people/:id', requireAuth, async (c) => {
   if (updates.length > 0) {
     updates.push("updated_at = datetime('now')");
     params.push(personId, pid);
-    await db.run(
-      c.env.DB,
-      `UPDATE people SET ${updates.join(', ')} WHERE id = ? AND profile_id = ?`,
-      ...params
-    );
+    try {
+      await db.run(
+        c.env.DB,
+        `UPDATE people SET ${updates.join(', ')} WHERE id = ? AND profile_id = ?`,
+        ...params
+      );
+    } catch (err) {
+      rethrowUniqueConflict(err, patch.name ?? existing.name);
+    }
   }
 
   const updated = await db.first<PersonRecord>(

@@ -250,7 +250,6 @@ describe('PeoplePage', () => {
       updated: 1,
       person_id: 1,
       person_name: 'Ana',
-      created_person: false,
     })
 
     const host = document.createElement('div')
@@ -271,5 +270,49 @@ describe('PeoplePage', () => {
     await flush()
 
     expect(markSpy).toHaveBeenCalledWith({ ids: [201], person_id: 1 })
+  })
+
+  it('excludes totals-only (household_summary) profiles from linkableProfiles (M5)', async () => {
+    const { setProfiles } = await import('../../../core/appStore')
+    localStorage.setItem('currentProfileId', '1')
+    setProfiles([
+      {
+        id: 1,
+        name: 'My Profile',
+        created_at: '2026-01-01',
+        is_owner: true,
+      },
+      {
+        id: 2,
+        name: 'Partner Full',
+        created_at: '2026-01-01',
+        is_owner: false,
+        visibility: 'household_shared',
+      },
+      {
+        id: 3,
+        name: 'Partner Totals Only',
+        created_at: '2026-01-01',
+        is_owner: false,
+        visibility: 'household_summary',
+      },
+    ])
+
+    window.location.hash = '#people'
+    const host = document.createElement('div')
+    document.body.append(host)
+    disposers.push(render(() => <PeoplePage />, host))
+    await flush()
+
+    host.querySelector<HTMLButtonElement>('[data-test-id="add-person-btn"]')!.click()
+    await flush()
+
+    const options = Array.from(
+      host.querySelectorAll<HTMLOptionElement>(
+        '[data-test-id="person-linked-profile-select"] option'
+      )
+    ).map((o) => o.textContent)
+    expect(options).toContain('Partner Full')
+    expect(options).not.toContain('Partner Totals Only')
   })
 })

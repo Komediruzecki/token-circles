@@ -765,6 +765,7 @@ transactionsRoutes.put('/api/transactions/bulk', requireAuth, async (c) => {
     const typeChanging = Object.prototype.hasOwnProperty.call(data, 'type');
     const categoryChanging = Object.prototype.hasOwnProperty.call(data, 'category_id');
     const newType = typeChanging ? String(data.type) : null;
+    let clearedPersonAndRole = false;
     if (typeChanging) {
       updates.push('transfer_account_id = NULL');
     }
@@ -775,6 +776,17 @@ transactionsRoutes.put('/api/transactions/bulk', requireAuth, async (c) => {
           : parseInt(data.category_id, 10);
       if (!(await categoryHoldsLoans(c.env.DB, targetCatId, pid))) {
         updates.push('person_id = NULL', 'loan_role = NULL');
+        clearedPersonAndRole = true;
+      }
+    }
+    if (typeChanging && newType && !clearedPersonAndRole) {
+      if (newType === 'transfer' || newType === 'deduction') {
+        updates.push('person_id = NULL', 'loan_role = NULL');
+        clearedPersonAndRole = true;
+      } else if (newType === 'income') {
+        updates.push("loan_role = CASE WHEN loan_role = 'lent' THEN NULL ELSE loan_role END");
+      } else if (newType === 'expense') {
+        updates.push("loan_role = CASE WHEN loan_role = 'borrowed' THEN NULL ELSE loan_role END");
       }
     }
     const affectedCategories = new Set<number>();
@@ -1052,14 +1064,15 @@ transactionsRoutes.post('/api/transactions/mark-loan', requireAuth, async (c) =>
     resolvedPerson = await findOrCreatePerson(c.env.DB, pid, b.person_name);
   }
 
-  // Ensure default loan categories only for rows not already in a loan category.
+  // Ensure default loan categories sequentially so creating both expense and income loan categories
+  // on a profile with none picks distinct non-clashing names instead of racing on 'Borrowed'.
   const needsExpenseCat = rows.some((r) => r.type === 'expense' && !r.category_holds_loans);
   const needsIncomeCat = rows.some((r) => r.type === 'income' && !r.category_holds_loans);
-  const [expenseLoanCatId, incomeLoanCatId, baseCurrency] = await Promise.all([
-    needsExpenseCat ? ensureLoanCategory(c.env.DB, pid, 'expense') : Promise.resolve(null),
-    needsIncomeCat ? ensureLoanCategory(c.env.DB, pid, 'income') : Promise.resolve(null),
-    configuredBaseCurrency(c.env.DB, pid),
-  ]);
+  const expenseLoanCatId = needsExpenseCat
+    ? await ensureLoanCategory(c.env.DB, pid, 'expense')
+    : null;
+  const incomeLoanCatId = needsIncomeCat ? await ensureLoanCategory(c.env.DB, pid, 'income') : null;
+  const baseCurrency = await configuredBaseCurrency(c.env.DB, pid);
   const fallbackCurrency = baseCurrency ?? 'EUR';
 
   // Determine roles chronologically against existing rows for the resolved person.

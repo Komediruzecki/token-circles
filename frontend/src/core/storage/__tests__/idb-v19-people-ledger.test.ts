@@ -8,6 +8,7 @@
  */
 import { deleteDB, openDB } from 'idb'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { validateBackupForLocalRestore } from '../backup'
 import { createV12Schema } from './v12Schema'
 import type { IDBPDatabase } from 'idb'
 
@@ -208,5 +209,169 @@ describe('the v19 upgrade', () => {
     const movedBorrow = await upgraded.get('transactions', 102)
     expect(movedReimb.category_id).toBe(loanIncomeCat.id)
     expect(movedBorrow.category_id).toBe(loanExpenseCat.id)
+  })
+
+  it('validates and sanitizes people/loans on local backup restore (C3) and clears linked_profile_id on profile delete (M2)', async () => {
+    const upgraded = await openWithTodaysCode()
+    const { IndexedDBAdapter } = await import('../idb.js')
+    const adapter = new IndexedDBAdapter()
+
+    const makeBackup = () => ({
+      version: '3.0.0',
+      export_date: '2026-05-10T00:00:00.000Z',
+      storage_mode: 'serverless' as const,
+      profiles: [
+        { id: 1, name: 'Main' },
+        { id: 2, name: 'Partner' },
+      ],
+      categories: [
+        {
+          id: 10,
+          profile_id: 1,
+          name: 'Loans',
+          type: 'expense',
+          color: '#f59e0b',
+          icon: 'arrow-left-right',
+          holds_loans: true,
+          exclude_from_totals: false,
+        },
+      ],
+      people: [
+        { id: 100, profile_id: 1, name: 'Ana', note: '', linked_profile_id: 2 },
+        { id: 101, profile_id: 1, name: 'Ben', note: '', linked_profile_id: 2 },
+        { id: 102, profile_id: 1, name: 'Self', note: '', linked_profile_id: 1 },
+        { id: 200, profile_id: 2, name: 'PartnerFriend', note: '', linked_profile_id: null },
+      ],
+      accounts: [
+        {
+          id: 20,
+          profile_id: 1,
+          name: 'Checking',
+          type: 'giro',
+          currency: 'EUR',
+          balance: 500,
+          starting_balance: 500,
+        },
+      ],
+      transactions: [
+        {
+          id: 30,
+          profile_id: 1,
+          account_id: 20,
+          category_id: 10,
+          type: 'expense',
+          amount: 50,
+          amount_local: 50,
+          currency: 'EUR',
+          date: '2026-05-01',
+          description: 'Loan to Ana',
+          person_id: '100',
+          loan_role: '',
+        },
+      ],
+      budgets: [],
+      goals: [],
+      loans: [],
+      settings: {},
+    })
+
+    // Cross-profile person_id is rejected.
+    const cross = makeBackup()
+    cross.transactions[0]!.person_id = '200'
+    expect(() => {
+      validateBackupForLocalRestore(cross)
+    }).toThrow(/another profile/i)
+
+    // Invalid loan_role is rejected.
+    const badRole = makeBackup()
+    badRole.transactions[0]!.loan_role = 'gifted'
+    expect(() => {
+      validateBackupForLocalRestore(badRole)
+    }).toThrow(/loan_role/i)
+
+    // Valid backup restores cleanly: string person_id remaps, blank loan_role -> null,
+    // self/duplicate linked_profile_id cleared, holds_loans keeps exclude_from_totals = true.
+    const valid = makeBackup()
+    validateBackupForLocalRestore(valid)
+    await adapter.importData(valid as unknown as Parameters<typeof adapter.importData>[0])
+
+    const profiles = (await upgraded.getAll('profiles')) as Array<{ id: number; name: string }>
+    const mainPid = profiles.find((p) => p.name === 'Main')!.id
+    const partnerPid = profiles.find((p) => p.name === 'Partner')!.id
+
+    const cats = (await upgraded.getAllFromIndex('categories', 'by_profile', mainPid)) as Array<
+      Record<string, unknown>
+    >
+    expect(cats).toHaveLength(1)
+    expect(cats[0]!.holds_loans).toBe(true)
+    expect(cats[0]!.exclude_from_totals).toBe(true)
+
+    const people = (await upgraded.getAllFromIndex('people', 'by_profile', mainPid)) as Array<
+      Record<string, unknown>
+    >
+    const ana = people.find((p) => p.name === 'Ana')!
+    const ben = people.find((p) => p.name === 'Ben')!
+    const self = people.find((p) => p.name === 'Self')!
+    expect(ana.linked_profile_id).toBe(partnerPid)
+    expect(ben.linked_profile_id).toBeNull()
+    expect(self.linked_profile_id).toBeNull()
+
+    const txs = (await upgraded.getAllFromIndex('transactions', 'by_profile', mainPid)) as Array<
+      Record<string, unknown>
+    >
+    expect(txs).toHaveLength(1)
+    expect(txs[0]!.person_id).toBe(ana.id)
+    expect(txs[0]!.loan_role).toBeNull()
+
+    // M2: deleting Partner profile clears Ana's linked_profile_id to null (matching D1 ON DELETE SET NULL).
+    await adapter.clearProfileData([partnerPid], { deleteProfiles: true })
+    const anaAfterDelete = (await upgraded.get('people', ana.id as number)) as Record<
+      string,
+      unknown
+    >
+    expect(anaAfterDelete.linked_profile_id).toBeNull()
+  })
+
+  it('computeLocalPeopleLoansNetWorth scans cross-profile loan legs when preloaded.txns is omitted (M6)', async () => {
+    const upgraded = await openWithTodaysCode()
+    const { computeLocalPeopleLoansNetWorth } = await import('../handlers/people')
+
+    await upgraded.put('profiles', { id: 1, name: 'Main' })
+    await upgraded.put('profiles', { id: 2, name: 'Partner' })
+    // Deliberately seed cross-profile borrowed transfer legs WITHOUT any holds_loans category.
+    await upgraded.put('transactions', {
+      id: 501,
+      profile_id: 1,
+      account_id: 1,
+      category_id: null,
+      type: 'expense',
+      amount: 75,
+      amount_local: 75,
+      currency: 'EUR',
+      date: '2026-05-05',
+      description: 'Lent to Partner',
+      transfer_group_id: 'grp-m6',
+      transfer_role: 'borrowed',
+    })
+    await upgraded.put('transactions', {
+      id: 502,
+      profile_id: 2,
+      account_id: 2,
+      category_id: null,
+      type: 'income',
+      amount: 75,
+      amount_local: 75,
+      currency: 'EUR',
+      date: '2026-05-05',
+      description: 'Borrowed from Main',
+      transfer_group_id: 'grp-m6',
+      transfer_role: 'borrowed',
+    })
+
+    const result = await computeLocalPeopleLoansNetWorth([1])
+    expect(result).toBeDefined()
+    expect(result?.owedToYou).toBe(75)
+    expect(result?.youOwe).toBe(0)
+    expect(result?.net).toBe(75)
   })
 })

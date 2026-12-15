@@ -155,6 +155,15 @@ describe('People Ledger UI integrations', () => {
     expect(host.querySelector('[data-test-id="tx-loan-fields"]')).not.toBeNull()
     expect(host.querySelector('[data-test-id="tx-person"]')).not.toBeNull()
     expect(txForm.values.loan_role).toBe('lent')
+
+    // M7: picking "+ New person..." opens inline input, and switching type resets creatingPerson.
+    const personSelect = host.querySelector<HTMLSelectElement>('[data-test-id="tx-person"]')!
+    personSelect.value = '__new__'
+    personSelect.dispatchEvent(new Event('change', { bubbles: true }))
+    expect(host.querySelector('[data-test-id="tx-person-new-input"]')).not.toBeNull()
+
+    txForm.set('type', 'income')
+    expect(host.querySelector('[data-test-id="tx-person-new-input"]')).toBeNull()
   })
 
   it('categoryForm keeps exclude_from_totals enabled when holds_loans is turned on', () => {

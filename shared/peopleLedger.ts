@@ -835,7 +835,8 @@ export function extractLoanPersonName(row: {
   beneficiary?: unknown;
   payor?: unknown;
 }): string | null {
-  const clean = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
+  const clean = (v: unknown): string =>
+    typeof v === 'string' ? v.trim().slice(0, PERSON_NAME_MAX).trim() : '';
   const explicit = clean(row.person);
   if (explicit) return explicit;
   const primary = row.type === 'expense' ? clean(row.beneficiary) : clean(row.payor);

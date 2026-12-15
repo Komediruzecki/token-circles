@@ -100,6 +100,7 @@ async function seedProfile(profileId: number, includeReceipt = true): Promise<vo
   const transactionId = profileId * 10 + 3;
   const loanId = profileId * 10 + 4;
   const tagId = profileId * 10 + 5;
+  const personId = profileId * 10 + 6;
   const receiptPath = `receipts/${profileId}.txt`;
 
   await env.DB.batch([
@@ -110,11 +111,11 @@ async function seedProfile(profileId: number, includeReceipt = true): Promise<vo
       "INSERT INTO accounts (id, profile_id, name, type, currency, balance, starting_balance) VALUES (?, ?, ?, 'giro', 'EUR', 100, 100)"
     ).bind(accountId, profileId, `Account ${profileId}`),
     env.DB.prepare(
-      "INSERT INTO people (profile_id, name, name_key, note) VALUES (?, ?, ?, '')"
-    ).bind(profileId, `Person ${profileId}`, `person ${profileId}`),
+      "INSERT INTO people (id, profile_id, name, name_key, note) VALUES (?, ?, ?, ?, '')"
+    ).bind(personId, profileId, `Person ${profileId}`, `person ${profileId}`),
     env.DB.prepare(
-      "INSERT INTO transactions (id, profile_id, description, amount, date, category_id, account_id) VALUES (?, ?, 'Tx', 10, '2026-07-01', ?, ?)"
-    ).bind(transactionId, profileId, categoryId, accountId),
+      "INSERT INTO transactions (id, profile_id, description, amount, date, category_id, account_id, person_id) VALUES (?, ?, 'Tx', 10, '2026-07-01', ?, ?, ?)"
+    ).bind(transactionId, profileId, categoryId, accountId, personId),
     env.DB.prepare(
       'INSERT INTO account_balance_history (account_id, balance) VALUES (?, 100)'
     ).bind(accountId),

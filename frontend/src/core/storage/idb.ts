@@ -31,6 +31,7 @@ import {
   loanCategoryDefaults,
   personNameKey,
   pickLoanCategoryName,
+  readLoanRole,
 } from '../../../../shared/peopleLedger'
 import { distinctProfileNames } from '../../../../shared/profileSchema'
 import {
@@ -1119,7 +1120,16 @@ export class IndexedDBAdapter implements StorageAdapter {
       const store = tx.objectStore(storeName)
       const rows = (await store.getAll()) as Array<Record<string, unknown>>
       for (const row of rows) {
-        if (pidSet.has(row.profile_id as number)) await store.delete(row.id as number)
+        if (pidSet.has(row.profile_id as number)) {
+          await store.delete(row.id as number)
+        } else if (
+          options.deleteProfiles &&
+          storeName === PEOPLE_STORE &&
+          typeof row.linked_profile_id === 'number' &&
+          pidSet.has(row.linked_profile_id)
+        ) {
+          await store.put({ ...row, linked_profile_id: null })
+        }
       }
     }
 
@@ -2355,23 +2365,46 @@ export class IndexedDBAdapter implements StorageAdapter {
         return record
       }
 
+      const truthyFlag = (value: unknown): boolean =>
+        value === true || value === 1 || value === '1' || value === 'true'
       if (data.categories)
-        for (const category of data.categories)
-          await tx.objectStore('categories').add(remap(category))
+        for (const category of data.categories) {
+          const holdsLoans = truthyFlag(category.holds_loans)
+          await tx.objectStore('categories').add(
+            remap({
+              ...category,
+              holds_loans: holdsLoans,
+              exclude_from_totals: holdsLoans || truthyFlag(category.exclude_from_totals),
+            })
+          )
+        }
       const personIdMap = new Map<number, number>()
+      const seenLinkedByProfile = new Map<number, Set<number>>()
       if (Array.isArray(data.people) && stores.includes(PEOPLE_STORE)) {
         const peopleStore = tx.objectStore(PEOPLE_STORE)
         const now = new Date().toISOString()
         for (const person of data.people) {
           const oldId = Number(person.id)
           const name = typeof person.name === 'string' ? person.name.trim() : ''
+          const remapped = remap(person)
+          const newProfileId = Number(remapped.profile_id)
           const oldLinked = person.linked_profile_id
-          const linkedProfileId =
+          let linkedProfileId =
             oldLinked === null || oldLinked === undefined || oldLinked === ''
               ? null
               : (profileIdMap.get(Number(oldLinked)) ?? null)
+          if (linkedProfileId === newProfileId) linkedProfileId = null
+          if (linkedProfileId !== null) {
+            let seen = seenLinkedByProfile.get(newProfileId)
+            if (!seen) {
+              seen = new Set<number>()
+              seenLinkedByProfile.set(newProfileId, seen)
+            }
+            if (seen.has(linkedProfileId)) linkedProfileId = null
+            else seen.add(linkedProfileId)
+          }
           const row: Record<string, unknown> = {
-            ...remap(person),
+            ...remapped,
             name,
             name_key: personNameKey(name),
             note: typeof person.note === 'string' ? person.note : '',
@@ -2420,13 +2453,17 @@ export class IndexedDBAdapter implements StorageAdapter {
       if (data.transactions) {
         for (const transaction of data.transactions) {
           const id = transaction.id
+          const rawPersonId: unknown = transaction.person_id
+          const mappedPersonId =
+            rawPersonId === null || rawPersonId === undefined || rawPersonId === ''
+              ? null
+              : (personIdMap.get(Number(rawPersonId)) ?? null)
+          const parsedLoanRole = readLoanRole(transaction.loan_role)
+          const normalizedLoanRole = 'value' in parsedLoanRole ? parsedLoanRole.value : null
           const row = remap({
             ...transaction,
-            person_id:
-              transaction.person_id === null || transaction.person_id === undefined
-                ? null
-                : (personIdMap.get(transaction.person_id) ?? null),
-            loan_role: transaction.loan_role ?? null,
+            person_id: mappedPersonId,
+            loan_role: normalizedLoanRole,
             tag_ids: tagsByTransaction.get(id) ?? transaction.tag_ids ?? [],
           })
           const storedId = (await tx.objectStore('transactions').add(row)) as number
