@@ -14,11 +14,21 @@ import appSrc from '../../App.tsx?raw'
 import { addButtonStep } from '../../components/OrbitAdd/orbitAddTour'
 import routerSrc from '../../router.tsx?raw'
 import {
+  endSpotlight,
+  nextSpotlightStep,
+  prevSpotlightStep,
   provideRestep,
+  setSpotlightActive,
+  setSpotlightStep,
   setTourSteps,
+  skipCurrentSpotlightStep,
+  skippedSpotlightSteps,
   SPOTLIGHT_TOURS,
+  spotlightActive,
+  spotlightStep,
   tourKeyAction,
   tourSteps,
+  visibleStepProgress,
 } from '../spotlightStore'
 import type { SpotlightStep } from '../spotlightStore'
 
@@ -44,6 +54,40 @@ const componentSources = import.meta.glob(
 const domKeys = new Set<string>()
 for (const src of Object.values(componentSources)) {
   for (const m of src.matchAll(/(?:data-tour|tourAnchor)="([a-z0-9-]+)"/g)) domKeys.add(m[1]!)
+}
+
+// Superseded legacy files still on disk that router.tsx no longer mounts. Every tour anchor must
+// exist in the active component tree, never solely in these unrouted legacy files.
+const routedFiles = new Set<string>()
+for (const m of routerSrc.matchAll(/import\('\.\/(features\/[^']+\.tsx)'\)/g)) {
+  routedFiles.add(`../../${m[1]}`)
+}
+const unroutedLegacyFiles = new Set<string>([
+  '../../features/Accounts.tsx',
+  '../../features/Analytics.tsx',
+  '../../features/Bills.tsx',
+  '../../features/Budgets.tsx',
+  '../../features/Categories.tsx',
+  '../../features/CompoundInterestCalculator.tsx',
+  '../../features/Counterparties.tsx',
+  '../../features/Dashboard.tsx',
+  '../../features/EmergencyFundCalculator.tsx',
+  '../../features/Goals.tsx',
+  '../../features/Portfolio.tsx',
+  '../../features/RentBuyCalculator.tsx',
+  '../../features/Retirement.tsx',
+  '../../features/RetirementPlanner.tsx',
+  '../../features/Transactions.tsx',
+  '../../components/FilterBar.tsx',
+  '../../components/TransactionTable.tsx',
+])
+
+const activeDomKeys = new Set<string>()
+for (const [path, src] of Object.entries(componentSources)) {
+  if (unroutedLegacyFiles.has(path) && !routedFiles.has(path)) continue
+  for (const m of src.matchAll(/(?:data-tour|tourAnchor)="([a-z0-9-]+)"/g)) {
+    activeDomKeys.add(m[1]!)
+  }
 }
 
 // Valid route names, parsed straight from the router's `pages` map.
@@ -135,12 +179,36 @@ describe('spotlight tours', () => {
     ).toEqual([])
   })
 
-  it('every step has a meaningful title and description', () => {
+  it('every step anchor exists in active routed page sources (not solely in unrouted legacy files)', () => {
+    expect(routedFiles.size).toBeGreaterThan(10)
+    const missing = allSteps
+      .filter((s) => {
+        const key = keyOf(s.targetSelector)
+        return !key || !activeDomKeys.has(key)
+      })
+      .map((s) => `${s.tour} / "${s.title}" -> ${s.targetSelector}`)
+    expect(
+      missing,
+      `anchors missing from active pages (found only in unrouted legacy components):\n${missing.join('\n')}`
+    ).toEqual([])
+  })
+
+  it('every step has a meaningful title and description without em dashes', () => {
     for (const s of allSteps) {
       expect(s.title.trim().length, `${s.tour} / step title`).toBeGreaterThan(0)
       expect(s.description.trim().length, `${s.tour} / "${s.title}" description`).toBeGreaterThan(
         10
       )
+      expect(s.title, `${s.tour} / title has no em dash`).not.toContain('—')
+      expect(s.description, `${s.tour} / "${s.title}" description has no em dash`).not.toContain(
+        '—'
+      )
+      if (s.emptyDescription) {
+        expect(
+          s.emptyDescription,
+          `${s.tour} / "${s.title}" emptyDescription has no em dash`
+        ).not.toContain('—')
+      }
     }
   })
 
@@ -276,5 +344,90 @@ describe('tourKeyAction', () => {
     for (const key of ['a', 'Tab', 'ArrowUp', 'ArrowDown', ' ', 'Backspace']) {
       expect(tourKeyAction(key, free), key).toBeNull()
     }
+  })
+})
+
+describe('visibleStepProgress and directional skipping', () => {
+  const mk = (id: string): SpotlightStep => ({
+    title: id,
+    description: `Step ${id} description text.`,
+    targetSelector: `[data-tour="${id}"]`,
+    requiredPage: 'dashboard',
+  })
+
+  afterEach(() => {
+    endSpotlight()
+  })
+
+  it('computes honest sequential step numbers when steps are skipped', () => {
+    expect(visibleStepProgress(0, 4, new Set())).toEqual({
+      current: 1,
+      total: 4,
+      hasPrev: false,
+      hasNext: true,
+    })
+    expect(visibleStepProgress(2, 4, new Set([1]))).toEqual({
+      current: 2,
+      total: 3,
+      hasPrev: true,
+      hasNext: true,
+    })
+    expect(visibleStepProgress(2, 4, new Set([0, 1]))).toEqual({
+      current: 1,
+      total: 2,
+      hasPrev: false,
+      hasNext: true,
+    })
+    expect(visibleStepProgress(2, 4, new Set([3]))).toEqual({
+      current: 3,
+      total: 3,
+      hasPrev: true,
+      hasNext: false,
+    })
+  })
+
+  it('skips forward when moving forward and skips backward when moving backward', () => {
+    setTourSteps([mk('a'), mk('b'), mk('c')])
+    setSpotlightStep(0)
+    setSpotlightActive(true)
+
+    nextSpotlightStep()
+    expect(spotlightStep()).toBe(1)
+
+    // Step 1 is unavailable while advancing forward -> skip to step 2.
+    skipCurrentSpotlightStep()
+    expect(spotlightStep()).toBe(2)
+    expect(skippedSpotlightSteps().has(1)).toBe(true)
+
+    // Stepping backward jumps directly over skipped step 1 back to step 0.
+    prevSpotlightStep()
+    expect(spotlightStep()).toBe(0)
+
+    // Stepping forward again jumps directly over skipped step 1 to step 2.
+    nextSpotlightStep()
+    expect(spotlightStep()).toBe(2)
+  })
+
+  it('finishes the tour cleanly when the last remaining step is skipped', () => {
+    setTourSteps([mk('a'), mk('b')])
+    setSpotlightStep(0)
+    setSpotlightActive(true)
+
+    nextSpotlightStep()
+    expect(spotlightStep()).toBe(1)
+    skipCurrentSpotlightStep()
+    expect(spotlightActive()).toBe(false)
+  })
+
+  it('falls back forward if step 0 is skipped while travelling backward', () => {
+    setTourSteps([mk('a'), mk('b'), mk('c')])
+    setSpotlightStep(1)
+    setSpotlightActive(true)
+
+    prevSpotlightStep()
+    expect(spotlightStep()).toBe(0)
+    skipCurrentSpotlightStep()
+    expect(spotlightStep()).toBe(1)
+    expect(spotlightActive()).toBe(true)
   })
 })
