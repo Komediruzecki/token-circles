@@ -11,19 +11,16 @@ The visual rules for the app, the about site and anything filmed or drawn for th
 [frontend/src/styles/themes/README.md](frontend/src/styles/themes/README.md); this file does not
 repeat them.
 
-Every rule below is marked one of three ways:
+Every rule below is marked one of two ways:
 
-- **Today**: the code on `main` follows it. Counts come from a census of `frontend/src` taken on
-  10 Dec 2026 (115 CSS files and the inline styles of 343 TSX files).
-- **Behind the redesign gate**: settled for phase one of the redesign and built behind one gate.
-  Once merged it shows on the dev build and PR previews; production does not get it until a later
-  release opens the gate. This covers the Orbit rail and type v2. Outside production, a link
-  carrying `?redesign=1` opens it and `?redesign=0` closes it, and the choice stays for later loads.
-- **Target**: the code does not follow it yet. The phase that brings it is named. Phase one is the
-  rail, type v2 and motion tokens; phase two is the page-by-page audit and restyle, the loan
-  comparison and the films.
+- **Today**: the code on `main` follows it. Legacy counts noted for context come from a census of
+  `frontend/src` taken on 10 Dec 2026 (115 CSS files and the inline styles of 343 TSX files) before
+  Waves 1 to 3 and removal of the redesign gate.
+- **Target**: the code does not follow it yet. The remaining follow-up scope is named alongside
+  each rule (for example, migrating PDF report TTF fonts, remaining legacy pages such as Housing
+  and Tags, and film assets).
 
-Never describe a Target or a gated rule as shipped.
+Never describe a Target rule as shipped.
 
 ## 1. Modes and dials
 
@@ -39,71 +36,42 @@ Never describe a Target or a gated rule as shipped.
 
 ## 2. Typography
 
-**Today.** Three families, declared once in the light theme's `:root` and shared by both themes:
+**Today (type v2).** Three families, declared once in `dawn-light.css` `:root` and shared by both
+themes:
 
-| Role    | Family                         | Weights loaded | Where                                                                                                                                      |
-| ------- | ------------------------------ | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| Text    | Inter (`--font-inter`)         | 400, 500, 600  | everything by default                                                                                                                      |
-| Display | Fraunces (`--font-display`)    | 600            | `h1` and `h2`, plus a few Dashboard and Savings Goals titles and figures (7 files name it); words in it take `--font-display-word-spacing` |
-| Mono    | JetBrains Mono (`--font-mono`) | 400, 500       | code and figures that ask for it (52 uses), and every table figure inside `.instrument-deck`                                               |
+| Role    | Family                         | Weights loaded | Why                                                                                                                                 |
+| ------- | ------------------------------ | -------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| Text    | IBM Plex Sans (`--font-inter`) | 400, 500, 600  | `I`, `l` and `1` are three different shapes at 13 px; its figures are tabular by default; the firmest small text on the navy ground |
+| Display | Jost (`--font-display`)        | 600            | its bowls are drawn on a circle, so the wordmark sits beside the ringed mark as a relative and the zeros of a total read as rings   |
+| Mono    | JetBrains Mono (`--font-mono`) | 400, 500       | code and figures that ask for it, and table figures inside `.instrument-deck`                                                       |
 
-The fonts are self-hosted through `@fontsource` packages (the app's CSP allows no font CDN).
+The fonts are self-hosted through `@fontsource` packages (the app's CSP allows no font CDN). A face
+for the app needs, in this order: tabular lining figures; clearly different `1 l I` and `0 O`; full
+Latin Extended (č ć ž š đ); an OFL licence with an `@fontsource` package.
 
-What the census found:
-
-- The code uses 47 distinct font sizes (in px, rem at 16 px); the target is seven. Half of all
-  1,309 font-size declarations (661) already sit on the target ramp. The most used are 13 px
-  (299), 14 px (255) and 12 px (251).
-- 10 distinct `font-weight` values; 536 of 629 uses are 400, 500 or 600. The rest are 700 (83),
-  650, 550, 800, `bold` and `bolder`.
-- 5 `font-family` declarations bypass the tokens (`monospace` and a system mono stack).
-- 67 `font-variant-numeric: tabular-nums` declarations. Not every money figure has one.
-- Charts do not follow the tokens: the chart worker names Inter literally, and charts drawn on the
-  main thread fall back to Chart.js's default family because nothing sets
-  `Chart.defaults.font.family`.
-- Each weight in use fetches two files, Latin and Latin Extended, whether or not the page shows an
-  extended letter: the per-subset `@font-face` rules carry no `unicode-range`, and of two rules for
-  one family and weight the one imported last is asked first. That is Latin Extended today, so it
-  is fetched every time and draws the few basic letters it also maps. Behind the gate the Latin
-  file is imported last: it is asked first, and Latin Extended is fetched only for a character
-  Latin lacks. Target, phase two: the same order for today's faces, so a page without č ć ž š đ
-  fetches one file per weight.
-- The arrow → is in neither Latin subset, so a system face draws it, today and behind the gate:
-  23 lines of the app's source show it, "View all →" among them. Target, phase two: an icon from
-  the app's set.
-
-**Behind the redesign gate (type v2).**
-
-| Role    | Family         | Weights       | Why                                                                                                                                 |
-| ------- | -------------- | ------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| Text    | IBM Plex Sans  | 400, 500, 600 | `I`, `l` and `1` are three different shapes at 13 px; its figures are tabular by default; the firmest small text on the navy ground |
-| Display | Jost           | 600           | its bowls are drawn on a circle, so the wordmark sits beside the ringed mark as a relative and the zeros of a total read as rings   |
-| Mono    | JetBrains Mono | 400, 500      | unchanged                                                                                                                           |
-
-A face for the app needs, in this order: tabular lining figures; clearly different `1 l I` and
-`0 O`; full Latin Extended (č ć ž š đ); an OFL licence with an `@fontsource` package.
-
-- Token names do not change. The gate swaps the values of `--font-inter` and `--font-display`, and
-  sets `--font-display-word-spacing` to zero (Jost's word space needs no help).
+- Token names stay `--font-inter`, `--font-display`, `--font-display-word-spacing` (`0em`, since
+  Jost's own space is already wider than Plex's) and `--font-mono`.
+- The Latin subset file is imported after Latin Extended in `styles/index.css`, so a page without
+  č ć ž š đ fetches one file per weight and Latin Extended loads only when a character needs it.
 - A font file is fetched only when its family is used, and no font is in the service worker's
-  precache. With the gate closed no Plex or Jost file is fetched.
-- PDF reports do not follow the gate. They embed Inter and Fraunces as TTF files for their own
-  text, and the worker that draws their charts loads the same Inter, so a report stays one
-  document. Target: reports change type in the release that opens the gate.
-- Plex draws weight 500 heavier than Inter does. Target, phase two: the page audit decides which
-  of the 151 uses of 500 become 400.
-- Codes a person may retype (an IBAN, a reference number, card digits) are set in the mono face,
-  whose zero is marked and whose `1`, `l` and `I` differ. The text face keeps a plain zero, since a
-  marked one would hurt amounts. Target, phase two.
+  precache.
+- Main-thread Chart.js charts draw in IBM Plex Sans via `chartFontDefaults.ts`.
+- PDF reports (`core/reportFonts.ts` and `workers/chartWorker.ts`) still embed Inter and Fraunces as
+  static TTF files so each generated PDF stays internally consistent. **Target:** migrate PDF report
+  TTFs to IBM Plex Sans and Jost in a follow-up PR and audit column wrapping.
+- The arrow `→` is in neither Latin subset, so a system face draws it where literal arrows remain.
+  **Target:** replace remaining literal arrows with an icon from the app's set.
+- Codes a person may retype (an IBAN, a reference number, card digits) use the mono face, whose zero
+  is marked and whose `1`, `l` and `I` differ. The text face keeps a plain zero, since a marked one
+  would hurt amounts.
 
-**Target (type v2, phase one behind the gate; phase two for every page):**
+**Ramp and numeric rules (Today on redesigned pages; Target on remaining legacy pages):**
 
 - The ramp is 12, 14, 16, 20, 24, 32 and 40 px. Nothing smaller than 12 px.
 - Weights 400, 500 and 600 only.
 - Figures in columns set `font-variant-numeric: tabular-nums`: tables, lists, tooltips and chart
   labels. A lone total in the display face keeps that face's own figures.
-- Headings stop being a serif moment: the display face is a geometric sans, and hierarchy comes
-  from size, weight and space.
+- Headings are geometric sans (`Jost 600`), not serif; hierarchy comes from size, weight and space.
 - Inputs stay at 16 px on touch screens, so focusing one never zooms the page (Today).
 
 ## 3. Colour
@@ -137,14 +105,12 @@ in words. A panel that opens over a page counts as its own view. A badge's face 
 keeps its band's metal; nothing beside it takes the warm accent.
 
 **Status badges are solid fills.** On Track, Over, Warning and the savings badges are a solid,
-darker fill with text in `--on-fill`. Today they are solid fills with white text; `--on-fill` and
-the darker fills arrive with the open accessibility fix (#694).
+darker fill with text in `--on-fill`. Today.
 
 **The sidebar is dark in both themes.** Today (`--sidebar-bg` is navy in both).
 
-**Sign-in screens stay dark** whatever the system theme. Today the sign-in and Create Profile
-dialogs are painted in the sidebar's navy in both themes; the full-screen sign-in gate follows the
-theme's ground. Target: the "signed out is dark" rule arrives with #694.
+**Sign-in screens stay dark** whatever the system theme, unless the browser stored `finance-theme`.
+Today (`themeFor` in `src/core/screenTheme.ts` and `public/theme-init.js`).
 
 **No hard-coded colours.** Components consume tokens only. Target, phase two: the census finds 250
 hard-coded colours (124 distinct) outside the theme files, and 231 more as `var()` fallbacks.
@@ -161,7 +127,7 @@ these:
 | Membership         | who or what belongs together                                         |
 | A place (the rail) | a token is a page, a group is an orbit, the moon marks where you are |
 
-The fourth meaning arrives with the Orbit rail, behind the redesign gate.
+All four meanings are shipped today.
 
 Rules:
 
@@ -184,12 +150,12 @@ The orbit components that exist today, and what each one means:
 | `AccountConstellation` (net worth as a core, accounts as satellites)                                    | Membership                         |
 | `SectionRail` (a page's sections as planets on the right edge, desktop only)                            | A place                            |
 | `OrbitSpinner`, `OrbitBootScreen`                                                                       | Loading, the one allowed exception |
+| `OrbitRail` tokens and moon                                                                             | A place                            |
+| `RailHousehold` chip (primary profile disc with a satellite per other profile in view)                  | Membership                         |
 | `Logo` (`LogoMark`: core, dashed ring, warm satellite)                                                  | The mark itself                    |
 
-Behind the redesign gate, the rail adds two: its tokens and the moon (A place) and the household
-chip, the primary profile's token with a satellite for each other profile in view (Membership).
-
-Open questions, settled in the phase two audit (each gets a meaning or goes):
+Remaining legacy decorative orbit components (Target: remove as Housing, Tags, and legacy pages
+finish cleanup):
 
 - `OrbitalAccent`: a decorative arc with three planets. No meaning.
 - `OrbitalDivider`: a section separator drawn as an arc with planets. No meaning.
@@ -227,29 +193,18 @@ Open questions, settled in the phase two audit (each gets a meaning or goes):
 ## 6. Icons
 
 - **SVG only. No emoji anywhere**, including films and mockups. Today.
-- Today the sidebar's icons are inline paths in `navItems` (`App.tsx`), on a 24 px grid with a
-  2 px stroke. Some repeat: Loans, Rent vs Buy and Housing share one house; Budgets and Analytics
-  share the bars; Portfolio and What's New share the star.
+- **Today (Orbit rail icons):** the rail has its own set in one module
+  (`components/OrbitRail/icons.ts`), on a 24 px grid with a 1.6 px stroke and round caps. Every
+  page and group has its own glyph, and no two share one. A token's glyph is 20 px (22 px on the
+  captioned rail); a glyph drawn smaller thickens its stroke, so every glyph in the rail renders
+  between 1.33 and 1.47 px.
 - Category icons come from `components/CategoryIcon.tsx`: a 24 px grid, 2 px stroke, round caps and
   joins.
-- **Behind the redesign gate:** the rail has its own set in one module, on a 24 px grid with a
-  1.6 px stroke and round caps. Every page and group has its own glyph, and no two share one. A
-  token's glyph is 20 px (22 px on the captioned rail); a glyph drawn smaller thickens its stroke,
-  so every glyph in the rail renders between 1.33 and 1.47 px.
-- **Target, phase two:** one stroke width across the rail and the category icons, in one shared
-  module.
+- **Target:** unify stroke width across the rail and the category icons in one shared module.
 
 ## 7. Navigation
 
-### Today
-
-A 240 px sidebar on desktop. Under the logo sits the profile menu, which opens as an accordion.
-Then 20 links in five sections: the everyday pages, then Planning, Calculators and Analytics (each
-collapsible), then Housing, Counterparties, Import and Settings. At the foot, a button labelled
-"What's New" opens the tour menu. At 768 px and below the sidebar becomes a drawer behind a
-floating `Toggle sidebar` button.
-
-### Behind the redesign gate: the Orbit rail
+### Today: the Orbit rail
 
 | Width            | Mode                                                                                 | Column |
 | ---------------- | ------------------------------------------------------------------------------------ | ------ |
@@ -307,8 +262,7 @@ floating `Toggle sidebar` button.
   the page. Drawn again in the same page, as when a window narrows and widens, the column comes back
   at once, with no new request and no reload of its own. After a stall the rail still takes it when
   the code arrives; after a failure it stays until Reload is pressed. An error in the rail's code is
-  not a failed load: it reaches the app's crash screen, where it can be reported. A production build
-  whose gate cannot open leaves the column out.
+  not a failed load: it reaches the app's crash screen, where it can be reported.
 - **Phone:** the drawer is the open layout at 304 px (plus the left safe area, capped so at least
   56 px of scrim stays tappable on narrow screens) with 44 px rows, groups that unfold in place
   without moving the row that was tapped, and no satellites; Settings, Tours and the household chip
@@ -342,7 +296,7 @@ floating `Toggle sidebar` button.
   the period. Focus ring: 2 px `--sidebar-focus`, offset 2 px, on `:focus-visible` only.
 - The logo is not a heading; the page title is the page's `h1`.
 
-### Behind the redesign gate: the add button
+### Today: the add button
 
 One button at the bottom right of every page, at the quick-add button's size and place (56 px, 22 px
 from the edges; 52 px and 16 px at 620 px and below), drawn as the rail's lit token: the accent
@@ -404,19 +358,20 @@ row on the Subscriptions tab, Refresh Prices beside the Holdings heading.
 
 ### Rules for every width
 
-- **The tour button is labelled "Tours"**, because it opens the tour menu. Target: the label
-  changes with the open fix #695; today it reads "What's New".
+- **The tour button is labelled "Tours"**, because it opens the tour menu. Today.
 - **Phone toasts** sit at the bottom, full width above the quick add button, at rest; across the
   top while quick add or a dialog is open, under the phone strip when there is one; under an open
   drawer, so none lies over its rows or the toggle. A dialog opened from the drawer closes the
   drawer first, so focus returns to the toggle afterwards and no toast ever sits over a drawer row.
 
-### Target, phase two: the Dashboard's header and focus
+### Today: the Dashboard's header, focus, and global utilities
 
-- **One row:** the page's `h1`, the period, the focus pills, then three icon buttons: search,
-  notifications, views. No app name (the rail carries the mark) and no profile (the household chip
-  is in the rail's foot). From 769 to 1199 px the pills take a second row. On a phone there are
-  three rows: title and buttons, period, pills.
+- **One row:** the page's `h1`, the period, the focus pills, then the header action buttons
+  (search, notifications, views; plus a compact profile shortcut in the phone top strip so the
+  profile switcher is one tap away when the rail drawer is closed). No app name (the rail carries
+  the mark) and no duplicate desktop profile button (the household chip sits in the rail's foot).
+  From 769 to 1199 px the pills take a second row. On a phone there are three rows: title and
+  buttons, period, pills.
 - **The period** is a stepper and a label. The label opens the period picker, which holds the quick
   periods.
 - **Focus** is one of five presets: Overview, Spending, Subscriptions, Wealth, Progress. Each is an
@@ -424,18 +379,17 @@ row on the Subscriptions tab, Refresh Prices beside the Holdings heading.
   fully round; the lit one is filled with `--primary` and its label takes `--on-primary`. The choice
   is kept on the device and in the link. Arrow keys move between pills and never step the period.
 - **Icon buttons** are 36 px with an 8 px corner, 44 px to a fingertip. They are not discs: a disc
-  is a place or a person. Each opens a panel under itself, 400 px wide, on the floating surface,
-  which ends above the add button. Escape closes it and returns focus to its button.
-- **A placeholder says so.** Until search and the activity centre are built, their panels say what
-  will be there and link to what exists. The bell shows no dot. Before the gate opens for everyone,
-  a placeholder works or is removed.
+  is a place or a person. Search and Activity are lifted into `GlobalHeaderActions` and
+  `GlobalUtilityHost` so they work from every page. Each opens a flat panel on `--surface-floating`
+  with `--border-dialog`, ending above the add button. Escape closes it and returns focus to its
+  button.
 
 ## 8. Motion
 
 Motion explains something or it does not ship. CSS transitions or the Web Animations API only; no
 animation library enters the app bundle.
 
-### Tokens (Target, phase one: added with the redesign's foundation)
+### Tokens (Today)
 
 | Token             | Value                        | Use                                                  |
 | ----------------- | ---------------------------- | ---------------------------------------------------- |
@@ -445,21 +399,18 @@ animation library enters the app bundle.
 | `--ease-standard` | `cubic-bezier(0.2, 0, 0, 1)` | entering and moving                                  |
 | `--ease-exit`     | `cubic-bezier(0.3, 0, 1, 1)` | leaving                                              |
 
-Today there are no motion tokens. The code uses 52 distinct durations (150 ms, 200 ms and 140 ms
-lead) and 14 easings; 26 % of duration uses already sit on 120, 200 or 320 ms. `--ease` is read in
-four places with a fallback and never defined.
+Declared once on `:root` in `dawn-light.css` and guarded by `src/__tests__/redesignTokens.test.ts`.
 
 ### Rules
 
 - Animate `transform`, `opacity` and `clip-path` only, and `stroke-dashoffset` to draw one line or
   one arc. Never `width`, `height` or layout. A colour or a shadow may ease at `--motion-fast` as
   hover feedback: that is a state, not a movement.
-- One moving thing at a time. Target, checked page by page in phase two.
+- One moving thing at a time.
 - With `prefers-reduced-motion: reduce`, every duration is 0 except opacity fades of up to 120 ms.
-  Today 21 stylesheets have a reduced-motion block; several moving parts, the sidebar among them,
-  have none. Target: the rail in phase one, every page in phase two.
+  Today across the rail, add fan, and all 14 redesigned pages; Target on remaining legacy pages.
 
-### What moves, and why (behind the redesign gate)
+### What moves, and why (Today)
 
 | Element       | Motion                                                                                                                                                          | Why                                               |
 | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
@@ -480,7 +431,7 @@ four places with a fallback and never defined.
 Phase two adds: a comparison's figures cross-fade when a template changes (shows which numbers
 changed), and a balance chart's lines draw once on first view.
 
-**The page change (Target, phase two).** One move: the moon leaves, the token lights and the page
+**The page change (Today).** One move: the moon leaves, the token lights and the page
 opens on the same frame, for `--motion-slow`, with `--ease-standard`. Nothing else moves until it
 ends. It uses the View Transitions API, with the rail, the add button, the phone strip and toasts
 lifted out of the snapshot; a browser without the API swaps the page at once. The old page stays up
@@ -488,13 +439,13 @@ to 100 ms for the new page's code and first figures. On a phone, a page chosen i
 swapped under the scrim, and the drawer's slide is the move. Two page changes in a row under 45
 frames a second turn the wipe off for the session. Under reduced motion the page swaps at once.
 
-**Loading (Target, phase two).** A card is drawn at its size before its figures come: its frame,
+**Loading (Today).** A card is drawn at its size before its figures come: its frame,
 title and sentence are real, and blocks stand where figures and plots will be. Nothing moves when
 they land: the blocks give way in a 120 ms fade, all that arrived together at once. After 400 ms of
 waiting the blocks pulse in opacity on one clock, the one loop besides the spinner; under reduced
 motion they do not. After 12 s the pulse stops, and the card says so and offers Retry.
 
-**A figure that changes (Target, phase two).** When the period or the data changes, a figure whose
+**A figure that changes (Today).** When the period or the data changes, a figure whose
 value changed cross-fades in place. It never counts, rolls or slides. If the new value is not there
 after 100 ms, a block takes its place: an old figure never stands under a new period's name.
 
@@ -505,7 +456,7 @@ easings, looping decoration.
 
 ## 9. Data visualisation
 
-Target, phase two: the page audit checks every chart against these.
+Today across the Dashboard and the 14 redesigned pages (Target on remaining legacy pages):
 
 - Direct labels instead of legends wherever there is room.
 - A comparison uses two series only: scenario A in the accent, B in strong neutral ink.
@@ -513,10 +464,9 @@ Target, phase two: the page audit checks every chart against these.
 - Axes use the same amount and date formats as the rest of the app; tabular figures in tooltips
   and labels.
 - Every chart has one sentence above it that says what it shows.
-- Charts are set in the app's text face. Today the charts on pages use Chart.js's default family;
-  behind the redesign gate they use the text face. The charts inside PDF reports follow the
-  report's own fonts (section 2).
-- **The Summary drives the hero (Target, phase two).** The Summary card lists Net worth, Income,
+- Charts are set in the app's text face (Today: IBM Plex Sans via `chartFontDefaults.ts`). The
+  charts inside PDF reports follow the report's own fonts (section 2).
+- **The Summary drives the hero (Today).** The Summary card lists Net worth, Income,
   Expenses and Kept. The chosen row drives the chart beside it: the chart draws that figure by
   month over the 12 months ending with the period, and its sentence names the figure, the change
   and the period. One row is always chosen; Kept is chosen first.
@@ -524,8 +474,9 @@ Target, phase two: the page audit checks every chart against these.
   format. Points are joined by straight segments. An area is filled only when the axis starts at
   zero.
 - A ranked list of bars uses one hue, the accent. A category is named by its label and icon.
-- The Dashboard's charts are SVG, drawn from the theme's tokens, with a tooltip in HTML. Chart.js
-  stays on Analytics and the calculators until their audit.
+- Redesigned pages (Dashboard, Accounts, Budgets, Categories, Bills, Portfolio, Goals, Retirement,
+  Analytics, Counterparties, and the three Calculators) draw their charts in flat SVG from the
+  theme's tokens, with tooltips in HTML. Chart.js remains only on legacy/report surfaces.
 
 ## 10. States
 
@@ -605,3 +556,4 @@ None of these appear in the app, on the about site or in a film:
 | 2026-12-13 | Ranked bars use one hue                                                                                      | Five category hues read as income, expense and the warm accent                                                                                  |
 | 2026-12-13 | The Sankey leaves the Dashboard and the budget radar is hidden                                               | With two categories the Sankey spent two thirds of a row on three numbers; the radar's sweep loops                                              |
 | 2026-12-13 | Levels and points stay in mockups                                                                            | A level drawn for a real profile is a figure the app did not work out                                                                           |
+| 2026-12-15 | Redesign gate removed; Orbit rail, OrbitAdd, type v2, and all 14 redesigned pages ship by default            | Every build (dev, preview, production) runs one navigation, one type stack, and one page set; legacy page files queued for follow-up removal    |
