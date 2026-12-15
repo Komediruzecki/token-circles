@@ -260,6 +260,7 @@ describe('HouseholdManager secretless email invites', () => {
 
     await vi.waitFor(() => {
       expect(host.querySelector('[data-test-id="household-create-duplicate-error"]')).toBeTruthy()
+      expect(nameInput.getAttribute('aria-describedby')).toBe('household-create-error')
       expect(submitBtn.disabled).toBe(true)
     })
 
@@ -268,6 +269,7 @@ describe('HouseholdManager secretless email invites', () => {
 
     await vi.waitFor(() => {
       expect(host.querySelector('[data-test-id="household-create-duplicate-error"]')).toBeNull()
+      expect(nameInput.getAttribute('aria-describedby')).toBeNull()
       expect(submitBtn.disabled).toBe(false)
     })
   })
