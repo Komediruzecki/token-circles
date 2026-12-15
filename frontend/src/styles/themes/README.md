@@ -17,10 +17,6 @@ so adding a theme means adding one file here, importing it from
 (`.instrument-deck` on a page container, dark theme only) that re-grounds
 analytics/portfolio surfaces in graphite terminal colors.
 
-`redesign-type.css` is **not a theme** either: it holds type v2, the three font
-tokens under `:root[data-redesign]`, shown only while the redesign gate is open
-(`src/core/redesignGate.ts`). It is imported after the themes.
-
 **Signed out is dark.** The sign-in screens (sign-in, Confirm your email, the password-reset
 link) stay dark whatever the system theme (the brand's choice: keep it), unless this browser
 stored `finance-theme`; the app behind sign-in follows the system. One rule decides both,
@@ -39,14 +35,11 @@ Ink: `--text --text-primary --text-secondary` … Action: `--primary
 `--income --expense --transfer --text-positive --text-negative` …
 Brand: `--accent-warm` (the one warm touch per view), `--font-display`
 (headings), `--glow-primary` (button/focus glow). Type, shared and declared once
-on `:root` in `dawn-light.css`: `--font-inter` (text, Inter), `--font-display`
-(headings, titles, the wordmark and card totals, Fraunces 600),
-`--font-display-word-spacing` (0.08em, which Fraunces needs to space words like
-Inter) and `--font-mono` (JetBrains Mono). With the redesign gate open,
-`redesign-type.css` sets `--font-inter` to IBM Plex Sans, `--font-display` to
-Jost 600 (Plex behind it) and `--font-display-word-spacing` to 0em, since Jost's
-own space is already wider than Plex's; `--font-mono` is unchanged. The names
-stay the same with the gate open (`src/__tests__/typeV2.test.ts`). Floating: `--surface-floating
+on `:root` in `dawn-light.css`: `--font-inter` (text, IBM Plex Sans),
+`--font-display` (headings, titles, the wordmark and card totals, Jost 600 with
+IBM Plex Sans behind it), `--font-display-word-spacing` (`0em`, since Jost's own
+space is already wider than Plex's) and `--font-mono` (JetBrains Mono). The
+token names stay stable (`src/__tests__/typeV2.test.ts`). Floating: `--surface-floating
 --border-floating`, painted by every menu, dropdown, popover, tooltip and toast; a
 theme sets them where it sets its grounds, with an edge of 2:1 against them in a
 light theme and 3:1 in a dark one (`src/__tests__/floatingEdges.test.ts`). Text on a
@@ -59,9 +52,9 @@ theme sets them where it sets its grounds and the deck sets its own
 `--border-dialog`. The edge measures at least 3:1 in a dark theme and 2:1 in a
 light one against the page a dialog's backdrop dims, and at least 2:1 and 1.2:1
 on the dialog's own surface (`src/__tests__/dialogEdges.test.ts`).
-Sidebar: the sidebar is navy in both themes. Beside `--sidebar-bg
+Sidebar: the navigation rail is navy in both themes. Beside `--sidebar-bg
 --sidebar-active-bg --sidebar-text --sidebar-active-text`, each theme sets the
-Orbit rail's (the redesign's navigation, behind `src/core/redesignGate.ts`):
+Orbit rail's tokens:
 `--sidebar-raise` (pills, flyouts and the popover over the rail),
 `--sidebar-edge` (their edge, 3:1 on a dark theme's page grounds and 2:1 on a
 light one's, as every floating edge), `--sidebar-line --sidebar-line-strong`

@@ -9,6 +9,43 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
+### Brand redesign: open the gate and make the redesigned shell and pages default
+
+- **Gate and legacy sidebar removed** (`frontend/src/App.tsx`, `frontend/index.html`,
+  `frontend/vite.config.ts`, `frontend/package.json`): deleted `frontend/src/core/redesignGate.ts`,
+  `frontend/src/core/redesignNames.ts`, `frontend/src/core/redesignHead.ts`,
+  `frontend/src/styles/redesign-type.css`, `frontend/scripts/check-production-entry.mjs`,
+  `frontend/scripts/lib/production-entry.*`, and 5 gate-only unit tests. Removed
+  `VITE_ENABLE_REDESIGN`, `localStorage.tc_redesign`, `?redesign=1|0`, `data-redesign`, and the
+  legacy sidebar branch from `App.tsx`. `OrbitRail`, `OrbitAdd`, IBM Plex Sans + Jost typography,
+  and all 14 redesigned pages now render unconditionally in dev, preview, and production builds.
+- **Offline precaching for lazy shell chunks** (`frontend/src/shellChunks.ts`,
+  `frontend/src/__tests__/shellChunks.test.ts`): lightweight Vite plugin emits
+  `<template data-shell-chunks>` listing the `OrbitRail` and `OrbitAdd` chunks and CSS so
+  `@pwa-kit` precaches the shell without any gate script.
+- **Parity fixes surfaced during E2E migration**:
+  - `DashboardRedesign.tsx` and `SubscriptionsView.tsx`: guarded `DashboardCard` `empty` prop with
+    `!activeIsTotalsOnly()` so `<TotalsOnlyNote>` is rendered instead of empty states on
+    totals-only shared household profiles.
+  - `SummaryCard.tsx`: applied `data-test-id="dashboard-metric-change"` to all metric delta rows,
+    not only Net worth.
+  - `DashboardHeader.tsx`: exposed `data-sticky` and `data-stuck` on the sticky header.
+  - `BudgetsRedesign.tsx`: added `data-test-id="budgets-header"` alongside `data-tour="budgets-header"`.
+  - `OverviewBadgeStrip.module.css`: raised `.badgeLabel` and `.badgeDate` to `12px` at phone
+    widths (`<= 768px`) to satisfy the mobile legibility floor.
+- **Production bundle weights (`e3303121` -> post-gate-removal)**:
+  - `assets/index-*.js`: `601.60 kB` (`187.95 kB` gz) -> `612.37 kB` (`192.04 kB` gz) (`+4.09 kB` gz)
+  - `assets/index-*.css`: `82.84 kB` (`16.10 kB` gz) -> `91.72 kB` (`17.43 kB` gz) (`+1.33 kB` gz)
+  - `assets/OrbitRail-*.js`: `33.33 kB` (`11.33 kB` gz) -> `26.16 kB` (`9.41 kB` gz) (`-1.92 kB` gz)
+  - `assets/OrbitAdd-*.js`: `10.42 kB` (`4.41 kB` gz)
+  - `dist/sw.js`: `10.56 kB` (`4.11 kB` gz) -> `10.56 kB` (`4.11 kB` gz)
+  - `precache`: `162 entries (5495.45 KiB)` -> `156 entries (5563.00 KiB)`
+- **Follow-up cleanup queued (PR 2)**: delete the 14 now-unreachable legacy page modules (0 bytes
+  emitted in `dist/`), remove `@fontsource/inter` and `@fontsource/fraunces` from `package.json`,
+  and swap PDF report TTF fonts (`frontend/src/core/reportFonts.ts`, `workers/chartWorker.ts`).
+- **Held changelog lines moved**: moved the three held redesign lines from this file into
+  `CHANGELOG.md` `[Unreleased]`.
+
 ### Ledger: rows held at a balance check, checks that count, and three fixes (L4a)
 
 - **What counts as a check** (`shared/balanceAnchors.ts`: `countsAsCheck`, `checkLedgers`,
@@ -7547,22 +7584,6 @@ byte for byte main's, and 85 differ.
   main's own two loads. No add button, rail, gate script, Plex or Jost file is requested. The
   Transactions heading, which "Try again" hands focus to after a failed first read, becomes
   focusable only then, so with the gate closed it carries no tabindex, as on main.
-
-### Lines for CHANGELOG.md when the redesign gate opens
-
-The production build keeps the redesign behind its gate (`frontend/src/core/redesignGate.ts`). The
-app shows CHANGELOG.md in production (`ChangelogModal.tsx`), so a line for a held piece would
-announce it there. These lines are written and reviewed with their commits and wait here; the
-commit that opens the gate moves them into CHANGELOG.md's [Unreleased].
-
-Changed:
-
-- **One button at the bottom right holds what each page lets you add.** Bills offers Add bill and Add subscription, Accounts offers Add account, and every page offers Add transaction, always last. The page headers no longer carry add buttons.
-
-Added:
-
-- **N presses the add button, and T adds a transaction from any page.** Settings, Appearance turns these single-key shortcuts off, "?" with them.
-- **"Transfer or more fields" in the quick entry** opens the full transaction form with what you have entered so far.
 
 ### Bank import: expanded built-in Croatian and worldwide category rules
 
