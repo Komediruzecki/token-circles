@@ -47,7 +47,7 @@ export function transactionDeleteLine(count: number, imported: number): string {
 
 /** Delete all transactions (Danger Zone). */
 export const DELETE_ALL_LINE =
-  'This permanently removes every transaction. The next import brings imported rows back, but not your edits to them.'
+  "This permanently removes every transaction. The next import brings imported rows back, but not your edits to them. A Google Sheet's next import opens Map columns first, so you can check its choices."
 
 /** Undoing an import (Recent Imports). */
 export const UNDO_IMPORT_LINE =
@@ -61,10 +61,11 @@ export const ACCOUNT_DELETE_LINE =
  * Clearing a profile's data (Danger Zone). It keeps the profile's settings, its import rules and
  * the choices each sheet's last import made (maff, 14 Dec): the contract scenario "Clear Profile
  * Data keeps the import rules and the choices and deletes the saved sheets" proves it in both
- * runtimes.
+ * runtimes. It marks each sheet's choices to check, as Delete all transactions does: the scenario
+ * "Delete all and Clear Profile Data mark every remembered sheet to check" proves it.
  */
 export const CLEAR_PROFILE_LINE =
-  'This permanently deletes every transaction, budget, category, account and saved sheet in this profile, with the records of deleted imported rows and every transfer decision, so the next import brings every row in again. The profile keeps its settings, its import rules and the import choices it remembers for each sheet. This cannot be undone.'
+  "This permanently deletes every transaction, budget, category, account and saved sheet in this profile, with the records of deleted imported rows and every transfer decision, so the next import brings every row in again. The profile keeps its settings, its import rules and the import choices it remembers for each sheet. Each sheet's next import opens Map columns first, so you can check them. This cannot be undone."
 
 /** Deleting a profile (Danger Zone). */
 export const DELETE_PROFILE_LINE =

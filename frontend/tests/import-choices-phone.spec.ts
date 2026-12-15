@@ -90,9 +90,10 @@ test.describe('the choices an import of a sheet made, at 360 px', () => {
     await page.getByTestId('confirm-accept').click()
     await expect(page.getByTestId('onboarding-wizard')).toHaveCount(0)
 
-    // The first read: nothing remembered, and Cafes an expense, as the amounts say.
+    // The first read: nothing remembered, no check banner, and Cafes an expense, as the amounts say.
     await readTheSheet(page)
     await expect(page.getByTestId('import-map-remembered')).toHaveCount(0)
+    await expect(page.getByTestId('import-map-check')).toHaveCount(0)
     await expect(typeButton(page, 'Cafes', 'Expense')).toHaveClass(/expenseActive/)
     await typeButton(page, 'Cafes', 'Excluded from totals').click()
     await expect(typeButton(page, 'Cafes', 'Excluded from totals')).toHaveClass(/excludedActive/)
@@ -113,8 +114,13 @@ test.describe('the choices an import of a sheet made, at 360 px', () => {
     ])
     await expect(page.getByTestId('settings-header')).toBeVisible({ timeout: 30_000 })
 
-    // The same sheet again: Map columns starts from the last import's choices, and says so.
+    // The same sheet again: Map columns starts from the last import's choices, says why it opened
+    // after Delete all, and carries the remembered banner.
     await readTheSheet(page)
+    const checkBanner = page.getByTestId('import-map-check')
+    await expect(checkBanner).toHaveText(
+      'Rows from this sheet were deleted. Check these choices before you import it again.'
+    )
     const remembered = page.getByTestId('import-map-remembered')
     await expect(remembered).toHaveText(
       'Filled in from your last import of this sheet. What you change here is remembered for next time.'
@@ -137,6 +143,9 @@ test.describe('the choices an import of a sheet made, at 360 px', () => {
       }
     })
     expect(overflow).toEqual({ past: [], scrolls: 0 })
+    expect(await checkBanner.evaluate((p) => p.getBoundingClientRect().right)).toBeLessThanOrEqual(
+      360
+    )
     expect(await remembered.evaluate((p) => p.getBoundingClientRect().right)).toBeLessThanOrEqual(
       360
     )
@@ -154,12 +163,14 @@ test.describe('the choices an import of a sheet made, at 360 px', () => {
     expect(actions.map((button) => button.name)).toEqual(['Cancel', 'Continue to preview'])
     expectFingertips(actions)
 
-    // Cafes an expense this time: the import keeps that, and the next read starts from it.
+    // Cafes an expense this time: the import keeps that, clears the check mark, and the next read
+    // starts from it without the deleted-rows banner.
     await typeButton(page, 'Cafes', 'Expense').click()
     await expect(typeButton(page, 'Cafes', 'Expense')).toHaveClass(/expenseActive/)
     await importAll(page)
     await expect(page.getByTestId('import-sheet-url')).toBeVisible({ timeout: 10_000 })
     await readTheSheet(page)
+    await expect(page.getByTestId('import-map-check')).toHaveCount(0)
     await expect(remembered).toBeVisible()
     await expect(typeButton(page, 'Cafes', 'Expense')).toHaveClass(/expenseActive/)
     await expect(typeButton(page, 'Cafes', 'Excluded from totals')).not.toHaveClass(

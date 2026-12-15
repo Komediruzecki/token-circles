@@ -11,7 +11,12 @@ import {
   sheetKeyOf,
   storedImportChoices,
 } from '../../../shared/importChoices';
-import type { ImportChoices, ImportChoicesRecord, SheetKey } from '../../../shared/importChoices';
+import type {
+  ImportCheckReason,
+  ImportChoices,
+  ImportChoicesRecord,
+  SheetKey,
+} from '../../../shared/importChoices';
 
 // The choices an import of a Google Sheet made, remembered per sheet tab (F4, migration 0049). The
 // Import page writes them after every import of a sheet and reads them before the next one; the
@@ -45,16 +50,20 @@ importChoicesRoutes.get('/api/import-choices', requireAuth, async (c) => {
 
 /**
  * Keeps `choices` for a sheet tab: each one given replaces the one kept; one left out stays, or
- * starts empty for a tab with none. Answers the choices as kept now.
+ * starts empty for a tab with none. `check` sets the mark that says to check them before the next
+ * import, null clearing it, as an import does; left out, the mark stays as it is. Answers the
+ * choices as kept now.
  */
 export async function rememberImportChoices(
   DB: D1Database,
   profileId: number,
   key: SheetKey,
-  choices: Partial<ImportChoices>
+  choices: Partial<ImportChoices>,
+  check?: ImportCheckReason | null
 ): Promise<ImportChoicesRecord> {
   const kept = await loadImportChoices(DB, profileId, key);
   const next: ImportChoices = { ...noImportChoices(), ...(kept ?? {}), ...choices };
+  const checkReason = check !== undefined ? check : (kept?.check_reason ?? null);
   const values = IMPORT_CHOICE_FIELDS.map((field) => {
     const value = next[field];
     return typeof value === 'string' ? value : JSON.stringify(value);
@@ -63,21 +72,24 @@ export async function rememberImportChoices(
   const columns = IMPORT_CHOICE_FIELDS.join(', ');
   const updates = IMPORT_CHOICE_FIELDS.map((field) => `${field} = excluded.${field}`).join(', ');
   await DB.prepare(
-    `INSERT INTO import_choices (profile_id, sheet_id, tab, ${columns}, created_at, updated_at)
-     VALUES (?, ?, ?, ${IMPORT_CHOICE_FIELDS.map(() => '?').join(', ')}, ?, ?)
-     ON CONFLICT (profile_id, sheet_id, tab) DO UPDATE SET ${updates}, updated_at = excluded.updated_at`
+    `INSERT INTO import_choices
+       (profile_id, sheet_id, tab, ${columns}, check_reason, created_at, updated_at)
+     VALUES (?, ?, ?, ${IMPORT_CHOICE_FIELDS.map(() => '?').join(', ')}, ?, ?, ?)
+     ON CONFLICT (profile_id, sheet_id, tab) DO UPDATE SET ${updates},
+       check_reason = excluded.check_reason, updated_at = excluded.updated_at`
   )
-    .bind(profileId, key.sheet_id, key.tab, ...values, now, now)
+    .bind(profileId, key.sheet_id, key.tab, ...values, checkReason, now, now)
     .run();
-  return { ...key, ...pickChoices(next) };
+  return { ...key, ...pickChoices(next), check_reason: checkReason };
 }
 
 // ── PUT /api/import-choices — what an import of the sheet chose ───────────────
-// Each choice the body sends replaces the one kept; one it leaves out stays, or starts empty.
+// Each choice the body sends replaces the one kept; one it leaves out stays, or starts empty. An
+// import sends check_reason: null, which clears the mark a delete left (importChoiceChecks.ts).
 importChoicesRoutes.put('/api/import-choices', requireAuth, async (c) => {
   const pid = await getProfileId(c);
-  const { key, choices } = accept(checkImportChoices(await c.req.json().catch(() => null)));
-  return c.json({ choices: await rememberImportChoices(c.env.DB, pid, key, choices) });
+  const { key, choices, check } = accept(checkImportChoices(await c.req.json().catch(() => null)));
+  return c.json({ choices: await rememberImportChoices(c.env.DB, pid, key, choices, check) });
 });
 
 /** Only the choices, without a kept row's sheet and tab. */

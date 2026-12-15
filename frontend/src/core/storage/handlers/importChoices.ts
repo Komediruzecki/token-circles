@@ -6,6 +6,7 @@
 import {
   checkImportChoices,
   IMPORT_CHOICE_FIELDS,
+  importCheckReasonOf,
   noImportChoices,
   sheetKeyOf,
   storedImportChoices,
@@ -13,6 +14,7 @@ import {
 import { CHOICES_STORE, getDB } from '../idb'
 import { json, refuse, writeProfileIdFromHeaders } from './helpers'
 import type {
+  ImportCheckReason,
   ImportChoices,
   ImportChoicesRecord,
   SheetKey,
@@ -44,12 +46,15 @@ export async function importChoicesGet(
 
 /**
  * Keeps `choices` for a sheet tab: each one given replaces the one kept; one left out stays, or
- * starts empty for a tab with none. Answers the choices as kept now.
+ * starts empty for a tab with none. `check` sets the mark that says to check them before the next
+ * import, null clearing it, as an import does; left out, the mark stays as it is. Answers the
+ * choices as kept now.
  */
 export async function rememberImportChoices(
   profileId: number,
   key: SheetKey,
-  choices: Partial<ImportChoices>
+  choices: Partial<ImportChoices>,
+  check?: ImportCheckReason | null
 ): Promise<ImportChoicesRecord> {
   const db = await getDB()
   const tx = db.transaction(CHOICES_STORE, 'readwrite')
@@ -61,6 +66,7 @@ export async function rememberImportChoices(
     ...(row ? storedImportChoices(row) : {}),
     ...choices,
   })
+  const checkReason = check !== undefined ? check : importCheckReasonOf(row?.check_reason)
   const now = new Date().toISOString()
   await store.put({
     ...(row ?? { created_at: now }),
@@ -68,10 +74,11 @@ export async function rememberImportChoices(
     sheet_id: key.sheet_id,
     tab: key.tab,
     ...next,
+    check_reason: checkReason,
     updated_at: now,
   })
   await tx.done
-  return { ...key, ...next }
+  return { ...key, ...next, check_reason: checkReason }
 }
 
 // PUT /api/import-choices: each choice the body sends replaces the one kept; one it leaves out
@@ -79,7 +86,44 @@ export async function rememberImportChoices(
 export async function importChoicesPut(body: unknown, headers?: HeadersInit): Promise<Response> {
   const checked = checkImportChoices(body)
   if (!checked.ok) return refuse(checked.fields)
-  const { key, choices } = checked.value
+  const { key, choices, check } = checked.value
   const profileId = await writeProfileIdFromHeaders(headers)
-  return json({ choices: await rememberImportChoices(profileId, key, choices) })
+  return json({ choices: await rememberImportChoices(profileId, key, choices, check) })
+}
+
+/** Where a mark is found: a profile's sheet tab. */
+function checkKey(profileId: unknown, key: SheetKey): string {
+  return `${String(profileId)}\u0001${key.sheet_id}\u0001${key.tab}`
+}
+
+/** The marks the profiles' remembered sheets carry, by profile and tab (F4). */
+export async function choiceChecks(
+  profileIds: readonly number[]
+): Promise<Map<string, ImportCheckReason>> {
+  const db = await getDB()
+  const out = new Map<string, ImportCheckReason>()
+  for (const profileId of profileIds) {
+    const rows = (await db.getAllFromIndex(CHOICES_STORE, 'by_profile', profileId)) as Array<
+      Record<string, unknown>
+    >
+    for (const row of rows) {
+      const reason = importCheckReasonOf(row.check_reason)
+      const key = { sheet_id: String(row.sheet_id), tab: String(row.tab) }
+      if (reason) out.set(checkKey(profileId, key), reason)
+    }
+  }
+  return out
+}
+
+/**
+ * A saved sheet with the mark its sheet's choices carry, or null, as the Worker answers it
+ * (worker/src/importChoiceChecks.ts withCheck): the Import page says so at the sheet's row.
+ */
+export function withCheck<T extends Record<string, unknown>>(
+  source: T,
+  checks: Map<string, ImportCheckReason>
+): T & { check_reason: ImportCheckReason | null } {
+  const key = sheetKeyOf((source.config as { url?: unknown } | null | undefined)?.url)
+  const reason = 'error' in key ? undefined : checks.get(checkKey(source.profile_id, key.value))
+  return { ...source, check_reason: reason ?? null }
 }

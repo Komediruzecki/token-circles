@@ -121,6 +121,18 @@ describe('an import preview', () => {
     const before = versions()
 
     button('Fetch and preview Main')!.click()
+    const continueButton = () =>
+      document.querySelector<HTMLButtonElement>(
+        '[role="dialog"] [data-test-id="import-continue-preview"]'
+      )
+    await waitFor(
+      () => continueButton() !== null && !continueButton()!.disabled,
+      'Map columns to open'
+    )
+    expect(posted('/api/import/execute')).toHaveLength(0)
+    expect(versions()).toEqual(before)
+
+    continueButton()!.click()
     await waitFor(() => posted('/api/import/execute').length > 0, 'the preview to dry-run')
     await flush()
 

@@ -1063,9 +1063,18 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
           account_balance_dates: accountBalanceDates(),
           start_date: universalStartDate(),
           handling: importHandling(),
+          // This import is the check a delete asked for: the next one runs from the choices again.
+          check_reason: null,
         }),
       })
-      if (!response.ok) console.error('Keeping the choices of this import:', response.status)
+      if (!response.ok) {
+        console.error('Keeping the choices of this import:', response.status)
+        return
+      }
+      const data = (await response.json().catch(() => null)) as {
+        choices?: ImportChoicesRecord | null
+      } | null
+      if (data?.choices) setRememberedChoices(data.choices)
     } catch (err) {
       console.error('Keeping the choices of this import:', err)
     }
@@ -1780,6 +1789,26 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
       applySyncedRulesPayload(data)
     } catch {
       // Offline / unreachable: localStorage cache remains active.
+    }
+  }
+
+  /**
+   * The profile's rule set, for the types an import gives the values of a category column: the
+   * roles its names play (typeHints). Only reads it: the Import page's rule editor keeps its own
+   * drafts and their cache (syncBankRulesFromApi). A saved sheet's Sync, Fetch & preview and Add a
+   * sheet read it here, so their types match Map columns' and the daily sync's.
+   */
+  const loadRuleParts = async () => {
+    const scopeBefore = rulesScope()
+    try {
+      const res = await apiFetch('/api/import-rules', { headers: profileHeaders() })
+      if (!res.ok) return
+      const data = (await res.json().catch(() => null)) as ApiBankImportRulesResponse | null
+      if (!data || typeof data !== 'object' || Array.isArray(data)) return
+      if (typeof data.baseGroup !== 'string' || rulesScope() !== scopeBefore) return
+      setRuleParts(plannerRulesOf(data))
+    } catch {
+      // Offline or unreachable: the types are read without the rule set's roles.
     }
   }
 
@@ -2834,6 +2863,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
     processBankFiles,
     loadBankRules,
     syncBankRulesFromApi,
+    loadRuleParts,
     syncedRulesMeta,
     rulesSyncError,
     rulesConflict,

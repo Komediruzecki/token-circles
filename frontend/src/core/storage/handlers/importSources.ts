@@ -12,7 +12,7 @@ import {
   foreignSourceAccount,
   IMPORT_SOURCE_MESSAGES,
 } from '../../../../../shared/importSourceSchema'
-import { getDB } from '../idb'
+import { CHOICES_STORE, getDB, markChoicesToCheck } from '../idb'
 import {
   adapter,
   currentProfileOwns,
@@ -21,7 +21,7 @@ import {
   refuse,
   writeProfileIdFromHeaders,
 } from './helpers'
-import { rememberImportChoices } from './importChoices'
+import { choiceChecks, rememberImportChoices, withCheck } from './importChoices'
 import type { ImportSourceWrite } from '../../../../../shared/importSourceSchema'
 
 /** Whether a checked body's default account, if it names one, is the profile's. */
@@ -39,7 +39,9 @@ export async function importSourcesList(): Promise<Response> {
     all.push(...rows)
   }
   all.sort((a, b) => (b.id as number) - (a.id as number))
-  return json(all)
+  // Each with the mark its sheet's choices carry, as the Worker answers them.
+  const checks = await choiceChecks(pids)
+  return json(all.map((source) => withCheck(source, checks)))
 }
 
 export async function importSourcesCreate(body: unknown, headers?: HeadersInit): Promise<Response> {
@@ -66,7 +68,7 @@ export async function importSourcesCreate(body: unknown, headers?: HeadersInit):
     updated_at: now,
   }
   const id = (await db.add('import_sources', row)) as number
-  return json({ id, ...row }, 201)
+  return json(withCheck({ id, ...row }, await choiceChecks([profileId])), 201)
 }
 
 export async function importSourcesUpdate(
@@ -91,7 +93,7 @@ export async function importSourcesUpdate(
   const changed = savedSheetChoices(checked.value)
   const key = sheetKeyOf((existing.config as { url?: unknown } | undefined)?.url)
   if (changed && !('error' in key)) await rememberImportChoices(pid, key.value, changed)
-  return json(existing)
+  return json(withCheck(existing, await choiceChecks([pid])))
 }
 
 export async function importSourcesDelete(
@@ -103,6 +105,14 @@ export async function importSourcesDelete(
   const pid = await writeProfileIdFromHeaders(headers)
   const existing = (await db.get('import_sources', id)) as Record<string, unknown> | undefined
   if (!existing || existing.profile_id !== pid) return json({ error: 'Source not found' }, 404)
-  await db.delete('import_sources', id)
+  // The rows stay, and so do the sheet's choices, marked: its next import opens Map columns
+  // first. That tab only, as on the Worker (worker/src/routes/import-sources.ts).
+  const key = sheetKeyOf((existing.config as { url?: unknown } | undefined)?.url)
+  const tx = db.transaction(['import_sources', CHOICES_STORE], 'readwrite')
+  await tx.objectStore('import_sources').delete(id)
+  if (!('error' in key)) {
+    await markChoicesToCheck(tx.objectStore(CHOICES_STORE), [pid], 'removed', key.value)
+  }
+  await tx.done
   return json({ deleted: true })
 }

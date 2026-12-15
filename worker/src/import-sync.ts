@@ -4,6 +4,7 @@ import {
   type ImportValueType,
 } from '../../shared/importCategoryTypes';
 import { rememberedImport, sheetKeyOf } from '../../shared/importChoices';
+import type { ImportChoicesRecord } from '../../shared/importChoices';
 import { resolveHeaderMapping } from '../../shared/importMapping';
 import { issueMessagesForLog, skippedRowsForLog } from '../../shared/importLogDetails';
 import type { Env } from './index';
@@ -95,7 +96,7 @@ async function typeHintsFor(DB: D1Database, profileId: number): Promise<ImportTy
 async function syncOptionsFor(
   DB: D1Database,
   src: SourceRow,
-  url: unknown,
+  remembered: ImportChoicesRecord | null,
   headers: string[],
   rows: string[][]
 ): Promise<Pick<
@@ -108,8 +109,6 @@ async function syncOptionsFor(
   | 'accountBalanceDates'
   | 'handling'
 > | null> {
-  const key = sheetKeyOf(url);
-  const remembered = 'error' in key ? null : await loadImportChoices(DB, src.profile_id, key.value);
   if (remembered) {
     const start = rememberedImport(
       remembered,
@@ -162,13 +161,20 @@ export async function runScheduledSheetSyncs(cron: string, env: Env): Promise<vo
     try {
       const config = parseJson(src.config) || {};
       if (!config.url) continue;
+      // A sheet marked to check (its rows deleted, or its saved sheet removed and added again)
+      // waits for an import the person runs from Map columns, which clears the mark: this sync
+      // would bring the rows back unchecked (F4, importChoiceChecks.ts).
+      const key = sheetKeyOf(config.url);
+      const remembered =
+        'error' in key ? null : await loadImportChoices(env.DB, src.profile_id, key.value);
+      if (remembered?.check_reason) continue;
       const fetched = await fetchGoogleSheetRows(config.url);
       if (fetched.status !== 200) continue;
       const headers = (fetched.body.headers as string[]) || [];
       const rows = (fetched.body.rows as string[][]) || [];
       if (headers.length === 0 || rows.length === 0) continue;
 
-      const options = await syncOptionsFor(env.DB, src, config.url, headers, rows);
+      const options = await syncOptionsFor(env.DB, src, remembered, headers, rows);
       if (!options) continue;
 
       const importId = crypto.randomUUID();

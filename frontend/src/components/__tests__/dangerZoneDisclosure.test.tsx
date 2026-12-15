@@ -80,4 +80,16 @@ describe('what each Danger Zone delete says it does with the records of deleted 
     for (const part of ['saved sheets', 'import rules', 'remembered import choices', 'settings'])
       expect(DELETE_PROFILE_LINE).toContain(part)
   })
+
+  // F4 review, round 1: both deletes mark each remembered sheet's choices to check, and the sheet's
+  // next import opens Map columns first. The contract scenario "Delete all and Clear Profile Data
+  // mark every remembered sheet to check" proves it in both runtimes.
+  it('says a sheet imported before opens Map columns at its next import after either delete', () => {
+    expect(DELETE_ALL_LINE).toContain(
+      "A Google Sheet's next import opens Map columns first, so you can check its choices."
+    )
+    expect(CLEAR_PROFILE_LINE).toContain(
+      "Each sheet's next import opens Map columns first, so you can check them."
+    )
+  })
 })

@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import { checkChoicesStatement } from '../importChoiceChecks';
 import type { Context } from 'hono';
 import { transactionInvariantError } from '../../../shared/transactionInvariant';
 import { fieldErrorsOf } from '../../../shared/refusal';
@@ -1303,6 +1304,9 @@ transactionsRoutes.delete('/api/transactions', requireAuth, async (c) => {
     // latest balance anchor, or its starting balance when it has none. The anchors stay: they are
     // balances the person saw, not rows.
     profileBalanceRefreshStatement(c.env.DB, pid),
+    // Each sheet the profile remembers opens Map columns at its next import, and the daily sync
+    // leaves it alone until then: it would bring every deleted row back unchecked (F4).
+    checkChoicesStatement(c.env.DB, [pid], 'deleted'),
   ]);
   return c.json({ ok: true, message: 'All transactions deleted' });
 });

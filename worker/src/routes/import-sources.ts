@@ -15,6 +15,7 @@ import {
 import type { ImportSourceWrite } from '../../../shared/importSourceSchema';
 import { savedSheetChoices, sheetKeyOf } from '../../../shared/importChoices';
 import { rememberImportChoices } from './import-choices';
+import { checkChoicesStatement, choiceChecks, withCheck } from '../importChoiceChecks';
 
 // Saved import origins ("Connected Sources", migration 0020). A saved Google-Sheet link
 // (later: Drive folder / bank aggregator) the user can re-fetch + import on demand. config,
@@ -116,7 +117,9 @@ importSourcesRoutes.get('/api/import-sources', requireAuth, async (c) => {
     `SELECT * FROM import_sources WHERE profile_id IN (${inClause}) ORDER BY id DESC`,
     ...pids
   );
-  return c.json(rows.map(rowToApi));
+  // Each with the mark its sheet's choices carry: the row says the next import opens Map columns.
+  const checks = await choiceChecks(c.env.DB, pids);
+  return c.json(rows.map((row) => withCheck(rowToApi(row), checks)));
 });
 
 // ── POST /api/import-sources — save a new source ───────────────────────────────
@@ -131,7 +134,10 @@ importSourcesRoutes.post('/api/import-sources', requireAuth, async (c) => {
     'SELECT * FROM import_sources WHERE id = ?',
     res.meta.last_row_id
   );
-  return c.json(row ? rowToApi(row) : null, 201);
+  // A sheet whose remembered choices are marked (removed and added again, or its rows deleted)
+  // says so at its row from the start.
+  const checks = await choiceChecks(c.env.DB, [pid]);
+  return c.json(row ? withCheck(rowToApi(row), checks) : null, 201);
 });
 
 // ── PUT /api/import-sources/:id — update an owned source ───────────────────────
@@ -165,7 +171,7 @@ importSourcesRoutes.put('/api/import-sources/:id', requireAuth, async (c) => {
   if (changed && !('error' in key)) {
     await rememberImportChoices(c.env.DB, pid, key.value, changed);
   }
-  return c.json(source);
+  return c.json(source ? withCheck(source, await choiceChecks(c.env.DB, [pid])) : null);
 });
 
 // ── DELETE /api/import-sources/:id — remove an owned source ────────────────────
@@ -173,7 +179,20 @@ importSourcesRoutes.delete('/api/import-sources/:id', requireAuth, async (c) => 
   const pid = await getProfileId(c);
   const id = Number(c.req.param('id'));
   if (!Number.isFinite(id)) return c.json({ error: 'Invalid id' }, 400);
-  const res = await db.del(c.env.DB, 'import_sources', 'id = ? AND profile_id = ?', id, pid);
-  if ((res.meta?.changes ?? 0) === 0) return c.json({ error: 'Source not found' }, 404);
+  const existing = await db.first<ImportSourceRow>(
+    c.env.DB,
+    'SELECT * FROM import_sources WHERE id = ? AND profile_id = ?',
+    id,
+    pid
+  );
+  if (!existing) return c.json({ error: 'Source not found' }, 404);
+  // The rows stay, and so do the sheet's choices, marked: its next import, from a sheet added
+  // again or the Google Sheet tab, opens Map columns first. That tab only, not the profile's
+  // other sheets (importChoiceChecks.ts).
+  const key = sheetKeyOf((rowToApi(existing).config as { url?: unknown }).url);
+  await c.env.DB.batch([
+    c.env.DB.prepare('DELETE FROM import_sources WHERE id = ? AND profile_id = ?').bind(id, pid),
+    ...('error' in key ? [] : [checkChoicesStatement(c.env.DB, [pid], 'removed', key.value)]),
+  ]);
   return c.json({ deleted: true });
 });

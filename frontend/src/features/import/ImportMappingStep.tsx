@@ -9,7 +9,18 @@ import { FIELD_NAMES } from '../../core/importMapping'
 import styles from '../Import.module.css'
 import { IMPORT_ACCOUNT_TYPES } from './accountTypeChoices'
 import { StepMessage } from './StepMessage'
+import type { ImportCheckReason } from '../../../../shared/importChoices'
 import type { ImportFlow, UploadResult } from './importFlow'
+
+/**
+ * Why Map columns opened before an import of a sheet the person imported before (F4): its rows
+ * were deleted, or its saved sheet was removed. The import they run from here clears the mark.
+ */
+export const CHECK_REASON_LINES: Record<ImportCheckReason, string> = {
+  deleted: 'Rows from this sheet were deleted. Check these choices before you import it again.',
+  removed:
+    'This sheet was removed from your saved sheets. Check these choices before you import it again.',
+}
 
 /**
  * What the rows being matched came from, as Map columns names it: the file, with its sheet when
@@ -31,8 +42,14 @@ export function mappingSource(
  * `embedded`: rendered inside the onboarding wizard, whose footer carries the
  * step's forward action — hide the in-body Cancel/Continue row so there's a
  * single visible CTA. The standalone Import page omits it.
+ * `onCancel`: what Cancel does where the step sits in a dialog (a saved sheet's Sync and Fetch &
+ * preview), which closes it; the Import page starts the form over.
  */
-export function ImportMappingStep(props: { flow: ImportFlow; embedded?: boolean }) {
+export function ImportMappingStep(props: {
+  flow: ImportFlow
+  embedded?: boolean
+  onCancel?: () => void
+}) {
   const flow = props.flow
   const headers = () => flow.currentHeaders()
   /** Values Category types can type: a Category or Means of Payment column's. */
@@ -54,6 +71,18 @@ export function ImportMappingStep(props: { flow: ImportFlow; embedded?: boolean 
           {(source) => (
             <p class={styles.mappingSource} data-test-id="import-map-source">
               From <strong>{source()}</strong>
+            </p>
+          )}
+        </Show>
+        {/* A delete marked the sheet's choices to check: why this step opened first (F4). */}
+        <Show
+          when={
+            flow.activeImportTab() === 'google-sheets' && flow.rememberedChoices()?.check_reason
+          }
+        >
+          {(reason) => (
+            <p class={styles.mappingCheck} data-test-id="import-map-check">
+              {CHECK_REASON_LINES[reason()]}
             </p>
           )}
         </Show>
@@ -317,7 +346,12 @@ export function ImportMappingStep(props: { flow: ImportFlow; embedded?: boolean 
           <div class={styles.previewActions}>
             {/* Neutral, so Continue is the one that stands out: outlined in the primary colour,
                 Cancel read as much like the step's action as Continue did. */}
-            <button class={`${styles.btn} ${styles.btnSecondary}`} onClick={flow.resetForm}>
+            <button
+              class={`${styles.btn} ${styles.btnSecondary}`}
+              onClick={() => {
+                ;(props.onCancel ?? flow.resetForm)()
+              }}
+            >
               Cancel
             </button>
             <button

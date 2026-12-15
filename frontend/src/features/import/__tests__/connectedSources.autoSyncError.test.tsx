@@ -197,6 +197,15 @@ describe('Fetch and preview error surfacing', () => {
     executeShouldFail = true
     await mount()
     host.querySelector<HTMLButtonElement>('button[aria-label="Fetch and preview Main"]')!.click()
+    const continueButton = () =>
+      document.querySelector<HTMLButtonElement>(
+        '[role="dialog"] [data-test-id="import-continue-preview"]'
+      )
+    await waitFor(
+      () => continueButton() !== null && !continueButton()!.disabled,
+      'Map columns in the modal'
+    )
+    continueButton()!.click()
     const importButton = () =>
       [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find((b) =>
         b.textContent?.startsWith('Import selected')

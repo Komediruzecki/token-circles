@@ -74,6 +74,7 @@ function serve(path: string, method: string, init?: RequestInit): Response {
     if (path === '/api/categories') return json([{ id: 1, name: 'Groceries' }])
     if (path === '/api/import-logs') return json(logs)
     if (path === '/api/import-sources') return json([SOURCE])
+    if (path === '/api/import-rules') return json({ baseGroup: 'default' })
     return json([])
   }
   if (path === '/api/accounts') {
@@ -126,11 +127,30 @@ vi.mock('../../core/confirmStore', async (importOriginal) => {
   return { ...original, showConfirm: vi.fn(async () => true) }
 })
 
+// The Import page and ConnectedSources each run their own import flow, so accounts and categories
+// have two readers on the page (one per flow), while import logs, saved sources and Connected
+// Sources' import-rules reader have one each.
 const READERS = [
-  { reader: 'the account pickers', path: '/api/accounts', follows: ['accounts'] },
-  { reader: 'the category suggestions', path: '/api/categories', follows: ['categories'] },
-  { reader: 'the import history', path: '/api/import-logs', follows: ['import-logs'] },
-  { reader: 'the connected sources', path: '/api/import-sources', follows: ['import-sources'] },
+  { reader: 'the account pickers', path: '/api/accounts', follows: ['accounts'], readers: 2 },
+  {
+    reader: 'the category suggestions',
+    path: '/api/categories',
+    follows: ['categories'],
+    readers: 2,
+  },
+  { reader: 'the import history', path: '/api/import-logs', follows: ['import-logs'], readers: 1 },
+  {
+    reader: 'the connected sources',
+    path: '/api/import-sources',
+    follows: ['import-sources'],
+    readers: 1,
+  },
+  {
+    reader: "connected sources' import rules",
+    path: '/api/import-rules',
+    follows: ['import-rules'],
+    readers: 1,
+  },
 ]
 
 let host: HTMLDivElement
@@ -193,45 +213,45 @@ const historyEntries = () =>
     ? [...host.querySelectorAll('details')].length
     : 0
 
-describe.each(READERS)('$reader', ({ path, follows }) => {
-  it('reads once on mount', async () => {
+describe.each(READERS)('$reader', ({ path, follows, readers }) => {
+  it('reads once per reader on mount', async () => {
     await mountImport()
-    expect(readsOf(path)).toBe(1)
+    expect(readsOf(path)).toBe(readers)
   })
 
-  it.each(follows)('refetches once when %s is written elsewhere', async (tag) => {
+  it.each(follows)('refetches once per reader when %s is written elsewhere', async (tag) => {
     await mountImport()
     invalidateEntity(tag)
     await settle()
-    expect(readsOf(path)).toBe(2)
+    expect(readsOf(path)).toBe(readers * 2)
   })
 
-  it('refetches once when the app resumes', async () => {
+  it('refetches once per reader when the app resumes', async () => {
     await mountImport()
     invalidateAllEntities()
     await settle()
-    expect(readsOf(path)).toBe(2)
+    expect(readsOf(path)).toBe(readers * 2)
   })
 
-  it('refetches once on a profile switch', async () => {
+  it('refetches once per reader on a profile switch', async () => {
     await mountImport()
     bumpProfileVersion()
     await settle()
-    expect(readsOf(path)).toBe(2)
+    expect(readsOf(path)).toBe(readers * 2)
   })
 
-  it('defers while Import is hidden and refetches once on the next show', async () => {
+  it('defers while Import is hidden and refetches once per reader on the next show', async () => {
     await mountImport()
     setPage('dashboard')
     await flush()
     for (const tag of follows) invalidateEntity(tag)
     invalidateAllEntities()
     await settle()
-    expect(readsOf(path)).toBe(1)
+    expect(readsOf(path)).toBe(readers)
 
     setPage('import')
     await settle()
-    expect(readsOf(path)).toBe(2)
+    expect(readsOf(path)).toBe(readers * 2)
   })
 
   it('does not reload on a plain revisit', async () => {
@@ -240,7 +260,7 @@ describe.each(READERS)('$reader', ({ path, follows }) => {
     await flush()
     setPage('import')
     await settle()
-    expect(readsOf(path)).toBe(1)
+    expect(readsOf(path)).toBe(readers)
   })
 })
 
@@ -255,22 +275,38 @@ describe('writes made on the page', () => {
     await settle()
 
     // The execute call may create accounts and categories; the log records the session; the
-    // source's last-synced time is saved. One reload each, never a second for the same write.
+    // source's last-synced time is saved. One reload per reader, never a second for the same write.
     // The accounts are read twice more by the card the Sync's result takes (Import.tsx): the
     // balances before it ran and after, for the accounts it changed, as for the page's own import.
     expect(readsOf('/api/import-logs')).toBe(2)
-    expect(readsOf('/api/accounts')).toBe(4)
-    expect(readsOf('/api/categories')).toBe(2)
+    expect(readsOf('/api/accounts')).toBe(6)
+    expect(readsOf('/api/categories')).toBe(4)
     expect(readsOf('/api/import-sources')).toBe(2)
+    expect(readsOf('/api/import-rules')).toBe(1)
   })
 
   it('a preview reloads nothing, because it writes nothing', async () => {
     await mountImport()
     byLabel('Fetch and preview Main')!.click()
-    await waitFor(() => !byLabel('Fetch and preview Main')?.disabled, 'the preview to finish')
+    const continueButton = () =>
+      document.querySelector<HTMLButtonElement>(
+        '[role="dialog"] [data-test-id="import-continue-preview"]'
+      )
+    await waitFor(
+      () => continueButton() !== null && !continueButton()!.disabled,
+      'Map columns to open'
+    )
+    continueButton()!.click()
+    await waitFor(
+      () =>
+        [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].some((b) =>
+          b.textContent?.startsWith('Import selected')
+        ),
+      'the preview to finish'
+    )
     await settle()
 
-    for (const { path } of READERS) expect(readsOf(path), path).toBe(1)
+    for (const { path, readers } of READERS) expect(readsOf(path), path).toBe(readers)
   })
 
   it('undoing an import reloads the history once, and the balances behind the pickers', async () => {
@@ -280,9 +316,9 @@ describe('writes made on the page', () => {
     await settle()
 
     expect(readsOf('/api/import-logs')).toBe(2)
-    // The undo deletes transactions and recomputes balances.
-    expect(readsOf('/api/accounts')).toBe(2)
-    expect(readsOf('/api/categories')).toBe(1)
+    // The undo deletes transactions and recomputes balances (one reload per reader).
+    expect(readsOf('/api/accounts')).toBe(4)
+    expect(readsOf('/api/categories')).toBe(2)
   })
 })
 
@@ -324,9 +360,9 @@ describe('an account made in place from a statement row', () => {
 
     expect(offered(picker)).toContain('Savings')
     expect(picker.value).toBe('Savings')
-    // The create bumps `accounts`, which the page follows. A reload of its own on top is a second
-    // fetch for one write.
-    expect(readsOf('/api/accounts')).toBe(2)
+    // The create bumps `accounts`, which both flows on the page follow. A reload of its own on top
+    // would be an extra fetch for one write.
+    expect(readsOf('/api/accounts')).toBe(4)
   })
 
   it('is offered on a surface that does not follow account writes, like the onboarding wizard', async () => {

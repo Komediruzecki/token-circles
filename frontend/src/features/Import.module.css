@@ -685,6 +685,21 @@
   font-weight: 600;
 }
 
+/* Why Map columns opened before this import: a delete marked the sheet's choices to check (F4). On
+   the amber edge Rows held back and A move may count twice use, in the text colour for contrast. */
+.mappingCheck {
+  margin: 0 0 8px 0;
+  padding: 8px 12px;
+  border-radius: var(--radius);
+  font-size: 13.5px;
+  line-height: 1.45;
+  font-weight: 500;
+  color: var(--text);
+  background: color-mix(in srgb, var(--warning, #d9a441) 8%, transparent);
+  border: 1px solid color-mix(in srgb, var(--warning, #d9a441) 45%, var(--border));
+  overflow-wrap: anywhere;
+}
+
 .mappingGrid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
