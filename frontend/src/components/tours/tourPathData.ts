@@ -186,7 +186,8 @@ export const MONEY_BASICS_GUIDES: readonly MoneyBasicsGuide[] = [
   {
     id: 'investments',
     title: 'Investment Types',
-    summary: 'Core asset classes, ETFs, stocks, bonds, cost basis, and compounding over decades.',
+    summary:
+      'Stocks and ETFs, real estate, gold and metals, cash, and how diversification balances risk.',
     readTime: '4 min guide',
     page: 'portfolio',
     actionLabel: 'Open Portfolio',

@@ -282,7 +282,7 @@ export function TourNodeIcon(props: { readonly id: string }) {
 
 /**
  * Bespoke geometric SVG micro-diagrams for Money Basics cards.
- * Full wide banner on desktop; crisp compact emblem on mobile.
+ * Full wide recessed diagram on desktop; crisp compact emblem on mobile.
  */
 export function MoneyBasicsDiagram(props: {
   readonly id: MoneyGuideId
@@ -294,183 +294,291 @@ export function MoneyBasicsDiagram(props: {
         <svg width="36" height="36" viewBox="0 0 44 44" fill="none" aria-hidden="true">
           <Switch>
             <Match when={props.id === 'net-worth'}>
+              <defs>
+                <radialGradient id="mb-nw-assets-sm" cx="38%" cy="35%" r="68%">
+                  <stop offset="0%" stop-color="var(--primary)" stop-opacity="0.42" />
+                  <stop offset="100%" stop-color="var(--primary)" stop-opacity="0.14" />
+                </radialGradient>
+                <radialGradient id="mb-nw-liab-sm" cx="62%" cy="35%" r="68%">
+                  <stop offset="0%" stop-color="var(--expense)" stop-opacity="0.4" />
+                  <stop offset="100%" stop-color="var(--expense)" stop-opacity="0.12" />
+                </radialGradient>
+              </defs>
               <circle
-                cx="17"
+                cx="16.5"
                 cy="20"
                 r="9.5"
-                fill="var(--primary-bg)"
+                fill="url(#mb-nw-assets-sm)"
                 stroke="var(--primary)"
-                stroke-width="1.6"
+                stroke-width="1.5"
               />
               <circle
-                cx="27"
+                cx="27.5"
                 cy="20"
                 r="9.5"
-                fill="var(--danger-bg)"
+                fill="url(#mb-nw-liab-sm)"
                 stroke="var(--expense)"
-                stroke-width="1.6"
+                stroke-width="1.5"
               />
-              <path
-                d="M12 34h20M22 31l-2.5 3h5L22 31z"
-                stroke="var(--text-secondary)"
-                stroke-width="1.4"
-                stroke-linejoin="round"
+              <line
+                x1="11"
+                y1="33.5"
+                x2="33"
+                y2="33.5"
+                stroke="var(--border-floating)"
+                stroke-width="1.3"
+                stroke-linecap="round"
+              />
+              <polygon
+                points="22,33.5 19.5,37.2 24.5,37.2"
+                fill="var(--border-floating)"
+                opacity="0.85"
               />
             </Match>
             <Match when={props.id === 'budgets'}>
-              <rect x="6" y="17" width="16" height="9" rx="2.5" fill="var(--primary)" />
-              <rect x="23.5" y="17" width="8.5" height="9" rx="2" fill="var(--transfer)" />
-              <rect x="33.5" y="17" width="5.5" height="9" rx="2" fill="var(--accent-warm)" />
+              <defs>
+                <clipPath id="mb-bud-bar-sm">
+                  <rect x="5" y="18" width="34" height="9" rx="3" />
+                </clipPath>
+              </defs>
               <path
-                d="M6 12.5h33"
-                stroke="var(--text-secondary)"
-                stroke-width="1.3"
-                stroke-dasharray="2 2.5"
-                opacity="0.65"
+                d="M5 14.5V13h34v1.5"
+                stroke="var(--border-floating)"
+                stroke-width="1.1"
+                opacity="0.7"
               />
+              <g clip-path="url(#mb-bud-bar-sm)">
+                <rect x="5" y="18" width="16.5" height="9" fill="var(--primary)" />
+                <rect
+                  x="22.8"
+                  y="18"
+                  width="8.4"
+                  height="9"
+                  fill="color-mix(in srgb, var(--primary) 42%, var(--income))"
+                />
+                <rect x="32.5" y="18" width="6.5" height="9" fill="var(--accent-warm)" />
+              </g>
             </Match>
             <Match when={props.id === 'emergency-fund'}>
-              <circle cx="22" cy="22" r="15" stroke="var(--ring-track)" stroke-width="1.4" />
+              <defs>
+                <radialGradient id="mb-ef-core-sm" cx="50%" cy="50%" r="50%">
+                  <stop offset="0%" stop-color="var(--primary)" stop-opacity="0.4" />
+                  <stop offset="100%" stop-color="var(--primary)" stop-opacity="0.1" />
+                </radialGradient>
+              </defs>
+              <circle cx="22" cy="22" r="15.5" stroke="var(--ring-track)" stroke-width="1.25" />
               <circle
                 cx="22"
                 cy="22"
-                r="10"
+                r="10.5"
+                fill="var(--primary)"
+                fill-opacity="0.08"
                 stroke="var(--primary)"
-                stroke-width="1.5"
-                opacity="0.65"
+                stroke-width="1.4"
+                stroke-opacity="0.62"
               />
               <circle
                 cx="22"
                 cy="22"
-                r="5"
-                fill="var(--primary-bg)"
+                r="5.5"
+                fill="url(#mb-ef-core-sm)"
                 stroke="var(--primary)"
-                stroke-width="1.8"
+                stroke-width="1.75"
               />
+              <circle cx="22" cy="22" r="1.4" fill="var(--primary)" />
             </Match>
             <Match when={props.id === 'loans'}>
+              <defs>
+                <linearGradient id="mb-loans-area-sm" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="var(--primary)" stop-opacity="0.28" />
+                  <stop offset="100%" stop-color="var(--primary)" stop-opacity="0.02" />
+                </linearGradient>
+              </defs>
+              <path d="M7 12c11 0 21 5 30 21H7V12z" fill="url(#mb-loans-area-sm)" />
               <path
-                d="M7 13c11 0 21 5 30 19"
+                d="M7 12c11 0 21 5 30 21"
                 stroke="var(--primary)"
                 stroke-width="1.8"
                 stroke-linecap="round"
               />
               <path
-                d="M7 13c8 2 15 9 20 19"
-                stroke="var(--transfer)"
-                stroke-width="1.6"
-                stroke-dasharray="3 2.5"
+                d="M7 12c8 2 14 9 19 21"
+                stroke="color-mix(in srgb, var(--primary) 42%, var(--income))"
+                stroke-width="1.5"
+                stroke-dasharray="3 2.2"
                 stroke-linecap="round"
               />
-              <path d="M7 33h30" stroke="var(--border-floating)" stroke-width="1.2" />
+              <path
+                d="M7 10v23.5h31"
+                stroke="var(--border-floating)"
+                stroke-width="1.1"
+                opacity="0.65"
+              />
             </Match>
             <Match when={props.id === 'investments'}>
-              <circle cx="22" cy="22" r="12" stroke="var(--ring-track)" stroke-width="4.5" />
-              <circle
-                cx="22"
-                cy="22"
-                r="12"
+              {/* Top-left: Stocks & ETFs */}
+              <path
+                d="M11.6 27.6 A 12 12 0 0 1 21.2 10.0"
                 stroke="var(--primary)"
-                stroke-width="4.5"
-                stroke-dasharray="30 46"
-                stroke-dashoffset="0"
+                stroke-width="5"
+                stroke-linecap="butt"
               />
-              <circle
-                cx="22"
-                cy="22"
-                r="12"
-                stroke="var(--transfer)"
-                stroke-width="4.5"
-                stroke-dasharray="18 58"
-                stroke-dashoffset="-32"
+              {/* Top-right: Real Estate */}
+              <path
+                d="M22.8 10.0 A 12 12 0 0 1 33.7 24.7"
+                stroke="color-mix(in srgb, var(--primary) 42%, var(--income))"
+                stroke-width="5"
+                stroke-linecap="butt"
               />
-              <circle
-                cx="22"
-                cy="22"
-                r="12"
+              {/* Bottom-right: Gold & Metals */}
+              <path
+                d="M33.2 26.2 A 12 12 0 0 1 23.0 34.0"
                 stroke="var(--accent-warm)"
-                stroke-width="4.5"
-                stroke-dasharray="14 62"
-                stroke-dashoffset="-52"
+                stroke-width="5"
+                stroke-linecap="butt"
+              />
+              {/* Bottom-left: Cash & Bonds */}
+              <path
+                d="M21.4 34.0 A 12 12 0 0 1 12.2 28.9"
+                stroke="color-mix(in srgb, var(--text-secondary) 75%, var(--ring-track))"
+                stroke-width="5"
+                stroke-linecap="butt"
               />
             </Match>
             <Match when={props.id === 'seven-circles'}>
-              <circle cx="22" cy="22" r="15.5" stroke="var(--ring-track)" stroke-width="1.2" />
-              <circle cx="22" cy="22" r="12.5" stroke="var(--ring-track)" stroke-width="1.2" />
+              <circle cx="22" cy="22" r="15.5" stroke="var(--ring-track)" stroke-width="1.1" />
+              <circle cx="22" cy="22" r="12.5" stroke="var(--ring-track)" stroke-width="1.1" />
+              <circle cx="22" cy="22" r="9.5" stroke="var(--ring-track)" stroke-width="1.1" />
               <circle
                 cx="22"
                 cy="22"
-                r="9.5"
+                r="6.5"
                 stroke="var(--primary)"
-                stroke-width="1.3"
-                opacity="0.7"
+                stroke-width="1.15"
+                opacity="0.6"
               />
-              <circle cx="22" cy="22" r="6.5" stroke="var(--primary)" stroke-width="1.4" />
-              <circle cx="22" cy="22" r="3.5" stroke="var(--primary)" stroke-width="1.4" />
+              <circle
+                cx="22"
+                cy="22"
+                r="3.5"
+                stroke="var(--primary)"
+                stroke-width="1.25"
+                opacity="0.85"
+              />
               <path
-                d="M22 6.5A15.5 15.5 0 0137.5 22"
+                d="M22 6.5 A 15.5 15.5 0 0 1 33.0 33.0"
                 stroke="var(--accent-warm)"
-                stroke-width="2"
+                stroke-width="2.1"
                 stroke-linecap="round"
               />
+              <circle cx="33.0" cy="33.0" r="1.9" fill="var(--accent-warm)" />
             </Match>
           </Switch>
         </svg>
       </Match>
       <Match when={!props.compact}>
-        <svg viewBox="0 0 240 96" fill="none" width="100%" height="96" aria-hidden="true">
+        <svg viewBox="0 0 240 104" fill="none" width="100%" height="104" aria-hidden="true">
           <Switch>
             <Match when={props.id === 'net-worth'}>
+              <defs>
+                <radialGradient id="mb-nw-assets" cx="38%" cy="35%" r="68%">
+                  <stop offset="0%" stop-color="var(--primary)" stop-opacity="0.38" />
+                  <stop offset="65%" stop-color="var(--primary)" stop-opacity="0.22" />
+                  <stop offset="100%" stop-color="var(--primary)" stop-opacity="0.12" />
+                </radialGradient>
+                <radialGradient id="mb-nw-liab" cx="62%" cy="35%" r="68%">
+                  <stop offset="0%" stop-color="var(--expense)" stop-opacity="0.36" />
+                  <stop offset="65%" stop-color="var(--expense)" stop-opacity="0.2" />
+                  <stop offset="100%" stop-color="var(--expense)" stop-opacity="0.1" />
+                </radialGradient>
+                <radialGradient id="mb-nw-glow" cx="50%" cy="44%" r="48%">
+                  <stop offset="0%" stop-color="var(--primary)" stop-opacity="0.1" />
+                  <stop offset="100%" stop-color="var(--primary)" stop-opacity="0" />
+                </radialGradient>
+              </defs>
+              <ellipse cx="120" cy="46" rx="88" ry="42" fill="url(#mb-nw-glow)" />
               <circle
-                cx="94"
-                cy="42"
-                r="28"
-                fill="var(--primary-bg)"
+                cx="92"
+                cy="45"
+                r="32"
+                fill="url(#mb-nw-assets)"
                 stroke="var(--primary)"
-                stroke-width="1.75"
+                stroke-width="1.65"
               />
               <circle
-                cx="146"
-                cy="42"
-                r="28"
-                fill="var(--danger-bg)"
+                cx="148"
+                cy="45"
+                r="32"
+                fill="url(#mb-nw-liab)"
                 stroke="var(--expense)"
-                stroke-width="1.75"
+                stroke-width="1.65"
               />
               <text
-                x="89"
-                y="45"
+                x="88"
+                y="48.5"
                 text-anchor="middle"
-                fill="var(--text)"
+                fill="var(--primary-text)"
                 font-size="10"
                 font-weight="600"
               >
                 Assets
               </text>
               <text
-                x="151"
-                y="45"
+                x="152"
+                y="48.5"
                 text-anchor="middle"
-                fill="var(--text)"
+                fill="var(--expense-text)"
                 font-size="9.5"
                 font-weight="600"
               >
                 Liabilities
               </text>
               <line
-                x1="72"
-                y1="78"
-                x2="168"
-                y2="78"
+                x1="64"
+                y1="85.5"
+                x2="176"
+                y2="85.5"
                 stroke="var(--border-floating)"
-                stroke-width="1.4"
+                stroke-width="1.25"
+                stroke-linecap="round"
+                opacity="0.85"
               />
-              <polygon points="120,78 115,86 125,86" fill="var(--border-floating)" />
+              <polygon
+                points="120,86 115.5,93.5 124.5,93.5"
+                fill="var(--primary)"
+                fill-opacity="0.28"
+                stroke="var(--border-floating)"
+                stroke-width="1.15"
+                stroke-linejoin="round"
+              />
             </Match>
             <Match when={props.id === 'budgets'}>
+              <defs>
+                <clipPath id="mb-bud-bar">
+                  <rect x="26" y="40" width="188" height="19" rx="5" />
+                </clipPath>
+                <linearGradient id="mb-bud-needs" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="var(--primary)" />
+                  <stop offset="100%" stop-color="var(--primary-strong)" />
+                </linearGradient>
+                <linearGradient id="mb-bud-plans" x1="0" y1="0" x2="0" y2="1">
+                  <stop
+                    offset="0%"
+                    stop-color="color-mix(in srgb, var(--primary) 38%, var(--income))"
+                  />
+                  <stop
+                    offset="100%"
+                    stop-color="color-mix(in srgb, var(--primary) 54%, var(--income))"
+                  />
+                </linearGradient>
+                <linearGradient id="mb-bud-savings" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="var(--accent-warm)" />
+                  <stop offset="100%" stop-color="var(--warning)" />
+                </linearGradient>
+              </defs>
               <text
                 x="120"
-                y="23"
+                y="24"
                 text-anchor="middle"
                 fill="var(--text-secondary)"
                 font-size="10"
@@ -478,21 +586,29 @@ export function MoneyBasicsDiagram(props: {
               >
                 Income
               </text>
-              <line
-                x1="32"
-                y1="30"
-                x2="208"
-                y2="30"
+              <path
+                d="M26 35V31.5H214V35"
                 stroke="var(--border-floating)"
-                stroke-width="1"
-                opacity="0.7"
+                stroke-width="1.05"
+                opacity="0.65"
               />
-              <rect x="32" y="39" width="90" height="16" rx="4" fill="var(--primary)" />
-              <rect x="125" y="39" width="44" height="16" rx="4" fill="var(--transfer)" />
-              <rect x="172" y="39" width="36" height="16" rx="4" fill="var(--accent-warm)" />
+              <g clip-path="url(#mb-bud-bar)">
+                <rect x="26" y="40" width="91" height="19" fill="url(#mb-bud-needs)" />
+                <rect x="119.5" y="40" width="48" height="19" fill="url(#mb-bud-plans)" />
+                <rect x="170" y="40" width="44" height="19" fill="url(#mb-bud-savings)" />
+                <line
+                  x1="26"
+                  y1="40.8"
+                  x2="214"
+                  y2="40.8"
+                  stroke="#ffffff"
+                  stroke-opacity="0.18"
+                  stroke-width="1"
+                />
+              </g>
               <text
-                x="77"
-                y="72"
+                x="71.5"
+                y="76"
                 text-anchor="middle"
                 fill="var(--primary-text)"
                 font-size="10"
@@ -501,18 +617,18 @@ export function MoneyBasicsDiagram(props: {
                 Needs
               </text>
               <text
-                x="147"
-                y="72"
+                x="143.5"
+                y="76"
                 text-anchor="middle"
                 fill="var(--text-secondary)"
                 font-size="10"
-                font-weight="500"
+                font-weight="600"
               >
                 Plans
               </text>
               <text
-                x="190"
-                y="72"
+                x="192"
+                y="76"
                 text-anchor="middle"
                 fill="var(--warning-text)"
                 font-size="10"
@@ -522,64 +638,154 @@ export function MoneyBasicsDiagram(props: {
               </text>
             </Match>
             <Match when={props.id === 'emergency-fund'}>
-              <circle cx="106" cy="48" r="34" stroke="var(--ring-track)" stroke-width="1.5" />
+              <defs>
+                <radialGradient id="mb-ef-core" cx="50%" cy="50%" r="50%">
+                  <stop offset="0%" stop-color="var(--primary)" stop-opacity="0.38" />
+                  <stop offset="100%" stop-color="var(--primary)" stop-opacity="0.12" />
+                </radialGradient>
+                <radialGradient id="mb-ef-mid" cx="50%" cy="50%" r="50%">
+                  <stop offset="0%" stop-color="var(--primary)" stop-opacity="0.16" />
+                  <stop offset="100%" stop-color="var(--primary)" stop-opacity="0.04" />
+                </radialGradient>
+              </defs>
+              {/* Concentric rings centered at (98, 52) with r = 39, 27, 15 */}
               <circle
-                cx="106"
-                cy="48"
-                r="23"
-                stroke="var(--primary)"
-                stroke-width="1.6"
-                opacity="0.65"
+                cx="98"
+                cy="52"
+                r="39"
+                fill="var(--primary)"
+                fill-opacity="0.03"
+                stroke="var(--ring-track)"
+                stroke-width="1.3"
               />
               <circle
-                cx="106"
-                cy="48"
-                r="12"
-                fill="var(--primary-bg)"
+                cx="98"
+                cy="52"
+                r="27"
+                fill="url(#mb-ef-mid)"
+                stroke="var(--primary)"
+                stroke-width="1.5"
+                stroke-opacity="0.58"
+              />
+              <circle
+                cx="98"
+                cy="52"
+                r="15"
+                fill="url(#mb-ef-core)"
                 stroke="var(--primary)"
                 stroke-width="1.9"
               />
+              <circle cx="98" cy="52" r="2.2" fill="var(--primary)" />
+
+              {/* Mathematically aligned horizontal leaders anchored on each exact ring circumference */}
+              <line
+                x1="107"
+                y1="40"
+                x2="152"
+                y2="40"
+                stroke="var(--primary)"
+                stroke-width="1"
+                stroke-opacity="0.7"
+              />
+              <circle cx="107" cy="40" r="2.3" fill="var(--primary)" />
               <text
-                x="106"
-                y="51.5"
-                text-anchor="middle"
-                fill="var(--text)"
-                font-size="9.5"
+                x="157"
+                y="43.5"
+                text-anchor="start"
+                fill="var(--primary-text)"
+                font-size="10"
                 font-weight="600"
               >
                 1m
               </text>
-              <text x="135" y="69" fill="var(--text-secondary)" font-size="9.5" font-weight="500">
+
+              <line
+                x1="124.7"
+                y1="56"
+                x2="152"
+                y2="56"
+                stroke="var(--primary)"
+                stroke-width="1"
+                stroke-opacity="0.5"
+              />
+              <circle cx="124.7" cy="56" r="2.2" fill="var(--primary)" fill-opacity="0.78" />
+              <text
+                x="157"
+                y="59.5"
+                text-anchor="start"
+                fill="var(--text)"
+                font-size="10"
+                font-weight="500"
+              >
                 3m
               </text>
-              <text x="148" y="42" fill="var(--text-secondary)" font-size="9.5" font-weight="500">
+
+              <line
+                x1="131.5"
+                y1="72"
+                x2="152"
+                y2="72"
+                stroke="var(--border-floating)"
+                stroke-width="1"
+                stroke-opacity="0.7"
+              />
+              <circle cx="131.5" cy="72" r="2.1" fill="var(--border-floating)" />
+              <text
+                x="157"
+                y="75.5"
+                text-anchor="start"
+                fill="var(--text-secondary)"
+                font-size="10"
+                font-weight="500"
+              >
                 6m
               </text>
             </Match>
             <Match when={props.id === 'loans'}>
-              <line
-                x1="28"
-                y1="80"
-                x2="212"
-                y2="80"
-                stroke="var(--border-floating)"
-                stroke-width="1.2"
+              <defs>
+                <linearGradient id="mb-loans-area" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="var(--primary)" stop-opacity="0.22" />
+                  <stop offset="100%" stop-color="var(--primary)" stop-opacity="0.02" />
+                </linearGradient>
+                <linearGradient id="mb-loans-saved" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stop-color="var(--primary)" stop-opacity="0.05" />
+                  <stop offset="100%" stop-color="var(--primary)" stop-opacity="0.24" />
+                </linearGradient>
+              </defs>
+              {/* Shaded area under Standard curve + highlighted wedge saved by Extra pay */}
+              <path d="M26 22 C 92 22, 162 36, 208 84 L 26 84 Z" fill="url(#mb-loans-area)" />
+              <path
+                d="M26 22 C 92 22, 162 36, 208 84 L 158 84 C 124 45, 78 26, 26 22 Z"
+                fill="url(#mb-loans-saved)"
               />
               <path
-                d="M32 22 C 95 22, 160 36, 204 79"
+                d="M26 16V84H214"
+                stroke="var(--border-floating)"
+                stroke-width="1.15"
+                opacity="0.55"
+              />
+              <path
+                d="M26 22 C 92 22, 162 36, 208 84"
                 stroke="var(--primary)"
                 stroke-width="2"
                 stroke-linecap="round"
               />
               <path
-                d="M32 22 C 82 26, 128 45, 162 79"
-                stroke="var(--transfer)"
-                stroke-width="1.8"
-                stroke-dasharray="4 3.5"
+                d="M26 22 C 78 26, 124 45, 158 84"
+                stroke="color-mix(in srgb, var(--primary) 42%, var(--income))"
+                stroke-width="1.85"
+                stroke-dasharray="4 3"
                 stroke-linecap="round"
               />
+              <circle
+                cx="158"
+                cy="84"
+                r="2.6"
+                fill="color-mix(in srgb, var(--primary) 42%, var(--income))"
+              />
+              <circle cx="208" cy="84" r="2.3" fill="var(--primary)" opacity="0.75" />
               <text
-                x="174"
+                x="176"
                 y="34"
                 text-anchor="middle"
                 fill="var(--primary-text)"
@@ -589,8 +795,8 @@ export function MoneyBasicsDiagram(props: {
                 Standard
               </text>
               <text
-                x="108"
-                y="65"
+                x="96"
+                y="68"
                 text-anchor="middle"
                 fill="var(--text-secondary)"
                 font-size="10"
@@ -600,75 +806,184 @@ export function MoneyBasicsDiagram(props: {
               </text>
             </Match>
             <Match when={props.id === 'investments'}>
-              <circle cx="120" cy="48" r="24" stroke="var(--ring-track)" stroke-width="9" />
+              {/* Subtle inner orbital guide ring */}
               <circle
                 cx="120"
-                cy="48"
-                r="24"
+                cy="52"
+                r="18.5"
+                stroke="var(--border)"
+                stroke-width="1"
+                opacity="0.65"
+              />
+              {/* Top-Left (241 deg -> 357 deg): Stocks & ETFs */}
+              <path
+                d="M97.26 64.60 A 26 26 0 0 1 118.64 26.04"
                 stroke="var(--primary)"
-                stroke-width="9"
-                stroke-dasharray="58 94"
-                stroke-dashoffset="0"
+                stroke-width="10.5"
+                stroke-linecap="butt"
               />
-              <circle
-                cx="120"
-                cy="48"
-                r="24"
-                stroke="var(--transfer)"
-                stroke-width="9"
-                stroke-dasharray="36 116"
-                stroke-dashoffset="-61"
+              {/* Top-Right (3 deg -> 103 deg): Real Estate */}
+              <path
+                d="M121.36 26.04 A 26 26 0 0 1 145.33 57.85"
+                stroke="color-mix(in srgb, var(--primary) 42%, var(--income))"
+                stroke-width="10.5"
+                stroke-linecap="butt"
               />
-              <circle
-                cx="120"
-                cy="48"
-                r="24"
+              {/* Bottom-Right (109 deg -> 175 deg): Gold & Metals */}
+              <path
+                d="M144.58 60.46 A 26 26 0 0 1 122.27 77.90"
                 stroke="var(--accent-warm)"
-                stroke-width="9"
-                stroke-dasharray="28 124"
-                stroke-dashoffset="-100"
+                stroke-width="10.5"
+                stroke-linecap="butt"
               />
-              <text x="74" y="29" text-anchor="end" fill="var(--text-secondary)" font-size="10">
-                ETFs
+              {/* Bottom-Left (181 deg -> 235 deg): Cash & Bonds */}
+              <path
+                d="M119.55 78.00 A 26 26 0 0 1 98.70 66.91"
+                stroke="color-mix(in srgb, var(--text-secondary) 75%, var(--ring-track))"
+                stroke-width="10.5"
+                stroke-linecap="butt"
+              />
+
+              {/* Quadrant labels with matching color dots */}
+              <circle cx="85" cy="25.5" r="2.6" fill="var(--primary)" />
+              <text
+                x="79"
+                y="29"
+                text-anchor="end"
+                fill="var(--text-secondary)"
+                font-size="9.5"
+                font-weight="500"
+              >
+                Stocks &amp; ETFs
               </text>
-              <text x="166" y="29" text-anchor="start" fill="var(--text-secondary)" font-size="10">
-                Stocks
+
+              <circle
+                cx="155"
+                cy="25.5"
+                r="2.6"
+                fill="color-mix(in srgb, var(--primary) 42%, var(--income))"
+              />
+              <text
+                x="161"
+                y="29"
+                text-anchor="start"
+                fill="var(--text-secondary)"
+                font-size="9.5"
+                font-weight="500"
+              >
+                Real Estate
               </text>
-              <text x="74" y="72" text-anchor="end" fill="var(--text-secondary)" font-size="10">
-                Cash
+
+              <circle
+                cx="85"
+                cy="78.5"
+                r="2.6"
+                fill="color-mix(in srgb, var(--text-secondary) 75%, var(--ring-track))"
+              />
+              <text
+                x="79"
+                y="82"
+                text-anchor="end"
+                fill="var(--text-secondary)"
+                font-size="9.5"
+                font-weight="500"
+              >
+                Cash &amp; Bonds
               </text>
-              <text x="166" y="72" text-anchor="start" fill="var(--text-secondary)" font-size="10">
-                Bonds
+
+              <circle cx="155" cy="78.5" r="2.6" fill="var(--accent-warm)" />
+              <text
+                x="161"
+                y="82"
+                text-anchor="start"
+                fill="var(--text-secondary)"
+                font-size="9.5"
+                font-weight="500"
+              >
+                Gold &amp; Metals
               </text>
             </Match>
             <Match when={props.id === 'seven-circles'}>
-              <circle cx="120" cy="48" r="35" stroke="var(--ring-track)" stroke-width="1.2" />
-              <circle cx="120" cy="48" r="30" stroke="var(--ring-track)" stroke-width="1.2" />
-              <circle cx="120" cy="48" r="25" stroke="var(--ring-track)" stroke-width="1.2" />
+              <defs>
+                <radialGradient id="mb-7c-glow" cx="50%" cy="50%" r="50%">
+                  <stop offset="0%" stop-color="var(--primary)" stop-opacity="0.16" />
+                  <stop offset="65%" stop-color="var(--primary)" stop-opacity="0.03" />
+                  <stop offset="100%" stop-color="var(--primary)" stop-opacity="0" />
+                </radialGradient>
+              </defs>
+              <circle cx="120" cy="52" r="40" fill="url(#mb-7c-glow)" />
+              {/* Seven evenly spaced observatory rings (step = 5.5px) */}
               <circle
                 cx="120"
-                cy="48"
-                r="20"
+                cy="52"
+                r="39"
+                stroke="var(--ring-track)"
+                stroke-width="1.1"
+                opacity="0.85"
+              />
+              <circle
+                cx="120"
+                cy="52"
+                r="33.5"
+                stroke="var(--ring-track)"
+                stroke-width="1.1"
+                opacity="0.85"
+              />
+              <circle
+                cx="120"
+                cy="52"
+                r="28"
+                stroke="var(--ring-track)"
+                stroke-width="1.1"
+                opacity="0.85"
+              />
+              <circle
+                cx="120"
+                cy="52"
+                r="22.5"
+                stroke="var(--ring-track)"
+                stroke-width="1.1"
+                opacity="0.9"
+              />
+              <circle
+                cx="120"
+                cy="52"
+                r="17"
+                stroke="var(--primary)"
+                stroke-width="1.15"
+                opacity="0.45"
+              />
+              <circle
+                cx="120"
+                cy="52"
+                r="11.5"
+                stroke="var(--primary)"
+                stroke-width="1.2"
+                opacity="0.65"
+              />
+              <circle
+                cx="120"
+                cy="52"
+                r="6"
                 stroke="var(--primary)"
                 stroke-width="1.3"
-                opacity="0.6"
+                opacity="0.88"
               />
-              <circle
-                cx="120"
-                cy="48"
-                r="15"
-                stroke="var(--primary)"
-                stroke-width="1.4"
-                opacity="0.75"
-              />
-              <circle cx="120" cy="48" r="10" stroke="var(--primary)" stroke-width="1.5" />
-              <circle cx="120" cy="48" r="5" stroke="var(--primary)" stroke-width="1.5" />
+              {/* Luminous warm-gold progress arc sweeping the outermost ring */}
               <path
-                d="M120 13 A 35 35 0 0 1 151 64"
+                d="M120 13 A 39 39 0 0 1 147.6 79.6"
                 stroke="var(--accent-warm)"
-                stroke-width="2.2"
+                stroke-width="5.5"
+                stroke-linecap="round"
+                opacity="0.18"
+              />
+              <path
+                d="M120 13 A 39 39 0 0 1 147.6 79.6"
+                stroke="var(--accent-warm)"
+                stroke-width="2.3"
                 stroke-linecap="round"
               />
+              <circle cx="147.6" cy="79.6" r="2.8" fill="var(--accent-warm)" />
             </Match>
           </Switch>
         </svg>

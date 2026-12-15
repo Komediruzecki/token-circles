@@ -123,6 +123,17 @@ describe('TourSelectionModal Guided Path & Money Basics', () => {
       expect(host.querySelector(`[data-test-id="money-guide-${guide.id}"]`)).not.toBeNull()
     }
 
+    const investmentsCard = host.querySelector('[data-test-id="money-guide-investments"]')
+    expect(investmentsCard?.textContent).toContain('Stocks & ETFs')
+    expect(investmentsCard?.textContent).toContain('Real Estate')
+    expect(investmentsCard?.textContent).toContain('Gold & Metals')
+    expect(investmentsCard?.textContent).toContain('Cash & Bonds')
+
+    const cushionCard = host.querySelector('[data-test-id="money-guide-emergency-fund"]')
+    expect(cushionCard?.textContent).toContain('1m')
+    expect(cushionCard?.textContent).toContain('3m')
+    expect(cushionCard?.textContent).toContain('6m')
+
     const openBudgets = host.querySelector<HTMLButtonElement>(
       '[data-test-id="money-guide-open-budgets"]'
     )!
