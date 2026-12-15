@@ -252,6 +252,77 @@ describe('DashboardRedesign Overview (PR 3)', () => {
     )
   })
 
+  it('keeps the four Summary metric rows visible on an empty month when prior months have history', async () => {
+    vi.spyOn(api, 'getDashboard').mockResolvedValue({
+      totalIncome: 0,
+      totalExpenses: 0,
+      balance: 0,
+      momBalanceDelta: 0,
+      momIncomeDelta: -3000,
+      momExpenseDelta: -1400,
+      incomeByCategory: [],
+      expenseByCategory: [],
+      recentTransactions: [],
+      upcomingBills: [],
+    } as never)
+    vi.spyOn(api, 'getDashboardCharts').mockResolvedValue({
+      byCategory: [],
+      monthly: [
+        { month: '2026-11', income: 3000, expense: 1400 },
+        { month: '2026-12', income: 0, expense: 0 },
+      ],
+      cashFlow: [],
+      currency: 'EUR',
+    })
+    vi.spyOn(api, 'getNetWorth').mockResolvedValue({
+      totalNetWorth: 0,
+      timeline: [],
+    })
+
+    const host = mount()
+
+    await vi.waitFor(() => {
+      expect(host.querySelector('[data-test-id="dashboard-metric-income"]')?.textContent).toContain(
+        '0.00'
+      )
+    })
+    expect(host.querySelector('[data-test-id="summary-select-kept"]')).not.toBeNull()
+  })
+
+  it('shows Summary empty state when both the selected period and history are empty', async () => {
+    vi.spyOn(api, 'getDashboard').mockResolvedValue({
+      totalIncome: 0,
+      totalExpenses: 0,
+      balance: 0,
+      momBalanceDelta: 0,
+      momIncomeDelta: 0,
+      momExpenseDelta: 0,
+      incomeByCategory: [],
+      expenseByCategory: [],
+      recentTransactions: [],
+      upcomingBills: [],
+    } as never)
+    vi.spyOn(api, 'getDashboardCharts').mockResolvedValue({
+      byCategory: [],
+      monthly: [],
+      cashFlow: [],
+      currency: 'EUR',
+    })
+    vi.spyOn(api, 'getNetWorth').mockResolvedValue({
+      totalNetWorth: 0,
+      timeline: [],
+    })
+
+    const host = mount()
+
+    await vi.waitFor(() => {
+      expect(host.querySelector('[data-test-id="dashboard-metrics"]')?.textContent).toContain(
+        'No entries in'
+      )
+    })
+    expect(host.querySelector('[data-test-id="dashboard-metric-income"]')).toBeNull()
+  })
+
   it('shows error card with Retry when dashboard metrics fail to load', async () => {
     vi.spyOn(api, 'getDashboard').mockRejectedValue(new Error('network down'))
     const host = mount()
