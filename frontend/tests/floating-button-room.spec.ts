@@ -107,6 +107,11 @@ async function checkPages(page: Page, pages: [route: string, header: string][]):
         window.location.hash = hash
       }, route)
       await expect(page.getByTestId(header)).toBeVisible({ timeout: 30_000 })
+      // Wait for page-level loading skeletons (e.g. Accounts/Analytics reading IndexedDB) before
+      // measuring scrolled height so a slow CI runner does not judge the skeleton height.
+      await expect(
+        page.locator('[data-page-active="true"] [data-test-id="loading-state"]')
+      ).toHaveCount(0, { timeout: 30_000 })
       await scrollToEnd(page)
 
       const room = await roomForTheButton(page)
