@@ -736,4 +736,39 @@ describe('secretless household email invites and in-app inbox', () => {
       (await req(bobCookie, 'POST', '/api/households/invites/accept', { token: rawToken })).status
     ).toBe(409);
   });
+
+  it('prevents a user from creating duplicate household names (case-insensitive) while allowing other users the same name', async () => {
+    const aliceCookie = await signIn(ALICE.email);
+    const bobCookie = await signIn(BOB.email);
+
+    const first = await req(aliceCookie, 'POST', '/api/households', { name: 'Home' });
+    expect(first.status).toBe(201);
+    const { id: aliceHomeId } = (await first.json()) as { id: number };
+
+    // Same user cannot create "home" or "  HOME  ".
+    for (const dup of ['home', '  HOME  ', 'Home']) {
+      const res = await req(aliceCookie, 'POST', '/api/households', { name: dup });
+      expect(res.status).toBe(409);
+      const body = (await res.json()) as { error: string };
+      expect(body.error).toContain('already belong to a household');
+    }
+
+    // Another unrelated user CAN still create their own "Home".
+    const bobOwn = await req(bobCookie, 'POST', '/api/households', { name: 'Home' });
+    expect(bobOwn.status).toBe(201);
+
+    // If Charlie joins Alice's "Home", Charlie also cannot create another "home".
+    const charlieCookie = await signIn(CHARLIE.email);
+    const inv = (await (
+      await req(aliceCookie, 'POST', `/api/households/${aliceHomeId}/invites`, {
+        email: CHARLIE.email,
+      })
+    ).json()) as { id: number };
+    expect(
+      (await req(charlieCookie, 'POST', `/api/households/invites/${inv.id}/accept`)).status
+    ).toBe(200);
+    expect((await req(charlieCookie, 'POST', '/api/households', { name: 'home' })).status).toBe(
+      409
+    );
+  });
 });

@@ -358,15 +358,47 @@ householdsRoutes.post('/api/households', requireAuth, async (c) => {
   const check = validateHouseholdName(body?.name);
   if (!check.ok) throw new HttpError(400, check.error);
 
+  const duplicate = await db.first<{ id: number }>(
+    c.env.DB,
+    `SELECT h.id
+       FROM households h
+       JOIN household_members hm ON hm.household_id = h.id
+      WHERE hm.user_id = ? AND LOWER(TRIM(h.name)) = LOWER(?)`,
+    userId,
+    check.name
+  );
+  if (duplicate) {
+    throw new HttpError(409, `You already belong to a household named "${check.name}"`);
+  }
+
+  // Guard the insert atomically inside one D1 batch so concurrent duplicate creates also fail 409.
   const [inserted] = await db.batch(c.env.DB, [
-    c.env.DB.prepare('INSERT INTO households (name, created_by) VALUES (?, ?)').bind(
-      check.name,
-      userId
-    ),
     c.env.DB.prepare(
-      "INSERT INTO household_members (household_id, user_id, role) VALUES (last_insert_rowid(), ?, 'owner')"
-    ).bind(userId),
+      `INSERT INTO households (name, created_by)
+       SELECT ?, ?
+        WHERE NOT EXISTS (
+          SELECT 1
+            FROM households h
+            JOIN household_members hm ON hm.household_id = h.id
+           WHERE hm.user_id = ? AND LOWER(TRIM(h.name)) = LOWER(?)
+        )`
+    ).bind(check.name, userId, userId, check.name),
+    c.env.DB.prepare(
+      `INSERT INTO household_members (household_id, user_id, role)
+       SELECT h.id, ?, 'owner'
+         FROM households h
+        WHERE h.id = last_insert_rowid()
+          AND h.created_by = ?
+          AND LOWER(TRIM(h.name)) = LOWER(?)
+          AND NOT EXISTS (
+            SELECT 1 FROM household_members hm
+             WHERE hm.household_id = h.id AND hm.user_id = ?
+          )`
+    ).bind(userId, userId, check.name, userId),
   ]);
+  if ((inserted.meta.changes ?? 0) === 0) {
+    throw new HttpError(409, `You already belong to a household named "${check.name}"`);
+  }
   const householdId = inserted.meta.last_row_id as number;
 
   const created = await db.first<{ id: number; name: string; created_at: string }>(
