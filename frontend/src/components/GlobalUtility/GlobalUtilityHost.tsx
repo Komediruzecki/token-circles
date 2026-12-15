@@ -26,16 +26,24 @@ import {
 import SearchPanel from '../../features/dashboardRedesign/SearchPanel'
 import { railMode } from '../OrbitRail/railState'
 import styles from './GlobalUtilityHost.module.css'
+import ProfilePanel from './ProfilePanel'
 import type { GlobalUtilityPanelKind } from '../../core/globalUtilityStore'
+import type { GlobalHouseholdActions } from './ProfilePanel'
 
 const PANEL_TITLE: Record<GlobalUtilityPanelKind, string> = {
   search: 'Search',
   activity: 'Activity',
+  profile: 'Profiles',
+}
+
+export interface GlobalUtilityHostProps {
+  readonly household?: GlobalHouseholdActions
 }
 
 function GlobalPanelFrame(props: {
   readonly kind: GlobalUtilityPanelKind
   readonly activePage: string
+  readonly household?: GlobalHouseholdActions
   readonly onClose: (returnFocus: boolean) => void
 }) {
   let panelRef: HTMLDivElement | undefined
@@ -142,11 +150,15 @@ function GlobalPanelFrame(props: {
           }}
         />
       </Show>
+
+      <Show when={props.kind === 'profile' && Boolean(props.household)}>
+        <ProfilePanel household={props.household!} onClose={props.onClose} />
+      </Show>
     </div>
   )
 }
 
-export function GlobalUtilityHost() {
+export function GlobalUtilityHost(props: GlobalUtilityHostProps) {
   const state = useAppState()
 
   onMount(() => {
@@ -204,12 +216,25 @@ export function GlobalUtilityHost() {
     )
   )
 
-  // Close an open Search/Activity panel if the phone Orbit drawer slides open.
+  // Close an open Search/Activity/Profile panel if the phone Orbit drawer slides open.
   createEffect(() => {
     if (railMode() === 'drawer' && !getSidebarCollapsed() && globalUtilityPanel() !== null) {
       closeGlobalUtilityPanel(false)
     }
   })
+
+  // Close the phone-only Profile panel if the viewport widens past a phone.
+  createEffect(
+    on(
+      () => railMode() === 'drawer',
+      (phone) => {
+        if (!phone && globalUtilityPanel() === 'profile') {
+          closeGlobalUtilityPanel(false)
+        }
+      },
+      { defer: true }
+    )
+  )
 
   return (
     <Show when={globalUtilityPanel()}>
@@ -217,6 +242,7 @@ export function GlobalUtilityHost() {
         <GlobalPanelFrame
           kind={kind()}
           activePage={state.page}
+          household={props.household}
           onClose={(returnFocus) => {
             closeGlobalUtilityPanel(returnFocus)
           }}

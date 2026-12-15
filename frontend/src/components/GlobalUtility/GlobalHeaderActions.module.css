@@ -98,6 +98,43 @@
   color: var(--text-primary, var(--text));
 }
 
+.stripProfileBtn {
+  border-radius: 50%;
+}
+
+.profileBadge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--primary-bg);
+  border: 1px solid color-mix(in oklab, var(--primary) 45%, var(--border));
+  color: var(--primary-text);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  box-sizing: border-box;
+  transition:
+    border-color var(--motion-fast, 120ms) var(--ease-standard, cubic-bezier(0.22, 1, 0.36, 1)),
+    background-color var(--motion-fast, 120ms) var(--ease-standard, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+.stripProfileBtn:hover .profileBadge {
+  border-color: var(--primary);
+}
+
+.stripProfileBtnActive {
+  border-color: var(--primary);
+  background: var(--card-bg);
+  color: var(--text-primary, var(--text));
+}
+
+.stripProfileBtnActive .profileBadge {
+  border-color: var(--primary);
+}
+
 /* Desktop/tablet fallback slot for pages whose own header has not mounted inline utility actions.
    Uses a zero-height relative flow anchor so Search + Activity align inline with the page h1 row
    without shifting legacy page content vertically. */
@@ -134,7 +171,8 @@
 
 @media (prefers-reduced-motion: reduce) {
   .iconBtn,
-  .stripBtn {
+  .stripBtn,
+  .profileBadge {
     transition: none;
   }
 }

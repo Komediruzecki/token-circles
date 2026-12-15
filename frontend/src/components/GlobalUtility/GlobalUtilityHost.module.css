@@ -9,7 +9,10 @@
   z-index: 96;
   width: min(400px, calc(100vw - 32px));
   max-height: calc(100dvh - 188px);
+  overflow-x: hidden;
   overflow-y: auto;
+  overscroll-behavior: contain;
+  box-sizing: border-box;
   background: var(--card-bg);
   border: 1px solid var(--border-dialog);
   border-radius: 14px;

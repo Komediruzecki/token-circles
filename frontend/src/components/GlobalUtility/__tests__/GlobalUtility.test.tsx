@@ -1,6 +1,13 @@
+import { createSignal } from 'solid-js'
 import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { setPage, setSidebarCollapsed, useAppState } from '../../../core/appStore'
+import {
+  setCurrentProfile,
+  setPage,
+  setProfiles,
+  setSidebarCollapsed,
+  useAppState,
+} from '../../../core/appStore'
 import {
   globalUnreadActivity,
   globalUtilityPanel,
@@ -13,6 +20,7 @@ import {
 import { resetRailStateForTests } from '../../OrbitRail/railState'
 import { GlobalHeaderActions } from '../GlobalHeaderActions'
 import { GlobalUtilityHost } from '../GlobalUtilityHost'
+import type { GlobalHouseholdActions } from '../ProfilePanel'
 
 vi.mock('../../../features/dashboardRedesign/activityStore', () => ({
   getUnreadActivityCount: () => 2,
@@ -69,6 +77,8 @@ beforeEach(() => {
   stubViewport(false)
   resetGlobalUtilityStoreForTests()
   setPage('dashboard')
+  setProfiles([])
+  setCurrentProfile(null)
   setSidebarCollapsed(true)
   window.history.replaceState(null, '', '#dashboard')
 })
@@ -76,6 +86,8 @@ beforeEach(() => {
 afterEach(() => {
   while (disposers.length) disposers.pop()?.()
   document.body.innerHTML = ''
+  setProfiles([])
+  setCurrentProfile(null)
   resetGlobalUtilityStoreForTests()
   vi.unstubAllGlobals()
   resetRailStateForTests()
@@ -250,5 +262,237 @@ describe('GlobalHeaderActions & GlobalUtilityHost', () => {
     expect(globalUtilityPanel()).toBe('search')
     setSidebarCollapsed(false)
     expect(globalUtilityPanel()).toBeNull()
+  })
+
+  it('renders strip-profile-btn only in the phone strip with active initial or user icon fallback', () => {
+    setGlobalUtilityHostMounted(true)
+    const host = document.createElement('div')
+    document.body.append(host)
+
+    // Desktop: never renders strip-profile-btn on header or fallback variants.
+    disposers.push(
+      render(
+        () => (
+          <>
+            <GlobalHeaderActions variant="fallback" />
+            <GlobalHeaderActions page="dashboard" />
+            <GlobalHeaderActions variant="strip" />
+          </>
+        ),
+        host
+      )
+    )
+    expect(host.querySelector('[data-test-id="strip-profile-btn"]')).toBeNull()
+
+    // Phone strip: renders fallback user SVG when no profile name exists, then uppercase initial.
+    while (disposers.length) disposers.pop()?.()
+    host.innerHTML = ''
+    stubViewport(true)
+
+    disposers.push(render(() => <GlobalHeaderActions variant="strip" />, host))
+    const profileBtn = host.querySelector('[data-test-id="strip-profile-btn"]') as HTMLButtonElement
+    expect(profileBtn).not.toBeNull()
+    expect(profileBtn.getAttribute('aria-label')).toBe('Profiles')
+    expect(profileBtn.querySelector('svg')).not.toBeNull()
+    expect(host.querySelector('[data-test-id="profile-dropdown-btn"]')).toBeNull()
+    expect(host.querySelector('#rail-household')).toBeNull()
+
+    const alice = { id: 1, name: 'alice', currency: 'EUR', created_at: '' }
+    const bob = { id: 2, name: 'Bob', currency: 'EUR', created_at: '' }
+    setProfiles([alice, bob])
+    setCurrentProfile(alice)
+    expect(profileBtn.textContent?.trim()).toBe('A')
+    expect(profileBtn.getAttribute('aria-label')).toBe('Profile: alice')
+
+    setCurrentProfile(bob)
+    expect(profileBtn.textContent?.trim()).toBe('B')
+    expect(profileBtn.getAttribute('aria-label')).toBe('Profile: Bob')
+  })
+
+  it('hosts ProfilePanel with switching, multi-select commit on close, and signed-in account actions', () => {
+    stubViewport(true)
+    const alice = { id: 1, name: 'Alice', currency: 'EUR', created_at: '' }
+    const bob = { id: 2, name: 'Bob', currency: 'EUR', created_at: '' }
+    setProfiles([alice, bob])
+    setCurrentProfile(alice)
+
+    const [selectedIds, setSelectedIds] = createSignal<number[]>([1])
+    const [currentId, setCurrentId] = createSignal<number | undefined>(1)
+    const onSelectProfile = vi.fn((id: number) => {
+      setCurrentId(id)
+      setSelectedIds([id])
+    })
+    const onApplySelection = vi.fn()
+    const onCreateProfile = vi.fn()
+    const onLogin = vi.fn()
+    const onLogout = vi.fn()
+
+    const household: GlobalHouseholdActions = {
+      profiles: () => [
+        { id: 1, name: 'Alice' },
+        { id: 2, name: 'Bob' },
+      ],
+      selectedIds,
+      currentId,
+      signedIn: () => true,
+      onToggleProfile: (id) => {
+        setSelectedIds((prev) => {
+          if (prev.includes(id)) return prev.length > 1 ? prev.filter((x) => x !== id) : prev
+          return [...prev, id]
+        })
+      },
+      onSelectProfile,
+      onApplySelection,
+      onCreateProfile,
+      onLogin,
+      onLogout,
+    }
+
+    const host = document.createElement('div')
+    document.body.append(host)
+    disposers.push(
+      render(
+        () => (
+          <>
+            <GlobalHeaderActions variant="strip" />
+            <GlobalUtilityHost household={household} />
+          </>
+        ),
+        host
+      )
+    )
+
+    const profileBtn = host.querySelector('[data-test-id="strip-profile-btn"]') as HTMLButtonElement
+    profileBtn.click()
+    expect(globalUtilityPanel()).toBe('profile')
+
+    const panel = host.querySelector('[data-test-id="dashboard-panel-profile"]') as HTMLElement
+    expect(panel).not.toBeNull()
+    expect(panel.querySelector('[data-test-id="profile-panel-count"]')?.textContent).toBe(
+      '1 of 2 selected'
+    )
+
+    const aliceCheck = panel.querySelector('input[aria-label="Include Alice"]') as HTMLInputElement
+    const bobCheck = panel.querySelector('input[aria-label="Include Bob"]') as HTMLInputElement
+    expect(aliceCheck.checked).toBe(true)
+    expect(aliceCheck.disabled).toBe(true)
+    expect(bobCheck.checked).toBe(false)
+    expect(bobCheck.disabled).toBe(false)
+
+    // Toggle Bob on, then close via Close button -> commits selection once.
+    bobCheck.click()
+    expect(panel.querySelector('[data-test-id="profile-panel-count"]')?.textContent).toBe(
+      '2 of 2 selected'
+    )
+    expect(aliceCheck.disabled).toBe(false)
+    expect(onApplySelection).not.toHaveBeenCalled()
+    ;(panel.querySelector('button[aria-label="Close Profiles"]') as HTMLButtonElement).click()
+    expect(globalUtilityPanel()).toBeNull()
+    expect(onApplySelection).toHaveBeenCalledTimes(1)
+
+    // Re-open, toggle Bob off, press Escape -> commits again.
+    profileBtn.click()
+    const bobCheck2 = host.querySelector('input[aria-label="Include Bob"]') as HTMLInputElement
+    bobCheck2.click()
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    expect(globalUtilityPanel()).toBeNull()
+    expect(onApplySelection).toHaveBeenCalledTimes(2)
+
+    // Re-open without changes and switch to Search -> no redundant commit.
+    profileBtn.click()
+    ;(host.querySelector('[data-global-utility="search"]') as HTMLButtonElement).click()
+    expect(globalUtilityPanel()).toBe('search')
+    expect(onApplySelection).toHaveBeenCalledTimes(2)
+
+    // Re-open, toggle Bob on, navigate to another page -> closes and commits.
+    profileBtn.click()
+    ;(host.querySelector('input[aria-label="Include Bob"]') as HTMLInputElement).click()
+    setPage('budgets')
+    expect(globalUtilityPanel()).toBeNull()
+    expect(onApplySelection).toHaveBeenCalledTimes(3)
+
+    // Clicking a profile row sets it as primary and closes without calling onApplySelection.
+    profileBtn.click()
+    const bobPick = host.querySelector('[data-profile-id="2"] button') as HTMLButtonElement
+    bobPick.click()
+    expect(onSelectProfile).toHaveBeenCalledWith(2)
+    expect(globalUtilityPanel()).toBeNull()
+    expect(onApplySelection).toHaveBeenCalledTimes(3)
+
+    // Create Profile, Manage Account, and Logout actions close the panel and fire callbacks.
+    profileBtn.click()
+    ;(host.querySelector('[data-test-id="profile-panel-create"]') as HTMLButtonElement).click()
+    expect(globalUtilityPanel()).toBeNull()
+    expect(onCreateProfile).toHaveBeenCalledTimes(1)
+
+    profileBtn.click()
+    ;(
+      host.querySelector('[data-test-id="profile-panel-manage-account"]') as HTMLButtonElement
+    ).click()
+    expect(globalUtilityPanel()).toBeNull()
+    expect(onLogin).toHaveBeenCalledTimes(1)
+
+    profileBtn.click()
+    ;(host.querySelector('[data-test-id="profile-panel-logout"]') as HTMLButtonElement).click()
+    expect(globalUtilityPanel()).toBeNull()
+    expect(onLogout).toHaveBeenCalledTimes(1)
+  })
+
+  it('shows local-only, example-data, and empty-profiles Sign In states in ProfilePanel', () => {
+    stubViewport(true)
+    const [profiles, setLocalProfiles] = createSignal<{ id: number; name: string }[]>([
+      { id: 1, name: 'Personal' },
+    ])
+    const onLogin = vi.fn()
+    const household: GlobalHouseholdActions = {
+      profiles,
+      selectedIds: () => (profiles().length ? [profiles()[0].id] : []),
+      currentId: () => profiles()[0]?.id,
+      signedIn: () => false,
+      onToggleProfile: () => {},
+      onSelectProfile: () => {},
+      onApplySelection: () => {},
+      onCreateProfile: () => {},
+      onLogin,
+      onLogout: () => {},
+    }
+
+    const host = document.createElement('div')
+    document.body.append(host)
+    disposers.push(
+      render(
+        () => (
+          <>
+            <GlobalHeaderActions variant="strip" />
+            <GlobalUtilityHost household={household} />
+          </>
+        ),
+        host
+      )
+    )
+
+    const profileBtn = host.querySelector('[data-test-id="strip-profile-btn"]') as HTMLButtonElement
+    profileBtn.click()
+    expect(host.querySelector('[data-test-id="profile-panel-auth-status"]')?.textContent).toBe(
+      'This browser only'
+    )
+    expect(host.querySelector('[data-test-id="profile-panel-logout"]')).toBeNull()
+
+    setLocalProfiles([{ id: 1, name: 'Example High Income' }])
+    expect(host.querySelector('[data-test-id="profile-panel-auth-status"]')?.textContent).toBe(
+      'Example data'
+    )
+    ;(host.querySelector('[data-test-id="profile-panel-sign-in"]') as HTMLButtonElement).click()
+    expect(onLogin).toHaveBeenCalledTimes(1)
+    expect(globalUtilityPanel()).toBeNull()
+
+    // No profiles state still exposes Sign In cleanly.
+    setLocalProfiles([])
+    profileBtn.click()
+    expect(host.querySelector('[data-test-id="profile-panel-count"]')?.textContent).toBe(
+      'No profiles'
+    )
+    ;(host.querySelector('[data-test-id="profile-panel-sign-in"]') as HTMLButtonElement).click()
+    expect(onLogin).toHaveBeenCalledTimes(2)
   })
 })
