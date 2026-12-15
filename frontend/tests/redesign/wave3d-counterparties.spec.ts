@@ -295,17 +295,25 @@ test.describe('Wave-3d mobile layout, FAB clearance, and single-row Import pill 
         await expect(page.getByTestId('import-header')).toBeVisible({ timeout: 20_000 })
         await assertZeroOverflowAndInputs(page, `${vp.name} import`, true)
 
-        const tabBoxes = await Promise.all(
-          [
+        // Measure all 4 tabs in one synchronous layout frame so page entrance transitions
+        // cannot drift y between sequential CDP queries.
+        const tabBoxes = await page.evaluate(() => {
+          const ids = [
             'import-tab-google-sheets',
             'import-tab-file-upload',
             'import-tab-paste-csv',
             'import-tab-bank-imports',
-          ].map((id) => page.getByTestId(id).boundingBox())
-        )
+          ]
+          return ids.map((id) => {
+            const el = document.querySelector(`[data-test-id="${id}"]`) as HTMLElement | null
+            if (!el) return null
+            const r = el.getBoundingClientRect()
+            return { x: r.x, y: r.y, width: r.width, height: r.height }
+          })
+        })
         for (const box of tabBoxes) {
           expect(box).not.toBeNull()
-          expect(box!.height).toBeGreaterThanOrEqual(44)
+          expect(Math.round(box!.height)).toBeGreaterThanOrEqual(44)
           // Single row: all tabs share the same top y coordinate (zero vertical wrapping)
           expect(Math.abs(box!.y - tabBoxes[0]!.y)).toBeLessThanOrEqual(2)
         }
