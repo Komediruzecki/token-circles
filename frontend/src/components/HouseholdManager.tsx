@@ -289,9 +289,9 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
   }
 
   const duplicateHouseholdName = createMemo(() => {
-    const trimmed = newHouseholdName().trim().toLowerCase()
+    const trimmed = newHouseholdName().trim().normalize('NFC').toLowerCase()
     if (!trimmed) return false
-    return households().some((h) => h.name.trim().toLowerCase() === trimmed)
+    return households().some((h) => h.name.trim().normalize('NFC').toLowerCase() === trimmed)
   })
 
   const handleCreateHousehold = async (e: Event) => {
@@ -310,6 +310,7 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
       const data = (await res.json().catch(() => ({}))) as { error?: string }
       if (!res.ok) {
         toast(data.error || 'Could not create household', 'error')
+        if (res.status === 409) void loadHouseholds()
         return
       }
       setNewHouseholdName('')
@@ -720,6 +721,7 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
                 class={`${styles.input} ${styles.inputGrow}`}
                 aria-label="New household name"
                 aria-invalid={duplicateHouseholdName() ? 'true' : undefined}
+                aria-describedby={duplicateHouseholdName() ? 'household-create-error' : undefined}
                 placeholder="New household name (e.g. Home)"
                 value={newHouseholdName()}
                 onInput={(e) => setNewHouseholdName(e.currentTarget.value)}
@@ -736,6 +738,7 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
             </form>
             <Show when={duplicateHouseholdName()}>
               <div
+                id="household-create-error"
                 class={styles.fieldError}
                 role="alert"
                 data-test-id="household-create-duplicate-error"

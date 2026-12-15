@@ -770,5 +770,16 @@ describe('secretless household email invites and in-app inbox', () => {
     expect((await req(charlieCookie, 'POST', '/api/households', { name: 'home' })).status).toBe(
       409
     );
+
+    // Unicode diacritics case-folding matches client behavior (SQLite LOWER only folds ASCII).
+    expect((await req(aliceCookie, 'POST', '/api/households', { name: 'Kuća' })).status).toBe(201);
+    expect((await req(aliceCookie, 'POST', '/api/households', { name: 'KUĆA' })).status).toBe(409);
+
+    // Concurrent duplicate creates resolve to one 201 and one 409.
+    const [r1, r2] = await Promise.all([
+      req(bobCookie, 'POST', '/api/households', { name: 'Studio' }),
+      req(bobCookie, 'POST', '/api/households', { name: 'studio' }),
+    ]);
+    expect([r1.status, r2.status].sort()).toEqual([201, 409]);
   });
 });

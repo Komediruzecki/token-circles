@@ -41,6 +41,8 @@
   flex-wrap: wrap;
   gap: 10px;
   align-items: center;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .input,
@@ -87,6 +89,7 @@
   position: relative;
   display: inline-flex;
   align-items: center;
+  min-width: 0;
   max-width: 100%;
 }
 
@@ -105,6 +108,10 @@
 .select:disabled {
   opacity: 0.55;
   cursor: not-allowed;
+}
+
+.select:disabled + .selectChevron {
+  opacity: 0.55;
 }
 
 .selectChevron {
@@ -432,6 +439,16 @@
 @media (max-width: 560px) {
   .fieldRow {
     grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 480px) {
+  .sectionCard {
+    padding: 16px 14px;
+  }
+
+  .householdBox {
+    padding: 12px;
   }
 }
 
