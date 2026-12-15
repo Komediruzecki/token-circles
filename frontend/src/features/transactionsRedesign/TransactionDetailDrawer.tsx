@@ -7,12 +7,14 @@ import { createMemo, For, Match, onCleanup, Show, Switch } from 'solid-js'
 import { formatDate } from '../../../../shared/dateFormat'
 import ConfirmButton from '../../components/ConfirmButton'
 import { Field, FormNotice, SubmitButton } from '../../components/form'
+import InfoTip from '../../components/InfoTip'
 import { Writable } from '../../components/WriteGate'
 import { accountTypeBadge } from '../../core/accountTypes'
 import { formatCurrency, getLocalCurrency } from '../../core/api'
 import { receiptsLocked } from '../../core/billingStore'
 import { isImported, transactionDeleteLine } from '../../core/deleteDisclosure'
 import { handFocusTo } from '../../core/domFocus'
+import { ORBIT_ADD_BUTTON_ID } from '../../core/orbitAdd'
 import { useSheetViewport } from '../../core/visualViewport'
 import { dialogFocus } from '../../utils/dialogFocus'
 import shell from '../redesignShell/RedesignShell.module.css'
@@ -134,7 +136,10 @@ export default function TransactionDetailDrawer(props: TransactionDetailDrawerPr
     >
       <div
         ref={(el) => {
-          dialogFocus(el, { onEscape: props.onClose })
+          dialogFocus(el, {
+            onEscape: props.onClose,
+            returnTo: () => document.getElementById(ORBIT_ADD_BUTTON_ID),
+          })
         }}
         class={styles.sheet}
         role="dialog"
@@ -274,6 +279,9 @@ export default function TransactionDetailDrawer(props: TransactionDetailDrawerPr
                 form={props.txForm}
                 name="amount"
                 label="Amount"
+                tip={
+                  <InfoTip text="How much money moved, as a positive number. The Type sets the direction: expense subtracts from the account, income adds to it." />
+                }
                 class={styles.fieldGroup}
                 labelClass={styles.fieldLabel}
               >

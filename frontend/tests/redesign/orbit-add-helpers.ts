@@ -3,19 +3,18 @@ import { E2E_BASE } from '../test-helpers'
 import type { Page } from '@playwright/test'
 
 /**
- * Shared by the add button's specs: the gate opened as the page loads, and the page's readiness.
+ * Shared by the add button's specs: clean rail state as the page loads, and the page's readiness.
  */
 
 /**
- * Open the redesign gate for the first document of this page, as rail.spec.ts does, and pick a
- * theme. A reload keeps what the page itself stored.
+ * Reset sidebar pinning for the first document of this page, and pick a theme. A reload keeps what
+ * the page itself stored.
  */
 export async function openGate(page: Page, options: { theme?: 'light' | 'dark' } = {}) {
   await page.addInitScript((theme) => {
     try {
       if (sessionStorage.getItem('orbit-add-spec') === '1') return
       sessionStorage.setItem('orbit-add-spec', '1')
-      localStorage.setItem('tc_redesign', '1')
       localStorage.removeItem('sidebarPinned')
       if (theme) localStorage.setItem('finance-theme', theme)
     } catch {

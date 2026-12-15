@@ -33,9 +33,8 @@ const SMOKE: Record<number, string> = { 1280: 'Accounts', 390: 'Bills' }
 async function openPage(page: Page, target: Case) {
   await page.addInitScript(() => {
     try {
-      localStorage.setItem('tc_redesign', '1')
       localStorage.setItem('finance_onboarding:local', 'skipped')
-      // The Recurring list remembers being open under the gate; open it for Transactions.
+      // The Recurring list remembers being open; open it for Transactions.
       localStorage.setItem('recurringListOpen', '1')
     } catch {
       /* a frame without storage */

@@ -12,7 +12,7 @@
  * the `@smoke` ones; main runs them all.
  */
 import { expect, test } from '@playwright/test'
-import { gotoServerless, isNetworkNoise, login, navigateToRoute } from './test-helpers'
+import { gotoServerless, isNetworkNoise, login, navigateToRoute, openPageAdd } from './test-helpers'
 import type { Locator, Page } from '@playwright/test'
 
 interface Mode {
@@ -154,7 +154,7 @@ for (const mode of MODES) {
       page,
     }) => {
       const writes = watchGoalWrites(page)
-      await page.getByTestId('add-goal-btn').click()
+      await openPageAdd(page, 'add-goal-btn')
       await expect(dialog(page)).toBeVisible()
 
       await submit(page)
@@ -187,7 +187,7 @@ for (const mode of MODES) {
       const errors = watchErrors(page)
       const name = `zz-goal-${stamp}`
 
-      await page.getByTestId('add-goal-btn').click()
+      await openPageAdd(page, 'add-goal-btn')
       await nameField(page).fill(name)
       await targetField(page).fill('1200,50')
       await submit(page)

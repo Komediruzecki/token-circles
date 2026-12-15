@@ -13,7 +13,14 @@
  * the `@smoke` ones; main runs them all.
  */
 import { expect, test } from '@playwright/test'
-import { E2E_BASE, gotoServerless, isNetworkNoise, login, navigateToRoute } from './test-helpers'
+import {
+  E2E_BASE,
+  gotoServerless,
+  isNetworkNoise,
+  login,
+  navigateToRoute,
+  openPageAdd,
+} from './test-helpers'
 import type { Locator, Page } from '@playwright/test'
 
 interface Mode {
@@ -207,7 +214,7 @@ for (const mode of MODES) {
     }) => {
       const writes = watchLoanWrites(page)
       const name = `zz-loan-${stamp}`
-      await page.getByTestId('add-loan-btn').click()
+      await openPageAdd(page, 'add-loan-btn')
       await expect(dialog(page)).toBeVisible()
 
       await submit(page)
@@ -261,7 +268,7 @@ for (const mode of MODES) {
       const errors = watchErrors(page)
       const name = `zz-loan-${stamp}`
 
-      await page.getByTestId('add-loan-btn').click()
+      await openPageAdd(page, 'add-loan-btn')
       await field(page, 'Name').fill(name)
       await field(page, 'Amount borrowed').fill('20000')
       await field(page, 'Interest rate (%)').fill('6,25')
@@ -317,7 +324,7 @@ for (const mode of MODES) {
       ])
 
       // A new loan opened after that edit starts empty.
-      await page.getByTestId('add-loan-btn').click()
+      await openPageAdd(page, 'add-loan-btn')
       await expect(field(page, 'Name')).toHaveValue('')
       await expect(periodRows(page)).toHaveCount(0)
       await dialog(page).getByRole('button', { name: 'Cancel' }).click()

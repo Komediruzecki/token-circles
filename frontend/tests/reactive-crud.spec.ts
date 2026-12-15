@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { login, navigateToRoute } from './test-helpers'
+import { login, navigateToRoute, openFullTransactionForm, openPageAdd } from './test-helpers'
 
 // Functional reactivity tests: create a bill/goal/transaction and assert it shows up. Selectors
 // use stable data-test-id hooks (see tests/README.md); the only copy assertions left are on the
@@ -22,10 +22,10 @@ test.describe.serial('Bills Reactive CRUD', () => {
     await page.waitForTimeout(500)
   })
 
-  test('should create a new bill and see it in upcoming section', async ({ page }) => {
+  test('should create a new bill and see it in the unified list', async ({ page }) => {
     const billName = `Test Reactive Bill ${uniq}`
 
-    await page.getByTestId('add-bill-btn').click()
+    await openPageAdd(page, 'add-bill-btn')
     await expect(page.getByTestId('bill-modal-title')).toBeVisible({ timeout: 3000 })
 
     await page.getByTestId('bill-form-name').fill(billName)
@@ -34,18 +34,18 @@ test.describe.serial('Bills Reactive CRUD', () => {
     await page.getByTestId('bill-form-submit').click()
     await page.waitForTimeout(1500)
 
-    const upcomingSection = page.getByTestId('bills-upcoming-section')
-    await expect(upcomingSection).toBeVisible({ timeout: 5000 })
+    const list = page.getByTestId('bills-unified-list')
+    await expect(list).toBeVisible({ timeout: 5000 })
 
-    const billCard = upcomingSection.getByTestId('bill-card').filter({ hasText: billName })
-    await expect(billCard.first()).toBeVisible({ timeout: 5000 })
-    await expect(billCard.first().getByTestId('bill-name')).toHaveText(billName)
+    const billRow = list.getByTestId('recurring-row').filter({ hasText: billName })
+    await expect(billRow.first()).toBeVisible({ timeout: 5000 })
+    await expect(billRow.first().getByTestId('recurring-row-name')).toHaveText(billName)
   })
 
-  test('should mark bill as paid and see it move to paid section', async ({ page }) => {
+  test('should mark bill as paid and clear its inline mark-paid button', async ({ page }) => {
     const billName = `Payable Bill ${uniq}`
 
-    await page.getByTestId('add-bill-btn').click()
+    await openPageAdd(page, 'add-bill-btn')
     await expect(page.getByTestId('bill-modal-title')).toBeVisible({ timeout: 3000 })
     await page.getByTestId('bill-form-name').fill(billName)
     await page.getByTestId('bill-form-amount').fill('75.00')
@@ -53,35 +53,20 @@ test.describe.serial('Bills Reactive CRUD', () => {
     await page.getByTestId('bill-form-submit').click()
     await page.waitForTimeout(1500)
 
-    const upcomingBill = page
-      .getByTestId('bills-upcoming-section')
-      .getByTestId('bill-card')
+    const billRow = page
+      .getByTestId('bills-unified-list')
+      .getByTestId('recurring-row')
       .filter({ hasText: billName })
       .first()
-    await expect(upcomingBill).toBeVisible({ timeout: 5000 })
+    await expect(billRow).toBeVisible({ timeout: 5000 })
 
-    const markPaidBtn = upcomingBill.getByTestId('bill-mark-paid-btn')
+    const markPaidBtn = billRow.locator('[data-test-id^="row-mark-paid-"]')
     await expect(markPaidBtn).toBeVisible()
     await markPaidBtn.click()
 
-    // The reliable reactive signal is that the bill leaves the upcoming section: marking it paid
-    // sets paid=true (optimistically, and the backend counts a same-month payment as paid for a
-    // monthly bill), which drops it from the unpaid list.
-    const upcomingAfter = page
-      .getByTestId('bills-upcoming-section')
-      .getByTestId('bill-card')
-      .filter({ hasText: billName })
-    await expect(upcomingAfter).toHaveCount(0, { timeout: 12000 })
-
-    // It should then surface in the paid section (best-effort — depends on the paid-period refetch).
-    const paidBill = page
-      .getByTestId('bills-paid-section')
-      .getByTestId('bill-card')
-      .filter({ hasText: billName })
-      .first()
-    await expect(paidBill)
-      .toBeVisible({ timeout: 8000 })
-      .catch(() => {})
+    await expect(billRow.locator('[data-test-id^="row-mark-paid-"]')).toHaveCount(0, {
+      timeout: 12000,
+    })
   })
 })
 
@@ -97,7 +82,7 @@ test.describe.serial('Goals Progress Display', () => {
   test('should display correct progress percentage on new goal (not NaN)', async ({ page }) => {
     const goalName = `Test Savings Goal ${uniq}`
 
-    await page.getByTestId('add-goal-btn').click()
+    await openPageAdd(page, 'add-goal-btn')
     await expect(page.getByTestId('goals-modal-title')).toBeVisible({ timeout: 3000 })
     await page.getByTestId('goals-form-name').fill(goalName)
     await page.getByTestId('goals-form-target').fill('10000.00')
@@ -122,7 +107,7 @@ test.describe.serial('Goals Progress Display', () => {
   test('should show correct progress amount on new goal', async ({ page }) => {
     const goalName = `Amount Check Goal ${uniq}`
 
-    await page.getByTestId('add-goal-btn').click()
+    await openPageAdd(page, 'add-goal-btn')
     await expect(page.getByTestId('goals-modal-title')).toBeVisible({ timeout: 3000 })
     await page.getByTestId('goals-form-name').fill(goalName)
     await page.getByTestId('goals-form-target').fill('5000.00')
@@ -141,7 +126,7 @@ test.describe.serial('Goals Progress Display', () => {
   test('should show goal name and date correctly after creation', async ({ page }) => {
     const goalName = `Display Test Goal ${uniq}`
 
-    await page.getByTestId('add-goal-btn').click()
+    await openPageAdd(page, 'add-goal-btn')
     await expect(page.getByTestId('goals-modal-title')).toBeVisible({ timeout: 3000 })
     await page.getByTestId('goals-form-name').fill(goalName)
     await page.getByTestId('goals-form-target').fill('2500.00')
@@ -168,7 +153,7 @@ test.describe.serial('Transactions CRUD', () => {
   test('should create a new transaction and see it appear in the list', async ({ page }) => {
     const txDescription = `Test Reactive Transaction ${uniq}`
 
-    await page.getByTestId('add-transaction-btn').click()
+    await openFullTransactionForm(page)
     await expect(page.getByTestId('tx-modal')).toBeVisible({ timeout: 3000 })
 
     await page.getByTestId('tx-description').fill(txDescription)
@@ -195,7 +180,7 @@ test.describe.serial('Transactions CRUD', () => {
     // Search for it rather than trusting it to land on page 1: the seeded month holds 50-70 rows
     // against a 50-row page, so a same-day row can sit on page 2 purely by sort order. The search
     // filters the whole period, not the visible page.
-    await page.getByTestId('transactions-search').fill(txDescription)
+    await page.getByTestId('transactions-search-input').fill(txDescription)
 
     // The created transaction's description is the value under test — scoped to the description cell.
     const resultRow = page
@@ -205,7 +190,7 @@ test.describe.serial('Transactions CRUD', () => {
   })
 
   test('should not allow saving transaction without description', async ({ page }) => {
-    await page.getByTestId('add-transaction-btn').click()
+    await openFullTransactionForm(page)
     await expect(page.getByTestId('tx-modal')).toBeVisible({ timeout: 3000 })
 
     // Submit with the required fields empty; the modal must stay open (save rejected).
@@ -219,12 +204,12 @@ test.describe.serial('Transactions CRUD', () => {
     await expect(page.getByTestId('page-transactions')).toBeVisible({ timeout: 3000 })
   })
 
-  test('should have functional type filter buttons', async ({ page }) => {
-    await expect(page.getByTestId('transactions-type-filter')).toBeVisible({ timeout: 3000 })
-    await expect(page.getByTestId('transactions-type-income')).toBeVisible()
+  test('should have functional type filter pills', async ({ page }) => {
+    await expect(page.getByTestId('transactions-type-pills')).toBeVisible({ timeout: 3000 })
+    await expect(page.locator('#tx-tab-income')).toBeVisible()
   })
 
   test('should have search input for filtering transactions', async ({ page }) => {
-    await expect(page.getByTestId('transactions-search')).toBeVisible({ timeout: 3000 })
+    await expect(page.getByTestId('transactions-search-input')).toBeVisible({ timeout: 3000 })
   })
 })

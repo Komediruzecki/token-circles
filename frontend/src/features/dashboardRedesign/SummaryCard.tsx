@@ -312,9 +312,7 @@ export default function SummaryCard(props: SummaryCardProps) {
                             [styles.deltaPositive]: row.deltaTone === 'positive',
                             [styles.deltaNegative]: row.deltaTone === 'negative',
                           }}
-                          data-test-id={
-                            row.id === 'networth' ? 'dashboard-metric-change' : undefined
-                          }
+                          data-test-id="dashboard-metric-change"
                         >
                           {d()}
                         </span>

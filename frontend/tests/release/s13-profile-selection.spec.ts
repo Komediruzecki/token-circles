@@ -43,12 +43,11 @@ async function expectBothSelected(m: Mode): Promise<void> {
   expect([...stored.selected].sort(byId)).toEqual([m.a.id, m.b.id].sort(byId))
 }
 
-/** The header names both, as "<one> & <other>". */
+/** The rail chip names the primary profile and "+ 1" for the second ticked profile. */
 async function expectHeaderShowsBoth(m: Mode): Promise<void> {
   const header = profileButton(m.page)
-  await expect(header).toContainText(' & ')
   await expect(header).toContainText(m.a.name)
-  await expect(header).toContainText(m.b.name)
+  await expect(header).toContainText('+ 1')
 }
 
 for (const [pass, test] of both) {

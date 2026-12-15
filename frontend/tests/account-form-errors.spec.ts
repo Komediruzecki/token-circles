@@ -12,7 +12,7 @@
  * the `@smoke` ones; main runs them all.
  */
 import { expect, test } from '@playwright/test'
-import { gotoServerless, isNetworkNoise, login, navigateToRoute } from './test-helpers'
+import { gotoServerless, isNetworkNoise, login, navigateToRoute, openPageAdd } from './test-helpers'
 import type { Locator, Page } from '@playwright/test'
 
 interface Mode {
@@ -75,12 +75,15 @@ function card(page: Page, name: string): Locator {
 }
 
 async function openAdd(page: Page): Promise<void> {
-  await page.getByTestId('add-account-btn').click()
+  await openPageAdd(page, 'add-account-btn')
   await expect(nameField(page)).toBeVisible()
 }
 
 async function openEdit(page: Page, name: string): Promise<void> {
-  await card(page, name).getByTestId('account-edit-btn').click()
+  await card(page, name).click()
+  const drawer = page.getByTestId('account-detail-drawer')
+  await expect(drawer).toBeVisible()
+  await drawer.getByTestId('account-edit-btn').click()
   await expect(nameField(page)).toHaveValue(name)
 }
 

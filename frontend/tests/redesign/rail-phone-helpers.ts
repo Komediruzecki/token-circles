@@ -3,9 +3,8 @@ import { E2E_BASE } from '../test-helpers'
 import type { Page } from '@playwright/test'
 
 /**
- * Shared by the redesign's phone and touch specs: the gate opened through
- * `localStorage.tc_redesign`, as rail.spec.ts opens it, on any width, and a phone's safe-area
- * insets.
+ * Shared by the phone and touch rail specs: clean rail state on any width, and a phone's
+ * safe-area insets.
  */
 
 export type Theme = 'light' | 'dark'
@@ -55,7 +54,6 @@ export async function openGate(
       try {
         if (sessionStorage.getItem('rail-phone-spec') === '1') return
         sessionStorage.setItem('rail-phone-spec', '1')
-        localStorage.setItem('tc_redesign', '1')
         localStorage.removeItem('sidebarPinned')
         localStorage.removeItem('railGroupsOpen')
         if (theme) localStorage.setItem('finance-theme', theme)

@@ -22,6 +22,7 @@
 import { expect, test } from '@playwright/test'
 import { existsSync, statSync } from 'node:fs'
 import { join } from 'node:path'
+import { openPageAdd } from '../test-helpers'
 import type { Browser, BrowserContext, Page } from '@playwright/test'
 
 const BUILDS = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process
@@ -121,7 +122,8 @@ async function addRetirementGoal(page: Page, name: string): Promise<void> {
   await page.evaluate(() => {
     window.location.hash = 'retirement'
   })
-  await page.getByTestId('add-retirement-goal-btn').click({ timeout: 20_000 })
+  await expect(page.getByTestId('retirement-header')).toBeVisible({ timeout: 20_000 })
+  await openPageAdd(page, 'add-retirement-goal-btn')
   const modal = page.getByTestId('retirement-modal')
   await expect(modal).toBeVisible()
   const inTwentySevenYears = new Date(Date.now() + 27 * 365 * 86_400_000).toISOString().slice(0, 10)

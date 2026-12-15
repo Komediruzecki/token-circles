@@ -8,13 +8,13 @@
  * and do nothing.
  */
 import { expect, test } from '@playwright/test'
-import { getByTestId, login, navigateToRoute } from './test-helpers'
+import { getByTestId, login, navigateToRoute, openPageAdd } from './test-helpers'
 
 test.describe('Category icon gallery', () => {
   test.beforeEach(async ({ page }) => {
     await login(page)
     await navigateToRoute(page, 'categories')
-    await getByTestId(page, 'add-category-btn').click()
+    await openPageAdd(page, 'add-category-btn')
     await expect(getByTestId(page, 'category-modal-title')).toBeVisible()
   })
 

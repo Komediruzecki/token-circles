@@ -9,6 +9,7 @@
  */
 import { expect, test } from '@playwright/test'
 import { E2E_BASE } from './e2e-constants'
+import { openFullTransactionForm } from './test-helpers'
 import type { Page } from '@playwright/test'
 
 /** A request as the signed-in app makes it, addressed to the profile named. */
@@ -58,14 +59,17 @@ async function householdView(page: Page, active: number, other: number): Promise
 }
 
 const formIsOpen = (page: Page) =>
-  page.getByTestId('tx-modal').evaluate((el) => el.className.includes('show'))
+  page
+    .getByTestId('tx-modal')
+    .isVisible()
+    .catch(() => false)
 
 /**
  * Open the add form, and wait for its lists. It may open before they are in: it then picks its
  * account as they arrive.
  */
 async function openAddForm(page: Page): Promise<void> {
-  await page.getByTestId('add-transaction-btn').click()
+  await openFullTransactionForm(page)
   await expect.poll(async () => (await offered(page, 'tx-category')).length).toBeGreaterThan(0)
   await expect.poll(async () => (await offered(page, 'tx-account')).length).toBeGreaterThan(0)
   await expect

@@ -13,9 +13,9 @@ test.describe('Dashboard @smoke', () => {
     await expect(page.getByTestId('dashboard-metrics')).toBeVisible({ timeout: 15000 })
   })
 
-  test('renders the page header and subtitle', async ({ page }) => {
+  test('renders the page header and focus selector', async ({ page }) => {
     await expect(page.getByTestId('dashboard-header')).toBeVisible()
-    await expect(page.getByTestId('dashboard-subtitle')).toBeVisible()
+    await expect(page.getByTestId('dashboard-focus-list')).toBeVisible()
     // The scripts that ran before the app (theme-init.js) left the browser's own globals alone:
     // window.screen is still the Screen object, which accessibility checkers read.
     expect(await page.evaluate(() => typeof window.screen.width)).toBe('number')
@@ -34,9 +34,6 @@ test.describe('Dashboard @smoke', () => {
   })
 
   test('shows the charts region', async ({ page }) => {
-    // The classic charts now live below a "Show more" toggle (the overview deck
-    // is the default view), so expand it before asserting the region is shown.
-    await page.getByRole('button', { name: /show more/i }).click()
     await expect(page.getByTestId('dashboard-charts')).toBeVisible()
   })
 
@@ -48,83 +45,24 @@ test.describe('Dashboard @smoke', () => {
     await expect(page.getByTestId('dashboard-transaction-item').first()).toBeVisible()
   })
 
-  test('exposes the header actions', async ({ page }) => {
-    await expect(page.getByTestId('dashboard-refresh')).toBeVisible()
+  test('exposes the header actions and Views panel controls', async ({ page }) => {
     await expect(page.getByTestId('dashboard-views')).toBeVisible()
+    await page.getByTestId('dashboard-views').click()
+    await expect(page.getByTestId('dashboard-refresh')).toBeVisible()
+    await expect(page.getByTestId('dashboard-tag-filter')).toBeVisible()
+    await expect(page.getByTestId('dashboard-views-row-metrics')).toBeVisible()
+    await page.keyboard.press('Escape')
   })
 
-  test('gives Views drag handles only to the widgets under Show more', async ({ page }) => {
-    // The rest have a fixed spot on the page, so a drag there would save an order that changes
-    // nothing (core/dashboardWidgets.ts FIXED_SPOT_WIDGETS).
+  test('toggles Overview cards from the Views panel', async ({ page }) => {
     await page.getByTestId('dashboard-views').click()
-    const rows = page.locator('[data-test-id^="dashboard-views-row-"]')
-    await expect(rows).toHaveCount(15)
-    await expect(
-      page.locator('[data-test-id^="dashboard-views-row-"][draggable="true"]')
-    ).toHaveCount(6)
-    await expect(page.getByTestId('dashboard-views-row-metrics')).not.toHaveAttribute(
-      'draggable',
-      'true'
-    )
-    await expect(page.getByTestId('dashboard-views-row-category-chart')).toHaveAttribute(
-      'draggable',
-      'true'
-    )
-  })
-
-  test('reorders the widgets under Show more from the keyboard', async ({ page }) => {
-    // A drag was the only way, so they could not be reordered from the keyboard.
-    await page.getByTestId('dashboard-views').click()
-    const row = page.getByTestId('dashboard-views-row-budget-alerts')
-    await row.locator('button').first().focus()
-    await page.keyboard.press('Tab')
-    const up = page.getByRole('button', { name: 'Move Budget Alerts up' })
-    await expect(up).toBeFocused()
-    await page.keyboard.press('Enter')
-    const movable = page.locator('[data-test-id^="dashboard-views-row-"][draggable="true"]')
-    const ids = async () =>
-      movable.evaluateAll((els) =>
-        els.map((el) => el.getAttribute('data-test-id')!.replace('dashboard-views-row-', ''))
-      )
-    await expect
-      .poll(ids)
-      .toEqual([
-        'category-chart',
-        'recent-transactions',
-        'budget-alerts',
-        'upcoming-bills',
-        'recurring-insights',
-        'income-vs-expenses',
-      ])
-    // Still on the button, so a second Enter moves it again.
-    await expect(up).toBeFocused()
-    await page.keyboard.press('Enter')
-    await expect.poll(async () => (await ids())[1]).toBe('budget-alerts')
-  })
-
-  test('on a phone, the arrows take one narrow column and stay at least 24 px square', async ({
-    page,
-  }) => {
-    // Side by side at the row's end they took 68 px from every toggle, and most names went onto a
-    // second line. Stacked in a 28 px column in the handle's place, the names keep their lines.
-    await page.setViewportSize({ width: 390, height: 844 })
-    await page.getByTestId('dashboard-views').click()
-    const rows = page.locator('[data-test-id^="dashboard-views-row-"]')
-    await expect(rows).toHaveCount(15)
-    const across = await rows.evaluateAll((els) =>
-      els.map((row) => {
-        const toggle = row.querySelector('button')!.getBoundingClientRect()
-        return Math.round(row.getBoundingClientRect().width - toggle.width)
-      })
-    )
-    expect(
-      Math.max(...across),
-      `row width less the toggle: ${across.join(', ')}`
-    ).toBeLessThanOrEqual(28)
-    for (const name of ['Move Budget Alerts up', 'Move Budget Alerts down']) {
-      const box = (await page.getByRole('button', { name }).boundingBox())!
-      expect(Math.min(box.width, box.height), name).toBeGreaterThanOrEqual(24)
-    }
+    const metricsRow = page.getByTestId('dashboard-views-row-metrics')
+    await expect(metricsRow).toBeVisible()
+    await metricsRow.click()
+    await expect(page.getByTestId('dashboard-metrics')).toHaveCount(0)
+    await metricsRow.click()
+    await expect(page.getByTestId('dashboard-metrics')).toBeVisible()
+    await page.keyboard.press('Escape')
   })
 
   test('has navigation links to the key pages', async ({ page }) => {

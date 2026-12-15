@@ -91,11 +91,11 @@ test('opens on the latest month with entries while Getting started shows (review
   )
   await expect(page).toHaveURL(new RegExp(`period=${last.key}`))
 
-  // Last month's pay against the month before's, in money and named.
+  // Last month's pay against the month before's, in money and named (abbreviated month in SummaryCard).
   const income = page.getByTestId('dashboard-metric-income')
   await expect(income).toContainText('€2,350.00')
   await expect(income.getByTestId('dashboard-metric-change')).toHaveText(
-    `↑€350.00vs ${before.name}`
+    `↑ €350 vs ${before.name.slice(0, 3)}`
   )
 
   // Once: the month the person moves to stays, and a later visit does not move it again.

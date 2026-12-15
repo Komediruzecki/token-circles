@@ -7,6 +7,7 @@
  * numbers are the 09-25 scope's.
  */
 import { onboardingDecided } from '../onboarding-decided'
+import { openFullTransactionForm } from '../test-helpers'
 import {
   accountsOf,
   arrangeAccountOf,
@@ -105,9 +106,7 @@ for (const [pass, test] of both) {
       await arrangeCategory(m, `zz-second${m.suffix}`)
       await arrangeAccountOf(m, { name: `zz-other${m.suffix}`, type: 'giro', balance: 100 })
       await reloadOn(page, 'transactions', 'transactions-header')
-      await page.getByTestId('add-transaction-btn').click()
-      const modal = page.getByTestId('tx-modal')
-      await expect(modal).toBeVisible()
+      const modal = await openFullTransactionForm(page)
       await modal.getByTestId('tx-type-expense').click()
 
       // A category that is not first in the list, and an account other than the default.

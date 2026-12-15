@@ -18,8 +18,8 @@ test.describe('Housing CRUD Operations', () => {
     expect(text).toMatch(/Track housing|expenses/i)
   })
 
-  test('should have add expense button', async ({ page }) => {
-    await expect(getByTestId(page, 'add-housing-btn')).toBeVisible()
+  test('should have OrbitAdd action for adding a housing cost', async ({ page }) => {
+    await expect(page.getByTestId('orbit-add-btn')).toHaveAttribute('aria-haspopup', 'menu')
   })
 
   test('should handle errors gracefully', async ({ page }) => {

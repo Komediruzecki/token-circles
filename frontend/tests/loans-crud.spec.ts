@@ -18,9 +18,8 @@ test.describe('Loans CRUD Operations', () => {
     expect(text).toMatch(/Track loans|manage payments/i)
   })
 
-  test('should have add loan button', async ({ page }) => {
-    // isVisible() answers at once and ignores a timeout, so it raced the page's first load.
-    await expect(page.getByTestId('add-loan-btn')).toBeVisible()
+  test('should have OrbitAdd action for adding a loan', async ({ page }) => {
+    await expect(page.getByTestId('orbit-add-btn')).toHaveAttribute('aria-haspopup', 'menu')
   })
 
   test('should handle errors gracefully', async ({ page }) => {

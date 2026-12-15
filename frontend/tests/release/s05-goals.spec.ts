@@ -6,6 +6,7 @@
  * read "Due today". Before #581 local-first stored retirement goals in the savings-goal store, so
  * each page listed the other's goals.
  */
+import { openPageAdd } from '../test-helpers'
 import { hasBadgeRecord } from './badge-helpers'
 import { switchTo } from './profile-helpers'
 import { both, expect, isoDaysAgo, localRows, localTest } from './release-fixtures'
@@ -116,7 +117,7 @@ for (const [pass, test] of both) {
       const { page } = m
       const name = 'Zz Lantern Fund'
       await openGoals(page)
-      await page.getByTestId('add-goal-btn').click()
+      await openPageAdd(page, 'add-goal-btn')
       await expect(page.getByTestId('goals-modal')).toBeVisible()
       await page.getByTestId('goals-form-name').fill(name)
       await page.getByTestId('goals-form-target').fill('1000')
@@ -227,7 +228,7 @@ localTest.describe('5.16.0 s5 goals [local]', () => {
       const { page } = m
       const name = 'Zz Dune Pension'
       await goPage(page, 'retirement', 'retirement-header')
-      await page.getByTestId('add-retirement-goal-btn').click()
+      await openPageAdd(page, 'add-retirement-goal-btn')
       const modal = page.getByTestId('retirement-modal')
       await expect(modal).toBeVisible()
       await page.getByTestId('retirement-form-name').fill(name)

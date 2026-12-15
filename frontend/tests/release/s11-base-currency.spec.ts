@@ -82,26 +82,9 @@ async function arrangeAccountIn(m: Mode, currency: string): Promise<void> {
   })
 }
 
-/** The centre of the heatmap's cell for today, in page coordinates. */
-async function todaysHeatmapCell(page: Page): Promise<{ x: number; y: number }> {
-  const centre = await page.locator('[data-tour="analytics-heatmap"]').evaluate((root) => {
-    const today = new Date()
-    for (const cell of root.querySelectorAll('rect.cell')) {
-      const day = (cell as Element & { __data__?: unknown }).__data__
-      if (
-        day instanceof Date &&
-        day.getFullYear() === today.getFullYear() &&
-        day.getMonth() === today.getMonth() &&
-        day.getDate() === today.getDate()
-      ) {
-        const box = cell.getBoundingClientRect()
-        return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
-      }
-    }
-    return null
-  })
-  expect(centre, 'the heatmap has a cell for today').not.toBeNull()
-  return centre ?? { x: 0, y: 0 }
+/** Today's cell button in the redesigned Analytics HeatGrid. */
+function todaysHeatmapCell(page: Page): Locator {
+  return page.locator(`[data-tour="analytics-heatmap"] button[data-date="${localIso()}"]`)
 }
 
 /** The catalog's price field for a picked service, and the currency shown before it. */
@@ -153,14 +136,14 @@ for (const [pass, test] of both) {
         currency: 'GBP',
       })
       await reloadOn(page, 'analytics', 'analytics-header')
-      await expect(page.locator('[data-tour="analytics-heatmap"] rect.cell').first()).toBeVisible({
-        timeout: 20_000,
-      })
+      const cell = todaysHeatmapCell(page)
+      await expect(cell).toBeVisible({ timeout: 20_000 })
 
-      await page.locator('[data-tour="analytics-heatmap"]').scrollIntoViewIfNeeded()
-      const cell = await todaysHeatmapCell(page)
-      await page.mouse.move(cell.x, cell.y)
-      const tooltip = page.locator('#heatmap-tooltip')
+      await cell.scrollIntoViewIfNeeded()
+      await cell.hover()
+      const tooltip = page
+        .locator('[data-tour="analytics-heatmap"]')
+        .getByTestId('svg-chart-tooltip')
       await expect(tooltip).toBeVisible()
       await expect(tooltip).toContainText('£20.00')
       await expect(tooltip).not.toContainText('€')

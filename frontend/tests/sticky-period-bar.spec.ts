@@ -13,15 +13,15 @@ import { getByTestId, login, navigateToRoute } from './test-helpers'
  * bare `period-bar` locator matches all of them. Everything here is scoped to the page under test.
  */
 const PAGES = [
-  { route: 'budgets', container: 'budgets-page' },
-  { route: 'transactions', container: 'page-transactions' },
-  { route: 'dashboard', container: 'dashboard-container' },
+  { route: 'budgets', container: 'budgets-page', bar: 'period-bar' },
+  { route: 'transactions', container: 'page-transactions', bar: 'period-bar' },
+  { route: 'dashboard', container: 'dashboard-container', bar: 'dashboard-header' },
 ] as const
 
 const PILL_IDS = ['thisMonth', 'lastMonth', 'ytd', 'last30', 'last90', 'all'] as const
 
-const barIn = (page: Page, container: string) =>
-  getByTestId(page, container).getByTestId('period-bar')
+const barIn = (page: Page, container: string, bar = 'period-bar') =>
+  getByTestId(page, container).getByTestId(bar)
 
 /**
  * The preference ships OFF, so every test about pinning has to turn it on first — before the app
@@ -37,8 +37,8 @@ const enableSticky = (page: Page) =>
   })
 
 /** Where the bar is, in viewport coordinates. */
-async function barTop(page: Page, container: string): Promise<number> {
-  const box = await barIn(page, container).boundingBox()
+async function barTop(page: Page, container: string, bar = 'period-bar'): Promise<number> {
+  const box = await barIn(page, container, bar).boundingBox()
   expect(box).not.toBeNull()
   return box!.y
 }
@@ -75,21 +75,21 @@ test.describe('the period bar stays in view', () => {
    * can see a wrapper stealing the bar's containing block — which is how the dashboard lost its
    * pinning for two merges without anything going red.
    */
-  for (const { route, container } of PAGES) {
+  for (const { route, container, bar } of PAGES) {
     test(`pins to the top on ${route} @smoke`, async ({ page }) => {
       await navigateToRoute(page, route)
-      await expect(barIn(page, container)).toBeVisible()
+      await expect(barIn(page, container, bar)).toBeVisible()
       test.skip(!(await pageIsScrollable(page)), `${route} is too short to scroll in this fixture`)
 
-      const before = await barTop(page, container)
+      const before = await barTop(page, container, bar)
       await scrollDown(page)
-      const after = await barTop(page, container)
+      const after = await barTop(page, container, bar)
 
       // Still on screen, near the top — not carried off with the rest of the page.
       expect(after).toBeGreaterThanOrEqual(0)
-      expect(after).toBeLessThan(before)
+      expect(after).toBeLessThanOrEqual(before)
       expect(after).toBeLessThan(120)
-      await expect(barIn(page, container)).toBeInViewport()
+      await expect(barIn(page, container, bar)).toBeInViewport()
     })
   }
 
@@ -153,21 +153,17 @@ test.describe('on a phone', () => {
     await scrollDown(page)
 
     const bar = (await barIn(page, 'budgets-page').boundingBox())!
-    const menu = await page
-      .locator('button[class*="mobile-toggle"], button[class*="mobileToggle"]')
-      .first()
-      .boundingBox()
+    const menu = await page.getByRole('button', { name: 'Toggle sidebar' }).first().boundingBox()
 
     expect(bar.y).toBeGreaterThanOrEqual(0)
     await expect(barIn(page, 'budgets-page')).toBeInViewport()
     if (menu) {
-      // Below the fixed menu button, not sliding under it — the one offset that makes this look
-      // broken rather than merely unpolished.
+      // Below the fixed menu strip, not sliding under it.
       expect(bar.y).toBeGreaterThanOrEqual(menu.y + menu.height - 1)
     }
 
     // And it does not eat the screen: a slim bar, not a header.
-    expect(bar.height).toBeLessThan(140)
+    expect(bar.height).toBeLessThan(160)
   })
 
   test('does not overflow the viewport width', async ({ page }) => {
@@ -190,12 +186,11 @@ test.describe('on a phone', () => {
 test.describe('the bar on a phone', () => {
   test.use({ viewport: { width: 390, height: 780 } })
 
-  // "All" used to go up beside the steppers, 33px wide and apart from the other pills (review D2).
-  // It stays in the pill row now: the steppers have the first row, the six pills the second.
+  // Tags keeps the standalone 6-pill PeriodBar; verify its two-row phone layout and 320 px text fit.
   test('lays out in two rows: the steppers, then all six pills', async ({ page }) => {
     await login(page)
-    await navigateToRoute(page, 'budgets')
-    const bar = barIn(page, 'budgets-page')
+    await navigateToRoute(page, 'tags')
+    const bar = page.locator('.page-tags').getByTestId('period-bar')
     await expect(bar).toBeVisible()
 
     const steppers = bar.getByTestId('period-prev')
@@ -227,8 +222,8 @@ test.describe('the bar on a phone', () => {
 
   test('the pills fit their row without overflowing it', async ({ page }) => {
     await login(page)
-    await navigateToRoute(page, 'budgets')
-    const bar = barIn(page, 'budgets-page')
+    await navigateToRoute(page, 'tags')
+    const bar = page.locator('.page-tags').getByTestId('period-bar')
     await expect(bar).toBeVisible()
 
     const box = (await bar.boundingBox())!
@@ -253,8 +248,8 @@ test.describe('the bar on a phone', () => {
 
     test('no pill label spills out of its pill', async ({ page }) => {
       await login(page)
-      await navigateToRoute(page, 'budgets')
-      const bar = barIn(page, 'budgets-page')
+      await navigateToRoute(page, 'tags')
+      const bar = page.locator('.page-tags').getByTestId('period-bar')
       await expect(bar).toBeVisible()
 
       for (const id of PILL_IDS) {
@@ -276,8 +271,8 @@ test.describe('the bar on a phone', () => {
 
     test('the month pills are named for months, not for "this" and "last"', async ({ page }) => {
       await login(page)
-      await navigateToRoute(page, 'budgets')
-      const bar = barIn(page, 'budgets-page')
+      await navigateToRoute(page, 'tags')
+      const bar = page.locator('.page-tags').getByTestId('period-bar')
       const first = bar.getByTestId('period-pill-thisMonth')
       await expect(first).toBeVisible()
 

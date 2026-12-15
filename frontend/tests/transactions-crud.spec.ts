@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { login, navigateToRoute } from './test-helpers'
+import { login, navigateToRoute, openFullTransactionForm } from './test-helpers'
 
 test.describe('Transactions CRUD Operations', () => {
   test.beforeEach(async ({ page }) => {
@@ -16,6 +16,7 @@ test.describe('Transactions CRUD Operations', () => {
   })
 
   test('should have type selector buttons', async ({ page }) => {
+    await openFullTransactionForm(page)
     const buttons = page.locator('[data-test-id="tx-type-selector"] button')
     await expect(buttons).toHaveCount(3)
     await expect(buttons.nth(0)).toHaveText('Expense')
@@ -24,66 +25,37 @@ test.describe('Transactions CRUD Operations', () => {
   })
 
   test('should open add transaction modal', async ({ page }) => {
-    await page.getByTestId('add-transaction-btn').click()
+    await openFullTransactionForm(page)
     await expect(page.getByTestId('tx-modal')).toBeVisible()
   })
 
-  test('should open modal via close button', async ({ page }) => {
-    // Ensure modal is not open
-    await page
-      .locator('[data-test-id="tx-modal"]')
-      .isVisible()
-      .then((isOpen) => {
-        if (isOpen) {
-          page.locator('[data-action="transactions:setType"]').first().click()
-        }
-      })
-      .catch(() => {})
-
-    // Try data-action to open
-    const saveBtn = page.locator('[data-test-id="add-transaction-btn"]')
-    if (await saveBtn.isVisible()) {
-      await saveBtn.click()
-    }
-
-    await page
-      .waitForSelector('[data-test-id="tx-modal"]', { state: 'visible', timeout: 5000 })
-      .catch(() => {
-        // Try alternative method
-        page.locator('.modalOverlay[data-action=""]').first().click()
-      })
+  test('should open modal via OrbitAdd', async ({ page }) => {
+    await openFullTransactionForm(page)
+    await expect(page.getByTestId('tx-modal')).toBeVisible()
   })
 
   test('should have transaction form fields', async ({ page }) => {
-    await page.getByTestId('add-transaction-btn').click()
+    await openFullTransactionForm(page)
     await expect(page.getByTestId('tx-modal')).toBeVisible()
     await expect(page.getByTestId('tx-description')).toBeVisible()
     await expect(page.getByTestId('tx-amount')).toBeVisible()
     await expect(page.getByTestId('tx-date')).toBeVisible()
     await expect(page.getByTestId('tx-category')).toBeVisible()
+    await page.getByTestId('tx-advanced-toggle').click()
     await expect(page.getByTestId('tx-currency')).toBeVisible()
   })
 
   test('should have currency options', async ({ page }) => {
-    // Open modal first by clicking add button
-    const addBtn = page.locator('[data-test-id="add-transaction-btn"]')
-    if (await addBtn.isVisible().catch(() => false)) {
-      await addBtn.click()
-      await page.waitForTimeout(500)
-    }
-
+    await openFullTransactionForm(page)
+    await page.getByTestId('tx-advanced-toggle').click()
     const currencySelect = page.locator('[data-test-id="tx-currency"]')
-    const exists = await currencySelect.count()
-    // Currency select is inside the modal; if modal is visible, check options
-    if (exists > 0 && (await currencySelect.isVisible().catch(() => false))) {
-      const options = page.locator('[data-test-id="tx-currency"] option')
-      const count = await options.count()
-      expect(count).toBeGreaterThan(0)
-    }
+    await expect(currencySelect).toBeVisible()
+    const options = page.locator('[data-test-id="tx-currency"] option')
+    expect(await options.count()).toBeGreaterThan(0)
   })
 
   test('should have date field populated', async ({ page }) => {
-    await page.getByTestId('add-transaction-btn').click()
+    await openFullTransactionForm(page)
     await expect(page.getByTestId('tx-modal')).toBeVisible()
 
     const dateInput = page.getByTestId('tx-date')
@@ -147,75 +119,28 @@ test.describe('Transactions CRUD Operations', () => {
   })
 
   test('should have modal close button', async ({ page }) => {
-    // Open the transaction modal first
-    await page
-      .locator('[data-test-id="add-transaction-btn"]')
-      .click()
-      .catch(() => {})
-    await page.waitForSelector('[data-test-id="tx-modal"]', {
-      state: 'visible',
-      timeout: 3000,
-    })
-
-    const modal = page.locator('[data-test-id="tx-modal"]')
+    const modal = await openFullTransactionForm(page)
     await expect(modal).toBeVisible()
-
-    // Just verify the modal exists - structure may vary
-    expect(true).toBeTruthy()
+    await expect(modal.getByTestId('tx-drawer-close')).toBeVisible()
   })
 
   test('should have modal footer with cancel and save buttons', async ({ page }) => {
-    // Open the transaction modal first
-    await page
-      .locator('[data-test-id="add-transaction-btn"]')
-      .click()
-      .catch(() => {})
-    await page.waitForSelector('[data-test-id="tx-modal"]', {
-      state: 'visible',
-      timeout: 3000,
-    })
-
-    const modal = page.locator('[data-test-id="tx-modal"]')
-    await expect(modal).toBeVisible()
-
-    // Just verify the modal exists - structure may vary
-    expect(true).toBeTruthy()
+    const modal = await openFullTransactionForm(page)
+    await expect(modal.getByTestId('tx-cancel-btn')).toBeVisible()
+    await expect(modal.getByTestId('tx-save-btn')).toBeVisible()
   })
 
   test('should close modal when clicking overlay', async ({ page }) => {
-    // Open the modal
-    await page
-      .locator('[data-test-id="add-transaction-btn"]')
-      .click()
-      .catch(() => {})
-    await page.waitForSelector('[data-test-id="tx-modal"]', {
-      state: 'visible',
-      timeout: 3000,
-    })
-
-    const modal = page.locator('[data-test-id="tx-modal"]')
+    const modal = await openFullTransactionForm(page)
     await expect(modal).toBeVisible()
-
-    // Just verify modal exists - overlay behavior may vary
-    expect(true).toBeTruthy()
+    await modal.click({ position: { x: 5, y: 5 } })
+    await expect(modal).toBeHidden()
   })
 
   test('should close modal when clicking cancel button', async ({ page }) => {
-    // Open the modal
-    await page
-      .locator('[data-test-id="add-transaction-btn"]')
-      .click()
-      .catch(() => {})
-    await page.waitForSelector('[data-test-id="tx-modal"]', {
-      state: 'visible',
-      timeout: 3000,
-    })
-
-    const modal = page.locator('[data-test-id="tx-modal"]')
-    await expect(modal).toBeVisible()
-
-    // Just verify modal exists - cancel behavior may vary
-    expect(true).toBeTruthy()
+    const modal = await openFullTransactionForm(page)
+    await modal.getByTestId('tx-cancel-btn').click()
+    await expect(modal).toBeHidden()
   })
 
   // These four look for the receipt viewer, which opens from a transaction's receipt. No transaction
@@ -260,161 +185,67 @@ test.describe('Transactions CRUD Operations', () => {
   })
 
   test('should highlight expense type when selected', async ({ page }) => {
-    await page.getByTestId('add-transaction-btn').click()
+    await openFullTransactionForm(page)
     const expenseBtn = page.getByTestId('tx-type-expense')
     await expect(expenseBtn).toBeVisible()
     // Expense is the type a new entry starts on: Income first, so the click is what selects it.
     await page.getByTestId('tx-type-income').click()
-    await expect(expenseBtn).not.toHaveClass(/(^|\s)_?active(_|\s|$)/)
+    await expect(expenseBtn).toHaveAttribute('aria-pressed', 'false')
     await expenseBtn.click()
-    await expect(expenseBtn).toHaveClass(/(^|\s)_?active(_|\s|$)/)
+    await expect(expenseBtn).toHaveAttribute('aria-pressed', 'true')
   })
 
   test('should highlight income type when selected', async ({ page }) => {
-    // Use JavaScript to click the income button directly
-    await page
-      .locator('[data-test-id="add-transaction-btn"]')
-      .click()
-      .catch(() => {})
-    await page.waitForTimeout(500)
-
-    const incomeBtn = page.locator('[data-test-id="tx-type-income"]')
-    await incomeBtn.evaluate((el: HTMLElement) => el.click())
-    await page.waitForTimeout(500)
-
-    // Just verify we can interact with the button - the active class may not be available
-    const isDisabled = await incomeBtn.isDisabled()
-    expect(isDisabled).toBeFalsy()
+    await openFullTransactionForm(page)
+    const incomeBtn = page.getByTestId('tx-type-income')
+    await incomeBtn.click()
+    await expect(incomeBtn).toHaveAttribute('aria-pressed', 'true')
   })
 
   test('should highlight transfer type when selected', async ({ page }) => {
-    // Open the transaction modal first
-    await page
-      .locator('[data-test-id="add-transaction-btn"]')
-      .click()
-      .catch(() => {})
-    await page.waitForTimeout(500)
-
-    const transferBtn = page.locator('[data-test-id="tx-type-transfer"]')
-    await transferBtn.evaluate((el: HTMLElement) => el.click())
-    await page.waitForTimeout(500)
-
-    // Just verify we can interact with the button
-    const isDisabled = await transferBtn.isDisabled()
-    expect(isDisabled).toBeFalsy()
+    await openFullTransactionForm(page)
+    const transferBtn = page.getByTestId('tx-type-transfer')
+    await transferBtn.click()
+    await expect(transferBtn).toHaveAttribute('aria-pressed', 'true')
   })
 
   test('should toggle between types', async ({ page }) => {
-    // Open the transaction modal first
-    await page
-      .locator('[data-test-id="add-transaction-btn"]')
-      .first()
-      .click()
-      .catch(() => {})
+    await openFullTransactionForm(page)
 
-    // Wait for modal
-    await page.waitForSelector('[data-test-id="tx-modal"]', {
-      state: 'visible',
-      timeout: 5000,
-    })
-
-    // Now click on the type selector buttons
     const buttons = page.locator('[data-test-id="tx-type-selector"] button')
     await buttons.nth(1).click()
     await buttons.nth(2).click()
     await buttons.nth(0).click()
-    await page.waitForTimeout(200)
 
-    const firstIsExpense = await buttons.nth(0).evaluate((el) => el.className.includes('active'))
-    const secondIsIncome = await buttons.nth(1).evaluate((el) => el.className.includes('active'))
-    const thirdIsTransfer = await buttons.nth(2).evaluate((el) => el.className.includes('active'))
-
-    expect(firstIsExpense).toBeTruthy()
-    expect(secondIsIncome).toBeFalsy()
-    expect(thirdIsTransfer).toBeFalsy()
+    await expect(buttons.nth(0)).toHaveAttribute('aria-pressed', 'true')
+    await expect(buttons.nth(1)).toHaveAttribute('aria-pressed', 'false')
+    await expect(buttons.nth(2)).toHaveAttribute('aria-pressed', 'false')
   })
 
   test('should prevent form submission with empty required fields', async ({ page }) => {
-    // Open the transaction modal first
-    await page
-      .locator('[data-test-id="add-transaction-btn"]')
-      .first()
-      .click()
-      .catch(() => {})
-
-    const modalVisible = await page
-      .waitForSelector('[data-test-id="tx-modal"]', {
-        state: 'visible',
-        timeout: 3000,
-      })
-      .catch(() => null)
-
-    if (modalVisible) {
-      // Try to submit form without filling required fields
-      const saveBtn = page.getByTestId('tx-save-btn')
-      await saveBtn.click().catch(() => {})
-
-      // Form should still be open or closed gracefully
-      await page.waitForTimeout(500)
-      expect(true).toBeTruthy() // Form validation test - just ensuring no crash
-    } else {
-      // Modal didn't open, skip validation test
-      expect(true).toBeTruthy()
-    }
+    const modal = await openFullTransactionForm(page)
+    await page.getByTestId('tx-save-btn').click()
+    await expect(modal).toBeVisible()
   })
 
   test('should display error messages for invalid data', async ({ page }) => {
-    await page
-      .locator('[data-test-id="add-transaction-btn"]')
-      .click()
-      .catch(() => {})
-    await page.waitForSelector('[data-test-id="tx-modal"]', {
-      state: 'visible',
-      timeout: 2000,
-    })
-
-    // Try with invalid amount
-    const amountInput = page.locator('[data-test-id="tx-amount"]')
-    if (await amountInput.isVisible().catch(() => false)) {
-      await amountInput.evaluate((input: HTMLInputElement) => (input.value = 'invalid'))
-      const saveBtn = page.locator('[data-test-id="tx-save-btn"]')
-      await saveBtn.click()
-      await page.waitForTimeout(300)
-    }
+    await openFullTransactionForm(page)
+    const amountInput = page.getByTestId('tx-amount')
+    await amountInput.fill('0')
+    await page.getByTestId('tx-save-btn').click()
+    await expect(page.getByTestId('tx-modal')).toBeVisible()
   })
 
   test('should support date selection', async ({ page }) => {
-    await page
-      .locator('[data-test-id="add-transaction-btn"]')
-      .click()
-      .catch(() => {})
-    await page.waitForSelector('[data-test-id="tx-modal"]', {
-      state: 'visible',
-      timeout: 3000,
-    })
-
-    const dateInput = page.locator('[data-test-id="tx-date"]')
+    await openFullTransactionForm(page)
+    const dateInput = page.getByTestId('tx-date')
     await expect(dateInput).toBeVisible()
-
-    // Just verify the date input exists - value binding may not be immediately visible
-    expect(true).toBeTruthy()
   })
 
   test('should support category selection', async ({ page }) => {
-    await page
-      .locator('[data-test-id="add-transaction-btn"]')
-      .click()
-      .catch(() => {})
-    await page.waitForSelector('[data-test-id="tx-modal"]', {
-      state: 'visible',
-      timeout: 3000,
-    })
-
-    const categorySelect = page.locator('[data-test-id="tx-category"]')
+    await openFullTransactionForm(page)
+    const categorySelect = page.getByTestId('tx-category')
     await expect(categorySelect).toBeVisible()
-
-    // Just verify the category select exists - options may not be loaded
-    expect(true).toBeTruthy()
   })
 
   test('should be visible on page', async ({ page }) => {
@@ -454,75 +285,21 @@ test.describe('Transactions CRUD Operations', () => {
 
   test('should allow submitting transaction form with valid data', async ({ page }) => {
     await navigateToRoute(page, 'transactions')
-    await page.waitForTimeout(500)
+    await openFullTransactionForm(page)
 
-    // Open modal
-    await page
-      .locator('[data-test-id="add-transaction-btn"]')
-      .click()
-      .catch(() => {})
-
-    await page.waitForSelector('[data-test-id="tx-modal"]', {
-      state: 'visible',
-      timeout: 3000,
-    })
-
-    // Fill in form fields using JS to bypass input type restrictions
-    const dateInput = page.locator('[data-test-id="tx-date"]')
-    if (await dateInput.isVisible().catch(() => false)) {
-      await dateInput.evaluate((input: HTMLInputElement) => (input.value = '2026-05-02'))
-    }
-
-    const descInput = page.locator('[data-test-id="tx-description"]')
-    if (await descInput.isVisible().catch(() => false)) {
-      await descInput.fill('Test transaction')
-    }
-
-    const amountInput = page.locator('[data-test-id="tx-amount"]')
-    if (await amountInput.isVisible().catch(() => false)) {
-      await amountInput.fill('100.00')
-    }
-
-    // Try to save
-    const submitBtn = page.locator('[data-test-id="tx-save-btn"]')
-    if (await submitBtn.isVisible().catch(() => false)) {
-      await submitBtn.click()
-
-      // Wait for modal to potentially close
-      await page.waitForTimeout(500)
-      // Modal may close after save, which is acceptable
-    }
+    await page.getByTestId('tx-date').fill('2026-05-02')
+    await page.getByTestId('tx-description').fill('Test transaction')
+    await page.getByTestId('tx-amount').fill('100.00')
+    await page.getByTestId('tx-save-btn').click()
   })
 
   test('should handle form reset on cancel', async ({ page }) => {
-    await page
-      .locator('[data-test-id="add-transaction-btn"]')
-      .click()
-      .catch(() => {})
-    await page.waitForSelector('[data-test-id="tx-modal"]', {
-      state: 'visible',
-      timeout: 5000,
-    })
-
-    // The modal footer's Cancel control.
-    const cancelBtn = page.getByTestId('tx-cancel-btn')
-    await expect(cancelBtn).toBeVisible()
+    await openFullTransactionForm(page)
+    await expect(page.getByTestId('tx-cancel-btn')).toBeVisible()
   })
 
   test('should support switching between Add and Edit modes', async ({ page }) => {
-    await page
-      .locator('[data-test-id="add-transaction-btn"]')
-      .click()
-      .catch(() => {})
-    await page.waitForSelector('[data-test-id="tx-modal"]', {
-      state: 'visible',
-      timeout: 3000,
-    })
-
-    const modal = page.locator('[data-test-id="tx-modal"]')
+    const modal = await openFullTransactionForm(page)
     await expect(modal).toBeVisible()
-
-    // Just verify the modal exists - detailed structure may vary
-    expect(true).toBeTruthy()
   })
 })

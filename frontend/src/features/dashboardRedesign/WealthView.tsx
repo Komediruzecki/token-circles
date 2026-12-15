@@ -99,8 +99,17 @@ export default function WealthView(props: WealthViewProps) {
     return `Net worth is ${money(last)}, ${dir} ${money(Math.abs(diff))} over the last ${pts.length} months.`
   })
 
+  const accountsLatest = () =>
+    accountsResource.state === 'errored' || accountsResource.error
+      ? undefined
+      : accountsResource.latest
+  const holdingsLatest = () =>
+    holdingsResource.state === 'errored' || holdingsResource.error
+      ? undefined
+      : holdingsResource.latest
+
   const rankedAccounts = createMemo(() =>
-    [...(accountsResource.latest ?? [])].sort((a, b) => b.balance - a.balance)
+    [...(accountsLatest() ?? [])].sort((a, b) => b.balance - a.balance)
   )
 
   const accountsTotal = createMemo(() =>
@@ -108,7 +117,7 @@ export default function WealthView(props: WealthViewProps) {
   )
 
   const holdingItems = createMemo<RankedBarItem[]>(() => {
-    const rows = (holdingsResource.latest ?? [])
+    const rows = (holdingsLatest() ?? [])
       .map((h) => ({
         id: h.id,
         label: h.ticker || 'Holding',
@@ -121,7 +130,7 @@ export default function WealthView(props: WealthViewProps) {
   })
 
   const holdingsTotal = createMemo(() =>
-    (holdingsResource.latest ?? []).reduce(
+    (holdingsLatest() ?? []).reduce(
       (sum, h) => sum + Math.max(0, (h.shares || 0) * (h.purchase_price || 0)),
       0
     )
@@ -175,11 +184,11 @@ export default function WealthView(props: WealthViewProps) {
       <DashboardCard
         title="Accounts"
         sentence="Current balances across all accounts."
-        loading={accountsResource.loading && !accountsResource.latest}
+        loading={accountsResource.loading && !accountsLatest()}
         minBodyHeight={260}
         error={accountsResource.error ? "Couldn't load this. Try again." : null}
         onRetry={() => void refetchAccounts()}
-        empty={!accountsResource.loading && rankedAccounts().length === 0}
+        empty={!accountsResource.loading && !activeIsTotalsOnly() && rankedAccounts().length === 0}
         emptyTitle="No accounts added yet."
         emptyMessage="Add checking, savings, or investment accounts on the Accounts page."
         testId="wealth-accounts-card"
@@ -243,14 +252,14 @@ export default function WealthView(props: WealthViewProps) {
         title="Holdings"
         sentence={
           holdingItems().length > 0
-            ? `${money(holdingsTotal())} across ${holdingsResource.latest?.length ?? 0} holdings at cost basis.`
+            ? `${money(holdingsTotal())} across ${holdingsLatest()?.length ?? 0} holdings at cost basis.`
             : 'Portfolio holdings ranked by value.'
         }
-        loading={holdingsResource.loading && !holdingsResource.latest}
+        loading={holdingsResource.loading && !holdingsLatest()}
         minBodyHeight={220}
         error={holdingsResource.error ? "Couldn't load this. Try again." : null}
         onRetry={() => void refetchHoldings()}
-        empty={!holdingsResource.loading && holdingItems().length === 0}
+        empty={!holdingsResource.loading && !activeIsTotalsOnly() && holdingItems().length === 0}
         emptyTitle="No portfolio holdings recorded yet."
         emptyMessage="Add holdings on the Portfolio page to track positions here."
         testId="wealth-holdings-card"

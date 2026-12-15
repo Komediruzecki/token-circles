@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { login, navigateToRoute } from './test-helpers'
+import { login, navigateToRoute, openPageAdd } from './test-helpers'
 
 // Robustness checks across pages. Selectors use data-test-id (see tests/README.md); each test
 // ends on a real "the app is still usable" assertion (a known test-id is visible) rather than the
@@ -25,7 +25,8 @@ test.describe('Edge Cases & Error Handling', () => {
     // 50-row page — right on the boundary. Widen to all time, which the seed fills across years.
     // Scoped to this page: visited pages stay mounted, so the dashboard's period bar is still in
     // the DOM and a bare test-id matches two elements.
-    await page.getByTestId('page-transactions').getByTestId('period-pill-all').click()
+    await page.getByTestId('page-transactions').getByTestId('period-label').click()
+    await page.getByTestId('period-pill-all').click()
     await expect(page.getByTestId('transactions-pagination').first()).toBeVisible({
       timeout: 10000,
     })
@@ -33,7 +34,7 @@ test.describe('Edge Cases & Error Handling', () => {
 
   test('should reject an empty account form (modal stays open)', async ({ page }) => {
     await navigateToRoute(page, 'accounts')
-    await page.getByTestId('add-account-btn').click()
+    await openPageAdd(page, 'add-account-btn')
     const modal = page.getByTestId('add-account-modal')
     await expect(modal).toBeVisible({ timeout: 5000 })
     await modal
@@ -46,7 +47,7 @@ test.describe('Edge Cases & Error Handling', () => {
 
   test('should tolerate duplicate budget submissions', async ({ page }) => {
     await navigateToRoute(page, 'budgets')
-    await page.getByTestId('budgets-add-allocation-btn').click()
+    await openPageAdd(page, 'add-allocation-btn')
     const modal = page.getByTestId('budgets-allocate-modal')
     await expect(modal).toBeVisible({ timeout: 5000 })
     const submit = modal.locator('button[type="submit"]')
@@ -78,7 +79,7 @@ test.describe('Edge Cases & Error Handling', () => {
 
   test('should accept special characters in an account name', async ({ page }) => {
     await navigateToRoute(page, 'accounts')
-    await page.getByTestId('add-account-btn').click()
+    await openPageAdd(page, 'add-account-btn')
     const modal = page.getByTestId('add-account-modal')
     await expect(modal).toBeVisible({ timeout: 5000 })
     const nameInput = modal.locator('input[type="text"]').first()
@@ -88,7 +89,7 @@ test.describe('Edge Cases & Error Handling', () => {
 
   test('should accept a negative balance value', async ({ page }) => {
     await navigateToRoute(page, 'accounts')
-    await page.getByTestId('add-account-btn').click()
+    await openPageAdd(page, 'add-account-btn')
     const modal = page.getByTestId('add-account-modal')
     await expect(modal).toBeVisible({ timeout: 5000 })
     const numberInput = modal.locator('input[type="number"]').first()
@@ -108,7 +109,7 @@ test.describe('Edge Cases & Error Handling', () => {
 
   test('should close the account modal with Escape', async ({ page }) => {
     await navigateToRoute(page, 'accounts')
-    await page.getByTestId('add-account-btn').click()
+    await openPageAdd(page, 'add-account-btn')
     const modal = page.getByTestId('add-account-modal')
     await expect(modal).toBeVisible({ timeout: 5000 })
     await page.keyboard.press('Escape')
@@ -126,7 +127,7 @@ test.describe('Edge Cases & Error Handling', () => {
 
   test('should reset an account form via cancel', async ({ page }) => {
     await navigateToRoute(page, 'accounts')
-    await page.getByTestId('add-account-btn').click()
+    await openPageAdd(page, 'add-account-btn')
     const modal = page.getByTestId('add-account-modal')
     await expect(modal).toBeVisible({ timeout: 5000 })
     await modal.locator('input[type="text"]').first().fill('Test Account')

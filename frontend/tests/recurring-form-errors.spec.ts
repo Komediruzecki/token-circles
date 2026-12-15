@@ -37,12 +37,15 @@ const amountField = (page: Page): Locator => page.getByTestId('recurring-form-am
 const categoryField = (page: Page): Locator => page.getByTestId('recurring-form-category')
 const submit = (page: Page) => page.getByTestId('recurring-form-submit').click()
 
-/** The Recurring section's Add button, beside its heading. */
-const addButton = (page: Page): Locator =>
-  page
-    .getByRole('heading', { name: 'Recurring Transactions' })
-    .locator('xpath=..')
-    .getByRole('button', { name: 'Add', exact: true })
+/** Open the Recurring section on Transactions and click its Add row. */
+async function openAddRecurring(page: Page): Promise<void> {
+  const strip = page.getByTestId('recurring-strip')
+  const toggle = strip.getByRole('button', { name: 'Recurring Transactions' })
+  if ((await toggle.getAttribute('aria-expanded')) !== 'true') {
+    await toggle.click()
+  }
+  await strip.getByTestId('recurring-add-row').click()
+}
 
 for (const mode of MODES) {
   test.describe(`the recurring dialog, ${mode.name}`, () => {
@@ -67,7 +70,7 @@ for (const mode of MODES) {
       const name = `zz-recur-${stamp}`
       const category = `zz-recur-cat-${stamp}`
 
-      await addButton(page).click()
+      await openAddRecurring(page)
       await expect(dialog(page)).toBeVisible()
       await submit(page)
 

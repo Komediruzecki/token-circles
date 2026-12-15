@@ -64,7 +64,6 @@ async function assertZeroOverflowAndInputs(page: Page, label: string, enforce16p
 async function openDemoCounterparties(page: Page, theme: 'dark' | 'light') {
   await page.addInitScript((chosenTheme) => {
     try {
-      localStorage.setItem('tc_redesign', '1')
       localStorage.setItem('theme', chosenTheme)
       localStorage.setItem('finance_onboarding:local', 'skipped')
     } catch {

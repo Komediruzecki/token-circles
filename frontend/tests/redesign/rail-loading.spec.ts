@@ -19,12 +19,11 @@ import {
 import type { Page } from '@playwright/test'
 
 /**
- * How the Orbit rail arrives with the gate open: in a chunk of its own, asked for as the app
+ * How the Orbit rail arrives: in a chunk of its own, asked for as the app
  * starts, with its column held while it loads.
  *
- * The gate opens through `localStorage.tc_redesign = '1'`, as in rail.spec.ts, signed in as the
- * fixture account. The dev server serves the rail as a module of its own, so a route on it stands
- * in for a slow chunk. rail-build.spec.ts checks the same against a real build.
+ * Signed in as the fixture account. The dev server serves the rail as a module of its own, so a
+ * route on it stands in for a slow chunk. rail-build.spec.ts checks the same against a real build.
  */
 
 async function openGate(page: Page) {
@@ -33,7 +32,6 @@ async function openGate(page: Page) {
       // The first document only: a reload keeps what the page itself stored.
       if (sessionStorage.getItem('rail-loading-spec') === '1') return
       sessionStorage.setItem('rail-loading-spec', '1')
-      localStorage.setItem('tc_redesign', '1')
       localStorage.removeItem('sidebarPinned')
     } catch {
       /* a frame without storage */

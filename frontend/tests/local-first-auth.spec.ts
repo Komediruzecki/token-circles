@@ -6,8 +6,7 @@
  *    banner with a single Create account CTA, shows Example data + Sign In (never Logout or
  *    Manage Account) in the profile menu, and clicking Create account goes straight to LoginScreen
  *    in one click.
- * 2. Clicking Sign In in the profile menu goes straight to LoginScreen in one click (verified in
- *    both legacy sidebar and OrbitRail).
+ * 2. Clicking Sign In in the profile menu goes straight to LoginScreen in one click.
  * 3. Creating and switching to a non-example local profile hides the Example data banner (and
  *    persists across reload), while keeping Sign In and "This browser only" (never Logout) in the
  *    profile menu. Switching back to an Example profile restores the banner.
@@ -48,70 +47,66 @@ async function enterViaContinueWithoutAccount(page: Page): Promise<void> {
 test.describe('local-first auth state and Example data banner', () => {
   test.use({ viewport: { width: 1280, height: 720 } })
 
-  for (const nav of ['sidebar', 'rail'] as const) {
-    test(`Continue with no account shows Example data banner, one-click Create account, and never Logout (${nav}) @smoke`, async ({
-      page,
-      context,
-    }) => {
-      test.setTimeout(90_000)
-      await seedLocalSetupDecided(context, {
-        finance_storage_mode: 'self-hosted',
-        ...(nav === 'rail' ? { tc_redesign: '1' } : {}),
-      })
-
-      await enterViaContinueWithoutAccount(page)
-
-      const banner = page.getByTestId('example-data-banner')
-      await expect(banner).toBeVisible()
-      await expect(banner).toContainText('Showing example data.')
-      await expect(banner).toContainText('Create a free account to get started.')
-      await expect(banner.locator('button')).toHaveCount(1)
-      await expect(page.getByTestId('example-data-cta')).toHaveText('Create account')
-
-      // Never shows Logout outside the menu either.
-      await expect(page.getByRole('button', { name: 'Logout' })).toHaveCount(0)
-
-      // Profile menu shows quiet Example data status + Sign In, never Logout or Manage Account.
-      await page.getByTestId('profile-dropdown-btn').click()
-      await expect(page.getByTestId('household-auth-status')).toHaveText('Example data')
-      await expect(page.getByRole('button', { name: 'Sign In', exact: true })).toBeVisible()
-      await expect(page.getByRole('button', { name: 'Manage Account' })).toHaveCount(0)
-      await expect(page.getByRole('button', { name: 'Logout' })).toHaveCount(0)
-
-      // Dismiss menu, then click Create account on the strip -> straight to LoginScreen in 1 click.
-      await page.keyboard.press('Escape')
-      await page.getByTestId('example-data-cta').click()
-      await expect(page.locator('#login-email')).toBeVisible({ timeout: 30_000 })
-      expect(await page.evaluate(() => localStorage.getItem('finance_storage_mode'))).toBe(
-        'self-hosted'
-      )
+  test('Continue with no account shows Example data banner, one-click Create account, and never Logout @smoke', async ({
+    page,
+    context,
+  }) => {
+    test.setTimeout(90_000)
+    await seedLocalSetupDecided(context, {
+      finance_storage_mode: 'self-hosted',
     })
 
-    test(`Sign In in the profile menu reaches LoginScreen in one click (${nav}) @smoke`, async ({
-      page,
-      context,
-    }) => {
-      test.setTimeout(90_000)
-      await seedLocalSetupDecided(context, {
-        finance_storage_mode: 'serverless',
-        ...(nav === 'rail' ? { tc_redesign: '1' } : {}),
-      })
+    await enterViaContinueWithoutAccount(page)
 
-      await page.goto(`${E2E_BASE}/#dashboard`, { waitUntil: 'domcontentloaded' })
-      await expect(page.getByTestId('profile-dropdown-btn')).toBeVisible({ timeout: 60_000 })
-      await expect(page.getByRole('button', { name: 'Logout' })).toHaveCount(0)
+    const banner = page.getByTestId('example-data-banner')
+    await expect(banner).toBeVisible()
+    await expect(banner).toContainText('Showing example data.')
+    await expect(banner).toContainText('Create a free account to get started.')
+    await expect(banner.locator('button')).toHaveCount(1)
+    await expect(page.getByTestId('example-data-cta')).toHaveText('Create account')
 
-      await page.getByTestId('profile-dropdown-btn').click()
-      await expect(page.getByRole('button', { name: 'Logout' })).toHaveCount(0)
-      await expect(page.getByRole('button', { name: 'Manage Account' })).toHaveCount(0)
-      await page.getByRole('button', { name: 'Sign In', exact: true }).click()
+    // Never shows Logout outside the menu either.
+    await expect(page.getByRole('button', { name: 'Logout' })).toHaveCount(0)
 
-      await expect(page.locator('#login-email')).toBeVisible({ timeout: 30_000 })
-      expect(await page.evaluate(() => localStorage.getItem('finance_storage_mode'))).toBe(
-        'self-hosted'
-      )
+    // Profile menu shows quiet Example data status + Sign In, never Logout or Manage Account.
+    await page.getByTestId('profile-dropdown-btn').click()
+    await expect(page.getByTestId('household-auth-status')).toHaveText('Example data')
+    await expect(page.getByRole('button', { name: 'Sign In', exact: true })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Manage Account' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Logout' })).toHaveCount(0)
+
+    // Dismiss menu, then click Create account on the strip -> straight to LoginScreen in 1 click.
+    await page.keyboard.press('Escape')
+    await page.getByTestId('example-data-cta').click()
+    await expect(page.locator('#login-email')).toBeVisible({ timeout: 30_000 })
+    expect(await page.evaluate(() => localStorage.getItem('finance_storage_mode'))).toBe(
+      'self-hosted'
+    )
+  })
+
+  test('Sign In in the profile menu reaches LoginScreen in one click @smoke', async ({
+    page,
+    context,
+  }) => {
+    test.setTimeout(90_000)
+    await seedLocalSetupDecided(context, {
+      finance_storage_mode: 'serverless',
     })
-  }
+
+    await page.goto(`${E2E_BASE}/#dashboard`, { waitUntil: 'domcontentloaded' })
+    await expect(page.getByTestId('profile-dropdown-btn')).toBeVisible({ timeout: 60_000 })
+    await expect(page.getByRole('button', { name: 'Logout' })).toHaveCount(0)
+
+    await page.getByTestId('profile-dropdown-btn').click()
+    await expect(page.getByRole('button', { name: 'Logout' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Manage Account' })).toHaveCount(0)
+    await page.getByRole('button', { name: 'Sign In', exact: true }).click()
+
+    await expect(page.locator('#login-email')).toBeVisible({ timeout: 30_000 })
+    expect(await page.evaluate(() => localStorage.getItem('finance_storage_mode'))).toBe(
+      'self-hosted'
+    )
+  })
 
   test('switching to an own local profile hides Example data banner across reload, keeping Sign In without Logout @smoke', async ({
     page,
@@ -120,7 +115,6 @@ test.describe('local-first auth state and Example data banner', () => {
     test.setTimeout(120_000)
     await seedLocalSetupDecided(context, {
       finance_storage_mode: 'serverless',
-      tc_redesign: '1',
     })
 
     await page.goto(`${E2E_BASE}/#dashboard`, { waitUntil: 'domcontentloaded' })
@@ -177,7 +171,6 @@ for (const vp of [
       test.setTimeout(90_000)
       await seedLocalSetupDecided(context, {
         finance_storage_mode: 'serverless',
-        tc_redesign: '1',
       })
 
       await page.goto(`${E2E_BASE}/#dashboard`, { waitUntil: 'domcontentloaded' })
@@ -228,7 +221,6 @@ test.describe('Example data banner at 200% zoom', () => {
     test.setTimeout(90_000)
     await seedLocalSetupDecided(context, {
       finance_storage_mode: 'serverless',
-      tc_redesign: '1',
     })
 
     await page.goto(`${E2E_BASE}/#dashboard`, { waitUntil: 'domcontentloaded' })

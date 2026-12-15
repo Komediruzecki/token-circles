@@ -16,7 +16,14 @@
  * the `@smoke` ones; main runs them all.
  */
 import { expect, test } from '@playwright/test'
-import { E2E_BASE, gotoServerless, isNetworkNoise, login, navigateToRoute } from './test-helpers'
+import {
+  E2E_BASE,
+  gotoServerless,
+  isNetworkNoise,
+  login,
+  navigateToRoute,
+  openPageAdd,
+} from './test-helpers'
 import type { Locator, Page } from '@playwright/test'
 
 interface Mode {
@@ -55,12 +62,7 @@ const MODES: Mode[] = [
 const allocateDialog = (page: Page): Locator => page.getByTestId('budgets-allocate-modal')
 const allocateCategory = (page: Page): Locator =>
   allocateDialog(page).getByLabel('Category', { exact: true })
-const allocateAmount = (page: Page): Locator =>
-  allocateDialog(page).getByLabel('Amount', { exact: true })
-const setBudgetDialog = (page: Page): Locator =>
-  page.locator('form', { has: page.getByTestId('budgets-set-budget-notice') })
-const setBudgetAmount = (page: Page): Locator =>
-  setBudgetDialog(page).getByLabel('Monthly Budget Amount', { exact: true })
+const allocateAmount = (page: Page): Locator => allocateDialog(page).getByLabel(/^Monthly limit/)
 const submit = (dialog: Locator) => dialog.locator('button[type="submit"]').click()
 const toasts = (page: Page): Locator => page.getByRole('region', { name: 'Notifications' })
 const errorToasts = (page: Page): Locator => toasts(page).getByRole('alert')
@@ -190,7 +192,7 @@ async function addCategory(page: Page, name: string): Promise<number> {
 }
 
 async function openAllocateFor(page: Page, name: string): Promise<void> {
-  await page.getByTestId('budgets-add-allocation-btn').click()
+  await openPageAdd(page, 'add-allocation-btn')
   await expect(allocateDialog(page)).toBeVisible()
   await allocateCategory(page).selectOption({ label: name })
 }
@@ -222,7 +224,7 @@ for (const mode of MODES) {
       page,
     }) => {
       const writes = watchBudgetWrites(page)
-      await page.getByTestId('budgets-add-allocation-btn').click()
+      await openPageAdd(page, 'add-allocation-btn')
       await expect(allocateDialog(page)).toBeVisible()
 
       for (const [typed, said] of [
@@ -266,7 +268,7 @@ for (const mode of MODES) {
       await expect(errorToasts(page)).toHaveCount(0)
     })
 
-    test(`a budget is allocated, changed with Set Budget, and removed, and the page says each${cloudSmoke}`, async ({
+    test(`a budget is allocated, updated inline, and removed, and the page says each${cloudSmoke}`, async ({
       page,
     }) => {
       const errors = watchErrors(page)
@@ -284,50 +286,19 @@ for (const mode of MODES) {
           `Set the ${name} budget for ${thisMonth()} to ${await money(page, 250.5)}.`
         )
       ).toBeVisible()
-      await expect(row(page, name).getByTestId('budgets-allocation-amount')).toHaveText(
-        await money(page, 250.5)
-      )
+      const limitInput = row(page, name).getByTestId('budgets-allocation-amount').locator('input')
+      await expect(limitInput).toHaveValue('250.5')
 
-      // Change, from the row: the dialog opens on the budget the month has.
-      await row(page, name).getByRole('button', { name: 'Change' }).click()
-      await expect(allocateAmount(page)).toHaveValue('250.5')
-      await allocateAmount(page).fill('300')
-      await submit(allocateDialog(page))
+      // Change inline on the row: commits on Enter.
+      await limitInput.fill('320.75')
+      await limitInput.press('Enter')
 
       await expect(
         toasts(page).getByText(
-          `Set the ${name} budget for ${thisMonth()} to ${await money(page, 300)}.`
+          `Set ${name} budget for ${thisMonth()} to ${await money(page, 320.75)}.`
         )
       ).toBeVisible()
-      await expect(row(page, name).getByTestId('budgets-allocation-amount')).toHaveText(
-        await money(page, 300)
-      )
-
-      // Set Budget, from the category's card: it opens on the month's budget and changes it.
-      await page
-        .locator('h3', { hasText: name })
-        .locator('xpath=ancestor::div[.//*[@data-test-id="budgets-category-actions"]][1]')
-        .getByTitle('Set Budget')
-        .click()
-      await expect(setBudgetAmount(page)).toHaveValue('300')
-      await setBudgetAmount(page).fill('-1')
-      await submit(setBudgetDialog(page))
-      await expect(setBudgetAmount(page)).toHaveAccessibleDescription(
-        'Enter an amount of zero or more.'
-      )
-      await expect(setBudgetAmount(page)).toBeFocused()
-      await setBudgetAmount(page).fill('320.75')
-      await submit(setBudgetDialog(page))
-
-      await expect(setBudgetDialog(page)).toHaveCount(0)
-      await expect(
-        toasts(page).getByText(
-          `Set the ${name} budget for ${thisMonth()} to ${await money(page, 320.75)}.`
-        )
-      ).toBeVisible()
-      await expect(row(page, name).getByTestId('budgets-allocation-amount')).toHaveText(
-        await money(page, 320.75)
-      )
+      await expect(limitInput).toHaveValue('320.75')
 
       // One budget for the category this month, changed each time: none added beside it.
       const budgets = await viaApp<{ id: number; category_id: number; amount: number }[]>(
@@ -340,10 +311,7 @@ for (const mode of MODES) {
 
       // Removed: the row goes back to a category without a budget.
       await viaApp(page, 'DELETE', `/api/budgets/${ours[0]!.id}`)
-      await expect(row(page, name).getByTestId('budgets-allocation-amount')).toHaveText(
-        await money(page, 0)
-      )
-      await expect(row(page, name).getByRole('button', { name: 'Change' })).toHaveCount(0)
+      await expect(limitInput).toHaveValue('0')
       await expect(errorToasts(page)).toHaveCount(0)
       expect(errors).toEqual([])
     })

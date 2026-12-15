@@ -410,6 +410,16 @@
   }
 }
 
+@media (max-width: 768px), (pointer: coarse) {
+  .pill {
+    min-width: 44px;
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+}
+
 @keyframes sheet {
   from {
     transform: translateY(100%);

@@ -11,7 +11,14 @@
  * the `@smoke` ones; main runs them all.
  */
 import { expect, test } from '@playwright/test'
-import { E2E_BASE, gotoServerless, isNetworkNoise, login, navigateToRoute } from './test-helpers'
+import {
+  E2E_BASE,
+  gotoServerless,
+  isNetworkNoise,
+  login,
+  navigateToRoute,
+  openPageAdd,
+} from './test-helpers'
 import type { Locator, Page } from '@playwright/test'
 
 interface Mode {
@@ -56,12 +63,11 @@ const submit = (page: Page) => page.getByTestId('bill-form-submit').click()
 const toasts = (page: Page): Locator => page.getByRole('region', { name: 'Notifications' })
 const errorToasts = (page: Page): Locator => toasts(page).getByRole('alert')
 
-/** The card of the bill called `name`, wherever it is listed. */
+/** The unified list row of the bill called `name`. */
 function card(page: Page, name: string): Locator {
-  return page
-    .getByTestId('bill-name')
-    .filter({ hasText: name })
-    .locator('xpath=ancestor::*[.//*[@data-test-id="bill-amount"]][1]')
+  return page.getByTestId('recurring-row').filter({
+    has: page.getByTestId('recurring-row-name').getByText(name, { exact: true }),
+  })
 }
 
 /** Every bill write the page sends over the network (local-first sends none). */
@@ -220,7 +226,7 @@ for (const mode of MODES) {
       page,
     }) => {
       const writes = watchBillWrites(page)
-      await page.getByTestId('add-bill-btn').click()
+      await openPageAdd(page, 'add-bill-btn')
       await expect(dialog(page)).toBeVisible()
 
       await submit(page)
@@ -243,13 +249,13 @@ for (const mode of MODES) {
       expect(writes).toEqual([])
       await expect(errorToasts(page)).toHaveCount(0)
       // And each label names its field.
-      await expect(dialog(page).getByLabel('Bill Name', { exact: true })).toHaveValue('Water')
+      await expect(dialog(page).getByLabel('Name', { exact: true })).toHaveValue('Water')
       await expect(dialog(page).getByLabel('Amount', { exact: true })).toBeFocused()
     })
 
     test(`a category deleted in another tab is marked at the category @smoke`, async ({ page }) => {
       const category = `zz-bill-gone-${stamp}`
-      await page.getByTestId('add-bill-btn').click()
+      await openPageAdd(page, 'add-bill-btn')
       const id = await addCategory(page, category)
       await nameField(page).fill(`zz-bill-${stamp}`)
       await amountField(page).fill('12')
@@ -275,7 +281,7 @@ for (const mode of MODES) {
       const name = `zz-bill-${stamp}`
       const category = `zz-bill-cat-${stamp}`
 
-      await page.getByTestId('add-bill-btn').click()
+      await openPageAdd(page, 'add-bill-btn')
       await addCategory(page, category)
       await nameField(page).fill(name)
       await amountField(page).fill('42,10')
@@ -285,11 +291,16 @@ for (const mode of MODES) {
 
       await expect(dialog(page)).toHaveCount(0)
       await expect(toasts(page).getByText(`Added "${name}" to your bills.`)).toBeVisible()
-      await expect(card(page, name).getByTestId('bill-amount')).toHaveText(await money(page, 42.1))
-      await expect(card(page, name).getByTestId('bill-details')).toContainText('Due in 5 days')
+      await expect(card(page, name).getByTestId('recurring-row-amount')).toContainText(
+        await money(page, 42.1)
+      )
+      await expect(card(page, name)).toContainText('Due in 5d')
 
-      // Renamed: the dialog opens on the bill, with the category it was saved with.
-      await card(page, name).getByTestId('bill-edit-btn').click()
+      // Renamed: clicking the row opens the detail drawer, and Edit opens the dialog with its category.
+      await card(page, name).click()
+      const drawer = page.getByTestId('recurring-detail-drawer')
+      await expect(drawer).toBeVisible()
+      await drawer.getByTestId('drawer-edit-btn').click()
       await expect(page.getByTestId('bill-modal-title')).toHaveText('Edit Bill')
       await expect(nameField(page)).toHaveValue(name)
       await expect(categoryField(page).locator('option:checked')).toHaveText(category)
@@ -299,25 +310,23 @@ for (const mode of MODES) {
       await expect(dialog(page)).toHaveCount(0)
       await expect(toasts(page).getByText(`Saved your changes to "${name}-renamed".`)).toBeVisible()
 
-      // Paid: it moves to the paid bills, which name its category.
-      await card(page, `${name}-renamed`).getByTestId('bill-mark-paid-btn').click()
+      // Paid: mark paid from the row button; the row shows Paid and its mark-paid button disappears.
+      await card(page, `${name}-renamed`).locator('[data-test-id^="row-mark-paid-"]').click()
 
       await expect(toasts(page).getByText('Bill marked as paid')).toBeVisible()
-      const paid = page
-        .getByTestId('bills-paid-section')
-        .getByTestId('bill-name')
-        .filter({ hasText: `${name}-renamed` })
-      await expect(paid).toHaveCount(1)
-      await expect(card(page, `${name}-renamed`).getByTestId('bill-details')).toContainText(
-        `Monthly • ${category}`
-      )
+      await expect(
+        card(page, `${name}-renamed`).locator('[data-test-id^="row-mark-paid-"]')
+      ).toHaveCount(0)
+      await expect(card(page, `${name}-renamed`)).toContainText(category)
 
-      // Deleted, once it is confirmed.
-      await card(page, `${name}-renamed`).getByTestId('bill-delete-btn').click()
+      // Deleted from the detail drawer, once confirmed.
+      await card(page, `${name}-renamed`).click()
+      await expect(drawer).toBeVisible()
+      await drawer.getByTestId('drawer-delete-btn').click()
       await page.getByTestId('confirm-accept').click()
 
       await expect(toasts(page).getByText('Bill deleted successfully')).toBeVisible()
-      await expect(page.getByTestId('bill-name').filter({ hasText: name })).toHaveCount(0)
+      await expect(page.getByTestId('recurring-row-name').filter({ hasText: name })).toHaveCount(0)
       await expect(errorToasts(page)).toHaveCount(0)
       expect(errors).toEqual([])
     })

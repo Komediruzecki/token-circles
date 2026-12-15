@@ -13,7 +13,7 @@
  * Local-first with the example data, which fills each of these pages past one screen.
  */
 import { expect, test } from '@playwright/test'
-import { gotoServerless, login } from './test-helpers'
+import { gotoServerless, login, openPageAdd } from './test-helpers'
 import type { Page, TestInfo } from '@playwright/test'
 
 /** The setup wizard can open over local-first's example data: leave it if it shows up. */
@@ -60,7 +60,7 @@ interface Room {
 
 async function roomForTheButton(page: Page): Promise<Room> {
   return page.evaluate(() => {
-    const button = document.querySelector<HTMLElement>('button[aria-label="Quick add entry"]')!
+    const button = document.querySelector<HTMLElement>('[data-test-id="orbit-add-btn"]')!
     const main = document.querySelector('main')!
     const box = button.getBoundingClientRect()
     const contentEnd =
@@ -153,7 +153,7 @@ test.describe('room for the floating add button, on a phone', () => {
  */
 async function pressAtButton(page: Page): Promise<{ reaches: string; x: number; y: number }> {
   return page.evaluate(() => {
-    const button = document.querySelector<HTMLElement>('button[aria-label="Quick add entry"]')!
+    const button = document.querySelector<HTMLElement>('[data-test-id="orbit-add-btn"]')!
     const box = button.getBoundingClientRect()
     const x = box.left + box.width / 2
     const y = box.top + box.height / 2
@@ -176,10 +176,11 @@ test.describe('the floating add button, under what opens over the page', () => {
 
   test('a dialog covers it, and a press there reaches the dialog @smoke', async ({ page }) => {
     await leaveOnboarding(page)
-    await gotoServerless(page, 'loans', 'add-loan-btn')
+    await gotoServerless(page, 'loans', 'loans-header')
+    await expect(page.getByTestId('orbit-add-btn')).toBeVisible({ timeout: 30_000 })
     expect((await pressAtButton(page)).reaches, 'over the page').toBe('button')
 
-    await page.getByTestId('add-loan-btn').click()
+    await openPageAdd(page, 'add-loan-btn')
     const dialog = page.getByTestId('loans-modal')
     await expect(dialog).toBeVisible()
     const { reaches, x, y } = await pressAtButton(page)
@@ -201,7 +202,8 @@ test.describe('the floating add button, under the drawer on a phone', () => {
 
   test('the open drawer covers it @smoke', async ({ page }) => {
     await leaveOnboarding(page)
-    await gotoServerless(page, 'loans', 'add-loan-btn')
+    await gotoServerless(page, 'loans', 'loans-header')
+    await expect(page.getByTestId('orbit-add-btn')).toBeVisible({ timeout: 30_000 })
     expect((await pressAtButton(page)).reaches, 'over the page').toBe('button')
 
     await page.getByRole('button', { name: 'Toggle sidebar' }).click()
@@ -234,7 +236,7 @@ async function offerAndButton(
   await page.route('**/api/auth/passkeys', (route) => route.fulfill({ json: { passkeys: [] } }))
   await login(page)
   await expect(page.getByTestId('passkey-nudge')).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Quick add entry' })).toBeVisible()
+  await expect(page.getByTestId('orbit-add-btn')).toBeVisible()
 
   const boxes = await page.evaluate(() => {
     const box = (el: Element) => {
@@ -243,7 +245,7 @@ async function offerAndButton(
     }
     return {
       offer: box(document.querySelector('[data-test-id="passkey-nudge"]')!),
-      button: box(document.querySelector('button[aria-label="Quick add entry"]')!),
+      button: box(document.querySelector('[data-test-id="orbit-add-btn"]')!),
       width: window.innerWidth,
       height: window.innerHeight,
     }

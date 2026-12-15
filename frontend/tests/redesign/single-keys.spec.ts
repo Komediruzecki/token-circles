@@ -1,13 +1,11 @@
 import { expect, test } from '@playwright/test'
-import { E2E_BASE } from '../test-helpers'
 import { fanSettled, openGate, orbitAdd, waitForApp } from './orbit-add-helpers'
 import type { Page } from '@playwright/test'
 
 /**
- * The single-key shortcuts with the redesign gate open: N does what a press on the add button
- * does, T adds a transaction from any page, and neither fires while typing in a field, over a
- * dialog or with a modifier held. Settings turns them off, "?" with them. With the gate closed
- * only "?" exists, as it always has. Signed in as the fixture account.
+ * The single-key shortcuts: N does what a press on the add button does, T adds a transaction from
+ * any page, and neither fires while typing in a field, over a dialog or with a modifier held.
+ * Settings turns them off, "?" with them. Signed in as the fixture account.
  */
 
 const fan = (page: Page) => page.getByRole('menu', { name: 'Add' })
@@ -214,38 +212,5 @@ test.describe('the Settings switch across tabs, at 1280 px', () => {
     await page.keyboard.press('n')
     await expect(fan(page)).toBeVisible()
     await other.close()
-  })
-})
-
-test.describe('with the redesign gate closed, at 1280 px', () => {
-  test.use({ viewport: { width: 1280, height: 720 } })
-
-  test('only "?" works, whatever the switch last said, and Settings has no switch', async ({
-    page,
-  }) => {
-    await page.addInitScript(() => {
-      localStorage.setItem('tc_redesign', '0')
-      localStorage.setItem('finance-single-key-shortcuts', 'false')
-    })
-    await page.goto(`${E2E_BASE}/#bills`, { waitUntil: 'domcontentloaded' })
-    await expect(page.getByTestId('bills-header')).toBeVisible({ timeout: 30000 })
-    await restFocus(page)
-    await page.keyboard.press('n')
-    await page.keyboard.press('t')
-    await expect(page.getByRole('dialog', { name: 'Add transaction' })).not.toHaveAttribute(
-      'aria-modal',
-      'true'
-    )
-    await page.keyboard.press('?')
-    await expect(guide(page)).toBeVisible()
-    await expect(guide(page)).not.toContainText('Press the add button')
-    await page.keyboard.press('Escape')
-
-    await page.evaluate(() => {
-      window.location.hash = 'settings'
-    })
-    await expect(page.getByTestId('settings-tab-general')).toBeVisible({ timeout: 30000 })
-    await expect(page.locator('#setting-sticky-period')).toBeVisible()
-    await expect(page.getByRole('switch', { name: 'Single-key shortcuts' })).toHaveCount(0)
   })
 })

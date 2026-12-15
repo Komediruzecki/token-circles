@@ -1430,7 +1430,7 @@ test.describe('About this space in Settings', () => {
       })
       const covered = await page.evaluate(() => {
         const fab = document
-          .querySelector('button[aria-label="Quick add entry"]')!
+          .querySelector('[data-test-id="orbit-add-btn"]')!
           .getBoundingClientRect()
         const card = document.querySelector('[data-test-id="settings-about-space"]')!
         return Array.from(card.querySelectorAll('button, label'))

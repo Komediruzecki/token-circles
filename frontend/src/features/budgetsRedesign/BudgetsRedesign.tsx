@@ -806,7 +806,7 @@ export default function BudgetsRedesign() {
           data-test-id="period-bar"
           data-tour="budgets-header"
         >
-          <div class={`${shell.titleWrap} ${styles.headerTitle}`}>
+          <div class={`${shell.titleWrap} ${styles.headerTitle}`} data-test-id="budgets-header">
             <PageTitle>Budgets</PageTitle>
           </div>
 

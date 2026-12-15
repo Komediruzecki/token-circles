@@ -300,16 +300,21 @@
   .periodWrap {
     justify-self: stretch;
     justify-content: space-between;
-    height: 44px;
+    min-height: 44px;
+    height: auto;
+    padding: 0;
   }
 
   .stepBtn {
-    width: 36px;
-    height: 36px;
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
   }
 
   .periodLabelBtn {
-    height: 36px;
+    min-height: 44px;
+    height: 44px;
   }
 
   .focusWrap {
@@ -317,7 +322,8 @@
   }
 
   .focusPill {
-    height: 38px;
+    min-height: 44px;
+    height: 44px;
     padding: 0 14px;
   }
 
@@ -343,7 +349,12 @@
   }
 
   .stepBtn {
-    min-width: 36px;
-    min-height: 36px;
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .periodLabelBtn,
+  .focusPill {
+    min-height: 44px;
   }
 }

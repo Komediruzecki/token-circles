@@ -11,14 +11,9 @@ test.describe('Budgets CRUD Operations', () => {
     await expect(page.getByTestId('budgets-header')).toBeVisible()
   })
 
-  test('should have page subtitle', async ({ page }) => {
-    // The subtitle copy is the point here (it states the zero-based budgeting model).
-    // It now lives as an InfoTip tooltip next to the page title instead of a text line
-    // (the line wrapped badly on phones), so assert the tooltip copy.
-    await expect(page.getByTestId('budgets-subtitle')).toHaveAttribute(
-      'aria-label',
-      /zero-based budgeting|allocate/i
-    )
+  test('should have budgets view tabs', async ({ page }) => {
+    await expect(page.getByTestId('budgets-tab-overview')).toBeVisible()
+    await expect(page.getByTestId('budgets-tab-trends')).toBeVisible()
   })
 
   test('should have month selector controls', async ({ page }) => {
@@ -47,17 +42,14 @@ test.describe('Budgets CRUD Operations', () => {
     await expect(page.getByTestId('budgets-summary-remaining')).toBeVisible()
   })
 
-  test('should have forecast toggle button', async ({ page }) => {
-    // No show/hide toggle exists; the forecast section renders unconditionally. Assert the
-    // section is present rather than matching a non-existent toggle button.
+  test('should show forecast section on Trends tab', async ({ page }) => {
+    await page.getByTestId('budgets-tab-trends').click()
     await expect(page.getByTestId('budgets-forecast')).toBeVisible()
   })
 
   test('should have allocation table', async ({ page }) => {
-    await page.waitForTimeout(500)
-
     await expect(page.getByTestId('budget-allocations')).toBeVisible()
-    await expect(page.getByTestId('table-header')).toBeVisible()
+    await expect(page.getByTestId('data-table')).toBeVisible()
   })
 
   test('should have table with category column', async ({ page }) => {

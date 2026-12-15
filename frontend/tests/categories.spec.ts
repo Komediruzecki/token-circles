@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { gotoServerless, login, navigateToRoute, getByTestId } from './test-helpers'
+import { gotoServerless, login, navigateToRoute, getByTestId, openPageAdd } from './test-helpers'
 
 test.describe('Categories', () => {
   test.beforeEach(async ({ page }) => {
@@ -15,14 +15,9 @@ test.describe('Categories', () => {
     await expect(header).toBeVisible()
   })
 
-  test('should have page subtitle', async ({ page }) => {
-    const subtitle = getByTestId(page, 'categories-subtitle')
-    await expect(subtitle).toBeVisible()
-  })
-
-  test('should have add category button', async ({ page }) => {
-    const addBtn = getByTestId(page, 'add-category-btn')
-    await expect(addBtn).toBeVisible()
+  test('should display categories KPI strip and OrbitAdd action', async ({ page }) => {
+    await expect(getByTestId(page, 'categories-kpi-strip')).toBeVisible()
+    await expect(page.getByTestId('orbit-add-btn')).toHaveAttribute('aria-haspopup', 'menu')
   })
 
   test('should display categories grid', async ({ page }) => {
@@ -142,8 +137,7 @@ test.describe('Categories', () => {
   test('should have add category modal', async ({ page }) => {
     await page.waitForTimeout(500)
 
-    const addBtn = getByTestId(page, 'add-category-btn')
-    await addBtn.click()
+    await openPageAdd(page, 'add-category-btn')
 
     await page.waitForTimeout(500)
     const modal = getByTestId(page, 'category-modal-title')
@@ -161,7 +155,7 @@ test.describe('Categories dialog, "Needed every month"', () => {
     }) => {
       await page.setViewportSize({ width, height })
       await gotoServerless(page, 'categories', 'categories-header')
-      await page.getByTestId('add-category-btn').click()
+      await openPageAdd(page, 'add-category-btn')
       const box = page.getByTestId('category-essential')
       await expect(box).toBeVisible()
       const row = page.locator('label').filter({ has: box })

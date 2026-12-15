@@ -1,13 +1,11 @@
 import { expect, test } from '@playwright/test'
-import { E2E_BASE } from '../test-helpers'
 import { openGate, orbitAdd, waitForApp } from './orbit-add-helpers'
 import type { Page } from '@playwright/test'
 
 /**
- * With the redesign gate open the Transactions header has no add button, so the full form's door
- * for a new entry is "Transfer or more fields" in the Add transaction sheet: it closes the sheet
- * and opens the full form on Transactions with what was entered. With the gate closed the sheet is
- * as it was.
+ * The Transactions header has no add button, so the full form's door for a new entry is
+ * "Transfer or more fields" in the Add transaction sheet: it closes the sheet and opens the
+ * full form on Transactions with what was entered.
  *
  * Signed in as the fixture account, so the data is the server's (the cloud mode). One case runs
  * local-first, with the data in the browser's own storage.
@@ -154,21 +152,5 @@ test.describe('the way into the full form, local-first, 1280 px', () => {
     await expect(page.getByTestId('tx-account')).not.toHaveValue('')
     // Every answer came from the browser's own storage.
     expect(toServer).toEqual([])
-  })
-})
-
-test.describe('the Add transaction sheet with the gate closed', () => {
-  test.use({ viewport: { width: 1280, height: 720 } })
-
-  test('offers no way into the full form, as before', async ({ page }) => {
-    await page.addInitScript(() => {
-      localStorage.setItem('tc_redesign', '0')
-    })
-    await page.goto(`${E2E_BASE}/#bills`, { waitUntil: 'domcontentloaded' })
-    await expect(page.getByTestId('bills-header')).toBeVisible({ timeout: 30000 })
-    await page.getByRole('button', { name: 'Quick add entry' }).click()
-    await expect(sheet(page)).toHaveAttribute('aria-modal', 'true')
-    await expect(sheet(page).getByRole('button', { name: 'Next' })).toBeVisible()
-    await expect(page.getByTestId('orbit-more-fields')).toHaveCount(0)
   })
 })

@@ -3,6 +3,7 @@
  * API, driving the add/edit form and its tag picker, and telling the list's own reloads apart from
  * the identical request the badge evaluation sends.
  */
+import { openFullTransactionForm } from '../test-helpers'
 import { expect, isoDaysAgo } from './release-fixtures'
 import { goPage } from './release-helpers'
 import type { Locator, Page } from '@playwright/test'
@@ -155,31 +156,22 @@ export function txRows(page: Page, description: string): Locator {
 
 /** Narrow the list with its search box, so the rows a case made are on the first page. */
 export async function searchList(page: Page, text: string): Promise<void> {
-  await page.getByTestId('transactions-search').fill(text)
+  await page.getByTestId('transactions-search-input').fill(text)
 }
 
 /**
- * The filter bar's tag dropdown button while no tag filter is set. Its label is the filter's
- * state ("All Tags", or "N Selected" once a tag is picked), so this is the content under test.
+ * The filter bar's tag select while no tag filter is set (value is "" / "All tags").
  */
 export function unfilteredTagButton(page: Page): Locator {
-  return page.getByTestId('filter-bar').getByRole('button', { name: 'All Tags' })
+  return page.getByTestId('filter-tag')
 }
 
-/** Open the filter bar's tag dropdown and read the tag names it offers. */
+/** Read the tag names offered by the filter bar's tag select. */
 export async function tagFilterOffers(page: Page): Promise<string[]> {
-  await unfilteredTagButton(page).click()
-  const list = page
-    .getByTestId('filter-bar')
-    .locator('label', { hasText: 'All Tags' })
-    .locator('xpath=..')
-  await expect(list).toBeVisible()
-  const names = (await list.locator('label').allInnerTexts()).map((t) => t.trim())
-  // Close it again, as a click outside does. The open dropdown lays a transparent backdrop over
-  // the whole page (FilterBar's `dropdownBackdrop`), and that is what such a click lands on.
-  await page.locator('[class*="dropdownBackdrop"]').dispatchEvent('click')
-  await expect(list).toBeHidden()
-  return names.filter((n) => n !== 'All Tags')
+  const select = page.getByTestId('filter-tag')
+  await expect(select).toBeVisible()
+  const names = (await select.locator('option').allInnerTexts()).map((t) => t.trim())
+  return names.filter((n) => n !== 'All tags')
 }
 
 /**
@@ -207,13 +199,12 @@ export async function tagCardsNamed(page: Page, name: string): Promise<number> {
 // ---------------------------------------------------------------------------------------------
 
 export async function openAddForm(page: Page): Promise<void> {
-  await page.getByTestId('add-transaction-btn').click()
-  await expect(page.getByTestId('tx-modal')).toBeVisible()
+  await openFullTransactionForm(page)
 }
 
-/** The row's Edit button opens the form on it. */
+/** Clicking the row opens the detail drawer on it. */
 export async function openEditForm(page: Page, description: string): Promise<void> {
-  await txRows(page, description).getByRole('button', { name: 'Edit transaction' }).click()
+  await txRows(page, description).first().click()
   await expect(page.getByTestId('tx-modal')).toBeVisible()
   await expect(page.getByTestId('tx-description')).toHaveValue(description)
 }
@@ -365,7 +356,8 @@ export async function listReloadsSince(page: Page, mark: number): Promise<number
       (e) =>
         e.method === 'GET' &&
         e.path === '/api/transactions' &&
-        e.stack.includes('/src/features/Transactions.tsx')
+        (e.stack.includes('/src/features/transactionsRedesign/TransactionsRedesign.tsx') ||
+          e.stack.includes('/src/features/Transactions.tsx'))
     ).length
 }
 
@@ -375,8 +367,9 @@ export async function allListGetsSince(page: Page, mark: number): Promise<string
     .slice(mark)
     .filter((e) => e.method === 'GET' && e.path === '/api/transactions')
     .map((e) =>
+      e.stack.includes('/src/features/transactionsRedesign/TransactionsRedesign.tsx') ||
       e.stack.includes('/src/features/Transactions.tsx')
-        ? 'Transactions.tsx'
+        ? 'TransactionsRedesign.tsx'
         : e.stack.includes('/src/core/achievementsStore.ts')
           ? 'achievementsStore.ts'
           : 'other'

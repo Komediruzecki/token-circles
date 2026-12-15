@@ -5,6 +5,7 @@
  * land (`currentProfileId`) and what the screen shows: a created profile that the header named
  * but nothing selected, or a click outside the menu that wrote the old selection back.
  */
+import { openPageAdd } from '../test-helpers'
 import { both, expect } from './release-fixtures'
 import {
   clickOutsideProfileMenu,
@@ -24,7 +25,7 @@ import type { Page } from '@playwright/test'
  */
 async function addCategory(page: Page, name: string, icon: string | null = 'cart'): Promise<void> {
   await goPage(page, 'categories', 'categories-header')
-  await page.getByTestId('add-category-btn').click()
+  await openPageAdd(page, 'add-category-btn')
   const modal = page.getByTestId('category-modal-overlay')
   await modal.getByPlaceholder('e.g., Food, Rent').fill(name)
   if (icon) await modal.getByPlaceholder('e.g., food, home, car').fill(icon)
@@ -184,11 +185,10 @@ for (const [pass, test] of both) {
       await tickProfile(page, m.b.id)
       await clickOutsideProfileMenu(page)
 
-      // The header names both (in menu order), and the first ticked, the one already active,
-      // takes the writes.
-      await expect(profileButton(page)).toContainText(' & ')
+      // The rail chip names the primary profile and "+ 1" for the second ticked profile; writes
+      // land in the primary profile.
       await expect(profileButton(page)).toContainText(m.a.name)
-      await expect(profileButton(page)).toContainText(m.b.name)
+      await expect(profileButton(page)).toContainText('+ 1')
       expect(await storedSelection(page)).toEqual({ current: m.a.id, selected: [m.a.id, m.b.id] })
 
       const cat = `zz-hh${m.suffix}`.slice(0, 40)

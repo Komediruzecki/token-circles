@@ -15,7 +15,13 @@
  */
 import { expect, test } from '@playwright/test'
 import { E2E_BASE } from './e2e-constants'
-import { gotoServerless, isNetworkNoise, login, navigateToRoute } from './test-helpers'
+import {
+  gotoServerless,
+  isNetworkNoise,
+  login,
+  navigateToRoute,
+  openFullTransactionForm,
+} from './test-helpers'
 import type { Locator, Page } from '@playwright/test'
 
 interface Mode {
@@ -58,7 +64,10 @@ const MODES: Mode[] = [
 const modal = (page: Page): Locator => page.getByTestId('tx-modal')
 const control = (page: Page, testId: string): Locator => modal(page).getByTestId(testId)
 const save = (page: Page) => control(page, 'tx-save-btn').click()
-const formIsOpen = (page: Page) => modal(page).evaluate((el) => el.className.includes('show'))
+const formIsOpen = (page: Page) =>
+  modal(page)
+    .isVisible()
+    .catch(() => false)
 const toasts = (page: Page): Locator => page.getByRole('region', { name: 'Notifications' })
 const errorToasts = (page: Page): Locator => toasts(page).getByRole('alert')
 
@@ -73,7 +82,7 @@ async function options(select: Locator): Promise<string[]> {
 
 /** Opens the add form, once its lists are in. */
 async function openAddForm(page: Page): Promise<void> {
-  await page.getByTestId('add-transaction-btn').click()
+  await openFullTransactionForm(page)
   await expect.poll(() => formIsOpen(page)).toBe(true)
   await expect
     .poll(async () => (await options(control(page, 'tx-category'))).length)
@@ -99,13 +108,17 @@ function rowsOf(page: Page, description: string): Locator {
 
 /** Narrows the list to rows matching `text`, so a new row is on its first page. */
 async function search(page: Page, text: string): Promise<void> {
-  await page.getByTestId('transactions-search').fill(text)
+  await page.getByTestId('transactions-search-input').fill(text)
 }
 
-/** Deletes a row from the list, as a person does. */
+/** Deletes a row through its detail drawer, as a person does. */
 async function deleteRow(page: Page, description: string): Promise<void> {
-  await rowsOf(page, description).getByRole('button', { name: 'Delete transaction' }).click()
+  await rowsOf(page, description).first().click()
+  const modal = page.getByTestId('tx-modal')
+  await expect(modal).toBeVisible()
+  await page.getByTestId('tx-delete-btn').click()
   await page.getByTestId('confirm-accept').click()
+  await expect(modal).toBeHidden()
   await expect(rowsOf(page, description)).toHaveCount(0)
 }
 
@@ -440,7 +453,7 @@ for (const mode of MODES) {
       }, profile)
       await page.reload({ waitUntil: 'domcontentloaded' })
       await expect(page.getByTestId('transactions-header')).toBeVisible({ timeout: 30_000 })
-      await page.getByTestId('add-transaction-btn').click()
+      await openFullTransactionForm(page)
       await expect(control(page, 'tx-create-cash-account')).toBeVisible({ timeout: 20_000 })
     })
 

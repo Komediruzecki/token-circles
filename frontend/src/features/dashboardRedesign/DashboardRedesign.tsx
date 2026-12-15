@@ -252,6 +252,11 @@ export default function DashboardRedesign() {
     }
   )
 
+  const heatmapData = () =>
+    heatmapResource.state === 'errored' || heatmapResource.error
+      ? undefined
+      : heatmapResource.latest
+
   const refreshDashboard = async () => {
     const p = period()
     const { year, month } = focusYm()
@@ -707,7 +712,7 @@ export default function DashboardRedesign() {
               title="Upcoming"
               sentence="Scheduled bills coming up next."
               loading={loadingMetrics()}
-              empty={!loadingMetrics() && upcomingBills().length === 0}
+              empty={!loadingMetrics() && !activeIsTotalsOnly() && upcomingBills().length === 0}
               emptyMessage="No upcoming bills scheduled."
               class={`${styles.span4} ${styles.tabletHalf}`}
             >
@@ -748,7 +753,7 @@ export default function DashboardRedesign() {
             title="Recent entries"
             sentence={`Latest transactions recorded for ${periodText()}.`}
             loading={loadingMetrics()}
-            empty={!loadingMetrics() && recentEntries().length === 0}
+            empty={!loadingMetrics() && !activeIsTotalsOnly() && recentEntries().length === 0}
             emptyMessage={`No entries in ${periodText()} yet. Add the first one with the add button.`}
             testId="dashboard-transactions"
             class={`${styles.span4} ${styles.tabletFull}`}
@@ -792,7 +797,7 @@ export default function DashboardRedesign() {
           <DashboardCard
             title={`Spending by day, ${focusYm().year}`}
             sentence={`Daily spending intensity across ${focusYm().year}.`}
-            loading={heatmapResource.loading && !heatmapResource.latest}
+            loading={heatmapResource.loading && !heatmapData()}
             loadingVariant="plot"
             minBodyHeight={144}
             error={heatmapResource.error ? "Couldn't load this. Try again." : null}
@@ -801,7 +806,7 @@ export default function DashboardRedesign() {
               <DataScopeInfo
                 text={`Daily spending across ${focusYm().year}`}
                 metricKind="expense"
-                scope={heatmapResource.latest?.dataScope ?? null}
+                scope={heatmapData()?.dataScope ?? null}
                 profiles={selectedProfileNames()}
                 tagName={activeTag()?.name ?? null}
                 onToggleIncludeExcluded={toggleIncludeExcluded}
@@ -814,7 +819,7 @@ export default function DashboardRedesign() {
             <HeatGrid
               mode="year"
               year={focusYm().year}
-              days={heatmapResource.latest?.days ?? []}
+              days={heatmapData()?.days ?? []}
               sentence={`Daily spending across ${focusYm().year}.`}
               testId="dashboard-year-heatgrid"
               onDaySelect={openDayTrace}
@@ -843,7 +848,7 @@ export default function DashboardRedesign() {
       includeExcluded={includeExcluded()}
       tagId={selectedTagId()}
       metrics={metrics()}
-      yearHeatmapDays={heatmapResource.latest?.days ?? []}
+      yearHeatmapDays={heatmapData()?.days ?? []}
       loadingMetrics={loadingMetrics()}
       onCategoryTrace={openCategoryTrace}
       onDayTrace={openDayTrace}

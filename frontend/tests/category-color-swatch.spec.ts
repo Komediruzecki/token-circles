@@ -10,7 +10,7 @@
  * drive the actual forms, because the attribute is a means and staying open is the end.
  */
 import { expect, test } from '@playwright/test'
-import { getByTestId, login, navigateToRoute } from './test-helpers'
+import { getByTestId, login, navigateToRoute, openPageAdd } from './test-helpers'
 
 test.describe('the category form on the Categories page', () => {
   test.beforeEach(async ({ page }) => {
@@ -44,7 +44,7 @@ test.describe('the category form on the Categories page', () => {
   })
 
   test('stays open when a colour is picked while adding', async ({ page }) => {
-    await getByTestId(page, 'add-category-btn').click()
+    await openPageAdd(page, 'add-category-btn')
     const modal = getByTestId(page, 'category-modal-overlay')
     await expect(modal).toBeVisible()
 
@@ -72,7 +72,7 @@ test.describe('the category form on the Categories page', () => {
   })
 
   test('the colour is applied, not merely not-saved', async ({ page }) => {
-    await getByTestId(page, 'add-category-btn').click()
+    await openPageAdd(page, 'add-category-btn')
     const modal = getByTestId(page, 'category-modal-overlay')
     const swatch = modal.getByTestId('category-color-swatch').nth(2)
     await swatch.click()
@@ -80,28 +80,5 @@ test.describe('the category form on the Categories page', () => {
     // The pick still registers: the swatch marks itself chosen. type="button" must stop the
     // submit without stopping the handler.
     await expect(swatch.locator('svg')).toBeVisible()
-  })
-})
-
-test.describe('the category form on the Budgets page', () => {
-  test('stays open when a colour is picked', async ({ page }) => {
-    await login(page)
-    await navigateToRoute(page, 'budgets')
-
-    await page.getByRole('button', { name: 'Add Category' }).first().click()
-    const modal = getByTestId(page, 'budgets-category-modal')
-    await expect(modal).toBeVisible()
-
-    const nameField = modal.locator('input[type="text"]').first()
-    await nameField.fill('Colour test')
-
-    const swatches = modal.getByTestId('category-color-swatch')
-    const count = await swatches.count()
-    expect(count).toBeGreaterThan(2)
-    for (let i = 0; i < count; i++) {
-      await swatches.nth(i).click()
-      await expect(modal, `the modal closed after clicking swatch ${i}`).toBeVisible()
-    }
-    await expect(nameField).toHaveValue('Colour test')
   })
 })

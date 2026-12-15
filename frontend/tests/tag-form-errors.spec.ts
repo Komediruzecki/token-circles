@@ -23,6 +23,7 @@ import {
   watchErrors,
   watchWrites,
 } from './form-errors-helpers'
+import { openPageAdd } from './test-helpers'
 import type { Locator, Page } from '@playwright/test'
 
 interface Tag {
@@ -30,7 +31,7 @@ interface Tag {
   name: string
 }
 
-const newTagButton = (page: Page): Locator => page.getByRole('button', { name: '+ New tag' })
+const tagsHeader = (page: Page): Locator => page.locator('[data-tour="tags-header"]')
 const form = (page: Page): Locator => page.getByTestId('tag-form')
 const nameField = (page: Page): Locator => page.getByTestId('tag-name-input')
 const create = (page: Page) => form(page).getByRole('button', { name: 'Create' }).click()
@@ -53,11 +54,11 @@ for (const mode of MODES) {
       page,
     }) => {
       const errors = watchErrors(page, REFUSAL_LOGGED)
-      const profileId = await mode.open(page, 'tags', newTagButton, `zz-tags-${stamp}`)
+      const profileId = await mode.open(page, 'tags', tagsHeader, `zz-tags-${stamp}`)
       const writes = watchWrites(page, /^\/api\/tags/)
       const name = `zz-tag-${stamp}`
 
-      await newTagButton(page).click()
+      await openPageAdd(page, 'add-tag-btn')
       await expect(form(page)).toBeVisible()
       await create(page)
 

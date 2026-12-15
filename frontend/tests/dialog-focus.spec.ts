@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { login, navigateToRoute } from './test-helpers'
+import { login, navigateToRoute, openFullTransactionForm, openPageAdd } from './test-helpers'
 
 /**
  * Every dialog takes focus when it opens and gives it back when it shuts (utils/dialogFocus.ts).
@@ -62,29 +62,36 @@ test.describe('every dialog takes focus and gives it back @smoke', () => {
     page,
   }) => {
     await navigateToRoute(page, 'transactions')
-    const add = page.getByTestId('add-transaction-btn')
-    await expect(add).toBeVisible()
+    const orbitAdd = page.getByTestId('orbit-add-btn')
+    await expect(orbitAdd).toBeVisible()
 
-    await roundTrip(page, { opener: add, inside: page.getByTestId('tx-modal'), shut: 'Escape' })
     await roundTrip(page, {
-      opener: add,
+      opener: orbitAdd,
+      open: () => openFullTransactionForm(page).then(() => {}),
+      inside: page.getByTestId('tx-modal'),
+      shut: 'Escape',
+    })
+    await roundTrip(page, {
+      opener: orbitAdd,
       open: async () => {
-        await add.focus()
+        await orbitAdd.focus()
         await page.keyboard.type('?')
       },
       inside: page.getByTestId('shortcuts-modal'),
       shut: 'Escape',
     })
     await roundTrip(page, {
-      opener: page.getByRole('button', { name: 'Auto', exact: true }),
+      opener: page.getByTestId('auto-categorize-btn'),
       inside: page.getByTestId('auto-cat-modal'),
       shut: 'Escape',
     })
 
-    const recurringAdd = page
-      .getByRole('heading', { name: 'Recurring Transactions' })
-      .locator('xpath=..')
-      .getByRole('button', { name: 'Add', exact: true })
+    const recurringStrip = page.getByTestId('recurring-strip')
+    const recurringToggle = recurringStrip.locator('button[aria-expanded]').first()
+    if ((await recurringToggle.getAttribute('aria-expanded')) !== 'true') {
+      await recurringToggle.click()
+    }
+    const recurringAdd = recurringStrip.getByTestId('recurring-add-row')
     const recurring = page.getByTestId('recurring-modal')
     await roundTrip(page, {
       opener: recurringAdd,
@@ -97,19 +104,19 @@ test.describe('every dialog takes focus and gives it back @smoke', () => {
     const bar = page.getByTestId('bulk-action-bar')
     await expect(bar).toBeVisible()
     await roundTrip(page, {
-      opener: page.getByRole('button', { name: 'Reconcile', exact: true }),
+      opener: bar.getByRole('button', { name: 'Reconcile', exact: true }),
       inside: page.getByTestId('reconcile-modal'),
       shut: 'Escape',
     })
     const byCategory = page.getByTestId('bulk-category-modal')
     await roundTrip(page, {
-      opener: bar.getByRole('button', { name: 'Change Category' }),
+      opener: bar.getByRole('button', { name: 'Category', exact: true }),
       inside: byCategory,
       shut: byCategory.getByRole('button', { name: 'Cancel' }),
     })
     const byType = page.getByTestId('bulk-type-modal')
     await roundTrip(page, {
-      opener: bar.getByRole('button', { name: 'Change Type' }),
+      opener: bar.getByRole('button', { name: 'Type', exact: true }),
       inside: byType,
       shut: byType.getByRole('button', { name: 'Cancel' }),
     })
@@ -125,29 +132,30 @@ test.describe('every dialog takes focus and gives it back @smoke', () => {
     page,
   }) => {
     await navigateToRoute(page, 'bills')
-    const add = page.getByTestId('add-bill-btn')
+    const orbitAdd = page.getByTestId('orbit-add-btn')
     const bill = page.getByTestId('bill-modal')
     await roundTrip(page, {
-      opener: add,
+      opener: orbitAdd,
+      open: () => openPageAdd(page, 'add-bill-btn'),
       inside: bill,
       shut: bill.getByRole('button', { name: 'Cancel' }),
     })
 
     // Add Category opens over Add bill, and gives focus back into it.
-    await add.click()
+    await openPageAdd(page, 'add-bill-btn')
     await expect.poll(() => holdsFocus(bill)).toBe(true)
     const categoryName = page.getByPlaceholder('e.g., Utilities, Entertainment')
-    const addCategory = bill.getByRole('button', { name: /Add Category/ })
+    const addCategory = bill.getByRole('button', { name: /Add Category/i })
     await roundTrip(page, {
       opener: addCategory,
       inside: categoryName,
       shut: cancelBeside(page, categoryName),
     })
     await bill.getByRole('button', { name: 'Cancel' }).click()
-    await expect(add).toBeFocused()
+    await expect(orbitAdd).toBeFocused()
 
     // Escape shuts only the dialog on top: Add Category, then Add bill.
-    await add.click()
+    await openPageAdd(page, 'add-bill-btn')
     await expect.poll(() => holdsFocus(bill)).toBe(true)
     await addCategory.click()
     await expect.poll(() => holdsFocus(categoryName)).toBe(true)
@@ -157,7 +165,7 @@ test.describe('every dialog takes focus and gives it back @smoke', () => {
     await expect(addCategory).toBeFocused()
     await page.keyboard.press('Escape')
     await expect(bill).toBeHidden()
-    await expect(add).toBeFocused()
+    await expect(orbitAdd).toBeFocused()
 
     // The scan and the catalog are on the Subscriptions tab.
     await page.getByTestId('bills-tab-subscriptions').click()
@@ -179,45 +187,29 @@ test.describe('every dialog takes focus and gives it back @smoke', () => {
       shutDone: faded(catalog),
     })
 
-    await page.getByRole('button', { name: 'Calendar', exact: true }).click()
-    // In the grid: the shut catalog stays on the page, faded out, and its 1Password row is a
-    // button whose text starts with a digit too. While the calendar's first month loads, that row
-    // would be the first match, and a click on it never lands.
-    const day = page
-      .getByTestId('bill-calendar-grid')
-      .locator('[role="button"][tabindex="0"]')
-      .filter({ hasText: /^\d{1,2}/ })
+    await page.getByTestId('bills-tab-calendar').click()
+    const day = page.getByTestId('bill-calendar-grid').locator('button[aria-label*="charge"]')
     await expect(day.first()).toBeVisible()
     const popover = page
       .getByRole('dialog')
-      .filter({ has: page.locator('#bill-cal-popover-title') })
+      .filter({ has: page.locator('#calendar-day-drawer-title') })
     await roundTrip(page, {
       opener: day.first(),
       inside: popover,
-      shut: popover.getByRole('button', { name: 'Close' }),
+      shut: popover.getByRole('button', { name: 'Close day details' }),
     })
   })
 
-  test('Goals: New Goal and its Add Category, and Add money', async ({ page }) => {
+  test('Goals: New Goal and Add money', async ({ page }) => {
     await navigateToRoute(page, 'goals')
-    const add = page.getByTestId('add-goal-btn')
+    const orbitAdd = page.getByTestId('orbit-add-btn')
     const goal = page.getByTestId('goals-modal')
     await roundTrip(page, {
-      opener: add,
+      opener: orbitAdd,
+      open: () => openPageAdd(page, 'add-goal-btn'),
       inside: goal,
       shut: page.getByTestId('goals-modal-cancel'),
     })
-
-    await add.click()
-    await expect.poll(() => holdsFocus(goal)).toBe(true)
-    const categoryName = page.getByPlaceholder('e.g., Vacation Fund')
-    await roundTrip(page, {
-      opener: goal.getByRole('button', { name: /Add Category/ }),
-      inside: categoryName,
-      shut: cancelBeside(page, categoryName),
-    })
-    await page.getByTestId('goals-modal-cancel').click()
-    await expect(add).toBeFocused()
 
     // Add money opens in place of its button, and the button is made again when it shuts.
     await roundTrip(page, {
@@ -229,10 +221,12 @@ test.describe('every dialog takes focus and gives it back @smoke', () => {
   })
 
   test('Accounts, Housing, Portfolio and Retirement: each Add dialog', async ({ page }) => {
+    const orbitAdd = page.getByTestId('orbit-add-btn')
     await navigateToRoute(page, 'accounts')
     const account = page.getByTestId('add-account-modal')
     await roundTrip(page, {
-      opener: page.getByTestId('add-account-btn'),
+      opener: orbitAdd,
+      open: () => openPageAdd(page, 'add-account-btn'),
       inside: account,
       shut: account.getByRole('button', { name: 'Cancel' }),
     })
@@ -240,7 +234,8 @@ test.describe('every dialog takes focus and gives it back @smoke', () => {
     await navigateToRoute(page, 'housing')
     const housing = page.getByTestId('housing-modal')
     await roundTrip(page, {
-      opener: page.getByTestId('add-housing-btn'),
+      opener: orbitAdd,
+      open: () => openPageAdd(page, 'add-housing-btn'),
       inside: housing,
       shut: housing.getByRole('button', { name: 'Cancel' }),
     })
@@ -248,26 +243,28 @@ test.describe('every dialog takes focus and gives it back @smoke', () => {
     await navigateToRoute(page, 'portfolio')
     const holding = page.getByTestId('portfolio-modal')
     await roundTrip(page, {
-      opener: page.getByTestId('add-holding-btn'),
+      opener: orbitAdd,
+      open: () => openPageAdd(page, 'add-holding-btn'),
       inside: holding,
       shut: holding.getByRole('button', { name: 'Cancel' }),
     })
 
     await navigateToRoute(page, 'retirement')
     await roundTrip(page, {
-      opener: page.getByTestId('add-retirement-goal-btn'),
+      opener: orbitAdd,
+      open: () => openPageAdd(page, 'add-retirement-goal-btn'),
       inside: page.getByTestId('retirement-modal-overlay'),
       shut: page.getByTestId('retirement-modal-cancel'),
     })
   })
 
-  test('Categories and Budgets: Add Category, the icon gallery, Set Budget and Add Allocation', async ({
+  test('Categories and Budgets: Add Category, the icon gallery, and Add Allocation', async ({
     page,
   }) => {
+    const orbitAdd = page.getByTestId('orbit-add-btn')
     await navigateToRoute(page, 'categories')
-    const add = page.getByTestId('add-category-btn')
     const category = page.getByTestId('category-modal-overlay')
-    await add.click()
+    await openPageAdd(page, 'add-category-btn')
     await expect.poll(() => holdsFocus(category)).toBe(true)
     // The icon gallery opens over Add Category, and gives focus back into it.
     await roundTrip(page, {
@@ -277,34 +274,19 @@ test.describe('every dialog takes focus and gives it back @smoke', () => {
     })
     await category.getByRole('button', { name: 'Cancel' }).click()
     await expect(category).toBeHidden()
-    await expect(add).toBeFocused()
-    await roundTrip(page, { opener: add, inside: category, shut: 'Escape' })
-
-    const budgetAmount = page.getByPlaceholder('500.00')
+    await expect(orbitAdd).toBeFocused()
     await roundTrip(page, {
-      opener: page
-        .getByTestId('category-card')
-        .first()
-        .getByRole('button', { name: 'Budget', exact: true }),
-      inside: budgetAmount,
-      shut: cancelBeside(page, budgetAmount),
+      opener: orbitAdd,
+      open: () => openPageAdd(page, 'add-category-btn'),
+      inside: category,
+      shut: 'Escape',
     })
 
     await navigateToRoute(page, 'budgets')
-    const budgetCategory = page.getByTestId('budgets-category-modal')
-    await roundTrip(page, {
-      opener: page.getByRole('button', { name: 'Add Category' }),
-      inside: budgetCategory,
-      shut: budgetCategory.getByRole('button', { name: 'Cancel' }),
-    })
-    await roundTrip(page, {
-      opener: page.getByRole('button', { name: 'Set Budget' }).first(),
-      inside: budgetAmount,
-      shut: cancelBeside(page, budgetAmount),
-    })
     const allocate = page.getByTestId('budgets-allocate-modal')
     await roundTrip(page, {
-      opener: page.getByRole('button', { name: 'Add Allocation' }),
+      opener: orbitAdd,
+      open: () => openPageAdd(page, 'add-allocation-btn'),
       inside: allocate,
       shut: allocate.getByRole('button', { name: 'Cancel' }),
     })
@@ -313,7 +295,8 @@ test.describe('every dialog takes focus and gives it back @smoke', () => {
   test('Loans: Add a loan, and the Delete confirmation from a card menu', async ({ page }) => {
     await navigateToRoute(page, 'loans')
     await roundTrip(page, {
-      opener: page.getByTestId('add-loan-btn'),
+      opener: page.getByTestId('orbit-add-btn'),
+      open: () => openPageAdd(page, 'add-loan-btn'),
       inside: page.getByTestId('loans-modal'),
       shut: 'Escape',
     })
@@ -356,25 +339,17 @@ test.describe('every dialog takes focus and gives it back @smoke', () => {
     }
 
     await navigateToRoute(page, 'loans')
-    await page.getByTestId('add-loan-btn').click()
+    await openPageAdd(page, 'add-loan-btn')
     const loan = page.getByTestId('loans-modal')
     await listOver(loan, loan.getByRole('button', { name: 'Cancel', exact: true }))
 
     await navigateToRoute(page, 'transactions')
-    await page.getByTestId('add-transaction-btn').click()
+    await openFullTransactionForm(page)
     await listOver(page.getByTestId('tx-modal'), page.getByTestId('tx-cancel-btn'))
   })
 
-  test('The shell: Dashboard Views, Tours, Create Profile, the period and Quick add', async ({
-    page,
-  }) => {
+  test('The shell: Tours, Create Profile, the period and Quick add', async ({ page }) => {
     await navigateToRoute(page, 'dashboard')
-    const views = page.getByRole('dialog', { name: 'Dashboard Views' })
-    await roundTrip(page, {
-      opener: page.getByTestId('dashboard-views'),
-      inside: views,
-      shut: views.getByRole('button', { name: 'Close', exact: true }),
-    })
 
     const tour = page.getByRole('dialog', { name: 'Tours' })
     await roundTrip(page, {
@@ -402,7 +377,7 @@ test.describe('every dialog takes focus and gives it back @smoke', () => {
       shut: 'Escape',
     })
 
-    const quickAdd = page.getByRole('button', { name: 'Quick add entry' })
+    const quickAdd = page.getByTestId('orbit-add-btn')
     const sheet = page.getByRole('dialog', { name: 'Add transaction' })
     await roundTrip(page, {
       opener: quickAdd,
@@ -531,7 +506,7 @@ test.describe('a shut dialog is out of the tab order @smoke', () => {
     }
 
     await navigateToRoute(page, 'bills')
-    await expect(page.getByTestId('add-bill-btn')).toBeVisible()
+    await expect(page.getByTestId('bills-header')).toBeVisible()
     await expect(page.getByTestId('sub-scan-modal').first()).toBeAttached()
     expect(await inDialogs('bills')).toEqual([])
 

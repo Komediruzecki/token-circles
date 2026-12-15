@@ -149,12 +149,7 @@ async function sizesOf(target: Locator, what: string): Promise<{ text: string; s
   )
 }
 
-/** Whether the page shows the brand redesign: core/redesignGate.ts marks the root when it does. */
-async function redesignShown(page: Page): Promise<boolean> {
-  return page.evaluate(() => document.documentElement.hasAttribute('data-redesign'))
-}
-
-/** The names on the redesign drawer's rows, groups and foot. */
+/** The names on the rail drawer's rows, groups and foot. */
 const DRAWER_WORDS = [
   'Dashboard',
   'Transactions',
@@ -199,35 +194,44 @@ async function noToasts(page: Page) {
 }
 
 test.describe('the phone Dashboard @smoke', () => {
-  test('every control is a fingertip, and "All" sits in the pill row', async ({ page }) => {
+  test('every control is a fingertip, and the period presets fit the picker', async ({ page }) => {
     await page.goto(`${E2E_BASE}/#dashboard`)
     await expect(page.getByTestId('dashboard-views')).toBeVisible({ timeout: 30_000 })
     await noToasts(page)
 
     await expectFingertip(page.getByRole('button', { name: 'Toggle sidebar' }), 'Toggle sidebar')
     await expectFingertip(page.getByTestId('dashboard-views'), 'Views')
-    await expectFingertip(page.getByTestId('dashboard-refresh'), 'Refresh')
     await expectFingertip(page.getByTestId('period-prev'), 'Previous period')
     await expectFingertip(page.getByTestId('period-label'), 'the month')
     await expectFingertip(page.getByTestId('period-next'), 'Next period')
 
+    await page.getByTestId('dashboard-views').click()
+    const refreshBtn = page.getByTestId('dashboard-refresh')
+    await expect(refreshBtn).toBeVisible()
+    // HeaderPanel opens with a 200ms clip-path reveal; wait until settled before measuring hit area.
+    await refreshBtn.evaluate(async (el) => {
+      const dialog = el.closest('[role="dialog"]')
+      if (dialog) await Promise.all(dialog.getAnimations().map((a) => a.finished.catch(() => {})))
+    })
+    await expectFingertip(refreshBtn, 'Refresh')
+    await page.keyboard.press('Escape')
+
+    await page.getByTestId('period-label').click()
     const pills = page.locator('[data-test-id^="period-pill-"]')
     await expect(pills).toHaveCount(6)
     for (const pill of await pills.all())
       await expectFingertip(pill, `pill ${await pill.innerText()}`)
-    // Read in one pass: the bar can re-render between two separate reads, and a pill read on its
-    // own then had no box.
-    const tops = await pills.evaluateAll((els) =>
-      els.map((el) => Math.round(el.getBoundingClientRect().y))
-    )
-    expect(new Set(tops).size, `the six pills share one row: ${tops.join(', ')}`).toBe(1)
+    await page.keyboard.press('Escape')
+
+    for (const tab of await each(
+      page.getByTestId('dashboard-focus-list').getByRole('tab'),
+      'focus tab'
+    ))
+      await expectFingertip(tab, `focus ${await tab.innerText()}`)
 
     await expectFingertip(page.getByTestId('badges-see-all'), 'See all')
-    for (const info of await each(page.locator('[class*="metric-label"] button'), 'info'))
-      await expectFingertip(info, 'an info button')
-    for (const link of await each(page.locator('[class*="panelMore"]'), 'card links'))
-      await expectFingertip(link, `card link ${await link.innerText()}`)
-    await expectFingertip(page.getByTestId('dashboard-show-more'), 'Show more')
+    for (const info of await each(page.locator('[data-test-id^="dashboard-trace-"]'), 'trace info'))
+      await expectFingertip(info, 'a trace info button')
   })
 
   test('words are 12px and up, and brand-coloured words read 4.5:1 in the light theme', async ({
@@ -237,42 +241,41 @@ test.describe('the phone Dashboard @smoke', () => {
     await page.goto(`${E2E_BASE}/#dashboard`)
     await expect(page.getByTestId('dashboard-views')).toBeVisible({ timeout: 30_000 })
     await noToasts(page)
-    const redesign = await redesignShown(page)
 
     const rail = page.getByTestId('badge-rail')
-    await expect(rail.locator('li').first()).toBeVisible()
-    for (const { text, size } of await sizesOf(rail.locator('li span'), 'item'))
+    await expect(rail.locator('[data-test-id^="overview-badge-"]').first()).toBeVisible()
+    for (const { text, size } of await sizesOf(
+      rail.locator('[data-test-id^="overview-badge-"] span'),
+      'item'
+    ))
       expect(size, `badge "${text}"`).toBeGreaterThanOrEqual(12)
-    if (!redesign)
-      expect(await fontSize(page.getByText('Your money, in clear orbit')), 'the tagline').toBe(12)
 
-    for (const trend of await each(page.locator('[class*="trendDelta"]'), 'trend'))
-      await expectReadable(trend, `trend ${await trend.innerText()}`)
-    for (const kpi of await each(page.locator('[class*="metric-value"]'), 'kpi'))
-      await expectReadable(kpi, `KPI ${await kpi.innerText()}`)
-    await expectReadable(page.getByTestId('dashboard-refresh'), 'Refresh')
-    for (const link of await each(page.locator('[class*="panelMore"]'), 'link'))
-      await expectReadable(link, `card link ${await link.innerText()}`)
-    if (!redesign)
-      for (const label of await each(page.locator('[class*="sidebarGroupHeader"] > span'), 'label'))
-        await expectReadable(label, `sidebar group ${await label.textContent()}`)
+    await expectReadable(page.getByTestId('dashboard-metric-networth-value'), 'Net worth')
+    await expectReadable(page.getByTestId('badges-see-all'), 'See all')
+
+    await page.getByTestId('dashboard-views').click()
+    const refreshBtn = page.getByTestId('dashboard-refresh')
+    await expect(refreshBtn).toBeVisible()
+    // Read at rest: HeaderPanel fades in over 120ms, so measuring mid-fade reports 1:1.
+    await refreshBtn.evaluate(async (el) => {
+      const dialog = el.closest('[role="dialog"]')
+      if (dialog) await Promise.all(dialog.getAnimations().map((a) => a.finished.catch(() => {})))
+    })
+    await expectReadable(refreshBtn, 'Refresh')
+    await page.keyboard.press('Escape')
 
     await page.getByRole('button', { name: 'Toggle sidebar' }).click()
-    if (redesign) {
-      // The redesign's drawer has neither the tagline nor those group headers: its words are its
-      // rows' names, read open, on the drawer's own ground.
-      const drawer = page.locator('[data-test-id="app-shell"] > [data-drawer="open"]')
-      await expect(drawer).toBeVisible()
-      for (const word of DRAWER_WORDS) {
-        const label = drawer.getByText(word, { exact: true }).filter({ visible: true })
-        expect(await fontSize(label), `drawer row ${word}`).toBeGreaterThanOrEqual(12)
-        await expectReadable(label, `drawer row ${word}`)
-      }
+    const drawer = page.locator('[data-test-id="app-shell"] > [data-drawer="open"]')
+    await expect(drawer).toBeVisible()
+    for (const word of DRAWER_WORDS) {
+      const label = drawer.getByText(word, { exact: true }).filter({ visible: true })
+      expect(await fontSize(label), `drawer row ${word}`).toBeGreaterThanOrEqual(12)
+      await expectReadable(label, `drawer row ${word}`)
     }
     await page.getByTestId('profile-dropdown-btn').click()
     const primary = page.getByText('primary', { exact: true })
     await expect(primary).toBeVisible()
-    // Read at rest: the redesign's menu fades in, and a word read mid-fade reads faint.
+    // Read at rest: the menu fades in, and a word read mid-fade reads faint.
     await primary.evaluate(async (el) => {
       const menu = el.closest('[role="dialog"]')
       const ends = (menu?.getAnimations({ subtree: true }) ?? []).map((a) => a.finished)
@@ -290,7 +293,7 @@ test.describe('the phone Dashboard @smoke', () => {
     await noToasts(page)
 
     // A tap on the plus opens the guided sheet: amount, then category, then the summary.
-    await page.getByRole('button', { name: 'Quick add entry' }).click()
+    await page.getByTestId('orbit-add-btn').click()
     const sheet = page.getByRole('dialog', { name: 'Add transaction' })
     const sheetButton = (name: string) => sheet.getByRole('button', { name, exact: true })
     await expect(sheet).toBeVisible()
@@ -418,7 +421,7 @@ test.describe('the phone Import columns view @smoke', () => {
       const clipped = await cell.evaluate((td) => td.scrollWidth > td.clientWidth + 1)
       expect(clipped, `"${await cell.innerText()}" fits its cell`).toBe(false)
     }
-    await expectReadable(page.locator('button[class*="tab"][class*="active"]').first(), 'tab')
+    await expectReadable(page.locator('[role="tab"][aria-selected="true"]').first(), 'tab')
 
     await page.getByTestId('import-tab-paste-csv').click()
     await page.getByTestId('import-paste-textarea').fill(PASTED_CSV)

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { login, navigateToRoute, isNetworkNoise } from './test-helpers'
+import { login, navigateToRoute, isNetworkNoise, openPageAdd } from './test-helpers'
 
 test.describe('Goals CRUD Operations', () => {
   test.beforeEach(async ({ page }) => {
@@ -14,14 +14,9 @@ test.describe('Goals CRUD Operations', () => {
     await expect(page.getByTestId('goals-header')).toBeVisible()
   })
 
-  test('should have page subtitle', async ({ page }) => {
-    await expect(page.getByTestId('goals-subtitle')).toHaveText(
-      /Track your savings progress|financial goals/i
-    )
-  })
-
-  test('should have new goal button', async ({ page }) => {
-    await expect(page.getByTestId('add-goal-btn')).toBeVisible()
+  test('should display goals KPI strip and OrbitAdd action', async ({ page }) => {
+    await expect(page.getByTestId('goals-kpi-strip')).toBeVisible()
+    await expect(page.getByTestId('orbit-add-btn')).toHaveAttribute('aria-haspopup', 'menu')
   })
 
   test('should have goals grid', async ({ page }) => {
@@ -34,18 +29,6 @@ test.describe('Goals CRUD Operations', () => {
     await page.waitForTimeout(500)
 
     await expect(page.getByTestId('goal-card').first()).toBeVisible()
-  })
-
-  test('should have goal card with icon', async ({ page }) => {
-    await page.waitForTimeout(500)
-
-    await expect(page.getByTestId('goal-card').first().getByTestId('goal-icon')).toBeVisible()
-  })
-
-  test('should display goal icon 🎯', async ({ page }) => {
-    await page.waitForTimeout(500)
-
-    await expect(page.getByTestId('goal-card').first().getByTestId('goal-icon')).toBeVisible()
   })
 
   test('should display goal name', async ({ page }) => {
@@ -66,12 +49,6 @@ test.describe('Goals CRUD Operations', () => {
     // The goal-date line embeds the countdown copy from daysUntil() ("Due in N days", "N days
     // overdue", "Due today", "Due tomorrow").
     await expect(page.getByTestId('goal-date').first()).toHaveText(/Due|overdue|today|tomorrow/i)
-  })
-
-  test('should have progress bar for goal', async ({ page }) => {
-    await page.waitForTimeout(500)
-
-    await expect(page.getByTestId('goal-progress-bar').first()).toBeVisible()
   })
 
   test('should display progress percentage', async ({ page }) => {
@@ -146,55 +123,55 @@ test.describe('Goals CRUD Operations', () => {
   })
 
   test('should open add goal modal', async ({ page }) => {
-    await page.getByTestId('add-goal-btn').click()
+    await openPageAdd(page, 'add-goal-btn')
 
     await expect(page.getByTestId('goals-modal')).toBeVisible()
   })
 
   test('should have add/edit modal with title', async ({ page }) => {
-    await page.getByTestId('add-goal-btn').click()
+    await openPageAdd(page, 'add-goal-btn')
 
     await expect(page.getByTestId('goals-modal-title')).toHaveText(/New Goal|Edit Goal/)
   })
 
   test('should have form group for goal name', async ({ page }) => {
-    await page.getByTestId('add-goal-btn').click()
+    await openPageAdd(page, 'add-goal-btn')
 
     await expect(page.getByTestId('goals-form-name')).toBeVisible()
   })
 
   test('should have input for goal name', async ({ page }) => {
-    await page.getByTestId('add-goal-btn').click()
+    await openPageAdd(page, 'add-goal-btn')
 
     await expect(page.getByTestId('goals-form-name')).toBeEditable()
   })
 
   test('should have form group for target amount', async ({ page }) => {
-    await page.getByTestId('add-goal-btn').click()
+    await openPageAdd(page, 'add-goal-btn')
 
     await expect(page.getByTestId('goals-form-target')).toBeVisible()
   })
 
   test('should have input for target amount', async ({ page }) => {
-    await page.getByTestId('add-goal-btn').click()
+    await openPageAdd(page, 'add-goal-btn')
 
     await expect(page.getByTestId('goals-form-target')).toBeEditable()
   })
 
   test('should have form group for target date', async ({ page }) => {
-    await page.getByTestId('add-goal-btn').click()
+    await openPageAdd(page, 'add-goal-btn')
 
     await expect(page.getByTestId('goals-form-date')).toBeVisible()
   })
 
   test('should have date input for target date', async ({ page }) => {
-    await page.getByTestId('add-goal-btn').click()
+    await openPageAdd(page, 'add-goal-btn')
 
     await expect(page.getByTestId('goals-form-date')).toBeVisible()
   })
 
   test('should have modal footer with cancel and submit buttons', async ({ page }) => {
-    await page.getByTestId('add-goal-btn').click()
+    await openPageAdd(page, 'add-goal-btn')
 
     await expect(page.getByTestId('goals-modal-footer')).toBeVisible()
     await expect(page.getByTestId('goals-modal-cancel')).toBeVisible()
@@ -202,19 +179,19 @@ test.describe('Goals CRUD Operations', () => {
   })
 
   test('should have cancel button in modal footer', async ({ page }) => {
-    await page.getByTestId('add-goal-btn').click()
+    await openPageAdd(page, 'add-goal-btn')
 
     await expect(page.getByTestId('goals-modal-cancel')).toHaveText(/Cancel/)
   })
 
   test('should have create/update button in modal footer', async ({ page }) => {
-    await page.getByTestId('add-goal-btn').click()
+    await openPageAdd(page, 'add-goal-btn')
 
     await expect(page.getByTestId('goals-modal-submit')).toHaveText(/Create|Update/)
   })
 
   test('should close modal when clicking overlay', async ({ page }) => {
-    await page.getByTestId('add-goal-btn').click()
+    await openPageAdd(page, 'add-goal-btn')
 
     const modal = page.getByTestId('goals-modal')
     await expect(modal).toBeVisible()
@@ -224,7 +201,7 @@ test.describe('Goals CRUD Operations', () => {
   })
 
   test('should close modal when clicking cancel button', async ({ page }) => {
-    await page.getByTestId('add-goal-btn').click()
+    await openPageAdd(page, 'add-goal-btn')
 
     const modal = page.getByTestId('goals-modal')
     await expect(modal).toBeVisible()
@@ -304,7 +281,7 @@ test.describe('Goals CRUD Operations', () => {
   })
 
   test('should have proper form validation', async ({ page }) => {
-    await page.getByTestId('add-goal-btn').click()
+    await openPageAdd(page, 'add-goal-btn')
 
     const modal = page.getByTestId('goals-modal')
     await expect(modal).toBeVisible()
@@ -326,7 +303,7 @@ test.describe('Goals CRUD Operations', () => {
     await page.waitForTimeout(500)
 
     await expect(page.getByTestId('goals-header')).toBeVisible()
-    await expect(page.getByTestId('goals-subtitle')).toBeVisible()
+    await expect(page.getByTestId('goals-kpi-strip')).toBeVisible()
   })
 
   test('should format date correctly', async ({ page }) => {

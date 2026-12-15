@@ -61,7 +61,6 @@ async function serveBuild(context: BrowserContext, fetched: string[]): Promise<v
 async function openDemo(page: Page) {
   await page.addInitScript(() => {
     try {
-      localStorage.setItem('tc_redesign', '1')
       localStorage.setItem('finance_onboarding:local', 'skipped')
       localStorage.removeItem('sidebarPinned')
     } catch {
@@ -71,11 +70,8 @@ async function openDemo(page: Page) {
   await page.goto(`${ORIGIN}/?demo=mid#dashboard`, { waitUntil: 'domcontentloaded' })
 }
 
-test.describe('the Orbit rail in a build with the gate open, at 1280 x 720', () => {
-  test('asks for no Inter file: the first style pass already has the gate', async ({
-    context,
-    page,
-  }) => {
+test.describe('the Orbit rail in a build, at 1280 x 720', () => {
+  test('asks for no Inter file: IBM Plex Sans is the default face', async ({ context, page }) => {
     const fetched: string[] = []
     await serveBuild(context, fetched)
     await openDemo(page)
@@ -84,11 +80,7 @@ test.describe('the Orbit rail in a build with the gate open, at 1280 x 720', () 
     // Every face the page has asked for so far has arrived.
     await page.evaluate(() => document.fonts.ready)
 
-    expect(await page.evaluate(() => document.documentElement.hasAttribute('data-redesign'))).toBe(
-      true
-    )
     const fonts = fetched.filter((path) => path.endsWith('.woff2'))
-    // The gate's own text face is fetched, so this is the open gate's page.
     expect(fonts.some((path) => /\/ibm-plex-sans-latin-400-normal-/.test(path))).toBe(true)
     expect(fonts.filter((path) => /\/inter-/.test(path))).toEqual([])
   })

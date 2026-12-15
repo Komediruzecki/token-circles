@@ -58,13 +58,15 @@ test.describe('The circles at phone width', () => {
     await go(page, 'dashboard')
     const home = page.getByTestId('dashboard-container')
     await expect(home.getByTestId('next-step-card')).toBeVisible({ timeout: 30_000 })
-    // The benchmarks gate is open in development: the region note and its Change link show.
+    expect(
+      await phoneFloors(page, [
+        '[data-test-id="dashboard-container"] [data-test-id="next-step-card"]',
+      ])
+    ).toEqual(NOTHING_BELOW)
+    // Savings gauge lives on the Wealth focus view; the benchmarks gate is open in development.
+    await page.getByTestId('dashboard-focus-wealth').click()
     await expect(home.getByTestId('savings-gauge-region')).toBeVisible({ timeout: 30_000 })
-    const parts = [
-      '[data-test-id="dashboard-container"] [data-test-id="next-step-card"]',
-      '[data-test-id="savings-gauge"]',
-    ]
-    expect(await phoneFloors(page, parts)).toEqual(NOTHING_BELOW)
+    expect(await phoneFloors(page, ['[data-test-id="savings-gauge"]'])).toEqual(NOTHING_BELOW)
 
     await page.setViewportSize(NARROWEST)
     expect(await sideways(page)).toBe(0)

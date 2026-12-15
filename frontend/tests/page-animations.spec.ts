@@ -8,14 +8,11 @@ import { login, navigateToRoute, getByTestId } from './test-helpers'
 import type { Locator, Page } from '@playwright/test'
 
 /**
- * The page's title. With the redesign gate open the page's own h1 is the document's only one, and
- * it is the one on screen: pages stay mounted after a visit, hidden, and a hidden page's h1 can come
- * first in the document. With the gate closed the first h1, as this spec always read it: the
- * sidebar's wordmark, which comes before every page.
+ * The page's title: pages stay mounted after a visit, hidden, and a hidden page's h1 can come
+ * first in the document, so read the visible h1 inside main.
  */
 async function pageTitle(page: Page): Promise<Locator> {
-  const redesign = await page.evaluate(() => document.documentElement.hasAttribute('data-redesign'))
-  return redesign ? page.locator('main h1').filter({ visible: true }) : page.locator('h1').first()
+  return page.locator('main h1').filter({ visible: true })
 }
 
 test.describe('Page Animations', () => {

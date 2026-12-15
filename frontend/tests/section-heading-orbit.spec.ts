@@ -80,7 +80,7 @@ async function arcDrawn(page: Page, orbit: Locator): Promise<(number | null)[]> 
 async function orbitAtEachWidth(page: Page, divider: Locator): Promise<string[]> {
   const label = divider.locator('h2')
   const orbit = divider.locator('div[aria-hidden="true"]:has(> svg)')
-  await orbit.scrollIntoViewIfNeeded()
+  await orbit.evaluate((el) => el.scrollIntoView({ block: 'center' }))
   // Drawn in as it would be: the divider reveals once it is on screen (a class it adds to itself),
   // and the reveal runs to its end (the smallest dot's drift never ends).
   await expect(divider).toHaveClass(/inView/, { timeout: 10_000 })
@@ -97,7 +97,7 @@ async function orbitAtEachWidth(page: Page, divider: Locator): Promise<string[]>
   const drawn: string[] = []
   for (const width of [1280, 390, 360, 320]) {
     await page.setViewportSize({ width, height: 844 })
-    await orbit.scrollIntoViewIfNeeded()
+    await orbit.evaluate((el) => el.scrollIntoView({ block: 'center' }))
     const head = (await label.boundingBox())!
     const box = (await orbit.boundingBox())!
     const where = `${width}: label ${JSON.stringify(head)}, orbit ${JSON.stringify(box)}`
@@ -145,11 +145,11 @@ test.describe('The orbit beside a section heading', () => {
     page,
   }) => {
     await page.setViewportSize({ width: 1280, height: 844 })
-    await gotoServerless(page, 'analytics', 'analytics-header')
+    await gotoServerless(page, 'tags', 'page-tags')
     // A short heading leaves room for the arc at every width, down to 320.
-    const savings = page.locator('#analytics-sec-savings')
-    await expect(savings.locator('h2')).toHaveText('Savings Rate', { timeout: 30_000 })
-    expect(await orbitAtEachWidth(page, savings)).toEqual([
+    const yourTags = page.locator('#tags-sec-list')
+    await expect(yourTags.locator('h2')).toHaveText('Your tags', { timeout: 30_000 })
+    expect(await orbitAtEachWidth(page, yourTags)).toEqual([
       '1280 arc',
       '390 arc',
       '360 arc',
@@ -173,14 +173,12 @@ test.describe('The orbit beside a section heading', () => {
     page,
   }) => {
     await page.setViewportSize({ width: 360, height: 844 })
-    await gotoServerless(page, 'analytics', 'analytics-header')
+    await gotoServerless(page, 'tags', 'page-tags')
     const seen: string[] = []
-    // Analytics and the emergency fund page have headings too long to leave room for an arc at
-    // 320 and 360; Progress has headings with a count beside them. Each page waits for its last
-    // heading.
+    // Tags and Progress carry OrbitalDividers with both short labels and labels with counts that
+    // leave no room for an arc at 320. Each page waits for its last heading.
     const pages = [
-      { hash: 'analytics', last: 'Recent Transactions' },
-      { hash: 'emergency', last: 'Coverage Levels' },
+      { hash: 'tags', last: 'Your tags' },
       { hash: 'progress', last: 'Every badge' },
     ]
     for (const width of [360, 320]) {

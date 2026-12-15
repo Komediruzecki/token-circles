@@ -14,19 +14,13 @@ import { deleteAccount, signUpAndIn } from './own-account'
 import { E2E_BASE, login, navigateToRoute } from './test-helpers'
 import type { Browser, BrowserContext, Page } from '@playwright/test'
 
-/** Each route the Dashboard reads, and a widget built from it that must show the failure. */
-const ROUTES: Array<{ path: string; widget: string | null }> = [
-  { path: '/api/dashboard', widget: 'metrics' },
-  { path: '/api/dashboard/charts', widget: 'deck-trends' },
-  { path: '/api/dashboard/net-worth', widget: 'deck-trends' },
-  { path: '/api/analytics/sankey', widget: 'deck-sankey' },
-  { path: '/api/analytics/daily-heatmap', widget: 'deck-heatmap' },
-  { path: '/api/budgets/alerts', widget: 'deck-radar' },
-  { path: '/api/portfolio/holdings', widget: 'deck-portfolio' },
-  // The recurring card is off by default and the tag filter fails quietly: the page must still
-  // render with them down.
-  { path: '/api/recurring', widget: null },
-  { path: '/api/tags', widget: null },
+/** Each route group the Dashboard reads, and the card test id that must isolate its failure. */
+const ROUTES: Array<{ paths: string[]; card: string | null }> = [
+  { paths: ['/api/dashboard'], card: 'dashboard-metrics' },
+  { paths: ['/api/dashboard/charts', '/api/dashboard/net-worth'], card: 'dashboard-charts' },
+  { paths: ['/api/analytics/daily-heatmap'], card: 'dashboard-year-grid' },
+  // The tag filter fails quietly: the page must still render with it down.
+  { paths: ['/api/tags'], card: null },
 ]
 
 /** The page itself rendered: its header and deck, and no page-wide failure in their place. */
@@ -44,26 +38,30 @@ test.describe('the Dashboard with an API route down @smoke', () => {
   }) => {
     test.setTimeout(180_000)
     await login(page)
-    for (const { path, widget } of ROUTES) {
-      const matcher = (url: URL) => url.pathname === path
+    for (const { paths, card } of ROUTES) {
+      const matcher = (url: URL) => paths.includes(url.pathname)
       await page.route(matcher, (route) => route.abort('failed'))
       await navigateToRoute(page, 'dashboard')
       await page.reload({ waitUntil: 'domcontentloaded' })
 
       await expectDashboardRendered(page)
-      if (widget !== null) {
-        const failure = page.locator(`[data-widget-boundary="${widget}"] [data-widget-failure]`)
-        await expect(failure, `${path} shows in ${widget}`).toBeVisible({ timeout: 15_000 })
-        await expect(failure).toHaveAttribute('data-widget-failure', 'unreachable')
-        await expect(page.getByTestId(`widget-retry-${widget}`)).toBeVisible()
+      if (card !== null) {
+        const failure = page.getByTestId(card).locator('[role="alert"]')
+        await expect(failure, `${paths.join(', ')} shows in ${card}`).toBeVisible({
+          timeout: 15_000,
+        })
+        await expect(
+          page.getByTestId(card).getByRole('button', { name: 'Try again' })
+        ).toBeVisible()
       }
       // Something built from another read still shows its data.
-      if (path === '/api/dashboard') {
-        await expect(
-          page.locator('[data-widget-boundary="deck-heatmap"] [data-widget-failure]')
-        ).toHaveCount(0)
+      if (card === 'dashboard-metrics') {
+        await expect(page.getByTestId('dashboard-year-grid').locator('[role="alert"]')).toHaveCount(
+          0
+        )
       } else {
         await expect(page.getByTestId('dashboard-metrics')).toBeVisible({ timeout: 15_000 })
+        await expect(page.getByTestId('dashboard-metrics').locator('[role="alert"]')).toHaveCount(0)
       }
       await page.unroute(matcher)
     }
@@ -133,9 +131,11 @@ test.describe('a profile shared as totals only @smoke', () => {
       await expect(page.getByTestId('dashboard-metrics')).toBeVisible({ timeout: 15_000 })
       await expect(page.locator('[data-widget-note="totals-only"]').first()).toBeVisible()
       await expect(
-        page.locator('[data-widget-boundary="deck-transactions"] [data-widget-note="totals-only"]')
+        page.getByTestId('dashboard-transactions').locator('[data-widget-note="totals-only"]')
       ).toBeVisible()
-      await expect(page.locator('[data-widget-failure]')).toHaveCount(0)
+      await expect(page.locator('[data-test-id="dashboard-container"] [role="alert"]')).toHaveCount(
+        0
+      )
       await expect(page.locator('body')).not.toContainText('Summary-only')
 
       await page.goto(`${E2E_BASE}/#transactions`, { waitUntil: 'domcontentloaded' })

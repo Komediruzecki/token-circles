@@ -213,6 +213,11 @@
   .emptyText {
     grid-area: shelf;
   }
+
+  .badgeLabel,
+  .badgeDate {
+    font-size: 12px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

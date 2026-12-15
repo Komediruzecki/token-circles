@@ -428,7 +428,7 @@ test.describe('the chart under a loan card', () => {
       })
       await trigger.tap()
       await expect(menu(page)).toBeVisible()
-      const fab = (await page.getByRole('button', { name: 'Quick add entry' }).boundingBox())!
+      const fab = (await page.getByTestId('orbit-add-btn').boundingBox())!
       const box = (await menu(page).boundingBox())!
       const x0 = Math.max(fab.x, box.x)
       const x1 = Math.min(fab.x + fab.width, box.x + box.width)
@@ -470,7 +470,7 @@ test.describe('the chart under a loan card', () => {
       ).toBe('zz-chart-b')
       // All of it brought into view, clear of the floating add button, its card still on screen
       // above it.
-      const fab = page.getByRole('button', { name: 'Quick add entry' })
+      const fab = page.getByTestId('orbit-add-btn')
       const fabTop = (await fab.boundingBox())!.y
       await expect
         .poll(() => chart(page).evaluate((el) => Math.round(el.getBoundingClientRect().bottom)))
@@ -579,7 +579,7 @@ test.describe('one loan on a phone', () => {
     await page.evaluate(() => {
       window.scrollTo(0, document.documentElement.scrollHeight)
     })
-    const fab = (await page.getByRole('button', { name: 'Quick add entry' }).boundingBox())!
+    const fab = (await page.getByTestId('orbit-add-btn').boundingBox())!
     await expect
       .poll(() =>
         page
