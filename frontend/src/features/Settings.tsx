@@ -71,7 +71,7 @@ import { isTotalsOnlyRefusal, TOTALS_ONLY_REASON } from '../core/loadFailure'
 import { startOnboarding } from '../core/onboardingStore'
 import { refetchOnActive } from '../core/pageVisibility'
 import { period } from '../core/periodStore'
-import { activeIsTotalsOnly, activeIsViewOnly } from '../core/profileAccess'
+import { activeIsTotalsOnly, activeIsViewOnly, isOwn } from '../core/profileAccess'
 import { isTabVisible, setSettingsTab, settingsTab } from '../core/settingsStore'
 import { setShowShortcuts } from '../core/shortcutsStore'
 import { setSingleKeyShortcuts, singleKeyShortcuts } from '../core/singleKeySwitch'
@@ -2253,7 +2253,7 @@ export default function Settings() {
                 onProfilesChanged={() => void loadHouseholdProfiles()}
               />
               <DangerZone
-                profiles={appState.profiles}
+                profiles={appState.profiles.filter(isOwn)}
                 onReset={handleReset}
                 onDeleteProfile={handleDeleteProfile}
               />

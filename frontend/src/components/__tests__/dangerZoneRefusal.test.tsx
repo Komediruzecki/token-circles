@@ -84,3 +84,65 @@ describe('a refused Danger Zone action', () => {
     expect(toast).toHaveBeenCalledWith('Failed to complete the operation', 'error')
   })
 })
+
+describe('Danger Zone owned-profile filtering', () => {
+  function mountWith(
+    profiles: readonly { id: number; name: string; is_owner?: boolean | number }[]
+  ): void {
+    host = document.createElement('div')
+    document.body.appendChild(host)
+    dispose = render(
+      () => (
+        <DangerZone profiles={profiles} onReset={async () => {}} onDeleteProfile={async () => {}} />
+      ),
+      host
+    )
+  }
+
+  afterEach(() => {
+    localStorage.clear()
+  })
+
+  it('excludes shared profiles (is_owner: 0 or false) from the selector and keeps Delete Profile disabled with 1 owned + shared', () => {
+    localStorage.setItem('currentProfileId', '2')
+    mountWith([
+      { id: 1, name: 'Sam Own', is_owner: 1 },
+      { id: 2, name: 'Robin Shared Num', is_owner: 0 },
+      { id: 3, name: 'Pat Shared Bool', is_owner: false },
+    ])
+
+    const select = host.querySelector<HTMLSelectElement>('#danger-profile-select')!
+    const options = Array.from(select.options).map((o) => ({
+      value: o.value,
+      label: o.textContent?.trim(),
+    }))
+    expect(options).toEqual([{ value: '1', label: 'Sam Own' }])
+    expect(select.value).toBe('1')
+    expect(button('Delete Profile')!.disabled).toBe(true)
+    expect(host.textContent).toContain('Cannot delete the last remaining profile')
+  })
+
+  it('enables Delete Profile when at least two owned profiles exist alongside a shared one', () => {
+    mountWith([
+      { id: 1, name: 'Sam Primary', is_owner: true },
+      { id: 2, name: 'Sam Business', is_owner: 1 },
+      { id: 3, name: 'Robin Shared', is_owner: 0 },
+    ])
+
+    const select = host.querySelector<HTMLSelectElement>('#danger-profile-select')!
+    const labels = Array.from(select.options).map((o) => o.textContent?.trim())
+    expect(labels).toEqual(['Sam Primary', 'Sam Business'])
+    expect(button('Delete Profile')!.disabled).toBe(false)
+  })
+
+  it('handles zero owned profiles gracefully without crashing and disables profile actions', () => {
+    mountWith([{ id: 2, name: 'Robin Shared', is_owner: false }])
+
+    const select = host.querySelector<HTMLSelectElement>('#danger-profile-select')!
+    expect(select.options.length).toBe(0)
+    expect(button('Delete Transactions')!.disabled).toBe(true)
+    expect(button('Reset Categories')!.disabled).toBe(true)
+    expect(button('Clear Profile Data')!.disabled).toBe(true)
+    expect(button('Delete Profile')!.disabled).toBe(true)
+  })
+})

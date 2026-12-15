@@ -122,5 +122,13 @@ describe('Settings on a profile shared as totals only', () => {
     expect(byTestId('export-totals-only-switch')!.textContent).toBe('Switch to Sam Sample')
     expect(host.textContent).not.toContain('Transactions (CSV)')
     expect(host.textContent).not.toContain(SUMMARY_ONLY_REFUSAL)
+
+    const select = host.querySelector<HTMLSelectElement>('#danger-profile-select')!
+    const labels = Array.from(select.options).map((o) => o.textContent?.trim())
+    expect(labels).toEqual(['Sam Sample'])
+    const deleteProfileBtn = Array.from(host.querySelectorAll('button')).find(
+      (b) => b.textContent?.trim() === 'Delete Profile'
+    )
+    expect(deleteProfileBtn?.disabled).toBe(true)
   })
 })

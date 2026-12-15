@@ -7,6 +7,7 @@ import {
   DELETE_PROFILE_LINE,
   RESET_ALL_LINE,
 } from '../core/deleteDisclosure'
+import { isOwn } from '../core/profileAccess'
 import { getStorageMode } from '../core/storage/storageFactory'
 import styles from './DangerZone.module.css'
 
@@ -15,7 +16,7 @@ export interface DangerZoneProps {
    * The person's profiles, from the page that shows them. A profile renamed on that page is
    * offered here under its new name at once, so the name picked is always the profile deleted.
    */
-  profiles: readonly { id: number; name: string }[]
+  profiles: readonly { id: number; name: string; is_owner?: boolean | number }[]
   onReset: () => Promise<void>
   onDeleteProfile: (profileId: string | number) => Promise<void>
 }
@@ -30,20 +31,24 @@ export default function DangerZone(props: DangerZoneProps) {
     parseInt(localStorage.getItem('currentProfileId') || '1', 10)
   )
 
-  // The profile chosen, while it is in the list; the first profile otherwise.
+  // Shared profiles are excluded defensively even if a caller passes the unfiltered list.
+  const ownedProfiles = () => props.profiles.filter(isOwn)
+
+  // The profile chosen, while it is in the owned list; the first owned profile otherwise.
   const selectedProfileId = (): number => {
     const chosen = chosenProfileId()
-    const list = props.profiles
+    const list = ownedProfiles()
     return list.length === 0 || list.some((p) => p.id === chosen) ? chosen : list[0]!.id
   }
 
   const selectedProfileName = () => {
-    const p = props.profiles.find((prof) => prof.id === selectedProfileId())
+    const p = ownedProfiles().find((prof) => prof.id === selectedProfileId())
     return p ? p.name : 'Selected Profile'
   }
 
-  // Both runtimes delete any profile but the last one.
-  const isDeleteProfileDisabled = () => props.profiles.length <= 1
+  // Both runtimes delete any profile but the last owned one.
+  const isDeleteProfileDisabled = () => ownedProfiles().length <= 1
+  const hasNoOwnedProfiles = () => ownedProfiles().length === 0
 
   const executeDelete = async (endpoint: string, successMsg: string) => {
     setLoading(true)
@@ -104,9 +109,10 @@ export default function DangerZone(props: DangerZoneProps) {
             id="danger-profile-select"
             class={styles['profile-select']}
             value={selectedProfileId()}
+            disabled={hasNoOwnedProfiles()}
             onchange={(e) => setChosenProfileId(parseInt(e.currentTarget.value, 10))}
           >
-            <For each={props.profiles}>
+            <For each={ownedProfiles()}>
               {(p) => (
                 <option value={p.id} selected={p.id === selectedProfileId()}>
                   {p.name}
@@ -161,7 +167,7 @@ export default function DangerZone(props: DangerZoneProps) {
             <button
               class={styles['danger-zone-button']}
               onClick={() => setConfirming('transactions')}
-              disabled={loading()}
+              disabled={loading() || hasNoOwnedProfiles()}
             >
               Delete Transactions
             </button>
@@ -210,7 +216,7 @@ export default function DangerZone(props: DangerZoneProps) {
             <button
               class={styles['danger-zone-button']}
               onClick={() => setConfirming('categories')}
-              disabled={loading()}
+              disabled={loading() || hasNoOwnedProfiles()}
             >
               Reset Categories
             </button>
@@ -256,7 +262,7 @@ export default function DangerZone(props: DangerZoneProps) {
             <button
               class={styles['danger-zone-button']}
               onClick={() => setConfirming('profile')}
-              disabled={loading()}
+              disabled={loading() || hasNoOwnedProfiles()}
             >
               Clear Profile Data
             </button>

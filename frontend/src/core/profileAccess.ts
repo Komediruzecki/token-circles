@@ -62,7 +62,7 @@ export function readOnlyReason(): string | null {
 }
 
 /** Whether `profile` is the person's own. The Worker sends `is_owner` as 1 or 0; local has none. */
-function isOwn(profile: Pick<Profile, 'is_owner'>): boolean {
+export function isOwn(profile: { is_owner?: boolean | number }): boolean {
   const owner: unknown = profile.is_owner
   return owner === undefined || owner === true || owner === 1
 }
