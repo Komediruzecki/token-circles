@@ -336,14 +336,9 @@
    never breaks across two lines on a phone. */
 .figures {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(max-content, 1fr));
   gap: 8px 12px;
   margin: 0;
-  min-width: 0;
-}
-
-.figures > div {
-  min-width: 0;
 }
 
 .figures dt {
@@ -356,7 +351,6 @@
   font-size: 16px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
 }
 
 .card-foot {
