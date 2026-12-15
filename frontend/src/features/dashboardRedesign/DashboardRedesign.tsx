@@ -631,6 +631,7 @@ export default function DashboardRedesign() {
   const summaryEmpty = () => {
     const m = metrics()
     if (!m || loadingMetrics()) return false
+    if (monthlyData()?.months?.some((mo) => mo.income !== 0 || mo.expense !== 0)) return false
     return (
       m.totalIncome === 0 &&
       m.totalExpenses === 0 &&
