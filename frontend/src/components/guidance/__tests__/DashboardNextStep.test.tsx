@@ -8,6 +8,8 @@ import { placeCircle } from '../../../../../shared/guidance/circles'
 import { ledgerRows, ledgerStatus } from '../../../../../shared/guidance/ledger'
 import { nextStepOf, nextStepOnceHidden } from '../../../../../shared/guidance/nextStep'
 import { facts, words } from '../../../core/__tests__/guidanceFixtures'
+import { setCurrentProfile } from '../../../core/appStore'
+import { saveAnswers } from '../../../core/guidanceAnswers'
 import DashboardNextStep from '../DashboardNextStep'
 import type { GuidanceFacts } from '../../../../../shared/guidance/facts'
 import type { OrientationStep } from '../../../../../shared/orientation'
@@ -90,6 +92,8 @@ beforeEach(() => {
 afterEach(() => {
   dispose?.()
   host?.remove()
+  setCurrentProfile(null)
+  vi.mocked(saveAnswers).mockClear()
 })
 
 async function mount(
@@ -195,5 +199,39 @@ describe('the profile Your next step is for', () => {
     const c = await mount(viewOf(YEAR))
     expect(shows(c).nextStep).toBe(true)
     expect(c.querySelector('[data-test-id="next-step-profile"]')).toBeNull()
+  })
+})
+
+describe('read-only shared profiles in DashboardNextStep and NextStepCard', () => {
+  it('hides interactive question inputs on a View only profile and never writes settings', async () => {
+    setCurrentProfile({
+      id: 2,
+      name: 'Robin Sample',
+      created_at: '2026-01-01T00:00:00.000Z',
+      visibility: 'household_view',
+      is_owner: false,
+    })
+    record.set!({ hidden: false })
+    const yearlyView = viewOf(facts({ yearlyBills: { count: 1, perYear: 600, perMonth: 50 } }))
+    const c = await mount(yearlyView)
+    expect(shows(c)).toEqual({ gettingStarted: false, nextStep: true })
+    expect(c.querySelectorAll('[data-test-id="next-step-choice"]')).toHaveLength(0)
+    expect(c.querySelector('[data-test-id="next-step-read-only"]')?.textContent).toContain(
+      'Only the profile owner can answer this question.'
+    )
+    expect(saveAnswers).not.toHaveBeenCalled()
+  })
+
+  it('renders nothing on a Totals only profile', async () => {
+    setCurrentProfile({
+      id: 3,
+      name: 'Kim Sample',
+      created_at: '2026-01-01T00:00:00.000Z',
+      visibility: 'household_summary',
+      is_owner: false,
+    })
+    record.set!({ hidden: false })
+    const c = await mount(viewOf(SEVEN_MONTHS))
+    expect(shows(c)).toEqual({ gettingStarted: false, nextStep: false })
   })
 })

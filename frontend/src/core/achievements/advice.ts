@@ -65,6 +65,8 @@ export interface AdviceInput extends EvaluateInput {
   dismissed: string[]
   /** Formats an amount of money in the base currency. Plain digits when not given. */
   money?: (amount: number) => string
+  /** True on a shared profile the person cannot edit: hides streak nudges and write-actionable prompts. */
+  readOnly?: boolean
 }
 
 const MONTH_NAME = (month: string): string => formatDate(month, 'monthLong')
@@ -276,9 +278,9 @@ export function buildAdvice(input: AdviceInput, streak = 0): AdviceCard[] {
     ...budgetDrift(input, byMonth),
     ...goalPace(input),
     ...inTheRed(input, byMonth),
-    ...streakAtRisk(input, byMonth, streak),
-    ...uncategorised(input, byMonth),
-    ...unbudgetedCategory(input, byMonth),
+    ...(input.readOnly ? [] : streakAtRisk(input, byMonth, streak)),
+    ...(input.readOnly ? [] : uncategorised(input, byMonth)),
+    ...(input.readOnly ? [] : unbudgetedCategory(input, byMonth)),
   ]
     .sort(
       (a, b) =>

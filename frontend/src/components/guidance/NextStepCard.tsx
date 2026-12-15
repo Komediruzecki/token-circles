@@ -21,6 +21,7 @@ import { refreshAchievements } from '../../core/achievementsStore'
 import { circlesProfileLine } from '../../core/circlesProfile'
 import { takeAnswers } from '../../core/guidance'
 import { saveAnswers } from '../../core/guidanceAnswers'
+import { activeIsReadOnly } from '../../core/profileAccess'
 import ArticleLink from './ArticleLink'
 import CircleGlyph from './CircleGlyph'
 import styles from './NextStepCard.module.css'
@@ -132,6 +133,7 @@ export default function NextStepCard(props: NextStepCardProps): JSX.Element {
   }
 
   const answer = async (changes: AnswerChanges, pick: unknown) => {
+    if (activeIsReadOnly()) return
     const profileId = props.view.profileId
     setChosen({ step: props.step.id, answer: pick })
     setProblem(null)
@@ -198,41 +200,46 @@ export default function NextStepCard(props: NextStepCardProps): JSX.Element {
         {(article) => <ArticleLink article={article()} class={styles.article} />}
       </Show>
 
-      <Show when={question() === 'yearly-bills'}>
+      <Show when={!activeIsReadOnly() && question() === 'yearly-bills'}>
         <Choices
           name={`${headingId}-yearly`}
           question={props.step.title}
           options={YEARLY_BILLS_OPTIONS}
           chosen={picked() as boolean | undefined}
-          disabled={saving()}
+          disabled={saving() || activeIsReadOnly()}
           onChoose={(pick) => void answer({ setsAsideYearly: pick }, pick)}
         />
       </Show>
-      <Show when={question() === 'free-money' ? freeMoney() : null}>
+      <Show when={!activeIsReadOnly() && question() === 'free-money' ? freeMoney() : null}>
         {(asked) => (
           <Choices
             name={`${headingId}-free`}
             question={asked().question}
             options={asked().options}
             chosen={picked() as FreeMoneyAnswer | undefined}
-            disabled={saving()}
+            disabled={saving() || activeIsReadOnly()}
             onChoose={(pick) =>
               void answer({ freeMoney: { region: props.view.region.region, answer: pick } }, pick)
             }
           />
         )}
       </Show>
-      <Show when={question() === 'enough'}>
+      <Show when={!activeIsReadOnly() && question() === 'enough'}>
         <AmountForm
           currency={props.view.inputs.currency}
           label={`A year of more than enough, in ${props.view.inputs.currency}`}
           emptyProblem={ENOUGH_ABOVE_ZERO}
-          disabled={saving()}
+          disabled={saving() || activeIsReadOnly()}
           testId="next-step-amount"
           onSave={(amount) =>
             void answer({ enoughPerYear: { amount, currency: props.view.inputs.currency } }, amount)
           }
         />
+      </Show>
+      <Show when={activeIsReadOnly() && question() !== null}>
+        <p class={styles.fine} data-test-id="next-step-read-only">
+          Only the profile owner can answer this question.
+        </p>
       </Show>
       <Show when={problem()}>
         <p class={styles.problem} role="alert" data-test-id="next-step-problem">
@@ -242,7 +249,7 @@ export default function NextStepCard(props: NextStepCardProps): JSX.Element {
       <Show when={props.step.fine}>
         <p class={styles.fine}>{props.step.fine}</p>
       </Show>
-      <Show when={question() === 'free-money'}>
+      <Show when={!activeIsReadOnly() && question() === 'free-money'}>
         <p class={styles.fine}>{GUIDANCE_LINE}</p>
       </Show>
 

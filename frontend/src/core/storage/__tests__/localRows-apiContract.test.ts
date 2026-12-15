@@ -21,9 +21,13 @@ import { refreshAchievements, snapshot, unlocks } from '../../achievementsStore.
 import { addToast } from '../../toastStore.js'
 import { getDB, seedDemoProfiles } from '../idb.js'
 import { routeApiRequest } from '../localApiRouter.js'
+import type * as AppStoreModule from '../../appStore'
 
 vi.mock('../../toastStore', () => ({ addToast: vi.fn() }))
-vi.mock('../../appStore', () => ({ setPage: vi.fn() }))
+vi.mock('../../appStore', async (importOriginal) => {
+  const actual = await importOriginal<typeof AppStoreModule>()
+  return { ...actual, setPage: vi.fn() }
+})
 
 /**
  * `single`: the runtime also reads one row by its id. Neither runtime has such a read for a budget

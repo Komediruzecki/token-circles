@@ -14,6 +14,7 @@ import type { JSX } from 'solid-js'
 import type { AnswerChanges, Answers } from '../../../../shared/guidance/answers'
 import type { GuidanceFacts, WindowCategory } from '../../../../shared/guidance/facts'
 import type * as ApiModule from '../../core/api'
+import type * as AppStoreModule from '../../core/appStore'
 import type { GuidanceView } from '../../core/guidance'
 
 const guidance = vi.hoisted(() => ({
@@ -22,7 +23,10 @@ const guidance = vi.hoisted(() => ({
 }))
 const saves = vi.hoisted(() => ({ fail: false, calls: [] as unknown[] }))
 
-vi.mock('../../core/appStore', () => ({ setPage: vi.fn() }))
+vi.mock('../../core/appStore', async (importOriginal) => {
+  const actual = await importOriginal<typeof AppStoreModule>()
+  return { ...actual, setPage: vi.fn() }
+})
 vi.mock('../../core/guidance', async () => {
   const { createRoot, createSignal } = await import('solid-js')
   return createRoot(() => {

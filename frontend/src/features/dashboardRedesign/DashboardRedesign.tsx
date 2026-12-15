@@ -45,7 +45,7 @@ import { withinTime } from '../../core/loadFailure'
 import { signalPageReady } from '../../core/pageTransition'
 import { gatedSource, refetchOnActive } from '../../core/pageVisibility'
 import { usePeriod } from '../../core/periodStore'
-import { activeIsTotalsOnly } from '../../core/profileAccess'
+import { activeIsReadOnly, activeIsTotalsOnly } from '../../core/profileAccess'
 import { adoptBrowserGoal } from '../../core/savingsGoal'
 import { spotlightActive, spotlightStep, tourSteps } from '../../core/spotlightStore'
 import { localToday, monthPeriod, periodsEqual, toRange, toYYYYMM } from '../../utils/period'
@@ -108,7 +108,7 @@ export default function DashboardRedesign() {
   // A goal this browser kept before goals were the profile's moves to the first profile here.
   createEffect(() => {
     const view = guidance()
-    if (view) void adoptBrowserGoal(view)
+    if (view && !activeIsReadOnly()) void adoptBrowserGoal(view)
   })
 
   const [focus, setFocusSignal] = createSignal<DashboardFocus>(loadInitialFocus())
@@ -660,9 +660,11 @@ export default function DashboardRedesign() {
 
   const renderOverview = () => (
     <>
-      <div class={styles.nextStepWrap}>
-        <DashboardNextStep view={guidance} profile={circlesProfile} />
-      </div>
+      <Show when={!activeIsTotalsOnly()}>
+        <div class={styles.nextStepWrap}>
+          <DashboardNextStep view={guidance} profile={circlesProfile} />
+        </div>
+      </Show>
 
       <div class={styles.grid}>
         <OverviewHero
@@ -780,7 +782,11 @@ export default function DashboardRedesign() {
             sentence={`Latest transactions recorded for ${periodText()}.`}
             loading={loadingMetrics()}
             empty={!loadingMetrics() && !activeIsTotalsOnly() && recentEntries().length === 0}
-            emptyMessage={`No entries in ${periodText()} yet. Add the first one with the add button.`}
+            emptyMessage={
+              activeIsReadOnly()
+                ? `No entries in ${periodText()} yet.`
+                : `No entries in ${periodText()} yet. Add the first one with the add button.`
+            }
             testId="dashboard-transactions"
             class={`${styles.span4} ${styles.tabletFull}`}
           >
@@ -853,7 +859,7 @@ export default function DashboardRedesign() {
           </DashboardCard>
         </Show>
 
-        <Show when={isVisible('badges')}>
+        <Show when={isVisible('badges') && !activeIsTotalsOnly()}>
           <OverviewBadgeStrip
             class={styles.span12}
             onOpenProgress={() => {
@@ -900,7 +906,11 @@ export default function DashboardRedesign() {
     />
   )
 
-  const renderProgress = () => <ProgressView guidance={guidance} profile={circlesProfile} />
+  const renderProgress = () => (
+    <Show when={!activeIsTotalsOnly()} fallback={<TotalsOnlyNote id="progress" title="Progress" />}>
+      <ProgressView guidance={guidance} profile={circlesProfile} />
+    </Show>
+  )
 
   return (
     <div class={styles.page} data-test-id="dashboard-container">

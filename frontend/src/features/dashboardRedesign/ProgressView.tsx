@@ -3,9 +3,11 @@ import { CIRCLE_NAMES } from '../../../../shared/guidance/circles'
 import BadgeMedallion from '../../components/BadgeMedallion'
 import { streakLabel } from '../../components/BadgeRail'
 import DashboardNextStep from '../../components/guidance/DashboardNextStep'
+import { TotalsOnlyNote } from '../../components/WidgetBoundary'
 import { ACHIEVEMENTS } from '../../core/achievements/definitions'
 import { streak, unlocks } from '../../core/achievementsStore'
 import { formatDate } from '../../core/api'
+import { activeIsReadOnly, activeIsTotalsOnly } from '../../core/profileAccess'
 import DashboardCard from './DashboardCard'
 import styles from './ProgressView.module.css'
 import type { Accessor } from 'solid-js'
@@ -61,6 +63,7 @@ export default function ProgressView(props: ProgressViewProps) {
   // Determine which earned badges are appearing on screen for the very first time so each wipes
   // once (clip-path circle from 84% 16%, 320 ms) and never replays on later renders.
   const newlyEarnedIds = (() => {
+    if (activeIsTotalsOnly()) return new Set<AchievementId>()
     const currentEarned = unlocks().map((u) => u.id)
     const seen = loadSeenBadges()
     if (seen === null) {
@@ -77,6 +80,7 @@ export default function ProgressView(props: ProgressViewProps) {
   })()
 
   onMount(() => {
+    if (activeIsTotalsOnly()) return
     const allIds = new Set<string>(loadSeenBadges() ?? [])
     for (const rec of unlocks()) allIds.add(rec.id)
     saveSeenBadges(allIds)
@@ -123,250 +127,260 @@ export default function ProgressView(props: ProgressViewProps) {
   }
 
   return (
-    <div class={styles.grid} data-test-id="dashboard-progress-view">
-      <div class={styles.stepsCol} data-test-id="progress-next-steps">
-        <Show when={props.profile()}>
-          {(name) => (
-            <p class={styles.profileNote} data-test-id="progress-profile-note">
-              Showing progress for {name()}.
-            </p>
-          )}
-        </Show>
-        <DashboardNextStep view={props.guidance} profile={props.profile} />
-      </div>
-
-      <DashboardCard
-        title="Streak"
-        sentence={
-          currentStreak() > 0
-            ? nextStreakMark()
-              ? `Next mark at ${nextStreakMark()} months in a row.`
-              : 'Every streak mark reached.'
-            : 'Three entries in a month starts your streak.'
-        }
-        headerAction={
-          <a href="#progress" class={styles.ctaLink}>
-            Open Progress
-          </a>
-        }
-        testId="progress-streak-card"
-        class={styles.streakCol}
-      >
-        <div class={styles.streakBody}>
-          <div class={styles.streakTop}>
-            <span class={styles.streakRing} aria-hidden="true">
-              <span
-                class={styles.streakValue}
-                classList={{ [styles.streakValueWide]: currentStreak() >= 100 }}
-              >
-                {currentStreak()}
-              </span>
-              <span class={styles.streakUnit}>{streakUnitLabel()}</span>
-            </span>
-            <div class={styles.streakCopy}>
-              <span class={styles.streakHeading} data-test-id="progress-streak-value">
-                {streakLabel(currentStreak())}
-              </span>
-              <p class={styles.streakSub}>
-                {currentStreak() > 0
-                  ? 'Consecutive months with three or more recorded entries.'
-                  : 'Three entries in a month starts your streak.'}
+    <Show when={!activeIsTotalsOnly()} fallback={<TotalsOnlyNote id="progress" title="Progress" />}>
+      <div class={styles.grid} data-test-id="dashboard-progress-view">
+        <div class={styles.stepsCol} data-test-id="progress-next-steps">
+          <Show when={props.profile()}>
+            {(name) => (
+              <p class={styles.profileNote} data-test-id="progress-profile-note">
+                Showing progress for {name()}.
               </p>
-            </div>
-          </div>
-          <div class={styles.monthDots} aria-hidden="true">
-            <For each={Array.from({ length: 12 }, (_, i) => i)}>
-              {(i) => (
+            )}
+          </Show>
+          <DashboardNextStep view={props.guidance} profile={props.profile} />
+        </div>
+
+        <DashboardCard
+          title="Streak"
+          sentence={
+            currentStreak() > 0
+              ? nextStreakMark()
+                ? `Next mark at ${nextStreakMark()} months in a row.`
+                : 'Every streak mark reached.'
+              : activeIsReadOnly()
+                ? 'No streak yet.'
+                : 'Three entries in a month starts your streak.'
+          }
+          headerAction={
+            <a href="#progress" class={styles.ctaLink}>
+              Open Progress
+            </a>
+          }
+          testId="progress-streak-card"
+          class={styles.streakCol}
+        >
+          <div class={styles.streakBody}>
+            <div class={styles.streakTop}>
+              <span class={styles.streakRing} aria-hidden="true">
                 <span
-                  class={styles.monthDot}
-                  classList={{ [styles.monthDotLit]: i < Math.min(12, currentStreak()) }}
-                />
-              )}
+                  class={styles.streakValue}
+                  classList={{ [styles.streakValueWide]: currentStreak() >= 100 }}
+                >
+                  {currentStreak()}
+                </span>
+                <span class={styles.streakUnit}>{streakUnitLabel()}</span>
+              </span>
+              <div class={styles.streakCopy}>
+                <span class={styles.streakHeading} data-test-id="progress-streak-value">
+                  {streakLabel(currentStreak(), activeIsReadOnly())}
+                </span>
+                <p class={styles.streakSub}>
+                  {currentStreak() > 0
+                    ? 'Consecutive months with three or more recorded entries.'
+                    : activeIsReadOnly()
+                      ? 'A month counts once it holds three or more recorded entries.'
+                      : 'Three entries in a month starts your streak.'}
+                </p>
+              </div>
+            </div>
+            <div class={styles.monthDots} aria-hidden="true">
+              <For each={Array.from({ length: 12 }, (_, i) => i)}>
+                {(i) => (
+                  <span
+                    class={styles.monthDot}
+                    classList={{ [styles.monthDotLit]: i < Math.min(12, currentStreak()) }}
+                  />
+                )}
+              </For>
+            </div>
+            <Show when={!activeIsReadOnly() || currentStreak() > 0}>
+              <div class={styles.streakFooter}>
+                <Show when={nextStreakMark()}>
+                  {(mark) => (
+                    <p class={styles.streakNote}>
+                      <strong>Next mark:</strong> {mark()} months ({mark() - currentStreak()}{' '}
+                      {mark() - currentStreak() === 1 ? 'month' : 'months'} to go).
+                    </p>
+                  )}
+                </Show>
+                <Show when={!activeIsReadOnly()}>
+                  <p class={styles.streakNote}>Nothing expires if you miss a month.</p>
+                </Show>
+              </div>
+            </Show>
+          </div>
+        </DashboardCard>
+
+        <DashboardCard
+          title="Seven circles"
+          sentence={currentCircleSentence()}
+          headerAction={
+            <span class={styles.circlesMeta} data-test-id="progress-circles-summary">
+              {reachedCirclesCount()} of 7 reached
+            </span>
+          }
+          testId="progress-circles-card"
+          class={styles.fullCol}
+        >
+          <div class={styles.circlesRow}>
+            <For each={CIRCLE_ORDER}>
+              {(num) => {
+                const status = () => circleStatus(num)
+                return (
+                  <div
+                    class={styles.circleItem}
+                    classList={{ [styles.circleCurrent]: status() === 'current' }}
+                    aria-current={status() === 'current' ? 'step' : undefined}
+                    data-test-id={`progress-circle-${num}`}
+                  >
+                    <span
+                      class={styles.circleRing}
+                      classList={{
+                        [styles.circleRingReached]: status() === 'reached',
+                        [styles.circleRingCurrent]: status() === 'current',
+                      }}
+                    >
+                      {status() === 'reached' ? (
+                        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+                          <path
+                            d="M5 13l4 4L19 7"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="2.2"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                          />
+                        </svg>
+                      ) : (
+                        num
+                      )}
+                    </span>
+                    <span class={styles.circleName}>{CIRCLE_NAMES[num]}</span>
+                    <span class={styles.circleState}>
+                      {status() === 'reached'
+                        ? 'Reached'
+                        : status() === 'current'
+                          ? 'Current'
+                          : 'Ahead'}
+                    </span>
+                  </div>
+                )
+              }}
             </For>
           </div>
-          <div class={styles.streakFooter}>
-            <Show when={nextStreakMark()}>
-              {(mark) => (
-                <p class={styles.streakNote}>
-                  <strong>Next mark:</strong> {mark()} months ({mark() - currentStreak()}{' '}
-                  {mark() - currentStreak() === 1 ? 'month' : 'months'} to go).
-                </p>
-              )}
-            </Show>
-            <p class={styles.streakNote}>Nothing expires if you miss a month.</p>
-          </div>
-        </div>
-      </DashboardCard>
+        </DashboardCard>
 
-      <DashboardCard
-        title="Seven circles"
-        sentence={currentCircleSentence()}
-        headerAction={
-          <span class={styles.circlesMeta} data-test-id="progress-circles-summary">
-            {reachedCirclesCount()} of 7 reached
-          </span>
-        }
-        testId="progress-circles-card"
-        class={styles.fullCol}
-      >
-        <div class={styles.circlesRow}>
-          <For each={CIRCLE_ORDER}>
-            {(num) => {
-              const status = () => circleStatus(num)
-              return (
-                <div
-                  class={styles.circleItem}
-                  classList={{ [styles.circleCurrent]: status() === 'current' }}
-                  aria-current={status() === 'current' ? 'step' : undefined}
-                  data-test-id={`progress-circle-${num}`}
-                >
-                  <span
-                    class={styles.circleRing}
-                    classList={{
-                      [styles.circleRingReached]: status() === 'reached',
-                      [styles.circleRingCurrent]: status() === 'current',
-                    }}
+        <DashboardCard
+          title="Badges"
+          sentence={`Earned ${earnedCount()} of ${ACHIEVEMENTS.length}. Each badge names its rule and the date earned.`}
+          headerAction={
+            <div class={styles.badgeFilters} role="group" aria-label="Filter badges">
+              <button
+                type="button"
+                class={styles.filterBtn}
+                classList={{ [styles.filterBtnActive]: badgeFilter() === 'all' }}
+                aria-pressed={badgeFilter() === 'all'}
+                data-test-id="progress-badges-filter-all"
+                onClick={() => {
+                  setBadgeFilter('all')
+                }}
+              >
+                All ({ACHIEVEMENTS.length})
+              </button>
+              <button
+                type="button"
+                class={styles.filterBtn}
+                classList={{ [styles.filterBtnActive]: badgeFilter() === 'earned' }}
+                aria-pressed={badgeFilter() === 'earned'}
+                data-test-id="progress-badges-filter-earned"
+                onClick={() => {
+                  setBadgeFilter('earned')
+                }}
+              >
+                Earned ({earnedCount()})
+              </button>
+              <button
+                type="button"
+                class={styles.filterBtn}
+                classList={{ [styles.filterBtnActive]: badgeFilter() === 'remaining' }}
+                aria-pressed={badgeFilter() === 'remaining'}
+                data-test-id="progress-badges-filter-remaining"
+                onClick={() => {
+                  setBadgeFilter('remaining')
+                }}
+              >
+                Remaining ({remainingCount()})
+              </button>
+            </div>
+          }
+          testId="progress-badges-card"
+          class={styles.fullCol}
+        >
+          <div class={styles.badgeGrid} data-test-id="progress-badges-grid">
+            <For each={filteredAchievements()}>
+              {(def) => {
+                const earned = () => earnedById().get(def.id)
+                const isWiping = () => Boolean(earned()) && newlyEarnedIds.has(def.id)
+                return (
+                  <div
+                    class={styles.badgeTile}
+                    classList={{ [styles.badgeTileDim]: !earned() }}
+                    data-test-id={`progress-badge-${def.id}`}
+                    data-earned={earned() ? 'true' : 'false'}
+                    data-badge-wipe={isWiping() ? 'true' : undefined}
                   >
-                    {status() === 'reached' ? (
-                      <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
-                        <path
-                          d="M5 13l4 4L19 7"
-                          fill="none"
-                          stroke="currentColor"
-                          stroke-width="2.2"
-                          stroke-linecap="round"
-                          stroke-linejoin="round"
-                        />
-                      </svg>
-                    ) : (
-                      num
-                    )}
-                  </span>
-                  <span class={styles.circleName}>{CIRCLE_NAMES[num]}</span>
-                  <span class={styles.circleState}>
-                    {status() === 'reached'
-                      ? 'Reached'
-                      : status() === 'current'
-                        ? 'Current'
-                        : 'Ahead'}
-                  </span>
-                </div>
-              )
-            }}
-          </For>
-        </div>
-      </DashboardCard>
-
-      <DashboardCard
-        title="Badges"
-        sentence={`Earned ${earnedCount()} of ${ACHIEVEMENTS.length}. Each badge names its rule and the date earned.`}
-        headerAction={
-          <div class={styles.badgeFilters} role="group" aria-label="Filter badges">
-            <button
-              type="button"
-              class={styles.filterBtn}
-              classList={{ [styles.filterBtnActive]: badgeFilter() === 'all' }}
-              aria-pressed={badgeFilter() === 'all'}
-              data-test-id="progress-badges-filter-all"
-              onClick={() => {
-                setBadgeFilter('all')
-              }}
-            >
-              All ({ACHIEVEMENTS.length})
-            </button>
-            <button
-              type="button"
-              class={styles.filterBtn}
-              classList={{ [styles.filterBtnActive]: badgeFilter() === 'earned' }}
-              aria-pressed={badgeFilter() === 'earned'}
-              data-test-id="progress-badges-filter-earned"
-              onClick={() => {
-                setBadgeFilter('earned')
-              }}
-            >
-              Earned ({earnedCount()})
-            </button>
-            <button
-              type="button"
-              class={styles.filterBtn}
-              classList={{ [styles.filterBtnActive]: badgeFilter() === 'remaining' }}
-              aria-pressed={badgeFilter() === 'remaining'}
-              data-test-id="progress-badges-filter-remaining"
-              onClick={() => {
-                setBadgeFilter('remaining')
-              }}
-            >
-              Remaining ({remainingCount()})
-            </button>
-          </div>
-        }
-        testId="progress-badges-card"
-        class={styles.fullCol}
-      >
-        <div class={styles.badgeGrid} data-test-id="progress-badges-grid">
-          <For each={filteredAchievements()}>
-            {(def) => {
-              const earned = () => earnedById().get(def.id)
-              const isWiping = () => Boolean(earned()) && newlyEarnedIds.has(def.id)
-              return (
-                <div
-                  class={styles.badgeTile}
-                  classList={{ [styles.badgeTileDim]: !earned() }}
-                  data-test-id={`progress-badge-${def.id}`}
-                  data-earned={earned() ? 'true' : 'false'}
-                  data-badge-wipe={isWiping() ? 'true' : undefined}
-                >
-                  <div class={styles.medalSlot}>
-                    <Show
-                      when={isWiping()}
-                      fallback={
+                    <div class={styles.medalSlot}>
+                      <Show
+                        when={isWiping()}
+                        fallback={
+                          <BadgeMedallion
+                            id={def.id}
+                            band={def.band}
+                            size={48}
+                            lit={Boolean(earned())}
+                            interactive={Boolean(earned())}
+                            label={`${def.name}: ${def.rule}`}
+                          />
+                        }
+                      >
                         <BadgeMedallion
                           id={def.id}
                           band={def.band}
                           size={48}
-                          lit={Boolean(earned())}
-                          interactive={Boolean(earned())}
+                          lit={false}
                           label={`${def.name}: ${def.rule}`}
                         />
-                      }
-                    >
-                      <BadgeMedallion
-                        id={def.id}
-                        band={def.band}
-                        size={48}
-                        lit={false}
-                        label={`${def.name}: ${def.rule}`}
-                      />
-                      <div class={styles.medalWipeOverlay} aria-hidden="true">
-                        <BadgeMedallion
-                          id={def.id}
-                          band={def.band}
-                          size={48}
-                          lit={true}
-                          interactive
-                          label={`${def.name}: ${def.rule}`}
-                        />
-                      </div>
+                        <div class={styles.medalWipeOverlay} aria-hidden="true">
+                          <BadgeMedallion
+                            id={def.id}
+                            band={def.band}
+                            size={48}
+                            lit={true}
+                            interactive
+                            label={`${def.name}: ${def.rule}`}
+                          />
+                        </div>
+                      </Show>
+                    </div>
+                    <span class={styles.badgeTitle}>{def.name}</span>
+                    <span class={styles.badgeRule}>{def.rule}</span>
+                    <Show when={earned()}>
+                      {(rec) => (
+                        <span
+                          class={styles.badgeDate}
+                          classList={{ [styles.badgeDateWipe]: isWiping() }}
+                        >
+                          {formatDate(rec().earnedOn)}
+                        </span>
+                      )}
                     </Show>
                   </div>
-                  <span class={styles.badgeTitle}>{def.name}</span>
-                  <span class={styles.badgeRule}>{def.rule}</span>
-                  <Show when={earned()}>
-                    {(rec) => (
-                      <span
-                        class={styles.badgeDate}
-                        classList={{ [styles.badgeDateWipe]: isWiping() }}
-                      >
-                        {formatDate(rec().earnedOn)}
-                      </span>
-                    )}
-                  </Show>
-                </div>
-              )
-            }}
-          </For>
-        </div>
-      </DashboardCard>
-    </div>
+                )
+              }}
+            </For>
+          </div>
+        </DashboardCard>
+      </div>
+    </Show>
   )
 }

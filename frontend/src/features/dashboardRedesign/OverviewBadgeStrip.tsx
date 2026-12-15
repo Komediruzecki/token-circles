@@ -4,6 +4,7 @@ import { streakLabel } from '../../components/BadgeRail'
 import { achievementById, ACHIEVEMENTS } from '../../core/achievements/definitions'
 import { streak, unlocks } from '../../core/achievementsStore'
 import { formatDate } from '../../core/api'
+import { activeIsReadOnly } from '../../core/profileAccess'
 import { scrollHorizontallyOnWheel } from '../../utils/horizontalWheel'
 import styles from './OverviewBadgeStrip.module.css'
 
@@ -41,8 +42,8 @@ export default function OverviewBadgeStrip(props: OverviewBadgeStripProps) {
         type="button"
         class={styles.streakCircle}
         data-test-id="badge-streak-circle"
-        aria-label={`${streakLabel(currentStreak())}. Open Progress`}
-        title={streakLabel(currentStreak())}
+        aria-label={`${streakLabel(currentStreak(), activeIsReadOnly())}. Open Progress`}
+        title={streakLabel(currentStreak(), activeIsReadOnly())}
         onClick={() => {
           props.onOpenProgress()
         }}
@@ -64,7 +65,9 @@ export default function OverviewBadgeStrip(props: OverviewBadgeStripProps) {
         when={recentBadges().length > 0}
         fallback={
           <span class={styles.emptyText} data-test-id="badge-rail-empty">
-            Your first badge lands after three entries in a month.
+            {activeIsReadOnly()
+              ? 'No badges earned yet.'
+              : 'Your first badge lands after three entries in a month.'}
           </span>
         }
       >

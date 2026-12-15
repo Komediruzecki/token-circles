@@ -33,6 +33,7 @@ import { formatCurrency } from '../core/api'
 import { setPage } from '../core/appStore'
 import { useGuidance } from '../core/guidance'
 import { DIVIDER_META as PRINTS_META } from '../core/prints/copy'
+import { activeIsReadOnly } from '../core/profileAccess'
 import {
   circleFromHash,
   circleHash,
@@ -170,6 +171,7 @@ export default function Progress(): JSX.Element {
         today: s.today,
         dismissed: dismissedAdvice(),
         money: (n) => formatCurrency(n),
+        readOnly: activeIsReadOnly(),
       },
       streak()
     )
@@ -251,7 +253,7 @@ export default function Progress(): JSX.Element {
           <div class={styles.recordHead}>
             <div>
               <h2 id="record-title" class={styles.streak} data-test-id="progress-streak">
-                {streakLabel(streak())}
+                {streakLabel(streak(), activeIsReadOnly())}
               </h2>
               <p class={styles.hint}>
                 A month counts once it holds three entries. The current one may still be in
@@ -283,7 +285,7 @@ export default function Progress(): JSX.Element {
             testId="progress-divider-advice"
             label="Worth a look"
             actions={
-              dismissedAdvice().length > 0 ? (
+              !activeIsReadOnly() && dismissedAdvice().length > 0 ? (
                 <OrbitalAction
                   onClick={() => {
                     void restoreAdvice()
@@ -307,9 +309,13 @@ export default function Progress(): JSX.Element {
               onOpen={(page) => {
                 setPage(page as PageName)
               }}
-              onDismiss={(id) => {
-                void dismissAdvice(id)
-              }}
+              onDismiss={
+                activeIsReadOnly()
+                  ? undefined
+                  : (id) => {
+                      void dismissAdvice(id)
+                    }
+              }
               onEmpty={() => empty?.focus()}
             />
           </Show>

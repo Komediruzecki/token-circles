@@ -1,8 +1,12 @@
 import { render } from 'solid-js/web'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { JSX } from 'solid-js'
+import type * as AppStoreModule from '../../core/appStore'
 
-vi.mock('../../core/appStore', () => ({ setPage: vi.fn() }))
+vi.mock('../../core/appStore', async (importOriginal) => {
+  const actual = await importOriginal<typeof AppStoreModule>()
+  return { ...actual, setPage: vi.fn() }
+})
 vi.mock('../../core/achievementsStore', () => ({
   unlocks: () => (globalThis as never as { __rail: RailState }).__rail.unlocks,
   streak: () => (globalThis as never as { __rail: RailState }).__rail.streak,
@@ -15,7 +19,7 @@ interface RailState {
 const state: RailState = { unlocks: [], streak: 0 }
 ;(globalThis as never as { __rail: RailState }).__rail = state
 
-import { setPage } from '../../core/appStore'
+import { setCurrentProfile, setPage } from '../../core/appStore'
 import BadgeRail, { streakLabel } from '../BadgeRail'
 
 let host: HTMLDivElement
@@ -23,6 +27,7 @@ let dispose: (() => void) | undefined
 afterEach(() => {
   dispose?.()
   host?.remove()
+  setCurrentProfile(null)
   vi.mocked(setPage).mockClear()
 })
 const mount = (el: () => JSX.Element): HTMLDivElement => {
@@ -86,7 +91,25 @@ describe('BadgeRail', () => {
 
   it('pluralises the streak', () => {
     expect(streakLabel(0)).toBe('Start a streak')
+    expect(streakLabel(0, true)).toBe('No streak yet')
     expect(streakLabel(1)).toBe('1 month in a row')
     expect(streakLabel(9)).toBe('9 months in a row')
+  })
+
+  it('shows quiet copy without a streak nudge on a read-only profile', () => {
+    state.streak = 0
+    state.unlocks = []
+    setCurrentProfile({
+      id: 2,
+      name: 'Robin Sample',
+      created_at: '2026-01-01T00:00:00.000Z',
+      visibility: 'household_view',
+      is_owner: false,
+    })
+    const c = mount(() => <BadgeRail />)
+    expect(c.textContent).toContain('No streak yet')
+    expect(c.textContent).toContain('No badges earned yet.')
+    expect(c.textContent).not.toContain('Start a streak')
+    expect(c.textContent).not.toContain('Your first badge lands after three entries in a month.')
   })
 })

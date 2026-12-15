@@ -175,6 +175,29 @@ describe('buildAdvice', () => {
     expect(kinds(cards)).not.toContain('streak-at-risk')
   })
 
+  it('suppresses streak-at-risk and write-actionable advice on read-only profiles', () => {
+    const cards = buildAdvice(
+      make({
+        today: '2026-09-26',
+        budgets: [MONTHLY],
+        transactions: [
+          ...month('2026-07', 3),
+          ...month('2026-08', 3, { amount: 900 }),
+          tx('2026-08-25', { type: 'income', amount: 100 }),
+          tx('2026-09-02', { amount: 150, category_id: 1 }),
+          tx('2026-09-05', { amount: 40, category_id: null }),
+        ],
+        readOnly: true,
+      }),
+      2
+    )
+    expect(kinds(cards)).not.toContain('streak-at-risk')
+    expect(kinds(cards)).not.toContain('uncategorised')
+    expect(kinds(cards)).not.toContain('unbudgeted-category')
+    expect(kinds(cards)).toContain('budget-drift')
+    expect(kinds(cards)).toContain('in-the-red')
+  })
+
   it('names the biggest category with no budget behind it', () => {
     const cards = buildAdvice(
       make({ transactions: month('2026-09', 3, { amount: 40, category_id: 2 }) })

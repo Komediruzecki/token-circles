@@ -32,7 +32,7 @@ const IconDismiss = (): JSX.Element => (
 export default function AdviceList(props: {
   cards: AdviceCard[]
   onOpen: (page: string) => void
-  onDismiss: (id: string) => void
+  onDismiss?: (id: string) => void
   /** The last card went: the page moves focus to what replaces the list. */
   onEmpty?: () => void
 }): JSX.Element {
@@ -53,6 +53,7 @@ export default function AdviceList(props: {
    * the card now in that place, else the toggle, else the card before, else back to the page.
    */
   const dismiss = (id: string, index: number): void => {
+    if (!props.onDismiss) return
     props.onDismiss(id)
     queueMicrotask(() => {
       // The page swaps the list out when it empties; a detached list's buttons cannot take focus.
@@ -105,17 +106,19 @@ export default function AdviceList(props: {
                   </Show>
                 </div>
               </div>
-              <button
-                type="button"
-                class={styles.dismiss}
-                data-dismiss
-                aria-label={`Dismiss: ${card.title}`}
-                onClick={() => {
-                  dismiss(card.id, index())
-                }}
-              >
-                <IconDismiss />
-              </button>
+              <Show when={props.onDismiss}>
+                <button
+                  type="button"
+                  class={styles.dismiss}
+                  data-dismiss
+                  aria-label={`Dismiss: ${card.title}`}
+                  onClick={() => {
+                    dismiss(card.id, index())
+                  }}
+                >
+                  <IconDismiss />
+                </button>
+              </Show>
             </li>
           )}
         </For>
