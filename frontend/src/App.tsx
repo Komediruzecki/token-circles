@@ -173,7 +173,10 @@ export function App() {
     if (onboardingOpen()) onCleanup(lockDocumentScroll())
   })
   preloadPageTransition(activePage())
-  const setActivePage = (p: PageName, opts?: { fromDrawer?: boolean }) => {
+  const setActivePage = (
+    p: PageName,
+    opts?: { fromDrawer?: boolean; skipTransition?: boolean }
+  ) => {
     if (p === activePage()) return
     navigateWithTransition(
       p,
@@ -794,8 +797,21 @@ export function App() {
     if (!spotlightActive()) return
     const step = tourSteps()[spotlightStep()]
     if (step?.requiredPage && activePage() !== step.requiredPage) {
-      setActivePage(step.requiredPage as PageName)
+      setActivePage(step.requiredPage as PageName, { skipTransition: true })
       window.location.hash = step.requiredPage
+      // Start each cross-page tour jump cleanly at the top instead of keeping the prior page's
+      // scroll offset.
+      if (typeof window.scrollTo === 'function') {
+        try {
+          window.scrollTo({ top: 0, left: 0, behavior: 'instant' as ScrollBehavior })
+        } catch {
+          try {
+            window.scrollTo(0, 0)
+          } catch {
+            /* jsdom unimplemented scrollTo */
+          }
+        }
+      }
     }
   })
 
@@ -1067,8 +1083,18 @@ export function App() {
                 <AchievementsHost />
                 {Object.entries(allPages).map(([name, page]) => (
                   <Show when={mountedPages().has(name)}>
-                    <div style={{ display: activePage() === name ? 'block' : 'none' }}>
-                      <Suspense fallback={<div class={layoutStyles.pageLoader}>Loading...</div>}>
+                    <div
+                      data-page-container={name}
+                      data-page-active={activePage() === name ? 'true' : 'false'}
+                      style={{ display: activePage() === name ? 'block' : 'none' }}
+                    >
+                      <Suspense
+                        fallback={
+                          <div class={layoutStyles.pageLoader} data-page-loader="true">
+                            Loading...
+                          </div>
+                        }
+                      >
                         {/* The page's last resort, for whatever escaped its widgets' own
                             boundaries: plain words and a way on (PageFailure), never the raw
                             error. Stale-chunk rejections from Solid's lazy() routes escalate to

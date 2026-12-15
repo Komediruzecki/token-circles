@@ -2,19 +2,25 @@
  * Spotlight Component
  * Full-screen walkthrough overlay with target highlighting and tooltip
  */
-import { createEffect, createMemo, createSignal, onCleanup } from 'solid-js'
+import { createEffect, createMemo, createSignal, onCleanup, Show } from 'solid-js'
 import { isActivatableTarget, isEditableTarget } from '../core/domFocus'
+import { expectsPageReadiness, isPageReady, onPageReady } from '../core/pageReadiness'
+import { activeIsReadOnly } from '../core/profileAccess'
 import {
   endSpotlight,
   nextSpotlightStep,
   prevSpotlightStep,
+  skipCurrentSpotlightStep,
+  skippedSpotlightSteps,
   spotlightActive,
   spotlightStep,
   tourKeyAction,
   tourSteps,
+  visibleStepProgress,
 } from '../core/spotlightStore'
 import styles from './Spotlight.module.css'
 import { placeTip } from './spotlightPlacement'
+import type { SpotlightStep } from '../core/spotlightStore'
 
 const TOOLTIP_WIDTH = 320
 // What the tip measures when it cannot be measured (not laid out yet, or no layout at all as in
@@ -25,6 +31,11 @@ const TOOLTIP_FALLBACK_HEIGHT = 247
 // to match in Spotlight.module.css), so it can go above, below or over a target, never beside it.
 const PHONE_MAX_WIDTH = 480
 const PHONE_TIP_INSET = 16
+
+/** Hard timeout while waiting for a lazy page chunk or async fetch to finish mounting. */
+const TARGET_LOAD_TIMEOUT_MS = 6000
+/** Short grace window once the target page is active and settled with no loading indicator. */
+const TARGET_SETTLE_GRACE_MS = 350
 
 /**
  * How to scroll a step's target into view: centred when it fits on the screen, from its top when
@@ -42,6 +53,331 @@ function revealBlock(targetHeight: number): ScrollLogicalPosition {
   const padTop = parseFloat(root.scrollPaddingTop) || 0
   const padBottom = parseFloat(root.scrollPaddingBottom) || 0
   return targetHeight > window.innerHeight - padTop - padBottom ? 'start' : 'center'
+}
+
+function prefersReducedMotion(): boolean {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false
+  return window.matchMedia('(prefers-reduced-motion: reduce)').matches
+}
+
+function safeAttrValue(value: string): string {
+  return value.replace(/[^a-zA-Z0-9_-]/g, '')
+}
+
+/** Whether the environment lays out elements (true in browsers, false in unmocked jsdom). */
+function documentHasLayout(): boolean {
+  const rootRect = document.documentElement.getBoundingClientRect()
+  if (rootRect.width > 0 || rootRect.height > 0) return true
+  const bodyRect = document.body.getBoundingClientRect()
+  return bodyRect.width > 0 || bodyRect.height > 0
+}
+
+/**
+ * Whether `el` is actually visible on screen (and, when inside a keep-alive page container,
+ * belongs to the active page). Rejects `display: none`, `visibility: hidden`, `[hidden]`,
+ * `[inert]`, inactive keep-alive pages, and zero-size rects in real browsers.
+ */
+function isElementVisible(el: HTMLElement, requiredPage?: string): boolean {
+  if (!el.isConnected) return false
+
+  const pageContainer = el.closest<HTMLElement>('[data-page-container]')
+  if (pageContainer) {
+    if (pageContainer.getAttribute('data-page-active') !== 'true') return false
+    if (requiredPage && pageContainer.getAttribute('data-page-container') !== requiredPage) {
+      return false
+    }
+  }
+
+  if (el.closest('[hidden], [inert]') !== null) return false
+
+  let node: HTMLElement | null = el
+  while (node && node !== document.documentElement) {
+    if (node.hidden || node.style.display === 'none') return false
+    const style = window.getComputedStyle(node)
+    if (
+      style.display === 'none' ||
+      style.visibility === 'hidden' ||
+      style.visibility === 'collapse'
+    ) {
+      return false
+    }
+    node = node.parentElement
+  }
+
+  if (documentHasLayout()) {
+    const rect = el.getBoundingClientRect()
+    if (rect.width <= 0 || rect.height <= 0) return false
+  }
+
+  return true
+}
+
+/** Find the first visible element matching `selector` on the active page (or global chrome). */
+function findVisibleTarget(selector: string, requiredPage?: string): HTMLElement | null {
+  const matches = document.querySelectorAll<HTMLElement>(selector)
+  for (const el of matches) {
+    if (isElementVisible(el, requiredPage)) return el
+  }
+  return null
+}
+
+/** Whether `el` (or its ancestor) marks an empty-state placeholder for guided tour copy/skipping. */
+function isEmptyTourTarget(el: HTMLElement): boolean {
+  return (
+    el.getAttribute('data-tour-empty') === 'true' || el.closest('[data-tour-empty="true"]') !== null
+  )
+}
+
+function hasPageHost(): boolean {
+  return document.querySelector('[data-page-container]') !== null
+}
+
+function getActivePageContainer(requiredPage?: string): HTMLElement | null {
+  if (requiredPage) {
+    const safe = safeAttrValue(requiredPage)
+    return document.querySelector<HTMLElement>(
+      `[data-page-container="${safe}"][data-page-active="true"]`
+    )
+  }
+  return document.querySelector<HTMLElement>('[data-page-container][data-page-active="true"]')
+}
+
+/** Whether the active page container is replaced by a totals-only or read-only placeholder screen. */
+function isPageRestricted(container: HTMLElement): boolean {
+  return (
+    container.querySelector(
+      '[data-test-id="totals-only-page"], [data-test-id="read-only-page"]'
+    ) !== null
+  )
+}
+
+/**
+ * Whether the destination page is still switching, suspended, or loading async data.
+ * Returns true when no `<App>` page host is mounted (standalone unit tests) so they keep the
+ * full 6s wait budget.
+ */
+function isPageBusy(requiredPage?: string): boolean {
+  if (!hasPageHost()) return true
+  const container = getActivePageContainer(requiredPage)
+  if (!container) return true
+  if (container.querySelector('[data-page-loader]') !== null) return true
+
+  const busyIndicators = container.querySelectorAll<HTMLElement>(
+    '[data-test-id="loading-state"], [aria-busy="true"]'
+  )
+  for (const indicator of busyIndicators) {
+    if (isElementVisible(indicator, requiredPage)) return true
+  }
+
+  if (requiredPage && expectsPageReadiness(requiredPage) && !isPageReady(requiredPage)) {
+    return true
+  }
+
+  return false
+}
+
+interface WaitResult {
+  el: HTMLElement | null
+  restricted: boolean
+}
+
+function waitForVisibleTarget(
+  selector: string,
+  requiredPage?: string
+): { promise: Promise<WaitResult>; cancel: () => void } {
+  let settled = false
+  let observer: MutationObserver | null = null
+  let unsubReady: (() => void) | null = null
+  let hardTimer: number | undefined
+  let settleTimer: number | undefined
+  let resolvePromise!: (res: WaitResult) => void
+
+  const cleanup = () => {
+    observer?.disconnect()
+    observer = null
+    unsubReady?.()
+    unsubReady = null
+    if (hardTimer !== undefined) {
+      window.clearTimeout(hardTimer)
+      hardTimer = undefined
+    }
+    if (settleTimer !== undefined) {
+      window.clearTimeout(settleTimer)
+      settleTimer = undefined
+    }
+  }
+
+  const finish = (res: WaitResult) => {
+    if (settled) return
+    settled = true
+    cleanup()
+    resolvePromise(res)
+  }
+
+  const evaluate = () => {
+    if (settled) return
+    if (hasPageHost()) {
+      const container = getActivePageContainer(requiredPage)
+      if (container && isPageRestricted(container)) {
+        finish({ el: null, restricted: true })
+        return
+      }
+    }
+    const found = findVisibleTarget(selector, requiredPage)
+    if (found) {
+      finish({ el: found, restricted: false })
+      return
+    }
+    if (!isPageBusy(requiredPage)) {
+      if (settleTimer === undefined) {
+        settleTimer = window.setTimeout(() => {
+          settleTimer = undefined
+          if (settled) return
+          if (hasPageHost()) {
+            const container = getActivePageContainer(requiredPage)
+            if (container && isPageRestricted(container)) {
+              finish({ el: null, restricted: true })
+              return
+            }
+          }
+          const finalMatch = findVisibleTarget(selector, requiredPage)
+          if (finalMatch) {
+            finish({ el: finalMatch, restricted: false })
+            return
+          }
+          if (!isPageBusy(requiredPage)) {
+            finish({ el: null, restricted: false })
+          }
+        }, TARGET_SETTLE_GRACE_MS)
+      }
+    } else if (settleTimer !== undefined) {
+      window.clearTimeout(settleTimer)
+      settleTimer = undefined
+    }
+  }
+
+  const promise = new Promise<WaitResult>((resolve) => {
+    resolvePromise = resolve
+
+    // Immediate synchronous check before allocating observers.
+    if (hasPageHost()) {
+      const container = getActivePageContainer(requiredPage)
+      if (container && isPageRestricted(container)) {
+        finish({ el: null, restricted: true })
+        return
+      }
+    }
+    const immediate = findVisibleTarget(selector, requiredPage)
+    if (immediate) {
+      finish({ el: immediate, restricted: false })
+      return
+    }
+
+    observer = new MutationObserver(() => {
+      evaluate()
+    })
+    observer.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+    })
+
+    if (requiredPage) {
+      unsubReady = onPageReady(requiredPage, () => {
+        evaluate()
+      })
+    }
+
+    hardTimer = window.setTimeout(() => {
+      const lastChance = findVisibleTarget(selector, requiredPage)
+      finish({ el: lastChance, restricted: false })
+    }, TARGET_LOAD_TIMEOUT_MS)
+
+    evaluate()
+  })
+
+  return {
+    promise,
+    cancel: () => {
+      if (settled) return
+      settled = true
+      cleanup()
+    },
+  }
+}
+
+/**
+ * Wait until a programmatic scroll has finished moving so the spotlight paints once at the
+ * target's final coordinates instead of flickering across intermediate scroll frames.
+ */
+function waitForScrollSettle(behavior: ScrollBehavior): {
+  promise: Promise<void>
+  cancel: () => void
+} {
+  let settled = false
+  let rafId = 0
+  let idleTimer: number | undefined
+  let capTimer: number | undefined
+  let resolvePromise!: () => void
+
+  const cleanup = () => {
+    if (rafId) {
+      window.cancelAnimationFrame(rafId)
+      rafId = 0
+    }
+    if (idleTimer !== undefined) {
+      window.clearTimeout(idleTimer)
+      idleTimer = undefined
+    }
+    if (capTimer !== undefined) {
+      window.clearTimeout(capTimer)
+      capTimer = undefined
+    }
+    window.removeEventListener('scroll', onScroll)
+    window.removeEventListener('scrollend', onScrollEnd)
+  }
+
+  const finish = () => {
+    if (settled) return
+    settled = true
+    cleanup()
+    resolvePromise()
+  }
+
+  const onScroll = () => {
+    if (settled) return
+    if (idleTimer !== undefined) window.clearTimeout(idleTimer)
+    idleTimer = window.setTimeout(finish, 90)
+  }
+
+  const onScrollEnd = () => {
+    if (settled) return
+    rafId = window.requestAnimationFrame(finish)
+  }
+
+  const promise = new Promise<void>((resolve) => {
+    resolvePromise = resolve
+
+    if (behavior === 'instant' || prefersReducedMotion()) {
+      rafId = window.requestAnimationFrame(finish)
+      return
+    }
+
+    window.addEventListener('scroll', onScroll, { passive: true })
+    window.addEventListener('scrollend', onScrollEnd, { passive: true })
+    // If the browser does not move (already at scroll boundary or jsdom mock), settle quickly.
+    idleTimer = window.setTimeout(finish, 75)
+    capTimer = window.setTimeout(finish, 650)
+  })
+
+  return {
+    promise,
+    cancel: () => {
+      if (settled) return
+      settled = true
+      cleanup()
+    },
+  }
 }
 
 export default function Spotlight() {
@@ -62,6 +398,7 @@ export default function Spotlight() {
   }>({ top: 0, left: 0, placement: 'bottom' })
   const [tooltipReady, setTooltipReady] = createSignal(false)
   const [targetMissing, setTargetMissing] = createSignal(false)
+  const [activeTargetEmpty, setActiveTargetEmpty] = createSignal(false)
   const [viewport, setViewport] = createSignal({ w: window.innerWidth, h: window.innerHeight })
 
   let tooltipRef: HTMLDivElement | undefined
@@ -90,75 +427,55 @@ export default function Spotlight() {
   const stepIdx = createMemo(() => spotlightStep())
   const currentStep = createMemo(() => steps()[stepIdx()])
 
-  const isFirst = createMemo(() => stepIdx() === 0)
-  const isLast = createMemo(() => stepIdx() === steps().length - 1)
+  /** Steps statically known not to apply in the current access mode (e.g. write-only on view-only). */
+  const staticallySkipped = createMemo<ReadonlySet<number>>(() => {
+    const readOnly = activeIsReadOnly()
+    if (!readOnly) return new Set()
+    const skip = new Set<number>()
+    const list = steps()
+    for (let i = 0; i < list.length; i++) {
+      if (list[i]?.writeOnly) skip.add(i)
+    }
+    return skip
+  })
 
-  // Wait for the target to appear. After a step change we may be navigating to a
-  // different (lazy-loaded) page, so watch the DOM with a MutationObserver and give it a
-  // generous timeout instead of a fixed poll count that can expire before the chunk mounts.
-  const waitForTarget = (selector: string, timeout = 6000): Promise<HTMLElement | null> => {
-    return new Promise((resolve) => {
-      const existing = document.querySelector<HTMLElement>(selector)
-      if (existing) {
-        resolve(existing)
-        return
-      }
-      let settled = false
-      const finish = (el: HTMLElement | null) => {
-        if (settled) return
-        settled = true
-        observer.disconnect()
-        clearTimeout(timer)
-        resolve(el)
-      }
-      const observer = new MutationObserver(() => {
-        const el = document.querySelector<HTMLElement>(selector)
-        if (el) finish(el)
-      })
-      observer.observe(document.body, { childList: true, subtree: true, attributes: true })
-      const timer = setTimeout(() => {
-        finish(null)
-      }, timeout)
-    })
+  const effectiveSkipped = createMemo<ReadonlySet<number>>(() => {
+    const runtime = skippedSpotlightSteps()
+    const stat = staticallySkipped()
+    if (stat.size === 0) return runtime
+    if (runtime.size === 0) return stat
+    const merged = new Set<number>(runtime)
+    for (const idx of stat) merged.add(idx)
+    return merged
+  })
+
+  const progress = createMemo(() =>
+    visibleStepProgress(stepIdx(), steps().length, effectiveSkipped())
+  )
+  const isFirst = createMemo(() => !progress().hasPrev)
+  const isLast = createMemo(() => !progress().hasNext)
+
+  const stepDescription = createMemo(() => {
+    const step = currentStep()
+    if (!step) return ''
+    if (activeTargetEmpty() && step.emptyDescription) return step.emptyDescription
+    return step.description
+  })
+
+  let activeTarget: HTMLElement | null = null
+  let resizeObserver: ResizeObserver | null = null
+  let scrollingToTarget = false
+  let prevStepPage: string | undefined
+  let repositionRaf = 0
+  let dirtyDuringFrame = false
+
+  const detachActiveTarget = () => {
+    resizeObserver?.disconnect()
+    resizeObserver = null
+    activeTarget = null
   }
 
-  // Whether this step has had its one chance to scroll its target into view. Reset when the step
-  // starts; see the end of updatePositions.
-  let revealed = false
-
-  const updatePositions = () => {
-    const step = currentStep()
-    if (!step) return
-
-    const selector = step.targetSelector
-
-    if (!selector) {
-      // No target — center tooltip
-      setHighlight({ top: 0, left: 0, width: 0, height: 0, rx: 8, visible: false })
-      const vw = window.innerWidth
-      const vh = window.innerHeight
-      setTooltip({
-        top: vh / 2 - 100,
-        left: vw / 2 - TOOLTIP_WIDTH / 2,
-        placement: 'center',
-      })
-      setTargetMissing(false)
-      setTooltipReady(true)
-      return
-    }
-
-    const target = document.querySelector(selector) as HTMLElement
-    if (!target) {
-      // Absent, but not missing — not yet. This function runs from the resize/scroll handler
-      // and from a 100ms timer, both of which fire while a lazily-loaded page is still
-      // mounting. The step-change effect below owns that wait (6s, then showTargetMissing),
-      // and it is the only thing that knows the budget has run out. Raising the banner from
-      // here made every tour step that navigates to a lazy page flash "target missing" over a
-      // step that resolved a moment later — which is what the tour gate caught on Settings.
-      setHighlight({ top: 0, left: 0, width: 0, height: 0, rx: 8, visible: false })
-      return
-    }
-
+  const applyLayout = (target: HTMLElement, step: SpotlightStep) => {
     setTargetMissing(false)
     const rect = target.getBoundingClientRect()
     const pad = 6
@@ -197,19 +514,69 @@ export default function Spotlight() {
       })
     )
     setTooltipReady(true)
+  }
 
-    // Bring the target into view once, when the step first finds it. This runs from the scroll
-    // handler too, and checking there pulled the page back on every scroll: a target taller than
-    // the screen can never sit 80px clear of both edges, so a user could not scroll through it.
-    if (revealed) return
-    revealed = true
-    const margin = 80
-    if (rect.top < margin || rect.bottom > window.innerHeight - margin) {
-      target.scrollIntoView({ behavior: 'smooth', block: revealBlock(rect.height) })
+  const runReposition = () => {
+    if (!spotlightActive() || scrollingToTarget) return
+    const step = currentStep()
+    if (!step) return
+    if (!step.targetSelector) {
+      const vw = window.innerWidth
+      const vh = window.innerHeight
+      setHighlight({ top: 0, left: 0, width: 0, height: 0, rx: 8, visible: false })
+      setTooltip({
+        top: vh / 2 - 100,
+        left: vw / 2 - TOOLTIP_WIDTH / 2,
+        placement: 'center',
+      })
+      setTargetMissing(false)
+      setTooltipReady(true)
+      return
+    }
+    if (
+      !activeTarget ||
+      !activeTarget.isConnected ||
+      !isElementVisible(activeTarget, step.requiredPage)
+    ) {
+      const next = findVisibleTarget(step.targetSelector, step.requiredPage)
+      if (!next) return
+      attachActiveTarget(next)
+    }
+    if (activeTarget) {
+      applyLayout(activeTarget, step)
+    }
+  }
+
+  const scheduleReposition = () => {
+    if (!spotlightActive() || scrollingToTarget || !tooltipReady()) return
+    if (repositionRaf === 0) {
+      runReposition()
+      repositionRaf = window.requestAnimationFrame(() => {
+        repositionRaf = 0
+        if (dirtyDuringFrame) {
+          dirtyDuringFrame = false
+          runReposition()
+        }
+      })
+    } else {
+      dirtyDuringFrame = true
+    }
+  }
+
+  const attachActiveTarget = (target: HTMLElement) => {
+    if (activeTarget === target) return
+    detachActiveTarget()
+    activeTarget = target
+    if (typeof ResizeObserver !== 'undefined') {
+      resizeObserver = new ResizeObserver(() => {
+        scheduleReposition()
+      })
+      resizeObserver.observe(target)
     }
   }
 
   const showTargetMissing = () => {
+    detachActiveTarget()
     const vw = window.innerWidth
     const vh = window.innerHeight
     setHighlight({ top: 0, left: 0, width: 0, height: 0, rx: 8, visible: false })
@@ -218,63 +585,156 @@ export default function Spotlight() {
     setTooltipReady(true)
   }
 
-  // Effect: when the step changes, wait for its target (we may be mid-navigation to
-  // another page) then position the highlight. A per-run token drops stale resolutions
-  // so a slow lookup from a previous step can't clobber the current one.
-  createEffect(() => {
-    const step = currentStep()
-    if (!step || !spotlightActive()) return
+  const handleNext = () => {
+    nextSpotlightStep(staticallySkipped())
+  }
 
-    const selector = step.targetSelector
+  const handlePrev = () => {
+    prevSpotlightStep(staticallySkipped())
+  }
+
+  // Effect: when the step changes, resolve its visible target, handle smart skipping / empty-state
+  // copy, scroll cleanly before revealing, and lock the final highlight + tooltip in one paint.
+  let runSeq = 0
+  createEffect(() => {
+    if (!spotlightActive()) {
+      prevStepPage = undefined
+      detachActiveTarget()
+      return
+    }
+    const step = currentStep()
+    if (!step) return
+
+    const myRun = ++runSeq
     const runStep = stepIdx()
-    revealed = false
+    const isStale = () => myRun !== runSeq || stepIdx() !== runStep || !spotlightActive()
+
+    detachActiveTarget()
+    scrollingToTarget = false
+    setHighlight({ top: 0, left: 0, width: 0, height: 0, rx: 8, visible: false })
     setTargetMissing(false)
+    setActiveTargetEmpty(false)
     setTooltipReady(false)
 
-    if (!selector) {
-      setTimeout(() => {
-        if (stepIdx() === runStep) updatePositions()
+    // Skip write-only steps immediately on read-only (view-only / totals-only) profiles.
+    if (step.writeOnly && activeIsReadOnly()) {
+      skipCurrentSpotlightStep(staticallySkipped())
+      return
+    }
+
+    const crossPage = Boolean(
+      step.requiredPage && prevStepPage !== undefined && step.requiredPage !== prevStepPage
+    )
+
+    if (!step.targetSelector) {
+      const timer = window.setTimeout(() => {
+        if (isStale()) return
+        prevStepPage = step.requiredPage
+        runReposition()
       }, 50)
+      onCleanup(() => {
+        window.clearTimeout(timer)
+      })
       return
     }
 
-    // Try immediate match first (already on correct page)
-    const immediate = document.querySelector(selector) as HTMLElement | null
-    if (immediate) {
-      updatePositions()
-      return
-    }
+    const waitHandle = waitForVisibleTarget(step.targetSelector, step.requiredPage)
+    let scrollHandle: { promise: Promise<void>; cancel: () => void } | null = null
 
-    // Wait for the element (navigation + lazy chunk + data render may still be in flight)
-    waitForTarget(selector).then((el) => {
-      if (stepIdx() !== runStep || !spotlightActive()) return // step advanced while waiting
+    onCleanup(() => {
+      waitHandle.cancel()
+      scrollHandle?.cancel()
+      scrollingToTarget = false
+    })
+
+    void waitHandle.promise.then(async ({ el, restricted }) => {
+      if (isStale()) return
+
+      if (restricted || (!el && step.skipIfUnavailable)) {
+        skipCurrentSpotlightStep(staticallySkipped())
+        return
+      }
+
       if (!el) {
+        prevStepPage = step.requiredPage
         showTargetMissing()
         return
       }
-      updatePositions()
+
+      const emptyState = isEmptyTourTarget(el)
+      if (emptyState && step.skipWhenEmpty) {
+        skipCurrentSpotlightStep(staticallySkipped())
+        return
+      }
+
+      setActiveTargetEmpty(emptyState)
+      prevStepPage = step.requiredPage
+
+      const rect = el.getBoundingClientRect()
+      const margin = 80
+      const atTopOfPage = (window.scrollY || 0) <= 1
+      const clippedTop = rect.top < 0 || (!atTopOfPage && rect.top < margin)
+      const clippedBottom = rect.bottom > window.innerHeight - margin
+      const needsScroll = clippedTop || clippedBottom
+
+      if (needsScroll) {
+        const behavior: ScrollBehavior =
+          crossPage || prefersReducedMotion() ? ('instant' as ScrollBehavior) : 'smooth'
+        scrollingToTarget = true
+        try {
+          el.scrollIntoView({ behavior, block: revealBlock(rect.height) })
+        } catch {
+          el.scrollIntoView({ behavior: 'auto', block: revealBlock(rect.height) })
+        }
+        scrollHandle = waitForScrollSettle(behavior)
+        await scrollHandle.promise
+        scrollingToTarget = false
+        if (isStale()) return
+      }
+
+      // Re-verify the target remained mounted during scroll (e.g. a list swapped nodes).
+      const liveTarget =
+        el.isConnected && isElementVisible(el, step.requiredPage)
+          ? el
+          : findVisibleTarget(step.targetSelector, step.requiredPage)
+      if (!liveTarget) {
+        if (step.skipIfUnavailable) {
+          skipCurrentSpotlightStep(staticallySkipped())
+        } else {
+          showTargetMissing()
+        }
+        return
+      }
+
+      attachActiveTarget(liveTarget)
+      applyLayout(liveTarget, step)
     })
   })
 
-  // Effect: reposition on resize/scroll
+  // Effect: reposition on resize/scroll (leading-edge rAF throttled, suppressed during programmatic
+  // scrollIntoView to prevent mid-scroll flicker).
   createEffect(() => {
     if (!spotlightActive()) return
 
     const onResize = () => {
       setViewport({ w: window.innerWidth, h: window.innerHeight })
-      updatePositions()
+      scheduleReposition()
+    }
+    const onScroll = () => {
+      scheduleReposition()
     }
     window.addEventListener('resize', onResize)
-    window.addEventListener('scroll', onResize, { passive: true })
-
-    // Initial position after render
-    setTimeout(() => {
-      updatePositions()
-    }, 100)
+    window.addEventListener('scroll', onScroll, { passive: true })
 
     onCleanup(() => {
       window.removeEventListener('resize', onResize)
-      window.removeEventListener('scroll', onResize)
+      window.removeEventListener('scroll', onScroll)
+      if (repositionRaf) {
+        window.cancelAnimationFrame(repositionRaf)
+        repositionRaf = 0
+      }
+      dirtyDuringFrame = false
+      detachActiveTarget()
     })
   })
 
@@ -294,8 +754,8 @@ export default function Spotlight() {
       // preventDefault matters as much as the guard: without it, Enter on the tour's own Next
       // button both activated the button and advanced the step, skipping two at a time.
       e.preventDefault()
-      if (action === 'next') nextSpotlightStep()
-      else if (action === 'prev') prevSpotlightStep()
+      if (action === 'next') handleNext()
+      else if (action === 'prev') handlePrev()
       else endSpotlight()
     }
     // Escape ends the tour and nothing else. The tour is drawn over the page (z-index 10000, the
@@ -325,78 +785,84 @@ export default function Spotlight() {
   }
 
   return (
-    <div class={styles.overlay}>
-      {/* Backdrop with cutout highlight */}
-      <svg class={styles.backdropSvg} viewBox={`0 0 ${viewport().w} ${viewport().h}`}>
-        <defs>
-          <mask id="spotlight-mask">
-            <rect width="100%" height="100%" fill="white" />
-            <rect
-              x={highlight().left}
-              y={highlight().top}
-              width={highlight().width}
-              height={highlight().height}
-              rx={highlight().rx}
-              fill="black"
-            />
-          </mask>
-        </defs>
-        <rect width="100%" height="100%" fill="rgba(0,0,0,0.55)" mask="url(#spotlight-mask)" />
-        {/* Border glow around highlight */}
-        {highlight().visible && (
-          <rect
-            x={highlight().left}
-            y={highlight().top}
-            width={highlight().width}
-            height={highlight().height}
-            rx={highlight().rx}
-            fill="none"
-            stroke="var(--primary, #3b82f6)"
-            stroke-width="2"
-            opacity="0.8"
-          />
-        )}
-      </svg>
+    <Show when={currentStep()}>
+      {(step) => (
+        <div class={styles.overlay}>
+          {/* Backdrop with cutout highlight */}
+          <svg class={styles.backdropSvg} viewBox={`0 0 ${viewport().w} ${viewport().h}`}>
+            <defs>
+              <mask id="spotlight-mask">
+                <rect width="100%" height="100%" fill="white" />
+                {highlight().visible && (
+                  <rect
+                    x={highlight().left}
+                    y={highlight().top}
+                    width={highlight().width}
+                    height={highlight().height}
+                    rx={highlight().rx}
+                    fill="black"
+                  />
+                )}
+              </mask>
+            </defs>
+            <rect width="100%" height="100%" fill="rgba(0,0,0,0.55)" mask="url(#spotlight-mask)" />
+            {/* Border glow around highlight */}
+            {highlight().visible && (
+              <rect
+                x={highlight().left}
+                y={highlight().top}
+                width={highlight().width}
+                height={highlight().height}
+                rx={highlight().rx}
+                fill="none"
+                stroke="var(--primary, #3b82f6)"
+                stroke-width="2"
+                opacity="0.8"
+              />
+            )}
+          </svg>
 
-      {/* Tooltip. Placement comes out of tooltipStyle(), which computes the position outright,
-          so there are no per-placement classes to toggle here. */}
-      <div
-        ref={tooltipRef}
-        // Marks the tour's card for the dialogs under it: focus here keeps its Tab
-        // (utils/dialogFocus.ts).
-        data-tour-card
-        class={styles.tooltip}
-        classList={{ [styles.visible]: tooltipReady() }}
-        style={tooltipStyle()}
-      >
-        {targetMissing() && currentStep().targetSelector && (
-          <div class={styles.targetMissing}>
-            This step's feature isn't visible on the current page. Click Next to continue, or
-            navigate to the relevant page and the highlight will appear.
+          {/* Tooltip. Placement comes out of tooltipStyle(), which computes the position outright,
+              so there are no per-placement classes to toggle here. */}
+          <div
+            ref={tooltipRef}
+            // Marks the tour's card for the dialogs under it: focus here keeps its Tab
+            // (utils/dialogFocus.ts).
+            data-tour-card
+            class={styles.tooltip}
+            classList={{ [styles.visible]: tooltipReady() }}
+            style={tooltipStyle()}
+          >
+            {targetMissing() && step().targetSelector && (
+              <div class={styles.targetMissing}>
+                This step's feature isn't visible on the current page. Click Next to continue, or
+                navigate to the relevant page and the highlight will appear.
+              </div>
+            )}
+
+            <div class={styles.stepCounter}>
+              Step {progress().current} of {progress().total}
+            </div>
+
+            <h3 class={styles.title}>{step().title}</h3>
+            <p class={styles.description}>{stepDescription()}</p>
+
+            <div class={styles.actions}>
+              <button class={styles.btnGhost} onClick={endSpotlight}>
+                End Tour
+              </button>
+              <div class={styles.navActions}>
+                <button class={styles.btnGhost} onClick={handlePrev} disabled={isFirst()}>
+                  Back
+                </button>
+                <button class={styles.btnPrimary} onClick={handleNext}>
+                  {isLast() ? 'Finish' : 'Next'}
+                </button>
+              </div>
+            </div>
           </div>
-        )}
-
-        <div class={styles.stepCounter}>
-          Step {stepIdx() + 1} of {steps().length}
         </div>
-
-        <h3 class={styles.title}>{currentStep().title}</h3>
-        <p class={styles.description}>{currentStep().description}</p>
-
-        <div class={styles.actions}>
-          <button class={styles.btnGhost} onClick={endSpotlight}>
-            End Tour
-          </button>
-          <div class={styles.navActions}>
-            <button class={styles.btnGhost} onClick={prevSpotlightStep} disabled={isFirst()}>
-              Back
-            </button>
-            <button class={styles.btnPrimary} onClick={nextSpotlightStep}>
-              {isLast() ? 'Finish' : 'Next'}
-            </button>
-          </div>
-        </div>
-      </div>
-    </div>
+      )}
+    </Show>
   )
 }
