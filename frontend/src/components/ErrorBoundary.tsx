@@ -199,6 +199,16 @@ function CrashModal(props: {
   onDismiss: () => void
 }) {
   const [detailsOpen, setDetailsOpen] = createSignal(false)
+  const buttonBase: JSX.CSSProperties = {
+    'min-height': '44px',
+    padding: '0.625rem 1rem',
+    'border-radius': '8px',
+    font: 'inherit',
+    'font-size': '0.9375rem',
+    'font-weight': 600,
+    cursor: 'pointer',
+  }
+
   return (
     <div
       style={{
@@ -207,27 +217,46 @@ function CrashModal(props: {
         display: 'flex',
         'align-items': 'center',
         'justify-content': 'center',
-        'background-color': 'rgba(0, 0, 0, 0.5)',
+        padding: '1rem',
+        'background-color': 'var(--modal-overlay, rgba(4, 6, 14, 0.72))',
         'z-index': 99999,
       }}
     >
       <div
+        data-test-id="crash-modal"
         style={{
-          background: 'var(--bg-card, #ffffff)',
-          color: 'var(--text-primary, #000000)',
-          padding: '2rem',
-          'border-radius': '8px',
+          background: 'var(--card-bg, #131c39)',
+          color: 'var(--text-primary, #eaf0ff)',
+          border: '1px solid var(--border-dialog, var(--border, #5b698c))',
+          padding: '1.75rem',
+          'border-radius': 'var(--radius, 14px)',
           'max-width': '550px',
-          width: '95%',
+          width: '100%',
+          'box-sizing': 'border-box',
           'max-height': '90vh',
           'overflow-y': 'auto',
-          'box-shadow': '0 4px 6px rgba(0, 0, 0, 0.1)',
+          'box-shadow': 'var(--shadow-lg, 0 12px 28px rgba(0, 0, 0, 0.45))',
         }}
       >
-        <h2 style={{ 'margin-top': 0, color: props.isUpdateError ? '#3b82f6' : '#ef4444' }}>
+        <h2
+          style={{
+            margin: '0 0 0.75rem',
+            'font-size': '1.35rem',
+            'line-height': 1.25,
+            color: props.isUpdateError
+              ? 'var(--primary-text, #6e9bff)'
+              : 'var(--danger-text, #ff9d9d)',
+          }}
+        >
           {props.isUpdateError ? 'Update available' : 'Something went wrong'}
         </h2>
-        <p style={{ 'margin-bottom': '1rem' }}>
+        <p
+          style={{
+            margin: '0 0 1rem',
+            'line-height': 1.55,
+            color: 'var(--text-primary, #eaf0ff)',
+          }}
+        >
           {props.isUpdateError
             ? 'A new version came out and part of the app failed to load. Reload to get it. If that does not help, clear the app cache: your data stays.'
             : `${crashSentence(props.error)} Reload to carry on. If that does not help, clear the app cache: your data stays. Clearing stored data is the last resort, since it erases local accounts and transactions on this device.`}
@@ -241,11 +270,16 @@ function CrashModal(props: {
           aria-expanded={detailsOpen()}
           data-test-id="crash-details-toggle"
           style={{
+            display: 'inline-flex',
+            'align-items': 'center',
+            'min-height': '36px',
             padding: '0.25rem 0',
             'margin-bottom': '0.75rem',
             background: 'none',
             border: 'none',
-            color: 'var(--text-secondary, #6b7280)',
+            color: 'var(--text-secondary, #9fb0d6)',
+            font: 'inherit',
+            'font-size': '0.875rem',
             'text-decoration': 'underline',
             cursor: 'pointer',
           }}
@@ -253,64 +287,71 @@ function CrashModal(props: {
           {detailsOpen() ? 'Hide details' : 'Details'}
         </button>
         <Show when={detailsOpen()}>
-          <div
+          <pre
             data-test-id="crash-details"
             style={{
-              background: 'var(--bg-body, #1f2937)',
-              color: '#f87171',
-              padding: '1rem',
-              'border-radius': '4px',
-              'font-family': 'monospace',
+              background: 'var(--bg-secondary, #0e1430)',
+              color: 'var(--danger-text, #ff9d9d)',
+              border: '1px solid var(--border, #26324f)',
+              padding: '0.875rem 1rem',
+              margin: '0 0 1rem',
+              'border-radius': '8px',
+              'font-family': 'var(--font-mono, ui-monospace, monospace)',
               'font-size': '0.8rem',
+              'line-height': 1.5,
               'overflow-x': 'auto',
-              'margin-bottom': '1rem',
               'max-height': '200px',
               'overflow-y': 'auto',
               'white-space': 'pre-wrap',
-              'word-break': 'break-all',
+              'word-break': 'break-word',
             }}
           >
             <strong>Error:</strong> {props.error.toString()}
             {props.logs.length > 0 && (
               <>
-                <div style={{ margin: '8px 0', 'border-top': '1px solid #4b5563' }} />
+                <span
+                  style={{
+                    display: 'block',
+                    margin: '8px 0',
+                    'border-top': '1px solid var(--border, #26324f)',
+                  }}
+                />
                 <strong>Log:</strong>
                 {'\n'}
                 {props.logs.join('\n')}
               </>
             )}
-          </div>
+          </pre>
         </Show>
 
         <p
           style={{
             'font-size': '0.85rem',
-            color: 'var(--text-secondary, #6b7280)',
-            'margin-bottom': '1rem',
+            color: 'var(--text-secondary, #9fb0d6)',
+            margin: '0 0 1.25rem',
           }}
         >
           Version: {displayVersion()}
           {' · '}
           <a
-            href="https://github.com/Komediruzecki/finance-manager/issues/new"
+            href="https://github.com/Komediruzecki/token-circles/issues/new"
             target="_blank"
             rel="noopener noreferrer"
-            style={{ color: '#3b82f6', 'text-decoration': 'underline' }}
+            style={{ color: 'var(--primary-text, #6e9bff)', 'text-decoration': 'underline' }}
           >
             Report on GitHub
           </a>
         </p>
 
-        <div style={{ display: 'flex', 'flex-direction': 'column', gap: '0.5rem' }}>
+        <div style={{ display: 'flex', 'flex-direction': 'column', gap: '0.625rem' }}>
           <button
+            type="button"
             onClick={props.onReload}
             style={{
-              padding: '0.5rem 1rem',
-              background: '#3b82f6',
-              color: 'white',
-              border: 'none',
-              'border-radius': '4px',
-              cursor: 'pointer',
+              ...buttonBase,
+              background: 'var(--primary, #6e9bff)',
+              color: 'var(--on-primary, #0a0e1c)',
+              border: '1px solid var(--primary, #6e9bff)',
             }}
           >
             {props.isUpdateError ? 'Reload' : 'Reload App'}
@@ -318,14 +359,13 @@ function CrashModal(props: {
           {/* The safe recovery: drops the service worker + cached shell (the usual cause of a
               stale-build white screen) but keeps the user's local data. */}
           <button
+            type="button"
             onClick={props.onClearCaches}
             style={{
-              padding: '0.5rem 1rem',
-              background: 'transparent',
-              color: '#3b82f6',
-              border: '1px solid #3b82f6',
-              'border-radius': '4px',
-              cursor: 'pointer',
+              ...buttonBase,
+              background: 'var(--bg-secondary, #0e1430)',
+              color: 'var(--primary-text, #6e9bff)',
+              border: '1px solid var(--primary, #6e9bff)',
             }}
           >
             Clear cache &amp; reload
@@ -333,48 +373,46 @@ function CrashModal(props: {
 
           <p
             style={{
-              'font-size': '0.75rem',
-              color: 'var(--text-secondary, #6b7280)',
+              'font-size': '0.8rem',
+              'line-height': 1.45,
+              color: 'var(--text-secondary, #9fb0d6)',
               margin: '0.5rem 0 0',
             }}
           >
             Still stuck? These erase local accounts &amp; transactions on this device:
           </p>
           <button
+            type="button"
             onClick={props.onClearLocalStorage}
             style={{
-              padding: '0.5rem 1rem',
+              ...buttonBase,
               background: 'transparent',
-              color: '#ef4444',
-              border: '1px solid #ef4444',
-              'border-radius': '4px',
-              cursor: 'pointer',
+              color: 'var(--danger-text, #ff9d9d)',
+              border: '1px solid var(--danger-outline, #ff9d9d)',
             }}
           >
             Clear Local Storage &amp; Reload
           </button>
           <button
+            type="button"
             onClick={props.onClearIndexedDB}
             style={{
-              padding: '0.5rem 1rem',
+              ...buttonBase,
               background: 'transparent',
-              color: '#ef4444',
-              border: '1px solid #ef4444',
-              'border-radius': '4px',
-              cursor: 'pointer',
+              color: 'var(--danger-text, #ff9d9d)',
+              border: '1px solid var(--danger-outline, #ff9d9d)',
             }}
           >
             Clear IndexedDB &amp; Reload
           </button>
           <button
+            type="button"
             onClick={props.onDismiss}
             style={{
-              padding: '0.5rem 1rem',
+              ...buttonBase,
               background: 'transparent',
-              color: 'var(--text-secondary, #6b7280)',
-              border: '1px solid var(--border, #e5e7eb)',
-              'border-radius': '4px',
-              cursor: 'pointer',
+              color: 'var(--text-secondary, #9fb0d6)',
+              border: '1px solid var(--border, #26324f)',
             }}
           >
             Dismiss &amp; Continue
