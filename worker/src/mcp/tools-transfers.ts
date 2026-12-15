@@ -6,6 +6,7 @@ import {
   decideTransferReview,
   decideTransferSection,
   listTransferReviews,
+  scanTransferReviews,
   unlinkTransfer,
 } from '../transfer-reviews';
 import { importCheckedPeriod, listCheckedPeriod, skipCheckedPeriod } from '../checked-period';
@@ -72,6 +73,37 @@ defineTool({
           });
     if (status !== 200) throw new HttpError(status, String((body as { error: string }).error));
     return body;
+  },
+});
+
+defineTool({
+  name: 'scan_transfer_reviews',
+  title: 'Scan stored transactions for unlinked transfers',
+  description:
+    'Run the transfer matcher over stored transactions that each have one active source record and are not part of a cross-profile transfer. Unique clear pairs auto-link into one transfer when link is true (default), or open in list_transfer_reviews when link is false. Ambiguous, late, counted-category, before-auto-link and card/wallet pairs open in list_transfer_reviews; previously dismissed pairs whose proposal changed resurface, while kept_apart pairs are never proposed again. Runs as a dry run unless dryRun is false.',
+  scope: 'write',
+  input: z
+    .object({
+      ...profileArg,
+      link: z
+        .boolean()
+        .default(true)
+        .describe(
+          'Auto-link clear unique pairs into one transfer; false opens them for review instead.'
+        ),
+      dryRun: z
+        .boolean()
+        .default(true)
+        .describe('Show what the scan would link or open without changing anything.'),
+    })
+    .strict(),
+  handler: async (c, args, profileId) => {
+    const { status, body } = await scanTransferReviews(c.env.DB, profileId, {
+      dryRun: args.dryRun,
+      link: args.link,
+    });
+    if (status !== 200) throw new HttpError(status, String((body as { error: string }).error));
+    return guardSize(body);
   },
 });
 

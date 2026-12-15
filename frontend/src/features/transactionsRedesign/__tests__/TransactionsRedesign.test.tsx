@@ -1,9 +1,13 @@
 import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import ConfirmDialog from '../../../components/ConfirmDialog'
 import { api } from '../../../core/api'
+import { ApiError } from '../../../core/apiError'
 import { setCurrentProfile, setPage, setProfiles } from '../../../core/appStore'
 import { __resetDataVersionsForTest } from '../../../core/dataVersions'
 import { setPeriod } from '../../../core/periodStore'
+import { toasts } from '../../../core/toastStore'
+import * as transferReviewsApi from '../../../core/transferReviews'
 import { monthPeriod } from '../../../utils/period'
 import {
   accountFlowLabel,
@@ -497,6 +501,303 @@ describe('TransactionsRedesign component integration', () => {
     titleBtn.click()
     await vi.waitFor(() => {
       expect(host.querySelector('[data-test-id="tx-detail-drawer"]')).not.toBeNull()
+    })
+  })
+
+  it('shows From 2 rows indicator, linked-transfer drawer card, and runs previewed Unlink flow', async () => {
+    const linkedTransfer = makeTx({
+      id: 501,
+      description: 'Top-up from Checking',
+      type: 'transfer',
+      amount: 40,
+      date: '2026-12-12',
+      transfer_date: '2026-12-13',
+      category_id: null,
+      category_name: null,
+      account_id: 1,
+      transfer_account_id: 2,
+      source_count: 2,
+    })
+    const singleRow = makeTx({
+      id: 502,
+      description: 'Single Market Row',
+      amount: 14,
+      date: '2026-12-12',
+      source_count: 1,
+    })
+
+    const getTxSpy = vi
+      .spyOn(api, 'getTransactions')
+      .mockResolvedValueOnce([linkedTransfer, singleRow])
+      .mockResolvedValue([singleRow])
+    vi.spyOn(api, 'getCategories').mockResolvedValue([])
+    vi.spyOn(api, 'getAccounts').mockResolvedValue([
+      {
+        id: 1,
+        name: 'Main Checking',
+        type: 'giro',
+        balance: 960,
+        currency: 'EUR',
+        profile_id: 1,
+      } as never,
+      {
+        id: 2,
+        name: 'Pocket Wallet',
+        type: 'savings',
+        balance: 40,
+        currency: 'EUR',
+        profile_id: 1,
+      } as never,
+    ])
+    vi.spyOn(api, 'getTags').mockResolvedValue([])
+    vi.spyOn(api, 'getRecurring').mockResolvedValue([])
+    vi.spyOn(transferReviewsApi, 'listTransferReviews').mockResolvedValue({
+      items: [],
+      counts: { pair: 0, card_wallet: 0, waiting: 0 },
+    })
+
+    const unlinkSpy = vi
+      .spyOn(transferReviewsApi, 'unlinkTransfer')
+      .mockResolvedValueOnce({
+        dry_run: true,
+        transaction_id: 501,
+        rebuilt_transaction_id: null,
+        review_id: 7,
+        kept: {
+          type: 'transfer',
+          account_id: 1,
+          transfer_account_id: 2,
+          category_id: null,
+          category_name: '',
+          date: '2026-12-13',
+          transfer_date: null,
+          description: 'Top-up from Checking',
+          notes: '',
+          reconciled: 0,
+          reconciled_at: null,
+          transfer_reconciled: 0,
+          transfer_reconciled_at: null,
+        },
+        rebuilt: {
+          type: 'expense',
+          date: '2026-12-12',
+          description: 'Card payment',
+          amount: 40,
+          currency: 'EUR',
+          account_id: 1,
+          transfer_account_id: null,
+          category_id: null,
+        },
+      })
+      .mockResolvedValueOnce({
+        dry_run: false,
+        transaction_id: 501,
+        rebuilt_transaction_id: 599,
+        review_id: 7,
+        kept: {
+          type: 'transfer',
+          account_id: 1,
+          transfer_account_id: 2,
+          category_id: null,
+          category_name: '',
+          date: '2026-12-13',
+          transfer_date: null,
+          description: 'Top-up from Checking',
+          notes: '',
+          reconciled: 0,
+          reconciled_at: null,
+          transfer_reconciled: 0,
+          transfer_reconciled_at: null,
+        },
+        rebuilt: {
+          type: 'expense',
+          date: '2026-12-12',
+          description: 'Card payment',
+          amount: 40,
+          currency: 'EUR',
+          account_id: 1,
+          transfer_account_id: null,
+          category_id: null,
+        },
+      })
+
+    dispose = render(
+      () => (
+        <>
+          <TransactionsRedesign />
+          <ConfirmDialog />
+        </>
+      ),
+      host
+    )
+
+    await vi.waitFor(() => {
+      expect(host.querySelectorAll('[data-test-id="transactions-row"]').length).toBe(2)
+    })
+
+    // Only the linked transfer row displays the "From 2 rows" indicator.
+    const pills = host.querySelectorAll('[data-test-id="tx-linked-pill"]')
+    expect(pills).toHaveLength(1)
+    expect(pills[0]?.textContent).toBe('From 2 rows')
+
+    // Open the linked transfer in TransactionDetailDrawer.
+    const rows = Array.from(host.querySelectorAll<HTMLElement>('[data-test-id="transactions-row"]'))
+    const linkedRow = rows.find((r) => r.textContent?.includes('Top-up from Checking'))!
+    linkedRow.click()
+
+    await vi.waitFor(() => {
+      expect(host.querySelector('[data-test-id="tx-linked-card"]')).not.toBeNull()
+    })
+    const cardText = host.querySelector('[data-test-id="tx-linked-card"]')?.textContent ?? ''
+    expect(cardText).toContain('Built from 2 imported rows')
+    expect(cardText).toContain('Arrived on 13 Dec 2026.')
+
+    // Click Unlink -> dry-run preview -> ConfirmDialog showing both rows -> accept -> split!
+    host.querySelector<HTMLButtonElement>('[data-test-id="tx-unlink-btn"]')!.click()
+    await vi.waitFor(() => {
+      expect(host.querySelector('[data-test-id="confirm-accept"]')).not.toBeNull()
+    })
+    expect(unlinkSpy).toHaveBeenNthCalledWith(1, 501, true)
+    expect(host.textContent).toContain('Card payment')
+    expect(host.textContent).toContain('Top-up from Checking')
+
+    host.querySelector<HTMLButtonElement>('[data-test-id="confirm-accept"]')!.click()
+    await vi.waitFor(() => {
+      expect(unlinkSpy).toHaveBeenNthCalledWith(2, 501, false)
+      expect(host.querySelector('[data-test-id="tx-detail-drawer"]')).toBeNull()
+      expect(getTxSpy).toHaveBeenCalledTimes(2)
+    })
+  })
+
+  it('surfaces 409 error via toast on Unlink conflict and hides Unlink on foreign-profile rows', async () => {
+    const ownLinked = makeTx({
+      id: 601,
+      description: 'Own Linked Move',
+      type: 'transfer',
+      amount: 50,
+      date: '2026-12-12',
+      account_id: 1,
+      transfer_account_id: 2,
+      source_count: 2,
+      profile_id: 1,
+    })
+    const foreignLinked = makeTx({
+      id: 602,
+      description: 'Partner Linked Move',
+      type: 'transfer',
+      amount: 50,
+      date: '2026-12-11',
+      account_id: 1,
+      transfer_account_id: 2,
+      source_count: 2,
+      profile_id: 2,
+    })
+
+    vi.spyOn(api, 'getTransactions').mockResolvedValue([ownLinked, foreignLinked])
+    vi.spyOn(api, 'getCategories').mockResolvedValue([])
+    vi.spyOn(api, 'getAccounts').mockResolvedValue([
+      {
+        id: 1,
+        name: 'Main Checking',
+        type: 'giro',
+        balance: 900,
+        currency: 'EUR',
+        profile_id: 1,
+      } as never,
+      {
+        id: 2,
+        name: 'Pocket Wallet',
+        type: 'savings',
+        balance: 100,
+        currency: 'EUR',
+        profile_id: 1,
+      } as never,
+    ])
+    vi.spyOn(api, 'getTags').mockResolvedValue([])
+    vi.spyOn(api, 'getRecurring').mockResolvedValue([])
+    vi.spyOn(transferReviewsApi, 'listTransferReviews').mockResolvedValue({
+      items: [],
+      counts: { pair: 0, card_wallet: 0, waiting: 0 },
+    })
+
+    const conflictMsg = 'A row changed somewhere else. Refresh and try again.'
+    vi.spyOn(transferReviewsApi, 'unlinkTransfer')
+      .mockResolvedValueOnce({
+        dry_run: true,
+        transaction_id: 601,
+        rebuilt_transaction_id: null,
+        review_id: 9,
+        kept: {
+          type: 'transfer',
+          account_id: 1,
+          transfer_account_id: 2,
+          category_id: null,
+          category_name: '',
+          date: '2026-12-12',
+          transfer_date: null,
+          description: 'Own Linked Move',
+          notes: '',
+          reconciled: 0,
+          reconciled_at: null,
+          transfer_reconciled: 0,
+          transfer_reconciled_at: null,
+        },
+        rebuilt: {
+          type: 'expense',
+          date: '2026-12-12',
+          description: 'Other side',
+          amount: 50,
+          currency: 'EUR',
+          account_id: 1,
+          transfer_account_id: null,
+          category_id: null,
+        },
+      })
+      .mockRejectedValueOnce(new ApiError(409, conflictMsg))
+
+    dispose = render(
+      () => (
+        <>
+          <TransactionsRedesign />
+          <ConfirmDialog />
+        </>
+      ),
+      host
+    )
+
+    await vi.waitFor(() => {
+      expect(host.querySelectorAll('[data-test-id="transactions-row"]').length).toBe(2)
+    })
+
+    // 1. Foreign-profile linked row shows info card but NO Unlink button.
+    const foreignRow = Array.from(
+      host.querySelectorAll<HTMLElement>('[data-test-id="transactions-row"]')
+    ).find((r) => r.textContent?.includes('Partner Linked Move'))!
+    foreignRow.click()
+    await vi.waitFor(() => {
+      expect(host.querySelector('[data-test-id="tx-linked-card"]')).not.toBeNull()
+    })
+    expect(host.querySelector('[data-test-id="tx-unlink-btn"]')).toBeNull()
+    host.querySelector<HTMLButtonElement>('[data-test-id="tx-drawer-close"]')!.click()
+    await vi.waitFor(() => {
+      expect(host.querySelector('[data-test-id="tx-detail-drawer"]')).toBeNull()
+    })
+
+    // 2. Own linked row hitting 409 surfaces plainMessage error toast.
+    const ownRow = Array.from(
+      host.querySelectorAll<HTMLElement>('[data-test-id="transactions-row"]')
+    ).find((r) => r.textContent?.includes('Own Linked Move'))!
+    ownRow.click()
+    await vi.waitFor(() => {
+      expect(host.querySelector('[data-test-id="tx-unlink-btn"]')).not.toBeNull()
+    })
+    host.querySelector<HTMLButtonElement>('[data-test-id="tx-unlink-btn"]')!.click()
+    await vi.waitFor(() => {
+      expect(host.querySelector('[data-test-id="confirm-accept"]')).not.toBeNull()
+    })
+    host.querySelector<HTMLButtonElement>('[data-test-id="confirm-accept"]')!.click()
+    await vi.waitFor(() => {
+      expect(toasts().some((t) => t.type === 'error' && t.message.includes('changed'))).toBe(true)
     })
   })
 })

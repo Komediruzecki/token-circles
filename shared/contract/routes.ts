@@ -207,6 +207,7 @@ export const CONTRACT_ROUTES: readonly RouteKey[] = [
   'POST /api/transfer-reviews/checked-period/import',
   'POST /api/transfer-reviews/checked-period/skip',
   'POST /api/transfer-reviews/decide-all',
+  'POST /api/transfer-reviews/scan',
   'POST /api/transfers/cross-profile',
   'GET /api/transfers/balances',
   'DELETE /api/transfers/cross-profile/:groupId',

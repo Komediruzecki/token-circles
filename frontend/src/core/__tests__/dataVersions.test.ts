@@ -112,6 +112,22 @@ describe('tagsForPath', () => {
     ])
   })
 
+  it.each([
+    '/api/transfer-reviews/5/decide',
+    '/api/transfer-reviews/decide-all',
+    '/api/transfer-reviews/scan',
+  ])('%s moves transfer-reviews and everything a transaction write moves', (path) => {
+    expect(tagsForPath(path)).toEqual(
+      expect.arrayContaining(['transfer-reviews', ...tagsForPath('/api/transactions')])
+    )
+  })
+
+  it('carries unlinking a transfer into transactions, transfer-reviews, and categories', () => {
+    expect(tagsForPath('/api/transactions/9/unlink')).toEqual(
+      expect.arrayContaining(['transactions', 'transfer-reviews', 'categories', 'accounts'])
+    )
+  })
+
   it('moves only the goal when money is put towards it', () => {
     // A contribution raises the goal's saved amount and nothing else, in the worker and in the
     // local handler alike: no transaction row, no account balance. The table used to claim both,
@@ -131,6 +147,10 @@ describe('tagsForPath', () => {
     '/api/import/upload',
     '/api/import/googlesheet',
     '/api/import/execute?dry_run=1',
+    '/api/transfer-reviews/5/decide?dry_run=1',
+    '/api/transfer-reviews/decide-all?dry_run=1',
+    '/api/transfer-reviews/scan?dry_run=1',
+    '/api/transactions/9/unlink?dry_run=1',
   ])('treats %s as the read it is, although it is sent as a POST', (path) => {
     // These lookups take a body, so they POST. They change nothing, and each is called from a
     // page that follows the entity its URL names: counting a price quote as a portfolio write

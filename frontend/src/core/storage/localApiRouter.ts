@@ -796,6 +796,11 @@ const routes: RouteDef[] = [
     handler: dispatch({ POST: (ctx) => h.checkedPeriodSkip(ctx.body, ctx.headers) }),
   },
   {
+    pattern: /^\/transfer-reviews\/scan$/,
+    methods: ['POST'],
+    handler: dispatch({ POST: (ctx) => h.transferReviewsScan(ctx.body, ctx.headers) }),
+  },
+  {
     pattern: /^\/transfer-reviews\/decide-all$/,
     methods: ['POST'],
     handler: dispatch({ POST: (ctx) => h.transferReviewsDecideAll(ctx.body, ctx.headers) }),

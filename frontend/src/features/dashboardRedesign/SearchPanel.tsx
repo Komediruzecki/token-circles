@@ -797,6 +797,15 @@ export default function SearchPanel(props: SearchPanelProps) {
         },
       },
       {
+        id: 'page-transfer-reviews',
+        title: 'Transfers to check',
+        subtitle: 'Page · Review duplicate transfers, top-ups, and waiting rows',
+        keywords: 'transfers check review pairs duplicate card wallet unlink waiting',
+        action: () => {
+          navigatePage('transferReviews', '#transfers-to-check')
+        },
+      },
+      {
         id: 'page-settings',
         title: 'Settings',
         subtitle: 'Page · Currency, themes, profiles, backups',

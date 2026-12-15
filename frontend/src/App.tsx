@@ -154,6 +154,7 @@ const RECORD_PAGES: ReadonlySet<string> = new Set([
   'portfolio',
   'tags',
   'emergency',
+  'transferReviews',
 ])
 
 export function App() {
@@ -883,6 +884,9 @@ export function App() {
 
   const navByName: Record<string, (typeof navItems)[number]> = {}
   for (const item of navItems) navByName[item.name] = item
+  const nonRailTitles: Partial<Record<PageName, string>> = {
+    transferReviews: 'Transfers to check',
+  }
 
   // The floating quick-add button: holds the add button's place until its chunk arrives (or if it
   // fails to load), and stands in on read-only profiles where every fan chip is disabled.
@@ -958,7 +962,7 @@ export function App() {
   )
   const orbitRail = () => [
     <RailStrip
-      name={() => navByName[activePage()]?.label}
+      name={() => navByName[activePage()]?.label ?? nonRailTitles[activePage()]}
       page={activePage}
       trailingActive={() => railMode() === 'drawer'}
       trailing={(titleShown) => (

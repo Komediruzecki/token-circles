@@ -33,6 +33,7 @@ const ARGS: Record<string, Record<string, unknown>> = {
   restore_deleted_sources: { all: true },
   list_transfer_reviews: {},
   decide_transfer_review: { section: 'pair', action: 'keep_apart', dryRun: false },
+  scan_transfer_reviews: { dryRun: false },
   unlink_transfer: { transactionId: 97001, dryRun: false },
   list_rows_waiting_at_checks: { accountId: 97003 },
   import_rows_waiting_at_checks: { accountId: 97003, confirmCheckChange: true, dryRun: false },

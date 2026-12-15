@@ -62,6 +62,7 @@ export type EntityTag =
   | 'settings'
   | 'tags'
   | 'transactions'
+  | 'transfer-reviews'
 
 const slots = new Map<string, [Accessor<number>, Setter<number>]>()
 
@@ -107,7 +108,7 @@ export function invalidateEntity(tag: string): void {
  * transaction entry by hand is how marking a bill paid came to skip the budgets and the reports.
  */
 const ALSO_INVALIDATES: Record<string, readonly string[]> = {
-  transactions: ['dashboard', 'analytics', 'budgets', 'reports', 'accounts'],
+  transactions: ['dashboard', 'analytics', 'budgets', 'reports', 'accounts', 'transfer-reviews'],
   // Recurring rows materialise into transactions.
   recurring: ['transactions'],
   // Marking a bill paid writes a transaction, and the dashboard lists the upcoming bills.
@@ -118,7 +119,7 @@ const ALSO_INVALIDATES: Record<string, readonly string[]> = {
   budgets: ['dashboard'],
   // Imports create transactions in bulk, and may create accounts and categories on the way. The
   // routes are `/api/import/*`, singular: keyed `imports`, this entry matched no URL at all.
-  import: ['transactions', 'accounts', 'categories'],
+  import: ['transactions', 'accounts', 'categories', 'transfer-reviews'],
 }
 
 /**
@@ -133,6 +134,13 @@ const WRITES_THAT_ALSO_MOVE: readonly { path: RegExp; moves: string }[] = [
   // deleted rows, which the Import page lists (L4a).
   { path: /^\/api\/transfer-reviews\/checked-period\/import/, moves: 'import' },
   { path: /^\/api\/transfer-reviews\/checked-period\/skip/, moves: 'transaction-sources' },
+  // Linking, keeping apart, dismissing, or scanning transfer reviews changes transactions and balances.
+  {
+    path: /^\/api\/transfer-reviews\/(?:\d+\/decide|decide-all|scan)(?:[/?]|$)/,
+    moves: 'transactions',
+  },
+  // Unlinking a linked transfer can restore or recreate the held sub-account category.
+  { path: /^\/api\/transactions\/[^/?]+\/unlink/, moves: 'categories' },
 ]
 
 /**

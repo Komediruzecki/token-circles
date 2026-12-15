@@ -78,6 +78,11 @@ describe('resolvePageFromHash', () => {
     expect(resolve('#logs')).toBe('settings')
   })
 
+  it('routes #transfers-to-check and #transfer-reviews to the transferReviews page', () => {
+    expect(resolve('#transfers-to-check')).toBe('transferReviews')
+    expect(resolve('#transfer-reviews')).toBe('transferReviews')
+  })
+
   it('leaves the active page alone for #reset-password', () => {
     // App renders the reset screen over the shell; changing the page underneath it would strand
     // the user on whatever it changed to once the reset finishes.

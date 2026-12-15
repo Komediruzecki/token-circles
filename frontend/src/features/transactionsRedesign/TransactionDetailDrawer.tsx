@@ -80,6 +80,8 @@ export interface TransactionDetailDrawerProps {
   onChooseType: (next: TransactionType) => void
   onDuplicate: (tx: Transaction) => void
   onDelete: (tx: Transaction) => Promise<void>
+  onUnlink?: (tx: Transaction) => Promise<void>
+  unlinking?: boolean
   onClose: () => void
 }
 
@@ -245,6 +247,51 @@ export default function TransactionDetailDrawer(props: TransactionDetailDrawerPr
             {(reason) => (
               <div class={styles.readOnlyNotice} role="status" data-test-id="tx-readonly-notice">
                 {reason()}
+              </div>
+            )}
+          </Show>
+
+          <Show
+            when={
+              props.transaction &&
+              (props.transaction.source_count ?? 0) >= 2 &&
+              (props.mode === 'edit' || props.mode === 'readonly')
+                ? props.transaction
+                : null
+            }
+          >
+            {(linkedTx) => (
+              <div class={styles.linkedCard} data-test-id="tx-linked-card">
+                <div class={styles.linkedCopy}>
+                  <span class={styles.linkedTitle}>
+                    Built from {linkedTx().source_count} imported rows
+                  </span>
+                  <span class={styles.linkedHint}>
+                    Both source records stay linked to this transfer.
+                    <Show
+                      when={
+                        linkedTx().transfer_date && linkedTx().transfer_date !== linkedTx().date
+                      }
+                    >
+                      {` Arrived on ${formatDate(linkedTx().transfer_date!)}.`}
+                    </Show>
+                  </span>
+                </div>
+                <Show when={!isReadOnly() && props.onUnlink}>
+                  <Writable>
+                    <button
+                      type="button"
+                      class={`${shell.btnSecondary} ${styles.unlinkBtn}`}
+                      disabled={props.unlinking}
+                      data-test-id="tx-unlink-btn"
+                      onClick={() => {
+                        void props.onUnlink?.(linkedTx())
+                      }}
+                    >
+                      {props.unlinking ? 'Unlinking...' : 'Unlink'}
+                    </button>
+                  </Writable>
+                </Show>
               </div>
             )}
           </Show>

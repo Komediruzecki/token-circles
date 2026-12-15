@@ -21,6 +21,8 @@ import type { PageName } from '../types/models.js'
  */
 const HASH_ALIASES: Record<string, PageName> = {
   logs: 'settings',
+  'transfers-to-check': 'transferReviews',
+  'transfer-reviews': 'transferReviews',
 }
 
 /**

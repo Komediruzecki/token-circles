@@ -15,6 +15,7 @@ import { rowAsRead, ROWS_CHANGED, stillAsRead } from '../../../../../shared/rowG
 import {
   effectiveLinkSettings,
   readTransferDecision,
+  readTransferScanRequest,
   readTransferSectionDecision,
   TRANSFER_REVIEW_MESSAGES,
 } from '../../../../../shared/transferLinks'
@@ -24,6 +25,7 @@ import {
   heldRowsOfDecidedPair,
   heldRowWaitingItem,
   planReviewLink,
+  planStoredTransferScan,
   planUnlink,
   rebuiltRow,
   suggestedReviews,
@@ -32,6 +34,7 @@ import {
 } from '../../../../../shared/transferReviews'
 import { localToday } from '../../../utils/period'
 import { getLocalCurrency } from '../../api'
+import { ensureBaseCurrency } from '../baseCurrency'
 import {
   getDB,
   keepSourcesOfDeleted,
@@ -52,8 +55,12 @@ import type {
   ReviewLinkPlan,
   ReviewSource,
   ReviewTransaction,
+  StoredCandidateCategory,
+  StoredCandidateReview,
+  StoredCandidateSource,
   TransferDecisionResult,
   TransferReviewRow,
+  TransferScanResult,
   UnlinkHeldRows,
   UnlinkPlan,
   UnlinkResult,
@@ -354,6 +361,183 @@ export async function transferReviewsDecideAll(
     request.dryRun,
     false
   )
+}
+
+// ── POST /transfer-reviews/scan ──
+export async function transferReviewsScan(body: unknown, headers?: HeadersInit): Promise<Response> {
+  const pid = await writeProfileIdFromHeaders(headers)
+  const request = readTransferScanRequest(body)
+  const db = await getDB()
+  const rawTxns = ((await db.getAllFromIndex('transactions', 'by_profile', pid)) as Row[]).filter(
+    (t) => typeof t.id === 'number'
+  )
+  const asRead = new Map<number, RowAsRead>(
+    rawTxns.map((t) => [t.id as number, rowAsRead(t as Row & { id: number })])
+  )
+  const sources = (
+    (await db.getAllFromIndex(SOURCES_STORE, 'by_profile', pid)) as StoredCandidateSource[]
+  ).filter((s) => s.status === 'active' && typeof s.transaction_id === 'number')
+  const categories = (
+    (await db.getAllFromIndex('categories', 'by_profile', pid)) as Row[]
+  ).map<StoredCandidateCategory>((c) => ({
+    id: c.id as number,
+    name: String(c.name ?? ''),
+    exclude_from_totals: c.exclude_from_totals,
+  }))
+  const reviews = (await db.getAllFromIndex(
+    REVIEWS_STORE,
+    'by_profile',
+    pid
+  )) as StoredCandidateReview[]
+  const name = await accountNames(pid)
+  const spec = await localBankImportRules(pid)
+  const options = importOptionsWithRules(spec, {})
+  const settings = effectiveLinkSettings(options.handling)
+  const transferRules = resolveEffectiveRules(spec).transferRules
+  const defaultCurrency = await ensureBaseCurrency(undefined, false)
+
+  const plan = planStoredTransferScan({
+    transactions: rawTxns.map((t) => ({
+      ...asTransaction(t),
+      transfer_group_id: typeof t.transfer_group_id === 'string' ? t.transfer_group_id : null,
+    })),
+    sources,
+    categories,
+    reviews,
+    settings,
+    transferRules,
+    defaultCurrency,
+    accountName: name,
+    link: request.link,
+  })
+
+  if (request.dryRun) {
+    return json({
+      dry_run: true,
+      linked: plan.links.length,
+      opened: plan.reviews.length,
+      skipped: 0,
+      items_preview: plan.preview,
+    } satisfies TransferScanResult)
+  }
+
+  const now = new Date().toISOString()
+  let linked = 0
+  let opened = 0
+  let skipped = 0
+
+  if (plan.links.length > 0 || plan.reviews.length > 0) {
+    const tx = db.transaction(['transactions', SOURCES_STORE, REVIEWS_STORE], 'readwrite')
+    const txStore = tx.objectStore('transactions')
+    const sourceStore = tx.objectStore(SOURCES_STORE)
+    const reviewStore = tx.objectStore(REVIEWS_STORE)
+
+    for (const link of plan.links) {
+      const kept = (await txStore.get(link.keptId)) as Row | undefined
+      const other = (await txStore.get(link.otherId)) as Row | undefined
+      const unchanged =
+        stillAsRead(asRead.get(link.keptId)!, kept as (Row & { id: number }) | undefined) &&
+        stillAsRead(asRead.get(link.otherId)!, other as (Row & { id: number }) | undefined)
+      if (!kept || !other || !unchanged) {
+        tx.abort()
+        await tx.done.catch(() => undefined)
+        return json({ error: ROWS_CHANGED }, 409)
+      }
+      const tags = [
+        ...new Set([
+          ...(Array.isArray(kept.tag_ids) ? kept.tag_ids : []),
+          ...(Array.isArray(other.tag_ids) ? other.tag_ids : []),
+        ]),
+      ]
+      await txStore.put({ ...kept, ...link.kept, tag_ids: tags, updated_at: now })
+      for (const source of (await sourceStore
+        .index('by_transaction')
+        .getAll(link.otherId)) as Row[]) {
+        if (source.status !== 'active') continue
+        await sourceStore.put({ ...source, transaction_id: link.keptId, updated_at: now })
+      }
+      const existingLink = (await reviewStore.index('by_pair').get([pid, link.pairKey])) as
+        Row | undefined
+      if (!existingLink) {
+        await reviewStore.add({
+          profile_id: pid,
+          ...link.record,
+          created_at: now,
+          decided_at: now,
+        })
+      } else if (existingLink.status === 'dismissed') {
+        await reviewStore.put({
+          ...existingLink,
+          ...link.record,
+          decided_at: now,
+        })
+      }
+      for (const id of [link.keptId, link.otherId]) {
+        for (const index of ['by_first', 'by_second'] as const) {
+          for (const row of (await reviewStore.index(index).getAll(id)) as Row[]) {
+            if (row.status === 'open' && row.pair_key !== link.pairKey) {
+              await reviewStore.delete(row.id)
+            }
+          }
+        }
+      }
+      await txStore.delete(link.otherId)
+      await keepSourcesOfDeleted(sourceStore, [link.otherId])
+      await settleReviewsOfDeleted(reviewStore, [link.otherId])
+      linked += 1
+    }
+
+    for (const review of plan.reviews) {
+      const first = (await txStore.get(review.first_transaction_id)) as Row | undefined
+      const second = (await txStore.get(review.second_transaction_id)) as Row | undefined
+      const unchanged =
+        stillAsRead(
+          asRead.get(review.first_transaction_id)!,
+          first as (Row & { id: number }) | undefined
+        ) &&
+        stillAsRead(
+          asRead.get(review.second_transaction_id)!,
+          second as (Row & { id: number }) | undefined
+        )
+      if (!first || !second || !unchanged) {
+        skipped += 1
+        continue
+      }
+      const existing = (await reviewStore.index('by_pair').get([pid, review.pair_key])) as
+        Row | undefined
+      if (!existing) {
+        await reviewStore.add({
+          profile_id: pid,
+          status: 'open',
+          ...review,
+          created_at: now,
+          decided_at: null,
+        })
+        opened += 1
+      } else if (existing.status === 'dismissed') {
+        await reviewStore.put({
+          ...existing,
+          ...review,
+          status: 'open',
+          decided_at: null,
+        })
+        opened += 1
+      } else {
+        skipped += 1
+      }
+    }
+
+    await tx.done
+    if (linked > 0) await adapter.recomputeBalances(pid)
+  }
+
+  return json({
+    dry_run: false,
+    linked,
+    opened,
+    skipped,
+    items_preview: plan.preview,
+  } satisfies TransferScanResult)
 }
 
 // ---- Unlinking --------------------------------------------------------------------------------

@@ -1,5 +1,5 @@
-import { balanceOf, expectMoney, listTransactions } from '../helpers';
-import { expectOk, scenario } from '../types';
+import { balanceOf, expectMoney, listTransactions, transactionForm } from '../helpers';
+import { added, expectOk, scenario } from '../types';
 import type { ContractApi, Expect, Json } from '../types';
 import { account } from './accounts';
 import { profileList } from './profiles';
@@ -920,6 +920,236 @@ export const transferLinks = [
       const split = await back.post(`/api/transactions/${restored.id}/unlink`, {});
       expectOk(expect, split, 'POST /api/transactions/:id/unlink');
       expect(await listTransactions(back, expect)).toHaveLength(3);
+    }
+  ),
+
+  scenario(
+    'stored-row cleanup scan links clear pairs, opens reviews, exposes source_count, and honors dryRun',
+    async (api, expect) => {
+      const ids = await accountsFor(api, expect, [
+        'Checking',
+        'Jar',
+        'Savings',
+        'Pocket',
+        'Shared',
+      ]);
+      // Import existing rows with keep-both so all legs sit unlinked in the ledger:
+      // 1) Clear duplicate pair (Checking -> Jar, 1 day apart) -> auto-linkable
+      // 2) Late pair (Checking -> Savings, 4 days apart) -> review (pair)
+      // 3) Shape c card/wallet pair (Checking -> Pocket vs Checking -> Shared) -> review (card_wallet)
+      const rows = [
+        ['2026-03-02', 'Card payment', '-40.00', 'Jar', 'Checking', 'Expense', ''],
+        ['2026-03-01', 'Top-up from Checking', '40.00', 'Jar', 'Checking', 'Transfer', ''],
+        ['2026-07-01', 'To savings', '100.00', 'Savings', 'Checking', 'Transfer', ''],
+        ['2026-07-05', 'From checking', '100.00', 'Savings', 'Checking', 'Transfer', ''],
+        ['2026-04-01', 'Wallet**0000*', '25.00', 'Pocket', 'Checking', 'Transfer', ''],
+        ['2026-04-02', 'Top-up from Checking', '25.00', 'Shared', 'Checking', 'Transfer', ''],
+      ];
+      expect(
+        await run(api, expect, rows, {
+          importId: 'scan-seed',
+          handling: { mirroredMoves: 'keep-both' },
+        })
+      ).toMatchObject({ imported: 6, linked: 0, to_check: 0 });
+      // Also add a manual transaction with no imported source (source_count = 0).
+      const manualId = await added(
+        api,
+        expect,
+        '/api/transactions',
+        transactionForm({
+          description: 'Manual cash coffee',
+          amount: 5,
+          date: '2026-03-10',
+          account_id: ids.Checking,
+        })
+      );
+
+      // Dry-run preview writes nothing and reports exact counts + preview items.
+      const dry = await api.post('/api/transfer-reviews/scan', { dryRun: true });
+      expectOk(expect, dry, 'POST /api/transfer-reviews/scan (dryRun)');
+      expect(dry.body).toMatchObject({
+        dry_run: true,
+        linked: 1,
+        opened: 2,
+        skipped: 0,
+      });
+      expect(dry.body.items_preview).toHaveLength(3);
+      expect(await listTransactions(api, expect)).toHaveLength(7);
+      expect((await toCheck(api, expect)).items).toEqual([]);
+
+      // Dry-run with link: false opens clear pairs for review instead of auto-linking.
+      const reviewOnly = await api.post('/api/transfer-reviews/scan', {
+        dryRun: true,
+        link: false,
+      });
+      expectOk(expect, reviewOnly, 'POST /api/transfer-reviews/scan (link: false)');
+      expect(reviewOnly.body).toMatchObject({
+        dry_run: true,
+        linked: 0,
+        opened: 3,
+        skipped: 0,
+      });
+
+      // Real scan links the clear pair and opens the two review items.
+      const applied = await api.post('/api/transfer-reviews/scan', {});
+      expectOk(expect, applied, 'POST /api/transfer-reviews/scan');
+      expect(applied.body).toMatchObject({
+        dry_run: false,
+        linked: 1,
+        opened: 2,
+        skipped: 0,
+      });
+      expect(await listTransactions(api, expect)).toHaveLength(6);
+      const listedReviews = await toCheck(api, expect);
+      expect(listedReviews.counts).toEqual({ pair: 1, card_wallet: 1, waiting: 0 });
+
+      // Balances reflect the linked transfer accurately (Checking: 1000 - 40 - 5 - 200 - 50 = 705).
+      expectMoney(expect, await balanceOf(api, expect, ids.Jar), 40, 'Jar');
+
+      // source_count is exposed on both GET /api/transactions and GET /api/transactions/:id.
+      const allTxns = await listTransactions(api, expect);
+      const linkedTx = allTxns.find(
+        (t: Json) => t.description === 'Top-up from Checking' && t.transfer_account_id === ids.Jar
+      );
+      const singleImported = allTxns.find((t: Json) => t.description === 'To savings');
+      const manualTx = allTxns.find((t: Json) => t.id === manualId);
+      expect(linkedTx?.source_count).toBe(2);
+      expect(linkedTx?.transfer_date).toBe('2026-03-01');
+      expect(singleImported?.source_count).toBe(1);
+      expect(manualTx?.source_count).toBe(0);
+
+      for (const [id, expectedCount] of [
+        [linkedTx.id, 2],
+        [singleImported.id, 1],
+        [manualId, 0],
+      ] as const) {
+        const single = await api.get(`/api/transactions/${id}`);
+        expectOk(expect, single, `GET /api/transactions/${id}`);
+        expect(single.body.source_count).toBe(expectedCount);
+      }
+
+      // Running the scan again finds nothing new.
+      const again = await api.post('/api/transfer-reviews/scan', {});
+      expectOk(expect, again, 'POST /api/transfer-reviews/scan (idempotent)');
+      expect(again.body).toMatchObject({
+        dry_run: false,
+        linked: 0,
+        opened: 0,
+        skipped: 0,
+      });
+    }
+  ),
+
+  scenario(
+    'scan never re-proposes kept_apart pairs, and resurfaces changed dismissed pairs',
+    async (api, expect) => {
+      const ids = await accountsFor(api, expect, ['Checking', 'Jar', 'Savings']);
+      const rows = [
+        ['2026-10-01', 'To the jar', '70.00', 'Jar', 'Checking', 'Transfer', ''],
+        ['2026-10-05', 'From checking', '70.00', 'Jar', 'Checking', 'Transfer', ''],
+        ['2026-10-10', 'To savings', '80.00', 'Savings', 'Checking', 'Transfer', ''],
+        ['2026-10-14', 'From checking', '80.00', 'Savings', 'Checking', 'Transfer', ''],
+      ];
+      expect(await run(api, expect, rows)).toMatchObject({ imported: 4, to_check: 2 });
+      const items = (await toCheck(api, expect)).items as Json[];
+      const jarReview = items.find((i) => i.proposal.to_account_id === ids.Jar)!;
+      const savingsReview = items.find((i) => i.proposal.to_account_id === ids.Savings)!;
+
+      await decide(api, expect, jarReview.id, { action: 'keep_apart' });
+      await decide(api, expect, savingsReview.id, { action: 'dismiss' });
+      expect((await toCheck(api, expect)).items).toEqual([]);
+
+      // Unchanged pairs: neither kept_apart nor dismissed comes back on scan.
+      const unchanged = await api.post('/api/transfer-reviews/scan', {});
+      expectOk(expect, unchanged, 'POST /api/transfer-reviews/scan (unchanged)');
+      expect(unchanged.body).toMatchObject({ linked: 0, opened: 0, skipped: 0 });
+
+      // Edit the arriving leg date of BOTH pairs (still 3 days apart -> review window).
+      const jarSecondId = jarReview.rows[1].transaction_id as number;
+      const savingsSecondId = savingsReview.rows[1].transaction_id as number;
+      expectOk(
+        expect,
+        await api.put(
+          `/api/transactions/${jarSecondId}`,
+          transactionForm({
+            description: 'From checking',
+            type: 'transfer',
+            amount: 70,
+            date: '2026-10-04',
+            account_id: ids.Checking,
+            transfer_account_id: ids.Jar,
+          })
+        ),
+        'PUT jar second leg date'
+      );
+      expectOk(
+        expect,
+        await api.put(
+          `/api/transactions/${savingsSecondId}`,
+          transactionForm({
+            description: 'From checking',
+            type: 'transfer',
+            amount: 80,
+            date: '2026-10-13',
+            account_id: ids.Checking,
+            transfer_account_id: ids.Savings,
+          })
+        ),
+        'PUT savings second leg date'
+      );
+
+      // Re-scan: kept_apart stays silent forever; changed dismissed resurfaces as open!
+      const resurfaced = await api.post('/api/transfer-reviews/scan', {});
+      expectOk(expect, resurfaced, 'POST /api/transfer-reviews/scan (resurfaced)');
+      expect(resurfaced.body).toMatchObject({ dry_run: false, linked: 0, opened: 1, skipped: 0 });
+      const openNow = (await toCheck(api, expect)).items as Json[];
+      expect(openNow).toHaveLength(1);
+      expect(openNow[0]).toMatchObject({
+        id: savingsReview.id,
+        kind: 'pair',
+        proposal: {
+          to_account_id: ids.Savings,
+          date: '2026-10-10',
+          transfer_date: '2026-10-13',
+        },
+      });
+
+      // Dismiss again, edit into the 1-day window, and scan -> a dismissed pair never
+      // auto-links behind the user's back; it resurfaces as open with the updated proposal.
+      await decide(api, expect, savingsReview.id, { action: 'dismiss' });
+      expectOk(
+        expect,
+        await api.put(
+          `/api/transactions/${savingsSecondId}`,
+          transactionForm({
+            description: 'From checking',
+            type: 'transfer',
+            amount: 80,
+            date: '2026-10-11',
+            account_id: ids.Checking,
+            transfer_account_id: ids.Savings,
+          })
+        ),
+        'PUT savings second leg into 1-day window'
+      );
+      const resurfacedAgain = await api.post('/api/transfer-reviews/scan', {});
+      expectOk(expect, resurfacedAgain, 'POST /api/transfer-reviews/scan (resurface 1-day)');
+      expect(resurfacedAgain.body).toMatchObject({
+        dry_run: false,
+        linked: 0,
+        opened: 1,
+        skipped: 0,
+      });
+      const openAfter = (await toCheck(api, expect)).items as Json[];
+      expect(openAfter).toHaveLength(1);
+      expect(openAfter[0]).toMatchObject({
+        id: savingsReview.id,
+        proposal: {
+          to_account_id: ids.Savings,
+          date: '2026-10-10',
+          transfer_date: '2026-10-11',
+        },
+      });
     }
   ),
 ];

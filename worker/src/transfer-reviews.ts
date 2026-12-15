@@ -19,6 +19,7 @@ import {
   heldRowsOfDecidedPair,
   heldRowWaitingItem,
   planReviewLink,
+  planStoredTransferScan,
   planUnlink,
   rebuiltRow,
   suggestedReviews,
@@ -31,8 +32,13 @@ import type {
   ReviewLinkPlan,
   ReviewSource,
   ReviewTransaction,
+  ScanLinkPlan,
+  StoredCandidateCategory,
+  StoredCandidateReview,
+  StoredCandidateSource,
   TransferDecisionResult,
   TransferReviewRow,
+  TransferScanResult,
   UnlinkHeldRows,
   UnlinkPlan,
   UnlinkResult,
@@ -45,6 +51,7 @@ import type { RowAsRead } from '../../shared/rowGuard';
 import type {
   LinkSettings,
   TransferDecision,
+  TransferScanRequest,
   TransferSectionDecision,
 } from '../../shared/transferLinks';
 
@@ -447,6 +454,281 @@ export async function decideTransferSection(
     request.dryRun,
     false
   );
+}
+
+/**
+ * One auto-link from the stored-row cleanup scan, guarded like `linkStatements` so a concurrent
+ * edit to either row writes nothing and lets the caller return 409 ROWS_CHANGED.
+ */
+function scanLinkStatements(
+  DB: D1Database,
+  pid: number,
+  plan: ScanLinkPlan,
+  read: readonly RowAsRead[]
+): D1PreparedStatement[] {
+  const k = plan.kept;
+  const r = plan.record;
+  const guard = rowsStillAsRead(read, pid);
+  const other = rowsStillAsRead(
+    read.filter((row) => row.id === plan.otherId),
+    pid
+  );
+  return [
+    DB.prepare(
+      `UPDATE transaction_sources SET transaction_id = ?, updated_at = datetime('now')
+        WHERE transaction_id = ? AND profile_id = ? AND status = 'active' AND ${guard.sql}`
+    ).bind(plan.keptId, plan.otherId, pid, ...guard.binds),
+    DB.prepare(
+      `INSERT OR IGNORE INTO transaction_tags (transaction_id, tag_id)
+       SELECT ?, tag_id FROM transaction_tags WHERE transaction_id = ? AND ${guard.sql}`
+    ).bind(plan.keptId, plan.otherId, ...guard.binds),
+    DB.prepare(
+      `INSERT INTO transfer_reviews (profile_id, kind, status, first_transaction_id,
+          first_source_id, second_transaction_id, second_source_id, pair_key,
+          proposed_from_account_id, proposed_to_account_id, proposed_amount,
+          proposed_currency, proposed_date, proposed_transfer_date, proposed_description,
+          reason, detail, decided_at)
+        SELECT ?, 'pair', 'linked', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, datetime('now')
+         WHERE ${guard.sql}
+        ON CONFLICT(profile_id, pair_key) DO UPDATE SET
+          kind = 'pair',
+          status = 'linked',
+          first_transaction_id = excluded.first_transaction_id,
+          first_source_id = excluded.first_source_id,
+          second_transaction_id = excluded.second_transaction_id,
+          second_source_id = excluded.second_source_id,
+          proposed_from_account_id = excluded.proposed_from_account_id,
+          proposed_to_account_id = excluded.proposed_to_account_id,
+          proposed_amount = excluded.proposed_amount,
+          proposed_currency = excluded.proposed_currency,
+          proposed_date = excluded.proposed_date,
+          proposed_transfer_date = excluded.proposed_transfer_date,
+          proposed_description = excluded.proposed_description,
+          reason = '',
+          detail = excluded.detail,
+          decided_at = datetime('now')
+         WHERE transfer_reviews.status = 'dismissed'`
+    ).bind(
+      pid,
+      r.first_transaction_id,
+      r.first_source_id,
+      r.second_transaction_id,
+      r.second_source_id,
+      r.pair_key,
+      r.proposed_from_account_id,
+      r.proposed_to_account_id,
+      r.proposed_amount,
+      r.proposed_currency,
+      r.proposed_date,
+      r.proposed_transfer_date,
+      r.proposed_description,
+      r.detail,
+      ...guard.binds
+    ),
+    DB.prepare(
+      `DELETE FROM transfer_reviews
+        WHERE profile_id = ? AND status = 'open' AND pair_key <> ?
+          AND (first_transaction_id IN (?, ?) OR second_transaction_id IN (?, ?))
+          AND ${guard.sql}`
+    ).bind(pid, plan.pairKey, plan.keptId, plan.otherId, plan.keptId, plan.otherId, ...guard.binds),
+    DB.prepare(
+      `UPDATE transactions
+          SET type = 'transfer', account_id = ?, transfer_account_id = ?, category_id = NULL,
+              date = ?, transfer_date = ?, description = ?, notes = ?, reconciled = ?,
+              reconciled_at = ?, transfer_reconciled = ?, transfer_reconciled_at = ?,
+              updated_at = datetime('now')
+        WHERE id = ? AND profile_id = ? AND ${guard.sql}`
+    ).bind(
+      k.account_id,
+      k.transfer_account_id,
+      k.date,
+      k.transfer_date,
+      k.description,
+      k.notes,
+      k.reconciled,
+      k.reconciled_at,
+      k.transfer_reconciled,
+      k.transfer_reconciled_at,
+      plan.keptId,
+      pid,
+      ...guard.binds
+    ),
+    DB.prepare(
+      `DELETE FROM transactions
+        WHERE id = ? AND profile_id = ? AND ${other.sql}
+          AND EXISTS (SELECT 1 FROM transfer_reviews
+                       WHERE profile_id = ? AND pair_key = ? AND status = 'linked')`
+    ).bind(plan.otherId, pid, ...other.binds, pid, plan.pairKey),
+  ];
+}
+
+/**
+ * Cleanup pass over stored rows (`POST /api/transfer-reviews/scan`): links clear unique pairs
+ * under row guards (when `link` is true), opens review pairs, resurfaces dismissed pairs whose
+ * proposal changed, and never re-proposes kept_apart pairs.
+ */
+export async function scanTransferReviews(
+  DB: D1Database,
+  pid: number,
+  request: TransferScanRequest
+): Promise<Outcome<TransferScanResult>> {
+  const transactions = await db.all<StoredTransaction & { transfer_group_id?: string | null }>(
+    DB,
+    `SELECT ${TRANSACTION_COLUMNS}, transfer_group_id FROM transactions WHERE profile_id = ?`,
+    pid
+  );
+  const sources = await db.all<StoredCandidateSource>(
+    DB,
+    `SELECT id, transaction_id, side, status, raw_type, raw_account, raw_description,
+            raw_counterparty, raw_fingerprint, occurrence
+       FROM transaction_sources
+      WHERE profile_id = ? AND status = 'active' AND transaction_id IS NOT NULL`,
+    pid
+  );
+  const categories = await db.all<StoredCandidateCategory>(
+    DB,
+    'SELECT id, name, exclude_from_totals FROM categories WHERE profile_id = ?',
+    pid
+  );
+  const reviews = await db.all<StoredCandidateReview>(
+    DB,
+    `SELECT pair_key, status, proposed_from_account_id, proposed_to_account_id,
+            proposed_amount, proposed_currency, proposed_date, proposed_transfer_date
+       FROM transfer_reviews WHERE profile_id = ?`,
+    pid
+  );
+  const name = await accountNames(DB, pid);
+  const rules = await loadProfileBankImportRules(DB, pid);
+  const fromRules = importOptionsWithRules(rules.spec, {});
+  const settings = effectiveLinkSettings(fromRules.handling);
+  const defaultCurrency = await resolveProfileBaseCurrency(DB, pid, undefined, false);
+
+  const plan = planStoredTransferScan({
+    transactions,
+    sources,
+    categories,
+    reviews,
+    settings,
+    transferRules: rules.effective.transferRules,
+    defaultCurrency,
+    accountName: name,
+    link: request.link,
+  });
+
+  if (request.dryRun) {
+    return {
+      status: 200,
+      body: {
+        dry_run: true,
+        linked: plan.links.length,
+        opened: plan.reviews.length,
+        skipped: 0,
+        items_preview: plan.preview,
+      },
+    };
+  }
+
+  const txById = new Map(transactions.map((t) => [t.id, t]));
+  const appliedAccounts: number[] = [];
+  let linked = 0;
+  let opened = 0;
+  let skipped = 0;
+
+  for (const link of plan.links) {
+    const first = txById.get(link.keptId);
+    const second = txById.get(link.otherId);
+    if (!first || !second) {
+      skipped += 1;
+      continue;
+    }
+    const read = [rowAsRead(first), rowAsRead(second)];
+    const statements = scanLinkStatements(DB, pid, link, read);
+    if (!landed(await DB.batch(statements), statements.length - 1)) {
+      if (appliedAccounts.length > 0) await recomputeBalancesForAccounts(DB, appliedAccounts);
+      return { status: 409, body: { error: ROWS_CHANGED } };
+    }
+    linked += 1;
+    appliedAccounts.push(...link.accounts);
+  }
+
+  const reviewStatements: D1PreparedStatement[] = [];
+  for (const review of plan.reviews) {
+    const first = txById.get(review.first_transaction_id);
+    const second = txById.get(review.second_transaction_id);
+    if (!first || !second) {
+      skipped += 1;
+      continue;
+    }
+    const guard = rowsStillAsRead([rowAsRead(first), rowAsRead(second)], pid);
+    reviewStatements.push(
+      DB.prepare(
+        `INSERT INTO transfer_reviews (profile_id, kind, status, first_transaction_id,
+            first_source_id, second_transaction_id, second_source_id, pair_key,
+            proposed_from_account_id, proposed_to_account_id, proposed_amount,
+            proposed_currency, proposed_date, proposed_transfer_date, proposed_description,
+            reason, detail)
+          SELECT ?, ?, 'open', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+           WHERE ${guard.sql}
+          ON CONFLICT(profile_id, pair_key) DO UPDATE SET
+            kind = excluded.kind,
+            status = 'open',
+            first_transaction_id = excluded.first_transaction_id,
+            first_source_id = excluded.first_source_id,
+            second_transaction_id = excluded.second_transaction_id,
+            second_source_id = excluded.second_source_id,
+            proposed_from_account_id = excluded.proposed_from_account_id,
+            proposed_to_account_id = excluded.proposed_to_account_id,
+            proposed_amount = excluded.proposed_amount,
+            proposed_currency = excluded.proposed_currency,
+            proposed_date = excluded.proposed_date,
+            proposed_transfer_date = excluded.proposed_transfer_date,
+            proposed_description = excluded.proposed_description,
+            reason = excluded.reason,
+            detail = excluded.detail,
+            decided_at = NULL
+           WHERE transfer_reviews.status = 'dismissed'`
+      ).bind(
+        pid,
+        review.kind,
+        review.first_transaction_id,
+        review.first_source_id,
+        review.second_transaction_id,
+        review.second_source_id,
+        review.pair_key,
+        review.proposed_from_account_id,
+        review.proposed_to_account_id,
+        review.proposed_amount,
+        review.proposed_currency,
+        review.proposed_date,
+        review.proposed_transfer_date,
+        review.proposed_description,
+        review.reason,
+        review.detail,
+        ...guard.binds
+      )
+    );
+  }
+  const REVIEW_BATCH_SIZE = 25;
+  for (let i = 0; i < reviewStatements.length; i += REVIEW_BATCH_SIZE) {
+    const results = await DB.batch(reviewStatements.slice(i, i + REVIEW_BATCH_SIZE));
+    for (const res of results) {
+      if ((res.meta?.changes ?? 0) > 0) opened += 1;
+      else skipped += 1;
+    }
+  }
+
+  if (appliedAccounts.length > 0) await recomputeBalancesForAccounts(DB, appliedAccounts);
+
+  return {
+    status: 200,
+    body: {
+      dry_run: false,
+      linked,
+      opened,
+      skipped,
+      items_preview: plan.preview,
+    },
+  };
 }
 
 interface UnlinkContext {

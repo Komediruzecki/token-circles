@@ -718,6 +718,24 @@ export function readTransferSectionDecision(
   };
 }
 
+/** A cleanup scan over stored rows (`POST /api/transfer-reviews/scan`). */
+export interface TransferScanRequest {
+  dryRun: boolean;
+  /** True (default): auto-link unique clear pairs; false: open them for review instead. */
+  link: boolean;
+}
+
+export function readTransferScanRequest(body: unknown): TransferScanRequest {
+  const sent =
+    body && typeof body === 'object' && !Array.isArray(body)
+      ? (body as Record<string, unknown>)
+      : {};
+  return {
+    dryRun: sent.dryRun === true || sent.dry_run === true,
+    link: sent.link !== false,
+  };
+}
+
 /** Why a decision on a review item is refused. */
 export const TRANSFER_REVIEW_MESSAGES = {
   notFound: (id: number) => `This profile has no transfer to check with id ${id}.`,
