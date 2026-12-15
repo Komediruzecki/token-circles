@@ -258,28 +258,28 @@ export async function transactionsList(query: URLSearchParams): Promise<Response
     (query.get('net_transfers') === '1' || query.get('net_transfers') === 'true') && pids.length > 1
   const [rawTxns, cats, peopleRows, receipts, tagRows, sourceRows, allProfileTxns] =
     await Promise.all([
-    adapter.listTransactions(filters as Parameters<typeof adapter.listTransactions>[0]),
-    Promise.all(pids.map((p) => db.getAllFromIndex('categories', 'by_profile', p))).then((a) =>
-      a.flat()
-    ),
-    Promise.all(pids.map((p) => db.getAllFromIndex(PEOPLE_STORE, 'by_profile', p))).then(
-      (a) => a.flat() as PersonRecord[]
-    ),
-    Promise.all(pids.map((p) => db.getAllFromIndex('receipts', 'by_profile', p))).then((a) =>
-      a.flat()
-    ),
-    Promise.all(pids.map((p) => db.getAllFromIndex('tags', 'by_profile', p))).then(
-      (a) => a.flat() as Record<string, any>[]
-    ),
-    Promise.all(pids.map((p) => db.getAllFromIndex(SOURCES_STORE, 'by_profile', p))).then(
-      (a) => a.flat() as Record<string, any>[]
-    ),
-    needsNetting
-      ? Promise.all(pids.map((p) => db.getAllFromIndex('transactions', 'by_profile', p))).then(
-          (a) => a.flat() as Array<{ profile_id: number; transfer_group_id?: string | null }>
-        )
-      : Promise.resolve([]),
-  ])
+      adapter.listTransactions(filters as Parameters<typeof adapter.listTransactions>[0]),
+      Promise.all(pids.map((p) => db.getAllFromIndex('categories', 'by_profile', p))).then((a) =>
+        a.flat()
+      ),
+      Promise.all(pids.map((p) => db.getAllFromIndex(PEOPLE_STORE, 'by_profile', p))).then(
+        (a) => a.flat() as PersonRecord[]
+      ),
+      Promise.all(pids.map((p) => db.getAllFromIndex('receipts', 'by_profile', p))).then((a) =>
+        a.flat()
+      ),
+      Promise.all(pids.map((p) => db.getAllFromIndex('tags', 'by_profile', p))).then(
+        (a) => a.flat() as Record<string, any>[]
+      ),
+      Promise.all(pids.map((p) => db.getAllFromIndex(SOURCES_STORE, 'by_profile', p))).then(
+        (a) => a.flat() as Record<string, any>[]
+      ),
+      needsNetting
+        ? Promise.all(pids.map((p) => db.getAllFromIndex('transactions', 'by_profile', p))).then(
+            (a) => a.flat() as Array<{ profile_id: number; transfer_group_id?: string | null }>
+          )
+        : Promise.resolve([]),
+    ])
 
   const catMap = new Map(cats.map((c) => [c.id, c]))
   const personMap = new Map(peopleRows.map((p) => [p.id, p]))
@@ -773,6 +773,22 @@ export async function transactionsBulk(body: unknown, headers?: HeadersInit): Pr
             patch.person_id = null
             patch.loan_role = null
           }
+          if (patch.type === 'transfer' || patch.type === 'deduction') {
+            patch.person_id = null
+            patch.loan_role = null
+          } else if (
+            patch.type === 'income' &&
+            tx.loan_role === 'lent' &&
+            !('loan_role' in patch)
+          ) {
+            patch.loan_role = null
+          } else if (
+            patch.type === 'expense' &&
+            tx.loan_role === 'borrowed' &&
+            !('loan_role' in patch)
+          ) {
+            patch.loan_role = null
+          }
           const invariantError = transactionInvariantError({ ...tx, ...patch })
           if (invariantError) return json({ error: invariantError }, 400)
           const unlink =
@@ -908,11 +924,10 @@ export async function transactionsMarkLoan(
     (r) =>
       r.type === 'income' && !(typeof r.category_id === 'number' && loanCatIds.has(r.category_id))
   )
-  const [expenseLoanCatId, incomeLoanCatId, fallbackCurrency] = await Promise.all([
-    needsExpenseCat ? ensureLoanCategoryLocal(pid, 'expense') : Promise.resolve(null),
-    needsIncomeCat ? ensureLoanCategoryLocal(pid, 'income') : Promise.resolve(null),
-    ensureBaseCurrency(undefined, false),
-  ])
+  // Ensure expense then income loan categories sequentially so both get distinct non-clashing names.
+  const expenseLoanCatId = needsExpenseCat ? await ensureLoanCategoryLocal(pid, 'expense') : null
+  const incomeLoanCatId = needsIncomeCat ? await ensureLoanCategoryLocal(pid, 'income') : null
+  const fallbackCurrency = await ensureBaseCurrency(undefined, false)
 
   let inferredRoles: Map<number, LoanRole> | null = null
   if (!explicitRole && resolvedPerson) {

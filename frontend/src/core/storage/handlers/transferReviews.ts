@@ -38,6 +38,7 @@ import { ensureBaseCurrency } from '../baseCurrency'
 import {
   getDB,
   keepSourcesOfDeleted,
+  PEOPLE_STORE,
   REVIEWS_STORE,
   settleReviewsOfDeleted,
   SOURCES_STORE,
@@ -56,6 +57,7 @@ import type {
   ReviewSource,
   ReviewTransaction,
   StoredCandidateCategory,
+  StoredCandidatePerson,
   StoredCandidateReview,
   StoredCandidateSource,
   TransferDecisionResult,
@@ -390,6 +392,14 @@ export async function transferReviewsScan(body: unknown, headers?: HeadersInit):
     id: c.id as number,
     name: String(c.name ?? ''),
     exclude_from_totals: c.exclude_from_totals,
+    holds_loans: c.holds_loans,
+  }))
+  const people = (
+    (await db.getAllFromIndex(PEOPLE_STORE, 'by_profile', pid)) as Row[]
+  ).map<StoredCandidatePerson>((p) => ({
+    id: p.id as number,
+    name: String(p.name ?? ''),
+    name_key: typeof p.name_key === 'string' ? p.name_key : undefined,
   }))
   const reviews = (await db.getAllFromIndex(
     REVIEWS_STORE,
@@ -407,9 +417,11 @@ export async function transferReviewsScan(body: unknown, headers?: HeadersInit):
     transactions: rawTxns.map((t) => ({
       ...asTransaction(t),
       transfer_group_id: typeof t.transfer_group_id === 'string' ? t.transfer_group_id : null,
+      person_id: idOrNull(t.person_id),
     })),
     sources,
     categories,
+    people,
     reviews,
     settings,
     transferRules,
@@ -462,7 +474,14 @@ export async function transferReviewsScan(body: unknown, headers?: HeadersInit):
           ...(Array.isArray(other.tag_ids) ? other.tag_ids : []),
         ]),
       ]
-      await txStore.put({ ...kept, ...link.kept, tag_ids: tags, updated_at: now })
+      await txStore.put({
+        ...kept,
+        ...link.kept,
+        person_id: null,
+        loan_role: null,
+        tag_ids: tags,
+        updated_at: now,
+      })
       for (const source of (await sourceStore
         .index('by_transaction')
         .getAll(link.otherId)) as Row[]) {

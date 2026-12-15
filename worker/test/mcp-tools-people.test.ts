@@ -10,7 +10,7 @@ const USER_ID = 98510;
 const PROFILE_ID = 98511;
 let tokenSecret = '';
 
-async function callMcp(name: string, args: Record<string, unknown> = {}): Promise<any> {
+async function callMcpRaw(name: string, args: Record<string, unknown> = {}): Promise<any> {
   const res = await SELF.fetch('https://api.example.com/mcp', {
     method: 'POST',
     headers: {
@@ -24,7 +24,11 @@ async function callMcp(name: string, args: Record<string, unknown> = {}): Promis
       params: { name, arguments: args },
     }),
   });
-  return ((await res.json()) as any).result;
+  return res.json();
+}
+
+async function callMcp(name: string, args: Record<string, unknown> = {}): Promise<any> {
+  return (await callMcpRaw(name, args)).result;
 }
 
 const unwrap = (result: any): any => {
@@ -192,5 +196,47 @@ describe('MCP people ledger tools', () => {
     expect(afterMerge.people[0].balances).toEqual([
       expect.objectContaining({ currency: 'EUR', open: 65 }),
     ]);
+  });
+
+  it('rejects whitespace-only personName on get_person_rows and mark_loan_rows, and creates distinct loan categories for mixed rows', async () => {
+    await env.DB.batch([
+      env.DB.prepare(
+        "INSERT INTO transactions (id, profile_id, account_id, category_id, type, amount, amount_local, currency, date, description) VALUES (98545, ?, 98521, 98531, 'expense', 30, 30, 'EUR', '2026-05-01', 'Mixed out')"
+      ).bind(PROFILE_ID),
+      env.DB.prepare(
+        "INSERT INTO transactions (id, profile_id, account_id, category_id, type, amount, amount_local, currency, date, description) VALUES (98546, ?, 98521, 98531, 'income', 10, 10, 'EUR', '2026-05-02', 'Mixed in')"
+      ).bind(PROFILE_ID),
+      // Remove pre-seeded loan categories so mark_loan_rows has to create both sequentially.
+      env.DB.prepare('DELETE FROM categories WHERE id IN (98532, 98533)'),
+    ]);
+
+    const wsGet = await callMcpRaw('get_person_rows', { personName: '   ' });
+    expect(wsGet.result?.isError || wsGet.error).toBeTruthy();
+
+    const wsMark = await callMcpRaw('mark_loan_rows', {
+      transactionIds: [98545],
+      personName: '   ',
+      dryRun: true,
+    });
+    expect(wsMark.result?.isError || wsMark.error).toBeTruthy();
+
+    const mixed = unwrap(
+      await callMcp('mark_loan_rows', {
+        transactionIds: [98545, 98546],
+        personName: 'Maja',
+        dryRun: false,
+      })
+    );
+    expect(mixed.updated).toBe(2);
+
+    const loanCats = (
+      await env.DB.prepare(
+        'SELECT name, type FROM categories WHERE profile_id = ? AND holds_loans = 1 ORDER BY id'
+      )
+        .bind(PROFILE_ID)
+        .all<{ name: string; type: string }>()
+    ).results;
+    expect(loanCats).toHaveLength(2);
+    expect(new Set(loanCats.map((c) => c.name.toLowerCase())).size).toBe(2);
   });
 });

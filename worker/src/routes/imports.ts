@@ -823,16 +823,20 @@ export async function executeImport(
   const madePersonIds = new Map<string, number>();
   const createdPeopleNames: string[] = [];
   if (plan.people.length > 0) {
-    const insertResults = await DB.batch(
-      plan.people.map((p) =>
-        DB.prepare(
-          'INSERT OR IGNORE INTO people (profile_id, name, name_key, note) VALUES (?, ?, ?, ?)'
-        ).bind(pid, p.name, p.key, '')
-      )
-    );
-    plan.people.forEach((p, idx) => {
-      if ((insertResults[idx]?.meta?.changes ?? 0) > 0) createdPeopleNames.push(p.name);
-    });
+    const PERSON_BATCH = 80;
+    for (let offset = 0; offset < plan.people.length; offset += PERSON_BATCH) {
+      const slice = plan.people.slice(offset, offset + PERSON_BATCH);
+      const insertResults = await DB.batch(
+        slice.map((p) =>
+          DB.prepare(
+            'INSERT OR IGNORE INTO people (profile_id, name, name_key, note) VALUES (?, ?, ?, ?)'
+          ).bind(pid, p.name, p.key, '')
+        )
+      );
+      slice.forEach((p, idx) => {
+        if ((insertResults[idx]?.meta?.changes ?? 0) > 0) createdPeopleNames.push(p.name);
+      });
+    }
     const afterPeople = await db.all<{ id: number; name_key: string }>(
       DB,
       'SELECT id, name_key FROM people WHERE profile_id = ?',

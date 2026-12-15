@@ -172,4 +172,15 @@ describe('shared/peopleLedger', () => {
     })
     expect(computePeopleLoansNetWorth(emptySummary)).toBeUndefined()
   })
+
+  it('caps extracted import person names at PERSON_NAME_MAX (120 chars)', () => {
+    const longName = `${'A'.repeat(115)}     ${'B'.repeat(40)}`
+    const extracted = extractLoanPersonName({
+      type: 'expense',
+      beneficiary: longName,
+    })
+    expect(extracted).not.toBeNull()
+    expect(extracted!.length).toBeLessThanOrEqual(120)
+    expect(extracted).toBe('A'.repeat(115))
+  })
 })

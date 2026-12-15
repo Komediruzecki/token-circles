@@ -28,7 +28,7 @@ import {
   namesOneRow,
   remapCheckedPeriodDetail,
 } from '../../shared/checkedPeriod';
-import { personNameKey } from '../../shared/peopleLedger';
+import { personNameKey, readLoanRole } from '../../shared/peopleLedger';
 
 /**
  * A review item's detail with its ids moved to the restored ones: the accounts a card top-up could
@@ -438,10 +438,13 @@ function validateBackup(data: NormalizedBackup): Map<number, Uint8Array> {
   const receiptIds = uniqueIds(data.receipts, 'receipts');
 
   const personNames = new Set<string>();
+  const personProfileById = new Map<number, number>();
   data.people.forEach((row, index) => {
     const name = String(row.name ?? '').trim();
     if (!name) throw new HttpError(422, `people[${index}].name is required`);
-    const key = JSON.stringify([Number(row.profile_id), personNameKey(name)]);
+    const pid = Number(row.profile_id);
+    personProfileById.set(Number(row.id), pid);
+    const key = JSON.stringify([pid, personNameKey(name)]);
     if (personNames.has(key)) {
       throw new HttpError(422, `Duplicate person "${name}" in profile ${row.profile_id}`);
     }
@@ -457,6 +460,19 @@ function validateBackup(data: NormalizedBackup): Map<number, Uint8Array> {
     requireReference(row, 'transfer_account_id', accountIds, `transactions[${index}]`);
     requireReference(row, 'receipt_id', receiptIds, `transactions[${index}]`);
     requireReference(row, 'person_id', personIds, `transactions[${index}]`);
+    if (row.person_id !== null && row.person_id !== undefined && row.person_id !== '') {
+      const personId = numericId(row.person_id, `transactions[${index}].person_id`);
+      if (personProfileById.get(personId) !== Number(row.profile_id)) {
+        throw new HttpError(
+          422,
+          `transactions[${index}].person_id references person ${personId} in another profile`
+        );
+      }
+    }
+    const parsedLoanRole = readLoanRole(row.loan_role);
+    if ('error' in parsedLoanRole) {
+      throw new HttpError(422, `transactions[${index}].loan_role: ${parsedLoanRole.error}`);
+    }
   });
   data.budgets.forEach((row, index) =>
     requireReference(row, 'category_id', categoryIds, `budgets[${index}]`, false)
@@ -989,19 +1005,40 @@ export async function restoreBackup(
       profile_id: mapped(profileMap, row.profile_id, `${context}.profile_id`, false),
     });
 
-    const categoryMap = await insertMappedRows('categories', data.categories, (row, index) => ({
-      ...withProfile(row, `categories[${index}]`),
-      parent_id: null,
-    }));
+    const truthyFlag = (value: unknown): boolean =>
+      value === true || value === 1 || value === '1' || value === 'true';
+
+    const categoryMap = await insertMappedRows('categories', data.categories, (row, index) => {
+      const holdsLoans = truthyFlag(row.holds_loans);
+      return {
+        ...withProfile(row, `categories[${index}]`),
+        parent_id: null,
+        holds_loans: holdsLoans ? 1 : 0,
+        exclude_from_totals: holdsLoans || truthyFlag(row.exclude_from_totals) ? 1 : 0,
+      };
+    });
+    const seenLinkedByProfile = new Map<number, Set<number>>();
     const personMap = await insertMappedRows('people', data.people, (row, index) => {
+      const base = withProfile(row, `people[${index}]`);
+      const newProfileId = base.profile_id as number;
       const name = String(row.name ?? '').trim();
       const oldLinked = row.linked_profile_id;
-      const linkedProfileId =
+      let linkedProfileId =
         oldLinked === null || oldLinked === undefined || oldLinked === ''
           ? null
           : (profileMap.get(Number(oldLinked)) ?? null);
+      if (linkedProfileId === newProfileId) linkedProfileId = null;
+      if (linkedProfileId !== null) {
+        let seen = seenLinkedByProfile.get(newProfileId);
+        if (!seen) {
+          seen = new Set<number>();
+          seenLinkedByProfile.set(newProfileId, seen);
+        }
+        if (seen.has(linkedProfileId)) linkedProfileId = null;
+        else seen.add(linkedProfileId);
+      }
       return {
-        ...withProfile(row, `people[${index}]`),
+        ...base,
         name,
         name_key: personNameKey(name),
         note: typeof row.note === 'string' ? row.note : '',
@@ -1070,7 +1107,10 @@ export async function restoreBackup(
             `transactions[${index}].transfer_account_id`
           ),
           person_id: mapped(personMap, row.person_id, `transactions[${index}].person_id`),
-          loan_role: row.loan_role ?? null,
+          loan_role: (() => {
+            const parsed = readLoanRole(row.loan_role);
+            return 'value' in parsed ? parsed.value : null;
+          })(),
           transfer_group_id: newGroupId ?? null,
           transfer_role: newGroupId ? (row.transfer_role ?? null) : null,
           receipt_id: null,

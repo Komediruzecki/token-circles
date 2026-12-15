@@ -47,7 +47,7 @@ defineTool({
     .object({
       ...profileArg,
       personId: z.number().int().positive().optional(),
-      personName: z.string().min(1).max(120).optional(),
+      personName: z.string().trim().min(1).max(120).optional(),
       unnamed: z.literal(true).optional(),
     })
     .strict()
@@ -93,7 +93,7 @@ defineTool({
       ...profileArg,
       transactionIds: z.array(z.number().int().positive()).min(1).max(500),
       personId: z.number().int().positive().optional(),
-      personName: z.string().min(1).max(120).optional(),
+      personName: z.string().trim().min(1).max(120).optional(),
       loanRole: z.enum(LOAN_ROLES).optional(),
       dryRun: z.boolean().default(true),
     })
@@ -241,10 +241,12 @@ defineTool({
 
     const needsExpenseCat = rows.some((r) => r.type === 'expense' && !r.category_holds_loans);
     const needsIncomeCat = rows.some((r) => r.type === 'income' && !r.category_holds_loans);
-    const [expenseCatId, incomeCatId] = await Promise.all([
-      needsExpenseCat ? ensureLoanCategory(c.env.DB, profileId, 'expense') : Promise.resolve(null),
-      needsIncomeCat ? ensureLoanCategory(c.env.DB, profileId, 'income') : Promise.resolve(null),
-    ]);
+    const expenseCatId = needsExpenseCat
+      ? await ensureLoanCategory(c.env.DB, profileId, 'expense')
+      : null;
+    const incomeCatId = needsIncomeCat
+      ? await ensureLoanCategory(c.env.DB, profileId, 'income')
+      : null;
 
     const affectedCats = new Set<number>();
     const stmts: D1PreparedStatement[] = [];

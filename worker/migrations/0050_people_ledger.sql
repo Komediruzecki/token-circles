@@ -23,6 +23,7 @@ CREATE TABLE IF NOT EXISTS people (
   UNIQUE (profile_id, name_key)
 );
 CREATE INDEX IF NOT EXISTS idx_people_profile ON people(profile_id);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_people_profile_linked ON people(profile_id, linked_profile_id) WHERE linked_profile_id IS NOT NULL;
 
 ALTER TABLE categories ADD COLUMN holds_loans INTEGER NOT NULL DEFAULT 0;
 

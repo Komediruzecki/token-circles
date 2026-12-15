@@ -223,6 +223,8 @@ export interface LinkCandidate {
   categoryExcluded: boolean;
   /** That category holds money lent or borrowed (`holds_loans = 1`). */
   categoryLoan?: boolean;
+  /** Folded person key when a loan row names a person; distinct named people never pair. */
+  personKey?: string | null;
   /** Its text has a transfer keyword, an own account or a card fragment from the transfer rules. */
   transferSignal: boolean;
   /** PR 2's keep order, smaller first: in the app, books both accounts, typed Transfer, date. */
@@ -400,11 +402,16 @@ function edgeOf(a: LinkCandidate, b: LinkCandidate, gap: number): Edge | null {
   const sameCategory = out.category !== null && out.category === into.category;
   const excluded = sameCategory && out.categoryExcluded && into.categoryExcluded;
   const bothLoan = Boolean(out.categoryLoan && into.categoryLoan);
-  if (sameCategory && !excluded && !bothLoan) {
+  if (bothLoan && out.personKey && into.personKey && out.personKey !== into.personKey) {
+    return null;
+  }
+  const sameLoanCategory = sameCategory && bothLoan;
+  if (sameCategory && !excluded && !sameLoanCategory) {
     return { a, b, shape: 'a', gap, linkable: false, sharedCategory: true };
   }
   const bothNone = out.category === null && into.category === null;
-  const signal = out.transferSignal || into.transferSignal || bothNone || excluded || bothLoan;
+  const signal =
+    out.transferSignal || into.transferSignal || bothNone || excluded || sameLoanCategory;
   if (!signal) return null;
   return { a, b, shape: 'a', gap, linkable: true, sharedCategory: false };
 }

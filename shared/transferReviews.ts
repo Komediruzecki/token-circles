@@ -16,6 +16,7 @@
 import { SUB_ACCOUNT_CATEGORY } from './bankImport/subAccounts';
 import { isTransfer, resolveCounterpart } from './bankImport/transferRules';
 import { readImportDate } from './importDate';
+import { personNameKey } from './peopleLedger';
 import { sourceCurrencyOf } from './transactionSources';
 import {
   linkedDescription,
@@ -978,6 +979,7 @@ export interface StoredCandidateTransaction {
   account_id?: number | null;
   transfer_account_id?: number | null;
   category_id?: number | null;
+  person_id?: number | null;
   notes?: unknown;
   transfer_date?: unknown;
   transfer_group_id?: unknown;
@@ -1007,6 +1009,13 @@ export interface StoredCandidateCategory {
   name: string;
   exclude_from_totals?: unknown;
   holds_loans?: unknown;
+}
+
+/** A stored person as stored-row matching reads it. */
+export interface StoredCandidatePerson {
+  id: number;
+  name: string;
+  name_key?: string;
 }
 
 /** A stored review or decision as stored-row matching reads it. */
@@ -1049,6 +1058,7 @@ export function storedLinkCandidates<
   transactions: ReadonlyArray<T>;
   sources: ReadonlyArray<S>;
   categories: ReadonlyArray<StoredCandidateCategory>;
+  people?: ReadonlyArray<StoredCandidatePerson>;
   transferRules: TransferRuleSet | null;
   defaultCurrency: string;
   /** Optional inclusive day-number window (`linkDayNumber`). Absent: every stored row. */
@@ -1058,6 +1068,11 @@ export function storedLinkCandidates<
   byRef: Map<string, { transaction: T; source: S }>;
 } {
   const categoryById = new Map(args.categories.map((category) => [category.id, category]));
+  const personKeyById = new Map<number, string>();
+  for (const person of args.people ?? []) {
+    const key = person.name_key || personNameKey(person.name);
+    if (key) personKeyById.set(person.id, key);
+  }
   const excludedNames = new Set<string>();
   const loanNames = new Set<string>();
   for (const category of args.categories) {
@@ -1131,6 +1146,11 @@ export function storedLinkCandidates<
         ? ''
         : (categoryById.get(stored.category_id)?.name ?? '');
     const category = keyText(categoryName) || null;
+    const storedLoan = category !== null && loanNames.has(category);
+    const storedPersonKey =
+      storedLoan && typeof stored.person_id === 'number'
+        ? (personKeyById.get(stored.person_id) ?? null)
+        : null;
     const ref = `t${stored.id}`;
     candidates.push({
       ref,
@@ -1154,7 +1174,8 @@ export function storedLinkCandidates<
       text: keyText(source.raw_description),
       category,
       categoryExcluded: category !== null && excludedNames.has(category),
-      categoryLoan: category !== null && loanNames.has(category),
+      categoryLoan: storedLoan,
+      personKey: storedPersonKey,
       transferSignal:
         category === heldKey || signalled(stored.description, source.raw_counterparty),
       rank: [0, kind === 'move' ? 0 : 1, rawType === 'transfer' ? 0 : 1, day, stored.id],
@@ -1286,6 +1307,7 @@ export function planStoredTransferScan<
   transactions: ReadonlyArray<T>;
   sources: ReadonlyArray<S>;
   categories: ReadonlyArray<StoredCandidateCategory>;
+  people?: ReadonlyArray<StoredCandidatePerson>;
   reviews: ReadonlyArray<StoredCandidateReview>;
   settings: LinkSettings;
   transferRules: TransferRuleSet | null;
@@ -1299,6 +1321,7 @@ export function planStoredTransferScan<
     transactions: args.transactions,
     sources: args.sources,
     categories: args.categories,
+    people: args.people,
     transferRules: args.transferRules,
     defaultCurrency: args.defaultCurrency,
   });

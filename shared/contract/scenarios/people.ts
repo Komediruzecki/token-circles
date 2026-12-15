@@ -737,4 +737,238 @@ export const people = [
       expectMoney(expect, dash.body.totalIncome, 60, 'ordinary Reimbursements stays in income');
     }
   ),
+
+  // C1 regression: marking mixed expense + income rows on a profile with no loan categories creates
+  // two distinct non-clashing category names (never duplicate 'Borrowed').
+  scenario(
+    'marking mixed expense and income rows as a loan creates distinct non-clashing loan categories',
+    async (api, expect) => {
+      const acc = await account(api, expect, 'Checking', 1000);
+      const food = await addCategory(api, expect, 'Dining', 'expense');
+      const misc = await addCategory(api, expect, 'Misc Income', 'income');
+
+      const outTx = await addTransaction(api, expect, {
+        type: 'expense',
+        description: 'Lent dinner',
+        amount: 60,
+        currency: 'EUR',
+        date: '2026-05-01',
+        account_id: acc,
+        category_id: food,
+      });
+      const inTx = await addTransaction(api, expect, {
+        type: 'income',
+        description: 'Repaid dinner',
+        amount: 25,
+        currency: 'EUR',
+        date: '2026-05-03',
+        account_id: acc,
+        category_id: misc,
+      });
+
+      const marked = await api.post('/api/transactions/mark-loan', {
+        ids: [outTx, inTx],
+        person_name: 'Nora',
+      });
+      expectOk(expect, marked, 'POST /api/transactions/mark-loan (mixed expense + income)');
+      expect(marked.body.updated).toBe(2);
+
+      const cats = await api.get('/api/categories');
+      expectOk(expect, cats, 'GET /api/categories');
+      const loanCats = (cats.body as Json[]).filter((c) => Boolean(c.holds_loans));
+      expect(loanCats).toHaveLength(2);
+      const names = loanCats.map((c) => String(c.name).trim().toLowerCase());
+      expect(new Set(names).size).toBe(2);
+      expect(loanCats.every((c) => Boolean(c.exclude_from_totals))).toBe(true);
+    }
+  ),
+
+  // C2 regression: two unrelated loan rows on two own accounts (different loan categories or
+  // distinct people, same amount and same date) are never auto-linked into an own-account transfer.
+  scenario(
+    'unrelated loan rows for distinct people across own accounts do not auto-link as a transfer',
+    async (api, expect) => {
+      await account(api, expect, 'Checking', 1000);
+      await account(api, expect, 'Savings', 1000);
+
+      const res = await api.post('/api/import/execute', {
+        rows: [
+          [
+            '2026-05-05',
+            'Transfer to Alice',
+            '-80.00',
+            'Loans Out',
+            'Checking',
+            'Expense',
+            'Alice',
+            '',
+          ],
+          ['2026-05-05', 'Transfer from Bob', '80.00', 'Loans In', 'Savings', 'Income', '', 'Bob'],
+        ],
+        mapping: {
+          date: 0,
+          description: 1,
+          amount: 2,
+          category: 3,
+          means_of_payment: 4,
+          type: 5,
+          beneficiary: 6,
+          payor: 7,
+        },
+        categoryTypes: {
+          Checking: 'account',
+          Savings: 'account',
+          'Loans Out': 'loan',
+          'Loans In': 'loan',
+        },
+        pickedCategoryTypes: ['Loans Out', 'Loans In'],
+        defaultCurrency: 'EUR',
+      });
+      expectOk(expect, res, 'POST /api/import/execute (distinct people loan rows)');
+      expect(res.body.imported).toBe(2);
+
+      const txs = await listTransactions(api, expect);
+      expect(txs).toHaveLength(2);
+      expect(txs.every((t) => t.type !== 'transfer')).toBe(true);
+
+      const summary = await api.get('/api/people');
+      expectOk(expect, summary, 'GET /api/people');
+      const people = summary.body.people as Json[];
+      expect(people).toHaveLength(2);
+      const alice = people.find((p) => p.name === 'Alice');
+      const bob = people.find((p) => p.name === 'Bob');
+      expect(alice?.balances).toEqual([expect.objectContaining({ currency: 'EUR', open: 80 })]);
+      expect(bob?.balances).toEqual([expect.objectContaining({ currency: 'EUR', open: -80 })]);
+    }
+  ),
+
+  // M1 regression: bulk-changing type flips clear incompatible loan_role so single-row edits work.
+  scenario(
+    'bulk-changing transaction type clears incompatible loan roles on loan rows',
+    async (api, expect) => {
+      const acc = await account(api, expect, 'Checking', 1000);
+      const loanCat = await addLoanCategory(api, expect, 'Friend Loans', 'expense');
+      const person = await api.post('/api/people', { name: 'Luka' });
+      expectOk(expect, person, 'POST /api/people');
+      const lukaId = Number(person.body.id);
+
+      const lentTx = await addTransaction(api, expect, {
+        type: 'expense',
+        description: 'Lent cash',
+        amount: 40,
+        currency: 'EUR',
+        date: '2026-05-02',
+        account_id: acc,
+        category_id: loanCat,
+        person_id: lukaId,
+        loan_role: 'lent',
+      });
+
+      const bulkToIncome = await api.put('/api/transactions/bulk', {
+        action: 'update',
+        ids: [lentTx],
+        data: { type: 'income' },
+      });
+      expectOk(expect, bulkToIncome, 'PUT /api/transactions/bulk (expense -> income)');
+
+      const afterFlip = await api.get(`/api/transactions/${lentTx}`);
+      expectOk(expect, afterFlip, 'GET /api/transactions/:id after bulk flip');
+      expect(afterFlip.body.type).toBe('income');
+      expect(afterFlip.body.loan_role ?? null).toBeNull();
+
+      // Subsequent single-row edit must succeed (not fail 400 on stale 'lent' role).
+      const singleEdit = await api.put(`/api/transactions/${lentTx}`, {
+        notes: 'Verified direction',
+      });
+      expectOk(expect, singleEdit, 'PUT /api/transactions/:id after bulk flip');
+
+      // Now set borrowed and bulk-flip back to expense -> 'borrowed' is cleared too.
+      expectOk(
+        expect,
+        await api.put(`/api/transactions/${lentTx}`, { loan_role: 'borrowed' }),
+        'set borrowed'
+      );
+      expectOk(
+        expect,
+        await api.put('/api/transactions/bulk', {
+          action: 'update',
+          ids: [lentTx],
+          data: { type: 'expense' },
+        }),
+        'PUT /api/transactions/bulk (income -> expense)'
+      );
+      const afterSecondFlip = await api.get(`/api/transactions/${lentTx}`);
+      expectOk(expect, afterSecondFlip, 'GET /api/transactions/:id after second flip');
+      expect(afterSecondFlip.body.loan_role ?? null).toBeNull();
+    }
+  ),
+
+  // M3 regression: importing an older historical loan after a later repayment interleaves
+  // chronologically so the earlier expense infers 'lent' rather than 'repaid'.
+  scenario(
+    'importing an older loan after a later repayment infers lent chronologically',
+    async (api, expect) => {
+      const acc = await account(api, expect, 'Checking', 1000);
+      const loanCat = await addLoanCategory(api, expect, 'Borrowed', 'income');
+      const anaRes = await api.post('/api/people', { name: 'Ana' });
+      expectOk(expect, anaRes, 'POST /api/people');
+      const anaId = Number(anaRes.body.id);
+
+      // Later repayment already stored on May 10.
+      await addTransaction(api, expect, {
+        type: 'income',
+        description: 'Payback from Ana',
+        amount: 50,
+        currency: 'EUR',
+        date: '2026-05-10',
+        account_id: acc,
+        category_id: loanCat,
+        person_id: anaId,
+        loan_role: 'repaid',
+      });
+
+      // Now import the older May 1 original loan of €50 out to Ana.
+      const res = await api.post('/api/import/execute', {
+        rows: [
+          [
+            '2026-05-01',
+            'Original loan to Ana',
+            '-50.00',
+            'Borrowed',
+            'Checking',
+            'Expense',
+            'Ana',
+            '',
+          ],
+        ],
+        mapping: {
+          date: 0,
+          description: 1,
+          amount: 2,
+          category: 3,
+          means_of_payment: 4,
+          type: 5,
+          beneficiary: 6,
+          payor: 7,
+        },
+        categoryTypes: { Checking: 'account', Borrowed: 'loan' },
+        pickedCategoryTypes: ['Borrowed'],
+        defaultCurrency: 'EUR',
+      });
+      expectOk(expect, res, 'POST /api/import/execute (historical earlier loan)');
+      expect(res.body.imported).toBe(1);
+
+      const ledger = await api.get(`/api/people/${anaId}/rows`);
+      expectOk(expect, ledger, 'GET /api/people/:id/rows');
+      const rows = ledger.body.rows as Json[];
+      expect(rows).toHaveLength(2);
+      expect(rows[0].date).toBe('2026-05-01');
+      expect(rows[0].loan_role).toBe('lent');
+      expect(rows[0].flag).toBeNull();
+      expect(rows[1].date).toBe('2026-05-10');
+      expect(rows[1].loan_role).toBe('repaid');
+      expect(rows[1].flag).toBeNull();
+      expect(ledger.body.balances).toEqual([]);
+    }
+  ),
 ];

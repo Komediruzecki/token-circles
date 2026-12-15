@@ -3,7 +3,17 @@
  * on mobile (<= 768px), matching AccountDetailDrawer 1:1. Handles Add, Edit, Copy/Duplicate, and
  * read-only inspection of foreign-profile or view-only entries.
  */
-import { createMemo, createSignal, For, Match, onCleanup, Show, Switch } from 'solid-js'
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  For,
+  Match,
+  on,
+  onCleanup,
+  Show,
+  Switch,
+} from 'solid-js'
 import { formatDate } from '../../../../shared/dateFormat'
 import ConfirmButton from '../../components/ConfirmButton'
 import { Field, FormNotice, SubmitButton } from '../../components/form'
@@ -96,6 +106,19 @@ export default function TransactionDetailDrawer(props: TransactionDetailDrawerPr
   const isEditing = () => props.mode === 'edit' && props.transaction !== null
   const currentType = () => props.txForm.values.type
   const [creatingPerson, setCreatingPerson] = createSignal(false)
+
+  createEffect(
+    on(
+      () =>
+        [props.mode, props.transaction?.id, currentType(), props.txForm.values.person_id] as const,
+      ([mode, txId, type, personId], prev) => {
+        if (!prev) return
+        if (personId !== null || mode !== prev[0] || txId !== prev[1] || type !== prev[2]) {
+          setCreatingPerson(false)
+        }
+      }
+    )
+  )
 
   const selectedCategory = createMemo(() => {
     const id = props.txForm.values.category_id

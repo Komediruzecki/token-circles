@@ -1425,7 +1425,6 @@ export class ApiClient {
     updated: number
     person_id: number | null
     person_name: string | null
-    created_person: boolean
   }> {
     return this.request('/transactions/mark-loan', undefined, {
       method: 'POST',

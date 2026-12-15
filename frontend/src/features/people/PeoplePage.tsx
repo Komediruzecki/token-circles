@@ -8,7 +8,7 @@
  *   #people/unnamed   -> loan rows without a person name (per-row and bulk naming)
  *   #people/:id       -> one person's chronological ledger and actions
  */
-import { createEffect, createMemo, createSignal, For, onCleanup, onMount, Show } from 'solid-js'
+import { createMemo, createSignal, For, onCleanup, onMount, Show } from 'solid-js'
 import { formatDate } from '../../../../shared/dateFormat'
 import {
   formatPersonBalancePhrase,
@@ -23,11 +23,12 @@ import { plainMessage } from '../../core/apiError'
 import { activeProfileId } from '../../core/apiProfileScope'
 import { useAppState } from '../../core/appStore'
 import { showConfirm } from '../../core/confirmStore'
+import { convertToBase } from '../../core/currency'
 import { entityVersion } from '../../core/dataVersions'
 import { hashRouteName } from '../../core/hashRoute'
 import { signalPageReady } from '../../core/pageTransition'
 import { refetchOnActive } from '../../core/pageVisibility'
-import { activeIsReadOnly } from '../../core/profileAccess'
+import { activeIsReadOnly, isTotalsOnly } from '../../core/profileAccess'
 import { rowsOfProfile } from '../../core/quickEntryLists'
 import { stickyPeriodBar } from '../../core/uiPrefs'
 import { useSheetViewport } from '../../core/visualViewport'
@@ -194,6 +195,9 @@ export default function PeoplePage() {
     }
   }
 
+  // Reset detail route back to list before loading when switching profiles so stale person IDs
+  // from another profile never trigger a transient 404 fetch.
+  let prevProfileVersion = state.profileVersion
   refetchOnActive(
     'people',
     () =>
@@ -205,19 +209,16 @@ export default function PeoplePage() {
         route(),
       ] as const,
     () => {
+      if (state.profileVersion !== prevProfileVersion) {
+        prevProfileVersion = state.profileVersion
+        if (route().view === 'detail') {
+          navigateTo('#people')
+          return
+        }
+      }
       void loadView()
     }
   )
-
-  // Reset detail route back to list when switching profiles so stale IDs from another profile don't 404.
-  let prevProfileVersion = state.profileVersion
-  createEffect(() => {
-    const pv = state.profileVersion
-    if (pv !== prevProfileVersion) {
-      prevProfileVersion = pv
-      if (route().view === 'detail') navigateTo('#people')
-    }
-  })
 
   const openPeople = createMemo(() => (summary()?.people ?? []).filter((p) => p.is_open))
   const settledPeople = createMemo(() => (summary()?.people ?? []).filter((p) => !p.is_open))
@@ -229,7 +230,7 @@ export default function PeoplePage() {
 
   const linkableProfiles = createMemo(() => {
     const currentId = activeProfileId()
-    return state.profiles.filter((p) => p.id !== currentId)
+    return state.profiles.filter((p) => p.id !== currentId && !isTotalsOnly(p))
   })
 
   const otherPeopleForMerge = createMemo(() => {
@@ -403,8 +404,14 @@ export default function PeoplePage() {
     const d = detail()
     if (!d) return
     const primaryBalance = d.balances[0] ?? null
-    const defaultCur = primaryBalance?.currency || getLocalCurrency()
-    const defaultAcc = accounts()[0]?.id
+    const baseCur = getLocalCurrency()
+    const preferredCur = primaryBalance?.currency?.toUpperCase() || null
+    const matchedAcc =
+      (preferredCur
+        ? accounts().find((a) => (a.currency || baseCur).toUpperCase() === preferredCur)
+        : undefined) ?? accounts()[0]
+    const defaultCur = preferredCur || (matchedAcc?.currency || baseCur).toUpperCase()
+    const defaultAcc = matchedAcc?.id
     setRecordMode(mode)
     if (mode === 'repayment') {
       // If they owe you (open > 0), a repayment is money IN. If you owe them (open < 0), money OUT.
@@ -480,11 +487,20 @@ export default function PeoplePage() {
     setRecordFormError(null)
     try {
       const categoryId = await ensureLoanCategoryId(type)
+      const baseCur = getLocalCurrency().toUpperCase()
+      const rowCur = recordCurrency().trim().toUpperCase() || baseCur
+      const converted = rowCur !== baseCur ? convertToBase(amt, rowCur, baseCur) : null
+      const exchangeRate =
+        converted !== null && amt > 0 ? Math.round((converted / amt) * 1e6) / 1e6 : 1
+      const amountLocal = converted !== null ? Math.round(converted * 100) / 100 : undefined
       await api.createTransaction({
         type,
         description: desc,
         amount: amt,
-        currency: recordCurrency().trim().toUpperCase() || getLocalCurrency(),
+        currency: rowCur,
+        ...(amountLocal !== undefined
+          ? { amount_local: amountLocal, exchange_rate: exchangeRate }
+          : {}),
         date: dateVal,
         account_id: acctId,
         category_id: categoryId,
@@ -1591,7 +1607,14 @@ export default function PeoplePage() {
                       class={shell.ctrlSelect}
                       data-test-id="record-account-select"
                       value={recordAccountId()}
-                      onChange={(e) => setRecordAccountId(e.currentTarget.value)}
+                      onChange={(e) => {
+                        const nextId = e.currentTarget.value
+                        setRecordAccountId(nextId)
+                        const chosen = accounts().find((a) => String(a.id) === nextId)
+                        if (chosen?.currency) {
+                          setRecordCurrency(chosen.currency.toUpperCase())
+                        }
+                      }}
                       required
                     >
                       <For each={accounts()}>

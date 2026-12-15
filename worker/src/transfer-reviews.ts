@@ -34,6 +34,7 @@ import type {
   ReviewTransaction,
   ScanLinkPlan,
   StoredCandidateCategory,
+  StoredCandidatePerson,
   StoredCandidateReview,
   StoredCandidateSource,
   TransferDecisionResult,
@@ -539,6 +540,7 @@ function scanLinkStatements(
     DB.prepare(
       `UPDATE transactions
           SET type = 'transfer', account_id = ?, transfer_account_id = ?, category_id = NULL,
+              person_id = NULL, loan_role = NULL,
               date = ?, transfer_date = ?, description = ?, notes = ?, reconciled = ?,
               reconciled_at = ?, transfer_reconciled = ?, transfer_reconciled_at = ?,
               updated_at = datetime('now')
@@ -577,9 +579,11 @@ export async function scanTransferReviews(
   pid: number,
   request: TransferScanRequest
 ): Promise<Outcome<TransferScanResult>> {
-  const transactions = await db.all<StoredTransaction & { transfer_group_id?: string | null }>(
+  const transactions = await db.all<
+    StoredTransaction & { transfer_group_id?: string | null; person_id?: number | null }
+  >(
     DB,
-    `SELECT ${TRANSACTION_COLUMNS}, transfer_group_id FROM transactions WHERE profile_id = ?`,
+    `SELECT ${TRANSACTION_COLUMNS}, transfer_group_id, person_id FROM transactions WHERE profile_id = ?`,
     pid
   );
   const sources = await db.all<StoredCandidateSource>(
@@ -592,7 +596,12 @@ export async function scanTransferReviews(
   );
   const categories = await db.all<StoredCandidateCategory>(
     DB,
-    'SELECT id, name, exclude_from_totals FROM categories WHERE profile_id = ?',
+    'SELECT id, name, exclude_from_totals, holds_loans FROM categories WHERE profile_id = ?',
+    pid
+  );
+  const people = await db.all<StoredCandidatePerson>(
+    DB,
+    'SELECT id, name, name_key FROM people WHERE profile_id = ?',
     pid
   );
   const reviews = await db.all<StoredCandidateReview>(
@@ -612,6 +621,7 @@ export async function scanTransferReviews(
     transactions,
     sources,
     categories,
+    people,
     reviews,
     settings,
     transferRules: rules.effective.transferRules,
