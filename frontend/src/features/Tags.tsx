@@ -39,6 +39,7 @@ import { gatedSource } from '../core/pageVisibility'
 import { usePeriod } from '../core/periodStore'
 import { activeIsReadOnly } from '../core/profileAccess'
 import { REDESIGN_CAN_OPEN } from '../core/redesignGate'
+import { isTouchPrimary } from '../utils/dialogFocus'
 import { toRange } from '../utils/period'
 import { createTagForm } from './tagForm'
 import styles from './TagsPage.module.css'
@@ -230,7 +231,7 @@ export default function Tags() {
     usePageAdds('tags', {
       tag: () => {
         openNewTag()
-        queueMicrotask(() => tagNameInput?.focus())
+        if (!isTouchPrimary()) queueMicrotask(() => tagNameInput?.focus())
       },
     })
   }
@@ -579,9 +580,11 @@ export default function Tags() {
               // form) and logs a console warning every time.
               ref={(el) => {
                 tagNameInput = el
-                queueMicrotask(() => {
-                  el.focus()
-                })
+                if (!isTouchPrimary()) {
+                  queueMicrotask(() => {
+                    el.focus()
+                  })
+                }
               }}
               data-test-id="tag-name-input"
             />

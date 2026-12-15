@@ -23,6 +23,7 @@ import { householdProfileIds } from '../core/apiProfileScope'
 import { useAppState } from '../core/appStore'
 import { txBaseValue } from '../core/currency'
 import { isTotalsOnlyRefusal, TOTALS_ONLY_REASON } from '../core/loadFailure'
+import { useSheetViewport } from '../core/visualViewport'
 import { dialogFocus } from '../utils/dialogFocus'
 import styles from './TraceDrawer.module.css'
 import type { TransactionFilterParams } from '../../../shared/transactionFilterUrl'
@@ -128,6 +129,7 @@ function needsClientNarrowing(filter: TransactionFilterParams): boolean {
 }
 
 export default function TraceDrawer(props: TraceDrawerProps) {
+  useSheetViewport(() => props.trace !== null)
   const state = useAppState()
   const headingId = createUniqueId()
   const [contributors, setContributors] = createSignal<Transaction[]>([])

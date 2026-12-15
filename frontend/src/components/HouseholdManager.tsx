@@ -10,6 +10,7 @@ import { bumpProfileVersion, getProfileVersion } from '../core/appStore'
 import { showConfirm } from '../core/confirmStore'
 import { entityVersion } from '../core/dataVersions'
 import { getStorageMode } from '../core/storage/storageFactory'
+import { useSheetViewport } from '../core/visualViewport'
 import { dialogFocus } from '../utils/dialogFocus'
 import { localToday } from '../utils/period'
 import styles from './HouseholdManager.module.css'
@@ -127,6 +128,7 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
   const [balances, setBalances] = createSignal<InterProfileDebt[]>([])
   const [groups, setGroups] = createSignal<CrossProfileTransferGroupSummary[]>([])
   const [showTransferModal, setShowTransferModal] = createSignal(false)
+  useSheetViewport(showTransferModal)
   const [allAccounts, setAllAccounts] = createSignal<AccountRow[]>([])
 
   const [fromProfileId, setFromProfileId] = createSignal<number>(0)

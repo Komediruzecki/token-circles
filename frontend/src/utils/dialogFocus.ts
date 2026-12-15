@@ -85,7 +85,7 @@ function nextFrame(run: () => void): void {
  * the visual viewport before the person sees the form, so modal dialogs take focus on the dialog
  * container itself instead and wait for an explicit tap on a field.
  */
-function isTouchPrimary(): boolean {
+export function isTouchPrimary(): boolean {
   if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false
   return (
     window.matchMedia('(pointer: coarse)').matches && !window.matchMedia('(pointer: fine)').matches
@@ -112,7 +112,9 @@ function focusInto(
   if (active !== from) return
   const touchOnly = isTouchPrimary()
   const preventScroll = options.preventScroll === true || touchOnly
-  const explicitTarget = options.first?.()
+  const rawExplicit = options.first?.() ?? null
+  const explicitTarget =
+    touchOnly && options.inPlace !== true && rawExplicit?.matches(FIELDS) ? null : rawExplicit
   const target =
     explicitTarget ?? (touchOnly && options.inPlace !== true ? null : firstField(dialog))
   if (target) {

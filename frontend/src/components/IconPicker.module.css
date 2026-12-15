@@ -15,22 +15,27 @@
   align-items: center;
   justify-content: center;
   padding: 16px;
+  box-sizing: border-box;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
   background: rgba(0, 0, 0, 0.45);
 }
 
 .picker {
   display: flex;
   flex-direction: column;
-  width: 100%;
-  max-width: min(420px, calc(100vw - 2rem));
+  box-sizing: border-box;
+  width: min(420px, 100%);
+  max-width: 100%;
   /* dvh second, so a mobile browser with a retracting toolbar gets the honest height. */
   max-height: calc(100vh - 4rem);
-  max-height: calc(100dvh - 4rem);
+  max-height: calc(var(--vvh, 100dvh) - 4rem);
   background: var(--card-bg);
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-dialog);
   border-radius: var(--radius);
   box-shadow: var(--shadow-lg);
   overflow: hidden;
+  overscroll-behavior: contain;
 }
 
 .picker-header {
@@ -76,6 +81,9 @@
 
 .picker-search-input {
   width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
   padding: 8px 10px;
   font-size: 14px;
   color: var(--text-primary);
@@ -155,4 +163,33 @@
   padding: 0 16px 16px;
   font-size: 13px;
   color: var(--text-secondary);
+}
+
+@media (max-width: 768px) {
+  .picker-overlay {
+    align-items: flex-end;
+    padding: var(--vvt, 0px) 0 var(--vvb, 0px);
+    overflow: hidden;
+  }
+
+  .picker {
+    width: 100%;
+    max-width: 100%;
+    max-height: calc(var(--vvh, 100dvh) - 16px);
+    border-radius: 16px 16px 0 0;
+    border-bottom: 0;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+}
+
+@media (max-width: 768px), (pointer: coarse) {
+  .picker-search-input {
+    font-size: max(16px, 1rem);
+    min-height: 44px;
+  }
+
+  .picker-close {
+    width: 44px;
+    height: 44px;
+  }
 }

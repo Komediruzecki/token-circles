@@ -17,6 +17,7 @@ import { API_ORIGIN, apiFetch } from '../core/apiFetch'
 import { activeProfileId } from '../core/apiProfileScope'
 import { getProfileVersion } from '../core/appStore'
 import { showConfirm } from '../core/confirmStore'
+import { useSheetViewport } from '../core/visualViewport'
 import { dialogFocus } from '../utils/dialogFocus'
 import styles from './ApiAccess.module.css'
 
@@ -86,6 +87,7 @@ export default function ApiAccess() {
 
   // Held only until the user acknowledges it. Never written anywhere else.
   const [minted, setMinted] = createSignal<MintedToken | null>(null)
+  useSheetViewport(() => minted() !== null)
   const [copied, setCopied] = createSignal(false)
 
   const profileName = (id: number | null): string =>

@@ -25,6 +25,7 @@ import { apiGet, apiPost, formatCurrency, toast } from '../core/api'
 import { plainMessage } from '../core/apiError'
 import { listWaiting } from '../core/checkedPeriod'
 import { entityVersion } from '../core/dataVersions'
+import { useSheetViewport } from '../core/visualViewport'
 import { dialogFocus } from '../utils/dialogFocus'
 import styles from './BalanceCheck.module.css'
 import { WaitingRows } from './WaitingRows'
@@ -242,6 +243,7 @@ function TodayForm(props: { accountId: number; onSaved: () => void; onCancel: ()
 
 /** The dialog: an account's balance now, today's balance to enter, and its checks. */
 export function BalanceCheckDialog(props: { account: BalanceCheckAccount; onClose: () => void }) {
+  useSheetViewport(() => true)
   const id = createUniqueId()
   const [entering, setEntering] = createSignal(false)
   const [report, { refetch }] = createResource(

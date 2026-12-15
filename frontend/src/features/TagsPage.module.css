@@ -154,7 +154,7 @@
 
 .summaryRow {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
   gap: 12px;
   margin: 16px 0 8px;
 }
@@ -195,7 +195,7 @@
 
 .tagGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
   gap: 12px;
 }
 
@@ -206,6 +206,7 @@
   overflow: hidden;
   display: flex;
   flex-direction: column;
+  min-width: 0;
 }
 
 /* Selected, without shouting: the border takes the accent and the surface lifts a little. A
@@ -519,6 +520,9 @@
   font-size: 13px;
   padding: 8px 10px;
   width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
 }
 
 .selectSmall {
@@ -793,4 +797,13 @@
 
 .tagCardEditing .tagFormRow {
   flex-wrap: wrap;
+}
+
+@media (max-width: 768px), (pointer: coarse) {
+  .input,
+  .select,
+  .selectSmall {
+    font-size: max(16px, 1rem);
+    min-height: 44px;
+  }
 }

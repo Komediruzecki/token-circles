@@ -9,6 +9,7 @@
 import { For, Show } from 'solid-js'
 import rawChangelog from '../../../CHANGELOG.md?raw'
 import { formatDate } from '../../../shared/dateFormat'
+import { useSheetViewport } from '../core/visualViewport'
 import { dialogFocus } from '../utils/dialogFocus'
 import styles from './ChangelogModal.module.css'
 import type { JSX } from 'solid-js'
@@ -107,6 +108,7 @@ function renderInline(text: string): JSX.Element {
 }
 
 export default function ChangelogModal(props: { onClose: () => void }) {
+  useSheetViewport(() => true)
   return (
     <div class={styles.overlay} onClick={props.onClose}>
       <div
@@ -127,7 +129,12 @@ export default function ChangelogModal(props: { onClose: () => void }) {
       >
         <div class={styles.header}>
           <h2 id="changelog-heading">Changelog</h2>
-          <button class={styles.closeBtn} onClick={props.onClose} aria-label="Close changelog">
+          <button
+            type="button"
+            class={styles.closeBtn}
+            onClick={props.onClose}
+            aria-label="Close changelog"
+          >
             <svg
               width="20"
               height="20"

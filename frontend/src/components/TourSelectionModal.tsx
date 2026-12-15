@@ -14,10 +14,12 @@ import {
   startFullTour,
   startTour,
 } from '../core/spotlightStore'
+import { useSheetViewport } from '../core/visualViewport'
 import { dialogFocus } from '../utils/dialogFocus'
 import styles from './TourSelectionModal.module.css'
 
 export default function TourSelectionModal() {
+  useSheetViewport(() => true)
   const completedCount = createMemo(() => getCompletedCount())
   const totalCount = createMemo(() => getTotalTourCount())
   // Signed in, the tours finished are the account's: the badges fill in as its list arrives.
@@ -45,6 +47,7 @@ export default function TourSelectionModal() {
             </p>
           </div>
           <button
+            type="button"
             class={styles.closeBtn}
             aria-label="Close"
             onClick={() => {

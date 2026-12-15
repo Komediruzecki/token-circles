@@ -23,6 +23,7 @@ import { createEffect, createMemo, createSignal, For, Show } from 'solid-js'
 import { formatDate } from '../../../shared/dateFormat'
 import { api, getLocalCurrency, toast } from '../core/api'
 import { asOneWrite } from '../core/dataVersions'
+import { useSheetViewport } from '../core/visualViewport'
 import { dialogFocusWhile } from '../utils/dialogFocus'
 import autoCategorizeModalStyles from './AutoCategorizeModal.module.css'
 import type { CategoryMapping } from '../types/models'
@@ -183,6 +184,7 @@ export function AutoCategorizeModal(props: AutoCategorizeModalProps) {
 
   // Stays on the page while shut: focus goes in each time it opens and back each time it shuts.
   let modalRef: HTMLDivElement | undefined
+  useSheetViewport(props.isOpen)
   dialogFocusWhile(props.isOpen, () => modalRef, {
     onEscape: () => {
       props.onClose()

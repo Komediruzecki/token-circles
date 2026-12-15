@@ -24,6 +24,7 @@ import { ApiError } from '../core/apiError'
 import { paletteColor } from '../core/brandPalette'
 import { currencySymbol } from '../core/currencies'
 import { parseDecimalInput } from '../core/decimalInput'
+import { useSheetViewport } from '../core/visualViewport'
 import { matchBrand } from '../features/subscriptionBrands'
 import { CATALOG_ITEMS, SUBSCRIPTION_CATALOG } from '../features/subscriptionCatalog'
 import { dialogFocusWhile } from '../utils/dialogFocus'
@@ -393,6 +394,7 @@ export function SubscriptionCatalogModal(props: SubscriptionCatalogModalProps) {
   // Stays on the page while shut, faded out: focus goes in each time it opens and back each time
   // it shuts.
   let modalRef: HTMLDivElement | undefined
+  useSheetViewport(props.isOpen)
   dialogFocusWhile(props.isOpen, () => modalRef, {
     onEscape: () => {
       props.onClose()

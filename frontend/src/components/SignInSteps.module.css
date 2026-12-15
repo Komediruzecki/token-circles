@@ -42,6 +42,8 @@
 
 .input {
   width: 100%;
+  min-width: 0;
+  max-width: 100%;
   padding: 10px 12px;
   border-radius: 8px;
   border: 1px solid var(--border, rgba(255, 255, 255, 0.12));
@@ -98,6 +100,11 @@
 
 /* Every sign-in step on a phone: its button and its links a fingertip tall (review D6). */
 @media (max-width: 768px), (pointer: coarse) {
+  .input {
+    font-size: max(16px, 1rem);
+    min-height: 44px;
+  }
+
   .submit {
     min-height: 44px;
   }

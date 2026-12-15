@@ -5,11 +5,13 @@ import {
   confirmRequests,
   resolveConfirm,
 } from '../core/confirmStore'
+import { useSheetViewport } from '../core/visualViewport'
 import { dialogFocus } from '../utils/dialogFocus'
 import styles from './ConfirmDialog.module.css'
 import { OrbitSpinner } from './OrbitSpinner'
 
 export default function ConfirmDialog() {
+  useSheetViewport(() => confirmRequests().length > 0)
   // Index, not For: a progress report replaces the request object, and For is keyed by
   // reference — it would tear down and rebuild the dialog on every tick, restarting the
   // spinner. Index keys by position, so the open dialog survives its own updates.

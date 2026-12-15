@@ -2201,6 +2201,13 @@
   }
 }
 
+/* Collapse two-column date/amount form grids below 480px so date inputs never clip at 390px */
+@media (max-width: 480px) {
+  .fieldGrid2 {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* Tight phones (<= 375px, e.g. 360x740) */
 @media (max-width: 375px) {
   .pillWithDot {
@@ -2221,10 +2228,6 @@
 
   .txAmount {
     font-size: 13.5px;
-  }
-
-  .fieldGrid2 {
-    grid-template-columns: 1fr;
   }
 }
 

@@ -266,6 +266,48 @@ describe('dialogFocus, as the ref of a dialog put on the page when it opens', ()
     await settle()
     expect(document.activeElement).toBe(byTestId('opener'))
   })
+
+  it('skips an explicit editable `first` target on touch-primary devices unless inPlace is set', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query === '(pointer: coarse)',
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }))
+    onTestFinished(() => {
+      vi.unstubAllGlobals()
+    })
+
+    const [open, setOpen] = createSignal(false)
+    let rateInput: HTMLInputElement | undefined
+    mount(() => (
+      <>
+        <button data-test-id="opener" onClick={() => setOpen(true)}>
+          Add loan
+        </button>
+        <Show when={open()}>
+          <div
+            role="dialog"
+            data-test-id="dialog"
+            ref={(el) => {
+              dialogFocus(el, { first: () => rateInput })
+            }}
+          >
+            <input data-test-id="name" />
+            <input data-test-id="rate" ref={rateInput} />
+          </div>
+        </Show>
+      </>
+    ))
+    byTestId('opener').focus()
+    byTestId('opener').click()
+    await settle()
+    expect(document.activeElement).toBe(byTestId('dialog'))
+    expect(document.activeElement).not.toBe(byTestId('rate'))
+    setOpen(false)
+    await settle()
+    expect(document.activeElement).toBe(byTestId('opener'))
+  })
 })
 
 describe('dialogFocusWhile, for a dialog that stays on the page and is shown by a class', () => {
