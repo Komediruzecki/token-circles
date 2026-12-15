@@ -47,6 +47,7 @@ import { gatedSource, refetchOnActive } from '../../core/pageVisibility'
 import { usePeriod } from '../../core/periodStore'
 import { activeIsTotalsOnly } from '../../core/profileAccess'
 import { adoptBrowserGoal } from '../../core/savingsGoal'
+import { spotlightActive, spotlightStep, tourSteps } from '../../core/spotlightStore'
 import { localToday, monthPeriod, periodsEqual, toRange, toYYYYMM } from '../../utils/period'
 import { daysToDue, dueDateLabel, dueInWords, nextDue } from '../billDue'
 import {
@@ -201,6 +202,23 @@ export default function DashboardRedesign() {
   }
 
   const isVisible = (id: string) => visibleWidgets().includes(id)
+
+  // Keep Overview active while the guided tour points at Overview cards (Summary or Charts),
+  // and temporarily reveal Summary even if the user hid it in Views (without changing saved prefs).
+  const tourOnMetrics = () =>
+    spotlightActive() &&
+    tourSteps()[spotlightStep()]?.targetSelector === '[data-tour="dashboard-metrics"]'
+
+  createEffect(() => {
+    if (!spotlightActive()) return
+    const sel = tourSteps()[spotlightStep()]?.targetSelector
+    if (
+      (sel === '[data-tour="dashboard-metrics"]' || sel === '[data-tour="dashboard-charts"]') &&
+      focus() !== 'overview'
+    ) {
+      setFocusSignal('overview')
+    }
+  })
 
   const onHashChange = () => {
     const raw = window.location.hash.replace(/^#/, '')
@@ -663,7 +681,7 @@ export default function DashboardRedesign() {
           class={`${styles.span8} ${styles.heroLeft} ${styles.heroCard}`}
         />
 
-        <Show when={isVisible('metrics')}>
+        <Show when={isVisible('metrics') || tourOnMetrics()}>
           <SummaryCard
             selected={summaryMetric()}
             onSelect={selectSummaryMetric}

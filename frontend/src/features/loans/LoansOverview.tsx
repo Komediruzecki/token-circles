@@ -316,7 +316,12 @@ export default function LoansOverview(props: Props) {
         </section>
       </Show>
 
-      <section data-test-id="loans-list" data-tour="loans-list" aria-label="Your loans">
+      <section
+        data-test-id="loans-list"
+        data-tour="loans-list"
+        data-tour-empty={props.status === 'ready' && props.loans.length === 0 ? 'true' : undefined}
+        aria-label="Your loans"
+      >
         <Switch>
           <Match when={props.status === 'loading' && props.loans.length === 0}>
             <div class={styles.cards} data-test-id="loading-state" aria-busy="true">
@@ -356,7 +361,7 @@ export default function LoansOverview(props: Props) {
               >
                 Add a loan
               </button>
-              <p class={styles.hint} data-tour="loans-what-if">
+              <p class={styles.hint} data-tour="loans-what-if" data-tour-empty="true">
                 Then open What if on it: pay a bit more each month or a one-off amount, and see how
                 much sooner it is done.
               </p>
@@ -504,7 +509,7 @@ export default function LoansOverview(props: Props) {
               </For>
             </div>
             <Show when={open().length === 0}>
-              <p class={styles.hint} data-tour="loans-what-if">
+              <p class={styles.hint} data-tour="loans-what-if" data-tour-empty="true">
                 Every loan here is paid off. Add one to try What if: see how much sooner a bit extra
                 each month would finish it.
               </p>

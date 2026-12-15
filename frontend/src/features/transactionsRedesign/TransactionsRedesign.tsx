@@ -1849,6 +1849,7 @@ export default function TransactionsRedesign() {
             aria-haspopup="dialog"
             aria-expanded={filterSheetOpen()}
             data-test-id="transactions-filter-toggle"
+            data-tour="transactions-filters"
             onClick={() => {
               setFilterSheetOpen(true)
             }}
@@ -2078,7 +2079,7 @@ export default function TransactionsRedesign() {
       </section>
 
       {/* Desktop inline filter bar */}
-      <div class={styles.filterToolbar} data-test-id="filter-bar">
+      <div class={styles.filterToolbar} data-test-id="filter-bar" data-tour="transactions-filters">
         <select
           class={styles.filterSelect}
           aria-label="Filter by category"
@@ -2261,7 +2262,7 @@ export default function TransactionsRedesign() {
       >
         <Switch>
           <Match when={initialLoad() && transactions().length === 0}>
-            <div class={styles.loadingCard} data-test-id="transactions-loading">
+            <div class={styles.loadingCard} data-test-id="transactions-loading" aria-busy="true">
               <div class={styles.skeletonRow} />
               <div class={styles.skeletonRow} />
               <div class={styles.skeletonRow} />
@@ -2274,7 +2275,12 @@ export default function TransactionsRedesign() {
           </Match>
 
           <Match when={transactions().length === 0}>
-            <div class={styles.emptyCard} data-test-id="transactions-empty">
+            <div
+              class={styles.emptyCard}
+              data-test-id="transactions-empty"
+              data-tour="transactions-table"
+              data-tour-empty="true"
+            >
               <h2 class={styles.emptyTitle}>No transactions yet</h2>
               <p class={styles.emptyCopy}>Add one by hand, or import a statement from your bank.</p>
               <div class={styles.emptyActions}>
@@ -2308,7 +2314,12 @@ export default function TransactionsRedesign() {
           </Match>
 
           <Match when={filteredTransactions().length === 0}>
-            <div class={styles.emptyCard} data-test-id="transactions-filter-empty">
+            <div
+              class={styles.emptyCard}
+              data-test-id="transactions-filter-empty"
+              data-tour="transactions-table"
+              data-tour-empty="true"
+            >
               <h2 class={styles.emptyTitle}>No matching transactions</h2>
               <p class={styles.emptyCopy}>
                 {hasAnyActiveFilter()
@@ -2344,7 +2355,11 @@ export default function TransactionsRedesign() {
 
           <Match when={isMobile()}>
             {/* Mobile date-grouped compact rows (<= 768px, zero horizontal scroll) */}
-            <div class={styles.mobileLedger} data-test-id="transactions-mobile-list">
+            <div
+              class={styles.mobileLedger}
+              data-test-id="transactions-mobile-list"
+              data-tour="transactions-table"
+            >
               <For each={dateGroups()}>
                 {(group) => (
                   <div class={styles.dayGroup} data-test-id="transactions-day-group">

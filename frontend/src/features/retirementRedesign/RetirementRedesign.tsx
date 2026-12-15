@@ -749,7 +749,7 @@ export default function RetirementRedesign() {
       <Show
         when={!loading()}
         fallback={
-          <div class={shell.pageGrid} data-test-id="loading-state">
+          <div class={shell.pageGrid} data-test-id="loading-state" aria-busy="true">
             <div class={`${shell.card} ${shell.c12}`}>
               <div class={styles.loadingBlock} />
             </div>
@@ -1483,6 +1483,7 @@ export default function RetirementRedesign() {
             class={`${shell.sectionBar} ${shell.c12}`}
             data-test-id="retirement-goals"
             data-tour="retirement-goals"
+            data-tour-empty={!loading() && goals().length === 0 ? 'true' : undefined}
           >
             <h2 class={shell.sectionTitle}>Retirement goals</h2>
             <span class={shell.sectionSub}>

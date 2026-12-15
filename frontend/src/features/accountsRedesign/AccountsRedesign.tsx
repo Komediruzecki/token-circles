@@ -702,7 +702,11 @@ export default function AccountsRedesign() {
           <Show
             when={!loading() || accounts().length > 0}
             fallback={
-              <div class={`${shell.card} ${shell.c12}`} data-tour="accounts-list">
+              <div
+                class={`${shell.card} ${shell.c12}`}
+                data-test-id="loading-state"
+                aria-busy="true"
+              >
                 <div class={styles.loadingBlock} />
               </div>
             }
@@ -714,6 +718,7 @@ export default function AccountsRedesign() {
                   class={`${shell.card} ${shell.c12} ${shell.emptyCard}`}
                   data-test-id="accounts-empty"
                   data-tour="accounts-list"
+                  data-tour-empty="true"
                 >
                   <h2 class={shell.emptyTitle}>No accounts yet</h2>
                   <p class={shell.emptyCopy}>

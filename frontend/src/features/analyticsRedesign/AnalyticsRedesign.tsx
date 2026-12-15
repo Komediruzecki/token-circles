@@ -53,6 +53,7 @@ import { signalPageReady } from '../../core/pageTransition'
 import { gatedSource } from '../../core/pageVisibility'
 import { usePeriod } from '../../core/periodStore'
 import { activeIsTotalsOnly } from '../../core/profileAccess'
+import { spotlightActive, spotlightStep, tourSteps } from '../../core/spotlightStore'
 import { stickyPeriodBar } from '../../core/uiPrefs'
 import { useSheetViewport } from '../../core/visualViewport'
 import { dialogFocus } from '../../utils/dialogFocus'
@@ -126,6 +127,20 @@ export default function AnalyticsRedesign() {
   const tabRefs: Partial<Record<AnalyticsTab, HTMLButtonElement>> = {}
 
   const [tab, setTab] = createSignal<AnalyticsTab>('overview')
+
+  // Keep the matching Analytics tab open for the active guided tour step.
+  createEffect(() => {
+    if (!spotlightActive()) return
+    const sel = tourSteps()[spotlightStep()]?.targetSelector
+    if (
+      (sel === '[data-tour="analytics-trends"]' || sel === '[data-tour="analytics-heatmap"]') &&
+      tab() !== 'overview'
+    ) {
+      setTab('overview')
+    } else if (sel === '[data-tour="analytics-sankey"]' && tab() !== 'flow') {
+      setTab('flow')
+    }
+  })
   const [selectedYear, setSelectedYear] = createSignal<number>(
     period().year || Number(localToday().slice(0, 4))
   )
@@ -988,7 +1003,7 @@ export default function AnalyticsRedesign() {
       <Show
         when={!monthlyRes.loading || hasYearData() || hasVisibleError()}
         fallback={
-          <div class={shell.pageGrid}>
+          <div class={shell.pageGrid} data-test-id="loading-state" aria-busy="true">
             <div class={`${shell.card} ${shell.c12}`}>
               <div class={styles.loadingBlock} />
             </div>
@@ -999,7 +1014,12 @@ export default function AnalyticsRedesign() {
           when={hasYearData() || hasVisibleError()}
           fallback={
             <div class={shell.pageGrid}>
-              <section class={`${shell.card} ${shell.c12} ${shell.emptyCard}`}>
+              <section
+                class={`${shell.card} ${shell.c12} ${shell.emptyCard}`}
+                data-test-id="analytics-empty"
+                data-tour="analytics-trends"
+                data-tour-empty="true"
+              >
                 <h2 class={shell.emptyTitle}>No analytics data for {selectedYear()}</h2>
                 <p class={shell.emptyCopy}>
                   Record or import transactions for {selectedYear()} to see monthly income, spending

@@ -13,7 +13,7 @@
  * - Straight-segment Goal projections SVG from zero baseline with neutral --text direct endpoint labels.
  * - Full WriteGate protection (Writable; App.tsx renders ViewOnlyBanner) and shared createGoalForm / createContributionForm.
  */
-import { createMemo, createSignal, For, onCleanup, Show } from 'solid-js'
+import { createEffect, createMemo, createSignal, For, onCleanup, Show } from 'solid-js'
 import { formatDate } from '../../../../shared/dateFormat'
 import { addMonths } from '../../../../shared/retirement'
 import { ChartFrame, ChartTooltip, scaleY } from '../../components/charts'
@@ -38,6 +38,7 @@ import { usePageAdds } from '../../core/pageAddsRegistry'
 import { signalPageReady } from '../../core/pageTransition'
 import { refetchOnActive } from '../../core/pageVisibility'
 import { activeIsReadOnly } from '../../core/profileAccess'
+import { spotlightActive, spotlightStep, tourSteps } from '../../core/spotlightStore'
 import { stickyPeriodBar } from '../../core/uiPrefs'
 import { useSheetViewport } from '../../core/visualViewport'
 import { dialogFocus } from '../../utils/dialogFocus'
@@ -100,6 +101,19 @@ export default function GoalsRedesign() {
   const [loading, setLoading] = createSignal(true)
   const [loadError, setLoadError] = createSignal<string | null>(null)
   const [filter, setFilter] = createSignal<GoalFilter>('all')
+
+  // Show all goals when the guided tour highlights the list and the active filter matches none.
+  createEffect(() => {
+    if (!spotlightActive()) return
+    const step = tourSteps()[spotlightStep()]
+    if (
+      step?.targetSelector === '[data-tour="goals-list"]' &&
+      goals().length > 0 &&
+      filter() !== 'all'
+    ) {
+      setFilter('all')
+    }
+  })
   const filterTabRefs: Partial<Record<GoalFilter, HTMLButtonElement>> = {}
   const [isNarrowChart, setIsNarrowChart] = createSignal(
     typeof window !== 'undefined' && window.innerWidth < 600
@@ -474,7 +488,7 @@ export default function GoalsRedesign() {
         <Show
           when={!loading()}
           fallback={
-            <div class={shell.pageGrid}>
+            <div class={shell.pageGrid} data-test-id="loading-state" aria-busy="true">
               <div class={`${shell.card} ${shell.c12}`}>
                 <div class={styles.loadingBlock} />
               </div>
@@ -489,6 +503,8 @@ export default function GoalsRedesign() {
                   <section
                     class={`${shell.card} ${shell.c12} ${shell.emptyCard}`}
                     data-test-id="goals-empty"
+                    data-tour="goals-list"
+                    data-tour-empty="true"
                   >
                     <h2 class={shell.emptyTitle}>No savings goals yet</h2>
                     <p class={shell.emptyCopy}>
@@ -549,7 +565,7 @@ export default function GoalsRedesign() {
               <Show
                 when={filteredGoals().length > 0}
                 fallback={
-                  <section class={`${shell.card} ${shell.c12}`}>
+                  <section class={`${shell.card} ${shell.c12}`} data-tour="goals-list">
                     <p class={shell.cardDesc}>No savings goals match the selected filter.</p>
                   </section>
                 }
