@@ -14,6 +14,10 @@
  *   for the rest of the session.
  */
 
+import { isPageReady, markPageReady, onPageReady, resetPageReadiness } from './pageReadiness'
+
+export { isPageReady, onPageReady }
+
 export const WIPE_DURATION_MS = 320
 export const EDGE_FADE_MS = 120
 export const PAGE_HOLD_MS = 100
@@ -36,6 +40,8 @@ type DocumentWithVT = Document & {
 export interface PageTransitionOptions {
   /** Phone drawer choice swaps under the scrim; the drawer slide is the move. */
   fromDrawer?: boolean
+  /** Swap immediately without a View Transition (e.g. guided tour cross-page jumps). */
+  skipTransition?: boolean
   /** Override wait hold (default 100 ms on first visit, 0 ms when already visited). */
   holdMs?: number
 }
@@ -54,6 +60,7 @@ export function markPageVisited(page: string): void {
 
 export function signalPageReady(page: string): void {
   visitedPages.add(page)
+  markPageReady(page)
   const waiters = readyWaiters.get(page)
   if (!waiters) return
   readyWaiters.delete(page)
@@ -67,6 +74,7 @@ export function isWipeDisabledForSession(): boolean {
 export function resetPageTransitionState(): void {
   visitedPages.clear()
   readyWaiters.clear()
+  resetPageReadiness()
   consecutiveSlowWipes = 0
   wipeDisabled = false
   inFlightPage = null
@@ -236,7 +244,7 @@ export async function transitionToPage(
   apply: () => void,
   options: PageTransitionOptions = {}
 ): Promise<void> {
-  if (inFlightPage === page) return
+  if (inFlightPage === page && !options.skipTransition) return
 
   // Never overlap two View Transitions: rapid programmatic or keyboard navigation skips the
   // in-flight wipe cleanly and swaps immediately so Chromium never stacks top-layer snapshots.
@@ -258,6 +266,7 @@ export async function transitionToPage(
 
   const doc = document as DocumentWithVT
   const canWipe =
+    !options.skipTransition &&
     !options.fromDrawer &&
     !wipeDisabled &&
     !prefersReducedMotion() &&

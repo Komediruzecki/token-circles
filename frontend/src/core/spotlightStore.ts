@@ -28,9 +28,22 @@ export interface SpotlightStep {
   title: string
   targetSelector: string
   description: string
+  /** Shown instead of `description` when the highlighted target carries `data-tour-empty="true"`. */
+  emptyDescription?: string
+  /** Skip this step automatically when the highlighted target carries `data-tour-empty="true"`. */
+  skipWhenEmpty?: boolean
+  /** Skip this step automatically when its target does not exist once the page settles. */
+  skipIfUnavailable?: boolean
+  /** Skip this step automatically on read-only (view-only or totals-only) profiles. */
+  writeOnly?: boolean
   placement?: 'top' | 'bottom' | 'left' | 'right'
   requiredPage?: string
 }
+
+export type SpotlightStepOptions = Pick<
+  SpotlightStep,
+  'emptyDescription' | 'skipWhenEmpty' | 'skipIfUnavailable' | 'writeOnly'
+>
 
 export interface SpotlightTour {
   id: string
@@ -47,7 +60,8 @@ function step(
   page: string,
   title: string,
   description: string,
-  placement: SpotlightStep['placement'] = 'bottom'
+  placement: SpotlightStep['placement'] = 'bottom',
+  options?: SpotlightStepOptions
 ): SpotlightStep {
   return {
     title,
@@ -55,6 +69,7 @@ function step(
     placement,
     requiredPage: page,
     targetSelector: `[data-tour="${key}"]`,
+    ...options,
   }
 }
 
@@ -71,26 +86,35 @@ export const SPOTLIGHT_TOURS: SpotlightTour[] = [
         'dashboard-header',
         'dashboard',
         'Dashboard',
-        'Your financial command center — income, expenses, and net balance at a glance.'
+        'Your financial command center: income, expenses, and net balance at a glance.'
       ),
       step(
         'dashboard-period',
         'dashboard',
         'Time period',
-        'Switch timeframe with the period pills (1M/3M/6M/1Y/ALL) and arrows. Charts update instantly.'
+        'Switch timeframe with the period arrows or open the period picker. Charts update instantly.'
       ),
       step(
         'dashboard-metrics',
         'dashboard',
         'Summary metrics',
-        'Net worth, income, expenses, and the month-over-month change in the metric cards.'
+        'Net worth, income, expenses, and kept balance for the selected period. Pick a row to update the chart.',
+        'bottom',
+        {
+          emptyDescription:
+            'Your net worth, income, expenses, and savings appear here as soon as you add an account or transaction.',
+        }
       ),
       step(
         'dashboard-charts',
         'dashboard',
         'Charts',
-        'Your net worth over time and 12 months of income against expenses, kept under Show more. Hover for details.',
-        'top'
+        'Your net worth over time and 12 months of income, expenses, and savings. Pick a metric in Summary to switch views, and hover for details.',
+        'top',
+        {
+          emptyDescription:
+            'Your 12-month history and net worth trend plot here once you record transactions or account balances.',
+        }
       ),
     ],
   },
@@ -146,20 +170,26 @@ export const SPOTLIGHT_TOURS: SpotlightTour[] = [
         'transactions-add',
         'transactions',
         'Add a transaction',
-        'Open the quick-add form here — or press Ctrl+Shift+T from anywhere.'
+        'Open the quick-add form here, or press Ctrl+Shift+T from anywhere.',
+        'bottom',
+        { writeOnly: true }
       ),
       step(
         'transactions-filters',
         'transactions',
         'Smart filters',
-        'Filter by category, tags, type, and date range, or search descriptions, beneficiaries, and payors.'
+        'Filter by category, account, tags, type, or reconciled status, or search descriptions and counterparties.'
       ),
       step(
         'transactions-table',
         'transactions',
         'Transaction table',
-        'FROM → TO flow, sortable columns, inline category badges and tags. Tick the checkboxes to reveal bulk actions.',
-        'top'
+        'Entries grouped by date with category icons, account flow, and amounts. Select entries to reveal bulk actions.',
+        'top',
+        {
+          emptyDescription:
+            'Your transactions appear here grouped by date once you add an entry or import a bank statement.',
+        }
       ),
     ],
   },
@@ -180,20 +210,26 @@ export const SPOTLIGHT_TOURS: SpotlightTour[] = [
         'accounts-summary',
         'accounts',
         'Balances',
-        "Total balance across all accounts, plus this month's income and expenses."
+        'Total balance across all accounts, split into cash, savings and investments, and credit.'
       ),
       step(
         'accounts-list',
         'accounts',
         'Your accounts',
-        'Each card shows the type, current balance, and recent activity. This is where accounts appear once you add them.',
-        'top'
+        'Accounts grouped by role with current balances and latest activity. Select any account to inspect its history.',
+        'top',
+        {
+          emptyDescription:
+            'Add your first checking, savings, investment, cash, or credit account here to track balances and history.',
+        }
       ),
       step(
         'accounts-add',
         'accounts',
         'Add an account',
-        'Create giro, savings, investment, or cash accounts with a starting balance and date.'
+        'Create giro, savings, investment, or cash accounts with a starting balance and date.',
+        'bottom',
+        { writeOnly: true }
       ),
     ],
   },
@@ -215,13 +251,19 @@ export const SPOTLIGHT_TOURS: SpotlightTour[] = [
         'portfolio',
         'Holdings',
         'Ticker, shares, cost basis, current price, market value, and gain/loss for each holding.',
-        'top'
+        'top',
+        {
+          emptyDescription:
+            'Add your first stock, ETF, bond, or commodity holding here to track shares, cost basis, and live market value.',
+        }
       ),
       step(
         'portfolio-refresh',
         'portfolio',
         'Refresh prices',
-        'Pull the latest prices from Yahoo Finance; gain/loss recalculates live.'
+        'Pull the latest prices from Yahoo Finance; gain/loss recalculates live.',
+        'bottom',
+        { skipIfUnavailable: true }
       ),
     ],
   },
@@ -236,26 +278,32 @@ export const SPOTLIGHT_TOURS: SpotlightTour[] = [
         'budgets-header',
         'budgets',
         'Budgets',
-        'Zero-based budgeting — plan monthly category budgets and track budgeted vs actual spending.'
+        'Zero-based budgeting: plan monthly category limits and track budgeted vs. actual spending.'
       ),
       step(
         'budgets-month',
         'budgets',
         'Month',
-        "Move between months; use Duplicate Last to copy the previous month's budgets."
+        'Move between months, or copy last month to start with your previous limits.'
       ),
       step(
         'budgets-summary',
         'budgets',
         'Summary',
-        'Income, allocated, spent, and remaining across all categories.'
+        'Income, allocated, spent, remaining, and unallocated totals across all categories.',
+        'bottom',
+        { skipIfUnavailable: true }
       ),
       step(
         'budgets-allocations',
         'budgets',
         'Category allocations',
-        'Per-category progress bars — green on track, amber warning, red over budget.',
-        'top'
+        'Per-category monthly limits and spending pace bars. Edit any limit inline to recalculate your pace live.',
+        'top',
+        {
+          emptyDescription:
+            'Add expense categories or build a starter plan from recent spending to set monthly category limits here.',
+        }
       ),
     ],
   },
@@ -276,14 +324,20 @@ export const SPOTLIGHT_TOURS: SpotlightTour[] = [
         'goals-add',
         'goals',
         'Add a goal',
-        'Create a savings goal with a target amount, an optional deadline, and a starting balance.'
+        'Create a savings goal with a target amount, an optional deadline, and a starting balance.',
+        'bottom',
+        { writeOnly: true }
       ),
       step(
         'goals-list',
         'goals',
         'Your goals',
-        'Each card shows the name, target, progress bar, and deadline. This is where goals appear once you add them.',
-        'top'
+        'Each card shows the name, target, progress ring, and projected completion date.',
+        'top',
+        {
+          emptyDescription:
+            'Add your first savings goal here to track progress rings, monthly contributions, and projected completion dates.',
+        }
       ),
     ],
   },
@@ -304,21 +358,28 @@ export const SPOTLIGHT_TOURS: SpotlightTour[] = [
         'loans-add',
         'loans',
         'Add a loan',
-        'Enter the amount borrowed, the rate, the term in months and when the first payment is due.'
+        'Enter the amount borrowed, the rate, the term in months and when the first payment is due.',
+        'bottom',
+        { writeOnly: true }
       ),
       step(
         'loans-list',
         'loans',
         'Your loans',
         'Each card shows how much is repaid, what is still owed and when the loan is done. Open one for a chart of its payments with today marked on it; its three-dot menu adds an extra payment or lists every payment.',
-        'top'
+        'top',
+        {
+          emptyDescription:
+            'Add your first loan here to track payoff dates, remaining balance, and test extra payments with What if.',
+        }
       ),
       step(
         'loans-what-if',
         'loans',
         'What if',
         'Try a bit more each month or a one-off payment, and see how much sooner the loan is done and how much interest that saves.',
-        'top'
+        'top',
+        { skipWhenEmpty: true }
       ),
     ],
   },
@@ -339,7 +400,9 @@ export const SPOTLIGHT_TOURS: SpotlightTour[] = [
         'bills-add',
         'bills',
         'Add a bill',
-        'Create a recurring bill or subscription with an amount, frequency, due date, and category.'
+        'Create a recurring bill or subscription with an amount, frequency, due date, and category.',
+        'bottom',
+        { writeOnly: true }
       ),
       step(
         'bills-tabs',
@@ -366,14 +429,20 @@ export const SPOTLIGHT_TOURS: SpotlightTour[] = [
         'categories-add',
         'categories',
         'Add a category',
-        'Create a category with a name, color, icon, and type (income or expense).'
+        'Create a category with a name, color, icon, and type (income or expense).',
+        'bottom',
+        { writeOnly: true }
       ),
       step(
         'categories-list',
         'categories',
         'Your categories',
-        'Each entry shows the color, icon, name, type, and tax status. This is where categories appear once you add them.',
-        'top'
+        'Each row shows the color, icon, name, type, spending, and linked monthly budget limit.',
+        'top',
+        {
+          emptyDescription:
+            'Add your first income or expense category here to organize transactions and link monthly budget limits.',
+        }
       ),
     ],
   },
@@ -388,13 +457,17 @@ export const SPOTLIGHT_TOURS: SpotlightTour[] = [
         'import-header',
         'import',
         'Import data',
-        'Bring in transactions from Google Sheets, a CSV/XLSX file, or pasted CSV.'
+        'Bring in transactions from a bank statement, CSV/XLSX file, pasted CSV, or Google Sheets.',
+        'bottom',
+        { writeOnly: true }
       ),
       step(
         'import-methods',
         'import',
         'Import methods',
-        'Pick a source — a Google Sheets URL, a file upload, or pasted CSV — then map columns and preview before importing.'
+        'Pick a source (bank statement, file upload, pasted CSV, or Google Sheets URL), then map columns and preview before importing.',
+        'bottom',
+        { writeOnly: true }
       ),
     ],
   },
@@ -409,14 +482,18 @@ export const SPOTLIGHT_TOURS: SpotlightTour[] = [
         'counterparties-header',
         'counterparties',
         'Counterparties',
-        'See who owes who — aggregated from the beneficiary and payor fields across your transactions.'
+        'See who owes who, aggregated from the beneficiary and payor fields across your transactions.'
       ),
       step(
         'counterparties-content',
         'counterparties',
         'Balances & table',
-        'We Owe, Owed to Us, and Net Position, with a sortable per-counterparty table below. Populates as you record beneficiaries and payors.',
-        'top'
+        'Review net balances and activity across people, organizations, and shops, with a sortable directory below.',
+        'top',
+        {
+          emptyDescription:
+            'Transactions with a beneficiary or payor appear here once recorded, grouped into people, organizations, and shops.',
+        }
       ),
     ],
   },
@@ -431,28 +508,34 @@ export const SPOTLIGHT_TOURS: SpotlightTour[] = [
         'analytics-header',
         'analytics',
         'Analytics',
-        'Deep-dive your spending with charts, a calendar heatmap, and a flow diagram.'
+        'Deep-dive your spending with annual charts, a calendar heatmap, and a cash-flow diagram.'
       ),
       step(
         'analytics-trends',
         'analytics',
         'Category trends',
-        'Income and expense trends by category over time. Switch between income and expense views.',
-        'top'
+        'Compare monthly income and expenses across the selected year and inspect category totals.',
+        'top',
+        {
+          emptyDescription:
+            'Record or import transactions for this year to populate monthly trends, the daily spending heatmap, and the cash-flow diagram.',
+        }
       ),
       step(
         'analytics-heatmap',
         'analytics',
         'Spending heatmap',
-        'Daily spending intensity on a calendar — darker cells mean higher spending.',
-        'top'
+        'Daily spending intensity across the year. Darker cells mean higher spending, and clicking a day lists its entries.',
+        'top',
+        { skipIfUnavailable: true }
       ),
       step(
         'analytics-sankey',
         'analytics',
         'Budget flow diagram',
-        'A Sankey diagram of how money flows from income into categories. Set budgets to populate it.',
-        'top'
+        'A Sankey diagram showing how income flows into spending categories and savings for the selected year.',
+        'top',
+        { skipIfUnavailable: true }
       ),
     ],
   },
@@ -473,7 +556,9 @@ export const SPOTLIGHT_TOURS: SpotlightTour[] = [
         'retirement-add',
         'retirement',
         'Add a goal',
-        'Set your current age, target age, monthly contribution, and expected return.'
+        'Set your current age, target age, monthly contribution, and expected return.',
+        'bottom',
+        { writeOnly: true }
       ),
       step(
         'retirement-planner',
@@ -486,8 +571,12 @@ export const SPOTLIGHT_TOURS: SpotlightTour[] = [
         'retirement-goals',
         'retirement',
         'Your retirement goals',
-        'Each card shows the target, current savings, and progress. This is where goals appear once you add them.',
-        'top'
+        'Each card shows the target, current savings, and progress toward dedicated retirement pots.',
+        'top',
+        {
+          emptyDescription:
+            'Add dedicated retirement goals such as an early retirement fund or pension bridge to track them alongside your projection.',
+        }
       ),
     ],
   },
@@ -502,7 +591,7 @@ export const SPOTLIGHT_TOURS: SpotlightTour[] = [
         'calc-compound',
         'compound',
         'Compound interest',
-        'Model investment growth — adjust principal, monthly contribution, rate, and years.'
+        'Model investment growth by adjusting principal, monthly contribution, rate, and years.'
       ),
       step(
         'calc-emergency',
@@ -554,7 +643,7 @@ export const SPOTLIGHT_TOURS: SpotlightTour[] = [
         'settings-storage',
         'settings',
         'Storage mode',
-        'Switch between self-hosted (SQLite) and serverless (browser) storage.'
+        'Switch between self-hosted (cloud) and serverless (browser) storage.'
       ),
     ],
   },
@@ -564,6 +653,12 @@ export const SPOTLIGHT_TOURS: SpotlightTour[] = [
 
 export const [spotlightActive, setSpotlightActive] = createSignal(false)
 export const [spotlightStep, setSpotlightStep] = createSignal(0)
+export type SpotlightDirection = 'forward' | 'backward'
+export const [spotlightDirection, setSpotlightDirection] =
+  createSignal<SpotlightDirection>('forward')
+export const [skippedSpotlightSteps, setSkippedSpotlightSteps] = createSignal<ReadonlySet<number>>(
+  new Set()
+)
 /** A step as the page on screen needs it: where it points and what it says. */
 export type Restep = (step: SpotlightStep) => SpotlightStep
 
@@ -589,7 +684,15 @@ function resteppedSteps(): Signal<SpotlightStep[]> {
 }
 
 /** The running tour's steps, as the page on screen reads them. Reactive. */
-export const [tourSteps, setTourSteps] = resteppedSteps()
+const [tourStepsSignal, setTourStepsRaw] = resteppedSteps()
+
+export const tourSteps = tourStepsSignal
+
+export function setTourSteps<U extends SpotlightStep[]>(steps: U): U {
+  setSkippedSpotlightSteps(new Set<number>())
+  setSpotlightDirection('forward')
+  return setTourStepsRaw(() => steps)
+}
 
 /** Have tours read their steps through `read`. Returns what takes it back; a newer one stays. */
 export function provideRestep(read: Restep): () => void {
@@ -774,20 +877,111 @@ export function tourKeyAction(
   return null
 }
 
-export function nextSpotlightStep() {
+export interface StepProgress {
+  current: number
+  total: number
+  hasPrev: boolean
+  hasNext: boolean
+}
+
+/**
+ * Compute an honest 1-based step counter and Back/Next availability once skipped step indices
+ * are excluded. Ensures the counter advances sequentially without gaps when steps are auto-skipped.
+ */
+export function visibleStepProgress(
+  stepIdx: number,
+  totalSteps: number,
+  skipped: ReadonlySet<number>
+): StepProgress {
+  let skippedBefore = 0
+  let visibleCount = 0
+  let hasPrev = false
+  let hasNext = false
+  for (let i = 0; i < totalSteps; i++) {
+    if (skipped.has(i)) {
+      if (i < stepIdx) skippedBefore++
+      continue
+    }
+    visibleCount++
+    if (i < stepIdx) hasPrev = true
+    if (i > stepIdx) hasNext = true
+  }
+  const total = Math.max(1, visibleCount)
+  const current = Math.min(total, Math.max(1, stepIdx - skippedBefore + 1))
+  return { current, total, hasPrev, hasNext }
+}
+
+function isSkippedIndex(index: number, extraSkipped?: ReadonlySet<number>): boolean {
+  return skippedSpotlightSteps().has(index) || (extraSkipped?.has(index) ?? false)
+}
+
+function findNextUnskipped(
+  from: number,
+  total: number,
+  extraSkipped?: ReadonlySet<number>
+): number {
+  for (let i = from; i < total; i++) {
+    if (!isSkippedIndex(i, extraSkipped)) return i
+  }
+  return -1
+}
+
+function findPrevUnskipped(from: number, extraSkipped?: ReadonlySet<number>): number {
+  for (let i = from; i >= 0; i--) {
+    if (!isSkippedIndex(i, extraSkipped)) return i
+  }
+  return -1
+}
+
+export function nextSpotlightStep(extraSkipped?: ReadonlySet<number>) {
   const steps = tourSteps()
   const current = spotlightStep()
-  if (current < steps.length - 1) {
-    setSpotlightStep(current + 1)
+  setSpotlightDirection('forward')
+  const next = findNextUnskipped(current + 1, steps.length, extraSkipped)
+  if (next !== -1) {
+    setSpotlightStep(next)
   } else {
     endSpotlight()
   }
 }
 
-export function prevSpotlightStep() {
+export function prevSpotlightStep(extraSkipped?: ReadonlySet<number>) {
   const current = spotlightStep()
-  if (current > 0) {
-    setSpotlightStep(current - 1)
+  setSpotlightDirection('backward')
+  const prev = findPrevUnskipped(current - 1, extraSkipped)
+  if (prev !== -1) {
+    setSpotlightStep(prev)
+  }
+}
+
+/**
+ * Mark the current step as skipped and continue smoothly in the current direction of travel.
+ * Finishes the tour cleanly if no applicable steps remain.
+ */
+export function skipCurrentSpotlightStep(extraSkipped?: ReadonlySet<number>) {
+  const steps = tourSteps()
+  const current = spotlightStep()
+  setSkippedSpotlightSteps((prev) => {
+    if (prev.has(current)) return prev
+    const next = new Set(prev)
+    next.add(current)
+    return next
+  })
+
+  if (spotlightDirection() === 'backward') {
+    const prev = findPrevUnskipped(current - 1, extraSkipped)
+    if (prev !== -1) {
+      setSpotlightStep(prev)
+      return
+    }
+    setSpotlightDirection('forward')
+  }
+
+  const next = findNextUnskipped(current + 1, steps.length, extraSkipped)
+  if (next !== -1) {
+    setSpotlightStep(next)
+  } else {
+    endSpotlight()
   }
 }
 
@@ -799,7 +993,9 @@ export function endSpotlight() {
 
   setSpotlightActive(false)
   setSpotlightStep(0)
-  setTourSteps([])
+  setSpotlightDirection('forward')
+  setSkippedSpotlightSteps(new Set<number>())
+  setTourStepsRaw([])
   setActiveTourId(null)
 }
 

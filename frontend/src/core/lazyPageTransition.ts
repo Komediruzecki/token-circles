@@ -25,6 +25,14 @@ export function navigateWithTransition(
   options?: PageTransitionOptions
 ): void {
   const seq = ++latestNavSeq
+  if (options?.skipTransition) {
+    if (cachedRunner) {
+      void cachedRunner(page, apply, options)
+    } else {
+      apply()
+    }
+    return
+  }
   if (cachedRunner) {
     void cachedRunner(page, apply, options)
     return
