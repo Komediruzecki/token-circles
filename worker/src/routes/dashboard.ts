@@ -15,6 +15,7 @@ import { dueWithin, type ScheduledBill } from '../../../shared/billSchedule';
 import {
   anchorsByAccount,
   periodBalanceChange,
+  periodBalanceLowerBound,
   rowEffects,
   type AnchorLike,
   type LedgerRow,
@@ -192,28 +193,42 @@ dashboardRoutes.get('/api/dashboard', requireAuth, async (c) => {
     if (accounts.length === 0) {
       momBalanceDelta = 0;
     } else {
-      const [anchors, moved] = await Promise.all([
-        db.all<AnchorLike>(
-          c.env.DB,
-          `SELECT id, account_id, as_of_date, balance, source
-             FROM account_anchors
-            WHERE profile_id IN (${inClause})
-            ORDER BY as_of_date, id`,
-          ...pids
-        ),
-        db.all<LedgerRow>(
-          c.env.DB,
-          `SELECT account_id, transfer_account_id, type, amount, amount_local, date, transfer_date
-             FROM transactions
-            WHERE profile_id IN (${inClause})
-              AND (date <= ? OR (transfer_date IS NOT NULL AND transfer_date != '' AND transfer_date <= ?))
-              AND (account_id IS NOT NULL OR transfer_account_id IS NOT NULL)`,
-          ...pids,
-          endDate,
-          endDate
-        ),
-      ]);
+      const anchors = await db.all<AnchorLike>(
+        c.env.DB,
+        `SELECT id, account_id, as_of_date, balance, source
+           FROM account_anchors
+          WHERE profile_id IN (${inClause})
+          ORDER BY as_of_date, id`,
+        ...pids
+      );
       const anchorsMap = anchorsByAccount(anchors);
+      const minAfter = periodBalanceLowerBound(accounts, anchorsMap, prevEndDate, endDate);
+      const moved =
+        minAfter === null
+          ? await db.all<LedgerRow>(
+              c.env.DB,
+              `SELECT account_id, transfer_account_id, type, amount, amount_local, date, transfer_date
+                 FROM transactions
+                WHERE profile_id IN (${inClause})
+                  AND (date <= ? OR (transfer_date IS NOT NULL AND transfer_date != '' AND transfer_date <= ?))
+                  AND (account_id IS NOT NULL OR transfer_account_id IS NOT NULL)`,
+              ...pids,
+              endDate,
+              endDate
+            )
+          : await db.all<LedgerRow>(
+              c.env.DB,
+              `SELECT account_id, transfer_account_id, type, amount, amount_local, date, transfer_date
+                 FROM transactions
+                WHERE profile_id IN (${inClause})
+                  AND ((date > ? AND date <= ?) OR (transfer_date IS NOT NULL AND transfer_date != '' AND transfer_date > ? AND transfer_date <= ?))
+                  AND (account_id IS NOT NULL OR transfer_account_id IS NOT NULL)`,
+              ...pids,
+              minAfter,
+              endDate,
+              minAfter,
+              endDate
+            );
       const effectsByAccount = new Map<number, RowEffect[]>();
       const owned = new Set(accounts.map((a) => a.id));
       for (const row of moved) {

@@ -30,6 +30,7 @@ import {
   openingAnchorDay,
   openingAnchorFor,
   periodBalanceChange,
+  periodBalanceLowerBound,
   rowEffects,
 } from '../../../../shared/balanceAnchors'
 import { computeBalanceDeltas } from '../storage/idb'
@@ -302,6 +303,139 @@ describe('balanceAsOf and periodBalanceChange', () => {
     expect(feb).toBe(-50)
     expect(mar).toBe(220)
     expect(feb + mar).toBe(computedBalance(anchors, effects, 0) - 1000)
+  })
+
+  it('reflects the move from a nonzero starting_balance on the first non-migrated check with no opening anchor', () => {
+    // Account has starting_balance 10000, no starting_date, 0 transactions, and first manual check 10500.
+    const anchors = [anchor(1, EVERYDAY, '2025-03-20', 10500, { source: 'you' })]
+    expect(balanceAsOf(anchors, [], 10000, '2025-02-28')).toBe(10000)
+    expect(balanceAsOf(anchors, [], 10000, '2025-03-31')).toBe(10500)
+    expect(periodBalanceChange(anchors, [], 10000, '2025-01-31', '2025-02-28')).toBe(0)
+    expect(periodBalanceChange(anchors, [], 10000, '2025-02-28', '2025-03-31')).toBe(500)
+
+    // With a prior expense before prevEndDate and no migrated anchor, balances still telescope cleanly.
+    const effects = effectsOf([row({ amount: 200, date: '2025-02-10' })], EVERYDAY)
+    expect(balanceAsOf(anchors, effects, 10000, '2025-02-28')).toBe(9800)
+    const feb = periodBalanceChange(anchors, effects, 10000, '2025-01-31', '2025-02-28')
+    const mar = periodBalanceChange(anchors, effects, 10000, '2025-02-28', '2025-03-31')
+    expect(feb).toBe(-200)
+    expect(mar).toBe(700)
+    expect(feb + mar).toBe(500)
+  })
+
+  it('computes an exact safe lower bound for SQL scans and matches full history to the cent', () => {
+    const THIRD = 3
+    // 1. All unanchored -> bounded at prevEndDate.
+    expect(
+      periodBalanceLowerBound(
+        [{ id: EVERYDAY, starting_balance: 1000 }],
+        new Map(),
+        '2025-02-28',
+        '2025-03-31'
+      )
+    ).toBe('2025-02-28')
+
+    // 2. Anchored before prevEndDate -> earliest latest-anchor <= prevEndDate.
+    const anchoredMap = anchorsByAccount([
+      anchor(1, EVERYDAY, '2025-01-10', 1000),
+      anchor(2, EVERYDAY, '2025-02-15', 950),
+      anchor(3, SAVINGS, '2025-02-05', 500),
+      anchor(4, SAVINGS, '2025-03-20', 600),
+    ])
+    expect(
+      periodBalanceLowerBound(
+        [
+          { id: EVERYDAY, starting_balance: 1000 },
+          { id: SAVINGS, starting_balance: 500 },
+          { id: THIRD, starting_balance: 200 },
+        ],
+        anchoredMap,
+        '2025-02-28',
+        '2025-03-31'
+      )
+    ).toBe('2025-02-05')
+
+    // 3. First anchor inside month: migrated or zero starting_balance stays bounded; nonzero non-migrated returns null.
+    expect(
+      periodBalanceLowerBound(
+        [{ id: EVERYDAY, starting_balance: 1000 }],
+        anchorsByAccount([anchor(1, EVERYDAY, '2025-03-01', 1000, { source: 'migrated' })]),
+        '2025-02-28',
+        '2025-03-31'
+      )
+    ).toBe('2025-02-28')
+    expect(
+      periodBalanceLowerBound(
+        [{ id: EVERYDAY, starting_balance: 0 }],
+        anchorsByAccount([anchor(1, EVERYDAY, '2025-03-20', 1000, { source: 'you' })]),
+        '2025-02-28',
+        '2025-03-31'
+      )
+    ).toBe('2025-02-28')
+    expect(
+      periodBalanceLowerBound(
+        [{ id: EVERYDAY, starting_balance: 10000 }],
+        anchorsByAccount([anchor(1, EVERYDAY, '2025-03-20', 10500, { source: 'you' })]),
+        '2025-02-28',
+        '2025-03-31'
+      )
+    ).toBeNull()
+
+    // 4. Parity check across old rows, mid-month anchor, forward and reverse cross-month transfers.
+    const accounts = [
+      { id: EVERYDAY, starting_balance: 1000 },
+      { id: SAVINGS, starting_balance: 500 },
+      { id: THIRD, starting_balance: 200 },
+    ]
+    const allRows: LedgerRow[] = [
+      row({ account_id: EVERYDAY, amount: 500, date: '2022-05-01' }),
+      row({ account_id: THIRD, amount: 75, date: '2024-11-15' }),
+      row({ account_id: EVERYDAY, amount: 20, date: '2025-02-18' }),
+      row({
+        type: 'transfer',
+        amount: 200,
+        account_id: THIRD,
+        transfer_account_id: EVERYDAY,
+        date: '2025-02-28',
+        transfer_date: '2025-03-02',
+      }),
+      row({
+        type: 'transfer',
+        amount: 40,
+        account_id: EVERYDAY,
+        transfer_account_id: THIRD,
+        date: '2025-03-03',
+        transfer_date: '2025-02-27',
+      }),
+      row({ account_id: SAVINGS, amount: 15, date: '2025-03-10' }),
+      row({ account_id: SAVINGS, amount: 30, date: '2025-03-25' }),
+    ]
+    const bound = periodBalanceLowerBound(accounts, anchoredMap, '2025-02-28', '2025-03-31')!
+    expect(bound).toBe('2025-02-05')
+    const boundedRows = allRows.filter(
+      (r) =>
+        (r.date > bound && r.date <= '2025-03-31') ||
+        (Boolean(r.transfer_date) && r.transfer_date! > bound && r.transfer_date! <= '2025-03-31')
+    )
+    expect(boundedRows.length).toBeLessThan(allRows.length)
+
+    for (const acct of accounts) {
+      const fullDelta = periodBalanceChange(
+        anchoredMap.get(acct.id) ?? [],
+        effectsOf(allRows, acct.id),
+        acct.starting_balance,
+        '2025-02-28',
+        '2025-03-31'
+      )
+      const boundedDelta = periodBalanceChange(
+        anchoredMap.get(acct.id) ?? [],
+        effectsOf(boundedRows, acct.id),
+        acct.starting_balance,
+        '2025-02-28',
+        '2025-03-31'
+      )
+      expect(boundedDelta).toBe(fullDelta)
+    }
   })
 })
 

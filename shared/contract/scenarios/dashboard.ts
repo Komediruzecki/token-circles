@@ -295,6 +295,21 @@ export const dashboard = [
       // A row dated after the Mar 20 check moves both the balance and Mar delta.
       await entry({ description: 'Dinner', amount: 30, date: '2025-03-25', account_id: everyday });
       expect(await month(3)).toMatchObject({ balance: 1270, momBalanceDelta: 70 });
+
+      // An account with a nonzero starting balance, no starting_date, and no transactions: its
+      // first balance check reflects the move from starting_balance rather than reporting 0.
+      const reserve = await account(api, expect, 'Reserve', 10000);
+      expectOk(
+        expect,
+        await api.post(`/api/accounts/${reserve}/anchors`, {
+          as_of_date: '2025-03-20',
+          balance: 10500,
+          source: 'you',
+        }),
+        'POST first Reserve anchor'
+      );
+      expect(await month(2)).toMatchObject({ momBalanceDelta: -300 });
+      expect(await month(3)).toMatchObject({ balance: 11770, momBalanceDelta: 570 });
     }
   ),
 
