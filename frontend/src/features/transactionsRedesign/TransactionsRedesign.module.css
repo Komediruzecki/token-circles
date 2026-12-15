@@ -2261,6 +2261,13 @@
     min-height: 44px;
   }
 
+  .bannerAction {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 0 14px;
+  }
+
   .chipRemove {
     width: 32px;
     height: 32px;
@@ -2369,8 +2376,15 @@
 
   .dangerBtn,
   .recurringAddRow,
-  .pageBtn {
+  .pageBtn,
+  .bannerAction {
     min-height: 44px;
+  }
+
+  .bannerAction {
+    display: inline-flex;
+    align-items: center;
+    padding: 0 14px;
   }
 }
 

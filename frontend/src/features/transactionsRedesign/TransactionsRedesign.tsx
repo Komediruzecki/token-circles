@@ -763,13 +763,24 @@ export default function TransactionsRedesign() {
     }
   }
 
+  let openReviewsAsked = 0
+  let openReviewsShownFor: number | null = null
   refetchOnActive(
     'transactions',
     () => [state.profileVersion, entityVersion('transfer-reviews'), entityVersion('transactions')],
     () => {
+      const asked = ++openReviewsAsked
+      const profileVer = state.profileVersion
       void listTransferReviews()
-        .then((res) => setOpenReviewCount(res.items.length))
-        .catch(() => setOpenReviewCount(0))
+        .then((res) => {
+          if (asked !== openReviewsAsked || profileVer !== state.profileVersion) return
+          openReviewsShownFor = profileVer
+          setOpenReviewCount(res.items.length)
+        })
+        .catch(() => {
+          if (asked !== openReviewsAsked) return
+          if (openReviewsShownFor !== profileVer) setOpenReviewCount(0)
+        })
     }
   )
   refetchOnActive(
@@ -1163,6 +1174,7 @@ export default function TransactionsRedesign() {
   }
 
   const handleUnlinkFromDrawer = async (tx: Transaction) => {
+    if (unlinking()) return
     setUnlinking(true)
     try {
       const preview = await unlinkTransfer(tx.id, true)
@@ -1191,13 +1203,23 @@ export default function TransactionsRedesign() {
         }
       )
       if (!confirmed) return
+      const before = listAsked
       await unlinkTransfer(tx.id, false)
       toast('Transfer unlinked into two rows.', 'success')
       closeDrawer()
-      await refreshTransactions()
+      if (listAsked === before) await refreshTransactions()
     } catch (error) {
+      const status = errorStatus(error)
       toast(plainMessage(error, "Couldn't unlink this transfer. Try again."), 'error')
       await refreshTransactions()
+      if (status === 404 || status === 409) {
+        const updated = transactions().find((t) => t.id === tx.id)
+        if (!updated || (updated.source_count ?? 0) < 2) {
+          closeDrawer()
+        } else {
+          setDrawerTx(updated)
+        }
+      }
     } finally {
       setUnlinking(false)
     }

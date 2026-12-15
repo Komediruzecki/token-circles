@@ -458,7 +458,10 @@ export async function decideTransferSection(
 
 /**
  * One auto-link from the stored-row cleanup scan, guarded like `linkStatements` so a concurrent
- * edit to either row writes nothing and lets the caller return 409 ROWS_CHANGED.
+ * edit to either row OR a concurrent `transfer_reviews` insert for the pair writes nothing.
+ * Statement 0 inserts the `'linked'` review only when both rows still match AND no review record
+ * exists yet for `(profile_id, pair_key)`; every subsequent statement checks `status = 'linked'`
+ * alongside the row guards so a conflict turns the entire batch into a 0-row no-op.
  */
 function scanLinkStatements(
   DB: D1Database,
@@ -473,15 +476,11 @@ function scanLinkStatements(
     read.filter((row) => row.id === plan.otherId),
     pid
   );
+  const noReview =
+    'NOT EXISTS (SELECT 1 FROM transfer_reviews WHERE profile_id = ? AND pair_key = ?)';
+  const linkedReview =
+    "EXISTS (SELECT 1 FROM transfer_reviews WHERE profile_id = ? AND pair_key = ? AND status = 'linked')";
   return [
-    DB.prepare(
-      `UPDATE transaction_sources SET transaction_id = ?, updated_at = datetime('now')
-        WHERE transaction_id = ? AND profile_id = ? AND status = 'active' AND ${guard.sql}`
-    ).bind(plan.keptId, plan.otherId, pid, ...guard.binds),
-    DB.prepare(
-      `INSERT OR IGNORE INTO transaction_tags (transaction_id, tag_id)
-       SELECT ?, tag_id FROM transaction_tags WHERE transaction_id = ? AND ${guard.sql}`
-    ).bind(plan.keptId, plan.otherId, ...guard.binds),
     DB.prepare(
       `INSERT INTO transfer_reviews (profile_id, kind, status, first_transaction_id,
           first_source_id, second_transaction_id, second_source_id, pair_key,
@@ -489,25 +488,8 @@ function scanLinkStatements(
           proposed_currency, proposed_date, proposed_transfer_date, proposed_description,
           reason, detail, decided_at)
         SELECT ?, 'pair', 'linked', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, datetime('now')
-         WHERE ${guard.sql}
-        ON CONFLICT(profile_id, pair_key) DO UPDATE SET
-          kind = 'pair',
-          status = 'linked',
-          first_transaction_id = excluded.first_transaction_id,
-          first_source_id = excluded.first_source_id,
-          second_transaction_id = excluded.second_transaction_id,
-          second_source_id = excluded.second_source_id,
-          proposed_from_account_id = excluded.proposed_from_account_id,
-          proposed_to_account_id = excluded.proposed_to_account_id,
-          proposed_amount = excluded.proposed_amount,
-          proposed_currency = excluded.proposed_currency,
-          proposed_date = excluded.proposed_date,
-          proposed_transfer_date = excluded.proposed_transfer_date,
-          proposed_description = excluded.proposed_description,
-          reason = '',
-          detail = excluded.detail,
-          decided_at = datetime('now')
-         WHERE transfer_reviews.status = 'dismissed'`
+         WHERE ${guard.sql} AND ${noReview}
+        ON CONFLICT(profile_id, pair_key) DO NOTHING`
     ).bind(
       pid,
       r.first_transaction_id,
@@ -523,21 +505,43 @@ function scanLinkStatements(
       r.proposed_transfer_date,
       r.proposed_description,
       r.detail,
-      ...guard.binds
+      ...guard.binds,
+      pid,
+      plan.pairKey
     ),
+    DB.prepare(
+      `UPDATE transaction_sources SET transaction_id = ?, updated_at = datetime('now')
+        WHERE transaction_id = ? AND profile_id = ? AND status = 'active'
+          AND ${guard.sql} AND ${linkedReview}`
+    ).bind(plan.keptId, plan.otherId, pid, ...guard.binds, pid, plan.pairKey),
+    DB.prepare(
+      `INSERT OR IGNORE INTO transaction_tags (transaction_id, tag_id)
+       SELECT ?, tag_id FROM transaction_tags
+        WHERE transaction_id = ? AND ${guard.sql} AND ${linkedReview}`
+    ).bind(plan.keptId, plan.otherId, ...guard.binds, pid, plan.pairKey),
     DB.prepare(
       `DELETE FROM transfer_reviews
         WHERE profile_id = ? AND status = 'open' AND pair_key <> ?
           AND (first_transaction_id IN (?, ?) OR second_transaction_id IN (?, ?))
-          AND ${guard.sql}`
-    ).bind(pid, plan.pairKey, plan.keptId, plan.otherId, plan.keptId, plan.otherId, ...guard.binds),
+          AND ${guard.sql} AND ${linkedReview}`
+    ).bind(
+      pid,
+      plan.pairKey,
+      plan.keptId,
+      plan.otherId,
+      plan.keptId,
+      plan.otherId,
+      ...guard.binds,
+      pid,
+      plan.pairKey
+    ),
     DB.prepare(
       `UPDATE transactions
           SET type = 'transfer', account_id = ?, transfer_account_id = ?, category_id = NULL,
               date = ?, transfer_date = ?, description = ?, notes = ?, reconciled = ?,
               reconciled_at = ?, transfer_reconciled = ?, transfer_reconciled_at = ?,
               updated_at = datetime('now')
-        WHERE id = ? AND profile_id = ? AND ${guard.sql}`
+        WHERE id = ? AND profile_id = ? AND ${guard.sql} AND ${linkedReview}`
     ).bind(
       k.account_id,
       k.transfer_account_id,
@@ -551,13 +555,13 @@ function scanLinkStatements(
       k.transfer_reconciled_at,
       plan.keptId,
       pid,
-      ...guard.binds
+      ...guard.binds,
+      pid,
+      plan.pairKey
     ),
     DB.prepare(
       `DELETE FROM transactions
-        WHERE id = ? AND profile_id = ? AND ${other.sql}
-          AND EXISTS (SELECT 1 FROM transfer_reviews
-                       WHERE profile_id = ? AND pair_key = ? AND status = 'linked')`
+        WHERE id = ? AND profile_id = ? AND ${other.sql} AND ${linkedReview}`
     ).bind(plan.otherId, pid, ...other.binds, pid, plan.pairKey),
   ];
 }
@@ -644,8 +648,11 @@ export async function scanTransferReviews(
     const read = [rowAsRead(first), rowAsRead(second)];
     const statements = scanLinkStatements(DB, pid, link, read);
     if (!landed(await DB.batch(statements), statements.length - 1)) {
-      if (appliedAccounts.length > 0) await recomputeBalancesForAccounts(DB, appliedAccounts);
-      return { status: 409, body: { error: ROWS_CHANGED } };
+      if (linked === 0) {
+        return { status: 409, body: { error: ROWS_CHANGED } };
+      }
+      skipped += 1;
+      continue;
     }
     linked += 1;
     appliedAccounts.push(...link.accounts);

@@ -1,9 +1,9 @@
 import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import ConfirmDialog from '../../components/ConfirmDialog'
-import { setCurrentProfile, setPage, setProfiles } from '../../core/appStore'
+import { bumpProfileVersion, setCurrentProfile, setPage, setProfiles } from '../../core/appStore'
 import * as checkedPeriodApi from '../../core/checkedPeriod'
-import { __resetDataVersionsForTest } from '../../core/dataVersions'
+import { __resetDataVersionsForTest, invalidateForRequest } from '../../core/dataVersions'
 import { toasts } from '../../core/toastStore'
 import * as transferReviewsApi from '../../core/transferReviews'
 import TransferReviews from '../TransferReviews'
@@ -514,5 +514,153 @@ describe('TransferReviews page', () => {
     expect(host.querySelector('[data-test-id="review-pick-destination"]')).toBeNull()
     expect(host.querySelector('[data-test-id="waiting-row-import"]')).toBeNull()
     expect(host.querySelector('[data-test-id="waiting-row-skip"]')).toBeNull()
+  })
+
+  it('omits the scan hint on an empty View only shared profile', async () => {
+    setProfiles([
+      {
+        id: 2,
+        name: 'Partner',
+        created_at: '2026-01-01',
+        is_owner: false,
+        visibility: 'household_view',
+      } as never,
+    ])
+    setCurrentProfile({
+      id: 2,
+      name: 'Partner',
+      created_at: '2026-01-01',
+      is_owner: false,
+      visibility: 'household_view',
+    } as never)
+
+    vi.spyOn(transferReviewsApi, 'listTransferReviews').mockResolvedValue({
+      items: [],
+      counts: { pair: 0, card_wallet: 0, waiting: 0 },
+    })
+    vi.spyOn(checkedPeriodApi, 'listWaiting').mockResolvedValue(EMPTY_WAITING)
+
+    dispose = render(() => <TransferReviews />, host)
+
+    await vi.waitFor(() => {
+      expect(host.querySelector('[data-test-id="transfer-reviews-empty"]')).not.toBeNull()
+    })
+    const emptyText =
+      host.querySelector('[data-test-id="transfer-reviews-empty"]')?.textContent ?? ''
+    expect(emptyText).toContain('Every transfer between your accounts is settled.')
+    expect(emptyText).not.toContain('run a scan')
+    expect(host.querySelector('[data-test-id="transfer-reviews-empty-scan"]')).toBeNull()
+  })
+
+  it('drops stale responses and clears previous profile data if profile switch load fails', async () => {
+    let resolveSlowFirst!: (value: transferReviewsApi.TransferReviewListResponse) => void
+    const slowFirst = new Promise<transferReviewsApi.TransferReviewListResponse>((resolve) => {
+      resolveSlowFirst = resolve
+    })
+
+    const listSpy = vi
+      .spyOn(transferReviewsApi, 'listTransferReviews')
+      .mockResolvedValueOnce({
+        items: [PAIR_ITEM],
+        counts: { pair: 1, card_wallet: 0, waiting: 0 },
+      })
+      .mockReturnValueOnce(slowFirst)
+      .mockRejectedValueOnce(new Error('offline on profile 3'))
+
+    vi.spyOn(checkedPeriodApi, 'listWaiting').mockResolvedValue(EMPTY_WAITING)
+
+    dispose = render(() => <TransferReviews />, host)
+
+    // Profile 1 loads PAIR_ITEM.
+    await vi.waitFor(() => {
+      expect(host.querySelector('[data-test-id="section-pair"]')).not.toBeNull()
+    })
+
+    // Switch to Profile 2 (slow request in flight), then immediately to Profile 3 (fails).
+    setCurrentProfile({
+      id: 2,
+      name: 'Second',
+      created_at: '2026-01-01',
+      is_owner: true,
+    } as never)
+    bumpProfileVersion()
+
+    setCurrentProfile({
+      id: 3,
+      name: 'Third',
+      created_at: '2026-01-01',
+      is_owner: true,
+    } as never)
+    bumpProfileVersion()
+
+    await vi.waitFor(() => {
+      expect(host.querySelector('[data-test-id="transfer-reviews-error"]')).not.toBeNull()
+    })
+    expect(host.querySelector('[data-test-id="section-pair"]')).toBeNull()
+
+    // Now the stale Profile 2 response settles late: it must NOT overwrite Profile 3's error state.
+    resolveSlowFirst({
+      items: [CARD_WALLET_ITEM],
+      counts: { pair: 0, card_wallet: 1, waiting: 0 },
+    })
+    await Promise.resolve()
+    await Promise.resolve()
+
+    expect(listSpy).toHaveBeenCalledTimes(3)
+    expect(host.querySelector('[data-test-id="transfer-reviews-error"]')).not.toBeNull()
+    expect(host.querySelector('[data-test-id="section-card-wallet"]')).toBeNull()
+  })
+
+  it('guards against overlapping clicks and avoids duplicate reload when dataVersions already refetched', async () => {
+    const listSpy = vi
+      .spyOn(transferReviewsApi, 'listTransferReviews')
+      .mockResolvedValueOnce({
+        items: [PAIR_ITEM],
+        counts: { pair: 1, card_wallet: 0, waiting: 0 },
+      })
+      .mockResolvedValue({
+        items: [],
+        counts: { pair: 0, card_wallet: 0, waiting: 0 },
+      })
+    vi.spyOn(checkedPeriodApi, 'listWaiting').mockResolvedValue(EMPTY_WAITING)
+
+    let resolveDecide!: (
+      value: Awaited<ReturnType<typeof transferReviewsApi.decideTransferReview>>
+    ) => void
+    const decideSpy = vi.spyOn(transferReviewsApi, 'decideTransferReview').mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveDecide = resolve
+        })
+    )
+
+    dispose = render(() => <TransferReviews />, host)
+
+    await vi.waitFor(() => {
+      expect(host.querySelector('[data-test-id="review-link"]')).not.toBeNull()
+    })
+    expect(listSpy).toHaveBeenCalledTimes(1)
+
+    const linkBtn = host.querySelector<HTMLButtonElement>('[data-test-id="review-link"]')!
+    linkBtn.click()
+    // Second programmatic click while busy is ignored.
+    linkBtn.click()
+    expect(decideSpy).toHaveBeenCalledTimes(1)
+
+    // Simulate apiFetch's invalidateForRequest bumping transfer-reviews just as the POST finishes.
+    invalidateForRequest('/api/transfer-reviews/11/decide', 'POST', true)
+    resolveDecide({
+      dry_run: false,
+      linked: [{ review_id: 11, transaction_id: 101, removed_transaction_id: 102 }],
+      kept_apart: [],
+      dismissed: [],
+      skipped: [],
+    })
+
+    await vi.waitFor(() => {
+      expect(host.querySelector('[data-test-id="transfer-reviews-empty"]')).not.toBeNull()
+    })
+    // Initial load (1) + single reactive reload (1) = 2 total (no duplicate parallel fetch).
+    expect(listSpy).toHaveBeenCalledTimes(2)
   })
 })

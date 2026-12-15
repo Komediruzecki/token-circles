@@ -1144,12 +1144,15 @@ export const transferLinks = [
       expect(openAfter).toHaveLength(1);
       expect(openAfter[0]).toMatchObject({
         id: savingsReview.id,
+        reasons: ['previously_dismissed'],
         proposal: {
           to_account_id: ids.Savings,
           date: '2026-10-10',
           transfer_date: '2026-10-11',
         },
       });
+      expect(openAfter[0].reason).toContain('dismissed');
+      expect(openAfter[0].reason).not.toContain('guess');
     }
   ),
 ];

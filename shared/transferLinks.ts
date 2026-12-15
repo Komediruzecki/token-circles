@@ -235,7 +235,13 @@ export interface LinkCandidate {
  * paired with (shared/importPlan.ts).
  */
 export type TransferReviewReason =
-  'ambiguous' | 'late' | 'shared_category' | 'before_auto_link' | 'card_wallet' | 'sub_account';
+  | 'ambiguous'
+  | 'late'
+  | 'shared_category'
+  | 'before_auto_link'
+  | 'card_wallet'
+  | 'sub_account'
+  | 'previously_dismissed';
 
 export interface LinkMatch {
   shape: TransferShape;
@@ -569,7 +575,10 @@ export function matchTransfers(
     if (edge.gap > linkWindow) reasons.push('late');
     if (edge.sharedCategory) reasons.push('shared_category');
     if (!onOrAfterFrom(edge.a) || !onOrAfterFrom(edge.b)) reasons.push('before_auto_link');
-    if (reasons.length === 0) reasons.push('ambiguous');
+    if (reasons.length === 0) {
+      const prior = decisionOf(edge.a, edge.b);
+      reasons.push(prior?.status === 'dismissed' ? 'previously_dismissed' : 'ambiguous');
+    }
     const match = build(edge, edge.shape, 'review', reasons);
     if (!decidedAway(match)) matches.push(match);
   }
@@ -639,6 +648,11 @@ export function transferReviewReason(
       case 'sub_account':
         parts.push(
           `This row moves money to or from a sub-account you have no account for, and no move within ${settings.reviewWindowDays} ${settings.reviewWindowDays === 1 ? 'day' : 'days'} pairs with it. Import the statement with the move that funded it, or add an account for the sub-account.`
+        );
+        break;
+      case 'previously_dismissed':
+        parts.push(
+          'You dismissed this pair earlier, and one of its rows changed since then, so it did not link on its own.'
         );
         break;
     }

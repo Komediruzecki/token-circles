@@ -435,13 +435,19 @@ export async function transferReviewsScan(body: unknown, headers?: HeadersInit):
     for (const link of plan.links) {
       const kept = (await txStore.get(link.keptId)) as Row | undefined
       const other = (await txStore.get(link.otherId)) as Row | undefined
+      const existingLink = (await reviewStore.index('by_pair').get([pid, link.pairKey])) as
+        Row | undefined
       const unchanged =
         stillAsRead(asRead.get(link.keptId)!, kept as (Row & { id: number }) | undefined) &&
         stillAsRead(asRead.get(link.otherId)!, other as (Row & { id: number }) | undefined)
-      if (!kept || !other || !unchanged) {
-        tx.abort()
-        await tx.done.catch(() => undefined)
-        return json({ error: ROWS_CHANGED }, 409)
+      if (!kept || !other || !unchanged || existingLink) {
+        if (linked === 0) {
+          tx.abort()
+          await tx.done.catch(() => undefined)
+          return json({ error: ROWS_CHANGED }, 409)
+        }
+        skipped += 1
+        continue
       }
       const tags = [
         ...new Set([
@@ -456,22 +462,12 @@ export async function transferReviewsScan(body: unknown, headers?: HeadersInit):
         if (source.status !== 'active') continue
         await sourceStore.put({ ...source, transaction_id: link.keptId, updated_at: now })
       }
-      const existingLink = (await reviewStore.index('by_pair').get([pid, link.pairKey])) as
-        Row | undefined
-      if (!existingLink) {
-        await reviewStore.add({
-          profile_id: pid,
-          ...link.record,
-          created_at: now,
-          decided_at: now,
-        })
-      } else if (existingLink.status === 'dismissed') {
-        await reviewStore.put({
-          ...existingLink,
-          ...link.record,
-          decided_at: now,
-        })
-      }
+      await reviewStore.add({
+        profile_id: pid,
+        ...link.record,
+        created_at: now,
+        decided_at: now,
+      })
       for (const id of [link.keptId, link.otherId]) {
         for (const index of ['by_first', 'by_second'] as const) {
           for (const row of (await reviewStore.index(index).getAll(id)) as Row[]) {

@@ -693,7 +693,14 @@ describe('TransactionsRedesign component integration', () => {
       profile_id: 2,
     })
 
-    vi.spyOn(api, 'getTransactions').mockResolvedValue([ownLinked, foreignLinked])
+    const ownUnlinkedElsewhere = makeTx({
+      ...ownLinked,
+      source_count: 1,
+    })
+
+    vi.spyOn(api, 'getTransactions')
+      .mockResolvedValueOnce([ownLinked, foreignLinked])
+      .mockResolvedValue([ownUnlinkedElsewhere, foreignLinked])
     vi.spyOn(api, 'getCategories').mockResolvedValue([])
     vi.spyOn(api, 'getAccounts').mockResolvedValue([
       {
@@ -783,7 +790,7 @@ describe('TransactionsRedesign component integration', () => {
       expect(host.querySelector('[data-test-id="tx-detail-drawer"]')).toBeNull()
     })
 
-    // 2. Own linked row hitting 409 surfaces plainMessage error toast.
+    // 2. Own linked row hitting 409 surfaces plainMessage error toast and closes stale drawer.
     const ownRow = Array.from(
       host.querySelectorAll<HTMLElement>('[data-test-id="transactions-row"]')
     ).find((r) => r.textContent?.includes('Own Linked Move'))!
@@ -798,6 +805,7 @@ describe('TransactionsRedesign component integration', () => {
     host.querySelector<HTMLButtonElement>('[data-test-id="confirm-accept"]')!.click()
     await vi.waitFor(() => {
       expect(toasts().some((t) => t.type === 'error' && t.message.includes('changed'))).toBe(true)
+      expect(host.querySelector('[data-test-id="tx-detail-drawer"]')).toBeNull()
     })
   })
 })
