@@ -1589,7 +1589,14 @@
 .fieldGrid2 {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
   gap: 12px;
+}
+
+.fieldGrid2 .fieldLabel {
+  display: flex;
+  align-items: center;
+  min-height: 28px;
 }
 
 .fieldGroup {

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { login, navigateToRoute, getByTestId } from './test-helpers'
+import { login, navigateToRoute, getByTestId, openPageAdd } from './test-helpers'
 
 test.describe('Housing', () => {
   test.beforeEach(async ({ page }) => {
@@ -17,9 +17,8 @@ test.describe('Housing', () => {
     await expect(subtitle).toBeVisible()
   })
 
-  test('should have add housing button', async ({ page }) => {
-    const addBtn = getByTestId(page, 'add-housing-btn')
-    await expect(addBtn).toBeVisible()
+  test('should have OrbitAdd action for adding a housing cost', async ({ page }) => {
+    await expect(page.getByTestId('orbit-add-btn')).toHaveAttribute('aria-haspopup', 'menu')
   })
 
   test('should display housing summary cards', async ({ page }) => {
@@ -137,44 +136,44 @@ test.describe('Housing', () => {
   })
 
   test('should have add housing modal', async ({ page }) => {
-    await getByTestId(page, 'add-housing-btn').click()
+    await openPageAdd(page, 'add-housing-btn')
     await expect(getByTestId(page, 'housing-modal')).toBeVisible()
   })
 
   test('should have expense type select', async ({ page }) => {
-    await getByTestId(page, 'add-housing-btn').click()
+    await openPageAdd(page, 'add-housing-btn')
     await expect(getByTestId(page, 'housing-modal')).toBeVisible()
     await expect(getByTestId(page, 'housing-type-select')).toBeVisible()
   })
 
   test('should have property input', async ({ page }) => {
-    await getByTestId(page, 'add-housing-btn').click()
+    await openPageAdd(page, 'add-housing-btn')
     await expect(getByTestId(page, 'housing-modal')).toBeVisible()
     await expect(getByTestId(page, 'housing-property-input')).toBeVisible()
   })
 
   test('should have monthly amount input', async ({ page }) => {
-    await getByTestId(page, 'add-housing-btn').click()
+    await openPageAdd(page, 'add-housing-btn')
     await expect(getByTestId(page, 'housing-modal')).toBeVisible()
     await expect(getByTestId(page, 'housing-amount-input')).toBeVisible()
   })
 
   test('should have due month/day inputs', async ({ page }) => {
-    await getByTestId(page, 'add-housing-btn').click()
+    await openPageAdd(page, 'add-housing-btn')
     await expect(getByTestId(page, 'housing-modal')).toBeVisible()
     await expect(getByTestId(page, 'housing-due-month-select')).toBeVisible()
     await expect(getByTestId(page, 'housing-due-day-input')).toBeVisible()
   })
 
   test('should have autopay toggle', async ({ page }) => {
-    await getByTestId(page, 'add-housing-btn').click()
+    await openPageAdd(page, 'add-housing-btn')
     await expect(getByTestId(page, 'housing-modal')).toBeVisible()
     // The checkbox is visually hidden behind a styled slider, so assert it is attached.
     await expect(getByTestId(page, 'housing-autopay-toggle')).toBeAttached()
   })
 
   test('should have notes textarea', async ({ page }) => {
-    await getByTestId(page, 'add-housing-btn').click()
+    await openPageAdd(page, 'add-housing-btn')
     await expect(getByTestId(page, 'housing-modal')).toBeVisible()
     await expect(getByTestId(page, 'housing-notes-input')).toBeVisible()
   })

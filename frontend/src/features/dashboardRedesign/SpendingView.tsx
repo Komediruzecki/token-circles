@@ -128,7 +128,14 @@ export default function SpendingView(props: SpendingViewProps) {
     return 1
   })
 
-  const budgetRows = () => budgetsResource.latest ?? []
+  const budgetsLatest = () =>
+    budgetsResource.state === 'errored' || budgetsResource.error
+      ? undefined
+      : budgetsResource.latest
+  const prevYearHeatLatest = () =>
+    prevYearHeat.state === 'errored' || prevYearHeat.error ? undefined : prevYearHeat.latest
+
+  const budgetRows = () => budgetsLatest() ?? []
 
   const totalBudget = createMemo(() =>
     budgetRows().reduce((sum, row) => sum + (row.effective_budget ?? row.amount ?? 0), 0)
@@ -176,7 +183,7 @@ export default function SpendingView(props: SpendingViewProps) {
 
     const allDays =
       props.month === 1
-        ? [...props.yearHeatmapDays, ...(prevYearHeat.latest ?? [])]
+        ? [...props.yearHeatmapDays, ...(prevYearHeatLatest() ?? [])]
         : props.yearHeatmapDays
 
     for (const d of allDays) {
@@ -311,7 +318,7 @@ export default function SpendingView(props: SpendingViewProps) {
       <DashboardCard
         title="Budget orbit"
         sentence={orbitSentence()}
-        loading={budgetsResource.loading && !budgetsResource.latest}
+        loading={budgetsResource.loading && !budgetsLatest()}
         minBodyHeight={280}
         error={budgetsResource.error ? "Couldn't load this. Try again." : null}
         onRetry={() => void refetchBudgets()}

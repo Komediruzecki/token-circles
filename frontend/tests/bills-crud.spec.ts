@@ -12,36 +12,20 @@ test.describe('Bills CRUD Operations @smoke', () => {
     await expect(header).toBeVisible()
   })
 
-  test('should have page subtitle', async ({ page }) => {
-    const subtitle = getByTestId(page, 'bills-subtitle')
-    await expect(subtitle).toBeVisible()
+  test('should have OrbitAdd action for adding a bill', async ({ page }) => {
+    await expect(page.getByTestId('orbit-add-btn')).toHaveAttribute('aria-haspopup', 'menu')
   })
 
-  test('should have new bill button', async ({ page }) => {
-    const addBtn = getByTestId(page, 'add-bill-btn')
-    await expect(addBtn).toBeVisible()
+  test('should display bills KPI strip and unified list', async ({ page }) => {
+    await expect(getByTestId(page, 'bills-kpi-strip')).toBeVisible()
+    await expect(getByTestId(page, 'bills-unified-list')).toBeVisible()
+    await expect(getByTestId(page, 'recurring-row').first()).toBeVisible()
   })
 
-  test('should have bills sections', async ({ page }) => {
-    await page.waitForTimeout(500)
-
-    // The bills grid renders both the upcoming and paid sections for the seeded profile.
-    await expect(getByTestId(page, 'bills-upcoming-section')).toBeVisible()
-    await expect(getByTestId(page, 'bills-paid-section')).toBeVisible()
-  })
-
-  test('should have upcoming bills section', async ({ page }) => {
-    await page.waitForTimeout(500)
-
-    const upcomingSection = getByTestId(page, 'bills-upcoming-section')
-    await expect(upcomingSection).toBeVisible()
-  })
-
-  test('should have paid bills section', async ({ page }) => {
-    await page.waitForTimeout(500)
-
-    const paidSection = getByTestId(page, 'bills-paid-section')
-    await expect(paidSection).toBeVisible()
+  test('should display Bills and Subscriptions tabs', async ({ page }) => {
+    await expect(getByTestId(page, 'bills-tab-overview')).toBeVisible()
+    await expect(getByTestId(page, 'bills-tab-subscriptions')).toBeVisible()
+    await expect(getByTestId(page, 'bills-tab-calendar')).toBeVisible()
   })
 
   test('should handle errors gracefully', async ({ page }) => {

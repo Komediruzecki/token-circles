@@ -61,7 +61,6 @@ async function serveBuild(context: BrowserContext, fetched: string[]): Promise<v
 async function openDemo(page: Page) {
   await page.addInitScript(() => {
     try {
-      localStorage.setItem('tc_redesign', '1')
       localStorage.setItem('finance_onboarding:local', 'skipped')
       localStorage.removeItem('sidebarPinned')
     } catch {

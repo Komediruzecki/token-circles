@@ -38,12 +38,11 @@ function firstOfMonth(): string {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`
 }
 
-/** The Budgets page card of a category: its header carries the name and the Set Budget button. */
-function budgetCardHeader(page: Page, category: string) {
-  return page
-    .getByTestId('budgets-category-actions')
-    .locator('xpath=..')
-    .filter({ has: page.getByRole('heading', { name: category, exact: true }) })
+/** The Budgets allocation row of a category. */
+function budgetRow(page: Page, category: string) {
+  return page.getByTestId('budgets-allocation-row').filter({
+    has: page.getByTestId('budgets-allocation-category').getByText(category, { exact: true }),
+  })
 }
 
 async function openProgress(page: Page): Promise<void> {
@@ -90,11 +89,13 @@ async function earnFirstBudget(
   await recordToasts(page)
   const from = (await toastsSeen(page)).length
   await goPage(page, 'budgets', 'budgets-header')
-  await budgetCardHeader(page, 'Zz Fuel').getByTitle('Set Budget').click()
-  await page.getByPlaceholder('500.00').fill('300')
+  const limitInput = budgetRow(page, 'Zz Fuel')
+    .getByTestId('budgets-allocation-amount')
+    .locator('input')
+  await expect(limitInput).toBeVisible()
+  await limitInput.fill('300')
   const savedAt = await page.evaluate(() => Date.now())
-  await page.getByRole('button', { name: 'Save Budget' }).click()
-  await expect(page.getByPlaceholder('500.00')).toBeHidden()
+  await limitInput.press('Enter')
   await expect
     .poll(async () => (await badgeToastsSince(page, from)).length, {
       message: 'a badge toast after the budget save',

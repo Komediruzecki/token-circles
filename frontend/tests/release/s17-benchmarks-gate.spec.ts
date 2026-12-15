@@ -121,9 +121,10 @@ test.describe('circles part 2: the benchmarks gate in the production build', () 
       await expect(view.getByTestId('circle-question-free-money')).toHaveCount(0)
       await expect(view).not.toContainText('How you compare')
 
-      // Held back on Dashboard: the gauge's typical band, its sentence and the region it compares
-      // with. The gauge shows, aiming for 20% as it does without the band.
+      // Held back on Dashboard (Wealth focus view): the gauge's typical band, its sentence and the
+      // region it compares with. The gauge shows, aiming for 20% as it does without the band.
       await go(page, 'dashboard')
+      await page.getByTestId('dashboard-focus-wealth').click()
       const gauge = page.getByTestId('savings-gauge')
       await expect(gauge.getByTestId('savings-gauge-title')).toBeVisible({ timeout: 60_000 })
       await expect(gauge.getByTestId('gauge-goal')).toHaveCount(1)

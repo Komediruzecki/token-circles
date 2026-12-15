@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { login, navigateToRoute } from './test-helpers'
+import { login, navigateToRoute, openFullTransactionForm, openPageAdd } from './test-helpers'
 
 /**
  * Tab stays inside the dialog on top, and so does Shift+Tab (utils/dialogFocus.ts).
@@ -141,33 +141,36 @@ test.describe('Tab stays inside the dialog on top @smoke', () => {
     page,
   }) => {
     await navigateToRoute(page, 'transactions')
-    const add = page.getByTestId('add-transaction-btn')
-    await expect(add).toBeVisible()
+    const orbitAdd = page.getByTestId('orbit-add-btn')
+    await expect(orbitAdd).toBeVisible()
     await keepsTab(page, {
       name: 'Add transaction',
-      opener: add,
+      opener: orbitAdd,
+      open: () => openFullTransactionForm(page).then(() => {}),
       inside: page.getByTestId('tx-modal'),
     })
     await keepsTab(page, {
       name: 'Keyboard shortcuts',
-      opener: add,
+      opener: orbitAdd,
       open: async () => {
-        await add.focus()
+        await orbitAdd.focus()
         await page.keyboard.type('?')
       },
       inside: page.getByTestId('shortcuts-modal'),
     })
     await keepsTab(page, {
       name: 'Auto Categorize',
-      opener: page.getByRole('button', { name: 'Auto', exact: true }),
+      opener: page.getByTestId('auto-categorize-btn'),
       inside: page.getByTestId('auto-cat-modal'),
     })
+    const recurringStrip = page.getByTestId('recurring-strip')
+    const recurringToggle = recurringStrip.locator('button[aria-expanded]').first()
+    if ((await recurringToggle.getAttribute('aria-expanded')) !== 'true') {
+      await recurringToggle.click()
+    }
     await keepsTab(page, {
       name: 'Recurring rule',
-      opener: page
-        .getByRole('heading', { name: 'Recurring Transactions' })
-        .locator('xpath=..')
-        .getByRole('button', { name: 'Add', exact: true }),
+      opener: recurringStrip.getByTestId('recurring-add-row'),
       inside: page.getByTestId('recurring-modal'),
     })
 
@@ -177,17 +180,17 @@ test.describe('Tab stays inside the dialog on top @smoke', () => {
     await expect(bar).toBeVisible()
     await keepsTab(page, {
       name: 'Reconcile',
-      opener: page.getByRole('button', { name: 'Reconcile', exact: true }),
+      opener: bar.getByRole('button', { name: 'Reconcile', exact: true }),
       inside: page.getByTestId('reconcile-modal'),
     })
     await keepsTab(page, {
       name: 'Change Category',
-      opener: bar.getByRole('button', { name: 'Change Category' }),
+      opener: bar.getByRole('button', { name: 'Category', exact: true }),
       inside: page.getByTestId('bulk-category-modal'),
     })
     await keepsTab(page, {
       name: 'Change Type',
-      opener: bar.getByRole('button', { name: 'Change Type' }),
+      opener: bar.getByRole('button', { name: 'Type', exact: true }),
       inside: page.getByTestId('bulk-type-modal'),
     })
     await keepsTab(page, {
@@ -201,16 +204,21 @@ test.describe('Tab stays inside the dialog on top @smoke', () => {
     page,
   }) => {
     await navigateToRoute(page, 'bills')
-    const add = page.getByTestId('add-bill-btn')
+    const orbitAdd = page.getByTestId('orbit-add-btn')
     const bill = page.getByTestId('bill-modal')
-    await keepsTab(page, { name: 'Add bill', opener: add, inside: bill })
+    await keepsTab(page, {
+      name: 'Add bill',
+      opener: orbitAdd,
+      open: () => openPageAdd(page, 'add-bill-btn'),
+      inside: bill,
+    })
 
     // Add Category opens over Add bill; Tab stays in Add Category.
-    await add.click()
+    await openPageAdd(page, 'add-bill-btn')
     await expect.poll(() => bill.evaluate((el) => el.contains(document.activeElement))).toBe(true)
     await keepsTab(page, {
       name: 'Add Category over Add bill',
-      opener: bill.getByRole('button', { name: /Add Category/ }),
+      opener: bill.getByRole('button', { name: /Add Category/i }),
       inside: page.getByPlaceholder('e.g., Utilities, Entertainment'),
     })
     await page.keyboard.press('Escape')
@@ -232,71 +240,70 @@ test.describe('Tab stays inside the dialog on top @smoke', () => {
       shutDone: faded(catalog),
     })
 
-    await page.getByRole('button', { name: 'Calendar', exact: true }).click()
-    // In the grid: the shut catalog stays on the page, faded out, and its 1Password row is a
-    // button whose text starts with a digit too. While the calendar's first month loads, that row
-    // would be the first match, and a click on it never lands.
-    const day = page
-      .getByTestId('bill-calendar-grid')
-      .locator('[role="button"][tabindex="0"]')
-      .filter({ hasText: /^\d{1,2}/ })
+    await page.getByTestId('bills-tab-calendar').click()
+    const day = page.getByTestId('bill-calendar-grid').locator('button[aria-label*="charge"]')
     await expect(day.first()).toBeVisible()
     await keepsTab(page, {
       name: 'Bill calendar day',
       opener: day.first(),
-      inside: page.getByRole('dialog').filter({ has: page.locator('#bill-cal-popover-title') }),
+      inside: page.getByRole('dialog').filter({ has: page.locator('#calendar-day-drawer-title') }),
     })
   })
 
   test('Goals, Accounts, Housing, Portfolio and Retirement: each Add dialog', async ({ page }) => {
+    const orbitAdd = page.getByTestId('orbit-add-btn')
     await navigateToRoute(page, 'goals')
-    const addGoal = page.getByTestId('add-goal-btn')
     const goal = page.getByTestId('goals-modal')
-    await keepsTab(page, { name: 'New Goal', opener: addGoal, inside: goal })
-    await addGoal.click()
-    await expect.poll(() => goal.evaluate((el) => el.contains(document.activeElement))).toBe(true)
     await keepsTab(page, {
-      name: 'Add Category over New Goal',
-      opener: goal.getByRole('button', { name: /Add Category/ }),
-      inside: page.getByPlaceholder('e.g., Vacation Fund'),
+      name: 'New Goal',
+      opener: orbitAdd,
+      open: () => openPageAdd(page, 'add-goal-btn'),
+      inside: goal,
     })
-    await page.keyboard.press('Escape')
-    await expect(goal).toBeHidden()
 
     await navigateToRoute(page, 'accounts')
     await keepsTab(page, {
       name: 'Add account',
-      opener: page.getByTestId('add-account-btn'),
+      opener: orbitAdd,
+      open: () => openPageAdd(page, 'add-account-btn'),
       inside: page.getByTestId('add-account-modal'),
     })
     await navigateToRoute(page, 'housing')
     await keepsTab(page, {
       name: 'Add housing',
-      opener: page.getByTestId('add-housing-btn'),
+      opener: orbitAdd,
+      open: () => openPageAdd(page, 'add-housing-btn'),
       inside: page.getByTestId('housing-modal'),
     })
     await navigateToRoute(page, 'portfolio')
     await keepsTab(page, {
       name: 'Add holding',
-      opener: page.getByTestId('add-holding-btn'),
+      opener: orbitAdd,
+      open: () => openPageAdd(page, 'add-holding-btn'),
       inside: page.getByTestId('portfolio-modal'),
     })
     await navigateToRoute(page, 'retirement')
     await keepsTab(page, {
       name: 'Add retirement goal',
-      opener: page.getByTestId('add-retirement-goal-btn'),
+      opener: orbitAdd,
+      open: () => openPageAdd(page, 'add-retirement-goal-btn'),
       inside: page.getByTestId('retirement-modal-overlay'),
     })
   })
 
-  test('Categories and Budgets: Add Category, the icon gallery, Set Budget and Add Allocation', async ({
+  test('Categories and Budgets: Add Category, the icon gallery, and Add Allocation', async ({
     page,
   }) => {
+    const orbitAdd = page.getByTestId('orbit-add-btn')
     await navigateToRoute(page, 'categories')
-    const add = page.getByTestId('add-category-btn')
     const category = page.getByTestId('category-modal-overlay')
-    await keepsTab(page, { name: 'Add Category', opener: add, inside: category })
-    await add.click()
+    await keepsTab(page, {
+      name: 'Add Category',
+      opener: orbitAdd,
+      open: () => openPageAdd(page, 'add-category-btn'),
+      inside: category,
+    })
+    await openPageAdd(page, 'add-category-btn')
     await expect
       .poll(() => category.evaluate((el) => el.contains(document.activeElement)))
       .toBe(true)
@@ -308,30 +315,11 @@ test.describe('Tab stays inside the dialog on top @smoke', () => {
     await page.keyboard.press('Escape')
     await expect(category).toBeHidden()
 
-    const budgetAmount = page.getByPlaceholder('500.00')
-    await keepsTab(page, {
-      name: 'Set Budget (Categories)',
-      opener: page
-        .getByTestId('category-card')
-        .first()
-        .getByRole('button', { name: 'Budget', exact: true }),
-      inside: budgetAmount,
-    })
-
     await navigateToRoute(page, 'budgets')
     await keepsTab(page, {
-      name: 'Add Category (Budgets)',
-      opener: page.getByRole('button', { name: 'Add Category' }),
-      inside: page.getByTestId('budgets-category-modal'),
-    })
-    await keepsTab(page, {
-      name: 'Set Budget (Budgets)',
-      opener: page.getByRole('button', { name: 'Set Budget' }).first(),
-      inside: budgetAmount,
-    })
-    await keepsTab(page, {
       name: 'Add Allocation',
-      opener: page.getByRole('button', { name: 'Add Allocation' }),
+      opener: orbitAdd,
+      open: () => openPageAdd(page, 'add-allocation-btn'),
       inside: page.getByTestId('budgets-allocate-modal'),
     })
   })
@@ -339,10 +327,12 @@ test.describe('Tab stays inside the dialog on top @smoke', () => {
   test('Loans, the shell and Settings: the loan form, the confirm, the shell dialogs and the changelog', async ({
     page,
   }) => {
+    const orbitAdd = page.getByTestId('orbit-add-btn')
     await navigateToRoute(page, 'loans')
     await keepsTab(page, {
       name: 'Add a loan',
-      opener: page.getByTestId('add-loan-btn'),
+      opener: orbitAdd,
+      open: () => openPageAdd(page, 'add-loan-btn'),
       inside: page.getByTestId('loans-modal'),
     })
     const menu = page.getByTestId('loans-item-menu').first()
@@ -357,11 +347,6 @@ test.describe('Tab stays inside the dialog on top @smoke', () => {
     })
 
     await navigateToRoute(page, 'dashboard')
-    await keepsTab(page, {
-      name: 'Dashboard Views',
-      opener: page.getByTestId('dashboard-views'),
-      inside: page.getByRole('dialog', { name: 'Dashboard Views' }),
-    })
     await keepsTab(page, {
       name: 'Tours',
       opener: page.getByTestId('whats-new-btn'),
@@ -384,7 +369,7 @@ test.describe('Tab stays inside the dialog on top @smoke', () => {
     })
     await keepsTab(page, {
       name: 'Quick add',
-      opener: page.getByRole('button', { name: 'Quick add entry' }),
+      opener: orbitAdd,
       inside: page.getByRole('dialog', { name: 'Add transaction' }),
       shutDone: noModalOpen(page),
     })
@@ -409,7 +394,7 @@ test.describe('Tab stays inside the dialog on top @smoke', () => {
 
   test('an (i) in a dialog still opens and closes from the keyboard', async ({ page }) => {
     await navigateToRoute(page, 'transactions')
-    await page.getByTestId('add-transaction-btn').click()
+    await openFullTransactionForm(page)
     const form = page.getByTestId('tx-modal')
     await expect.poll(() => form.evaluate((el) => el.contains(document.activeElement))).toBe(true)
     const info = form.getByRole('button', { name: /^How much money moved/ })

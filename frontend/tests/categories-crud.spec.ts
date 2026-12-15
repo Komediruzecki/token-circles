@@ -12,15 +12,11 @@ test.describe('Categories CRUD Operations @smoke', () => {
     await expect(header).toBeVisible()
   })
 
-  test('should have page subtitle', async ({ page }) => {
-    const subtitle = getByTestId(page, 'categories-subtitle')
-    const text = await subtitle.textContent()
-    expect(text).toMatch(/organize.*transactions|expense and income/i)
-  })
-
-  test('should have new category button', async ({ page }) => {
-    const addBtn = getByTestId(page, 'add-category-btn')
-    await expect(addBtn).toBeVisible({ timeout: 10000 })
+  test('should display categories KPI strip and OrbitAdd action', async ({ page }) => {
+    await expect(getByTestId(page, 'categories-kpi-strip')).toBeVisible({ timeout: 10000 })
+    await expect(page.getByTestId('orbit-add-btn')).toHaveAttribute('aria-haspopup', 'menu', {
+      timeout: 10000,
+    })
   })
 
   test('should handle errors gracefully', async ({ page }) => {

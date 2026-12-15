@@ -20,7 +20,7 @@
  * stands on the safe-area inset and the strip grows by the same amount.
  */
 import { expect, test } from '@playwright/test'
-import { E2E_BASE } from './test-helpers'
+import { E2E_BASE, openFullTransactionForm, openPageAdd, openQuickEntry } from './test-helpers'
 import type { Locator, Page } from '@playwright/test'
 
 test.beforeEach(async ({ page }) => {
@@ -53,10 +53,9 @@ for (const width of [390, 700]) {
     test.setTimeout(90_000)
     await page.setViewportSize({ width, height: 852 })
     await page.goto(`${E2E_BASE}/#tags`, { waitUntil: 'domcontentloaded', timeout: 30_000 })
-    const newTag = page.getByRole('button', { name: '+ New tag' })
-    await expect(newTag).toBeVisible({ timeout: 30_000 })
+    await expect(page.locator('[data-tour="tags-header"]')).toBeVisible({ timeout: 30_000 })
 
-    await newTag.click()
+    await openPageAdd(page, 'add-tag-btn')
     await page.getByTestId('tag-name-input').fill(`Scroll check ${width}`)
     await page.getByTestId('tag-form').getByRole('button', { name: 'Create' }).click()
     const addRule = page.locator('[data-test-id^="tag-rules-"]').first()
@@ -138,7 +137,7 @@ test("at 390, a badge toast and the history toast cover none of the app's own co
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto(`${E2E_BASE}/#dashboard`, { waitUntil: 'domcontentloaded', timeout: 30_000 })
   await expect(page.getByTestId('dashboard-header')).toBeVisible({ timeout: 60_000 })
-  await expect(page.getByTestId('period-bar')).toBeVisible()
+  await expect(page.getByTestId('dashboard-period')).toBeVisible()
   const toasts = page.getByRole('region', { name: 'Notifications' })
   // The demo's first run earns a run of badges at once and says so; wait for that toast, then put
   // a badge toast beside it, both as core/achievementsStore.ts raises them. The two share a
@@ -169,18 +168,21 @@ test("at 390, a badge toast and the history toast cover none of the app's own co
   await expect(toasts.locator(':scope > *')).toHaveCount(2)
   await settledBox(toasts.locator(':scope > *').last())
 
-  const chrome = ['button[aria-label="Toggle sidebar"]', 'button[aria-label="Quick add entry"]']
-  const top = ['[data-test-id="dashboard-header"] button', '[data-test-id="period-bar"] button']
+  const chrome = ['button[aria-label="Toggle sidebar"]', '[data-test-id="orbit-add-btn"]']
+  const top = [
+    '[data-test-id="dashboard-header"] button',
+    '[data-test-id="dashboard-period"] button',
+  ]
   expect(await toastsOnTop(page), 'both toasts on screen, and on top').toBe(2)
   expect(await underAToast(page, [...chrome, ...top]), 'Dashboard at rest').toEqual([])
 
-  // Scrolled: the period bar pins under the menu button.
+  // Scrolled: the dashboard header pins under the strip.
   await page.evaluate(() => window.scrollTo(0, 600))
   await expect
-    .poll(async () => Math.round((await page.getByTestId('period-bar').boundingBox())!.y), {
+    .poll(async () => Math.round((await page.getByTestId('dashboard-period').boundingBox())!.y), {
       timeout: 10_000,
     })
-    .toBeLessThan(80)
+    .toBeLessThan(120)
   expect(await toastsOnTop(page)).toBe(2)
   expect(await underAToast(page, [...chrome, ...top]), 'Dashboard, the period bar pinned').toEqual(
     []
@@ -191,10 +193,7 @@ test("at 390, a badge toast and the history toast cover none of the app's own co
   })
   await expect(page.getByTestId('accounts-header')).toBeVisible({ timeout: 30_000 })
   await expect(toasts.locator(':scope > *')).toHaveCount(2)
-  expect(
-    await underAToast(page, [...chrome, '[data-test-id="add-account-btn"]']),
-    'Accounts at rest'
-  ).toEqual([])
+  expect(await underAToast(page, chrome), 'Accounts at rest').toEqual([])
 
   // The drawer open: its links and its toggle, now at its top right.
   await page.getByRole('button', { name: 'Toggle sidebar' }).click()
@@ -214,8 +213,7 @@ type ToastStore = {
 
 /** The quick add sheet, opened from the floating button, its keypad settled where it rests. */
 async function openTheSheet(page: Page): Promise<Locator> {
-  await page.getByRole('button', { name: 'Quick add entry' }).click()
-  const sheet = page.getByRole('dialog', { name: 'Add transaction' })
+  const sheet = await openQuickEntry(page)
   await settledBox(sheet.getByRole('button', { name: '0', exact: true }))
   return sheet
 }
@@ -295,7 +293,7 @@ test.describe('at 390, the toasts while the quick add sheet or a form is open', 
 
     // Closed again, the toast goes back down to just above the quick add button.
     await sheet.getByRole('button', { name: 'Close' }).click()
-    const fab = (await page.getByRole('button', { name: 'Quick add entry' }).boundingBox())!
+    const fab = (await page.getByTestId('orbit-add-btn').boundingBox())!
     await expect
       .poll(async () => {
         const b = (await added.boundingBox())!
@@ -337,7 +335,7 @@ test.describe('at 390, the toasts while the quick add sheet or a form is open', 
     page,
   }) => {
     test.setTimeout(120_000)
-    await page.getByTestId('add-transaction-btn').click()
+    await openFullTransactionForm(page)
     await settledBox(page.getByTestId('tx-save-btn'))
     await page.evaluate(async () => {
       const store = (await import('/src/core/toastStore.ts' as string)) as ToastStore
@@ -445,7 +443,7 @@ const FORMS = [
   { hash: 'bills', opener: 'add-bill-btn', name: 'Add Bill' },
   { hash: 'categories', opener: 'add-category-btn', name: 'Add Category' },
   { hash: 'portfolio', opener: 'add-holding-btn', name: 'Add Holding' },
-  { hash: 'dashboard', opener: 'dashboard-views', name: 'Dashboard Views' },
+  { hash: 'loans', opener: 'add-loan-btn', name: 'Add a loan' },
 ] as const
 
 for (const form of FORMS) {
@@ -458,7 +456,7 @@ for (const form of FORMS) {
     await expect(page.getByTestId(`${form.hash}-header`)).toBeVisible({ timeout: 60_000 })
     await expect(page.locator('[aria-modal="true"]'), 'no dialog open at rest').toHaveCount(0)
 
-    await page.getByTestId(form.opener).click()
+    await openPageAdd(page, form.opener)
     const dialog = page.getByRole('dialog', { name: form.name })
     await expect(dialog).toHaveAttribute('aria-modal', 'true')
     await page.evaluate(async () => {
@@ -476,10 +474,10 @@ for (const form of FORMS) {
   })
 }
 
-/** The visible text and controls in the page whose boxes overlap the button named `label`. */
-async function under(page: Page, label: string): Promise<string[]> {
-  return page.evaluate((name) => {
-    const button = document.querySelector(`button[aria-label="${name}"]`)!
+/** The visible text and controls in the page whose boxes overlap the button matching `selector`. */
+async function under(page: Page, selector: string): Promise<string[]> {
+  return page.evaluate((sel) => {
+    const button = document.querySelector(sel)!
     const b = button.getBoundingClientRect()
     const hits: string[] = []
     for (const el of Array.from(document.querySelectorAll<HTMLElement>('main *'))) {
@@ -505,7 +503,7 @@ async function under(page: Page, label: string): Promise<string[]> {
       if (x > 0 && y > 0) hits.push(`${el.tagName} "${el.innerText.trim().slice(0, 40)}"`)
     }
     return hits
-  }, label)
+  }, selector)
 }
 
 /** Scrolled as far down as the page goes, and settled there. */
@@ -538,9 +536,9 @@ for (const width of [390, 1280]) {
       await expect(page.getByTestId(ready)).toBeVisible({ timeout: 30_000 })
       // Sections below the header render as their reads land.
       await page.waitForTimeout(1000)
-      await expect(page.getByRole('button', { name: 'Quick add entry' })).toBeVisible()
+      await expect(page.getByTestId('orbit-add-btn')).toBeVisible()
       await toTheEnd(page)
-      expect(await under(page, 'Quick add entry'), `#${hash} at its end`).toEqual([])
+      expect(await under(page, '[data-test-id="orbit-add-btn"]'), `#${hash} at its end`).toEqual([])
     }
   })
 
@@ -552,7 +550,7 @@ for (const width of [390, 1280]) {
     await page.goto(`${E2E_BASE}/#settings`, { waitUntil: 'domcontentloaded', timeout: 30_000 })
     await expect(page.getByTestId('settings-header')).toBeVisible({ timeout: 30_000 })
     await page.waitForTimeout(1000)
-    const fab = (await page.getByRole('button', { name: 'Quick add entry' }).boundingBox())!
+    const fab = (await page.getByTestId('orbit-add-btn').boundingBox())!
     // The last control on the page, brought up from below the way the prints shelf brings a
     // print into view ('nearest'): its bottom edge stops at the root's scroll-padding-bottom.
     await page.evaluate(() => window.scrollTo(0, 0))
@@ -598,7 +596,7 @@ test.describe('on a phone with a home indicator (a 34 px bottom inset)', () => {
     test.setTimeout(90_000)
     await page.goto(`${E2E_BASE}/#settings`, { waitUntil: 'domcontentloaded', timeout: 30_000 })
     await expect(page.getByTestId('settings-header')).toBeVisible({ timeout: 30_000 })
-    const fab = await settledBox(page.getByRole('button', { name: 'Quick add entry' }))
+    const fab = await settledBox(page.getByTestId('orbit-add-btn'))
     // 16 px off the bottom on a phone, counted from the top of the inset.
     expect(844 - (fab.y + fab.height)).toBeGreaterThanOrEqual(34 + 16)
   })
@@ -610,7 +608,7 @@ test.describe('on a phone with a home indicator (a 34 px bottom inset)', () => {
     await page.goto(`${E2E_BASE}/#settings`, { waitUntil: 'domcontentloaded', timeout: 30_000 })
     await expect(page.getByTestId('settings-header')).toBeVisible({ timeout: 30_000 })
     await page.waitForTimeout(1000)
-    const fab = await settledBox(page.getByRole('button', { name: 'Quick add entry' }))
+    const fab = await settledBox(page.getByTestId('orbit-add-btn'))
     await page.evaluate(() => window.scrollTo(0, 0))
     const box = await page.evaluate(async () => {
       const visible = Array.from(
@@ -628,6 +626,6 @@ test.describe('on a phone with a home indicator (a 34 px bottom inset)', () => {
       `the control ${JSON.stringify(box)} and the button at ${fab.y}`
     ).toBeLessThanOrEqual(fab.y)
     await toTheEnd(page)
-    expect(await under(page, 'Quick add entry'), '#settings at its end').toEqual([])
+    expect(await under(page, '[data-test-id="orbit-add-btn"]'), '#settings at its end').toEqual([])
   })
 })

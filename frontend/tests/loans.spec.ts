@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { login, navigateToRoute } from './test-helpers'
+import { login, navigateToRoute, openPageAdd } from './test-helpers'
 
 // Structural assertions target stable `data-test-id` hooks, never user-visible copy. See
 // tests/README.md and the Loans ids in src/features/loans/. The fixture account seeds one loan
@@ -19,8 +19,8 @@ test.describe('Loans', () => {
     await expect(page.getByTestId('loans-subtitle')).toBeVisible()
   })
 
-  test('should have add loan button', async ({ page }) => {
-    await expect(page.getByTestId('add-loan-btn')).toBeVisible()
+  test('should have OrbitAdd action for adding a loan', async ({ page }) => {
+    await expect(page.getByTestId('orbit-add-btn')).toHaveAttribute('aria-haspopup', 'menu')
   })
 
   test('should display loans summary cards', async ({ page }) => {
@@ -105,20 +105,20 @@ test.describe('Loans', () => {
   })
 
   test('should have add loan modal', async ({ page }) => {
-    await page.getByTestId('add-loan-btn').click()
+    await openPageAdd(page, 'add-loan-btn')
     await expect(page.getByTestId('loans-modal')).toBeVisible()
   })
 
   test('should display loan start date', async ({ page }) => {
     // The loan card does not surface the start date; the Add/Edit form is where it is exposed.
-    await page.getByTestId('add-loan-btn').click()
+    await openPageAdd(page, 'add-loan-btn')
     await expect(page.getByTestId('loans-modal')).toBeVisible()
     await expect(page.getByTestId('loans-form-start-date')).toBeVisible()
   })
 
   test('should display loan term', async ({ page }) => {
     // Term is exposed by the Add/Edit form rather than the loan card.
-    await page.getByTestId('add-loan-btn').click()
+    await openPageAdd(page, 'add-loan-btn')
     await expect(page.getByTestId('loans-modal')).toBeVisible()
     await expect(page.getByTestId('loans-form-term')).toBeVisible()
   })

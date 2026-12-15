@@ -477,6 +477,7 @@ test.describe('The circles as drawn', () => {
     await go(page, 'progress/4')
     await spacedLikeItsParagraph(page.getByTestId('circle-compare-region'))
     await go(page, 'dashboard')
+    await page.getByTestId('dashboard-focus-wealth').click()
     await spacedLikeItsParagraph(page.getByTestId('savings-gauge-region'))
   })
 

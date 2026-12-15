@@ -3,12 +3,9 @@ import { E2E_BASE } from '../test-helpers'
 import type { Locator, Page } from '@playwright/test'
 
 /**
- * The Orbit rail of the redesign, with the gate open.
+ * The Orbit rail of the redesign.
  *
- * Every case opens the gate through `localStorage.tc_redesign = '1'` before the first load. Rule 2
- * of src/core/redesignGate.ts honours it in mode development, which is what the E2E server runs,
- * so these specs share the server the closed-gate specs use. They run signed in as the fixture
- * account (the saved storageState).
+ * Runs signed in as the fixture account (the saved storageState).
  *
  * The page lists below are the design, written out rather than imported, so the
  * rail is checked against the design and not against itself.
@@ -34,7 +31,6 @@ async function openRail(
         // The first document only: a reload keeps what the page itself stored, such as the pin.
         if (sessionStorage.getItem('rail-spec') === '1') return
         sessionStorage.setItem('rail-spec', '1')
-        localStorage.setItem('tc_redesign', '1')
         localStorage.removeItem('sidebarPinned')
         localStorage.removeItem('sidebarGroupsOpen')
         localStorage.removeItem('railGroupsOpen')
@@ -1639,29 +1635,6 @@ test.describe('the drawn rail at 1280 x 720', () => {
       await textStart(page.getByTestId('nav-link-dashboard').locator('[class*="_pill_"]')),
       "the wordmark's first letter"
     )
-  })
-
-  test('opens from a link carrying ?redesign=1, closes from one carrying ?redesign=0, and keeps the choice', async ({
-    page,
-  }) => {
-    await openRail(page)
-    await expect(railBox(page)).toHaveCount(1)
-    const stored = () => page.evaluate(() => localStorage.getItem('tc_redesign'))
-    await page.goto(`${E2E_BASE}/?redesign=0#dashboard`, { waitUntil: 'domcontentloaded' })
-    await expect(page.getByTestId('nav-link-dashboard')).toBeVisible({ timeout: 20000 })
-    await expect(railBox(page)).toHaveCount(0)
-    expect(await stored()).toBe('0')
-    // Later loads without it keep the choice.
-    await page.goto(`${E2E_BASE}/#transactions`, { waitUntil: 'domcontentloaded' })
-    await expect(page.getByTestId('nav-link-transactions')).toBeVisible({ timeout: 20000 })
-    await expect(railBox(page)).toHaveCount(0)
-    await page.goto(`${E2E_BASE}/?redesign=1#dashboard`, { waitUntil: 'domcontentloaded' })
-    await expect(railBox(page)).toHaveCount(1, { timeout: 20000 })
-    expect(await stored()).toBe('1')
-    // Any other value leaves the stored choice alone.
-    await page.goto(`${E2E_BASE}/?redesign=yes#dashboard`, { waitUntil: 'domcontentloaded' })
-    await expect(railBox(page)).toHaveCount(1, { timeout: 20000 })
-    expect(await stored()).toBe('1')
   })
 
   test('closes the household panel before Manage Account opens its dialog', async ({ page }) => {

@@ -15,7 +15,14 @@
  * the `@smoke` ones; main runs them all.
  */
 import { expect, test } from '@playwright/test'
-import { E2E_BASE, gotoServerless, isNetworkNoise, login, navigateToRoute } from './test-helpers'
+import {
+  E2E_BASE,
+  gotoServerless,
+  isNetworkNoise,
+  login,
+  navigateToRoute,
+  openPageAdd,
+} from './test-helpers'
 import type { Locator, Page } from '@playwright/test'
 
 interface Mode {
@@ -274,7 +281,7 @@ for (const mode of MODES) {
       page,
     }) => {
       const writes = watchWrites(page)
-      await page.getByTestId('add-retirement-goal-btn').click()
+      await openPageAdd(page, 'add-retirement-goal-btn')
       await expect(dialog(page)).toBeVisible()
 
       await submitGoal(page)
@@ -319,7 +326,7 @@ for (const mode of MODES) {
       const errors = watchErrors(page)
       const name = `zz-goal-${stamp}`
 
-      await page.getByTestId('add-retirement-goal-btn').click()
+      await openPageAdd(page, 'add-retirement-goal-btn')
       await field(page, 'Goal Name').fill(name)
       await field(page, 'Target Amount').fill('750000')
       await field(page, 'Current Amount').fill('42000,50')
@@ -359,7 +366,7 @@ for (const mode of MODES) {
     }) => {
       const errors = watchErrors(page)
       const name = `zz-gone-${stamp}`
-      await page.getByTestId('add-retirement-goal-btn').click()
+      await openPageAdd(page, 'add-retirement-goal-btn')
       await field(page, 'Goal Name').fill(name)
       await field(page, 'Target Amount').fill('500000')
       await field(page, 'Current Age').fill('40')

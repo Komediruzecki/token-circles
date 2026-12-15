@@ -1,5 +1,12 @@
 import { expect, test } from '@playwright/test'
-import { login, navigateToRoute, getByTestId, E2E_BASE, isNetworkNoise } from './test-helpers'
+import {
+  login,
+  navigateToRoute,
+  getByTestId,
+  E2E_BASE,
+  isNetworkNoise,
+  openPageAdd,
+} from './test-helpers'
 
 test.describe('Portfolio CRUD Operations', () => {
   test.beforeEach(async ({ page }) => {
@@ -12,14 +19,8 @@ test.describe('Portfolio CRUD Operations', () => {
     await expect(header).toBeVisible()
   })
 
-  test('should have page subtitle', async ({ page }) => {
-    const subtitle = getByTestId(page, 'portfolio-subtitle')
-    await expect(subtitle).toBeVisible()
-  })
-
-  test('should have add holding button', async ({ page }) => {
-    const addBtn = getByTestId(page, 'add-holding-btn')
-    await expect(addBtn).toBeVisible()
+  test('should have OrbitAdd action for adding a holding', async ({ page }) => {
+    await expect(page.getByTestId('orbit-add-btn')).toHaveAttribute('aria-haspopup', 'menu')
   })
 
   test('should have refresh prices button', async ({ page }) => {
@@ -47,26 +48,26 @@ test.describe('Portfolio CRUD Operations', () => {
   })
 
   test('should open add modal when clicking add holding', async ({ page }) => {
-    await getByTestId(page, 'add-holding-btn').click()
+    await openPageAdd(page, 'add-holding-btn')
     await expect(page.getByTestId('portfolio-modal')).toBeVisible({ timeout: 5000 })
     // Copy is the point: the modal opens in "add" mode (not "edit").
     await expect(page.getByTestId('portfolio-modal-title')).toHaveText('Add Holding')
   })
 
   test('should show ticker input in add modal', async ({ page }) => {
-    await getByTestId(page, 'add-holding-btn').click()
+    await openPageAdd(page, 'add-holding-btn')
     await expect(page.getByTestId('portfolio-form-ticker')).toBeVisible({ timeout: 5000 })
   })
 
   test('should show shares, price, and date fields in modal', async ({ page }) => {
-    await getByTestId(page, 'add-holding-btn').click()
+    await openPageAdd(page, 'add-holding-btn')
     await expect(page.getByTestId('portfolio-form-shares')).toBeVisible({ timeout: 5000 })
     await expect(page.getByTestId('portfolio-form-price')).toBeVisible()
     await expect(page.getByTestId('portfolio-form-date')).toBeVisible()
   })
 
   test('should show validation error on empty form submit', async ({ page }) => {
-    await getByTestId(page, 'add-holding-btn').click()
+    await openPageAdd(page, 'add-holding-btn')
     const submitBtn = page.getByTestId('portfolio-modal-submit')
     await expect(submitBtn).toBeVisible({ timeout: 5000 })
     await submitBtn.click()
@@ -75,7 +76,7 @@ test.describe('Portfolio CRUD Operations', () => {
   })
 
   test('should close modal when clicking overlay', async ({ page }) => {
-    await getByTestId(page, 'add-holding-btn').click()
+    await openPageAdd(page, 'add-holding-btn')
     const modal = page.getByTestId('portfolio-modal')
     await expect(modal).toBeVisible({ timeout: 5000 })
     // Click the overlay backdrop (top-left corner sits outside the centered modal).

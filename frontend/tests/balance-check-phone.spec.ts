@@ -178,15 +178,12 @@ test.describe('balance checks, at 360 px', () => {
   })
 })
 
-test.describe('balance checks under the redesign gate, on a 390 px phone', () => {
+test.describe('balance checks with the Orbit add button, on a 390 px phone', () => {
   test.use({ viewport: { width: 390, height: 844 } })
 
   test("the card's Balance check and the list's Open stay clear of the add button", async ({
     page,
   }) => {
-    await page.addInitScript(() => {
-      localStorage.setItem('tc_redesign', '1')
-    })
     await gotoServerlessZeroState(page, 'dashboard', 'onboarding-wizard')
     await page.getByTestId('onboarding-skip').click()
     await page.getByTestId('confirm-accept').click()

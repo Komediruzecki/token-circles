@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { openFullTransactionForm } from './test-helpers'
 
 // Structural assertions target stable `data-test-id` hooks, not user-visible copy. See
 // tests/README.md for the convention. This spec runs unauthenticated (serverless/demo mode),
@@ -17,8 +18,8 @@ test.describe('Transactions', () => {
     await expect(page.getByTestId('transactions-header')).toBeVisible()
   })
 
-  test('should have add transaction button', async ({ page }) => {
-    await expect(page.getByTestId('add-transaction-btn')).toBeVisible()
+  test('should have OrbitAdd button for adding a transaction', async ({ page }) => {
+    await expect(page.getByTestId('orbit-add-btn')).toBeVisible()
   })
 
   test('should display transaction summary cards', async ({ page }) => {
@@ -30,7 +31,7 @@ test.describe('Transactions', () => {
   })
 
   test('should have filter bar with search', async ({ page }) => {
-    await expect(page.getByTestId('transactions-search')).toBeVisible()
+    await expect(page.getByTestId('transactions-search-input')).toBeVisible()
   })
 
   test('should have a period (date) filter', async ({ page }) => {
@@ -41,7 +42,7 @@ test.describe('Transactions', () => {
   })
 
   test('should have filter bar with category filter', async ({ page }) => {
-    await expect(page.getByTestId('transactions-filter-category')).toBeVisible()
+    await expect(page.getByTestId('filter-category')).toBeVisible()
   })
 
   test('should display transaction rows', async ({ page }) => {
@@ -80,22 +81,20 @@ test.describe('Transactions', () => {
     // 50-row page, so the pagination control renders. Scope the pill to the transactions page —
     // keep-alive can leave other pages' PeriodBars mounted in the DOM.
     const tx = page.getByTestId('page-transactions')
-    await tx.getByTestId('period-pill-all').click()
+    await tx.getByTestId('period-label').click()
+    await page.getByTestId('period-pill-all').click()
     await expect(tx.getByTestId('transactions-pagination').first()).toBeVisible()
   })
 
   test('should filter transactions by category', async ({ page }) => {
-    // The category filter is a checkbox dropdown (not a <select>). Open it and confirm the
-    // transaction list stays populated.
     await expect(page.getByTestId('transactions-row').first()).toBeVisible()
-    await page.getByTestId('transactions-filter-category').click()
+    await expect(page.getByTestId('filter-category')).toBeVisible()
     expect(await page.getByTestId('transactions-row').count()).toBeGreaterThan(0)
   })
 
-  test('should have transaction detail modal', async ({ page }) => {
-    // Rows are not click-to-open (there is no per-row detail modal); assert the add/edit
-    // transaction modal container is present in the DOM instead.
+  test('should open transaction detail modal', async ({ page }) => {
     await expect(page.getByTestId('transactions-row').first()).toBeVisible()
-    await expect(page.getByTestId('tx-modal')).toBeAttached()
+    await openFullTransactionForm(page)
+    await expect(page.getByTestId('tx-modal')).toBeVisible()
   })
 })

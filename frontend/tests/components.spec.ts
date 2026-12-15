@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { login, navigateToRoute } from './test-helpers'
+import { login, navigateToRoute, openPageAdd } from './test-helpers'
 
 // Cross-page UI smoke checks. Every assertion targets a stable data-test-id (see tests/README.md)
 // and is meaningful — the previous version was almost entirely `expect(count).toBeGreaterThanOrEqual(0)`
@@ -10,8 +10,6 @@ test.describe('UI Components', () => {
     await login(page)
     await navigateToRoute(page, 'dashboard')
     await expect(page.getByTestId('dashboard-metrics')).toBeVisible({ timeout: 15000 })
-    // The redesigned dashboard tucks the classic charts behind a "Show more" toggle.
-    await page.getByTestId('dashboard-show-more').click()
     await expect(page.getByTestId('dashboard-charts')).toBeVisible()
   })
 
@@ -29,7 +27,8 @@ test.describe('UI Components', () => {
     // 50-row page — right on the boundary, so pagination appeared or not by luck of the draw.
     // Widen to all time first: the seed spans many years, so >1 page is certain. Scoped to this
     // page: visited pages stay mounted, so a bare test-id also matches the dashboard's period bar.
-    await page.getByTestId('page-transactions').getByTestId('period-pill-all').click()
+    await page.getByTestId('page-transactions').getByTestId('period-label').click()
+    await page.getByTestId('period-pill-all').click()
     await expect(page.getByTestId('transactions-pagination').first()).toBeVisible({
       timeout: 10000,
     })
@@ -45,7 +44,7 @@ test.describe('UI Components', () => {
     await login(page)
     await navigateToRoute(page, 'accounts')
 
-    await page.getByTestId('add-account-btn').click()
+    await openPageAdd(page, 'add-account-btn')
     await expect(page.getByTestId('add-account-modal')).toBeVisible({ timeout: 5000 })
 
     // Close via the Cancel action and confirm it's gone.
@@ -67,10 +66,10 @@ test.describe('UI Components', () => {
     await expect(expenseTab).toHaveClass(/active/i, { timeout: 5000 })
   })
 
-  test('Bill cards display', async ({ page }) => {
+  test('Bill rows display', async ({ page }) => {
     await login(page)
     await navigateToRoute(page, 'bills')
-    await expect(page.getByTestId('bill-card').first()).toBeVisible({ timeout: 10000 })
+    await expect(page.getByTestId('recurring-row').first()).toBeVisible({ timeout: 10000 })
   })
 
   test('Account cards display', async ({ page }) => {
@@ -82,19 +81,22 @@ test.describe('UI Components', () => {
   test('Search input is present', async ({ page }) => {
     await login(page)
     await navigateToRoute(page, 'transactions')
-    await expect(page.getByTestId('transactions-search')).toBeVisible({ timeout: 10000 })
+    await expect(page.getByTestId('transactions-search-input')).toBeVisible({ timeout: 10000 })
   })
 
-  test('Budgets allocation action is present', async ({ page }) => {
+  test('Budgets allocation action is available via OrbitAdd', async ({ page }) => {
     await login(page)
     await navigateToRoute(page, 'budgets')
-    await expect(page.getByTestId('budgets-add-allocation-btn')).toBeVisible({ timeout: 10000 })
+    await expect(page.getByTestId('budget-summary')).toBeVisible({ timeout: 10000 })
+    await expect(page.getByTestId('orbit-add-btn')).toHaveAttribute('aria-haspopup', 'menu', {
+      timeout: 10000,
+    })
   })
 
   test('Account form inputs render in the add modal', async ({ page }) => {
     await login(page)
     await navigateToRoute(page, 'accounts')
-    await page.getByTestId('add-account-btn').click()
+    await openPageAdd(page, 'add-account-btn')
     const modal = page.getByTestId('add-account-modal')
     await expect(modal).toBeVisible({ timeout: 5000 })
     expect(await modal.locator('input, select').count()).toBeGreaterThan(0)
@@ -118,8 +120,6 @@ test.describe('UI Components', () => {
   test('Dashboard chart region renders', async ({ page }) => {
     await login(page)
     await navigateToRoute(page, 'dashboard')
-    // Charts live below the "Show more" toggle in the redesigned dashboard.
-    await page.getByTestId('dashboard-show-more').click({ timeout: 15000 })
     await expect(page.getByTestId('dashboard-charts')).toBeVisible({ timeout: 15000 })
   })
 

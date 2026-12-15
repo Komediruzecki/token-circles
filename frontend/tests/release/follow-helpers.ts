@@ -6,6 +6,7 @@
  * are the pieces of that shape the release fixtures do not already have.
  */
 import { E2E_BASE } from '../e2e-constants'
+import { openPageAdd } from '../test-helpers'
 import { expect } from './release-fixtures'
 import { dismissOnboardingIfOpen, goPage } from './release-helpers'
 import type { Locator, Page } from '@playwright/test'
@@ -582,14 +583,10 @@ export async function goEmergency(page: Page): Promise<number> {
 }
 
 /**
- * Emergency fund > Total Emergency Fund: the savings accounts' balances. The card has no test id;
- * its label is the only handle, read from the page on screen.
+ * Emergency fund > Emergency cash: the savings accounts' balances.
  */
 export async function emergencyTotal(page: Page): Promise<number> {
-  const value = shownPage(page)
-    .getByText('Total Emergency Fund', { exact: true })
-    .locator('xpath=following-sibling::*[1]')
-  return parseMoney(await value.innerText({ timeout: 20_000 }))
+  return parseMoney(await page.getByTestId('emergency-kpi-cash').innerText({ timeout: 20_000 }))
 }
 
 export function accountCard(page: Page, name: string): Locator {
@@ -606,7 +603,7 @@ export async function addAccountUI(
   balance: number
 ): Promise<void> {
   await goPage(page, 'accounts', 'accounts-header')
-  await page.getByTestId('add-account-btn').click()
+  await openPageAdd(page, 'add-account-btn')
   const modal = page.getByTestId('add-account-modal')
   await expect(modal).toBeVisible()
   await modal.getByPlaceholder('e.g., Checking, Savings').fill(name)

@@ -13,7 +13,7 @@
  * a save open runs signed in only: local-first sends no request to hold.
  */
 import { expect, test } from '@playwright/test'
-import { gotoServerless, login, navigateToRoute } from './test-helpers'
+import { gotoServerless, login, navigateToRoute, openPageAdd } from './test-helpers'
 import type { Locator, Page } from '@playwright/test'
 
 interface Mode {
@@ -101,7 +101,7 @@ for (const mode of MODES) {
   test.describe(`the category dialog, ${mode.name} @smoke`, () => {
     test.beforeEach(async ({ page }) => {
       await mode.goto(page, 'categories', 'categories-header')
-      await page.getByTestId('add-category-btn').click()
+      await openPageAdd(page, 'add-category-btn')
       await expect(nameField(page)).toBeVisible()
     })
 
@@ -181,15 +181,10 @@ for (const mode of MODES) {
   test.describe(`the other category dialogs, ${mode.name} @smoke`, () => {
     const SURFACES = [
       {
-        page: 'budgets',
-        ready: 'budgets-header',
-        open: (page: Page) => page.getByRole('button', { name: 'Add Category' }).first().click(),
-      },
-      {
         page: 'bills',
         ready: 'bills-header',
         open: async (page: Page) => {
-          await page.getByTestId('add-bill-btn').click()
+          await openPageAdd(page, 'add-bill-btn')
           await page.getByRole('button', { name: '+ Add Category' }).click()
         },
       },
@@ -197,7 +192,7 @@ for (const mode of MODES) {
         page: 'goals',
         ready: 'goals-header',
         open: async (page: Page) => {
-          await page.getByTestId('add-goal-btn').click()
+          await openPageAdd(page, 'add-goal-btn')
           await page.getByRole('button', { name: '+ Add Category' }).click()
         },
       },
@@ -223,7 +218,7 @@ for (const mode of MODES) {
 test.describe('the category dialog while it saves, cloud @smoke', () => {
   test.beforeEach(async ({ page }) => {
     await MODES[0].goto(page, 'categories', 'categories-header')
-    await page.getByTestId('add-category-btn').click()
+    await openPageAdd(page, 'add-category-btn')
     await expect(nameField(page)).toBeVisible()
   })
 

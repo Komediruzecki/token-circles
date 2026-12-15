@@ -82,7 +82,7 @@ test.describe('the page behind the setup wizard, on a phone', () => {
 
     // Nothing of the shell is drawn, reachable by Tab, or in the accessibility tree.
     await expect(page.getByTestId('dashboard-container')).toBeHidden()
-    await expect(page.getByRole('button', { name: 'Quick add entry' })).toHaveCount(0)
+    await expect(page.getByTestId('orbit-add-btn')).toHaveCount(0)
     for (let i = 0; i < 25; i++) {
       await page.keyboard.press('Tab')
       const inWizard = await page.evaluate(() => {
@@ -95,7 +95,7 @@ test.describe('the page behind the setup wizard, on a phone', () => {
 
     await leaveTheWizard(page)
     await expect(page.getByTestId('dashboard-container')).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Quick add entry' })).toBeVisible()
+    await expect(page.getByTestId('orbit-add-btn')).toBeVisible()
     await page.mouse.move(200, 400)
     await page.mouse.wheel(0, 400)
     await expect.poll(() => scrollY(page)).toBeGreaterThan(0)

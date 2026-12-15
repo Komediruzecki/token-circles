@@ -5,6 +5,7 @@
 import { expect } from '@playwright/test'
 import { OFFLINE, UNREACHABLE } from '../src/core/apiError'
 import { E2E_BASE, E2E_PROFILE } from './e2e-constants'
+import type { Locator, Page } from '@playwright/test'
 
 export { E2E_BASE }
 
@@ -120,6 +121,83 @@ export function getByTestId(page: any, testId: string, options: any = {}) {
  */
 export function getByTestIdMulti(page: any, testId: string, options: any = {}) {
   return page.locator(`[data-test-id="${testId}"]`, options)
+}
+
+/**
+ * Wait until OrbitAdd's open fan finishes its 240 ms unroll so chip clicks never hit a moving
+ * target or a clipped label.
+ */
+export async function waitOrbitFanSettled(page: Page): Promise<void> {
+  await page.getByTestId('orbit-add-fan').evaluate(async (fan: HTMLElement) => {
+    for (;;) {
+      const moving = fan
+        .getAnimations({ subtree: true })
+        .filter((a) => a.playState === 'running' || a.pending)
+      if (moving.length === 0) return
+      await Promise.allSettled(moving.map((a) => a.finished))
+    }
+  })
+}
+
+/**
+ * Open the GuidedOrbit quick-entry dialog through OrbitAdd: direct click on pages without adds
+ * of their own, or fan -> `orbit-add-transaction` on pages with adds.
+ */
+export async function openQuickEntry(page: Page): Promise<Locator> {
+  const btn = page.getByTestId('orbit-add-btn')
+  await expect(btn).toBeVisible({ timeout: 30000 })
+  const hasFan = (await btn.getAttribute('aria-haspopup')) === 'menu'
+  await btn.click()
+  if (hasFan) {
+    await expect(page.getByTestId('orbit-add-menu')).toBeVisible({ timeout: 10000 })
+    await waitOrbitFanSettled(page)
+    await page.getByTestId('orbit-add-menu').getByTestId('orbit-add-transaction').click()
+  }
+  const dialog = page.locator('[role="dialog"][aria-label="Add transaction"][aria-modal="true"]')
+  await expect(dialog).toBeVisible({ timeout: 15000 })
+  return dialog
+}
+
+/**
+ * Open the full transaction form (`tx-modal`): via header fallback button if visible, otherwise
+ * through OrbitAdd -> GuidedOrbit -> "Transfer or more fields".
+ */
+export async function openFullTransactionForm(page: Page): Promise<Locator> {
+  const fallback = page.locator('main [data-test-id="add-transaction-btn"]')
+  if (await fallback.isVisible().catch(() => false)) {
+    await fallback.click()
+  } else {
+    const dialog = await openQuickEntry(page)
+    await dialog.getByTestId('orbit-more-fields').click()
+  }
+  const modal = page.getByTestId('tx-modal')
+  await expect(modal).toBeVisible({ timeout: 15000 })
+  return modal
+}
+
+/**
+ * Trigger a page's add action by its test id (e.g. `add-account-btn`, `add-bill-btn`). Uses the
+ * header fallback button if visible, routes `add-transaction-btn` through the full transaction
+ * form, and otherwise opens the OrbitAdd fan and clicks the chip matching `testId`.
+ */
+export async function openPageAdd(page: Page, testId: string): Promise<void> {
+  if (testId === 'add-transaction-btn') {
+    await openFullTransactionForm(page)
+    return
+  }
+  const fallback = page.locator(`main [data-test-id="${testId}"]`)
+  if (await fallback.isVisible().catch(() => false)) {
+    await fallback.click()
+    return
+  }
+  const btn = page.getByTestId('orbit-add-btn')
+  await expect(btn).toBeVisible({ timeout: 30000 })
+  await expect(btn).toHaveAttribute('aria-haspopup', 'menu', { timeout: 15000 })
+  await btn.click()
+  const menu = page.getByTestId('orbit-add-menu')
+  await expect(menu).toBeVisible({ timeout: 10000 })
+  await waitOrbitFanSettled(page)
+  await menu.getByTestId(testId).click()
 }
 
 /**

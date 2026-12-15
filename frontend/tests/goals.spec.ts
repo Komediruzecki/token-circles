@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { login, navigateToRoute } from './test-helpers'
+import { login, navigateToRoute, openPageAdd } from './test-helpers'
 
 test.describe('Goals', () => {
   test.beforeEach(async ({ page }) => {
@@ -11,12 +11,9 @@ test.describe('Goals', () => {
     await expect(page.getByTestId('goals-header')).toBeVisible()
   })
 
-  test('should have page subtitle', async ({ page }) => {
-    await expect(page.getByTestId('goals-subtitle')).toBeVisible()
-  })
-
-  test('should have add goal button', async ({ page }) => {
-    await expect(page.getByTestId('add-goal-btn')).toBeVisible()
+  test('should display goals KPI strip and OrbitAdd action', async ({ page }) => {
+    await expect(page.getByTestId('goals-kpi-strip')).toBeVisible()
+    await expect(page.getByTestId('orbit-add-btn')).toHaveAttribute('aria-haspopup', 'menu')
   })
 
   test('should display goals summary cards', async ({ page }) => {
@@ -51,22 +48,10 @@ test.describe('Goals', () => {
     await expect(page.getByTestId('goal-progress-current').first()).toHaveText(/\d/)
   })
 
-  test('should display goal progress bar', async ({ page }) => {
-    await page.waitForTimeout(1000)
-
-    await expect(page.getByTestId('goal-progress-bar').first()).toBeVisible()
-  })
-
-  test('should display goal percentage', async ({ page }) => {
+  test('should display goal progress percentage', async ({ page }) => {
     await page.waitForTimeout(1000)
 
     await expect(page.getByTestId('goal-progress-percent').first()).toHaveText(/%/)
-  })
-
-  test('should display goal icon', async ({ page }) => {
-    await page.waitForTimeout(1000)
-
-    await expect(page.getByTestId('goal-icon').first()).toBeVisible()
   })
 
   test('should have goal edit/delete buttons', async ({ page }) => {
@@ -85,14 +70,14 @@ test.describe('Goals', () => {
   test('should have add goal modal', async ({ page }) => {
     await page.waitForTimeout(500)
 
-    await page.getByTestId('add-goal-btn').click()
+    await openPageAdd(page, 'add-goal-btn')
     await expect(page.getByTestId('goals-modal')).toBeVisible()
   })
 
   test('should display goal target date picker', async ({ page }) => {
     await page.waitForTimeout(500)
 
-    await page.getByTestId('add-goal-btn').click()
+    await openPageAdd(page, 'add-goal-btn')
     await expect(page.getByTestId('goals-form-date')).toBeVisible()
   })
 

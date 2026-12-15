@@ -3,8 +3,8 @@
  * build must already hold the chunks the open gate asks for as the app starts, the Orbit rail's
  * and the add button's. Each deploy gives a chunk a new name (it imports the entry by its hashed
  * name, and the entry carries the commit id), so the copy the old worker cached is no use to the
- * new one, and the new worker's install fetches only what the page head names. A build whose gate
- * is open by default names them there (GATE_CHUNKS in src/redesignHead.ts).
+ * new one, and the new worker's install fetches only what the page head names (SHELL_CHUNKS in
+ * src/shellChunks.ts).
  *
  * Skipped without two builds of the same tree made with different commit ids:
  *

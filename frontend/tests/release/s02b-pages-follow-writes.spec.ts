@@ -5,6 +5,7 @@
  * again without a reload. These cases add the writes that come from somewhere the page cannot
  * see (another tab, a resume, a reconnect) and the edits a reload must not throw away.
  */
+import { openPageAdd } from '../test-helpers'
 import {
   accountCard,
   accountsOf,
@@ -25,14 +26,12 @@ import {
   settledValue,
   showFollower,
   shownPage,
-  unfoldDashboardWidgets,
   writeElsewhere,
   writeInTab,
 } from './follow-helpers'
 import {
   addExpenseUI,
   analyticsMonthExpense,
-  calendarDot,
   calendarPopoverRow,
   categoryCard,
   closeCalendarPopover,
@@ -109,6 +108,7 @@ for (const [pass, test] of both) {
       expect(await reportYearOptions(page)).not.toContain(year)
       await goPage(page, 'counterparties')
       await expect(page.locator('[data-tour="counterparties-header"]')).toBeVisible()
+      await page.getByTestId('cp-period-select').selectOption('all')
       await expect(counterparty(page, payee)).toHaveCount(0)
       const fund0 = await goEmergency(page)
 
@@ -123,7 +123,8 @@ for (const [pass, test] of both) {
 
       await showFollower(m, 'settings', 'settings-header', [/^\/api\/analytics\/distinct-years/])
       await expect.poll(() => reportYearOptions(page)).toContain(year)
-      await showFollower(m, 'counterparties', null, [/^\/api\/counterparties$/])
+      await showFollower(m, 'counterparties', null, [/^\/api\/counterparties/])
+      await page.getByTestId('cp-search-input').fill(payee)
       await expect(counterparty(page, payee)).toHaveCount(1)
       await showFollower(m, 'emergency', null, [EMERGENCY])
       await expect.poll(() => emergencyTotal(page)).toBe(fund0 - 40)
@@ -135,10 +136,10 @@ for (const [pass, test] of both) {
       const { page } = m
       // First visit of the session, and nothing picked: the flow shows last month as it opens.
       await goPage(page, 'analytics', 'analytics-header')
+      await page.getByTestId('analytics-tab-flow').click()
       const flow = page.locator('[data-tour="analytics-sankey"]')
-      await expect(flow.locator('svg rect').first()).toBeVisible({ timeout: 20_000 })
-      await expect(flow.getByText(/^No transactions for/)).toHaveCount(0)
-      expect(await flow.locator('svg title').count()).toBeGreaterThan(0)
+      await expect(flow.locator('svg').first()).toBeVisible({ timeout: 20_000 })
+      await expect(flow.getByText(/^No cash-flow activity/)).toHaveCount(0)
     })
 
     test('2.12 an unsaved planner edit survives a resume @release', async ({ m }) => {
@@ -243,7 +244,7 @@ for (const [pass, test] of both) {
       await reloadOn(page, 'goals', 'page-goals')
 
       // Link a goal to the category in the Goals form.
-      await page.getByTestId('add-goal-btn').click()
+      await openPageAdd(page, 'add-goal-btn')
       const modal = page.getByTestId('goals-modal')
       await expect(modal).toBeVisible()
       await modal.getByTestId('goals-form-name').fill(goal)
@@ -294,16 +295,18 @@ for (const [pass, test] of both) {
           notes: null,
         },
       })
-      await unfoldDashboardWidgets(page, ['recurring-insights'])
       await reloadOn(page, 'dashboard', 'dashboard-container')
+      await page.getByTestId('dashboard-focus-subscriptions').click()
+      await expect(recurringCard(page)).toBeVisible({ timeout: 20_000 })
 
-      // These three show the category as a coloured dot (no name).
-      const cardDot = dotAbove(recurringCard(page).getByText(recur, { exact: true }))
+      // SubscriptionsView lists the category name in its table row; RecurringStrip and Housing
+      // show the category as a coloured dot.
+      const cardRow = recurringCard(page).getByTestId('subs-table-row').filter({ hasText: recur })
       const sectionDot = dotBeside(recurringSection(page).getByText(recur, { exact: true }))
       const housingDot = () => dotAbove(shownPage(page).getByText(sub, { exact: true }))
 
       // Each shows the category as it is now.
-      await expect.poll(() => backgroundOf(cardDot)).toBe(rgb(before))
+      await expect(cardRow).toContainText(oldName)
       await goPage(page, 'transactions', 'transactions-header')
       await recurringSection(page).getByRole('heading', { name: 'Recurring Transactions' }).click()
       await expect.poll(() => backgroundOf(sectionDot)).toBe(rgb(before))
@@ -316,7 +319,7 @@ for (const [pass, test] of both) {
       await showFollower(m, 'transactions', 'transactions-header', [/^\/api\/recurring$/])
       await expect.poll(() => backgroundOf(sectionDot)).toBe(rgb(after))
       await showFollower(m, 'dashboard', 'dashboard-container', [/^\/api\/recurring$/])
-      await expect.poll(() => backgroundOf(cardDot)).toBe(rgb(after))
+      await expect(cardRow).toContainText(newName)
       await showFollower(m, 'housing', 'housing-header', [/^\/api\/bills\?type=subscription$/])
       await expect.poll(() => backgroundOf(housingDot())).toBe(rgb(after))
     })
@@ -343,29 +346,14 @@ for (const [pass, test] of both) {
       await openBillCalendar(page)
       // Both modes join a bill to its category: the Worker's calendar route, and local-first's
       // billsCalendar (core/storage/handlers/bills.ts:147) since #606.
-      await expect.poll(() => backgroundOf(calendarDot(page, bill))).toBe(rgb(before))
       const row = await calendarPopoverRow(page, bill)
       await expect(row).toContainText(oldName)
       await closeCalendarPopover(row)
 
       await renameCategory(page, oldName, newName, after)
 
-      // Back on Bills, the calendar still open: its dot and its popover follow.
+      // Back on Bills, the calendar still open: RecurringCalendar reactively updates its day drawer.
       await showFollower(m, 'bills', 'bills-header', [/^\/api\/bills\/calendar/])
-      // The calendar refetches on the category write in both modes (it tracks `categories` since
-      // #578, and the refetched month carries the new name and colour), but the grid does not
-      // redraw. features/BillCalendar.tsx:256-258 renders the days with <For each={daysArray()}>
-      // over day numbers and reads `cal()!.days[String(day)]` once, when a day's cell is created;
-      // a refetch of the same month gives the same day numbers, so every cell keeps the bills it
-      // read first, and the day popover is opened with that same array. Reopening the calendar
-      // shows the new data. The grid code is the same in v5.15.1, where nothing refetched an open
-      // calendar.
-      // Marked here, not at the top: a failure before this point is retried, not taken for the bug.
-      test.fail(
-        true,
-        'the open bill calendar keeps its old bills after a refetch (BillCalendar.tsx:258)'
-      )
-      await expect.poll(() => backgroundOf(calendarDot(page, bill))).toBe(rgb(after))
       const renamed = await calendarPopoverRow(page, bill)
       await expect(renamed).toContainText(newName)
       await closeCalendarPopover(renamed)

@@ -6,6 +6,7 @@
  * The add/edit form keeps a tag set of its own: before #579 a tag typed into the form became the
  * list's filter and never reached the transaction.
  */
+import { openPageAdd } from '../test-helpers'
 import { recordToasts, toastsSeen } from './badge-helpers'
 import { inProfile } from './profile-helpers'
 import { both, expect, localTest } from './release-fixtures'
@@ -113,12 +114,10 @@ for (const [pass, test] of both) {
       }
       const bar = page.getByTestId('bulk-action-bar')
       await expect(bar).toContainText('5 selected')
-      await bar.getByRole('button', { name: 'Change Category' }).click()
-      const select = page
-        .locator('select')
-        .filter({ has: page.locator('option', { hasText: 'No Category' }) })
+      await bar.getByRole('button', { name: 'Category', exact: true }).click()
+      const select = page.getByTestId('bulk-category-modal').locator('select')
       await select.selectOption(String(target.id))
-      const modal = select.locator('xpath=ancestor::div[.//button[normalize-space(.)="Apply"]][1]')
+      const modal = page.getByTestId('bulk-category-modal')
 
       if (m.kind === 'cloud') await watchFetchCallers(page)
       const api = trackApi(page)
@@ -170,10 +169,13 @@ for (const [pass, test] of both) {
       await expectOneListReload(m, mark, api)
       expect((await txNamed(m, m.a.id, 'Zzrow edit')).amount).toBe(25)
 
-      // Delete another.
+      // Delete another through its detail drawer.
       mark = m.kind === 'cloud' ? await fetchMark(page) : 0
-      await txRows(page, 'Zzrow delete').getByRole('button', { name: 'Delete transaction' }).click()
+      await txRows(page, 'Zzrow delete').first().click()
+      await expect(page.getByTestId('tx-modal')).toBeVisible()
+      await page.getByTestId('tx-delete-btn').click()
       await page.getByTestId('confirm-accept').click()
+      await expect(page.getByTestId('tx-modal')).toBeHidden()
       await expect(txRows(page, 'Zzrow delete')).toHaveCount(0)
       await expectOneListReload(m, mark, api)
       expect(
@@ -191,7 +193,7 @@ for (const [pass, test] of both) {
       const rows = page.getByTestId('transactions-row')
       await expect(rows.first()).toBeVisible()
       const before = await rows.count()
-      await expect(unfilteredTagButton(page)).toBeVisible()
+      await expect(unfilteredTagButton(page)).toHaveValue('')
 
       await openAddForm(page)
       await enterFormTag(page, 'zz-tag')
@@ -200,14 +202,14 @@ for (const [pass, test] of both) {
       await expect(page.getByTestId('tx-tag-chip')).toHaveText(['zz-tag'])
       await expect.poll(async () => (await tagsNamed(m, m.a.id, 'zz-tag')).length).toBe(1)
       // The filter bar behind the form is untouched, and so is the list.
-      await expect(unfilteredTagButton(page)).toBeVisible()
+      await expect(unfilteredTagButton(page)).toHaveValue('')
       expect(page.url()).not.toContain('tag=')
       await expect(rows).toHaveCount(before)
 
       // Still so once the form is gone: before #579 the list stayed filtered to the new tag.
       await page.getByTestId('tx-cancel-btn').click()
       await expect(page.getByTestId('tx-modal')).toBeHidden()
-      await expect(unfilteredTagButton(page)).toBeVisible()
+      await expect(unfilteredTagButton(page)).toHaveValue('')
       await expect(rows).toHaveCount(before)
     })
 
@@ -343,7 +345,7 @@ for (const [pass, test] of both) {
       // Tags page: a tag zz-auto, with a rule that auto-applies it to "zzrule" descriptions.
       await goPage(page, 'tags')
       const tagsPage = page.locator('.page-tags')
-      await tagsPage.getByRole('button', { name: '+ New tag' }).click()
+      await openPageAdd(page, 'add-tag-btn')
       await page.getByTestId('tag-name-input').fill('zz-auto')
       await tagsPage.getByRole('button', { name: 'Create', exact: true }).click()
       await expect.poll(() => tagCardsNamed(page, 'zz-auto'), { timeout: 20_000 }).toBe(1)

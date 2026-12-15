@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { login, navigateToRoute } from './test-helpers'
+import { login, navigateToRoute, openPageAdd } from './test-helpers'
 
 /**
  * The loan form takes focus when it opens and gives it back when it shuts. Its name field had
@@ -15,15 +15,15 @@ test.describe('the loan form takes focus, and gives it back @smoke', () => {
   test('Add a loan focuses the name; Escape gives focus back to the add button', async ({
     page,
   }) => {
-    const add = page.getByTestId('add-loan-btn')
-    await add.click()
+    const orbitAdd = page.getByTestId('orbit-add-btn')
+    await openPageAdd(page, 'add-loan-btn')
     const dialog = page.getByTestId('loans-modal')
     await expect(dialog).toBeVisible()
     await expect(dialog.getByLabel('Name', { exact: true })).toBeFocused()
 
     await page.keyboard.press('Escape')
     await expect(dialog).toBeHidden()
-    await expect(add).toBeFocused()
+    await expect(orbitAdd).toBeFocused()
   })
 
   test("Edit from a card's menu focuses the name; Cancel gives focus back to the menu's button", async ({

@@ -13,6 +13,7 @@
  * 14 months sooner, saving 5,236.32 in interest, or instead lowers the installment from 1,060.66
  * to 945.48 from payment 13, saving 2,438.66. Only the month names depend on the date.
  */
+import { openPageAdd } from '../test-helpers'
 import { money, reloadOn } from './follow-helpers'
 import { both, expect } from './release-fixtures'
 import { goPage } from './release-helpers'
@@ -96,7 +97,7 @@ for (const [pass, test] of both) {
       await goPage(page, 'loans', 'loans-header')
 
       await test.step('add the loan through the form', async () => {
-        await page.getByTestId('add-loan-btn').click()
+        await openPageAdd(page, 'add-loan-btn')
         await expect(modal).toBeVisible()
         await modal.getByPlaceholder('e.g., Auto Loan, Student Loan').fill(name)
         await modal.getByPlaceholder('15000.00').fill('100000')

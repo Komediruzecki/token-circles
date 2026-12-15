@@ -94,6 +94,7 @@ async function aBrowserGoal(page: Page): Promise<void> {
 async function theGaugeKeepsTheYearAndTheGoal(page: Page): Promise<void> {
   await importStatement(page, YEAR, 48)
   await openDashboard(page)
+  await page.getByTestId('dashboard-focus-wealth').click()
   const gauge = dashboard(page).getByTestId('savings-gauge')
   await expect(gauge.getByTestId('savings-gauge-title')).toHaveText(KEPT, { timeout: 30_000 })
   await expect(gauge.locator('svg[role="img"]')).toContainText('12 MONTHS')
@@ -102,14 +103,18 @@ async function theGaugeKeepsTheYearAndTheGoal(page: Page): Promise<void> {
   expect(await page.evaluate(() => localStorage.getItem('savingsGoal'))).toBeNull()
 
   // This month has no entries: the totals follow the period, the gauge keeps to the year.
+  await page.getByTestId('dashboard-focus-overview').click()
+  await page.getByTestId('period-label').click()
   await page.getByTestId('period-pill-thisMonth').click()
   await expect(dashboard(page).getByTestId('dashboard-metric-income')).toContainText('0.00', {
     timeout: 30_000,
   })
+  await page.getByTestId('dashboard-focus-wealth').click()
   await expect(gauge.getByTestId('savings-gauge-title')).toHaveText(KEPT)
 
   await page.reload({ waitUntil: 'domcontentloaded' })
   await expect(page.getByTestId('dashboard-header')).toBeVisible({ timeout: 30_000 })
+  await page.getByTestId('dashboard-focus-wealth').click()
   await expect(dashboard(page).getByTestId('savings-gauge-goal')).toHaveText(goal, {
     timeout: 30_000,
   })
@@ -143,11 +148,13 @@ test.describe('Dashboard: Your next step @smoke', () => {
       )
       // Retired, not hidden: nothing was written, so a lapsed year would bring it back.
       await expect(home.getByTestId('getting-started')).toHaveCount(0)
-      await expect(home.getByTestId('savings-gauge-title')).toHaveText(KEPT)
 
       const circles = step.getByTestId('next-step-circles')
       expect((await circles.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(48)
-      await circles.click()
+      await page.getByTestId('dashboard-focus-wealth').click()
+      await expect(home.getByTestId('savings-gauge-title')).toHaveText(KEPT, { timeout: 30_000 })
+      await page.getByTestId('dashboard-focus-overview').click()
+      await step.getByTestId('next-step-circles').click()
       await expect(page.getByTestId('progress-header')).toBeVisible({ timeout: 30_000 })
     } finally {
       await deleteAccount(page.context(), email)

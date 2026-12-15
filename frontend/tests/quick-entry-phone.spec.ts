@@ -16,6 +16,7 @@
  */
 import { expect, test } from '@playwright/test'
 import { E2E_BASE } from './e2e-constants'
+import { openQuickEntry } from './test-helpers'
 import type { Locator, Page } from '@playwright/test'
 
 test.use({
@@ -66,7 +67,7 @@ const sidebarToggle = (page: Page) => page.getByRole('button', { name: 'Toggle s
  */
 async function sidebarWanted(page: Page): Promise<boolean> {
   await expect(sidebarToggle(page)).toBeVisible()
-  return ((await sidebarToggle(page).getAttribute('class')) ?? '').includes('mobile-toggle-open')
+  return (await sidebarToggle(page).getAttribute('aria-expanded')) === 'true'
 }
 
 /** On a phone the sidebar slides in from the left: is it on screen now? */
@@ -137,9 +138,7 @@ async function switchProfile(page: Page, name: string): Promise<void> {
 
 /** The floating +, an amount on the keypad, Expense, Next: the category step. */
 async function orbAtCategories(page: Page, digits: string): Promise<Locator> {
-  await page.getByRole('button', { name: 'Quick add entry' }).tap()
-  const orb = page.getByRole('dialog', { name: 'Add transaction' })
-  await expect(orb).toBeVisible()
+  const orb = await openQuickEntry(page)
   for (const digit of digits) await orb.getByRole('button', { name: digit, exact: true }).tap()
   await orb.getByRole('button', { name: 'Expense', exact: true }).tap()
   await orb.getByRole('button', { name: 'Next', exact: true }).tap()

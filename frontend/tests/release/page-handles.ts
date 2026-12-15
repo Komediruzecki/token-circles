@@ -3,6 +3,7 @@
  * its own for the thing a case reads. Each says what it leans on (a heading, a title attribute,
  * the element order) so a markup change that breaks one is quick to find.
  */
+import { openFullTransactionForm } from '../test-helpers'
 import { parseMoney, shownPage } from './follow-helpers'
 import { expect } from './release-fixtures'
 import { goPage } from './release-helpers'
@@ -14,13 +15,10 @@ export function categoryCard(page: Page, name: string): Locator {
     .filter({ has: page.getByTestId('category-name').getByText(name, { exact: true }) })
 }
 
-/** Bills > Calendar: the tab after Subscriptions. The calendar is rebuilt each time it opens. */
+/** Bills > Calendar. The calendar is rebuilt each time it opens. */
 export async function openBillCalendar(page: Page): Promise<void> {
   await goPage(page, 'bills', 'bills-header')
-  await page
-    .getByTestId('bills-tab-subscriptions')
-    .locator('xpath=following-sibling::button[1]')
-    .click()
+  await page.getByTestId('bills-tab-calendar').click()
 }
 
 /** A bill's dot on the calendar grid (each dot carries its bill's name as a title). */
@@ -28,18 +26,21 @@ export function calendarDot(page: Page, billName: string): Locator {
   return shownPage(page).locator(`[title="${billName}"]`)
 }
 
-/** Open the calendar day of a bill and return its row in the day's popover. */
+/** Open the calendar day of a bill and return its row in the day's drawer. */
 export async function calendarPopoverRow(page: Page, billName: string): Promise<Locator> {
   await calendarDot(page, billName).first().click()
-  const name = shownPage(page).getByText(billName, { exact: true })
-  await expect(name).toBeVisible()
-  // name > info > left > row
-  return name.locator('xpath=../../..')
+  const drawer = page.getByTestId('calendar-day-drawer')
+  await expect(drawer).toBeVisible()
+  const row = drawer
+    .locator('[data-test-id^="day-drawer-item-"]')
+    .filter({ has: page.getByRole('button', { name: billName, exact: true }) })
+  await expect(row).toBeVisible()
+  return row
 }
 
-/** Close the day popover with its own close button (row > body > popover > header). */
+/** Close the calendar day drawer. */
 export async function closeCalendarPopover(row: Locator): Promise<void> {
-  await row.locator('xpath=../..').locator('h3 + button').click()
+  await row.page().getByTestId('calendar-day-drawer-close').click()
   await expect(row).toBeHidden()
 }
 
@@ -54,20 +55,12 @@ export function dueThisMonth(): string {
 
 /** The Recurring section on Transactions. */
 export function recurringSection(page: Page): Locator {
-  // h2 > header > section
-  return page
-    .getByTestId('page-transactions')
-    .getByRole('heading', { name: 'Recurring Transactions' })
-    .locator('xpath=../..')
+  return page.getByTestId('page-transactions').getByTestId('recurring-strip')
 }
 
-/** Dashboard > Recurring Insights. */
+/** Dashboard > Subscriptions focus view > Recurring items table. */
 export function recurringCard(page: Page): Locator {
-  // title > header > card
-  return page
-    .getByTestId('dashboard-container')
-    .getByText('Recurring Insights', { exact: true })
-    .locator('xpath=../..')
+  return page.getByTestId('dashboard-container').getByTestId('subs-list')
 }
 
 export function goalCard(page: Page, name: string): Locator {
@@ -85,19 +78,16 @@ export async function reportYearOptions(page: Page): Promise<string[]> {
   return select.evaluate((el) => [...(el as HTMLSelectElement).options].map((o) => o.value))
 }
 
-/**
- * Counterparties: one name's cell in the table, which lists everyone. (The Balance Meridian chart
- * above it shows only the top few by net, so a name may or may not be there too.)
- */
+/** Counterparties: one entity's row name button in the directory. */
 export function counterparty(page: Page, name: string): Locator {
   return page
     .locator('[data-tour="counterparties-content"]')
-    .getByRole('cell', { name, exact: true })
+    .getByRole('button', { name, exact: true })
 }
 
-/** Analytics > Monthly Expense, as a number: the card's value, its second child. */
+/** Analytics > Expenses total, as a number: the KPI value span inside analytics-monthly-expense. */
 export async function analyticsMonthExpense(page: Page): Promise<number> {
-  const value = page.getByTestId('analytics-monthly-expense').locator(':scope > div').nth(1)
+  const value = page.getByTestId('analytics-monthly-expense').locator(':scope > span').nth(1)
   return parseMoney(await value.innerText())
 }
 
@@ -116,9 +106,7 @@ export async function addExpenseUI(
   }
 ): Promise<void> {
   await goPage(page, 'transactions', 'transactions-header')
-  await page.getByTestId('add-transaction-btn').click()
-  const modal = page.getByTestId('tx-modal')
-  await expect(modal).toBeVisible()
+  const modal = await openFullTransactionForm(page)
   await modal.getByTestId('tx-type-expense').click()
   await modal.getByTestId('tx-description').fill(fields.description)
   await modal.getByTestId('tx-amount').fill(String(fields.amount))

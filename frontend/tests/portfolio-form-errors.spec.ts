@@ -22,6 +22,7 @@ import {
   watchErrors,
   watchWrites,
 } from './form-errors-helpers'
+import { openPageAdd } from './test-helpers'
 import type { Locator, Page } from '@playwright/test'
 
 interface Holding {
@@ -62,7 +63,7 @@ for (const mode of MODES) {
       await mode.open(page, 'portfolio', header, `zz-portfolio-${stamp}`)
       const writes = watchWrites(page, /^\/api\/portfolio\/holdings/)
 
-      await page.getByTestId('add-holding-btn').click()
+      await openPageAdd(page, 'add-holding-btn')
       await expect(dialog(page)).toBeVisible()
       await submit(page)
 

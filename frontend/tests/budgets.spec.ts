@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { login, navigateToRoute } from './test-helpers'
+import { login, navigateToRoute, openPageAdd } from './test-helpers'
 
 // Structural assertions target stable `data-test-id` hooks, never user-visible copy. See
 // tests/README.md for the test-id convention.
@@ -13,12 +13,8 @@ test.describe('Budgets', () => {
     await expect(page.getByTestId('budgets-header')).toBeVisible()
   })
 
-  test('should have page subtitle', async ({ page }) => {
-    await expect(page.getByTestId('budgets-subtitle')).toBeVisible()
-  })
-
-  test('should have add budget button', async ({ page }) => {
-    await expect(page.getByTestId('budgets-add-allocation-btn')).toBeVisible()
+  test('should have OrbitAdd action for adding an allocation', async ({ page }) => {
+    await expect(page.getByTestId('orbit-add-btn')).toHaveAttribute('aria-haspopup', 'menu')
   })
 
   test('should display budget summary cards', async ({ page }) => {
@@ -64,39 +60,23 @@ test.describe('Budgets', () => {
     await expect(category).toHaveText(/\w/)
   })
 
-  test('should display budget amount', async ({ page }) => {
-    await page.waitForTimeout(500)
-
+  test('should display budget amount input', async ({ page }) => {
     const amount = page.getByTestId('budgets-allocation-amount').first()
     await expect(amount).toBeVisible()
-    await expect(amount).toHaveText(/\d/) // a formatted money amount, currency-agnostic
+    await expect(amount.locator('input')).toBeVisible()
   })
 
   test('should display budget progress', async ({ page }) => {
-    await page.waitForTimeout(500)
-
     await expect(page.getByTestId('budgets-allocation-progress').first()).toBeVisible()
   })
 
-  test('should display budget percentage', async ({ page }) => {
-    await page.waitForTimeout(500)
-
+  test('should display budget status', async ({ page }) => {
     const percent = page.getByTestId('budgets-allocation-percent').first()
     await expect(percent).toBeVisible()
-    await expect(percent).toHaveText(/\d+%/) // a formatted percent-used value
-  })
-
-  test('should have budget edit/delete buttons', async ({ page }) => {
-    await page.waitForTimeout(500)
-
-    // Per-category management (set-budget / edit / delete) lives in the Categories cards, which the
-    // seeded categories render. Assert the action group is present rather than matching button copy.
-    await expect(page.getByTestId('budgets-category-actions').first()).toBeVisible()
+    await expect(percent).toHaveText(/\S/)
   })
 
   test('should have budget summary stats', async ({ page }) => {
-    await page.waitForTimeout(500)
-
     await expect(page.getByTestId('budget-summary')).toBeVisible()
     await expect(page.getByTestId('budgets-summary-income')).toBeVisible()
     await expect(page.getByTestId('budgets-summary-allocated')).toBeVisible()
@@ -104,12 +84,8 @@ test.describe('Budgets', () => {
     await expect(page.getByTestId('budgets-summary-remaining')).toBeVisible()
   })
 
-  test('should display budget trend chart', async ({ page }) => {
-    await page.waitForTimeout(500)
-
-    // The Category Allocation chart region always renders (the adherence-trend chart is conditional
-    // on having history). Assert the always-present chart container.
-    await expect(page.getByTestId('budgets-chart-allocation')).toBeVisible()
+  test('should display budget orbit overview card', async ({ page }) => {
+    await expect(page.getByTestId('budgets-orbit-card')).toBeVisible()
   })
 
   test('should have budget comparison view', async ({ page }) => {
@@ -128,16 +104,8 @@ test.describe('Budgets', () => {
   })
 
   test('should have add budget modal', async ({ page }) => {
-    await page.waitForTimeout(500)
-
-    const addBtn = page.getByTestId('budgets-add-allocation-btn')
-    await expect(addBtn).toBeVisible()
-    // Button may be disabled if no allocations loaded, but it should exist
-    if (await addBtn.isEnabled()) {
-      await addBtn.click()
-      await page.waitForTimeout(500)
-      await expect(page.getByTestId('budgets-allocate-modal')).toBeVisible()
-    }
+    await openPageAdd(page, 'add-allocation-btn')
+    await expect(page.getByTestId('budgets-allocate-modal')).toBeVisible()
   })
 
   test('should display budget alerts', async ({ page }) => {

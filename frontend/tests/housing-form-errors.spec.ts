@@ -26,6 +26,7 @@ import {
   watchErrors,
   watchWrites,
 } from './form-errors-helpers'
+import { openPageAdd } from './test-helpers'
 import type { Locator, Page } from '@playwright/test'
 
 const header = (page: Page): Locator => page.getByTestId('housing-header')
@@ -57,7 +58,7 @@ for (const mode of MODES) {
       const writes = watchWrites(page, /^\/api\/housing/)
       const name = `zz-home-${stamp}`
 
-      await page.getByTestId('add-housing-btn').click()
+      await openPageAdd(page, 'add-housing-btn')
       await expect(dialog(page)).toBeVisible()
       await submit(page)
 
@@ -123,7 +124,7 @@ test.describe('the housing dialog, cloud, a refusal from the Worker', () => {
       })
     })
 
-    await page.getByTestId('add-housing-btn').click()
+    await openPageAdd(page, 'add-housing-btn')
     await nameField(page).fill(`zz-home-${stamp}`)
     await amountField(page).fill('850')
     await submit(page)

@@ -19,7 +19,7 @@ const SIZES = [
 ]
 
 async function everyButtonNamed(page: Page, where: string) {
-  const buttons = page.locator('main button:visible:not([data-test-id="edit-category-btn"])')
+  const buttons = page.locator('main button:visible')
   await expect(buttons.first()).toBeVisible({ timeout: 30_000 })
   const all = await buttons.all()
   expect(all.length, `${where}: buttons found`).toBeGreaterThan(5)
@@ -36,18 +36,25 @@ for (const size of SIZES) {
   test.describe(`icon buttons at ${size.width} @smoke`, () => {
     test.use({ viewport: size, hasTouch: size.width < 768, isMobile: size.width < 768 })
 
-    test('Budgets: every button is named, and a card names its category', async ({ page }) => {
+    test('Budgets: every button is named, and an allocation row names its category', async ({
+      page,
+    }) => {
       await page.goto(`${E2E_BASE}/#budgets`)
-      const actions = page.getByTestId('budgets-category-actions').first()
-      await expect(actions).toBeVisible({ timeout: 30_000 })
+      await expect(page.getByTestId('budgets-header')).toBeVisible({ timeout: 30_000 })
       await everyButtonNamed(page, 'Budgets')
-      const card = actions.locator('xpath=ancestor::div[h3 or .//h3][1]/..')
-      const name = (await card.locator('h3').first().innerText()).trim()
-      await namesItsCategory(card, [
-        `Set budget for ${name}`,
-        `Edit ${name}`,
-        `Delete the ${name} category`,
-      ])
+      if (size.width < 768) {
+        const row = page.getByTestId('budgets-mobile-allocation-row').first()
+        await expect(row).toBeVisible({ timeout: 30_000 })
+        const trigger = row.locator('button').first()
+        await expect(trigger).toHaveAccessibleName(/^Edit .+ limit and rollover$/)
+      } else {
+        const row = page.getByTestId('budgets-allocation-row').first()
+        await expect(row).toBeVisible({ timeout: 30_000 })
+        const name = (await row.getByTestId('budgets-allocation-category').innerText()).trim()
+        await expect(
+          row.getByRole('textbox', { name: `${name} monthly budget limit`, exact: true })
+        ).toHaveCount(1)
+      }
     })
 
     test('Categories: every button is named, and a card names its category', async ({ page }) => {
@@ -56,7 +63,11 @@ for (const size of SIZES) {
       await expect(card).toBeVisible({ timeout: 30_000 })
       await everyButtonNamed(page, 'Categories')
       const name = (await card.getByTestId('category-name').innerText()).trim()
-      await namesItsCategory(card, [`Delete the ${name} category`])
+      await namesItsCategory(card, [`Edit ${name}`])
+      await card.getByRole('button', { name: `Edit ${name}`, exact: true }).click()
+      const dialog = page.getByTestId('category-modal-overlay')
+      await expect(dialog).toBeVisible()
+      await namesItsCategory(dialog, [`Delete the ${name} category`])
     })
   })
 }

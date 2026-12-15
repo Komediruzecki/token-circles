@@ -38,11 +38,11 @@ async function addBill(m: Mode, name: string, amount: number, categoryId: number
   })
 }
 
-/** The bill's card among the unpaid ones. */
+/** The bill's row in the unified recurring list. */
 function unpaidBill(page: Page, name: string) {
   return page
-    .getByTestId('bill-card')
-    .filter({ has: page.getByTestId('bill-name').filter({ hasText: name }) })
+    .getByTestId('recurring-row')
+    .filter({ has: page.getByTestId('recurring-row-name').filter({ hasText: name }) })
 }
 
 function toast(page: Page, text: string) {
@@ -53,7 +53,7 @@ function toast(page: Page, text: string) {
 async function markPaid(page: Page, name: string): Promise<void> {
   const card = unpaidBill(page, name)
   await expect(card).toHaveCount(1, { timeout: 20_000 })
-  await card.getByTestId('bill-mark-paid-btn').click()
+  await card.locator('[data-test-id^="row-mark-paid-"]').click()
   await expect(toast(page, 'Bill marked as paid')).toBeVisible()
 }
 
@@ -148,7 +148,7 @@ test.describe('5.16.1 s12 mark paid [local]', () => {
       await markPaid(page, name)
       // The second tab has not heard of it (across tabs a change arrives only on resume,
       // section 9), so it still offers Mark Paid, and the refusal says why in its own words.
-      await unpaidBill(second, name).getByTestId('bill-mark-paid-btn').click()
+      await unpaidBill(second, name).locator('[data-test-id^="row-mark-paid-"]').click()
       await expect(toast(second, 'Bill already paid for current period')).toBeVisible()
       await expect.poll(() => refusals.length).toBe(1)
       expect(refusals[0]).toEqual({

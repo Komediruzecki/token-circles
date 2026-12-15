@@ -168,10 +168,7 @@ for (const vp of [
       page,
     }) => {
       test.setTimeout(90_000)
-      await page.addInitScript(() => {
-        localStorage.setItem('tc_redesign', '1')
-      })
-      await page.goto(`${E2E_BASE}/?redesign=1&demo=high#accounts`, {
+      await page.goto(`${E2E_BASE}/?demo=high#accounts`, {
         waitUntil: 'domcontentloaded',
       })
       await expect(page.getByTestId('example-data-banner')).toBeVisible({ timeout: 60_000 })

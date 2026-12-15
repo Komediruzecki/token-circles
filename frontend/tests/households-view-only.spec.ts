@@ -96,13 +96,21 @@ test.describe('a profile shared as View only @smoke', () => {
       await expect(page.getByTestId('transactions-row').first()).toBeVisible({ timeout: 15_000 })
       await expect(page.getByTestId('add-transaction-btn')).toHaveCount(0)
       await expect(page.getByTestId('transactions-actions')).toHaveCount(0)
-      // Each row keeps its actions in place, disabled, named by the reason.
-      const rowActions = page
-        .getByTestId('transactions-row')
-        .first()
-        .getByRole('button', { name: VIEW_ONLY_REFUSAL })
-      await expect(rowActions).toHaveCount(3)
-      for (const action of await rowActions.all()) await expect(action).toBeDisabled()
+      // Each row disables selection with the reason, and opening a row shows a read-only drawer
+      // with the same refusal and no Save or Delete controls.
+      const firstRow = page.getByTestId('transactions-row').first()
+      const rowCheckbox = firstRow.locator('input[type="checkbox"]')
+      await expect(rowCheckbox).toBeDisabled()
+      await expect(rowCheckbox).toHaveAttribute('title', VIEW_ONLY_REFUSAL)
+      await firstRow.click()
+      const drawer = page.getByTestId('tx-modal')
+      await expect(drawer).toBeVisible()
+      await expect(drawer.getByTestId('tx-readonly-notice')).toContainText(VIEW_ONLY_REFUSAL)
+      await expect(drawer.getByTestId('tx-amount')).toBeDisabled()
+      await expect(drawer.getByTestId('tx-save-btn')).toHaveCount(0)
+      await expect(drawer.getByTestId('tx-delete-btn')).toHaveCount(0)
+      await page.keyboard.press('Escape')
+      await expect(drawer).toBeHidden()
 
       // The add button stays, dimmed, and says why instead of opening an entry.
       const add = page.getByRole('button', { name: 'Quick add entry' })
@@ -127,7 +135,7 @@ test.describe('a profile shared as View only @smoke', () => {
       await expect(switchButton).toHaveText(`Switch to ${memberProfile.name}`)
       await switchButton.click()
       await expect(banner).toHaveCount(0)
-      await expect(page.getByTestId('add-transaction-btn')).toBeVisible({ timeout: 15_000 })
+      await expect(page.getByTestId('orbit-add-btn')).toBeVisible({ timeout: 15_000 })
       expect(await page.evaluate(() => localStorage.getItem('currentProfileId'))).toBe(
         String(memberProfile.id)
       )

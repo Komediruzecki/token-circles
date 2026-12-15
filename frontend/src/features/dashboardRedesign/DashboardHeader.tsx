@@ -217,6 +217,8 @@ export default function DashboardHeader(props: DashboardHeaderProps) {
       }}
       data-test-id="dashboard-header"
       data-tour="dashboard-header"
+      data-sticky={stickyPeriodBar() ? 'on' : 'off'}
+      data-stuck={stickyPeriodBar() && stuck() ? 'true' : 'false'}
     >
       <div class={styles.titleWrap}>
         <PageTitle>Dashboard</PageTitle>

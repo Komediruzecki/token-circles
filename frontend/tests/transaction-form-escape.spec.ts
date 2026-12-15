@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { login, navigateToRoute } from './test-helpers'
+import { login, navigateToRoute, openFullTransactionForm } from './test-helpers'
 
 /**
  * Escape shuts Transactions' entry form, and focus goes back to "Add transaction". Reproduced on
@@ -13,13 +13,9 @@ test.describe("Escape and Transactions' entry form @smoke", () => {
     await navigateToRoute(page, 'transactions')
   })
 
-  test('opening puts focus in the form, and Escape gives it back to Add transaction', async ({
-    page,
-  }) => {
-    const add = page.getByTestId('add-transaction-btn')
-    await add.click()
-    const form = page.getByTestId('tx-modal')
-    await expect(form).toBeVisible()
+  test('opening puts focus in the form, and Escape gives it back to OrbitAdd', async ({ page }) => {
+    const add = page.getByTestId('orbit-add-btn')
+    const form = await openFullTransactionForm(page)
     await expect.poll(() => form.evaluate((el) => el.contains(document.activeElement))).toBe(true)
 
     await page.keyboard.press('Escape')
@@ -27,13 +23,11 @@ test.describe("Escape and Transactions' entry form @smoke", () => {
     await expect(add).toBeFocused()
   })
 
-  test('Escape typed in the amount shuts the form, and focus goes back to Add transaction', async ({
+  test('Escape typed in the amount shuts the form, and focus goes back to OrbitAdd', async ({
     page,
   }) => {
-    const add = page.getByTestId('add-transaction-btn')
-    await add.click()
-    const form = page.getByTestId('tx-modal')
-    await expect(form).toBeVisible()
+    const add = page.getByTestId('orbit-add-btn')
+    const form = await openFullTransactionForm(page)
     const amount = page.getByTestId('tx-amount')
     await amount.fill('12.34')
     await expect(amount).toBeFocused()
@@ -46,9 +40,7 @@ test.describe("Escape and Transactions' entry form @smoke", () => {
   test('an open (i) panel in the form takes the first Escape, the form the second', async ({
     page,
   }) => {
-    await page.getByTestId('add-transaction-btn').click()
-    const form = page.getByTestId('tx-modal')
-    await expect(form).toBeVisible()
+    const form = await openFullTransactionForm(page)
     await form.getByRole('button', { name: /^How much money moved/ }).click()
     const panel = page.getByRole('tooltip')
     await expect(panel).toBeVisible()
@@ -64,12 +56,10 @@ test.describe("Escape and Transactions' entry form @smoke", () => {
   test('the keyboard shortcuts over the form take the first Escape, the form the second', async ({
     page,
   }) => {
-    const add = page.getByTestId('add-transaction-btn')
-    await add.click()
-    const form = page.getByTestId('tx-modal')
-    await expect(form).toBeVisible()
+    const add = page.getByTestId('orbit-add-btn')
+    const form = await openFullTransactionForm(page)
     // On a button in the form, not a field, so "?" is not typing.
-    await form.getByRole('button', { name: 'Close modal' }).focus()
+    await form.getByTestId('tx-drawer-close').focus()
     await page.keyboard.type('?')
     const list = page.getByTestId('shortcuts-modal')
     await expect(list).toBeVisible()

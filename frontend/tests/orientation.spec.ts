@@ -175,9 +175,11 @@ test.describe('Getting started @smoke', () => {
     await page.reload({ waitUntil: 'domcontentloaded' })
     await expect(page.getByTestId('dashboard-header')).toBeVisible({ timeout: 30_000 })
     // The badges have been worked out from the import, so the card would be showing by now.
-    await expect(page.getByTestId('badge-rail')).toContainText('4 months in a row', {
-      timeout: 30_000,
-    })
+    await expect(page.getByTestId('badge-streak-circle')).toHaveAttribute(
+      'title',
+      '4 months in a row',
+      { timeout: 30_000 }
+    )
     await expect(page.getByTestId('getting-started')).toHaveCount(0)
   })
 
@@ -272,9 +274,11 @@ test.describe('Getting started @smoke', () => {
           timeout: 30_000,
         })
         await expect(other.getByTestId('dashboard-header')).toBeVisible({ timeout: 30_000 })
-        await expect(other.getByTestId('badge-rail')).toContainText('4 months in a row', {
-          timeout: 30_000,
-        })
+        await expect(other.getByTestId('badge-streak-circle')).toHaveAttribute(
+          'title',
+          '4 months in a row',
+          { timeout: 30_000 }
+        )
         await expect(other.getByTestId('getting-started')).toHaveCount(0)
       } finally {
         await elsewhere.close()

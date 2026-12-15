@@ -223,8 +223,10 @@ export default function SubscriptionsView(props: SubscriptionsViewProps) {
     }
   )
 
-  const items = () => subsResource.latest ?? []
-  const loading = () => subsResource.loading && !subsResource.latest
+  const subsLatest = () =>
+    subsResource.state === 'errored' || subsResource.error ? undefined : subsResource.latest
+  const items = () => subsLatest() ?? []
+  const loading = () => subsResource.loading && !subsLatest()
 
   const next30Items = createMemo(() => {
     const start = todayIso()
@@ -319,7 +321,7 @@ export default function SubscriptionsView(props: SubscriptionsViewProps) {
         minBodyHeight={240}
         error={subsResource.error ? "Couldn't load this. Try again." : null}
         onRetry={() => void refetch()}
-        empty={!loading() && items().length === 0}
+        empty={!loading() && !activeIsTotalsOnly() && items().length === 0}
         emptyTitle="No recurring items yet."
         emptyMessage="Add bills or recurring expenses to see upcoming charges here."
         testId="subs-next-30-days"
@@ -534,7 +536,7 @@ export default function SubscriptionsView(props: SubscriptionsViewProps) {
         }
         loading={loading()}
         minBodyHeight={240}
-        empty={!loading() && items().length === 0}
+        empty={!loading() && !activeIsTotalsOnly() && items().length === 0}
         emptyMessage="No recurring bills or subscriptions yet."
         testId="subs-every-month"
         class={styles.monthlyCol}
@@ -563,7 +565,7 @@ export default function SubscriptionsView(props: SubscriptionsViewProps) {
         title="Recurring items"
         sentence="Every active subscription and regular bill in date order. Yearly plans show their monthly share."
         loading={loading()}
-        empty={!loading() && items().length === 0}
+        empty={!loading() && !activeIsTotalsOnly() && items().length === 0}
         emptyTitle="No recurring bills or subscriptions yet."
         emptyMessage="Track regular bills on the Bills page to plan the month ahead."
         testId="subs-list"

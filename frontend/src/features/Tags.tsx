@@ -626,7 +626,7 @@ export default function Tags() {
   )
 
   return (
-    <div class={`${styles.page} page page-tags page-enter`}>
+    <div class={`${styles.page} page page-tags page-enter`} data-test-id="page-tags">
       <div class={styles.pageHeader}>
         <div>
           <PageTitle data-tour="tags-header">Tags</PageTitle>

@@ -1,12 +1,10 @@
 import { expect, test } from '@playwright/test'
-import { E2E_BASE } from '../test-helpers'
 import { colourOf, openGate, orbitAdd, sameColour, waitForApp } from './orbit-add-helpers'
 import type { Page } from '@playwright/test'
 
 /**
- * The page headers with the redesign gate open: no add button in any of them, the add button's
- * fan offers each under the same test id, and what sat beside an add is in the row it acts on.
- * With the gate closed every header add is where it was. Signed in as the fixture account.
+ * The page headers: no add button in any of them, the add button's fan offers each under the same
+ * test id, and what sat beside an add is in the row it acts on. Signed in as the fixture account.
  */
 
 const HEADERS = [
@@ -38,7 +36,7 @@ for (const viewport of [
   test.describe(`the headers at ${viewport.width} px`, () => {
     test.use({ viewport })
 
-    test('carry no add button with the gate open @smoke', async ({ page }) => {
+    test('carry no add button @smoke', async ({ page }) => {
       await openGate(page)
       await waitForApp(page, 'dashboard')
       for (const { route, ready, add } of HEADERS) {
@@ -49,21 +47,6 @@ for (const viewport of [
       // No tool the header held is left on Transactions either.
       await visit(page, 'transactions', 'transactions-header')
       await expect(inPage(page, 'transactions-actions')).toHaveCount(0)
-    })
-
-    test('carry every add button with the gate closed, and no add fan', async ({ page }) => {
-      await page.addInitScript(() => {
-        localStorage.setItem('tc_redesign', '0')
-      })
-      await page.goto(`${E2E_BASE}/#dashboard`, { waitUntil: 'domcontentloaded' })
-      await expect(page.getByTestId('dashboard-container')).toBeVisible({ timeout: 30000 })
-      for (const { route, ready, add } of HEADERS) {
-        await visit(page, route, ready)
-        // Portfolio draws its add with the page, once its holdings are read.
-        await expect(inPage(page, add)).toBeVisible({ timeout: 15000 })
-      }
-      await expect(orbitAdd(page)).toHaveCount(0)
-      await expect(page.getByRole('button', { name: 'Quick add entry' })).toBeVisible()
     })
   })
 }

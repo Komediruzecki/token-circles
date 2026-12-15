@@ -8,6 +8,7 @@
  * counts the requests a write makes on the page it was made on. Local-first reads never touch the
  * network, so there the visible outcome is the whole check.
  */
+import { openPageAdd } from '../test-helpers'
 import {
   acceptConfirm,
   accountCard,
@@ -162,24 +163,18 @@ function housingCard(page: Page, name: string): Locator {
     .filter({ has: page.getByTestId('housing-card-name').getByText(name, { exact: true }) })
 }
 
-function billCard(page: Page, section: 'upcoming' | 'paid', name: string): Locator {
-  if (section === 'upcoming') {
-    return page
-      .getByTestId('bills-upcoming-section')
-      .getByTestId('bill-card')
-      .filter({ has: page.getByTestId('bill-name').getByText(name, { exact: true }) })
-  }
-  // A paid card has no bill-card id, and its name heading also holds a "Paid" badge:
-  // h3 > info > main > card.
+function recurringRow(page: Page, name: string): Locator {
   return page
-    .getByTestId('bills-paid-section')
-    .getByTestId('bill-name')
-    .filter({ hasText: name })
-    .locator('xpath=../../..')
+    .getByTestId('recurring-row')
+    .filter({ has: page.getByTestId('recurring-row-name').getByText(name, { exact: true }) })
+}
+
+function billCard(page: Page, _section: 'upcoming' | 'paid', name: string): Locator {
+  return recurringRow(page, name)
 }
 
 function subCard(page: Page, name: string): Locator {
-  return page.getByTestId('sub-card').filter({ hasText: name })
+  return recurringRow(page, name)
 }
 
 /** Bills > Add bill. */
@@ -188,7 +183,7 @@ async function addBillUI(
   fields: { name: string; amount: number; date: string; type: 'bill' | 'subscription' }
 ): Promise<void> {
   await goPage(page, 'bills', 'bills-header')
-  await page.getByTestId('add-bill-btn').click()
+  await openPageAdd(page, 'add-bill-btn')
   const modal = page.getByTestId('bill-modal')
   await expect(modal).toBeVisible()
   await modal.getByTestId('bill-form-name').fill(fields.name)
@@ -201,10 +196,10 @@ async function addBillUI(
   await expect(modal).toBeHidden({ timeout: 15_000 })
 }
 
-/** Recurring Insights is off by default and folded away: switch it on and reload. */
+/** Dashboard's Recurring items table lives on the Subscriptions focus view. */
 async function enableRecurringCard(page: Page): Promise<void> {
-  await unfoldDashboardWidgets(page, ['recurring-insights'])
   await reloadOn(page, 'dashboard', 'dashboard-container')
+  await page.getByTestId('dashboard-focus-subscriptions').click()
   await expect(recurringCard(page)).toBeVisible({ timeout: 20_000 })
 }
 
@@ -350,7 +345,7 @@ for (const [pass, test] of both) {
       await goPage(page, 'loans', 'loans-header')
 
       const addGets = await getsDuring(m, LOANS, async () => {
-        await page.getByTestId('add-loan-btn').click()
+        await openPageAdd(page, 'add-loan-btn')
         await expect(modal).toBeVisible()
         await modal.getByPlaceholder('e.g., Auto Loan, Student Loan').fill(name)
         await modal.getByPlaceholder('15000.00').fill('12000')
@@ -397,7 +392,7 @@ for (const [pass, test] of both) {
       await goPage(page, 'portfolio', 'portfolio-header')
 
       // Add.
-      await page.getByTestId('add-holding-btn').click()
+      await openPageAdd(page, 'add-holding-btn')
       await holdingForm(page, { ticker, shares: 100, price: 5000, date: localIso(-10) })
       await expect(row).toHaveCount(1)
       await expect(row.locator('td').nth(1)).toHaveText('100')
@@ -414,7 +409,7 @@ for (const [pass, test] of both) {
 
       // Merge: a second buy of the same ticker, merged into the one position.
       await goPage(page, 'portfolio', 'portfolio-header')
-      await page.getByTestId('add-holding-btn').click()
+      await openPageAdd(page, 'add-holding-btn')
       await holdingForm(page, { ticker, shares: 30, price: 5000, date: localIso(-5) })
       await acceptConfirm(page)
       await expect(row).toHaveCount(1)
@@ -448,7 +443,7 @@ for (const [pass, test] of both) {
       // A home: its list follows each write.
       const homeCard = housingCard(page, home)
       const saveHome = await getsDuring(m, HOUSING, async () => {
-        await page.getByTestId('add-housing-btn').click()
+        await openPageAdd(page, 'add-housing-btn')
         const modal = page.getByTestId('housing-modal')
         await expect(modal).toBeVisible()
         await modal.getByTestId('housing-type-select').selectOption('rent')
@@ -520,7 +515,7 @@ for (const [pass, test] of both) {
       await expect(calendarDot(page, toPause)).toHaveCount(0)
 
       // Mark one paid on the list: the calendar shows it paid.
-      await page.getByTestId('bills-tab-all').click()
+      await page.getByTestId('bills-tab-overview').click()
       await billCard(page, 'upcoming', toMark).getByTestId('bill-mark-paid-btn').click()
       await expect(billCard(page, 'paid', toMark)).toHaveCount(1)
       await openBillCalendar(page)
@@ -544,7 +539,7 @@ for (const [pass, test] of both) {
         ).toHaveLength(1)
       }
       await closeCalendarPopover(paying)
-      await page.getByTestId('bills-tab-all').click()
+      await page.getByTestId('bills-tab-overview').click()
       await expect(billCard(page, 'paid', toPay)).toHaveCount(1)
       await expect(billCard(page, 'upcoming', toPay)).toHaveCount(0)
 
@@ -609,7 +604,7 @@ for (const [pass, test] of both) {
       await goPage(page, 'goals', 'page-goals')
 
       const addGets = await getsDuring(m, GOALS, async () => {
-        await page.getByTestId('add-goal-btn').click()
+        await openPageAdd(page, 'add-goal-btn')
         const modal = page.getByTestId('goals-modal')
         await expect(modal).toBeVisible()
         await modal.getByTestId('goals-form-name').fill(name)
@@ -649,15 +644,17 @@ for (const [pass, test] of both) {
       const section = recurringSection(page)
       await section.getByRole('heading', { name: 'Recurring Transactions' }).click()
       // Neither the case's own profile nor the demo has a recurring item yet.
-      await expect(section.getByText('No recurring items', { exact: true })).toBeVisible()
+      await expect(
+        section.getByText('No recurring rules set up yet.', { exact: true })
+      ).toBeVisible()
 
-      await section.getByRole('button', { name: 'Add' }).click()
-      const modal = page.getByRole('heading', { name: 'Add Recurring' }).locator('xpath=../..')
+      await section.getByTestId('recurring-add-row').click()
+      const modal = page.getByTestId('recurring-modal')
       await expect(modal).toBeVisible()
-      await modal.getByLabel('Description').fill(name)
-      await modal.getByLabel('Amount').fill('25')
-      await modal.getByLabel('Next Date').fill(localIso())
-      await modal.getByRole('button', { name: 'Save', exact: true }).click()
+      await modal.getByTestId('recurring-form-description').fill(name)
+      await modal.getByTestId('recurring-form-amount').fill('25')
+      await modal.getByTestId('recurring-form-next-date').fill(localIso())
+      await modal.getByTestId('recurring-form-submit').click()
       await expect(modal).toBeHidden({ timeout: 15_000 })
       await expect(section.getByText(name, { exact: true })).toBeVisible()
 
