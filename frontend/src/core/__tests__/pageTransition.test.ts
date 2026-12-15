@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   EDGE_FADE_MS,
+  isPageReady,
   isWipeDisabledForSession,
+  onPageReady,
   resetPageTransitionState,
   signalPageReady,
   transitionToPage,
@@ -250,5 +252,69 @@ describe('pageTransition (PR 4)', () => {
     await runDeferredCb()
     await first
     expect(currentPage).toBe('bills')
+  })
+
+  it('skips View Transition immediately when skipTransition is set and cancels any in-flight wipe', async () => {
+    const rail = document.createElement('div')
+    rail.setAttribute('data-orbit-rail', '')
+    document.body.append(rail)
+
+    let releaseFirst!: () => void
+    const skipSpy = vi.fn()
+    const vtSpy = vi.fn((cb: () => void | Promise<void>) => {
+      const ready = Promise.resolve(cb())
+      const finished = new Promise<void>((resolve) => {
+        releaseFirst = resolve
+      })
+      return { ready, finished, skipTransition: skipSpy }
+    })
+    setStartViewTransition(vtSpy)
+
+    const applyDirect = vi.fn()
+    await transitionToPage('goals', applyDirect, { skipTransition: true })
+    expect(vtSpy).not.toHaveBeenCalled()
+    expect(applyDirect).toHaveBeenCalledTimes(1)
+
+    const first = transitionToPage(
+      'transactions',
+      () => {
+        signalPageReady('transactions')
+      },
+      {
+        holdMs: 0,
+      }
+    )
+    await vi.waitFor(() => {
+      expect(rail.style.viewTransitionName).toBe('tc-rail')
+    })
+
+    const applyTourJump = vi.fn()
+    await transitionToPage('analytics', applyTourJump, { skipTransition: true })
+    expect(skipSpy).toHaveBeenCalledTimes(1)
+    expect(applyTourJump).toHaveBeenCalledTimes(1)
+    expect(rail.style.viewTransitionName).toBe('')
+
+    releaseFirst()
+    await first
+  })
+
+  it('tracks page readiness via isPageReady and notifies onPageReady listeners', () => {
+    expect(isPageReady('portfolio')).toBe(false)
+    const fired = vi.fn()
+    const unsub = onPageReady('portfolio', fired)
+    expect(fired).not.toHaveBeenCalled()
+
+    signalPageReady('portfolio')
+    expect(isPageReady('portfolio')).toBe(true)
+    expect(fired).toHaveBeenCalledTimes(1)
+
+    // Subscribing after readiness fires synchronously.
+    const late = vi.fn()
+    onPageReady('portfolio', late)
+    expect(late).toHaveBeenCalledTimes(1)
+
+    unsub()
+    resetPageTransitionState()
+    expect(isPageReady('portfolio')).toBe(false)
   })
 })
