@@ -221,6 +221,83 @@ export const dashboard = [
     }
   ),
 
+  scenario(
+    'the change under Net Worth follows balance checks and transfer arrival dates',
+    async (api, expect) => {
+      const everyday = await added(api, expect, '/api/accounts', {
+        ...accountBody('Everyday', 1000),
+        starting_date: '2025-02-01',
+      });
+      const savings = await added(api, expect, '/api/accounts', {
+        ...accountBody('Savings', 500),
+        starting_date: '2025-02-01',
+      });
+      const entry = (fields: Record<string, unknown>) => addTransaction(api, expect, fields);
+      const month = (m: number) => read(api, expect, `/api/dashboard?month=${m}&year=2025`);
+
+      // Feb: -100 expense, then a linked transfer leaving Everyday on Feb 28 and arriving in
+      // Savings on Mar 1 (both runtimes produce transfer_date through linked import).
+      await entry({
+        description: 'Groceries',
+        amount: 100,
+        date: '2025-02-10',
+        account_id: everyday,
+      });
+      const linked = await api.post('/api/import/execute', {
+        rows: [
+          ['2025-02-28', 'Transfer out', '-200.00', 'Savings', 'Everyday', 'Expense', ''],
+          ['2025-03-01', 'Transfer from Everyday', '200.00', 'Savings', 'Everyday', 'Transfer', ''],
+        ],
+        mapping: {
+          date: 0,
+          description: 1,
+          amount: 2,
+          category: 3,
+          means_of_payment: 4,
+          type: 5,
+          notes: 6,
+        },
+        categoryTypes: { Everyday: 'account', Savings: 'account' },
+        defaultCurrency: 'EUR',
+      });
+      expectOk(expect, linked, 'POST /api/import/execute linked transfer');
+      expect(linked.body).toMatchObject({ imported: 1, linked: 1, to_check: 0 });
+
+      // End of Feb: Everyday 700, Savings 500 -> Feb delta -300.
+      // End of Mar: Everyday 700, Savings 700 -> Mar delta +200 (the transfer arrival).
+      expect(await month(2)).toMatchObject({ momBalanceDelta: -300 });
+      expect(await month(3)).toMatchObject({ momBalanceDelta: 200 });
+
+      // Mar 5 expense (-50) plus Mar 20 balance check on Everyday of 600 (drift -50).
+      await entry({ description: 'Market', amount: 50, date: '2025-03-05', account_id: everyday });
+      expectOk(
+        expect,
+        await api.post(`/api/accounts/${everyday}/anchors`, {
+          as_of_date: '2025-03-20',
+          balance: 600,
+          source: 'you',
+        }),
+        'POST Mar 20 anchor'
+      );
+
+      // Jan (before opening anchor): 0, no opening-balance spike.
+      expect(await month(1)).toMatchObject({ momBalanceDelta: 0 });
+      // Feb stays -300.
+      expect(await month(2)).toMatchObject({ momBalanceDelta: -300 });
+      // Mar: Everyday 700 -> 600 (-100), Savings 500 -> 700 (+200) => +100.
+      expect(await month(3)).toMatchObject({ balance: 1300, momBalanceDelta: 100 });
+
+      // A row dated on or before the Mar 20 check explains drift and does not move Mar delta.
+      await entry({ description: 'Coffee', amount: 25, date: '2025-03-10', account_id: everyday });
+      await entry({ description: 'Lunch', amount: 10, date: '2025-03-20', account_id: everyday });
+      expect(await month(3)).toMatchObject({ balance: 1300, momBalanceDelta: 100 });
+
+      // A row dated after the Mar 20 check moves both the balance and Mar delta.
+      await entry({ description: 'Dinner', amount: 30, date: '2025-03-25', account_id: everyday });
+      expect(await month(3)).toMatchObject({ balance: 1270, momBalanceDelta: 70 });
+    }
+  ),
+
   scenario("the dashboard's charts, and the net worth month by month", async (api, expect) => {
     // The base currency is chosen before any money is entered; after that it is locked.
     expectOk(expect, await api.put('/api/settings', { currency: 'USD' }), 'PUT the currency');

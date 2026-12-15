@@ -201,6 +201,60 @@ export function computedBalance(
   return toCents(total);
 }
 
+/**
+ * An account's balance at the end of `day` (YYYY-MM-DD), by the same rule as `computedBalance`:
+ * - With no anchor, `startingBalance` plus every effect dated on or before `day`.
+ * - With anchors (oldest first), the latest anchor dated on or before `day` plus the effects
+ *   after that anchor and on or before `day`.
+ * - For a day before the first anchor, `sorted[0].balance`: rows on or before the first anchor
+ *   are history and move no balance, and the opening balance does not show up as a change.
+ */
+export function balanceAsOf(
+  sorted: readonly AnchorLike[],
+  effects: readonly RowEffect[],
+  startingBalance: number,
+  day: string
+): number {
+  if (sorted.length === 0) {
+    let total = Number(startingBalance) || 0;
+    for (const effect of effects) {
+      if (effect.date <= day) total += effect.delta;
+    }
+    return toCents(total);
+  }
+  let base: AnchorLike | null = null;
+  for (let i = sorted.length - 1; i >= 0; i--) {
+    if (sorted[i].as_of_date <= day) {
+      base = sorted[i];
+      break;
+    }
+  }
+  if (base === null) return toCents(Number(sorted[0].balance) || 0);
+  let total = Number(base.balance) || 0;
+  for (const effect of effects) {
+    if (effect.date > base.as_of_date && effect.date <= day) total += effect.delta;
+  }
+  return toCents(total);
+}
+
+/**
+ * How far an account's balance moved between the end of `prevEndDate` and the end of `endDate`.
+ * Reflects both transactions (each transfer leg on its own day) and balance checks (anchors)
+ * inside the period, without double-counting rows dated on or before an anchor in the period.
+ */
+export function periodBalanceChange(
+  sorted: readonly AnchorLike[],
+  effects: readonly RowEffect[],
+  startingBalance: number,
+  prevEndDate: string,
+  endDate: string
+): number {
+  return toCents(
+    balanceAsOf(sorted, effects, startingBalance, endDate) -
+      balanceAsOf(sorted, effects, startingBalance, prevEndDate)
+  );
+}
+
 /** One anchor and the period that ends at it. */
 export interface AnchorPeriod<T extends AnchorLike = AnchorLike> {
   anchor: T;

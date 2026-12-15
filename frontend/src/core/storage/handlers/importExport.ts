@@ -1,10 +1,13 @@
 /**
  * ExportImport handlers — IndexedDB-backed implementations
  */
+import { periodBalanceChange } from '../../../../../shared/balanceAnchors'
 import { excludeInternalTransferPairs } from '../../../../../shared/crossProfileTransfer'
 import { EXPORT_MESSAGES, exportFile, isExportKind } from '../../../../../shared/exportColumns'
+import { toCents } from '../../../../../shared/money'
 import { localToday } from '../../../utils/period'
-import { computeBalanceDeltas, getDB, seedDemoProfiles } from '../idb'
+import { ANCHORS_STORE, anchorsOfAccount, localEffects } from '../anchorStore'
+import { getDB, seedDemoProfiles } from '../idb'
 import { dashboardUpcomingBills } from './bills'
 import {
   computeLocalDataScope,
@@ -24,7 +27,9 @@ import {
   targetProfileIdsFromHeaders,
 } from './helpers'
 import { filterTransactionsByTag, tagIdFromQuery } from './tagFilter'
+import type { RowEffect } from '../../../../../shared/balanceAnchors'
 import type { ExportKind } from '../../../../../shared/exportColumns'
+import type { StoredRow } from '../anchorStore'
 
 export async function exportAll(query?: URLSearchParams, headers?: HeadersInit): Promise<Response> {
   const pids = targetProfileIdsFromHeaders(headers)
@@ -282,7 +287,6 @@ export async function dashboardMain(query: URLSearchParams): Promise<Response> {
     // Current period
     const currentTxns = profileTxns.filter((t) => t.date >= startDate && t.date <= endDate)
     const nettedCurrentTxns = nettedTxns.filter((t) => t.date >= startDate && t.date <= endDate)
-    const allCurrentTxns = allProfileTxns.filter((t) => t.date >= startDate && t.date <= endDate)
     const visibleCurrentTxns = filterExcludedTransactions(
       nettedCurrentTxns,
       excludedIds,
@@ -345,15 +349,39 @@ export async function dashboardMain(query: URLSearchParams): Promise<Response> {
     const accts = await adapter.listAccounts()
     const balance = accts.reduce((s, a) => s + (a.balance || 0), 0)
 
-    // The change under Net Worth: how far the balances it sums moved in the month, by the rule
-    // that moves them (computeBalanceDeltas) and on these accounts only. A transfer between two
-    // of them moves nothing, and neither does an entry that names no account. It was the month's
-    // income less spending set against the month before's, which is not a change in the sum.
-    const owned = new Set(accts.map((a) => a.id))
-    let balanceMoved = 0
-    for (const t of allCurrentTxns) {
-      for (const d of computeBalanceDeltas(t)) {
-        if (owned.has(d.accountId)) balanceMoved += d.delta
+    // The change under Net Worth: how far the balances it sums moved in the month, by the same
+    // rule that computes each account's balance (shared/balanceAnchors.ts periodBalanceChange):
+    // anchors reset the balance on their day, rows after the active anchor move it, and each
+    // transfer leg counts on its own date. Rows for deleted accounts are left out.
+    let momBalanceDelta: number | null = null
+    if (!windowed) {
+      if (accts.length === 0) {
+        momBalanceDelta = 0
+      } else {
+        const db = await getDB()
+        const owned = new Set(accts.map((a) => a.id))
+        const effectsByAccount = new Map<number, RowEffect[]>()
+        for (const t of allProfileTxns) {
+          for (const effect of localEffects(t as unknown as StoredRow)) {
+            if (!owned.has(effect.accountId)) continue
+            const list = effectsByAccount.get(effect.accountId)
+            if (list) list.push(effect)
+            else effectsByAccount.set(effect.accountId, [effect])
+          }
+        }
+        const tx = db.transaction(ANCHORS_STORE)
+        let balanceMoved = 0
+        for (const acct of accts) {
+          const anchors = await anchorsOfAccount(tx.store, acct.id)
+          balanceMoved += periodBalanceChange(
+            anchors,
+            effectsByAccount.get(acct.id) ?? [],
+            acct.starting_balance ?? 0,
+            prevEnd,
+            endDate
+          )
+        }
+        momBalanceDelta = toCents(balanceMoved)
       }
     }
 
@@ -370,7 +398,7 @@ export async function dashboardMain(query: URLSearchParams): Promise<Response> {
       upcomingBills,
       momIncomeDelta: windowed ? null : currentIncome - prevIncome,
       momExpenseDelta: windowed ? null : currentExpense - prevExpense,
-      momBalanceDelta: windowed ? null : Math.round(balanceMoved * 100) / 100,
+      momBalanceDelta,
       ...(dataScope ? { dataScope } : {}),
     })
   } catch (err) {
