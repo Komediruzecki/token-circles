@@ -9,6 +9,7 @@
  */
 import { createEffect, on, onCleanup, onMount, Show } from 'solid-js'
 import { getSidebarCollapsed, useAppState } from '../../core/appStore'
+import { entityVersion } from '../../core/dataVersions'
 import {
   activeDashboardFocus,
   closeGlobalUtilityPanel,
@@ -22,6 +23,7 @@ import ActivityPanel from '../../features/dashboardRedesign/ActivityPanel'
 import {
   getUnreadActivityCount,
   refreshActivityFeeds,
+  resetActivityStore,
 } from '../../features/dashboardRedesign/activityStore'
 import SearchPanel from '../../features/dashboardRedesign/SearchPanel'
 import { railMode } from '../OrbitRail/railState'
@@ -186,6 +188,7 @@ export function GlobalUtilityHost(props: GlobalUtilityHostProps) {
     onCleanup(() => {
       document.removeEventListener('keydown', onSlashKey)
       setGlobalUtilityHostMounted(false)
+      resetActivityStore()
     })
   })
 
@@ -194,15 +197,13 @@ export function GlobalUtilityHost(props: GlobalUtilityHostProps) {
     setGlobalUnreadActivity(getUnreadActivityCount())
   })
 
-  // Hydrate activity feeds once and whenever the active profile changes so the bell dot stays
-  // accurate on every page without waiting for a Dashboard visit.
+  // Hydrate activity feeds once and whenever the active profile or household state changes
+  // (including background-tab resume via invalidateAllEntities) so the bell dot stays accurate
+  // on every page without waiting for a Dashboard visit.
   createEffect(
-    on(
-      () => state.profileVersion,
-      () => {
-        void refreshActivityFeeds()
-      }
-    )
+    on([() => state.profileVersion, () => entityVersion('households')], () => {
+      void refreshActivityFeeds()
+    })
   )
 
   // Close an open Search/Activity panel when navigating to another page.

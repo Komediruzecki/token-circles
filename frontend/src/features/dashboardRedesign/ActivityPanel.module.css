@@ -239,6 +239,57 @@
   outline-offset: 2px;
 }
 
+.inviteActions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.inviteAcceptBtn {
+  height: 28px;
+  padding: 0 11px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: var(--primary);
+  color: var(--on-primary);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.inviteAcceptBtn:disabled,
+.inviteDeclineBtn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.inviteAcceptBtn:focus-visible,
+.inviteDeclineBtn:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.inviteDeclineBtn {
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.inviteDeclineBtn:hover:not(:disabled) {
+  background: var(--card-bg);
+  color: var(--text);
+}
+
 .dismissBtn {
   display: inline-flex;
   align-items: center;
@@ -336,6 +387,13 @@
   .filterPill {
     height: 36px;
     padding: 0 12px;
+  }
+
+  .inviteAcceptBtn,
+  .inviteDeclineBtn {
+    min-height: 44px;
+    padding: 0 14px;
+    font-size: 13px;
   }
 
   .dismissBtn {

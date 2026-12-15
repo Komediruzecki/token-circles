@@ -1,7 +1,9 @@
 import { createMemo, createSignal, For, onMount, Show } from 'solid-js'
 import BadgeMedallion from '../../components/BadgeMedallion'
 import { getCategorySvg } from '../../components/CategoryIcon'
+import { toast } from '../../core/api'
 import { setPage } from '../../core/appStore'
+import { setSettingsTab } from '../../core/settingsStore'
 import { matchBrand } from '../subscriptionBrands'
 import styles from './ActivityPanel.module.css'
 import {
@@ -11,6 +13,7 @@ import {
   markActivityRead,
   markAllActivityRead,
   refreshActivityFeeds,
+  respondToHouseholdInvite,
   restoreDismissedBadges,
 } from './activityStore'
 import type { ActivityCategory, ActivityItem } from './activityStore'
@@ -37,6 +40,30 @@ function renderActivityIcon(item: ActivityItem) {
         lit={true}
         label={item.title}
       />
+    )
+  }
+  if (item.kind === 'household_invite') {
+    return (
+      <span class={styles.iconBubble} aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="16" height="16">
+          <circle cx="9" cy="9" r="3" fill="none" stroke="currentColor" stroke-width="1.8" />
+          <path
+            d="M3.5 19c.6-2.8 2.6-4.4 5.5-4.4s4.9 1.6 5.5 4.4"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+          />
+          <circle cx="16.5" cy="9.5" r="2.2" fill="none" stroke="currentColor" stroke-width="1.6" />
+          <path
+            d="M16 14.5c2 .3 3.6 1.7 4.2 4.2"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.6"
+            stroke-linecap="round"
+          />
+        </svg>
+      </span>
     )
   }
   if (item.kind === 'import') {
@@ -74,6 +101,7 @@ function renderActivityIcon(item: ActivityItem) {
 export default function ActivityPanel(props: ActivityPanelProps) {
   const [filter, setFilter] = createSignal<ActivityFilter>('all')
   const [showAllKept, setShowAllKept] = createSignal(false)
+  const [inviteBusyId, setInviteBusyId] = createSignal<number | null>(null)
 
   onMount(() => {
     void refreshActivityFeeds()
@@ -92,11 +120,16 @@ export default function ActivityPanel(props: ActivityPanelProps) {
   )
   const hiddenKeptCount = () => Math.max(0, keptItems().length - visibleKept().length)
 
+  const inviteItems = createMemo(() =>
+    filteredItems().filter((item) => item.kind === 'household_invite')
+  )
   const billItems = createMemo(() =>
     filteredItems().filter((item) => !item.kept && item.category === 'bills')
   )
   const systemItems = createMemo(() =>
-    filteredItems().filter((item) => !item.kept && item.category === 'system')
+    filteredItems().filter(
+      (item) => !item.kept && item.category === 'system' && item.kind !== 'household_invite'
+    )
   )
 
   const unreadIds = createMemo(() =>
@@ -113,9 +146,22 @@ export default function ActivityPanel(props: ActivityPanelProps) {
       props.onClose()
       return
     }
-    const page = item.targetHref.replace(/^#/, '').split('?')[0]
+    const [rawPage, rawQuery] = item.targetHref.replace(/^#/, '').split('?')
+    const page = rawPage ?? ''
     window.location.hash = item.targetHref
-    if (
+    if (page === 'settings') {
+      const requestedTab = new URLSearchParams(rawQuery ?? '').get('tab')
+      if (
+        requestedTab === 'general' ||
+        requestedTab === 'exports' ||
+        requestedTab === 'api' ||
+        requestedTab === 'billing' ||
+        requestedTab === 'about'
+      ) {
+        setSettingsTab(requestedTab)
+      }
+      setPage('settings')
+    } else if (
       page === 'dashboard' ||
       page === 'budgets' ||
       page === 'transactions' ||
@@ -131,6 +177,26 @@ export default function ActivityPanel(props: ActivityPanelProps) {
       setPage(page)
     }
     props.onClose()
+  }
+
+  const handleInviteDecision = async (item: ActivityItem, decision: 'accept' | 'decline') => {
+    if (item.inviteId === undefined || inviteBusyId() !== null) return
+    setInviteBusyId(item.inviteId)
+    try {
+      const res = await respondToHouseholdInvite(item.inviteId, decision)
+      if (!res.ok) {
+        toast(res.error || `Could not ${decision} household invite`, 'error')
+        return
+      }
+      toast(
+        decision === 'accept'
+          ? `Joined ${item.householdName || 'household'}`
+          : `Declined invite to ${item.householdName || 'household'}`,
+        'success'
+      )
+    } finally {
+      setInviteBusyId(null)
+    }
   }
 
   const renderRow = (item: ActivityItem) => (
@@ -247,6 +313,75 @@ export default function ActivityPanel(props: ActivityPanelProps) {
         }
       >
         <div class={styles.sections}>
+          <Show when={inviteItems().length > 0}>
+            <div class={styles.section} data-test-id="activity-section-household-invites">
+              <div class={styles.sectionLabel}>Household invites</div>
+              <div class={styles.list}>
+                <For each={inviteItems()}>
+                  {(item) => {
+                    const anyBusy = () => inviteBusyId() !== null
+                    const houseLabel = item.householdName || 'household'
+                    return (
+                      <div
+                        class={styles.row}
+                        classList={{ [styles.rowUnread]: item.unread }}
+                        data-test-id={`activity-item-${item.id}`}
+                      >
+                        <div class={styles.lead}>
+                          <span class={styles.dotSlot} aria-hidden="true">
+                            <Show when={item.unread}>
+                              <span class={styles.unreadDot} data-test-id="activity-unread-dot" />
+                            </Show>
+                          </span>
+                          {renderActivityIcon(item)}
+                        </div>
+                        <div class={styles.copy}>
+                          <div class={styles.title}>{item.title}</div>
+                          <div class={styles.detail}>{item.detail}</div>
+                          <div class={styles.metaRow}>
+                            <span class={styles.date}>{item.dateLabel}</span>
+                          </div>
+                          <div class={styles.inviteActions}>
+                            <button
+                              type="button"
+                              class={styles.inviteAcceptBtn}
+                              disabled={anyBusy()}
+                              aria-label={`Accept invite to ${houseLabel}`}
+                              data-test-id={`activity-invite-accept-${item.inviteId}`}
+                              onClick={() => void handleInviteDecision(item, 'accept')}
+                            >
+                              Accept
+                            </button>
+                            <button
+                              type="button"
+                              class={styles.inviteDeclineBtn}
+                              disabled={anyBusy()}
+                              aria-label={`Decline invite to ${houseLabel}`}
+                              data-test-id={`activity-invite-decline-${item.inviteId}`}
+                              onClick={() => void handleInviteDecision(item, 'decline')}
+                            >
+                              Decline
+                            </button>
+                            <button
+                              type="button"
+                              class={styles.actionLink}
+                              data-test-id={`activity-open-${item.id}`}
+                              onClick={() => {
+                                navigateToItem(item)
+                              }}
+                            >
+                              {item.actionLabel}
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    )
+                  }}
+                </For>
+              </div>
+            </div>
+          </Show>
+
           <Show when={visibleKept().length > 0}>
             <div class={styles.section} data-test-id="activity-section-kept">
               <div class={styles.sectionLabel}>Kept · stays until you remove it</div>

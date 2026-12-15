@@ -11,11 +11,15 @@
  *   due within 7 days, budget alerts >= 80%, and recent import logs. Respects activeIsTotalsOnly().
  */
 import { createSignal } from 'solid-js'
+import { formatMoment } from '../../../../shared/dateFormat'
 import { achievementById } from '../../core/achievements/definitions'
 import { unlocks } from '../../core/achievementsStore'
 import { api, apiHouseholdGet, formatCurrency, formatDate, getLocalCurrency } from '../../core/api'
+import { apiFetch } from '../../core/apiFetch'
 import { activeProfileId } from '../../core/apiProfileScope'
+import { bumpProfileVersion } from '../../core/appStore'
 import { activeIsTotalsOnly } from '../../core/profileAccess'
+import { getStorageMode } from '../../core/storage/storageFactory'
 import { localToday } from '../../utils/period'
 import { daysToDue, dueInWords, nextDue } from '../billDue'
 import type { AchievementId, Band } from '../../core/achievements/definitions'
@@ -42,8 +46,21 @@ export interface ActivityItem {
   badgeBand?: Band
   /** Service / category name for icon rendering on non-badge items. */
   iconName?: string
-  kind: 'badge' | 'bill' | 'budget' | 'import'
+  /** Household invite metadata when kind === 'household_invite'. */
+  inviteId?: number
+  householdName?: string
+  kind: 'badge' | 'bill' | 'budget' | 'import' | 'household_invite'
   unread: boolean
+}
+
+export interface IncomingHouseholdInvite {
+  id: number
+  household_id: number
+  household_name: string
+  role: string
+  invited_by_label: string
+  expires_at: string
+  created_at: string
 }
 
 interface BudgetAlertApiRow {
@@ -64,7 +81,10 @@ interface ImportLogApiRow {
 }
 
 const READ_STORAGE_PREFIX = 'dashboard_activity_read_v1:'
+const GLOBAL_READ_STORAGE_KEY = 'dashboard_activity_read_global_v1'
 const DISMISSED_STORAGE_PREFIX = 'dashboard_activity_dismissed_v1:'
+
+let refreshSeq = 0
 
 const [version, setVersion] = createSignal(0)
 const [liveFeeds, setLiveFeeds] = createSignal<{
@@ -72,11 +92,13 @@ const [liveFeeds, setLiveFeeds] = createSignal<{
   bills: Models.Bill[]
   alerts: BudgetAlertApiRow[]
   imports: ImportLogApiRow[]
+  householdInvites: IncomingHouseholdInvite[]
 }>({
   profileKey: '',
   bills: [],
   alerts: [],
   imports: [],
+  householdInvites: [],
 })
 
 function profileStorageKey(): string {
@@ -106,6 +128,33 @@ function writeIdSet(prefix: string, ids: Set<string>): void {
   setVersion((v) => v + 1)
 }
 
+function readGlobalIdSet(key: string): Set<string> {
+  try {
+    const raw = localStorage.getItem(key)
+    if (!raw) return new Set()
+    const parsed: unknown = JSON.parse(raw)
+    if (Array.isArray(parsed)) {
+      return new Set(parsed.filter((item): item is string => typeof item === 'string'))
+    }
+  } catch {
+    /* ignore storage errors */
+  }
+  return new Set()
+}
+
+function writeGlobalIdSet(key: string, ids: Set<string>): void {
+  try {
+    localStorage.setItem(key, JSON.stringify([...ids]))
+  } catch {
+    /* ignore storage quota */
+  }
+  setVersion((v) => v + 1)
+}
+
+function isAccountScopedId(id: string): boolean {
+  return id.startsWith('household-invite:')
+}
+
 function daysBetweenIso(fromIso: string, toIso: string): number {
   const [y1, m1, d1] = fromIso.slice(0, 10).split('-').map(Number)
   const [y2, m2, d2] = toIso.slice(0, 10).split('-').map(Number)
@@ -117,32 +166,102 @@ function daysBetweenIso(fromIso: string, toIso: string): number {
 
 const money = (amount: number) => formatCurrency(amount, getLocalCurrency())
 
-/** Fetch fresh bills, budget alerts, and recent import logs for the Activity panel. */
+async function fetchIncomingHouseholdInvites(): Promise<IncomingHouseholdInvite[] | null> {
+  if (getStorageMode() !== 'self-hosted') return []
+  try {
+    const res = await apiFetch('/api/households/invites/incoming', { credentials: 'include' })
+    if (res.status === 401 || res.status === 403) return []
+    if (!res.ok) return null
+    const rows = (await res.json()) as unknown
+    return Array.isArray(rows) ? (rows as IncomingHouseholdInvite[]) : null
+  } catch {
+    return null
+  }
+}
+
+/** Fetch fresh bills, budget alerts, recent import logs, and pending household invites. */
 export async function refreshActivityFeeds(): Promise<void> {
+  const seq = ++refreshSeq
   const key = profileStorageKey()
+  const invitesPromise = fetchIncomingHouseholdInvites()
+
   if (activeIsTotalsOnly()) {
-    setLiveFeeds({ profileKey: key, bills: [], alerts: [], imports: [] })
+    const fetchedInvites = await invitesPromise
+    if (seq !== refreshSeq) return
+    setLiveFeeds((prev) => ({
+      profileKey: key,
+      bills: [],
+      alerts: [],
+      imports: [],
+      householdInvites: fetchedInvites ?? prev.householdInvites,
+    }))
     return
   }
 
-  const [billsRes, alertsRes, importsRes] = await Promise.allSettled([
-    api.getBills(),
-    apiHouseholdGet<{ alerts?: BudgetAlertApiRow[] }>('/api/budgets/alerts?threshold=80'),
-    api.getImportLogs(),
+  const [billsRes, alertsRes, importsRes, fetchedInvites] = await Promise.all([
+    api.getBills().then(
+      (value) => ({ ok: true as const, value }),
+      () => ({ ok: false as const, value: [] as Models.Bill[] })
+    ),
+    apiHouseholdGet<{ alerts?: BudgetAlertApiRow[] }>('/api/budgets/alerts?threshold=80').then(
+      (value) => ({ ok: true as const, value }),
+      () => ({ ok: false as const, value: { alerts: [] as BudgetAlertApiRow[] } })
+    ),
+    api.getImportLogs().then(
+      (value) => ({ ok: true as const, value }),
+      () => ({ ok: false as const, value: [] as ImportLogApiRow[] })
+    ),
+    invitesPromise,
   ])
 
-  const bills =
-    billsRes.status === 'fulfilled' && Array.isArray(billsRes.value) ? billsRes.value : []
-  const alerts =
-    alertsRes.status === 'fulfilled' && Array.isArray(alertsRes.value?.alerts)
-      ? alertsRes.value.alerts
-      : []
-  const imports =
-    importsRes.status === 'fulfilled' && Array.isArray(importsRes.value)
-      ? (importsRes.value as ImportLogApiRow[])
-      : []
+  if (seq !== refreshSeq) return
 
-  setLiveFeeds({ profileKey: key, bills, alerts, imports })
+  const bills = billsRes.ok && Array.isArray(billsRes.value) ? billsRes.value : []
+  const alerts =
+    alertsRes.ok && Array.isArray(alertsRes.value?.alerts) ? alertsRes.value.alerts : []
+  const imports =
+    importsRes.ok && Array.isArray(importsRes.value) ? (importsRes.value as ImportLogApiRow[]) : []
+
+  setLiveFeeds((prev) => ({
+    profileKey: key,
+    bills,
+    alerts,
+    imports,
+    householdInvites: fetchedInvites ?? prev.householdInvites,
+  }))
+}
+
+/** Accept or decline an incoming household invite from the Activity panel. */
+export async function respondToHouseholdInvite(
+  inviteId: number,
+  decision: 'accept' | 'decline'
+): Promise<{ ok: boolean; error?: string }> {
+  try {
+    const res = await apiFetch(`/api/households/invites/${inviteId}/${decision}`, {
+      method: 'POST',
+      credentials: 'include',
+    })
+    const data = (await res.json().catch(() => ({}))) as { error?: string }
+    if (!res.ok) {
+      return {
+        ok: false,
+        error: data.error || `Could not ${decision} household invite`,
+      }
+    }
+    // Invalidate any older in-flight refresh so a stale pre-decision list cannot resurrect this row.
+    refreshSeq += 1
+    setLiveFeeds((prev) => ({
+      ...prev,
+      householdInvites: prev.householdInvites.filter((inv) => inv.id !== inviteId),
+    }))
+    if (decision === 'accept') {
+      bumpProfileVersion()
+    }
+    void refreshActivityFeeds()
+    return { ok: true }
+  } catch {
+    return { ok: false, error: `Could not ${decision} household invite` }
+  }
 }
 
 /** Seed Activity feeds from already-fetched Dashboard upcoming bills without waiting on network. */
@@ -155,11 +274,19 @@ export function primeActivityBills(bills: readonly Models.Bill[]): void {
       bills: [...bills],
       alerts: prev.profileKey === key ? prev.alerts : [],
       imports: prev.profileKey === key ? prev.imports : [],
+      householdInvites: prev.householdInvites,
     }
   })
 }
 
 export function markActivityRead(id: string): void {
+  if (isAccountScopedId(id)) {
+    const globalRead = readGlobalIdSet(GLOBAL_READ_STORAGE_KEY)
+    if (globalRead.has(id)) return
+    globalRead.add(id)
+    writeGlobalIdSet(GLOBAL_READ_STORAGE_KEY, globalRead)
+    return
+  }
   const read = readIdSet(READ_STORAGE_PREFIX)
   if (read.has(id)) return
   read.add(id)
@@ -168,14 +295,22 @@ export function markActivityRead(id: string): void {
 
 export function markAllActivityRead(ids: readonly string[]): void {
   const read = readIdSet(READ_STORAGE_PREFIX)
-  let changed = false
+  const globalRead = readGlobalIdSet(GLOBAL_READ_STORAGE_KEY)
+  let profileChanged = false
+  let globalChanged = false
   for (const id of ids) {
-    if (!read.has(id)) {
+    if (isAccountScopedId(id)) {
+      if (!globalRead.has(id)) {
+        globalRead.add(id)
+        globalChanged = true
+      }
+    } else if (!read.has(id)) {
       read.add(id)
-      changed = true
+      profileChanged = true
     }
   }
-  if (changed) writeIdSet(READ_STORAGE_PREFIX, read)
+  if (profileChanged) writeIdSet(READ_STORAGE_PREFIX, read)
+  if (globalChanged) writeGlobalIdSet(GLOBAL_READ_STORAGE_KEY, globalRead)
 }
 
 export function dismissActivityItem(id: string): void {
@@ -207,9 +342,10 @@ export function dismissedBadgeCount(): number {
   return count
 }
 
-/** Reset module cache (for tests). */
+/** Reset module cache (for tests and sign-out). */
 export function resetActivityStore(): void {
-  setLiveFeeds({ profileKey: '', bills: [], alerts: [], imports: [] })
+  refreshSeq += 1
+  setLiveFeeds({ profileKey: '', bills: [], alerts: [], imports: [], householdInvites: [] })
   setVersion((v) => v + 1)
 }
 
@@ -218,9 +354,32 @@ export function getActivityItems(todayOverride?: string): ActivityItem[] {
   version()
   const today = todayOverride ?? localToday()
   const read = readIdSet(READ_STORAGE_PREFIX)
+  const globalRead = readGlobalIdSet(GLOBAL_READ_STORAGE_KEY)
   const dismissed = readIdSet(DISMISSED_STORAGE_PREFIX)
   const feeds = liveFeeds()
   const items: ActivityItem[] = []
+
+  // 0. Incoming cloud household invites — account-level, always shown even on totals-only profiles.
+  for (const inv of feeds.householdInvites) {
+    const id = `household-invite:${inv.id}`
+    const dateIso = inv.created_at.slice(0, 10)
+    const roleLabel = inv.role === 'admin' ? 'Admin' : 'Member'
+    items.push({
+      id,
+      category: 'system',
+      kept: false,
+      title: `Household invite: ${inv.household_name}`,
+      detail: `Invited by ${inv.invited_by_label} · ${roleLabel}`,
+      dateIso,
+      dateLabel: formatMoment(inv.created_at),
+      actionLabel: 'Review in Settings',
+      targetHref: '#settings?tab=exports',
+      inviteId: inv.id,
+      householdName: inv.household_name,
+      kind: 'household_invite',
+      unread: !globalRead.has(id) && !read.has(id),
+    })
+  }
 
   // 1. Earned badges — permanent under Kept until explicitly removed.
   const earnedSorted = [...unlocks()].sort(

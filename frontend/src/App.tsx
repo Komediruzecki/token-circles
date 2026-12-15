@@ -464,6 +464,21 @@ export function App() {
     )
   )
 
+  // Joining or leaving a household can add or remove shared profiles (e.g. accepting an invite
+  // from the Activity bell while Settings is not open). Reload profiles so the switcher updates
+  // without a full page reload.
+  createEffect(
+    on(
+      () => entityVersion('households'),
+      () => {
+        if (serverMode && isAuthenticated()) {
+          void loadProfiles()
+        }
+      },
+      { defer: true }
+    )
+  )
+
   const handleLogin = () => {
     // From demo (client-only) mode, "Sign in" means leaving the demo for a real account:
     // switch to server mode and reload into the full login gate (email/password + Google).

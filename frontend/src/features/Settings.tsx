@@ -66,6 +66,7 @@ import { emailAlertsLocked, setCurrentPlan } from '../core/billingStore'
 import { showConfirm } from '../core/confirmStore'
 import { CURRENCY_OPTIONS } from '../core/currencies'
 import { entityVersion } from '../core/dataVersions'
+import { takeHashParam } from '../core/hashRoute'
 import { isTotalsOnlyRefusal, TOTALS_ONLY_REASON } from '../core/loadFailure'
 import { startOnboarding } from '../core/onboardingStore'
 import { refetchOnActive } from '../core/pageVisibility'
@@ -493,6 +494,30 @@ export default function Settings() {
       if (isTabVisible(requested, getStorageMode())) setActiveTab(requested)
       setSettingsTab(null)
     }
+  })
+
+  // Also honor `#settings?tab=<id>` deep-links (e.g. from household invite emails or Activity),
+  // consuming `tab` once so switching tabs later and reloading does not snap back.
+  const applyTabFromHash = () => {
+    const tab = takeHashParam('settings', 'tab') as SettingsTab | null
+    if (
+      tab &&
+      (tab === 'general' ||
+        tab === 'exports' ||
+        tab === 'api' ||
+        tab === 'billing' ||
+        tab === 'about') &&
+      isTabVisible(tab, getStorageMode())
+    ) {
+      setActiveTab(tab)
+    }
+  }
+  onMount(() => {
+    applyTabFromHash()
+    window.addEventListener('hashchange', applyTabFromHash)
+    onCleanup(() => {
+      window.removeEventListener('hashchange', applyTabFromHash)
+    })
   })
 
   // Keep the General tab visible when the guided tour highlights appearance, currency, or storage.
@@ -1241,11 +1266,23 @@ export default function Settings() {
       if (res.ok) {
         const data = await res.json()
         setAllProfiles(data)
+        setProfiles(data)
       }
     } catch {
       /* non-critical */
     }
   }
+
+  // Keep Settings' profile list in sync when household membership changes from ActivityPanel.
+  createEffect(
+    on(
+      () => entityVersion('households'),
+      () => {
+        void loadHouseholdProfiles()
+      },
+      { defer: true }
+    )
+  )
 
   const toggleHouseholdProfile = (id: number) => {
     const current = householdIds()
