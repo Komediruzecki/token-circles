@@ -43,6 +43,7 @@ export type PageName =
   | 'counterparties'
   | 'portfolio'
   | 'tags'
+  | 'transferReviews'
   | 'notFound'
 
 // ============ PROFILE ============
@@ -86,6 +87,10 @@ export interface Transaction {
   transfer_role?: string | null
   /** The batch an import stamped the row with; none on a row typed in the app. */
   import_id?: string | null
+  /** Number of active imported source rows merged into this transaction (2+ = linked transfer). */
+  source_count?: number
+  /** Arrival date on the destination account when it differs from `date`. */
+  transfer_date?: string | null
 }
 
 // ============ TAGS ============

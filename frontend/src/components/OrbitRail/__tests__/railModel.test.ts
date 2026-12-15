@@ -9,9 +9,9 @@ import { GROUP_ICONS, PAGE_ICONS } from '../icons'
 import { EVERYDAY_PAGES, FOOT_PAGES, groupOf, RAIL_GROUPS, RAIL_PAGES } from '../railModel'
 
 describe('the rail model', () => {
-  it('lists every page of the router but the 404, each exactly once', () => {
+  it('lists every rail page of the router, each exactly once', () => {
     const routed = Object.keys(pages)
-      .filter((p) => p !== 'notFound')
+      .filter((p) => p !== 'notFound' && p !== 'transferReviews')
       .sort()
     expect([...RAIL_PAGES].sort()).toEqual(routed)
     expect(new Set(RAIL_PAGES).size).toBe(RAIL_PAGES.length)

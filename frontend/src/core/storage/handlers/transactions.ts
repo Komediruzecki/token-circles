@@ -18,7 +18,7 @@ import {
 import { localTransactionDefaults } from '../../validation'
 import { ANCHORS_STORE, checksForAccounts, localEffects } from '../anchorStore'
 import { ensureBaseCurrency } from '../baseCurrency'
-import { getDB } from '../idb'
+import { getDB, SOURCES_STORE } from '../idb'
 import { excludedCategoryIds } from './dataScope'
 import { recalcGoalsByCategory } from './goals'
 import {
@@ -243,7 +243,7 @@ export async function transactionsList(query: URLSearchParams): Promise<Response
   const pids = adapter.getCurrentProfileIds()
   const needsNetting =
     (query.get('net_transfers') === '1' || query.get('net_transfers') === 'true') && pids.length > 1
-  const [rawTxns, cats, receipts, tagRows, allProfileTxns] = await Promise.all([
+  const [rawTxns, cats, receipts, tagRows, sourceRows, allProfileTxns] = await Promise.all([
     adapter.listTransactions(filters as Parameters<typeof adapter.listTransactions>[0]),
     Promise.all(pids.map((p) => db.getAllFromIndex('categories', 'by_profile', p))).then((a) =>
       a.flat()
@@ -252,6 +252,9 @@ export async function transactionsList(query: URLSearchParams): Promise<Response
       a.flat()
     ),
     Promise.all(pids.map((p) => db.getAllFromIndex('tags', 'by_profile', p))).then(
+      (a) => a.flat() as Record<string, any>[]
+    ),
+    Promise.all(pids.map((p) => db.getAllFromIndex(SOURCES_STORE, 'by_profile', p))).then(
       (a) => a.flat() as Record<string, any>[]
     ),
     needsNetting
@@ -286,6 +289,12 @@ export async function transactionsList(query: URLSearchParams): Promise<Response
       .filter((r) => typeof r.transaction_id === 'number')
       .map((r) => [receiptKey(r.profile_id, r.transaction_id), r])
   )
+  const sourcesByTx = new Map<string, number>()
+  for (const src of sourceRows) {
+    if (src.status !== 'active' || typeof src.transaction_id !== 'number') continue
+    const key = receiptKey(src.profile_id, src.transaction_id)
+    sourcesByTx.set(key, (sourcesByTx.get(key) ?? 0) + 1)
+  }
   const enriched = txns.map((t) => {
     const linked = catMap.get(t.category_id)
     const cat = linked?.profile_id === t.profile_id ? linked : undefined
@@ -304,6 +313,7 @@ export async function transactionsList(query: URLSearchParams): Promise<Response
       category_color: cat?.color || null,
       receipt_id: receipt?.id ?? null,
       receipt_name: receipt?.original_name ?? null,
+      source_count: sourcesByTx.get(receiptKey(t.profile_id, t.id)) ?? 0,
     })
   })
 
@@ -375,7 +385,14 @@ export async function transactionsCreate(body: unknown, headers?: HeadersInit): 
 export async function transactionsGet(params: Record<string, string>): Promise<Response> {
   const txn = await currentProfileRecord('transactions', idParam(params))
   if (!txn) return notFound('Transaction')
-  return json(normalizeTransaction(txn))
+  const db = await getDB()
+  const sources = (await db.getAllFromIndex(SOURCES_STORE, 'by_transaction', txn.id)) as Array<
+    Record<string, unknown>
+  >
+  const sourceCount = sources.filter(
+    (s) => s.profile_id === txn.profile_id && s.status === 'active'
+  ).length
+  return json(normalizeTransaction({ ...txn, source_count: sourceCount }))
 }
 
 export async function transactionsUpdate(

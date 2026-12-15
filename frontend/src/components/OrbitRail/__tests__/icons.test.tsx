@@ -28,7 +28,9 @@ function draw(glyph: Glyph): SVGSVGElement {
 /** What a glyph draws, as markup: two glyphs with the same markup look the same. */
 const markup = (glyph: Glyph) => draw(glyph).innerHTML
 
-const RAIL_PAGES = Object.keys(pages).filter((name) => name !== 'notFound')
+const RAIL_PAGES = Object.keys(pages).filter(
+  (name) => name !== 'notFound' && name !== 'transferReviews'
+)
 const GROUPS: RailGroupId[] = ['planning', 'calculators', 'reports', 'tools']
 
 describe('the rail icon set', () => {

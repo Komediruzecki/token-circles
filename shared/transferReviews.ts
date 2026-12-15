@@ -14,20 +14,30 @@
  * import and no cleanup pass proposes again; "Dismiss" closes an item without a decision.
  */
 import { SUB_ACCOUNT_CATEGORY } from './bankImport/subAccounts';
+import { isTransfer, resolveCounterpart } from './bankImport/transferRules';
+import { readImportDate } from './importDate';
+import { sourceCurrencyOf } from './transactionSources';
 import {
   linkedDescription,
   linkedNoteLabel,
   linkedNoteLine,
   linkedNotes,
+  linkDayNumber,
+  matchTransfers,
   notesWithoutLine,
+  proposalDigest,
   suggestedLinks,
   transferPairKey,
   transferReviewReason,
   TRANSFER_REVIEW_MESSAGES,
   waitingPairKey,
 } from './transferLinks';
+import type { TransferRuleSet } from './bankImport/types';
 import type {
+  LinkCandidate,
+  LinkMatch,
   LinkSettings,
+  StoredPairDecision,
   SuggestableItem,
   TransferDecision,
   TransferReviewReason,
@@ -953,4 +963,508 @@ export interface UnlinkResult {
     transfer_account_id: number | null;
     category_id: number | null;
   };
+}
+
+// ---- Stored-row candidate builder & cleanup scan ----------------------------------------------
+
+/** A stored transaction as stored-row matching reads it (imports and the cleanup scan). */
+export interface StoredCandidateTransaction {
+  id?: number | null;
+  date: unknown;
+  description: unknown;
+  amount: unknown;
+  type: unknown;
+  currency: unknown;
+  account_id?: number | null;
+  transfer_account_id?: number | null;
+  category_id?: number | null;
+  notes?: unknown;
+  transfer_date?: unknown;
+  transfer_group_id?: unknown;
+  reconciled?: unknown;
+  reconciled_at?: unknown;
+  transfer_reconciled?: unknown;
+  transfer_reconciled_at?: unknown;
+}
+
+/** A stored source record as stored-row matching reads it. */
+export interface StoredCandidateSource {
+  id: number;
+  transaction_id: number | null;
+  side?: unknown;
+  status?: unknown;
+  raw_type?: unknown;
+  raw_account?: unknown;
+  raw_description?: unknown;
+  raw_counterparty?: unknown;
+  raw_fingerprint?: unknown;
+  occurrence?: unknown;
+}
+
+/** A stored category as stored-row matching reads it. */
+export interface StoredCandidateCategory {
+  id: number;
+  name: string;
+  exclude_from_totals?: unknown;
+}
+
+/** A stored review or decision as stored-row matching reads it. */
+export interface StoredCandidateReview {
+  pair_key: unknown;
+  status: unknown;
+  proposed_from_account_id?: unknown;
+  proposed_to_account_id?: unknown;
+  proposed_amount?: unknown;
+  proposed_currency?: unknown;
+  proposed_date?: unknown;
+  proposed_transfer_date?: unknown;
+}
+
+const keyText = (value: unknown): string => textOf(value).trim().toLowerCase();
+const isExcludedFlag = (flag: unknown): boolean => flag === true || flag === 1 || flag === '1';
+
+function storedSourceFingerprint(source: StoredCandidateSource): string | null {
+  const fingerprint =
+    typeof source.raw_fingerprint === 'string' && source.raw_fingerprint !== ''
+      ? source.raw_fingerprint
+      : null;
+  const occurrence = Number(source.occurrence);
+  return fingerprint !== null && Number.isSafeInteger(occurrence) && occurrence > 0
+    ? fingerprint
+    : null;
+}
+
+/**
+ * Stored rows that can take part in transfer matching: transactions with exactly one active source
+ * and no `transfer_group_id` (rows with two sources are linked already; rows typed in the app have
+ * no source to key a pair on; cross-profile halves never link within one profile). Shared by
+ * `shared/importPlan.ts` (step 5, windowed to the import's dates) and `planStoredTransferScan`
+ * (over the whole profile).
+ */
+export function storedLinkCandidates<
+  T extends StoredCandidateTransaction,
+  S extends StoredCandidateSource,
+>(args: {
+  transactions: ReadonlyArray<T>;
+  sources: ReadonlyArray<S>;
+  categories: ReadonlyArray<StoredCandidateCategory>;
+  transferRules: TransferRuleSet | null;
+  defaultCurrency: string;
+  /** Optional inclusive day-number window (`linkDayNumber`). Absent: every stored row. */
+  dayRange?: { first: number; last: number };
+}): {
+  candidates: LinkCandidate[];
+  byRef: Map<string, { transaction: T; source: S }>;
+} {
+  const categoryById = new Map(args.categories.map((category) => [category.id, category]));
+  const excludedNames = new Set<string>();
+  for (const category of args.categories) {
+    if (isExcludedFlag(category.exclude_from_totals)) excludedNames.add(keyText(category.name));
+  }
+  const heldKey = keyText(SUB_ACCOUNT_CATEGORY);
+  const rules = args.transferRules;
+  const signalled = (...values: unknown[]): boolean =>
+    rules !== null &&
+    values.some((value) => {
+      const said = textOf(value).trim();
+      return said !== '' && (isTransfer(said, rules) || resolveCounterpart(said, rules) !== null);
+    });
+
+  const activeSources = new Map<number, S[]>();
+  for (const source of args.sources) {
+    if (
+      source.status === 'deleted' ||
+      source.status === 'held' ||
+      typeof source.transaction_id !== 'number'
+    ) {
+      continue;
+    }
+    const list = activeSources.get(source.transaction_id);
+    if (list) list.push(source);
+    else activeSources.set(source.transaction_id, [source]);
+  }
+
+  const candidates: LinkCandidate[] = [];
+  const byRef = new Map<string, { transaction: T; source: S }>();
+  for (const stored of args.transactions) {
+    if (typeof stored.id !== 'number') continue;
+    if (typeof stored.transfer_group_id === 'string' && stored.transfer_group_id !== '') continue;
+    const own = activeSources.get(stored.id);
+    if (!own || own.length !== 1) continue;
+    const source = own[0]!;
+    const date = readImportDate(stored.date) || textOf(stored.date);
+    const day = linkDayNumber(date);
+    if (args.dayRange && !(day >= args.dayRange.first && day <= args.dayRange.last)) continue;
+    const type = textOf(stored.type);
+    const accountId = stored.account_id ?? null;
+    const transferAccountId = stored.transfer_account_id ?? null;
+    const kind =
+      type === 'transfer' &&
+      accountId !== null &&
+      transferAccountId !== null &&
+      accountId !== transferAccountId
+        ? 'move'
+        : accountId === null
+          ? null
+          : type === 'expense'
+            ? 'out'
+            : type === 'income'
+              ? 'in'
+              : null;
+    if (kind === null) continue;
+    const sourceSide = textOf(source.side);
+    const rawType = keyText(source.raw_type);
+    const side =
+      sourceSide === 'from' || sourceSide === 'to'
+        ? sourceSide
+        : rawType === 'expense'
+          ? 'from'
+          : rawType === 'income'
+            ? 'to'
+            : null;
+    const statement = sourceSide === 'from' || sourceSide === 'to';
+    const categoryName =
+      kind === 'move' || typeof stored.category_id !== 'number'
+        ? ''
+        : (categoryById.get(stored.category_id)?.name ?? '');
+    const category = keyText(categoryName) || null;
+    const ref = `t${stored.id}`;
+    candidates.push({
+      ref,
+      incoming: false,
+      kind,
+      from: kind === 'move' ? accountId : kind === 'out' ? accountId : null,
+      to: kind === 'move' ? transferAccountId : kind === 'in' ? accountId : null,
+      amount: Math.abs(Number(stored.amount)),
+      currency: sourceCurrencyOf(stored.currency, args.defaultCurrency),
+      date,
+      side,
+      statementAccount: statement
+        ? kind === 'move'
+          ? side === 'from'
+            ? accountId
+            : transferAccountId
+          : accountId
+        : null,
+      fingerprint: storedSourceFingerprint(source),
+      mop: keyText(source.raw_account),
+      text: keyText(source.raw_description),
+      category,
+      categoryExcluded: category !== null && excludedNames.has(category),
+      transferSignal:
+        category === heldKey || signalled(stored.description, source.raw_counterparty),
+      rank: [0, kind === 'move' ? 0 : 1, rawType === 'transfer' ? 0 : 1, day, stored.id],
+      sourceId: source.id,
+    });
+    byRef.set(ref, { transaction: stored, source });
+  }
+  return { candidates, byRef };
+}
+
+/** Stored pair decisions indexed by `pair_key`, as `matchTransfers` reads them. */
+export function storedPairDecisions(
+  reviews: ReadonlyArray<StoredCandidateReview>
+): Map<string, StoredPairDecision> {
+  const decisions = new Map<string, StoredPairDecision>();
+  const toNumber = (value: unknown) =>
+    value === null || value === undefined || value === '' ? null : Number(value);
+  for (const review of reviews) {
+    const key = textOf(review.pair_key);
+    if (!key) continue;
+    decisions.set(key, {
+      status: textOf(review.status),
+      proposal: proposalDigest({
+        from: toNumber(review.proposed_from_account_id),
+        to: toNumber(review.proposed_to_account_id),
+        amount: Number(review.proposed_amount) || 0,
+        currency: textOf(review.proposed_currency),
+        date: textOf(review.proposed_date),
+        transferDate: textOf(review.proposed_transfer_date) || null,
+      }),
+    });
+  }
+  return decisions;
+}
+
+/** One unique auto-linkable pair produced by the stored-row cleanup scan. */
+export interface ScanLinkPlan {
+  keptId: number;
+  otherId: number;
+  pairKey: string;
+  kept: ReviewLinkPlan['kept'];
+  record: {
+    kind: 'pair';
+    status: 'linked';
+    first_transaction_id: number;
+    first_source_id: number;
+    second_transaction_id: number;
+    second_source_id: number;
+    pair_key: string;
+    proposed_from_account_id: number;
+    proposed_to_account_id: number;
+    proposed_amount: number;
+    proposed_currency: string;
+    proposed_date: string;
+    proposed_transfer_date: string | null;
+    proposed_description: string;
+    reason: '';
+    detail: string;
+  };
+  accounts: number[];
+}
+
+/** One review item opened or resurfaced by the stored-row cleanup scan. */
+export interface ScanReviewItem {
+  kind: 'pair' | 'card_wallet';
+  first_transaction_id: number;
+  first_source_id: number;
+  second_transaction_id: number;
+  second_source_id: number;
+  pair_key: string;
+  proposed_from_account_id: number;
+  proposed_to_account_id: number | null;
+  proposed_amount: number;
+  proposed_currency: string;
+  proposed_date: string;
+  proposed_transfer_date: string | null;
+  proposed_description: string;
+  reason: string;
+  detail: string;
+}
+
+/** Sample item returned by `POST /api/transfer-reviews/scan` for dry-run previews and summaries. */
+export interface TransferScanPreviewItem {
+  action: 'link' | 'review';
+  kind: 'pair' | 'card_wallet';
+  from_account_id: number | null;
+  from_account: string | null;
+  to_account_id: number | null;
+  to_account: string | null;
+  amount: number;
+  currency: string;
+  date: string;
+  transfer_date: string | null;
+  description: string;
+  reason: string;
+  first_transaction_id: number;
+  second_transaction_id: number;
+}
+
+/** Result of `POST /api/transfer-reviews/scan`, returned identically by both runtimes. */
+export interface TransferScanResult {
+  dry_run: boolean;
+  linked: number;
+  opened: number;
+  skipped: number;
+  items_preview: TransferScanPreviewItem[];
+}
+
+export interface StoredTransferScanPlan {
+  links: ScanLinkPlan[];
+  reviews: ScanReviewItem[];
+  preview: TransferScanPreviewItem[];
+}
+
+const MAX_SCAN_PREVIEW_ITEMS = 20;
+const MANUAL_LINK_REASON =
+  'Both rows look like one move between your accounts. Review and link them into one transfer, or keep them apart.';
+
+/**
+ * Cleanup pass over already-stored rows: builds candidates for every stored transaction with one
+ * active source and no `transfer_group_id`, runs `matchTransfers(..., { needsIncoming: false })`,
+ * and plans the unique auto-links and review items. Both runtimes execute the returned plan under
+ * their row guards.
+ */
+export function planStoredTransferScan<
+  T extends StoredCandidateTransaction & { id: number },
+  S extends StoredCandidateSource,
+>(args: {
+  transactions: ReadonlyArray<T>;
+  sources: ReadonlyArray<S>;
+  categories: ReadonlyArray<StoredCandidateCategory>;
+  reviews: ReadonlyArray<StoredCandidateReview>;
+  settings: LinkSettings;
+  transferRules: TransferRuleSet | null;
+  defaultCurrency: string;
+  accountName: (id: number | null) => string | null;
+  /** True (default): auto-link unique clear pairs; false: open them for review instead. */
+  link?: boolean;
+}): StoredTransferScanPlan {
+  const autoLink = args.link !== false;
+  const { candidates, byRef } = storedLinkCandidates({
+    transactions: args.transactions,
+    sources: args.sources,
+    categories: args.categories,
+    transferRules: args.transferRules,
+    defaultCurrency: args.defaultCurrency,
+  });
+  const decisions = storedPairDecisions(args.reviews);
+  const matches = matchTransfers(candidates, args.settings, { needsIncoming: false, decisions });
+
+  const detailOf = (match: LinkMatch, restore: StoredLinkRestore | null): TransferReviewDetail => ({
+    reasons: match.outcome === 'review' ? [...match.reasons] : [],
+    gap: match.gap,
+    shape: match.shape,
+    bothMoves: match.kept.kind === 'move' && match.other.kind === 'move',
+    secondLeg: match.other === match.fromLeg ? 'from' : 'to',
+    secondStatement: match.other.statementAccount !== null,
+    destinations: match.destinations ? [...match.destinations] : [],
+    restore,
+  });
+
+  const links: ScanLinkPlan[] = [];
+  const reviews: ScanReviewItem[] = [];
+  const preview: TransferScanPreviewItem[] = [];
+
+  const pushPreview = (item: TransferScanPreviewItem) => {
+    if (preview.length < MAX_SCAN_PREVIEW_ITEMS) preview.push(item);
+  };
+
+  for (const match of matches) {
+    const keptEntry = byRef.get(match.kept.ref);
+    const otherEntry = byRef.get(match.other.ref);
+    if (!keptEntry || !otherEntry) continue;
+    const first = keptEntry.transaction;
+    const firstSource = keptEntry.source;
+    const second = otherEntry.transaction;
+    const secondSource = otherEntry.source;
+    if (first.id === second.id) continue;
+
+    const firstText = textOf(first.description);
+    const secondText = textOf(second.description);
+    const description = linkedDescription(firstText, secondText);
+    const pairKey = transferPairKey(firstSource.id, secondSource.id);
+    const amount = Math.abs(Number(first.amount) || 0);
+    const currency = sourceCurrencyOf(first.currency, args.defaultCurrency);
+
+    if (match.outcome === 'link' && autoLink && match.to !== null) {
+      const baseDetail = detailOf(match, null);
+      const label = linkedNoteLabel(
+        args.accountName(baseDetail.secondLeg === 'from' ? match.from : match.to) ?? 'Other',
+        baseDetail.secondStatement
+      );
+      const firstNotes = textOf(first.notes);
+      const notes = linkedNotes(firstNotes, description, label, secondText);
+      const restore: StoredLinkRestore = {
+        type: textOf(first.type),
+        account_id: first.account_id ?? null,
+        transfer_account_id: first.transfer_account_id ?? null,
+        category_id: first.category_id ?? null,
+        category_name: '',
+        date: readImportDate(first.date) || textOf(first.date),
+        transfer_date: textOf(first.transfer_date) || null,
+        description: firstText,
+        notes: firstNotes,
+        note_line: notes === firstNotes ? null : linkedNoteLine(description, label, secondText),
+      };
+      const detail = detailOf(match, restore);
+      links.push({
+        keptId: first.id,
+        otherId: second.id,
+        pairKey,
+        kept: {
+          type: 'transfer',
+          account_id: match.from,
+          transfer_account_id: match.to,
+          category_id: null,
+          date: match.date,
+          transfer_date: match.transferDate,
+          description,
+          notes,
+          ...linkedClearedStates(
+            keptLegOf(detail),
+            ownClearedState(first),
+            ownClearedState(second)
+          ),
+        },
+        record: {
+          kind: 'pair',
+          status: 'linked',
+          first_transaction_id: first.id,
+          first_source_id: firstSource.id,
+          second_transaction_id: first.id,
+          second_source_id: secondSource.id,
+          pair_key: pairKey,
+          proposed_from_account_id: match.from,
+          proposed_to_account_id: match.to,
+          proposed_amount: amount,
+          proposed_currency: currency,
+          proposed_date: match.date,
+          proposed_transfer_date: match.transferDate,
+          proposed_description: description,
+          reason: '',
+          detail: writeReviewDetail(detail),
+        },
+        accounts: [
+          ...new Set(
+            [
+              first.account_id ?? null,
+              first.transfer_account_id ?? null,
+              second.account_id ?? null,
+              second.transfer_account_id ?? null,
+              match.from,
+              match.to,
+            ].filter((id): id is number => id !== null)
+          ),
+        ],
+      });
+      pushPreview({
+        action: 'link',
+        kind: 'pair',
+        from_account_id: match.from,
+        from_account: args.accountName(match.from),
+        to_account_id: match.to,
+        to_account: args.accountName(match.to),
+        amount,
+        currency,
+        date: match.date,
+        transfer_date: match.transferDate,
+        description,
+        reason: '',
+        first_transaction_id: first.id,
+        second_transaction_id: second.id,
+      });
+    } else {
+      const kind: 'pair' | 'card_wallet' = match.shape === 'c' ? 'card_wallet' : 'pair';
+      const reason =
+        match.outcome === 'review'
+          ? transferReviewReason(match.reasons, args.settings)
+          : MANUAL_LINK_REASON;
+      reviews.push({
+        kind,
+        first_transaction_id: first.id,
+        first_source_id: firstSource.id,
+        second_transaction_id: second.id,
+        second_source_id: secondSource.id,
+        pair_key: pairKey,
+        proposed_from_account_id: match.from,
+        proposed_to_account_id: match.to,
+        proposed_amount: amount,
+        proposed_currency: currency,
+        proposed_date: match.date,
+        proposed_transfer_date: match.transferDate,
+        proposed_description: description,
+        reason,
+        detail: writeReviewDetail(detailOf(match, null)),
+      });
+      pushPreview({
+        action: 'review',
+        kind,
+        from_account_id: match.from,
+        from_account: args.accountName(match.from),
+        to_account_id: match.to,
+        to_account: args.accountName(match.to),
+        amount,
+        currency,
+        date: match.date,
+        transfer_date: match.transferDate,
+        description,
+        reason,
+        first_transaction_id: first.id,
+        second_transaction_id: second.id,
+      });
+    }
+  }
+
+  return { links, reviews, preview };
 }

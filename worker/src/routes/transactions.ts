@@ -431,7 +431,22 @@ transactionsRoutes.get('/api/transactions', requireAuth, async (c) => {
       list.push({ id: tr.id, name: tr.name, color: tr.color });
       byTx.set(tr.transaction_id, list);
     }
-    for (const row of rows) (row as Record<string, unknown>).tags = byTx.get(row.id) ?? [];
+    const sourceCountRows = await db.all<{ transaction_id: number; n: number }>(
+      c.env.DB,
+      `SELECT transaction_id, COUNT(*) AS n
+         FROM transaction_sources
+         WHERE profile_id IN (${profPh}) AND status = 'active' AND transaction_id IS NOT NULL
+         GROUP BY transaction_id`,
+      ...pids
+    );
+    const sourcesByTx = new Map<number, number>();
+    for (const sr of sourceCountRows) {
+      sourcesByTx.set(sr.transaction_id, Number(sr.n) || 0);
+    }
+    for (const row of rows) {
+      (row as Record<string, unknown>).tags = byTx.get(row.id) ?? [];
+      (row as Record<string, unknown>).source_count = sourcesByTx.get(row.id) ?? 0;
+    }
   }
 
   // `total` is the size of the whole filtered set, which only differs from what we just returned
@@ -1049,6 +1064,15 @@ transactionsRoutes.get('/api/transactions/:id', requireAuth, async (c) => {
   if (!tx) throw new HttpError(404, 'Transaction not found');
 
   tx.tags = await getTagsForTransaction(c.env.DB, id, pid);
+  const srcCount = await db.first<{ n: number }>(
+    c.env.DB,
+    `SELECT COUNT(*) AS n
+       FROM transaction_sources
+       WHERE profile_id = ? AND transaction_id = ? AND status = 'active'`,
+    pid,
+    id
+  );
+  tx.source_count = Number(srcCount?.n) || 0;
 
   // Express remaps category_name -> category, then drops category_name.
   tx.category = (tx.category_name as string | null) || null;

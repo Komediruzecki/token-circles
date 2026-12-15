@@ -18,8 +18,8 @@ import type { Glyph } from './RailIcon'
 export { RailIcon, strokeFor }
 export type { Glyph }
 
-/** Every page the rail links to: all of the router's pages but the 404. */
-export type RailPage = Exclude<PageName, 'notFound'>
+/** Every page the rail links to: all of the router's pages except 404 and Transfers to check. */
+export type RailPage = Exclude<PageName, 'notFound' | 'transferReviews'>
 
 /** The rail's groups. Each is one token that opens a flyout (or opens inline when pinned). */
 export type RailGroupId = 'planning' | 'calculators' | 'reports' | 'tools'

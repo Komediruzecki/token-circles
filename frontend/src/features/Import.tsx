@@ -52,6 +52,7 @@ import { mappingToHeaderNames } from '../core/importMapping'
 import { noteImportWhileSetupWaits, setupWaiting } from '../core/onboardingStore'
 import { refetchOnActive, usePageActive } from '../core/pageVisibility'
 import { addToast } from '../core/toastStore'
+import { listTransferReviews } from '../core/transferReviews'
 import styles from './Import.module.css'
 import { BankImportSummary } from './import/BankImportSummary'
 import { summarises } from './import/bankSummary'
@@ -63,6 +64,7 @@ import { ImportDataEntry } from './import/ImportDataEntry'
 import { createImportFlow } from './import/importFlow'
 import { handedImportFile, takeHandedImportFile } from './import/importHandoff'
 import { ImportMappingStep } from './import/ImportMappingStep'
+import noticeStyles from './import/ImportNotices.module.css'
 import { ImportPreviewStep } from './import/ImportPreviewStep'
 import { SetupStrip } from './import/SetupStrip'
 import type { LoggedSkippedRow } from '../../../shared/importLogDetails'
@@ -78,6 +80,7 @@ export default function Import() {
   // dismiss, with its import deleted, and on a profile change.
   const [after, setAfter] = createSignal<AfterImport | null>(null)
   const [showScan, setShowScan] = createSignal(false)
+  const [openReviewCount, setOpenReviewCount] = createSignal(0)
 
   // The accounts an import touched, each with its balance today (review M2): read what they held
   // just before it ran, and again once it is in.
@@ -135,6 +138,7 @@ export default function Import() {
       importId: summary.importId,
       leftOut: summary.leftOut,
       mirrored: summary.mirrored ?? '',
+      toCheck: summary.toCheck ?? 0,
       excluded: summary.excluded ?? [],
       waiting: summary.waiting ?? null,
     })
@@ -232,6 +236,15 @@ export default function Import() {
       void flow.loadImportLogs()
     }
   )
+  refetchOnActive(
+    'import',
+    () => [state.profileVersion, entityVersion('transfer-reviews'), entityVersion('transactions')],
+    () => {
+      void listTransferReviews()
+        .then((res) => setOpenReviewCount(res.items.length))
+        .catch(() => setOpenReviewCount(0))
+    }
+  )
 
   onMount(() => {
     flow.loadBankRules()
@@ -316,6 +329,27 @@ export default function Import() {
 
       {/* Setup waiting for the statement it handed over, and the way back to it */}
       <SetupStrip />
+
+      {/* Subtle link to Transfers to check whenever open transfer review items exist */}
+      <Show when={openReviewCount() > 0 && flow.activeStep() === 'upload'}>
+        <div class={noticeStyles.notice} role="status" data-test-id="import-open-reviews-banner">
+          <div class={noticeStyles.text}>
+            <p class={noticeStyles.title}>Transfers to check</p>
+            <p class={noticeStyles.sub}>
+              {openReviewCount() === 1
+                ? '1 transfer item is waiting for your review.'
+                : `${openReviewCount()} transfer items are waiting for your review.`}
+            </p>
+          </div>
+          <a
+            href="#transfers-to-check"
+            class={`${styles.btn} ${styles.btnSecondary} ${noticeStyles.action} ${noticeStyles.fingertip}`}
+            data-test-id="import-open-reviews-link"
+          >
+            Review transfers
+          </a>
+        </div>
+      </Show>
 
       {/*
         The last import: its result, the balances it changed and the subscription scan, one row
@@ -523,7 +557,18 @@ export default function Import() {
                       {(details?.transfers_to_check ?? 0) > 0 && (
                         <span>
                           Pairs of rows left in the transfers to check:{' '}
-                          {details!.transfers_to_check}
+                          {details!.transfers_to_check}{' '}
+                          <a
+                            href="#transfers-to-check"
+                            style={{
+                              color: 'var(--primary-text)',
+                              'font-weight': '600',
+                              'text-decoration': 'none',
+                            }}
+                            data-test-id="import-log-review-transfers"
+                          >
+                            Review transfers
+                          </a>
                         </span>
                       )}
                       <For each={details?.issues ?? []}>{(message) => <span>{message}</span>}</For>

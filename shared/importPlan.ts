@@ -96,11 +96,11 @@ import {
   linkedNotes,
   linkDayNumber,
   matchTransfers,
-  proposalDigest,
   readAutoLinkFrom,
   readWindowDays,
   transferReviewReason,
 } from './transferLinks';
+import { storedLinkCandidates, storedPairDecisions } from './transferReviews';
 import {
   bookedWithinPending,
   DEFAULT_SOURCE_CONNECTION,
@@ -126,12 +126,7 @@ import type { CheckLedgers } from './balanceAnchors';
 import type { ImportNote, ImportRowWarning } from './importRowChecks';
 import type { SourceConnection, SourceSide, SourceState } from './transactionSources';
 import type { BankId, TransferRuleSet } from './bankImport/types';
-import type {
-  LinkCandidate,
-  LinkMatch,
-  StoredPairDecision,
-  TransferReviewReason,
-} from './transferLinks';
+import type { LinkCandidate, LinkMatch, TransferReviewReason } from './transferLinks';
 
 /** One sheet row, by field. Cells keep the shape the sheet gave them. */
 export type ImportRowFields = Partial<
@@ -2139,115 +2134,28 @@ export function planImport(
     candidates.push(candidate);
     incoming.set(candidate.ref, row);
   }
-  const storedByRef = new Map<
+  let storedByRef = new Map<
     string,
     { transaction: ExistingImportTransaction; source: ExistingImportSource }
   >();
   if (candidates.length > 0) {
     const windowDays = linkSettings.reviewWindowDays;
     const incomingDays = candidates.map((candidate) => dayNumber(candidate.date));
-    const first = Math.min(...incomingDays) - windowDays;
-    const last = Math.max(...incomingDays) + windowDays;
-    const activeSources = new Map<number, ExistingImportSource[]>();
-    for (const source of catalog.sources ?? []) {
-      if (source.status === 'deleted' || typeof source.transaction_id !== 'number') continue;
-      const list = activeSources.get(source.transaction_id);
-      if (list) list.push(source);
-      else activeSources.set(source.transaction_id, [source]);
-    }
-    for (const stored of catalog.transactions) {
-      if (typeof stored.id !== 'number') continue;
-      if (typeof stored.transfer_group_id === 'string' && stored.transfer_group_id !== '') continue;
-      const own = activeSources.get(stored.id);
-      if (!own || own.length !== 1) continue;
-      const source = own[0]!;
-      const date = readImportDate(stored.date) || text(stored.date);
-      const day = dayNumber(date);
-      if (!(day >= first && day <= last)) continue;
-      const type = text(stored.type);
-      const accountId = stored.account_id ?? null;
-      const transferAccountId = stored.transfer_account_id ?? null;
-      const kind =
-        type === 'transfer' &&
-        accountId !== null &&
-        transferAccountId !== null &&
-        accountId !== transferAccountId
-          ? 'move'
-          : accountId === null
-            ? null
-            : type === 'expense'
-              ? 'out'
-              : type === 'income'
-                ? 'in'
-                : null;
-      if (kind === null) continue;
-      const sourceSide = text(source.side);
-      const rawType = keyOf(source.raw_type);
-      const side =
-        sourceSide === 'from' || sourceSide === 'to'
-          ? sourceSide
-          : rawType === 'expense'
-            ? 'from'
-            : rawType === 'income'
-              ? 'to'
-              : null;
-      const statement = sourceSide === 'from' || sourceSide === 'to';
-      const categoryName =
-        kind === 'move' || typeof stored.category_id !== 'number'
-          ? ''
-          : (categoryById.get(stored.category_id)?.name ?? '');
-      const category = categoryKeyOf(categoryName);
-      const fingerprint = storedRaw(source).fingerprint;
-      const ref = `t${stored.id}`;
-      candidates.push({
-        ref,
-        incoming: false,
-        kind,
-        from: kind === 'move' ? accountId : kind === 'out' ? accountId : null,
-        to: kind === 'move' ? transferAccountId : kind === 'in' ? accountId : null,
-        amount: Math.abs(Number(stored.amount)),
-        currency: currencyOf(stored.currency, defaultCurrency),
-        date,
-        side,
-        statementAccount: statement
-          ? kind === 'move'
-            ? side === 'from'
-              ? accountId
-              : transferAccountId
-            : accountId
-          : null,
-        fingerprint,
-        mop: keyOf(source.raw_account),
-        text: keyOf(source.raw_description),
-        category,
-        categoryExcluded: category !== null && excludedNames.has(category),
-        // A row an earlier import held as a sub-account move still waits for its funding move.
-        transferSignal:
-          category === heldKey || signalled(stored.description, source.raw_counterparty),
-        rank: [0, kind === 'move' ? 0 : 1, rawType === 'transfer' ? 0 : 1, day, stored.id],
-        sourceId: source.id,
-      });
-      storedByRef.set(ref, { transaction: stored, source });
-    }
-  }
-  const decisions = new Map<string, StoredPairDecision>();
-  for (const review of catalog.reviews ?? []) {
-    const key = text(review.pair_key);
-    if (!key) continue;
-    const toNumber = (value: unknown) =>
-      value === null || value === undefined || value === '' ? null : Number(value);
-    decisions.set(key, {
-      status: text(review.status),
-      proposal: proposalDigest({
-        from: toNumber(review.proposed_from_account_id),
-        to: toNumber(review.proposed_to_account_id),
-        amount: Number(review.proposed_amount) || 0,
-        currency: text(review.proposed_currency),
-        date: text(review.proposed_date),
-        transferDate: text(review.proposed_transfer_date) || null,
-      }),
+    const storedSet = storedLinkCandidates({
+      transactions: catalog.transactions,
+      sources: catalog.sources ?? [],
+      categories: catalog.categories,
+      transferRules: rules,
+      defaultCurrency,
+      dayRange: {
+        first: Math.min(...incomingDays) - windowDays,
+        last: Math.max(...incomingDays) + windowDays,
+      },
     });
+    candidates.push(...storedSet.candidates);
+    storedByRef = storedSet.byRef;
   }
+  const decisions = storedPairDecisions(catalog.reviews ?? []);
   const matches = matchTransfers(candidates, linkSettings, { needsIncoming: true, decisions });
   const linkMatches = matches.filter((match) => match.outcome === 'link');
   const reviewMatches = linking ? matches.filter((match) => match.outcome === 'review') : [];

@@ -218,6 +218,7 @@ export {
   transferReviewsDecide,
   transferReviewsDecideAll,
   transferReviewsList,
+  transferReviewsScan,
 } from './handlers/transferReviews'
 export {
   checkedPeriodImport,

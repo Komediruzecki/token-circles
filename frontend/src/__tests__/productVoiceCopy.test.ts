@@ -36,6 +36,7 @@ const SCOPE = [
   'features/transactionsRedesign',
   'features/counterpartiesRedesign',
   'features/calculatorsRedesign',
+  'features/TransferReviews.tsx',
   'components/charts',
 ]
 

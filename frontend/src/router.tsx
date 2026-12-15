@@ -30,5 +30,6 @@ export const pages: Record<PageName, PageComponent> = {
   ),
   portfolio: lazy(() => import('./features/portfolioRedesign/PortfolioRedesign.tsx')),
   tags: lazy(() => import('./features/Tags.tsx')),
+  transferReviews: lazy(() => import('./features/TransferReviews.tsx')),
   notFound: lazy(() => import('./features/NotFound.tsx')),
 }

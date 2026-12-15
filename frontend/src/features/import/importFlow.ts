@@ -265,6 +265,10 @@ export interface ImportSummary {
    */
   mirrored?: string
   /**
+   * Moves between accounts left in Transfers to check for this import (pairs + card/wallet).
+   */
+  toCheck?: number
+  /**
    * Categories the rows filed under as Excluded from totals that still count in totals, each with
    * Turn it on (shared/importPlan.ts, excluded_counted). The import never changes a category
    * itself; the card offers the switch.
@@ -2708,6 +2712,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
         importId: iid,
         leftOut,
         mirrored: mirroredAfterImport(data.issues, linkedCount, toCheck),
+        toCheck,
         excluded: excludedToTurnOn(data.issues),
         waiting: waitingOf(data.waiting_at_checks),
         statements: statementRows.map((row) => ({

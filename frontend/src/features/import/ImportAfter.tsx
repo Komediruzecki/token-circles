@@ -43,6 +43,8 @@ export interface AfterImport {
   leftOut: number
   /** Moves between accounts it linked, or found recorded twice, and pairs to check (importFlow.ts). */
   mirrored?: string
+  /** Number of transfer pairs left to review after this import (L4b). */
+  toCheck?: number
   /** Categories set to Excluded from totals in it that still count in totals (importFlow.ts). */
   excluded?: ImportIssue[]
   /** Rows it left out because they are dated inside a checked period, by check (L4a, importFlow.ts). */
@@ -111,15 +113,22 @@ export function ImportAfter(props: {
         </button>
       </div>
 
-      <Show when={props.after.mirrored}>
-        {(text) => (
-          <div class={styles.afterRow} data-test-id="import-after-mirrored">
-            <div class={styles.text}>
-              <h3 class={styles.rowLabel}>Moves between your accounts</h3>
-              <p class={styles.sub}>{text()}</p>
-            </div>
+      <Show when={props.after.mirrored || (props.after.toCheck ?? 0) > 0}>
+        <div class={styles.afterRow} data-test-id="import-after-mirrored">
+          <div class={styles.text}>
+            <h3 class={styles.rowLabel}>Moves between your accounts</h3>
+            <Show when={props.after.mirrored}>{(text) => <p class={styles.sub}>{text()}</p>}</Show>
           </div>
-        )}
+          <Show when={(props.after.toCheck ?? 0) > 0}>
+            <a
+              href="#transfers-to-check"
+              class={`${pageStyles.btn} ${pageStyles.btnPrimary} ${styles.action} ${styles.fingertip}`}
+              data-test-id="import-after-review-transfers"
+            >
+              Review {props.after.toCheck} {props.after.toCheck === 1 ? 'transfer' : 'transfers'}
+            </a>
+          </Show>
+        </div>
       </Show>
 
       <For each={props.after.excluded ?? []}>{(issue) => <ExcludedRow issue={issue} />}</For>

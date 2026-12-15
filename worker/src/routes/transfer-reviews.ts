@@ -6,9 +6,14 @@ import {
   decideTransferReview,
   decideTransferSection,
   listTransferReviews,
+  scanTransferReviews,
   unlinkTransfer,
 } from '../transfer-reviews';
-import { readTransferDecision, readTransferSectionDecision } from '../../../shared/transferLinks';
+import {
+  readTransferDecision,
+  readTransferScanRequest,
+  readTransferSectionDecision,
+} from '../../../shared/transferLinks';
 import { readCheckedPeriodRequest } from '../../../shared/checkedPeriod';
 import { refusalOf } from '../../../shared/refusal';
 import { importCheckedPeriod, listCheckedPeriod, skipCheckedPeriod } from '../checked-period';
@@ -59,6 +64,14 @@ transferReviewsRoutes.post('/api/transfer-reviews/checked-period/skip', requireA
   const request = readCheckedPeriodRequest(await c.req.json().catch(() => null));
   if (!request.ok) return c.json(refusalOf(request.fields), 400);
   const { status, body } = await skipCheckedPeriod(c.env.DB, pid, request.value);
+  return c.json(body, status);
+});
+
+// ── POST /api/transfer-reviews/scan — stored-row cleanup pass ──
+transferReviewsRoutes.post('/api/transfer-reviews/scan', requireAuth, async (c) => {
+  const pid = await getProfileId(c);
+  const request = readTransferScanRequest(await c.req.json().catch(() => null));
+  const { status, body } = await scanTransferReviews(c.env.DB, pid, request);
   return c.json(body, status);
 });
 

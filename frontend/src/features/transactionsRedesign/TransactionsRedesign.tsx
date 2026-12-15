@@ -58,6 +58,7 @@ import { setPeriod, usePeriod } from '../../core/periodStore'
 import { activeIsReadOnly, readOnlyReason } from '../../core/profileAccess'
 import { rowsOfProfile } from '../../core/quickEntryLists'
 import { takeTransactionDraft, transactionDraftWaiting } from '../../core/transactionDraft'
+import { listTransferReviews, unlinkTransfer } from '../../core/transferReviews'
 import { stickyPeriodBar } from '../../core/uiPrefs'
 import { useSheetViewport } from '../../core/visualViewport'
 import { dialogFocus } from '../../utils/dialogFocus'
@@ -237,6 +238,8 @@ export default function TransactionsRedesign() {
     null
   )
   const [drawerTx, setDrawerTx] = createSignal<Transaction | null>(null)
+  const [unlinking, setUnlinking] = createSignal(false)
+  const [openReviewCount, setOpenReviewCount] = createSignal(0)
   const [drawerReconciled, setDrawerReconciled] = createSignal(false)
   let reconciledAtOpen = false
   const [selectedFile, setSelectedFile] = createSignal<File | null>(null)
@@ -762,6 +765,15 @@ export default function TransactionsRedesign() {
 
   refetchOnActive(
     'transactions',
+    () => [state.profileVersion, entityVersion('transfer-reviews'), entityVersion('transactions')],
+    () => {
+      void listTransferReviews()
+        .then((res) => setOpenReviewCount(res.items.length))
+        .catch(() => setOpenReviewCount(0))
+    }
+  )
+  refetchOnActive(
+    'transactions',
     () => [state.profileVersion, entityVersion('categories')],
     () => {
       void loadCategories()
@@ -1148,6 +1160,47 @@ export default function TransactionsRedesign() {
     setTransactions((prev) => prev.filter((t) => t.id !== tx.id))
     closeDrawer()
     toast(`Deleted "${tx.description}".`, 'success')
+  }
+
+  const handleUnlinkFromDrawer = async (tx: Transaction) => {
+    setUnlinking(true)
+    try {
+      const preview = await unlinkTransfer(tx.id, true)
+      const describeRow = (row: {
+        type: string
+        description: string
+        date: string
+        account_id: number | null
+        transfer_account_id: number | null
+      }): string => {
+        const from = row.account_id ? accountsById().get(row.account_id) : undefined
+        const to = row.transfer_account_id ? accountsById().get(row.transfer_account_id) : undefined
+        const acct =
+          row.type === 'transfer' && from && to ? `${from} to ${to}` : (from ?? to ?? 'No account')
+        return `${row.description || 'Untitled entry'} (${acct}, ${formatDate(row.date)})`
+      }
+      const confirmed = await showConfirm(
+        [
+          'This splits the linked transfer back into two separate rows and keeps them apart on future imports.',
+          `First row: ${describeRow(preview.kept)}`,
+          `Second row: ${describeRow(preview.rebuilt)}`,
+        ],
+        {
+          title: 'Unlink this transfer?',
+          confirmText: 'Unlink',
+        }
+      )
+      if (!confirmed) return
+      await unlinkTransfer(tx.id, false)
+      toast('Transfer unlinked into two rows.', 'success')
+      closeDrawer()
+      await refreshTransactions()
+    } catch (error) {
+      toast(plainMessage(error, "Couldn't unlink this transfer. Try again."), 'error')
+      await refreshTransactions()
+    } finally {
+      setUnlinking(false)
+    }
   }
 
   const handleBulkDelete = async () => {
@@ -1572,8 +1625,19 @@ export default function TransactionsRedesign() {
               {tx.description || 'Untitled entry'}
             </button>
           </div>
-          <Show when={typeof tx.receipt_id === 'number' || (tx.tags && tx.tags.length > 0)}>
+          <Show
+            when={
+              typeof tx.receipt_id === 'number' ||
+              (tx.tags && tx.tags.length > 0) ||
+              (tx.source_count ?? 0) >= 2
+            }
+          >
             <div class={styles.descMetaRow}>
+              <Show when={(tx.source_count ?? 0) >= 2}>
+                <span class={styles.sourcePillSm} data-test-id="tx-linked-pill">
+                  From {tx.source_count} rows
+                </span>
+              </Show>
               <Show when={typeof tx.receipt_id === 'number'}>
                 <button
                   type="button"
@@ -1950,6 +2014,27 @@ export default function TransactionsRedesign() {
       </header>
 
       {/* Deep-link / status banners */}
+      <Show when={openReviewCount() > 0}>
+        <div
+          class={styles.statusBanner}
+          data-test-id="transactions-open-reviews-banner"
+          role="status"
+        >
+          <span>
+            {openReviewCount() === 1
+              ? '1 transfer is waiting to check.'
+              : `${openReviewCount()} transfers are waiting to check.`}
+          </span>
+          <a
+            href="#transfers-to-check"
+            class={styles.bannerAction}
+            data-test-id="transactions-open-reviews-link"
+          >
+            Review transfers
+          </a>
+        </div>
+      </Show>
+
       <Show when={periodWidenedFor()}>
         {(tagName) => (
           <div class={styles.statusBanner} data-test-id="period-widened-note" role="status">
@@ -2379,9 +2464,14 @@ export default function TransactionsRedesign() {
                           const foreign = () => isForeignRow(tx)
                           const subline = () => {
                             const flow = accountFlowLabel(tx, accountsById())
-                            if (tx.type === 'transfer') return flow
-                            const cat = tx.category_name || 'Uncategorized'
-                            return flow ? `${cat} · ${flow}` : cat
+                            const linked =
+                              (tx.source_count ?? 0) >= 2 ? `From ${tx.source_count} rows` : ''
+                            const parts: string[] = []
+                            if (tx.type !== 'transfer')
+                              parts.push(tx.category_name || 'Uncategorized')
+                            if (flow) parts.push(flow)
+                            if (linked) parts.push(linked)
+                            return parts.join(' · ')
                           }
                           const fxLine = () => fxLineFor(tx)
                           const activateMobileRow = () => {
@@ -2718,6 +2808,8 @@ export default function TransactionsRedesign() {
             }}
             onDuplicate={openDuplicateDrawer}
             onDelete={handleDeleteFromDrawer}
+            onUnlink={handleUnlinkFromDrawer}
+            unlinking={unlinking()}
             onClose={closeDrawer}
           />
         )}

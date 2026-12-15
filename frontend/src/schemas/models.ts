@@ -104,6 +104,9 @@ export const TransactionSchema = z.object({
   receipt_name: z.string().optional().nullable(),
   transfer_group_id: z.string().nullable().optional(),
   transfer_role: z.string().nullable().optional(),
+  source_count: z.number().optional(),
+  transfer_date: z.string().nullable().optional(),
+  import_id: z.string().nullable().optional(),
 })
 
 export const BudgetSchema = z.object({

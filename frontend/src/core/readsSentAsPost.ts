@@ -19,6 +19,8 @@ const READS_SENT_AS_POST: readonly RegExp[] = [
   /^\/api\/tags\/rules\/preview(?:[/?]|$)/,
   /^\/api\/import\/(?:upload|googlesheet)(?:[/?]|$)/,
   /^\/api\/import\/execute\?dry_run=1(?:&|$)/,
+  /^\/api\/transfer-reviews\/(?:\d+\/decide|decide-all|scan)\?dry_run=1(?:&|$)/,
+  /^\/api\/transactions\/[^/?]+\/unlink\?dry_run=1(?:&|$)/,
 ]
 
 /** True for a POST to one of the lookups above: a read, whatever its method says. */
