@@ -25,6 +25,7 @@ import type { GlobalHouseholdActions } from '../ProfilePanel'
 vi.mock('../../../features/dashboardRedesign/activityStore', () => ({
   getUnreadActivityCount: () => 2,
   refreshActivityFeeds: () => Promise.resolve(),
+  resetActivityStore: () => {},
 }))
 
 vi.mock('../../../features/dashboardRedesign/SearchPanel', () => ({

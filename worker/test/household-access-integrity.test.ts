@@ -50,21 +50,17 @@ async function setupHouseholdWithSharedAndSummary() {
     ).json()) as { id: number }
   ).id;
 
-  const invToken = (
+  const invId = (
     (await (
       await req(aliceCookie, 'POST', `/api/households/${hId}/invites`, {
         body: { email: BOB.email, role: 'member' },
       })
-    ).json()) as { token: string }
-  ).token;
+    ).json()) as { id: number }
+  ).id;
 
-  expect(
-    (
-      await req(bobCookie, 'POST', '/api/households/invites/accept', {
-        body: { token: invToken },
-      })
-    ).status
-  ).toBe(200);
+  expect((await req(bobCookie, 'POST', `/api/households/invites/${invId}/accept`)).status).toBe(
+    200
+  );
 
   const jointId = (
     (await (

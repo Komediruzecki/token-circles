@@ -64,6 +64,7 @@ describe('the mail catalogue', () => {
         "email-change": "Confirm your new email for Token Circles",
         "email-change-notice": "Someone asked to change your Token Circles email",
         "email-change-notice-unnamed": "Someone asked to change your Token Circles email",
+        "household-invite": "You're invited to a Token Circles household",
         "login-code": "123456 is your Token Circles sign-in code",
         "password-reset": "Reset your Token Circles password",
         "payment-action-required": "Your bank needs you to confirm a Token Circles payment",
