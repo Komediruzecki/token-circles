@@ -121,4 +121,81 @@ describe('the change under Net Worth', () => {
     expect(((await febRes.json()) as { momBalanceDelta: number }).momBalanceDelta).toBe(-200);
     expect(((await marRes.json()) as { momBalanceDelta: number }).momBalanceDelta).toBe(200);
   });
+
+  it('counts the move from a nonzero starting_balance on the first balance check with no transactions or starting_date', async () => {
+    const SAVINGS = 8603;
+    await env.DB.prepare(
+      "INSERT INTO accounts (id, profile_id, name, type, currency, balance, starting_balance, starting_date) VALUES (?, ?, 'Savings', 'savings', 'EUR', 10000, 10000, NULL)"
+    )
+      .bind(SAVINGS, PROFILE)
+      .run();
+
+    const anchorRes = await SELF.fetch(`https://example.com/api/accounts/${SAVINGS}/anchors`, {
+      method: 'POST',
+      headers: {
+        Cookie: cookie,
+        'X-Profile-Id': String(PROFILE),
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ as_of_date: '2025-03-20', balance: 10500, source: 'you' }),
+    });
+    expect(anchorRes.status).toBe(201);
+
+    const febRes = await SELF.fetch('https://example.com/api/dashboard?month=2&year=2025', {
+      headers: { Cookie: cookie, 'X-Profile-Id': String(PROFILE) },
+    });
+    const marRes = await SELF.fetch('https://example.com/api/dashboard?month=3&year=2025', {
+      headers: { Cookie: cookie, 'X-Profile-Id': String(PROFILE) },
+    });
+    expect(((await febRes.json()) as { momBalanceDelta: number }).momBalanceDelta).toBe(0);
+    expect(((await marRes.json()) as { momBalanceDelta: number }).momBalanceDelta).toBe(500);
+  });
+
+  it('matches full-history calculation under bounded SQL scans with old rows, anchors, and forward/reverse transfers', async () => {
+    const SAVINGS = 8604;
+    await env.DB.prepare(
+      "INSERT INTO accounts (id, profile_id, name, type, currency, balance, starting_balance) VALUES (?, ?, 'Savings', 'savings', 'EUR', 500, 500)"
+    )
+      .bind(SAVINGS, PROFILE)
+      .run();
+
+    // Old rows years earlier that must not affect March under the bounded query.
+    await expenseOn(GIRO, 300, '2021-06-15');
+    await expenseOn(SAVINGS, 120, '2024-12-20');
+
+    // Giro gets an anchor in Feb (1000 on 2025-02-15) and a check in Mar (800 on 2025-03-15); Savings stays unanchored.
+    await env.DB.batch([
+      env.DB.prepare(
+        "INSERT INTO account_anchors (profile_id, account_id, as_of_date, balance, source) VALUES (?, ?, '2025-02-15', 1000, 'you')"
+      ).bind(PROFILE, GIRO),
+      env.DB.prepare(
+        "INSERT INTO account_anchors (profile_id, account_id, as_of_date, balance, source) VALUES (?, ?, '2025-03-15', 800, 'you')"
+      ).bind(PROFILE, GIRO),
+    ]);
+
+    // Expense on Giro after Feb 15 anchor -> Feb 28 balance for Giro = 1000 - 50 = 950.
+    await expenseOn(GIRO, 50, '2025-02-20');
+    // Forward cross-month transfer: Savings (-200 on 2025-02-28) -> Giro (+200 on 2025-03-02, absorbed by Mar 15 anchor).
+    // Reverse cross-month transfer: Giro (-40 on 2025-03-20, after Mar 15 anchor) -> Savings (+40 on 2025-02-27).
+    await env.DB.batch([
+      env.DB.prepare(
+        "INSERT INTO transactions (profile_id, description, amount, amount_local, currency, type, date, transfer_date, account_id, transfer_account_id) VALUES (?, 'Fwd', 200, 200, 'EUR', 'transfer', '2025-02-28', '2025-03-02', ?, ?)"
+      ).bind(PROFILE, SAVINGS, GIRO),
+      env.DB.prepare(
+        "INSERT INTO transactions (profile_id, description, amount, amount_local, currency, type, date, transfer_date, account_id, transfer_account_id) VALUES (?, 'Rev', 40, 40, 'EUR', 'transfer', '2025-03-20', '2025-02-27', ?, ?)"
+      ).bind(PROFILE, GIRO, SAVINGS),
+    ]);
+    // Expense on Savings in March -> Savings March delta = -15.
+    await expenseOn(SAVINGS, 15, '2025-03-10');
+
+    // Expected March delta:
+    // - Giro: Feb 28 = 950; Mar 31 = 800 (Mar 15 anchor) - 40 (Mar 20 reverse transfer debit) = 760 -> delta = -190.
+    // - Savings (unanchored): Feb 28 includes -120, -200, +40; Mar 31 adds -15 -> delta = -15.
+    // Total March momBalanceDelta = -205.
+    const marRes = await SELF.fetch('https://example.com/api/dashboard?month=3&year=2025', {
+      headers: { Cookie: cookie, 'X-Profile-Id': String(PROFILE) },
+    });
+    expect(marRes.status).toBe(200);
+    expect(((await marRes.json()) as { momBalanceDelta: number }).momBalanceDelta).toBe(-205);
+  });
 });

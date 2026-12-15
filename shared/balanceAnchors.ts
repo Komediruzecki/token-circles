@@ -206,8 +206,13 @@ export function computedBalance(
  * - With no anchor, `startingBalance` plus every effect dated on or before `day`.
  * - With anchors (oldest first), the latest anchor dated on or before `day` plus the effects
  *   after that anchor and on or before `day`.
- * - For a day before the first anchor, `sorted[0].balance`: rows on or before the first anchor
- *   are history and move no balance, and the opening balance does not show up as a change.
+ * - For a day before the first anchor:
+ *   - If the first anchor is a `migrated` opening anchor (or `startingBalance === 0`), returns
+ *     `sorted[0].balance` so pre-migration drift or an opening anchor does not show up as a change.
+ *   - Otherwise (`sorted[0].source !== 'migrated'` and `startingBalance !== 0`, e.g. an account
+ *     with a starting balance, no `starting_date`, and no earlier opening anchor before its first
+ *     manual/statement check), returns `startingBalance` plus every effect dated on or before
+ *     `day` so the first check reflects its balance move from the account's starting balance.
  */
 export function balanceAsOf(
   sorted: readonly AnchorLike[],
@@ -215,8 +220,9 @@ export function balanceAsOf(
   startingBalance: number,
   day: string
 ): number {
+  const start = Number(startingBalance) || 0;
   if (sorted.length === 0) {
-    let total = Number(startingBalance) || 0;
+    let total = start;
     for (const effect of effects) {
       if (effect.date <= day) total += effect.delta;
     }
@@ -229,7 +235,16 @@ export function balanceAsOf(
       break;
     }
   }
-  if (base === null) return toCents(Number(sorted[0].balance) || 0);
+  if (base === null) {
+    if (sorted[0].source !== 'migrated' && start !== 0) {
+      let total = start;
+      for (const effect of effects) {
+        if (effect.date <= day) total += effect.delta;
+      }
+      return toCents(total);
+    }
+    return toCents(Number(sorted[0].balance) || 0);
+  }
   let total = Number(base.balance) || 0;
   for (const effect of effects) {
     if (effect.date > base.as_of_date && effect.date <= day) total += effect.delta;
@@ -253,6 +268,50 @@ export function periodBalanceChange(
     balanceAsOf(sorted, effects, startingBalance, endDate) -
       balanceAsOf(sorted, effects, startingBalance, prevEndDate)
   );
+}
+
+/**
+ * Earliest exclusive date (`effect.date > bound`) of transaction rows needed to compute
+ * `periodBalanceChange` across `accounts` for `(prevEndDate, endDate]`.
+ *
+ * Returns `null` when any account's `balanceAsOf(prevEndDate)` depends on unbounded history
+ * before `prevEndDate` (its first anchor falls inside `(prevEndDate, endDate]`, is not
+ * `migrated`, and the account has a nonzero `starting_balance`).
+ *
+ * Otherwise returns a date `<= prevEndDate` such that filtering transaction rows to
+ * `(date > bound && date <= endDate) || (transfer_date > bound && transfer_date <= endDate)`
+ * yields the exact same `periodBalanceChange` for every account as scanning all history
+ * `<= endDate`.
+ */
+export function periodBalanceLowerBound(
+  accounts: readonly { id: number; starting_balance?: number | null }[],
+  anchorsMap: ReadonlyMap<number, readonly AnchorLike[]>,
+  prevEndDate: string,
+  endDate: string
+): string | null {
+  let bound = prevEndDate;
+  for (const acct of accounts) {
+    const sorted = anchorsMap.get(acct.id) ?? [];
+    if (sorted.length === 0) continue;
+    let prevBase: AnchorLike | null = null;
+    let endBase: AnchorLike | null = null;
+    for (let i = sorted.length - 1; i >= 0; i--) {
+      const a = sorted[i];
+      if (endBase === null && a.as_of_date <= endDate) endBase = a;
+      if (a.as_of_date <= prevEndDate) {
+        prevBase = a;
+        break;
+      }
+    }
+    if (prevBase !== null) {
+      if (prevBase.as_of_date < bound) bound = prevBase.as_of_date;
+    } else if (endBase !== null) {
+      if (sorted[0].source !== 'migrated' && (Number(acct.starting_balance) || 0) !== 0) {
+        return null;
+      }
+    }
+  }
+  return bound;
 }
 
 /** One anchor and the period that ends at it. */
