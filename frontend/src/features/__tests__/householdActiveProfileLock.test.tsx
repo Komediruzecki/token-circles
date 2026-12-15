@@ -90,7 +90,7 @@ describe('the household list locks the active profile', () => {
     expect(hintId).toBe('household-locked-hint')
     const hint = host.querySelector(`#${hintId}`)!.textContent!
     expect(hint).toContain('active profile')
-    expect(hint).toContain('switch profiles in the sidebar')
+    expect(hint).toContain('switch profiles in the profile menu')
     expect(row(2).title).toBe(hint)
 
     // Every other profile stays a normal checkbox.

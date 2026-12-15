@@ -46,7 +46,6 @@ import { headerAddsShown } from '../core/orbitAdd'
 import { usePageAdds } from '../core/pageAddsRegistry'
 import { refetchOnActive } from '../core/pageVisibility'
 import { activeIsReadOnly } from '../core/profileAccess'
-import { REDESIGN_CAN_OPEN } from '../core/redesignGate'
 import { useSheetViewport } from '../core/visualViewport'
 import { dialogFocus } from '../utils/dialogFocus'
 import { createHousingForm } from './housingForm'
@@ -85,7 +84,7 @@ export default function HousingForm() {
     housingForm.open()
     setShowAddModal(true)
   }
-  if (REDESIGN_CAN_OPEN) usePageAdds('housing', { 'housing-cost': openAdd })
+  usePageAdds('housing', { 'housing-cost': openAdd })
 
   // Subscriptions tracker
   interface SubBill {
@@ -227,7 +226,7 @@ export default function HousingForm() {
           <h1 data-test-id="housing-header" data-tour="calc-housing">
             Housing
           </h1>
-          <Show when={(!REDESIGN_CAN_OPEN || headerAddsShown()) && !activeIsReadOnly()}>
+          <Show when={headerAddsShown() && !activeIsReadOnly()}>
             <button data-test-id="add-housing-btn" class={styles.btnPrimary} onClick={openAdd}>
               <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path d="M12 6v6m0 0v6m0-6h6m-6 0H6" />

@@ -129,6 +129,7 @@ async function mountOnSharedProfile() {
   dispose = render(() => <App />, host)
   await vi.waitFor(() => {
     expect(state.currentProfile?.id).toBe(2)
+    expect(byTestId('profile-dropdown-btn')).not.toBeNull()
   })
   await settle()
 }

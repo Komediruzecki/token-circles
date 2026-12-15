@@ -3,7 +3,6 @@
  * Single-line filter bar with categories, tags, search, date presets, reconcile
  */
 import { createMemo, createSignal, For } from 'solid-js'
-import { REDESIGN_CAN_OPEN } from '../core/redesignGate'
 import { monthPeriod, parseLocalDate, toRange } from '../utils/period'
 import styles from './FilterBar.module.css'
 
@@ -245,12 +244,12 @@ export default function FilterBar(props: FilterBarProps) {
   return (
     <div
       class={styles.filterBar}
-      classList={{ [styles.toolsLeft]: REDESIGN_CAN_OPEN && props.labelledTools === true }}
+      classList={{ [styles.toolsLeft]: props.labelledTools === true }}
       data-test-id="filter-bar"
       data-tour="transactions-filters"
     >
       <div class={styles.filterRow}>
-        {REDESIGN_CAN_OPEN && props.onAutoCategorize && (
+        {props.onAutoCategorize && (
           <button
             type="button"
             class={`${styles.filterBtn} ${styles.autoCategorize}`}
@@ -502,10 +501,8 @@ export default function FilterBar(props: FilterBarProps) {
               class={`${styles.reconcileToggle} ${props.showReconciled ? '' : styles.reconcileToggleActive}`}
               onClick={props.onToggleReconciled}
               title={props.showReconciled ? 'Hide reconciled' : 'Show reconciled'}
-              aria-label={REDESIGN_CAN_OPEN && props.labelledTools ? reconciledName() : undefined}
-              data-test-id={
-                REDESIGN_CAN_OPEN && props.labelledTools ? 'reconciled-toggle' : undefined
-              }
+              aria-label={props.labelledTools ? reconciledName() : undefined}
+              data-test-id={props.labelledTools ? 'reconciled-toggle' : undefined}
             >
               <svg
                 width="12"
@@ -525,11 +522,9 @@ export default function FilterBar(props: FilterBarProps) {
           <button
             class={styles.clearBtn}
             onClick={clearFilters}
-            title={REDESIGN_CAN_OPEN && props.labelledTools ? 'Clear filters' : undefined}
-            aria-label={REDESIGN_CAN_OPEN && props.labelledTools ? 'Clear filters' : undefined}
-            data-test-id={
-              REDESIGN_CAN_OPEN && props.labelledTools ? 'clear-filters-btn' : undefined
-            }
+            title={props.labelledTools ? 'Clear filters' : undefined}
+            aria-label={props.labelledTools ? 'Clear filters' : undefined}
+            data-test-id={props.labelledTools ? 'clear-filters-btn' : undefined}
           >
             <svg
               width="12"

@@ -6,11 +6,15 @@
  */
 import { For, onCleanup, Show, untrack } from 'solid-js'
 import { isExampleProfileName } from '../../core/demoMode'
+import { isTotalsOnly, isViewOnly } from '../../core/profileAccess'
 import styles from './ProfilePanel.module.css'
+import type { Profile } from '../../types/models'
 
 export interface GlobalProfileItem {
   readonly id: number
   readonly name: string
+  readonly visibility?: Profile['visibility']
+  readonly is_owner?: Profile['is_owner']
 }
 
 export interface GlobalHouseholdActions {
@@ -155,6 +159,24 @@ export default function ProfilePanel(props: ProfilePanelProps) {
                     <span class={styles.name}>{name()}</span>
                     <Show when={props.household.currentId() === profile.id}>
                       <span class={styles.primaryTag}>primary</span>
+                    </Show>
+                    <Show when={isTotalsOnly(profile)}>
+                      <span
+                        class={styles.primaryTag}
+                        data-test-id="profile-totals-only-tag"
+                        title="Its owner shares totals and charts only"
+                      >
+                        totals only
+                      </span>
+                    </Show>
+                    <Show when={isViewOnly(profile)}>
+                      <span
+                        class={styles.primaryTag}
+                        data-test-id="profile-view-only-tag"
+                        title="Its owner shares every record to see, none to change"
+                      >
+                        view only
+                      </span>
                     </Show>
                   </button>
                 </div>

@@ -135,8 +135,8 @@
   }
 }
 
-/* Redesigned surface: 16 px glyph in a 28 px button at full opacity. */
-:global(:root[data-redesign]) .trigger {
+/* 16 px glyph in a 28 px button at full opacity. */
+.trigger {
   min-width: 28px;
   min-height: 28px;
   margin-top: 0;
@@ -145,7 +145,7 @@
   border: 1px solid var(--border);
 }
 
-:global(:root[data-redesign]) .trigger svg {
+.trigger svg {
   width: 16px;
   height: 16px;
 }

@@ -12,16 +12,11 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { BANK_IMPORT_HASH } from '../../../../shared/importRoute'
 import { setCurrentProfile, setPage, setProfiles } from '../../core/appStore'
 import { __resetDataVersionsForTest } from '../../core/dataVersions'
+import { setOrbitAddFailed } from '../../core/orbitAdd'
 import { setPeriod } from '../../core/periodStore'
 import { getDB } from '../../core/storage/idb'
 import type { Component } from 'solid-js'
 import type { PageName } from '../../types/models'
-
-const gate = vi.hoisted(() => ({ open: false }))
-vi.mock('../../core/redesignGate', async (importOriginal) => ({
-  ...(await importOriginal<Record<string, unknown>>()),
-  redesignShown: () => gate.open,
-}))
 
 interface PageCase {
   readonly page: PageName
@@ -186,6 +181,7 @@ afterEach(() => {
   dispose?.()
   dispose = undefined
   host.remove()
+  setOrbitAddFailed(false)
   vi.unstubAllGlobals()
 })
 
@@ -214,9 +210,9 @@ async function untilDrawn(drawn: (host: HTMLElement) => boolean): Promise<void> 
   })
 }
 
-describe('with the redesign gate closed', () => {
+describe('when the OrbitAdd chunk fails to load (header fallback)', () => {
   beforeEach(() => {
-    gate.open = false
+    setOrbitAddFailed(true)
   })
 
   for (const p of PAGES) {
@@ -234,7 +230,7 @@ describe('with the redesign gate closed', () => {
     expect(budgetsHeaderButtons()).toEqual([])
   })
 
-  it('keeps the Transactions header tools and the filter row as they were', async () => {
+  it('keeps the Transactions header tools and the filter row as fallback', async () => {
     await mount(PAGES[0])
     const header = byTestId('transactions-actions')!
     expect(Array.from(header.querySelectorAll('button')).map((b) => b.textContent?.trim())).toEqual(
@@ -256,9 +252,9 @@ describe('with the redesign gate closed', () => {
   })
 })
 
-describe('with the redesign gate open', () => {
+describe('with the default OrbitAdd button', () => {
   beforeEach(() => {
-    gate.open = true
+    setOrbitAddFailed(false)
   })
 
   for (const p of PAGES) {

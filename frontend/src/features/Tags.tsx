@@ -38,7 +38,6 @@ import { usePageAdds } from '../core/pageAddsRegistry'
 import { gatedSource } from '../core/pageVisibility'
 import { usePeriod } from '../core/periodStore'
 import { activeIsReadOnly } from '../core/profileAccess'
-import { REDESIGN_CAN_OPEN } from '../core/redesignGate'
 import { isTouchPrimary } from '../utils/dialogFocus'
 import { toRange } from '../utils/period'
 import { createTagForm } from './tagForm'
@@ -227,14 +226,12 @@ export default function Tags() {
   // The name field focuses itself as it mounts. When the form was open already it stays mounted,
   // so the add button's "Add tag" focuses it here.
   let tagNameInput: HTMLInputElement | undefined
-  if (REDESIGN_CAN_OPEN) {
-    usePageAdds('tags', {
-      tag: () => {
-        openNewTag()
-        if (!isTouchPrimary()) queueMicrotask(() => tagNameInput?.focus())
-      },
-    })
-  }
+  usePageAdds('tags', {
+    tag: () => {
+      openNewTag()
+      if (!isTouchPrimary()) queueMicrotask(() => tagNameInput?.focus())
+    },
+  })
 
   const openEditTag = (tag: Models.TagSummary) => {
     tagForm.openEdit({ id: tag.id, name: tag.name, color: tag.color || TAG_COLORS[0] })
@@ -638,8 +635,8 @@ export default function Tags() {
             number of categories, then chart it.
           </p>
         </div>
-        {/* With the redesign gate open the add button's "Add tag" takes its place. */}
-        <Show when={(!REDESIGN_CAN_OPEN || headerAddsShown()) && !activeIsReadOnly()}>
+        {/* The OrbitAdd button's "Add tag" takes its place; this stays as the fallback. */}
+        <Show when={headerAddsShown() && !activeIsReadOnly()}>
           <button class={styles.primaryButton} onClick={openNewTag} type="button">
             + New tag
           </button>

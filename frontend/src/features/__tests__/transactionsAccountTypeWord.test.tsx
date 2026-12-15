@@ -10,6 +10,7 @@ import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setPage } from '../../core/appStore'
 import { __resetDataVersionsForTest } from '../../core/dataVersions'
+import { setOrbitAddFailed } from '../../core/orbitAdd'
 import { setPeriod } from '../../core/periodStore'
 
 const serverAccounts = [
@@ -47,6 +48,7 @@ beforeEach(() => {
     onchange: null,
     dispatchEvent: () => false,
   }))
+  setOrbitAddFailed(true)
   setPage('transactions')
   setPeriod({ mode: 'range', year: 2026, preset: 'all' })
   host = document.createElement('div')
@@ -54,6 +56,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  setOrbitAddFailed(false)
   dispose?.()
   host.remove()
   vi.unstubAllGlobals()

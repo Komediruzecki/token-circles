@@ -267,7 +267,7 @@ export function OrbitAdd(props: OrbitAddProps) {
         return
       }
       // N is a press on the button, which shuts the fan; T picks Add transaction, the last chip.
-      const shortcut = singleKey(e, true, singleKeyShortcuts())
+      const shortcut = singleKey(e, singleKeyShortcuts())
       if (shortcut !== 'add' && shortcut !== 'transaction') return
       if (isEditableTarget(document.activeElement)) return
       e.preventDefault()

@@ -15,6 +15,7 @@ import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { formatDate } from '../../../../shared/dateFormat'
 import { setPage } from '../../core/appStore'
+import { pageAdds } from '../../core/pageAddsRegistry'
 import { getDB } from '../../core/storage/idb'
 
 // Today as the page would write it: a date that defaulted to now would read like this.
@@ -205,7 +206,9 @@ describe('a goal without a target date', () => {
   it('can be created', async () => {
     await mountGoals()
 
-    host.querySelector<HTMLButtonElement>('[data-test-id="add-goal-btn"]')!.click()
+    pageAdds('goals')
+      .find((a) => a.testId === 'add-goal-btn')!
+      .run()
     expect(input('goals-form-date').required).toBe(false)
     type(input('goals-form-name'), 'Someday')
     type(input('goals-form-target'), '800')
@@ -301,7 +304,9 @@ describe('in cloud mode', () => {
   it('creates a goal without a date', async () => {
     await mountGoals()
 
-    host.querySelector<HTMLButtonElement>('[data-test-id="add-goal-btn"]')!.click()
+    pageAdds('goals')
+      .find((a) => a.testId === 'add-goal-btn')!
+      .run()
     const label = input('goals-form-date').parentElement!.querySelector('label')!
     expect(label.textContent).toBe('Target Date (optional)')
     type(input('goals-form-name'), 'Someday')

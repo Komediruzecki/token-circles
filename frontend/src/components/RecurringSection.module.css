@@ -360,28 +360,28 @@
     grid-template-columns: 1fr;
   }
 
-  /* Under the redesign gate the add button sits at the bottom right with no lane on a phone, so a
-     row wraps: its name first, then its amount, date and tools from the left, under the name. */
-  :root[data-redesign] .item {
+  /* The add button sits at the bottom right with no lane on a phone, so a row wraps: its name
+     first, then its amount, date and tools from the left, under the name. */
+  .item {
     flex-wrap: wrap;
     gap: 4px 16px;
     padding: 8px 12px;
   }
 
-  :root[data-redesign] .itemRight {
+  .itemRight {
     width: 100%;
     justify-content: flex-start;
     gap: 12px;
     padding-left: 16px;
   }
 
-  :root[data-redesign] .itemAmount,
-  :root[data-redesign] .itemNext {
+  .itemAmount,
+  .itemNext {
     min-width: 0;
     text-align: left;
   }
 
-  :root[data-redesign] .addRow {
+  .addRow {
     margin: 0;
   }
 }

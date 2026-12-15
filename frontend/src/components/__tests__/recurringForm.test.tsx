@@ -130,7 +130,7 @@ const button = (name: string): HTMLButtonElement => {
 
 async function openAdd(): Promise<void> {
   await showSection()
-  button('Add').click()
+  host.querySelector<HTMLButtonElement>('[data-test-id="recurring-add-row"]')!.click()
   await vi.waitFor(() => {
     expect(dialog()).not.toBeNull()
   })

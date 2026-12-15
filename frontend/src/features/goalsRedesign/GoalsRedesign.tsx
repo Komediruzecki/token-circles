@@ -38,7 +38,6 @@ import { usePageAdds } from '../../core/pageAddsRegistry'
 import { signalPageReady } from '../../core/pageTransition'
 import { refetchOnActive } from '../../core/pageVisibility'
 import { activeIsReadOnly } from '../../core/profileAccess'
-import { REDESIGN_CAN_OPEN } from '../../core/redesignGate'
 import { stickyPeriodBar } from '../../core/uiPrefs'
 import { useSheetViewport } from '../../core/visualViewport'
 import { dialogFocus } from '../../utils/dialogFocus'
@@ -167,9 +166,7 @@ export default function GoalsRedesign() {
     setContributingGoalId(g.id)
   }
 
-  if (REDESIGN_CAN_OPEN) {
-    usePageAdds('goals', { goal: openNewGoal })
-  }
+  usePageAdds('goals', { goal: openNewGoal })
 
   const loadGoals = async () => {
     setLoadError(null)
@@ -443,6 +440,7 @@ export default function GoalsRedesign() {
                 type="button"
                 class={shell.btnPrimary}
                 data-test-id="add-goal-btn"
+                data-tour="goals-add"
                 onClick={openNewGoal}
               >
                 Add goal

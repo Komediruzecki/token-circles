@@ -19,7 +19,6 @@ import { Field, FormNotice, SubmitButton } from '../../components/form'
 import { OrbitSpinner } from '../../components/OrbitSpinner'
 import { Pill } from '../../components/Pill'
 import { listAdapters } from '../../core/bankImport'
-import { REDESIGN_CAN_OPEN, redesignShown } from '../../core/redesignGate'
 import styles from '../Import.module.css'
 import { BankRulesEditor } from './BankRulesEditor'
 import { namesItsAccounts } from './importFlow'
@@ -116,7 +115,7 @@ export function ImportDataEntry(props: {
   onProcessBank?: () => Promise<void>
 }) {
   const flow = props.flow
-  const usePillTabs = REDESIGN_CAN_OPEN && redesignShown()
+  const usePillTabs = true
   // Inputs are targeted by <label for>; ids must be unique because the Import
   // page (keep-alive) and the onboarding wizard can be in the DOM at once.
   // The file upload's input takes its id from its form field.

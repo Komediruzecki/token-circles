@@ -46,7 +46,6 @@ import { usePageAdds } from '../../core/pageAddsRegistry'
 import { signalPageReady } from '../../core/pageTransition'
 import { gatedSource } from '../../core/pageVisibility'
 import { activeIsReadOnly } from '../../core/profileAccess'
-import { REDESIGN_CAN_OPEN } from '../../core/redesignGate'
 import { frequencySuffix } from '../../core/subscriptionMath'
 import { stickyPeriodBar } from '../../core/uiPrefs'
 import { useSheetViewport } from '../../core/visualViewport'
@@ -187,16 +186,14 @@ export default function BillsRedesign() {
     setShowAddModal(true)
   }
 
-  if (REDESIGN_CAN_OPEN) {
-    usePageAdds('bills', {
-      bill: () => {
-        openAddModal('bill')
-      },
-      subscription: () => {
-        openAddModal('subscription')
-      },
-    })
-  }
+  usePageAdds('bills', {
+    bill: () => {
+      openAddModal('bill')
+    },
+    subscription: () => {
+      openAddModal('subscription')
+    },
+  })
 
   const categoryOptions = createMemo(() => {
     const list = categories()

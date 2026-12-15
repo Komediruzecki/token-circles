@@ -48,7 +48,6 @@ import { signalPageReady } from '../../core/pageTransition'
 import { refetchOnActive } from '../../core/pageVisibility'
 import { usePeriod } from '../../core/periodStore'
 import { activeIsReadOnly } from '../../core/profileAccess'
-import { REDESIGN_CAN_OPEN } from '../../core/redesignGate'
 import { stickyPeriodBar } from '../../core/uiPrefs'
 import { useSheetViewport } from '../../core/visualViewport'
 import { dialogFocus } from '../../utils/dialogFocus'
@@ -210,13 +209,11 @@ export default function CategoriesRedesign() {
     setShowModal(true)
   }
 
-  if (REDESIGN_CAN_OPEN) {
-    usePageAdds('categories', {
-      category: () => {
-        openModal(null)
-      },
-    })
-  }
+  usePageAdds('categories', {
+    category: () => {
+      openModal(null)
+    },
+  })
 
   const guessFrom = (): 'name' | 'parent' | null => {
     const kind = categoryForm.guessed()

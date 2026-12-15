@@ -71,7 +71,6 @@ import { startOnboarding } from '../core/onboardingStore'
 import { refetchOnActive } from '../core/pageVisibility'
 import { period } from '../core/periodStore'
 import { activeIsTotalsOnly, activeIsViewOnly } from '../core/profileAccess'
-import { REDESIGN_CAN_OPEN, redesignShown } from '../core/redesignGate'
 import { isTabVisible, setSettingsTab, settingsTab } from '../core/settingsStore'
 import { setShowShortcuts } from '../core/shortcutsStore'
 import { setSingleKeyShortcuts, singleKeyShortcuts } from '../core/singleKeySwitch'
@@ -434,7 +433,7 @@ const TEST_EMAIL_FAILED = "Couldn't send the test email. Try again."
 
 /** Why the active profile's household checkbox cannot be cleared. Shown on hover and read by screen readers. */
 const HOUSEHOLD_LOCKED_HINT =
-  'This is your active profile, so it is always included: new transactions, categories and accounts are saved to it. To change it, switch profiles in the sidebar.'
+  'This is your active profile, so it is always included: new transactions, categories and accounts are saved to it. To change it, switch profiles in the profile menu.'
 
 /** Said when a backup was not restored and the runtime gave no words of its own. */
 const RESTORE_FAILED =
@@ -1352,25 +1351,21 @@ export default function Settings() {
                     aria-label="Keep the period bar in view"
                   />
                 </div>
-                {REDESIGN_CAN_OPEN && (
-                  <Show when={redesignShown()}>
-                    <div class={styles.row}>
-                      <span class={styles.rowLabel}>
-                        Single-key shortcuts
-                        <small class={styles.rowHint}>
-                          N presses the add button, T adds a transaction and ? lists the shortcuts.
-                          Turn them off if you use speech input or keys get pressed by accident.
-                        </small>
-                      </span>
-                      <OrbitalToggle
-                        id="setting-single-keys"
-                        checked={singleKeyShortcuts}
-                        onChange={setSingleKeyShortcuts}
-                        aria-label="Single-key shortcuts"
-                      />
-                    </div>
-                  </Show>
-                )}
+                <div class={styles.row}>
+                  <span class={styles.rowLabel}>
+                    Single-key shortcuts
+                    <small class={styles.rowHint}>
+                      N presses the add button, T adds a transaction and ? lists the shortcuts. Turn
+                      them off if you use speech input or keys get pressed by accident.
+                    </small>
+                  </span>
+                  <OrbitalToggle
+                    id="setting-single-keys"
+                    checked={singleKeyShortcuts}
+                    onChange={setSingleKeyShortcuts}
+                    aria-label="Single-key shortcuts"
+                  />
+                </div>
               </div>
 
               <div class={styles.card} data-tour="settings-currency">

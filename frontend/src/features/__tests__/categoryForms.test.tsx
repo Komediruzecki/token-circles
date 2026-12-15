@@ -17,6 +17,7 @@ import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as api from '../../core/api'
 import { setPage } from '../../core/appStore'
+import { pageAdds } from '../../core/pageAddsRegistry'
 import { getDB } from '../../core/storage/idb'
 import { removeToast, toasts } from '../../core/toastStore'
 import type { Component } from 'solid-js'
@@ -51,8 +52,16 @@ async function clickWhenThere(find: () => HTMLElement | null | undefined): Promi
   el!.click()
 }
 
-const openCategories = () =>
-  clickWhenThere(() => host.querySelector<HTMLElement>('[data-test-id="add-category-btn"]'))
+const runPageAdd = async (page: 'categories' | 'bills' | 'goals', testId: string) => {
+  await vi.waitFor(() => {
+    expect(pageAdds(page).some((a) => a.testId === testId)).toBe(true)
+  })
+  pageAdds(page)
+    .find((a) => a.testId === testId)!
+    .run()
+}
+
+const openCategories = () => runPageAdd('categories', 'add-category-btn')
 const openBudgets = () => clickWhenThere(() => byText('Add Category'))
 const openInline = () => clickWhenThere(() => byText('+ Add Category'))
 
@@ -76,7 +85,7 @@ const SURFACES: Surface[] = [
     page: 'bills',
     module: '../Bills',
     open: async () => {
-      await clickWhenThere(() => host.querySelector<HTMLElement>('[data-test-id="add-bill-btn"]'))
+      await runPageAdd('bills', 'add-bill-btn')
       await openInline()
     },
     // Cancelling the category dialog leaves the bill form open under it.
@@ -86,7 +95,7 @@ const SURFACES: Surface[] = [
     page: 'goals',
     module: '../Goals',
     open: async () => {
-      await clickWhenThere(() => host.querySelector<HTMLElement>('[data-test-id="add-goal-btn"]'))
+      await runPageAdd('goals', 'add-goal-btn')
       await openInline()
     },
     reopen: openInline,

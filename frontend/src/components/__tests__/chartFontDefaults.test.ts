@@ -1,13 +1,6 @@
 /**
- * Chart fonts under the redesign gate (type v2). Charts on pages draw in
- * `Chart.defaults.font.family`: with the gate open it is the Plex text stack, with it closed
- * Chart.js keeps its own default, as before type v2.
- *
- * The PDF reports stay as they are. Their charts are drawn in a worker (workers/chartWorker.ts)
- * in Inter, the face the reports embed for their own text (core/reportFonts.ts), and a report
- * keeps one type: it changes as a whole, text and charts, in the change that opens the gate for
- * everyone, once Plex and Jost TTFs are vendored for jsPDF. So neither the worker nor the report
- * builder asks the gate.
+ * Main-thread charts draw in `Chart.defaults.font.family` set to the Plex text stack.
+ * PDF reports stay in their own embedded font stack so each PDF remains one document.
  */
 /* eslint-disable security/detect-non-literal-fs-filename -- every path is a source file named
    below or walked from its imports, not supplied from outside this file. */
@@ -20,13 +13,10 @@ const SRC = resolve(__dirname, '../..')
 const read = (path: string) => readFileSync(path, 'utf8')
 
 interface Graph {
-  /** Every local module reached, the entries included. */
   modules: Set<string>
-  /** Every import specifier those modules name, package and asset imports included. */
   specifiers: Set<string>
 }
 
-/** Follows value imports (not `import type`) and re-exports from the entries, through local files. */
 function reached(entries: string[], graph: Graph = { modules: new Set(), specifiers: new Set() }) {
   for (const entry of entries) {
     if (graph.modules.has(entry)) continue
@@ -52,27 +42,15 @@ function reached(entries: string[], graph: Graph = { modules: new Set(), specifi
 describe('charts on pages', () => {
   const fakeChart = () => ({ defaults: { font: { family: 'Chart.js default' } } })
 
-  it('closed: Chart.defaults.font.family is left alone', () => {
+  it('sets Chart.defaults.font.family to the Plex text stack', () => {
     const ChartJS = fakeChart()
-    setChartFontForGate(ChartJS as never, false)
-    expect(ChartJS.defaults.font.family).toBe('Chart.js default')
-  })
-
-  it('open: Chart.defaults.font.family is the Plex text stack', () => {
-    const ChartJS = fakeChart()
-    setChartFontForGate(ChartJS as never, true)
+    setChartFontForGate(ChartJS as never)
     expect(ChartJS.defaults.font.family).toBe(REDESIGN_CHART_FAMILY)
     expect(REDESIGN_CHART_FAMILY.startsWith("'IBM Plex Sans',")).toBe(true)
   })
 
-  it('reads the gate by default, which is closed under vitest', () => {
-    const ChartJS = fakeChart()
-    setChartFontForGate(ChartJS as never)
-    expect(ChartJS.defaults.font.family).toBe('Chart.js default')
-  })
-
-  it('open: the family is the text stack the page uses with the gate open', () => {
-    const css = read(resolve(SRC, 'styles/themes/redesign-type.css'))
+  it('matches the --font-inter token declared in dawn-light.css', () => {
+    const css = read(resolve(SRC, 'styles/themes/dawn-light.css'))
     const token = /--font-inter\s*:\s*([^;]+);/.exec(css)?.[1].trim()
     expect(token).toBe(REDESIGN_CHART_FAMILY)
   })
@@ -83,13 +61,12 @@ describe('charts on pages', () => {
     }
   })
 
-  it('chartFontDefaults.ts imports nothing but the gate and its names (and Chart.js types)', () => {
+  it('chartFontDefaults.ts has no runtime imports', () => {
     const { specifiers } = reached([resolve(SRC, 'components/chartFontDefaults.ts')])
-    // The gate keeps its two names in a module of their own, which the build's head script reads.
-    expect([...specifiers]).toEqual(['../core/redesignGate', './redesignNames'])
+    expect([...specifiers]).toEqual([])
   })
 
-  it('reach no font file from Chart.tsx or ChartWrapper.tsx', () => {
+  it('reaches no font file from Chart.tsx or ChartWrapper.tsx', () => {
     const entries = ['components/Chart.tsx', 'components/ChartWrapper.tsx'].map((f) =>
       resolve(SRC, f)
     )
@@ -98,15 +75,4 @@ describe('charts on pages', () => {
     expect([...modules].filter((m) => /core[\\/]reportFonts\.ts$/.test(m))).toEqual([])
     expect([...specifiers].filter((s) => /^@fontsource\/|\?url$/.test(s))).toEqual([])
   })
-})
-
-describe('PDF reports keep one type', () => {
-  it.each(['workers/chartWorker.ts', 'core/storage/clientPdfReports.ts'])(
-    '%s neither imports the gate nor mentions the redesign',
-    (file) => {
-      const source = read(resolve(SRC, file))
-      expect(source).not.toMatch(/redesignGate|redesignShown|decideRedesign/)
-      expect(source).not.toMatch(/redesign/i)
-    }
-  )
 })

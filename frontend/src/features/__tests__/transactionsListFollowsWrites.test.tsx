@@ -26,6 +26,7 @@ import {
   invalidateEntity,
   invalidateForRequest,
 } from '../../core/dataVersions'
+import { setOrbitAddFailed } from '../../core/orbitAdd'
 import { setPeriod } from '../../core/periodStore'
 import type { ConfirmOptions } from '../../core/confirmStore'
 import type { Transaction } from '../../types/models'
@@ -243,6 +244,7 @@ beforeAll(async () => {
 }, 120_000)
 
 beforeEach(() => {
+  setOrbitAddFailed(true)
   __resetDataVersionsForTest()
   serverRows = BASE_ROWS.map((r) => ({ ...r }))
   serverTags = BASE_TAGS.map((t) => ({ ...t }))
@@ -274,6 +276,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  setOrbitAddFailed(false)
   dispose?.()
   dispose = undefined
   host?.remove()

@@ -17,7 +17,6 @@
  * of this. The signals are made with a pure call for the same reason: nothing kept, nothing made.
  */
 import { createSignal } from 'solid-js'
-import { redesignShown } from './redesignGate'
 
 /**
  * The add button's id. When the fan's chunk arrives while the quick-add button standing in for it
@@ -105,11 +104,10 @@ export function closeOrbitAdd(): void {
 }
 
 /**
- * Whether a page draws its add buttons in its header, as it always has: with the redesign gate
- * closed. Open, the add button's fan offers them under the same test ids (core/pageAdds.ts), and
- * what sat beside them moves to the row it acts on; if the fan's chunk failed to load, the stand-in
- * button opens only the quick entry, so the pages draw their own again.
+ * Whether a page draws its own add buttons in its header as a fallback. Normally the bottom-right
+ * OrbitAdd button and fan host every page's adds (core/pageAdds.ts); if the fan's chunk fails to
+ * load, the stand-in quick-add button opens only quick entry so each page draws its header adds.
  */
 export function headerAddsShown(): boolean {
-  return !redesignShown() || orbitAddFailed()
+  return orbitAddFailed()
 }

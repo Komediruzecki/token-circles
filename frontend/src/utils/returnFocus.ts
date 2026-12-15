@@ -1,5 +1,3 @@
-import { REDESIGN_CAN_OPEN } from '../core/redesignGate'
-
 /**
  * Hands focus back to the element that had it before a dialog opened, once the dialog has shut.
  *
@@ -12,8 +10,7 @@ export function returnFocus(opener: Element | null, dialog: Element | undefined)
   const active = document.activeElement
   const lost = active === null || active === document.body || (dialog?.contains(active) ?? false)
   if (!lost) return
-  if (REDESIGN_CAN_OPEN && opener && !opener.isConnected)
-    opener = successors.get(opener)?.() ?? opener
+  if (opener && !opener.isConnected) opener = successors.get(opener)?.() ?? opener
   if (opener instanceof HTMLElement && opener !== document.body && opener.isConnected)
     opener.focus()
   const now = document.activeElement

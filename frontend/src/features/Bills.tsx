@@ -86,7 +86,6 @@ import { headerAddsShown } from '../core/orbitAdd'
 import { usePageAdds } from '../core/pageAddsRegistry'
 import { gatedSource } from '../core/pageVisibility'
 import { activeIsReadOnly } from '../core/profileAccess'
-import { REDESIGN_CAN_OPEN } from '../core/redesignGate'
 import { monthlyEquivalent } from '../core/subscriptionMath'
 import { dialogFocus } from '../utils/dialogFocus'
 import BillCalendar from './BillCalendar'
@@ -184,16 +183,14 @@ export default function Bills() {
     billForm.open(null, kind)
     setShowAddModal(true)
   }
-  if (REDESIGN_CAN_OPEN) {
-    usePageAdds('bills', {
-      bill: () => {
-        openAddModal('bill')
-      },
-      subscription: () => {
-        openAddModal('subscription')
-      },
-    })
-  }
+  usePageAdds('bills', {
+    bill: () => {
+      openAddModal('bill')
+    },
+    subscription: () => {
+      openAddModal('subscription')
+    },
+  })
   // The dialog's categories: this page's expense categories, and the bill's own when it is not one
   // of them (an income category set elsewhere), so that saving an edit does not clear it unseen.
   const categoryOptions = createMemo(() => {
@@ -388,7 +385,7 @@ export default function Bills() {
               Track upcoming payments and never miss a due date
             </p>
           </div>
-          <Show when={(!REDESIGN_CAN_OPEN || headerAddsShown()) && !activeIsReadOnly()}>
+          <Show when={headerAddsShown() && !activeIsReadOnly()}>
             <div class={styles.headerActions}>
               <Show when={billTab() === 'subscriptions'}>
                 <button
@@ -513,49 +510,47 @@ export default function Bills() {
 
       {/* With the redesign gate open the header has no buttons: the adds are in the add button's
           fan, and the subscription tools sit under the tabs, by the list they fill. */}
-      {REDESIGN_CAN_OPEN && (
-        <Show when={!headerAddsShown() && billTab() === 'subscriptions' && !activeIsReadOnly()}>
-          <div class={styles.subTools} data-test-id="subscription-tools">
-            <button
-              data-test-id="scan-subscriptions-btn"
-              class={styles.btnSecondary}
-              onClick={() => setShowScan(true)}
+      <Show when={!headerAddsShown() && billTab() === 'subscriptions' && !activeIsReadOnly()}>
+        <div class={styles.subTools} data-test-id="subscription-tools">
+          <button
+            data-test-id="scan-subscriptions-btn"
+            class={styles.btnSecondary}
+            onClick={() => setShowScan(true)}
+          >
+            <svg
+              width="16"
+              height="16"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              viewBox="0 0 24 24"
             >
-              <svg
-                width="16"
-                height="16"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                viewBox="0 0 24 24"
-              >
-                <circle cx="12" cy="12" r="9" />
-                <path d="M12 12L18 6" stroke-linecap="round" />
-                <circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none" />
-              </svg>
-              Scan transactions
-            </button>
-            <button
-              data-test-id="browse-catalog-btn"
-              class={styles.btnSecondary}
-              onClick={() => setShowCatalog(true)}
+              <circle cx="12" cy="12" r="9" />
+              <path d="M12 12L18 6" stroke-linecap="round" />
+              <circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none" />
+            </svg>
+            Scan transactions
+          </button>
+          <button
+            data-test-id="browse-catalog-btn"
+            class={styles.btnSecondary}
+            onClick={() => setShowCatalog(true)}
+          >
+            <svg
+              width="16"
+              height="16"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              viewBox="0 0 24 24"
             >
-              <svg
-                width="16"
-                height="16"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                viewBox="0 0 24 24"
-              >
-                <circle cx="12" cy="12" r="9" />
-                <circle cx="12" cy="12" r="3.2" />
-              </svg>
-              Browse catalog
-            </button>
-          </div>
-        </Show>
-      )}
+              <circle cx="12" cy="12" r="9" />
+              <circle cx="12" cy="12" r="3.2" />
+            </svg>
+            Browse catalog
+          </button>
+        </div>
+      </Show>
 
       {initialLoad() && bills().length === 0 ? (
         <div data-test-id="loading-state" class={styles.emptyState}>

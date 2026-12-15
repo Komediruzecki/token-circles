@@ -18,6 +18,7 @@ import { TAG_MESSAGES } from '../../../../shared/tagSchema'
 import { TRANSACTION_MESSAGES as M } from '../../../../shared/transactionSchema'
 import { setCurrentProfile, setPage, setProfiles } from '../../core/appStore'
 import { __resetDataVersionsForTest } from '../../core/dataVersions'
+import { setOrbitAddFailed } from '../../core/orbitAdd'
 import { setPeriod } from '../../core/periodStore'
 import { getDB } from '../../core/storage/idb'
 import { removeToast, toasts } from '../../core/toastStore'
@@ -136,6 +137,7 @@ beforeEach(async () => {
     onchange: null,
     dispatchEvent: () => false,
   }))
+  setOrbitAddFailed(true)
   setPage('transactions')
   setPeriod({ mode: 'range', year: 2026, preset: 'all' })
   host = document.createElement('div')
@@ -143,6 +145,7 @@ beforeEach(async () => {
 })
 
 afterEach(() => {
+  setOrbitAddFailed(false)
   dispose?.()
   dispose = undefined
   host.remove()

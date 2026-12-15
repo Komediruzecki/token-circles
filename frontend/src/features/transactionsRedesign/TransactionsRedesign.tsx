@@ -57,7 +57,6 @@ import { refetchOnActive, usePageActive } from '../../core/pageVisibility'
 import { setPeriod, usePeriod } from '../../core/periodStore'
 import { activeIsReadOnly, readOnlyReason } from '../../core/profileAccess'
 import { rowsOfProfile } from '../../core/quickEntryLists'
-import { REDESIGN_CAN_OPEN } from '../../core/redesignGate'
 import { takeTransactionDraft, transactionDraftWaiting } from '../../core/transactionDraft'
 import { stickyPeriodBar } from '../../core/uiPrefs'
 import { useSheetViewport } from '../../core/visualViewport'
@@ -566,20 +565,18 @@ export default function TransactionsRedesign() {
     setDrawerMode('copy')
   }
 
-  if (REDESIGN_CAN_OPEN) {
-    const pageShown = usePageActive('transactions')
-    createEffect(() => {
-      if (!transactionDraftWaiting() || !pageShown()) return
-      const draft = takeTransactionDraft()
-      if (!draft) return
-      untrack(() => {
-        openAddDrawer()
-        const values = draftValues(draft, txForm.values, activeId())
-        if (values.account_id !== null) accountToPreselect = false
-        txForm.reset(values)
-      })
+  const pageShown = usePageActive('transactions')
+  createEffect(() => {
+    if (!transactionDraftWaiting() || !pageShown()) return
+    const draft = takeTransactionDraft()
+    if (!draft) return
+    untrack(() => {
+      openAddDrawer()
+      const values = draftValues(draft, txForm.values, activeId())
+      if (values.account_id !== null) accountToPreselect = false
+      txForm.reset(values)
     })
-  }
+  })
 
   // Data loading with newest-answer-wins guards
   let listAsked = 0
@@ -2287,7 +2284,7 @@ export default function TransactionsRedesign() {
                     class={shell.btnPrimary}
                     data-test-id="transactions-empty-add"
                     onClick={() => {
-                      if (REDESIGN_CAN_OPEN && !headerAddsShown()) openQuickEntry()
+                      if (!headerAddsShown()) openQuickEntry()
                       else openAddDrawer()
                     }}
                   >

@@ -9,25 +9,13 @@
 
 /* Self-hosted brand fonts — replaces the render-blocking, CSP-tripping Google Fonts <link>.
    Latin + Latin-Ext subsets (English + European diacritics like čćžšđ). The browser fetches
-   a font file only when text on the page is set in its family. Weights match the prior Google
-   request: Inter 400/500/600, Fraunces 600 (display), JetBrains Mono 400/500 (mono). Family
-   names ('Inter', 'Fraunces', 'JetBrains Mono') match the --font-* theme tokens.
-   Type v2, behind the redesign gate (themes/redesign-type.css): IBM Plex Sans 400/500/600 for
-   text and Jost 600 for display. Their @font-face rules ship to everyone, but nothing names
-   those families while the gate is closed, so no Plex or Jost file is fetched then.
+   a font file only when text on the page is set in its family: IBM Plex Sans 400/500/600 for
+   text, Jost 600 for display, JetBrains Mono 400/500 for mono.
    For every font family, latin-ext is imported before latin. The subset stylesheets carry no
    unicode-range, and the last rule defined for a family and weight is the first one asked for
    a character (CSS Fonts 4), so latin must come last. Otherwise latin-ext is fetched by every
    visitor even on ASCII text and draws overlapping ASCII glyphs (such as a and b in Plex, A in
    Jost) from the latin-ext file instead of latin. */
-@import '@fontsource/inter/latin-ext-400.css';
-@import '@fontsource/inter/latin-ext-500.css';
-@import '@fontsource/inter/latin-ext-600.css';
-@import '@fontsource/inter/latin-400.css';
-@import '@fontsource/inter/latin-500.css';
-@import '@fontsource/inter/latin-600.css';
-@import '@fontsource/fraunces/latin-ext-600.css';
-@import '@fontsource/fraunces/latin-600.css';
 @import '@fontsource/jetbrains-mono/latin-ext-400.css';
 @import '@fontsource/jetbrains-mono/latin-ext-500.css';
 @import '@fontsource/jetbrains-mono/latin-400.css';
@@ -45,7 +33,6 @@
 @import './themes/dawn-light.css';
 @import './themes/orbit-dark.css';
 @import './themes/instrument-deck.css';
-@import './themes/redesign-type.css';
 
 /* Primary-button skin, defined once. Every page's own .btn-primary rule consumes these;
    before this the recipe was pasted into thirteen stylesheets and, in twelve of them,
@@ -289,30 +276,30 @@ h2 {
   }
 }
 
-/* View Transitions page wipe (DESIGN.md section 8, behind core/redesignGate.ts).
+/* View Transitions page wipe (DESIGN.md section 8).
    Chrome names (tc-rail, tc-add, tc-strip, tc-toasts) are only attached transiently while a
    transition runs and removed on finish, so nothing gains a stacking context at rest. */
-:root[data-redesign]::view-transition {
+::view-transition {
   pointer-events: none;
 }
 
-:root[data-redesign]::view-transition-old(root),
-:root[data-redesign]::view-transition-new(root) {
+::view-transition-old(root),
+::view-transition-new(root) {
   animation: none;
   mix-blend-mode: normal;
 }
 
-:root[data-redesign]::view-transition-group(tc-rail),
-:root[data-redesign]::view-transition-old(tc-rail),
-:root[data-redesign]::view-transition-new(tc-rail),
-:root[data-redesign]::view-transition-group(tc-add),
-:root[data-redesign]::view-transition-old(tc-add),
-:root[data-redesign]::view-transition-new(tc-add),
-:root[data-redesign]::view-transition-group(tc-strip),
-:root[data-redesign]::view-transition-old(tc-strip),
-:root[data-redesign]::view-transition-new(tc-strip),
-:root[data-redesign]::view-transition-group(tc-toasts),
-:root[data-redesign]::view-transition-old(tc-toasts),
-:root[data-redesign]::view-transition-new(tc-toasts) {
+::view-transition-group(tc-rail),
+::view-transition-old(tc-rail),
+::view-transition-new(tc-rail),
+::view-transition-group(tc-add),
+::view-transition-old(tc-add),
+::view-transition-new(tc-add),
+::view-transition-group(tc-strip),
+::view-transition-old(tc-strip),
+::view-transition-new(tc-strip),
+::view-transition-group(tc-toasts),
+::view-transition-old(tc-toasts),
+::view-transition-new(tc-toasts) {
   animation: none;
 }

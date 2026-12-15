@@ -16,7 +16,6 @@
 
 import { reloadToLatest } from '@pwa-kit'
 import { createSignal } from 'solid-js'
-import { REDESIGN_CAN_OPEN } from './redesignGate'
 
 declare global {
   interface Window {
@@ -79,8 +78,7 @@ function reloadForNewBuild(): void {
 
 /**
  * Chunk requests whose part already says that it did not load (ChunkBoundary, once a request has
- * stalled past CHUNK_WAIT_MS), and how each has ended so far. Only parts behind the redesign gate
- * hold a request, so a build whose gate cannot open keeps none of this (REDESIGN_CAN_OPEN).
+ * stalled past CHUNK_WAIT_MS), and how each has ended so far.
  */
 const held: Array<{
   readonly request: Promise<unknown>
@@ -187,7 +185,7 @@ export function installBootRecovery(): void {
   // either: its part's boundary catches it (holdChunkReload).
   window.addEventListener('vite:preloadError', (event) => {
     if (hasReloadedThisSession()) return
-    if (REDESIGN_CAN_OPEN && heldBack(event.payload)) return
+    if (heldBack(event.payload)) return
     event.preventDefault()
     reloadForNewBuild()
   })
@@ -196,7 +194,7 @@ export function installBootRecovery(): void {
   // the failure this way rather than via vite:preloadError).
   window.addEventListener('unhandledrejection', (event) => {
     if (isChunkLoadError(event.reason)) {
-      if (REDESIGN_CAN_OPEN && heldBack(event.reason)) return
+      if (heldBack(event.reason)) return
       reloadForNewBuild()
     }
   })

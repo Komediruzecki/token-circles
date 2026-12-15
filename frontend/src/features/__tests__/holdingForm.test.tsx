@@ -15,6 +15,7 @@ import { formatCurrency } from '../../core/api'
 import { setCurrentProfile, setPage, setProfiles } from '../../core/appStore'
 import { chooseAlternative, confirmRequests, resolveConfirm } from '../../core/confirmStore'
 import { __resetDataVersionsForTest } from '../../core/dataVersions'
+import { pageAdds } from '../../core/pageAddsRegistry'
 import { getDB } from '../../core/storage/idb'
 import { removeToast, toasts } from '../../core/toastStore'
 
@@ -100,7 +101,9 @@ async function showPage(asks = false): Promise<void> {
 
 async function openAdd(asks = false): Promise<void> {
   await showPage(asks)
-  host.querySelector<HTMLButtonElement>('[data-test-id="add-holding-btn"]')!.click()
+  pageAdds('portfolio')
+    .find((a) => a.testId === 'add-holding-btn')!
+    .run()
   await vi.waitFor(() => {
     expect(dialog()).not.toBeNull()
   })
@@ -303,7 +306,9 @@ describe('a buy of a ticker already held', () => {
     await vi.waitFor(() => {
       expect(host.querySelector('[data-test-id="portfolio-holding-row"]')).not.toBeNull()
     })
-    host.querySelector<HTMLButtonElement>('[data-test-id="add-holding-btn"]')!.click()
+    pageAdds('portfolio')
+      .find((a) => a.testId === 'add-holding-btn')!
+      .run()
     await vi.waitFor(() => {
       expect(dialog()).not.toBeNull()
     })

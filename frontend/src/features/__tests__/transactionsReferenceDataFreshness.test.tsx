@@ -20,6 +20,7 @@ import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { bumpProfileVersion, setPage } from '../../core/appStore'
 import { __resetDataVersionsForTest, invalidateEntity } from '../../core/dataVersions'
+import { setOrbitAddFailed } from '../../core/orbitAdd'
 import { setPeriod } from '../../core/periodStore'
 import { removeToast, toasts } from '../../core/toastStore'
 
@@ -92,6 +93,7 @@ beforeEach(() => {
     dispatchEvent: () => false,
   }))
   // refetchOnActive only loads while the page is the visible one.
+  setOrbitAddFailed(true)
   setPage('transactions')
   setPeriod({ mode: 'range', year: 2026, preset: 'all' })
   host = document.createElement('div')
@@ -99,6 +101,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  setOrbitAddFailed(false)
   dispose?.()
   host?.remove()
   vi.unstubAllGlobals()

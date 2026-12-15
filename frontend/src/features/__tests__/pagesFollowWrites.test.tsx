@@ -23,6 +23,7 @@ import {
   invalidateEntity,
   invalidateForRequest,
 } from '../../core/dataVersions'
+import { pageAdds } from '../../core/pageAddsRegistry'
 import { setPeriod } from '../../core/periodStore'
 import { localMonth } from '../../utils/period'
 import type { PageName } from '../../types/models'
@@ -480,7 +481,9 @@ async function subscriptionMenu(root: HTMLElement, item: string) {
 
 /** Fill the Portfolio add form with one buy of `ticker` and save it. */
 async function addHolding(root: HTMLElement, ticker: string) {
-  click(root, '[data-test-id="add-holding-btn"]')
+  pageAdds('portfolio')
+    .find((a) => a.testId === 'add-holding-btn')!
+    .run()
   await settle()
   typeInto(root, '[data-test-id="portfolio-form-ticker"]', ticker)
   typeInto(root, '[data-test-id="portfolio-form-shares"]', '1')
@@ -498,7 +501,9 @@ const OWN_WRITES: OwnWrite[] = [
     module: '../Accounts',
     reads: '/api/accounts',
     act: async (root) => {
-      click(root, '[data-test-id="add-account-btn"]')
+      pageAdds('accounts')
+        .find((a) => a.testId === 'add-account-btn')!
+        .run()
       await settle()
       typeInto(root, ACCOUNT_NAME, 'Savings')
       submit(root, ACCOUNT_NAME)
@@ -669,7 +674,9 @@ const OWN_WRITES: OwnWrite[] = [
     module: '../Housing',
     reads: '/api/housing',
     act: async (root) => {
-      click(root, '[data-test-id="add-housing-btn"]')
+      pageAdds('housing')
+        .find((a) => a.testId === 'add-housing-btn')!
+        .run()
       await settle()
       typeInto(root, '[data-test-id="housing-property-input"]', 'Studio')
       typeInto(root, '[data-test-id="housing-amount-input"]', '400')

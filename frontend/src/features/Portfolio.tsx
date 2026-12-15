@@ -25,7 +25,6 @@ import { entityVersion } from '../core/dataVersions'
 import { headerAddsShown } from '../core/orbitAdd'
 import { usePageAdds } from '../core/pageAddsRegistry'
 import { refetchOnActive } from '../core/pageVisibility'
-import { REDESIGN_CAN_OPEN } from '../core/redesignGate'
 import { dialogFocus } from '../utils/dialogFocus'
 import { createHoldingForm } from './holdingForm'
 import styles from './PortfolioPage.module.css'
@@ -118,13 +117,11 @@ export default function Portfolio() {
 
   // The add and edit dialog. Its writes bump `portfolio` through apiFetch, which reloads the list.
   const holdingForm = createHoldingForm({ holdings })
-  if (REDESIGN_CAN_OPEN) {
-    usePageAdds('portfolio', {
-      holding: () => {
-        holdingForm.openNew()
-      },
-    })
-  }
+  usePageAdds('portfolio', {
+    holding: () => {
+      holdingForm.openNew()
+    },
+  })
 
   // A holding deleted in another tab or on another device first answers 404: gone is what was
   // asked, so the page reads the list again and says so, as Goals and Bills do. A failed write
@@ -189,7 +186,7 @@ export default function Portfolio() {
           <h1 data-test-id="portfolio-header" data-tour="portfolio-header">
             Portfolio
           </h1>
-          <Show when={!REDESIGN_CAN_OPEN || headerAddsShown()}>
+          <Show when={headerAddsShown()}>
             <div class={styles.headerActions}>
               <button
                 data-test-id="refresh-prices-btn"
@@ -289,7 +286,7 @@ export default function Portfolio() {
                 actions={
                   // With the redesign gate open the header has no buttons: the add is in the add
                   // button's fan, and the refresh sits by the holdings it refreshes.
-                  !REDESIGN_CAN_OPEN || headerAddsShown() ? undefined : (
+                  headerAddsShown() ? undefined : (
                     <OrbitalAction
                       testId="refresh-prices-btn"
                       tour="portfolio-refresh"

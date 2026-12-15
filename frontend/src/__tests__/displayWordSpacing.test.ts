@@ -122,9 +122,8 @@ describe('the display face word spacing', () => {
     expect(without.filter((rule) => rule.spaced).map((rule) => rule.where)).toEqual([])
   })
 
-  // Type v2 (behind the redesign gate) sets Jost for display, whose own space is already wider
-  // than the body's, so redesign-type.css takes the extra back to 0em under :root[data-redesign].
-  it('is 0.08em, declared once beside the face, and 0em under the redesign gate', () => {
+  // Jost's own space is already wider than the body's, so --font-display-word-spacing is 0em.
+  it('is 0em, declared once beside the display face', () => {
     const declared = files(SRC, /\.css$/).flatMap((file) =>
       [
         ...readFileSync(file, 'utf8')
@@ -132,10 +131,7 @@ describe('the display face word spacing', () => {
           .matchAll(/--font-display-word-spacing\s*:\s*([^;]+);/g),
       ].map(([, value]) => `${relative(SRC, file)}: ${value.trim()}`)
     )
-    expect(declared.sort()).toEqual([
-      `${join('styles', 'themes', 'dawn-light.css')}: 0.08em`,
-      `${join('styles', 'themes', 'redesign-type.css')}: 0em`,
-    ])
+    expect(declared.sort()).toEqual([`${join('styles', 'themes', 'dawn-light.css')}: 0em`])
   })
 
   it('is given back by an h1 or h2 that a class sets in another face', () => {

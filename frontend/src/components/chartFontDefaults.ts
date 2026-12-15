@@ -1,26 +1,17 @@
 /**
  * Main-thread charts name no family of their own, so they draw in `Chart.defaults.font.family`.
- * With the redesign gate open that becomes the text stack (IBM Plex Sans first), set where every
- * chart's Chart.js is loaded (Chart.tsx, ChartWrapper.tsx). With it closed nothing is touched and
- * Chart.js keeps its own default, as before type v2; setting a family for everyone is phase two.
+ * Set to the app's text stack (IBM Plex Sans first) wherever Chart.js is loaded (Chart.tsx,
+ * ChartWrapper.tsx).
  *
- * Charts on pages only. The PDF reports' charts (workers/chartWorker.ts) stay in Inter, like the
- * reports' own text: a report changes type as a whole, when the gate opens for everyone.
- *
- * This module imports nothing but the gate. Every chart page loads it, so a font file's URL
- * imported here would load one more chunk there, gate closed included
- * (components/__tests__/chartFontDefaults.test.ts follows the imports).
+ * Charts on pages only. The PDF reports' charts (workers/chartWorker.ts) keep their own report
+ * font stack so each PDF document stays typographically consistent.
  */
-import { redesignShown } from '../core/redesignGate'
 import type { Chart } from 'chart.js/auto'
 
-/** The text stack with the gate open: the value of `--font-inter` under `:root[data-redesign]`. */
+/** The app's text stack: the value of `--font-inter` in dawn-light.css. */
 export const REDESIGN_CHART_FAMILY = "'IBM Plex Sans', system-ui, -apple-system, sans-serif"
 
-export function setChartFontForGate(
-  ChartJS: Pick<typeof Chart, 'defaults'>,
-  open: boolean = redesignShown()
-): void {
-  if (!open) return
+export function setChartFontForGate(ChartJS: Pick<typeof Chart, 'defaults'>): void {
+  if (!ChartJS.defaults.font) return
   ChartJS.defaults.font.family = REDESIGN_CHART_FAMILY
 }

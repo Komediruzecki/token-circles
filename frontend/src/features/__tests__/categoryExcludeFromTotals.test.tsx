@@ -8,6 +8,7 @@
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setPage } from '../../core/appStore'
+import { pageAdds } from '../../core/pageAddsRegistry'
 import { getDB } from '../../core/storage/idb'
 import { removeToast, toasts } from '../../core/toastStore'
 import Categories from '../Categories'
@@ -62,7 +63,9 @@ describe('Categories page exclude_from_totals toggle', () => {
     })
 
     // Open Add Category modal
-    host.querySelector<HTMLButtonElement>('[data-test-id="add-category-btn"]')!.click()
+    pageAdds('categories')
+      .find((a) => a.testId === 'add-category-btn')!
+      .run()
     await vi.waitFor(() => {
       expect(host.querySelector('[data-test-id="category-exclude-from-totals"]')).toBeTruthy()
     })

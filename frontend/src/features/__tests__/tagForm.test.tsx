@@ -14,6 +14,7 @@ import { CONSTELLATION } from '../../../../shared/palette'
 import { TAG_MESSAGES as M } from '../../../../shared/tagSchema'
 import { setCurrentProfile, setPage, setProfiles } from '../../core/appStore'
 import { __resetDataVersionsForTest } from '../../core/dataVersions'
+import { pageAdds } from '../../core/pageAddsRegistry'
 import { getDB } from '../../core/storage/idb'
 import { removeToast, toasts } from '../../core/toastStore'
 
@@ -91,7 +92,9 @@ function button(text: string, within: HTMLElement = host): HTMLButtonElement {
 }
 
 async function openNew(): Promise<void> {
-  button('+ New tag').click()
+  pageAdds('tags')
+    .find((a) => a.testId === 'add-tag-btn')!
+    .run()
   await vi.waitFor(() => {
     expect(form()).not.toBeNull()
   })

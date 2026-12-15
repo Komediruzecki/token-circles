@@ -18,6 +18,7 @@ import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { bumpProfileVersion, setCurrentProfile, setPage, setProfiles } from '../../core/appStore'
 import { __resetDataVersionsForTest } from '../../core/dataVersions'
+import { setOrbitAddFailed } from '../../core/orbitAdd'
 import { setPeriod } from '../../core/periodStore'
 import { removeToast, toasts } from '../../core/toastStore'
 import type { Transaction } from '../../types/models'
@@ -128,10 +129,12 @@ afterEach(() => {
   host.remove()
   vi.unstubAllGlobals()
   localStorage.clear()
+  setOrbitAddFailed(false)
   for (const t of toasts()) removeToast(t.id)
 })
 
 async function mountPage() {
+  setOrbitAddFailed(true)
   const { default: Transactions } = await import('../Transactions')
   dispose = render(() => <Transactions />, host)
   await settle()

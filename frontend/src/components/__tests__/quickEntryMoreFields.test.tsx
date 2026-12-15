@@ -13,12 +13,6 @@ import { GuidedOrbit } from '../GuidedOrbit'
 import type { QuickEntryList } from '../../core/quickEntryLists'
 import type { Account, Category } from '../../types/models'
 
-const gate = vi.hoisted(() => ({ open: true }))
-vi.mock('../../core/redesignGate', async (importOriginal) => ({
-  ...(await importOriginal<Record<string, unknown>>()),
-  redesignShown: () => gate.open,
-}))
-
 const PROFILE = 3
 
 function list<T>(items: T[]): QuickEntryList<T> {
@@ -56,12 +50,10 @@ afterEach(() => {
   localStorage.clear()
   takeTransactionDraft()
   window.location.hash = ''
-  gate.open = true
 })
 
-/** Draws the sheet, open, with the gate as given. Returns what its Close reports to. */
-function mount(gateOpen = true) {
-  gate.open = gateOpen
+/** Draws the sheet, open. Returns what its Close reports to. */
+function mount() {
   const [open] = createSignal(true)
   const onClose = vi.fn()
   dispose = render(
@@ -92,7 +84,7 @@ const button = (text: string) => {
 }
 const input = (type: string) => host.querySelector<HTMLInputElement>(`input[type="${type}"]`)!
 
-describe('the Add transaction sheet with the redesign gate open', () => {
+describe('the Add transaction sheet', () => {
   it('offers "Transfer or more fields" on every step', () => {
     mount()
     expect(link()).toBeDefined()
@@ -216,17 +208,5 @@ describe('"Transfer or more fields" from the keyboard', () => {
     expect(down.defaultPrevented).toBe(true)
     expect(host.querySelector('[data-test-id="orbit-category"]')).not.toBeNull()
     expect(takeTransactionDraft()).toBeNull()
-  })
-})
-
-describe('the Add transaction sheet with the redesign gate closed', () => {
-  it('draws no link on any step', () => {
-    mount(false)
-    expect(link()).toBeUndefined()
-    button('4').click()
-    button('Next').click()
-    expect(link()).toBeUndefined()
-    host.querySelector<HTMLButtonElement>('[data-test-id="orbit-category"]')!.click()
-    expect(link()).toBeUndefined()
   })
 })

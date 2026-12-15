@@ -38,7 +38,6 @@ import { usePageAdds } from '../../core/pageAddsRegistry'
 import { signalPageReady } from '../../core/pageTransition'
 import { refetchOnActive } from '../../core/pageVisibility'
 import { activeIsReadOnly } from '../../core/profileAccess'
-import { REDESIGN_CAN_OPEN } from '../../core/redesignGate'
 import { normalizedTransactionAmount } from '../../core/transactionAmount'
 import { stickyPeriodBar } from '../../core/uiPrefs'
 import { useSheetViewport } from '../../core/visualViewport'
@@ -177,13 +176,11 @@ export default function AccountsRedesign() {
     setModalMode(account ? 'edit' : 'add')
   }
 
-  if (REDESIGN_CAN_OPEN) {
-    usePageAdds('accounts', {
-      account: () => {
-        openAccountModal(null)
-      },
-    })
-  }
+  usePageAdds('accounts', {
+    account: () => {
+      openAccountModal(null)
+    },
+  })
 
   const handleDeleteAccount = async (account: RedesignedAccount) => {
     if (activeIsReadOnly()) return

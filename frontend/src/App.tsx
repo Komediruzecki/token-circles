@@ -7,7 +7,6 @@ import {
   createMemo,
   createSignal,
   ErrorBoundary,
-  For,
   lazy,
   on,
   onCleanup,
@@ -29,7 +28,6 @@ import KeyboardShortcutsModal from './components/KeyboardShortcutsModal'
 import layoutStyles from './components/Layout.module.css'
 import LoginModal from './components/LoginModal'
 import LoginScreen from './components/LoginScreen'
-import { LogoMark } from './components/Logo'
 import { LazyOrbitAdd } from './components/OrbitAdd/lazyOrbitAdd'
 import { LazyOrbitRail } from './components/OrbitRail/lazyOrbitRail'
 import { drawerState, RailDrawer, RailHeld, RailStrip } from './components/OrbitRail/RailDrawer'
@@ -71,7 +69,7 @@ import {
 } from './core/bootRecovery'
 import { initDataRevalidation } from './core/dataRevalidation'
 import { entityVersion } from './core/dataVersions'
-import { DEMO_PROFILE_NAME, getDemoTier, isExampleProfileName } from './core/demoMode'
+import { DEMO_PROFILE_NAME, getDemoTier } from './core/demoMode'
 import { isEditableTarget, isInMainNav } from './core/domFocus'
 import { globalUtilityPanel } from './core/globalUtilityStore'
 import { resolvePageFromHash } from './core/hashRoute.js'
@@ -98,13 +96,10 @@ import {
   activeIsReadOnly,
   activeIsTotalsOnly,
   activeIsViewOnly,
-  isTotalsOnly,
-  isViewOnly,
   PROFILE_SELECT_EVENT,
   readOnlyReason,
 } from './core/profileAccess'
 import { createQuickEntryList } from './core/quickEntryLists'
-import { REDESIGN_CAN_OPEN, redesignShown } from './core/redesignGate'
 import { applyScreenTheme } from './core/screenTheme'
 import { lockDocumentScroll } from './core/scrollLock'
 import { setSettingsTab } from './core/settingsStore'
@@ -177,22 +172,16 @@ export function App() {
   createEffect(() => {
     if (onboardingOpen()) onCleanup(lockDocumentScroll())
   })
-  if (REDESIGN_CAN_OPEN && redesignShown()) {
-    preloadPageTransition(activePage())
-  }
+  preloadPageTransition(activePage())
   const setActivePage = (p: PageName, opts?: { fromDrawer?: boolean }) => {
     if (p === activePage()) return
-    if (REDESIGN_CAN_OPEN && redesignShown()) {
-      navigateWithTransition(
-        p,
-        () => {
-          setPage(p)
-        },
-        opts
-      )
-      return
-    }
-    setPage(p)
+    navigateWithTransition(
+      p,
+      () => {
+        setPage(p)
+      },
+      opts
+    )
   }
   const _isLoading = () => state.loading
   const _setIsLoading = (v: boolean) => {
@@ -248,8 +237,8 @@ export function App() {
     if (activeIsReadOnly()) showReadOnlyNotice()
     else setIsGuidedOpen(true)
   }
-  // A page opens it too (core/orbitAdd.ts): the empty Transactions page, behind the redesign gate.
-  if (REDESIGN_CAN_OPEN) onCleanup(provideQuickEntry(openGuided))
+  // A page opens it too (core/orbitAdd.ts): e.g. the empty Transactions page.
+  onCleanup(provideQuickEntry(openGuided))
 
   // What both quick entries offer an entry: the ACTIVE profile's categories and accounts, read
   // while one is open and again whenever the profile or that entity changes, newest answer wins.
@@ -266,11 +255,9 @@ export function App() {
   })
   // The add fan and a quick entry are never open together: one opening shuts the fan, focus left
   // to the entry (core/orbitAdd.ts). The open fan keeps N and T to itself.
-  if (REDESIGN_CAN_OPEN) {
-    createEffect(() => {
-      if (quickEntryOpen()) closeOrbitAdd()
-    })
-  }
+  createEffect(() => {
+    if (quickEntryOpen()) closeOrbitAdd()
+  })
   const quickEntryReadable = () => !serverMode || isAuthenticated()
   const quickCategories = createQuickEntryList<Category>({
     isOpen: quickEntryOpen,
@@ -655,9 +642,7 @@ export function App() {
     const initialPage = resolvePageFromHash(window.location.hash, (name) => name in allPages)
     if (initialPage) {
       setPage(initialPage)
-      if (REDESIGN_CAN_OPEN && redesignShown()) {
-        preloadPageTransition(initialPage)
-      }
+      preloadPageTransition(initialPage)
     }
 
     // (The quick entries' categories and accounts load when one opens; see quickCategories above.)
@@ -677,13 +662,12 @@ export function App() {
       document.removeEventListener('keydown', handleQuickAddKey)
     })
 
-    // Where the redesign gate can open, the single-key shortcuts (core/singleKeys.ts): "?" opens
-    // the keyboard-shortcuts guide, and with the gate open N presses the add button and T opens the
-    // quick entry; Settings can turn all three off. None fires while typing in a field or over App's
-    // own modals and menus. N and T also stand aside for any dialog, a running tour and the
-    // period's orbit. The open add fan hears N and T first.
+    // Single-key shortcuts (core/singleKeys.ts): "?" opens the keyboard-shortcuts guide, N presses
+    // the add button and T opens the quick entry; Settings can turn all three off. None fires while
+    // typing in a field or over App's own modals and menus. N and T also stand aside for any
+    // dialog, a running tour and the period's orbit. The open add fan hears N and T first.
     const handleSingleKeys = (e: KeyboardEvent) => {
-      const shortcut = singleKey(e, redesignShown(), singleKeyShortcuts())
+      const shortcut = singleKey(e, singleKeyShortcuts())
       if (shortcut === null) return
       if (isEditableTarget(document.activeElement)) return
       // Don't stack on top of an already-open modal/menu.
@@ -699,23 +683,9 @@ export function App() {
       else if (shortcut === 'add') pressOrbitAdd()
       else openGuided()
     }
-    // A production build with the gate closed has only "?", which opens the keyboard-shortcuts
-    // guide (skipped while typing in a field), as it always has.
-    const handleHelpKey = REDESIGN_CAN_OPEN
-      ? handleSingleKeys
-      : (e: KeyboardEvent) => {
-          if (e.key !== '?' || e.ctrlKey || e.metaKey || e.altKey) return
-          if (isEditableTarget(document.activeElement)) return
-          // Don't stack on top of an already-open modal/menu.
-          if (isQuickAddOpen() || isLoginModalOpen() || isProfileModalOpen() || showDropdown()) {
-            return
-          }
-          e.preventDefault()
-          setShowShortcuts(true)
-        }
-    document.addEventListener('keydown', handleHelpKey)
+    document.addEventListener('keydown', handleSingleKeys)
     lateTeardowns.push(() => {
-      document.removeEventListener('keydown', handleHelpKey)
+      document.removeEventListener('keydown', handleSingleKeys)
     })
 
     // Global period stepping: ←/→ moves the focus period on every page. Guarded so
@@ -726,7 +696,7 @@ export function App() {
       if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return
       if (orbitOpen()) return
       // The open add fan owns the arrows: they walk its chips.
-      if (REDESIGN_CAN_OPEN && orbitAddOpen()) return
+      if (orbitAddOpen()) return
       // A running tour owns ←/→ (Spotlight registers its own handler on window). Both used to
       // fire on one keypress, so the focus period drifted a month for every step walked and
       // the user came out of the tour on a different period than they went in.
@@ -799,7 +769,7 @@ export function App() {
   const onSwipeEnd = (e: TouchEvent) => {
     if (swipeGuarded) return
     if (orbitOpen() || isQuickAddOpen() || isLoginModalOpen() || isProfileModalOpen()) return
-    if (REDESIGN_CAN_OPEN && orbitAddOpen()) return
+    if (orbitAddOpen()) return
     const t = e.changedTouches[0]
     const dx = t.clientX - swipeX
     const dy = t.clientY - swipeY
@@ -856,228 +826,35 @@ export function App() {
     window.removeEventListener(EMAIL_UNCONFIRMED_EVENT, handleEmailUnconfirmed)
   })
 
-  // Navigation items with icons for sidebar
+  // Navigation items for the Orbit rail (icons live in components/OrbitRail/icons.tsx).
   const navItems = [
-    {
-      name: 'dashboard' as PageName,
-      label: 'Dashboard',
-      icon: (
-        <>
-          <rect x="3" y="3" width="7" height="7" rx="1" />
-          <rect x="14" y="3" width="7" height="7" rx="1" />
-          <rect x="3" y="14" width="7" height="7" rx="1" />
-          <rect x="14" y="14" width="7" height="7" rx="1" />
-        </>
-      ),
-    },
-    {
-      name: 'transactions' as PageName,
-      label: 'Transactions',
-      icon: (
-        <path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
-      ),
-    },
-    {
-      name: 'categories' as PageName,
-      label: 'Categories',
-      icon: <path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V7z" />,
-    },
-    {
-      name: 'budgets' as PageName,
-      label: 'Budgets',
-      icon: (
-        <path d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
-      ),
-    },
-    {
-      name: 'loans' as PageName,
-      label: 'Loans',
-      icon: (
-        <path d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" />
-      ),
-    },
-    {
-      name: 'goals' as PageName,
-      label: 'Savings Goals',
-      icon: <path d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6" />,
-    },
-    {
-      name: 'bills' as PageName,
-      label: 'Bills',
-      icon: (
-        <path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
-      ),
-    },
-    {
-      name: 'progress' as PageName,
-      label: 'Progress',
-      // A line climbing inside its axes. The old glyph drew a pie wedge and a bar chart on
-      // top of each other in the same 24 units and read as neither. Distinct from Savings
-      // Goals (the bare trending-up line) by the axes, and from Budgets (bars) by not
-      // being bars.
-      icon: <path d="M4 4v16h16M19 9h-4m4 0v4m0-4l-6 6-3-3-3.5 3.5" />,
-    },
-    {
-      name: 'rentBuy' as PageName,
-      label: 'Rent vs Buy',
-      icon: (
-        <path d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" />
-      ),
-    },
-    {
-      name: 'compound' as PageName,
-      label: 'Compound Interest',
-      icon: (
-        <path d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-      ),
-    },
-    {
-      name: 'emergency' as PageName,
-      label: 'Emergency Fund',
-      icon: <path d="M13 10V3L4 14h7v7l9-11h-7z" />,
-    },
-    {
-      name: 'import' as PageName,
-      label: 'Import',
-      icon: <path d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />,
-    },
-    {
-      name: 'accounts' as PageName,
-      label: 'Accounts',
-      icon: (
-        <path d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z" />
-      ),
-    },
-    {
-      name: 'counterparties' as PageName,
-      label: 'Counterparties',
-      icon: (
-        <path d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
-      ),
-    },
-    {
-      name: 'portfolio' as PageName,
-      label: 'Portfolio',
-      icon: (
-        <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.86L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" />
-      ),
-    },
-    {
-      name: 'tags' as PageName,
-      label: 'Tags',
-      icon: (
-        <>
-          <path d="M7 7h.01M3 5v6.586a1 1 0 00.293.707l8.414 8.414a2 2 0 002.828 0l5.586-5.586a2 2 0 000-2.828l-8.414-8.414A1 1 0 0010.586 3H5a2 2 0 00-2 2z" />
-        </>
-      ),
-    },
-    {
-      name: 'retirement' as PageName,
-      label: 'Retirement',
-      icon: <path d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />,
-    },
-    {
-      name: 'housing' as PageName,
-      label: 'Housing',
-      icon: (
-        <path d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" />
-      ),
-    },
-    {
-      name: 'analytics' as PageName,
-      label: 'Analytics',
-      icon: (
-        <path d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
-      ),
-    },
-    {
-      name: 'settings' as PageName,
-      label: 'Settings',
-      icon: (
-        <>
-          <path d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
-          <circle cx="12" cy="12" r="3" />
-        </>
-      ),
-    },
+    { name: 'dashboard' as PageName, label: 'Dashboard' },
+    { name: 'transactions' as PageName, label: 'Transactions' },
+    { name: 'categories' as PageName, label: 'Categories' },
+    { name: 'budgets' as PageName, label: 'Budgets' },
+    { name: 'loans' as PageName, label: 'Loans' },
+    { name: 'goals' as PageName, label: 'Savings Goals' },
+    { name: 'bills' as PageName, label: 'Bills' },
+    { name: 'progress' as PageName, label: 'Progress' },
+    { name: 'rentBuy' as PageName, label: 'Rent vs Buy' },
+    { name: 'compound' as PageName, label: 'Compound Interest' },
+    { name: 'emergency' as PageName, label: 'Emergency Fund' },
+    { name: 'import' as PageName, label: 'Import' },
+    { name: 'accounts' as PageName, label: 'Accounts' },
+    { name: 'counterparties' as PageName, label: 'Counterparties' },
+    { name: 'portfolio' as PageName, label: 'Portfolio' },
+    { name: 'tags' as PageName, label: 'Tags' },
+    { name: 'retirement' as PageName, label: 'Retirement' },
+    { name: 'housing' as PageName, label: 'Housing' },
+    { name: 'analytics' as PageName, label: 'Analytics' },
+    { name: 'settings' as PageName, label: 'Settings' },
   ]
 
-  // --- Sidebar grouping: collapsible, indented sub-groups with persisted open state ---
   const navByName: Record<string, (typeof navItems)[number]> = {}
   for (const item of navItems) navByName[item.name] = item
-  const pick = (...names: string[]) =>
-    names.map((n) => navByName[n]).filter((x): x is (typeof navItems)[number] => Boolean(x))
-  const navSections: { group?: string; items: (typeof navItems)[number][] }[] = [
-    { items: pick('dashboard', 'transactions', 'categories', 'accounts', 'bills', 'progress') },
-    { group: 'Planning', items: pick('budgets', 'goals', 'loans', 'retirement') },
-    { group: 'Calculators', items: pick('compound', 'emergency', 'rentBuy') },
-    { group: 'Analytics', items: pick('analytics', 'portfolio', 'tags') },
-    { items: pick('housing', 'counterparties', 'import', 'settings') },
-  ]
 
-  const loadOpenGroups = (): Record<string, boolean> => {
-    try {
-      const raw = localStorage.getItem('sidebarGroupsOpen')
-      return raw ? (JSON.parse(raw) as Record<string, boolean>) : {}
-    } catch {
-      return {}
-    }
-  }
-  const [openGroups, setOpenGroups] = createSignal<Record<string, boolean>>(loadOpenGroups())
-  const groupHasActive = (items: (typeof navItems)[number][]) =>
-    items.some((it) => it.name === activePage())
-  // A group renders expanded when the user hasn't collapsed it (default open) OR it
-  // holds the current page (so the active item is always visible even if collapsed).
-  const isGroupExpanded = (section: { group?: string; items: (typeof navItems)[number][] }) =>
-    (openGroups()[section.group ?? ''] ?? true) || groupHasActive(section.items)
-  const toggleGroup = (group: string) => {
-    const next = { ...openGroups(), [group]: !(openGroups()[group] ?? true) }
-    setOpenGroups(next)
-    try {
-      localStorage.setItem('sidebarGroupsOpen', JSON.stringify(next))
-    } catch {
-      /* ignore quota / disabled storage */
-    }
-  }
-
-  const navLink = (item: (typeof navItems)[number]) => (
-    <a
-      href={`#${item.name}`}
-      data-test-id={`nav-link-${item.name}`}
-      class={
-        activePage() === item.name ? layoutStyles.sidebarNavActive : layoutStyles.sidebarNavLink
-      }
-      onClick={(e) => {
-        e.preventDefault()
-        setActivePage(item.name)
-        setSidebarCollapsed(true)
-        window.location.hash = item.name
-      }}
-    >
-      <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-        {item.icon}
-      </svg>
-      <span>{item.label}</span>
-    </a>
-  )
-
-  // The Orbit rail (brand redesign, behind core/redesignGate.ts) takes the sidebar block's place
-  // when the gate is open, at every width. The shell's data-rail moves main over by the rail's
-  // width; on a phone it says 'drawer', and the rail is a drawer behind the toggle, which sits in a
-  // strip of its own at the top (RailDrawer).
-  //
-  // The rail is a chunk of its own (OrbitRail/lazyOrbitRail.ts), asked for by index.tsx as the app
-  // starts. Its own boundary keeps a late or failed chunk to the rail's column: the placeholder
-  // holds the rail's width and ground until it arrives, RailFailed offers a reload there if it never
-  // does, and the page beside it renders and works either way.
-  //
-  // REDESIGN_CAN_OPEN folds to false in a production build with the gate closed, and the column
-  // goes from it with all it draws: the boundary, the drawer, RailFailed and its glyph.
-  const railShown = REDESIGN_CAN_OPEN && redesignShown()
-
-  // The floating quick-add button: the way in with the gate closed, and where it can open, what
-  // holds the add button's place until its chunk is in, or for good if it never comes. On a profile
-  // the person may not change it holds the add button's place too, dimmed, and a press says why.
+  // The floating quick-add button: holds the add button's place until its chunk arrives (or if it
+  // fails to load), and stands in on read-only profiles where every fan chip is disabled.
   const quickAddButton = () => (
     <button
       class={layoutStyles.fab}
@@ -1131,114 +908,99 @@ export function App() {
     return quickAddButton()
   }
 
-  // With the gate open, the add button and its fan (OrbitAdd/lazyOrbitAdd.ts), a chunk of its own
-  // that index.tsx asks for as the app starts. Its own boundary keeps a late or failed chunk to the
-  // button: the quick-add button holds its place, the same size and place, and a press opens the
-  // quick entry on every page. The root boundary would put a crash screen in place of the app.
-  // `request` is the same request index.tsx made, so a chunk that stalls past CHUNK_WAIT_MS still
-  // takes its place when it comes, and one that fails after that reloads nothing by itself. Focus on
-  // the quick-add button moves to the add button as it arrives, never to a chip of the shut fan.
-  //
-  // REDESIGN_CAN_OPEN folds to false in a production build with the gate closed, which draws the
-  // quick-add button alone and has none of the rest: the boundary, the fan's chunk and its keys.
-  const orbitAddShown = REDESIGN_CAN_OPEN && redesignShown()
-  const addButton = REDESIGN_CAN_OPEN
-    ? () =>
-        orbitAddShown ? (
-          // No fan on a profile the person may not change: every chip in it starts a change.
-          <Show when={!activeIsReadOnly()} fallback={quickAddButton()}>
-            <ChunkBoundary
-              part="add"
-              held={quickAddButton()}
-              failed={<AddFailed />}
-              request={LazyOrbitAdd.preload}
-              focusOnArrival={`#${ORBIT_ADD_BUTTON_ID}`}
-            >
-              <LazyOrbitAdd page={activePage} onAddTransaction={openGuided} />
-            </ChunkBoundary>
-          </Show>
-        ) : (
-          quickAddButton()
-        )
-    : quickAddButton
-  const orbitRail = REDESIGN_CAN_OPEN
-    ? () => [
-        <RailStrip
-          name={() => navByName[activePage()]?.label}
-          page={activePage}
-          trailingActive={() => railMode() === 'drawer'}
-          trailing={(titleShown) => (
-            <Show when={railMode() === 'drawer'}>
-              <ExampleDataBanner
-                variant="strip"
-                compact={titleShown()}
-                serverMode={serverMode}
-                onCreateAccount={handleLogin}
-              />
-              <GlobalHeaderActions variant="strip" />
-            </Show>
-          )}
-        />,
-        <RailDrawer />,
-        <ChunkBoundary
-          part="rail"
-          held={<RailHeld />}
-          failed={<RailFailed />}
-          request={LazyOrbitRail.preload}
-          focusOnArrival="nav a[href]"
-        >
-          <LazyOrbitRail
-            drawerOpen={() => !sidebarCollapsed()}
-            items={navItems}
-            activePage={activePage}
-            onPreload={(page) => {
-              const target = allPages[page] as { preload?: () => Promise<unknown> } | undefined
-              void target?.preload?.()
-            }}
-            onNavigate={(page) => {
-              const fromDrawer = railMode() === 'drawer' && !sidebarCollapsed()
-              setActivePage(page, { fromDrawer })
-              setSidebarCollapsed(true)
-              window.location.hash = page
-            }}
-            onTours={() => {
-              setShowTourSelection(true)
-              setSidebarCollapsed(true)
-            }}
-            household={{
-              open: showDropdown,
-              onToggle: toggleDropdown,
-              onDismiss: () => {
-                applyProfileSelection(selectedProfileIds())
-              },
-              profiles: uniqueProfiles,
-              selectedIds: selectedProfileIds,
-              currentId: () => currentProfile()?.id,
-              signedIn: () => Boolean(serverMode && isAuthenticated() && currentProfile()),
-              onToggleProfile: toggleProfileSelection,
-              onSelectProfile: selectProfile,
-              onCreateProfile: () => {
-                if (railMode() === 'drawer') setSidebarCollapsed(true)
-                setIsProfileModalOpen(true)
-              },
-              onLogin: () => {
-                if (railMode() === 'drawer') setSidebarCollapsed(true)
-                handleLogin()
-              },
-              // Logout is a row in the popover: it closes first, without writing ticks that never
-              // applied, so nothing refetches for a session that is ending.
-              onLogout: () => {
-                setShowDropdown(false)
-                setSelectedProfileIds(getSelectedProfileIds())
-                if (railMode() === 'drawer') setSidebarCollapsed(true)
-                void handleLogout()
-              },
-              chipRef: (el) => (profileButton = el),
-            }}
+  // The add button and its fan (OrbitAdd/lazyOrbitAdd.ts), loaded in a chunk of its own that
+  // index.tsx preloads at start. Its own boundary keeps a late or failed chunk to the button: the
+  // quick-add button holds its place, and if it fails, each page falls back to its header adds.
+  const addButton = () => (
+    // No fan on a profile the person may not change: every chip in it starts a change.
+    <Show when={!activeIsReadOnly()} fallback={quickAddButton()}>
+      <ChunkBoundary
+        part="add"
+        held={quickAddButton()}
+        failed={<AddFailed />}
+        request={LazyOrbitAdd.preload}
+        focusOnArrival={`#${ORBIT_ADD_BUTTON_ID}`}
+      >
+        <LazyOrbitAdd page={activePage} onAddTransaction={openGuided} />
+      </ChunkBoundary>
+    </Show>
+  )
+  const orbitRail = () => [
+    <RailStrip
+      name={() => navByName[activePage()]?.label}
+      page={activePage}
+      trailingActive={() => railMode() === 'drawer'}
+      trailing={(titleShown) => (
+        <Show when={railMode() === 'drawer'}>
+          <ExampleDataBanner
+            variant="strip"
+            compact={titleShown()}
+            serverMode={serverMode}
+            onCreateAccount={handleLogin}
           />
-        </ChunkBoundary>,
-      ]
-    : () => null
+          <GlobalHeaderActions variant="strip" />
+        </Show>
+      )}
+    />,
+    <RailDrawer />,
+    <ChunkBoundary
+      part="rail"
+      held={<RailHeld />}
+      failed={<RailFailed />}
+      request={LazyOrbitRail.preload}
+      focusOnArrival="nav a[href]"
+    >
+      <LazyOrbitRail
+        drawerOpen={() => !sidebarCollapsed()}
+        items={navItems}
+        activePage={activePage}
+        onPreload={(page) => {
+          const target = allPages[page] as { preload?: () => Promise<unknown> } | undefined
+          void target?.preload?.()
+        }}
+        onNavigate={(page) => {
+          const fromDrawer = railMode() === 'drawer' && !sidebarCollapsed()
+          setActivePage(page, { fromDrawer })
+          setSidebarCollapsed(true)
+          window.location.hash = page
+        }}
+        onTours={() => {
+          setShowTourSelection(true)
+          setSidebarCollapsed(true)
+        }}
+        household={{
+          open: showDropdown,
+          onToggle: toggleDropdown,
+          onDismiss: () => {
+            applyProfileSelection(selectedProfileIds())
+          },
+          profiles: uniqueProfiles,
+          selectedIds: selectedProfileIds,
+          currentId: () => currentProfile()?.id,
+          signedIn: () => Boolean(serverMode && isAuthenticated() && currentProfile()),
+          onToggleProfile: toggleProfileSelection,
+          onSelectProfile: selectProfile,
+          onCreateProfile: () => {
+            if (railMode() === 'drawer') setSidebarCollapsed(true)
+            setIsProfileModalOpen(true)
+          },
+          onLogin: () => {
+            if (railMode() === 'drawer') setSidebarCollapsed(true)
+            handleLogin()
+          },
+          // Logout is a row in the popover: it closes first, without writing ticks that never
+          // applied, so nothing refetches for a session that is ending.
+          onLogout: () => {
+            setShowDropdown(false)
+            setSelectedProfileIds(getSelectedProfileIds())
+            if (railMode() === 'drawer') setSidebarCollapsed(true)
+            void handleLogout()
+          },
+          chipRef: (el) => (profileButton = el),
+        }}
+      />
+    </ChunkBoundary>,
+  ]
 
   return (
     <Show when={!isResetRoute} fallback={<ResetPassword />}>
@@ -1265,395 +1027,9 @@ export function App() {
               class={layoutStyles.shell}
               inert={onboardingOpen()}
               data-test-id="app-shell"
-              data-rail={railShown ? railMode() : undefined}
+              data-rail={railMode()}
             >
-              {/* prettier-ignore */}
-              <Show when={!railShown} fallback={orbitRail()}>
-              <div
-                class={layoutStyles.sidebar}
-                classList={{ [layoutStyles.collapsed]: sidebarCollapsed() }}
-              >
-                <div class={layoutStyles.sidebarLogo}>
-                  <h1>
-                    <LogoMark size={26} />
-                    Token Circles
-                  </h1>
-                  <p>Your money, in clear orbit</p>
-                </div>
-                <div class={profileStyles.profileSelector}>
-                  <div class={profileStyles.profileDropdown}>
-                    <button
-                      ref={profileButton}
-                      class={profileStyles.profileDropdownBtn}
-                      data-test-id="profile-dropdown-btn"
-                      onClick={toggleDropdown}
-                      style={{
-                        display: 'flex',
-                        'align-items': 'center',
-                        'justify-content': 'space-between',
-                        width: '100%',
-                      }}
-                    >
-                      <div
-                        style={{
-                          display: 'flex',
-                          'align-items': 'center',
-                          gap: '8px',
-                          'min-width': 0,
-                        }}
-                      >
-                        <div
-                          style={{
-                            width: '24px',
-                            height: '24px',
-                            'border-radius': '50%',
-                            background: 'var(--primary)',
-                            color: 'var(--on-primary)',
-                            display: 'flex',
-                            'align-items': 'center',
-                            'justify-content': 'center',
-                            'font-size': '12px',
-                            'font-weight': 'bold',
-                            'flex-shrink': 0,
-                          }}
-                        >
-                          {currentProfile()?.name.charAt(0).toUpperCase() || '?'}
-                        </div>
-                        <span
-                          style={{
-                            'font-weight': 600,
-                            overflow: 'hidden',
-                            'text-overflow': 'ellipsis',
-                            'white-space': 'nowrap',
-                          }}
-                        >
-                          {selectedProfileIds().length > 1
-                            ? profiles()
-                                .filter((p) => selectedProfileIds().includes(p.id))
-                                .map((p) => p.name)
-                                .join(' & ')
-                            : currentProfile()?.name || 'Not Logged In'}
-                        </span>
-                      </div>
-                      <svg
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2"
-                        viewBox="0 0 24 24"
-                        style={{
-                          width: '16px',
-                          height: '16px',
-                          transition: 'transform 0.2s',
-                          transform: showDropdown() ? 'rotate(180deg)' : 'none',
-                        }}
-                      >
-                        <path d="M19 9l-7 7-7-7" />
-                      </svg>
-                    </button>
-                    <div
-                      class={`${profileStyles.profileDropdownMenu} ${showDropdown() ? profileStyles.visible : ''}`}
-                    >
-                      <div class={profileStyles.profileDropdownHeader}>
-                        {uniqueProfiles().length === 0
-                          ? 'No profiles'
-                          : `Profiles (${selectedProfileIds().length} of ${uniqueProfiles().length} selected)`}
-                      </div>
-                      <Show when={uniqueProfiles().length > 0}>
-                        <For each={uniqueProfiles()}>
-                          {(profile) => (
-                            <div
-                              data-profile-id={profile.id}
-                              class={`${profileStyles.profileDropdownItem} ${currentProfile()?.id === profile.id ? profileStyles.active : ''}`}
-                            >
-                              <label class={profileStyles.profileCheckHit}>
-                                <input
-                                  type="checkbox"
-                                  class={profileStyles.profileCheck}
-                                  aria-label={`Include ${profile.name}`}
-                                  checked={selectedProfileIds().includes(profile.id)}
-                                  onClick={(e) => {
-                                    e.stopPropagation()
-                                  }}
-                                  onchange={() => {
-                                    toggleProfileSelection(profile.id)
-                                  }}
-                                />
-                              </label>
-                              <span
-                                style={{ flex: 1, cursor: 'pointer' }}
-                                onClick={() => {
-                                  selectProfile(profile.id)
-                                }}
-                                title="Set as primary profile"
-                              >
-                                {profile.name}
-                              </span>
-                              {currentProfile()?.id === profile.id && (
-                                <span class={profileStyles.primaryTag}>primary</span>
-                              )}
-                              <Show when={isTotalsOnly(profile)}>
-                                <span
-                                  class={profileStyles.primaryTag}
-                                  data-test-id="profile-totals-only-tag"
-                                  title="Its owner shares totals and charts only"
-                                >
-                                  totals only
-                                </span>
-                              </Show>
-                              <Show when={isViewOnly(profile)}>
-                                <span
-                                  class={profileStyles.primaryTag}
-                                  data-test-id="profile-view-only-tag"
-                                  title="Its owner shares every record to see, none to change"
-                                >
-                                  view only
-                                </span>
-                              </Show>
-                            </div>
-                          )}
-                        </For>
-                      </Show>
-
-                      <div
-                        class={profileStyles.profileDropdownItem}
-                        data-test-id="profile-create-item"
-                        onClick={() => {
-                          setIsProfileModalOpen(true)
-                        }}
-                      >
-                        <svg
-                          width="14"
-                          height="14"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          stroke-width="2"
-                          style={{ 'margin-right': '8px' }}
-                        >
-                          <path d="M12 4v16m8-8H4" />
-                        </svg>
-                        Create Profile
-                      </div>
-
-                      {serverMode && isAuthenticated() && currentProfile() ? (
-                        <>
-                          <div class={profileStyles.profileDropdownDivider}></div>
-                          <div
-                            class={profileStyles.profileDropdownItem}
-                            onClick={handleLogin}
-                            style={{ color: 'var(--text-secondary)' }}
-                          >
-                            <svg
-                              width="14"
-                              height="14"
-                              viewBox="0 0 24 24"
-                              fill="none"
-                              stroke="currentColor"
-                              stroke-width="2"
-                              style={{ 'margin-right': '8px' }}
-                            >
-                              <path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2" />
-                              <circle cx="12" cy="7" r="4" />
-                            </svg>
-                            Manage Account
-                          </div>
-                        </>
-                      ) : (
-                        <>
-                          <div class={profileStyles.profileDropdownDivider}></div>
-                          <Show when={!serverMode && currentProfile()}>
-                            <div
-                              class={profileStyles.profileDropdownStatus}
-                              data-test-id="household-auth-status"
-                            >
-                              {isExampleProfileName(currentProfile()?.name)
-                                ? 'Example data'
-                                : 'This browser only'}
-                            </div>
-                          </Show>
-                          <button
-                            type="button"
-                            class={profileStyles.profileDropdownItem}
-                            data-test-id="household-sign-in"
-                            onClick={handleLogin}
-                          >
-                            <svg
-                              width="14"
-                              height="14"
-                              viewBox="0 0 24 24"
-                              fill="none"
-                              stroke="currentColor"
-                              stroke-width="2"
-                              style={{ 'margin-right': '8px' }}
-                            >
-                              <path d="M15 3h4a2 2 0 012 2v14a2 2 0 01-2 2h-4M10 17l5-5-5-5M13.8 12H3" />
-                            </svg>
-                            Sign In
-                          </button>
-                        </>
-                      )}
-                    </div>
-                  </div>
-                </div>
-                <Show when={(serverMode && isAuthenticated() && currentProfile()) || !currentProfile()}>
-                  <div style={{ padding: '0 16px', 'margin-bottom': '12px' }}>
-                    {serverMode && isAuthenticated() && currentProfile() ? (
-                      <div
-                        style={{
-                          display: 'flex',
-                          'align-items': 'center',
-                          gap: '8px',
-                          padding: '6px 0',
-                        }}
-                      >
-                        <svg
-                          width="16"
-                          height="16"
-                          fill="none"
-                          stroke="currentColor"
-                          stroke-width="2"
-                          viewBox="0 0 24 24"
-                          style={{ 'flex-shrink': 0 }}
-                        >
-                          <path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2" />
-                          <circle cx="12" cy="7" r="4" />
-                        </svg>
-                        <span
-                          style={{
-                            flex: 1,
-                            'font-size': '13px',
-                            'font-weight': 500,
-                            overflow: 'hidden',
-                            'text-overflow': 'ellipsis',
-                            'white-space': 'nowrap',
-                          }}
-                        >
-                          {currentProfile()?.name}
-                        </span>
-                        <button
-                          type="button"
-                          class={`${layoutStyles.btn} ${layoutStyles.btnGhost} ${layoutStyles.btnSm}`}
-                          onClick={handleLogout}
-                          title="Logout"
-                          style={{ padding: '4px 6px', 'flex-shrink': 0 }}
-                        >
-                          <svg
-                            width="16"
-                            height="16"
-                            fill="none"
-                            stroke="currentColor"
-                            stroke-width="2"
-                            viewBox="0 0 24 24"
-                          >
-                            <path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4M16 17l5-5-5-5M21 12H9" />
-                          </svg>
-                        </button>
-                      </div>
-                    ) : (
-                      <button
-                        type="button"
-                        class={`${layoutStyles.btn} ${layoutStyles.btnPrimary}`}
-                        style={{ width: '100%' }}
-                        onClick={handleLogin}
-                      >
-                        <svg
-                          width="16"
-                          height="16"
-                          fill="none"
-                          stroke="currentColor"
-                          stroke-width="2"
-                          viewBox="0 0 24 24"
-                        >
-                          <path d="M15 3h4a2 2 0 012 2v14a2 2 0 01-2 2h-4M10 17l5-5-5-5M13.8 12H3" />
-                        </svg>
-                        Login
-                      </button>
-                    )}
-                  </div>
-                </Show>
-                <nav class={layoutStyles.sidebarNav}>
-                  <For each={navSections}>
-                    {(section) => (
-                      <Show
-                        when={section.group}
-                        fallback={<For each={section.items}>{(item) => navLink(item)}</For>}
-                      >
-                        <div class={layoutStyles.sidebarGroup}>
-                          <button
-                            type="button"
-                            class={`${layoutStyles.sidebarGroupHeader}${
-                              groupHasActive(section.items)
-                                ? ` ${layoutStyles.sidebarGroupActive}`
-                                : ''
-                            }`}
-                            aria-expanded={isGroupExpanded(section)}
-                            onClick={() => {
-                              toggleGroup(section.group!)
-                            }}
-                          >
-                            <span>{section.group}</span>
-                            <svg
-                              class={`${layoutStyles.sidebarChevron}${
-                                isGroupExpanded(section)
-                                  ? ` ${layoutStyles.sidebarChevronOpen}`
-                                  : ''
-                              }`}
-                              width="14"
-                              height="14"
-                              fill="none"
-                              stroke="currentColor"
-                              stroke-width="2"
-                              viewBox="0 0 24 24"
-                            >
-                              <path d="M9 5l7 7-7 7" />
-                            </svg>
-                          </button>
-                          <Show when={isGroupExpanded(section)}>
-                            <div class={layoutStyles.sidebarGroupItems}>
-                              <For each={section.items}>{(item) => navLink(item)}</For>
-                            </div>
-                          </Show>
-                        </div>
-                      </Show>
-                    )}
-                  </For>
-                  <button
-                    class={layoutStyles.sidebarNavLink}
-                    data-test-id="whats-new-btn"
-                    style={{
-                      'margin-top': '8px',
-                      'border-top': '1px solid rgba(255,255,255,0.08)',
-                      'padding-top': '16px',
-                    }}
-                    onClick={() => {
-                      setShowTourSelection(true)
-                      setSidebarCollapsed(true)
-                    }}
-                  >
-                    <svg
-                      width="18"
-                      height="18"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="2"
-                      viewBox="0 0 24 24"
-                    >
-                      <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.86L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" />
-                    </svg>
-                    <span>Tours</span>
-                  </button>
-                </nav>
-              </div>
-              {/* The old drawer's overlay. The rail's drawer draws a scrim of its own. */}
-              <Show when={!sidebarCollapsed()}>
-                <div
-                  class={layoutStyles['sidebar-overlay']}
-                  onClick={() => {
-                    setSidebarCollapsed(true)
-                  }}
-                />
-              </Show>
-              </Show>
+              {orbitRail()}
 
               <button
                 ref={mobileToggle}
@@ -1684,10 +1060,10 @@ export function App() {
                   pages here stay mounted and hidden, so a per-page home would render it once
                   per page. */}
                 <VerifyEmailBanner />
-                <Show when={!(railShown && railMode() === 'drawer')}>
+                <Show when={railMode() !== 'drawer'}>
                   <ExampleDataBanner serverMode={serverMode} onCreateAccount={handleLogin} />
                 </Show>
-                {REDESIGN_CAN_OPEN && railShown ? <GlobalHeaderActions variant="fallback" /> : null}
+                <GlobalHeaderActions variant="fallback" />
                 <AchievementsHost />
                 {Object.entries(allPages).map(([name, page]) => (
                   <Show when={mountedPages().has(name)}>
@@ -1740,9 +1116,7 @@ export function App() {
 
               <Show when={isLoginModalOpen()}>
                 <LoginModal
-                  returnFocusTo={() =>
-                    railShown && railMode() === 'drawer' ? mobileToggle : profileButton
-                  }
+                  returnFocusTo={() => (railMode() === 'drawer' ? mobileToggle : profileButton)}
                   onClose={() => {
                     setIsLoginModalOpen(false)
                   }}
@@ -1752,9 +1126,7 @@ export function App() {
 
               <Show when={isProfileModalOpen()}>
                 <ProfileModal
-                  returnFocusTo={() =>
-                    railShown && railMode() === 'drawer' ? mobileToggle : profileButton
-                  }
+                  returnFocusTo={() => (railMode() === 'drawer' ? mobileToggle : profileButton)}
                   onClose={() => {
                     setIsProfileModalOpen(false)
                   }}
@@ -1771,40 +1143,37 @@ export function App() {
                 />
               </Show>
 
-              {REDESIGN_CAN_OPEN && railShown ? (
-                <ErrorBoundary fallback={() => null}>
-                  <Suspense fallback={null}>
-                    <LazyGlobalUtilityHost
-                      household={{
-                        profiles: uniqueProfiles,
-                        selectedIds: selectedProfileIds,
-                        currentId: () => currentProfile()?.id,
-                        signedIn: () =>
-                          Boolean(serverMode && isAuthenticated() && currentProfile()),
-                        onToggleProfile: toggleProfileSelection,
-                        onSelectProfile: selectProfile,
-                        onApplySelection: () => {
-                          applyProfileSelection(selectedProfileIds())
-                        },
-                        onCreateProfile: () => {
-                          if (railMode() === 'drawer') setSidebarCollapsed(true)
-                          setIsProfileModalOpen(true)
-                        },
-                        onLogin: () => {
-                          if (railMode() === 'drawer') setSidebarCollapsed(true)
-                          handleLogin()
-                        },
-                        onLogout: () => {
-                          setShowDropdown(false)
-                          setSelectedProfileIds(getSelectedProfileIds())
-                          if (railMode() === 'drawer') setSidebarCollapsed(true)
-                          void handleLogout()
-                        },
-                      }}
-                    />
-                  </Suspense>
-                </ErrorBoundary>
-              ) : null}
+              <ErrorBoundary fallback={() => null}>
+                <Suspense fallback={null}>
+                  <LazyGlobalUtilityHost
+                    household={{
+                      profiles: uniqueProfiles,
+                      selectedIds: selectedProfileIds,
+                      currentId: () => currentProfile()?.id,
+                      signedIn: () => Boolean(serverMode && isAuthenticated() && currentProfile()),
+                      onToggleProfile: toggleProfileSelection,
+                      onSelectProfile: selectProfile,
+                      onApplySelection: () => {
+                        applyProfileSelection(selectedProfileIds())
+                      },
+                      onCreateProfile: () => {
+                        if (railMode() === 'drawer') setSidebarCollapsed(true)
+                        setIsProfileModalOpen(true)
+                      },
+                      onLogin: () => {
+                        if (railMode() === 'drawer') setSidebarCollapsed(true)
+                        handleLogin()
+                      },
+                      onLogout: () => {
+                        setShowDropdown(false)
+                        setSelectedProfileIds(getSelectedProfileIds())
+                        if (railMode() === 'drawer') setSidebarCollapsed(true)
+                        void handleLogout()
+                      },
+                    }}
+                  />
+                </Suspense>
+              </ErrorBoundary>
 
               <CommandBar
                 isOpen={isQuickAddOpen}

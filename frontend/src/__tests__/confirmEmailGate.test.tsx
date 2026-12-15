@@ -251,6 +251,10 @@ describe('local-first', () => {
     }, waitLong)
 
     expect(getIsAuthenticated()).toBe(false)
+    byTestId('profile-dropdown-btn')!.click()
+    await vi.waitFor(() => {
+      expect(byTestId('household-sign-in')).not.toBeNull()
+    }, waitLong)
     expect(document.querySelector('button[title="Logout"]')).toBeNull()
     expect(host.textContent).not.toContain('Manage Account')
     expect(byTestId('household-sign-in')?.textContent?.trim()).toBe('Sign In')
@@ -271,7 +275,13 @@ describe('whose setup decision the app reads', () => {
     localStorage.setItem('finance_onboarding:local', 'completed')
     expect(getOnboardingStatus()).toBe('skipped')
 
-    document.querySelector<HTMLButtonElement>('button[title="Logout"]')!.click()
+    byTestId('profile-dropdown-btn')!.click()
+    const logout = await vi.waitFor(() => {
+      const el = document.querySelector<HTMLButtonElement>('button[title="Logout"]')
+      expect(el).not.toBeNull()
+      return el!
+    }, waitLong)
+    logout.click()
 
     await vi.waitFor(() => {
       expect(signInShown()).toBe(true)

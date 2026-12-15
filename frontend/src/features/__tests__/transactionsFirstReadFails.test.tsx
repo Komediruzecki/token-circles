@@ -14,12 +14,6 @@ import { __resetDataVersionsForTest } from '../../core/dataVersions'
 import { setPeriod } from '../../core/periodStore'
 import { getDB } from '../../core/storage/idb'
 
-const gate = vi.hoisted(() => ({ open: true }))
-vi.mock('../../core/redesignGate', async (importOriginal) => ({
-  ...(await importOriginal<Record<string, unknown>>()),
-  redesignShown: () => gate.open,
-}))
-
 const FAILED = 'Transactions did not load. Check your connection and try again.'
 
 let host: HTMLDivElement
@@ -87,10 +81,6 @@ async function mountWithFirstReadFailing() {
 }
 
 describe('Transactions when its first read fails', () => {
-  beforeEach(() => {
-    gate.open = true
-  })
-
   it('says the transactions did not load, never that there are none', async () => {
     await mountWithFirstReadFailing()
     await vi.waitFor(() => {
@@ -121,17 +111,5 @@ describe('Transactions when its first read fails', () => {
     })
     expect(byTestId('transactions-load-failed')).toBeNull()
     expect(text()).not.toContain(FAILED)
-  })
-
-  it('stays as it was with the gate closed', async () => {
-    gate.open = false
-    await mountWithFirstReadFailing()
-    await vi.waitFor(() => {
-      expect(byTestId('transactions-header')).not.toBeNull()
-    })
-    expect(byTestId('transactions-load-failed')).toBeNull()
-    expect(text()).not.toContain(FAILED)
-    // The heading is as it was too: nothing makes it focusable.
-    expect(byTestId('transactions-header')!.hasAttribute('tabindex')).toBe(false)
   })
 })

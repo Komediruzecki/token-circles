@@ -1,6 +1,6 @@
 /**
  * What the app's entry knows of the add button (core/orbitAdd.ts): the quick entry App provides,
- * the press the button provides for the N key, and whether the page headers draw their adds.
+ * the press the button provides for the N key, and fallback header adds when OrbitAdd fails.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
@@ -9,17 +9,13 @@ import {
   pressOrbitAdd,
   provideOrbitAddPress,
   provideQuickEntry,
+  setOrbitAddFailed,
 } from '../orbitAdd'
-
-const gate = vi.hoisted(() => ({ open: false }))
-vi.mock('../redesignGate', async (importOriginal) => ({
-  ...(await importOriginal<Record<string, unknown>>()),
-  redesignShown: () => gate.open,
-}))
 
 const undo: Array<() => void> = []
 afterEach(() => {
   for (const release of undo.splice(0)) release()
+  setOrbitAddFailed(false)
 })
 
 describe('a press for the N key', () => {
@@ -46,7 +42,6 @@ describe('a press for the N key', () => {
     undo.push(provideQuickEntry(quick))
     const releaseFirst = provideOrbitAddPress(first)
     const releaseSecond = provideOrbitAddPress(second)
-    // The first button's late cleanup must not take the second one's press.
     releaseFirst()
     pressOrbitAdd()
     expect(second).toHaveBeenCalledTimes(1)
@@ -65,10 +60,11 @@ describe('a press for the N key', () => {
 })
 
 describe('the add buttons in the page headers', () => {
-  it('are drawn with the redesign gate closed, and not with it open', () => {
-    gate.open = false
+  it('stay hidden normally and appear only when the OrbitAdd chunk fails to load', () => {
+    expect(headerAddsShown()).toBe(false)
+    setOrbitAddFailed(true)
     expect(headerAddsShown()).toBe(true)
-    gate.open = true
+    setOrbitAddFailed(false)
     expect(headerAddsShown()).toBe(false)
   })
 })
