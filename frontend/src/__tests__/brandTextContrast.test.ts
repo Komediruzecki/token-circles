@@ -275,7 +275,6 @@ const ICONS = [
   'features/RetirementPage.module.css:.runway-chip svg',
   'features/SettingsPage.module.css:.halo',
   'features/import/ConnectedSources.module.css:.glyph',
-  'components/TourSelectionModal.module.css:.completed .tourBadge',
   "components/guidance/CircleView.module.css:.check[data-state='met'] .mark",
   'features/RentBuyCalculator.module.css:.breakeven-icon',
   'features/RetirementPage.module.css:.runway-chip-warn svg',

@@ -42,6 +42,12 @@ it('is a modal dialog named by its heading', () => {
 
 it('names its close button', () => {
   dispose = render(() => <TourSelectionModal />, host)
-  const close = host.querySelector('[role="dialog"] button')!
+  const close = host.querySelector('[role="dialog"] [data-test-id="tour-modal-close"]')!
+  expect(close).not.toBeNull()
   expect(close.getAttribute('aria-label')).toBe('Close')
+  // No bare unnamed icon-only buttons anywhere inside the dialog.
+  for (const btn of host.querySelectorAll('[role="dialog"] button')) {
+    const label = (btn.getAttribute('aria-label') ?? btn.textContent ?? '').trim()
+    expect(label.length).toBeGreaterThan(0)
+  }
 })
