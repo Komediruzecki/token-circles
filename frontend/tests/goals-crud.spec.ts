@@ -131,7 +131,9 @@ test.describe('Goals CRUD Operations', () => {
   test('should have add/edit modal with title', async ({ page }) => {
     await openPageAdd(page, 'add-goal-btn')
 
-    await expect(page.getByTestId('goals-modal-title')).toHaveText(/New Goal|Edit Goal/)
+    await expect(page.getByTestId('goals-modal-title')).toHaveText(
+      /New savings goal|Edit savings goal/i
+    )
   })
 
   test('should have form group for goal name', async ({ page }) => {

@@ -335,8 +335,8 @@ test.describe('onboarding wizard', () => {
     })
     await expect(page.getByTestId('bills-header')).toBeVisible()
     await page.getByTestId('bills-tab-subscriptions').click()
-    await expect(page.locator('.page-bills').getByText('Netflix').first()).toBeVisible()
-    await expect(page.locator('.page-bills').getByText('Spotify').first()).toBeVisible()
+    await expect(page.getByTestId('page-bills').getByText('Netflix').first()).toBeVisible()
+    await expect(page.getByTestId('page-bills').getByText('Spotify').first()).toBeVisible()
   })
 
   test('@smoke a file it cannot import opens on the Import page, and setup waits there to go on', async ({

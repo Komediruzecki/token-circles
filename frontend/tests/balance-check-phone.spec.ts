@@ -142,11 +142,12 @@ test.describe('balance checks, at 360 px', () => {
     await expectFingertips(checks, 1)
 
     // The account's own line, and its Balance check.
+    const accountCard = page.getByTestId('account-card')
+    await expect(accountCard).toContainText('Checked 14 Oct')
     const line = page.getByTestId('account-balance-check')
-    await expect(line).toContainText('Last check 14 Oct 2026')
     await expect(line).toContainText('1 check to look at')
     await expectFingertips(line, 1)
-    await expectFits(page.getByTestId('account-card'))
+    await expectFits(accountCard)
     await line.getByTestId('account-balance-check-open').click()
 
     const dialog = page.getByTestId('balance-check')

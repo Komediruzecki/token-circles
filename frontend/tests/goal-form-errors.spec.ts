@@ -118,6 +118,11 @@ async function money(page: Page, amount: number): Promise<string> {
   }, amount)
 }
 
+/** A rounded whole-unit amount as redesigned goal cards write it. */
+async function wholeMoney(page: Page, amount: number): Promise<string> {
+  return (await money(page, Math.round(amount))).replace(/[.,]00(?=\D*$)/, '')
+}
+
 /**
  * Takes out of the Worker's database the goals a case made, whether or not the case got that far:
  * the fixture profile is shared by every spec and outlives a local run. Local-first keeps
@@ -177,8 +182,8 @@ for (const mode of MODES) {
       expect(writes).toEqual([])
       await expect(errorToasts(page)).toHaveCount(0)
       // And each label names its field.
-      await expect(dialog(page).getByLabel('Goal Name', { exact: true })).toHaveValue('Bike')
-      await expect(dialog(page).getByLabel('Target Amount', { exact: true })).toBeFocused()
+      await expect(dialog(page).getByLabel('Goal name', { exact: true })).toHaveValue('Bike')
+      await expect(dialog(page).getByLabel('Target amount', { exact: true })).toBeFocused()
     })
 
     test(`a goal is added, funded, renamed and deleted, and each step names it${cloudSmoke}`, async ({
@@ -195,7 +200,7 @@ for (const mode of MODES) {
       await expect(dialog(page)).toHaveCount(0)
       await expect(toasts(page).getByText(`Added "${name}" to your goals.`)).toBeVisible()
       await expect(card(page, name).getByTestId('goal-progress-target')).toHaveText(
-        await money(page, 1200.5)
+        await wholeMoney(page, 1200.5)
       )
 
       // Add Funds: a blank or zero amount is marked under the amount, and nothing is sent.
@@ -225,28 +230,28 @@ for (const mode of MODES) {
       await expect(
         toasts(page).getByText(`Added ${await money(page, 50.25)} to "${name}".`)
       ).toBeVisible()
-      await expect(card(page, name).getByTestId('goal-progress-current')).toContainText(
-        `${await money(page, 50.25)} of`
+      await expect(card(page, name).getByTestId('goal-progress-current')).toHaveText(
+        await wholeMoney(page, 50.25)
       )
 
       // Renamed: the dialog opens on the goal, and keeps the money already in it.
       await card(page, name).getByTestId('goal-edit-btn').click()
-      await expect(page.getByTestId('goals-modal-title')).toHaveText('Edit Goal')
+      await expect(page.getByTestId('goals-modal-title')).toHaveText('Edit savings goal')
       await expect(nameField(page)).toHaveValue(name)
       await nameField(page).fill(`${name}-renamed`)
       await submit(page)
 
       await expect(dialog(page)).toHaveCount(0)
       await expect(toasts(page).getByText(`Saved your changes to "${name}-renamed".`)).toBeVisible()
-      await expect(
-        card(page, `${name}-renamed`).getByTestId('goal-progress-current')
-      ).toContainText(`${await money(page, 50.25)} of`)
+      await expect(card(page, `${name}-renamed`).getByTestId('goal-progress-current')).toHaveText(
+        await wholeMoney(page, 50.25)
+      )
 
       // Deleted, once it is confirmed.
       await card(page, `${name}-renamed`).getByTestId('goal-delete-btn').click()
       await page.getByTestId('confirm-accept').click()
 
-      await expect(toasts(page).getByText('Goal deleted successfully')).toBeVisible()
+      await expect(toasts(page).getByText(`Deleted "${name}-renamed".`)).toBeVisible()
       await expect(card(page, `${name}-renamed`)).toHaveCount(0)
       await expect(errorToasts(page)).toHaveCount(0)
       expect(errors).toEqual([])

@@ -16,7 +16,7 @@
  */
 import { expect, test } from '@playwright/test'
 import { E2E_BASE } from './e2e-constants'
-import { openQuickEntry } from './test-helpers'
+import { openPageAdd, openQuickEntry } from './test-helpers'
 import type { Locator, Page } from '@playwright/test'
 
 test.use({
@@ -153,8 +153,14 @@ function chip(orb: Locator, name: string): Locator {
 /** Close the orb. It fades out and stays in the page, so "closed" is its overlay taking no taps. */
 async function closeOrb(orb: Locator): Promise<void> {
   await orb.getByRole('button', { name: 'Close' }).tap()
+  await expect(orb).toHaveCount(0)
   await expect
-    .poll(() => orb.evaluate((el) => getComputedStyle(el.parentElement!).pointerEvents))
+    .poll(() =>
+      orb
+        .page()
+        .locator('[role="dialog"][aria-label="Add transaction"]')
+        .evaluate((el) => getComputedStyle(el.parentElement!).pointerEvents)
+    )
     .toBe('none')
 }
 
@@ -177,10 +183,10 @@ test('the orb offers the active profile’s categories after a create and after 
   await expect(page.getByTestId('profile-dropdown-btn')).toContainText('Test')
   await closeSidebar(page)
 
-  // Budgets: a category of this profile's own, beside the defaults it starts with.
-  await goTo(page, 'budgets')
-  await page.getByRole('button', { name: 'Add Category' }).first().click()
-  const modal = page.getByTestId('budgets-category-modal')
+  // Categories: a category of this profile's own, beside the defaults it starts with.
+  await goTo(page, 'categories')
+  await openPageAdd(page, 'add-category-btn')
+  const modal = page.getByTestId('category-modal-overlay')
   await modal.getByPlaceholder('e.g., Food, Rent').fill('Pet food')
   await modal.getByPlaceholder('e.g., food, home, car').fill('food')
   await modal.locator('button[type="submit"]').click()

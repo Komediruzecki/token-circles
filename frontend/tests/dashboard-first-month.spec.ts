@@ -146,7 +146,7 @@ test('waits for entries: setup skipped, a statement imported later opens its mon
   const now = monthBack(0)
   const last = monthBack(1)
   await expect(page.getByTestId('getting-started')).toBeVisible({ timeout: 30000 })
-  await expect(page.getByTestId('dashboard-metric-income')).toBeVisible({ timeout: 30000 })
+  await expect(page.getByTestId('dashboard-metrics')).toBeVisible({ timeout: 30000 })
   await page.waitForTimeout(1000)
   await expect(page.getByTestId('dashboard-empty-month')).toHaveCount(0)
 

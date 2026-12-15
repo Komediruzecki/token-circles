@@ -211,6 +211,7 @@ for (const mode of MODES) {
         const writes = watchWrites(page)
         const swr = page.getByTestId('retirement-input-swr')
         await expect(saveButton(page)).toHaveText('Saved', { timeout: 20_000 })
+        await page.getByTestId('retirement-mode-advanced').click()
 
         await swr.fill('0')
         await saveButton(page).click()
@@ -245,6 +246,7 @@ for (const mode of MODES) {
         await keepPlan(page)
         const writes = watchWrites(page)
         await expect(saveButton(page)).toHaveText('Saved', { timeout: 20_000 })
+        await page.getByTestId('retirement-mode-advanced').click()
         const before = await spendFields(page).count()
 
         await page.getByTestId('retirement-add-lifestyle').click()
@@ -287,35 +289,32 @@ for (const mode of MODES) {
       await submitGoal(page)
 
       for (const [label, said] of [
-        ['Goal Name', 'Give the goal a name.'],
-        ['Target Amount', 'Enter the amount you want to retire with.'],
-        ['Current Age', 'Enter your age as a whole number from 18 to 100.'],
-        ['Retirement Age', 'Enter the age you want to retire at, a whole number from 18 to 100.'],
-        [
-          'Expected Annual Return (%)',
-          'Enter the return you expect each year, like 7, or 0 for none.',
-        ],
+        ['Goal name', 'Give the goal a name.'],
+        ['Target amount', 'Enter the amount you want to retire with.'],
+        ['Current age', 'Enter your age as a whole number from 18 to 100.'],
+        ['Retirement age', 'Enter the age you want to retire at, a whole number from 18 to 100.'],
+        ['Expected return (%)', 'Enter the return you expect each year, like 7, or 0 for none.'],
       ] as const) {
         await expect(field(page, label)).toHaveAttribute('aria-invalid', 'true')
         await expect(field(page, label)).toHaveAccessibleDescription(said)
       }
-      await expect(field(page, 'Goal Name')).toBeFocused()
+      await expect(field(page, 'Goal name')).toBeFocused()
 
-      await field(page, 'Goal Name').fill(`zz-goal-${stamp}`)
-      await field(page, 'Target Amount').fill('0')
-      await field(page, 'Current Age').fill('38')
-      await field(page, 'Retirement Age').fill('60')
-      await field(page, 'Expected Annual Return (%)').fill('25')
+      await field(page, 'Goal name').fill(`zz-goal-${stamp}`)
+      await field(page, 'Target amount').fill('0')
+      await field(page, 'Current age').fill('38')
+      await field(page, 'Retirement age').fill('60')
+      await field(page, 'Expected return (%)').fill('25')
       await submitGoal(page)
 
-      await expect(field(page, 'Goal Name')).not.toHaveAttribute('aria-invalid', 'true')
-      await expect(field(page, 'Target Amount')).toHaveAccessibleDescription(
+      await expect(field(page, 'Goal name')).not.toHaveAttribute('aria-invalid', 'true')
+      await expect(field(page, 'Target amount')).toHaveAccessibleDescription(
         'Enter a target more than zero.'
       )
-      await expect(field(page, 'Expected Annual Return (%)')).toHaveAccessibleDescription(
+      await expect(field(page, 'Expected return (%)')).toHaveAccessibleDescription(
         'Enter a return from 0 to 20.'
       )
-      await expect(field(page, 'Target Amount')).toBeFocused()
+      await expect(field(page, 'Target amount')).toBeFocused()
       expect(writes).toEqual([])
       await expect(errorToasts(page)).toHaveCount(0)
     })
@@ -327,12 +326,12 @@ for (const mode of MODES) {
       const name = `zz-goal-${stamp}`
 
       await openPageAdd(page, 'add-retirement-goal-btn')
-      await field(page, 'Goal Name').fill(name)
-      await field(page, 'Target Amount').fill('750000')
-      await field(page, 'Current Amount').fill('42000,50')
-      await field(page, 'Current Age').fill('38')
-      await field(page, 'Retirement Age').fill('60')
-      await field(page, 'Expected Annual Return (%)').fill('0')
+      await field(page, 'Goal name').fill(name)
+      await field(page, 'Target amount').fill('750000')
+      await field(page, 'Saved so far').fill('42000,50')
+      await field(page, 'Current age').fill('38')
+      await field(page, 'Retirement age').fill('60')
+      await field(page, 'Expected return (%)').fill('0')
       await submitGoal(page)
 
       await expect(dialog(page)).toHaveCount(0)
@@ -343,9 +342,9 @@ for (const mode of MODES) {
 
       // Opened for editing at 0 %, where it used to open at 7 %.
       await card(page, name).getByTestId('retirement-goal-edit-btn').click()
-      await expect(field(page, 'Goal Name')).toHaveValue(name)
-      await expect(field(page, 'Expected Annual Return (%)')).toHaveValue('0')
-      await field(page, 'Goal Name').fill(`${name}-renamed`)
+      await expect(field(page, 'Goal name')).toHaveValue(name)
+      await expect(field(page, 'Expected return (%)')).toHaveValue('0')
+      await field(page, 'Goal name').fill(`${name}-renamed`)
       await submitGoal(page)
 
       await expect(dialog(page)).toHaveCount(0)
@@ -355,7 +354,7 @@ for (const mode of MODES) {
       await card(page, `${name}-renamed`).getByTestId('retirement-goal-delete-btn').click()
       await page.getByTestId('confirm-accept').click()
 
-      await expect(toasts(page).getByText('Goal deleted successfully')).toBeVisible()
+      await expect(toasts(page).getByText(`Deleted "${name}-renamed".`)).toBeVisible()
       await expect(card(page, `${name}-renamed`)).toHaveCount(0)
       await expect(errorToasts(page)).toHaveCount(0)
       expect(errors).toEqual([])
@@ -367,11 +366,11 @@ for (const mode of MODES) {
       const errors = watchErrors(page)
       const name = `zz-gone-${stamp}`
       await openPageAdd(page, 'add-retirement-goal-btn')
-      await field(page, 'Goal Name').fill(name)
-      await field(page, 'Target Amount').fill('500000')
-      await field(page, 'Current Age').fill('40')
-      await field(page, 'Retirement Age').fill('67')
-      await field(page, 'Expected Annual Return (%)').fill('5')
+      await field(page, 'Goal name').fill(name)
+      await field(page, 'Target amount').fill('500000')
+      await field(page, 'Current age').fill('40')
+      await field(page, 'Retirement age').fill('67')
+      await field(page, 'Expected return (%)').fill('5')
       await submitGoal(page)
       await expect(card(page, name)).toBeVisible()
       const goals = (
@@ -385,7 +384,7 @@ for (const mode of MODES) {
       expect(id, 'the goal just added').toBeDefined()
 
       await card(page, name).getByTestId('retirement-goal-edit-btn').click()
-      await field(page, 'Goal Name').fill(`${name}-renamed`)
+      await field(page, 'Goal name').fill(`${name}-renamed`)
       await deleteElsewhere(page, mode, `/api/retirement-goals/${id}`)
       await submitGoal(page)
 
@@ -394,7 +393,7 @@ for (const mode of MODES) {
         'Retirement goal not found'
       )
       await expect(dialog(page)).toBeVisible()
-      await expect(field(page, 'Goal Name')).toHaveValue(`${name}-renamed`)
+      await expect(field(page, 'Goal name')).toHaveValue(`${name}-renamed`)
       await expect(errorToasts(page)).toHaveCount(0)
       expect(errors).toEqual([])
     })

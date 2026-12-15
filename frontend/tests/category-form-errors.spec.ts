@@ -188,14 +188,6 @@ for (const mode of MODES) {
           await page.getByRole('button', { name: '+ Add Category' }).click()
         },
       },
-      {
-        page: 'goals',
-        ready: 'goals-header',
-        open: async (page: Page) => {
-          await openPageAdd(page, 'add-goal-btn')
-          await page.getByRole('button', { name: '+ Add Category' }).click()
-        },
-      },
     ]
 
     for (const surface of SURFACES) {

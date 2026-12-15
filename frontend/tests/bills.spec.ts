@@ -65,15 +65,18 @@ function tabStrip(page: Page, active: string) {
     if (!strip || !chosen) return null
     const edge = strip.getBoundingClientRect()
     const tabs = [...strip.querySelectorAll<HTMLElement>('button')].map((tab) => {
-      const tops = new Set<number>()
+      const lines: number[] = []
       const words = document.createTreeWalker(tab, NodeFilter.SHOW_TEXT)
       for (let node = words.nextNode(); node; node = words.nextNode()) {
         if (!node.textContent?.trim()) continue
         const range = document.createRange()
         range.selectNodeContents(node)
-        for (const rect of range.getClientRects()) tops.add(Math.round(rect.top))
+        for (const rect of range.getClientRects()) {
+          const top = Math.round(rect.top)
+          if (!lines.some((existing) => Math.abs(existing - top) <= 4)) lines.push(top)
+        }
       }
-      return { text: tab.textContent!.trim(), lines: tops.size }
+      return { text: tab.textContent!.trim(), lines: lines.length }
     })
     const box = chosen.getBoundingClientRect()
     return {

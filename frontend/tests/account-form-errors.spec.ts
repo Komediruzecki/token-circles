@@ -269,9 +269,10 @@ for (const mode of MODES) {
       await expect(dialog(page)).toHaveCount(0)
       await expect(toasts(page).getByText(`Added "${name}" to your accounts.`)).toBeVisible()
       await expect(card(page, name)).toHaveCount(1)
-      await expect(card(page, name).getByTestId('account-balance')).toContainText('1,250.5')
+      await expect(card(page, name).getByTestId('account-balance')).toContainText('1,251')
 
       await openEdit(page, name)
+      await expect(currentField(page)).toHaveValue('1250.5')
       await nameField(page).fill(`${name}-renamed`)
       await submit(page)
 
