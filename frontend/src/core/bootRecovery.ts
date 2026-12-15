@@ -155,7 +155,7 @@ export function isChunkLoadError(err: unknown): boolean {
  */
 export function recoverFromChunkError(err: unknown): boolean {
   if (!isChunkLoadError(err)) return false
-  if (REDESIGN_CAN_OPEN && failedWhileHeld(err)) return false
+  if (failedWhileHeld(err)) return false
   if (recoveryInFlight()) return true
   if (hasReloadedThisSession()) return false
   reloadForNewBuild()

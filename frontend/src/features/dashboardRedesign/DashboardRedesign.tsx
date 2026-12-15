@@ -46,6 +46,7 @@ import { signalPageReady } from '../../core/pageTransition'
 import { gatedSource, refetchOnActive } from '../../core/pageVisibility'
 import { usePeriod } from '../../core/periodStore'
 import { activeIsTotalsOnly } from '../../core/profileAccess'
+import { adoptBrowserGoal } from '../../core/savingsGoal'
 import { localToday, monthPeriod, periodsEqual, toRange, toYYYYMM } from '../../utils/period'
 import { daysToDue, dueDateLabel, dueInWords, nextDue } from '../billDue'
 import {
@@ -102,6 +103,12 @@ export default function DashboardRedesign() {
   const state = useAppState()
   const { period, setPeriod, helpers } = usePeriod()
   const guidance = useGuidance('dashboard')
+
+  // A goal this browser kept before goals were the profile's moves to the first profile here.
+  createEffect(() => {
+    const view = guidance()
+    if (view) void adoptBrowserGoal(view)
+  })
 
   const [focus, setFocusSignal] = createSignal<DashboardFocus>(loadInitialFocus())
   const [summaryMetric, setSummaryMetricSignal] =

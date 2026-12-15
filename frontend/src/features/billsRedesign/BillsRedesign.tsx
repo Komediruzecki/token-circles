@@ -868,6 +868,7 @@ export default function BillsRedesign() {
                           <button
                             type="button"
                             class={shell.ctrlBtn}
+                            data-test-id="scan-subscriptions-btn"
                             onClick={() => setShowScan(true)}
                           >
                             Scan transactions
@@ -875,6 +876,7 @@ export default function BillsRedesign() {
                           <button
                             type="button"
                             class={shell.ctrlBtn}
+                            data-test-id="browse-catalog-btn"
                             onClick={() => setShowCatalog(true)}
                           >
                             Browse catalog

@@ -76,6 +76,7 @@
 .advGrid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
   gap: 10px;
   padding-top: 10px;
   border-top: 1px solid var(--border);
@@ -142,6 +143,69 @@
   font-size: 12px;
   font-variant-numeric: tabular-nums;
   color: var(--text-secondary);
+}
+
+.lifestylesSection {
+  margin: 12px 0 0;
+  padding: 12px 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+  min-width: 0;
+}
+
+.lifestylesLegend {
+  padding: 0;
+  margin-bottom: 8px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.lifestyleList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.lifestyleRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 0.85fr) auto;
+  align-items: start;
+  gap: 6px;
+}
+
+.lifestyleField {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.removeLifestyleBtn {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+}
+
+.removeLifestyleBtn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.addLifestyleBtn {
+  margin-top: 8px;
 }
 
 .saveFull {
@@ -437,6 +501,11 @@
   }
 
   .iconAction {
+    width: 44px;
+    height: 44px;
+  }
+
+  .removeLifestyleBtn {
     width: 44px;
     height: 44px;
   }

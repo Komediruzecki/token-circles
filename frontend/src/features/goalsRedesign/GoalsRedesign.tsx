@@ -190,6 +190,7 @@ export default function GoalsRedesign() {
           : []
       )
     } catch (err) {
+      console.error('Failed to load goals:', err)
       setLoadError(plainMessage(err, "Couldn't load your savings goals. Try again."))
     } finally {
       setLoading(false)
@@ -693,19 +694,26 @@ export default function GoalsRedesign() {
                                 </span>
                               </div>
 
-                              <div class={styles.goalMeta}>
+                              <div
+                                class={styles.goalMeta}
+                                data-test-id={
+                                  goal.target_date && !isWarm() && (reached() || monthly() === 0)
+                                    ? 'goal-date'
+                                    : undefined
+                                }
+                              >
                                 <Show
                                   when={!reached()}
                                   fallback={
                                     goal.target_date
-                                      ? `Target ${formatDate(goal.target_date)}`
+                                      ? `Due ${formatDate(goal.target_date)}`
                                       : 'Target reached'
                                   }
                                 >
                                   {monthly() > 0
                                     ? `${wholeMoney(monthly())} / mo · Projected ${monthLabelFromNow(monthsNeeded() ?? 0)}`
                                     : goal.target_date
-                                      ? `Target ${formatDate(goal.target_date)}`
+                                      ? `Due ${formatDate(goal.target_date)}`
                                       : 'No monthly pace set'}
                                 </Show>
                               </div>
