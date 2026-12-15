@@ -14,6 +14,7 @@ import {
 import { BUDGET_MESSAGES, checkBudgetCreate } from '../../../shared/budgetSchema';
 import { addCalendarMonths } from '../../../shared/calendarMonths';
 import { checkTagCreate, clashingTagName, defaultTagColor } from '../../../shared/tagSchema';
+import { LOAN_ROLES } from '../../../shared/peopleLedger';
 
 // Write tools: append plus curate. No arbitrary update or delete -- an agent should be able to
 // add rows and to act on its own analysis, and its mistakes should stay additive and reversible
@@ -69,6 +70,17 @@ defineTool({
             categoryName: z.string().max(200).optional().describe('Existing categories only.'),
             beneficiary: z.string().max(200).optional(),
             notes: z.string().max(1000).optional(),
+            personName: z
+              .string()
+              .max(120)
+              .optional()
+              .describe('Optional person name when the category holds loans.'),
+            loanRole: z
+              .enum(LOAN_ROLES)
+              .optional()
+              .describe(
+                'Optional loan role (lent, borrowed, repaid) when the category holds loans.'
+              ),
           })
         )
         .min(1)
@@ -119,6 +131,8 @@ defineTool({
       category: 6,
       beneficiary: 7,
       notes: 8,
+      person: 9,
+      loan_role: 10,
     };
     const rows = args.transactions.map((t) => [
       t.date,
@@ -130,6 +144,8 @@ defineTool({
       t.categoryName ?? '',
       t.beneficiary ?? '',
       t.notes ?? '',
+      t.personName ?? '',
+      t.loanRole ?? '',
     ]);
 
     const tokenId = c.get('token')?.tokenId;
@@ -222,14 +238,16 @@ defineTool({
     if (args.categoryId === undefined && !args.addTagIds?.length) {
       throw new HttpError(400, 'Provide categoryId, addTagIds, or both.');
     }
+    let targetCatHoldsLoans = false;
     if (args.categoryId !== undefined) {
-      const owned = await db.first(
+      const owned = await db.first<{ holds_loans: number | null }>(
         c.env.DB,
-        'SELECT 1 AS ok FROM categories WHERE id = ? AND profile_id = ?',
+        'SELECT holds_loans FROM categories WHERE id = ? AND profile_id = ?',
         args.categoryId,
         profileId
       );
       if (!owned) throw new HttpError(403, 'That category does not belong to this profile.');
+      targetCatHoldsLoans = Boolean(owned.holds_loans);
     }
     for (const tagId of args.addTagIds ?? []) {
       const owned = await db.first(
@@ -244,14 +262,12 @@ defineTool({
     const placeholders = args.transactionIds.map(() => '?').join(',');
     let updated = 0;
     if (args.categoryId !== undefined) {
-      const res = await db.run(
-        c.env.DB,
-        `UPDATE transactions SET category_id = ?
-          WHERE profile_id = ? AND id IN (${placeholders})`,
-        args.categoryId,
-        profileId,
-        ...args.transactionIds
-      );
+      const sql = targetCatHoldsLoans
+        ? `UPDATE transactions SET category_id = ?
+            WHERE profile_id = ? AND id IN (${placeholders})`
+        : `UPDATE transactions SET category_id = ?, person_id = NULL, loan_role = NULL
+            WHERE profile_id = ? AND id IN (${placeholders})`;
+      const res = await db.run(c.env.DB, sql, args.categoryId, profileId, ...args.transactionIds);
       updated = res.meta.changes ?? 0;
       // Savings goals track category totals; the transactions routes recalc after any category
       // change, and skipping it here would leave goals stale in a way nothing surfaces.

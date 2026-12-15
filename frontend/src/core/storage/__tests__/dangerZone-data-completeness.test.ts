@@ -4,6 +4,7 @@ import { routeApiRequest } from '../localApiRouter.js'
 
 const PROFILE_STORES = [
   'transactions',
+  'people',
   'categories',
   'accounts',
   'budgets',
@@ -76,6 +77,7 @@ async function seedProfile(profileId: number) {
       category_id: base + 1,
       account_id: base + 2,
       name: `${store} ${profileId}`,
+      ...(store === 'people' ? { name_key: `${store} ${profileId}`.toLowerCase(), note: '' } : {}),
       created_at: '2026-07-01',
     })
   }

@@ -31,7 +31,7 @@ const HASH_ALIASES: Record<string, PageName> = {
  * `#import/bank` is Import at its Bank Imports tab (shared/importRoute.ts). The page reads the
  * rest of the path itself.
  */
-const PAGES_WITH_PATHS = new Set<string>(['loans', 'progress', 'import'])
+const PAGES_WITH_PATHS = new Set<string>(['loans', 'progress', 'import', 'people'])
 
 /** The route a fragment names, with or without its '#' and query: `#reset-password?token=…`. */
 export function hashRouteName(rawHash: string): string {

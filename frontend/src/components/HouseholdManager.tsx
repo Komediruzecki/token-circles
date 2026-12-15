@@ -577,16 +577,21 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
               automatically net internal pairs to zero.
             </p>
           </div>
-          <Show when={transferProfiles().length >= 2}>
-            <button
-              type="button"
-              class={styles.btnPrimary}
-              data-test-id="open-cross-transfer-btn"
-              onClick={() => void openTransferModal()}
-            >
-              Record cross-profile transfer
-            </button>
-          </Show>
+          <div class={styles.inlineForm}>
+            <a href="#people" class={styles.btnSecondary} data-test-id="household-open-people-link">
+              Open Who owes whom
+            </a>
+            <Show when={transferProfiles().length >= 2}>
+              <button
+                type="button"
+                class={styles.btnPrimary}
+                data-test-id="open-cross-transfer-btn"
+                onClick={() => void openTransferModal()}
+              >
+                Record cross-profile transfer
+              </button>
+            </Show>
+          </div>
         </div>
 
         <Show

@@ -43,6 +43,8 @@ describe('a new transaction', () => {
         exchange_rate: 1,
         notes: '',
         means_of_payment: '',
+        person_id: null,
+        loan_role: null,
       },
     })
   })

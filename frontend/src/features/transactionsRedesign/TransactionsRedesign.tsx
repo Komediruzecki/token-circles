@@ -30,6 +30,7 @@ import {
   untrack,
 } from 'solid-js'
 import { formatDate, formatMoment } from '../../../../shared/dateFormat'
+import { personNameKey } from '../../../../shared/peopleLedger'
 import { parseTransactionFilterHash } from '../../../../shared/transactionFilterUrl'
 import { isUncategorised } from '../../../../shared/uncategorised'
 import AutoCategorizeModal from '../../components/AutoCategorizeModal'
@@ -88,6 +89,7 @@ import {
   groupTransactionsByDate,
 } from './transactionGrouping'
 import styles from './TransactionsRedesign.module.css'
+import type { LoanRole } from '../../../../shared/peopleLedger'
 import type { TransactionFilterParams } from '../../../../shared/transactionFilterUrl'
 import type { Category, Receipt, Tag, Transaction } from '../../types/models'
 import type { TransactionFormValues } from '../transactionForm'
@@ -259,6 +261,7 @@ export default function TransactionsRedesign() {
   const [tags, setTags] = createSignal<
     Array<{ id: number; name: string; color: string; profile_id?: number }>
   >([])
+  const [people, setPeople] = createSignal<Array<{ id: number; name: string }>>([])
 
   const [selectedCategories, setSelectedCategories] = createSignal<number[]>([])
   const [selectedTags, setSelectedTags] = createSignal<number[]>([])
@@ -324,7 +327,7 @@ export default function TransactionsRedesign() {
     revokePreviewUrl()
   }
 
-  const saveTransaction = async (values: TransactionFormValues): Promise<boolean> => {
+  const saveTransaction = async (values: TransactionFormValues): Promise<'saved' | 'cancelled'> => {
     const mode = drawerMode()
     const editingRow = mode === 'edit' ? drawerTx() : null
     const txId = editingRow ? editingRow.id : null
@@ -334,10 +337,65 @@ export default function TransactionsRedesign() {
     const hadReconciled = reconciledAtOpen
     const file = selectedFile()
     const body = transactionBody(values)
+    const chosenCat =
+      values.type !== 'transfer' && values.category_id !== null
+        ? formCategories().find((c) => c.id === values.category_id)
+        : undefined
+    const targetIsLoan = Boolean(chosenCat?.holds_loans)
+
+    // Confirm when moving an existing loan row to an ordinary category (clears person + loan_role).
+    if (editingRow) {
+      const wasLoan =
+        Boolean(editingRow.category_holds_loans) ||
+        (editingRow.person_id !== null && editingRow.person_id !== undefined) ||
+        (editingRow.loan_role !== null && editingRow.loan_role !== undefined) ||
+        Boolean(
+          editingRow.category_id !== null &&
+          editingRow.category_id !== undefined &&
+          categoryById().get(editingRow.category_id)?.holds_loans
+        )
+      if (wasLoan && !targetIsLoan) {
+        const confirmed = await showConfirm(
+          'Moving this row out of a loan category will clear its person and loan role, and it will count in totals again.',
+          {
+            title: 'Move out of loans?',
+            confirmText: 'Move row',
+          }
+        )
+        if (!confirmed) return 'cancelled'
+      }
+    }
+
+    if (!targetIsLoan) {
+      body.person_id = null
+      body.loan_role = null
+    }
 
     let tagsSaved: boolean
     try {
       tagsSaved = await asOneWrite(async () => {
+        if (
+          targetIsLoan &&
+          (body.person_id === null || body.person_id === undefined) &&
+          values.person_name.trim()
+        ) {
+          const typedName = values.person_name.trim()
+          const match = people().find((p) => personNameKey(p.name) === personNameKey(typedName))
+          if (match) {
+            body.person_id = match.id
+          } else {
+            const createdPerson = await api.createPerson({ name: typedName })
+            body.person_id = createdPerson.id
+            setPeople((prev) =>
+              prev.some((p) => p.id === createdPerson.id)
+                ? prev
+                : [...prev, { id: createdPerson.id, name: createdPerson.name }].sort((a, b) =>
+                    a.name.localeCompare(b.name)
+                  )
+            )
+          }
+        }
+
         let savedId: number
         if (txId !== null) {
           savedId = txId
@@ -402,15 +460,15 @@ export default function TransactionsRedesign() {
     if (values.account_id !== null) {
       localStorage.setItem(lastAccountKey(), String(values.account_id))
     }
-    return tagsSaved
+    return 'saved'
   }
 
-  const txForm = createForm<TransactionFormValues, boolean>({
+  const txForm = createForm<TransactionFormValues, 'saved' | 'cancelled'>({
     initial: blankTransaction(null),
     check: (values) => checkTransactionForm(values, openedRow),
     send: (values) => saveTransaction(values),
-    saved: () => {
-      closeDrawer()
+    saved: (outcome) => {
+      if (outcome !== 'cancelled') closeDrawer()
     },
     failure: TRANSACTION_FORM_MESSAGES.failure,
   })
@@ -781,6 +839,27 @@ export default function TransactionsRedesign() {
           if (asked !== openReviewsAsked) return
           if (openReviewsShownFor !== profileVer) setOpenReviewCount(0)
         })
+    }
+  )
+
+  const loadPeople = async () => {
+    try {
+      const summary = await api.getPeople()
+      setPeople(
+        (summary.people ?? [])
+          .map((p) => ({ id: p.id, name: p.name }))
+          .sort((a, b) => a.name.localeCompare(b.name))
+      )
+    } catch {
+      setPeople([])
+    }
+  }
+
+  refetchOnActive(
+    'transactions',
+    () => [state.profileVersion, entityVersion('people')],
+    () => {
+      void loadPeople()
     }
   )
   refetchOnActive(
@@ -1313,6 +1392,30 @@ export default function TransactionsRedesign() {
       setMobileSelectMode(false)
     } catch {
       toast('Failed to update tags', 'error')
+    }
+  }
+
+  const handleBulkMarkAsLoan = async (params: {
+    person_id?: number | null
+    person_name?: string | null
+    loan_role?: LoanRole | null
+  }) => {
+    const ids = selectedTransactions()
+    if (ids.length === 0) return
+    try {
+      const res = await api.markTransactionsAsLoan({ ids, ...params })
+      const noun = res.updated === 1 ? 'row' : 'rows'
+      toast(
+        res.person_name
+          ? `Marked ${res.updated} ${noun} as loan rows for ${res.person_name}.`
+          : `Marked ${res.updated} ${noun} as loan rows.`,
+        'success'
+      )
+      setSelectedTransactions([])
+      setMobileSelectMode(false)
+    } catch (error) {
+      toast(plainMessage(error, "Couldn't mark selected rows as loans."), 'error')
+      throw error
     }
   }
 
@@ -2345,6 +2448,7 @@ export default function TransactionsRedesign() {
         mobileSelectMode={mobileSelectMode()}
         categories={activeCategories()}
         tags={ownTags()}
+        people={people()}
         onClearSelection={() => setSelectedTransactions([])}
         onExitMobileSelectMode={() => setMobileSelectMode(false)}
         onDeleteSelected={() => {
@@ -2359,6 +2463,7 @@ export default function TransactionsRedesign() {
         }}
         onApplyTags={handleBulkApplyTags}
         onCreateTag={createTagInline}
+        onMarkAsLoan={handleBulkMarkAsLoan}
       />
 
       {/* Main ledger / list panel */}
@@ -2798,6 +2903,7 @@ export default function TransactionsRedesign() {
             readOnlyReason={lockedHint()}
             txForm={txForm}
             filteredCategories={filteredFormCategories()}
+            people={people()}
             formAccounts={formAccounts()}
             accountsAreIn={accountsAreIn()}
             accountsFailed={accountsFailed()}
@@ -2827,6 +2933,9 @@ export default function TransactionsRedesign() {
             onChooseType={(next) => {
               txForm.set('type', next)
               txForm.set('category_id', null)
+              txForm.set('person_id', null)
+              txForm.set('person_name', '')
+              txForm.set('loan_role', null)
             }}
             onDuplicate={openDuplicateDrawer}
             onDelete={handleDeleteFromDrawer}

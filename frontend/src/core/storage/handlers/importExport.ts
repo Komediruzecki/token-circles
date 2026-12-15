@@ -26,6 +26,7 @@ import {
   prevMonth,
   targetProfileIdsFromHeaders,
 } from './helpers'
+import { computeLocalPeopleLoansNetWorth } from './people'
 import { filterTransactionsByTag, tagIdFromQuery } from './tagFilter'
 import type { RowEffect } from '../../../../../shared/balanceAnchors'
 import type { ExportKind } from '../../../../../shared/exportColumns'
@@ -152,6 +153,7 @@ export async function exportByType(
 /** The kinds of rows a restore writes, as the Worker counts them in `rows_restored`. */
 const RESTORED_ROWS = [
   'categories',
+  'people',
   'accounts',
   'loans',
   'tags',
@@ -387,6 +389,7 @@ export async function dashboardMain(query: URLSearchParams): Promise<Response> {
 
     const upcomingBills = await dashboardUpcomingBills()
     const dataScope = computeLocalDataScope(cats, nettedCurrentTxns, includeExcluded)
+    const peopleLoans = await computeLocalPeopleLoansNetWorth(adapter.getCurrentProfileIds())
 
     return json({
       totalIncome: currentIncome,
@@ -400,6 +403,7 @@ export async function dashboardMain(query: URLSearchParams): Promise<Response> {
       momExpenseDelta: windowed ? null : currentExpense - prevExpense,
       momBalanceDelta,
       ...(dataScope ? { dataScope } : {}),
+      ...(peopleLoans ? { peopleLoans } : {}),
     })
   } catch (err) {
     return json({ error: (err as Error).message }, 500)
@@ -630,10 +634,13 @@ export async function dashboardNetWorth(): Promise<Response> {
       }
     })
 
+    const peopleLoans = await computeLocalPeopleLoansNetWorth(adapter.getCurrentProfileIds())
+
     return json({
       totalNetWorth: Math.round(totalNetWorth * 100) / 100,
       accounts: accts,
       timeline,
+      ...(peopleLoans ? { peopleLoans } : {}),
     })
   } catch (err) {
     return json({ error: (err as Error).message }, 500)

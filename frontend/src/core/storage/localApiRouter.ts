@@ -188,6 +188,11 @@ const routes: RouteDef[] = [
     handler: dispatch({ GET: () => h.transactionsSummary() }),
   },
   {
+    pattern: /^\/transactions\/mark-loan$/,
+    methods: ['POST'],
+    handler: dispatch({ POST: (ctx) => h.transactionsMarkLoan(ctx.body, ctx.headers) }),
+  },
+  {
     pattern: /^\/transactions$/,
     methods: ['GET', 'POST', 'DELETE'],
     handler: dispatch({
@@ -974,6 +979,40 @@ const routes: RouteDef[] = [
     pattern: /^\/counterparties$/,
     methods: ['GET'],
     handler: dispatch({ GET: () => h.getCounterparties() }),
+  },
+
+  // ── People Ledger ("Who owes whom") ──
+  {
+    pattern: /^\/people$/,
+    methods: ['GET', 'POST'],
+    handler: dispatch({
+      GET: (ctx) => h.peopleList(ctx.headers),
+      POST: (ctx) => h.peopleCreate(ctx.body, ctx.headers),
+    }),
+  },
+  // Literal path before /people/(\d+)/rows so unnamed is never shadowed.
+  {
+    pattern: /^\/people\/unnamed\/rows$/,
+    methods: ['GET'],
+    handler: dispatch({ GET: (ctx) => h.peopleUnnamedRows(ctx.headers) }),
+  },
+  {
+    pattern: /^\/people\/(\d+)\/rows$/,
+    methods: ['GET'],
+    handler: dispatch({ GET: (ctx) => h.peopleGetRows(ctx.params, ctx.headers) }),
+  },
+  {
+    pattern: /^\/people\/(\d+)\/merge$/,
+    methods: ['POST'],
+    handler: dispatch({ POST: (ctx) => h.peopleMerge(ctx.params, ctx.body, ctx.headers) }),
+  },
+  {
+    pattern: /^\/people\/(\d+)$/,
+    methods: ['PUT', 'DELETE'],
+    handler: dispatch({
+      PUT: (ctx) => h.peopleUpdate(ctx.params, ctx.body, ctx.headers),
+      DELETE: (ctx) => h.peopleDelete(ctx.params, ctx.headers),
+    }),
   },
 
   // ── Portfolio ──

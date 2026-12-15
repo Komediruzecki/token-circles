@@ -269,11 +269,15 @@ export interface ImportSummary {
    */
   toCheck?: number
   /**
-   * Categories the rows filed under as Excluded from totals that still count in totals, each with
-   * Turn it on (shared/importPlan.ts, excluded_counted). The import never changes a category
-   * itself; the card offers the switch.
+   * Categories the rows filed under as Excluded from totals or Money lent or borrowed whose
+   * stored category switch is still off (excluded_counted / loan_not_marked).
    */
   excluded?: ImportIssue[]
+  /**
+   * Loan rows imported without a person name ("N loan rows have no name yet. Name them in Who owes whom.").
+   */
+  unnamedLoanRows?: number
+  unnamedLoanMessage?: string
   /**
    * Rows it left out because each is dated inside a checked period, by the check they wait at,
    * each with Import anyway and Skip (L4a, shared/checkedPeriod.ts).
@@ -283,13 +287,34 @@ export interface ImportSummary {
 
 /**
  * The findings of an import's answer that offer Turn it on: a category set to Excluded from totals
- * in the import that counts in totals (shared/importPlan.ts, excluded_counted).
+ * or Money lent or borrowed in the import whose stored switch is off (excluded_counted, loan_not_marked).
  */
 export function excludedToTurnOn(issues: unknown): ImportIssue[] {
   if (!Array.isArray(issues)) return []
   return (issues as ImportIssue[]).filter(
-    (issue) => issue?.kind === 'excluded_counted' && issue.action?.method === 'PUT'
+    (issue) =>
+      (issue?.kind === 'excluded_counted' || issue?.kind === 'loan_not_marked') &&
+      issue.action?.method === 'PUT'
   )
+}
+
+/** Unnamed loan rows summary from the import response, if any. */
+export function unnamedLoansOf(
+  issues: unknown,
+  count: unknown
+): { count: number; message: string } | null {
+  const n = typeof count === 'number' && Number.isFinite(count) && count > 0 ? count : 0
+  const issue = Array.isArray(issues)
+    ? (issues as ImportIssue[]).find((found) => found?.kind === 'unnamed_loan_rows')
+    : undefined
+  const total = n || (issue?.rows?.length ?? 0)
+  if (total <= 0) return null
+  const message =
+    issue?.message ||
+    (total === 1
+      ? '1 loan row has no name yet. Name it in Who owes whom.'
+      : `${total} loan rows have no name yet. Name them in Who owes whom.`)
+  return { count: total, message }
 }
 
 /**
@@ -319,21 +344,39 @@ export function isTurnOnAction(action: unknown): action is ImportIssueAction {
     return false
   }
   if (!body || typeof body !== 'object' || Array.isArray(body)) return false
-  const keys = Object.keys(body)
-  return (
+  const record = body as Record<string, unknown>
+  const keys = Object.keys(record)
+  if (
     keys.length === 1 &&
     keys[0] === 'exclude_from_totals' &&
-    (body as Record<string, unknown>).exclude_from_totals === true
-  )
+    record.exclude_from_totals === true
+  ) {
+    return true
+  }
+  if (
+    keys.length === 2 &&
+    record.holds_loans === true &&
+    record.exclude_from_totals === true &&
+    keys.every((k) => k === 'holds_loans' || k === 'exclude_from_totals')
+  ) {
+    return true
+  }
+  return false
 }
 
 /**
  * Runs the action a finding offers, through the route it names: Turn it on saves the category's
- * "Exclude from totals & charts" switch. Any other action is refused before a request goes out.
+ * "Exclude from totals & charts" (and "Holds money lent or borrowed" for loan findings) switch.
+ * Any other action is refused before a request goes out.
  * Throws the route's refusal, or the page's own.
  */
 export async function runFindingAction(action: ImportIssueAction): Promise<void> {
   if (!isTurnOnAction(action)) throw new ApiError(400, FINDING_ACTION_REFUSED)
+  const record = action.body as Record<string, unknown>
+  if (record.holds_loans === true) {
+    await apiPut(action.path, { holds_loans: true, exclude_from_totals: true })
+    return
+  }
   await apiPut(action.path, { exclude_from_totals: true })
 }
 
@@ -640,7 +683,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
   const [bankCategories, setBankCategories] = createSignal<string[]>([])
   // The profile's categories with their types: a hint for the types Map columns gives a sheet.
   const [knownCategories, setKnownCategories] = createSignal<
-    Array<{ name: string; type: string | null }>
+    Array<{ name: string; type: string | null; holds_loans?: boolean }>
   >([])
 
   // Column mapping
@@ -1833,7 +1876,9 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
    * the list answers for every profile in the household. Throws when the list can't be read, so
    * no row is filed by a guess; no answer at all keeps apiFetch's own words (offline, out of reach).
    */
-  const importCategoryList = async (): Promise<Array<{ name: string; type: string | null }>> => {
+  const importCategoryList = async (): Promise<
+    Array<{ name: string; type: string | null; holds_loans?: boolean }>
+  > => {
     const headers = profileHeaders()
     const profileId = Number(headers['X-Profile-Id'])
     const res = await apiFetch('/api/categories', { headers })
@@ -1848,6 +1893,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
       .map((c: Record<string, unknown>) => ({
         name: c.name as string,
         type: typeof c.type === 'string' ? c.type : null,
+        holds_loans: Boolean(c.holds_loans),
       }))
   }
 
@@ -2701,6 +2747,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
       }
       const idOf = (name: string) => bankAccounts().find((a) => a.name === name)?.id ?? null
 
+      const unnamedLoans = unnamedLoansOf(data.issues, data.unnamed_loan_rows)
       opts.onImported?.({
         imported: importedCount,
         skipped: invalidSkipped,
@@ -2714,6 +2761,8 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
         mirrored: mirroredAfterImport(data.issues, linkedCount, toCheck),
         toCheck,
         excluded: excludedToTurnOn(data.issues),
+        unnamedLoanRows: unnamedLoans?.count,
+        unnamedLoanMessage: unnamedLoans?.message,
         waiting: waitingOf(data.waiting_at_checks),
         statements: statementRows.map((row) => ({
           bankId: row.bankId as BankId,

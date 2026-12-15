@@ -27,6 +27,7 @@ export interface CounterpartyDetailDrawerProps {
   periodLabel: string
   dateRange: CounterpartyDateRange | null
   accountNameById: ReadonlyMap<number, string>
+  matchedPersonId?: number | null
   savingGroup: boolean
   onClose: () => void
   onAssignGroup: (group: CounterpartyOverride) => void
@@ -222,6 +223,20 @@ export default function CounterpartyDetailDrawer(props: CounterpartyDetailDrawer
         <div class={styles.drawerTxSection}>
           <div class={styles.drawerSectionHead}>
             <span class={styles.drawerSectionLabel}>Recent transactions</span>
+            <Show when={props.matchedPersonId}>
+              {(personId) => (
+                <a
+                  href={`#people/${personId()}`}
+                  class={shell.inlineLink}
+                  data-test-id="cp-drawer-person-link"
+                  onClick={() => {
+                    props.onClose()
+                  }}
+                >
+                  Open in Who owes whom
+                </a>
+              )}
+            </Show>
             <a
               href={allEntriesHref()}
               class={styles.allEntriesLink}

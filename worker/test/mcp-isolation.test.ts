@@ -58,6 +58,10 @@ const ARGS: Record<string, Record<string, unknown>> = {
   categorize_transactions: { transactionIds: [97001], categoryId: 97002 },
   upsert_tag_rule: { tagName: 't', name: 'r', criteria: {} },
   upsert_budget: { categoryId: 97002, amount: 10, startDate: '2026-04-01' },
+  list_people: {},
+  get_person_rows: { unnamed: true },
+  mark_loan_rows: { transactionIds: [97001], personName: 'Ana', dryRun: false },
+  merge_people: { sourcePersonId: 1, intoPersonId: 2, dryRun: false },
 };
 
 async function callAsB(name: string, args: Record<string, unknown>): Promise<any> {

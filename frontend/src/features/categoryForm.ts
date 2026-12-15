@@ -53,6 +53,8 @@ export interface CategoryFormValues {
   essential: boolean
   /** Exclude transactions in this category from income/expense totals and charts. */
   exclude_from_totals: boolean
+  /** Holds money lent or borrowed; keeps exclude_from_totals on and feeds Who owes whom. */
+  holds_loans: boolean
 }
 
 /** A category as a page holds one, to open it for editing. */
@@ -65,6 +67,7 @@ export interface EditableCategory {
   kind?: string | null
   essential?: boolean | number | null
   exclude_from_totals?: boolean | number | null
+  holds_loans?: boolean | number | null
   parent_id?: number | null
 }
 
@@ -93,6 +96,8 @@ export type CategoryForm = Form<CategoryFormValues> & {
   chooseKind: (kind: string) => void
   /** Ticks or clears "Needed every month". */
   chooseEssential: (essential: boolean) => void
+  /** Ticks or clears "Holds money lent or borrowed", keeping exclude_from_totals on when ticked. */
+  chooseHoldsLoans: (holdsLoans: boolean) => void
   /** The kind the app goes by while none is stored: the empty choice of the Kind field. */
   guessed: () => Kind | null
   /**
@@ -107,6 +112,7 @@ interface Stored {
   kind: Kind | null
   essential: boolean | null
   excludeFromTotals: boolean
+  holdsLoans: boolean
 }
 
 export function createCategoryForm(options: CategoryFormOptions): CategoryForm {
@@ -118,11 +124,12 @@ export function createCategoryForm(options: CategoryFormOptions): CategoryForm {
     kind: '',
     essential: kindIsEssential(null),
     exclude_from_totals: false,
+    holds_loans: false,
   }
   /** What an edit opened with: a value still the same is not checked. Null for a new category. */
   let opened: CategoryFormValues | null = null
   /** What the category being edited has stored. Nothing, for a new one. */
-  let stored: Stored = { kind: null, essential: null, excludeFromTotals: false }
+  let stored: Stored = { kind: null, essential: null, excludeFromTotals: false, holdsLoans: false }
   /** The parent of the category being edited, which the kind's guess can go by. */
   let parentId: number | null = null
   /** Whether the person changed "Needed every month" in this dialog. */
@@ -150,7 +157,8 @@ export function createCategoryForm(options: CategoryFormOptions): CategoryForm {
       icon: values.icon.trim() || null,
     }
     if (!options.kinds) return body
-    body.exclude_from_totals = values.exclude_from_totals
+    body.holds_loans = values.holds_loans
+    body.exclude_from_totals = values.holds_loans ? true : values.exclude_from_totals
     // Another type takes neither, and an edit that changes the type clears both on the server.
     if (values.type !== 'expense') return opened ? body : { ...body, kind: null, essential: null }
     const kind = readKind(values.kind)
@@ -184,6 +192,7 @@ export function createCategoryForm(options: CategoryFormOptions): CategoryForm {
     kind: stored.kind,
     essential: stored.essential === null ? null : stored.essential ? 1 : 0,
     exclude_from_totals: stored.excludeFromTotals,
+    holds_loans: stored.holdsLoans,
   })
 
   const form = createForm<CategoryFormValues>({
@@ -230,10 +239,12 @@ export function createCategoryForm(options: CategoryFormOptions): CategoryForm {
 
   const open = (category?: EditableCategory | null) => {
     parentId = category?.parent_id ?? null
+    const holdsLoans = Boolean(category?.holds_loans)
     stored = {
       kind: category && category.type === 'expense' ? readKind(category.kind) : null,
       essential: category && category.type === 'expense' ? readEssential(category.essential) : null,
-      excludeFromTotals: Boolean(category?.exclude_from_totals),
+      excludeFromTotals: holdsLoans ? true : Boolean(category?.exclude_from_totals),
+      holdsLoans,
     }
     setEssentialPicked(false)
     setChoiceStored(stored.essential !== null)
@@ -246,6 +257,7 @@ export function createCategoryForm(options: CategoryFormOptions): CategoryForm {
           kind: stored.kind ?? '',
           essential: stored.essential ?? kindIsEssential(stored.kind ?? guess(category.name)),
           exclude_from_totals: stored.excludeFromTotals,
+          holds_loans: stored.holdsLoans,
         }
       : null
     form.reset(opened ?? blank)
@@ -266,6 +278,11 @@ export function createCategoryForm(options: CategoryFormOptions): CategoryForm {
     form.set('essential', essential)
   }
 
+  const chooseHoldsLoans = (holdsLoans: boolean) => {
+    form.set('holds_loans', holdsLoans)
+    if (holdsLoans) form.set('exclude_from_totals', true)
+  }
+
   const guessed = () => guess(form.values.name)
 
   return Object.assign(form, {
@@ -273,6 +290,7 @@ export function createCategoryForm(options: CategoryFormOptions): CategoryForm {
     setName,
     chooseKind,
     chooseEssential,
+    chooseHoldsLoans,
     guessed,
     essentialFollows,
   })

@@ -41,6 +41,9 @@ export const CATEGORY_MESSAGES = {
   parent: 'Choose a parent category from the list, or leave it empty.',
   taxDeductible: 'Set tax deductible to true or false.',
   excludeFromTotals: 'Set exclude from totals to true or false.',
+  holdsLoans: 'Set holds loans to true or false.',
+  holdsLoansExclude: 'A loan category must stay excluded from totals and charts.',
+  holdsLoansType: 'Only an expense or income category can hold loans.',
   kind: 'Choose a kind from the list, or leave it empty.',
   essential: 'Set needed every month to true or false, or leave it empty for the kind to decide.',
   kindOnExpense: 'Only an expense category takes a kind.',
@@ -67,6 +70,8 @@ export interface CategoryInput {
   tax_deductible: boolean;
   /** When true, excluded from income/expense totals and charts by default (balances stay intact). */
   exclude_from_totals: boolean;
+  /** When true, rows in this category are tracked in Who owes whom; keeps exclude_from_totals on. */
+  holds_loans: boolean;
   /** What the category holds, or null: the app then goes by the name (`effectiveKind`). */
   kind: Kind | null;
   /** 1 or 0 once the person says whether it is needed every month; null while the kind decides. */
@@ -120,6 +125,12 @@ const READERS: { [K in keyof CategoryInput]: (raw: unknown) => Read<CategoryInpu
     if (raw === false || raw === 0 || raw === 'false' || raw === '0') return { value: false };
     return { error: CATEGORY_MESSAGES.excludeFromTotals };
   },
+  holds_loans: (raw) => {
+    if (isBlank(raw)) return { value: false };
+    if (raw === true || raw === 1 || raw === 'true' || raw === '1') return { value: true };
+    if (raw === false || raw === 0 || raw === 'false' || raw === '0') return { value: false };
+    return { error: CATEGORY_MESSAGES.holdsLoans };
+  },
   kind: (raw) => {
     if (isBlank(raw)) return { value: null };
     const kind = readKind(raw);
@@ -154,7 +165,7 @@ function rawField(body: Record<string, unknown>, field: keyof CategoryInput): un
 function check(
   body: unknown,
   partial: boolean,
-  storedType?: unknown
+  storedRow?: Readonly<Record<string, unknown>>
 ): Checked<Partial<CategoryInput>> {
   const record = asRecord(body);
   const value: Partial<Record<keyof CategoryInput, unknown>> = {};
@@ -167,6 +178,7 @@ function check(
     if ('error' in read) fields[field] = read.error;
     else value[field] = read.value;
   }
+  const storedType = storedRow?.type;
   // A kind, and whether it is needed every month, belong to an expense category only.
   const type =
     value.type ??
@@ -182,6 +194,35 @@ function check(
     if (partial && value.type !== undefined) {
       value.kind = null;
       value.essential = null;
+    }
+  }
+  // A loan category holds money lent or borrowed, so it only applies to expense/income and keeps
+  // "Exclude from totals & charts" on.
+  const storedHoldsLoans = storedRow
+    ? READERS.holds_loans(storedRow.holds_loans)
+    : { value: false };
+  const effectiveHoldsLoans =
+    value.holds_loans !== undefined
+      ? Boolean(value.holds_loans)
+      : 'value' in storedHoldsLoans
+        ? storedHoldsLoans.value
+        : false;
+  if (effectiveHoldsLoans && fields.holds_loans === undefined) {
+    if (type !== 'expense' && type !== 'income' && fields.type === undefined) {
+      fields.holds_loans = CATEGORY_MESSAGES.holdsLoansType;
+    }
+    const rawExclude = rawField(record, 'exclude_from_totals');
+    const explicitExcludeFalse = !isBlank(rawExclude) && value.exclude_from_totals === false;
+    if (explicitExcludeFalse) {
+      fields.exclude_from_totals = CATEGORY_MESSAGES.holdsLoansExclude;
+    } else if (fields.exclude_from_totals === undefined) {
+      // Turning holds_loans on keeps exclude_from_totals on automatically.
+      const storedExclude = storedRow
+        ? READERS.exclude_from_totals(storedRow.exclude_from_totals)
+        : { value: false };
+      if (!partial || !('value' in storedExclude) || !storedExclude.value) {
+        value.exclude_from_totals = true;
+      }
     }
   }
   return Object.keys(fields).length > 0
@@ -214,7 +255,7 @@ export function checkCategoryEdit(body: unknown, stored: object): Checked<Partia
     const raw = rawField(record, field);
     if (raw !== undefined && !holds(field, raw, row[field])) changed[field] = raw;
   }
-  return check(changed, true, row.type);
+  return check(changed, true, row);
 }
 
 /**

@@ -76,11 +76,11 @@ async function typeHintsFor(DB: D1Database, profileId: number): Promise<ImportTy
     'SELECT name FROM accounts WHERE profile_id = ?',
     profileId
   );
-  const categories = await db.all<{ name: string; type: string | null }>(
-    DB,
-    'SELECT name, type FROM categories WHERE profile_id = ?',
-    profileId
-  );
+  const categories = await db.all<{
+    name: string;
+    type: string | null;
+    holds_loans: number | null;
+  }>(DB, 'SELECT name, type, holds_loans FROM categories WHERE profile_id = ?', profileId);
   const rules = await loadProfileBankImportRules(DB, profileId);
   return { accounts: accounts.map((a) => a.name), categories, roles: rules.spec.nameRoles };
 }

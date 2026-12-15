@@ -22,6 +22,7 @@
  * date, and a category and an account for income and expenses (features/transactionForm.ts).
  * Imports, the MCP tools and API clients send rows without them, so the runtimes do not.
  */
+import { PERSON_MESSAGES, readLoanRole, type LoanRole } from './peopleLedger';
 import { TRANSACTION_TYPES } from './transactionInvariant';
 import type { Checked, FieldErrors } from './refusal';
 
@@ -53,6 +54,8 @@ export const TRANSACTION_MESSAGES = {
   notes: 'Write the notes as text.',
   meansOfPayment: 'Write the means of payment as text.',
   reconciled: 'Set reconciled to true or false.',
+  person: PERSON_MESSAGES.person,
+  loanRole: PERSON_MESSAGES.loanRole,
 } as const;
 
 /** What a blank field means where it depends on who asks. */
@@ -83,6 +86,8 @@ export interface TransactionInput {
   exchange_rate: number;
   notes: string;
   means_of_payment: string;
+  person_id: number | null;
+  loan_role: LoanRole | null;
 }
 
 /** What an edit may change: any of a new transaction's fields, and whether it is reconciled. */
@@ -196,6 +201,8 @@ const READERS: { [K in keyof Required<TransactionEdit>]: Reader<Required<Transac
   },
   notes: textReader(M.notes),
   means_of_payment: textReader(M.meansOfPayment),
+  person_id: idReader(M.person),
+  loan_role: (raw) => readLoanRole(raw),
   reconciled: (raw) => {
     if (isBlank(raw)) return { value: 0 };
     if (raw === true || raw === 1 || raw === '1' || raw === 'true') return { value: 1 };

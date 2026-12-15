@@ -36,6 +36,12 @@ export const CategorySchema = z.object({
     .or(z.number().transform((n) => !!n))
     .optional()
     .default(false),
+  // When true, rows in this category are tracked in Who owes whom (migration 0050).
+  holds_loans: z
+    .boolean()
+    .or(z.number().transform((n) => !!n))
+    .optional()
+    .default(false),
   // What the category holds (shared/guidance/kinds.ts). A plain string, not an enum of the kinds:
   // a kind a later build adds must not fail the whole list here, as an account type once did.
   // Code that goes by kinds reads them through `effectiveKind`, which ignores one it lacks.
@@ -107,6 +113,13 @@ export const TransactionSchema = z.object({
   source_count: z.number().optional(),
   transfer_date: z.string().nullable().optional(),
   import_id: z.string().nullable().optional(),
+  person_id: z.number().nullable().optional(),
+  person_name: z.string().nullable().optional(),
+  loan_role: z.enum(['lent', 'borrowed', 'repaid']).nullable().optional(),
+  category_holds_loans: z
+    .boolean()
+    .or(z.number().transform((n) => !!n))
+    .optional(),
 })
 
 export const BudgetSchema = z.object({

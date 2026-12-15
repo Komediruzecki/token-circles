@@ -7,6 +7,7 @@ import { useSheetViewport } from '../../core/visualViewport'
 import { dialogFocus } from '../../utils/dialogFocus'
 import shell from '../redesignShell/RedesignShell.module.css'
 import styles from './TransactionsRedesign.module.css'
+import type { LoanRole } from '../../../../shared/peopleLedger'
 
 interface SimpleCategory {
   id: number
@@ -20,11 +21,17 @@ interface SimpleTag {
   color?: string
 }
 
+interface SimplePerson {
+  id: number
+  name: string
+}
+
 export interface BulkBarProps {
   selectedCount: number
   mobileSelectMode: boolean
   categories: SimpleCategory[]
   tags: SimpleTag[]
+  people?: SimplePerson[]
   onClearSelection: () => void
   onExitMobileSelectMode: () => void
   onDeleteSelected: () => void
@@ -33,26 +40,39 @@ export interface BulkBarProps {
   onChangeType: (type: string) => void
   onApplyTags: (tagIds: number[], mode: 'add' | 'remove') => void | Promise<void>
   onCreateTag: (name: string) => Promise<SimpleTag | null>
+  onMarkAsLoan?: (params: {
+    person_id?: number | null
+    person_name?: string | null
+    loan_role?: LoanRole | null
+  }) => void | Promise<void>
 }
 
 export default function BulkBar(props: BulkBarProps) {
   const [showCategoryModal, setShowCategoryModal] = createSignal(false)
   const [showTypeModal, setShowTypeModal] = createSignal(false)
   const [showTagModal, setShowTagModal] = createSignal(false)
+  const [showLoanModal, setShowLoanModal] = createSignal(false)
   const [selectedCategoryId, setSelectedCategoryId] = createSignal('')
   const [selectedType, setSelectedType] = createSignal('')
   const [tagMode, setTagMode] = createSignal<'add' | 'remove'>('add')
   const [pickedTagIds, setPickedTagIds] = createSignal<number[]>([])
   const [newTagName, setNewTagName] = createSignal('')
   const [applyingTags, setApplyingTags] = createSignal(false)
+  const [loanPersonChoice, setLoanPersonChoice] = createSignal('')
+  const [loanNewPersonName, setLoanNewPersonName] = createSignal('')
+  const [loanRoleChoice, setLoanRoleChoice] = createSignal('')
+  const [markingLoan, setMarkingLoan] = createSignal(false)
 
-  useSheetViewport(() => showCategoryModal() || showTypeModal() || showTagModal())
+  useSheetViewport(
+    () => showCategoryModal() || showTypeModal() || showTagModal() || showLoanModal()
+  )
 
   createEffect(() => {
     if (props.selectedCount === 0) {
       setShowCategoryModal(false)
       setShowTypeModal(false)
       setShowTagModal(false)
+      setShowLoanModal(false)
     }
   })
 
@@ -102,6 +122,40 @@ export default function BulkBar(props: BulkBarProps) {
     }
   }
 
+  const openLoanModal = () => {
+    setLoanPersonChoice('')
+    setLoanNewPersonName('')
+    setLoanRoleChoice('')
+    setShowLoanModal(true)
+  }
+
+  const handleApplyMarkLoan = async () => {
+    if (!props.onMarkAsLoan || markingLoan()) return
+    const choice = loanPersonChoice()
+    const newName = loanNewPersonName().trim()
+    const roleRaw = loanRoleChoice()
+    const payload: {
+      person_id?: number | null
+      person_name?: string | null
+      loan_role?: LoanRole | null
+    } = {}
+    if (choice === '__new__') {
+      if (newName) payload.person_name = newName
+    } else if (choice) {
+      payload.person_id = parseInt(choice, 10)
+    } else if (newName) {
+      payload.person_name = newName
+    }
+    if (roleRaw) payload.loan_role = roleRaw as LoanRole
+    setMarkingLoan(true)
+    try {
+      await props.onMarkAsLoan(payload)
+      setShowLoanModal(false)
+    } finally {
+      setMarkingLoan(false)
+    }
+  }
+
   return (
     <Show when={props.selectedCount > 0 || props.mobileSelectMode}>
       <div class={styles.bulkBar} data-test-id="bulk-action-bar">
@@ -138,6 +192,16 @@ export default function BulkBar(props: BulkBarProps) {
             >
               Tag
             </button>
+            <Show when={props.onMarkAsLoan}>
+              <button
+                type="button"
+                class={styles.bulkBtn}
+                data-test-id="bulk-mark-loan-btn"
+                onClick={openLoanModal}
+              >
+                Mark as a loan
+              </button>
+            </Show>
             <button
               type="button"
               class={styles.bulkBtn}
@@ -482,6 +546,142 @@ export default function BulkBar(props: BulkBarProps) {
                 }}
               >
                 {applyingTags() ? 'Applying...' : tagMode() === 'add' ? 'Add tags' : 'Remove tags'}
+              </button>
+            </div>
+          </div>
+        </div>
+      </Show>
+
+      {/* Bulk Mark as Loan Modal */}
+      <Show when={showLoanModal()}>
+        <div
+          class={shell.modalOverlay}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShowLoanModal(false)
+          }}
+        >
+          <div
+            ref={(el) => {
+              dialogFocus(el, { onEscape: () => setShowLoanModal(false) })
+            }}
+            class={shell.modal}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="bulk-loan-heading"
+            data-test-id="bulk-mark-loan-modal"
+            onClick={(e) => {
+              e.stopPropagation()
+            }}
+          >
+            <div class={shell.modalHeader}>
+              <h3 id="bulk-loan-heading" class={shell.modalTitle}>
+                Mark as a loan
+              </h3>
+              <button
+                type="button"
+                class={shell.modalClose}
+                aria-label="Close"
+                onClick={() => setShowLoanModal(false)}
+              >
+                <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+                  <path
+                    d="M6 6l12 12M18 6L6 18"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                  />
+                </svg>
+              </button>
+            </div>
+
+            <div class={styles.drawerForm}>
+              <span class={styles.inlineHint}>
+                Move <strong>{props.selectedCount}</strong> selected{' '}
+                {props.selectedCount === 1 ? 'entry' : 'entries'} into your loan category, keep them
+                out of totals and charts, and track them in Who owes whom.
+              </span>
+
+              <div class={styles.fieldGroup}>
+                <label class={styles.fieldLabel} for="bulk-loan-person-select">
+                  Person
+                </label>
+                <select
+                  id="bulk-loan-person-select"
+                  class={styles.fieldControl}
+                  data-test-id="bulk-loan-person-select"
+                  value={loanPersonChoice()}
+                  onChange={(e) => setLoanPersonChoice(e.currentTarget.value)}
+                >
+                  <option value="">Not named yet</option>
+                  <For each={props.people ?? []}>
+                    {(person) => (
+                      <option
+                        value={String(person.id)}
+                        selected={String(person.id) === loanPersonChoice()}
+                      >
+                        {person.name}
+                      </option>
+                    )}
+                  </For>
+                  <option value="__new__">+ New person...</option>
+                </select>
+              </div>
+
+              <Show when={loanPersonChoice() === '__new__' || (props.people ?? []).length === 0}>
+                <div class={styles.fieldGroup}>
+                  <label class={styles.fieldLabel} for="bulk-loan-person-new">
+                    {loanPersonChoice() === '__new__' ? 'New person name' : 'Or type a person name'}
+                  </label>
+                  <input
+                    id="bulk-loan-person-new"
+                    type="text"
+                    class={styles.fieldControl}
+                    data-test-id="bulk-loan-person-input"
+                    placeholder="e.g. Ana"
+                    value={loanNewPersonName()}
+                    onInput={(e) => setLoanNewPersonName(e.currentTarget.value)}
+                  />
+                </div>
+              </Show>
+
+              <div class={styles.fieldGroup}>
+                <label class={styles.fieldLabel} for="bulk-loan-role-select">
+                  Role
+                </label>
+                <select
+                  id="bulk-loan-role-select"
+                  class={styles.fieldControl}
+                  data-test-id="bulk-loan-role-select"
+                  value={loanRoleChoice()}
+                  onChange={(e) => setLoanRoleChoice(e.currentTarget.value)}
+                >
+                  <option value="">Assign automatically by date</option>
+                  <option value="lent">Lent</option>
+                  <option value="borrowed">Borrowed</option>
+                  <option value="repaid">Repaid</option>
+                </select>
+              </div>
+            </div>
+
+            <div class={shell.modalFooter}>
+              <button
+                type="button"
+                class={shell.btnSecondary}
+                onClick={() => setShowLoanModal(false)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                class={shell.btnPrimary}
+                data-test-id="bulk-loan-apply"
+                disabled={markingLoan()}
+                onClick={() => {
+                  void handleApplyMarkLoan()
+                }}
+              >
+                {markingLoan() ? 'Saving...' : 'Mark as a loan'}
               </button>
             </div>
           </div>

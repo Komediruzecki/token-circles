@@ -19,6 +19,7 @@
  */
 import { createEffect, createMemo, createSignal, For, on, Show } from 'solid-js'
 import { formatDate } from '../../../../shared/dateFormat'
+import { personNameKey } from '../../../../shared/peopleLedger'
 import { GlobalHeaderActions } from '../../components/GlobalUtility/GlobalHeaderActions'
 import PageTitle from '../../components/PageTitle'
 import { api, formatWholeCurrency, showToast } from '../../core/api'
@@ -130,6 +131,7 @@ export default function CounterpartiesRedesign() {
   const [transactions, setTransactions] = createSignal<Transaction[]>([])
   const [categories, setCategories] = createSignal<Category[]>([])
   const [accounts, setAccounts] = createSignal<Account[]>([])
+  const [peopleByNameKey, setPeopleByNameKey] = createSignal<Map<string, number>>(new Map())
   const [overrides, setOverrides] = createSignal<CounterpartyOverridesMap>({})
   const [loading, setLoading] = createSignal(true)
   const [loadError, setLoadError] = createSignal<string | null>(null)
@@ -153,13 +155,20 @@ export default function CounterpartiesRedesign() {
     const txParams = range ? { date_from: range.startDate, date_to: range.endDate } : undefined
 
     try {
-      const [txList, catList, acctList, settingsObj] = await Promise.all([
+      const [txList, catList, acctList, settingsObj, peopleSummary] = await Promise.all([
         api.getTransactions(txParams),
         api.getCategories(),
         api.getAccounts().catch((): Account[] => []),
         api.getSettings().catch((): Record<string, unknown> => ({})),
+        api.getPeople().catch(() => null),
       ])
       if (seq !== loadSeq) return
+
+      const nextPeopleMap = new Map<string, number>()
+      for (const p of peopleSummary?.people ?? []) {
+        nextPeopleMap.set(personNameKey(p.name), p.id)
+      }
+      setPeopleByNameKey(nextPeopleMap)
 
       const safeCats = Array.isArray(catList) ? catList : []
       const safeAccts = Array.isArray(acctList) ? acctList : []
@@ -206,7 +215,12 @@ export default function CounterpartiesRedesign() {
   refetchOnActive(
     'counterparties',
     () =>
-      [state.profileVersion, entityVersion('transactions'), entityVersion('categories')] as const,
+      [
+        state.profileVersion,
+        entityVersion('transactions'),
+        entityVersion('categories'),
+        entityVersion('people'),
+      ] as const,
     () => {
       void loadData(period(), !userChosePeriod())
     }
@@ -458,6 +472,21 @@ export default function CounterpartiesRedesign() {
                       </button>
                       <Show when={twoWay()}>
                         <span class={`${styles.cpBadge} ${styles.cpBadgeTwoWay}`}>Two-way</span>
+                      </Show>
+                      <Show when={peopleByNameKey().get(personNameKey(row.name))}>
+                        {(personId) => (
+                          <a
+                            href={`#people/${personId()}`}
+                            class={shell.inlineLink}
+                            data-test-id={`cp-person-link-${personId()}`}
+                            data-read-only-ok=""
+                            onClick={(e) => {
+                              e.stopPropagation()
+                            }}
+                          >
+                            Who owes whom
+                          </a>
+                        )}
                       </Show>
                       <Show when={row.overridden}>
                         <span class={`${styles.cpBadge} ${styles.cpBadgePinned}`}>Moved</span>
@@ -767,6 +796,21 @@ export default function CounterpartiesRedesign() {
             }
           >
             <div class={shell.pageGrid}>
+              <div class={`${shell.tagBanner} ${shell.c12}`} data-test-id="cp-people-note">
+                <span>
+                  Counterparties tracks money in and out by name. For money lent, borrowed, or
+                  repaid, open Who owes whom.
+                </span>
+                <a
+                  href="#people"
+                  class={shell.inlineLink}
+                  data-test-id="cp-open-people-link"
+                  data-read-only-ok=""
+                >
+                  Open Who owes whom
+                </a>
+              </div>
+
               {/* Unified 4-cell hairline KPI strip */}
               <section
                 class={`${shell.kpiStrip} ${shell.cols4} ${shell.c12} ${styles.cpKpiStrip}`}
@@ -1163,6 +1207,7 @@ export default function CounterpartiesRedesign() {
             periodLabel={periodLabel(period())}
             dateRange={activeRange()}
             accountNameById={accountNameById()}
+            matchedPersonId={peopleByNameKey().get(personNameKey(entity().name)) ?? null}
             savingGroup={savingGroup()}
             onClose={() => setDrawerEntityName(null)}
             onAssignGroup={handleAssignGroup}

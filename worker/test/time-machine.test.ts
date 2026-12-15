@@ -87,6 +87,7 @@ function fixture(user: number): string[] {
     `INSERT INTO account_anchors (id, profile_id, account_id, as_of_date, balance, source, created_at, updated_at, accepted_at)
      VALUES (${b}, ${b}, ${b}, '2026-10-29', 87.5, 'you', '2026-10-30 09:17:30', '2026-10-31T09:17:30.000Z', '2026-10-31T09:18:30.000Z')`,
     `INSERT INTO categories (id, profile_id, name, created_at) VALUES (${b}, ${b}, 'Food', '2026-10-30 09:15:02')`,
+    `INSERT INTO people (id, profile_id, name, name_key, note, created_at, updated_at) VALUES (${b}, ${b}, 'Ana', 'ana', '', '2026-10-30 09:15:03', '2026-10-31T09:15:03.000Z')`,
     `INSERT INTO transactions (id, profile_id, account_id, amount, date, created_at, updated_at, reconciled_at, import_id, transfer_reconciled_at)
      VALUES (${b}, ${b}, ${b}, -12.5, '2026-10-29', '2026-10-30 09:18:00', '2026-10-31T08:00:00.123Z', '2026-10-31 08:00:00', 'import-${user}', '2026-10-31 08:00:00')`,
     `INSERT INTO transactions (id, profile_id, account_id, amount, date, created_at, updated_at, reconciled_at)
@@ -150,6 +151,7 @@ function removal(user: number): string[] {
       'account_anchors',
       'transaction_sources',
       'transactions',
+      'people',
       'budgets',
       'savings_goals',
       'retirement_goals',

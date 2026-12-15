@@ -10,6 +10,7 @@ import {
   queryDataScopeSummary,
 } from '../category-exclusion';
 import { tagFilterClause, tagIdFromRequest } from '../tag-filter';
+import { computeProfilesPeopleLoansNetWorth } from './people';
 import { internalTransferNettingSql } from '../cross-profile-netting';
 import { dueWithin, type ScheduledBill } from '../../../shared/billSchedule';
 import {
@@ -273,6 +274,7 @@ dashboardRoutes.get('/api/dashboard', requireAuth, async (c) => {
     { startDate, endDate, tagId },
     includeExcluded
   );
+  const peopleLoans = await computeProfilesPeopleLoansNetWorth(c.env.DB, c.get('userId'), pids);
 
   return c.json({
     totalIncome: summary.income,
@@ -286,6 +288,7 @@ dashboardRoutes.get('/api/dashboard', requireAuth, async (c) => {
     momExpenseDelta,
     momBalanceDelta,
     ...(dataScope ? { dataScope } : {}),
+    ...(peopleLoans ? { peopleLoans } : {}),
   });
 });
 
@@ -612,9 +615,12 @@ dashboardRoutes.get('/api/dashboard/net-worth', requireAuth, async (c) => {
     }
   }
 
+  const peopleLoans = await computeProfilesPeopleLoansNetWorth(c.env.DB, c.get('userId'), pids);
+
   return c.json({
     totalNetWorth: Math.round(totalNetWorth * 100) / 100,
     accounts,
     timeline,
+    ...(peopleLoans ? { peopleLoans } : {}),
   });
 });

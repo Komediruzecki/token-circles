@@ -45,8 +45,11 @@ export interface AfterImport {
   mirrored?: string
   /** Number of transfer pairs left to review after this import (L4b). */
   toCheck?: number
-  /** Categories set to Excluded from totals in it that still count in totals (importFlow.ts). */
+  /** Categories set to Excluded from totals or Money lent or borrowed whose switch is still off. */
   excluded?: ImportIssue[]
+  /** Unnamed loan rows imported without a person name. */
+  unnamedLoanRows?: number
+  unnamedLoanMessage?: string
   /** Rows it left out because they are dated inside a checked period, by check (L4a, importFlow.ts). */
   waiting?: CheckedPeriodList | null
 }
@@ -132,6 +135,25 @@ export function ImportAfter(props: {
       </Show>
 
       <For each={props.after.excluded ?? []}>{(issue) => <ExcludedRow issue={issue} />}</For>
+
+      <Show when={(props.after.unnamedLoanRows ?? 0) > 0}>
+        <div class={styles.afterRow} data-test-id="import-after-unnamed-loans">
+          <div class={styles.text}>
+            <h3 class={styles.rowLabel}>Not named yet</h3>
+            <p class={styles.sub}>
+              {props.after.unnamedLoanMessage ||
+                `${props.after.unnamedLoanRows} loan rows have no name yet. Name them in Who owes whom.`}
+            </p>
+          </div>
+          <a
+            href="#people/unnamed"
+            class={`${pageStyles.btn} ${pageStyles.btnSecondary} ${styles.action} ${styles.fingertip}`}
+            data-test-id="import-after-open-unnamed"
+          >
+            Open Who owes whom
+          </a>
+        </div>
+      </Show>
 
       <Show when={(props.after.waiting?.total ?? 0) > 0 ? props.after.waiting : null} keyed>
         {(waiting) => <WaitingRow waiting={waiting} />}
@@ -262,14 +284,18 @@ function ExcludedRow(props: { issue: ImportIssue }) {
       setBusy(false)
     }
   }
+  const isLoan = () => props.issue.kind === 'loan_not_marked'
   return (
     <div class={styles.afterRow} data-test-id="import-after-excluded">
       <div class={styles.text}>
-        <h3 class={styles.rowLabel}>Excluded from totals</h3>
+        <h3 class={styles.rowLabel}>
+          {isLoan() ? 'Money lent or borrowed' : 'Excluded from totals'}
+        </h3>
         <Show when={done()} fallback={<p class={styles.sub}>{props.issue.message}</p>}>
           <p class={styles.sub} data-test-id="import-after-excluded-on">
-            Exclude from totals & charts is on for {name()}. Its rows are out of your totals and
-            charts.
+            {isLoan()
+              ? `Holds money lent or borrowed is on for ${name()}. Its rows stay out of your totals and charts and appear in Who owes whom.`
+              : `Exclude from totals & charts is on for ${name()}. Its rows are out of your totals and charts.`}
           </p>
         </Show>
       </div>

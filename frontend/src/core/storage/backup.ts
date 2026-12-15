@@ -1,3 +1,4 @@
+import { personNameKey } from '../../../../shared/peopleLedger'
 import type { ExportData, ExportReceiptFile } from '../../types/storage'
 
 export const BACKUP_VERSION = '3.0.0'
@@ -114,6 +115,7 @@ const REQUIRED_ARRAYS = [
 ] as const
 
 const OPTIONAL_ARRAYS = [
+  'people',
   'retirementGoals',
   'portfolioHoldings',
   'bills',
@@ -141,6 +143,7 @@ const OPTIONAL_ARRAYS = [
 
 const PROFILE_SCOPED_ARRAYS = [
   'categories',
+  'people',
   'transactions',
   'accounts',
   'budgets',
@@ -227,6 +230,32 @@ export function validateBackupForLocalRestore(value: unknown): asserts value is 
       }
     })
   }
+
+  // Validate people ids and per-profile unique names, and transaction person_id links.
+  const personIds = new Set<number>()
+  const personNames = new Set<string>()
+  const people = (data.people ?? []) as unknown[]
+  people.forEach((value, index) => {
+    const row = objectRow(value, `people[${index}]`)
+    const id = positiveId(row.id, `people[${index}].id`)
+    if (personIds.has(id)) throw new Error(`Backup contains duplicate person id ${id}`)
+    personIds.add(id)
+    const name = typeof row.name === 'string' ? row.name.trim() : ''
+    if (!name) throw new Error(`Backup people[${index}].name is required`)
+    const key = JSON.stringify([Number(row.profile_id), personNameKey(name)])
+    if (personNames.has(key)) {
+      throw new Error(`Backup contains duplicate person "${name}" in profile ${row.profile_id}`)
+    }
+    personNames.add(key)
+  })
+  ;(data.transactions as unknown[]).forEach((value, index) => {
+    const row = objectRow(value, `transactions[${index}]`)
+    if (row.person_id === null || row.person_id === undefined || row.person_id === '') return
+    const personId = positiveId(row.person_id, `transactions[${index}].person_id`)
+    if (!personIds.has(personId)) {
+      throw new Error(`transactions[${index}].person_id references missing person ${personId}`)
+    }
+  })
 
   // A source of a deleted row has no transaction; any other names one the file carries.
   const transactionIds = new Set(

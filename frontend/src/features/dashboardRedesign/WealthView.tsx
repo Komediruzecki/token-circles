@@ -28,6 +28,7 @@ export interface WealthViewProps {
   periodLabel: string
   netWorth: number
   netWorthDelta?: MonthChange | null
+  peopleLoans?: Models.DashboardMetrics['peopleLoans']
   monthlyData: Models.DashboardChartData | null
   loadingCharts: boolean
   chartsError: string | null
@@ -179,6 +180,36 @@ export default function WealthView(props: WealthViewProps) {
           testId="wealth-networth-line"
           onPointTrace={props.onTraceNetWorth}
         />
+        <Show when={props.peopleLoans}>
+          {(loans) => (
+            <div class={styles.peopleLoansStrip} data-test-id="wealth-people-loans">
+              <div class={styles.peopleLoansHead}>
+                <span class={styles.peopleLoansTitle}>Open with people</span>
+                <a href="#people" class={styles.ctaLinkInline}>
+                  Open Who owes whom
+                </a>
+              </div>
+              <div class={styles.peopleLoansList}>
+                <For each={loans().byCurrency}>
+                  {(entry) => (
+                    <div class={styles.peopleLoansRow}>
+                      <Show when={entry.owedToYou > 0}>
+                        <span class={styles.deltaPositive}>
+                          Owed to you: {formatCurrency(entry.owedToYou, entry.currency)}
+                        </span>
+                      </Show>
+                      <Show when={entry.youOwe > 0}>
+                        <span class={styles.deltaNegative}>
+                          You owe: {formatCurrency(entry.youOwe, entry.currency)}
+                        </span>
+                      </Show>
+                    </div>
+                  )}
+                </For>
+              </div>
+            </div>
+          )}
+        </Show>
       </DashboardCard>
 
       <DashboardCard

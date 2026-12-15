@@ -894,6 +894,7 @@ export default function DashboardRedesign() {
       periodLabel={periodText()}
       netWorth={metrics()?.balance ?? 0}
       netWorthDelta={netWorthDelta()}
+      peopleLoans={metrics()?.peopleLoans}
       monthlyData={monthlyData()}
       loadingCharts={loadingCharts()}
       chartsError={chartsError()}

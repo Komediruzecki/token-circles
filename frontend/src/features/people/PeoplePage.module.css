@@ -1,0 +1,554 @@
+/* Who owes whom (People Ledger) — flat hairline cards, mobile-safe at 360px, dark + light tokens. */
+
+.backBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--card-bg);
+  color: var(--text-primary, var(--text));
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 500;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.backBtn:hover {
+  background: var(--surface-hover, var(--bg-secondary));
+}
+
+.backBtn:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.errorBanner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 16px;
+  margin-bottom: 16px;
+  border: 1px solid var(--danger-outline, var(--danger));
+  border-radius: 10px;
+  background: var(--danger-bg, var(--card-bg));
+  color: var(--danger-text, var(--text-primary, var(--text)));
+  font-size: 13.5px;
+}
+
+.unnamedBanner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 14px 18px;
+  border: 1px solid color-mix(in oklab, var(--warning, #d9a441) 50%, var(--border));
+  border-radius: 12px;
+  background: color-mix(in oklab, var(--warning, #d9a441) 9%, var(--card-bg));
+}
+
+.unnamedBannerCopy {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.unnamedBannerTitle {
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--text-primary, var(--text));
+}
+
+.unnamedBannerSub {
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.loadingBlock {
+  min-height: 180px;
+  border-radius: 10px;
+  background: var(--bg-secondary);
+  opacity: 0.65;
+}
+
+.peopleList {
+  display: flex;
+  flex-direction: column;
+}
+
+.personRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 6px;
+  border-bottom: 1px solid var(--border);
+  text-decoration: none;
+  color: inherit;
+  min-height: 60px;
+  box-sizing: border-box;
+  transition: background-color var(--motion-fast, 120ms)
+    var(--ease-standard, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+.personRow:last-child {
+  border-bottom: 0;
+}
+
+.personRow:hover {
+  background: var(--surface-hover, var(--bg-secondary));
+  border-radius: 8px;
+}
+
+.personRow:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+  border-radius: 8px;
+}
+
+.personMain {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.personNameLine {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.personName {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-primary, var(--text));
+  overflow-wrap: anywhere;
+}
+
+.personMeta {
+  font-size: 12.5px;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.personBalances {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  flex-shrink: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.balanceLine {
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.toneOwed {
+  color: var(--income-text);
+}
+
+.toneOwe {
+  color: var(--expense-text);
+}
+
+.toneSettled {
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.badgeWarn {
+  border-color: color-mix(in oklab, var(--warning, #d9a441) 55%, var(--border));
+  background: color-mix(in oklab, var(--warning, #d9a441) 14%, var(--card-bg));
+  color: var(--warning-text, var(--text-primary, var(--text)));
+}
+
+.settledToggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 4px;
+  border: 0;
+  background: transparent;
+  color: var(--text-primary, var(--text));
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.settledToggle:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+.householdRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 4px;
+  border-bottom: 1px solid var(--border);
+}
+
+.householdRow:last-child {
+  border-bottom: 0;
+}
+
+.detailHero {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.detailTop {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.detailNameWrap {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.detailName {
+  margin: 0;
+  font-family: var(--font-display);
+  word-spacing: var(--font-display-word-spacing);
+  font-size: 22px;
+  font-weight: 600;
+  color: var(--text-primary, var(--text));
+  overflow-wrap: anywhere;
+}
+
+.detailNote {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--text-secondary);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.detailBalances {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border);
+}
+
+.detailBalanceLine {
+  font-family: var(--font-display);
+  word-spacing: var(--font-display-word-spacing);
+  font-size: 18px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.actionRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.btnDangerGhost {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1px solid color-mix(in oklab, var(--danger-outline, var(--danger)) 60%, var(--border));
+  border-radius: 8px;
+  background: var(--danger-bg, transparent);
+  color: var(--danger-text);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.btnDangerGhost:hover:not(:disabled) {
+  background: color-mix(in oklab, var(--danger) 12%, transparent);
+}
+
+.btnDangerGhost:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.ledgerList {
+  display: flex;
+  flex-direction: column;
+}
+
+.ledgerRow {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 4px;
+  border-bottom: 1px solid var(--border);
+}
+
+.ledgerRow:last-child {
+  border-bottom: 0;
+}
+
+.ledgerRowTop {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.ledgerInfo {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.ledgerTitleLine {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ledgerDesc {
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--text-primary, var(--text));
+  overflow-wrap: anywhere;
+}
+
+.ledgerMeta {
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+
+.ledgerNumbers {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  flex-shrink: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.ledgerAmount {
+  font-size: 14.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.ledgerRunning {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.flagCallout {
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in oklab, var(--warning, #d9a441) 50%, var(--border));
+  background: color-mix(in oklab, var(--warning, #d9a441) 10%, var(--card-bg));
+  color: var(--text-primary, var(--text));
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.unnamedRow {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 4px;
+  border-bottom: 1px solid var(--border);
+}
+
+.unnamedRow:last-child {
+  border-bottom: 0;
+}
+
+.unnamedLeft {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.rowCheck {
+  width: 20px;
+  height: 20px;
+  margin-top: 2px;
+  flex-shrink: 0;
+  accent-color: var(--primary);
+}
+
+.unnamedRight {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.bulkStrip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--bg-secondary);
+  margin-bottom: 10px;
+}
+
+.formGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 14px;
+  min-width: 0;
+}
+
+.formLabel {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-primary, var(--text));
+}
+
+.formHint {
+  font-size: 12px;
+  color: var(--text-secondary);
+  line-height: 1.4;
+}
+
+.formError {
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  border-radius: 8px;
+  border: 1px solid var(--danger-outline, var(--danger));
+  background: var(--danger-bg, transparent);
+  color: var(--danger-text);
+  font-size: 13px;
+}
+
+.radioRow {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.radioBtn {
+  min-height: 40px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-secondary);
+  color: var(--text-primary, var(--text));
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.radioBtnActive {
+  border-color: var(--primary);
+  background: color-mix(in oklab, var(--primary) 14%, var(--card-bg));
+  color: var(--primary-text);
+  font-weight: 600;
+}
+
+.twoCol {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+@media (max-width: 768px) {
+  .backBtn,
+  .btnDangerGhost,
+  .radioBtn {
+    min-height: 44px;
+  }
+
+  .personRow {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .personBalances {
+    align-items: flex-start;
+    text-align: left;
+  }
+
+  .ledgerRowTop {
+    flex-direction: column;
+  }
+
+  .ledgerNumbers {
+    align-items: flex-start;
+    text-align: left;
+  }
+
+  .unnamedRow {
+    flex-direction: column;
+  }
+
+  .unnamedRight {
+    width: 100%;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .twoCol,
+  .radioRow {
+    grid-template-columns: 1fr;
+  }
+}

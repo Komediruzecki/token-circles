@@ -28,6 +28,7 @@ export const pages: Record<PageName, PageComponent> = {
   counterparties: lazy(
     () => import('./features/counterpartiesRedesign/CounterpartiesRedesign.tsx')
   ),
+  people: lazy(() => import('./features/people/PeoplePage.tsx')),
   portfolio: lazy(() => import('./features/portfolioRedesign/PortfolioRedesign.tsx')),
   tags: lazy(() => import('./features/Tags.tsx')),
   transferReviews: lazy(() => import('./features/TransferReviews.tsx')),

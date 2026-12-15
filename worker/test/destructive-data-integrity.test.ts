@@ -33,6 +33,7 @@ const TABLES = [
   'budgets_zero_based',
   'budgets',
   'transactions',
+  'people',
   'accounts',
   'categories',
   'loans',
@@ -43,6 +44,7 @@ const TABLES = [
 
 const PROFILE_TABLES = [
   'transactions',
+  'people',
   'categories',
   'accounts',
   'budgets',
@@ -107,6 +109,9 @@ async function seedProfile(profileId: number, includeReceipt = true): Promise<vo
     env.DB.prepare(
       "INSERT INTO accounts (id, profile_id, name, type, currency, balance, starting_balance) VALUES (?, ?, ?, 'giro', 'EUR', 100, 100)"
     ).bind(accountId, profileId, `Account ${profileId}`),
+    env.DB.prepare(
+      "INSERT INTO people (profile_id, name, name_key, note) VALUES (?, ?, ?, '')"
+    ).bind(profileId, `Person ${profileId}`, `person ${profileId}`),
     env.DB.prepare(
       "INSERT INTO transactions (id, profile_id, description, amount, date, category_id, account_id) VALUES (?, ?, 'Tx', 10, '2026-07-01', ?, ?)"
     ).bind(transactionId, profileId, categoryId, accountId),

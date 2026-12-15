@@ -3,11 +3,11 @@
  * with worker/src/routes/transfers.ts.
  */
 import {
-  categoryNameForTransferRole,
   computeInterProfileBalances,
   validateCrossProfileTransferInput,
 } from '../../../../../shared/crossProfileTransfer'
 import { toCents } from '../../../../../shared/money'
+import { loanCategoryDefaults, pickLoanCategoryName } from '../../../../../shared/peopleLedger'
 import { localToday } from '../../../utils/period'
 import { ANCHORS_STORE, countingDeltas, latestAnchorDays } from '../anchorStore'
 import { ensureBaseCurrency } from '../baseCurrency'
@@ -24,21 +24,23 @@ import type {
   CrossProfileTransferRole,
 } from '../../../../../shared/crossProfileTransfer'
 
-async function ensureRoleCategoryLocal(
+/**
+ * Return the oldest loan category (`holds_loans = true`) for `(profileId, type)`, creating one with
+ * `holds_loans: true, exclude_from_totals: true` and a non-clashing name if none exists yet.
+ * Never matches or mutates an ordinary category by name.
+ */
+export async function ensureLoanCategoryLocal(
   profileId: number,
-  role: CrossProfileTransferRole,
   type: 'expense' | 'income'
-): Promise<number | null> {
-  const name = categoryNameForTransferRole(role)
-  if (!name) return null
+): Promise<number> {
   const db = await getDB()
-  const cats = await db.getAllFromIndex('categories', 'by_profile', profileId)
-  const existing = cats.find(
-    (c) => c.type === type && String(c.name ?? '').toLowerCase() === name.toLowerCase()
+  const cats = (await db.getAllFromIndex('categories', 'by_profile', profileId)).sort(
+    (a, b) => Number(a.id) - Number(b.id)
   )
-  if (existing) return existing.id
-  const color = role === 'borrowed' ? '#f59e0b' : '#10b981'
-  const icon = role === 'borrowed' ? 'arrow-left-right' : 'refresh-cw'
+  const existing = cats.find((c) => c.type === type && Boolean(c.holds_loans))
+  if (existing) return Number(existing.id)
+  const name = pickLoanCategoryName(cats.map((c) => String(c.name ?? '')))
+  const { color, icon } = loanCategoryDefaults(type)
   const id = await db.add('categories', {
     name,
     color,
@@ -46,10 +48,23 @@ async function ensureRoleCategoryLocal(
     type,
     parent_id: null,
     tax_deductible: false,
+    exclude_from_totals: true,
+    holds_loans: true,
+    kind: null,
+    essential: null,
     profile_id: profileId,
     created_at: new Date().toISOString(),
   } as never)
   return Number(id)
+}
+
+async function ensureRoleLoanCategoryLocal(
+  profileId: number,
+  role: CrossProfileTransferRole,
+  type: 'expense' | 'income'
+): Promise<number | null> {
+  if (role === 'standard') return null
+  return ensureLoanCategoryLocal(profileId, type)
 }
 
 let fallbackSeq = 0
@@ -99,8 +114,8 @@ export async function crossProfileTransferCreate(body: unknown): Promise<Respons
   }
 
   const [fromCatId, toCatId, baseCurrency] = await Promise.all([
-    ensureRoleCategoryLocal(input.fromProfileId, input.role, 'expense'),
-    ensureRoleCategoryLocal(input.toProfileId, input.role, 'income'),
+    ensureRoleLoanCategoryLocal(input.fromProfileId, input.role, 'expense'),
+    ensureRoleLoanCategoryLocal(input.toProfileId, input.role, 'income'),
     ensureBaseCurrency(undefined, false),
   ])
 

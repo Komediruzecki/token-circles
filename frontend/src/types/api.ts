@@ -97,6 +97,7 @@ export type TransactionListParams = {
   date_to?: string
   category_id?: number
   account_id?: number
+  person_id?: number
   search?: string
   type?: 'income' | 'expense'
   limit?: number

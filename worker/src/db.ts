@@ -130,6 +130,21 @@ export async function categoryBelongsToProfile(
   return row !== null;
 }
 
+export async function personBelongsToProfile(
+  db: D1Database,
+  personId: number,
+  profileId: number
+): Promise<boolean> {
+  if (!Number.isInteger(personId) || personId <= 0) return false;
+  const row = await first<{ id: number }>(
+    db,
+    'SELECT id FROM people WHERE id = ? AND profile_id = ?',
+    personId,
+    profileId
+  );
+  return row !== null;
+}
+
 export async function run(db: D1Database, sql: string, ...params: unknown[]): Promise<D1Result> {
   // Writes retry ONLY the export lock (rejected before commit) — see isRetriableWriteError.
   return withD1Retry(

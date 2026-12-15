@@ -32,6 +32,7 @@ export {
   transactionsDelete,
   transactionsGet,
   transactionsList,
+  transactionsMarkLoan,
   transactionsSummary,
   transactionsUpdate,
 } from './handlers/transactions'
@@ -255,6 +256,17 @@ export {
 
 // Counterparties
 export { getCounterparties } from './handlers/counterparties'
+
+// People Ledger ("Who owes whom")
+export {
+  peopleCreate,
+  peopleDelete,
+  peopleGetRows,
+  peopleList,
+  peopleMerge,
+  peopleUnnamedRows,
+  peopleUpdate,
+} from './handlers/people'
 
 // Budgets (split module)
 export {

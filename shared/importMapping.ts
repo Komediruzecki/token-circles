@@ -66,10 +66,14 @@ export function autoDetectMapping(headers: string[]): Record<string, number> {
   return mapping;
 }
 
-/** The headers a file names its source columns with, compared without case, spaces or punctuation. */
-const SOURCE_COLUMN_HEADERS: Readonly<Record<'state' | 'external_id', readonly string[]>> = {
+/** The headers a file names its source/optional columns with, compared without case, spaces or punctuation. */
+const SOURCE_COLUMN_HEADERS: Readonly<
+  Record<'state' | 'external_id' | 'person' | 'loan_role', readonly string[]>
+> = {
   state: ['state'],
   external_id: ['externalid'],
+  person: ['person'],
+  loan_role: ['loanrole'],
 };
 
 /**

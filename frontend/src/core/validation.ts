@@ -25,6 +25,7 @@ import { checkHoldingCreate } from '../../../shared/holdingSchema'
 import { checkHousingCreate } from '../../../shared/housingSchema'
 import { checkImportSourceCreate, checkSheetFetch } from '../../../shared/importSourceSchema'
 import { checkLoanCreate } from '../../../shared/loanSchema'
+import { checkPersonCreate } from '../../../shared/peopleLedger'
 import { checkProfileCreate } from '../../../shared/profileSchema'
 import { checkRecurringCreate } from '../../../shared/recurringSchema'
 import { refusalOf } from '../../../shared/refusal'
@@ -130,6 +131,7 @@ const schemaMap: Record<string, BodyRule> = {
   'POST:/api/settings/set-storage': checkStorageMode,
   // A rename is checked by its handler against the stored name (checkProfileRename).
   'POST:/api/profiles': checkProfileCreate,
+  'POST:/api/people': checkPersonCreate,
   // An edit of a source is checked by its handler against the stored kind (checkImportSourceEdit).
   'POST:/api/import-sources': checkImportSourceCreate,
   'POST:/api/import/googlesheet': checkSheetFetch,
