@@ -18,12 +18,13 @@
  * then swaps it for the other. Your next step names the profile it is for while the Dashboard adds
  * up more than one (`profile`, core/circlesProfile.ts).
  */
-import { Match, onMount, Switch } from 'solid-js'
+import { Match, onMount, Show, Switch } from 'solid-js'
 import {
   gettingStartedKnown,
   gettingStartedRecord,
   loadGettingStarted,
 } from '../../core/gettingStarted'
+import { activeIsReadOnly, activeIsTotalsOnly } from '../../core/profileAccess'
 import { GettingStartedCard } from '../GettingStarted'
 import NextStepCard, { AllCircles } from './NextStepCard'
 import type { JSX } from 'solid-js'
@@ -39,25 +40,30 @@ export default function DashboardNextStep(props: {
   })
   const known = () => props.view() !== null && gettingStartedKnown()
   const gettingStarted = () =>
-    known() && gettingStartedRecord()?.hidden === false && !props.view()!.facts.firm
+    !activeIsReadOnly() &&
+    known() &&
+    gettingStartedRecord()?.hidden === false &&
+    !props.view()!.facts.firm
   return (
-    <Switch>
-      <Match when={gettingStarted()}>
-        <GettingStartedCard />
-      </Match>
-      <Match when={known() ? props.view() : null}>
-        {(view) => (
-          <NextStepCard
-            // Hidden, the card led with Getting started's first step: the next different one.
-            step={gettingStartedRecord()?.hidden === true ? view().nextOnceHidden : view().next}
-            view={view()}
-            level={3}
-            compact
-            profile={props.profile?.()}
-            footer={<AllCircles />}
-          />
-        )}
-      </Match>
-    </Switch>
+    <Show when={!activeIsTotalsOnly()}>
+      <Switch>
+        <Match when={gettingStarted()}>
+          <GettingStartedCard />
+        </Match>
+        <Match when={known() ? props.view() : null}>
+          {(view) => (
+            <NextStepCard
+              // Hidden, the card led with Getting started's first step: the next different one.
+              step={gettingStartedRecord()?.hidden === true ? view().nextOnceHidden : view().next}
+              view={view()}
+              level={3}
+              compact
+              profile={props.profile?.()}
+              footer={<AllCircles />}
+            />
+          )}
+        </Match>
+      </Switch>
+    </Show>
   )
 }

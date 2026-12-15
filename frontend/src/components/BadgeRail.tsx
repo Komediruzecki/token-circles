@@ -8,6 +8,7 @@ import { formatDate } from '../../../shared/dateFormat'
 import { achievementById } from '../core/achievements/definitions'
 import { streak, unlocks } from '../core/achievementsStore'
 import { setPage } from '../core/appStore'
+import { activeIsReadOnly } from '../core/profileAccess'
 import { scrollHorizontallyOnWheel } from '../utils/horizontalWheel'
 import BadgeMedallion from './BadgeMedallion'
 import styles from './BadgeRail.module.css'
@@ -18,8 +19,14 @@ import type { JSX } from 'solid-js'
  * record. It says "in a row" because other counts on Dashboard (Getting started's year) count
  * tracked months that need not be.
  */
-export const streakLabel = (n: number): string =>
-  n === 0 ? 'Start a streak' : n === 1 ? '1 month in a row' : `${n} months in a row`
+export const streakLabel = (n: number, readOnly = false): string =>
+  n === 0
+    ? readOnly
+      ? 'No streak yet'
+      : 'Start a streak'
+    : n === 1
+      ? '1 month in a row'
+      : `${n} months in a row`
 
 const monthLabel = (ymd: string): string => formatDate(ymd.slice(0, 7), 'month')
 
@@ -34,7 +41,7 @@ export default function BadgeRail(): JSX.Element {
   return (
     <section class={styles.rail} data-test-id="badge-rail" aria-label="Badges">
       <div class={styles.head}>
-        <span class={styles.streak}>{streakLabel(streak())}</span>
+        <span class={styles.streak}>{streakLabel(streak(), activeIsReadOnly())}</span>
         <button type="button" class={styles.seeAll} onClick={open} data-test-id="badges-see-all">
           See all
         </button>
@@ -43,7 +50,9 @@ export default function BadgeRail(): JSX.Element {
         when={earned().length > 0}
         fallback={
           <p class={styles.empty} data-test-id="badge-rail-empty">
-            Your first badge lands after three entries in a month.
+            {activeIsReadOnly()
+              ? 'No badges earned yet.'
+              : 'Your first badge lands after three entries in a month.'}
           </p>
         }
       >

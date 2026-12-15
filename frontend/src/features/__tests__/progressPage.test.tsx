@@ -2,8 +2,12 @@ import { createSignal } from 'solid-js'
 import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { JSX } from 'solid-js'
+import type * as AppStoreModule from '../../core/appStore'
 
-vi.mock('../../core/appStore', () => ({ setPage: vi.fn() }))
+vi.mock('../../core/appStore', async (importOriginal) => {
+  const actual = await importOriginal<typeof AppStoreModule>()
+  return { ...actual, setPage: vi.fn() }
+})
 // The circles have tests of their own (progressCircles.test.tsx); here they are not worked out yet.
 vi.mock('../../core/guidance', () => ({ useGuidance: () => () => null, takeAnswers: vi.fn() }))
 const thisMonth = new Date().toISOString().slice(0, 7)
@@ -69,7 +73,7 @@ vi.mock('../../core/achievementsStore', () => ({
 import { ACHIEVEMENTS } from '../../core/achievements/definitions'
 import { addMonths } from '../../core/achievements/months'
 import { dismissAdvice } from '../../core/achievementsStore'
-import { setPage } from '../../core/appStore'
+import { setCurrentProfile, setPage } from '../../core/appStore'
 import Progress from '../Progress'
 
 let host: HTMLDivElement
@@ -91,6 +95,7 @@ let dispose: (() => void) | undefined
 afterEach(() => {
   dispose?.()
   host?.remove()
+  setCurrentProfile(null)
 })
 const mount = (el: () => JSX.Element): HTMLDivElement => {
   host = document.createElement('div')
@@ -246,6 +251,37 @@ describe('Progress page', () => {
     ) as HTMLButtonElement
     link.click()
     expect(vi.mocked(setPage)).toHaveBeenCalledWith('budgets')
+  })
+
+  it('hides streak nudges, write-actionable advice, and dismiss/restore controls on View only', () => {
+    const g = globalThis as never as {
+      __snap: Record<string, unknown>
+      __dismissed?: () => string[]
+    }
+    const before = { ...g.__snap }
+    g.__snap.streak = 0
+    g.__dismissed = () => ['some-old-card']
+    setCurrentProfile({
+      id: 2,
+      name: 'Robin Sample',
+      created_at: '2026-01-01T00:00:00.000Z',
+      visibility: 'household_view',
+      is_owner: false,
+    })
+    try {
+      const c = mount(() => <Progress />)
+      expect(c.querySelector('[data-test-id="progress-streak"]')!.textContent).toBe('No streak yet')
+      expect(c.textContent).not.toContain('Start a streak')
+      expect(c.textContent).not.toContain('One entry has no category')
+      expect(c.textContent).not.toContain('Restore dismissed')
+      expect(c.querySelectorAll('[data-dismiss]')).toHaveLength(0)
+      // Observational advice like over-budget still renders without a dismiss button.
+      expect(c.textContent).toContain('Food is over budget')
+    } finally {
+      for (const key of Object.keys(g.__snap)) delete g.__snap[key]
+      Object.assign(g.__snap, before)
+      delete g.__dismissed
+    }
   })
 })
 

@@ -183,6 +183,13 @@ describe('the Dashboard of a profile shared as totals only', () => {
     expect(urls.some((u) => u.search.includes('threshold=80'))).toBe(false)
   })
 
+  it('hides the badge rail and streak nudges on a totals-only profile', async () => {
+    await mountDashboard()
+    expect(host.querySelector('[data-test-id="badge-rail"]')).toBeNull()
+    expect(host.textContent).not.toContain('Start a streak')
+    expect(host.textContent).not.toContain('Your first badge lands after three entries in a month.')
+  })
+
   it('puts the notes in place once the profile list says the profile is shared', async () => {
     // The profile list can land after the widgets have asked for records: the refusals they got
     // before it must not stay on the page as failures.

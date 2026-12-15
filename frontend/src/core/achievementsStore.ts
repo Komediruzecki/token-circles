@@ -24,6 +24,7 @@ import { activeProfileId } from './apiProfileScope'
 import { setPage } from './appStore'
 import { onboardingOpen } from './onboardingStore'
 import { shelfOf } from './prints/windows'
+import { activeIsReadOnly, activeIsTotalsOnly } from './profileAccess'
 import { openPrints } from './progressRoute'
 import { getStorageMode } from './storage/storageFactory'
 import { addToast, hasToastOnChannel, removeToastsByChannel } from './toastStore'
@@ -126,6 +127,7 @@ let loadedFor: number | null = null
  * whichever profile is active when it is sent).
  */
 async function saveAdvice(dismissed: string[]): Promise<void> {
+  if (activeIsReadOnly()) return
   const profileId = activeProfileId()
   if (loadedFor !== profileId) return
   await api.updateSettings({
@@ -135,6 +137,7 @@ async function saveAdvice(dismissed: string[]): Promise<void> {
 
 /** Wave a card away for good. Persisted next to the unlocks, so it survives a reload. */
 export async function dismissAdvice(id: string): Promise<void> {
+  if (activeIsReadOnly()) return
   if (state.dismissedAdvice().includes(id)) return
   const next = [...state.dismissedAdvice(), id]
   state.setDismissedAdvice(next)
@@ -143,6 +146,7 @@ export async function dismissAdvice(id: string): Promise<void> {
 
 /** Bring every dismissed card back. */
 export async function restoreAdvice(): Promise<void> {
+  if (activeIsReadOnly()) return
   if (state.dismissedAdvice().length === 0) return
   state.setDismissedAdvice([])
   await saveAdvice([])
@@ -183,7 +187,19 @@ let inFlight: Running | null = null
  * starts another. If the profile has changed by the time the running one ends, the further run is
  * dropped and answers no badges: the switch's own refresh evaluates the new profile.
  */
+function clearState(): void {
+  state.setStreak(0)
+  state.setUnlocks([])
+  state.setSnapshot(null)
+  state.setDismissedAdvice([])
+  loadedFor = null
+}
+
 export function refreshAchievements(): Promise<UnlockRecord[]> {
+  if (activeIsTotalsOnly()) {
+    clearState()
+    return Promise.resolve([])
+  }
   const profileId = activeProfileId()
   const running = inFlight
   if (running?.profileId === profileId) {
@@ -237,6 +253,10 @@ async function loadLoans(profileId: number): Promise<SnapshotLoan[]> {
 }
 
 async function run(profileId: number): Promise<UnlockRecord[]> {
+  if (activeIsTotalsOnly()) {
+    clearState()
+    return []
+  }
   const key = recordKey(profileId)
   const [settings, ...lists] = await Promise.all([
     api.getSettings(),
@@ -262,6 +282,10 @@ async function run(profileId: number): Promise<UnlockRecord[]> {
   // the write be: in cloud mode it would land in the new profile's settings, because X-Profile-Id
   // is read when a request is made. The refresh the switch schedules evaluates the new profile.
   if (activeProfileId() !== profileId) return []
+  if (activeIsTotalsOnly()) {
+    clearState()
+    return []
+  }
 
   // A record saved before badges were per profile sits under the plain key in local-first mode.
   // The first profile to evaluate adopts it and the old key is emptied: left in place, it would be
@@ -300,6 +324,8 @@ async function run(profileId: number): Promise<UnlockRecord[]> {
   const { newly, merged } = diffUnlocks(stored, evaluation.earned, now.toISOString())
   state.setUnlocks(merged)
   loadedFor = profileId
+  // On a shared profile the person cannot write settings, so never persist or announce unlocks.
+  if (activeIsReadOnly()) return []
   if (newly.length === 0 && !adopting) return []
   await api.updateSettings({
     [key]: serializeRecords(merged, dismissed),

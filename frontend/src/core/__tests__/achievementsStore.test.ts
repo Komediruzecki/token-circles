@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Mock } from 'vitest'
+import type * as AppStoreModule from '../appStore'
 
 const calls: Record<string, unknown[]> = {}
 /** The settings the page reads back: one object, merged by every write, like the real store. */
@@ -53,7 +54,10 @@ vi.mock('../toastStore', () => ({
   },
 }))
 vi.mock('../storage/storageFactory', () => ({ getStorageMode: () => env.mode }))
-vi.mock('../appStore', () => ({ setPage: vi.fn() }))
+vi.mock('../appStore', async (importOriginal) => {
+  const actual = await importOriginal<typeof AppStoreModule>()
+  return { ...actual, setPage: vi.fn() }
+})
 
 import { parseRecords } from '../achievements/records'
 import {
@@ -66,6 +70,7 @@ import {
   unlocks,
 } from '../achievementsStore'
 import { api } from '../api'
+import { setCurrentProfile } from '../appStore'
 import {
   completeOnboarding,
   onboardingOpen,
@@ -113,6 +118,7 @@ beforeEach(() => {
   onScreen.length = 0
   settingsStore = {}
   env.mode = 'serverless'
+  setCurrentProfile(null)
   localStorage.clear()
 })
 
@@ -805,5 +811,65 @@ describe('the badges a print comes with', () => {
     const two = `${newly.length} badges and 2 prints from your history so far.`
     expect(toasts).toEqual([two])
     expect(actionOf(two).label).toBe('See my prints')
+  })
+})
+
+describe('read-only shared profiles', () => {
+  const VIEW_ONLY = {
+    id: 2,
+    name: 'Robin Sample',
+    created_at: '2026-01-01T00:00:00.000Z',
+    visibility: 'household_view',
+    is_owner: false,
+  }
+  const TOTALS_ONLY = {
+    id: 3,
+    name: 'Kim Sample',
+    created_at: '2026-01-01T00:00:00.000Z',
+    visibility: 'household_summary',
+    is_owner: false,
+  }
+
+  it('short-circuits and clears prior streak, unlocks, and snapshot on a totals-only profile', async () => {
+    localStorage.setItem('currentProfileId', '1')
+    calls.transactions = [...month(monthsAgo(1)), ...month(thisMonth)]
+    await refreshAchievements()
+    expect(streak()).toBe(2)
+    expect(unlocks().length).toBeGreaterThan(0)
+    expect(snapshot()).not.toBeNull()
+
+    vi.clearAllMocks()
+    localStorage.setItem('currentProfileId', '3')
+    setCurrentProfile(TOTALS_ONLY)
+    const newly = await refreshAchievements()
+
+    expect(newly).toEqual([])
+    expect(streak()).toBe(0)
+    expect(unlocks()).toEqual([])
+    expect(snapshot()).toBeNull()
+    expect(dismissedAdvice()).toEqual([])
+    expect(apiMock.getSettings).not.toHaveBeenCalled()
+    expect(apiMock.updateSettings).not.toHaveBeenCalled()
+  })
+
+  it('reads View-only history without persisting settings, announcing toasts, or writing dismissals', async () => {
+    env.mode = 'self-hosted'
+    localStorage.setItem('currentProfileId', '2')
+    setCurrentProfile(VIEW_ONLY)
+    calls.transactions = month(thisMonth).map((t) => ({ ...t, profile_id: 2 }))
+
+    const newly = await refreshAchievements()
+
+    expect(newly).toEqual([])
+    expect(streak()).toBe(1)
+    expect(unlocks().length).toBeGreaterThan(0)
+    expect(snapshot()).not.toBeNull()
+    expect(apiMock.updateSettings).not.toHaveBeenCalled()
+    expect(toasts).toEqual([])
+
+    await dismissAdvice('some-card')
+    await restoreAdvice()
+    expect(dismissedAdvice()).toEqual([])
+    expect(apiMock.updateSettings).not.toHaveBeenCalled()
   })
 })

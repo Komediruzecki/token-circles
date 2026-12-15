@@ -44,7 +44,7 @@ import { setHashParam } from '../core/hashRoute'
 import { withinTime } from '../core/loadFailure'
 import { gatedSource, refetchOnActive } from '../core/pageVisibility'
 import { usePeriod } from '../core/periodStore'
-import { activeIsTotalsOnly } from '../core/profileAccess'
+import { activeIsReadOnly, activeIsTotalsOnly } from '../core/profileAccess'
 import { adoptBrowserGoal } from '../core/savingsGoal'
 import { spotlightActive, spotlightStep, tourSteps } from '../core/spotlightStore'
 import { theme } from '../core/theme'
@@ -456,7 +456,7 @@ export default function Dashboard() {
   // A goal this browser kept before goals were the profile's moves to the first profile here.
   createEffect(() => {
     const view = guidance()
-    if (view) void adoptBrowserGoal(view)
+    if (view && !activeIsReadOnly()) void adoptBrowserGoal(view)
   })
 
   // Week one (review M6): while Getting started shows, a Dashboard opened on this month with
@@ -1066,7 +1066,7 @@ export default function Dashboard() {
           <DashboardNextStep view={guidance} profile={circlesProfile} />
         </WidgetBoundary>
       </Show>
-      <Show when={isWidgetVisible('badges')}>
+      <Show when={isWidgetVisible('badges') && !activeIsTotalsOnly()}>
         <WidgetBoundary id="badges" title={widgetTitle('badges')}>
           <BadgeRail />
         </WidgetBoundary>
