@@ -1301,6 +1301,8 @@ export async function restoreBackup(
             field === 'start_date' ? choices[field] : JSON.stringify(choices[field]),
           ])
         ),
+        // The mark that says to check them before the next import comes back with them.
+        check_reason: choices.check_reason,
         created_at: typeof row.created_at === 'string' ? row.created_at : undefined,
         updated_at: typeof row.updated_at === 'string' ? row.updated_at : undefined,
       });

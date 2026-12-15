@@ -14,6 +14,10 @@
  * transactions and Clear Profile Data keep them. Deleting the profile deletes them, and a backup
  * carries them both ways.
  *
+ * Those three also mark the sheet to check (`check_reason`): its next import opens Map columns
+ * filled in from the choices, whichever screen starts it, and the daily sync leaves it alone until
+ * an import has run, which clears the mark.
+ *
  * Both runtimes read a body and a stored row here, in one set of words (GET and PUT
  * /api/import-choices), and both import paths start from `rememberedImport`.
  */
@@ -64,8 +68,26 @@ export interface ImportChoices {
   handling: Partial<ImportHandling>;
 }
 
-/** The choices of a sheet, as both runtimes answer them. */
-export type ImportChoicesRecord = SheetKey & ImportChoices;
+/**
+ * Why a sheet's next import opens Map columns first: its rows were deleted (Delete all
+ * transactions, Clear Profile Data), or its saved sheet was removed, which keeps the rows.
+ */
+export const IMPORT_CHECK_REASONS = ['deleted', 'removed'] as const;
+export type ImportCheckReason = (typeof IMPORT_CHECK_REASONS)[number];
+
+/** A reason to check the sheet, or null for none: anything else is no reason. */
+export function importCheckReasonOf(value: unknown): ImportCheckReason | null {
+  return (IMPORT_CHECK_REASONS as readonly unknown[]).includes(value)
+    ? (value as ImportCheckReason)
+    : null;
+}
+
+/**
+ * The choices of a sheet, as both runtimes answer them, with the mark that says to check them
+ * before the next import, or null for none.
+ */
+export type ImportChoicesRecord = SheetKey &
+  ImportChoices & { check_reason: ImportCheckReason | null };
 
 /** The fields a body may send, each replacing what is kept. */
 export const IMPORT_CHOICE_FIELDS = [
@@ -114,6 +136,7 @@ export const IMPORT_CHOICES_MESSAGES = {
   start_date: 'Enter the tracking start date written like 2026-01-31, or leave it blank.',
   handling: 'Send the handling as an object, like {"mirroredMoves": "keep-both"}.',
   tooMany: `Keep it to ${IMPORT_CHOICE_NAMES_MAX} names or fewer.`,
+  check_reason: 'Send the check reason as null, which clears it, or leave it out.',
 } as const;
 
 const M = IMPORT_CHOICES_MESSAGES;
@@ -219,10 +242,15 @@ const READERS: { [K in keyof ImportChoices]: (raw: unknown) => Read<ImportChoice
   handling: readHandling,
 };
 
-/** What PUT /api/import-choices writes: the sheet, and the choices the body sends. */
+/**
+ * What PUT /api/import-choices writes: the sheet, the choices the body sends, and `check: null`
+ * when it clears the mark. An import sends `check_reason: null`; a write without it, such as a
+ * saved sheet's new columns, leaves the mark as it is. Only a delete sets one, so a body cannot.
+ */
 export interface ImportChoicesWrite {
   key: SheetKey;
   choices: Partial<ImportChoices>;
+  check?: null;
 }
 
 /**
@@ -241,8 +269,18 @@ export function checkImportChoices(body: unknown): Checked<ImportChoicesWrite> {
     if ('error' in read) fields[field] = read.error;
     else choices[field] = read.value;
   }
+  if (b.check_reason !== undefined && b.check_reason !== null) {
+    fields.check_reason = M.check_reason;
+  }
   if ('error' in key || Object.keys(fields).length > 0) return { ok: false, fields };
-  return { ok: true, value: { key: key.value, choices: choices as Partial<ImportChoices> } };
+  return {
+    ok: true,
+    value: {
+      key: key.value,
+      choices: choices as Partial<ImportChoices>,
+      ...(b.check_reason === null ? { check: null } : {}),
+    },
+  };
 }
 
 /**
@@ -299,6 +337,7 @@ export function storedImportChoices(row: Record<string, unknown>): ImportChoices
     sheet_id: String(row.sheet_id ?? ''),
     tab: isBlank(row.tab) ? '0' : String(row.tab),
     ...(choices as unknown as ImportChoices),
+    check_reason: importCheckReasonOf(row.check_reason),
   };
 }
 

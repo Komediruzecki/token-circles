@@ -88,6 +88,21 @@
   border: 1px solid rgba(239, 68, 68, 0.3);
 }
 
+/* A delete marked the sheet's choices to check: its Sync opens Map columns first (F4). The amber
+   edge the import's warnings use, in the text colour for contrast. */
+.rowCheck {
+  flex-basis: 100%;
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: var(--radius);
+  font-size: 13.5px;
+  line-height: 1.45;
+  font-weight: 500;
+  color: var(--text);
+  background: color-mix(in srgb, var(--warning, #d9a441) 8%, transparent);
+  border: 1px solid color-mix(in srgb, var(--warning, #d9a441) 45%, var(--border));
+}
+
 .glyph {
   flex: none;
   width: 42px;
@@ -375,6 +390,7 @@
     order: 1;
     width: 100%;
   }
+  .rowCheck,
   .rowError {
     order: 2;
   }
@@ -394,6 +410,7 @@
     order: 1;
     width: 100%;
   }
+  .rowCheck,
   .rowError {
     order: 2;
   }

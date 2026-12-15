@@ -101,6 +101,7 @@ describe("a backup and each sheet tab's import choices", () => {
         sheet_id: 'example-backup-choices',
         tab: '0',
         ...CHOICES,
+        check_reason: null,
         created_at: expect.any(String),
         updated_at: expect.any(String),
       },
@@ -118,6 +119,37 @@ describe("a backup and each sheet tab's import choices", () => {
       sheet_id: 'example-backup-choices',
       tab: '0',
       ...CHOICES,
+      check_reason: null,
+    });
+  });
+
+  it('carries a check_reason mark out and back in across backup export and restore', async () => {
+    expect((await send('PUT', '/api/import-choices', { url: SHEET_URL, ...CHOICES })).status).toBe(
+      200
+    );
+    expect((await send('DELETE', '/api/transactions')).status).toBe(200);
+
+    const exported = await send('GET', '/api/export');
+    expect(exported.status).toBe(200);
+    const file = (await exported.json()) as Record<string, unknown> & {
+      importChoices: Record<string, unknown>[];
+    };
+    expect(file.importChoices).toEqual([
+      expect.objectContaining({
+        profile_id: CURRENT,
+        sheet_id: 'example-backup-choices',
+        tab: '0',
+        check_reason: 'deleted',
+      }),
+    ]);
+
+    const restored = await send('POST', '/api/import', file);
+    expect(restored.status).toBe(200);
+    expect(await choicesOf(await restoredProfile())).toEqual({
+      sheet_id: 'example-backup-choices',
+      tab: '0',
+      ...CHOICES,
+      check_reason: 'deleted',
     });
   });
 
@@ -150,6 +182,7 @@ describe("a backup and each sheet tab's import choices", () => {
       account_balance_dates: {},
       start_date: '',
       handling: { mirroredMoves: 'link' },
+      check_reason: null,
     });
     const { n } = (await env.DB.prepare('SELECT COUNT(*) AS n FROM import_choices').first<{
       n: number;
@@ -173,6 +206,7 @@ describe("a backup and each sheet tab's import choices", () => {
       sheet_id: 'example-backup-choices',
       tab: '0',
       ...CHOICES,
+      check_reason: null,
     });
   });
 });

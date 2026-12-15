@@ -1,6 +1,7 @@
-import { env } from 'cloudflare:test';
+import { env, SELF } from 'cloudflare:test';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { runScheduledSheetSyncs } from '../src/import-sync';
+import { sessionCookie } from './helpers/session';
 
 // F4: the daily sync imports a sheet with the choices the last import of it made
 // (shared/importChoices.ts): the Category types and the ones picked by hand, the type, starting
@@ -34,17 +35,17 @@ const CSV = [
   '2026-03-06,Bakery,-4.50,Cafes,Checking,Expense',
 ].join('\n');
 
+let fetchSheet: ReturnType<typeof vi.fn>;
+
 beforeEach(async () => {
-  vi.stubGlobal(
-    'fetch',
-    vi.fn(async (input: RequestInfo | URL) => {
-      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
-      if (!url.includes(`/spreadsheets/d/${SHEET_ID}/`)) {
-        return new Response('not found', { status: 404 });
-      }
-      return new Response(CSV, { status: 200, headers: { 'Content-Type': 'text/csv' } });
-    })
-  );
+  fetchSheet = vi.fn(async (input: RequestInfo | URL) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+    if (!url.includes(`/spreadsheets/d/${SHEET_ID}/`)) {
+      return new Response('not found', { status: 404 });
+    }
+    return new Response(CSV, { status: 200, headers: { 'Content-Type': 'text/csv' } });
+  });
+  vi.stubGlobal('fetch', fetchSheet);
   for (const table of [
     'transaction_sources',
     'transfer_reviews',
@@ -183,5 +184,42 @@ describe('the daily sync of a saved sheet', () => {
     ).all();
     expect(after.results).toEqual(before.results);
     expect(after.results).toHaveLength(1);
+  });
+
+  it('skips a sheet marked to check after Delete all, and syncs it again once an import clears the mark', async () => {
+    // Only the remembered profile is on the daily schedule here so fetch calls are unambiguous.
+    await env.DB.prepare('DELETE FROM import_sources WHERE profile_id = ?')
+      .bind(NOT_REMEMBERED)
+      .run();
+    const cookie = (await sessionCookie(USER_ID, 'password', env)).split(';')[0];
+    const headers = {
+      Cookie: cookie,
+      'Content-Type': 'application/json',
+      'X-Profile-Id': String(REMEMBERED),
+    };
+
+    const deleted = await SELF.fetch('https://example.com/api/transactions', {
+      method: 'DELETE',
+      headers,
+    });
+    expect(deleted.status).toBe(200);
+
+    fetchSheet.mockClear();
+    await runScheduledSheetSyncs(DAILY_CRON, env);
+    expect(fetchSheet).not.toHaveBeenCalled();
+    expect(await booked(REMEMBERED)).toEqual([]);
+
+    const cleared = await SELF.fetch('https://example.com/api/import-choices', {
+      method: 'PUT',
+      headers,
+      body: JSON.stringify({ url: SHEET_URL, check_reason: null }),
+    });
+    expect(cleared.status).toBe(200);
+
+    await runScheduledSheetSyncs(DAILY_CRON, env);
+    expect(fetchSheet).toHaveBeenCalledTimes(1);
+    const rows = await booked(REMEMBERED);
+    expect(rows).toHaveLength(4);
+    expect(rows).toContain('Put aside: transfer Checking Savings');
   });
 });

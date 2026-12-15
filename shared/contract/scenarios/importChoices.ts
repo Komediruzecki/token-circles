@@ -47,9 +47,11 @@ export function choicesForm(fields: Record<string, unknown> = {}) {
   };
 }
 
-/** The choices as both runtimes answer them for that body. */
+/** The choices as both runtimes answer them for that body, with no mark to check them. */
 const { url: _url, ...FORM } = choicesForm();
-const REMEMBERED = { sheet_id: 'contract-sheet', tab: '0', ...FORM };
+const REMEMBERED = { sheet_id: 'contract-sheet', tab: '0', ...FORM, check_reason: null };
+/** The same choices kept for the other tab. */
+const OTHER_TAB_REMEMBERED = { ...REMEMBERED, tab: '1234' };
 
 /** Nothing chosen, as a sheet's choices start. */
 const NOTHING = {
@@ -77,6 +79,13 @@ async function choicesOf(api: ContractApi, expect: Expect, url = SHEET_URL): Pro
   const reply = await api.get(`/api/import-choices?url=${encodeURIComponent(url)}`);
   expectOk(expect, reply, 'GET /api/import-choices');
   return reply.body.choices as Json | null;
+}
+
+/** The saved sheets as Connected Sources lists them, each with its sheet's mark. */
+async function sourcesOf(api: ContractApi, expect: Expect): Promise<Json[]> {
+  const reply = await api.get('/api/import-sources');
+  expectOk(expect, reply, 'GET /api/import-sources');
+  return reply.body as Json[];
 }
 
 /** What a profile keeps for imports, as each runtime stores it. */
@@ -167,6 +176,16 @@ export const importChoices = [
         handling: M.handling,
       });
       expect(await choicesOf(api, expect)).toBeNull();
+      // Only a delete marks a sheet to check: a body can clear the mark, and set none.
+      for (const reason of ['deleted', 'removed', true, 'odd']) {
+        const marked = await api.put('/api/import-choices', {
+          url: SHEET_URL,
+          check_reason: reason,
+        });
+        expect(marked.status).toBe(400);
+        expect(marked.body.fields).toEqual({ check_reason: M.check_reason });
+      }
+      expect(await choicesOf(api, expect)).toBeNull();
 
       // A field Map columns does not have, a type the import does not know, a date it cannot read
       // and a handling choice it does not offer are left out; the rest is kept.
@@ -191,30 +210,87 @@ export const importChoices = [
         account_types: { Jar: 'cash' },
         account_balances: { Savings: '46.25' },
         account_balance_dates: { Jar: '2026-02-28' },
+        check_reason: null,
       });
     }
   ),
 
   scenario(
-    'the choices outlive Delete all transactions, the sheet removed and added again, and Clear Profile Data',
+    'Delete all and Clear Profile Data mark every remembered sheet to check, removing a saved sheet marks its tab only, and an import clears the mark',
     async (api, expect) => {
       const source = await setUpImports(api, expect);
+      const otherTab = choicesForm({ url: OTHER_TAB_URL });
+      expectOk(expect, await api.put('/api/import-choices', otherTab), 'PUT the other tab');
+      expectOk(expect, await api.other.put('/api/import-choices', choicesForm()), "PUT another's");
       await addTransaction(api, expect, { description: 'Lunch', amount: 12.5 });
+      expect(await sourcesOf(api, expect)).toEqual([
+        expect.objectContaining({ id: source, check_reason: null }),
+      ]);
 
+      // Delete all: every sheet the profile remembers, its choices kept. Not another profile's.
       expectOk(expect, await api.delete('/api/transactions'), 'DELETE /api/transactions');
-      expect(await choicesOf(api, expect)).toEqual(REMEMBERED);
+      const deleted = { ...REMEMBERED, check_reason: 'deleted' };
+      expect(await choicesOf(api, expect)).toEqual(deleted);
+      expect(await choicesOf(api, expect, OTHER_TAB_URL)).toEqual({
+        ...OTHER_TAB_REMEMBERED,
+        check_reason: 'deleted',
+      });
+      expect(await choicesOf(api.other, expect)).toEqual(REMEMBERED);
+      // The saved sheet says so at its row.
+      expect(await sourcesOf(api, expect)).toEqual([
+        expect.objectContaining({ id: source, check_reason: 'deleted' }),
+      ]);
 
+      // New columns for the saved sheet are choices, and no import: the mark stays.
+      expectOk(
+        expect,
+        await api.put(`/api/import-sources/${source}`, { category_types: { Savings: 'account' } }),
+        'PUT the types'
+      );
+      expect(await choicesOf(api, expect)).toMatchObject({ check_reason: 'deleted' });
+      // An import keeps the choices it ran with and clears the mark, of its own tab only.
+      const imported = await api.put('/api/import-choices', {
+        ...choicesForm(),
+        check_reason: null,
+      });
+      expectOk(expect, imported, 'PUT the choices of the import');
+      expect(imported.body).toEqual({ choices: REMEMBERED });
+      expect(await choicesOf(api, expect)).toEqual(REMEMBERED);
+      expect(await choicesOf(api, expect, OTHER_TAB_URL)).toMatchObject({
+        check_reason: 'deleted',
+      });
+      expect(await sourcesOf(api, expect)).toEqual([
+        expect.objectContaining({ id: source, check_reason: null }),
+      ]);
+      expectOk(
+        expect,
+        await api.put('/api/import-choices', { url: OTHER_TAB_URL, check_reason: null }),
+        'PUT the choices of the other import'
+      );
+      expect(await choicesOf(api, expect, OTHER_TAB_URL)).toEqual(OTHER_TAB_REMEMBERED);
+
+      // Removing the saved sheet keeps the rows and the choices, and marks that tab only.
       expectOk(
         expect,
         await api.delete(`/api/import-sources/${source}`),
         'DELETE /api/import-sources/:id'
       );
-      expect(await choicesOf(api, expect)).toEqual(REMEMBERED);
-      await added(api, expect, '/api/import-sources', sourceForm());
-      expect(await choicesOf(api, expect)).toEqual(REMEMBERED);
+      expect(await choicesOf(api, expect)).toEqual({ ...REMEMBERED, check_reason: 'removed' });
+      expect(await choicesOf(api, expect, OTHER_TAB_URL)).toEqual(OTHER_TAB_REMEMBERED);
+      // Added again, it says so at its row from the start.
+      const again = await added(api, expect, '/api/import-sources', sourceForm());
+      expect(await sourcesOf(api, expect)).toEqual([
+        expect.objectContaining({ id: again, check_reason: 'removed' }),
+      ]);
 
+      // Clear Profile Data: every remembered sheet again, the choices kept.
       expectOk(expect, await api.delete('/api/profile/data'), 'DELETE /api/profile/data');
-      expect(await choicesOf(api, expect)).toEqual(REMEMBERED);
+      expect(await choicesOf(api, expect)).toEqual(deleted);
+      expect(await choicesOf(api, expect, OTHER_TAB_URL)).toEqual({
+        ...OTHER_TAB_REMEMBERED,
+        check_reason: 'deleted',
+      });
+      expect(await choicesOf(api.other, expect)).toEqual(REMEMBERED);
     }
   ),
 
@@ -314,29 +390,41 @@ export const importChoices = [
         sheet_id: 'contract-sheet',
         tab: '1234',
         category_types: { Salary: 'income' },
+        check_reason: null,
       });
     }
   ),
 
-  scenario("a backup carries each tab's choices out and back in", async (api, expect) => {
-    expectOk(expect, await api.put('/api/import-choices', choicesForm()), 'PUT the first tab');
-    const second = choicesForm({ url: OTHER_TAB_URL, picked_types: [], start_date: '' });
-    expectOk(expect, await api.put('/api/import-choices', second), 'PUT the second tab');
+  scenario(
+    "a backup carries each tab's choices and their mark out and back in",
+    async (api, expect) => {
+      expectOk(expect, await api.put('/api/import-choices', choicesForm()), 'PUT the first tab');
+      // The first tab marked to check, as Delete all leaves it; the second imported since.
+      expectOk(expect, await api.delete('/api/transactions'), 'DELETE /api/transactions');
+      const second = choicesForm({ url: OTHER_TAB_URL, picked_types: [], start_date: '' });
+      expectOk(expect, await api.put('/api/import-choices', second), 'PUT the second tab');
+      const first = { ...REMEMBERED, check_reason: 'deleted' };
 
-    const taken = await api.unscoped.get('/api/export');
-    expectOk(expect, taken, 'GET /api/export');
-    const { url: _second, ...secondForm } = second;
-    const secondKept = { sheet_id: 'contract-sheet', tab: '1234', ...secondForm };
-    expect(taken.body.importChoices).toHaveLength(2);
-    for (const kept of [REMEMBERED, secondKept]) {
-      expect(taken.body.importChoices).toContainEqual(
-        expect.objectContaining({ profile_id: api.profile, ...kept })
-      );
+      const taken = await api.unscoped.get('/api/export');
+      expectOk(expect, taken, 'GET /api/export');
+      const { url: _second, ...secondForm } = second;
+      const secondKept = {
+        sheet_id: 'contract-sheet',
+        tab: '1234',
+        ...secondForm,
+        check_reason: null,
+      };
+      expect(taken.body.importChoices).toHaveLength(2);
+      for (const kept of [first, secondKept]) {
+        expect(taken.body.importChoices).toContainEqual(
+          expect.objectContaining({ profile_id: api.profile, ...kept })
+        );
+      }
+
+      const back = await restoredAsIs(api, expect);
+      expect(back.profile).not.toBe(api.profile);
+      expect(await choicesOf(back, expect)).toEqual(first);
+      expect(await choicesOf(back, expect, OTHER_TAB_URL)).toEqual(secondKept);
     }
-
-    const back = await restoredAsIs(api, expect);
-    expect(back.profile).not.toBe(api.profile);
-    expect(await choicesOf(back, expect)).toEqual(REMEMBERED);
-    expect(await choicesOf(back, expect, OTHER_TAB_URL)).toEqual(secondKept);
-  }),
+  ),
 ];

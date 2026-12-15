@@ -1,3 +1,4 @@
+import { checkChoicesStatement } from './importChoiceChecks';
 import type { AppEnv } from './index';
 import * as db from './db';
 import { planCategoryReset, resetKeepsIcon } from '../../shared/defaultCategories';
@@ -362,6 +363,9 @@ export async function clearProfileData(
       options.deleteProfilesForUserId
     );
   }
+  // A clear keeps the sheets' choices (PROFILE_SETUP_TABLES) and marks each sheet to check: its
+  // next import opens Map columns filled in from them (F4, importChoiceChecks.ts).
+  if (!options.includeSettings) statements.push(checkChoicesStatement(env.DB, pids, 'deleted'));
 
   await env.DB.batch(statements);
 }

@@ -14,9 +14,14 @@
 --   account_balance_dates  JSON: the starting date of each, by name.
 --   start_date          The tracking start date, YYYY-MM-DD, or '' for none.
 --   handling            JSON: the handling the person picked on the preview, nothing else.
+--   check_reason        Why the next import of the sheet opens Map columns first: 'deleted' (Delete
+--                       all transactions or Clear Profile Data took its rows) or 'removed' (its
+--                       saved sheet was removed). NULL once an import has run since. The daily sync
+--                       leaves a sheet with one alone (worker/src/import-sync.ts).
 --
 -- Kept apart from import_sources: removing a saved sheet, Delete all transactions and Clear
--- Profile Data keep them. Deleting the profile deletes them (worker/src/profileData.ts).
+-- Profile Data keep them, and mark them to check. Deleting the profile deletes them
+-- (worker/src/profileData.ts).
 CREATE TABLE IF NOT EXISTS import_choices (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   profile_id INTEGER NOT NULL,
@@ -30,6 +35,7 @@ CREATE TABLE IF NOT EXISTS import_choices (
   account_balance_dates TEXT NOT NULL DEFAULT '{}',
   start_date TEXT NOT NULL DEFAULT '',
   handling TEXT NOT NULL DEFAULT '{}',
+  check_reason TEXT CHECK (check_reason IS NULL OR check_reason IN ('deleted', 'removed')),
   created_at TEXT DEFAULT (datetime('now')),
   updated_at TEXT DEFAULT (datetime('now')),
   FOREIGN KEY (profile_id) REFERENCES profiles(id) ON DELETE CASCADE,

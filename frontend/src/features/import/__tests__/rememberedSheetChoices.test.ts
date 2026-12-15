@@ -13,8 +13,11 @@ import { getDB } from '../../../core/storage/idb'
 import type * as ApiFetchModule from '../../../core/apiFetch'
 import type { ImportFlow, ImportFlowOptions } from '../importFlow'
 
-/** The body of every import the flow sent, dry runs left out. */
-const sent = vi.hoisted(() => ({ imports: [] as Array<Record<string, unknown>> }))
+/** The body of every import and choices write the flow sent, dry runs left out. */
+const sent = vi.hoisted(() => ({
+  imports: [] as Array<Record<string, unknown>>,
+  choicesPuts: [] as Array<Record<string, unknown>>,
+}))
 
 vi.mock('../../../core/apiFetch', async (importOriginal) => {
   const real = await importOriginal<typeof ApiFetchModule>()
@@ -24,6 +27,13 @@ vi.mock('../../../core/apiFetch', async (importOriginal) => {
       // A dry run says so in its URL (importFlow.ts fetchDryRunPreview).
       if (url === '/api/import/execute' && typeof init?.body === 'string') {
         sent.imports.push(JSON.parse(init.body) as Record<string, unknown>)
+      }
+      if (
+        url === '/api/import-choices' &&
+        init?.method === 'PUT' &&
+        typeof init?.body === 'string'
+      ) {
+        sent.choicesPuts.push(JSON.parse(init.body) as Record<string, unknown>)
       }
       return real.apiFetch(url, init)
     },
@@ -58,6 +68,7 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   sent.imports = []
+  sent.choicesPuts = []
   vi.stubGlobal('fetch', vi.fn(google))
   localStorage.clear()
   localStorage.setItem('finance_storage_mode', 'serverless')
@@ -169,25 +180,34 @@ describe('the choices an import of a sheet made', () => {
       account_balance_dates: chosen.accountBalanceDates,
       start_date: '2026-09-01',
       handling: { mirroredMoves: 'keep-both' },
+      check_reason: null,
     })
 
     const cleared = await api('/api/transactions', { method: 'DELETE', headers })
     expect(cleared.ok).toBe(true)
+    expect(await remembered()).toMatchObject({ check_reason: 'deleted' })
 
     await readOnTheSheetTab(page)
-    expect(page.rememberedChoices()).not.toBeNull()
+    expect(page.rememberedChoices()).toMatchObject({ check_reason: 'deleted' })
     expect(shown(page)).toEqual(chosen)
+    sent.choicesPuts = []
     await importAll(page)
+    // The import sends check_reason: null and clears the deleted mark.
+    expect(sent.choicesPuts).toHaveLength(1)
+    expect(sent.choicesPuts[0]).toMatchObject({ check_reason: null })
+    expect(await remembered()).toMatchObject({ check_reason: null })
     // The pick goes with the import as the person's choice, as it did the first time.
     expect(sent.imports.map((body) => body.pickedCategoryTypes)).toEqual([['Savings'], ['Savings']])
 
-    // Savings, an expense this time: the next read starts from that.
+    // Savings, an expense this time: the next read starts from that, with no check mark.
     await readOnTheSheetTab(page)
+    expect(page.rememberedChoices()?.check_reason).toBeNull()
     page.handleCategoryTypeToggle('Savings', 'expense')
     await importAll(page)
     expect(await remembered()).toMatchObject({
       category_types: { ...chosen.categoryTypes, Savings: 'expense' },
       picked_types: ['Savings'],
+      check_reason: null,
     })
     await readOnTheSheetTab(page)
     expect(page.categoryTypes().Savings).toBe('expense')

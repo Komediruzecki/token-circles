@@ -56,6 +56,7 @@ describe("a local-first backup and each sheet tab's import choices", () => {
         sheet_id: 'example-mine',
         tab: '0',
         ...CHOICES,
+        check_reason: null,
         created_at: '2026-01-02T00:00:00.000Z',
         updated_at: '2026-01-02T00:00:00.000Z',
       },
@@ -71,11 +72,52 @@ describe("a local-first backup and each sheet tab's import choices", () => {
     const profiles = (await (await getDB()).getAll('profiles')) as { id: number; name: string }[]
     const idOf = (name: string) => profiles.find((p) => p.name === name)!.id
     expect(await stored()).toEqual([
-      expect.objectContaining({ profile_id: idOf('Me'), sheet_id: 'example-mine', ...CHOICES }),
+      expect.objectContaining({
+        profile_id: idOf('Me'),
+        sheet_id: 'example-mine',
+        ...CHOICES,
+        check_reason: null,
+      }),
       expect.objectContaining({
         profile_id: idOf('Partner'),
         sheet_id: 'example-theirs',
         ...CHOICES,
+        check_reason: null,
+      }),
+    ])
+  })
+
+  it('carries a check_reason mark out and back in across backup export and restore', async () => {
+    await adapter.deleteAllTransactions()
+    const exported = await adapter.exportData()
+    expect(exported.importChoices).toEqual([
+      expect.objectContaining({
+        profile_id: 1,
+        sheet_id: 'example-mine',
+        check_reason: 'deleted',
+      }),
+      expect.objectContaining({
+        profile_id: 2,
+        sheet_id: 'example-theirs',
+        check_reason: null,
+      }),
+    ])
+
+    await adapter.importData(exported)
+    const profiles = (await (await getDB()).getAll('profiles')) as { id: number; name: string }[]
+    const idOf = (name: string) => profiles.find((p) => p.name === name)!.id
+    expect(await stored()).toEqual([
+      expect.objectContaining({
+        profile_id: idOf('Me'),
+        sheet_id: 'example-mine',
+        ...CHOICES,
+        check_reason: 'deleted',
+      }),
+      expect.objectContaining({
+        profile_id: idOf('Partner'),
+        sheet_id: 'example-theirs',
+        ...CHOICES,
+        check_reason: null,
       }),
     ])
   })

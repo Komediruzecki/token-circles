@@ -10,6 +10,7 @@
 import { apiErrorFrom } from './apiError'
 import { apiFetch } from './apiFetch'
 import type { ImportValueType } from '../../../shared/importCategoryTypes'
+import type { ImportCheckReason } from '../../../shared/importChoices'
 
 export type SourceKind = 'google_sheet' | 'google_drive_folder' | 'bank_aggregator'
 export type SourceSchedule = 'manual' | 'on_open' | 'daily'
@@ -28,10 +29,16 @@ export interface ImportSource {
   last_cursor?: string | null
   created_at?: string
   updated_at?: string
+  /**
+   * The mark the sheet's remembered choices carry (shared/importChoices.ts): its rows were deleted,
+   * or the sheet was removed and added again. Its next import opens Map columns first, and the
+   * daily sync waits for it. Null, or left out, for none. Read only: an import clears it.
+   */
+  check_reason?: ImportCheckReason | null
 }
 
 export type ImportSourceInput = Partial<
-  Omit<ImportSource, 'id' | 'profile_id' | 'created_at' | 'updated_at'>
+  Omit<ImportSource, 'id' | 'profile_id' | 'created_at' | 'updated_at' | 'check_reason'>
 >
 
 function profileHeaders(): Record<string, string> {

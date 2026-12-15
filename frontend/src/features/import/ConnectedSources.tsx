@@ -3,7 +3,10 @@
  * Google-Sheet link with two actions per row:
  *   • Auto sync    — headless fetch → apply the saved (by-header) mapping → import only new rows
  *                    (execute-side dedup skips anything already imported, so it's safe to re-run).
- *   • Fetch & preview — fetch → open the existing ImportPreviewStep in a modal to confirm/skip.
+ *   • Fetch & preview — fetch → Map columns, filled in, then the existing ImportPreviewStep, in a
+ *                    modal, to confirm or skip rows.
+ * A sheet whose choices a delete marked to check (shared/importChoices.ts check_reason) takes its
+ * Sync through Map columns too, and says so at its row until an import clears the mark.
  *
  * It owns one hidden import flow (createImportFlow) and drives it; nothing is rebuilt — mapping,
  * preview, dedup and the execute path are the same code the Import page uses.
@@ -22,11 +25,26 @@ import styles from './ConnectedSources.module.css'
 import { createImportFlow } from './importFlow'
 import { ImportPreviewModal } from './ImportPreviewModal'
 import { createSheetSourceForm } from './sheetSourceForm'
+import type { ImportCheckReason } from '../../../../shared/importChoices'
 import type { ImportSource } from '../../core/importSources'
 import type { ImportSummary } from './importFlow'
 
 /** A sheet the flow could not read, when it said nothing itself. */
 const SHEET_NOT_READ = "Couldn't read the sheet. Try again."
+
+/**
+ * Why a saved sheet's Sync opens Map columns before it imports, said at its row while the mark is
+ * set (F4): its rows were deleted, or a saved copy of it was removed.
+ */
+export const CHECK_REASON_ROWS: Record<ImportCheckReason, string> = {
+  deleted:
+    'Rows from this sheet were deleted. Sync opens Map columns first, so you can check its choices before the rows come back.',
+  removed:
+    'This sheet was removed from your saved sheets. Sync opens Map columns first, so you can check its choices.',
+}
+
+/** Said after the reason on a sheet that syncs daily: the Worker's sync waits (import-sync.ts). */
+export const CHECK_DAILY_WAITS = 'The daily sync skips it until you import it.'
 
 export function ConnectedSources(props: {
   /** Before a Sync's or a preview's import runs: the page's card goes (Import.tsx). */
@@ -55,7 +73,10 @@ export function ConnectedSources(props: {
       if (src) {
         const now = new Date().toISOString()
         void updateImportSource(src.id, { last_synced_at: now })
-        setSources((list) => list.map((s) => (s.id === src.id ? { ...s, last_synced_at: now } : s)))
+        // The import cleared the mark with the choices it kept (importFlow.ts rememberChoices).
+        setSources((list) =>
+          list.map((s) => (s.id === src.id ? { ...s, last_synced_at: now, check_reason: null } : s))
+        )
       }
       setPreviewOpen(false)
       const text =
@@ -83,6 +104,39 @@ export function ConnectedSources(props: {
     setSources(await listImportSources())
   }
 
+  // The values a Category column holds are typed with the profile's accounts, its categories and
+  // the roles its rule set gives names (importFlow.ts typeHints), as Map columns and the daily sync
+  // type them. This flow is not the Import page's (Import.tsx loads its own), so Sync, Fetch &
+  // preview and Add a sheet read them here, and follow the writes that change them.
+  refetchOnActive(
+    'import',
+    () => [state.profileVersion, entityVersion('accounts')],
+    () => {
+      void flow.loadBankAccounts()
+    }
+  )
+  refetchOnActive(
+    'import',
+    () => [state.profileVersion, entityVersion('categories')],
+    () => {
+      void flow.loadBankCategories()
+    }
+  )
+  refetchOnActive(
+    'import',
+    () => [state.profileVersion, entityVersion('import-rules')],
+    () => {
+      void flow.loadRuleParts()
+    }
+  )
+
+  /** Map columns, filled in, in the dialog: the person checks the choices, then the rows. */
+  function openMapping() {
+    flow.setActiveStep('mapping')
+    setBusy(null)
+    setPreviewOpen(true)
+  }
+
   function prime(src: ImportSource) {
     flow.resetForm()
     flow.setConnectionRef(String(src.id))
@@ -106,6 +160,12 @@ export function ConnectedSources(props: {
     // Every choice the last import of this sheet made, or the sheet's own mapping and types when no
     // import has remembered any (importFlow.ts applySheetChoices).
     flow.applySheetChoices(src.mapping ?? undefined, src.category_types ?? undefined)
+    // A delete marked the sheet's choices to check: Sync opens them in Map columns rather than
+    // bring the rows back unchecked, and the import run from there clears the mark.
+    if (flow.rememberedChoices()?.check_reason) {
+      openMapping()
+      return
+    }
     // 'all' → send every row; the execute-side dedup skips anything already imported, so a
     // re-sync of a growing ledger only lands genuinely new rows and never duplicates.
     await flow.handleImport('all')
@@ -129,10 +189,9 @@ export function ConnectedSources(props: {
       setBusy(null)
       return
     }
+    // Map columns first, filled in, mark or not: the preview follows Continue to preview.
     flow.applySheetChoices(src.mapping ?? undefined, src.category_types ?? undefined)
-    await flow.goToPreview()
-    setBusy(null)
-    setPreviewOpen(true)
+    openMapping()
   }
 
   // "Add a sheet": the link and a name, checked before anything is sent, and a sheet that cannot
@@ -440,6 +499,15 @@ export function ConnectedSources(props: {
                   </svg>
                 </button>
 
+                <Show when={src.check_reason}>
+                  {(reason) => (
+                    <p class={styles.rowCheck} data-test-id="source-check">
+                      {CHECK_REASON_ROWS[reason()]}
+                      {src.schedule === 'daily' && canSchedule ? ` ${CHECK_DAILY_WAITS}` : ''}
+                    </p>
+                  )}
+                </Show>
+
                 <Show when={failed()?.id === src.id ? failed() : null}>
                   {(failure) => (
                     <p class={styles.rowError} role="alert" data-test-id="source-error">
@@ -456,7 +524,7 @@ export function ConnectedSources(props: {
       <ImportPreviewModal
         flow={flow}
         isOpen={previewOpen}
-        title="Preview import"
+        title={flow.activeStep() === 'mapping' ? 'Check the choices' : 'Preview import'}
         subtitle={activeSource()?.label}
         onClose={() => setPreviewOpen(false)}
       />

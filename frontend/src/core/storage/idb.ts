@@ -71,6 +71,7 @@ import { addKeepingIds, asRetirementGoalRow, isLegacyRetirementGoal } from './re
 import { DEFAULT_PROFILE_NAME, fileUnfiledRows } from './unfiledProfileRows'
 import type { IDBPDatabase } from 'idb'
 import type { Kind } from '../../../../shared/guidance/kinds'
+import type { ImportCheckReason, SheetKey } from '../../../../shared/importChoices'
 import type {
   Account,
   BalanceEntry,
@@ -154,6 +155,29 @@ export async function keepSourcesOfDeleted(
         transaction_id: null,
         updated_at: now,
       })
+    }
+  }
+}
+
+/**
+ * Within a readwrite transaction on the choices store: marks the profiles' remembered sheets with
+ * `reason`, or only `key`'s tab (F4, shared/importChoices.ts check_reason). Their next import opens
+ * Map columns first, and an import clears the mark, as on the Worker (importChoiceChecks.ts).
+ */
+export async function markChoicesToCheck(
+  choices: {
+    index(name: 'by_profile'): { getAll(query: IDBValidKey): Promise<any[]> }
+    put(value: any): Promise<unknown>
+  },
+  profileIds: Iterable<number>,
+  reason: ImportCheckReason,
+  key?: SheetKey
+): Promise<void> {
+  const now = new Date().toISOString()
+  for (const profileId of profileIds) {
+    for (const row of await choices.index('by_profile').getAll(profileId)) {
+      if (key && (row.sheet_id !== key.sheet_id || row.tab !== key.tab)) continue
+      await choices.put({ ...row, check_reason: reason, updated_at: now })
     }
   }
 }
@@ -976,6 +1000,10 @@ export class IndexedDBAdapter implements StorageAdapter {
     const transactionStores = [
       ...profileStores,
       ...(db.objectStoreNames.contains('balanceHistory') ? ['balanceHistory'] : []),
+      // A clear keeps the sheets' choices and marks them to check, below.
+      ...(!options.deleteProfiles && db.objectStoreNames.contains(CHOICES_STORE)
+        ? [CHOICES_STORE]
+        : []),
       ...(options.deleteProfiles && db.objectStoreNames.contains('profiles') ? ['profiles'] : []),
       ...(db.objectStoreNames.contains('settings') ? ['settings'] : []),
     ]
@@ -1003,6 +1031,11 @@ export class IndexedDBAdapter implements StorageAdapter {
       }
     }
 
+    if (!options.deleteProfiles && transactionStores.includes(CHOICES_STORE)) {
+      // Each sheet's next import opens Map columns filled in from its choices (F4, as the Worker's
+      // clear does in worker/src/profileData.ts).
+      await markChoicesToCheck(tx.objectStore(CHOICES_STORE), pidSet, 'deleted')
+    }
     if (transactionStores.includes('balanceHistory')) {
       const historyStore = tx.objectStore('balanceHistory')
       const rows = (await historyStore.getAll()) as Array<Record<string, unknown>>
@@ -1391,7 +1424,7 @@ export class IndexedDBAdapter implements StorageAdapter {
     // came from, as clearing the profile does, so the next import brings them back (the Worker's
     // DELETE /api/transactions).
     const t = db.transaction(
-      ['accounts', 'transactions', SOURCES_STORE, REVIEWS_STORE, ANCHORS_STORE],
+      ['accounts', 'transactions', SOURCES_STORE, REVIEWS_STORE, ANCHORS_STORE, CHOICES_STORE],
       'readwrite'
     )
     const accounts = t.objectStore('accounts')
@@ -1413,6 +1446,9 @@ export class IndexedDBAdapter implements StorageAdapter {
         await transactions.delete(row.id)
       }
     }
+    // Each sheet the profiles remember opens Map columns at its next import: the rows it brings
+    // back are checked first (F4, as the Worker's DELETE /api/transactions).
+    await markChoicesToCheck(t.objectStore(CHOICES_STORE), targets, 'deleted')
     await t.done
   }
 
