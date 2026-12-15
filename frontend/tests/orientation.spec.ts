@@ -148,7 +148,7 @@ test.describe('Getting started @smoke', () => {
     await page.getByTestId('getting-started').getByText('Review the 2 subscriptions').click()
     await expect(page.getByTestId('bills-header')).toBeVisible({ timeout: 30_000 })
     // Pages stay mounted once visited, and Import has a scan of its own: this one is Bills'.
-    const scan = page.locator('.page-bills').getByTestId('sub-scan-modal')
+    const scan = page.getByTestId('page-bills').getByTestId('sub-scan-modal')
     await expect(scan).toBeVisible()
     await expect(scan.locator('[data-test-id="sub-scan-row"][data-name="Netflix"]')).toBeVisible({
       timeout: 15_000,

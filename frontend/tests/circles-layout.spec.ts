@@ -295,6 +295,7 @@ test.describe('The circles as drawn', () => {
       const link = page.locator('[data-circle-row="4"] a')
       await expect(link).toBeVisible({ timeout: 30_000 })
       await link.focus()
+      await expect(link).toBeFocused()
       await page.keyboard.press('Enter')
       await expect(title).toBeFocused()
       const keyed = await outline()
@@ -413,9 +414,9 @@ test.describe('The circles as drawn', () => {
       }
       drawn.push(`${width} arc`)
     }
-    // The mock's phone draws the arc beside the heading; so does this one at 390. At 320,
-    // "Circle 4 of 7" leaves too little room beside the label, and the arc is left out.
-    expect(drawn).toEqual(['1280 arc', '390 arc', '360 arc', '320 none'])
+    // Jost keeps the heading compact enough to draw the arc beside "Your seven circles"
+    // at every tested width down to 320 px.
+    expect(drawn).toEqual(['1280 arc', '390 arc', '360 arc', '320 arc'])
   })
 
   test("every section heading's orbit on a phone: beside its label or left out, never a row of its own", async ({
@@ -424,12 +425,11 @@ test.describe('The circles as drawn', () => {
     await aSpaceOnly(page)
     await aYear(page)
     const seen: string[] = []
-    // Analytics and the emergency fund page have headings too long to leave room for an arc at
-    // 320 and 360; Progress has the circles' heading. Each page waits for its last heading.
+    // Tags and Progress still render OrbitalDivider section headings across short and long labels
+    // at 320 and 360 px. Each page waits for its last heading.
     const pages = [
-      { hash: 'analytics', last: 'Top Categories Breakdown' },
-      { hash: 'emergency', last: 'Coverage by Fund Level' },
-      { hash: 'progress', last: 'Your seven circles' },
+      { hash: 'tags', last: 'Your tags' },
+      { hash: 'progress', last: 'Every badge' },
     ]
     for (const width of [360, 320]) {
       await page.setViewportSize({ width, height: 844 })

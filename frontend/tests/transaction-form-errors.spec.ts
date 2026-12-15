@@ -299,7 +299,7 @@ for (const mode of MODES) {
       await expect(rowsOf(page, name)).toHaveCount(1)
       await expect(rowsOf(page, name)).toContainText(tag)
 
-      await rowsOf(page, name).getByRole('button', { name: 'Edit transaction' }).click()
+      await rowsOf(page, name).first().click()
       await expect(control(page, 'tx-description')).toHaveValue(name)
       await expect(control(page, 'tx-tag-chip')).toContainText(tag)
       await control(page, 'tx-description').fill(`${name}-edited`)

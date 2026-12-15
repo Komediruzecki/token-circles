@@ -12,8 +12,8 @@ test.describe('Budgets CRUD Operations', () => {
   })
 
   test('should have budgets view tabs', async ({ page }) => {
-    await expect(page.getByTestId('budgets-tab-overview')).toBeVisible()
-    await expect(page.getByTestId('budgets-tab-trends')).toBeVisible()
+    await expect(page.getByTestId('budgets-tab-allocations')).toBeVisible()
+    await expect(page.getByTestId('budgets-tab-adherence')).toBeVisible()
   })
 
   test('should have month selector controls', async ({ page }) => {
@@ -42,8 +42,8 @@ test.describe('Budgets CRUD Operations', () => {
     await expect(page.getByTestId('budgets-summary-remaining')).toBeVisible()
   })
 
-  test('should show forecast section on Trends tab', async ({ page }) => {
-    await page.getByTestId('budgets-tab-trends').click()
+  test('should show forecast section on Adherence tab', async ({ page }) => {
+    await page.getByTestId('budgets-tab-adherence').click()
     await expect(page.getByTestId('budgets-forecast')).toBeVisible()
   })
 

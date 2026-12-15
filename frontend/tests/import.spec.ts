@@ -12,7 +12,7 @@ const PASTED_CSV = [
   '2026-07-03,Onboarding Test Coffee,-3.20,Dining,expense',
 ].join('\n')
 
-/** The space after a heading's first word, in Fraunces, at least as wide as Inter's. */
+/** The space after a heading's first word, in Jost, at least as wide as Inter's. */
 async function expectWordsApart(heading: Locator) {
   const space = await heading.evaluate(async (element) => {
     await document.fonts.ready
@@ -22,23 +22,23 @@ async function expectWordsApart(heading: Locator) {
     const range = document.createRange()
     range.setStart(text, at)
     range.setEnd(text, at + 1)
-    const loadedFraunces = [...document.fonts].some(
+    const loadedJost = [...document.fonts].some(
       (face) =>
-        face.family.replace(/^['"]|['"]$/g, '') === 'Fraunces' &&
+        face.family.replace(/^['"]|['"]$/g, '') === 'Jost' &&
         face.weight === style.fontWeight &&
         face.status === 'loaded'
     )
     return {
-      // Set in Fraunces, so a fallback face with a wider space cannot pass for the fix.
+      // Set in Jost, so a fallback face with a wider space cannot pass for the fix.
       // Check loaded FontFace entries directly rather than document.fonts.check(): the
       // latin-ext subset stylesheet has no unicode-range and intentionally stays unloaded
       // on ASCII headings now that latin is imported after latin-ext.
-      fraunces: style.fontFamily.includes('Fraunces') && loadedFraunces,
+      jost: style.fontFamily.includes('Jost') && loadedJost,
       text: range.toString(),
       em: range.getBoundingClientRect().width / parseFloat(style.fontSize),
     }
   })
-  expect(space.fraunces).toBe(true)
+  expect(space.jost).toBe(true)
   expect(space.text).toBe(' ')
   // Inter, the body face, leaves 0.27em between words.
   expect(space.em).toBeGreaterThanOrEqual(0.25)

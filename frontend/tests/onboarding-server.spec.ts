@@ -872,14 +872,14 @@ test.describe('keeping the data in this browser, over the demo @smoke', () => {
       await page.getByTestId('confirm-accept').click()
       await expect(page.getByTestId('onboarding-wizard')).toHaveCount(0)
       await expect(page.getByTestId('dashboard-header')).toBeVisible({ timeout: 30_000 })
-      // The initial's badge, then the name.
-      await expect(page.getByTestId('profile-dropdown-btn')).toHaveText('OOur flat')
+      // The initials badge, then the name.
+      await expect(page.getByTestId('profile-dropdown-btn')).toHaveText('OFOur flat')
 
       // Setup asked once: a reload opens the dashboard, not setup.
       await page.reload({ waitUntil: 'domcontentloaded' })
       await expect(page.getByTestId('dashboard-header')).toBeVisible({ timeout: 30_000 })
-      // The initial's badge, then the name.
-      await expect(page.getByTestId('profile-dropdown-btn')).toHaveText('OOur flat')
+      // The initials badge, then the name.
+      await expect(page.getByTestId('profile-dropdown-btn')).toHaveText('OFOur flat')
       await page.waitForTimeout(1200)
       await expect(page.getByTestId('onboarding-wizard')).toHaveCount(0)
     } finally {
@@ -961,8 +961,8 @@ test.describe('keeping the data in this browser, over the demo @smoke', () => {
 
       // The reload lands on Household, as the confirm said, and setup stays closed.
       await expect(page.getByTestId('dashboard-header')).toBeVisible({ timeout: 60_000 })
-      // The initial's badge, then the name.
-      await expect(page.getByTestId('profile-dropdown-btn')).toHaveText('HHousehold')
+      // The initials badge, then the name.
+      await expect(page.getByTestId('profile-dropdown-btn')).toHaveText('HoHousehold')
       expect(await page.evaluate(() => localStorage.getItem('currentProfileId'))).toBe(String(own))
       await page.waitForTimeout(1200)
       await expect(page.getByTestId('onboarding-wizard')).toHaveCount(0)

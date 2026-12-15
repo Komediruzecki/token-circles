@@ -100,7 +100,7 @@ test.describe('Retirement Planning CRUD Operations', () => {
     // Copy is the point: the title reflects add vs edit mode, scoped to the title node.
     const title = page.getByTestId('retirement-modal-title')
     await expect(title).toBeVisible()
-    await expect(title).toHaveText(/Add Retirement Goal|Edit Goal/)
+    await expect(title).toHaveText(/Add retirement goal|Edit retirement goal/i)
   })
 
   test('should have form group for goal name', async ({ page }) => {

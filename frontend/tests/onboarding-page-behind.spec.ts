@@ -82,7 +82,8 @@ test.describe('the page behind the setup wizard, on a phone', () => {
 
     // Nothing of the shell is drawn, reachable by Tab, or in the accessibility tree.
     await expect(page.getByTestId('dashboard-container')).toBeHidden()
-    await expect(page.getByTestId('orbit-add-btn')).toHaveCount(0)
+    await expect(page.getByTestId('orbit-add-btn')).toBeHidden()
+    await expect(page.getByRole('button', { name: 'Add transaction' })).toHaveCount(0)
     for (let i = 0; i < 25; i++) {
       await page.keyboard.press('Tab')
       const inWizard = await page.evaluate(() => {
