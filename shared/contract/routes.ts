@@ -312,6 +312,14 @@ export const WORKER_ONLY: Readonly<Record<string, string>> = {
   'GET /api/households': 'Multi-user households require cloud accounts and invites.',
   'POST /api/households': 'Multi-user households require cloud accounts and invites.',
   'POST /api/households/:id/invites': 'Multi-user households require cloud accounts and invites.',
+  'DELETE /api/households/:id/invites/:inviteId':
+    'Multi-user households require cloud accounts and invites.',
+  'GET /api/households/invites/incoming':
+    'Multi-user households require cloud accounts and invites.',
+  'POST /api/households/invites/:id/accept':
+    'Multi-user households require cloud accounts and invites.',
+  'POST /api/households/invites/:id/decline':
+    'Multi-user households require cloud accounts and invites.',
   'POST /api/households/invites/accept':
     'Multi-user households require cloud accounts and invites.',
   'DELETE /api/households/:id/members/:userId':

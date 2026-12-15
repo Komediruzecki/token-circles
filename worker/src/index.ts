@@ -6,7 +6,7 @@ import { twofaRoutes } from './routes/twofa';
 import { emailCodeRoutes } from './routes/email-code';
 import { passkeyRoutes } from './routes/passkeys';
 import { profilesRoutes } from './routes/profiles';
-import { householdsRoutes } from './routes/households';
+import { householdsRoutes, sweepExpiredHouseholdInvites } from './routes/households';
 import { transfersRoutes } from './routes/transfers';
 import { accountRoutes } from './routes/account';
 import { accountStateRoutes } from './routes/account-state';
@@ -258,6 +258,7 @@ export default {
         sweepRateLimits(env),
         sweepExpiredSessions(env),
         sweepAuthLogs(env),
+        sweepExpiredHouseholdInvites(env),
         runScheduledSheetSyncs(event.cron, env),
       ])
     );

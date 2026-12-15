@@ -1439,3 +1439,65 @@ export function renderWeekOneDay7(
     ...mailOrigins(opts),
   });
 }
+
+/** Collapse control characters, Unicode BiDi/format marks, and newlines from user-supplied labels before placing them in mail copy. */
+function cleanMailLabel(value: string, fallback: string, maxLen: number): string {
+  const cleaned = value
+    .replace(/[\r\n\t\u2028\u2029\p{Cc}\p{Cf}]+/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, maxLen);
+  return cleaned || fallback;
+}
+
+/**
+ * Secretless household invitation notice.
+ *
+ * Carries NO secret token in the email or URL: the invitee signs in (or creates and confirms an
+ * account) with the invited email address and accepts or declines the pending invite inside the
+ * app. Keeping both the subject and hero headline fixed prevents user-chosen household names from
+ * being abused for phishing headlines or arbitrary email subjects.
+ */
+export function renderHouseholdInvite(
+  opts: {
+    householdName: string;
+    inviterLabel: string;
+    role: 'admin' | 'member';
+    ttlHours: number;
+  } & MailOrigins
+): RenderedEmail {
+  const app = appOf(opts);
+  const href = `${app}/#settings?tab=exports`;
+  const householdName = cleanMailLabel(opts.householdName, 'a household', 80);
+  const inviterLabel = cleanMailLabel(opts.inviterLabel, 'A household member', 120);
+  const roleLabel = opts.role === 'admin' ? 'an admin' : 'a member';
+  const ttlHours = Math.max(1, Math.round(opts.ttlHours));
+  const ttlLabel = `${ttlHours} ${plural(ttlHours, 'hour', 'hours')}`;
+
+  return renderMail({
+    subject: `You're invited to a ${BRAND} household`,
+    preheader: `${inviterLabel} invited you to join a household on ${BRAND}. Sign in to accept or decline.`,
+    art: 'banner',
+    artHref: href,
+    eyebrow: 'Household invite',
+    headline: `You're invited to a household.`,
+    paragraphs: [
+      [
+        { strong: inviterLabel },
+        ' invited you to join the ',
+        { strong: householdName },
+        ` household as ${roleLabel}.`,
+      ],
+      `Sign in to ${BRAND} with this email address to accept or decline the invite. If you do not have an account yet, sign up with this email address and confirm it first, and the invite will be waiting for you.`,
+    ],
+    buttons: [{ label: `Review invite in ${BRAND}`, href }],
+    notes: [
+      `This invite expires in ${ttlLabel}. Joining a household does not share your personal profiles until you choose to.`,
+      'No secret link is included in this email. Only a signed-in account with this verified email address can respond.',
+    ],
+    paste: href,
+    aside: 'Did not expect this invite? You can ignore this email or decline it after signing in.',
+    reason: `You are getting this because someone invited your email address to a ${BRAND} household.`,
+    ...mailOrigins(opts),
+  });
+}
