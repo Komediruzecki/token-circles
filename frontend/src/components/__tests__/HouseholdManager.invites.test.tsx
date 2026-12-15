@@ -237,4 +237,38 @@ describe('HouseholdManager secretless email invites', () => {
       expect(onProfilesChanged).toHaveBeenCalledTimes(1)
     })
   })
+
+  it('blocks creating a duplicate household name case-insensitively with an inline warning', async () => {
+    dispose = render(
+      () => <HouseholdManager profiles={[{ id: 1, name: 'Personal', is_owner: 1 }]} />,
+      host
+    )
+
+    await vi.waitFor(() => {
+      expect(host.querySelector('[data-test-id="household-box-7"]')).toBeTruthy()
+    })
+
+    const nameInput = host.querySelector<HTMLInputElement>(
+      '[data-test-id="household-create-name"]'
+    )!
+    const submitBtn = host.querySelector<HTMLButtonElement>(
+      '[data-test-id="household-create-submit"]'
+    )!
+
+    nameInput.value = '  maple flat  '
+    nameInput.dispatchEvent(new Event('input', { bubbles: true }))
+
+    await vi.waitFor(() => {
+      expect(host.querySelector('[data-test-id="household-create-duplicate-error"]')).toBeTruthy()
+      expect(submitBtn.disabled).toBe(true)
+    })
+
+    nameInput.value = 'Cabin'
+    nameInput.dispatchEvent(new Event('input', { bubbles: true }))
+
+    await vi.waitFor(() => {
+      expect(host.querySelector('[data-test-id="household-create-duplicate-error"]')).toBeNull()
+      expect(submitBtn.disabled).toBe(false)
+    })
+  })
 })

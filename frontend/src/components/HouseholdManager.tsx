@@ -106,6 +106,23 @@ const HISTORY_ROLE_LABELS: Record<string, string> = {
   standard: 'Standard transfer',
 }
 
+function SelectChevron() {
+  return (
+    <svg
+      class={styles.selectChevron}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="2"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden="true"
+    >
+      <path d="m6 9 6 6 6-6" />
+    </svg>
+  )
+}
+
 export default function HouseholdManager(props: HouseholdManagerProps) {
   const isCloud = () => getStorageMode() === 'self-hosted'
   const money = (amount: number, currency?: string) =>
@@ -271,11 +288,17 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
     setShowTransferModal(true)
   }
 
+  const duplicateHouseholdName = createMemo(() => {
+    const trimmed = newHouseholdName().trim().toLowerCase()
+    if (!trimmed) return false
+    return households().some((h) => h.name.trim().toLowerCase() === trimmed)
+  })
+
   const handleCreateHousehold = async (e: Event) => {
     e.preventDefault()
     if (busy()) return
     const name = newHouseholdName().trim()
-    if (!name) return
+    if (!name || duplicateHouseholdName()) return
     setBusy(true)
     try {
       const res = await apiFetch('/api/households', {
@@ -643,286 +666,325 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
           </div>
 
           <Show when={incomingInvites().length > 0}>
-            <div class={styles.subHeading}>Pending invitations</div>
-            <div class={styles.list} data-test-id="household-incoming-invites">
-              <For each={incomingInvites()}>
-                {(inv) => (
-                  <div class={styles.listRow} data-test-id={`household-incoming-invite-${inv.id}`}>
-                    <div>
+            <div class={styles.incomingBlock}>
+              <div class={styles.subHeading}>Pending invitations</div>
+              <div class={styles.list} data-test-id="household-incoming-invites">
+                <For each={incomingInvites()}>
+                  {(inv) => (
+                    <div
+                      class={styles.listRow}
+                      data-test-id={`household-incoming-invite-${inv.id}`}
+                    >
                       <div>
-                        <strong>{inv.household_name}</strong>{' '}
-                        <span class={styles.roleBadge}>{inv.role}</span>
+                        <div>
+                          <strong>{inv.household_name}</strong>{' '}
+                          <span class={styles.roleBadge}>{inv.role}</span>
+                        </div>
+                        <div class={styles.muted}>
+                          Invited by {inv.invited_by_label} · Expires {formatMoment(inv.expires_at)}
+                        </div>
                       </div>
-                      <div class={styles.muted}>
-                        Invited by {inv.invited_by_label} · Expires {formatMoment(inv.expires_at)}
+                      <div class={styles.inlineForm}>
+                        <button
+                          type="button"
+                          class={styles.btnPrimary}
+                          disabled={busy()}
+                          aria-label={`Accept invite to ${inv.household_name}`}
+                          data-test-id={`household-incoming-accept-${inv.id}`}
+                          onClick={() => void handleRespondIncomingInvite(inv, 'accept')}
+                        >
+                          Accept
+                        </button>
+                        <button
+                          type="button"
+                          class={styles.btnSecondary}
+                          disabled={busy()}
+                          aria-label={`Decline invite to ${inv.household_name}`}
+                          data-test-id={`household-incoming-decline-${inv.id}`}
+                          onClick={() => void handleRespondIncomingInvite(inv, 'decline')}
+                        >
+                          Decline
+                        </button>
                       </div>
                     </div>
-                    <div class={styles.inlineForm}>
-                      <button
-                        type="button"
-                        class={styles.btnPrimary}
-                        disabled={busy()}
-                        aria-label={`Accept invite to ${inv.household_name}`}
-                        data-test-id={`household-incoming-accept-${inv.id}`}
-                        onClick={() => void handleRespondIncomingInvite(inv, 'accept')}
-                      >
-                        Accept
-                      </button>
-                      <button
-                        type="button"
-                        class={styles.btnSecondary}
-                        disabled={busy()}
-                        aria-label={`Decline invite to ${inv.household_name}`}
-                        data-test-id={`household-incoming-decline-${inv.id}`}
-                        onClick={() => void handleRespondIncomingInvite(inv, 'decline')}
-                      >
-                        Decline
-                      </button>
+                  )}
+                </For>
+              </div>
+            </div>
+          </Show>
+
+          <div class={styles.createHouseholdBlock}>
+            <form class={styles.inlineForm} onSubmit={(e) => void handleCreateHousehold(e)}>
+              <input
+                type="text"
+                class={`${styles.input} ${styles.inputGrow}`}
+                aria-label="New household name"
+                aria-invalid={duplicateHouseholdName() ? 'true' : undefined}
+                placeholder="New household name (e.g. Home)"
+                value={newHouseholdName()}
+                onInput={(e) => setNewHouseholdName(e.currentTarget.value)}
+                data-test-id="household-create-name"
+              />
+              <button
+                type="submit"
+                class={styles.btnPrimary}
+                disabled={busy() || !newHouseholdName().trim() || duplicateHouseholdName()}
+                data-test-id="household-create-submit"
+              >
+                Create household
+              </button>
+            </form>
+            <Show when={duplicateHouseholdName()}>
+              <div
+                class={styles.fieldError}
+                role="alert"
+                data-test-id="household-create-duplicate-error"
+              >
+                You already belong to a household named &ldquo;{newHouseholdName().trim()}&rdquo;.
+                Choose a different name.
+              </div>
+            </Show>
+          </div>
+
+          <Show when={households().length > 0}>
+            <div class={styles.subHeading}>Your households</div>
+            <div class={styles.householdList}>
+              <For each={households()}>
+                {(h) => (
+                  <div class={styles.householdBox} data-test-id={`household-box-${h.id}`}>
+                    <div class={styles.householdHeader}>
+                      <span class={styles.householdName}>{h.name}</span>
+                      <span class={styles.roleBadge}>{h.role}</span>
                     </div>
+
+                    <div class={styles.list}>
+                      <For each={h.members}>
+                        {(m) => {
+                          const memberLabel = m.email || m.username || `User #${m.user_id}`
+                          return (
+                            <div class={styles.listRow}>
+                              <span>
+                                {memberLabel} ({m.role})
+                              </span>
+                              <Show
+                                when={
+                                  m.is_self ||
+                                  h.role === 'owner' ||
+                                  (h.role === 'admin' && m.role !== 'owner')
+                                }
+                              >
+                                <button
+                                  type="button"
+                                  class={styles.btnDanger}
+                                  disabled={busy()}
+                                  aria-label={
+                                    m.is_self
+                                      ? `Leave ${h.name}`
+                                      : `Remove ${memberLabel} from ${h.name}`
+                                  }
+                                  onClick={() =>
+                                    void handleRemoveMember(
+                                      h.id,
+                                      h.name,
+                                      m.user_id,
+                                      memberLabel,
+                                      m.is_self
+                                    )
+                                  }
+                                >
+                                  {m.is_self ? 'Leave' : 'Remove'}
+                                </button>
+                              </Show>
+                            </div>
+                          )
+                        }}
+                      </For>
+                    </div>
+
+                    <Show when={h.role === 'owner' || h.role === 'admin'}>
+                      <div class={styles.householdSubSection}>
+                        <div class={styles.subHeading}>Invite member</div>
+                        <form
+                          class={styles.inlineForm}
+                          onSubmit={(e) => void handleSendInvite(h.id, e)}
+                        >
+                          <input
+                            type="email"
+                            class={`${styles.input} ${styles.inputGrow}`}
+                            aria-label={`Invite email for ${h.name}`}
+                            placeholder="partner@example.com"
+                            value={inviteEmailFor(h.id)}
+                            onInput={(e) => setInviteEmailFor(h.id, e.currentTarget.value)}
+                            data-test-id="household-invite-email"
+                          />
+                          <span class={styles.selectWrap}>
+                            <select
+                              class={styles.select}
+                              aria-label={`Invite role for ${h.name}`}
+                              value={inviteRoleFor(h.id)}
+                              onChange={(e) =>
+                                setInviteRoleFor(h.id, e.currentTarget.value as 'member' | 'admin')
+                              }
+                            >
+                              <option value="member">Member</option>
+                              <option value="admin">Admin</option>
+                            </select>
+                            <SelectChevron />
+                          </span>
+                          <button
+                            type="submit"
+                            class={styles.btnPrimary}
+                            disabled={busy() || !inviteEmailFor(h.id).trim()}
+                            data-test-id="household-invite-submit"
+                          >
+                            Send invite
+                          </button>
+                        </form>
+                        <p class={styles.inviteHint}>
+                          We email them a notification with no secret link. They sign in with this
+                          email address to accept inside Token Circles.
+                        </p>
+                      </div>
+
+                      <Show when={h.pending_invites.length > 0}>
+                        <div class={styles.householdSubSection}>
+                          <div class={styles.subHeading}>Pending invites</div>
+                          <div
+                            class={styles.list}
+                            data-test-id={`household-pending-invites-${h.id}`}
+                          >
+                            <For each={h.pending_invites}>
+                              {(inv) => (
+                                <div
+                                  class={styles.listRow}
+                                  data-test-id={`household-pending-invite-${inv.id}`}
+                                >
+                                  <div>
+                                    <div>
+                                      <strong>{inv.invited_email}</strong>{' '}
+                                      <span class={styles.roleBadge}>{inv.role}</span>
+                                    </div>
+                                    <div class={styles.muted}>
+                                      Expires {formatMoment(inv.expires_at)}
+                                    </div>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    class={styles.btnDanger}
+                                    disabled={busy()}
+                                    aria-label={`Revoke invite for ${inv.invited_email}`}
+                                    data-test-id={`household-revoke-invite-${inv.id}`}
+                                    onClick={() => void handleRevokeInvite(h.id, h.name, inv)}
+                                  >
+                                    Revoke
+                                  </button>
+                                </div>
+                              )}
+                            </For>
+                          </div>
+                        </div>
+                      </Show>
+                    </Show>
                   </div>
                 )}
               </For>
             </div>
-          </Show>
-
-          <form class={styles.inlineForm} onSubmit={(e) => void handleCreateHousehold(e)}>
-            <input
-              type="text"
-              class={`${styles.input} ${styles.inputGrow}`}
-              aria-label="New household name"
-              placeholder="New household name (e.g. Home)"
-              value={newHouseholdName()}
-              onInput={(e) => setNewHouseholdName(e.currentTarget.value)}
-              data-test-id="household-create-name"
-            />
-            <button
-              type="submit"
-              class={styles.btnPrimary}
-              disabled={busy() || !newHouseholdName().trim()}
-              data-test-id="household-create-submit"
-            >
-              Create household
-            </button>
-          </form>
-
-          <Show when={households().length > 0}>
-            <div class={styles.subHeading}>Your households</div>
-            <For each={households()}>
-              {(h) => (
-                <div class={styles.householdBox} data-test-id={`household-box-${h.id}`}>
-                  <div class={styles.householdHeader}>
-                    <span class={styles.householdName}>{h.name}</span>
-                    <span class={styles.roleBadge}>{h.role}</span>
-                  </div>
-
-                  <div class={styles.list}>
-                    <For each={h.members}>
-                      {(m) => {
-                        const memberLabel = m.email || m.username || `User #${m.user_id}`
-                        return (
-                          <div class={styles.listRow}>
-                            <span>
-                              {memberLabel} ({m.role})
-                            </span>
-                            <Show
-                              when={
-                                m.is_self ||
-                                h.role === 'owner' ||
-                                (h.role === 'admin' && m.role !== 'owner')
-                              }
-                            >
-                              <button
-                                type="button"
-                                class={styles.btnDanger}
-                                disabled={busy()}
-                                aria-label={
-                                  m.is_self
-                                    ? `Leave ${h.name}`
-                                    : `Remove ${memberLabel} from ${h.name}`
-                                }
-                                onClick={() =>
-                                  void handleRemoveMember(
-                                    h.id,
-                                    h.name,
-                                    m.user_id,
-                                    memberLabel,
-                                    m.is_self
-                                  )
-                                }
-                              >
-                                {m.is_self ? 'Leave' : 'Remove'}
-                              </button>
-                            </Show>
-                          </div>
-                        )
-                      }}
-                    </For>
-                  </div>
-
-                  <Show when={h.role === 'owner' || h.role === 'admin'}>
-                    <div class={styles.subHeading}>Invite member</div>
-                    <form
-                      class={styles.inlineForm}
-                      onSubmit={(e) => void handleSendInvite(h.id, e)}
-                    >
-                      <input
-                        type="email"
-                        class={`${styles.input} ${styles.inputGrow}`}
-                        aria-label={`Invite email for ${h.name}`}
-                        placeholder="partner@example.com"
-                        value={inviteEmailFor(h.id)}
-                        onInput={(e) => setInviteEmailFor(h.id, e.currentTarget.value)}
-                        data-test-id="household-invite-email"
-                      />
-                      <select
-                        class={styles.select}
-                        aria-label={`Invite role for ${h.name}`}
-                        value={inviteRoleFor(h.id)}
-                        onChange={(e) =>
-                          setInviteRoleFor(h.id, e.currentTarget.value as 'member' | 'admin')
-                        }
-                      >
-                        <option value="member">Member</option>
-                        <option value="admin">Admin</option>
-                      </select>
-                      <button
-                        type="submit"
-                        class={styles.btnPrimary}
-                        disabled={busy() || !inviteEmailFor(h.id).trim()}
-                        data-test-id="household-invite-submit"
-                      >
-                        Send invite
-                      </button>
-                    </form>
-                    <p class={styles.inviteHint}>
-                      We email them a notification with no secret link. They sign in with this email
-                      address to accept inside Token Circles.
-                    </p>
-
-                    <Show when={h.pending_invites.length > 0}>
-                      <div class={styles.subHeading}>Pending invites</div>
-                      <div class={styles.list} data-test-id={`household-pending-invites-${h.id}`}>
-                        <For each={h.pending_invites}>
-                          {(inv) => (
-                            <div
-                              class={styles.listRow}
-                              data-test-id={`household-pending-invite-${inv.id}`}
-                            >
-                              <div>
-                                <div>
-                                  <strong>{inv.invited_email}</strong>{' '}
-                                  <span class={styles.roleBadge}>{inv.role}</span>
-                                </div>
-                                <div class={styles.muted}>
-                                  Expires {formatMoment(inv.expires_at)}
-                                </div>
-                              </div>
-                              <button
-                                type="button"
-                                class={styles.btnDanger}
-                                disabled={busy()}
-                                aria-label={`Revoke invite for ${inv.invited_email}`}
-                                data-test-id={`household-revoke-invite-${inv.id}`}
-                                onClick={() => void handleRevokeInvite(h.id, h.name, inv)}
-                              >
-                                Revoke
-                              </button>
-                            </div>
-                          )}
-                        </For>
-                      </div>
-                    </Show>
-                  </Show>
-                </div>
-              )}
-            </For>
 
             <Show when={ownedProfiles().length > 0}>
-              <div class={styles.subHeading}>Profile visibility</div>
-              <dl class={styles.levels} data-test-id="household-visibility-help">
-                <For each={PROFILE_VISIBILITIES}>
-                  {(level) => (
-                    <div class={styles.level}>
-                      <dt>{VISIBILITY_LEVELS[level].label}</dt>
-                      <dd>{VISIBILITY_LEVELS[level].help}</dd>
-                    </div>
-                  )}
-                </For>
-              </dl>
-              <div class={styles.list}>
-                <For each={ownedProfiles()}>
-                  {(prof) => {
-                    const currentVis = (): ProfileVisibility =>
-                      isProfileVisibility(prof.visibility) ? prof.visibility : 'private'
-                    const defaultHouseholdId = () =>
-                      prof.household_id ?? households()[0]?.id ?? null
-                    return (
-                      <div class={styles.listRow} data-test-id={`profile-visibility-${prof.id}`}>
-                        <span>
-                          <strong>{prof.name}</strong>
-                        </span>
-                        <div class={styles.inlineForm}>
-                          <select
-                            class={styles.select}
-                            aria-label={`Visibility for ${prof.name}`}
-                            value={currentVis()}
-                            disabled={busy()}
-                            onChange={(e) => {
-                              const prevVis = currentVis()
-                              const nextVis = e.currentTarget.value as ProfileVisibility
-                              const nextHid = nextVis === 'private' ? null : defaultHouseholdId()
-                              void handleUpdateVisibility(
-                                prof.id,
-                                nextVis,
-                                nextHid,
-                                e.currentTarget,
-                                prevVis
-                              )
-                            }}
-                          >
-                            {PROFILE_VISIBILITIES.map((v) => (
-                              <option value={v} selected={v === currentVis()}>
-                                {VISIBILITY_LEVELS[v].label}
-                              </option>
-                            ))}
-                          </select>
-                          <Show when={currentVis() !== 'private' && households().length > 1}>
-                            <select
-                              class={styles.select}
-                              aria-label={`Household for ${prof.name}`}
-                              value={String(defaultHouseholdId() ?? '')}
-                              disabled={busy()}
-                              onChange={(e) => {
-                                const prevHid = String(defaultHouseholdId() ?? '')
-                                const hid = Number(e.currentTarget.value)
-                                if (Number.isInteger(hid) && hid > 0) {
+              <div class={styles.visibilitySection}>
+                <div class={styles.subHeading}>Profile visibility</div>
+                <dl class={styles.levels} data-test-id="household-visibility-help">
+                  <For each={PROFILE_VISIBILITIES}>
+                    {(level) => (
+                      <div class={styles.level}>
+                        <dt>{VISIBILITY_LEVELS[level].label}</dt>
+                        <dd>{VISIBILITY_LEVELS[level].help}</dd>
+                      </div>
+                    )}
+                  </For>
+                </dl>
+                <div class={styles.list}>
+                  <For each={ownedProfiles()}>
+                    {(prof) => {
+                      const currentVis = (): ProfileVisibility =>
+                        isProfileVisibility(prof.visibility) ? prof.visibility : 'private'
+                      const defaultHouseholdId = () =>
+                        prof.household_id ?? households()[0]?.id ?? null
+                      return (
+                        <div class={styles.listRow} data-test-id={`profile-visibility-${prof.id}`}>
+                          <span>
+                            <strong>{prof.name}</strong>
+                          </span>
+                          <div class={styles.inlineForm}>
+                            <span class={styles.selectWrap}>
+                              <select
+                                class={styles.select}
+                                aria-label={`Visibility for ${prof.name}`}
+                                value={currentVis()}
+                                disabled={busy()}
+                                onChange={(e) => {
+                                  const prevVis = currentVis()
+                                  const nextVis = e.currentTarget.value as ProfileVisibility
+                                  const nextHid =
+                                    nextVis === 'private' ? null : defaultHouseholdId()
                                   void handleUpdateVisibility(
                                     prof.id,
-                                    currentVis(),
-                                    hid,
+                                    nextVis,
+                                    nextHid,
                                     e.currentTarget,
-                                    prevHid
+                                    prevVis
                                   )
-                                }
-                              }}
-                            >
-                              <For each={households()}>
-                                {(h) => (
-                                  <option
-                                    value={String(h.id)}
-                                    selected={h.id === defaultHouseholdId()}
-                                  >
-                                    {h.name}
+                                }}
+                              >
+                                {PROFILE_VISIBILITIES.map((v) => (
+                                  <option value={v} selected={v === currentVis()}>
+                                    {VISIBILITY_LEVELS[v].label}
                                   </option>
-                                )}
-                              </For>
-                            </select>
-                          </Show>
+                                ))}
+                              </select>
+                              <SelectChevron />
+                            </span>
+                            <Show when={currentVis() !== 'private' && households().length > 1}>
+                              <span class={styles.selectWrap}>
+                                <select
+                                  class={styles.select}
+                                  aria-label={`Household for ${prof.name}`}
+                                  value={String(defaultHouseholdId() ?? '')}
+                                  disabled={busy()}
+                                  onChange={(e) => {
+                                    const prevHid = String(defaultHouseholdId() ?? '')
+                                    const hid = Number(e.currentTarget.value)
+                                    if (Number.isInteger(hid) && hid > 0) {
+                                      void handleUpdateVisibility(
+                                        prof.id,
+                                        currentVis(),
+                                        hid,
+                                        e.currentTarget,
+                                        prevHid
+                                      )
+                                    }
+                                  }}
+                                >
+                                  <For each={households()}>
+                                    {(h) => (
+                                      <option
+                                        value={String(h.id)}
+                                        selected={h.id === defaultHouseholdId()}
+                                      >
+                                        {h.name}
+                                      </option>
+                                    )}
+                                  </For>
+                                </select>
+                                <SelectChevron />
+                              </span>
+                            </Show>
+                          </div>
                         </div>
-                      </div>
-                    )
-                  }}
-                </For>
+                      )
+                    }}
+                  </For>
+                </div>
               </div>
             </Show>
           </Show>
@@ -973,82 +1035,94 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
               <div class={styles.fieldRow}>
                 <label class={styles.field}>
                   <span class={styles.fieldLabel}>From profile</span>
-                  <select
-                    class={styles.select}
-                    value={String(fromProfileId())}
-                    onChange={(e) => {
-                      const nextPid = Number(e.currentTarget.value)
-                      setFromProfileId(nextPid)
-                      const firstAcc = allAccounts().find((a) => a.profile_id === nextPid)
-                      setFromAccountId(firstAcc?.id ?? 0)
-                    }}
-                  >
-                    <For each={transferProfiles()}>
-                      {(p) => (
-                        <option value={String(p.id)} selected={p.id === fromProfileId()}>
-                          {p.name}
-                        </option>
-                      )}
-                    </For>
-                  </select>
+                  <span class={`${styles.selectWrap} ${styles.selectWrapFull}`}>
+                    <select
+                      class={styles.select}
+                      value={String(fromProfileId())}
+                      onChange={(e) => {
+                        const nextPid = Number(e.currentTarget.value)
+                        setFromProfileId(nextPid)
+                        const firstAcc = allAccounts().find((a) => a.profile_id === nextPid)
+                        setFromAccountId(firstAcc?.id ?? 0)
+                      }}
+                    >
+                      <For each={transferProfiles()}>
+                        {(p) => (
+                          <option value={String(p.id)} selected={p.id === fromProfileId()}>
+                            {p.name}
+                          </option>
+                        )}
+                      </For>
+                    </select>
+                    <SelectChevron />
+                  </span>
                 </label>
 
                 <label class={styles.field}>
                   <span class={styles.fieldLabel}>From account</span>
-                  <select
-                    class={styles.select}
-                    value={String(fromAccountId())}
-                    onChange={(e) => setFromAccountId(Number(e.currentTarget.value))}
-                  >
-                    <For each={fromAccounts()}>
-                      {(a) => (
-                        <option value={String(a.id)} selected={a.id === fromAccountId()}>
-                          {a.name}
-                        </option>
-                      )}
-                    </For>
-                  </select>
+                  <span class={`${styles.selectWrap} ${styles.selectWrapFull}`}>
+                    <select
+                      class={styles.select}
+                      value={String(fromAccountId())}
+                      onChange={(e) => setFromAccountId(Number(e.currentTarget.value))}
+                    >
+                      <For each={fromAccounts()}>
+                        {(a) => (
+                          <option value={String(a.id)} selected={a.id === fromAccountId()}>
+                            {a.name}
+                          </option>
+                        )}
+                      </For>
+                    </select>
+                    <SelectChevron />
+                  </span>
                 </label>
               </div>
 
               <div class={styles.fieldRow}>
                 <label class={styles.field}>
                   <span class={styles.fieldLabel}>To profile</span>
-                  <select
-                    class={styles.select}
-                    value={String(toProfileId())}
-                    onChange={(e) => {
-                      const nextPid = Number(e.currentTarget.value)
-                      setToProfileId(nextPid)
-                      const firstAcc = allAccounts().find((a) => a.profile_id === nextPid)
-                      setToAccountId(firstAcc?.id ?? 0)
-                    }}
-                  >
-                    <For each={transferProfiles()}>
-                      {(p) => (
-                        <option value={String(p.id)} selected={p.id === toProfileId()}>
-                          {p.name}
-                        </option>
-                      )}
-                    </For>
-                  </select>
+                  <span class={`${styles.selectWrap} ${styles.selectWrapFull}`}>
+                    <select
+                      class={styles.select}
+                      value={String(toProfileId())}
+                      onChange={(e) => {
+                        const nextPid = Number(e.currentTarget.value)
+                        setToProfileId(nextPid)
+                        const firstAcc = allAccounts().find((a) => a.profile_id === nextPid)
+                        setToAccountId(firstAcc?.id ?? 0)
+                      }}
+                    >
+                      <For each={transferProfiles()}>
+                        {(p) => (
+                          <option value={String(p.id)} selected={p.id === toProfileId()}>
+                            {p.name}
+                          </option>
+                        )}
+                      </For>
+                    </select>
+                    <SelectChevron />
+                  </span>
                 </label>
 
                 <label class={styles.field}>
                   <span class={styles.fieldLabel}>To account</span>
-                  <select
-                    class={styles.select}
-                    value={String(toAccountId())}
-                    onChange={(e) => setToAccountId(Number(e.currentTarget.value))}
-                  >
-                    <For each={toAccounts()}>
-                      {(a) => (
-                        <option value={String(a.id)} selected={a.id === toAccountId()}>
-                          {a.name}
-                        </option>
-                      )}
-                    </For>
-                  </select>
+                  <span class={`${styles.selectWrap} ${styles.selectWrapFull}`}>
+                    <select
+                      class={styles.select}
+                      value={String(toAccountId())}
+                      onChange={(e) => setToAccountId(Number(e.currentTarget.value))}
+                    >
+                      <For each={toAccounts()}>
+                        {(a) => (
+                          <option value={String(a.id)} selected={a.id === toAccountId()}>
+                            {a.name}
+                          </option>
+                        )}
+                      </For>
+                    </select>
+                    <SelectChevron />
+                  </span>
                 </label>
               </div>
 
@@ -1094,18 +1168,21 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
 
               <label class={styles.field}>
                 <span class={styles.fieldLabel}>Transfer type</span>
-                <select
-                  class={styles.select}
-                  value={role()}
-                  onChange={(e) => setRole(e.currentTarget.value as CrossProfileTransferRole)}
-                  data-test-id="cross-transfer-role"
-                >
-                  {(Object.keys(ROLE_LABELS) as CrossProfileTransferRole[]).map((r) => (
-                    <option value={r} selected={r === role()}>
-                      {ROLE_LABELS[r]}
-                    </option>
-                  ))}
-                </select>
+                <span class={`${styles.selectWrap} ${styles.selectWrapFull}`}>
+                  <select
+                    class={styles.select}
+                    value={role()}
+                    onChange={(e) => setRole(e.currentTarget.value as CrossProfileTransferRole)}
+                    data-test-id="cross-transfer-role"
+                  >
+                    {(Object.keys(ROLE_LABELS) as CrossProfileTransferRole[]).map((r) => (
+                      <option value={r} selected={r === role()}>
+                        {ROLE_LABELS[r]}
+                      </option>
+                    ))}
+                  </select>
+                  <SelectChevron />
+                </span>
               </label>
 
               <label class={styles.field}>
