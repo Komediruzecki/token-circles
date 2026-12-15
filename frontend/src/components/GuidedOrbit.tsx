@@ -21,6 +21,7 @@ import { handFocusTo, isEditableTarget } from '../core/domFocus'
 import { quickEntrySave } from '../core/quickEntryLists'
 import { REDESIGN_CAN_OPEN, redesignShown } from '../core/redesignGate'
 import { leaveTransactionDraft } from '../core/transactionDraft'
+import { useSheetViewport } from '../core/visualViewport'
 import { dialogFocusWhile } from '../utils/dialogFocus'
 import { localToday } from '../utils/period'
 import styles from './GuidedOrbit.module.css'
@@ -121,6 +122,7 @@ export function GuidedOrbit(props: GuidedOrbitProps) {
   // Open, focus starts in the sheet; shut, it goes back to what had it before: the shut sheet is
   // inert, and focus left inside it would be lost (dialogFocusWhile).
   let sheetRef: HTMLDivElement | undefined
+  useSheetViewport(props.isOpen)
   dialogFocusWhile(props.isOpen, () => sheetRef, {
     onEscape: () => {
       props.onClose()

@@ -47,6 +47,7 @@ import { usePageAdds } from '../core/pageAddsRegistry'
 import { refetchOnActive } from '../core/pageVisibility'
 import { activeIsReadOnly } from '../core/profileAccess'
 import { REDESIGN_CAN_OPEN } from '../core/redesignGate'
+import { useSheetViewport } from '../core/visualViewport'
 import { dialogFocus } from '../utils/dialogFocus'
 import { createHousingForm } from './housingForm'
 import styles from './HousingPage.module.css'
@@ -78,6 +79,7 @@ export default function HousingForm() {
   const [housings, setHousings] = createSignal<Housing[]>([])
   const [initialLoad, setInitialLoad] = createSignal(true)
   const [showAddModal, setShowAddModal] = createSignal(false)
+  useSheetViewport(showAddModal)
   const housingForm = createHousingForm({ onSaved: () => setShowAddModal(false) })
   const openAdd = () => {
     housingForm.open()
@@ -421,7 +423,12 @@ export default function HousingForm() {
             <div class={styles.modalHeader}>
               <h3 class={styles.modalTitle}>Add Housing Expense</h3>
               <OrbitalAccent />
-              <button class={styles.modalClose} onClick={() => setShowAddModal(false)}>
+              <button
+                type="button"
+                class={styles.modalClose}
+                aria-label="Close"
+                onClick={() => setShowAddModal(false)}
+              >
                 <svg width="24" height="24" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path d="M6 18L18 6M6 6l12 12" />
                 </svg>

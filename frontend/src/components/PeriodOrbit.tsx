@@ -8,6 +8,7 @@
 import { createMemo, createSignal, For, onCleanup, onMount, Show } from 'solid-js'
 import { Portal } from 'solid-js/web'
 import { setOrbitOpen, usePeriod } from '../core/periodStore'
+import { useSheetViewport } from '../core/visualViewport'
 import { dialogFocus } from '../utils/dialogFocus'
 import { isoDate, MONTH_NAMES, MONTH_NAMES_SHORT, monthPeriod, periodPills } from '../utils/period'
 import styles from './PeriodOrbit.module.css'
@@ -44,6 +45,7 @@ function monthMatrix(year: number, month: number): Array<{ day: number; iso: str
 }
 
 export default function PeriodOrbit(props: Props) {
+  useSheetViewport(() => true)
   const { period, setPeriod, helpers } = usePeriod()
   const now = new Date()
 

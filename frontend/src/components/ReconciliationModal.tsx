@@ -4,6 +4,7 @@
  */
 import { createSignal, onMount, Show } from 'solid-js'
 import { api, toast } from '../core/api'
+import { useSheetViewport } from '../core/visualViewport'
 import { dialogFocusWhile } from '../utils/dialogFocus'
 
 export interface ReconciliationModalProps {
@@ -78,6 +79,7 @@ export default function ReconciliationModal(props: ReconciliationModalProps) {
 
   // Stays on the page while shut: focus goes in each time it opens and back each time it shuts.
   let panelRef: HTMLDivElement | undefined
+  useSheetViewport(props.isOpen)
   dialogFocusWhile(props.isOpen, () => panelRef, {
     onEscape: () => {
       props.onClose()
@@ -104,6 +106,10 @@ export default function ReconciliationModal(props: ReconciliationModalProps) {
           display: 'flex',
           'align-items': 'center',
           'justify-content': 'center',
+          padding: '16px',
+          'box-sizing': 'border-box',
+          'overflow-x': 'hidden',
+          'overscroll-behavior': 'contain',
         }}
         onClick={props.onClose}
       >
@@ -116,11 +122,16 @@ export default function ReconciliationModal(props: ReconciliationModalProps) {
           aria-labelledby="reconciliation-heading"
           style={{
             background: 'var(--card-bg)',
+            border: '1px solid var(--border-dialog)',
             'border-radius': 'var(--radius)',
             padding: '24px',
-            'min-width': '400px',
-            'max-width': '480px',
             width: '100%',
+            'max-width': 'min(480px, calc(100% - 32px))',
+            'max-height': 'calc(var(--vvh, 100dvh) - 32px)',
+            'box-sizing': 'border-box',
+            'overflow-x': 'hidden',
+            'overflow-y': 'auto',
+            'overscroll-behavior': 'contain',
             'box-shadow': '0 20px 60px rgba(0,0,0,0.3)',
           }}
           onClick={(e) => {

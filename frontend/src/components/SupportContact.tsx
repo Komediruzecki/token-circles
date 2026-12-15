@@ -2,6 +2,8 @@ import { createSignal, Show } from 'solid-js'
 import { CAPTCHA_ACTIONS } from '../../../shared/captchaActions'
 import { supportProblems } from '../../../shared/signInSchema'
 import { apiErrorFrom, networkError } from '../core/apiError'
+import { useSheetViewport } from '../core/visualViewport'
+import { dialogFocus } from '../utils/dialogFocus'
 import CaptchaCheck from './CaptchaCheck'
 import { createCaptchaGate } from './captchaGate'
 import { createForm, Field, FormNotice, SubmitButton } from './form'
@@ -48,6 +50,7 @@ const MESSAGE_NOT_SENT = "Your message didn't send. Try again in a moment."
  */
 export default function SupportContact(props: { label?: string; prefillEmail?: string }) {
   const [open, setOpen] = createSignal(false)
+  useSheetViewport(open)
   const [status, setStatus] = createSignal<'idle' | 'sent'>('idle')
   const [ticketId, setTicketId] = createSignal('')
   // The widget is invisible unless Cloudflare wants a click, so the send button is never gated on
@@ -123,21 +126,36 @@ export default function SupportContact(props: { label?: string; prefillEmail?: s
             display: 'flex',
             'align-items': 'center',
             'justify-content': 'center',
-            padding: '24px',
+            padding: '16px',
+            'box-sizing': 'border-box',
+            'overflow-x': 'hidden',
+            'overscroll-behavior': 'contain',
             'z-index': 2000,
           }}
         >
           <div
+            ref={(el) => {
+              dialogFocus(el, {
+                onEscape: () => {
+                  setOpen(false)
+                },
+              })
+            }}
             role="dialog"
             aria-modal="true"
             aria-labelledby="support-contact-heading"
             style={{
+              'box-sizing': 'border-box',
               width: '100%',
-              'max-width': '420px',
+              'max-width': 'min(420px, 100%)',
+              'max-height': 'calc(var(--vvh, 100dvh) - 32px)',
+              'overflow-x': 'hidden',
+              'overflow-y': 'auto',
+              'overscroll-behavior': 'contain',
               padding: '24px',
               'border-radius': '16px',
               background: 'var(--surface, #151a23)',
-              border: '1px solid var(--border, rgba(255,255,255,0.08))',
+              border: '1px solid var(--border-dialog)',
               'text-align': 'left',
             }}
           >

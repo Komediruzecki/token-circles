@@ -178,18 +178,23 @@
   z-index: 1000;
   animation: fade-in 0.2s ease-out;
   padding: 16px;
+  box-sizing: border-box;
+  overflow-x: hidden;
   overflow-y: auto;
+  overscroll-behavior: contain;
 }
 .housing-page .modal {
   background: var(--card-bg);
   border: 1px solid var(--border-dialog);
   border-radius: var(--radius);
   box-shadow: var(--shadow-lg);
-  width: 100%;
-  max-width: min(500px, calc(100vw - 2rem));
+  width: min(500px, 100%);
+  max-width: 100%;
   max-height: calc(100vh - 2rem);
   max-height: calc(100dvh - 2rem);
+  overflow-x: hidden;
   overflow-y: auto;
+  overscroll-behavior: contain;
   animation: slide-in 0.2s ease-out;
   box-sizing: border-box;
   margin: auto;
@@ -226,6 +231,9 @@
 }
 .housing-page .modal-body {
   padding: 20px;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
 }
 .housing-page .modal-footer {
   display: flex;
@@ -394,6 +402,8 @@
 /* form */
 .housing-page .form-group {
   margin-bottom: 16px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .housing-page .form-label {
@@ -406,6 +416,9 @@
 
 .housing-page .form-control {
   width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
   padding: 10px;
   border: 1px solid var(--border);
   border-radius: var(--radius);
@@ -481,9 +494,28 @@
     grid-template-columns: 1fr;
   }
 
+  .housing-page .modal-overlay {
+    align-items: flex-end;
+    padding: var(--vvt, 0px) 0 var(--vvb, 0px);
+    overflow: hidden;
+  }
+
   .housing-page .modal {
-    max-width: calc(100vw - 2rem);
-    margin: auto;
+    width: 100%;
+    max-width: 100%;
+    max-height: calc(var(--vvh, 100dvh) - 16px);
+    margin: 0;
+    border-radius: 16px 16px 0 0;
+    border-bottom: 0;
+    overflow-x: hidden;
+  }
+
+  .housing-page .modal-body {
+    padding: 16px;
+  }
+
+  .housing-page .modal-footer {
+    padding: 14px 16px calc(14px + env(safe-area-inset-bottom, 0px));
   }
 
   .housing-page .header-top {
@@ -495,6 +527,18 @@
   .housing-page .housing-details {
     flex-wrap: wrap;
     gap: 8px;
+  }
+}
+
+@media (max-width: 768px), (pointer: coarse) {
+  .housing-page .form-control {
+    font-size: max(16px, 1rem);
+    min-height: 44px;
+  }
+
+  .housing-page .modal-close {
+    width: 44px;
+    height: 44px;
   }
 }
 

@@ -1,6 +1,7 @@
 import { Show } from 'solid-js'
 import { countProfileMadeAsDecided } from '../core/onboardingStore'
 import { setSettingsTab } from '../core/settingsStore'
+import { useSheetViewport } from '../core/visualViewport'
 import { createProfileCreateForm } from '../features/profileForm'
 import { dialogFocus } from '../utils/dialogFocus'
 import { Field, FormNotice, SubmitButton } from './form'
@@ -20,6 +21,7 @@ export interface ProfileModalProps {
  * refused one is marked under the field (features/profileForm.ts).
  */
 export default function ProfileModal(props: ProfileModalProps) {
+  useSheetViewport(() => true)
   const form = createProfileCreateForm({
     onCreated: (created) => {
       // A profile the person made is a decision taken: setup does not open over it, empty as it is.

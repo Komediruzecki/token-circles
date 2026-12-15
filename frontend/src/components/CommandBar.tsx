@@ -20,7 +20,8 @@ import { plainMessage } from '../core/apiError'
 import { handFocusTo } from '../core/domFocus'
 import { parseEntry } from '../core/entry/parseEntry'
 import { quickEntrySave } from '../core/quickEntryLists'
-import { keepTabIn } from '../utils/dialogFocus'
+import { useSheetViewport } from '../core/visualViewport'
+import { isTouchPrimary, keepTabIn } from '../utils/dialogFocus'
 import { localToday } from '../utils/period'
 import { returnFocus } from '../utils/returnFocus'
 import styles from './CommandBar.module.css'
@@ -142,15 +143,27 @@ export function CommandBar(props: CommandBarProps) {
   // themselves are App's, and are read again on open when anything changed. Shut, focus goes back
   // to what had it before: the shut bar is inert, and focus left inside it would be lost.
   let overlayRef: HTMLDivElement | undefined
+  let barRef: HTMLDivElement | undefined
   let opener: Element | null = null
+  useSheetViewport(props.isOpen)
   createEffect(() => {
     if (props.isOpen()) {
       opener = document.activeElement
       setAccountPick(null)
       resetDraft()
       // Not if it shut again in the meantime: the input would take focus inside a shut bar.
+      // On touch-primary devices, avoid auto-focusing the text input so the soft keyboard doesn't
+      // pop open immediately and pan/zoom the viewport.
       setTimeout(() => {
-        if (props.isOpen()) inputRef?.focus()
+        if (!props.isOpen()) return
+        if (isTouchPrimary()) {
+          if (barRef) {
+            if (!barRef.hasAttribute('tabindex')) barRef.tabIndex = -1
+            barRef.focus({ preventScroll: true })
+          }
+        } else {
+          inputRef?.focus()
+        }
       }, 60)
     } else {
       setPendingSubmit(null)
@@ -222,7 +235,7 @@ export function CommandBar(props: CommandBarProps) {
         props.onSave(tx)
         if (keepOpen) {
           resetDraft()
-          inputRef?.focus()
+          if (!isTouchPrimary()) inputRef?.focus()
         } else {
           props.onClose()
         }
@@ -287,6 +300,7 @@ export function CommandBar(props: CommandBarProps) {
       {/* Modal only while open: the bar stays in the page when closed, and an open dialog sends
           a phone's toasts to the top (Toast.module.css). */}
       <div
+        ref={barRef}
         class={styles.bar}
         role="dialog"
         aria-modal={props.isOpen() ? 'true' : undefined}

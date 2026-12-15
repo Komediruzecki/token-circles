@@ -601,10 +601,13 @@
   top: 50%;
   left: 50%;
   z-index: 9999;
-  min-width: 300px;
-  max-width: 400px;
-  max-height: 80vh;
+  box-sizing: border-box;
+  width: min(400px, calc(100vw - 2rem));
+  max-width: min(400px, calc(100vw - 2rem));
+  max-height: calc(var(--vvh, 100dvh) - 2rem);
+  overflow-x: hidden;
   overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 20px;
   border: 1px solid var(--border-dialog);
   border-radius: 12px;

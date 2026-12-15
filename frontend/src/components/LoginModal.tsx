@@ -2,6 +2,7 @@ import { createSignal, Show } from 'solid-js'
 import { CAPTCHA_ACTIONS } from '../../../shared/captchaActions'
 import { api } from '../core/api'
 import { afterHistoryStep, createHistoryStep } from '../core/historyStep'
+import { useSheetViewport } from '../core/visualViewport'
 import { markPasskeyNudgeAfterLogin, passkeysSupported, signInWithPasskey } from '../core/webauthn'
 import { dialogFocus } from '../utils/dialogFocus'
 import CaptchaCheck from './CaptchaCheck'
@@ -38,6 +39,7 @@ export interface LoginModalProps {
  * (CheckInbox), and a refused sign-in offers to send the confirm link again.
  */
 export default function LoginModal(props: LoginModalProps) {
+  useSheetViewport(() => true)
   const [mode, setMode] = createSignal<SignInMode>('login')
   // A way in other than the form that failed (a passkey). The form's own problems are its notice.
   const [elsewhere, setElsewhere] = createSignal('')

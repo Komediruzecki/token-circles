@@ -12,6 +12,7 @@ import { createEffect, createMemo, createSignal, For, onMount, Show } from 'soli
 import { addCalendarMonths } from '../../../../shared/loanSchedule'
 import ConfirmButton from '../../components/ConfirmButton'
 import { Field, FormNotice, SubmitButton } from '../../components/form'
+import { isTouchPrimary } from '../../utils/dialogFocus'
 import { createExtraPaymentForm } from './extraPaymentForm'
 import styles from './Loans.module.css'
 import { dayLabel } from './LoanSchedule'
@@ -122,12 +123,13 @@ export default function LoanExtras(props: Props) {
     const amount = addFormEl?.querySelector<HTMLInputElement>('[data-test-id="loans-extra-amount"]')
     if (amount) {
       amount.scrollIntoView?.({ block: 'center' })
-      amount.focus({ preventScroll: true })
+      if (!isTouchPrimary()) amount.focus({ preventScroll: true })
     }
     props.onFocusAdd?.()
   })
 
   const focusIn = (selector: string) => {
+    if (isTouchPrimary()) return
     queueMicrotask(() => list?.querySelector<HTMLElement>(selector)?.focus())
   }
 

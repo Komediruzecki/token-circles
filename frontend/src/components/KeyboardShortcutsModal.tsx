@@ -6,6 +6,7 @@
 import { For, Show } from 'solid-js'
 import { REDESIGN_CAN_OPEN, redesignShown } from '../core/redesignGate'
 import { singleKeyShortcuts } from '../core/singleKeySwitch'
+import { useSheetViewport } from '../core/visualViewport'
 import { dialogFocus } from '../utils/dialogFocus'
 import styles from './KeyboardShortcutsModal.module.css'
 import addStyles from './OrbitAdd/OrbitAddEntry.module.css'
@@ -91,6 +92,7 @@ function Keys(props: { combos: string[][] }) {
 }
 
 export default function KeyboardShortcutsModal(props: { onClose: () => void }) {
+  useSheetViewport(() => true)
   return (
     <div class={styles.overlay} onClick={props.onClose}>
       {/* Modal, and says so: a page that shuts something of its own on Escape (Transactions'
@@ -114,7 +116,7 @@ export default function KeyboardShortcutsModal(props: { onClose: () => void }) {
       >
         <div class={styles.header}>
           <h2 data-test-id="shortcuts-title">Keyboard shortcuts</h2>
-          <button class={styles.closeBtn} onClick={props.onClose} aria-label="Close">
+          <button type="button" class={styles.closeBtn} onClick={props.onClose} aria-label="Close">
             <svg
               width="20"
               height="20"

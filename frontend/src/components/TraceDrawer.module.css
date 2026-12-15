@@ -6,6 +6,9 @@
   display: flex;
   justify-content: flex-end;
   align-items: stretch;
+  box-sizing: border-box;
+  overflow: hidden;
+  overscroll-behavior: contain;
   backdrop-filter: blur(2px);
   -webkit-backdrop-filter: blur(2px);
 }
@@ -81,7 +84,9 @@
 
 .body {
   flex: 1;
+  overflow-x: hidden;
   overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 16px 20px 20px;
   display: flex;
   flex-direction: column;
@@ -378,14 +383,15 @@
   .overlay {
     align-items: flex-end;
     justify-content: stretch;
+    padding: var(--vvt, 0px) 0 var(--vvb, 0px);
   }
 
   .sheet {
     width: 100%;
     height: auto;
-    max-height: 86vh;
-    max-height: 86dvh;
+    max-height: calc(var(--vvh, 100dvh) - 16px);
     border-radius: 16px 16px 0 0;
+    border-bottom-width: 0;
   }
 
   .closeBtn {

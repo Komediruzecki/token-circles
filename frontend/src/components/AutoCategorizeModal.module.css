@@ -14,7 +14,10 @@
   transition: all 0.2s ease;
   z-index: 1000;
   padding: 16px;
+  box-sizing: border-box;
+  overflow-x: hidden;
   overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .overlay.isOpen {
@@ -26,12 +29,14 @@
   background: var(--card-bg);
   border: 1px solid var(--border-dialog);
   border-radius: 16px;
-  width: 100%;
-  max-width: min(500px, calc(100vw - 2rem));
+  width: min(500px, 100%);
+  max-width: 100%;
   max-height: calc(100vh - 2rem);
-  max-height: calc(100dvh - 2rem);
+  max-height: calc(var(--vvh, 100dvh) - 2rem);
   display: flex;
   flex-direction: column;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
   transform: scale(0.95);
   transition: transform 0.2s ease;
   box-shadow: 0 20px 60px rgba(0, 0, 0, 0.35);
@@ -84,7 +89,9 @@
 
 .content {
   padding: 1.5rem;
+  overflow-x: hidden;
   overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .stats {
@@ -127,6 +134,7 @@
 
 .txInfo {
   flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
@@ -286,13 +294,41 @@
   }
 }
 
-@media (max-width: 480px) {
-  .modal {
-    max-width: calc(100vw - 2rem);
-    max-height: calc(100vh - 2rem);
-    max-height: calc(100dvh - 2rem);
+@media (max-width: 768px) {
+  .overlay {
+    align-items: flex-end;
+    padding: var(--vvt, 0px) 0 var(--vvb, 0px);
+    overflow: hidden;
   }
 
+  .modal {
+    width: 100%;
+    max-width: 100%;
+    max-height: calc(var(--vvh, 100dvh) - 16px);
+    margin: 0;
+    border-radius: 16px 16px 0 0;
+    border-bottom: 0;
+  }
+
+  .footer {
+    border-radius: 0;
+    padding-bottom: calc(1.25rem + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+@media (max-width: 768px), (pointer: coarse) {
+  .closeButton {
+    width: 44px;
+    height: 44px;
+  }
+
+  .categorySelect {
+    font-size: max(16px, 1rem);
+    min-height: 44px;
+  }
+}
+
+@media (max-width: 480px) {
   .transactionItem {
     flex-direction: column;
     align-items: flex-start;
@@ -331,7 +367,9 @@
 }
 
 .categorySelect {
+  min-width: 0;
   max-width: 100%;
+  box-sizing: border-box;
   padding: 5px 8px;
   border-radius: 8px;
   border: 1px solid var(--border);

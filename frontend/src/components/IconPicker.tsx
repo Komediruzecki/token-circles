@@ -1,4 +1,5 @@
 import { createMemo, createSignal, For } from 'solid-js'
+import { useSheetViewport } from '../core/visualViewport'
 import { dialogFocus } from '../utils/dialogFocus'
 import { iconSvgByKey, PICKABLE_ICON_NAMES } from './CategoryIcon'
 import styles from './IconPicker.module.css'
@@ -23,6 +24,7 @@ interface IconPickerProps {
  * hand, and nothing about how the value is stored changes.
  */
 export default function IconPicker(props: IconPickerProps) {
+  useSheetViewport(() => true)
   const [filter, setFilter] = createSignal('')
 
   const matches = createMemo(() => {

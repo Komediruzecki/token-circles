@@ -8,7 +8,10 @@
   z-index: 1000;
   backdrop-filter: blur(2px);
   padding: 16px;
+  box-sizing: border-box;
+  overflow-x: hidden;
   overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .modal {
@@ -25,11 +28,12 @@
   color: var(--sidebar-text);
   padding: 24px;
   border-radius: 12px;
-  width: 340px;
-  max-width: calc(100vw - 2rem);
-  max-height: calc(100vh - 2rem);
-  max-height: calc(100dvh - 2rem);
+  width: min(340px, 100%);
+  max-width: 100%;
+  max-height: calc(var(--vvh, 100dvh) - 2rem);
+  overflow-x: hidden;
   overflow-y: auto;
+  overscroll-behavior: contain;
   box-shadow: 0 10px 40px rgba(0, 0, 0, 0.3);
   box-sizing: border-box;
   margin: auto;
@@ -54,6 +58,8 @@
 
 .input {
   width: 100%;
+  min-width: 0;
+  max-width: 100%;
   padding: 8px 12px;
   border-radius: 6px;
   border: 1px solid rgba(255, 255, 255, 0.2);
@@ -128,4 +134,34 @@
 .btnSubmit:disabled {
   opacity: 0.6;
   cursor: not-allowed;
+}
+
+@media (max-width: 768px) {
+  .overlay {
+    align-items: flex-end;
+    padding: var(--vvt, 0px) 0 var(--vvb, 0px);
+    overflow: hidden;
+  }
+
+  .modal {
+    width: 100%;
+    max-width: 100%;
+    max-height: calc(var(--vvh, 100dvh) - 16px);
+    margin: 0;
+    border-radius: 16px 16px 0 0;
+    border-bottom: 0;
+    padding: 20px 16px calc(16px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+@media (max-width: 768px), (pointer: coarse) {
+  .input {
+    font-size: max(16px, 1rem);
+    min-height: 44px;
+  }
+
+  .btnCancel,
+  .btnSubmit {
+    min-height: 44px;
+  }
 }

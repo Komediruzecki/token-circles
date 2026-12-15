@@ -10,6 +10,7 @@
 import { createEffect, Index, on, Show } from 'solid-js'
 import { Field, FormNotice, SubmitButton } from '../../components/form'
 import { apiGet } from '../../core/api'
+import { useSheetViewport } from '../../core/visualViewport'
 import { dialogFocus } from '../../utils/dialogFocus'
 import { createLoanForm } from './loanForm'
 import pageStyles from './LoanForm.module.css'
@@ -30,6 +31,7 @@ export default function LoanForm(props: Props) {
       props.onClose()
     },
   })
+  useSheetViewport(() => true)
   let ratesRef: HTMLDivElement | undefined
   let nameRef: HTMLInputElement | undefined
 
@@ -72,10 +74,9 @@ export default function LoanForm(props: Props) {
   // effect above scrolled. Escape shuts it as Cancel does, unless a dialog is open over it.
   const takeFocus = (dialog: HTMLElement) => {
     dialogFocus(dialog, {
-      first: () =>
-        (props.focusRates
-          ? ratesRef?.querySelector<HTMLElement>('input, button:not(:disabled)')
-          : null) ?? nameRef,
+      first: props.focusRates
+        ? () => ratesRef?.querySelector<HTMLElement>('input, button:not(:disabled)') ?? nameRef
+        : undefined,
       preventScroll: props.focusRates === true,
       onEscape: () => {
         props.onClose()
@@ -109,10 +110,12 @@ export default function LoanForm(props: Props) {
             }}
           >
             <svg
-              width="24"
-              height="24"
+              width="16"
+              height="16"
               fill="none"
               stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
               viewBox="0 0 24 24"
               aria-hidden="true"
             >

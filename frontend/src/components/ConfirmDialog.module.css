@@ -5,6 +5,10 @@
   display: flex;
   align-items: center;
   justify-content: center;
+  padding: 16px;
+  box-sizing: border-box;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
   /* A confirm must sit above whatever asked for it — including full-screen
      surfaces like the onboarding wizard (z 3000) and the dialogs at 9999, such as an
      account's Balance check, whose Import anyway asks first. Toasts share 10000 and stay
@@ -13,12 +17,17 @@
 }
 
 .dialog {
+  box-sizing: border-box;
   background: var(--card-bg, #fff);
   border: 1px solid var(--border-dialog);
   border-radius: 12px;
   padding: 24px;
-  max-width: 400px;
-  width: 90%;
+  width: min(400px, 100%);
+  max-width: 100%;
+  max-height: calc(var(--vvh, 100dvh) - 32px);
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
 }
 
@@ -46,6 +55,7 @@
 
 .actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 10px;
   justify-content: flex-end;
 }

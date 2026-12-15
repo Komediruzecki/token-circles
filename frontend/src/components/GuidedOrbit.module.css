@@ -10,6 +10,10 @@
   display: flex;
   align-items: flex-end;
   justify-content: center;
+  padding: var(--vvt, 0px) 0 var(--vvb, 0px);
+  box-sizing: border-box;
+  overflow: hidden;
+  overscroll-behavior: contain;
   background: color-mix(in oklab, #05070f 60%, transparent);
   backdrop-filter: blur(3px);
   -webkit-backdrop-filter: blur(3px);
@@ -30,15 +34,20 @@
 
 .sheet {
   position: relative;
+  box-sizing: border-box;
   width: 100%;
-  max-width: 460px;
+  max-width: min(460px, 100%);
+  max-height: calc(var(--vvh, 100dvh) - 16px);
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   background: color-mix(in oklab, var(--card-bg) 88%, transparent);
   backdrop-filter: blur(18px) saturate(140%);
   -webkit-backdrop-filter: blur(18px) saturate(140%);
   border: 1px solid color-mix(in oklab, var(--primary) 18%, var(--border-dialog));
   border-radius: 22px 22px 0 0;
   box-shadow: 0 -20px 60px -30px rgba(0, 0, 0, 0.7);
-  padding: 20px 20px 18px;
+  padding: 20px 20px calc(18px + env(safe-area-inset-bottom, 0px));
   transform: translateY(16px);
   transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -235,6 +244,8 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  min-width: 0;
+  box-sizing: border-box;
   padding: 13px 15px;
   border-bottom: 1px solid var(--border);
   background: transparent;
@@ -289,6 +300,8 @@ button.sumRow[aria-disabled='true'] {
   text-align: right;
   color-scheme: dark light;
   min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
 }
 .noteInput {
   font-family: inherit;

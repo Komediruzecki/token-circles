@@ -10,7 +10,10 @@
   align-items: center;
   justify-content: center;
   padding: 16px;
+  box-sizing: border-box;
+  overflow-x: hidden;
   overflow-y: auto;
+  overscroll-behavior: contain;
   background: color-mix(in oklab, #05070f 62%, transparent);
   backdrop-filter: blur(3px);
   -webkit-backdrop-filter: blur(3px);
@@ -24,10 +27,10 @@
 }
 
 .modal {
-  width: 100%;
-  max-width: min(720px, calc(100vw - 2rem));
+  width: min(720px, 100%);
+  max-width: 100%;
   max-height: calc(100vh - 2rem);
-  max-height: calc(100dvh - 2rem);
+  max-height: calc(var(--vvh, 100dvh) - 2rem);
   box-sizing: border-box;
   margin: auto;
   display: flex;
@@ -39,6 +42,7 @@
   border-radius: 18px;
   box-shadow: 0 34px 80px -34px rgba(0, 0, 0, 0.75);
   overflow: hidden;
+  overscroll-behavior: contain;
   transform: translateY(8px) scale(0.99);
   transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -83,6 +87,9 @@
 }
 .search {
   width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
   background: var(--budget-bar-bg, rgba(255, 255, 255, 0.04));
   border: 1px solid var(--border);
   border-radius: 10px;
@@ -100,7 +107,9 @@
 }
 
 .body {
+  overflow-x: hidden;
   overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 4px 22px 16px;
   flex: 1;
 }
@@ -380,4 +389,66 @@
 /* The form's notice, between the shelf and the footer: what a price cannot fix. */
 .noticeRow {
   padding: 0 22px;
+}
+
+@media (max-width: 768px) {
+  .overlay {
+    align-items: flex-end;
+    padding: var(--vvt, 0px) 0 var(--vvb, 0px);
+    overflow: hidden;
+  }
+
+  .modal {
+    width: 100%;
+    max-width: 100%;
+    max-height: calc(var(--vvh, 100dvh) - 16px);
+    margin: 0;
+    border-radius: 16px 16px 0 0;
+    border-bottom: 0;
+  }
+
+  .head {
+    padding: 16px 16px 12px;
+  }
+
+  .searchRow {
+    padding: 0 16px 12px;
+  }
+
+  .body {
+    padding: 4px 16px 12px;
+  }
+
+  .noticeRow {
+    padding: 0 16px;
+  }
+
+  .footer {
+    padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+@media (max-width: 768px), (pointer: coarse) {
+  .search {
+    font-size: max(16px, 1rem);
+    min-height: 44px;
+  }
+
+  .priceInput {
+    min-width: 72px;
+    min-height: 44px;
+    font-size: max(16px, 1rem);
+  }
+
+  .close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .add {
+    min-height: 44px;
+  }
 }

@@ -38,6 +38,7 @@ import { ApiError } from '../core/apiError'
 import { activeProfileId } from '../core/apiProfileScope'
 import { parseDecimalInput } from '../core/decimalInput'
 import { monthlyEquivalent } from '../core/subscriptionMath'
+import { useSheetViewport } from '../core/visualViewport'
 import { matchBrand } from '../features/subscriptionBrands'
 import {
   detectSubscriptions,
@@ -640,6 +641,7 @@ export function SubscriptionScanModal(props: SubscriptionScanModalProps) {
   // Stays on the page while shut, faded out: focus goes in each time it opens and back each time
   // it shuts.
   let modalRef: HTMLDivElement | undefined
+  useSheetViewport(props.isOpen)
   dialogFocusWhile(props.isOpen, () => modalRef, {
     onEscape: () => {
       props.onClose()

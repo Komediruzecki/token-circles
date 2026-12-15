@@ -9,7 +9,10 @@
   justify-content: center;
   z-index: 1000;
   padding: 16px;
+  box-sizing: border-box;
+  overflow-x: hidden;
   overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .modal {
@@ -17,11 +20,13 @@
   border: 1px solid var(--border-dialog);
   border-radius: 12px;
   box-shadow: var(--shadow-lg);
-  width: 100%;
-  max-width: min(520px, calc(100vw - 2rem));
+  width: min(520px, 100%);
+  max-width: 100%;
   max-height: calc(100vh - 2rem);
   max-height: calc(100dvh - 2rem);
+  overflow-x: hidden;
   overflow-y: auto;
+  overscroll-behavior: contain;
   box-sizing: border-box;
   margin: auto;
 }
@@ -42,20 +47,30 @@
 }
 
 .modal-close {
-  display: flex;
+  flex-shrink: 0;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 4px;
-  background: transparent;
-  border: none;
-  border-radius: 4px;
-  color: var(--text-secondary);
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--text-primary, var(--text)) 10%, var(--card-bg));
+  color: var(--text-primary, var(--text));
   cursor: pointer;
+  transition:
+    background-color var(--motion-fast, 120ms) var(--ease-standard, cubic-bezier(0.22, 1, 0.36, 1)),
+    transform var(--motion-fast, 120ms) var(--ease-standard, cubic-bezier(0.22, 1, 0.36, 1));
 }
 
 .modal-close:hover {
-  background: var(--bg);
-  color: var(--text);
+  background: color-mix(in oklab, var(--text-primary, var(--text)) 17%, var(--card-bg));
+  color: var(--text-primary, var(--text));
+}
+
+.modal-close:active {
+  transform: scale(0.94);
 }
 
 .modal-close:focus-visible {
@@ -68,6 +83,9 @@
   display: flex;
   flex-direction: column;
   gap: 14px;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
 }
 
 .modal-footer {
@@ -80,6 +98,8 @@
 
 .form-group {
   display: block;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .form-label {
@@ -92,6 +112,8 @@
 
 .form-control {
   width: 100%;
+  min-width: 0;
+  max-width: 100%;
   padding: 10px;
   border: 1px solid var(--border);
   border-radius: 8px;
@@ -139,6 +161,8 @@
 
 .period-field input {
   width: 100%;
+  min-width: 0;
+  max-width: 100%;
   box-sizing: border-box;
 }
 
@@ -150,4 +174,67 @@
 /* Level with the inputs, below the labels. */
 .period-remove {
   margin-top: 20px;
+}
+
+@media (max-width: 768px) {
+  .modal-overlay {
+    align-items: flex-end;
+    padding: var(--vvt, 0px) 0 var(--vvb, 0px);
+    overflow: hidden;
+  }
+
+  .modal {
+    width: 100%;
+    max-width: 100%;
+    max-height: calc(var(--vvh, 100dvh) - 16px);
+    margin: 0;
+    border-radius: 16px 16px 0 0;
+    border-bottom: 0;
+    overflow-x: hidden;
+  }
+
+  .modal-header {
+    padding: 14px 16px;
+  }
+
+  .modal-body {
+    padding: 16px 16px calc(16px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .modal-close {
+    width: 44px;
+    height: 44px;
+  }
+}
+
+@media (max-width: 768px), (pointer: coarse) {
+  .form-control {
+    font-size: max(16px, 1rem);
+    min-height: 44px;
+  }
+
+  .modal-close {
+    width: 44px;
+    height: 44px;
+  }
+}
+
+@media (max-width: 480px) {
+  .period {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .period-remove {
+    margin-top: 0;
+    justify-self: end;
+    align-self: end;
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .modal-close {
+    transition: none;
+  }
 }
