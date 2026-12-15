@@ -14,7 +14,6 @@
  * It starts on first read, so importing it touches neither the window nor storage.
  */
 import { createSignal } from 'solid-js'
-import { REDESIGN_CAN_OPEN } from '../../core/redesignGate'
 
 export type RailMode = 'open' | 'rail' | 'captioned' | 'drawer'
 export type WidthBand = 'phone' | 'tablet' | 'desktop' | 'wide'
@@ -61,10 +60,7 @@ function readPin(): string | null {
 }
 
 function start(): void {
-  // A production build whose gate cannot open never draws the rail, and folds this away with all
-  // it reads: the module stays in its entry only for the rail's chunk, which that build never
-  // loads.
-  if (!REDESIGN_CAN_OPEN || stop || typeof window === 'undefined') return
+  if (stop || typeof window === 'undefined') return
   setPin(readPin())
   // Each list is kept under the query it was made from: a browser may write a query back in a
   // form of its own (MediaQueryList.media), so nothing is looked up by that.

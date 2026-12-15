@@ -15,6 +15,7 @@ import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setPage } from '../../core/appStore'
 import { __resetDataVersionsForTest, invalidateEntity } from '../../core/dataVersions'
+import { setOrbitAddFailed } from '../../core/orbitAdd'
 import { setPeriod } from '../../core/periodStore'
 
 type Cat = { id: number; name: string; type: string; color: string; profile_id: number }
@@ -67,12 +68,14 @@ beforeEach(() => {
     dispatchEvent: () => false,
   }))
   setPage('transactions')
+  setOrbitAddFailed(true)
   setPeriod({ mode: 'range', year: 2026, preset: 'all' })
   host = document.createElement('div')
   document.body.appendChild(host)
 })
 
 afterEach(() => {
+  setOrbitAddFailed(false)
   dispose?.()
   host.remove()
   vi.unstubAllGlobals()

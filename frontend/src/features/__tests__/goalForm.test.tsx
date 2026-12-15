@@ -16,6 +16,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { GOAL_MESSAGES as M } from '../../../../shared/goalSchema'
 import { setCurrentProfile, setPage, setProfiles } from '../../core/appStore'
 import { __resetDataVersionsForTest } from '../../core/dataVersions'
+import { pageAdds } from '../../core/pageAddsRegistry'
 import { getDB } from '../../core/storage/idb'
 import { removeToast, toasts } from '../../core/toastStore'
 
@@ -103,7 +104,9 @@ async function mountPage(): Promise<void> {
 const dialog = () => host.querySelector<HTMLElement>('[data-test-id="goals-modal"]')
 
 async function openAdd(): Promise<void> {
-  host.querySelector<HTMLButtonElement>('[data-test-id="add-goal-btn"]')!.click()
+  pageAdds('goals')
+    .find((a) => a.testId === 'add-goal-btn')!
+    .run()
   await vi.waitFor(() => {
     expect(dialog()).not.toBeNull()
   })

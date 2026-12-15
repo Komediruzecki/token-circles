@@ -1,14 +1,9 @@
 /**
- * A page's title is the page's h1 with the redesign gate open, and today's h2, attribute for
- * attribute, with it closed (components/PageTitle.tsx). Dashboard, Counterparties and Tags title
- * themselves with it: the old sidebar's wordmark was their h1, and the Orbit rail has none.
+ * PageTitle renders the page's h1 while preserving its tour anchor and class.
  */
 import { render } from 'solid-js/web'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import PageTitle from '../PageTitle'
-
-const gate = vi.hoisted(() => ({ open: false }))
-vi.mock('../../core/redesignGate', () => ({ redesignShown: () => gate.open }))
 
 const disposers: (() => void)[] = []
 afterEach(() => {
@@ -24,16 +19,7 @@ function html(view: () => ReturnType<typeof PageTitle>): string {
 }
 
 describe('a page title', () => {
-  it('stays the h2 it was with the gate closed, with nothing added', () => {
-    gate.open = false
-    expect(html(() => <PageTitle>Dashboard</PageTitle>)).toBe('<h2>Dashboard</h2>')
-    expect(html(() => <PageTitle data-tour="tags-header">Tags</PageTitle>)).toBe(
-      '<h2 data-tour="tags-header">Tags</h2>'
-    )
-  })
-
-  it("is the page's h1 with the gate open, keeping its tour anchor", () => {
-    gate.open = true
+  it("renders the page's h1 and keeps its tour anchor", () => {
     expect(html(() => <PageTitle>Dashboard</PageTitle>)).toBe('<h1>Dashboard</h1>')
     expect(
       html(() => <PageTitle data-tour="counterparties-header">Counterparties</PageTitle>)

@@ -419,7 +419,7 @@ describe('an amount of your own', () => {
 
 describe('the tour', () => {
   const anchors = (root: HTMLElement) =>
-    ['loans-header', 'loans-add', 'loans-list', 'loans-what-if'].filter(
+    ['loans-header', 'loans-list', 'loans-what-if'].filter(
       (key) => !root.querySelector(`[data-tour="${key}"]`)
     )
 
@@ -863,7 +863,9 @@ describe('the chart under a card', () => {
   it('leaves Escape alone from elsewhere on the page', async () => {
     const root = await mount('#loans')
     await openChart(root, 'Test boat')
-    el(root, 'add-loan-btn')!.focus()
+    const outside = document.createElement('button')
+    root.append(outside)
+    outside.focus()
     escape(document.activeElement!)
     await settle()
     expect(charts(root)).toHaveLength(1)

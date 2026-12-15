@@ -12,6 +12,7 @@ import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { essentialOf } from '../../../../shared/guidance/kinds'
 import { setPage } from '../../core/appStore'
+import { pageAdds } from '../../core/pageAddsRegistry'
 import { getDB } from '../../core/storage/idb'
 import { removeToast, toasts } from '../../core/toastStore'
 import type { Component } from 'solid-js'
@@ -90,8 +91,14 @@ async function clickWhenThere(find: () => HTMLElement | null | undefined): Promi
   el!.click()
 }
 
-const addCategory = () =>
-  clickWhenThere(() => host.querySelector<HTMLElement>('[data-test-id="add-category-btn"]'))
+const addCategory = async () => {
+  await vi.waitFor(() => {
+    expect(pageAdds('categories').some((a) => a.testId === 'add-category-btn')).toBe(true)
+  })
+  pageAdds('categories')
+    .find((a) => a.testId === 'add-category-btn')!
+    .run()
+}
 
 /** Opens the edit dialog of the category called `name`. */
 async function editCategory(name: string): Promise<void> {

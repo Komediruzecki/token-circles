@@ -49,7 +49,6 @@ import { usePageAdds } from '../../core/pageAddsRegistry'
 import { signalPageReady } from '../../core/pageTransition'
 import { refetchOnActive } from '../../core/pageVisibility'
 import { activeIsReadOnly } from '../../core/profileAccess'
-import { REDESIGN_CAN_OPEN } from '../../core/redesignGate'
 import { stickyPeriodBar } from '../../core/uiPrefs'
 import { useSheetViewport } from '../../core/visualViewport'
 import { dialogFocus } from '../../utils/dialogFocus'
@@ -208,13 +207,11 @@ export default function RetirementRedesign() {
     setEditingGoal(null)
   }
 
-  if (REDESIGN_CAN_OPEN) {
-    usePageAdds('retirement', {
-      'retirement-goal': () => {
-        openGoalModal(null)
-      },
-    })
-  }
+  usePageAdds('retirement', {
+    'retirement-goal': () => {
+      openGoalModal(null)
+    },
+  })
 
   const loadSettings = async () => {
     const pv = state.profileVersion
@@ -700,6 +697,7 @@ export default function RetirementRedesign() {
                 type="button"
                 class={shell.ctrlBtn}
                 data-test-id="add-retirement-goal-btn"
+                data-tour="retirement-add"
                 onClick={() => {
                   openGoalModal(null)
                 }}

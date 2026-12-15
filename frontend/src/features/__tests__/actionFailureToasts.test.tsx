@@ -255,14 +255,14 @@ describe('Goals, when an action fails', () => {
 
   it('says why the goals did not load', async () => {
     answerInstead('GET', '/api/savings-goals', bare(502))
-    await mount('goals', () => button('[data-test-id="add-goal-btn"]') !== null)
+    await mount('goals', () => host.querySelector('[data-test-id="goals-header"]') !== null)
 
     await saidOnly(statusMessage(502))
   })
 
   it('says a plain sentence when loading fails with no words of its own', async () => {
     answerInstead('GET', '/api/savings-goals', bug)
-    await mount('goals', () => button('[data-test-id="add-goal-btn"]') !== null)
+    await mount('goals', () => host.querySelector('[data-test-id="goals-header"]') !== null)
 
     await saidOnly("Couldn't load your goals. Reload to try again.")
   })

@@ -60,7 +60,6 @@ import { headerAddsShown } from '../core/orbitAdd'
 import { usePageAdds } from '../core/pageAddsRegistry'
 import { gatedSource } from '../core/pageVisibility'
 import { activeIsReadOnly } from '../core/profileAccess'
-import { REDESIGN_CAN_OPEN } from '../core/redesignGate'
 import { normalizedTransactionAmount } from '../core/transactionAmount'
 import { dialogFocus } from '../utils/dialogFocus'
 import { createAccountForm } from './accountForm'
@@ -163,7 +162,7 @@ export default function Accounts() {
     accountForm.open(null)
     setModalMode('add')
   }
-  if (REDESIGN_CAN_OPEN) usePageAdds('accounts', { account: openAddModal })
+  usePageAdds('accounts', { account: openAddModal })
 
   const openEditModal = (account: Account) => {
     accountForm.open(account)
@@ -272,7 +271,7 @@ export default function Accounts() {
           <h1 data-test-id="accounts-header" data-tour="accounts-header">
             Accounts
           </h1>
-          <Show when={(!REDESIGN_CAN_OPEN || headerAddsShown()) && !activeIsReadOnly()}>
+          <Show when={headerAddsShown() && !activeIsReadOnly()}>
             <button
               data-test-id="add-account-btn"
               data-tour="accounts-add"

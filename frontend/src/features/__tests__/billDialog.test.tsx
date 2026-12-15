@@ -17,6 +17,7 @@ import { BILL_MESSAGES as M } from '../../../../shared/billSchema'
 import { setCurrentProfile, setPage, setProfiles } from '../../core/appStore'
 import { confirmRequests, resolveConfirm } from '../../core/confirmStore'
 import { __resetDataVersionsForTest } from '../../core/dataVersions'
+import { pageAdds } from '../../core/pageAddsRegistry'
 import { getDB } from '../../core/storage/idb'
 import { removeToast, toasts } from '../../core/toastStore'
 import { localToday } from '../../utils/period'
@@ -116,8 +117,11 @@ async function mountPage(): Promise<void> {
 
 const dialog = () => host.querySelector<HTMLElement>('[data-test-id="bill-modal"]')
 
-async function openAdd(): Promise<void> {
-  host.querySelector<HTMLButtonElement>('[data-test-id="add-bill-btn"]')!.click()
+async function openAdd(kind: 'bill' | 'subscription' = 'bill'): Promise<void> {
+  const testId = kind === 'subscription' ? 'add-subscription-btn' : 'add-bill-btn'
+  pageAdds('bills')
+    .find((a) => a.testId === testId)!
+    .run()
   await vi.waitFor(() => {
     expect(dialog()).not.toBeNull()
   })
@@ -277,7 +281,7 @@ describe('adding a bill', () => {
   it('adds a subscription from the Subscriptions tab, and says so', async () => {
     await mountPage()
     host.querySelector<HTMLButtonElement>('[data-test-id="bills-tab-subscriptions"]')!.click()
-    await openAdd()
+    await openAdd('subscription')
     expect(field('Type').value).toBe('subscription')
     type(field('Bill Name'), 'Music')
     type(field('Amount'), '9.99')

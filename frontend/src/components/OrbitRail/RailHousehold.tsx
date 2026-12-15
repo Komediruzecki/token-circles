@@ -19,16 +19,20 @@
  */
 import { createMemo, For, onCleanup, onMount, Show } from 'solid-js'
 import { isExampleProfileName } from '../../core/demoMode'
+import { isTotalsOnly, isViewOnly } from '../../core/profileAccess'
 import profileStyles from '../Profile.module.css'
 import { CONTROL_ICONS, RailIcon } from './icons'
 import { satelliteAngle } from './orbitGeometry'
 import styles from './OrbitRail.module.css'
 import own from './RailHousehold.module.css'
 import { placePill, RailToken } from './RailToken'
+import type { Profile } from '../../types/models'
 
 export interface HouseholdProfile {
   readonly id: number
   readonly name: string
+  readonly visibility?: Profile['visibility']
+  readonly is_owner?: Profile['is_owner']
 }
 
 export interface RailHouseholdProps {
@@ -295,6 +299,24 @@ function Popover(
               <span class={own.popName}>{displayNameOf(profile)}</span>
               <Show when={props.currentId() === profile.id}>
                 <span class={own.popTag}>primary</span>
+              </Show>
+              <Show when={isTotalsOnly(profile)}>
+                <span
+                  class={own.popTag}
+                  data-test-id="profile-totals-only-tag"
+                  title="Its owner shares totals and charts only"
+                >
+                  totals only
+                </span>
+              </Show>
+              <Show when={isViewOnly(profile)}>
+                <span
+                  class={own.popTag}
+                  data-test-id="profile-view-only-tag"
+                  title="Its owner shares every record to see, none to change"
+                >
+                  view only
+                </span>
               </Show>
             </button>
           </div>

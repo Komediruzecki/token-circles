@@ -29,12 +29,6 @@ import { requestProfileSwitch, VIEW_ONLY_REASON } from '../core/profileAccess'
 import { removeToast, toasts } from '../core/toastStore'
 import { urlOf } from '../features/__tests__/dashboardFixtures'
 
-const gate = vi.hoisted(() => ({ open: false }))
-vi.mock('../core/redesignGate', async (importOriginal) => ({
-  ...(await importOriginal<Record<string, unknown>>()),
-  redesignShown: () => gate.open,
-}))
-
 // Stand-in pages: the host around them is under test, and each real page costs a lot to load.
 vi.mock('../router', () => ({
   pages: {
@@ -110,7 +104,6 @@ beforeAll(async () => {
 
 beforeEach(() => {
   localStorage.clear()
-  gate.open = false
   setShowDropdown(false)
   setIsProfileModalOpen(false)
   setIsQuickAddOpen(false)
@@ -152,6 +145,7 @@ async function mountOn(profileId: number) {
   dispose = render(() => <App />, host)
   await vi.waitFor(() => {
     expect(state.currentProfile?.id).toBe(profileId)
+    expect(byTestId('profile-dropdown-btn')).not.toBeNull()
   })
   await settle()
 }
@@ -297,7 +291,11 @@ describe('the person own profile', () => {
     await settle()
     expect(byTestId('view-only-banner')).toBeNull()
 
-    const button = quickAddButton()!
+    const button = await vi.waitFor(() => {
+      const el = document.getElementById(ORBIT_ADD_BUTTON_ID) as HTMLButtonElement | null
+      expect(el).not.toBeNull()
+      return el!
+    })
     expect(button.getAttribute('aria-disabled')).toBeNull()
     button.click()
     await settle()
@@ -310,9 +308,8 @@ describe('the person own profile', () => {
   })
 })
 
-describe('with the redesign', () => {
+describe('add fan and single-key shortcuts on a View only profile', () => {
   it('draws no add fan on a View only profile, and answers N and T with the reason', async () => {
-    gate.open = true
     await mountOn(VIEW_ONLY)
 
     expect(document.getElementById(ORBIT_ADD_BUTTON_ID)).toBeNull()

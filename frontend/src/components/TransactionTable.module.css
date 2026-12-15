@@ -311,10 +311,10 @@
     min-width: 600px;
   }
 
-  /* Under the redesign gate the add button sits at the bottom right with no lane on a phone. The
-     table scrolls sideways there, so it ends with room: scrolled to its end, a row's tools in the
-     last column stop clear of the button and its halo. */
-  :root[data-redesign] .transaction-table table {
+  /* The add button sits at the bottom right with no lane on a phone. The table scrolls sideways
+     there, so it ends with room: scrolled to its end, a row's tools in the last column stop clear
+     of the button and its halo. */
+  .transaction-table table {
     margin-right: calc(var(--fab-offset) + var(--fab-size) + var(--fab-halo));
   }
 

@@ -33,7 +33,6 @@ import { usePageAdds } from '../../core/pageAddsRegistry'
 import { signalPageReady } from '../../core/pageTransition'
 import { refetchOnActive } from '../../core/pageVisibility'
 import { activeIsReadOnly } from '../../core/profileAccess'
-import { REDESIGN_CAN_OPEN } from '../../core/redesignGate'
 import { stickyPeriodBar } from '../../core/uiPrefs'
 import { useSheetViewport } from '../../core/visualViewport'
 import { dialogFocus } from '../../utils/dialogFocus'
@@ -106,13 +105,11 @@ export default function PortfolioRedesign() {
     }
   )
 
-  if (REDESIGN_CAN_OPEN) {
-    usePageAdds('portfolio', {
-      holding: () => {
-        if (!activeIsReadOnly()) holdingForm.openNew()
-      },
-    })
-  }
+  usePageAdds('portfolio', {
+    holding: () => {
+      if (!activeIsReadOnly()) holdingForm.openNew()
+    },
+  })
 
   const enriched = createMemo(() => enrichHoldings(holdings(), prices(), getLocalCurrency()))
 

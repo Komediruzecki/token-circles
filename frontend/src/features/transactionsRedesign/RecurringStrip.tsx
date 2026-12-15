@@ -17,7 +17,6 @@ import { showConfirm } from '../../core/confirmStore'
 import { entityVersion } from '../../core/dataVersions'
 import { headerAddsShown } from '../../core/orbitAdd'
 import { refetchOnActive } from '../../core/pageVisibility'
-import { REDESIGN_CAN_OPEN } from '../../core/redesignGate'
 import { useSheetViewport } from '../../core/visualViewport'
 import { dialogFocus } from '../../utils/dialogFocus'
 import { createRecurringForm, ruleName } from '../recurringForm'
@@ -63,7 +62,7 @@ export interface RecurringStripProps {
 export default function RecurringStrip(props: RecurringStripProps) {
   const state = useAppState()
   const [items, setItems] = createSignal<RecurringTransaction[]>([])
-  const remembers = REDESIGN_CAN_OPEN && !headerAddsShown()
+  const remembers = !headerAddsShown()
   const [expanded, setExpandedNow] = createSignal(remembers && readOpen())
   const [populating, setPopulating] = createSignal<ReadonlySet<number>>(new Set())
 

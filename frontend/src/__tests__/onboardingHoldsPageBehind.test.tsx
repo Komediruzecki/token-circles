@@ -18,6 +18,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { onboardingDecided } from '../../tests/onboarding-decided'
 import { setCurrentProfile, setProfiles, setShowDropdown } from '../core/appStore'
 import { onboardingOpen, skipOnboarding, startOnboarding } from '../core/onboardingStore'
+import { ORBIT_ADD_BUTTON_ID } from '../core/orbitAdd'
 
 // The pages are not under test, and the real Dashboard would cost more to load than all of this.
 vi.mock('../router', () => ({ pages: { dashboard: () => null } }))
@@ -79,6 +80,7 @@ beforeEach(async () => {
   dispose = render(() => <App />, host)
   await vi.waitFor(() => {
     expect(byTestId('profile-dropdown-btn')).not.toBeNull()
+    expect(document.getElementById(ORBIT_ADD_BUTTON_ID)).not.toBeNull()
   }, waitLong)
 })
 
@@ -109,10 +111,10 @@ describe('the page behind the setup wizard', () => {
     await openWizard()
 
     expect(document.documentElement.style.overflow).toBe('hidden')
-    // The shell: the sidebar's profile button, the page host, the floating quick-add button.
+    // The shell: the rail's profile button, the page host, the floating add button.
     expect(isInert(byTestId('profile-dropdown-btn'))).toBe(true)
     expect(isInert(document.querySelector('main'))).toBe(true)
-    expect(isInert(document.querySelector('[aria-label="Quick add entry"]'))).toBe(true)
+    expect(isInert(document.getElementById(ORBIT_ADD_BUTTON_ID))).toBe(true)
     // The wizard itself stays live.
     expect(isInert(byTestId('onboarding-panel'))).toBe(false)
     expect(isInert(byTestId('onboarding-skip'))).toBe(false)

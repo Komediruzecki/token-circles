@@ -518,19 +518,19 @@
     gap: 12px;
   }
 
-  /* Under the redesign gate the add button sits at the bottom right with no lane on a phone, so a
-     card's tools start at its left, clear of it: View all beside its heading, and the type, edit
-     and delete in a row under the name. */
-  :root[data-redesign] .activity-header {
+  /* The add button sits at the bottom right with no lane on a phone, so a card's tools start at
+     its left, clear of it: View all beside its heading, and the type, edit and delete in a row
+     under the name. */
+  .activity-header {
     justify-content: flex-start;
     gap: 12px;
   }
 
-  :root[data-redesign] .account-header {
+  .account-header {
     flex-wrap: wrap;
   }
 
-  :root[data-redesign] .account-actions {
+  .account-actions {
     flex: 1 1 100%;
     justify-content: flex-start;
   }

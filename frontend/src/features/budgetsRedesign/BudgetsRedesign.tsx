@@ -56,7 +56,6 @@ import { signalPageReady } from '../../core/pageTransition'
 import { gatedSource, usePageActive } from '../../core/pageVisibility'
 import { usePeriod } from '../../core/periodStore'
 import { activeIsReadOnly } from '../../core/profileAccess'
-import { REDESIGN_CAN_OPEN } from '../../core/redesignGate'
 import { stickyPeriodBar } from '../../core/uiPrefs'
 import { useSheetViewport } from '../../core/visualViewport'
 import { dialogFocus } from '../../utils/dialogFocus'
@@ -465,30 +464,28 @@ export default function BudgetsRedesign() {
   }
 
   // OrbitAdd "Add allocation" chip contract (matches Budgets.tsx & budgetsAddAllocationWaits.test.tsx)
-  if (REDESIGN_CAN_OPEN) {
-    const addAllocation = () => {
-      const target = allocations().find((a) => !a.is_budgeted && a.can_allocate) ?? allocations()[0]
-      if (target) openAllocateModal(target)
-      else showToast('Add an expense category first, then give it a budget here.', 'info')
-    }
-    const [allocationWaits, setAllocationWaits] = createSignal(false)
-    createEffect(() => {
-      if (!allocationWaits()) return
-      const loaded = budgetResource.state
-      if (!budgetsShown() || loaded === 'errored') setAllocationWaits(false)
-      else if (loaded === 'ready' || loaded === 'refreshing') {
-        setAllocationWaits(false)
-        untrack(addAllocation)
-      }
-    })
-    usePageAdds('budgets', {
-      allocation: () => {
-        const loaded = budgetResource.state
-        if (loaded === 'ready' || loaded === 'refreshing') addAllocation()
-        else setAllocationWaits(true)
-      },
-    })
+  const addAllocation = () => {
+    const target = allocations().find((a) => !a.is_budgeted && a.can_allocate) ?? allocations()[0]
+    if (target) openAllocateModal(target)
+    else showToast('Add an expense category first, then give it a budget here.', 'info')
   }
+  const [allocationWaits, setAllocationWaits] = createSignal(false)
+  createEffect(() => {
+    if (!allocationWaits()) return
+    const loaded = budgetResource.state
+    if (!budgetsShown() || loaded === 'errored') setAllocationWaits(false)
+    else if (loaded === 'ready' || loaded === 'refreshing') {
+      setAllocationWaits(false)
+      untrack(addAllocation)
+    }
+  })
+  usePageAdds('budgets', {
+    allocation: () => {
+      const loaded = budgetResource.state
+      if (loaded === 'ready' || loaded === 'refreshing') addAllocation()
+      else setAllocationWaits(true)
+    },
+  })
 
   const commitInlineLimit = async (row: CategoryAllocation, rawValue: string): Promise<boolean> => {
     if (activeIsReadOnly() || savingRowId() === row.category_id) return false

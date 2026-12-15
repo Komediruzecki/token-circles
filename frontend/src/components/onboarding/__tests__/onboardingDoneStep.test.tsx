@@ -254,9 +254,9 @@ it('Escape on Done finishes setup without asking, and records it completed', asy
   expect(localStorage.getItem('finance_onboarding:local')).toBe('completed')
 })
 
-// B2: the tip sent people to "the sidebar" for a tour. The button there said What's New and
-// opened a menu titled Take a Tour; both are Tours now, and the tip names it as the sidebar does.
-it('names the sidebar button a tour starts from, as the sidebar labels it', async () => {
+// B2: the tip sent people to "the navigation rail" for a tour. The button there is labelled
+// Tours, and the tip names it as the rail does.
+it('names the rail button a tour starts from, as the rail labels it', async () => {
   startOnboarding('done')
   const { OnboardingWizard } = await import('../OnboardingWizard')
   dispose = render(() => <OnboardingWizard selectProfiles={() => {}} />, host)
@@ -265,9 +265,9 @@ it('names the sidebar button a tour starts from, as the sidebar labels it', asyn
     expect(host.querySelector('[data-test-id="onboarding-done-tip"]')).not.toBeNull()
   })
   expect(host.querySelector('[data-test-id="onboarding-done-tip"]')!.textContent).toBe(
-    'Press Ctrl+K anywhere to add a transaction, and take a page tour any time from Tours in the sidebar.'
+    'Press Ctrl+K anywhere to add a transaction, and take a page tour any time from Tours in the navigation rail.'
   )
-  const app = readFileSync(resolve(__dirname, '../../../App.tsx'), 'utf8')
-  expect(app).toContain('data-test-id="whats-new-btn"')
-  expect(app).toContain('<span>Tours</span>')
+  const rail = readFileSync(resolve(__dirname, '../../OrbitRail/OrbitRail.tsx'), 'utf8')
+  expect(rail).toContain('testId="whats-new-btn"')
+  expect(rail).toContain('label="Tours"')
 })

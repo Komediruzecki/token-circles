@@ -20,6 +20,7 @@ import {
 } from '../../../../../shared/loanSchema'
 import { setCurrentProfile, setPage, setProfiles } from '../../../core/appStore'
 import { __resetDataVersionsForTest } from '../../../core/dataVersions'
+import { pageAdds } from '../../../core/pageAddsRegistry'
 import { getDB } from '../../../core/storage/idb'
 import { removeToast, toasts } from '../../../core/toastStore'
 import { BLANK_LOAN, loanBody } from '../loanForm'
@@ -110,7 +111,9 @@ async function mountPage(): Promise<void> {
 const dialog = () => host.querySelector<HTMLElement>('[data-test-id="loans-modal"]')
 
 async function openAdd(): Promise<void> {
-  host.querySelector<HTMLButtonElement>('[data-test-id="add-loan-btn"]')!.click()
+  pageAdds('loans')
+    .find((a) => a.testId === 'add-loan-btn')!
+    .run()
   await vi.waitFor(() => {
     expect(dialog()).not.toBeNull()
   })

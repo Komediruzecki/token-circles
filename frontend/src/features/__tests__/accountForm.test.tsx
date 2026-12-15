@@ -16,6 +16,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { ACCOUNT_MESSAGES as M } from '../../../../shared/accountSchema'
 import { setCurrentProfile, setPage, setProfiles } from '../../core/appStore'
 import { __resetDataVersionsForTest } from '../../core/dataVersions'
+import { pageAdds } from '../../core/pageAddsRegistry'
 import { getDB } from '../../core/storage/idb'
 import { removeToast, toasts } from '../../core/toastStore'
 
@@ -99,7 +100,9 @@ const dialog = () =>
   )
 
 async function openAdd(): Promise<void> {
-  host.querySelector<HTMLButtonElement>('[data-test-id="add-account-btn"]')!.click()
+  pageAdds('accounts')
+    .find((a) => a.testId === 'add-account-btn')!
+    .run()
   await vi.waitFor(() => {
     expect(dialog()).not.toBeNull()
   })

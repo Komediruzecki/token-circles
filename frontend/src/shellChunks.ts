@@ -1,0 +1,107 @@
+/**
+ * Lists the shell chunks loaded on demand at boot (OrbitRail and OrbitAdd) in the built HTML
+ * inside a `<template>`, so the service worker's install precaches them alongside the entry
+ * (`firstPaintAssets` in packages/pwa-kit/src/sw-runtime.ts).
+ *
+ * The browser parses a `<template>` without fetching or running its contents, so missing files
+ * while offline never trigger index.html's boot watchdog, while the service worker still reads
+ * every `href` inside it and brings the chunks into the build's cache before activation.
+ */
+import { resolve } from 'node:path'
+import type { Plugin } from 'vite'
+
+/**
+ * Shell chunks loaded on demand at start, relative to the frontend folder. Each listed module
+ * owns a ChunkBoundary in App.tsx.
+ */
+export const SHELL_CHUNKS: readonly string[] = [
+  'src/components/OrbitRail/OrbitRail.tsx',
+  'src/components/OrbitAdd/OrbitAdd.tsx',
+]
+
+/** What shellChunkFiles reads of a build's output: Rollup's chunks, with Vite's CSS for each. */
+export interface BuiltChunk {
+  readonly type: 'chunk'
+  readonly fileName: string
+  readonly facadeModuleId: string | null
+  readonly imports: readonly string[]
+  readonly viteMetadata?: { readonly importedCss: ReadonlySet<string> }
+}
+
+export type BuiltFile = BuiltChunk | { readonly type: 'asset'; readonly fileName: string }
+
+/**
+ * Files to name in the page head for `modules`: each module's chunk and stylesheet, and every
+ * chunk it imports except the entry, deduplicated. Throws if a listed module produced no chunk
+ * so the service worker cannot silently miss it.
+ */
+export function shellChunkFiles(
+  bundle: Readonly<Record<string, BuiltFile>>,
+  modules: readonly string[],
+  root: string,
+  entry: string | undefined
+): string[] {
+  const chunks = Object.values(bundle).filter((file): file is BuiltChunk => file.type === 'chunk')
+  const files: string[] = []
+  const add = (built: BuiltChunk) => {
+    if (built.fileName === entry || files.includes(built.fileName)) return
+    files.push(built.fileName)
+    for (const css of built.viteMetadata?.importedCss ?? [])
+      if (!files.includes(css)) files.push(css)
+    for (const name of built.imports) {
+      const imported = chunks.find((c) => c.fileName === name)
+      if (imported) add(imported)
+    }
+  }
+  for (const module of modules) {
+    const id = resolve(root, module)
+    const built = chunks.find((c) => c.facadeModuleId === id)
+    if (!built) throw new Error(`shell-chunks: the build has no chunk made from ${module}`)
+    add(built)
+  }
+  return files
+}
+
+const THEME_SCRIPT = /<script src="(\.?\/)theme-init\.js"><\/script>/
+
+/**
+ * Inserts `<template data-shell-chunks>` right after the theme script so the service worker
+ * precaches `chunks` on install without the browser fetching them before hydration.
+ */
+export function withShellChunks(html: string, chunks: readonly string[]): string {
+  if (chunks.length === 0) return html
+  const theme = THEME_SCRIPT.exec(html)
+  if (!theme) throw new Error('shell-chunks: index.html has no <script src="/theme-init.js">')
+  const at = theme.index + theme[0].length
+  const links = chunks.map((chunk) =>
+    chunk.endsWith('.css')
+      ? `<link rel="stylesheet" href="${theme[1]}${chunk}">`
+      : `<link rel="modulepreload" href="${theme[1]}${chunk}">`
+  )
+  return `${html.slice(0, at)}\n    <template data-shell-chunks>${links.join('')}</template>${html.slice(at)}`
+}
+
+/** Names SHELL_CHUNKS in built HTML for the service worker's install precache. */
+export function shellChunksPlugin(): Plugin {
+  let root = ''
+  return {
+    name: 'shell-chunks',
+    configResolved(config) {
+      root = config.root
+    },
+    transformIndexHtml: {
+      // After Vite's own pass over the page, which would otherwise try to resolve the new URLs.
+      order: 'post',
+      handler: (html, ctx) => {
+        if (!ctx?.bundle) return html
+        const chunks = shellChunkFiles(
+          ctx.bundle as Readonly<Record<string, BuiltFile>>,
+          SHELL_CHUNKS,
+          root,
+          ctx.chunk?.fileName
+        )
+        return withShellChunks(html, chunks)
+      },
+    },
+  }
+}

@@ -22,7 +22,6 @@ import {
   readAccountState,
   writeAccountState,
 } from './accountState'
-import { REDESIGN_CAN_OPEN } from './redesignGate'
 import type { Accessor, Signal } from 'solid-js'
 
 export interface SpotlightStep {
@@ -590,9 +589,7 @@ function resteppedSteps(): Signal<SpotlightStep[]> {
 }
 
 /** The running tour's steps, as the page on screen reads them. Reactive. */
-export const [tourSteps, setTourSteps] = REDESIGN_CAN_OPEN
-  ? resteppedSteps()
-  : createSignal<SpotlightStep[]>([])
+export const [tourSteps, setTourSteps] = resteppedSteps()
 
 /** Have tours read their steps through `read`. Returns what takes it back; a newer one stays. */
 export function provideRestep(read: Restep): () => void {

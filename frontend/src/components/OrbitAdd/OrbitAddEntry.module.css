@@ -48,13 +48,13 @@
    page's sheet), and the room at the end of every page (.main in Layout.module.css) lets the last
    row scroll clear. The fan draws its halo from --fab-halo too (OrbitAdd.module.css). The shell
    (Layout.module.css) sets the button's size and offset; the one <main> is App's. */
-:global(:root[data-redesign]) {
+:global(:root) {
   --fab-halo: 6px;
   --fab-lane-gap: 8px;
 }
 
 @media (min-width: 769px) {
-  :global(:root[data-redesign] main) {
+  :global(main) {
     padding-right: calc(
       var(--fab-offset) + var(--fab-size) + var(--fab-halo) + var(--fab-lane-gap)
     );

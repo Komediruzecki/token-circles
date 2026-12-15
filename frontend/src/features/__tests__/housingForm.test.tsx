@@ -18,6 +18,7 @@ import { refusalOf } from '../../../../shared/refusal'
 import { ApiError } from '../../core/apiError'
 import { setCurrentProfile, setPage, setProfiles } from '../../core/appStore'
 import { __resetDataVersionsForTest } from '../../core/dataVersions'
+import { pageAdds } from '../../core/pageAddsRegistry'
 import { getDB } from '../../core/storage/idb'
 import { removeToast, toasts } from '../../core/toastStore'
 import { localMonth } from '../../utils/period'
@@ -91,7 +92,9 @@ async function openDialog(): Promise<void> {
   await vi.waitFor(() => {
     expect(host.querySelector('[data-test-id="housing-empty"]')).not.toBeNull()
   })
-  host.querySelector<HTMLButtonElement>('[data-test-id="add-housing-btn"]')!.click()
+  pageAdds('housing')
+    .find((a) => a.testId === 'add-housing-btn')!
+    .run()
   await vi.waitFor(() => {
     expect(dialog()).not.toBeNull()
   })

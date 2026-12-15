@@ -11,12 +11,6 @@ import { setSettingsTab } from '../../core/settingsStore'
 import { resetSingleKeySwitch, singleKeyShortcuts } from '../../core/singleKeySwitch'
 import { getDB } from '../../core/storage/idb'
 
-const gate = vi.hoisted(() => ({ open: false }))
-vi.mock('../../core/redesignGate', async (importOriginal) => ({
-  ...(await importOriginal<Record<string, unknown>>()),
-  redesignShown: () => gate.open,
-}))
-
 let host: HTMLDivElement
 let dispose: (() => void) | undefined
 
@@ -71,23 +65,7 @@ async function openGeneral(): Promise<void> {
 
 const theSwitch = () => host.querySelector<HTMLButtonElement>('#setting-single-keys')
 
-describe('with the redesign gate closed', () => {
-  beforeEach(() => {
-    gate.open = false
-  })
-
-  it('draws no switch', async () => {
-    await openGeneral()
-    expect(theSwitch()).toBeNull()
-    expect(host.textContent).not.toContain('Single-key shortcuts')
-  })
-})
-
-describe('with the redesign gate open', () => {
-  beforeEach(() => {
-    gate.open = true
-  })
-
+describe('Settings > General > Appearance single-key shortcuts', () => {
   it('draws the switch in Appearance, on, with what the keys do', async () => {
     await openGeneral()
     const toggle = theSwitch()!

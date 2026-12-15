@@ -4,7 +4,6 @@
  * ChangelogModal overlay pattern; closes on backdrop click, the X, or Esc.
  */
 import { For, Show } from 'solid-js'
-import { REDESIGN_CAN_OPEN, redesignShown } from '../core/redesignGate'
 import { singleKeyShortcuts } from '../core/singleKeySwitch'
 import { useSheetViewport } from '../core/visualViewport'
 import { dialogFocus } from '../utils/dialogFocus'
@@ -31,6 +30,8 @@ const GROUPS: Group[] = [
     title: 'General',
     shortcuts: [
       { combos: [[MOD, 'K']], label: 'Open the command bar — add a transaction or jump anywhere' },
+      { combos: [['N']], label: 'Press the add button at the bottom right' },
+      { combos: [['T']], label: 'Add a transaction, from any page' },
       { combos: [['?']], label: 'Show this shortcuts guide' },
       { combos: [['Esc']], label: 'Close a dialog' },
     ],
@@ -52,22 +53,6 @@ const GROUPS: Group[] = [
     ],
   },
 ]
-
-/**
- * With the redesign gate open: the add button's keys (core/singleKeys.ts), after the command bar.
- * A production build with the gate closed lists GROUPS alone (REDESIGN_CAN_OPEN below).
- */
-const ADD_KEYS: Shortcut[] = [
-  { combos: [['N']], label: 'Press the add button at the bottom right' },
-  { combos: [['T']], label: 'Add a transaction, from any page' },
-]
-
-function groups(): Group[] {
-  if (!redesignShown()) return GROUPS
-  const [general, ...rest] = GROUPS
-  const [commandBar, ...others] = general.shortcuts
-  return [{ ...general, shortcuts: [commandBar, ...ADD_KEYS, ...others] }, ...rest]
-}
 
 function Keys(props: { combos: string[][] }) {
   return (
@@ -130,17 +115,12 @@ export default function KeyboardShortcutsModal(props: { onClose: () => void }) {
           </button>
         </div>
         <div class={styles.body}>
-          {REDESIGN_CAN_OPEN && (
-            <Show when={redesignShown() && !singleKeyShortcuts()}>
-              <p class={addStyles.singleKeysOff} data-test-id="shortcuts-off">
-                N, T and ? are off on this device. Settings turns them back on, under Appearance.
-              </p>
-            </Show>
-          )}
-          {/* Read once, as the guide opens (redesignShown() keeps its first answer for the page's
-              life). Read that way, a production build with the gate closed compiles this to the
-              plain list it always had. */}
-          <For each={/* @once */ REDESIGN_CAN_OPEN ? groups() : GROUPS}>
+          <Show when={!singleKeyShortcuts()}>
+            <p class={addStyles.singleKeysOff} data-test-id="shortcuts-off">
+              N, T and ? are off on this device. Settings turns them back on, under Appearance.
+            </p>
+          </Show>
+          <For each={GROUPS}>
             {(group) => (
               <div class={styles.group}>
                 <h4 class={styles.groupTitle}>{group.title}</h4>

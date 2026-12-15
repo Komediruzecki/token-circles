@@ -19,7 +19,6 @@ import { api, getLocalCurrency, toast } from '../core/api'
 import { plainMessage } from '../core/apiError'
 import { handFocusTo, isEditableTarget } from '../core/domFocus'
 import { quickEntrySave } from '../core/quickEntryLists'
-import { REDESIGN_CAN_OPEN, redesignShown } from '../core/redesignGate'
 import { leaveTransactionDraft } from '../core/transactionDraft'
 import { useSheetViewport } from '../core/visualViewport'
 import { dialogFocusWhile } from '../utils/dialogFocus'
@@ -234,12 +233,8 @@ export function GuidedOrbit(props: GuidedOrbitProps) {
     }
   }
 
-  // With the redesign gate open the Transactions header has no add button, and the full form's
-  // door for a new entry is "Transfer or more fields", on every step: the way to what this sheet
-  // does not ask (a transfer, the advanced fields). What was entered goes with it, and the
-  // Transactions page opens its form with that (core/transactionDraft.ts). Enter on it is its own
-  // (onKey below). A production build with the gate closed has none of it (REDESIGN_CAN_OPEN).
-  const moreFieldsShown = REDESIGN_CAN_OPEN && redesignShown()
+  // "Transfer or more fields" is the door to the full Transactions form (transfers, tags,
+  // exchange rates), carrying what was entered so far (core/transactionDraft.ts).
   let moreFieldsButton: HTMLButtonElement | undefined
   const openFullForm = () => {
     leaveTransactionDraft({
@@ -266,12 +261,7 @@ export function GuidedOrbit(props: GuidedOrbitProps) {
       // plain keystrokes drive the amount.
       if (e.ctrlKey || e.metaKey || e.altKey) return
       // Enter on "Transfer or more fields" presses it, on every step: it must not move on or save.
-      if (
-        REDESIGN_CAN_OPEN &&
-        e.key === 'Enter' &&
-        moreFieldsButton &&
-        document.activeElement === moreFieldsButton
-      ) {
+      if (e.key === 'Enter' && moreFieldsButton && document.activeElement === moreFieldsButton) {
         return
       }
       const inField = isEditableTarget(document.activeElement)
@@ -554,17 +544,15 @@ export function GuidedOrbit(props: GuidedOrbitProps) {
             </button>
           </Show>
         </div>
-        {REDESIGN_CAN_OPEN && moreFieldsShown && (
-          <button
-            ref={moreFieldsButton}
-            class={addStyles.moreFields}
-            type="button"
-            data-test-id="orbit-more-fields"
-            onClick={openFullForm}
-          >
-            Transfer or more fields
-          </button>
-        )}
+        <button
+          ref={moreFieldsButton}
+          class={addStyles.moreFields}
+          type="button"
+          data-test-id="orbit-more-fields"
+          onClick={openFullForm}
+        >
+          Transfer or more fields
+        </button>
       </div>
     </div>
   )

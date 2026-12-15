@@ -86,6 +86,7 @@ const settle = async () => {
 }
 
 beforeEach(() => {
+  localStorage.clear()
   __resetDataVersionsForTest()
   listReads = 0
   bumps = true

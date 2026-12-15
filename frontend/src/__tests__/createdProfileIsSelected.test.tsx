@@ -185,6 +185,7 @@ async function mountApp(mode: StorageMode) {
   dispose = render(() => <App />, host)
   await vi.waitFor(() => {
     expect(state.currentProfile?.id).toBe(1)
+    expect(byTestId('profile-dropdown-btn')).not.toBeNull()
   }, waitLong)
 }
 
@@ -342,14 +343,18 @@ describe.each(['serverless', 'self-hosted'] as const)('creating a profile in %s 
     expect(state.currentProfile?.id).toBe(created)
     expect(header()).toContain('Travel')
     expect(state.profiles.map((p) => p.name)).toEqual(['Personal', 'Family', 'Travel'])
+    byTestId('profile-dropdown-btn')!.click()
+    await settle()
     expect(tickedProfiles()).toEqual([created])
+    document.body.click()
+    await settle()
   })
 })
 
 describe.each(['serverless', 'self-hosted'] as const)(
   'a household changed in Settings, in %s mode',
   (mode) => {
-    it('shows in the sidebar, and a click outside the dropdown does not undo it', async () => {
+    it('shows in the rail, and a click outside the dropdown does not undo it', async () => {
       await mountApp(mode)
 
       // What Settings > Household does when a profile is ticked: store the household, then bump.
@@ -357,10 +362,14 @@ describe.each(['serverless', 'self-hosted'] as const)(
       bumpProfileVersion()
       await settle()
 
-      expect(header()).toContain('Personal & Family')
+      expect(header()).toContain('Personal + 1')
+      byTestId('profile-dropdown-btn')!.click()
+      await settle()
       expect(tickedProfiles()).toEqual([1, 2])
+      document.body.click()
+      await settle()
 
-      // The sidebar used to keep [1], and closing its dropdown wrote that back.
+      // The menu used to keep [1], and closing its dropdown wrote that back.
       await openAndClickAway()
       expect(JSON.parse(localStorage.getItem('selectedProfileIds')!)).toEqual([1, 2])
       expect(localStorage.getItem('currentProfileId')).toBe('1')
@@ -419,14 +428,20 @@ describe.each(['serverless', 'self-hosted'] as const)(
       expect(localStorage.getItem('currentProfileId')).toBe(String(home.id))
       expect(JSON.parse(localStorage.getItem('selectedProfileIds')!)).toEqual([home.id])
       expect(state.currentProfile?.id).toBe(home.id)
-      // The sidebar's own copy of the selection moved too. It used to stay empty...
-      expect(tickedProfiles()).toEqual([home.id])
 
       skipOnboarding()
       await onboardingMirrorSettled()
+      await vi.waitFor(() => {
+        expect(byTestId('profile-dropdown-btn')).not.toBeNull()
+      }, waitLong)
       await settle()
-      // ...and closing the dropdown wrote the empty selection back over the stored one.
-      await openAndClickAway()
+      // The rail's own copy of the selection moved too. It used to stay empty, and closing the
+      // dropdown wrote the empty selection back over the stored one.
+      byTestId('profile-dropdown-btn')!.click()
+      await settle()
+      expect(tickedProfiles()).toEqual([home.id])
+      document.body.click()
+      await settle()
       expect(JSON.parse(localStorage.getItem('selectedProfileIds')!)).toEqual([home.id])
       expect(state.currentProfile?.id).toBe(home.id)
     })
@@ -440,6 +455,8 @@ describe('signing out of cloud mode', () => {
     await mountApp('self-hosted')
     expect(state.profiles.map((p) => p.name)).toEqual(['Personal', 'Family'])
 
+    byTestId('profile-dropdown-btn')!.click()
+    await settle()
     document.querySelector<HTMLButtonElement>('button[title="Logout"]')!.click()
 
     await vi.waitFor(() => {

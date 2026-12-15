@@ -81,7 +81,6 @@ import { refetchOnActive, usePageActive } from '../core/pageVisibility'
 import { setPeriod, usePeriod } from '../core/periodStore'
 import { activeIsReadOnly, readOnlyReason } from '../core/profileAccess'
 import { rowsOfProfile } from '../core/quickEntryLists'
-import { REDESIGN_CAN_OPEN } from '../core/redesignGate'
 import { takeTransactionDraft, transactionDraftWaiting } from '../core/transactionDraft'
 import { dialogFocus, dialogFocusWhile } from '../utils/dialogFocus'
 import { fromPill, toRange } from '../utils/period'
@@ -1027,10 +1026,10 @@ export default function Transactions() {
       listShown = asked
       const transactionsData: any[] = Array.isArray(data) ? data : (data?.rows ?? [])
       setTransactions(transactionsData as unknown as Transaction[])
-      if (REDESIGN_CAN_OPEN) setFirstReadFailed(false)
+      setFirstReadFailed(false)
     } catch (error) {
       console.error('Failed to reload transactions:', error)
-      if (REDESIGN_CAN_OPEN && listShown === 0) setFirstReadFailed(true)
+      if (listShown === 0) setFirstReadFailed(true)
     } finally {
       setInitialLoad(false)
     }
@@ -1167,20 +1166,18 @@ export default function Transactions() {
   // (core/transactionDraft.ts): the form opens with it as a new entry once this page shows, and
   // the values count as the person's own changes. An account from the draft is a choice, which the
   // late prefill above must not overwrite.
-  if (REDESIGN_CAN_OPEN) {
-    const pageShown = usePageActive('transactions')
-    createEffect(() => {
-      if (!transactionDraftWaiting() || !pageShown()) return
-      const draft = takeTransactionDraft()
-      if (!draft) return
-      untrack(() => {
-        openTransactionModal()
-        const values = draftValues(draft, txForm.values, activeId())
-        if (values.account_id !== null) accountToPreselect = false
-        txForm.reset(values)
-      })
+  const pageShown = usePageActive('transactions')
+  createEffect(() => {
+    if (!transactionDraftWaiting() || !pageShown()) return
+    const draft = takeTransactionDraft()
+    if (!draft) return
+    untrack(() => {
+      openTransactionModal()
+      const values = draftValues(draft, txForm.values, activeId())
+      if (values.account_id !== null) accountToPreselect = false
+      txForm.reset(values)
     })
-  }
+  })
 
   // Create a starter "Cash" account inline when the user has none, then select it. A failure is
   // said under the account field, where the button is: the form is still open in front of it.
@@ -1871,7 +1868,7 @@ export default function Transactions() {
         <h1 ref={heading} data-test-id="transactions-header" data-tour="transactions-header">
           Transactions
         </h1>
-        <Show when={(!REDESIGN_CAN_OPEN || headerAddsShown()) && !activeIsReadOnly()}>
+        <Show when={headerAddsShown() && !activeIsReadOnly()}>
           <div class={styles.tableActions} data-test-id="transactions-actions">
             <button
               class={`${styles.btnPrimary} ${styles.btnSm}`}
@@ -1964,11 +1961,11 @@ export default function Transactions() {
         // With the redesign gate open the header's tools are gone: Auto-categorize comes here,
         // and Reconcile stays on the selection bar ("Mark Reconciled" opens the same dialog).
         onAutoCategorize={
-          REDESIGN_CAN_OPEN && !headerAddsShown() && !activeIsReadOnly()
+          !headerAddsShown() && !activeIsReadOnly()
             ? () => setAutoCategorizeModalOpen(true)
             : undefined
         }
-        labelledTools={REDESIGN_CAN_OPEN && !headerAddsShown()}
+        labelledTools={!headerAddsShown()}
         onChange={handleFilterChange}
       />
 
@@ -2859,7 +2856,7 @@ export default function Transactions() {
 
       {initialLoad() && transactions().length === 0 ? (
         <SkeletonTable rows={8} cols={5} />
-      ) : REDESIGN_CAN_OPEN ? (
+      ) : (
         <Switch fallback={transactionList()}>
           {/* A first read that failed says so: an empty list here would tell someone with a full
               ledger that it is empty. */}
@@ -2891,10 +2888,6 @@ export default function Transactions() {
                     class={styles.btnSecondary}
                     data-test-id="transactions-empty-import"
                     onClick={() => {
-                      // BANK_IMPORT_HASH (shared/importRoute.ts), written out: importing that file
-                      // here would move it out of the chunk it shares with the Import page, and pages
-                      // would ask for one more file with the gate closed. The page's test holds the
-                      // two equal.
                       window.location.hash = '#import/bank'
                     }}
                   >
@@ -2905,8 +2898,6 @@ export default function Transactions() {
             </div>
           </Match>
         </Switch>
-      ) : (
-        transactionList()
       )}
 
       {/* Auto Categorize Modal */}

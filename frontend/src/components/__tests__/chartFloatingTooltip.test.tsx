@@ -10,7 +10,10 @@ import { paintTooltipsAsFloating } from '../chartFloatingTooltip'
 
 const fake = vi.hoisted(() => {
   class FakeChart {
-    static readonly defaults = { plugins: { tooltip: {} as Record<string, unknown> } }
+    static readonly defaults = {
+      font: {} as Record<string, unknown>,
+      plugins: { tooltip: {} as Record<string, unknown> },
+    }
     static readonly configs: Array<{
       options?: { plugins?: { tooltip?: Record<string, unknown> } }
     }> = []

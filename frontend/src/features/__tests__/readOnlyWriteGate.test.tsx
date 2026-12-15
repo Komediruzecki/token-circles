@@ -38,17 +38,6 @@ import type { PageName, Profile } from '../../types/models'
 
 vi.mock('../../components/Chart', () => ({ default: () => null }))
 
-const gate = vi.hoisted(() => ({ open: false }))
-vi.mock('../../core/redesignGate', async (importOriginal) => ({
-  ...(await importOriginal<Record<string, unknown>>()),
-  redesignShown: () => gate.open,
-}))
-
-const LAYOUTS = [
-  { layout: "today's layout", open: false },
-  { layout: 'the redesign', open: true },
-]
-
 const OWN = { id: 1, name: 'Robin Sample', created_at: '2026-01-01T00:00:00.000Z' }
 /** The same profile as a member sees it when its owner shares it as View only. */
 const VIEW_ONLY = { ...OWN, visibility: 'household_view', is_owner: 0, household_id: 9 }
@@ -289,11 +278,7 @@ async function open(name: string): Promise<void> {
   for (let i = 0; i < 10; i++) await new Promise((r) => setTimeout(r, 0))
 }
 
-describe.each(LAYOUTS)('in $layout', ({ open: redesign }) => {
-  beforeEach(() => {
-    gate.open = redesign
-  })
-
+describe('the write gate on every page made of records', () => {
   describe('a page made of records, on a profile shared as View only', () => {
     it.each(Object.keys(PAGES))(
       '%s: shows its records and offers no way to change one',

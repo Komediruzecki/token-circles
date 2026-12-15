@@ -31,6 +31,7 @@ import {
   setShowDropdown,
   useAppState,
 } from '../core/appStore'
+import { ORBIT_ADD_BUTTON_ID } from '../core/orbitAdd'
 import { removeToast, toasts } from '../core/toastStore'
 import type { apiFetch as ApiFetch } from '../core/apiFetch'
 import type { StorageMode } from '../core/storage/storageFactory'
@@ -268,6 +269,8 @@ async function mountApp(mode: StorageMode, current: number, selected: number[] =
   dispose = render(() => <App />, host)
   await vi.waitFor(() => {
     expect(state.currentProfile?.id).toBe(current)
+    expect(byTestId('profile-dropdown-btn')).not.toBeNull()
+    expect(document.getElementById(ORBIT_ADD_BUTTON_ID)).not.toBeNull()
   }, WAIT)
   await settle()
 }
@@ -283,7 +286,7 @@ const orbButton = (name: string) =>
 
 /** Tap the floating +, key in an amount and go on to the category step. */
 async function openOrbAtCategories(amount = '50') {
-  document.querySelector<HTMLButtonElement>('button[aria-label="Quick add entry"]')!.click()
+  document.getElementById(ORBIT_ADD_BUTTON_ID)!.click()
   await settle()
   for (const digit of amount) orbButton(digit)!.click()
   orbButton('Next')!.click()
