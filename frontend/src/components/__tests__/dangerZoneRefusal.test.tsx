@@ -4,6 +4,7 @@
  * either on a shared profile gets a 403 that says so. The Danger Zone used to show "Failed to
  * complete the operation" for every refusal, so the reason never reached anyone.
  */
+import { createSignal } from 'solid-js'
 import { render } from 'solid-js/web'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import DangerZone from '../DangerZone'
@@ -144,5 +145,47 @@ describe('Danger Zone owned-profile filtering', () => {
     expect(button('Reset Categories')!.disabled).toBe(true)
     expect(button('Clear Profile Data')!.disabled).toBe(true)
     expect(button('Delete Profile')!.disabled).toBe(true)
+  })
+
+  it('clears an open confirmation when ownedProfiles shrinks so it never targets a fallen-back profile', () => {
+    const onDeleteProfile = vi.fn(async () => {})
+    const [profiles, setProfiles] = createSignal<
+      readonly { id: number; name: string; is_owner?: boolean | number }[]
+    >([
+      { id: 1, name: 'Sam Primary', is_owner: 1 },
+      { id: 2, name: 'Sam Business', is_owner: 1 },
+    ])
+    localStorage.setItem('currentProfileId', '2')
+    host = document.createElement('div')
+    document.body.appendChild(host)
+    dispose = render(
+      () => (
+        <DangerZone
+          profiles={profiles()}
+          onReset={async () => {}}
+          onDeleteProfile={onDeleteProfile}
+        />
+      ),
+      host
+    )
+
+    // Open Delete Profile confirmation targeting Sam Business.
+    button('Delete Profile')!.click()
+    expect(button('Yes, Delete Profile')).toBeDefined()
+    expect(host.textContent).toContain('Delete profile "Sam Business"?')
+
+    // Owned profiles shrink to only Sam Primary -> confirmation closes and Delete Profile disables.
+    setProfiles([{ id: 1, name: 'Sam Primary', is_owner: 1 }])
+    expect(button('Yes, Delete Profile')).toBeUndefined()
+    expect(button('Delete Profile')!.disabled).toBe(true)
+
+    // Open Delete Transactions on Sam Primary, then drop all owned profiles -> closes & disables.
+    button('Delete Transactions')!.click()
+    expect(button('Yes, Delete Transactions')).toBeDefined()
+    setProfiles([{ id: 3, name: 'Robin Shared', is_owner: 0 }])
+    expect(button('Yes, Delete Transactions')).toBeUndefined()
+    expect(button('Delete Transactions')!.disabled).toBe(true)
+    expect(onDeleteProfile).not.toHaveBeenCalled()
+    expect(apiFetch).not.toHaveBeenCalled()
   })
 })

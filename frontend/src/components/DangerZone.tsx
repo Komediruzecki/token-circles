@@ -1,4 +1,4 @@
-import { createSignal, For, Show } from 'solid-js'
+import { createEffect, createSignal, For, on, Show } from 'solid-js'
 import { toast } from '../core/api'
 import { apiFetch } from '../core/apiFetch'
 import {
@@ -50,7 +50,23 @@ export default function DangerZone(props: DangerZoneProps) {
   const isDeleteProfileDisabled = () => ownedProfiles().length <= 1
   const hasNoOwnedProfiles = () => ownedProfiles().length === 0
 
+  // Clear any open confirmation if the owned profile list changes (for example, shrinks) so a
+  // stale confirmation can never target a silently fallen-back profile.
+  createEffect(
+    on(
+      () =>
+        ownedProfiles()
+          .map((p) => p.id)
+          .join(','),
+      () => {
+        setConfirming(null)
+      },
+      { defer: true }
+    )
+  )
+
   const executeDelete = async (endpoint: string, successMsg: string) => {
+    if (hasNoOwnedProfiles()) return
     setLoading(true)
     try {
       const res = await apiFetch(endpoint, {
@@ -148,7 +164,7 @@ export default function DangerZone(props: DangerZoneProps) {
                   <button
                     class={styles['danger-zone-confirm-button']}
                     onClick={() => executeDelete('/api/transactions', 'All transactions deleted')}
-                    disabled={loading()}
+                    disabled={loading() || hasNoOwnedProfiles()}
                   >
                     {loading() ? 'Deleting...' : 'Yes, Delete Transactions'}
                   </button>
@@ -198,7 +214,7 @@ export default function DangerZone(props: DangerZoneProps) {
                   <button
                     class={styles['danger-zone-confirm-button']}
                     onClick={() => executeDelete('/api/categories', 'Categories reset to defaults')}
-                    disabled={loading()}
+                    disabled={loading() || hasNoOwnedProfiles()}
                   >
                     {loading() ? 'Resetting...' : 'Yes, Reset Categories'}
                   </button>
@@ -244,7 +260,7 @@ export default function DangerZone(props: DangerZoneProps) {
                   <button
                     class={styles['danger-zone-confirm-button']}
                     onClick={() => executeDelete('/api/profile/data', 'Profile data cleared')}
-                    disabled={loading()}
+                    disabled={loading() || hasNoOwnedProfiles()}
                   >
                     {loading() ? 'Clearing...' : 'Yes, Clear Profile Data'}
                   </button>
@@ -293,10 +309,11 @@ export default function DangerZone(props: DangerZoneProps) {
                   <button
                     class={styles['danger-zone-confirm-button']}
                     onClick={async () => {
+                      if (isDeleteProfileDisabled()) return
                       setConfirming(null)
                       void props.onDeleteProfile(selectedProfileId())
                     }}
-                    disabled={loading()}
+                    disabled={loading() || isDeleteProfileDisabled()}
                   >
                     {loading() ? 'Deleting...' : 'Yes, Delete Profile'}
                   </button>
