@@ -180,6 +180,17 @@
   }
 }
 
+@media (max-width: 390px) {
+  .stripBanner {
+    gap: 4px;
+  }
+
+  .stripCta {
+    padding: 0 8px;
+    font-size: 11px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .cta,
   .stripCta,

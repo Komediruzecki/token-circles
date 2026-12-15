@@ -115,21 +115,21 @@
   opacity: 1;
 }
 
-/* Keep the scrolled page title clear of the right-hand Search + Activity icons (and the compact
-   Create account pill when example data is active). */
+/* Keep the scrolled page title clear of the right-hand Search + Activity + Profile icons (and the
+   compact Create account pill when example data is active). */
 .strip:has(.strip-trailing > *) .strip-name {
-  max-width: calc(100% - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px) - 156px);
+  max-width: calc(100% - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px) - 196px);
 }
 
 .strip:has([data-test-id='example-data-banner']) .strip-name {
-  max-width: calc(100% - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px) - 252px);
+  max-width: calc(100% - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px) - 292px);
 }
 
 .strip-trailing {
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 6px;
+  gap: 4px;
   flex: 1 1 auto;
   min-width: 0;
   height: 44px;

@@ -68,6 +68,7 @@ import { initDataRevalidation } from './core/dataRevalidation'
 import { entityVersion } from './core/dataVersions'
 import { DEMO_PROFILE_NAME, getDemoTier, isExampleProfileName } from './core/demoMode'
 import { isEditableTarget, isInMainNav } from './core/domFocus'
+import { globalUtilityPanel } from './core/globalUtilityStore'
 import { resolvePageFromHash } from './core/hashRoute.js'
 import { navigateWithTransition, preloadPageTransition } from './core/lazyPageTransition'
 import { logger } from './core/logger.js'
@@ -460,7 +461,9 @@ export function App() {
     on(
       () => state.profileVersion,
       () => {
-        if (!state.showDropdown) setSelectedProfileIds(getSelectedProfileIds())
+        if (!state.showDropdown && globalUtilityPanel() !== 'profile') {
+          setSelectedProfileIds(getSelectedProfileIds())
+        }
       },
       { defer: true }
     )
@@ -1756,7 +1759,34 @@ export function App() {
               {REDESIGN_CAN_OPEN && railShown ? (
                 <ErrorBoundary fallback={() => null}>
                   <Suspense fallback={null}>
-                    <LazyGlobalUtilityHost />
+                    <LazyGlobalUtilityHost
+                      household={{
+                        profiles: uniqueProfiles,
+                        selectedIds: selectedProfileIds,
+                        currentId: () => currentProfile()?.id,
+                        signedIn: () =>
+                          Boolean(serverMode && isAuthenticated() && currentProfile()),
+                        onToggleProfile: toggleProfileSelection,
+                        onSelectProfile: selectProfile,
+                        onApplySelection: () => {
+                          applyProfileSelection(selectedProfileIds())
+                        },
+                        onCreateProfile: () => {
+                          if (railMode() === 'drawer') setSidebarCollapsed(true)
+                          setIsProfileModalOpen(true)
+                        },
+                        onLogin: () => {
+                          if (railMode() === 'drawer') setSidebarCollapsed(true)
+                          handleLogin()
+                        },
+                        onLogout: () => {
+                          setShowDropdown(false)
+                          setSelectedProfileIds(getSelectedProfileIds())
+                          if (railMode() === 'drawer') setSidebarCollapsed(true)
+                          void handleLogout()
+                        },
+                      }}
+                    />
                   </Suspense>
                 </ErrorBoundary>
               ) : null}

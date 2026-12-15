@@ -35,6 +35,7 @@ test.describe('Global Search and Activity on desktop (1280x720)', () => {
     await waitForApp(page, 'accounts', 'accounts-header')
     await expect(page.locator('[data-global-utility="search"]')).toHaveCount(1)
     await expect(page.locator('[data-global-utility="activity"]')).toHaveCount(1)
+    await expect(page.getByTestId('strip-profile-btn')).toHaveCount(0)
     await expect(page.getByTestId('global-utility-bar')).toHaveCount(0)
 
     // Open Search via `/` shortcut
@@ -88,17 +89,23 @@ for (const vp of [
         await waitForApp(page, route, ready)
         const searchBtn = page.locator('[data-global-utility="search"]')
         const activityBtn = page.locator('[data-global-utility="activity"]')
+        const profileBtn = page.getByTestId('strip-profile-btn')
         await expect(searchBtn).toHaveCount(1)
         await expect(activityBtn).toHaveCount(1)
+        await expect(profileBtn).toHaveCount(1)
 
         const metrics = await page.evaluate(() => {
           const strip = document.querySelector('[data-rail-strip]') as HTMLElement | null
           const s = document.querySelector('[data-global-utility="search"]') as HTMLElement | null
           const a = document.querySelector('[data-global-utility="activity"]') as HTMLElement | null
-          if (!strip || !s || !a) return null
+          const p = document.querySelector(
+            '[data-test-id="strip-profile-btn"]'
+          ) as HTMLElement | null
+          if (!strip || !s || !a || !p) return null
           const sr = strip.getBoundingClientRect()
           const sb = s.getBoundingClientRect()
           const ab = a.getBoundingClientRect()
+          const pb = p.getBoundingClientRect()
           return {
             stripHeight: Math.round(sr.height),
             insideStrip:
@@ -106,7 +113,11 @@ for (const vp of [
               sb.bottom <= sr.bottom + 1 &&
               ab.top >= sr.top - 1 &&
               ab.bottom <= sr.bottom + 1 &&
-              ab.right <= window.innerWidth,
+              pb.top >= sr.top - 1 &&
+              pb.bottom <= sr.bottom + 1 &&
+              sb.right <= ab.left + 1 &&
+              ab.right <= pb.left + 1 &&
+              pb.right <= window.innerWidth + 1,
             overflowX: document.documentElement.scrollWidth - window.innerWidth,
           }
         })
@@ -115,6 +126,22 @@ for (const vp of [
         expect(metrics!.insideStrip).toBe(true)
         expect(metrics!.overflowX).toBeLessThanOrEqual(1)
       }
+
+      // Open Profile panel from the rightmost strip button and verify controls + clearance
+      await page.getByTestId('strip-profile-btn').click()
+      const profilePanel = page.getByTestId('dashboard-panel-profile')
+      await expect(profilePanel).toBeVisible()
+      await assertNoAddOverlap(page, 'dashboard-panel-profile')
+      await expect(profilePanel.getByTestId('profile-panel-count')).toContainText('selected')
+      await expect(profilePanel.getByTestId('profile-panel-create')).toBeVisible()
+      await expect(profilePanel.getByTestId('profile-panel-manage-account')).toBeVisible()
+      await expect(profilePanel.getByTestId('profile-panel-logout')).toBeVisible()
+      const profileOverflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - window.innerWidth
+      )
+      expect(profileOverflow).toBeLessThanOrEqual(1)
+      await page.keyboard.press('Escape')
+      await expect(profilePanel).toHaveCount(0)
 
       // Open Search from RailStrip on Settings and verify panel clears the add button & inputs >= 16px
       await page.locator('[data-global-utility="search"]').click()
@@ -130,47 +157,72 @@ for (const vp of [
   })
 }
 
-test.describe('Phone RailStrip with Example data banner + Search + Activity at 360x740', () => {
-  test.use({ viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true })
+for (const vp of [
+  { width: 360, height: 740 },
+  { width: 390, height: 844 },
+]) {
+  test.describe(`Phone RailStrip with Example data banner + Search + Activity + Profile at ${vp.width}x${vp.height}`, () => {
+    test.use({ viewport: vp, hasTouch: true, isMobile: true })
 
-  test('fits Example data CTA beside Search and Activity on one 44 px row with zero overflow', async ({
-    page,
-  }) => {
-    test.setTimeout(90_000)
-    await page.addInitScript(() => {
-      localStorage.setItem('tc_redesign', '1')
-    })
-    await page.goto(`${E2E_BASE}/?redesign=1&demo=high#accounts`, {
-      waitUntil: 'domcontentloaded',
-    })
-    await expect(page.getByTestId('example-data-banner')).toBeVisible({ timeout: 60_000 })
-    await expect(page.locator('[data-global-utility="search"]')).toBeVisible()
-    await expect(page.locator('[data-global-utility="activity"]')).toBeVisible()
+    test('fits Example data CTA beside Search, Activity, and Profile on one 44 px row with zero overflow', async ({
+      page,
+    }) => {
+      test.setTimeout(90_000)
+      await page.addInitScript(() => {
+        localStorage.setItem('tc_redesign', '1')
+      })
+      await page.goto(`${E2E_BASE}/?redesign=1&demo=high#accounts`, {
+        waitUntil: 'domcontentloaded',
+      })
+      await expect(page.getByTestId('example-data-banner')).toBeVisible({ timeout: 60_000 })
+      await expect(page.locator('[data-global-utility="search"]')).toBeVisible()
+      await expect(page.locator('[data-global-utility="activity"]')).toBeVisible()
+      await expect(page.getByTestId('strip-profile-btn')).toBeVisible()
 
-    const layout = await page.evaluate(() => {
-      const strip = document.querySelector('[data-rail-strip]') as HTMLElement | null
-      const cta = document.querySelector('[data-test-id="example-data-cta"]') as HTMLElement | null
-      const search = document.querySelector('[data-global-utility="search"]') as HTMLElement | null
-      const act = document.querySelector('[data-global-utility="activity"]') as HTMLElement | null
-      if (!strip || !cta || !search || !act) return null
-      const sr = strip.getBoundingClientRect()
-      const cr = cta.getBoundingClientRect()
-      const br = search.getBoundingClientRect()
-      const ar = act.getBoundingClientRect()
-      return {
-        stripHeight: Math.round(sr.height),
-        ctaClearsSearch: cr.right <= br.left + 1,
-        searchClearsActivity: br.right <= ar.left + 1,
-        insideViewport: ar.right <= window.innerWidth + 1,
-        overflowX: document.documentElement.scrollWidth - window.innerWidth,
-      }
-    })
-    expect(layout).toEqual({
-      stripHeight: 44,
-      ctaClearsSearch: true,
-      searchClearsActivity: true,
-      insideViewport: true,
-      overflowX: 0,
+      const layout = await page.evaluate(() => {
+        const strip = document.querySelector('[data-rail-strip]') as HTMLElement | null
+        const cta = document.querySelector(
+          '[data-test-id="example-data-cta"]'
+        ) as HTMLElement | null
+        const search = document.querySelector(
+          '[data-global-utility="search"]'
+        ) as HTMLElement | null
+        const act = document.querySelector('[data-global-utility="activity"]') as HTMLElement | null
+        const profile = document.querySelector(
+          '[data-test-id="strip-profile-btn"]'
+        ) as HTMLElement | null
+        if (!strip || !cta || !search || !act || !profile) return null
+        const sr = strip.getBoundingClientRect()
+        const cr = cta.getBoundingClientRect()
+        const br = search.getBoundingClientRect()
+        const ar = act.getBoundingClientRect()
+        const pr = profile.getBoundingClientRect()
+        return {
+          stripHeight: Math.round(sr.height),
+          ctaClearsSearch: cr.right <= br.left + 1,
+          searchClearsActivity: br.right <= ar.left + 1,
+          activityClearsProfile: ar.right <= pr.left + 1,
+          insideViewport: pr.right <= window.innerWidth + 1,
+          overflowX: document.documentElement.scrollWidth - window.innerWidth,
+        }
+      })
+      expect(layout).toEqual({
+        stripHeight: 44,
+        ctaClearsSearch: true,
+        searchClearsActivity: true,
+        activityClearsProfile: true,
+        insideViewport: true,
+        overflowX: 0,
+      })
+
+      // Opening Profile in demo mode shows Example data status and Sign In action.
+      await page.getByTestId('strip-profile-btn').click()
+      const panel = page.getByTestId('dashboard-panel-profile')
+      await expect(panel).toBeVisible()
+      await expect(panel.getByTestId('profile-panel-auth-status')).toHaveText('Example data')
+      await expect(panel.getByTestId('profile-panel-sign-in')).toBeVisible()
+      await page.keyboard.press('Escape')
+      await expect(panel).toHaveCount(0)
     })
   })
-})
+}

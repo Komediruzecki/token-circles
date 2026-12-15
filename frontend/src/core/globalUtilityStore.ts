@@ -1,15 +1,15 @@
 /**
- * Lightweight app-wide state for the lifted Search and Activity (notifications) panels.
+ * Lightweight app-wide state for the lifted Search, Activity (notifications), and Profile panels.
  *
  * Kept intentionally free of heavy panel/store imports so App.tsx can reference it under
- * REDESIGN_CAN_OPEN without pulling SearchPanel, ActivityPanel, or activityStore into a
- * closed-gate production entry bundle (scripts/check-production-entry.mjs).
+ * REDESIGN_CAN_OPEN without pulling SearchPanel, ActivityPanel, ProfilePanel, or activityStore into
+ * a closed-gate production entry bundle (scripts/check-production-entry.mjs).
  */
 import { createSignal } from 'solid-js'
 import { setPage } from './appStore'
 import type { DashboardFocus } from '../features/dashboardRedesign/dashboardFocus'
 
-export type GlobalUtilityPanelKind = 'search' | 'activity'
+export type GlobalUtilityPanelKind = 'search' | 'activity' | 'profile'
 
 const [openPanel, setOpenPanel] = createSignal<GlobalUtilityPanelKind | null>(null)
 const [hostMounted, setHostMounted] = createSignal(false)

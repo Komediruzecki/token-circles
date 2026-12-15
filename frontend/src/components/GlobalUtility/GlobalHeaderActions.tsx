@@ -23,14 +23,16 @@ import { railMode } from '../OrbitRail/railState'
 import styles from './GlobalHeaderActions.module.css'
 import type { GlobalUtilityPanelKind } from '../../core/globalUtilityStore'
 
+export type HeaderUtilityPanelKind = 'search' | 'activity'
+
 export interface GlobalHeaderActionsProps {
   /** Page identifier when mounted inline inside a page header (e.g. 'dashboard', 'accounts'). */
   readonly page?: string
   readonly variant?: 'header' | 'strip' | 'fallback'
   /** Optional standalone overrides (used when DashboardHeader mounts without App's global host). */
-  readonly activePanelOverride?: () => GlobalUtilityPanelKind | null
+  readonly activePanelOverride?: () => HeaderUtilityPanelKind | null
   readonly unreadOverride?: () => number
-  readonly onToggleOverride?: (kind: GlobalUtilityPanelKind) => void
+  readonly onToggleOverride?: (kind: HeaderUtilityPanelKind) => void
   readonly searchRef?: (el: HTMLButtonElement) => void
   readonly activityRef?: (el: HTMLButtonElement) => void
 }
@@ -76,8 +78,19 @@ export function GlobalHeaderActions(props: GlobalHeaderActionsProps) {
   const activityTestId = () => (isDashboard() ? 'dashboard-activity' : 'global-activity')
   const activityDotTestId = () => (isDashboard() ? 'dashboard-activity-dot' : 'global-activity-dot')
 
+  const activeProfileName = () =>
+    (state.currentProfile?.name ?? state.profiles[0]?.name ?? '').trim()
+  const profileInitial = () => {
+    const name = activeProfileName()
+    return name ? (Array.from(name)[0]?.toUpperCase() ?? '') : ''
+  }
+
   const handleToggle = (kind: GlobalUtilityPanelKind, el: HTMLButtonElement) => {
-    if (!globalUtilityHostMounted() && props.onToggleOverride) {
+    if (
+      !globalUtilityHostMounted() &&
+      props.onToggleOverride &&
+      (kind === 'search' || kind === 'activity')
+    ) {
       props.onToggleOverride(kind)
       return
     }
@@ -160,6 +173,55 @@ export function GlobalHeaderActions(props: GlobalHeaderActionsProps) {
             </Show>
           </svg>
         </button>
+
+        <Show when={isStrip}>
+          <button
+            type="button"
+            class={`${styles.stripBtn} ${styles.stripProfileBtn}`}
+            classList={{ [styles.stripProfileBtnActive]: activePanel() === 'profile' }}
+            aria-label={activeProfileName() ? `Profile: ${activeProfileName()}` : 'Profiles'}
+            aria-expanded={activePanel() === 'profile'}
+            aria-haspopup="dialog"
+            title={activeProfileName() || 'Profiles'}
+            data-header-panel-trigger=""
+            data-global-utility="profile"
+            data-read-only-ok=""
+            data-test-id="strip-profile-btn"
+            onClick={(e) => {
+              handleToggle('profile', e.currentTarget)
+            }}
+          >
+            <Show
+              when={profileInitial()}
+              fallback={
+                <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+                  <path
+                    d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  />
+                  <circle
+                    cx="12"
+                    cy="7"
+                    r="4"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                  />
+                </svg>
+              }
+            >
+              {(initial) => (
+                <span class={styles.profileBadge} aria-hidden="true">
+                  {initial()}
+                </span>
+              )}
+            </Show>
+          </button>
+        </Show>
       </div>
     )
   }
