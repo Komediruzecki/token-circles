@@ -389,7 +389,10 @@ export async function dashboardMain(query: URLSearchParams): Promise<Response> {
 
     const upcomingBills = await dashboardUpcomingBills()
     const dataScope = computeLocalDataScope(cats, nettedCurrentTxns, includeExcluded)
-    const peopleLoans = await computeLocalPeopleLoansNetWorth(adapter.getCurrentProfileIds())
+    const peopleLoans = await computeLocalPeopleLoansNetWorth(adapter.getCurrentProfileIds(), {
+      txns: allProfileTxns as unknown as Record<string, unknown>[],
+      cats: cats as unknown as Record<string, unknown>[],
+    })
 
     return json({
       totalIncome: currentIncome,
@@ -607,10 +610,8 @@ export async function dashboardNetWorth(): Promise<Response> {
     const totalNetWorth = accts.reduce((s, a) => s + (a.balance || 0), 0)
 
     // Monthly net flow from all transactions
-    const allTxns = excludeInternalTransferPairs(
-      await adapter.listTransactions(),
-      adapter.getCurrentProfileIds()
-    )
+    const rawProfileTxns = await adapter.listTransactions()
+    const allTxns = excludeInternalTransferPairs(rawProfileTxns, adapter.getCurrentProfileIds())
     const profileTxns = allTxns.filter((t) => t.type === 'income' || t.type === 'expense')
     const monthlyMap: Record<string, { month: string; net: number }> = {}
     for (const t of profileTxns) {
@@ -634,7 +635,9 @@ export async function dashboardNetWorth(): Promise<Response> {
       }
     })
 
-    const peopleLoans = await computeLocalPeopleLoansNetWorth(adapter.getCurrentProfileIds())
+    const peopleLoans = await computeLocalPeopleLoansNetWorth(adapter.getCurrentProfileIds(), {
+      txns: rawProfileTxns as unknown as Record<string, unknown>[],
+    })
 
     return json({
       totalNetWorth: Math.round(totalNetWorth * 100) / 100,
