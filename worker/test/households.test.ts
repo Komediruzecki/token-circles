@@ -83,39 +83,47 @@ describe('multi-user households and profile visibility', () => {
     const household = (await hRes.json()) as { id: number; name: string; role: string };
     expect(household.role).toBe('owner');
 
-    // Alice invites Bob.
+    // Alice invites Bob (secretless — no raw token exposed in response).
     const invRes = await req(aliceCookie, 'POST', `/api/households/${household.id}/invites`, {
       body: { email: BOB.email, role: 'member' },
     });
     expect(invRes.status).toBe(201);
-    const invite = (await invRes.json()) as { id: number; token: string };
-    expect(invite.token.length).toBeGreaterThanOrEqual(32);
+    const invite = (await invRes.json()) as { id: number; token?: string; invited_email: string };
+    expect(invite.token).toBeUndefined();
+    expect(invite.invited_email).toBe(BOB.email);
 
-    // Token is stored hashed, never raw.
+    // Internal hash column is still populated and non-empty.
     const storedInvite = await env.DB.prepare(
       'SELECT token_hash FROM household_invites WHERE id = ?'
     )
       .bind(invite.id)
       .first<{ token_hash: string }>();
     expect(storedInvite?.token_hash).toBeTruthy();
-    expect(storedInvite?.token_hash).not.toBe(invite.token);
 
-    // Charlie cannot accept Bob's invite.
-    const wrongUser = await req(charlieCookie, 'POST', '/api/households/invites/accept', {
-      body: { token: invite.token },
-    });
-    expect(wrongUser.status).toBe(403);
+    // Charlie cannot probe or accept Bob's invite (404 avoids invite-id enumeration).
+    const wrongUser = await req(
+      charlieCookie,
+      'POST',
+      `/api/households/invites/${invite.id}/accept`
+    );
+    expect(wrongUser.status).toBe(404);
 
-    // Bob accepts the invite.
-    const acceptRes = await req(bobCookie, 'POST', '/api/households/invites/accept', {
-      body: { token: invite.token },
+    // Bob sees the pending invite in his incoming list and accepts it.
+    const incoming = (await (
+      await req(bobCookie, 'GET', '/api/households/invites/incoming')
+    ).json()) as Array<{ id: number; household_id: number; household_name: string }>;
+    expect(incoming).toHaveLength(1);
+    expect(incoming[0]).toMatchObject({
+      id: invite.id,
+      household_id: household.id,
+      household_name: 'Home',
     });
+
+    const acceptRes = await req(bobCookie, 'POST', `/api/households/invites/${invite.id}/accept`);
     expect(acceptRes.status).toBe(200);
 
     // Re-accepting fails with 409.
-    const replay = await req(bobCookie, 'POST', '/api/households/invites/accept', {
-      body: { token: invite.token },
-    });
+    const replay = await req(bobCookie, 'POST', `/api/households/invites/${invite.id}/accept`);
     expect(replay.status).toBe(409);
 
     // Alice creates Joint (household_shared) and Summary (household_summary) profiles.
@@ -231,7 +239,7 @@ describe('multi-user households and profile visibility', () => {
     const invRes = await req(aliceCookie, 'POST', `/api/households/${household.id}/invites`, {
       body: { email: BOB.email },
     });
-    const invite = (await invRes.json()) as { id: number; token: string };
+    const invite = (await invRes.json()) as { id: number };
 
     // Force invite expiration in D1.
     await env.DB.prepare(
@@ -239,9 +247,7 @@ describe('multi-user households and profile visibility', () => {
     )
       .bind(invite.id)
       .run();
-    const expired = await req(bobCookie, 'POST', '/api/households/invites/accept', {
-      body: { token: invite.token },
-    });
+    const expired = await req(bobCookie, 'POST', `/api/households/invites/${invite.id}/accept`);
     expect(expired.status).toBe(410);
 
     // Deleting Alice's account cleanly removes household memberships, invites, and orphaned household.
@@ -268,20 +274,16 @@ describe('cross-profile transfers, who owes whom, and combined household netting
         await req(aliceCookie, 'POST', '/api/households', { body: { name: 'Shared Home' } })
       ).json()) as { id: number }
     ).id;
-    const invToken = (
+    const invId = (
       (await (
         await req(aliceCookie, 'POST', `/api/households/${hId}/invites`, {
           body: { email: BOB.email },
         })
-      ).json()) as { token: string }
-    ).token;
-    expect(
-      (
-        await req(bobCookie, 'POST', '/api/households/invites/accept', {
-          body: { token: invToken },
-        })
-      ).status
-    ).toBe(200);
+      ).json()) as { id: number }
+    ).id;
+    expect((await req(bobCookie, 'POST', `/api/households/invites/${invId}/accept`)).status).toBe(
+      200
+    );
 
     const jointId = (
       (await (

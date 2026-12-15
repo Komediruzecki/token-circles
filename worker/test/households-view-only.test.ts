@@ -98,9 +98,9 @@ async function household(): Promise<Household> {
     body: { email: MEMBER.email, role: 'member' },
   });
   expect(invite.status).toBe(201);
-  const token = ((await invite.json()) as { token: string }).token;
+  const inviteId = ((await invite.json()) as { id: number }).id;
   expect(
-    (await req(memberCookie, 'POST', '/api/households/invites/accept', { body: { token } })).status
+    (await req(memberCookie, 'POST', `/api/households/invites/${inviteId}/accept`)).status
   ).toBe(200);
   return { ownerCookie, memberCookie, outsiderCookie, householdId };
 }

@@ -49,10 +49,8 @@ test.describe('a profile shared as View only @smoke', () => {
         data: { email: member.email, role: 'member' },
       })
       expect(invite.ok(), await invite.text()).toBeTruthy()
-      const { token } = (await invite.json()) as { token: string }
-      const accepted = await memberCtx.request.post('/api/households/invites/accept', {
-        data: { token },
-      })
+      const { id: inviteId } = (await invite.json()) as { id: number }
+      const accepted = await memberCtx.request.post(`/api/households/invites/${inviteId}/accept`)
       expect(accepted.ok(), await accepted.text()).toBeTruthy()
       const shared = await ownerCtx.request.put(`/api/profiles/${ownerProfile}/visibility`, {
         data: { visibility: 'household_view', household_id: householdId },

@@ -84,10 +84,8 @@ async function household() {
     body: { email: BOB.email, role: 'member' },
   });
   expect(invite.status).toBe(201);
-  const token = ((await invite.json()) as { token: string }).token;
-  expect(
-    (await req(bob, 'POST', '/api/households/invites/accept', { body: { token } })).status
-  ).toBe(200);
+  const inviteId = ((await invite.json()) as { id: number }).id;
+  expect((await req(bob, 'POST', `/api/households/invites/${inviteId}/accept`)).status).toBe(200);
   expect(
     (
       await req(bob, 'PUT', `/api/profiles/${BOB.profile}/visibility`, {

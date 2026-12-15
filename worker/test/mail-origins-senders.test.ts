@@ -52,6 +52,10 @@ const inTwoDays = new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 1
 
 async function clear(): Promise<void> {
   for (const t of [
+    'household_invites',
+    'household_members',
+    'households',
+    'rate_limits',
     'transactions',
     'budgets',
     'categories',
@@ -235,6 +239,31 @@ describe("the mails link to the deployment's own origins", () => {
     });
     expect(res.status).toBe(200);
     expectOnTheRun(asker);
+  });
+
+  it('the household invite mail links to the deployment app with no secret token', async () => {
+    const cookie = await cookieOf();
+    const created = await call(
+      'POST',
+      '/api/households',
+      { name: 'Maple Flat' },
+      { Cookie: cookie }
+    );
+    expect(created.status).toBe(201);
+    const householdId = ((await created.json()) as { id: number }).id;
+
+    const invited = 'origins-partner@example.test';
+    const invRes = await call(
+      'POST',
+      `/api/households/${householdId}/invites`,
+      { email: invited, role: 'member' },
+      { Cookie: cookie }
+    );
+    expect(invRes.status).toBe(201);
+    const mail = expectOnTheRun(invited);
+    expect(mail.text).toContain(`${APP}/#settings?tab=exports`);
+    expect(mail.html).not.toContain('token=');
+    expect(mail.text).not.toContain('token=');
   });
 
   it('the billing mail', async () => {
