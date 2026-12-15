@@ -704,12 +704,15 @@
 }
 
 .guideDiagram {
-  background: var(--card-bg);
-  border-bottom: 1px solid var(--border);
-  padding: 6px 10px;
+  margin: 10px 10px 0;
+  border-radius: 10px;
+  background: var(--bg);
+  border: 1px solid color-mix(in srgb, var(--border-floating) 35%, var(--border));
+  padding: 6px 8px;
   display: flex;
   align-items: center;
   justify-content: center;
+  overflow: hidden;
 }
 
 .guideBody {
@@ -1134,9 +1137,10 @@
 .guideDiagramCompact {
   width: 48px;
   height: 48px;
+  margin: 0;
   padding: 0;
-  border-bottom: 0;
-  border: 1px solid var(--border);
+  background: var(--bg);
+  border: 1px solid color-mix(in srgb, var(--border-floating) 35%, var(--border));
   border-radius: 12px;
   flex-shrink: 0;
 }
