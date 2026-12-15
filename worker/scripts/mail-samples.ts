@@ -17,6 +17,7 @@ import {
   renderEmailChange,
   renderEmailChangeNotice,
   renderEmailVerification,
+  renderHouseholdInvite,
   renderLoginCode,
   renderPasswordReset,
   renderPaymentActionRequired,
@@ -130,6 +131,18 @@ export function mailSamples(opts: SampleOptions = {}): MailSample[] {
       name: 'login-code',
       template: 'renderLoginCode',
       render: () => renderLoginCode({ code: '123456', ttlMinutes: 10, ...origins }),
+    },
+    {
+      name: 'household-invite',
+      template: 'renderHouseholdInvite',
+      render: () =>
+        renderHouseholdInvite({
+          householdName: 'Linden Street 4',
+          inviterLabel: 'ana@example.com',
+          role: 'member',
+          ttlHours: 48,
+          ...origins,
+        }),
     },
     {
       name: 'test-basic',

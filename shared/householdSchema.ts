@@ -4,6 +4,8 @@
  * Pure and runtime-neutral: used by Worker routes and frontend UI.
  */
 
+import { STORED_EMAIL_PATTERN } from './signInSchema';
+
 /**
  * Who sees a profile, from the least to the most: only its owner; the household its totals and
  * charts; the household every record, changing none; the household every record, changing them.
@@ -26,8 +28,6 @@ export type HouseholdRole = (typeof HOUSEHOLD_ROLES)[number];
 export const INVITE_ROLES = ['admin', 'member'] as const;
 
 export type InviteRole = (typeof INVITE_ROLES)[number];
-
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export function isProfileVisibility(value: unknown): value is ProfileVisibility {
   return typeof value === 'string' && (PROFILE_VISIBILITIES as readonly string[]).includes(value);
@@ -53,7 +53,7 @@ export function validateInvitePayload(
   if (!raw || typeof raw !== 'object') return { ok: false, error: 'Invalid invite payload' };
   const obj = raw as Record<string, unknown>;
   const email = typeof obj.email === 'string' ? obj.email.trim().toLowerCase() : '';
-  if (!email || !EMAIL_RE.test(email) || email.length > 254) {
+  if (!email || !STORED_EMAIL_PATTERN.test(email) || email.length > 254) {
     return { ok: false, error: 'A valid email address is required' };
   }
   const role: InviteRole =
