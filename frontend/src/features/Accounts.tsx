@@ -51,6 +51,7 @@ import {
   PLAIN_ACCOUNT,
 } from '../core/accountTypes'
 import { apiDelete, apiGet, formatCurrency, getLocalCurrency, showToast } from '../core/api'
+import { plainMessage } from '../core/apiError'
 import { activeProfileId } from '../core/apiProfileScope'
 import { useAppState } from '../core/appStore'
 import { listWaiting } from '../core/checkedPeriod'
@@ -203,7 +204,7 @@ export default function Accounts() {
       showToast('Account deleted successfully', 'success')
     } catch (err) {
       console.error('Failed to delete account', err)
-      showToast('Failed to delete account', 'error')
+      showToast(plainMessage(err, 'Failed to delete account'), 'error')
     }
   }
 
