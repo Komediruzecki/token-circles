@@ -236,13 +236,24 @@ export default function Import() {
       void flow.loadImportLogs()
     }
   )
+  let openReviewsAsked = 0
+  let openReviewsShownFor: number | null = null
   refetchOnActive(
     'import',
     () => [state.profileVersion, entityVersion('transfer-reviews'), entityVersion('transactions')],
     () => {
+      const asked = ++openReviewsAsked
+      const profileVer = state.profileVersion
       void listTransferReviews()
-        .then((res) => setOpenReviewCount(res.items.length))
-        .catch(() => setOpenReviewCount(0))
+        .then((res) => {
+          if (asked !== openReviewsAsked || profileVer !== state.profileVersion) return
+          openReviewsShownFor = profileVer
+          setOpenReviewCount(res.items.length)
+        })
+        .catch(() => {
+          if (asked !== openReviewsAsked) return
+          if (openReviewsShownFor !== profileVer) setOpenReviewCount(0)
+        })
     }
   )
 

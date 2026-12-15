@@ -6,6 +6,7 @@
 import { env, SELF } from 'cloudflare:test';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { ROWS_CHANGED } from '../../shared/rowGuard';
+import { transferPairKey } from '../../shared/transferLinks';
 import { mintApiToken } from '../src/apitoken';
 import { executeImport } from '../src/routes/imports';
 import { scanTransferReviews } from '../src/transfer-reviews';
@@ -153,5 +154,149 @@ describe('scan_transfer_reviews through MCP and row-guard concurrency', () => {
       .bind(PROFILE_ID, 'Edited elsewhere')
       .first<{ amount: number; description: string }>();
     expect(edited).toEqual({ amount: 45, description: 'Edited elsewhere' });
+  });
+
+  for (const status of ['kept_apart', 'open', 'dismissed'] as const) {
+    it(`does not corrupt rows or sources if a concurrent ${status} review appears mid-scan`, async () => {
+      const pairSources = await realDb
+        .prepare(
+          `SELECT s.id, s.transaction_id, t.description
+             FROM transaction_sources s
+             JOIN transactions t ON t.id = s.transaction_id
+            WHERE s.profile_id = ? AND t.description IN ('Card payment', 'Top-up from Checking')
+            ORDER BY s.id`
+        )
+        .bind(PROFILE_ID)
+        .all<{ id: number; transaction_id: number; description: string }>();
+      expect(pairSources.results).toHaveLength(2);
+      const [first, second] = pairSources.results;
+      const pairKey = transferPairKey(first!.id, second!.id);
+
+      const raced = dbWithStep(realDb, /FROM transfer_reviews WHERE profile_id = \?/, async () => {
+        await realDb
+          .prepare(
+            `INSERT INTO transfer_reviews (profile_id, kind, status, first_transaction_id,
+                first_source_id, second_transaction_id, second_source_id, pair_key,
+                proposed_amount, proposed_currency, proposed_date)
+              VALUES (?, 'pair', ?, ?, ?, ?, ?, ?, 40, 'EUR', '2026-03-02')`
+          )
+          .bind(
+            PROFILE_ID,
+            status,
+            first!.transaction_id,
+            first!.id,
+            second!.transaction_id,
+            second!.id,
+            pairKey
+          )
+          .run();
+      });
+
+      const outcome = await scanTransferReviews(raced.db, PROFILE_ID, {
+        dryRun: false,
+        link: true,
+      });
+      expect(raced.ran()).toBe(true);
+      expect(outcome).toEqual({ status: 409, body: { error: ROWS_CHANGED } });
+
+      // Neither transaction changed, neither source moved, and the review kept its exact status.
+      expect(await count('transactions')).toBe(4);
+      const sourcesAfter = await realDb
+        .prepare(
+          'SELECT id, transaction_id FROM transaction_sources WHERE profile_id = ? AND id IN (?, ?) ORDER BY id'
+        )
+        .bind(PROFILE_ID, first!.id, second!.id)
+        .all<{ id: number; transaction_id: number }>();
+      expect(sourcesAfter.results).toEqual([
+        { id: first!.id, transaction_id: first!.transaction_id },
+        { id: second!.id, transaction_id: second!.transaction_id },
+      ]);
+      const reviewAfter = await realDb
+        .prepare('SELECT status FROM transfer_reviews WHERE profile_id = ? AND pair_key = ?')
+        .bind(PROFILE_ID, pairKey)
+        .first<{ status: string }>();
+      expect(reviewAfter?.status).toBe(status);
+    });
+  }
+
+  it('commits earlier links and skips a later conflicted link instead of returning 409', async () => {
+    await realDb
+      .prepare(
+        "INSERT INTO accounts (name, type, currency, balance, starting_balance, starting_date, profile_id) VALUES ('Pocket', 'giro', 'EUR', 0, 0, '2026-01-01', ?)"
+      )
+      .bind(PROFILE_ID)
+      .run();
+    const extra = await executeImport(realDb, PROFILE_ID, {
+      rows: [
+        ['2026-04-02', 'Pocket card payment', '-25.00', 'Pocket', 'Checking', 'Expense'],
+        ['2026-04-01', 'Top-up to Pocket', '25.00', 'Pocket', 'Checking', 'Transfer'],
+      ],
+      mapping: { date: 0, description: 1, amount: 2, category: 3, means_of_payment: 4, type: 5 },
+      categoryTypes: { Checking: 'account', Pocket: 'account' },
+      defaultCurrency: 'EUR',
+      importId: 'mcp-scan-seed-2',
+      handling: { mirroredMoves: 'keep-both' },
+    });
+    expect(extra.status).toBe(200);
+
+    // Find the second auto-linkable pair (Pocket) and race a concurrent kept_apart insert right
+    // after the first auto-linkable pair (Jar) commits its DELETE FROM transactions.
+    const pocketSources = await realDb
+      .prepare(
+        `SELECT s.id, s.transaction_id
+           FROM transaction_sources s
+           JOIN transactions t ON t.id = s.transaction_id
+          WHERE s.profile_id = ? AND t.description IN ('Pocket card payment', 'Top-up to Pocket')
+          ORDER BY s.id`
+      )
+      .bind(PROFILE_ID)
+      .all<{ id: number; transaction_id: number }>();
+    expect(pocketSources.results).toHaveLength(2);
+    const [pFirst, pSecond] = pocketSources.results;
+    const pocketPairKey = transferPairKey(pFirst!.id, pSecond!.id);
+
+    const raced = dbWithStep(realDb, /DELETE FROM transactions/, async () => {
+      await realDb
+        .prepare(
+          `INSERT INTO transfer_reviews (profile_id, kind, status, first_transaction_id,
+              first_source_id, second_transaction_id, second_source_id, pair_key,
+              proposed_amount, proposed_currency, proposed_date)
+            VALUES (?, 'pair', 'kept_apart', ?, ?, ?, ?, ?, 25, 'EUR', '2026-04-02')`
+        )
+        .bind(
+          PROFILE_ID,
+          pFirst!.transaction_id,
+          pFirst!.id,
+          pSecond!.transaction_id,
+          pSecond!.id,
+          pocketPairKey
+        )
+        .run();
+    });
+
+    const outcome = await scanTransferReviews(raced.db, PROFILE_ID, {
+      dryRun: false,
+      link: true,
+    });
+    expect(raced.ran()).toBe(true);
+    expect(outcome.status).toBe(200);
+    expect(outcome.body).toMatchObject({
+      dry_run: false,
+      linked: 1,
+      opened: 1,
+      skipped: 1,
+    });
+    // 6 initial rows -> 1 Jar pair linked (-1) -> 5 rows remain; Pocket rows and sources untouched.
+    expect(await count('transactions')).toBe(5);
+    const pocketSourcesAfter = await realDb
+      .prepare(
+        'SELECT id, transaction_id FROM transaction_sources WHERE profile_id = ? AND id IN (?, ?) ORDER BY id'
+      )
+      .bind(PROFILE_ID, pFirst!.id, pSecond!.id)
+      .all<{ id: number; transaction_id: number }>();
+    expect(pocketSourcesAfter.results).toEqual([
+      { id: pFirst!.id, transaction_id: pFirst!.transaction_id },
+      { id: pSecond!.id, transaction_id: pSecond!.transaction_id },
+    ]);
   });
 });

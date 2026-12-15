@@ -331,23 +331,42 @@ export default function TransferReviews() {
   const [busy, setBusy] = createSignal<string | null>(null)
 
   let loadAsked = 0
-  let loadShown = 0
+  let shownForProfile: number | null = null
+  let inFlightLoad: Promise<void> | null = null
 
-  const loadAll = async () => {
+  const loadAll = (): Promise<void> => {
     const asked = ++loadAsked
-    try {
-      const [reviewData, waitingData] = await Promise.all([listTransferReviews(), listWaiting()])
-      if (asked < loadShown) return
-      loadShown = asked
-      setReviews(reviewData ?? EMPTY_REVIEWS)
-      setWaiting(waitingData ?? EMPTY_WAITING)
-      setLoadFailed(false)
-    } catch {
-      if (loadShown === 0) setLoadFailed(true)
-    } finally {
-      setInitialLoad(false)
-      signalPageReady('transferReviews')
-    }
+    const profileVer = state.profileVersion
+    const run = (async () => {
+      try {
+        const [reviewData, waitingData] = await Promise.all([listTransferReviews(), listWaiting()])
+        if (asked !== loadAsked || profileVer !== state.profileVersion) return
+        shownForProfile = profileVer
+        setReviews(reviewData ?? EMPTY_REVIEWS)
+        setWaiting(waitingData ?? EMPTY_WAITING)
+        setLoadFailed(false)
+      } catch {
+        if (asked !== loadAsked) return
+        if (shownForProfile !== profileVer) {
+          setReviews(EMPTY_REVIEWS)
+          setWaiting(EMPTY_WAITING)
+          setLoadFailed(true)
+        }
+      } finally {
+        if (asked === loadAsked) {
+          setInitialLoad(false)
+          signalPageReady('transferReviews')
+          inFlightLoad = null
+        }
+      }
+    })()
+    inFlightLoad = run
+    return run
+  }
+
+  const reloadAfterMutation = (askedBefore: number): Promise<void> => {
+    if (loadAsked > askedBefore && inFlightLoad) return inFlightLoad
+    return loadAll()
   }
 
   refetchOnActive(
@@ -380,14 +399,16 @@ export default function TransferReviews() {
     item: TransferReviewItem,
     action: 'link' | 'keep_apart' | 'dismiss'
   ) => {
+    if (busy() !== null) return
     setBusy(`item:${item.id}:${action}`)
+    const askedBefore = loadAsked
     try {
       const res = await decideTransferReview(item.id, { action })
       toast(decisionOutcomeLine(res), 'success')
-      await loadAll()
+      await reloadAfterMutation(askedBefore)
     } catch (err) {
       toast(plainMessage(err, "Couldn't update that transfer. Try again."), 'error')
-      await loadAll()
+      await reloadAfterMutation(askedBefore)
     } finally {
       setBusy(null)
     }
@@ -399,8 +420,10 @@ export default function TransferReviews() {
     toName: string,
     sameRoute: boolean
   ) => {
+    if (busy() !== null) return
     const mark = `item:${item.id}:link:${toId}`
     setBusy(mark)
+    let askedBefore = loadAsked
     try {
       if (sameRoute && item.same_route > 0) {
         const preview = await decideTransferReview(item.id, {
@@ -426,16 +449,17 @@ export default function TransferReviews() {
         )
         if (!confirmed) return
       }
+      askedBefore = loadAsked
       const res = await decideTransferReview(item.id, {
         action: 'link',
         to: toId,
         sameRoute,
       })
       toast(decisionOutcomeLine(res), 'success')
-      await loadAll()
+      await reloadAfterMutation(askedBefore)
     } catch (err) {
       toast(plainMessage(err, "Couldn't link that top-up. Try again."), 'error')
-      await loadAll()
+      await reloadAfterMutation(askedBefore)
     } finally {
       setBusy(null)
     }
@@ -446,7 +470,9 @@ export default function TransferReviews() {
     action: 'keep_apart' | 'dismiss',
     sameRoute: boolean
   ) => {
+    if (busy() !== null) return
     setBusy(`item:${item.id}:${action}`)
+    let askedBefore = loadAsked
     try {
       if (sameRoute && item.same_route > 0) {
         const preview = await decideTransferReview(item.id, {
@@ -469,19 +495,22 @@ export default function TransferReviews() {
         )
         if (!confirmed) return
       }
+      askedBefore = loadAsked
       const res = await decideTransferReview(item.id, { action, sameRoute })
       toast(decisionOutcomeLine(res), 'success')
-      await loadAll()
+      await reloadAfterMutation(askedBefore)
     } catch (err) {
       toast(plainMessage(err, "Couldn't update that item. Try again."), 'error')
-      await loadAll()
+      await reloadAfterMutation(askedBefore)
     } finally {
       setBusy(null)
     }
   }
 
   const handleBulkLinkSection = async (kind: 'pair' | 'card_wallet') => {
+    if (busy() !== null) return
     setBusy(`bulk:${kind}`)
+    let askedBefore = loadAsked
     try {
       const preview = await decideTransferSection({ kind, action: 'link', dryRun: true })
       const count = preview.linked.length
@@ -507,6 +536,7 @@ export default function TransferReviews() {
       })
       if (!confirmed) return
 
+      askedBefore = loadAsked
       const applied = await decideTransferSection({ kind, action: 'link', dryRun: false })
       toast(decisionOutcomeLine(applied), 'success')
       if (applied.skipped.length > 0) {
@@ -515,17 +545,19 @@ export default function TransferReviews() {
           'warning'
         )
       }
-      await loadAll()
+      await reloadAfterMutation(askedBefore)
     } catch (err) {
       toast(plainMessage(err, "Couldn't link the suggested pairs. Try again."), 'error')
-      await loadAll()
+      await reloadAfterMutation(askedBefore)
     } finally {
       setBusy(null)
     }
   }
 
   const handleScanExisting = async () => {
+    if (busy() !== null) return
     setBusy('scan')
+    let askedBefore = loadAsked
     try {
       const preview = await scanTransferReviews({ dryRun: true })
       if (preview.linked === 0 && preview.opened === 0) {
@@ -559,12 +591,13 @@ export default function TransferReviews() {
       })
       if (!confirmed) return
 
+      askedBefore = loadAsked
       const applied = await scanTransferReviews({ dryRun: false })
       toast(scanOutcomeLine(applied), 'success')
-      await loadAll()
+      await reloadAfterMutation(askedBefore)
     } catch (err) {
       toast(plainMessage(err, "Couldn't scan existing transactions. Try again."), 'error')
-      await loadAll()
+      await reloadAfterMutation(askedBefore)
     } finally {
       setBusy(null)
     }
@@ -638,8 +671,11 @@ export default function TransferReviews() {
           <div class={`${shell.card} ${shell.emptyCard}`} data-test-id="transfer-reviews-empty">
             <h2 class={shell.emptyTitle}>Nothing waiting to check</h2>
             <p class={shell.emptyCopy}>
-              Every transfer between your accounts is settled. You can run a scan to check older
-              imported transactions for unlinked pairs.
+              Every transfer between your accounts is settled.
+              <Writable>
+                {' '}
+                You can run a scan to check older imported transactions for unlinked pairs.
+              </Writable>
             </p>
             <div class={styles.emptyActions}>
               <Writable>
@@ -835,7 +871,7 @@ export default function TransferReviews() {
                               items={groupItems()}
                               all={{ account_id: group.account_id, as_of_date: group.as_of_date }}
                               onActed={() => {
-                                void loadAll()
+                                if (!inFlightLoad) void loadAll()
                               }}
                               testId="transfer-reviews-waiting-rows"
                             />
