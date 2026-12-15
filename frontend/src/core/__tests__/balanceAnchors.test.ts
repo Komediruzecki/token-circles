@@ -9,6 +9,7 @@ import {
   anchorsByAccount,
   anchorsInOrder,
   availableOf,
+  balanceAsOf,
   checkAnchorEdit,
   checkAnchorInput,
   checkAnchorList,
@@ -28,6 +29,7 @@ import {
   needsCheckConfirmation,
   openingAnchorDay,
   openingAnchorFor,
+  periodBalanceChange,
   rowEffects,
 } from '../../../../shared/balanceAnchors'
 import { computeBalanceDeltas } from '../storage/idb'
@@ -194,6 +196,112 @@ describe('the balance', () => {
     const receiver = anchorPeriods(anchors.get(SAVINGS)!, effectsOf([transfer], SAVINGS))
     expect(receiver[1]).toMatchObject({ computed: 50, drift: 0, rows: 0 })
     expect(computedBalance(anchors.get(SAVINGS)!, effectsOf([transfer], SAVINGS), 0)).toBe(150)
+  })
+})
+
+describe('balanceAsOf and periodBalanceChange', () => {
+  it('keeps exact starting-balance + row behavior for an account with no anchors', () => {
+    const rows = [
+      row({ amount: 100, date: '2025-02-10' }),
+      row({ amount: 0.1, date: '2025-03-04' }),
+      row({ amount: 0.2, date: '2025-03-05' }),
+      row({ type: 'income', amount: 50, date: '2025-04-01' }),
+    ]
+    const effects = effectsOf(rows, EVERYDAY)
+    expect(balanceAsOf([], effects, 1000, '2025-01-31')).toBe(1000)
+    expect(balanceAsOf([], effects, 1000, '2025-02-28')).toBe(900)
+    expect(String(balanceAsOf([], effects, 1000, '2025-03-31'))).toBe('899.7')
+    expect(periodBalanceChange([], effects, 1000, '2025-01-31', '2025-02-28')).toBe(-100)
+    expect(String(periodBalanceChange([], effects, 1000, '2025-02-28', '2025-03-31'))).toBe('-0.3')
+    expect(periodBalanceChange([], effects, 1000, '2025-03-31', '2025-04-30')).toBe(50)
+  })
+
+  it('includes balance-check drift inside a month without double-counting rows on or before the check', () => {
+    const anchors = anchorsInOrder([
+      anchor(1, EVERYDAY, '2025-03-01', 1000, { source: 'migrated' }),
+      anchor(2, EVERYDAY, '2025-03-20', 850, { source: 'you' }),
+    ])
+    const baseRows = [row({ amount: 100, date: '2025-03-05' })]
+    // Before first anchor returns opening balance -> Feb delta is 0 (no opening-balance spike).
+    expect(balanceAsOf(anchors, effectsOf(baseRows, EVERYDAY), 1000, '2025-02-28')).toBe(1000)
+    expect(balanceAsOf(anchors, effectsOf(baseRows, EVERYDAY), 1000, '2025-03-31')).toBe(850)
+    expect(
+      periodBalanceChange(anchors, effectsOf(baseRows, EVERYDAY), 1000, '2025-01-31', '2025-02-28')
+    ).toBe(0)
+    expect(
+      periodBalanceChange(anchors, effectsOf(baseRows, EVERYDAY), 1000, '2025-02-28', '2025-03-31')
+    ).toBe(-150)
+
+    // Adding rows on or before the Mar 20 check explains drift without changing end-of-month balance or delta.
+    const withEarlierRows = [
+      ...baseRows,
+      row({ amount: 20, date: '2025-03-10' }),
+      row({ amount: 10, date: '2025-03-20' }),
+    ]
+    expect(balanceAsOf(anchors, effectsOf(withEarlierRows, EVERYDAY), 1000, '2025-03-31')).toBe(850)
+    expect(
+      periodBalanceChange(
+        anchors,
+        effectsOf(withEarlierRows, EVERYDAY),
+        1000,
+        '2025-02-28',
+        '2025-03-31'
+      )
+    ).toBe(-150)
+
+    // Adding a row after the Mar 20 check moves both end-of-month balance and March delta.
+    const withLaterRow = [...withEarlierRows, row({ amount: 40, date: '2025-03-25' })]
+    expect(balanceAsOf(anchors, effectsOf(withLaterRow, EVERYDAY), 1000, '2025-03-31')).toBe(810)
+    expect(
+      periodBalanceChange(
+        anchors,
+        effectsOf(withLaterRow, EVERYDAY),
+        1000,
+        '2025-02-28',
+        '2025-03-31'
+      )
+    ).toBe(-190)
+  })
+
+  it('does not spike when a migrated opening anchor absorbs pre-migration balance drift', () => {
+    // Account had starting_balance 1000 but drifted to 1003 before migration; opening anchor is 1003.
+    const anchors = [anchor(1, EVERYDAY, '2025-03-01', 1003, { source: 'migrated' })]
+    const effects = effectsOf([row({ amount: 25, date: '2025-03-15' })], EVERYDAY)
+    expect(balanceAsOf(anchors, effects, 1000, '2025-02-28')).toBe(1003)
+    expect(periodBalanceChange(anchors, effects, 1000, '2025-02-28', '2025-03-31')).toBe(-25)
+  })
+
+  it('counts a cross-month transfer in the sender month on date and the receiver month on transfer_date', () => {
+    const transfer = row({
+      type: 'transfer',
+      amount: 200,
+      transfer_account_id: SAVINGS,
+      date: '2025-02-28',
+      transfer_date: '2025-03-02',
+    })
+    const senderEffects = effectsOf([transfer], EVERYDAY)
+    const receiverEffects = effectsOf([transfer], SAVINGS)
+
+    expect(periodBalanceChange([], senderEffects, 1000, '2025-01-31', '2025-02-28')).toBe(-200)
+    expect(periodBalanceChange([], receiverEffects, 500, '2025-01-31', '2025-02-28')).toBe(0)
+    expect(periodBalanceChange([], senderEffects, 1000, '2025-02-28', '2025-03-31')).toBe(0)
+    expect(periodBalanceChange([], receiverEffects, 500, '2025-02-28', '2025-03-31')).toBe(200)
+  })
+
+  it('telescopes cleanly across consecutive months with multiple checks', () => {
+    const anchors = anchorsInOrder([
+      anchor(1, EVERYDAY, '2025-02-15', 1000),
+      anchor(2, EVERYDAY, '2025-03-15', 1200),
+    ])
+    const effects = effectsOf(
+      [row({ amount: 50, date: '2025-02-20' }), row({ amount: 30, date: '2025-03-25' })],
+      EVERYDAY
+    )
+    const feb = periodBalanceChange(anchors, effects, 0, '2025-01-31', '2025-02-28')
+    const mar = periodBalanceChange(anchors, effects, 0, '2025-02-28', '2025-03-31')
+    expect(feb).toBe(-50)
+    expect(mar).toBe(220)
+    expect(feb + mar).toBe(computedBalance(anchors, effects, 0) - 1000)
   })
 })
 

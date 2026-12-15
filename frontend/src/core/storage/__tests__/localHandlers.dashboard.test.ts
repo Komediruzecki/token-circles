@@ -19,6 +19,7 @@ describe('localHandlers - dashboard', () => {
     await db.clear('transactions')
     await db.clear('categories')
     await db.clear('accounts')
+    await db.clear('account_anchors')
     await db.clear('budgets')
     await db.clear('goals')
     await db.clear('loans')

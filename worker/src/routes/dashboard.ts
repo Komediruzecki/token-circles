@@ -10,9 +10,17 @@ import {
   queryDataScopeSummary,
 } from '../category-exclusion';
 import { tagFilterClause, tagIdFromRequest } from '../tag-filter';
-import { balanceDeltasFor, baseAmount } from './transactions';
 import { internalTransferNettingSql } from '../cross-profile-netting';
 import { dueWithin, type ScheduledBill } from '../../../shared/billSchedule';
+import {
+  anchorsByAccount,
+  periodBalanceChange,
+  rowEffects,
+  type AnchorLike,
+  type LedgerRow,
+  type RowEffect,
+} from '../../../shared/balanceAnchors';
+import { toCents } from '../../../shared/money';
 
 // Port of backend/routes/dashboard.js — read-only aggregations over
 // transactions / accounts / budgets / bills. Every response object is built by
@@ -38,6 +46,7 @@ interface AccountRow {
   type: string;
   currency: string;
   balance: number | null;
+  starting_balance?: number | null;
 }
 
 // ── GET /api/dashboard ────────────────────────────────────────────────────────
@@ -169,38 +178,64 @@ dashboardRoutes.get('/api/dashboard', requireAuth, async (c) => {
   // Account balances.
   const accounts = await db.all<AccountRow>(
     c.env.DB,
-    `SELECT id, name, type, currency, balance FROM accounts WHERE profile_id IN (${inClause})`,
+    `SELECT id, name, type, currency, balance, starting_balance FROM accounts WHERE profile_id IN (${inClause})`,
     ...pids
   );
   const balance = accounts.reduce((sum, a) => sum + (a.balance || 0), 0);
 
-  // The change under Net Worth: how far the balances it sums moved in the month, by the rule that
-  // moves them (balanceDeltasFor) and on these accounts only. A transfer between two of them moves
-  // nothing, and neither does an entry that names no account. It was the month's income less
-  // spending set against the month before's, which is not a change in the sum.
+  // The change under Net Worth: how far the balances it sums moved in the month, by the same rule
+  // that computes each account's balance (shared/balanceAnchors.ts periodBalanceChange): anchors
+  // reset the balance on their day, rows after the active anchor move it, and each transfer leg
+  // counts on its own date. Rows for deleted accounts are left out.
   let momBalanceDelta: number | null = null;
   if (!windowed) {
-    const moved = await db.all<{
-      account_id: number | null;
-      transfer_account_id: number | null;
-      type: string | null;
-      amount: number;
-      amount_local: number | null;
-    }>(
-      c.env.DB,
-      `SELECT account_id, transfer_account_id, type, amount, amount_local FROM transactions WHERE profile_id IN (${inClause}) AND date >= ? AND date <= ? AND (account_id IS NOT NULL OR transfer_account_id IS NOT NULL)`,
-      ...pids,
-      startDate,
-      endDate
-    );
-    const owned = new Set(accounts.map((a) => a.id));
-    let sum = 0;
-    for (const row of moved) {
-      for (const [acc, d] of balanceDeltasFor(row, row.type, baseAmount(row))) {
-        if (owned.has(acc)) sum += d;
+    if (accounts.length === 0) {
+      momBalanceDelta = 0;
+    } else {
+      const [anchors, moved] = await Promise.all([
+        db.all<AnchorLike>(
+          c.env.DB,
+          `SELECT id, account_id, as_of_date, balance, source
+             FROM account_anchors
+            WHERE profile_id IN (${inClause})
+            ORDER BY as_of_date, id`,
+          ...pids
+        ),
+        db.all<LedgerRow>(
+          c.env.DB,
+          `SELECT account_id, transfer_account_id, type, amount, amount_local, date, transfer_date
+             FROM transactions
+            WHERE profile_id IN (${inClause})
+              AND (date <= ? OR (transfer_date IS NOT NULL AND transfer_date != '' AND transfer_date <= ?))
+              AND (account_id IS NOT NULL OR transfer_account_id IS NOT NULL)`,
+          ...pids,
+          endDate,
+          endDate
+        ),
+      ]);
+      const anchorsMap = anchorsByAccount(anchors);
+      const effectsByAccount = new Map<number, RowEffect[]>();
+      const owned = new Set(accounts.map((a) => a.id));
+      for (const row of moved) {
+        for (const effect of rowEffects(row)) {
+          if (!owned.has(effect.accountId)) continue;
+          const list = effectsByAccount.get(effect.accountId);
+          if (list) list.push(effect);
+          else effectsByAccount.set(effect.accountId, [effect]);
+        }
       }
+      let sum = 0;
+      for (const acct of accounts) {
+        sum += periodBalanceChange(
+          anchorsMap.get(acct.id) ?? [],
+          effectsByAccount.get(acct.id) ?? [],
+          acct.starting_balance ?? 0,
+          prevEndDate,
+          endDate
+        );
+      }
+      momBalanceDelta = toCents(sum);
     }
-    momBalanceDelta = Math.round(sum * 100) / 100;
   }
 
   // Upcoming bills: the active ones that fall due from today through the next 30 days, by the one

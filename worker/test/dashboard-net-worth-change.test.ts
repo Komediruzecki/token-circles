@@ -19,7 +19,7 @@ const GONE = 8699;
 let cookie = '';
 
 beforeEach(async () => {
-  for (const table of ['transactions', 'accounts']) {
+  for (const table of ['account_anchors', 'transactions', 'accounts']) {
     await env.DB.prepare(`DELETE FROM ${table} WHERE profile_id = ?`).bind(PROFILE).run();
   }
   await env.DB.prepare('DELETE FROM profiles WHERE id = ?').bind(PROFILE).run();
@@ -60,5 +60,65 @@ describe('the change under Net Worth', () => {
     const body = (await res.json()) as { balance: number; momBalanceDelta: number | null };
     expect(body.balance).toBe(999.7);
     expect(body.momBalanceDelta).toBe(-0.3);
+  });
+
+  it('includes balance-check drift inside the month and does not double-count rows on or before the check', async () => {
+    const authHeaders = {
+      Cookie: cookie,
+      'X-Profile-Id': String(PROFILE),
+      'Content-Type': 'application/json',
+    };
+    await expenseOn(GIRO, 100, '2025-03-05');
+    // Save a balance check of 850 on 2025-03-20 (computed 900 -> drift -50).
+    const anchorRes = await SELF.fetch(`https://example.com/api/accounts/${GIRO}/anchors`, {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({ as_of_date: '2025-03-20', balance: 850, source: 'you' }),
+    });
+    expect(anchorRes.status).toBe(201);
+
+    const checkMonth = async (m: number) => {
+      const res = await SELF.fetch(`https://example.com/api/dashboard?month=${m}&year=2025`, {
+        headers: { Cookie: cookie, 'X-Profile-Id': String(PROFILE) },
+      });
+      expect(res.status).toBe(200);
+      return (await res.json()) as { balance: number; momBalanceDelta: number | null };
+    };
+
+    // Feb has no false spike from the migrated opening anchor; Mar reflects -100 expense and -50 drift.
+    expect(await checkMonth(2)).toMatchObject({ momBalanceDelta: 0 });
+    expect(await checkMonth(3)).toMatchObject({ balance: 850, momBalanceDelta: -150 });
+
+    // Adding an expense on or before the Mar 20 check explains drift without changing balance or Mar delta.
+    await expenseOn(GIRO, 20, '2025-03-10');
+    await expenseOn(GIRO, 10, '2025-03-20');
+    expect(await checkMonth(3)).toMatchObject({ balance: 850, momBalanceDelta: -150 });
+
+    // Adding an expense after the Mar 20 check reduces end-of-month balance and Mar delta.
+    await expenseOn(GIRO, 40, '2025-03-25');
+    expect(await checkMonth(3)).toMatchObject({ momBalanceDelta: -190 });
+  });
+
+  it('counts a cross-month transfer arriving in the current month on its transfer_date', async () => {
+    const SAVINGS = 8602;
+    await env.DB.prepare(
+      "INSERT INTO accounts (id, profile_id, name, type, currency, balance, starting_balance) VALUES (?, ?, 'Savings', 'savings', 'EUR', 700, 500)"
+    )
+      .bind(SAVINGS, PROFILE)
+      .run();
+    await env.DB.prepare(
+      "INSERT INTO transactions (profile_id, description, amount, amount_local, currency, type, date, transfer_date, account_id, transfer_account_id) VALUES (?, 'Move', 200, 200, 'EUR', 'transfer', '2025-02-28', '2025-03-02', ?, ?)"
+    )
+      .bind(PROFILE, GIRO, SAVINGS)
+      .run();
+
+    const febRes = await SELF.fetch('https://example.com/api/dashboard?month=2&year=2025', {
+      headers: { Cookie: cookie, 'X-Profile-Id': String(PROFILE) },
+    });
+    const marRes = await SELF.fetch('https://example.com/api/dashboard?month=3&year=2025', {
+      headers: { Cookie: cookie, 'X-Profile-Id': String(PROFILE) },
+    });
+    expect(((await febRes.json()) as { momBalanceDelta: number }).momBalanceDelta).toBe(-200);
+    expect(((await marRes.json()) as { momBalanceDelta: number }).momBalanceDelta).toBe(200);
   });
 });
