@@ -71,6 +71,9 @@ export default defineConfig(
       'import-x/no-named-as-default-member': 'off',
       'import-x/namespace': 'off',
       'import-x/default': 'off',
+      // Added to import-x recommended in 4.19.0; triggers the typescript resolver,
+      // which is not installed (TS checks imports directly, see import-x/no-unresolved below).
+      'import-x/no-self-import': 'off',
 
       // Turned off for eslint@9.39.0
       // @see https://github.com/eslint/eslint/issues/20272
