@@ -3,6 +3,7 @@
  * cross-profile Borrowed / Reimbursements transfers, and "Who owes whom" balances.
  */
 import { createEffect, createMemo, createSignal, For, on, Show } from 'solid-js'
+import { formatMoment } from '../../../shared/dateFormat'
 import { isProfileVisibility, PROFILE_VISIBILITIES } from '../../../shared/householdSchema'
 import { formatCurrency, formatDate, getLocalCurrency, toast } from '../core/api'
 import { apiFetch } from '../core/apiFetch'
@@ -11,6 +12,7 @@ import { showConfirm } from '../core/confirmStore'
 import { entityVersion } from '../core/dataVersions'
 import { getStorageMode } from '../core/storage/storageFactory'
 import { useSheetViewport } from '../core/visualViewport'
+import { refreshActivityFeeds } from '../features/dashboardRedesign/activityStore'
 import { dialogFocus } from '../utils/dialogFocus'
 import { localToday } from '../utils/period'
 import styles from './HouseholdManager.module.css'
@@ -20,6 +22,7 @@ import type {
   InterProfileDebt,
 } from '../../../shared/crossProfileTransfer'
 import type { ProfileVisibility } from '../../../shared/householdSchema'
+import type { IncomingHouseholdInvite } from '../features/dashboardRedesign/activityStore'
 
 interface HouseholdMember {
   user_id: number
@@ -110,11 +113,10 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
 
   // ── Multi-user households (cloud mode) ──
   const [households, setHouseholds] = createSignal<HouseholdSummary[]>([])
+  const [incomingInvites, setIncomingInvites] = createSignal<IncomingHouseholdInvite[]>([])
   const [newHouseholdName, setNewHouseholdName] = createSignal('')
   const [inviteEmails, setInviteEmails] = createSignal<Record<number, string>>({})
   const [inviteRoles, setInviteRoles] = createSignal<Record<number, 'member' | 'admin'>>({})
-  const [issuedToken, setIssuedToken] = createSignal<{ email: string; token: string } | null>(null)
-  const [acceptToken, setAcceptToken] = createSignal('')
   const [busy, setBusy] = createSignal(false)
 
   const inviteEmailFor = (hid: number) => inviteEmails()[hid] ?? ''
@@ -144,14 +146,25 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
 
   const loadHouseholds = async () => {
     if (!isCloud()) return
-    try {
-      const res = await apiFetch('/api/households', { credentials: 'include' })
-      if (res.ok) {
-        const data = (await res.json()) as HouseholdSummary[]
+    const [householdsRes, incomingRes] = await Promise.allSettled([
+      apiFetch('/api/households', { credentials: 'include' }),
+      apiFetch('/api/households/invites/incoming', { credentials: 'include' }),
+    ])
+    if (householdsRes.status === 'fulfilled' && householdsRes.value.ok) {
+      try {
+        const data = (await householdsRes.value.json()) as HouseholdSummary[]
         setHouseholds(Array.isArray(data) ? data : [])
+      } catch {
+        /* non-critical */
       }
-    } catch {
-      /* non-critical */
+    }
+    if (incomingRes.status === 'fulfilled' && incomingRes.value.ok) {
+      try {
+        const data = (await incomingRes.value.json()) as IncomingHouseholdInvite[]
+        setIncomingInvites(Array.isArray(data) ? data : [])
+      } catch {
+        /* non-critical */
+      }
     }
   }
 
@@ -203,7 +216,12 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
 
   createEffect(
     on(
-      [getProfileVersion, () => entityVersion('transactions'), () => props.profiles.length],
+      [
+        getProfileVersion,
+        () => entityVersion('transactions'),
+        () => entityVersion('households'),
+        () => props.profiles.length,
+      ],
       () => {
         void loadHouseholds()
         void loadBalances()
@@ -255,6 +273,7 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
 
   const handleCreateHousehold = async (e: Event) => {
     e.preventDefault()
+    if (busy()) return
     const name = newHouseholdName().trim()
     if (!name) return
     setBusy(true)
@@ -280,6 +299,7 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
 
   const handleSendInvite = async (householdId: number, e: Event) => {
     e.preventDefault()
+    if (busy()) return
     const email = inviteEmailFor(householdId).trim()
     if (!email) return
     setBusy(true)
@@ -292,46 +312,90 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
       })
       const data = (await res.json().catch(() => ({}))) as {
         error?: string
-        token?: string
         invited_email?: string
+        email_sent?: boolean
       }
       if (!res.ok) {
-        toast(data.error || 'Could not create invite', 'error')
+        toast(data.error || 'Could not send invite', 'error')
         return
       }
       setInviteEmailFor(householdId, '')
-      if (data.token) {
-        setIssuedToken({ email: data.invited_email || email, token: data.token })
+      const targetEmail = data.invited_email || email
+      if (data.email_sent) {
+        toast(`Invite emailed to ${targetEmail}`, 'success')
+      } else {
+        toast(
+          `Invite saved for ${targetEmail}, but the email could not be sent right now. Let them know they can accept it after signing in.`,
+          'warning'
+        )
       }
-      toast('Household invite created', 'success')
       await loadHouseholds()
     } finally {
       setBusy(false)
     }
   }
 
-  const handleAcceptInvite = async (e: Event) => {
-    e.preventDefault()
-    const token = acceptToken().trim()
-    if (!token) return
+  const handleRespondIncomingInvite = async (
+    invite: IncomingHouseholdInvite,
+    decision: 'accept' | 'decline'
+  ) => {
+    if (busy()) return
     setBusy(true)
     try {
-      const res = await apiFetch('/api/households/invites/accept', {
+      const res = await apiFetch(`/api/households/invites/${invite.id}/${decision}`, {
         method: 'POST',
         credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ token }),
       })
       const data = (await res.json().catch(() => ({}))) as { error?: string }
       if (!res.ok) {
-        toast(data.error || 'Could not accept invite', 'error')
+        toast(data.error || `Could not ${decision} invite`, 'error')
         return
       }
-      setAcceptToken('')
-      toast('Joined household', 'success')
+      toast(
+        decision === 'accept'
+          ? `Joined "${invite.household_name}"`
+          : `Declined invite to "${invite.household_name}"`,
+        'success'
+      )
       await loadHouseholds()
-      props.onProfilesChanged?.()
-      bumpProfileVersion()
+      void refreshActivityFeeds()
+      if (decision === 'accept') {
+        props.onProfilesChanged?.()
+        bumpProfileVersion()
+      }
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const handleRevokeInvite = async (
+    householdId: number,
+    householdName: string,
+    invite: HouseholdInvite
+  ) => {
+    if (busy()) return
+    const confirmed = await showConfirm(
+      `Revoke the pending invite for ${invite.invited_email} to join "${householdName}"?`,
+      {
+        danger: true,
+        confirmText: 'Revoke',
+      }
+    )
+    if (!confirmed) return
+    if (busy()) return
+    setBusy(true)
+    try {
+      const res = await apiFetch(`/api/households/${householdId}/invites/${invite.id}`, {
+        method: 'DELETE',
+        credentials: 'include',
+      })
+      const data = (await res.json().catch(() => ({}))) as { error?: string }
+      if (!res.ok) {
+        toast(data.error || 'Could not revoke invite', 'error')
+        return
+      }
+      toast(`Revoked invite for ${invite.invited_email}`, 'success')
+      await loadHouseholds()
     } finally {
       setBusy(false)
     }
@@ -578,6 +642,49 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
             </div>
           </div>
 
+          <Show when={incomingInvites().length > 0}>
+            <div class={styles.subHeading}>Pending invitations</div>
+            <div class={styles.list} data-test-id="household-incoming-invites">
+              <For each={incomingInvites()}>
+                {(inv) => (
+                  <div class={styles.listRow} data-test-id={`household-incoming-invite-${inv.id}`}>
+                    <div>
+                      <div>
+                        <strong>{inv.household_name}</strong>{' '}
+                        <span class={styles.roleBadge}>{inv.role}</span>
+                      </div>
+                      <div class={styles.muted}>
+                        Invited by {inv.invited_by_label} · Expires {formatMoment(inv.expires_at)}
+                      </div>
+                    </div>
+                    <div class={styles.inlineForm}>
+                      <button
+                        type="button"
+                        class={styles.btnPrimary}
+                        disabled={busy()}
+                        aria-label={`Accept invite to ${inv.household_name}`}
+                        data-test-id={`household-incoming-accept-${inv.id}`}
+                        onClick={() => void handleRespondIncomingInvite(inv, 'accept')}
+                      >
+                        Accept
+                      </button>
+                      <button
+                        type="button"
+                        class={styles.btnSecondary}
+                        disabled={busy()}
+                        aria-label={`Decline invite to ${inv.household_name}`}
+                        data-test-id={`household-incoming-decline-${inv.id}`}
+                        onClick={() => void handleRespondIncomingInvite(inv, 'decline')}
+                      >
+                        Decline
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </For>
+            </div>
+          </Show>
+
           <form class={styles.inlineForm} onSubmit={(e) => void handleCreateHousehold(e)}>
             <input
               type="text"
@@ -595,27 +702,6 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
               data-test-id="household-create-submit"
             >
               Create household
-            </button>
-          </form>
-
-          <div class={styles.subHeading}>Accept an invite token</div>
-          <form class={styles.inlineForm} onSubmit={(e) => void handleAcceptInvite(e)}>
-            <input
-              type="text"
-              class={`${styles.input} ${styles.inputGrow}`}
-              aria-label="Household invite token"
-              placeholder="Paste invite token"
-              value={acceptToken()}
-              onInput={(e) => setAcceptToken(e.currentTarget.value)}
-              data-test-id="household-accept-token"
-            />
-            <button
-              type="submit"
-              class={styles.btnSecondary}
-              disabled={busy() || !acceptToken().trim()}
-              data-test-id="household-accept-submit"
-            >
-              Join household
             </button>
           </form>
 
@@ -705,22 +791,51 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
                         disabled={busy() || !inviteEmailFor(h.id).trim()}
                         data-test-id="household-invite-submit"
                       >
-                        Create invite
+                        Send invite
                       </button>
                     </form>
+                    <p class={styles.inviteHint}>
+                      We email them a notification with no secret link. They sign in with this email
+                      address to accept inside Token Circles.
+                    </p>
+
+                    <Show when={h.pending_invites.length > 0}>
+                      <div class={styles.subHeading}>Pending invites</div>
+                      <div class={styles.list} data-test-id={`household-pending-invites-${h.id}`}>
+                        <For each={h.pending_invites}>
+                          {(inv) => (
+                            <div
+                              class={styles.listRow}
+                              data-test-id={`household-pending-invite-${inv.id}`}
+                            >
+                              <div>
+                                <div>
+                                  <strong>{inv.invited_email}</strong>{' '}
+                                  <span class={styles.roleBadge}>{inv.role}</span>
+                                </div>
+                                <div class={styles.muted}>
+                                  Expires {formatMoment(inv.expires_at)}
+                                </div>
+                              </div>
+                              <button
+                                type="button"
+                                class={styles.btnDanger}
+                                disabled={busy()}
+                                aria-label={`Revoke invite for ${inv.invited_email}`}
+                                data-test-id={`household-revoke-invite-${inv.id}`}
+                                onClick={() => void handleRevokeInvite(h.id, h.name, inv)}
+                              >
+                                Revoke
+                              </button>
+                            </div>
+                          )}
+                        </For>
+                      </div>
+                    </Show>
                   </Show>
                 </div>
               )}
             </For>
-
-            <Show when={issuedToken()}>
-              {(tok) => (
-                <div class={styles.tokenBanner} data-test-id="household-issued-token">
-                  Share this one-time invite token with <strong>{tok().email}</strong>:
-                  <code class={styles.tokenCode}>{tok().token}</code>
-                </div>
-              )}
-            </Show>
 
             <Show when={ownedProfiles().length > 0}>
               <div class={styles.subHeading}>Profile visibility</div>
