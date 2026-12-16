@@ -41,7 +41,7 @@ export async function setInsets(page: Page, insets: Insets) {
 }
 
 /**
- * Opens the app with the gate open, on the first document only: a reload keeps what the page
+ * Opens the app with clean rail state, on the first document only: a reload keeps what the page
  * stored itself. Waits for the shell's main, not for the rail, which may be held back.
  */
 export async function openGate(

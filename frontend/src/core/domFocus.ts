@@ -31,9 +31,9 @@ const NON_ENTRY_INPUT_TYPES = new Set([
 export interface EditableTargetOptions {
   /**
    * Count the resting controls above as editable too. Set this when the guarded key is one
-   * those controls drive natively: ←/→ slide a `<input type="range">` — RangeField, on the
-   * Retirement Planner — and would move a radio group's selection, so a global arrow handler
-   * has to stand down for them even though nothing is being typed.
+   * those controls drive natively: ←/→ slide a `<input type="range">` (the sliders on
+   * Retirement and the calculators) and would move a radio group's selection, so a global
+   * arrow handler has to stand down for them even though nothing is being typed.
    *
    * Note this widens to EVERY input type, not only the arrow-driven ones. That is deliberate
    * for now: it is exactly the `tagName === 'INPUT'` behaviour the arrow handler shipped with,

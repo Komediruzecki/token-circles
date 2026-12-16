@@ -6,7 +6,7 @@ import { gotoServerless } from './test-helpers'
  * Tests that the page loads without full page reloads on filter changes
  * and that the monthly savings card is present.
  *
- * Structural assertions target stable `data-test-id` hooks in Analytics.tsx rather than
+ * Structural assertions target stable `data-test-id` hooks in AnalyticsRedesign.tsx rather than
  * user-visible copy or CSS-module class fragments (`[class*="statLabel"]`), which change with
  * design/wording. See tests/README.md for the test-id convention. These tests run in serverless
  * mode, where the app auto-seeds demo data (transactions from 2000 to the current year) on first

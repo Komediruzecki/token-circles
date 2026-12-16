@@ -1,5 +1,5 @@
 /**
- * The Orbit rail on a phone (brand redesign, behind core/redesignGate.ts): at 768 px and under the
+ * The Orbit rail on a phone (brand redesign): at 768 px and under the
  * rail's column is a drawer, the open layout at 304 px, off screen until the shell's
  * `Toggle sidebar` button opens it. Whatever holds the column slides: the rail, the placeholder
  * while its chunk loads (RailHeld), or the failed column. Each says so as `data-drawer` ('open' or
@@ -15,9 +15,8 @@
  * under the band and never under the toggle.
  *
  * In the app's entry, as RailFailed is: the drawer works while the rail's chunk loads and after it
- * failed. A production build with the gate closed has none of it, since App draws it only where the
- * gate can open (REDESIGN_CAN_OPEN), and only railState, the store and the scroll lock come in with
- * it, nothing of the rail's chunk.
+ * failed. Only railState, the store and the scroll lock come in with it, nothing of the rail's
+ * chunk.
  */
 import { createEffect, createSignal, on, onCleanup, onMount, Show } from 'solid-js'
 import { getIsQuickAddOpen, getSidebarCollapsed, setSidebarCollapsed } from '../../core/appStore'

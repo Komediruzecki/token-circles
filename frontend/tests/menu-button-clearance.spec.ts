@@ -3,9 +3,8 @@
  * clears it only at the top of the page, so a section scrolled to the top with
  * `scrollIntoView({ block: 'start' })`, a fragment or an element taking focus landed with its
  * heading under the button. On main that is Tags' "Add rule" / "N rules" button, which scrolls the
- * Rules divider (`#tags-sec-rules`) to the top; SectionRail does the same, but only shows from
- * 1280 px. The root's `scroll-padding-top` (Layout.module.css) keeps whatever lands at the top
- * below the button.
+ * Rules divider (`#tags-sec-rules`) to the top. The root's `scroll-padding-top`
+ * (Layout.module.css) keeps whatever lands at the top below the button.
  *
  * At 390, a phone, and at 700, where the button still shows: a 640 px breakpoint would miss it.
  * Local-first, so it needs no account; the tag is made in the page.

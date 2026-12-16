@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 import { openGate, waitForApp } from './orbit-add-helpers'
 
 /**
- * Redesigned Dashboard shell (PR 1, behind core/redesignGate.ts).
+ * Redesigned Dashboard shell (PR 1).
  * Checks header row counts at 1440, 1280, 1024 and 390 px, 92 px right clearance from 769 px up,
  * zero horizontal scroll, focus persistence, arrow-key isolation from period stepping, and
  * required data-test-id / data-tour hooks.

@@ -1,5 +1,5 @@
 /**
- * Redesigned Accounts page (Pillar A of Wave-2 redesign, behind core/redesignGate.ts).
+ * Redesigned Accounts page (Pillar A of Wave-2 redesign).
  *
  * - Sticky top gradient header (useStickyHeader + stickyPeriodBar) with roving tabIndex type
  *   filter pills, desktop inline filter input / mobile 44px expandable search icon toggle, and
@@ -978,7 +978,7 @@ export default function AccountsRedesign() {
         )}
       </Show>
 
-      {/* Add / Edit Account Modal (exact field & validation parity with legacy Accounts.tsx) */}
+      {/* Add / Edit Account Modal */}
       <Show when={modalMode() !== null}>
         <div
           data-test-id={modalMode() === 'edit' ? 'edit-account-modal' : 'add-account-modal'}

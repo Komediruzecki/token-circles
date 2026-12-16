@@ -1,7 +1,7 @@
 /**
  * The holdings of the profiles a household read covers, `GET /api/portfolio/holdings`, read once
- * per portfolio write for everyone on the page who needs them: the Dashboard's portfolio list
- * (components/Dashboard/OverviewDeck.tsx) and the circles (core/guidance.ts) both do, and each
+ * per portfolio write for everyone on the page who needs them: the Dashboard's Wealth view
+ * (features/dashboardRedesign/WealthView.tsx) and the circles (core/guidance.ts) both do, and each
  * asking for itself sent the request twice (`sharedRead` in core/dataVersions.ts).
  *
  * Household scope, so the list covers every selected profile; a reader that wants one profile's

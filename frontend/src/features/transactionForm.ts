@@ -1,7 +1,8 @@
 /**
  * The Transactions form, written down once: its values, the check it runs before it sends, the
- * body it sends, and the words it says. The page (features/Transactions.tsx) builds the form
- * from these with the kit and owns what is only the page's: the tags, the receipt, the dialog.
+ * body it sends, and the words it says. The page (transactionsRedesign/TransactionsRedesign.tsx)
+ * builds the form from these with the kit and owns what is only the page's: the tags, the
+ * receipt, the drawer.
  *
  * The check is the one both runtimes run (shared/transactionSchema.ts), so an amount of zero or a
  * transfer to the account the money comes from is caught here, in the words either runtime would

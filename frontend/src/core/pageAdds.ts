@@ -1,6 +1,6 @@
 /**
  * pageAdds — what each page lets a person add from the add button at the bottom right (brand
- * redesign, behind core/redesignGate.ts; drawn by components/OrbitAdd).
+ * redesign; drawn by components/OrbitAdd).
  *
  * Plain data and pure functions, no framework and no markup, so another client (a phone app) can
  * read the same list.

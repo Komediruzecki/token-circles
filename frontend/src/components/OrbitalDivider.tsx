@@ -5,8 +5,8 @@
  * instead of cards glued together.
  *
  * The arc draws itself in and the planets drift into place the first time the divider
- * scrolls into view (disabled under prefers-reduced-motion). Give it an `id` and list it
- * in a <SectionRail/> to make the section jumpable.
+ * scrolls into view (disabled under prefers-reduced-motion). Give it an `id` to make the
+ * section a link target.
  */
 import { onCleanup, onMount, Show } from 'solid-js'
 import InfoTip from './InfoTip'
@@ -15,7 +15,7 @@ import type { JSX } from 'solid-js'
 
 interface OrbitalDividerProps {
   label: string
-  /** Anchor id — SectionRail scrolls to it (scroll-margin is built in). */
+  /** Anchor id for a link or a scroll to the section (scroll-margin is built in). */
   id?: string
   /** Small muted note after the label (a count, a monthly total, …). */
   meta?: string

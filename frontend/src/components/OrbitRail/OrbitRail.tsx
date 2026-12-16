@@ -1,8 +1,7 @@
 /**
- * The Orbit rail (brand redesign, phase one; behind core/redesignGate.ts): the app's navigation
- * as one column of tokens down the left edge. App renders it in place of the old sidebar block
- * when the gate is open, at every width: on a phone it is the drawer (RailDrawer.tsx), the open
- * layout at 304 px with 44 px rows, off screen until the toggle opens it.
+ * The Orbit rail (brand redesign, phase one): the app's navigation as one column of tokens down
+ * the left edge. App renders it at every width: on a phone it is the drawer (RailDrawer.tsx), the
+ * open layout at 304 px with 44 px rows, off screen until the toggle opens it.
  *
  * Three layouts (railState.ts), each with main offset by the rail's width (Layout.module.css):
  * - 'rail', 76 px: a token's label opens as a pill on hover or focus; a group opens a flyout on

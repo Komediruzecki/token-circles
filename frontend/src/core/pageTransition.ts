@@ -1,5 +1,5 @@
 /**
- * Redesigned page transition (DESIGN.md section 8, behind core/redesignGate.ts).
+ * Redesigned page transition (DESIGN.md section 8).
  *
  * One circle wipe from the destination's rail token through the same-document View Transitions
  * API: 320 ms (--motion-slow, --ease-standard) with a 1.5 px --sidebar-accent edge line fading

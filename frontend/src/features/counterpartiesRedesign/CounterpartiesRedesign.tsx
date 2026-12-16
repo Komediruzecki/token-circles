@@ -1,5 +1,5 @@
 /**
- * Redesigned Counterparties page (Wave-3d, behind core/redesignGate.ts in router.tsx).
+ * Redesigned Counterparties page (Wave-3d).
  *
  * - Sticky top gradient header (useStickyHeader + stickyPeriodBar) with PageTitle,
  *   roving-tabIndex view switcher pills (Overview | People & Orgs | Shops),

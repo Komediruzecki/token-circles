@@ -2,7 +2,7 @@ import type { Locator, Page } from '@playwright/test'
 
 /**
  * Shared by rail-loading.spec.ts (the dev server) and rail-build.spec.ts (a real build): how the
- * Orbit rail arrives with the gate open.
+ * Orbit rail arrives.
  */
 
 /** The rail's module: the dev server's source file, or a build's chunk. */

@@ -1,9 +1,8 @@
 /**
  * Lightweight app-wide state for the lifted Search, Activity (notifications), and Profile panels.
  *
- * Kept intentionally free of heavy panel/store imports so App.tsx can reference it under
- * REDESIGN_CAN_OPEN without pulling SearchPanel, ActivityPanel, ProfilePanel, or activityStore into
- * a closed-gate production entry bundle (scripts/check-production-entry.mjs).
+ * Kept free of heavy panel/store imports so App.tsx can reference it without pulling SearchPanel,
+ * ActivityPanel, ProfilePanel, or activityStore into the entry bundle.
  */
 import { createSignal } from 'solid-js'
 import { setPage } from './appStore'

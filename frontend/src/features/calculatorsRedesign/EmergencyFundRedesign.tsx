@@ -1,5 +1,5 @@
 /**
- * Redesigned Emergency Fund calculator (Wave-3c, behind core/redesignGate.ts in router.tsx).
+ * Redesigned Emergency Fund calculator (Wave-3c).
  *
  * - Reactive base currency via getLocalCurrency() everywhere (fixes 4 hardcoded 'EUR' bugs).
  * - Preserves refetchOnActive('emergency', ...) from /api/calculator/emergency-fund and offers

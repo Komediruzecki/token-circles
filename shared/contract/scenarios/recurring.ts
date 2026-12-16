@@ -5,7 +5,10 @@ import { expectOk, scenario } from '../types';
 import type { ContractApi, Expect, Json } from '../types';
 import { account } from './accounts';
 
-/** The body the Recurring section's form saves (components/RecurringSection.tsx, handleSave). */
+/**
+ * The body the Recurring form saves (features/recurringForm.ts, recurringBody), drawn in
+ * features/transactionsRedesign/RecurringStrip.tsx.
+ */
 export function ruleForm(fields: Record<string, unknown> = {}) {
   return {
     description: 'Rent',

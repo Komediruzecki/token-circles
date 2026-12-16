@@ -332,7 +332,7 @@
   color: var(--text);
 }
 
-/* The line on each account card (Accounts.tsx). */
+/* The line on each account card. No shipped component uses this class now. */
 .card-line {
   display: flex;
   flex-wrap: wrap;

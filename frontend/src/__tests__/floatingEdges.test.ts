@@ -50,7 +50,7 @@ const FLOATING: ReadonlyArray<readonly [file: string, selector: string, what: st
 ]
 
 /**
- * The Orbit rail's own floating surfaces (the redesign, behind core/redesignGate.ts): a token's
+ * The Orbit rail's own floating surfaces (the redesign): a token's
  * label pill, a group's flyout and the profile popover, and the add fan's chip labels, drawn as the
  * rail's pills are. They open from the navy rail, or the add button, over the page, so they are
  * painted

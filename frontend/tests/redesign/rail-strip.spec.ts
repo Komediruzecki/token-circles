@@ -3,7 +3,7 @@ import { openGate, PORTRAIT_INSETS, railBox, shell, toggle } from './rail-phone-
 import type { Locator, Page } from '@playwright/test'
 
 /**
- * A phone's top strip, with the gate open: the `Toggle sidebar` button sits in a band of its own,
+ * A phone's top strip: the `Toggle sidebar` button sits in a band of its own,
  * 44 px under the top safe area, on the page's ground with a hairline under it, so the page scrolls
  * under the band and never under the toggle. Beside the toggle the band names the page once the
  * page's own title has gone under it. Phones held upright, touch, notched and not.

@@ -108,7 +108,8 @@ than once, and all four look correct in a diff:
   caret, so the field cannot be emptied and cannot hold a decimal — use `NumberField`
 - an unrounded derived number fails HTML5 `step` validation and silently blocks the whole
   form from saving — round where the number is produced
-- `<input type="month">` makes users click back one year at a time — use `MonthPicker`
+- `<input type="month">` makes users click back one year at a time: use a month and a year
+  `<select>` (see the solid-forms skill, section 4)
 
 ## Pull Request Guidelines
 

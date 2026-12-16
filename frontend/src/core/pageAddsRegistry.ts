@@ -12,8 +12,6 @@ import type { PageAdd, PageAddRuns, PageWithAdds } from './pageAdds'
 
 type Runs = { readonly [id: string]: (() => void) | undefined }
 
-// Made with a pure call: a production build with the gate closed registers nothing (every page
-// tests REDESIGN_CAN_OPEN first), and drops this file.
 const registry = /* @__PURE__ */ createSignal<ReadonlyMap<PageName, Runs>>(new Map())
 
 /**

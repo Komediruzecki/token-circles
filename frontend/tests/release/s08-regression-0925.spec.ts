@@ -164,7 +164,7 @@ for (const [pass, test] of both) {
       const after = `zz-after${m.suffix}`
       const goal = `zz-named${m.suffix}`
       const categoryId = await arrangeCategory(m, before)
-      // The body the Goals form posts for a goal linked to a category (Goals.tsx handleSubmit).
+      // The body the Goals form posts for a goal linked to a category (goalForm.ts, goalBody).
       await m.api('/api/savings-goals', {
         method: 'POST',
         body: {

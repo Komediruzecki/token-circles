@@ -3,7 +3,7 @@ import { CIRCLE_NAMES } from '../../../shared/guidance/circles'
 import { openGate, waitForApp } from './orbit-add-helpers'
 
 /**
- * Redesigned Dashboard Wealth, Progress, and Header Panels (PR 6, behind core/redesignGate.ts).
+ * Redesigned Dashboard Wealth, Progress, and Header Panels (PR 6).
  * Verifies savings-gauge hooks in Wealth, real CIRCLE_NAMES and 34 ACHIEVEMENTS with zero
  * "points"/"level" copy in Progress, keyboard open/close of panels, no bell dot, and panel
  * non-overlap with the add button at 1440x700 and 390x664.

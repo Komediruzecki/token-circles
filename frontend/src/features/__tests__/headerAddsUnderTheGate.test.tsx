@@ -28,8 +28,8 @@ interface PageCase {
   /** The header add, found in the page. */
   readonly add: (host: HTMLElement) => Element | null
   /**
-   * What shows once the page's first answers are in, for an empty profile. With the gate closed
-   * the header add is there by then, so its absence after this sign means something.
+   * What shows once the page's first answers are in, for an empty profile. With the add button's
+   * chunk failed the header add is there by then, so its absence after this sign means something.
    */
   readonly drawn: (host: HTMLElement) => boolean
 }

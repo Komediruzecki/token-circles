@@ -1,5 +1,5 @@
 /**
- * The add button at the bottom right and its fan (brand redesign, behind core/redesignGate.ts), in
+ * The add button at the bottom right and its fan (brand redesign), in
  * place of the floating quick-add button. A chunk of its own: see lazyOrbitAdd.ts.
  *
  * On a page with adds of its own (core/pageAdds.ts) the button is "Add". A press opens the fan:

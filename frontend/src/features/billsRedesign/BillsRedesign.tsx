@@ -1,5 +1,5 @@
 /**
- * Redesigned Bills & Subscriptions page (Wave-3b, behind core/redesignGate.ts).
+ * Redesigned Bills & Subscriptions page (Wave-3b).
  *
  * - Default unified Overview tab (Overview | Subscriptions N | Bills N | Calendar) so users
  *   with subscriptions and 0 regular bills never land on an empty void.

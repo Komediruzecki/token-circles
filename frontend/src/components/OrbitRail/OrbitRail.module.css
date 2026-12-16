@@ -1,5 +1,5 @@
 /*
- * The Orbit rail (brand redesign, phase one; behind core/redesignGate.ts). One column of tokens
+ * The Orbit rail (brand redesign, phase one). One column of tokens
  * down the left edge, in three layouts set on the root as data-layout:
  *   rail       76 px, 40 px tokens, a label pill on hover or focus, groups open as flyouts
  *   captioned  96 px, 44 px tokens over a 12 px caption, no hover, a tap opens a group

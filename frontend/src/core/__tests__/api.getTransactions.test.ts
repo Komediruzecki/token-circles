@@ -90,9 +90,9 @@ describe('api.getTransactions — wire parameter names', () => {
   })
 
   it('sends NO window when called with no arguments', async () => {
-    // Load-bearing, not incidental. Transactions.tsx intersects its bulk selection against the
-    // full list and documents that it holds every row; a default `limit` here would make a row
-    // outside the window read as deleted and silently unselect it.
+    // Load-bearing, not incidental. TransactionsRedesign.tsx keeps its bulk selection a subset of
+    // the rows it holds; a default `limit` here would make a row outside the window read as
+    // deleted and silently unselect it.
     apiFetchMock.mockResolvedValue(rows())
 
     await api.getTransactions()

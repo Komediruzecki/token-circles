@@ -1,7 +1,7 @@
 /**
  * Main-thread charts name no family of their own, so they draw in `Chart.defaults.font.family`.
- * Set to the app's text stack (IBM Plex Sans first) wherever Chart.js is loaded (Chart.tsx,
- * ChartWrapper.tsx).
+ * Set to the app's text stack (IBM Plex Sans first) where Chart.js is loaded on the main thread
+ * (Chart.tsx, the one loader left).
  *
  * Charts on pages only. The PDF reports' charts (workers/chartWorker.ts) keep their own report
  * font stack so each PDF document stays typographically consistent.

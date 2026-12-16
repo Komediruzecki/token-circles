@@ -104,21 +104,10 @@ one year at a time.
 **Why:** Chromium's month picker is a day-calendar with the days removed and steps the year
 one click at a time; Firefox offers no picker at all.
 
-**The fix:** use `frontend/src/components/MonthPicker.tsx` — a month `<select>` and a year
-`<select>`, styled as one control. Any year is one gesture away and type-ahead works
-("1990"). It emits and accepts the same `YYYY-MM` string, so storage is unchanged.
-
-```tsx
-<MonthPicker
-  class={styles.monthPicker}
-  ariaLabel="Date of birth"
-  fromYear={NOW_YEAR - 120}
-  toYear={NOW_YEAR}
-  allowEmpty
-  value={settings().birthMonth}
-  onChange={(v) => update('birthMonth', v)}
-/>
-```
+**The fix:** a month `<select>` and a year `<select>`, styled as one control. Any year is one
+gesture away and type-ahead works ("1990"). Have it emit and accept the same `YYYY-MM` string, so
+storage is unchanged. No shipped page asks for a month today, so the app has no shared component
+for this: build it from the two selects when a page needs one.
 
 A month value has no day in it, so it needs no calendar at all.
 
@@ -198,11 +187,11 @@ const form = createForm({
   both runtimes give it in a refusal, inside an `<Index>`. Its marks follow the row when a row
   before it is removed.
 
-Worked examples: `frontend/src/features/categoryForm.ts`, used by the four category dialogs, with
-its test `frontend/src/features/__tests__/categoryForms.test.tsx`; `accountForm.ts` (a form object
-the page opens for a new or an existing row) with `accountForm.test.tsx`; and `transactionForm.ts`,
-the Transactions form's values, body and check, which `Transactions.tsx` builds the form from,
-with `transactionForm.test.tsx`.
+Worked examples: `frontend/src/features/categoryForm.ts`, used by the category dialogs, with its
+test `frontend/src/features/__tests__/categoryForms.test.tsx`; `accountForm.ts` (a form object the
+page opens for a new or an existing row) with `accountForm.test.tsx`; and `transactionForm.ts`, the
+Transactions form's values, body and check, which `transactionsRedesign/TransactionsRedesign.tsx`
+builds the form from, with `transactionForm.test.tsx`.
 
 ## Testing this
 
@@ -245,7 +234,7 @@ Nine greps that catch all of it:
 ```sh
 grep -n '<For each' <file>            # any editable row in there? -> <Index>
 grep -n 'type="number"' <file>        # -> NumberField
-grep -n 'type="month"\|type="date"' <file>   # -> MonthPicker
+grep -n 'type="month"\|type="date"' <file>   # historical? -> month and year selects (section 4)
 grep -n 'Number(e.currentTarget.value)' <file>  # hand-rolled, always wrong
 grep -n 'step="0.1"' <file>           # will 2dp values live here?
 grep -n '<form' <file>                # -> components/form: {...form.attrs}

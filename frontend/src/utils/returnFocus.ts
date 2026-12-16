@@ -22,7 +22,7 @@ const successors = /* @__PURE__ */ new WeakMap<Element, () => HTMLElement | null
 
 /**
  * Say that `gone`, a control about to leave the page, hands its place to what `next` answers: a
- * dialog it opened gives focus back there when it shuts. With the redesign gate open, the pages'
+ * dialog it opened gives focus back there when it shuts. The pages'
  * own add buttons hand theirs to the add button when it arrives late (App.tsx).
  */
 export function handFocusOn(gone: Element, next: () => HTMLElement | null): void {

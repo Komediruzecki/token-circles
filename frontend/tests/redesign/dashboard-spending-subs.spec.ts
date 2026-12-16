@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 import { openGate, waitForApp } from './orbit-add-helpers'
 
 /**
- * Redesigned Dashboard Spending & Subscriptions presets (PR 5, behind core/redesignGate.ts).
+ * Redesigned Dashboard Spending & Subscriptions presets (PR 5).
  * Verifies Budget orbit text equivalent, Monday-first calendar alignment, ranked category bars
  * with no donut chart on Subscriptions, one warm element per view, and clean responsive layout.
  */

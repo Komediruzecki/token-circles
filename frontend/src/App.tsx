@@ -1242,8 +1242,9 @@ export function App() {
               />
 
               {/* Floating quick-add — the universal way in (works on touch, where
-                the ⌘K command bar has no shortcut). Opens the Guided Orbit. Behind the redesign
-                gate the add button and its fan take its place (addButton above). */}
+                the ⌘K command bar has no shortcut). Opens the Guided Orbit. The add button and its
+                fan take its place once their chunk loads, on a profile the person may change
+                (addButton above). */}
               {addButton()}
 
               <GuidedOrbit

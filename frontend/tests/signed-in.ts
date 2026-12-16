@@ -12,7 +12,7 @@ const logout = (page: Page) => page.getByRole('button', { name: 'Logout' })
 const chip = (page: Page) => page.getByTestId('profile-dropdown-btn')
 const popover = (page: Page) => page.locator('#rail-household')
 
-/** The Orbit rail's household chip is on screen (the redesign gate is open, wider than a phone). */
+/** The Orbit rail's household chip is on screen (wider than a phone). */
 async function railChip(page: Page): Promise<boolean> {
   return page
     .evaluate(() =>

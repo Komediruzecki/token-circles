@@ -7,7 +7,6 @@
  * "More" was three dots). Progress, Planning, Calculators and Reports were redrawn for 20 px: two
  * parallel strokes sit 4 grid units or more apart, so every gap stays 2 px or wider at that size.
  *
- * The old sidebar keeps its own inline paths in `navItems` (App.tsx) until the gate opens.
  * Every glyph is decorative: the label beside it, or the token's accessible name, carries the
  * meaning, so the svg is aria-hidden.
  */

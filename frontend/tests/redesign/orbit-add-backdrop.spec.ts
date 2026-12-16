@@ -21,7 +21,7 @@ import type { Page } from '@playwright/test'
 
 /**
  * What sits behind the open add fan (components/OrbitAdd: .scrim and .soft-focus), measured on the
- * pixels the browser draws, with the redesign gate open. Signed in as the fixture account, whose
+ * pixels the browser draws. Signed in as the fixture account, whose
  * seed puts bills, accounts, holdings and categories next to the fan.
  *
  * - The page is dimmed evenly, as drawn: the rail's navy at 0.6 in the light theme and 0.7 in the

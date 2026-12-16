@@ -5,8 +5,7 @@ import type { Page } from '@playwright/test'
 
 /**
  * The add button never sits on the page's data (DESIGN.md): the scroll sweep on Bills, Accounts and
- * Transactions with the redesign gate open, in the demo's fullest household, so every list runs
- * past the screen.
+ * Transactions, in the demo's fullest household, so every list runs past the screen.
  *
  * From 769 px a lane keeps the page clear of the button: nothing under it at any scroll position.
  * A phone has no lane: no control under it at any position, and nothing at all at the end of the
@@ -29,7 +28,7 @@ type Case = (typeof PAGES)[number]
 
 const SMOKE: Record<number, string> = { 1280: 'Accounts', 390: 'Bills' }
 
-/** Open the page in the demo with the gate open, and wait until its rows have stopped arriving. */
+/** Open the page in the demo, and wait until its rows have stopped arriving. */
 async function openPage(page: Page, target: Case) {
   await page.addInitScript(() => {
     try {

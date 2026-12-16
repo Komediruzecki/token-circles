@@ -1,5 +1,5 @@
 /**
- * Redesigned Compound Interest calculator (Wave-3c, behind core/redesignGate.ts in router.tsx).
+ * Redesigned Compound Interest calculator (Wave-3c).
  *
  * - Pure synchronous local calculation via compoundMath.ts (instant 60fps updates, zero 400ms
  *   network round-trip or "Calculating..." unmount flicker).

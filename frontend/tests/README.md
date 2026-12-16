@@ -67,7 +67,7 @@ component, keep it stable, and don't reuse one id for unrelated nodes.
 
 ## Reference implementation
 
-`tests/dashboard.spec.ts` + the ids in `src/features/Dashboard.tsx`,
-`src/components/Dashboard/OverviewDeck.tsx`, and the nav in `src/App.tsx` are the worked example
-of the above. New/updated specs should follow that shape; existing copy-matching specs are being
-migrated to it area-by-area.
+`tests/dashboard.spec.ts` + the ids in `src/features/dashboardRedesign/` (`DashboardRedesign.tsx`,
+`DashboardHeader.tsx`, `SummaryCard.tsx`, `HeaderPanel.tsx`) and the nav links in
+`src/components/OrbitRail/` are the worked example of the above. New/updated specs should follow
+that shape; existing copy-matching specs are being migrated to it area-by-area.

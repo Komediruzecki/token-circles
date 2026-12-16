@@ -62,7 +62,7 @@ const MAX_SATELLITES = 8
 /**
  * A word's letters. Where the browser segments text, a letter stays whole even when it is an emoji
  * or carries marks; elsewhere (Firefox before 125, Safari before 14.1) a letter is a code point.
- * The segmenter is made on first use: this module loads with every page, gate open or closed, and
+ * The segmenter is made on first use: this module loads with every page, and
  * one made at load would stop the app from starting where Intl.Segmenter is missing.
  */
 let graphemes: Intl.Segmenter | null | undefined

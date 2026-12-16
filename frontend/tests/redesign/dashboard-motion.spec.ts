@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 import { openGate, waitForApp } from './orbit-add-helpers'
 
 /**
- * Redesigned Dashboard motion layer (PR 4, behind core/redesignGate.ts).
+ * Redesigned Dashboard motion layer (PR 4).
  * Verifies View Transitions circle wipe constraints, zero view-transition-name at rest,
  * reduced-motion bypass, API-absent fallback, 50 ms vs 3 s loading hold, unchanged Net worth
  * stability on period step, and once-per-visit hero draw.

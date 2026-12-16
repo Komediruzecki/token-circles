@@ -43,8 +43,8 @@ function tsFiles(dir: string, found: string[] = []): string[] {
  * rather than by an allowlist of files, which would go stale the moment a route moved.
  *
  * `url(#${id})` is excluded outright: an SVG paint server is referenced by fragment id, so that
- * `#` belongs to the reference and not to a colour. BadgeMedallion and CategoryOrbits both do it,
- * correctly, on lines that are unavoidably about `fill`.
+ * `#` belongs to the reference and not to a colour. BadgeMedallion does it, correctly, on lines
+ * that are unavoidably about `fill`.
  */
 const INTERPOLATED_HASH = /(?<!url\()#\$\{/
 /*

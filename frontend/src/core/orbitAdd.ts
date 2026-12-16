@@ -1,7 +1,7 @@
 /**
- * What the rest of the app knows of the add button at the bottom right (brand redesign, behind
- * core/redesignGate.ts). The button and its fan are a chunk of their own (components/OrbitAdd);
- * this is the little the app's entry needs beside it:
+ * What the rest of the app knows of the add button at the bottom right (brand redesign). The
+ * button and its fan are a chunk of their own (components/OrbitAdd); this is the little the app's
+ * entry needs beside it:
  *
  * - whether the fan is open, so the period's arrow keys and swipes and the passkey offer stand
  *   aside while it is;
@@ -12,9 +12,6 @@
  * - a way to shut the fan (closeOrbitAdd), for App when a quick entry opens;
  * - whether a page draws its own add buttons in its header (headerAddsShown);
  * - the button's id, where focus goes when the button arrives (ORBIT_ADD_BUTTON_ID).
- *
- * Every caller tests REDESIGN_CAN_OPEN first, so a production build with the gate closed has none
- * of this. The signals are made with a pure call for the same reason: nothing kept, nothing made.
  */
 import { createSignal } from 'solid-js'
 

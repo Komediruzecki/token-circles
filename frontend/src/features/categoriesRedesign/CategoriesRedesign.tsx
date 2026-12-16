@@ -1,9 +1,9 @@
 /**
- * Redesigned Categories page (Pillar C, behind core/redesignGate.ts in router.tsx).
+ * Redesigned Categories page (Pillar C).
  *
  * - Sticky top gradient header with PageTitle, ARIA role="tablist" filter pills
  *   (Expenses / Income / All), live search input, and headerAddsShown() fallback button.
- * - Registers usePageAdds('categories', { category: () => openModal(null) }) behind REDESIGN_CAN_OPEN.
+ * - Registers usePageAdds('categories', { category: () => openModal(null) }).
  * - Unified 3-cell hairline KPI strip (Expense categories, Income categories, Excluded from totals).
  * - Compact scannable rows (~58px, 2-column desktop > 900px, 1-column mobile <= 900px) with
  *   color-tinted SVG icon tile, metadata line, budget status / 1-click Set budget jump to

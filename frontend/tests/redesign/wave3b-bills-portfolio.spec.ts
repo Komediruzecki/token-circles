@@ -488,7 +488,7 @@ test.describe('Wave-3b Portfolio desktop + standard theme tokens + drawer', () =
       await expect(page.getByTestId('portfolio-holdings')).toBeVisible({ timeout: 30000 })
       await expect(page.getByTestId('portfolio-holding-row').first()).toBeVisible()
       await expect(page.getByTestId('portfolio-allocation-bars')).toBeVisible()
-      // No Add holding button inside <main> when gate is open (OrbitAdd fan owns add-holding-btn)
+      // No Add holding button inside <main> (OrbitAdd fan owns add-holding-btn)
       await expect(page.locator('main [data-test-id="add-holding-btn"]')).toHaveCount(0)
       await expect(page.getByTestId('refresh-prices-btn')).toBeVisible()
 

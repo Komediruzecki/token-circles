@@ -1,5 +1,5 @@
 /**
- * Redesigned Savings Goals page (behind core/redesignGate.ts in router.tsx).
+ * Redesigned Savings Goals page.
  *
  * Matches the locked Round-2 spec while preserving every open-gate contract:
  * - Root carries data-test-id="page-goals", header carries data-test-id="goals-header".
