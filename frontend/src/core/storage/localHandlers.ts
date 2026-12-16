@@ -69,6 +69,7 @@ export {
   anchorsDelete,
   anchorsEdit,
   anchorsList,
+  anchorsOpening,
   balanceChecks,
 } from './handlers/anchors'
 

@@ -109,7 +109,11 @@ export default function AccountsRedesign() {
   const [mobileSearchOpen, setMobileSearchOpen] = createSignal(false)
   const [hoveredAccountId, setHoveredAccountId] = createSignal<number | null>(null)
   const [drawerAccountId, setDrawerAccountId] = createSignal<number | null>(null)
-  const [checking, setChecking] = createSignal<{ id: number; name: string } | null>(null)
+  const [checking, setChecking] = createSignal<{
+    id: number
+    name: string
+    opening?: boolean
+  } | null>(null)
   const [modalMode, setModalMode] = createSignal<'add' | 'edit' | null>(null)
 
   useSheetViewport(() => modalMode() !== null)
@@ -955,9 +959,9 @@ export default function AccountsRedesign() {
               openAccountModal(target)
             }}
             onDelete={handleDeleteAccount}
-            onOpenBalanceCheck={(target) => {
+            onOpenBalanceCheck={(target, options) => {
               setDrawerAccountId(null)
-              setChecking({ id: target.id, name: target.name })
+              setChecking({ id: target.id, name: target.name, opening: options?.opening === true })
             }}
             onWaitingActed={() => {
               void loadAccounts()
@@ -970,7 +974,8 @@ export default function AccountsRedesign() {
       <Show when={checking()} keyed>
         {(account) => (
           <BalanceCheckDialog
-            account={account}
+            account={{ id: account.id, name: account.name }}
+            opening={account.opening}
             onClose={() => {
               setChecking(null)
             }}

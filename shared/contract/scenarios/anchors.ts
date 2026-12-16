@@ -522,4 +522,98 @@ export const anchors = [
     ]);
     expectWaiting(expect, imported);
   }),
+
+  scenario(
+    'an account with no starting balance or date works back from its first check, and an opening makes it add up',
+    async (api, expect) => {
+      // A card added with nothing but a check typed on 10 Mar: no rows yet, so no opening.
+      const card = await account(api, expect, 'Card', 0);
+      const typed = await saveCheck(api, expect, card, { as_of_date: '2026-03-10', balance: 1000 });
+      expect(typed.opening).toBeNull();
+      // Then its history comes in: 30.00 in January, 100.00 in February, 200.00 and 50.00 in March.
+      await row(api, expect, card, 30, '2026-01-20');
+      await row(api, expect, card, 100, '2026-02-05');
+      await row(api, expect, card, 200, '2026-03-03');
+      await row(api, expect, card, 50, '2026-03-15');
+      const before = await anchorsOf(api, expect, card);
+      expect(before.works_back_from).toBe('2026-03-10');
+      // The account list says it too, for the account drawer.
+      const listed = (await api.get('/api/accounts')).body as Json[];
+      expect(listed.find((a) => a.id === card)).toMatchObject({ works_back_from: '2026-03-10' });
+      expectMoney(expect, before.balance, 950, 'balance now');
+
+      const change = async (month: number) => {
+        const reply = await api.get(`/api/dashboard?month=${month}&year=2026`);
+        expectOk(expect, reply, `GET /api/dashboard?month=${month}&year=2026`);
+        return reply.body.momBalanceDelta;
+      };
+      // Each month counts its own rows: March is 200.00 and 50.00, not only the 50.00 after the
+      // check, and the months before the check move too.
+      expectMoney(expect, await change(1), -30, 'January');
+      expectMoney(expect, await change(2), -100, 'February');
+      expectMoney(expect, await change(3), -250, 'March');
+
+      // The opening comes before the first check, with a balance from that day up to the check.
+      const refused = async (body: Record<string, unknown>, id = card) => {
+        const reply = await api.post(`/api/accounts/${id}/opening`, body);
+        expect(reply.status, JSON.stringify(reply.body)).toBe(400);
+        return reply.body.fields;
+      };
+      expect(await refused({ as_of_date: '2026-03-10', balance: 1000 })).toEqual({
+        as_of_date: ANCHOR_MESSAGES.openingDay,
+      });
+      expect(
+        await refused({ as_of_date: '2026-02-01', balance: 1000, balance_date: '2026-03-11' })
+      ).toEqual({ balance_date: ANCHOR_MESSAGES.openingBalanceDay });
+      const unchecked = await account(api, expect, 'Wallet', 0);
+      expect(await refused({ as_of_date: '2026-02-01', balance: 20 }, unchecked)).toEqual({
+        opening: ANCHOR_MESSAGES.openingNoCheck,
+      });
+
+      // Opened on 1 Feb, and the balance it knows is the check's, on 10 Mar.
+      const opened = await api.post(`/api/accounts/${card}/opening`, {
+        as_of_date: '2026-02-01',
+        balance: 1000,
+        balance_date: '2026-03-10',
+      });
+      expectOk(expect, opened, `POST /api/accounts/${card}/opening`);
+      expect(opened.status).toBe(201);
+      expect(opened.body.works_back_from).toBeNull();
+      expect(opened.body.opening).toMatchObject({ as_of_date: '2026-02-01', source: 'migrated' });
+      // Worked back: 1,000.00 plus the 100.00 and 200.00 spent between.
+      expectMoney(expect, opened.body.opening.balance, 1300, 'opening');
+      const check = opened.body.anchors[0];
+      expect(check).toMatchObject({
+        as_of_date: '2026-03-10',
+        flagged: false,
+        period: { from: '2026-02-01', to: '2026-03-10', rows: 2 },
+      });
+      expectMoney(expect, check.drift, 0, 'drift');
+      // Saved again against the opening, as saving the check would.
+      expect(typeof check.drift_at_save).toBe('number');
+      expectMoney(expect, check.drift_at_save, 0, 'drift at save');
+      const stored = await api.get(`/api/accounts/${card}`);
+      expectOk(expect, stored, `GET /api/accounts/${card}`);
+      expectMoney(expect, stored.body.starting_balance, 1300, 'starting balance');
+      expect(String(stored.body.starting_date).slice(0, 10)).toBe('2026-02-01');
+      expectMoney(expect, await balanceOf(api, expect, card), 950, 'balance after');
+      expect((await anchorsOf(api, expect, card)).works_back_from).toBeNull();
+      const relisted = (await api.get('/api/accounts')).body as Json[];
+      expect(relisted.find((a) => a.id === card)).toMatchObject({ works_back_from: null });
+
+      // From 1 Feb on, the account adds up; the January row is history.
+      expectMoney(expect, await change(1), 0, 'January after');
+      expectMoney(expect, await change(2), -100, 'February after');
+      expectMoney(expect, await change(3), -250, 'March after');
+
+      // The check now has a period: a row an import dates in it waits there. One opening only.
+      const imported = await importRows(api, expect, [
+        ['2026-02-20', 'Bakery', '-2.50', 'Food', 'Card', 'expense'],
+      ]);
+      expectWaiting(expect, imported, '2026-03-10');
+      expect(await refused({ as_of_date: '2026-01-01', balance: 1330 })).toEqual({
+        opening: ANCHOR_MESSAGES.openingTaken,
+      });
+    }
+  ),
 ];

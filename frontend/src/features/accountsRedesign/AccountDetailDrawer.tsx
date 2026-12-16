@@ -3,6 +3,10 @@
  * mobile (<= 768px). Shows exact balance with cents, last balance-check date (no redundant
  * "Whole unit" label), inline flagged balance-check / WaitingRows review, action bar, and up to
  * 15 recent transactions for the selected account.
+ *
+ * An account that works back from its first check (no starting balance, no starting date, no
+ * opening: shared/balanceAnchors.ts worksBackFrom) says how its balance before that check is
+ * worked out, with Add opening balance, which opens the Balance check on its opening form.
  */
 import { createMemo, createResource, For, Show } from 'solid-js'
 import { takesCreditLine } from '../../../../shared/accountSchema'
@@ -48,6 +52,8 @@ export interface RedesignedAccount {
   anchor_balance?: number | null
   anchor_source?: string | null
   flagged_anchors?: number
+  /** The first check its balance before that day is worked back from, or null. */
+  works_back_from?: string | null
 }
 
 export interface AccountTransaction {
@@ -69,7 +75,8 @@ export interface AccountDetailDrawerProps {
   onClose: () => void
   onEdit: (account: RedesignedAccount) => void
   onDelete: (account: RedesignedAccount) => Promise<void>
-  onOpenBalanceCheck: (account: RedesignedAccount) => void
+  /** Opens the Balance check; with `opening`, on the form for the account's opening day. */
+  onOpenBalanceCheck: (account: RedesignedAccount, options?: { opening?: boolean }) => void
   onWaitingActed: () => void
 }
 
@@ -254,6 +261,29 @@ export default function AccountDetailDrawer(props: AccountDetailDrawerProps) {
             <Show when={creditMeta()}>{(line) => <span>{line()}</span>}</Show>
           </div>
         </div>
+
+        <Show when={isActiveProfileAccount() ? props.account.works_back_from : null} keyed>
+          {(firstDay) => (
+            <div class={styles.drawerWorksBack} data-test-id="drawer-works-back">
+              <p class={styles.drawerWorksBackText}>
+                Until {checkDayLabel(firstDay)}, the app works this balance back from your first
+                check: its balance less the rows in between.
+              </p>
+              <Writable>
+                <button
+                  type="button"
+                  class={shell.btnSecondary}
+                  data-test-id="drawer-add-opening-btn"
+                  onClick={() => {
+                    props.onOpenBalanceCheck(props.account, { opening: true })
+                  }}
+                >
+                  Add opening balance
+                </button>
+              </Writable>
+            </div>
+          )}
+        </Show>
 
         <Show when={flaggedCount() > 0}>
           <div class={styles.drawerFlagBanner} data-test-id="drawer-flagged-check">

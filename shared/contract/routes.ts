@@ -29,6 +29,7 @@ export const CONTRACT_ROUTES: readonly RouteKey[] = [
   'PUT /api/accounts/:id/anchors/:anchorId',
   'DELETE /api/accounts/:id/anchors/:anchorId',
   'POST /api/accounts/:id/anchors/:anchorId/accept',
+  'POST /api/accounts/:id/opening',
   'GET /api/balance-checks',
   'GET /api/analytics/category-trends',
   'GET /api/analytics/daily-heatmap',

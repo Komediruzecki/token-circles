@@ -16,9 +16,14 @@
  * The rows an import left out because they are dated inside one of the account's checks wait here
  * too, by check, with Import anyway and Skip (L4a, WaitingRows.tsx), so they can be found again
  * after a reload.
+ *
+ * An account with no starting balance, no starting date and no opening works its balance back from
+ * its first check (shared/balanceAnchors.ts worksBackFromFirstCheck). The dialog says so, and
+ * offers to add the day the account opened with its balance that day or later (POST
+ * /api/accounts/:id/opening), so the account adds up from that day on.
  */
 import { createResource, createSignal, createUniqueId, For, Show } from 'solid-js'
-import { checkDayLabel } from '../../../shared/balanceAnchors'
+import { checkDayLabel, dayBefore } from '../../../shared/balanceAnchors'
 import { addDays } from '../../../shared/calendarMonths'
 import { Writable } from '../components/WriteGate'
 import { apiGet, apiPost, formatCurrency, toast } from '../core/api'
@@ -241,8 +246,200 @@ function TodayForm(props: { accountId: number; onSaved: () => void; onCancel: ()
   )
 }
 
+/**
+ * The opening day and balance of an account that works back from its first check
+ * (POST /api/accounts/:id/opening): the balance on the opening day, or on a later day up to the
+ * first check, from which the app works back.
+ */
+function OpeningForm(props: {
+  accountId: number
+  firstDay: string
+  onSaved: () => void
+  onCancel: () => void
+}) {
+  const id = createUniqueId()
+  const [opened, setOpened] = createSignal('')
+  const [text, setText] = createSignal('')
+  const [balanceDay, setBalanceDay] = createSignal('')
+  const [error, setError] = createSignal<string | null>(null)
+  const [saving, setSaving] = createSignal(false)
+  const lastOpenDay = () => dayBefore(props.firstDay) ?? undefined
+  return (
+    <form
+      class={styles.today}
+      data-test-id="balance-check-opening-form"
+      onSubmit={(e) => {
+        e.preventDefault()
+        const balance = readAmount(text())
+        if (opened() === '') {
+          setError('Enter the day the account opened.')
+          return
+        }
+        if (balance === null) {
+          setError('Enter the balance as a number, like 1250.00.')
+          return
+        }
+        setSaving(true)
+        setError(null)
+        apiPost(`/api/accounts/${props.accountId}/opening`, {
+          as_of_date: opened(),
+          balance,
+          balance_date: balanceDay() || null,
+        })
+          .then(() => {
+            toast(
+              `Opening balance saved. The account adds up from ${checkDayLabel(opened())}.`,
+              'success'
+            )
+            props.onSaved()
+          })
+          .catch((err: unknown) =>
+            setError(plainMessage(err, "Couldn't save the opening balance."))
+          )
+          .finally(() => setSaving(false))
+      }}
+    >
+      <label class={styles.label} for={`${id}-opened`}>
+        Opened on
+      </label>
+      <input
+        id={`${id}-opened`}
+        class={styles.input}
+        type="date"
+        max={lastOpenDay()}
+        value={opened()}
+        onInput={(e) => setOpened(e.currentTarget.value)}
+        data-test-id="balance-check-opening-day"
+      />
+      <label class={styles.label} for={`${id}-balance`}>
+        Balance
+      </label>
+      <input
+        id={`${id}-balance`}
+        class={styles.input}
+        type="text"
+        inputmode="decimal"
+        autocomplete="off"
+        placeholder="1250.00"
+        value={text()}
+        onInput={(e) => setText(e.currentTarget.value)}
+        data-test-id="balance-check-opening-balance"
+      />
+      <label class={styles.label} for={`${id}-on`}>
+        Balance on
+      </label>
+      <p class={styles.sub} id={`${id}-on-hint`}>
+        Leave it empty if the balance is from the opening day. A later day works too, up to{' '}
+        {checkDayLabel(props.firstDay)}.
+      </p>
+      <input
+        id={`${id}-on`}
+        class={styles.input}
+        type="date"
+        min={opened() || undefined}
+        max={props.firstDay}
+        aria-describedby={`${id}-on-hint`}
+        value={balanceDay()}
+        onInput={(e) => setBalanceDay(e.currentTarget.value)}
+        data-test-id="balance-check-opening-balance-day"
+      />
+      <Show when={error()}>
+        {(message) => (
+          <p class={styles.error} role="alert" data-test-id="balance-check-opening-error">
+            {message()}
+          </p>
+        )}
+      </Show>
+      <div class={styles.actions}>
+        <button
+          type="button"
+          class={`${styles.button} ${styles.secondary}`}
+          onClick={() => {
+            props.onCancel()
+          }}
+        >
+          Cancel
+        </button>
+        <button
+          type="submit"
+          class={`${styles.button} ${styles.primary}`}
+          disabled={saving()}
+          data-test-id="balance-check-opening-save"
+        >
+          {saving() ? 'Saving…' : 'Save'}
+        </button>
+      </div>
+    </form>
+  )
+}
+
+/**
+ * How an account with no starting balance or date counts the days before its first check, and the
+ * offer to add its opening day and balance so it adds up from then on.
+ */
+function WorksBack(props: {
+  accountId: number
+  firstDay: string
+  /** Open with the form showing: the account drawer's Add opening balance. */
+  startOpen?: boolean
+  onSaved: () => void
+}) {
+  const id = createUniqueId()
+  const [adding, setAdding] = createSignal(props.startOpen === true)
+  const day = () => checkDayLabel(props.firstDay)
+  return (
+    <section
+      class={styles.opening}
+      aria-labelledby={`${id}-title`}
+      data-test-id="balance-check-works-back"
+    >
+      <h3 id={`${id}-title`} class={styles.listTitle}>
+        Before your first check
+      </h3>
+      <p class={styles.sub}>
+        Until {day()}, the app works this balance back from that check: its balance less the rows in
+        between.
+      </p>
+      <p class={styles.sub}>
+        Add the day the account opened and its balance on that day or a later one, up to {day()}.
+        The app works back from there, and the account adds up from that day on.
+      </p>
+      <Writable>
+        <Show
+          when={adding()}
+          fallback={
+            <button
+              type="button"
+              class={`${styles.button} ${styles.secondary} ${styles.wide}`}
+              data-test-id="balance-check-add-opening"
+              onClick={() => setAdding(true)}
+            >
+              Add opening balance
+            </button>
+          }
+        >
+          <OpeningForm
+            accountId={props.accountId}
+            firstDay={props.firstDay}
+            onSaved={() => {
+              setAdding(false)
+              props.onSaved()
+            }}
+            onCancel={() => setAdding(false)}
+          />
+        </Show>
+      </Writable>
+    </section>
+  )
+}
+
 /** The dialog: an account's balance now, today's balance to enter, and its checks. */
-export function BalanceCheckDialog(props: { account: BalanceCheckAccount; onClose: () => void }) {
+export function BalanceCheckDialog(props: {
+  account: BalanceCheckAccount
+  /** Open with the opening form showing, for an account that works back from its first check. */
+  opening?: boolean
+  onClose: () => void
+}) {
   useSheetViewport(() => true)
   const id = createUniqueId()
   const [entering, setEntering] = createSignal(false)
@@ -403,6 +600,17 @@ export function BalanceCheckDialog(props: { account: BalanceCheckAccount; onClos
                       )}
                     </For>
                   </section>
+                )}
+              </Show>
+
+              <Show when={r().works_back_from} keyed>
+                {(firstDay) => (
+                  <WorksBack
+                    accountId={props.account.id}
+                    firstDay={firstDay}
+                    startOpen={props.opening}
+                    onSaved={() => void refetch()}
+                  />
                 )}
               </Show>
 

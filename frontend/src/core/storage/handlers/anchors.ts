@@ -1,7 +1,8 @@
 /**
  * Balance anchors (L3), IndexedDB-backed, with the Worker's routes, rules and words
  * (worker/src/anchors.ts, shared/balanceAnchors.ts): GET, POST, PUT and DELETE
- * /api/accounts/:id/anchors, POST .../accept and GET /api/balance-checks.
+ * /api/accounts/:id/anchors, POST .../accept, POST /api/accounts/:id/opening and
+ * GET /api/balance-checks.
  *
  * Every change to an account's anchors works its stored balance out again in the same IndexedDB
  * transaction: an anchor is the base the balance counts from. A row moves only the accounts of
@@ -15,8 +16,10 @@ import {
   anchorViews,
   checkAnchorEdit,
   checkAnchorList,
+  checkOpening,
   planAnchorEdit,
   planAnchorSave,
+  planOpening,
 } from '../../../../../shared/balanceAnchors'
 import { ANCHORS_STORE, localComputedBalance, localEffects } from '../anchorStore'
 import { getDB } from '../idb'
@@ -281,6 +284,67 @@ export async function anchorsAccept(params: Record<string, string>): Promise<Res
   })
   await tx.done
   return viewAfter(account, anchor.id)
+}
+
+/**
+ * POST /api/accounts/:id/opening: the day an account that has checks and no opening opened, with
+ * its balance that day or on a later one up to its first check (planOpening). The opening anchor
+ * is written, the first check records the drift and rows it has from it, and the account's
+ * starting balance and date become the opening's. As on the Worker.
+ */
+export async function anchorsOpening(
+  params: Record<string, string>,
+  body: unknown
+): Promise<Response> {
+  const checked = checkOpening(body)
+  if (!checked.ok) return refusal(checked.fields)
+  const db = await getDB()
+  const pid = await profileId()
+  const tx = db.transaction(STORES, 'readwrite') as unknown as Stores & { done: Promise<void> }
+  const account = await accountIn(tx, Number(params.p1), pid)
+  if (!account) return accountNotFound()
+  const { anchors, rows, effects } = await ledgerIn(tx, account)
+  const now = new Date().toISOString()
+  const planned = planOpening(account as AnchorAccount, anchors, checked.value, effects, now)
+  if (!planned.ok) return refusal(planned.fields)
+  const { opening, first, starting } = planned.plan
+  const store = tx.objectStore(ANCHORS_STORE)
+  const openingId = (await store.add({
+    profile_id: account.profile_id,
+    account_id: account.id,
+    as_of_date: opening.as_of_date,
+    balance: opening.balance,
+    currency: typeof account.currency === 'string' ? account.currency : '',
+    source: 'migrated',
+    holds: null,
+    note: '',
+    drift_at_save: null,
+    rows_at_save: null,
+    rows_from: null,
+    accepted_at: null,
+    created_at: now,
+    updated_at: now,
+  })) as number
+  await store.put(first)
+  const after = anchorsInOrder(
+    (await store.index('by_account').getAll(account.id)) as StoredAnchor[]
+  )
+  const next = { ...account, ...starting }
+  await tx
+    .objectStore('accounts')
+    .put({ ...next, balance: localComputedBalance(next as never, after, rows) })
+  await tx.done
+  const report = anchorReport(next as AnchorAccount, after, effects)
+  return json(
+    {
+      account_id: account.id,
+      balance: report.balance,
+      works_back_from: report.works_back_from,
+      opening: report.anchors.find((a) => a.id === openingId) ?? null,
+      anchors: report.anchors.filter((a) => a.id === first.id),
+    },
+    201
+  )
 }
 
 export async function balanceChecks(): Promise<Response> {

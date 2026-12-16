@@ -1,6 +1,6 @@
-// Balance anchors (L3): the routes under /api/accounts/:id/anchors, GET /api/balance-checks and
-// the MCP tools list_anchors, add_anchors, accept_anchor and list_balance_checks all answer
-// through these, so the two never disagree. The rules are shared/balanceAnchors.ts, which
+// Balance anchors (L3): the routes under /api/accounts/:id/anchors, POST /api/accounts/:id/opening,
+// GET /api/balance-checks and the MCP tools list_anchors, add_anchors, accept_anchor and
+// list_balance_checks all answer through these, so the two never disagree. The rules are shared/balanceAnchors.ts, which
 // local-first runs too (frontend/src/core/storage/handlers/anchors.ts).
 //
 // Every change to an account's anchors works its stored balance out again in the same batch
@@ -16,8 +16,10 @@ import {
   checkAnchorEdit,
   checkAnchorList,
   checkLedgers,
+  checkOpening,
   planAnchorEdit,
   planAnchorSave,
+  planOpening,
   rowEffects,
   withRowsNow,
 } from '../../shared/balanceAnchors';
@@ -383,6 +385,68 @@ export async function acceptAnchor(
     account.id
   );
   return viewOf(DB, account, anchor.id);
+}
+
+/**
+ * POST /api/accounts/:id/opening: the day an account that has checks and no opening opened, with
+ * its balance that day or on a later one up to its first check (shared/balanceAnchors.ts
+ * planOpening). The opening anchor is written, the first check records the drift and rows it has
+ * from it, and the account's starting balance and date become the opening's, so the account adds
+ * up from that day on instead of working back from its first check.
+ */
+export async function addOpening(
+  DB: D1Database,
+  profileId: number,
+  accountId: number | string,
+  body: unknown
+): Promise<Answer> {
+  const account = await accountOf(DB, profileId, accountId);
+  if (!account) return notFound('Account');
+  const checked = checkOpening(body);
+  if (!checked.ok) return refusal(checked.fields);
+  const { anchors, effects } = await ledgerOf(DB, account.id);
+  const planned = planOpening(account, anchors, checked.value, effects, new Date().toISOString());
+  if (!planned.ok) return refusal(planned.fields);
+  const { opening, first, starting } = planned.plan;
+  await db.batch(DB, [
+    DB.prepare(
+      `INSERT INTO account_anchors (profile_id, account_id, as_of_date, balance, currency, source)
+       VALUES (?, ?, ?, ?, ?, 'migrated')`
+    ).bind(
+      account.profile_id,
+      account.id,
+      opening.as_of_date,
+      opening.balance,
+      account.currency ?? ''
+    ),
+    DB.prepare(
+      `UPDATE account_anchors
+          SET drift_at_save = ?, rows_at_save = ?, rows_from = ?, updated_at = datetime('now')
+        WHERE id = ? AND account_id = ?`
+    ).bind(
+      first.drift_at_save ?? null,
+      first.rows_at_save ?? null,
+      first.rows_from ?? null,
+      first.id,
+      account.id
+    ),
+    DB.prepare(
+      'UPDATE accounts SET starting_balance = ?, starting_date = ? WHERE id = ? AND profile_id = ?'
+    ).bind(starting.starting_balance, starting.starting_date, account.id, account.profile_id),
+    ...balanceRefreshStatements(DB, [account.id], account.profile_id),
+  ]);
+  const after = await ledgerOf(DB, account.id);
+  const report = anchorReport({ ...account, ...starting }, after.anchors, after.effects);
+  return {
+    status: 201,
+    body: {
+      account_id: account.id,
+      balance: report.balance,
+      works_back_from: report.works_back_from,
+      opening: report.anchors.find((a) => a.source === 'migrated') ?? null,
+      anchors: report.anchors.filter((a) => a.id === first.id),
+    },
+  };
 }
 
 /** One flagged anchor, with its account, as Balance checks lists it. */
