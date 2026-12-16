@@ -271,9 +271,15 @@ export interface OrbitStats {
   spent: number
   rem: number
   hasLimits: boolean
-  /** Spent as a share of the limits, rounded; 0 with no limits. Not clamped. */
+  /** Spent as a share of the limits, rounded; 0 with no limits, and 0 in a net-refund month. */
   pct: number
   isOver: boolean
+  /** Refunds outweigh spending this month, so spent is below zero. */
+  isRefund: boolean
+  /** The share for a label: "25%", or "Net refund". */
+  usedLabel: string
+  /** The share in a sentence: "25% spent", or "a net refund". */
+  spentPhrase: string
   /** Length of the ring's filled arc, clamped to the ring. */
   dashLen: number
   topText: string
@@ -291,7 +297,9 @@ export function orbitStats(
   const hasLimits = alloc > 0
   const ratio = hasLimits ? spent / alloc : 0
   const clamped = Math.min(1, Math.max(0, ratio))
-  const pct = Math.round(ratio * 100)
+  // A month whose refunds outweigh its spending is a refund, not a negative share of the budget.
+  const isRefund = spent < 0
+  const pct = isRefund ? 0 : Math.round(ratio * 100)
   const isOver = hasLimits && rem < 0
   return {
     alloc,
@@ -300,13 +308,18 @@ export function orbitStats(
     hasLimits,
     pct,
     isOver,
+    isRefund,
+    usedLabel: isRefund ? 'Net refund' : `${pct}%`,
+    spentPhrase: isRefund ? 'a net refund' : `${pct}% spent`,
     dashLen: circumference * clamped,
     topText: !hasLimits ? money(spent) : isOver ? `${money(Math.abs(rem))} over` : money(rem),
     subText: !hasLimits
       ? 'spent · no limits set'
       : isOver
         ? `${money(spent)} of ${money(alloc)}`
-        : `remaining of ${money(alloc)}`,
+        : isRefund
+          ? `remaining of ${money(alloc)}, after ${money(-spent)} refunded`
+          : `remaining of ${money(alloc)}`,
   }
 }
 
