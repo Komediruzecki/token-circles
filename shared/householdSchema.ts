@@ -37,10 +37,32 @@ export function isInviteRole(value: unknown): value is InviteRole {
   return typeof value === 'string' && (INVITE_ROLES as readonly string[]).includes(value);
 }
 
+/**
+ * A household name as it is stored and shown: NFKC (so full-width and other compatibility forms
+ * become their plain letters), with Unicode format characters (zero-width spaces and joiners,
+ * BiDi marks) taken out, every run of whitespace collapsed to one space, and the ends trimmed.
+ * Two names that look the same on screen then compare equal.
+ */
+export function normalizeHouseholdName(raw: string): string {
+  return raw
+    .normalize('NFKC')
+    .replace(/\p{Cf}/gu, '')
+    .replace(/\s+/gu, ' ')
+    .trim();
+}
+
+/**
+ * The key two household names are compared by for the one-name-per-person rule: the normalised
+ * name, case folded. Stored names from before normalisation compare by the same key.
+ */
+export function householdNameKey(name: string): string {
+  return normalizeHouseholdName(name).toLowerCase();
+}
+
 export function validateHouseholdName(
   raw: unknown
 ): { ok: true; name: string } | { ok: false; error: string } {
-  const name = typeof raw === 'string' ? raw.trim() : '';
+  const name = typeof raw === 'string' ? normalizeHouseholdName(raw) : '';
   if (name.length < 1) return { ok: false, error: 'Household name is required' };
   if (name.length > 80)
     return { ok: false, error: 'Household name must be 80 characters or fewer' };

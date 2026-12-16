@@ -49,8 +49,20 @@ export interface ActivityItem {
   /** Household invite metadata when kind === 'household_invite'. */
   inviteId?: number
   householdName?: string
-  kind: 'badge' | 'bill' | 'budget' | 'import' | 'household_invite'
+  kind: 'badge' | 'bill' | 'budget' | 'import' | 'household_invite' | 'household_join'
   unread: boolean
+}
+
+/** Someone accepted an invite the signed-in person sent (GET /api/households/joins). */
+export interface HouseholdJoin {
+  invite_id: number
+  household_id: number
+  household_name: string
+  user_id: number
+  username: string | null
+  email: string
+  role: string
+  joined_at: string
 }
 
 export interface IncomingHouseholdInvite {
@@ -93,12 +105,14 @@ const [liveFeeds, setLiveFeeds] = createSignal<{
   alerts: BudgetAlertApiRow[]
   imports: ImportLogApiRow[]
   householdInvites: IncomingHouseholdInvite[]
+  householdJoins: HouseholdJoin[]
 }>({
   profileKey: '',
   bills: [],
   alerts: [],
   imports: [],
   householdInvites: [],
+  householdJoins: [],
 })
 
 function profileStorageKey(): string {
@@ -152,7 +166,7 @@ function writeGlobalIdSet(key: string, ids: Set<string>): void {
 }
 
 function isAccountScopedId(id: string): boolean {
-  return id.startsWith('household-invite:')
+  return id.startsWith('household-invite:') || id.startsWith('household-join:')
 }
 
 function daysBetweenIso(fromIso: string, toIso: string): number {
@@ -179,14 +193,32 @@ async function fetchIncomingHouseholdInvites(): Promise<IncomingHouseholdInvite[
   }
 }
 
+/**
+ * Invites the signed-in person sent that were accepted in the last two weeks, so the inviter
+ * hears about every join. Null when the list could not be read (keep the last one).
+ */
+async function fetchHouseholdJoins(): Promise<HouseholdJoin[] | null> {
+  if (getStorageMode() !== 'self-hosted') return []
+  try {
+    const res = await apiFetch('/api/households/joins', { credentials: 'include' })
+    if (res.status === 401 || res.status === 403) return []
+    if (!res.ok) return null
+    const rows = (await res.json()) as unknown
+    return Array.isArray(rows) ? (rows as HouseholdJoin[]) : null
+  } catch {
+    return null
+  }
+}
+
 /** Fetch fresh bills, budget alerts, recent import logs, and pending household invites. */
 export async function refreshActivityFeeds(): Promise<void> {
   const seq = ++refreshSeq
   const key = profileStorageKey()
   const invitesPromise = fetchIncomingHouseholdInvites()
+  const joinsPromise = fetchHouseholdJoins()
 
   if (activeIsTotalsOnly()) {
-    const fetchedInvites = await invitesPromise
+    const [fetchedInvites, fetchedJoins] = await Promise.all([invitesPromise, joinsPromise])
     if (seq !== refreshSeq) return
     setLiveFeeds((prev) => ({
       profileKey: key,
@@ -194,11 +226,12 @@ export async function refreshActivityFeeds(): Promise<void> {
       alerts: [],
       imports: [],
       householdInvites: fetchedInvites ?? prev.householdInvites,
+      householdJoins: fetchedJoins ?? prev.householdJoins,
     }))
     return
   }
 
-  const [billsRes, alertsRes, importsRes, fetchedInvites] = await Promise.all([
+  const [billsRes, alertsRes, importsRes, fetchedInvites, fetchedJoins] = await Promise.all([
     api.getBills().then(
       (value) => ({ ok: true as const, value }),
       () => ({ ok: false as const, value: [] as Models.Bill[] })
@@ -212,6 +245,7 @@ export async function refreshActivityFeeds(): Promise<void> {
       () => ({ ok: false as const, value: [] as ImportLogApiRow[] })
     ),
     invitesPromise,
+    joinsPromise,
   ])
 
   if (seq !== refreshSeq) return
@@ -228,6 +262,7 @@ export async function refreshActivityFeeds(): Promise<void> {
     alerts,
     imports,
     householdInvites: fetchedInvites ?? prev.householdInvites,
+    householdJoins: fetchedJoins ?? prev.householdJoins,
   }))
 }
 
@@ -275,6 +310,7 @@ export function primeActivityBills(bills: readonly Models.Bill[]): void {
       alerts: prev.profileKey === key ? prev.alerts : [],
       imports: prev.profileKey === key ? prev.imports : [],
       householdInvites: prev.householdInvites,
+      householdJoins: prev.householdJoins,
     }
   })
 }
@@ -345,7 +381,14 @@ export function dismissedBadgeCount(): number {
 /** Reset module cache (for tests and sign-out). */
 export function resetActivityStore(): void {
   refreshSeq += 1
-  setLiveFeeds({ profileKey: '', bills: [], alerts: [], imports: [], householdInvites: [] })
+  setLiveFeeds({
+    profileKey: '',
+    bills: [],
+    alerts: [],
+    imports: [],
+    householdInvites: [],
+    householdJoins: [],
+  })
   setVersion((v) => v + 1)
 }
 
@@ -377,6 +420,28 @@ export function getActivityItems(todayOverride?: string): ActivityItem[] {
       inviteId: inv.id,
       householdName: inv.household_name,
       kind: 'household_invite',
+      unread: !globalRead.has(id) && !read.has(id),
+    })
+  }
+
+  // 0b. Someone joined through an invite this person sent: account-level, like invites. The link
+  // opens that household's members, where Remove sits next to the person (H-S1).
+  for (const join of feeds.householdJoins) {
+    const id = `household-join:${join.invite_id}`
+    if (dismissed.has(id)) continue
+    const roleLabel = join.role === 'admin' ? 'Admin' : 'Member'
+    items.push({
+      id,
+      category: 'system',
+      kept: false,
+      title: `${join.email} joined ${join.household_name}`,
+      detail: `${roleLabel} · You sent the invite`,
+      dateIso: join.joined_at.slice(0, 10),
+      dateLabel: formatMoment(join.joined_at),
+      actionLabel: 'Review members',
+      targetHref: `#settings?tab=exports&household=${join.household_id}`,
+      householdName: join.household_name,
+      kind: 'household_join',
       unread: !globalRead.has(id) && !read.has(id),
     })
   }

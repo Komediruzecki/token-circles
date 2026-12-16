@@ -4,17 +4,19 @@
  * Cloud-only routes (`WORKER_ONLY` in shared/contract/routes.ts) because local-first
  * runs in a single browser with no multi-user accounts or invites.
  */
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import type { AppEnv, Env } from '../index';
 import { EMAIL_UNCONFIRMED, requireAuth } from '../auth';
 import { HttpError } from '../http';
 import * as db from '../db';
 import { sha256Hex } from '../email-verification';
 import { sendMail } from '../email';
-import { renderHouseholdInvite } from '../emailTemplates';
+import { renderHouseholdInvite, renderHouseholdJoined } from '../emailTemplates';
 import { mailOriginsOf } from '../reminders';
 import { clientIp, enforce } from '../ratelimit';
 import {
+  householdNameKey,
+  normalizeHouseholdName,
   validateHouseholdName,
   validateInvitePayload,
   validateProfileVisibilityPayload,
@@ -27,8 +29,24 @@ const INVITE_LIMIT_PER_IP_PER_HOUR = 20;
 const INVITE_LIMIT_PER_USER_PER_HOUR = 10;
 const INVITE_LIMIT_PER_USER_PER_DAY = 25;
 const INVITE_LIMIT_PER_TARGET_PER_HOUR = 3;
+/** One address gets at most this many invite mails a day, from every inviter together. */
+const INVITE_LIMIT_PER_TARGET_PER_DAY = 5;
 const INVITE_WINDOW_SECONDS = 3600;
 const INVITE_DAY_SECONDS = 86_400;
+
+/**
+ * Per-account limits on the household routes that send no mail. They keep a script from creating
+ * households without end or hammering the invite routes; a person never comes near them.
+ */
+const CREATE_LIMIT_PER_USER_PER_HOUR = 10;
+const CREATE_LIMIT_PER_USER_PER_DAY = 30;
+const RESPOND_LIMIT_PER_USER_PER_HOUR = 30;
+const REVOKE_LIMIT_PER_USER_PER_HOUR = 60;
+/** The inbox and the joins list are read on every Activity refresh, so their limit is higher. */
+const READ_LIMIT_PER_USER_PER_HOUR = 600;
+
+/** How long a join stays in the inviter's Activity. */
+const JOIN_ACTIVITY_DAYS = 14;
 
 /**
  * Canonical rate-limit key for a target inbox: folds case, strips `+tag` sub-addressing, and
@@ -96,6 +114,41 @@ async function getVerifiedUserEmail(
 }
 
 /**
+ * The name of a household `userId` already belongs to that has the same name as `name` by
+ * householdNameKey, leaving out `exceptHouseholdId`, or null when there is none. This is the
+ * one-name-per-person rule (#798) for both creating a household and accepting an invite. SQLite's
+ * LOWER folds ASCII only, so the comparison runs here; the SQL guards in the writes repeat it for
+ * ASCII names to close the race between this read and the write.
+ */
+async function sameNamedHousehold(
+  d1: D1Database,
+  userId: number,
+  name: string,
+  exceptHouseholdId: number | null
+): Promise<string | null> {
+  const rows = await db.all<{ id: number; name: string }>(
+    d1,
+    `SELECT h.id, h.name
+       FROM households h
+       JOIN household_members hm ON hm.household_id = h.id
+      WHERE hm.user_id = ?`,
+    userId
+  );
+  const key = householdNameKey(name);
+  const clash = rows.find(
+    (row) => row.id !== exceptHouseholdId && householdNameKey(row.name) === key
+  );
+  return clash ? normalizeHouseholdName(clash.name) : null;
+}
+
+function sameNameError(name: string): HttpError {
+  return new HttpError(
+    409,
+    `You already belong to a household named "${name}", so you cannot join another one with that name.`
+  );
+}
+
+/**
  * Atomically claim a verified pending invite row and insert membership while clearing any
  * redundant pending invites for the same (household_id, email) pair.
  */
@@ -147,6 +200,16 @@ async function claimAndJoinInvite(
     throw new HttpError(409, 'You are already a member of this household');
   }
 
+  // One name per person (#798) holds on accept as it does on create.
+  const target = await db.first<{ name: string }>(
+    d1,
+    'SELECT name FROM households WHERE id = ?',
+    invite.household_id
+  );
+  if (!target) throw new HttpError(410, 'Invite is no longer valid');
+  const clash = await sameNamedHousehold(d1, userId, target.name, invite.household_id);
+  if (clash !== null) throw sameNameError(clash);
+
   // Single serialized D1 batch transaction: inserts membership ONLY when the invite is still
   // pending, unexpired, addressed to this verified user, backed by an active owner/admin inviter,
   // and the user is not already a member — then marks the invite accepted and clears any redundant
@@ -173,9 +236,17 @@ async function claimAndJoinInvite(
               SELECT 1 FROM household_members existing
                WHERE existing.household_id = i.household_id
                  AND existing.user_id = ?
+            )
+            AND NOT EXISTS (
+              SELECT 1
+                FROM households same
+                JOIN household_members mine ON mine.household_id = same.id
+               WHERE mine.user_id = ?
+                 AND same.id <> i.household_id
+                 AND LOWER(TRIM(same.name)) = LOWER(TRIM(h.name))
             )`
       )
-      .bind(userId, invite.id, userEmail, userId),
+      .bind(userId, invite.id, userEmail, userId, userId),
     d1
       .prepare(
         `UPDATE household_invites
@@ -224,6 +295,8 @@ async function claimAndJoinInvite(
     const existing = await getMembership(d1, invite.household_id, userId);
     if (existing) throw new HttpError(409, 'You are already a member of this household');
     if (latest.expires_at <= nowSqlUtc()) throw new HttpError(410, 'Invite has expired');
+    const raced = await sameNamedHousehold(d1, userId, target.name, invite.household_id);
+    if (raced !== null) throw sameNameError(raced);
     throw new HttpError(410, 'Invite is no longer valid');
   }
 
@@ -233,6 +306,114 @@ async function claimAndJoinInvite(
     role: invite.role,
   };
 }
+
+/** Accepting and declining share one per-account budget, the legacy token route included. */
+function enforceRespondLimit(c: Context<AppEnv>, userId: number): Promise<Response | null> {
+  return enforce(
+    c,
+    `household-respond-user:${userId}`,
+    RESPOND_LIMIT_PER_USER_PER_HOUR,
+    INVITE_WINDOW_SECONDS
+  );
+}
+
+/**
+ * Tell the person who sent an invite that it was accepted: a mail to their address, naming the
+ * new member by the address they confirmed, with a link to the household's members where they can
+ * remove them. The Activity entry comes from GET /api/households/joins. A failed send never undoes
+ * the join.
+ */
+async function tellInviterAboutJoin(
+  c: Context<AppEnv>,
+  invite: { household_id: number; invited_by: number | null; role: string },
+  joinerEmail: string
+): Promise<void> {
+  if (invite.invited_by === null) return;
+  try {
+    const [inviter, household] = await Promise.all([
+      getVerifiedUserEmail(c.env.DB, invite.invited_by),
+      db.first<{ name: string }>(
+        c.env.DB,
+        'SELECT name FROM households WHERE id = ?',
+        invite.household_id
+      ),
+    ]);
+    if (!inviter.email || !household) return;
+    const mail = renderHouseholdJoined({
+      householdId: invite.household_id,
+      householdName: household.name,
+      joinerEmail,
+      role: invite.role === 'admin' ? 'admin' : 'member',
+      ...mailOriginsOf(c.env),
+    });
+    await sendMail(c.env, inviter.email, mail.subject, mail.html, { text: mail.text });
+  } catch (err) {
+    console.error('Household join notice could not be sent:', err);
+  }
+}
+
+// ── GET /api/households/joins — invites I sent that were accepted lately ─────
+// The inviter's Activity lists these, so they hear about every join and can remove the person.
+householdsRoutes.get('/api/households/joins', requireAuth, async (c) => {
+  const userId = c.get('userId');
+  const limited = await enforce(
+    c,
+    `household-joins-user:${userId}`,
+    READ_LIMIT_PER_USER_PER_HOUR,
+    INVITE_WINDOW_SECONDS
+  );
+  if (limited) return limited;
+
+  // Only joins the caller can still act on: they are still in the household, and so is the person
+  // who joined. The person is found by the address the invite was accepted with.
+  const rows = await db.all<{
+    invite_id: number;
+    household_id: number;
+    household_name: string;
+    user_id: number;
+    username: string | null;
+    email: string;
+    role: string;
+    accepted_at: string;
+  }>(
+    c.env.DB,
+    `SELECT hi.id AS invite_id,
+            hi.household_id,
+            h.name AS household_name,
+            joiner.id AS user_id,
+            joiner.username,
+            joiner.email,
+            member.role,
+            hi.accepted_at
+       FROM household_invites hi
+       JOIN households h ON h.id = hi.household_id
+       JOIN household_members me
+         ON me.household_id = hi.household_id AND me.user_id = hi.invited_by
+       JOIN users joiner ON LOWER(joiner.email) = LOWER(hi.invited_email)
+       JOIN household_members member
+         ON member.household_id = hi.household_id AND member.user_id = joiner.id
+      WHERE hi.invited_by = ?
+        AND hi.accepted_at IS NOT NULL
+        AND datetime(hi.accepted_at) > datetime('now', ?)
+      ORDER BY hi.accepted_at DESC, hi.id DESC
+      LIMIT 20`,
+    userId,
+    `-${JOIN_ACTIVITY_DAYS} days`
+  );
+
+  return c.json(
+    rows.map((r) => ({
+      invite_id: r.invite_id,
+      household_id: r.household_id,
+      household_name: r.household_name,
+      user_id: r.user_id,
+      username: r.username?.trim() || null,
+      email: r.email,
+      role: r.role,
+      joined_at: r.accepted_at,
+    }))
+  );
+});
 
 // ── GET /api/households — list households the signed-in user belongs to ──────
 householdsRoutes.get('/api/households', requireAuth, async (c) => {
@@ -358,16 +539,22 @@ householdsRoutes.post('/api/households', requireAuth, async (c) => {
   const check = validateHouseholdName(body?.name);
   if (!check.ok) throw new HttpError(400, check.error);
 
-  const existingNames = await db.all<{ name: string }>(
-    c.env.DB,
-    `SELECT h.name
-       FROM households h
-       JOIN household_members hm ON hm.household_id = h.id
-      WHERE hm.user_id = ?`,
-    userId
-  );
-  const targetKey = check.name.normalize('NFC').toLowerCase();
-  if (existingNames.some((row) => row.name.trim().normalize('NFC').toLowerCase() === targetKey)) {
+  const limited =
+    (await enforce(
+      c,
+      `household-create-user:${userId}`,
+      CREATE_LIMIT_PER_USER_PER_HOUR,
+      INVITE_WINDOW_SECONDS
+    )) ??
+    (await enforce(
+      c,
+      `household-create-user-day:${userId}`,
+      CREATE_LIMIT_PER_USER_PER_DAY,
+      INVITE_DAY_SECONDS
+    ));
+  if (limited) return limited;
+
+  if ((await sameNamedHousehold(c.env.DB, userId, check.name, null)) !== null) {
     throw new HttpError(409, `You already belong to a household named "${check.name}"`);
   }
 
@@ -481,16 +668,18 @@ householdsRoutes.post('/api/households/:id/invites', requireAuth, async (c) => {
       `household-invite-target:${inviteAddressBucket(check.email)}`,
       INVITE_LIMIT_PER_TARGET_PER_HOUR,
       INVITE_WINDOW_SECONDS
+    )) ??
+    (await enforce(
+      c,
+      `household-invite-target-day:${inviteAddressBucket(check.email)}`,
+      INVITE_LIMIT_PER_TARGET_PER_DAY,
+      INVITE_DAY_SECONDS
     ));
   if (limited) return limited;
 
   const [household, inviter] = await Promise.all([
-    db.first<{ name: string }>(c.env.DB, 'SELECT name FROM households WHERE id = ?', householdId),
-    db.first<{ username: string | null; email: string | null }>(
-      c.env.DB,
-      'SELECT username, email FROM users WHERE id = ?',
-      userId
-    ),
+    db.first<{ id: number }>(c.env.DB, 'SELECT id FROM households WHERE id = ?', householdId),
+    getVerifiedUserEmail(c.env.DB, userId),
   ]);
   if (!household) throw new HttpError(404, 'Household not found');
 
@@ -543,10 +732,11 @@ householdsRoutes.post('/api/households/:id/invites', requireAuth, async (c) => {
     throw new HttpError(403, 'Only household owners or admins can send invites');
   }
 
-  const inviterLabel = inviter?.username?.trim() || inviter?.email?.trim() || 'A household member';
+  // The mail names the inviter by their confirmed address and leaves out the household name and
+  // the username: both are text the inviter typed, and the mail goes to any address. The app shows
+  // the household name once the invitee has signed in with the invited address.
   const mail = renderHouseholdInvite({
-    householdName: household.name,
-    inviterLabel,
+    inviterEmail: inviter.email,
     role: check.role,
     ttlHours: INVITE_TTL_HOURS,
     ...mailOriginsOf(c.env),
@@ -579,6 +769,13 @@ householdsRoutes.post('/api/households/:id/invites', requireAuth, async (c) => {
 // ── GET /api/households/invites/incoming — pending invites for the current user
 householdsRoutes.get('/api/households/invites/incoming', requireAuth, async (c) => {
   const userId = c.get('userId');
+  const limited = await enforce(
+    c,
+    `household-inbox-user:${userId}`,
+    READ_LIMIT_PER_USER_PER_HOUR,
+    INVITE_WINDOW_SECONDS
+  );
+  if (limited) return limited;
   const { email, verified } = await getVerifiedUserEmail(c.env.DB, userId);
   if (!email || !verified) return c.json([]);
 
@@ -640,6 +837,8 @@ householdsRoutes.post('/api/households/invites/:id/accept', requireAuth, async (
   if (inviteId === null) {
     throw new HttpError(400, 'Invalid invite id');
   }
+  const limited = await enforceRespondLimit(c, userId);
+  if (limited) return limited;
 
   const { email: userEmail, verified } = await getVerifiedUserEmail(c.env.DB, userId);
   if (!userEmail) {
@@ -672,6 +871,7 @@ householdsRoutes.post('/api/households/invites/:id/accept', requireAuth, async (
   }
 
   const joined = await claimAndJoinInvite(c.env.DB, invite, userId, userEmail);
+  await tellInviterAboutJoin(c, invite, userEmail);
   return c.json(joined);
 });
 
@@ -682,6 +882,8 @@ householdsRoutes.post('/api/households/invites/:id/decline', requireAuth, async 
   if (inviteId === null) {
     throw new HttpError(400, 'Invalid invite id');
   }
+  const limited = await enforceRespondLimit(c, userId);
+  if (limited) return limited;
 
   const { email: userEmail, verified } = await getVerifiedUserEmail(c.env.DB, userId);
   if (!userEmail) {
@@ -720,6 +922,13 @@ householdsRoutes.delete('/api/households/:id/invites/:inviteId', requireAuth, as
   if (membership.role !== 'owner' && membership.role !== 'admin') {
     throw new HttpError(403, 'Only household owners or admins can revoke invites');
   }
+  const limited = await enforce(
+    c,
+    `household-revoke-user:${userId}`,
+    REVOKE_LIMIT_PER_USER_PER_HOUR,
+    INVITE_WINDOW_SECONDS
+  );
+  if (limited) return limited;
 
   const res = await db.run(
     c.env.DB,
@@ -741,6 +950,8 @@ householdsRoutes.post('/api/households/invites/accept', requireAuth, async (c) =
   if (!rawToken || rawToken.length < 16) {
     throw new HttpError(400, 'Invite token is required');
   }
+  const limited = await enforceRespondLimit(c, userId);
+  if (limited) return limited;
 
   const { email: userEmail, verified } = await getVerifiedUserEmail(c.env.DB, userId);
   if (!userEmail) {
@@ -774,6 +985,7 @@ householdsRoutes.post('/api/households/invites/accept', requireAuth, async (c) =
   }
 
   const joined = await claimAndJoinInvite(c.env.DB, invite, userId, userEmail);
+  await tellInviterAboutJoin(c, invite, userEmail);
   return c.json(joined);
 });
 

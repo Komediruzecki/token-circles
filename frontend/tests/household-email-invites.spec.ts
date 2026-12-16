@@ -99,6 +99,9 @@ test.describe('secretless household email invites @smoke', () => {
       expect(inviteMail!.text).toContain('/#settings?tab=exports')
       expect(inviteMail!.html).not.toContain('token=')
       expect(inviteMail!.text).not.toContain('token=')
+      // The mail names the inviter by address and carries no text the inviter typed (H-S2).
+      expect(inviteMail!.text).toContain(owner.email)
+      expect(inviteMail!.text).not.toContain('Linden Street 12')
 
       // 3. Invitee opens Dashboard, sees the Activity bell unread badge, and accepts inline.
       const inviteePage = await inviteeCtx.newPage()
@@ -125,6 +128,49 @@ test.describe('secretless household email invites @smoke', () => {
       // Verify invitee now sees Linden Street 12 under Settings > Exports.
       await inviteePage.goto(`${E2E_BASE}/#settings?tab=exports`, { waitUntil: 'domcontentloaded' })
       await expect(inviteePage.getByText('Linden Street 12')).toBeVisible({ timeout: 15_000 })
+
+      // 3b. The owner hears about the join (H-S1): a mail naming the address that joined, and an
+      // Activity entry whose link opens the household's members, Remove next to the new member.
+      let joinedMail: { html: string; text: string; subject: string } | null = null
+      await expect
+        .poll(
+          async () => {
+            const listRes = await ownerCtx.request.get(
+              `${E2E_MAIL_BASE}/mails?to=${encodeURIComponent(owner.email)}`
+            )
+            if (!listRes.ok()) return false
+            const rows = (await listRes.json()) as Array<{ id: string; subject: string }>
+            const match = rows.find((r) => r.subject.includes('joined your'))
+            if (!match) return false
+            const fullRes = await ownerCtx.request.get(`${E2E_MAIL_BASE}/mails/${match.id}`)
+            if (!fullRes.ok()) return false
+            joinedMail = (await fullRes.json()) as { html: string; text: string; subject: string }
+            return true
+          },
+          { timeout: 15_000 }
+        )
+        .toBe(true)
+      expect(joinedMail!.subject).toBe('Someone joined your Token Circles household')
+      expect(joinedMail!.text).toContain(invitee.email)
+      expect(joinedMail!.text).toContain('Linden Street 12')
+      expect(joinedMail!.text).toMatch(/\/#settings\?tab=exports&household=\d+/)
+
+      await ownerPage.goto(`${E2E_BASE}/#dashboard`, { waitUntil: 'domcontentloaded' })
+      await expect(ownerPage.getByTestId('dashboard-header')).toBeVisible({ timeout: 25_000 })
+      const ownerBell = ownerPage.locator('[data-global-utility="activity"]').first()
+      await expect(ownerBell.locator('[data-test-id="dashboard-activity-dot"]')).toBeVisible({
+        timeout: 10_000,
+      })
+      await ownerBell.click()
+      await expect(ownerPage.getByText(`${invitee.email} joined Linden Street 12`)).toBeVisible({
+        timeout: 10_000,
+      })
+      await ownerPage.locator('[data-test-id^="activity-open-household-join:"]').first().click()
+      const focusedBox = ownerPage.locator('[data-test-id^="household-box-"]:focus')
+      await expect(focusedBox).toBeVisible({ timeout: 15_000 })
+      await expect(
+        focusedBox.getByRole('button', { name: `Remove ${invitee.email} from Linden Street 12` })
+      ).toBeVisible()
 
       // 4. Owner invites another address and revokes it cleanly.
       const revokable = 'revoke-me@example.test'

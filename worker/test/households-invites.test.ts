@@ -171,10 +171,11 @@ afterEach(async () => {
 });
 
 describe('secretless household email invites and in-app inbox', () => {
-  it('emails a secretless notice, escapes household name, keeps a fixed subject, and exposes no token', async () => {
+  it('emails a secretless notice with no inviter-typed text, keeps a fixed subject, and exposes no token', async () => {
     const aliceCookie = (await sessionCookie(ALICE.id, 'password', MAIL_ENV)).split(';')[0]!;
+    // A household name written as a phishing line (probe P10) must not reach the invited address.
     const hRes = await callWithMail(aliceCookie, 'POST', '/api/households', {
-      name: 'Oak <script>alert(1)</script> Flat',
+      name: 'Urgent: verify at evil.example now <script>',
     });
     expect(hRes.status).toBe(201);
     const { id: householdId } = (await hRes.json()) as { id: number };
@@ -200,8 +201,14 @@ describe('secretless household email invites and in-app inbox', () => {
     expect(mail.to).toBe(BOB.email);
     // Fixed subject prevents arbitrary user text in the Subject header.
     expect(mail.subject).toBe("You're invited to a Token Circles household");
-    expect(mail.html).not.toContain('<script>');
-    expect(mail.html).toContain('&lt;script&gt;');
+    // H-S2: neither the household name nor the username the inviter typed is in the mail; the
+    // inviter's confirmed address is.
+    for (const body of [mail.html, mail.text]) {
+      expect(body).not.toContain('evil.example');
+      expect(body).not.toContain('script');
+      expect(body).not.toContain(ALICE.username);
+      expect(body).toContain(ALICE.email);
+    }
     expect(mail.html).toContain(`${APP}/#settings?tab=exports`);
     expect(mail.text).toContain(`${APP}/#settings?tab=exports`);
     expect(mail.html).not.toContain('token=');

@@ -32,7 +32,11 @@ defineTool({
   scope: 'read',
   input: z.object({ ...profileArg }).strict(),
   handler: async (c, _args, profileId) => {
-    const summary = await loadProfilePeopleSummary(c.env.DB, c.get('userId'), profileId);
+    // HH-207: the MCP server reaches the token owner's own profiles only, so it names no profile
+    // another account owns.
+    const summary = await loadProfilePeopleSummary(c.env.DB, c.get('userId'), profileId, {
+      ownProfileNamesOnly: true,
+    });
     return guardSize(summary);
   },
 });
@@ -76,7 +80,9 @@ defineTool({
       }
       personId = found.id;
     }
-    const ledger = await loadPersonLedger(c.env.DB, c.get('userId'), profileId, personId!);
+    const ledger = await loadPersonLedger(c.env.DB, c.get('userId'), profileId, personId!, {
+      ownProfileNamesOnly: true,
+    });
     if (!ledger) throw new HttpError(404, 'Person not found.');
     return guardSize(ledger);
   },

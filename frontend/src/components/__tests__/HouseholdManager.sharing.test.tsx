@@ -180,6 +180,77 @@ describe('the sharing picker', () => {
   })
 })
 
+describe('telling look-alike households apart (H-S4)', () => {
+  const member = (user_id: number, email: string, is_self = false) => ({
+    user_id,
+    email,
+    username: null,
+    role: is_self ? 'owner' : 'member',
+    joined_at: '2026-01-01 00:00:00',
+    is_self,
+  })
+  const TWINS = [
+    {
+      ...HOUSEHOLD,
+      id: 9,
+      name: 'Home',
+      members: [member(1, 'sam@example.test', true), member(2, 'robin@example.test')],
+    },
+    {
+      ...HOUSEHOLD,
+      id: 10,
+      name: 'Home',
+      members: [member(1, 'sam@example.test', true)],
+    },
+  ]
+
+  it('shows the other members next to each household in the share picker', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const raw =
+          typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+        const url = new URL(raw, 'http://localhost')
+        if (url.pathname === '/api/households') return respond(TWINS)
+        if (url.pathname === '/api/transfers/balances') return respond({ balances: [], groups: [] })
+        return respond({ error: 'not stubbed' }, 404)
+      })
+    )
+    const shared = { ...OWN, visibility: 'household_view', household_id: 9 }
+    dispose = render(() => <HouseholdManager profiles={[shared]} />, host)
+    const picker = await vi.waitFor(() => {
+      const el = host.querySelector<HTMLSelectElement>('[aria-label="Household for Sam Everyday"]')
+      expect(el).not.toBeNull()
+      return el!
+    })
+    expect(Array.from(picker.options).map((o) => [o.value, o.text])).toEqual([
+      ['9', 'Home (with robin@example.test)'],
+      ['10', 'Home (only you)'],
+    ])
+  })
+
+  it('brings the household a join notice links to into view, once', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const raw =
+          typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+        const url = new URL(raw, 'http://localhost')
+        if (url.pathname === '/api/households') return respond(TWINS)
+        if (url.pathname === '/api/transfers/balances') return respond({ balances: [], groups: [] })
+        return respond({ error: 'not stubbed' }, 404)
+      })
+    )
+    history.replaceState(null, '', '#settings?household=10')
+    dispose = render(() => <HouseholdManager profiles={[OWN]} />, host)
+    await vi.waitFor(() => {
+      expect(document.activeElement).toBe(byTestId('household-box-10'))
+    })
+    // The address no longer asks for it, so a reload does not jump back.
+    expect(window.location.hash).toBe('#settings')
+  })
+})
+
 describe('what a cross-profile transfer may touch', () => {
   it('offers only the profiles the person may change', async () => {
     dispose = render(() => <HouseholdManager profiles={[OWN, VIEW_ONLY, VIEW_AND_EDIT]} />, host)

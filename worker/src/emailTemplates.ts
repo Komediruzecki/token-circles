@@ -1455,40 +1455,34 @@ function cleanMailLabel(value: string, fallback: string, maxLen: number): string
  *
  * Carries NO secret token in the email or URL: the invitee signs in (or creates and confirms an
  * account) with the invited email address and accepts or declines the pending invite inside the
- * app. Keeping both the subject and hero headline fixed prevents user-chosen household names from
- * being abused for phishing headlines or arbitrary email subjects.
+ * app. It goes to any address an owner or admin types, so it carries no text the inviter chose:
+ * no household name and no username, only the inviter's confirmed address. The subject and
+ * headline are fixed. The app shows the household name after sign-in.
  */
 export function renderHouseholdInvite(
   opts: {
-    householdName: string;
-    inviterLabel: string;
+    inviterEmail: string;
     role: 'admin' | 'member';
     ttlHours: number;
   } & MailOrigins
 ): RenderedEmail {
   const app = appOf(opts);
   const href = `${app}/#settings?tab=exports`;
-  const householdName = cleanMailLabel(opts.householdName, 'a household', 80);
-  const inviterLabel = cleanMailLabel(opts.inviterLabel, 'A household member', 120);
+  const inviterEmail = cleanMailLabel(opts.inviterEmail, 'A household member', 254);
   const roleLabel = opts.role === 'admin' ? 'an admin' : 'a member';
   const ttlHours = Math.max(1, Math.round(opts.ttlHours));
   const ttlLabel = `${ttlHours} ${plural(ttlHours, 'hour', 'hours')}`;
 
   return renderMail({
     subject: `You're invited to a ${BRAND} household`,
-    preheader: `${inviterLabel} invited you to join a household on ${BRAND}. Sign in to accept or decline.`,
+    preheader: `${inviterEmail} invited you to a household on ${BRAND}. Sign in to accept or decline.`,
     art: 'banner',
     artHref: href,
     eyebrow: 'Household invite',
     headline: `You're invited to a household.`,
     paragraphs: [
-      [
-        { strong: inviterLabel },
-        ' invited you to join the ',
-        { strong: householdName },
-        ` household as ${roleLabel}.`,
-      ],
-      `Sign in to ${BRAND} with this email address to accept or decline the invite. If you do not have an account yet, sign up with this email address and confirm it first, and the invite will be waiting for you.`,
+      [{ strong: inviterEmail }, ` invited you to join their household as ${roleLabel}.`],
+      `Sign in to ${BRAND} with this email address to see the household and accept or decline the invite. If you do not have an account yet, sign up with this email address and confirm it first, and the invite will be waiting for you.`,
     ],
     buttons: [{ label: `Review invite in ${BRAND}`, href }],
     notes: [
@@ -1498,6 +1492,49 @@ export function renderHouseholdInvite(
     paste: href,
     aside: 'Did not expect this invite? You can ignore this email or decline it after signing in.',
     reason: `You are getting this because someone invited your email address to a ${BRAND} household.`,
+    ...mailOrigins(opts),
+  });
+}
+
+/**
+ * Tells the person who sent a household invite that it was accepted, so a mistyped or recycled
+ * address cannot join unnoticed. It names the new member by the address they confirmed (never
+ * their username, which they chose), and links to the household's members, where Remove is right
+ * next to them. It goes only to the inviter, who already sees the household name.
+ */
+export function renderHouseholdJoined(
+  opts: {
+    householdId: number;
+    householdName: string;
+    joinerEmail: string;
+    role: 'admin' | 'member';
+  } & MailOrigins
+): RenderedEmail {
+  const app = appOf(opts);
+  const href = `${app}/#settings?tab=exports&household=${opts.householdId}`;
+  const householdName = cleanMailLabel(opts.householdName, 'your household', 80);
+  const joinerEmail = cleanMailLabel(opts.joinerEmail, 'Someone', 254);
+  const roleLabel = opts.role === 'admin' ? 'an admin' : 'a member';
+
+  return renderMail({
+    subject: `Someone joined your ${BRAND} household`,
+    preheader: `${joinerEmail} accepted your invite and joined ${householdName}.`,
+    art: 'banner',
+    artHref: href,
+    eyebrow: 'Household',
+    headline: 'Your invite was accepted.',
+    paragraphs: [
+      [
+        { strong: joinerEmail },
+        ' accepted your invite and joined ',
+        { strong: householdName },
+        ` as ${roleLabel}.`,
+      ],
+      'If that is not who you meant to invite, open the household and remove them. They lose access to its shared profiles straight away.',
+    ],
+    buttons: [{ label: 'Review members', href }],
+    paste: href,
+    reason: `You are getting this because you invited this address to a ${BRAND} household.`,
     ...mailOrigins(opts),
   });
 }

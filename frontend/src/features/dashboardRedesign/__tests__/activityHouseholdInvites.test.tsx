@@ -49,6 +49,7 @@ let incoming: Array<{
   created_at: string
 }>
 let calls: string[]
+let joins: Array<Record<string, unknown>>
 
 function respond(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -66,6 +67,7 @@ beforeEach(() => {
   for (const t of toasts()) removeToast(t.id)
   mockTotalsOnly.mockReturnValue(true)
   calls = []
+  joins = []
   incoming = [
     {
       id: 88,
@@ -88,6 +90,9 @@ beforeEach(() => {
       const method = (init?.method ?? 'GET').toUpperCase()
       if (url.pathname === '/api/households/invites/incoming' && method === 'GET') {
         return respond(incoming)
+      }
+      if (url.pathname === '/api/households/joins' && method === 'GET') {
+        return respond(joins)
       }
       if (url.pathname === '/api/households/invites/88/accept' && method === 'POST') {
         calls.push('accept:88')
@@ -189,6 +194,40 @@ describe('ActivityPanel incoming household invites', () => {
     await staleRefreshPromise
 
     expect(getActivityItems().filter((i) => i.kind === 'household_invite')).toEqual([])
+    expect(getUnreadActivityCount()).toBe(0)
+  })
+
+  it('tells the inviter who joined and links to that household in Settings (H-S1)', async () => {
+    incoming = []
+    joins = [
+      {
+        invite_id: 41,
+        household_id: 12,
+        household_name: 'River View',
+        user_id: 7,
+        username: 'Nora',
+        email: 'nora@example.test',
+        role: 'member',
+        joined_at: '2026-12-15 09:30:00',
+      },
+    ]
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    dispose = render(() => <ActivityPanel onClose={() => {}} onSelectFocus={() => {}} />, host)
+
+    const row = await vi.waitFor(() => {
+      const el = host.querySelector('[data-test-id="activity-item-household-join:41"]')
+      expect(el).toBeTruthy()
+      return el!
+    })
+    expect(row.textContent).toContain('nora@example.test joined River View')
+    expect(row.textContent).toContain('Member · You sent the invite')
+    expect(getUnreadActivityCount()).toBe(1)
+
+    host
+      .querySelector<HTMLButtonElement>('[data-test-id="activity-open-household-join:41"]')!
+      .click()
+    expect(window.location.hash).toBe('#settings?tab=exports&household=12')
     expect(getUnreadActivityCount()).toBe(0)
   })
 })

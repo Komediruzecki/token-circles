@@ -94,13 +94,20 @@ function toLedgerInputRow(row: DbLoanRow): PersonLedgerInputRow & { person_id: n
   };
 }
 
-/** Load accessible cross-profile loan legs touching `profileId`, plus profile names. */
+/**
+ * Load accessible cross-profile loan legs touching `profileId`, plus profile names.
+ *
+ * `ownProfileNamesOnly` keeps the names of other people's profiles out: the MCP server and API
+ * tokens reach the token owner's own profiles only (HH-207, docs/specs/households.md), so a
+ * counterpart profile someone else owns is named `Profile #<id>` there, as an unknown one is.
+ */
 async function loadHouseholdContext(
   d1: D1Database,
   userId: number,
   profileId: number,
   defaultCurrency: string,
-  excludeCounterpartProfiles?: ReadonlySet<number>
+  excludeCounterpartProfiles?: ReadonlySet<number>,
+  ownProfileNamesOnly = false
 ): Promise<{
   profileNames: Map<number, string>;
   householdLegs: HouseholdTransferLegForPerson[];
@@ -112,9 +119,9 @@ async function loadHouseholdContext(
   }
   const ph = ids.map(() => '?').join(',');
   const [profiles, legs] = await Promise.all([
-    db.all<{ id: number; name: string }>(
+    db.all<{ id: number; name: string; user_id: number }>(
       d1,
-      `SELECT id, name FROM profiles WHERE id IN (${ph})`,
+      `SELECT id, name, user_id FROM profiles WHERE id IN (${ph})`,
       ...ids
     ),
     db.all<DbCrossProfileLeg>(
@@ -129,7 +136,9 @@ async function loadHouseholdContext(
       ...ids
     ),
   ]);
-  const profileNames = new Map(profiles.map((p) => [p.id, p.name]));
+  const profileNames = new Map(
+    profiles.filter((p) => !ownProfileNamesOnly || p.user_id === userId).map((p) => [p.id, p.name])
+  );
   const allLegs = householdTransferLegsForProfile(profileId, legs, profileNames, defaultCurrency);
   const householdLegs = excludeCounterpartProfiles
     ? allLegs.filter((l) => !excludeCounterpartProfiles.has(l.counterpart_profile_id))
@@ -142,7 +151,7 @@ export async function loadProfilePeopleSummary(
   d1: D1Database,
   userId: number,
   profileId: number,
-  opts?: { excludeCounterpartProfiles?: ReadonlySet<number> }
+  opts?: { excludeCounterpartProfiles?: ReadonlySet<number>; ownProfileNamesOnly?: boolean }
 ): Promise<PeopleListSummary> {
   const defaultCurrency = (await configuredBaseCurrency(d1, profileId)) ?? 'EUR';
   const [people, loanRows, hh] = await Promise.all([
@@ -169,7 +178,14 @@ export async function loadProfilePeopleSummary(
         ORDER BY t.date ASC, t.id ASC`,
       profileId
     ),
-    loadHouseholdContext(d1, userId, profileId, defaultCurrency, opts?.excludeCounterpartProfiles),
+    loadHouseholdContext(
+      d1,
+      userId,
+      profileId,
+      defaultCurrency,
+      opts?.excludeCounterpartProfiles,
+      opts?.ownProfileNamesOnly
+    ),
   ]);
 
   return computePeopleSummary({
@@ -209,7 +225,8 @@ export async function loadPersonLedger(
   d1: D1Database,
   userId: number,
   profileId: number,
-  personId: number
+  personId: number,
+  opts?: { ownProfileNamesOnly?: boolean }
 ) {
   const person = await db.first<PersonRecord>(
     d1,
@@ -241,7 +258,14 @@ export async function loadPersonLedger(
       personId
     ),
     person.linked_profile_id != null
-      ? loadHouseholdContext(d1, userId, profileId, defaultCurrency)
+      ? loadHouseholdContext(
+          d1,
+          userId,
+          profileId,
+          defaultCurrency,
+          undefined,
+          opts?.ownProfileNamesOnly
+        )
       : Promise.resolve({
           profileNames: new Map<number, string>(),
           householdLegs: [] as HouseholdTransferLegForPerson[],
