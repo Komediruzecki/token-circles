@@ -127,9 +127,11 @@ export interface Placement {
   current: CircleNumber | null;
   circles: CirclePlace[];
   /**
-   * The current circle's first check not met, and why it is not known when it is not
-   * (`unknown`): then it is asked about or read again, not advised. Null while less than a year is
-   * on file, when Getting started's steps lead, and once every circle is reached.
+   * The current circle's first actionable check not met, and why it is not known when it is not
+   * (`unknown`): then it is asked about or read again, not advised. An optional free-money check
+   * that has already been answered is skipped so declining it never holds the user back. Null
+   * while less than a year is on file, when Getting started's steps lead, and once every circle is
+   * reached.
    */
   next: { circle: CircleNumber; check: CheckId; unknown: Unknown | null } | null;
   /**
@@ -214,12 +216,19 @@ function ownIncome(facts: GuidanceFacts): Check {
 }
 
 /**
- * Free money: taken, or none on offer. Taken in part, not taken, or not sure, is the step still to
- * take.
+ * Free money: met when taken or none on offer; not yet met when taken in part, not taken, or not
+ * sure; not known until answered. Because it is optional, once answered it never holds `next` back.
  */
 function freeMoneyMet(answer: FreeMoney | null): boolean | null {
   if (answer === null) return null;
   return answer === 'taken' || answer === 'not-offered';
+}
+
+/** Whether a check can lead as `placement.next`: unmet, and not an already-answered free-money check. */
+function isNextCheck(check: Check): boolean {
+  if (check.met === true) return false;
+  if (check.id === 'free-money' && check.met !== null) return false;
+  return true;
 }
 
 /**
@@ -363,8 +372,7 @@ export function placeCircle(facts: GuidanceFacts, options: PlaceOptions = {}): P
   const current = circles.find((place) => !place.reached) ?? null;
   // A required check not known stops the placement here without saying the circle is not reached.
   const notKnown = current !== null && current.checks.some((c) => c.required && c.met === null);
-  const check =
-    current === null || !facts.firm ? undefined : current.checks.find((c) => c.met !== true);
+  const check = current === null || !facts.firm ? undefined : current.checks.find(isNextCheck);
   return {
     current: current?.circle ?? null,
     circles,

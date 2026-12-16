@@ -350,23 +350,84 @@ describe('once a year is on file', () => {
     expect(step(facts({ region: 'DE', freeMoney: 'taken' })).id).toBe('solid-cushion')
   })
 
-  it('does not re-ask the free-money question once answered not-taken, partly, or not-sure', () => {
-    for (const answer of ['not-taken', 'partly', 'not-sure'] as const) {
-      const next = step(facts({ region: 'HR', freeMoney: answer }))
-      expect(next.id, answer).toBe('free-money')
-      expect(next.circle, answer).toBe(4)
-      expect(next.action, answer).toEqual({
-        kind: 'circles',
-        hash: '#progress/4',
-        label: 'Open Solid ground',
+  it('advances past free money once answered not-taken, partly, or not-sure, and omits it from After this', () => {
+    const regions = [
+      ['HR', 'not-taken'],
+      ['HR', 'not-sure'],
+      ['DE', 'not-taken'],
+      ['UK', 'not-taken'],
+      ['US', 'partly'],
+      ['US', 'not-sure'],
+    ] as const
+    for (const [region, answer] of regions) {
+      const next = step(facts({ region, freeMoney: answer }))
+      expect(next.id, `${region}:${answer}`).toBe('solid-cushion')
+      expect(next.circle, `${region}:${answer}`).toBe(4)
+      expect(next.action, `${region}:${answer}`).toEqual({
+        kind: 'open',
+        hash: '#goals',
+        label: 'Open Goals',
       })
-      expect(next.fine, answer).toBeNull()
+      expect(next.then, `${region}:${answer}`).toBe(
+        'After this: grow your cushion to six months and lift your savings rate by 1%.'
+      )
     }
-    expect(step(facts({ region: 'HR', freeMoney: 'not-sure' })).why).toContain('Not sure')
-    expect(step(facts({ region: 'US', freeMoney: 'partly' })).why).toContain('part of this benefit')
-    expect(step(facts({ region: 'HR', freeMoney: 'not-taken' })).why).toContain(
-      'not claiming this benefit yet'
+
+    // Required debt check and yearly bills are never trapped behind a declined free-money answer.
+    const withDebt = step(facts({ region: 'HR', freeMoney: 'not-taken', debts: [debt({})] }))
+    expect(withDebt).toMatchObject({
+      id: 'no-expensive-debt',
+      circle: 4,
+      title: 'Visa costs 19.9% a year',
+      then: 'After this: grow your cushion to three months, then to six months.',
+    })
+
+    const withYearly = step(
+      facts({
+        region: 'HR',
+        freeMoney: 'not-taken',
+        yearlyBills: { count: 1, perYear: 600, perMonth: 50 },
+      })
     )
+    expect(withYearly).toMatchObject({
+      id: 'yearly-bills',
+      circle: 4,
+      action: { kind: 'question', question: 'yearly-bills' },
+      then: 'After this: grow your cushion to three months, then to six months.',
+    })
+
+    // From an earlier circle, unanswered free-money still shows in After this, while answered
+    // free-money is omitted.
+    const unansweredAhead = step(
+      facts({ region: 'HR', freeMoney: null, cushionMonths: 0.5, liquid: 1000 })
+    )
+    expect(unansweredAhead.id).toBe('first-cushion')
+    expect(unansweredAhead.then).toBe(
+      'After this: check the 3rd pillar pension bonus and grow your cushion to three months.'
+    )
+    for (const answer of ['not-taken', 'partly', 'not-sure'] as const) {
+      const answeredAhead = step(
+        facts({ region: 'HR', freeMoney: answer, cushionMonths: 0.5, liquid: 1000 })
+      )
+      expect(answeredAhead.id, answer).toBe('first-cushion')
+      expect(answeredAhead.then, answer).toBe(
+        'After this: grow your cushion to three months, then to six months.'
+      )
+    }
+
+    // Required expensive debt also stays ahead of optional yearly bills, whatever the answer.
+    for (const setsAsideYearly of [null, false, true] as const) {
+      const debtFirst = step(
+        facts({
+          region: 'HR',
+          freeMoney: 'not-taken',
+          debts: [debt({})],
+          yearlyBills: { count: 1, perYear: 600, perMonth: 50 },
+          setsAsideYearly,
+        })
+      )
+      expect(debtFirst.id, String(setsAsideYearly)).toBe('no-expensive-debt')
+    }
   })
 
   describe('the debt check', () => {
