@@ -1,9 +1,11 @@
 /**
- * Shell chunks plugin tests: names OrbitRail and OrbitAdd chunks in an inert `<template>` in
- * built HTML so the service worker's install fetches them (`firstPaintAssets`) while browsers
- * never fetch them before hydration.
+ * Shell chunks plugin tests: names SHELL_CHUNKS (the Orbit rail and add button, the API response
+ * schemas, and the parts App draws on demand) in an inert `<template>` in built HTML so the
+ * service worker's install fetches them (`firstPaintAssets`) while browsers never fetch them
+ * before hydration.
  */
 import { firstPaintAssets } from '@pwa-kit'
+import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { SHELL_CHUNKS, shellChunkFiles, shellChunksPlugin, withShellChunks } from '../shellChunks'
@@ -136,14 +138,46 @@ describe('shellChunksPlugin', () => {
     plugin.configResolved({ root: ROOT })
     expect(plugin.transformIndexHtml.order).toBe('post')
 
+    // A build has a chunk for each listed module; the fixture above has only some of them.
+    const bundle: Record<string, BuiltFile> = { ...BUNDLE }
+    SHELL_CHUNKS.forEach((module, i) => {
+      if (Object.values(bundle).some((f) => f.type === 'chunk' && f.facadeModuleId === id(module)))
+        return
+      const fileName = `assets/part${i}-P${i}.js`
+      bundle[fileName] = {
+        type: 'chunk',
+        fileName,
+        facadeModuleId: id(module),
+        imports: ['assets/index-E1.js'],
+      }
+    })
     const built = plugin.transformIndexHtml.handler(HTML, {
-      bundle: BUNDLE,
+      bundle,
       chunk: { fileName: 'assets/index-E1.js' },
     })
-    const files = shellChunkFiles(BUNDLE, SHELL_CHUNKS, ROOT, 'assets/index-E1.js')
+    const files = shellChunkFiles(bundle, SHELL_CHUNKS, ROOT, 'assets/index-E1.js')
     expect(built).toContain('<template data-shell-chunks>')
     for (const file of files) expect(built).toContain(`href="./${file}"`)
 
     expect(plugin.transformIndexHtml.handler(HTML, {})).toBe(HTML)
+  })
+})
+
+describe('SHELL_CHUNKS', () => {
+  it('holds the response schemas, which every checked API answer waits for', () => {
+    // Without them an offline start after an update loads no data at all (core/api.ts).
+    expect(SHELL_CHUNKS).toContain('src/core/apiSchemas.ts')
+  })
+
+  it('holds every part App.tsx loads on demand, so each still opens offline', () => {
+    // Parts that were never in the entry chunk, and so never came with an install.
+    const notWarmed = new Set(['src/components/onboarding/OnboardingWizard.tsx'])
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- this repo's App.tsx
+    const app = readFileSync(resolve(__dirname, '../App.tsx'), 'utf8')
+    const parts = [...app.matchAll(/lazy\(\(\) => import\('\.\/(components\/[^']+)'\)\)/g)].map(
+      (match) => `src/${match[1]}.tsx`
+    )
+    expect(parts.length).toBeGreaterThan(0)
+    expect(parts.filter((part) => !notWarmed.has(part) && !SHELL_CHUNKS.includes(part))).toEqual([])
   })
 })

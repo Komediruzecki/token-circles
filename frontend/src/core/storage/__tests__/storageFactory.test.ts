@@ -40,3 +40,34 @@ describe('storageFactory - storage mode detection', () => {
     }).not.toThrow()
   })
 })
+
+// The IndexedDB adapter arrives by dynamic import, so a caller can ask for the adapter while
+// another request for it is still loading the module.
+describe('storageFactory - the adapter while its module loads', () => {
+  beforeEach(async () => {
+    localStorage.clear()
+    const { resetAdapter } = await import('../storageFactory.js')
+    resetAdapter()
+  })
+
+  it('hands every caller the same local adapter', async () => {
+    const { getStorageAdapter, setStorageMode } = await import('../storageFactory.js')
+    const { IndexedDBAdapter } = await import('../idb.js')
+    setStorageMode('serverless')
+    const [first, second] = await Promise.all([getStorageAdapter(), getStorageAdapter()])
+    expect(first).toBeInstanceOf(IndexedDBAdapter)
+    expect(second).toBe(first)
+    expect(await getStorageAdapter()).toBe(first)
+  })
+
+  it('follows a mode switch made while the local adapter was loading', async () => {
+    const { getStorageAdapter, setStorageMode } = await import('../storageFactory.js')
+    const { IndexedDBAdapter } = await import('../idb.js')
+    setStorageMode('serverless')
+    const asked = getStorageAdapter()
+    setStorageMode('self-hosted')
+    const adapter = await asked
+    expect(adapter).not.toBeInstanceOf(IndexedDBAdapter)
+    expect(await getStorageAdapter()).toBe(adapter)
+  })
+})

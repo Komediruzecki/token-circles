@@ -3,7 +3,6 @@
  */
 
 import { apiErrorFrom } from '../apiError'
-import { IndexedDBAdapter } from './idb.js'
 import type {
   Account,
   BalanceEntry,
@@ -101,12 +100,19 @@ export async function getStorageAdapter(): Promise<StorageAdapter> {
 
   const mode = getStorageMode()
 
-  if (mode === 'serverless') {
-    currentAdapter = new IndexedDBAdapter()
-  } else {
-    currentAdapter = new SelfHostedAdapter()
-  }
-
+  // The IndexedDB adapter is imported on demand: it brings the local database's whole import,
+  // transfer and ledger logic (shared/importPlan.ts and friends), which nothing on the first screen
+  // needs. A static import here put all of it in the entry chunk, since index.tsx reaches this
+  // file through demoMode.ts. Local mode's first screen reads through core/storage/localApiRouter,
+  // a chunk of its own, so this adds no request to it.
+  const adapter: StorageAdapter =
+    mode === 'serverless'
+      ? new (await import('./idb.js')).IndexedDBAdapter()
+      : new SelfHostedAdapter()
+  // A mode switch while the import was on its way already reset the singleton: keep its choice.
+  if (currentAdapter) return currentAdapter
+  if (getStorageMode() !== mode) return getStorageAdapter()
+  currentAdapter = adapter
   return currentAdapter
 }
 

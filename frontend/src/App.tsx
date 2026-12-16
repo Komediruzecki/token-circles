@@ -19,15 +19,12 @@ import AchievementsHost from './components/AchievementsHost'
 import { ChunkBoundary } from './components/ChunkBoundary'
 import CommandBar from './components/CommandBar'
 import ConfirmDialog from './components/ConfirmDialog'
-import ConfirmEmailScreen from './components/ConfirmEmailScreen'
 import { ExampleDataBanner } from './components/ExampleDataBanner'
 import { GlobalHeaderActions } from './components/GlobalUtility/GlobalHeaderActions'
 import { LazyGlobalUtilityHost } from './components/GlobalUtility/lazyGlobalUtility'
 import GuidedOrbit from './components/GuidedOrbit'
-import KeyboardShortcutsModal from './components/KeyboardShortcutsModal'
 import layoutStyles from './components/Layout.module.css'
-import LoginModal from './components/LoginModal'
-import LoginScreen from './components/LoginScreen'
+import { OnDemand } from './components/OnDemand'
 import { LazyOrbitAdd } from './components/OrbitAdd/lazyOrbitAdd'
 import { LazyOrbitRail } from './components/OrbitRail/lazyOrbitRail'
 import { drawerState, RailDrawer, RailHeld, RailStrip } from './components/OrbitRail/RailDrawer'
@@ -37,11 +34,7 @@ import { OrbitBootScreen } from './components/OrbitSpinner'
 import PageFailure from './components/PageFailure'
 import PasskeyNudge from './components/PasskeyNudge'
 import profileStyles from './components/Profile.module.css'
-import ProfileModal from './components/ProfileModal'
-import ResetPassword from './components/ResetPassword'
-import Spotlight from './components/Spotlight'
 import TotalsOnlyPage from './components/TotalsOnlyPage'
-import TourSelectionModal from './components/TourSelectionModal'
 import { VerifyEmailBanner } from './components/VerifyEmailBanner'
 import { ReadOnlyPage, showReadOnlyNotice, ViewOnlyBanner } from './components/WriteGate'
 import { api, toast, waitsForConfirmLink } from './core/api.js'
@@ -126,6 +119,16 @@ import type { Account, Category, Profile } from './types/models'
 // workspace, or a relaunch from the tour menu ever opens the wizard, so it stays out of the
 // main chunk (core/onboardingStore.ts says when).
 const OnboardingWizard = lazy(() => import('./components/onboarding/OnboardingWizard'))
+// Dialogs drawn only once they open, and screens that take the app's place: none is on the first
+// screen of a signed-in or local session, so each is a chunk of its own, drawn inside <OnDemand>.
+const ConfirmEmailScreen = lazy(() => import('./components/ConfirmEmailScreen'))
+const KeyboardShortcutsModal = lazy(() => import('./components/KeyboardShortcutsModal'))
+const LoginModal = lazy(() => import('./components/LoginModal'))
+const LoginScreen = lazy(() => import('./components/LoginScreen'))
+const ProfileModal = lazy(() => import('./components/ProfileModal'))
+const ResetPassword = lazy(() => import('./components/ResetPassword'))
+const Spotlight = lazy(() => import('./components/Spotlight'))
+const TourSelectionModal = lazy(() => import('./components/TourSelectionModal'))
 
 /**
  * The pages made of single records. On a profile its owner shares with this person as totals only,
@@ -1046,20 +1049,29 @@ export function App() {
   ]
 
   return (
-    <Show when={!isResetRoute} fallback={<ResetPassword />}>
+    <Show
+      when={!isResetRoute}
+      fallback={
+        <OnDemand fallback={<OrbitBootScreen />}>
+          <ResetPassword />
+        </OnDemand>
+      }
+    >
       <Show when={!_isLoading()} fallback={<OrbitBootScreen />}>
         <Show
           when={!serverMode || isAuthenticated()}
           fallback={
-            <Show when={confirmGate() !== null} fallback={<LoginScreen />}>
-              <ConfirmEmailScreen
-                email={confirmGate()?.email ?? ''}
-                billingAccount={confirmGate()?.billingAccount ?? false}
-                onSignOut={() => {
-                  void handleLogout()
-                }}
-              />
-            </Show>
+            <OnDemand fallback={<OrbitBootScreen />}>
+              <Show when={confirmGate() !== null} fallback={<LoginScreen />}>
+                <ConfirmEmailScreen
+                  email={confirmGate()?.email ?? ''}
+                  billingAccount={confirmGate()?.billingAccount ?? false}
+                  onSignOut={() => {
+                    void handleLogout()
+                  }}
+                />
+              </Show>
+            </OnDemand>
           }
         >
           <Suspense fallback={<OrbitBootScreen label="Loading…" />}>
@@ -1168,32 +1180,36 @@ export function App() {
               </main>
 
               <Show when={isLoginModalOpen()}>
-                <LoginModal
-                  returnFocusTo={() => (railMode() === 'drawer' ? mobileToggle : profileButton)}
-                  onClose={() => {
-                    setIsLoginModalOpen(false)
-                  }}
-                  onSuccess={handleLoginSuccess}
-                />
+                <OnDemand>
+                  <LoginModal
+                    returnFocusTo={() => (railMode() === 'drawer' ? mobileToggle : profileButton)}
+                    onClose={() => {
+                      setIsLoginModalOpen(false)
+                    }}
+                    onSuccess={handleLoginSuccess}
+                  />
+                </OnDemand>
               </Show>
 
               <Show when={isProfileModalOpen()}>
-                <ProfileModal
-                  returnFocusTo={() => (railMode() === 'drawer' ? mobileToggle : profileButton)}
-                  onClose={() => {
-                    setIsProfileModalOpen(false)
-                  }}
-                  onSuccess={async (created) => {
-                    setIsProfileModalOpen(false)
-                    // The list has to hold the new profile before it can be shown as active. When it
-                    // cannot be read just now, the created row is enough to show it by.
-                    await loadProfiles()
-                    if (!profiles().some((p) => p.id === created.id)) {
-                      setProfiles([...profiles(), { ...created }])
-                    }
-                    applyProfileSelection([created.id])
-                  }}
-                />
+                <OnDemand>
+                  <ProfileModal
+                    returnFocusTo={() => (railMode() === 'drawer' ? mobileToggle : profileButton)}
+                    onClose={() => {
+                      setIsProfileModalOpen(false)
+                    }}
+                    onSuccess={async (created) => {
+                      setIsProfileModalOpen(false)
+                      // The list has to hold the new profile before it can be shown as active. When it
+                      // cannot be read just now, the created row is enough to show it by.
+                      await loadProfiles()
+                      if (!profiles().some((p) => p.id === created.id)) {
+                        setProfiles([...profiles(), { ...created }])
+                      }
+                      applyProfileSelection([created.id])
+                    }}
+                  />
+                </OnDemand>
               </Show>
 
               <ErrorBoundary fallback={() => null}>
@@ -1258,15 +1274,21 @@ export function App() {
               />
 
               <Show when={spotlightActive()}>
-                <Spotlight />
+                <OnDemand>
+                  <Spotlight />
+                </OnDemand>
               </Show>
 
               <Show when={showShortcuts()}>
-                <KeyboardShortcutsModal onClose={() => setShowShortcuts(false)} />
+                <OnDemand>
+                  <KeyboardShortcutsModal onClose={() => setShowShortcuts(false)} />
+                </OnDemand>
               </Show>
 
               <Show when={showTourSelection()}>
-                <TourSelectionModal />
+                <OnDemand>
+                  <TourSelectionModal />
+                </OnDemand>
               </Show>
 
               <PasskeyNudge />
