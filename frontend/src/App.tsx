@@ -667,8 +667,12 @@ export function App() {
 
     // (The quick entries' categories and accounts load when one opens; see quickCategories above.)
 
+    // Skip app-wide keyboard shortcuts whenever the app shell is hidden behind boot, reset, or sign-in.
+    const appShellHidden = () => isResetRoute || _isLoading() || (serverMode && !isAuthenticated())
+
     // Command Bar shortcut: Ctrl/Cmd+K (quick entry) or the legacy Ctrl/Cmd+Shift+T.
     const handleQuickAddKey = (e: KeyboardEvent) => {
+      if (appShellHidden()) return
       const mod = e.ctrlKey || e.metaKey
       const openK = mod && !e.shiftKey && (e.key === 'k' || e.key === 'K')
       const openT = mod && e.shiftKey && (e.key === 't' || e.key === 'T')
@@ -687,6 +691,7 @@ export function App() {
     // typing in a field or over App's own modals and menus. N and T also stand aside for any
     // dialog, a running tour and the period's orbit. The open add fan hears N and T first.
     const handleSingleKeys = (e: KeyboardEvent) => {
+      if (appShellHidden()) return
       const shortcut = singleKey(e, singleKeyShortcuts())
       if (shortcut === null) return
       if (isEditableTarget(document.activeElement)) return
@@ -712,6 +717,7 @@ export function App() {
     // it never fires while typing, while a modal/dropdown is open, or while the
     // PeriodOrbit popup (which owns its own arrow keys) is up.
     const handlePeriodKeys = (e: KeyboardEvent) => {
+      if (appShellHidden()) return
       if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
       if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return
       if (orbitOpen()) return

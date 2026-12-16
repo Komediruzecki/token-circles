@@ -14,9 +14,9 @@
 
 export type SingleKey = 'help' | 'add' | 'transaction'
 
-/** What a key press carries that this reads: a KeyboardEvent has all of it. */
+/** What a key press carries that this reads: a KeyboardEvent has all of it (browser autofill can dispatch synthetic keydown events with key undefined). */
 export interface KeyPress {
-  readonly key: string
+  readonly key?: string
   readonly ctrlKey: boolean
   readonly metaKey: boolean
   readonly altKey: boolean
@@ -30,6 +30,7 @@ export interface KeyPress {
 export function singleKey(press: KeyPress, switchedOn: boolean): SingleKey | null {
   if (press.ctrlKey || press.metaKey || press.altKey) return null
   if (!switchedOn) return null
+  if (typeof press.key !== 'string' || press.key.length === 0) return null
   if (press.key === '?') return 'help'
   if (press.repeat === true || press.isComposing === true) return null
   const key = press.key.toLowerCase()
