@@ -411,3 +411,44 @@ describe('milestone tag names', () => {
     expect(shortLabel('Travel and long stays abroad')).toBe('Travel and long stays a\u2026')
   })
 })
+
+describe('chart scale from the whole series', () => {
+  const point = (i: number, val: number, hi = val, lo = val) => ({
+    year: 2027 + i,
+    xYr: 2027 + i,
+    month: `${2027 + i}-01`,
+    age: null,
+    val,
+    hi,
+    lo,
+    paid: 0,
+  })
+  const scale = (points: ReturnType<typeof point>[], showBand = false) =>
+    projectionScale({
+      points,
+      lifestyles: [],
+      nominal: true,
+      showBand,
+      showMarkers: false,
+      phone: false,
+    })
+
+  it('a projection that peaks mid-horizon stays on the chart', () => {
+    // Saved up to 900,000 by retirement, then drawn down to 150,000 at the end.
+    const points = [point(0, 100_000), point(1, 900_000), point(2, 150_000)]
+    const s = scale(points)
+    expect(s.yMin).toBe(0)
+    expect(s.yMax).toBeGreaterThanOrEqual(900_000)
+  })
+
+  it('with the band on, the highest +3% point sets the top', () => {
+    const points = [point(0, 100_000), point(1, 800_000, 1_300_000, 500_000), point(2, 200_000)]
+    expect(scale(points, true).yMax).toBeGreaterThanOrEqual(1_300_000)
+  })
+
+  it('a series that ends at its peak keeps the same scale as before', () => {
+    const points = [point(0, 100_000), point(1, 300_000), point(2, 640_000)]
+    // niceStep(640,000 / 4) = 200,000, so four steps reach 800,000.
+    expect(scale(points)).toMatchObject({ yMin: 0, yMax: 800_000 })
+  })
+})

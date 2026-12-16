@@ -243,8 +243,10 @@ export function projectionScale(opts: ScaleOptions): ChartScale {
   const minVal = points.reduce((m, p) => Math.min(m, lowest(p)), 0)
 
   if (minVal >= 0) {
-    const last = points[points.length - 1]
-    const maxVal = Math.max(showBand ? (last?.hi ?? 0) : (last?.val ?? 0), maxLifestyle, 200_000)
+    // The whole series sets the top, so a plan that peaks at retirement and is drawn down
+    // afterwards stays on the chart instead of running off it.
+    const peak = points.reduce((m, p) => Math.max(m, highest(p)), 0)
+    const maxVal = Math.max(peak, maxLifestyle, 200_000)
     const step = niceStep(maxVal / 4)
     const yMax = step * 4
     const gridVals = phone ? [0, step * 2, yMax] : [0, step, step * 2, step * 3, yMax]
