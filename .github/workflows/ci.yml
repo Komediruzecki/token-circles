@@ -58,8 +58,6 @@ jobs:
           node-version: '22'
           cache: 'pnpm'
 
-      # Same install as deploy-worker.yml: worker/.gitignore deliberately does not pin a
-      # lockfile ("deps installed fresh"), so --frozen-lockfile fails with ERR_PNPM_NO_LOCKFILE.
       - name: Install worker deps (outside the pnpm workspace)
         working-directory: worker
         # Frozen, like e2e.yml and deploy-worker.yml. This was --no-frozen-lockfile from #397,

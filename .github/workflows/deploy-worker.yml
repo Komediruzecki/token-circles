@@ -2,15 +2,17 @@ name: Deploy API Worker
 
 # API worker (Hono + D1 + R2) in worker/ — NOT part of the pnpm workspace, so it installs
 # on its own with --ignore-workspace against worker/pnpm-lock.yaml.
-#   push main          -> dev   (api.dev.tokencircles.com)
-#   tag  v*            -> prod  (api.tokencircles.com)
-#   workflow_dispatch  -> choose dev | prod
+#   push main                    -> dev   (api.dev.tokencircles.com)
+#   workflow_call (release-prod) -> prod  (api.tokencircles.com, triggered by v* tags)
+#   workflow_dispatch            -> choose dev | prod
 #
 # Applies D1 migrations before each deploy (wrangler records applied ones in d1_migrations,
-# so re-runs only apply new files). One-time per env, NOT done here:
+# so re-runs only apply new files). On prod, verifies required Worker secrets, captures a
+# validated D1 Time Travel bookmark, and stages + verifies a Cloudflare-internal standby D1
+# clone before applying migrations. One-time per env, NOT done here:
 #   pnpm run d1:create:{dev,prod}   (paste the printed database_id into worker/wrangler.jsonc)
 #   pnpm run r2:create:{dev,prod}
-#   pnpm run secret:{dev,prod}      (JWT_SECRET + GOOGLE_CLIENT_SECRET + TURNSTILE_SECRET)
+#   pnpm run secret:{dev,prod}      (JWT_SECRET + GOOGLE_CLIENT_SECRET + TURNSTILE_SECRET + billing/mail secrets)
 # TURNSTILE_SECRET must be the secret belonging to the SAME widget as the site key that
 # environment's frontend build uses (frontend/.env.dev / .env.production). Changing one
 # without the other passes the widget client-side and 403s every sign-in server-side.
@@ -19,7 +21,6 @@ name: Deploy API Worker
 on:
   push:
     branches: [main]
-    tags: ['v*']
   workflow_dispatch:
     inputs:
       environment:
@@ -28,6 +29,17 @@ on:
         default: 'dev'
         type: choice
         options: [dev, prod]
+  workflow_call:
+    inputs:
+      environment:
+        description: 'Environment to deploy to'
+        required: true
+        type: string
+    secrets:
+      CLOUDFLARE_API_TOKEN:
+        required: false
+      CLOUDFLARE_ACCOUNT_ID:
+        required: false
 
 permissions:
   contents: read
@@ -36,6 +48,10 @@ jobs:
   deploy-worker:
     name: Deploy API Worker
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    concurrency:
+      group: deploy-worker-${{ inputs.environment || 'dev' }}
+      cancel-in-progress: false
     env:
       DEPLOY_ENABLED: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}
     steps:
@@ -43,19 +59,29 @@ jobs:
 
       - name: Resolve environment
         id: env
+        env:
+          INPUT_ENV: ${{ inputs.environment }}
         run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            ENV="${{ github.event.inputs.environment }}"
-          elif [[ "${{ github.ref }}" == refs/tags/v* ]]; then
+          if [ -n "$INPUT_ENV" ]; then
+            ENV="$INPUT_ENV"
+          elif [[ "$GITHUB_REF" == refs/tags/v* ]]; then
             ENV="prod"
           else
             ENV="dev"
           fi
+          if [ "$ENV" != "dev" ] && [ "$ENV" != "prod" ]; then
+            echo "Invalid target environment: $ENV (expected dev or prod)." >&2
+            exit 1
+          fi
           echo "env=$ENV" >> "$GITHUB_OUTPUT"
           if [ "$ENV" = "prod" ]; then
             echo "db=finance-manager" >> "$GITHUB_OUTPUT"
+            echo "api_url=https://api.tokencircles.com" >> "$GITHUB_OUTPUT"
+            echo "app_env=production" >> "$GITHUB_OUTPUT"
           else
             echo "db=finance-manager-dev" >> "$GITHUB_OUTPUT"
+            echo "api_url=https://api.dev.tokencircles.com" >> "$GITHUB_OUTPUT"
+            echo "app_env=dev" >> "$GITHUB_OUTPUT"
           fi
           echo "Deploying API worker to: $ENV"
 
@@ -84,42 +110,153 @@ jobs:
         working-directory: worker
         run: pnpm run typecheck
 
+      # GitHub can deliver push webhooks to main out of order, or a newer commit can land while
+      # install and typecheck run. Never let an older commit overwrite dev after main moved ahead.
+      - name: Guard against stale dev deploy
+        id: dev_freshness
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.env.outputs.env == 'dev'
+        shell: bash
+        run: |
+          set -euo pipefail
+          latest_main="$(git ls-remote origin refs/heads/main | awk '$2 == "refs/heads/main" { print $1; exit }')"
+          current_sha="$(git rev-parse HEAD)"
+          if [ -z "$latest_main" ]; then
+            echo "Could not resolve refs/heads/main from origin." >&2
+            exit 1
+          fi
+          if [ "$current_sha" != "$latest_main" ]; then
+            echo "Skipping stale dev deploy: HEAD ($current_sha) is behind origin/main ($latest_main)."
+            echo "deploy=false" >> "$GITHUB_OUTPUT"
+            {
+              echo "### Skipped stale dev deploy"
+              echo
+              echo "- Checked-out commit: \`${current_sha}\`"
+              echo "- Current \`origin/main\`: \`${latest_main}\`"
+            } >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      # Fail closed before touching D1 or deploying if any required production Worker secret is
+      # missing. Only secret names are queried via wrangler secret list --format json.
+      - name: Verify required prod secrets
+        if: env.DEPLOY_ENABLED == 'true' && steps.env.outputs.env == 'prod'
+        working-directory: worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: node scripts/check-prod-secrets.mjs
+
       # Migrations can be destructive (e.g. 0002 recreates the profiles table). D1 Time Travel
       # keeps every database restorable to any minute of the last 30 days (7 on the Workers Free
-      # plan), so record the bookmark for this moment before applying: a bad migration is undone
-      # with `wrangler d1 time-travel restore <db> --env <env> --bookmark=<bookmark>`.
-      # Never put a dump of the database in an artifact: this repository is public, and any
-      # signed-in GitHub account can download its artifacts.
-      - name: Record the D1 restore point before migrations (${{ steps.env.outputs.env }})
+      # plan), so record and validate the bookmark for this moment before applying: a bad migration
+      # is undone with `wrangler d1 time-travel restore <db> --env <env> --bookmark=<bookmark>`.
+      # Never put a dump of the database in a GitHub Actions artifact: this repository is public,
+      # and any signed-in GitHub account can download its artifacts.
+      - name: Record and validate D1 restore point before migrations (${{ steps.env.outputs.env }})
         id: restore_point
-        if: env.DEPLOY_ENABLED == 'true'
-        uses: cloudflare/wrangler-action@v4
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          workingDirectory: worker
-          command: d1 time-travel info ${{ steps.env.outputs.db }} --env ${{ steps.env.outputs.env }}
-          packageManager: pnpm
-          # wrangler-action@v3 installs an old default wrangler that can't run `d1 migrations
-          # apply` against this config or deploy an assets-only Worker. Pin a current 4.x.
-          wranglerVersion: '4.106.0'
-
-      - name: Show the restore point in the job summary
-        if: env.DEPLOY_ENABLED == 'true'
+        if: env.DEPLOY_ENABLED == 'true' && steps.dev_freshness.outputs.deploy != 'false'
+        working-directory: worker
+        shell: bash
         env:
-          RESTORE_POINT: ${{ steps.restore_point.outputs.command-output }}
-          DEPLOY_TARGET: ${{ steps.env.outputs.env }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          DB_NAME: ${{ steps.env.outputs.db }}
+          DEPLOY_ENV: ${{ steps.env.outputs.env }}
         run: |
+          set -euo pipefail
+          tt_json=$(CI=true pnpm exec wrangler d1 time-travel info "${DB_NAME}" --env "${DEPLOY_ENV}" --json)
+          bookmark=$(printf '%s' "$tt_json" | jq -r '.bookmark // empty')
+          if [ -z "$bookmark" ]; then
+            echo "Could not capture a non-empty D1 Time Travel bookmark for ${DB_NAME} (${DEPLOY_ENV}). Aborting before migrations." >&2
+            exit 1
+          fi
+          echo "bookmark=${bookmark}" >> "$GITHUB_OUTPUT"
+          echo "Captured D1 Time Travel bookmark for ${DB_NAME} (${DEPLOY_ENV}): ${bookmark}"
           {
-            echo "### D1 restore point, $DEPLOY_TARGET, before migrations"
+            echo "### D1 restore point (${DEPLOY_ENV}), before migrations"
             echo
-            echo '```'
-            echo "$RESTORE_POINT"
-            echo '```'
+            echo "- Database: \`${DB_NAME}\`"
+            echo "- Time Travel bookmark: \`${bookmark}\`"
+            echo "- Restore command: \`wrangler d1 time-travel restore ${DB_NAME} --env ${DEPLOY_ENV} --bookmark=${bookmark}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # PROD ONLY: second independent restore path strictly inside Cloudflare. Stage a full SQL
+      # export into a run-scoped standby D1 database, import it, and verify it with a sanity query
+      # BEFORE pruning any older standby backup and BEFORE migrations touch prod. The ephemeral
+      # SQL dump lives only on this runner (scrubbed by an EXIT trap) and is NEVER uploaded as a
+      # GitHub Actions artifact because the repository is public.
+      - name: Back up prod D1 database to verified standby clone
+        if: env.DEPLOY_ENABLED == 'true' && steps.env.outputs.env == 'prod'
+        working-directory: worker
+        shell: bash
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          DB_NAME: ${{ steps.env.outputs.db }}
+        run: |
+          set -euo pipefail
+          trap 'rm -f /tmp/prod-backup.sql' EXIT
+
+          backup_name="finance-manager-backup-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          echo "== Exporting ${DB_NAME} to ephemeral /tmp/prod-backup.sql =="
+          CI=true pnpm exec wrangler d1 export "${DB_NAME}" --remote --env prod --output /tmp/prod-backup.sql
+          if [ ! -s /tmp/prod-backup.sql ]; then
+            echo "Exported SQL file /tmp/prod-backup.sql is missing or empty. Aborting before migrations." >&2
+            exit 1
+          fi
+
+          echo "== Creating standby D1 database ${backup_name} =="
+          CI=true pnpm exec wrangler d1 create "${backup_name}" --location eeur
+
+          backup_id=$(CI=true pnpm exec wrangler d1 list --json \
+            | jq -r --arg name "${backup_name}" '.[] | select(.name == $name) | .uuid' | head -1)
+          if [ -z "$backup_id" ]; then
+            echo "Could not resolve the new standby database id for ${backup_name}; cleaning up." >&2
+            CI=true pnpm exec wrangler d1 delete "${backup_name}" --skip-confirmation || true
+            exit 1
+          fi
+
+          echo "== Importing /tmp/prod-backup.sql into ${backup_name} =="
+          if ! CI=true pnpm exec wrangler d1 execute "${backup_name}" --remote \
+            --file=/tmp/prod-backup.sql -y; then
+            echo "Import into ${backup_name} failed; removing broken staging DB and keeping previous standby backup intact." >&2
+            CI=true pnpm exec wrangler d1 delete "${backup_name}" --skip-confirmation || true
+            exit 1
+          fi
+
+          echo "== Verifying ${backup_name} =="
+          if ! verify_json=$(CI=true pnpm exec wrangler d1 execute "${backup_name}" --remote \
+            --command "SELECT COUNT(*) AS users FROM users" --json); then
+            echo "Verification query on ${backup_name} failed; removing broken staging DB and keeping previous standby backup intact." >&2
+            CI=true pnpm exec wrangler d1 delete "${backup_name}" --skip-confirmation || true
+            exit 1
+          fi
+
+          user_count=$(printf '%s' "$verify_json" | jq -r 'if (.[0].success == true) and ((.[0].results[0].users | type) == "number") and (.[0].results[0].users > 0) then (.[0].results[0].users | tostring) else empty end')
+          if [ -z "$user_count" ]; then
+            echo "Verification query on ${backup_name} did not return a positive user count; removing broken staging DB and keeping previous standby backup intact." >&2
+            CI=true pnpm exec wrangler d1 delete "${backup_name}" --skip-confirmation || true
+            exit 1
+          fi
+          echo "Verified new standby backup: ${backup_name} (${backup_id}, users=${user_count})"
+
+          old_backups=$(CI=true pnpm exec wrangler d1 list --json \
+            | jq -r --arg keep "${backup_name}" '.[] | select((.name == "finance-manager-backup" or (.name | startswith("finance-manager-backup-"))) and .name != $keep) | .name')
+          for old in $old_backups; do
+            echo "Pruning superseded standby backup: ${old}"
+            CI=true pnpm exec wrangler d1 delete "${old}" --skip-confirmation || true
+          done
+
+          {
+            echo "### Prod standby D1 backup (Cloudflare-internal)"
+            echo
+            echo "- Standby database: \`${backup_name}\` (\`${backup_id}\`)"
+            echo "- Verified user count: \`${user_count}\`"
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Apply D1 migrations (${{ steps.env.outputs.env }})
-        if: env.DEPLOY_ENABLED == 'true'
+        if: env.DEPLOY_ENABLED == 'true' && steps.dev_freshness.outputs.deploy != 'false'
         uses: cloudflare/wrangler-action@v4
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -127,12 +264,9 @@ jobs:
           workingDirectory: worker
           command: d1 migrations apply ${{ steps.env.outputs.db }} --remote --env ${{ steps.env.outputs.env }}
           packageManager: pnpm
-          # wrangler-action@v3 installs an old default wrangler that can't run `d1 migrations
-          # apply` against this config or deploy an assets-only Worker. Pin a current 4.x.
-          wranglerVersion: '4.106.0'
 
       - name: Deploy worker (${{ steps.env.outputs.env }})
-        if: env.DEPLOY_ENABLED == 'true'
+        if: env.DEPLOY_ENABLED == 'true' && steps.dev_freshness.outputs.deploy != 'false'
         uses: cloudflare/wrangler-action@v4
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -140,6 +274,39 @@ jobs:
           workingDirectory: worker
           command: deploy --env ${{ steps.env.outputs.env }}
           packageManager: pnpm
-          # wrangler-action@v3 installs an old default wrangler that can't run `d1 migrations
-          # apply` against this config or deploy an assets-only Worker. Pin a current 4.x.
-          wranglerVersion: '4.106.0'
+
+      - name: Verify live worker health (${{ steps.env.outputs.env }})
+        if: env.DEPLOY_ENABLED == 'true' && steps.dev_freshness.outputs.deploy != 'false'
+        shell: bash
+        env:
+          API_URL: ${{ steps.env.outputs.api_url }}
+          EXPECTED_APP_ENV: ${{ steps.env.outputs.app_env }}
+        run: |
+          set -euo pipefail
+          health_url="${API_URL}/api/health"
+          hdr_file="$(mktemp)"
+          trap 'rm -f "$hdr_file"' EXIT
+
+          if ! health_json=$(curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 3 "$health_url"); then
+            status=$(curl --silent --show-error -D "$hdr_file" -o /dev/null -w '%{http_code}' "$health_url" || true)
+            if [ "$status" = "403" ] && grep -qi '^cf-mitigated:.*challenge' "$hdr_file"; then
+              echo "::warning title=Cloudflare WAF challenged runner IP::Public /api/health probe returned HTTP 403 (cf-mitigated: challenge); skipping public probe."
+              exit 0
+            fi
+            echo "Live health check failed for ${health_url} (HTTP ${status:-unknown})." >&2
+            exit 1
+          fi
+
+          if ! printf '%s' "$health_json" | jq -e --arg expected_env "$EXPECTED_APP_ENV" \
+            '.ok == true and .env == $expected_env and .captcha == "configured"' >/dev/null; then
+            echo "Unexpected /api/health payload from ${health_url}: ${health_json}" >&2
+            exit 1
+          fi
+
+          echo "Verified live API health at ${health_url}: ${health_json}"
+          {
+            echo "### Live API health check"
+            echo
+            echo "- Endpoint: \`${health_url}\`"
+            echo "- Response: \`${health_json}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
