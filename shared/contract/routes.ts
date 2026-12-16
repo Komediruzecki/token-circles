@@ -70,6 +70,7 @@ export const CONTRACT_ROUTES: readonly RouteKey[] = [
   'DELETE /api/categories/:id',
   'GET /api/categories/:id',
   'PUT /api/categories/:id',
+  'GET /api/categories/:id/person-rows',
   'POST /api/categories/apply-mappings',
   'POST /api/categories/auto-map',
   'GET /api/categories/mappings',

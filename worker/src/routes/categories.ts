@@ -339,6 +339,28 @@ categoriesRoutes.get('/api/categories/:id', requireAuth, async (c) => {
   return c.json(cat);
 });
 
+// How many rows of the category name a person: what turning off "Holds money lent or borrowed"
+// clears the person on. The Categories page asks before that save when this is more than 0. The
+// local-first handler counts the same rows (frontend/src/core/storage/handlers/categories.ts).
+categoriesRoutes.get('/api/categories/:id/person-rows', requireAuth, async (c) => {
+  const pid = await getProfileId(c);
+  const id = c.req.param('id');
+  const cat = await db.first(
+    c.env.DB,
+    'SELECT id FROM categories WHERE id = ? AND profile_id = ?',
+    id,
+    pid
+  );
+  if (!cat) throw new HttpError(404, 'Category not found');
+  const row = await db.first<{ count: number }>(
+    c.env.DB,
+    'SELECT COUNT(*) AS count FROM transactions WHERE profile_id = ? AND category_id = ? AND person_id IS NOT NULL',
+    pid,
+    id
+  );
+  return c.json({ count: Number(row?.count ?? 0) });
+});
+
 categoriesRoutes.put('/api/categories/:id', requireAuth, async (c) => {
   const pid = await getProfileId(c);
   const id = c.req.param('id');

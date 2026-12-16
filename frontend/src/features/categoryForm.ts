@@ -27,6 +27,11 @@
  * An edit sends a kind or a choice only when the person changed it. What it leaves out the server
  * keeps, so a kind only a later build knows (which this build shows as the guess) survives a change
  * of colour.
+ *
+ * Turning off "Holds money lent or borrowed" clears the person and loan role on the category's rows,
+ * in both runtimes. Before that save the form counts the rows that name a person
+ * (GET /api/categories/:id/person-rows) and, when there are any, asks first. Declining sends
+ * nothing and leaves the dialog open.
  */
 import { createSignal } from 'solid-js'
 import { checkCategoryCreate, checkCategoryEdit } from '../../../shared/categorySchema'
@@ -37,8 +42,9 @@ import {
   readKind,
 } from '../../../shared/guidance/kinds'
 import { fieldErrorsOf } from '../../../shared/refusal'
-import { createForm } from '../components/form'
-import { apiPost, apiPut, showToast } from '../core/api'
+import { createForm, NOT_SENT } from '../components/form'
+import { apiGet, apiPost, apiPut, showToast } from '../core/api'
+import { showConfirm } from '../core/confirmStore'
 import type { Kind } from '../../../shared/guidance/kinds'
 import type { Form } from '../components/form'
 
@@ -113,6 +119,19 @@ interface Stored {
   essential: boolean | null
   excludeFromTotals: boolean
   holdsLoans: boolean
+}
+
+/**
+ * The question before a save turns off "Holds money lent or borrowed" on a category with `count`
+ * rows that name a person. Whether the rows then count in totals depends on "Exclude from totals",
+ * which the switch leaves as it was: `countsInTotals` is whether this save turns it off too.
+ */
+export function loanSwitchOffQuestion(count: number, countsInTotals: boolean): string {
+  const rows = count === 1 ? '1 loan row' : `${count} loan rows`
+  const after = countsInTotals
+    ? 'They count in your totals again.'
+    : 'They leave Who owes whom and stay out of your totals.'
+  return `Turning this off clears the person on ${rows}. ${after}`
 }
 
 export function createCategoryForm(options: CategoryFormOptions): CategoryForm {
@@ -213,6 +232,16 @@ export function createCategoryForm(options: CategoryFormOptions): CategoryForm {
       const body = bodyOf(values, name)
       const editing = options.editing?.()
       if (editing) {
+        if (stored.holdsLoans && body.holds_loans === false) {
+          const { count } = await apiGet<{ count: number }>(
+            `/api/categories/${editing.id}/person-rows`
+          )
+          if (count > 0) {
+            const question = loanSwitchOffQuestion(count, body.exclude_from_totals === false)
+            const turnOff = await showConfirm(question, { confirmText: 'Turn off', danger: true })
+            if (!turnOff) throw NOT_SENT
+          }
+        }
         await apiPut(`/api/categories/${editing.id}`, body)
         showToast(shown ? `Saved your changes to "${shown}".` : 'Saved your changes.', 'success')
         return
