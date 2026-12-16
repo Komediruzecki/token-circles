@@ -10,5 +10,10 @@
   "compilerOptions": {
     "types": ["vite/client", "node"]
   },
-  "include": ["**/*", "../playwright.config.ts", "../css-modules.d.ts"]
+  "include": [
+    "**/*",
+    "../playwright.config.ts",
+    "../playwright.build.config.ts",
+    "../css-modules.d.ts"
+  ]
 }
