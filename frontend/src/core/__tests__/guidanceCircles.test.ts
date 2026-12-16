@@ -171,7 +171,7 @@ describe('Solid ground', () => {
     expect(eu.next).toEqual({ circle: 4, check: 'solid-cushion', unknown: null })
   })
 
-  it('takes free money as met when taken or not offered, and as the step still to take otherwise', () => {
+  it('takes free money as met when taken or not offered, and advances placement.next once answered', () => {
     const met = (freeMoney: GuidanceFacts['freeMoney']) =>
       check(placeCircle(facts({ freeMoney })), 4, 'free-money')!.met
     expect(met('taken')).toBe(true)
@@ -183,8 +183,63 @@ describe('Solid ground', () => {
     expect(check(placeCircle(facts({ freeMoney: null })), 4, 'free-money')!.unknown).toBe(
       'not-on-file'
     )
-    // It is on the checklist, not a condition: Solid ground is reached without it.
-    expect(placeCircle(facts({ freeMoney: 'not-taken' })).circles[3].reached).toBe(true)
+    // Optional: once answered not-taken, partly, or not-sure, the check stays met: false on the
+    // checklist, never blocks reaching Solid ground, and never pins placement.next.
+    for (const freeMoney of ['not-taken', 'partly', 'not-sure'] as const) {
+      expect(placeCircle(facts({ freeMoney })).circles[3].reached, freeMoney).toBe(true)
+
+      const cushion = placeCircle(facts({ freeMoney, cushionMonths: 2.9, liquid: 5800 }))
+      expect(check(cushion, 4, 'free-money'), freeMoney).toMatchObject({
+        met: false,
+        unknown: null,
+        required: false,
+      })
+      expect(cushion.current, freeMoney).toBe(4)
+      expect(cushion.next, freeMoney).toEqual({
+        circle: 4,
+        check: 'solid-cushion',
+        unknown: null,
+      })
+
+      const withDebt = placeCircle(
+        facts({
+          freeMoney,
+          cushionMonths: 2.9,
+          liquid: 5800,
+          debts: [
+            {
+              kind: 'card',
+              id: 1,
+              name: 'Visa',
+              owed: 900,
+              rate: 19.9,
+              payment: null,
+              carried: true,
+              expensive: true,
+            },
+          ],
+        })
+      )
+      expect(withDebt.next, freeMoney).toEqual({
+        circle: 4,
+        check: 'no-expensive-debt',
+        unknown: null,
+      })
+
+      const withYearly = placeCircle(
+        facts({
+          freeMoney,
+          cushionMonths: 2.9,
+          liquid: 5800,
+          yearlyBills: { count: 1, perYear: 600, perMonth: 50 },
+        })
+      )
+      expect(withYearly.next, freeMoney).toEqual({
+        circle: 4,
+        check: 'yearly-bills',
+        unknown: 'not-on-file',
+      })
+    }
   })
 
   it('leaves free money out while the production build holds it back, and moves no circle', () => {

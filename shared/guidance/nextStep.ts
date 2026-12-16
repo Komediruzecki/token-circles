@@ -341,36 +341,13 @@ function stepFor(
     }
     case 'free-money': {
       const question = freeMoneyQuestion(facts.region);
-      if (!question) return null;
-      if (check.met === null) {
-        return {
-          title: question.title,
-          thenText: lowerFirst(question.title),
-          why: question.question,
-          action: { kind: 'question', question: 'free-money' },
-          meter: null,
-          fine: null,
-        };
-      }
-      const answer = facts.freeMoney;
-      const why =
-        answer === 'not-sure'
-          ? 'You answered "Not sure." Check whether this pension top-up or match applies to you, then update your answer in Solid ground.'
-          : answer === 'partly'
-            ? 'You are only claiming part of this benefit. Contributing enough for the full top-up comes before extra debt payoff.'
-            : 'You are not claiming this benefit yet. Putting in enough for the available top-up or match comes before extra debt payoff.';
-      const whyHere =
-        answer === 'not-sure'
-          ? 'Check whether this pension top-up or match applies to you, then update your answer below.'
-          : answer === 'partly'
-            ? 'Contributing enough for the full top-up comes before extra debt payoff.'
-            : 'Putting in enough for the available top-up or match comes before extra debt payoff.';
+      // Optional check: ask once when unanswered; once answered, advance to the next step.
+      if (!question || check.met !== null) return null;
       return {
         title: question.title,
         thenText: lowerFirst(question.title),
-        why,
-        whyHere,
-        action: { kind: 'circles', hash: '#progress/4', label: 'Open Solid ground' },
+        why: question.question,
+        action: { kind: 'question', question: 'free-money' },
         meter: null,
         fine: null,
       };

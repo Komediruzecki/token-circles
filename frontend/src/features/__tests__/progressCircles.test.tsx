@@ -636,27 +636,56 @@ describe('what a circle checks, and the questions it asks', () => {
     ).toBe('Waiting on your answer')
   })
 
-  it('preserves a recorded free-money answer in Circle 4 without re-asking the blank question', () => {
-    guidance.set!(
-      viewOf(facts({ region: 'HR', freeMoney: 'not-taken' }), true, {
-        freeMoney: { region: 'HR', answer: 'not-taken' },
-      })
-    )
-    const view = open(4)
-    const step = q(view, '[data-test-id="next-step-card"]')
-    expect(step.getAttribute('data-step')).toBe('free-money')
-    expect(step.querySelectorAll('[data-test-id="next-step-choice"]')).toHaveLength(0)
-    // No redundant self-link inside Solid ground's own view.
-    expect(step.querySelector('[data-test-id="next-step-action"]')).toBeNull()
+  it('advances Your next step past a declined free-money answer while keeping editable chips in Circle 4', async () => {
+    const hrView = (answer?: 'taken' | 'not-taken' | 'not-sure') =>
+      viewOf(
+        facts({ region: 'HR', ...(answer ? { freeMoney: answer } : {}) }),
+        true,
+        answer ? { freeMoney: { region: 'HR', answer } } : {}
+      )
+    vi.mocked(takeAnswers).mockImplementation((_profileId, nextAnswers) => {
+      const ans = nextAnswers.freeMoney?.answer
+      guidance.set!(
+        hrView(ans === 'taken' || ans === 'not-taken' || ans === 'not-sure' ? ans : undefined)
+      )
+    })
+    try {
+      guidance.set!(hrView())
+      const view = open(4)
 
-    const check = q(view, '[data-check="free-money"]')
-    expect(q(check, '[data-test-id="circle-check-detail"]').textContent).toBe('Your answer: No.')
-    const chips = radios(check, 'circle-free-money-choice')
-    expect(chips.map((chip) => [chip.label, chip.input.checked])).toEqual([
-      ['Yes', false],
-      ['No', true],
-      ['Not sure', false],
-    ])
+      // Unanswered: NextStepCard asks free-money once and Circle 4 deduplicates the inline chips.
+      const step = q(view, '[data-test-id="next-step-card"]')
+      expect(step.getAttribute('data-step')).toBe('free-money')
+      const stepChips = radios(step, 'next-step-choice')
+      expect(stepChips.map((chip) => chip.label)).toEqual(['Yes', 'No', 'Not sure'])
+      expect(view.querySelectorAll('[data-test-id="circle-free-money-choice"]')).toHaveLength(0)
+
+      // Click "No": NextStepCard immediately advances to solid-cushion while Circle 4 keeps the
+      // recorded answer and editable chips under the optional check row.
+      stepChips[1].input.click()
+      await tick()
+
+      expect(step.getAttribute('data-step')).toBe('solid-cushion')
+      expect(q(step, '[data-test-id="next-step-title"]').textContent).toBe(
+        'Grow your cushion to three months'
+      )
+      expect(step.querySelectorAll('[data-test-id="next-step-choice"]')).toHaveLength(0)
+      expect(q(step, '[data-test-id="next-step-action"]').textContent).toBe('Open Goals')
+
+      const check = q(view, '[data-check="free-money"]')
+      expect(check.getAttribute('data-state')).toBe('not-yet')
+      expect(q(check, '[data-test-id="circle-check-state"]').textContent).toBe('Not yet')
+      expect(q(check, '[data-test-id="circle-check-detail"]').textContent).toBe('Your answer: No.')
+      expect(check.textContent).not.toContain('Needed to reach Solid ground')
+      const chips = radios(check, 'circle-free-money-choice')
+      expect(chips.map((chip) => [chip.label, chip.input.checked])).toEqual([
+        ['Yes', false],
+        ['No', true],
+        ['Not sure', false],
+      ])
+    } finally {
+      vi.mocked(takeAnswers).mockReset()
+    }
   })
 
   it('puts a choice back when it did not save', async () => {

@@ -282,7 +282,7 @@ describe('read-only shared profiles in DashboardNextStep and NextStepCard', () =
 })
 
 describe('answer sync across Dashboard and Progress cards', () => {
-  it('syncs an answer optimistically to a sibling NextStepCard and clears highlight if removed later', async () => {
+  it('advances sibling NextStepCards immediately on No, rolls back on error, and re-asks if cleared later', async () => {
     const { createRoot, createSignal } = await import('solid-js')
     const hrFacts = (answer?: 'taken' | 'not-taken' | 'not-sure') => {
       const f = facts({ region: 'HR', ...(answer ? { freeMoney: answer } : {}) })
@@ -348,14 +348,18 @@ describe('answer sync across Dashboard and Progress cards', () => {
     expect(dashRadios).toHaveLength(3)
     dashRadios[1].click()
 
-    // Even before saveAnswers resolves, BOTH cards already stop re-asking and point to Solid ground.
-    expect(
-      host.querySelectorAll('[data-test-id="prog-card"] [data-test-id="next-step-choice"]')
-    ).toHaveLength(0)
-    expect(
-      host.querySelector('[data-test-id="prog-card"] [data-test-id="next-step-action"]')
-        ?.textContent
-    ).toBe('Open Solid ground')
+    // Even before saveAnswers resolves, BOTH cards advance immediately to the next unmet check.
+    for (const cardId of ['dash-card', 'prog-card'] as const) {
+      const card = host.querySelector(`[data-test-id="${cardId}"] [data-test-id="next-step-card"]`)!
+      expect(card.getAttribute('data-step'), cardId).toBe('solid-cushion')
+      expect(card.querySelector('[data-test-id="next-step-title"]')?.textContent, cardId).toBe(
+        'Grow your cushion to three months'
+      )
+      expect(card.querySelectorAll('[data-test-id="next-step-choice"]'), cardId).toHaveLength(0)
+      expect(card.querySelector('[data-test-id="next-step-action"]')?.textContent, cardId).toBe(
+        'Open Goals'
+      )
+    }
 
     // Settle the save, then simulate Settings removing the answer on keep-alive cards.
     resolveSave({ freeMoney: { region: 'HR', answer: 'not-taken' } })
@@ -368,6 +372,21 @@ describe('answer sync across Dashboard and Progress cards', () => {
     )
     expect(reasked).toHaveLength(3)
     expect([...reasked].some((input) => input.checked)).toBe(false)
+
+    // If saving "No" fails, rollback returns to free-money and displays the save problem.
+    vi.mocked(saveAnswers).mockRejectedValueOnce(new Error('offline'))
+    reasked[1].click()
+    await vi.waitFor(() => {
+      expect(
+        host.querySelector('[data-test-id="dash-card"] [data-test-id="next-step-problem"]')
+          ?.textContent
+      ).toBe("Couldn't save your answer. Try again.")
+    })
+    expect(
+      host
+        .querySelector('[data-test-id="dash-card"] [data-test-id="next-step-card"]')
+        ?.getAttribute('data-step')
+    ).toBe('free-money')
   })
 
   it('guards save errors against profile switches, clears problem on step change, and passes rollback metadata', async () => {
