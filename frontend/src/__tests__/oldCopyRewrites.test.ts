@@ -41,12 +41,6 @@ const REWRITES: { where: string; file: string; old: string; now: string }[] = [
     now: "Paste a table straight from Excel, Google Sheets or any spreadsheet app. It's read right here in your browser.",
   },
   {
-    where: 'the Dashboard holdings panel with none',
-    file: 'components/Dashboard/OverviewDeck.tsx',
-    old: 'No holdings yet — add one on the Portfolio page.',
-    now: 'No holdings yet. Add one on the Portfolio page.',
-  },
-  {
     where: 'the preview date range',
     file: 'features/import/ImportPreviewStep.tsx',
     old: 'Only import transactions within this period — rows outside it are skipped.',

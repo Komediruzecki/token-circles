@@ -181,31 +181,6 @@ describe('the rules the review named read the text token', () => {
       /(?<![-\w])color:\s*var\(--danger-text\)/,
     ],
     ['features/Import.module.css', '.mappingLabel .required', /color:\s*var\(--danger-text\)/],
-    [
-      'components/Dashboard/OverviewDeck.module.css',
-      '.up',
-      /(?<![-\w])color:\s*var\(--text-positive\)/,
-    ],
-    [
-      'components/Dashboard/OverviewDeck.module.css',
-      '.down',
-      /(?<![-\w])color:\s*var\(--text-negative\)/,
-    ],
-    [
-      'features/DashboardPage.module.css',
-      '.metric-value.positive',
-      /(?<![-\w])color:\s*var\(--income-text\)/,
-    ],
-    [
-      'features/AccountsPage.module.css',
-      '.summary-value.negative',
-      /(?<![-\w])color:\s*var\(--expense-text\)/,
-    ],
-    [
-      'components/TransactionTable.module.css',
-      '.amount.expense',
-      /(?<![-\w])color:\s*var\(--expense-text\)/,
-    ],
     ['features/SettingsPage.module.css', '.move-tag', /(?<![-\w])color:\s*var\(--warning-text\)/],
     ['components/SubscriptionScan.module.css', '.badge > b', /color:\s*var\(--avatar-letter\)/],
     ['components/Profile.module.css', '.primaryTag', /color:\s*var\(--primary-text\)/],
@@ -264,20 +239,14 @@ function brandColourText(): string[] {
 const ICONS = [
   'components/AutoCategorizeModal.module.css:.spinnerIcon',
   'components/CommandBar.module.css:.caret',
-  'components/Dashboard/OverviewDeck.module.css:.txIcon',
   "components/InfoTip.module.css:.trigger:hover, .trigger:focus-visible, .trigger[aria-expanded='true']",
   'components/InstallAppButton.module.css:.icon',
   'components/Layout.module.css:.sidebarNavActive svg',
   'components/VerifyEmailBanner.module.css:.icon',
   'components/onboarding/Onboarding.module.css:.pickGlyph',
-  'features/CategoriesPage.module.css:.icon-browse-btn:hover',
-  'features/RetirementPage.module.css:.derived-note svg',
-  'features/RetirementPage.module.css:.runway-chip svg',
   'features/SettingsPage.module.css:.halo',
   'features/import/ConnectedSources.module.css:.glyph',
   "components/guidance/CircleView.module.css:.check[data-state='met'] .mark",
-  'features/RentBuyCalculator.module.css:.breakeven-icon',
-  'features/RetirementPage.module.css:.runway-chip-warn svg',
   'features/import/ImportNotices.module.css:.afterIcon',
   'features/loans/Loans.module.css:.card:hover .card-handle',
 ]
@@ -323,10 +292,6 @@ function inlineBrandColourText(): string[] {
 
 /** Brand colours in a component's source that are not words, each with why. */
 const INLINE_EXCEPTIONS: [string, string][] = [
-  // The series colours of the overview's sparklines: a line, handed to <Sparkline color>.
-  ["components/Dashboard/OverviewDeck.tsx: color: 'var(--primary)',", 'a sparkline stroke'],
-  ["components/Dashboard/OverviewDeck.tsx: color: 'var(--income)',", 'a sparkline stroke'],
-  ["components/Dashboard/OverviewDeck.tsx: color: 'var(--expense)',", 'a sparkline stroke'],
   [
     "components/BillingPlans.tsx: style={{ color: 'var(--primary, #4f46e5)', 'flex-shrink': 0 }}",
     "the plan list's check mark, an svg drawn in currentColor",
@@ -480,12 +445,6 @@ describe('the primary button, hovered', () => {
 })
 
 describe('muted words at full strength', () => {
-  it("the savings rate's period is --text-secondary, not faded", () => {
-    const rule = ruleIn(resolve(SRC, 'features/AnalyticsPage.module.css'), '.rate-hero-period')
-    expect(rule).toMatch(/(?<![-\w])color:\s*var\(--text-secondary\)/)
-    expect(rule).not.toMatch(/opacity/)
-  })
-
   for (const [theme, t] of themes) {
     for (const ground of PAGE_GROUNDS) {
       it(`--text-secondary reaches 4.5:1 on ${ground} in ${theme}`, () => {

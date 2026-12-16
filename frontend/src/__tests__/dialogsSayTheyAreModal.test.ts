@@ -47,9 +47,6 @@ const NOT_A_DIALOG: Record<string, string> = {
   'components/Dashboard/PeriodNavigator.tsx': 'a month and year menu under the navigator',
   'components/ResetPassword.tsx': 'a screen of its own, shown in place of the app',
   'components/ErrorBoundary.tsx': 'the screen shown when the app fails',
-  // Imported nowhere; Transactions renders components/BulkActionBar.tsx.
-  'components/BulkActions/BulkCategoryModal.tsx': 'not rendered anywhere',
-  'components/BulkActions/BulkTypeModal.tsx': 'not rendered anywhere',
   // #694 makes it a dialog, named by its heading; this branch leaves the file to that merge.
   'components/TourSelectionModal.tsx': 'made a modal dialog by #694',
 }
@@ -83,7 +80,8 @@ describe('dialogs over the app', () => {
     for (const path of sources(SRC)) {
       overlays += [...readFileSync(path, 'utf8').matchAll(OVERLAY)].length
     }
-    // 44 on 4 Nov 2026, the ones in the files above among them.
-    expect(overlays).toBeGreaterThanOrEqual(35)
+    // 44 on 4 Nov 2026, the ones in the files above among them; 32 once the unrouted legacy
+    // pages were deleted on 16 Dec 2026.
+    expect(overlays).toBeGreaterThanOrEqual(30)
   })
 })

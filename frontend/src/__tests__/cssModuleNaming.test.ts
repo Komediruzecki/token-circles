@@ -69,9 +69,6 @@ function collisions(css: string): { key: string; names: string[] }[] {
  */
 const KNOWN: Record<string, string[]> = {
   'components/Layout.module.css': ['sidebarNav'],
-  'features/BillsPage.module.css': ['billsSection'],
-  'features/BudgetsPage.module.css': ['categoriesSection', 'categoryChartSection'],
-  'features/TransactionsPage.module.css': ['modalFooter', 'modalTitle'],
 }
 
 describe('CSS modules do not define one class name two ways', () => {
@@ -92,14 +89,6 @@ describe('CSS modules do not define one class name two ways', () => {
     }
     // Named in the failure so the fix is obvious: pick one spelling and merge the rules.
     expect(unexpected).toEqual([])
-  })
-
-  it('no longer has the one that made the budget form unreadable', () => {
-    const css = readFileSync(join(SRC, 'features/BudgetsPage.module.css'), 'utf8')
-    const keys = collisions(css).map((c) => c.key)
-    expect(keys).not.toContain('formInput')
-    // And the rule the form controls actually need is still there.
-    expect(css).toContain('.form-input {')
   })
 
   it('keeps the known list honest — every entry is still a real collision', () => {

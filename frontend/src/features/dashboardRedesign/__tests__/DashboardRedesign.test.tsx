@@ -11,12 +11,6 @@ vi.mock('../../../components/BadgeRail', () => ({
 vi.mock('../../../components/guidance/DashboardNextStep', () => ({
   default: () => <div data-test-id="next-step" />,
 }))
-vi.mock('../../../components/Dashboard/BudgetAlertsCard', () => ({
-  default: () => <div data-test-id="budget-alerts-card" />,
-}))
-vi.mock('../../../components/Dashboard/RecurringInsightsCard', () => ({
-  default: () => <div data-test-id="recurring-insights-card" />,
-}))
 vi.mock('../../../components/Dashboard/SavingsGauge', () => ({
   default: () => <div data-test-id="savings-gauge" />,
 }))
