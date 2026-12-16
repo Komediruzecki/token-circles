@@ -26,7 +26,7 @@ import TraceDrawer from '../../components/TraceDrawer'
 import { TotalsOnlyNote, WidgetBoundary } from '../../components/WidgetBoundary'
 import { api, apiHouseholdGet, formatCurrency, formatDate, getLocalCurrency } from '../../core/api'
 import { householdProfileIds } from '../../core/apiProfileScope'
-import { useAppState } from '../../core/appStore'
+import { getProfileVersion, useAppState } from '../../core/appStore'
 import { circlesProfileName } from '../../core/circlesProfile'
 import {
   DEFAULT_VISIBLE,
@@ -639,8 +639,12 @@ export default function DashboardRedesign() {
   const recentEntries = createMemo(() => (metrics()?.recentTransactions ?? []).slice(0, 6))
 
   const selectedProfileNames = () => state.profiles.map((p) => p.name)
-  const circlesProfile = () =>
-    circlesProfileName(state.currentProfile?.id ?? 0, householdProfileIds(), state.profiles)
+  // The selection lives in localStorage, which nothing tracks: Settings and the sidebar bump the
+  // profile version when they change it, so the name follows while the Dashboard stays mounted.
+  const circlesProfile = () => {
+    void getProfileVersion()
+    return circlesProfileName(state.currentProfile?.id ?? 0, householdProfileIds(), state.profiles)
+  }
   const toggleIncludeExcluded = () => setIncludeExcluded((v) => !v)
 
   const buildDelta = (delta: number | null | undefined) => {
