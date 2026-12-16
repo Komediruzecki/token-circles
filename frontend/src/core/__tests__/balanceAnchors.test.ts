@@ -4,6 +4,8 @@
  */
 import { describe, expect, it } from 'vitest'
 import {
+  acceptedAgreement,
+  agreesWithRows,
   anchorChanges,
   anchorPeriods,
   anchorsByAccount,
@@ -26,15 +28,25 @@ import {
   isFlagged,
   landingOf,
   lastCheckedAnchor,
+  lastHoldingAnchor,
   needsCheckConfirmation,
   openingAnchorDay,
   openingAnchorFor,
   periodBalanceChange,
   periodBalanceLowerBound,
+  planAnchorEdit,
+  planAnchorSave,
   rowEffects,
+  rowsNow,
+  withRowsNow,
 } from '../../../../shared/balanceAnchors'
 import { computeBalanceDeltas } from '../storage/idb'
-import type { AnchorLike, LedgerRow, RowEffect } from '../../../../shared/balanceAnchors'
+import type {
+  AnchorLike,
+  LedgerRow,
+  RowEffect,
+  StoredAnchor,
+} from '../../../../shared/balanceAnchors'
 
 const EVERYDAY = 1
 const SAVINGS = 2
@@ -713,6 +725,172 @@ describe('the soft lock', () => {
     expect(checkOfEffect(anchors, { accountId: EVERYDAY, date: '2026-11-12', delta: -1 })?.id).toBe(
       2
     )
+  })
+})
+
+// B1: an import holds rows at a check only while the check still has the rows it was saved or
+// accepted with. Delete all transactions and undoing an import take them; adding rows, changing
+// them, or adding a check before it does not.
+describe('a check holds import rows while it has the rows it agreed with', () => {
+  // Opened 1 Oct; a check on 30 Nov that counted two rows; one on 31 Dec that counted one.
+  const opening = anchor(1, EVERYDAY, '2026-10-01', 1000, { source: 'migrated' })
+  const november = anchor(2, EVERYDAY, '2026-11-30', 987.25, {
+    drift_at_save: 0,
+    rows_at_save: 2,
+    rows_from: '2026-10-01',
+  })
+  const december = anchor(3, EVERYDAY, '2026-12-31', 982.5, {
+    drift_at_save: 0,
+    rows_at_save: 1,
+    rows_from: '2026-11-30',
+  })
+  const ROWS = [
+    row({ date: '2026-11-10', amount: 10.25 }),
+    row({ date: '2026-11-12', amount: 2.5 }),
+    row({ date: '2026-12-03', amount: 4.75 }),
+  ]
+  const ledgers = (rows: LedgerRow[], anchors: AnchorLike[] = [opening, november, december]) =>
+    withRowsNow(
+      checkLedgers(anchors),
+      rows.flatMap((r) => rowEffects(r))
+    )
+  const at = (date: string) => ({ accountId: EVERYDAY, date, delta: -1 })
+
+  it('counts each check over the period it recorded, whatever anchors came since', () => {
+    const effects = effectsOf(ROWS, EVERYDAY)
+    expect(rowsNow([opening, november, december], effects)).toEqual(
+      new Map([
+        [2, 2],
+        [3, 1],
+      ])
+    )
+    // A check added on 11 Nov does not change what 30 Nov counted.
+    const between = anchor(4, EVERYDAY, '2026-11-11', 984.75, { accepted_at: '2026-12-01' })
+    expect(rowsNow(anchorsInOrder([opening, between, november, december]), effects).get(2)).toBe(2)
+    // An anchor that recorded no rows is not counted.
+    expect(rowsNow([opening], effects)).toEqual(new Map())
+  })
+
+  it('holds rows while every row is there, and none once they are gone', () => {
+    const full = ledgers(ROWS)
+    expect(agreesWithRows(november, full.get(EVERYDAY)!)).toBe(true)
+    expect(lastHoldingAnchor(full.get(EVERYDAY))?.id).toBe(3)
+    expect(insideCheckedPeriod(full, at('2026-11-20'))).toBe(true)
+    expect(checkOfEffect(full, at('2026-12-15'))?.id).toBe(3)
+
+    // Delete all transactions: nothing it counted is left, so nothing waits.
+    const wiped = ledgers([])
+    expect(agreesWithRows(november, wiped.get(EVERYDAY)!)).toBe(false)
+    expect(lastHoldingAnchor(wiped.get(EVERYDAY))).toBeNull()
+    expect(insideCheckedPeriod(wiped, at('2026-11-20'))).toBe(false)
+    expect(insideCheckedPeriod(wiped, at('2026-12-15'))).toBe(false)
+
+    // One row back of two: 30 Nov still lacks a row, 31 Dec has its one.
+    const partly = ledgers([ROWS[0], ROWS[2]])
+    expect(insideCheckedPeriod(partly, at('2026-11-20'))).toBe(false)
+    expect(insideCheckedPeriod(partly, at('2026-12-15'))).toBe(true)
+  })
+
+  it('keeps holding with more rows than it counted, and on a quiet period', () => {
+    const more = ledgers([...ROWS, row({ date: '2026-11-20', amount: 3.25 })])
+    expect(insideCheckedPeriod(more, at('2026-11-21'))).toBe(true)
+    // A check typed on a period with no rows counted none, so it holds with none.
+    const quiet = anchor(2, EVERYDAY, '2026-11-30', 1000, {
+      drift_at_save: 0,
+      rows_at_save: 0,
+      rows_from: '2026-10-01',
+    })
+    expect(insideCheckedPeriod(ledgers([], [opening, quiet]), at('2026-11-20'))).toBe(true)
+  })
+
+  it('lets a flagged check before a holding one stop holding once its rows are gone', () => {
+    const flagged = anchor(2, EVERYDAY, '2026-11-30', 950, {
+      drift_at_save: -37.25,
+      rows_at_save: 2,
+      rows_from: '2026-10-01',
+    })
+    const quietLater = anchor(3, EVERYDAY, '2026-12-31', 950, {
+      drift_at_save: 0,
+      rows_at_save: 0,
+      rows_from: '2026-11-30',
+    })
+    // With its rows, a row in its period waits, as before: it is on or before the last check.
+    expect(
+      insideCheckedPeriod(
+        ledgers(ROWS.slice(0, 2), [opening, flagged, quietLater]),
+        at('2026-11-20')
+      )
+    ).toBe(true)
+    // Without them, it does not.
+    expect(insideCheckedPeriod(ledgers([], [opening, flagged, quietLater]), at('2026-11-20'))).toBe(
+      false
+    )
+  })
+
+  it('holds as before for an anchor that recorded no rows, and for the soft lock', () => {
+    const legacy = anchor(2, EVERYDAY, '2026-11-30', 987.25, { drift_at_save: 0 })
+    expect(insideCheckedPeriod(ledgers([], [opening, legacy]), at('2026-11-20'))).toBe(true)
+    // The soft lock reads the ledgers without rowsNow: every counting check holds.
+    const plain = checkLedgers([opening, november])
+    expect(agreesWithRows(november, plain.get(EVERYDAY)!)).toBe(true)
+    expect(insideCheckedPeriod(plain, at('2026-11-20'))).toBe(true)
+  })
+
+  it('records the rows a check agrees with when it is saved, edited or accepted', () => {
+    const account = { id: EVERYDAY, currency: 'EUR', starting_balance: 1000 }
+    const effects = effectsOf(ROWS, EVERYDAY)
+    const stored = [opening as StoredAnchor]
+    const plan = planAnchorSave(
+      account,
+      stored,
+      [
+        {
+          as_of_date: '2026-11-30',
+          balance: 987.25,
+          source: 'you',
+          holds: null,
+          note: '',
+          currency: null,
+        },
+      ],
+      effects,
+      '2026-12-01T09:00:00Z'
+    )
+    expect(plan.saves[0]).toMatchObject({
+      drift_at_save: 0,
+      rows_at_save: 2,
+      rows_from: '2026-10-01',
+    })
+    const saved = plan.anchors.find((a) => a.as_of_date === '2026-11-30')!
+    expect(saved).toMatchObject({ rows_at_save: 2, rows_from: '2026-10-01' })
+
+    // Saving a new balance for it agrees with the rows it has then.
+    const edited = planAnchorEdit(
+      plan.anchors,
+      saved,
+      { balance: 980 },
+      effects.slice(0, 1),
+      '2026-12-02T09:00:00Z'
+    )
+    expect(edited).toMatchObject({ rows_at_save: 1, rows_from: '2026-10-01', accepted_at: null })
+    // A note alone keeps what it recorded.
+    expect(
+      planAnchorEdit(plan.anchors, saved, { note: 'Statement' }, [], '2026-12-02T09:00:00Z')
+    ).toMatchObject({ rows_at_save: 2, rows_from: '2026-10-01' })
+
+    // Accepting records the drift it has now and the rows it counts now.
+    const sorted = anchorsInOrder([opening, anchor(2, EVERYDAY, '2026-11-30', 980.75)])
+    expect(acceptedAgreement(sorted, 2, effects)).toEqual({
+      drift_at_save: -6.5,
+      rows_at_save: 2,
+      rows_from: '2026-10-01',
+    })
+    // The opening has no period to agree with.
+    expect(acceptedAgreement(sorted, 1, effects)).toEqual({
+      drift_at_save: null,
+      rows_at_save: null,
+      rows_from: null,
+    })
   })
 })
 

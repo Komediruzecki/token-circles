@@ -141,7 +141,7 @@ describe('the v17 upgrade', () => {
     await v16With({ accounts, transactions })
 
     const { db: upgraded, adapter } = await openWithTodaysCode()
-    expect(upgraded.version).toBe(19)
+    expect(upgraded.version).toBe(20)
     const anchors = (await upgraded.getAll('account_anchors')) as Array<Record<string, any>>
     expect(anchors.map((a) => [a.account_id, a.as_of_date, a.balance, a.source])).toEqual([
       [1, '2026-10-01', 1003, 'migrated'],

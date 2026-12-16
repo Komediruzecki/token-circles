@@ -45,9 +45,14 @@ export function transactionDeleteLine(count: number, imported: number): string {
     : `The next import skips the ${imported} imported ones. To let them import again, ${where}`
 }
 
-/** Delete all transactions (Danger Zone). */
+/**
+ * Delete all transactions (Danger Zone). The balance checks stay, and the rows they counted come
+ * back without waiting at them (shared/balanceAnchors.ts agreesWithRows): the contract scenario
+ * "Delete all transactions keeps the checks, and importing the same file again holds nothing"
+ * proves it in both runtimes.
+ */
 export const DELETE_ALL_LINE =
-  "This permanently removes every transaction. The next import brings imported rows back, but not your edits to them. A Google Sheet's next import opens Map columns first, so you can check its choices."
+  "This permanently removes every transaction. The next import brings imported rows back, but not your edits to them. Your balance checks stay, and the rows they counted come back without waiting at them. A Google Sheet's next import opens Map columns first, so you can check its choices."
 
 /** Undoing an import (Recent Imports). */
 export const UNDO_IMPORT_LINE =

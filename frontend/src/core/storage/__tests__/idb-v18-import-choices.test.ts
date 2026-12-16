@@ -87,7 +87,7 @@ describe('the v18 upgrade', () => {
   it('adds the store of import choices, one per profile per sheet tab, and leaves the saved sheet as it was', async () => {
     await v17WithASource()
     const upgraded = await openWithTodaysCode()
-    expect(upgraded.version).toBe(19)
+    expect(upgraded.version).toBe(20)
     const store = upgraded.transaction('import_choices').objectStore('import_choices')
     expect(store.keyPath).toBe('id')
     expect(store.autoIncrement).toBe(true)
@@ -119,7 +119,7 @@ describe('the v18 upgrade', () => {
 
     // Opened again, nothing changes.
     const reopened = await openWithTodaysCode()
-    expect(reopened.version).toBe(19)
+    expect(reopened.version).toBe(20)
     expect(await reopened.getAll('import_choices')).toHaveLength(3)
   })
 })

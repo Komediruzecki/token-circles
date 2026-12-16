@@ -9,6 +9,7 @@ import * as db from './db';
 import { balanceRefreshStatements } from './recompute-balances';
 import {
   ANCHOR_MESSAGES,
+  acceptedAgreement,
   anchorReport,
   anchorViews,
   anchorsInOrder,
@@ -18,6 +19,7 @@ import {
   planAnchorEdit,
   planAnchorSave,
   rowEffects,
+  withRowsNow,
 } from '../../shared/balanceAnchors';
 import type {
   AccountChecks,
@@ -90,10 +92,16 @@ export async function ledgerOf(
  * The anchors of each account named, oldest first, with the drift settings that decide which of
  * them count as checks (shared/balanceAnchors.ts countsAsCheck): what the soft lock and an
  * import's hold read.
+ *
+ * With `rows`, as an import reads them, each account that has an anchor which recorded its rows
+ * also carries how many its recorded period holds now (withRowsNow), counted from every row that
+ * moves the account, as ledgerOf counts them. A check then holds rows only while it still has the
+ * rows it agreed with.
  */
 export async function checksForAccounts(
   DB: D1Database,
-  accountIds: Iterable<number | null | undefined>
+  accountIds: Iterable<number | null | undefined>,
+  options: { rows?: boolean } = {}
 ): Promise<Map<number, AccountChecks<StoredAnchor>>> {
   const ids = [
     ...new Set(
@@ -116,7 +124,25 @@ export async function checksForAccounts(
       JSON.stringify(ids)
     ),
   ]);
-  return checkLedgers(rows, new Map(accounts.map((account) => [account.id, account])));
+  const ledgers = checkLedgers(rows, new Map(accounts.map((account) => [account.id, account])));
+  if (!options.rows) return ledgers;
+  const recorded = [...ledgers]
+    .filter(([, ledger]) => ledger.anchors.some((a) => typeof a.rows_at_save === 'number'))
+    .map(([accountId]) => accountId);
+  if (recorded.length === 0) return ledgers;
+  const moving = await db.all<LedgerRow>(
+    DB,
+    `SELECT type, amount, amount_local, account_id, transfer_account_id, date, transfer_date
+       FROM transactions
+      WHERE account_id IN (SELECT value FROM json_each(?))
+         OR transfer_account_id IN (SELECT value FROM json_each(?))`,
+    JSON.stringify(recorded),
+    JSON.stringify(recorded)
+  );
+  return withRowsNow(
+    ledgers,
+    moving.flatMap((row) => rowEffects(row))
+  );
 }
 
 /** GET /api/accounts/:id/anchors. */
@@ -133,11 +159,12 @@ export async function listAnchors(
 
 const UPSERT_SQL = `INSERT INTO account_anchors
     (profile_id, account_id, as_of_date, balance, currency, source, holds, note, drift_at_save,
-     accepted_at, created_at, updated_at)
-  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, datetime('now'), datetime('now'))
+     rows_at_save, rows_from, accepted_at, created_at, updated_at)
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, datetime('now'), datetime('now'))
   ON CONFLICT (account_id, as_of_date) DO UPDATE SET
     balance = excluded.balance, currency = excluded.currency, source = excluded.source,
     holds = excluded.holds, note = excluded.note, drift_at_save = excluded.drift_at_save,
+    rows_at_save = excluded.rows_at_save, rows_from = excluded.rows_from,
     accepted_at = NULL, updated_at = datetime('now')`;
 
 /**
@@ -209,7 +236,9 @@ export async function saveAnchors(
         save.input.source,
         save.input.holds,
         save.input.note,
-        save.drift_at_save
+        save.drift_at_save,
+        save.rows_at_save,
+        save.rows_from
       )
     );
   }
@@ -270,7 +299,8 @@ export async function editAnchor(
     DB.prepare(
       `UPDATE account_anchors
           SET as_of_date = ?, balance = ?, currency = ?, source = ?, holds = ?, note = ?,
-              drift_at_save = ?, accepted_at = ?, updated_at = datetime('now')
+              drift_at_save = ?, rows_at_save = ?, rows_from = ?, accepted_at = ?,
+              updated_at = datetime('now')
         WHERE id = ? AND account_id = ?`
     ).bind(
       next.as_of_date,
@@ -280,6 +310,8 @@ export async function editAnchor(
       next.holds ?? null,
       next.note ?? '',
       next.drift_at_save ?? null,
+      next.rows_at_save ?? null,
+      next.rows_from ?? null,
       next.accepted_at ?? null,
       anchor.id,
       account.id
@@ -319,7 +351,12 @@ export async function deleteAnchor(
   return { status: 200, body: { ok: true, account_balance: after?.balance ?? null } };
 }
 
-/** POST /api/accounts/:id/anchors/:anchorId/accept: the drift stays recorded on the anchor. */
+/**
+ * POST /api/accounts/:id/anchors/:anchorId/accept: the anchor records the drift it agrees with
+ * (its drift now) and the rows it agrees with now (shared/balanceAnchors.ts acceptedAgreement),
+ * so an import holds rows at it again. Accepting it again records them again; it stays accepted
+ * from the first time.
+ */
 export async function acceptAnchor(
   DB: D1Database,
   profileId: number,
@@ -331,14 +368,20 @@ export async function acceptAnchor(
   const anchor = await anchorOf(DB, account, anchorId);
   if (!anchor) return { status: 404, body: { error: ANCHOR_MESSAGES.notFound } };
   if (anchor.source === 'migrated') return refusal({ anchor: ANCHOR_MESSAGES.migrated });
-  if (!anchor.accepted_at) {
-    await db.run(
-      DB,
-      "UPDATE account_anchors SET accepted_at = datetime('now') WHERE id = ? AND account_id = ?",
-      anchor.id,
-      account.id
-    );
-  }
+  const { anchors, effects } = await ledgerOf(DB, account.id);
+  const agreed = acceptedAgreement(anchors, anchor.id, effects);
+  await db.run(
+    DB,
+    `UPDATE account_anchors
+        SET accepted_at = COALESCE(accepted_at, datetime('now')), drift_at_save = ?,
+            rows_at_save = ?, rows_from = ?
+      WHERE id = ? AND account_id = ?`,
+    agreed.drift_at_save,
+    agreed.rows_at_save,
+    agreed.rows_from,
+    anchor.id,
+    account.id
+  );
   return viewOf(DB, account, anchor.id);
 }
 

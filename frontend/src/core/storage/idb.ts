@@ -58,6 +58,7 @@ import {
   localComputedBalance,
   localEffects,
   writeOpeningAnchors,
+  writeRowsAgreed,
 } from './anchorStore'
 import {
   BACKUP_EXTENSION_SETTINGS_KEY,
@@ -95,7 +96,7 @@ import type {
 } from '../../types/storage'
 
 const DB_NAME = 'finance-manager'
-const DB_VERSION = 19
+const DB_VERSION = 20
 
 /** The store of people for the People Ledger (shared/peopleLedger.ts), the Worker's `people` table. */
 export const PEOPLE_STORE = 'people'
@@ -676,6 +677,19 @@ async function upgradeSchema(
         }
       }
     }
+  }
+
+  // v20: every balance anchor but the opening records the rows its period has now, as worker
+  // migration 0051 does (anchorStore.ts writeRowsAgreed): an import holds rows at a check only
+  // while they are all there. A new field on the anchors and no new store or index.
+  if (oldVersion < 20 && oldVersion >= 17 && tx && db.objectStoreNames.contains(ANCHORS_STORE)) {
+    await writeRowsAgreed({
+      accounts: tx.objectStore('accounts'),
+      transactions: db.objectStoreNames.contains('transactions')
+        ? tx.objectStore('transactions')
+        : null,
+      anchors: tx.objectStore(ANCHORS_STORE),
+    })
   }
 }
 

@@ -2,7 +2,11 @@
  * Import handlers — IndexedDB-backed implementations
  */
 import { importedAccountTypeError } from '../../../../../shared/accountSchema'
-import { checkChangeRefusal, defaultDriftCheck } from '../../../../../shared/balanceAnchors'
+import {
+  checkChangeRefusal,
+  defaultDriftCheck,
+  withRowsNow,
+} from '../../../../../shared/balanceAnchors'
 import {
   importOptionsWithRules,
   resolveEffectiveRules,
@@ -47,6 +51,7 @@ import {
   countingDeltas,
   latestAnchorDays,
   localComputedBalance,
+  localEffects,
 } from '../anchorStore'
 import { BaseCurrencyConflictError, ensureBaseCurrency } from '../baseCurrency'
 import { datedBalanceDeltas, getDB, PEOPLE_STORE, REVIEWS_STORE, SOURCES_STORE } from '../idb'
@@ -67,6 +72,7 @@ import type {
 import type { ImportNote, ImportRowWarning } from '../../../../../shared/importRowChecks'
 import type { TransactionSourceRecord } from '../../../../../shared/transactionSources'
 import type { StoredLinkRestore, TransferReviewRow } from '../../../../../shared/transferReviews'
+import type { StoredRow } from '../anchorStore'
 
 /** Parse a spreadsheet amount cell that may be numeric or locale-formatted text
  *  ("1.234,56", "1,234.56", "1234,56"). Bare parseFloat truncated these — a 1000x
@@ -420,7 +426,9 @@ export async function importExecute(body: unknown, release?: ReleaseHeld): Promi
       profileId
     )) as Record<string, unknown>[]
     // Import anyway plans its rows without their own held sources, and holds none of them again;
-    // any other import holds a row dated inside a checked period (L4a, shared/checkedPeriod.ts).
+    // any other import holds a row dated inside a checked period (L4a, shared/checkedPeriod.ts),
+    // while the check still has the rows it agreed with: after Delete all transactions or an
+    // undone import, the same rows come back without waiting. As on the Worker.
     const released = new Set(release?.sourceIds ?? [])
     const catalogSources = release
       ? existingSources.filter((row) => !released.has(row.id as number))
@@ -428,12 +436,15 @@ export async function importExecute(body: unknown, release?: ReleaseHeld): Promi
     const checkRead = db.transaction([ANCHORS_STORE, 'accounts'])
     const checks = release
       ? null
-      : await checksForAccounts(
-          {
-            anchors: checkRead.objectStore(ANCHORS_STORE) as never,
-            accounts: checkRead.objectStore('accounts'),
-          },
-          existingAccounts.map((a) => a.id as number)
+      : withRowsNow(
+          await checksForAccounts(
+            {
+              anchors: checkRead.objectStore(ANCHORS_STORE) as never,
+              accounts: checkRead.objectStore('accounts'),
+            },
+            existingAccounts.map((a) => a.id as number)
+          ),
+          (existingTxns as unknown as StoredRow[]).flatMap(localEffects)
         )
     // The connection the rows came from, as the Import page names it.
     const source = importPageSourceOf(data.source)

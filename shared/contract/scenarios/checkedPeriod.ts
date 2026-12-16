@@ -13,6 +13,7 @@ const MAPPING = { date: 0, description: 1, amount: 2, category: 3, means_of_paym
 
 const CATEGORY_TYPES = {
   Food: 'expense',
+  Gifts: 'income',
   Checking: 'account',
   Everyday: 'account',
   Jar: 'account',
@@ -123,6 +124,46 @@ async function everydayChecked(
 ): Promise<{ id: number; checkId: number }> {
   const id = await account(api, expect, 'Everyday');
   const saved = await check(api, expect, id, '2026-11-30');
+  return { id, checkId: saved.id as number };
+}
+
+/** A row dated inside the 30 Nov check of Everyday that no file above has. */
+const KIOSK = [['2026-11-20', 'Kiosk', '-3.25', 'Food', 'Everyday', 'expense']];
+
+/** A second source for Everyday: two more rows inside its 30 Nov check. */
+const SECOND = [
+  ['2026-11-15', 'Pharmacy', '-6.50', 'Food', 'Everyday', 'expense'],
+  ['2026-11-25', 'Florist', '-1.25', 'Food', 'Everyday', 'expense'],
+];
+
+/** Each anchor of an account as `day:source`, oldest first. */
+async function anchorDays(api: ContractApi, expect: Expect, accountId: number): Promise<string[]> {
+  const reply = await api.get(`/api/accounts/${accountId}/anchors`);
+  expectOk(expect, reply, `GET /api/accounts/${accountId}/anchors`);
+  return (reply.body.anchors as Json[]).map((a) => `${a.as_of_date}:${a.source}`);
+}
+
+/** The drift account `accountId`'s check of `asOfDate` reads now. */
+async function driftOf(
+  api: ContractApi,
+  expect: Expect,
+  accountId: number,
+  asOfDate: string
+): Promise<number> {
+  const reply = await api.get(`/api/accounts/${accountId}/anchors`);
+  expectOk(expect, reply, `GET /api/accounts/${accountId}/anchors`);
+  return (reply.body.anchors as Json[]).find((a) => a.as_of_date === asOfDate)!.drift as number;
+}
+
+/** Everyday with FILE imported and a 30 Nov check its rows match: 1,000.00 less 12.75. */
+async function everydayCounted(
+  api: ContractApi,
+  expect: Expect,
+  importId: string
+): Promise<{ id: number; checkId: number }> {
+  const id = await account(api, expect, 'Everyday');
+  expect(await run(api, expect, FILE, { importId })).toMatchObject({ imported: 3 });
+  const saved = await check(api, expect, id, '2026-11-30', 987.25);
   return { id, checkId: saved.id as number };
 }
 
@@ -578,6 +619,216 @@ export const checkedPeriod = [
       const rows = await listTransactions(back, expect);
       expect(rows.map((row) => row.description).sort()).toEqual(['Bakery', 'Cafe', 'Market']);
       expect(rows.every((row) => row.account_id === everyday.id)).toBe(true);
+    }
+  ),
+  // B1: a check holds import rows only while it still has the rows it was saved or accepted with
+  // (shared/balanceAnchors.ts agreesWithRows). Delete all transactions and undoing an import keep
+  // the checks but take their rows, so the same rows come back without waiting.
+  scenario(
+    'Delete all transactions keeps the checks, and importing the same file again holds nothing',
+    async (api, expect) => {
+      const { id } = await everydayCounted(api, expect, 'wipe-first');
+      const days = await anchorDays(api, expect, id);
+      expect(days).toEqual(['2026-10-01:migrated', '2026-11-30:you']);
+      expectOk(expect, await api.delete('/api/transactions'), 'DELETE /api/transactions');
+      // The checks stay: they are balances the person saw, not rows.
+      expect(await anchorDays(api, expect, id)).toEqual(days);
+
+      const again = await run(api, expect, FILE, { importId: 'wipe-again' });
+      expect(again).toMatchObject({ imported: 3, imported_indices: [0, 1, 2] });
+      expect(again.waiting_at_checks.total).toBe(0);
+      expect((await waiting(api, expect)).total).toBe(0);
+      expect(await descriptions(api, expect)).toEqual(['Bakery', 'Cafe', 'Market']);
+      expectMoney(expect, await driftOf(api, expect, id, '2026-11-30'), 0, 'drift');
+
+      // Its rows are back, so it holds again: a row it never counted waits.
+      const late = await run(api, expect, KIOSK, { importId: 'wipe-late' });
+      expect(late).toMatchObject({ imported: 0 });
+      expect(late.waiting_at_checks).toMatchObject({
+        total: 1,
+        checks: [{ account_id: id, as_of_date: '2026-11-30', rows: 1 }],
+      });
+    }
+  ),
+
+  scenario(
+    'undoing an import keeps the checks, and importing the same file again holds nothing',
+    async (api, expect) => {
+      const { id } = await everydayCounted(api, expect, 'undo-first');
+      await undo(api, expect, 'undo-first');
+      expect(await descriptions(api, expect)).toEqual([]);
+      expect(await anchorDays(api, expect, id)).toEqual(['2026-10-01:migrated', '2026-11-30:you']);
+
+      const again = await run(api, expect, FILE, { importId: 'undo-again' });
+      expect(again).toMatchObject({ imported: 3, imported_indices: [0, 1, 2] });
+      expect(again.waiting_at_checks.total).toBe(0);
+      expect(await descriptions(api, expect)).toEqual(['Bakery', 'Cafe', 'Market']);
+    }
+  ),
+
+  scenario(
+    'a check whose rows cancel out lets them back after Delete all transactions',
+    async (api, expect) => {
+      // Money in and out of a jar in one period: the check reads the same balance before and
+      // after, so its drift alone cannot tell that its rows went.
+      const id = await account(api, expect, 'Jar', 0);
+      const JAR = [
+        ['2026-11-05', 'Birthday money', '20.00', 'Gifts', 'Jar', 'income'],
+        ['2026-11-09', 'Toy shop', '-20.00', 'Food', 'Jar', 'expense'],
+      ];
+      expect(await run(api, expect, JAR, { importId: 'jar-1' })).toMatchObject({ imported: 2 });
+      await check(api, expect, id, '2026-11-30', 0);
+      expectOk(expect, await api.delete('/api/transactions'), 'DELETE /api/transactions');
+      expectMoney(expect, await driftOf(api, expect, id, '2026-11-30'), 0, 'drift after the wipe');
+
+      const again = await run(api, expect, JAR, { importId: 'jar-2' });
+      expect(again).toMatchObject({ imported: 2 });
+      expect(again.waiting_at_checks.total).toBe(0);
+    }
+  ),
+
+  scenario(
+    'a check on a quiet period keeps holding, after Delete all transactions too',
+    async (api, expect) => {
+      // The check was typed with no rows in its period, so it counted none.
+      const { id } = await everydayChecked(api, expect);
+      const after = await run(api, expect, [FILE[2]], { importId: 'quiet-1' });
+      expect(after).toMatchObject({ imported: 1 });
+      expectOk(expect, await api.delete('/api/transactions'), 'DELETE /api/transactions');
+
+      const done = await run(api, expect, FILE, { importId: 'quiet-2' });
+      expect(done).toMatchObject({ imported: 1, imported_indices: [2] });
+      expect(done.waiting_at_checks).toMatchObject({
+        total: 2,
+        checks: [{ account_id: id, as_of_date: '2026-11-30', rows: 2 }],
+      });
+    }
+  ),
+
+  scenario(
+    'with two sources, each comes back without waiting until all of the check rows are back',
+    async (api, expect) => {
+      const id = await account(api, expect, 'Everyday');
+      expect(await run(api, expect, FILE, { importId: 'two-a' })).toMatchObject({ imported: 3 });
+      expect(await run(api, expect, SECOND, { importId: 'two-b' })).toMatchObject({ imported: 2 });
+      // 1,000.00 less 10.25, 2.50, 6.50 and 1.25 by 30 Nov.
+      await check(api, expect, id, '2026-11-30', 979.5);
+      expectOk(expect, await api.delete('/api/transactions'), 'DELETE /api/transactions');
+
+      const first = await run(api, expect, FILE, { importId: 'two-a-again' });
+      expect(first).toMatchObject({ imported: 3 });
+      expect(first.waiting_at_checks.total).toBe(0);
+      // Two of the four rows it counted are back, so the second source does not wait either.
+      const second = await run(api, expect, SECOND, { importId: 'two-b-again' });
+      expect(second).toMatchObject({ imported: 2 });
+      expect(second.waiting_at_checks.total).toBe(0);
+      expectMoney(expect, await driftOf(api, expect, id, '2026-11-30'), 0, 'drift');
+
+      // All four are back: the check holds again.
+      const late = await run(api, expect, KIOSK, { importId: 'two-late' });
+      expect(late).toMatchObject({ imported: 0 });
+      expect(late.waiting_at_checks.total).toBe(1);
+    }
+  ),
+
+  scenario(
+    'a check keeps holding when an earlier check with a difference is added before it',
+    async (api, expect) => {
+      const { id } = await everydayCounted(api, expect, 'between-1');
+      // A statement for 11 Nov, off by 5.00 against the 989.75 the app counts, accepted.
+      const saved = await api.post(`/api/accounts/${id}/anchors`, {
+        as_of_date: '2026-11-11',
+        balance: 984.75,
+      });
+      expectOk(expect, saved, 'POST anchors');
+      const statement = (saved.body.anchors as Json[])[0];
+      expectMoney(expect, statement.drift, -5, 'statement drift');
+      expectOk(
+        expect,
+        await api.post(`/api/accounts/${id}/anchors/${statement.id}/accept`, {}),
+        'accept'
+      );
+      // The 30 Nov check now counts from 11 Nov and reads the 5.00 back, but none of its rows went.
+      expectMoney(expect, await driftOf(api, expect, id, '2026-11-30'), 5, 'drift');
+
+      const late = await run(api, expect, KIOSK, { importId: 'between-2' });
+      expect(late).toMatchObject({ imported: 0 });
+      expect(late.waiting_at_checks).toMatchObject({
+        total: 1,
+        checks: [{ account_id: id, as_of_date: '2026-11-30', rows: 1 }],
+      });
+    }
+  ),
+
+  scenario(
+    'Import anyway keeps the check holding the rows that come after',
+    async (api, expect) => {
+      const { id } = await everydayChecked(api, expect);
+      await run(api, expect, FILE, { importId: 'release-1' });
+      const done = await act(api, expect, 'import', { account_id: id, confirmCheckChange: true });
+      expect(done).toMatchObject({ imported: 2, refused: [] });
+      // The check now reads the 12.75 it never counted, and still holds the next row.
+      expectMoney(expect, await driftOf(api, expect, id, '2026-11-30'), 12.75, 'drift');
+      const late = await run(api, expect, KIOSK, { importId: 'release-2' });
+      expect(late).toMatchObject({ imported: 0 });
+      expect(late.waiting_at_checks.total).toBe(1);
+    }
+  ),
+
+  scenario(
+    'accepting records the drift the check agrees with, and it holds rows again',
+    async (api, expect) => {
+      const id = await account(api, expect, 'Everyday');
+      await run(api, expect, FILE, { importId: 'accept-1' });
+      // 6.50 under the 987.25 the app counts: flagged, so it holds nothing yet.
+      const saved = await api.post(`/api/accounts/${id}/anchors`, {
+        as_of_date: '2026-11-30',
+        balance: 980.75,
+      });
+      expectOk(expect, saved, 'POST anchors');
+      const flagged = (saved.body.anchors as Json[])[0];
+      expect(flagged.flagged).toBe(true);
+      expectMoney(expect, flagged.drift_at_save, -6.5, 'drift at save');
+      // A row comes in before it is accepted, so the difference is 3.25 when it is.
+      expect(await run(api, expect, KIOSK, { importId: 'accept-2' })).toMatchObject({
+        imported: 1,
+      });
+      const accepted = await api.post(`/api/accounts/${id}/anchors/${flagged.id}/accept`, {});
+      expectOk(expect, accepted, 'accept');
+      expect(accepted.body).toMatchObject({ accepted: true, flagged: false });
+      expectMoney(expect, accepted.body.drift, -3.25, 'drift');
+      expectMoney(expect, accepted.body.drift_at_save, -3.25, 'drift it agrees with');
+
+      // It counts now, with the three rows it agreed with: the next row waits.
+      const late = await run(
+        api,
+        expect,
+        [['2026-11-21', 'Stand', '-1.50', 'Food', 'Everyday', 'expense']],
+        { importId: 'accept-3' }
+      );
+      expect(late).toMatchObject({ imported: 0 });
+      expect(late.waiting_at_checks.total).toBe(1);
+    }
+  ),
+
+  scenario(
+    'a backup keeps the rows each check counted, so Delete all after a restore lets them back',
+    async (api, expect) => {
+      await everydayCounted(api, expect, 'kept-1');
+      const taken = await api.unscoped.get('/api/export');
+      expectOk(expect, taken, 'GET /api/export');
+      expectOk(expect, await api.unscoped.post('/api/import', taken.body), 'POST /api/import');
+      const me = (await profileList(api.unscoped, expect)).find((p) => p.name === 'Me')!;
+      const back = api.as(me.id as number);
+
+      // Restored, the check still counts its two rows: a row it never counted waits.
+      expect((await run(back, expect, KIOSK, { importId: 'kept-2' })).waiting_at_checks.total).toBe(
+        1
+      );
+      expectOk(expect, await back.delete('/api/transactions'), 'DELETE /api/transactions');
+      const again = await run(back, expect, FILE, { importId: 'kept-3' });
+      expect(again).toMatchObject({ imported: 3 });
+      expect(again.waiting_at_checks.total).toBe(0);
     }
   ),
 ];
