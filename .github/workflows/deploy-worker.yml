@@ -9,7 +9,10 @@ name: Deploy API Worker
 # Applies D1 migrations before each deploy (wrangler records applied ones in d1_migrations,
 # so re-runs only apply new files). On prod, verifies required Worker secrets, captures a
 # validated D1 Time Travel bookmark, and stages + verifies a Cloudflare-internal standby D1
-# clone before applying migrations. One-time per env, NOT done here:
+# clone before applying migrations. Every deploy stamps the build into the Worker (/api/health
+# reports its version and commit) and onto the uploaded Worker version, then confirms through the
+# Cloudflare API that this version serves all traffic: the public probe alone proves nothing when
+# the Cloudflare WAF challenges the runner. One-time per env, NOT done here:
 #   pnpm run d1:create:{dev,prod}   (paste the printed database_id into worker/wrangler.jsonc)
 #   pnpm run r2:create:{dev,prod}
 #   pnpm run secret:{dev,prod}      (JWT_SECRET + GOOGLE_CLIENT_SECRET + TURNSTILE_SECRET + billing/mail secrets)
@@ -57,6 +60,10 @@ jobs:
       WRANGLER_SEND_METRICS: 'false'
     steps:
       - uses: actions/checkout@v7
+        with:
+          # Full history + tags, so a non-tag build stamps itself with `git describe --tags` the way
+          # the frontend's version.json does (deploy-frontend.yml). A tag build uses the tag.
+          fetch-depth: 0
 
       - name: Resolve environment
         id: env
@@ -86,6 +93,30 @@ jobs:
           fi
           echo "Deploying API worker to: $ENV"
 
+      # What this build calls itself, stamped into the bundle (/api/health) and onto the Worker
+      # version (`wrangler deploy --tag/--message`), and checked against both after the deploy.
+      - name: Resolve build identity
+        id: identity
+        shell: bash
+        run: |
+          set -euo pipefail
+          sha="$(git rev-parse HEAD)"
+          if [[ "${GITHUB_REF:-}" == refs/tags/v* ]]; then
+            version="${GITHUB_REF_NAME#v}"
+          else
+            version="$(git describe --tags 2>/dev/null || true)"
+            version="${version#v}"
+            if [ -z "$version" ]; then version="0.0.0-${sha:0:12}"; fi
+          fi
+          if ! [[ "$version" =~ ^[0-9A-Za-z][0-9A-Za-z.+_-]{0,63}$ ]]; then
+            echo "Build version \"${version}\" holds characters a stamp cannot carry." >&2
+            exit 1
+          fi
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+          echo "sha=${sha}" >> "$GITHUB_OUTPUT"
+          echo "short_sha=${sha:0:12}" >> "$GITHUB_OUTPUT"
+          echo "Build identity: version ${version}, commit ${sha}"
+
       - name: Setup pnpm
         uses: pnpm/action-setup@v6
         with:
@@ -110,6 +141,24 @@ jobs:
       - name: Typecheck
         working-directory: worker
         run: pnpm run typecheck
+
+      # The database the prod binding points at, as wrangler reads wrangler.jsonc (no API call).
+      # The standby prune below never deletes it: after a restore from a standby clone, that standby
+      # is the live database, and its name still matches finance-manager-backup-*.
+      - name: Read the prod database binding
+        id: d1_binding
+        if: env.DEPLOY_ENABLED == 'true' && steps.env.outputs.env == 'prod'
+        working-directory: worker
+        shell: bash
+        run: |
+          set -uo pipefail
+          id="$(node scripts/d1-binding-id.mjs prod DB 2>/dev/null || true)"
+          if [[ "$id" =~ ^[0-9a-f-]{36}$ ]]; then
+            echo "database_id=${id}" >> "$GITHUB_OUTPUT"
+            echo "The prod Worker is bound to D1 database ${id}."
+          else
+            echo "::warning title=Prod database binding::Could not read the prod D1 binding from wrangler.jsonc, so the standby prune will delete nothing."
+          fi
 
       # GitHub can deliver push webhooks to main out of order, or a newer commit can land while
       # install and typecheck run. Never let an older commit overwrite dev after main moved ahead.
@@ -182,11 +231,24 @@ jobs:
             echo "- Restore command: \`wrangler d1 time-travel restore ${DB_NAME} --env ${DEPLOY_ENV} --bookmark=${bookmark}\`"
           } >> "$GITHUB_STEP_SUMMARY"
 
-      # PROD ONLY: second independent restore path strictly inside Cloudflare. Stage a full SQL
-      # export into a run-scoped standby D1 database, import it, and verify it with a sanity query
-      # BEFORE pruning any older standby backup and BEFORE migrations touch prod. The ephemeral
-      # SQL dump lives only on this runner (scrubbed by an EXIT trap) and is NEVER uploaded as a
-      # GitHub Actions artifact because the repository is public.
+      # PROD ONLY: a second restore path that never leaves Cloudflare. Stage a full SQL export into a
+      # run-scoped standby D1 database, import it, and verify it with a sanity query BEFORE pruning
+      # any older standby and BEFORE migrations touch prod.
+      #
+      # The export is a full copy of production, password and token hashes included, and this
+      # repository's run logs are public. So the dump:
+      #   - is written into a private folder (umask 077) under RUNNER_TEMP, which the runner empties
+      #     at the end of every job, on a GitHub-hosted runner that is discarded after the job;
+      #   - is deleted the moment the import returns; an EXIT trap, which a cancelled or timed-out
+      #     job's INT, TERM or HUP reaches as well, deletes the folder on every other way out;
+      #   - is never printed: wrangler's output for the export and the import goes to a file in that
+      #     folder, because `d1 export` prints a download link to the dump (valid for an hour) and a
+      #     failed import can quote the statements it failed on. WRANGLER_WRITE_LOGS=false keeps
+      #     wrangler's own debug log off disk;
+      #   - is never uploaded: scripts/check-workflow-artifacts.mjs fails CI if a job that exports a
+      #     database uploads anything at all.
+      # The prune never deletes the database the prod binding points at (see "Read the prod database
+      # binding"), so a standby that was made the live database is kept.
       - name: Back up prod D1 database to verified standby clone
         if: env.DEPLOY_ENABLED == 'true' && steps.env.outputs.env == 'prod'
         working-directory: worker
@@ -195,48 +257,80 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           DB_NAME: ${{ steps.env.outputs.db }}
+          LIVE_DB_ID: ${{ steps.d1_binding.outputs.database_id }}
+          WRANGLER_WRITE_LOGS: 'false'
+          CI: 'true'
         run: |
           set -euo pipefail
-          trap 'rm -f /tmp/prod-backup.sql' EXIT
+          umask 077
+          private_dir="$(mktemp -d "${RUNNER_TEMP:-/tmp}/d1-standby.XXXXXX")"
+          dump="${private_dir}/prod.sql"
+          wrangler_log="${private_dir}/wrangler.log"
+          child=""
+          cleanup() {
+            if [ -n "$child" ]; then kill "$child" 2>/dev/null || true; fi
+            rm -rf "$private_dir"
+          }
+          trap cleanup EXIT
+          trap 'exit 130' INT
+          trap 'exit 143' TERM
+          trap 'exit 129' HUP
+          # Runs a command with its output in the private log, never in the job log. It runs in the
+          # background under `wait`, so a cancel's signal reaches the traps at once, not after it.
+          quietly() {
+            "$@" >>"$wrangler_log" 2>&1 &
+            child=$!
+            local status=0
+            wait "$child" || status=$?
+            child=""
+            return "$status"
+          }
 
           backup_name="finance-manager-backup-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
-          echo "== Exporting ${DB_NAME} to ephemeral /tmp/prod-backup.sql =="
-          CI=true pnpm exec wrangler d1 export "${DB_NAME}" --remote --env prod -y --output /tmp/prod-backup.sql
-          if [ ! -s /tmp/prod-backup.sql ]; then
-            echo "Exported SQL file /tmp/prod-backup.sql is missing or empty. Aborting before migrations." >&2
+          echo "== Exporting ${DB_NAME} to a private file on this runner (wrangler's output is not shown) =="
+          if ! quietly pnpm exec wrangler d1 export "${DB_NAME}" --remote --env prod -y --output "$dump"; then
+            echo "The export of ${DB_NAME} failed. Its output is not printed, because it can carry a download link to the dump; run the export yourself to see why. Aborting before migrations." >&2
             exit 1
           fi
+          if [ ! -s "$dump" ]; then
+            echo "The export left an empty file. Aborting before migrations." >&2
+            exit 1
+          fi
+          echo "Exported $(wc -c < "$dump") bytes."
 
           echo "== Creating standby D1 database ${backup_name} =="
-          CI=true pnpm exec wrangler d1 create "${backup_name}" --location eeur --no-update-config
+          pnpm exec wrangler d1 create "${backup_name}" --location eeur --no-update-config
 
           backup_id=""
-          if ! d1_list_json=$(CI=true pnpm exec wrangler d1 list --json); then
+          if ! d1_list_json=$(pnpm exec wrangler d1 list --json); then
             echo "Could not list D1 databases after creating ${backup_name}; removing unverified staging DB." >&2
-            CI=true pnpm exec wrangler d1 delete "${backup_name}" --skip-confirmation || true
+            pnpm exec wrangler d1 delete "${backup_name}" --skip-confirmation || true
             exit 1
           fi
           if ! backup_id=$(printf '%s' "$d1_list_json" \
             | jq -r --arg name "${backup_name}" '.[] | select(.name == $name) | .uuid' | head -1) \
             || [ -z "$backup_id" ]; then
             echo "Could not resolve the new standby database id for ${backup_name}; cleaning up." >&2
-            CI=true pnpm exec wrangler d1 delete "${backup_name}" --skip-confirmation || true
+            pnpm exec wrangler d1 delete "${backup_name}" --skip-confirmation || true
             exit 1
           fi
 
-          echo "== Importing /tmp/prod-backup.sql into ${backup_name} =="
-          if ! CI=true pnpm exec wrangler d1 execute "${backup_name}" --remote \
-            --file=/tmp/prod-backup.sql -y; then
-            echo "Import into ${backup_name} failed; removing broken staging DB and keeping previous standby backup intact." >&2
-            CI=true pnpm exec wrangler d1 delete "${backup_name}" --skip-confirmation || true
+          echo "== Importing the export into ${backup_name} (wrangler's output is not shown) =="
+          import_status=0
+          quietly pnpm exec wrangler d1 execute "${backup_name}" --remote --file="$dump" -y || import_status=$?
+          # The dump has done its job: delete it now, not at the end of the step.
+          rm -f "$dump"
+          if [ "$import_status" -ne 0 ]; then
+            echo "Import into ${backup_name} failed (exit ${import_status}). Its output is not printed, because it can quote the statements it failed on. Removing the broken staging DB and keeping the previous standby backup intact." >&2
+            pnpm exec wrangler d1 delete "${backup_name}" --skip-confirmation || true
             exit 1
           fi
 
           echo "== Verifying ${backup_name} =="
-          if ! verify_json=$(CI=true pnpm exec wrangler d1 execute "${backup_name}" --remote \
+          if ! verify_json=$(pnpm exec wrangler d1 execute "${backup_name}" --remote \
             --command "SELECT COUNT(*) AS users FROM users" --json); then
             echo "Verification query on ${backup_name} failed; removing broken staging DB and keeping previous standby backup intact." >&2
-            CI=true pnpm exec wrangler d1 delete "${backup_name}" --skip-confirmation || true
+            pnpm exec wrangler d1 delete "${backup_name}" --skip-confirmation || true
             exit 1
           fi
 
@@ -245,17 +339,21 @@ jobs:
             | jq -r 'if (.[0].success == true) and ((.[0].results[0].users | type) == "number") and (.[0].results[0].users > 0) then (.[0].results[0].users | tostring) else empty end') \
             || [ -z "$user_count" ]; then
             echo "Verification query on ${backup_name} did not return a positive user count; removing broken staging DB and keeping previous standby backup intact." >&2
-            CI=true pnpm exec wrangler d1 delete "${backup_name}" --skip-confirmation || true
+            pnpm exec wrangler d1 delete "${backup_name}" --skip-confirmation || true
             exit 1
           fi
           echo "Verified new standby backup: ${backup_name} (${backup_id}, users=${user_count})"
 
-          old_backups=$(CI=true pnpm exec wrangler d1 list --json \
-            | jq -r --arg keep "${backup_name}" '.[] | select((.name == "finance-manager-backup" or (.name | startswith("finance-manager-backup-"))) and .name != $keep) | .name')
-          for old in $old_backups; do
-            echo "Pruning superseded standby backup: ${old}"
-            CI=true pnpm exec wrangler d1 delete "${old}" --skip-confirmation || true
-          done
+          if [ -z "${LIVE_DB_ID}" ]; then
+            echo "::warning title=Standby prune skipped::The prod binding's database id is unknown, so no older standby was deleted."
+          else
+            old_backups=$(pnpm exec wrangler d1 list --json \
+              | jq -r --arg keep "${backup_name}" --arg live "${LIVE_DB_ID}" '.[] | select((.name == "finance-manager-backup" or (.name | startswith("finance-manager-backup-"))) and .name != $keep and .uuid != $live) | .name')
+            for old in $old_backups; do
+              echo "Pruning superseded standby backup: ${old}"
+              pnpm exec wrangler d1 delete "${old}" --skip-confirmation || true
+            done
+          fi
 
           {
             echo "### Prod standby D1 backup (Cloudflare-internal)"
@@ -275,42 +373,102 @@ jobs:
           command: d1 migrations apply ${{ steps.env.outputs.db }} --remote --env ${{ steps.env.outputs.env }}
           packageManager: pnpm
 
-      # Omit wranglerVersion intentionally so wrangler-action@v4 reuses worker/node_modules/.bin/wrangler (4.126.0).
+      # The build stamp goes in two places. `--define` writes the version and commit into the bundle,
+      # where /api/health reports them (src/build-stamp.ts). `--tag` and `--message` put them on the
+      # uploaded Worker version, where the next step reads them back through the Cloudflare API. Run
+      # directly rather than through wrangler-action, so the define's quotes reach wrangler intact;
+      # it is the same worker/node_modules wrangler (4.126.0).
       - name: Deploy worker (${{ steps.env.outputs.env }})
         if: env.DEPLOY_ENABLED == 'true' && steps.dev_freshness.outputs.deploy != 'false'
-        uses: cloudflare/wrangler-action@v4
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          workingDirectory: worker
-          command: deploy --env ${{ steps.env.outputs.env }}
-          packageManager: pnpm
+        working-directory: worker
+        shell: bash
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          DEPLOY_ENV: ${{ steps.env.outputs.env }}
+          BUILD_VERSION: ${{ steps.identity.outputs.version }}
+          BUILD_SHA: ${{ steps.identity.outputs.sha }}
+          BUILD_SHORT_SHA: ${{ steps.identity.outputs.short_sha }}
+        run: |
+          set -euo pipefail
+          message="$(node ../scripts/deploy-checks.mjs stamp --version "$BUILD_VERSION" --sha "$BUILD_SHA")"
+          CI=true pnpm exec wrangler deploy --env "$DEPLOY_ENV" \
+            --define "__WORKER_VERSION__:\"${BUILD_VERSION}\"" \
+            --define "__WORKER_GIT_SHA__:\"${BUILD_SHA}\"" \
+            --tag "$BUILD_SHORT_SHA" \
+            --message "$message"
 
+      # Proof that the new Worker is the one serving, from Cloudflare itself: the version that takes
+      # all traffic must carry this build's stamp. The public probe after it can be challenged by the
+      # WAF; this cannot.
+      - name: Confirm the active Worker version through the Cloudflare API (${{ steps.env.outputs.env }})
+        if: env.DEPLOY_ENABLED == 'true' && steps.dev_freshness.outputs.deploy != 'false'
+        working-directory: worker
+        shell: bash
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          DEPLOY_ENV: ${{ steps.env.outputs.env }}
+          BUILD_VERSION: ${{ steps.identity.outputs.version }}
+          BUILD_SHA: ${{ steps.identity.outputs.sha }}
+        run: |
+          set -euo pipefail
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          CI=true pnpm exec wrangler deployments status --env "$DEPLOY_ENV" --json > "$tmp/deployment.json"
+          version_id="$(node ../scripts/deploy-checks.mjs active-version-id "$tmp/deployment.json")"
+          CI=true pnpm exec wrangler versions view "$version_id" --env "$DEPLOY_ENV" --json > "$tmp/version.json"
+          node ../scripts/deploy-checks.mjs verify-active "$tmp/version.json" --sha "$BUILD_SHA" --version "$BUILD_VERSION"
+          {
+            echo "### Active API Worker version (Cloudflare API)"
+            echo
+            echo "- Version \`${version_id}\` serves all traffic"
+            echo "- Built from \`${BUILD_SHA}\`, version \`${BUILD_VERSION}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # The Worker answering from outside, as users reach it: it must name this build. Only a
+      # Cloudflare WAF challenge excuses it, and the step above has already proved the active version.
       - name: Verify live worker health (${{ steps.env.outputs.env }})
         if: env.DEPLOY_ENABLED == 'true' && steps.dev_freshness.outputs.deploy != 'false'
         shell: bash
         env:
           API_URL: ${{ steps.env.outputs.api_url }}
           EXPECTED_APP_ENV: ${{ steps.env.outputs.app_env }}
+          BUILD_VERSION: ${{ steps.identity.outputs.version }}
+          BUILD_SHA: ${{ steps.identity.outputs.sha }}
         run: |
           set -euo pipefail
           health_url="${API_URL}/api/health"
           hdr_file="$(mktemp)"
           trap 'rm -f "$hdr_file"' EXIT
 
-          if ! health_json=$(curl --fail --silent --show-error --connect-timeout 10 --max-time 20 --retry 5 --retry-all-errors --retry-delay 3 "$health_url"); then
-            status=$(curl --silent --show-error --connect-timeout 10 --max-time 20 -D "$hdr_file" -o /dev/null -w '%{http_code}' "$health_url" || true)
-            if [ "$status" = "403" ] && grep -qi '^cf-mitigated:.*challenge' "$hdr_file"; then
-              echo "::warning title=Cloudflare WAF challenged runner IP::Public /api/health probe returned HTTP 403 (cf-mitigated: challenge); skipping public probe."
-              exit 0
+          # Retry briefly so Cloudflare's edge settles on the new version before a mismatch fails.
+          matched=false
+          health_json=""
+          for attempt in 1 2 3 4 5 6; do
+            if ! health_json=$(curl --fail --silent --show-error --connect-timeout 10 --max-time 20 --retry 5 --retry-all-errors --retry-delay 3 "$health_url"); then
+              status=$(curl --silent --show-error --connect-timeout 10 --max-time 20 -D "$hdr_file" -o /dev/null -w '%{http_code}' "$health_url" || true)
+              if [ "$status" = "403" ] && grep -qi '^cf-mitigated:.*challenge' "$hdr_file"; then
+                echo "::warning title=Cloudflare WAF challenged runner IP::Public /api/health probe returned HTTP 403 (cf-mitigated: challenge); skipping public probe. The Cloudflare API check already confirmed the active version."
+                exit 0
+              fi
+              echo "Live health check failed for ${health_url} (HTTP ${status:-unknown})." >&2
+              exit 1
             fi
-            echo "Live health check failed for ${health_url} (HTTP ${status:-unknown})." >&2
-            exit 1
-          fi
+            if printf '%s' "$health_json" | jq -e --arg expected_env "$EXPECTED_APP_ENV" \
+              --arg version "$BUILD_VERSION" --arg sha "$BUILD_SHA" \
+              '.ok == true and .env == $expected_env and .captcha == "configured" and .version == $version and .gitSha == $sha' >/dev/null; then
+              matched=true
+              break
+            fi
+            if [ "$attempt" -lt 6 ]; then
+              echo "Attempt ${attempt}/6: ${health_url} answered ${health_json}; waiting for version ${BUILD_VERSION} at ${BUILD_SHA}..."
+              sleep 5
+            fi
+          done
 
-          if ! printf '%s' "$health_json" | jq -e --arg expected_env "$EXPECTED_APP_ENV" \
-            '.ok == true and .env == $expected_env and .captcha == "configured"' >/dev/null; then
-            echo "Unexpected /api/health payload from ${health_url}: ${health_json}" >&2
+          if [ "$matched" != "true" ]; then
+            echo "Unexpected /api/health payload from ${health_url}: ${health_json} (expected env ${EXPECTED_APP_ENV}, captcha configured, version ${BUILD_VERSION}, gitSha ${BUILD_SHA})." >&2
             exit 1
           fi
 

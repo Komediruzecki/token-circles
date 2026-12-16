@@ -30,7 +30,15 @@ export const session = [
     expectOk(expect, reply, 'GET /api/health');
     // DIFFERENCE health-answer
     if (api.runtime === 'worker') {
-      expect(reply.body).toEqual({ ok: true, env: 'development', captcha: 'disabled' });
+      // version and gitSha name the build: the deploy stamps them, and the Worker's tests define
+      // a test stamp (worker/vitest.config.ts).
+      expect(reply.body).toEqual({
+        ok: true,
+        env: 'development',
+        captcha: 'disabled',
+        version: expect.any(String),
+        gitSha: expect.any(String),
+      });
     } else {
       expect(reply.body).toEqual({ status: 'ok', timestamp: expect.any(String) });
     }

@@ -32,7 +32,7 @@ describe('build output files', () => {
 
   /** Run the plugin as `vite build --outDir <outDir>` would: configResolved, then writeBundle. */
   function build(outDir: string) {
-    const plugin = hooks(versionJsonPlugin({ version: '9.9.9', gitSha: 'abc1234' }))
+    const plugin = hooks(versionJsonPlugin({ version: '9.9.9', gitSha: 'abc1234', dbVersion: 42 }))
     plugin.configResolved({ root, build: { outDir } })
     plugin.writeBundle()
   }
@@ -47,6 +47,14 @@ describe('build output files', () => {
     expect(readdirSync(join(root, 'dist'))).toEqual([])
   })
 
+  it('carries the IndexedDB version, which the deploy compares with the live build', () => {
+    // deploy-frontend.yml refuses a build whose dbVersion is below the live one: a browser that
+    // opened the database at a higher version cannot open it at a lower one.
+    build('custom-out')
+    const version = JSON.parse(readFileSync(join(root, 'custom-out', 'version.json'), 'utf8'))
+    expect(version.dbVersion).toBe(42)
+  })
+
   it('needs no dist/ to exist, and takes an absolute outDir as it is', () => {
     const absolute = join(tmp, 'elsewhere')
     mkdirSync(absolute)
@@ -57,6 +65,6 @@ describe('build output files', () => {
   })
 
   it('only runs at build time', () => {
-    expect(hooks(versionJsonPlugin({ version: '', gitSha: '' })).apply).toBe('build')
+    expect(hooks(versionJsonPlugin({ version: '', gitSha: '', dbVersion: 1 })).apply).toBe('build')
   })
 })

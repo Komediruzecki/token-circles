@@ -71,10 +71,50 @@ gh run list --branch main --limit 5   # the head commit must be green
         migrating cleanly and the code still working are two different claims.
 
       Re-run `migrations apply` afterwards; it must say `No migrations to apply!`, which is what
-      makes a re-deploy safe. Then **delete `$SP`** — it is a full copy of production.
+      makes a re-deploy safe. Then **delete `$SP`** — it is a full copy of production, password
+      and token hashes included. Delete `$SP/prod.sql` as soon as the `execute` has loaded it:
+      nothing after that step reads the file.
 
       The deploy records a D1 Time Travel restore point before migrating, but a rehearsal is
       what stops you needing it.
+
+- [ ] **The deploy token can do what the deploy does.** The prod job checks the Worker's
+      secrets, records a Time Travel bookmark, exports prod into a standby D1 database, migrates,
+      deploys, and reads the active version back. In the Cloudflare dashboard (My Profile, API
+      Tokens), the token behind the `CLOUDFLARE_API_TOKEN` repository secret needs **Account · D1 ·
+      Edit** and **Account · Workers Scripts · Edit**; the second covers listing secrets,
+      deploying, and reading deployments and versions. To prove it from your machine, run these
+      with that token in the environment (for example `pass-cli run --env-file <template> -- …`,
+      with `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` in the template):
+
+      ```sh
+      pnpm exec wrangler secret list --config worker/wrangler.jsonc --env prod   # the secret names
+      pnpm exec wrangler d1 time-travel info finance-manager --config worker/wrangler.jsonc --env prod
+      pnpm exec wrangler d1 create finance-manager-preflight --location eeur --no-update-config \
+        --config worker/wrangler.jsonc
+      pnpm exec wrangler d1 delete finance-manager-preflight --skip-confirmation \
+        --config worker/wrangler.jsonc
+      ```
+
+      The last two make and delete an empty database, which proves D1 edit rights without
+      touching prod.
+
+- [ ] **A quiet hour.** "A running export will block other database requests" (Cloudflare's
+      D1 import and export docs), and the standby clone starts with one. The 1 November 2026
+      prod export took 11 seconds, and it grows with the data. Tag when the database's Metrics
+      tab in the Cloudflare dashboard shows the fewest queries.
+
+- [ ] **No database dump among the repository's artifacts.** The repository is public, and
+      artifacts are downloadable by anyone signed in to GitHub:
+
+      ```sh
+      node scripts/artifact-guard.mjs            # lists; exit 1 if it finds one
+      node scripts/artifact-guard.mjs --delete   # deletes what it listed
+      ```
+
+      `.github/workflows/artifact-guard.yml` runs the same check after every workflow and once
+      a day, and deletes what it finds; a red run there means a dump was uploaded and is now
+      treated as published.
 
 ## Filling the changelogs
 
@@ -151,53 +191,97 @@ Annotated (`-a`), never lightweight. The tag push is what triggers prod.
 
 ## 3. Monitor
 
+The tag starts one **Release Production** run. Its first job deploys the API Worker, and the
+frontend job starts only after that one succeeds.
+
 ```sh
-gh run list --limit 6            # two runs appear on headBranch v5.9.1
-gh run watch <worker-run-id> --exit-status
-gh run watch <frontend-run-id> --exit-status
+gh run list --workflow "Release Production" --limit 3
+timeout 1800 gh run watch <run-id> --exit-status
 ```
 
-**Deploy API Worker** must show these steps in this order:
+**Deploy API Worker (prod)** must show these steps in this order:
 
-1. `Typecheck`
-2. `Record the D1 restore point before migrations (prod)`: a D1 Time Travel bookmark
-3. `Show the restore point in the job summary`: the bookmark a rollback needs
-4. `Apply D1 migrations (prod)` — every migration must report ✅
-5. `Deploy worker (prod)`
+1. `Resolve build identity`: the version (the tag without its `v`) and the commit it stamps
+2. `Typecheck`
+3. `Read the prod database binding`: the database the standby prune must never delete
+4. `Verify required prod secrets`
+5. `Record and validate D1 restore point before migrations (prod)`: the Time Travel bookmark a
+   restore needs, also in the job summary
+6. `Back up prod D1 database to verified standby clone`: a copy of prod inside Cloudflare, also
+   named in the job summary
+7. `Apply D1 migrations (prod)`: every migration must report ✅
+8. `Deploy worker (prod)`
+9. `Confirm the active Worker version through the Cloudflare API (prod)`
+10. `Verify live worker health (prod)`
 
-If the restore point was not recorded before the migration step, stop and investigate before
-doing anything else.
+**Deploy Frontend (prod)** then runs `Build (prod)`, `Verify build output`,
+`Refuse a build below the live IndexedDB version (prod)`, `Deploy (prod)`,
+`Confirm the active frontend version through the Cloudflare API (prod)` and
+`Verify live frontend (prod)`.
+
+If the restore point or the standby clone is missing before the migration step, stop and
+investigate before doing anything else. A WAF warning on a public probe is expected now and
+then; the API confirmation before it is what proves the deploy.
 
 ## 4. Verify live
 
 ```sh
-curl -s https://tokencircles.com/version.json          # {"version":"5.9.1","gitSha":"<sha>"}
-curl -s https://api.tokencircles.com/api/health        # {"ok":true,"env":"production"}
+curl -s https://tokencircles.com/version.json
+# {"version":"5.9.1","gitSha":"<7-char sha>","dbVersion":19,"builtAt":"…"}
+curl -s https://api.tokencircles.com/api/health
+# {"ok":true,"env":"production","captcha":"configured","version":"5.9.1","gitSha":"<full sha>"}
 ```
 
-The `version` must equal the tag without its `v`, and `gitSha` must be the commit you tagged.
-Anything of the shape `5.9.0-3-g…` means a non-tag build reached prod — see the warning at the
-top.
+Both `version`s must equal the tag without its `v`, and both `gitSha`s must be the commit you
+tagged. Anything of the shape `5.9.0-3-g…` means a non-tag build reached prod — see the warning
+at the top. If the WAF challenges `curl`, read the "Active API Worker version" and "Active
+frontend version" sections of the run's job summary instead.
 
 ## Rollback
 
-The worker and the frontend deploy independently, so roll back whichever broke:
+**Roll forward only.** Revert the bad change on main, let CI go green, and cut a new patch tag
+(`v5.9.2`), which goes through `release-prod.yml` like any release:
 
-- **Data**: restore prod to the bookmark in the deploy run's job summary, from before its
-  migrations:
+```sh
+git checkout main && git pull --ff-only origin main
+git revert <bad-commit>
+# open a PR, merge it once green, then tag as in step 2
+```
 
-  ```sh
-  pnpm exec wrangler d1 time-travel restore finance-manager --config worker/wrangler.jsonc \
-    --env prod --bookmark=<bookmark>
-  ```
+**Never tag, dispatch or deploy a commit older than the live release.** That rules out a tag on
+an old commit, a `workflow_dispatch` of Release Production, Deploy API Worker or Deploy Frontend
+on an old ref, and `wrangler deploy` from an old checkout. Two reasons:
 
-  It overwrites the database in place. Time Travel reaches back 30 days on Workers Paid (7 on
-  Free). Never put a dump of the database in a workflow artifact: the repository is public, and
-  any signed-in GitHub account can download its artifacts.
+- An old commit runs its own old workflow files. The ones from 1 July to 5 November 2026 upload
+  a full export of the database as a public artifact and print a one-hour download link to it
+  in the public log.
+- Its frontend may open IndexedDB at a lower version than browsers already hold. They refuse it
+  with a VersionError, and v5.17.6's crash modal then offers to delete local data.
+  `version.json` now carries `dbVersion`, and `deploy-frontend.yml` refuses to deploy a build
+  whose `dbVersion` is below the live one, but old workflow files have no such check.
 
-- **Code**: tag the previous good commit as a new patch version and let the pipeline run
-  forward. Re-pointing an existing tag is worse — it makes the version stamp lie about which
-  code is live.
+**Worker-only stopgap**, while the fix goes through: put the API Worker back on its previous
+version in seconds, without running any workflow.
+
+```sh
+pnpm exec wrangler rollback --config worker/wrangler.jsonc --env prod -m "<why>"
+```
+
+It leaves D1 alone, so the migrations stay applied: check the release's migrations for dropped
+or renamed columns before you rely on the older Worker. Never do the same to the frontend when
+the release raised the IndexedDB version (`frontend/src/core/storage/dbVersion.ts`).
+
+**Data**: restore the Worker first, then the database, as `docs/deploy-update-pipeline.md`
+("Restoring the database") describes. A restore rewinds `d1_migrations` with everything else.
+Never put a dump of the database in a workflow artifact: the repository is public, and any
+signed-in GitHub account can download its artifacts.
+
+Re-pointing an existing tag is never the answer either: it makes the version stamp lie about
+which code is live.
+
+GitHub cannot stop an old ref from deploying on its own. A required reviewer on a `production`
+environment does that only once the prod-capable Cloudflare token lives in that environment's
+secrets: old workflow files never name the environment, so they could no longer read the token.
 
 ## Notes
 

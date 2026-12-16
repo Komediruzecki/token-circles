@@ -15,11 +15,18 @@ import type { Plugin } from 'vite'
 export interface BuildIdentity {
   version: string
   gitSha: string
+  /**
+   * The IndexedDB version this build opens (core/storage/dbVersion.ts). deploy-frontend.yml
+   * refuses to deploy a build whose number is below the live build's, because browsers that
+   * already opened the database at the higher version cannot open it at a lower one.
+   */
+  dbVersion: number
 }
 
 /**
  * Emit a tiny, never-cached version.json (served no-cache via _headers). The app polls it to
- * detect a new deployment and reload at a safe moment — see core/appVersion.ts.
+ * detect a new deployment and reload at a safe moment — see core/appVersion.ts. The deploy reads
+ * its dbVersion before going live.
  */
 export function versionJsonPlugin(identity: BuildIdentity): Plugin {
   let outDir = ''
@@ -33,6 +40,7 @@ export function versionJsonPlugin(identity: BuildIdentity): Plugin {
       const payload = JSON.stringify({
         version: identity.version,
         gitSha: identity.gitSha,
+        dbVersion: identity.dbVersion,
         builtAt: new Date().toISOString(),
       })
       fs.writeFileSync(path.join(outDir, 'version.json'), payload)

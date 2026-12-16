@@ -58,6 +58,7 @@ import { errorResponse, rejectMalformedJson } from './error-response';
 import { type TokenIdentity } from './apitoken';
 import { readTimeZone } from './local-date';
 import { requireAppRequest } from './request-origin';
+import { WORKER_BUILD } from './build-stamp';
 
 /** Bindings declared in wrangler.toml (env.*) plus secrets (wrangler secret put). */
 export interface Env {
@@ -169,6 +170,9 @@ app.use('*', readTimeZone);
 // the gate has no secret and every password sign-in on this environment fails closed. It
 // reports only whether a secret exists, which is not a fact worth hiding — in the "missing"
 // state nobody can authenticate at all.
+// `version` and `gitSha` name the build that answered, stamped by the deploy (build-stamp.ts), so
+// a deploy can tell its own Worker from the one it replaced. The repository is public and the
+// app's version.json already says the same of the frontend, so neither is worth hiding.
 app.get('/api/health', (c) =>
   c.json({
     ok: true,
@@ -178,6 +182,8 @@ app.get('/api/health', (c) =>
       : c.env.APP_ENV === 'development'
         ? 'disabled'
         : 'missing',
+    version: WORKER_BUILD.version,
+    gitSha: WORKER_BUILD.gitSha,
   })
 );
 

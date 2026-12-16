@@ -16,6 +16,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { promisify } from 'node:util'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { DB_VERSION } from '../core/storage/dbVersion'
 
 const FRONTEND = resolve(import.meta.dirname, '../..')
 const DIST = join(FRONTEND, 'dist')
@@ -61,6 +62,13 @@ describe('vite build --outDir', () => {
 
   it('writes version.json into the outDir', () => {
     expect(existsSync(join(out, 'version.json'))).toBe(true)
+  })
+
+  it('stamps version.json with the IndexedDB version the build opens', () => {
+    // The number deploy-frontend.yml compares with the live build before going live. It has to be
+    // the one idb.ts opens with, or the check guards a number nothing uses.
+    const version = JSON.parse(readFileSync(join(out, 'version.json'), 'utf8'))
+    expect(version.dbVersion).toBe(DB_VERSION)
   })
 
   it('ships none of the retired export files', () => {
