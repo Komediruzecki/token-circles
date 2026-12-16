@@ -2344,7 +2344,7 @@ export default function TransactionsRedesign() {
           testId="filter-category"
           ariaLabel="Filter by category"
           allLabel="All categories"
-          selectedCountLabel={(n) => `${n} categories`}
+          selectedCountLabel={(n) => (n === 1 ? '1 category' : `${n} categories`)}
           options={categoryFilterOptions()}
           selectedIds={selectedCategories()}
           renderIcon={(opt) => getCategorySvg(opt.label, 14, opt.icon ?? null)}
@@ -2358,7 +2358,7 @@ export default function TransactionsRedesign() {
           testId="filter-account"
           ariaLabel="Filter by account"
           allLabel="All accounts"
-          selectedCountLabel={(n) => `${n} accounts`}
+          selectedCountLabel={(n) => (n === 1 ? '1 account' : `${n} accounts`)}
           options={accountFilterOptions()}
           selectedIds={selectedAccountIds()}
           onChange={(next) => {
@@ -2371,7 +2371,7 @@ export default function TransactionsRedesign() {
           testId="filter-tag"
           ariaLabel="Filter by tag"
           allLabel="All tags"
-          selectedCountLabel={(n) => `${n} tags`}
+          selectedCountLabel={(n) => (n === 1 ? '1 tag' : `${n} tags`)}
           options={tagFilterOptions()}
           selectedIds={selectedTags()}
           onChange={(next) => {

@@ -80,6 +80,15 @@ export default function TransactionFilterSheet(props: TransactionFilterSheetProp
   const selectedAccSet = createMemo(() => new Set(props.selectedAccountIds))
   const selectedTagSet = createMemo(() => new Set(props.selectedTags))
 
+  const sortedCategories = createMemo(() =>
+    [...props.categories].sort((a, b) => {
+      const gA = a.type === 'income' ? 1 : a.type === 'transfer' ? 2 : 0
+      const gB = b.type === 'income' ? 1 : b.type === 'transfer' ? 2 : 0
+      if (gA !== gB) return gA - gB
+      return a.name.localeCompare(b.name)
+    })
+  )
+
   return (
     <div
       class={styles.overlay}
@@ -174,7 +183,7 @@ export default function TransactionFilterSheet(props: TransactionFilterSheetProp
                 </Show>
                 <span>All categories</span>
               </button>
-              <For each={props.categories}>
+              <For each={sortedCategories()}>
                 {(cat) => {
                   const active = () => selectedCatSet().has(cat.id)
                   return (

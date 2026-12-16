@@ -1447,11 +1447,14 @@
   }
 
   .primaryPill,
-  .secondaryPill,
+  .secondaryPill {
+    min-height: 40px;
+  }
+
   .detailBackBtn,
   .guideReadBtn,
   .guideOpenBtn {
-    min-height: 40px;
+    min-height: 44px;
   }
 
   .detailCircleList,
@@ -1465,6 +1468,14 @@
 
   .resetBtn {
     min-height: 40px;
+  }
+}
+
+@media (pointer: coarse) {
+  .detailBackBtn,
+  .guideReadBtn,
+  .guideOpenBtn {
+    min-height: 44px;
   }
 }
 

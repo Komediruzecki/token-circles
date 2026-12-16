@@ -47,18 +47,26 @@ export const ORBIT_SAT_R = 148
 export const ORBIT_SAT_DISC_R = 14
 const MAX_VISIBLE_SATELLITES = 6
 
-const LABEL_MARGIN_X = 8
+const LABEL_MARGIN_X = 10
 const LABEL_MIN_Y = 20
 const LABEL_MAX_Y = ORBIT_VIEW_H - 24
 const LABEL_MIN_GAP = 33
-const NAME_CHAR_W = 6.8
-const META_CHAR_W = 6.2
+const NAME_CHAR_W = 7.5
+const META_CHAR_W = 6.5
 const NAME_ASCENT = 11
 const NAME_DESCENT = 3
 const META_OFFSET_Y = 13
 const META_DESCENT = 3
 const LABEL_PAD_X = 3
 const LABEL_PAD_Y = 2
+
+function isKeyboardFocus(el: Element): boolean {
+  try {
+    return el.matches(':focus-visible')
+  } catch {
+    return true
+  }
+}
 
 export interface SatelliteLayoutInput {
   key: string
@@ -177,8 +185,8 @@ export function rectOverlapsCircle(rect: LabelRect, circle: ObstacleCircle): boo
 
 function fitsInViewBox(rect: LabelRect): boolean {
   return (
-    rect.left >= 4 &&
-    rect.right <= ORBIT_VIEW_W - 4 &&
+    rect.left >= 6 &&
+    rect.right <= ORBIT_VIEW_W - 6 &&
     rect.top >= 4 &&
     rect.bottom <= ORBIT_VIEW_H - 4
   )
@@ -314,8 +322,8 @@ export function layoutSatelliteLabels(
           ? ORBIT_VIEW_W - LABEL_MARGIN_X - LABEL_PAD_X - tx
           : Math.min(tx - LABEL_MARGIN_X, ORBIT_VIEW_W - LABEL_MARGIN_X - tx) * 2 - LABEL_PAD_X * 2
 
-    const displayName = fitCopyToWidth(input.name, 16, availW, NAME_CHAR_W)
-    const displayMeta = input.meta ? fitCopyToWidth(input.meta, 26, availW, META_CHAR_W) : ''
+    const displayName = fitCopyToWidth(input.name, 15, availW, NAME_CHAR_W)
+    const displayMeta = input.meta ? fitCopyToWidth(input.meta, 24, availW, META_CHAR_W) : ''
 
     return {
       input,
@@ -493,6 +501,8 @@ export default function RecurringOrbit(props: RecurringOrbitProps) {
   const [hoveredClusterId, setHoveredClusterId] = createSignal<string | null>(null)
   const [hoveredSatelliteKey, setHoveredSatelliteKey] = createSignal<string | null>(null)
   let leaveTimer: ReturnType<typeof setTimeout> | undefined
+  let stageEl: HTMLDivElement | undefined
+  let coreRingEl: SVGGElement | undefined
 
   onCleanup(() => {
     if (leaveTimer !== undefined) clearTimeout(leaveTimer)
@@ -734,13 +744,32 @@ export default function RecurringOrbit(props: RecurringOrbitProps) {
 
   return (
     <div
+      ref={stageEl}
       class={styles.orbitStage}
       data-test-id="recurring-orbit"
       onKeyDown={(e) => {
         if (e.key === 'Escape') {
-          if (hoveredSatelliteKey() !== null || hoveredClusterId() !== null) {
+          if (
+            hoveredSatelliteKey() !== null ||
+            hoveredClusterId() !== null ||
+            props.lockedClusterId !== null
+          ) {
             e.preventDefault()
+            const activeCluster = props.lockedClusterId ?? hoveredClusterId()
+            const focusWasInSat =
+              typeof document !== 'undefined' &&
+              document.activeElement instanceof Element &&
+              Boolean(document.activeElement.closest('[data-test-id="orbit-satellites"]'))
             clearSelection()
+            if (focusWasInSat) {
+              const target =
+                (activeCluster
+                  ? stageEl?.querySelector<SVGGElement>(
+                      `[data-test-id="orbit-cluster-${activeCluster}"]`
+                    )
+                  : null) ?? coreRingEl
+              target?.focus()
+            }
           }
         }
       }}
@@ -778,6 +807,7 @@ export default function RecurringOrbit(props: RecurringOrbitProps) {
 
           {/* Center core ring */}
           <g
+            ref={coreRingEl}
             class={styles.orbitCoreGroup}
             tabIndex={0}
             role="button"
@@ -994,6 +1024,9 @@ export default function RecurringOrbit(props: RecurringOrbitProps) {
                       cancelLeave()
                       setHoveredSatelliteKey(slot.key)
                     }
+                    const activateOnFocus = (e: FocusEvent & { currentTarget: SVGGElement }) => {
+                      if (isKeyboardFocus(e.currentTarget)) activate()
+                    }
                     const deactivate = () => {
                       if (hoveredSatelliteKey() === slot.key) setHoveredSatelliteKey(null)
                     }
@@ -1015,16 +1048,18 @@ export default function RecurringOrbit(props: RecurringOrbitProps) {
                             aria-label={`View ${slot.extraCount} more items in ${geom().cluster.name}`}
                             onMouseEnter={activate}
                             onMouseLeave={deactivate}
-                            onFocus={activate}
+                            onFocus={activateOnFocus}
                             onBlur={deactivate}
                             onClick={(e) => {
                               e.stopPropagation()
+                              setHoveredSatelliteKey(null)
                               props.onLockCluster(geom().cluster.id)
                               props.onShowAllInList?.(geom().cluster.id)
                             }}
                             onKeyDown={(e) => {
                               if (e.key === 'Enter' || e.key === ' ') {
                                 e.preventDefault()
+                                setHoveredSatelliteKey(null)
                                 props.onLockCluster(geom().cluster.id)
                                 props.onShowAllInList?.(geom().cluster.id)
                               }
@@ -1105,15 +1140,17 @@ export default function RecurringOrbit(props: RecurringOrbitProps) {
                               aria-label={`Open ${item.name}, ${formatCurrency(item.amount, getLocalCurrency())}`}
                               onMouseEnter={activate}
                               onMouseLeave={deactivate}
-                              onFocus={activate}
+                              onFocus={activateOnFocus}
                               onBlur={deactivate}
                               onClick={(e) => {
                                 e.stopPropagation()
+                                setHoveredSatelliteKey(null)
                                 props.onOpenItem(item.id)
                               }}
                               onKeyDown={(e) => {
                                 if (e.key === 'Enter' || e.key === ' ') {
                                   e.preventDefault()
+                                  setHoveredSatelliteKey(null)
                                   props.onOpenItem(item.id)
                                 }
                               }}

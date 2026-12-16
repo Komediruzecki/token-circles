@@ -342,4 +342,35 @@ describe('About this space', () => {
       'Compared with the EU average. Token Circles has figures for Germany, Croatia, the EU, the United Kingdom and the United States.'
     )
   })
+
+  it('ignores a failed save that settles after switching to another profile', async () => {
+    await seed({ region: 'UK' })
+    await seed({ region: 'DE' }, 'guidance:2')
+    await open()
+    await vi.waitFor(() => {
+      expect(radio('region-UK').checked).toBe(true)
+    })
+
+    let rejectSave!: (error: Error) => void
+    vi.spyOn(api, 'updateSettings').mockImplementationOnce(
+      () =>
+        new Promise((_, reject) => {
+          rejectSave = reject
+        })
+    )
+
+    chip('region-HR').click()
+    // Switch to profile 2 before profile 1's save settles.
+    localStorage.setItem('currentProfileId', '2')
+    bumpProfileVersion()
+    await vi.waitFor(() => {
+      expect(radio('region-DE').checked).toBe(true)
+    })
+
+    rejectSave(new Error('offline'))
+    await new Promise((resolve) => setTimeout(resolve, 50))
+
+    expect(byTestId('about-this-space-problem')).toBeNull()
+    expect(radio('region-DE').checked).toBe(true)
+  })
 })

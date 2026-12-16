@@ -109,19 +109,26 @@ function headOf(item: string): { head: string; rest: string } | null {
 }
 
 /**
- * "After this: a and b." A step that shares its head with the one before it says only the rest:
- * "After this: grow your cushion to three months, then to six months."
+ * "After this: a and b." / "After this: a, b and c." A step that shares its head with the one
+ * before it says only the rest: "After this: grow your cushion to three months, then to six months."
  */
 export function thenLine(items: readonly string[]): string | null {
   if (items.length === 0) return null;
-  let line = items[0];
+  const clauses: string[] = [items[0]];
   for (let i = 1; i < items.length; i++) {
     const before = headOf(items[i - 1]);
     const here = headOf(items[i]);
-    line +=
-      before && here && before.head === here.head ? `, then ${here.rest}` : ` and ${items[i]}`;
+    if (before && here && before.head === here.head) {
+      clauses[clauses.length - 1] += `, then ${here.rest}`;
+    } else {
+      clauses.push(items[i]);
+    }
   }
-  return `After this: ${line}.`;
+  const body =
+    clauses.length === 1
+      ? clauses[0]
+      : `${clauses.slice(0, -1).join(', ')} and ${clauses[clauses.length - 1]}`;
+  return `After this: ${body}.`;
 }
 
 /** A bar's share: below 1 while the check is not met, whatever the rounding. */

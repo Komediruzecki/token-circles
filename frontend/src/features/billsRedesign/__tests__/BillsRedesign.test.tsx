@@ -372,6 +372,23 @@ describe('RecurringOrbit collision-free satellite label layout', () => {
     expect(placed[1]!.showLabel).toBe(true)
     expect(placed[1]!.bounds).not.toBeNull()
   })
+
+  it('keeps wide ALL-CAPS names at 0 and 180 degrees inside SVG viewBox bounds', () => {
+    for (const angle of [0, 180]) {
+      const { inputs, obstacles } = buildScenario(angle, 3)
+      const wideInputs = inputs.map((inp, idx) => ({
+        ...inp,
+        name: `MEGAWORKSTATION${idx}`,
+        meta: '€199/mo · 12d overdue',
+      }))
+      const placed = layoutSatelliteLabels(wideInputs, obstacles)
+      for (const p of placed) {
+        if (!p.showLabel || !p.bounds) continue
+        expect(p.bounds.left, `${angle}/${p.key} left`).toBeGreaterThanOrEqual(6)
+        expect(p.bounds.right, `${angle}/${p.key} right`).toBeLessThanOrEqual(ORBIT_VIEW_W - 6)
+      }
+    }
+  })
 })
 
 describe('BillsRedesign component integration', () => {
@@ -513,18 +530,35 @@ describe('BillsRedesign component integration', () => {
 
     // Focusing/hovering a satellite live-updates the center core readout with that item
     const sat10 = host.querySelector<SVGGElement>('[data-test-id="orbit-satellite-10"]')!
+    sat10.focus()
     sat10.dispatchEvent(new FocusEvent('focus'))
     expect(host.querySelector('[data-test-id="orbit-core-label"]')?.textContent).toBe(
       'APPLE ICLOUD+'
     )
-    sat10.dispatchEvent(new FocusEvent('blur'))
-    expect(host.querySelector('[data-test-id="orbit-core-label"]')?.textContent).toBe('CLOUD')
+    // Pressing Escape while focused on an expanded satellite unlocks the cluster and restores focus
+    // back to the parent cluster instead of dropping focus to document.body.
+    sat10.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    await vi.waitFor(() => {
+      expect(host.querySelector('[data-test-id="orbit-satellites"]')).toBeNull()
+      expect(host.querySelectorAll('[data-test-id="recurring-row"]').length).toBe(3)
+    })
+    expect(document.activeElement).toBe(cloudCluster)
 
-    // Clicking row opens RecurringDetailDrawer
-    ;(host.querySelector('[data-test-id="recurring-row-name"]') as HTMLButtonElement).click()
+    // Re-lock cluster, click satellite directly: active highlight clears before drawer opens
+    cloudCluster!.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    await vi.waitFor(() => {
+      expect(host.querySelector('[data-test-id="orbit-satellite-10"]')).not.toBeNull()
+    })
+    const sat10Again = host.querySelector<SVGGElement>('[data-test-id="orbit-satellite-10"]')!
+    sat10Again.dispatchEvent(new MouseEvent('mouseenter', { bubbles: true }))
+    expect(host.querySelector('[data-test-id="orbit-core-label"]')?.textContent).toBe(
+      'APPLE ICLOUD+'
+    )
+    sat10Again.dispatchEvent(new MouseEvent('click', { bubbles: true }))
     await vi.waitFor(() => {
       expect(host.querySelector('[data-test-id="recurring-detail-drawer"]')).not.toBeNull()
     })
+    expect(host.querySelector('[data-test-id="orbit-core-label"]')?.textContent).toBe('CLOUD')
     expect(host.querySelector('[data-test-id="drawer-mark-paid-btn"]')).not.toBeNull()
     expect(host.querySelector('[data-test-id="drawer-edit-btn"]')).not.toBeNull()
     expect(host.querySelector('[data-test-id="drawer-delete-btn"]')).not.toBeNull()

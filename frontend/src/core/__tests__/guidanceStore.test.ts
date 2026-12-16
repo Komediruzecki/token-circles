@@ -362,6 +362,49 @@ describe('what it follows', () => {
     expect(view()!.inputs.answers.setsAsideYearly).toBe(true)
     expect(progress()!.inputs.answers.freeMoney).toEqual({ region: 'HR', answer: 'not-taken' })
   })
+
+  it('reverts only failed keys on rollback without wiping concurrent saves or cancelling newer reads', async () => {
+    setPage('dashboard')
+    mount('dashboard')
+    store.set!(snap(1))
+    await vi.waitFor(() => {
+      expect(view()).not.toBeNull()
+    })
+
+    // Optimistic write for setsAsideYearly from card A.
+    const previous = view()!.inputs.answers
+    const changes = { setsAsideYearly: true } as const
+    const optimistic = { setsAsideYearly: true }
+    takeAnswers(1, optimistic)
+
+    // Meanwhile card B succeeds saving freeMoney AND a newer settings reload begins.
+    takeAnswers(1, { setsAsideYearly: true, freeMoney: { region: 'HR', answer: 'taken' } })
+    let releaseReload!: () => void
+    net.settingsGate = new Promise<void>((resolve) => {
+      releaseReload = resolve
+    })
+    net.settings = {
+      guidance: JSON.stringify({ freeMoney: { region: 'HR', answer: 'taken' }, region: 'HR' }),
+    }
+    const readsBefore = net.settingsReads
+    invalidateEntity('settings')
+    await vi.waitFor(() => {
+      expect(net.settingsReads).toBe(readsBefore + 1)
+    })
+
+    // Card A's save fails and rolls back only setsAsideYearly: freeMoney stays intact.
+    takeAnswers(1, previous, { rollback: { optimistic, changes } })
+    expect(view()!.inputs.answers.setsAsideYearly).toBeUndefined()
+    expect(view()!.inputs.answers.freeMoney).toEqual({ region: 'HR', answer: 'taken' })
+
+    // The in-flight reload was NOT cancelled by rollback, so region: 'HR' still lands.
+    releaseReload()
+    net.settingsGate = null
+    await vi.waitFor(() => {
+      expect(view()!.inputs.answers.region).toBe('HR')
+    })
+    expect(view()!.inputs.answers.freeMoney).toEqual({ region: 'HR', answer: 'taken' })
+  })
 })
 
 describe('one profile at a time', () => {

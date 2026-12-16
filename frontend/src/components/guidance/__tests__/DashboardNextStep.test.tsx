@@ -369,4 +369,58 @@ describe('answer sync across Dashboard and Progress cards', () => {
     expect(reasked).toHaveLength(3)
     expect([...reasked].some((input) => input.checked)).toBe(false)
   })
+
+  it('guards save errors against profile switches, clears problem on step change, and passes rollback metadata', async () => {
+    const { createRoot, createSignal } = await import('solid-js')
+    const yearlyView = (profileId: number): GuidanceView => {
+      const f = facts({ yearlyBills: { count: 1, perYear: 600, perMonth: 50 } })
+      const base = viewOf(f)
+      return { ...base, profileId, inputs: { ...base.inputs, profileId } }
+    }
+
+    const [currentView, setCurrentView] = createRoot(() =>
+      createSignal<GuidanceView>(yearlyView(1))
+    )
+    let rejectSave!: (err: Error) => void
+    vi.mocked(saveAnswers).mockImplementationOnce(
+      () =>
+        new Promise((_, reject) => {
+          rejectSave = reject
+        })
+    )
+
+    host = document.createElement('div')
+    document.body.appendChild(host)
+    dispose = render(() => <NextStepCard step={currentView().next} view={currentView()} />, host)
+
+    const choices = host.querySelectorAll<HTMLInputElement>(
+      '[data-test-id="next-step-choice"] input'
+    )
+    choices[0]!.click()
+    // Switch to profile 2 before profile 1's save rejects.
+    setCurrentView(yearlyView(2))
+    rejectSave(new Error('offline'))
+    await Promise.resolve()
+    await Promise.resolve()
+
+    expect(host.querySelector('[data-test-id="next-step-problem"]')).toBeNull()
+    expect(takeAnswers).toHaveBeenLastCalledWith(
+      1,
+      {},
+      { rollback: { optimistic: { setsAsideYearly: true }, changes: { setsAsideYearly: true } } }
+    )
+
+    // On the active profile, a failed save shows SAVE_FAILED, and changing steps clears it.
+    vi.mocked(saveAnswers).mockRejectedValueOnce(new Error('offline'))
+    const p2Choices = host.querySelectorAll<HTMLInputElement>(
+      '[data-test-id="next-step-choice"] input'
+    )
+    p2Choices[0]!.click()
+    await vi.waitFor(() => {
+      expect(host.querySelector('[data-test-id="next-step-problem"]')).not.toBeNull()
+    })
+
+    setCurrentView({ ...viewOf(YEAR), profileId: 2 })
+    expect(host.querySelector('[data-test-id="next-step-problem"]')).toBeNull()
+  })
 })

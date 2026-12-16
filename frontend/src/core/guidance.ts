@@ -29,7 +29,7 @@
  * name.
  */
 import { createEffect, createRoot, createSignal } from 'solid-js'
-import { factsAnswersOf } from '../../../shared/guidance/answers'
+import { factsAnswersOf, revertAnswerChanges } from '../../../shared/guidance/answers'
 import { placeCircle } from '../../../shared/guidance/circles'
 import { guidanceFacts } from '../../../shared/guidance/facts'
 import { ledgerRows, ledgerStatus } from '../../../shared/guidance/ledger'
@@ -49,7 +49,7 @@ import { orientationFactsOnce } from './orientationOnce'
 import { refetchOnActive } from './pageVisibility'
 import { HOLDINGS_PATH, householdHoldings } from './portfolioHoldings'
 import { getStorageMode } from './storage/storageFactory'
-import type { Answers } from '../../../shared/guidance/answers'
+import type { AnswerChanges, Answers } from '../../../shared/guidance/answers'
 import type { Placement } from '../../../shared/guidance/circles'
 import type { GuidanceFacts, GuidanceInput } from '../../../shared/guidance/facts'
 import type { LedgerRow, LedgerStatus, LedgerWords } from '../../../shared/guidance/ledger'
@@ -172,13 +172,39 @@ async function loadInputs(profileId: number): Promise<void> {
   state.setInputs(next)
 }
 
+export interface TakeAnswersOptions {
+  /**
+   * When rolling back a failed optimistic write, keep `loads` intact so an in-flight `loadInputs`
+   * reload is not cancelled, and revert only the keys in `changes` whose current store value still
+   * matches `optimistic` so concurrent accepted saves are preserved.
+   */
+  rollback?: {
+    optimistic: Answers
+    changes: AnswerChanges
+  }
+}
+
 /** Take answers just saved (core/guidanceAnswers.ts `saveAnswers`), without waiting for a read. */
-export function takeAnswers(profileId: number, answers: Answers): void {
+export function takeAnswers(
+  profileId: number,
+  answers: Answers,
+  options?: TakeAnswersOptions
+): void {
   const before = state.inputs()
   if (before?.profileId !== profileId || activeProfileId() !== profileId) return
-  // Invalidate any earlier in-flight loadInputs so stale pre-save data cannot overwrite this save.
-  loads++
-  const next: GuidanceInputs = { ...before, answers }
+  let nextAnswers = answers
+  if (options?.rollback) {
+    nextAnswers = revertAnswerChanges(
+      before.answers,
+      answers,
+      options.rollback.optimistic,
+      options.rollback.changes
+    )
+  } else {
+    // Invalidate any earlier in-flight loadInputs so stale pre-save data cannot overwrite this save.
+    loads++
+  }
+  const next: GuidanceInputs = { ...before, answers: nextAnswers }
   state.setInputs(next)
   const existing = state.view()
   if (existing !== null && existing.profileId === profileId) {

@@ -310,8 +310,12 @@ describe('Your next step', () => {
     )
     expect(choice.checked).toBe(false)
     expect(choice.disabled).toBe(false)
-    // Optimistically applied, then rolled back to the previous empty record on failure.
-    expect(takeAnswers).toHaveBeenLastCalledWith(1, {})
+    // Optimistically applied, then merge-rolled back for only the failed key on error.
+    expect(takeAnswers).toHaveBeenLastCalledWith(
+      1,
+      {},
+      { rollback: { optimistic: { setsAsideYearly: true }, changes: { setsAsideYearly: true } } }
+    )
   })
 
   it('asks for the own number as an amount, and refuses one that is not above 0', async () => {
