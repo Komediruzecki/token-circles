@@ -9,6 +9,8 @@ says so
 **Updated:** 13 Dec 2026 for the Totals only views (PR #756): 2.5, 6.5, 6.6, HH-205, HH-206 and HH-208
 to HH-212; and for the View only level (PR #762): 2.5, 2.7, 3.3, 5.1 to 5.4, 6.1, 6.6, 6.7, 10,
 11.1, HH-204, HH-213 to HH-219, HH-308, HH-S06 and HH-S10 to HH-S12
+**Updated:** 16 Dec 2026 for the email invite as it ships (the 16 Dec release review, H-S3): 3.3,
+4.1, HH-101 to HH-110, HH-120 to HH-122 and HH-S05
 
 Every part below carries one of three marks:
 
@@ -240,10 +242,12 @@ Settings > Exports (`Settings.tsx:1776`, manager at `:2141`) holds:
 - **Who owes whom**: the balances, Record cross-profile transfer (with two or more profiles the
   person can change), and Recent cross-profile transfers, each with Reverse where the person can
   change both sides, and "Reversing it needs View and edit on both profiles." where they cannot.
-- **Multi-user households & sharing** (cloud only): Create household; Accept an invite token, then
-  Join household; Your households, with members, role badges, Leave and Remove; Invite member
-  (email, Member or Admin, Create invite), which shows the one-time token to pass on; and Profile
-  visibility for each profile you own, under the four levels and their lines (2.5).
+- **Multi-user households & sharing** (cloud only): Create household; Pending invitations, with
+  Accept and Decline, for invites sent to your confirmed address; Your households, with members,
+  role badges, Leave and Remove; Invite member (email, Member or Admin, Send invite), and Pending
+  invites with Revoke; and Profile visibility for each profile you own, under the four levels and
+  their lines (2.5). The household picker in Profile visibility names the other members next to
+  each household. A link ending in `&household=<id>` opens Exports with that household in view.
 - **Danger Zone**: delete all transactions, reset categories, reset profile data.
 
 **Proposed placement.** Exports is where data leaves the app, and nobody looking for "add my
@@ -261,22 +265,51 @@ from the view it changes.
 
 ### 4.1 Today: the email invite
 
-1. Ana (owner or admin) enters Ben's email and a role under Invite member, then Create invite.
-2. The app shows the token once: "Share this one-time invite token with ben@example.com".
-   No email is sent; Ana passes the token on herself.
-3. Ben, signed in, pastes it under Accept an invite token and chooses Join household.
+1. Ana (owner or admin) enters Ben's email and a role under Invite member, then Send invite.
+2. The server emails ben@example.com. The mail carries no secret and no link that grants anything:
+   it says that ana@example.com invited him to a household, as a member or an admin, and asks him
+   to sign in with that address. It leaves out the household name and Ana's username, which are
+   text Ana typed: the mail goes to any address an owner or admin enters. Its subject and headline
+   are fixed. The response says whether the mail went out (`email_sent`); the invite stands either
+   way.
+3. Ben signs in with ben@example.com (or signs up with it and confirms it). The invite waits in
+   Activity and under Pending invitations, now with the household name and who sent it. He chooses
+   Accept or Decline.
+4. Ben is a member as soon as he accepts. Ana gets a mail and an Activity entry that name
+   ben@example.com and the household, and link to its members in Settings, where Remove is next to
+   his name. The Activity entry stays for two weeks, or until Ben is no longer a member.
 
-What the server enforces (`households.ts`, invite and accept routes):
+What the server enforces (`worker/src/routes/households.ts`, the invite, inbox, accept, decline,
+revoke and joins routes):
 
-- The token is 24 random bytes (48 hex characters). Only its SHA-256 hash is stored.
-- It expires after 7 days (410 after that) and works once (409 the second time).
-- It works only for the sign-in account whose email matches the invited address (403 otherwise).
-- Inviting someone who is already a member answers 409.
-- Pending invites are listed to owners and admins.
+- No secret leaves the server. Each invite still stores the SHA-256 hash of 24 random bytes, which
+  only the legacy token route (`POST /api/households/invites/accept`) can match.
+- An invite lasts 48 hours (410 after that) and works once (409 the second time, also after the
+  person has left again).
+- Only a signed-in account whose confirmed address is the invited one sees, accepts or declines it.
+  Any other account gets 404 for that invite id, the same answer as for an id that does not exist.
+  An unconfirmed account gets 403 with `EMAIL_UNCONFIRMED`.
+- Inviting someone who is already a member answers 409. A new invite to the same address replaces
+  the pending one.
+- An owner or admin can revoke a pending invite. Invites die with their sender: when the sender
+  leaves, is removed or is no longer an owner or admin, their pending invites stop working.
+- One household name per person (#798) holds on accept too: if Ben already belongs to a household
+  whose name matches, accepting answers 409 and the invite stays pending. Names are compared after
+  normalising (NFKC, format characters removed, whitespace collapsed, trimmed) and folding case.
+- Rate limits, per hour unless noted: invites 20 per IP, 10 per sender and 25 per sender a day,
+  3 per invited address and 5 per invited address a day (address variants with `+tag` or a
+  trailing dot count as one); creating households 10 per account and 30 a day; accepting and
+  declining together 30 per account; revoking 60 per account; reading the inbox and the joins list
+  600 each per account.
 
-Known gaps: an invite cannot be revoked, and it still works after its sender has left or been
-removed. A second pending invite to a person who already joined is accepted silently and changes
-nothing.
+Known gap: the invite follows the address, not the account. Another account that later confirms
+the same address can accept within the 48 hours.
+
+**Proposed: the inviter approves the join.** Today Ben joins the moment he accepts, and Ana only
+hears about it afterwards. Proposed: accepting creates a join request instead, Ana sees "Ben
+(ben@example.com) wants to join Linden Street 4" with Approve and Decline, and only Approve creates
+the membership (HH-109, HH-110). This is the step HH-157 and HH-158 describe for pairing, and both
+flows would share it.
 
 ### 4.2 Proposed: one pairing code, three ways to use it
 
@@ -497,16 +530,21 @@ Written in EARS. Pattern: **U** ubiquitous, **E** event-driven (When), **S** sta
 
 ### 7.2 Linking accounts, today's invite
 
-| ID     | Pattern | Requirement                                                                                                                                        | Status   |
-| ------ | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
-| HH-101 | E       | When an owner or admin creates an invite, the system shall issue a token of 24 random bytes, store only its SHA-256 hash, and show the token once. | Today    |
-| HH-102 | X       | If anyone but an owner or admin creates an invite, then the system shall refuse with 403.                                                          | Today    |
-| HH-103 | X       | If the invited email already belongs to a member, then the system shall refuse with 409.                                                           | Today    |
-| HH-104 | X       | If an invite is accepted after 7 days, then the system shall refuse with 410.                                                                      | Today    |
-| HH-105 | X       | If an invite is accepted a second time, then the system shall refuse with 409.                                                                     | Today    |
-| HH-106 | X       | If the accepting account's email differs from the invited address, then the system shall refuse with 403.                                          | Today    |
-| HH-107 | E       | When an owner or admin revokes a pending invite, the system shall make it unusable.                                                                | Proposed |
-| HH-108 | E       | When an invite's sender leaves, is removed or loses the owner or admin role, the system shall make the invites they sent unusable.                 | Proposed |
+| ID     | Pattern | Requirement                                                                                                                                                                                           | Status   |
+| ------ | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| HH-101 | E       | When an owner or admin creates an invite, the system shall email the invited address a notice that carries no secret, names the inviter by their confirmed address and leaves out the household name. | Today    |
+| HH-102 | X       | If anyone but an owner or admin creates an invite, then the system shall refuse with 403.                                                                                                             | Today    |
+| HH-103 | X       | If the invited email already belongs to a member, then the system shall refuse with 409.                                                                                                              | Today    |
+| HH-104 | X       | If an invite is accepted after 48 hours, then the system shall refuse with 410.                                                                                                                       | Today    |
+| HH-105 | X       | If an invite is accepted a second time, also after the person has left, then the system shall refuse with 409.                                                                                        | Today    |
+| HH-106 | X       | If the accepting account's confirmed email differs from the invited address, then the system shall refuse with 404, as for an invite that does not exist.                                             | Today    |
+| HH-107 | E       | When an owner or admin revokes a pending invite, the system shall make it unusable.                                                                                                                   | Today    |
+| HH-108 | E       | When an invite's sender leaves, is removed or loses the owner or admin role, the system shall make the invites they sent unusable.                                                                    | Today    |
+| HH-109 | E       | When a person accepts an invite, the system shall ask the inviter to approve them, by name and email, before it creates the membership.                                                               | Proposed |
+| HH-110 | S       | While an accepted invite waits for the inviter's approval, the system shall grant that person no access to the household.                                                                             | Proposed |
+| HH-120 | E       | When a person accepts an invite, the system shall email the inviter and add an Activity entry for them, both naming the person's confirmed address and linking to the household's members.            | Today    |
+| HH-121 | X       | If accepting an invite would put a person in two households whose names match after normalising, then the system shall refuse with 409 and leave the invite pending.                                  | Today    |
+| HH-122 | X       | If an invited address has had 5 invites in a day, then the system shall refuse further invites to it with 429 until the day's window ends.                                                            | Today    |
 
 ### 7.3 Linking accounts, proposed pairing
 
@@ -611,11 +649,12 @@ Given Ana sent Ben the pairing link in a message
 When Ben opens it 11 minutes later
 Then the app says the invite expired and asks him to get a new one.
 
-**HH-S05 Join with today's invite token** (HH-101, HH-104 to HH-106)
-Given Ana invited ben@example.com as Member and passed him the token
-When Ben, signed in as ben@example.com, pastes it under Accept an invite token and chooses Join household
+**HH-S05 Join with today's email invite** (HH-101, HH-104 to HH-106, HH-120)
+Given Ana invited ben@example.com as Member
+When Ben, signed in as ben@example.com, chooses Accept on the invite in Activity
 Then he is a member
-And the same token used again answers that it was already accepted.
+And Ana gets a mail and an Activity entry that name ben@example.com and link to the household's members
+And accepting the same invite again answers that it was already accepted.
 
 **HH-S06 Share a profile** (HH-204, HH-205)
 Given Ana and Ben are in Linden Street 4
