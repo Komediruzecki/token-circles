@@ -285,6 +285,36 @@ export const retirement = [
   ),
 
   scenario(
+    'a plan that starts in debt projects the debt without investment growth',
+    async (api, expect) => {
+      const before = await settingsOf(api, expect);
+      const saved = await api.put('/api/retirement/settings', {
+        ...before.settings,
+        mode: 'simple',
+        netWorth: -12000,
+        monthlyContribution: 0,
+        annualReturnPct: 6,
+        useAllocation: false,
+        adjustForInflation: false,
+        birthMonth: '1986-04',
+        lifestyles: [{ id: 'default', label: 'Modest', monthlySpendToday: 1250 }],
+      });
+      expectOk(expect, saved, 'PUT /api/retirement/settings');
+
+      const projected = await api.get('/api/retirement/projection');
+      expectOk(expect, projected, 'GET /api/retirement/projection');
+      const rows: { netWorth: number }[] = projected.body.projection.rows;
+      expect(rows.length).toBeGreaterThan(12);
+      // A debt has no rate in the plan, so it neither earns the 6% return nor grows by it:
+      // both runtimes used to compound it at 6% a year.
+      expect(rows[0].netWorth).toBe(-12000);
+      expect(rows[12].netWorth).toBe(-12000);
+      expect(rows[rows.length - 1].netWorth).toBe(-12000);
+      expect(projected.body.projection.totalGrowth).toBe(0);
+    }
+  ),
+
+  scenario(
     'a retirement plan is refused at each field that does not fit, and nothing is saved',
     async (api, expect) => {
       const before = await settingsOf(api, expect);

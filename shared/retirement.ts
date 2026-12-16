@@ -78,8 +78,13 @@ export interface RetirementInput {
   /** Baseline monthly spend in today's money, before inflation and planned periods. */
   monthlyExpenses: number;
 
-  /** Nominal annual return on the portfolio, in percent. */
+  /** Nominal annual return on the portfolio, in percent. Applies while net worth is 0 or more. */
   annualReturnPct: number;
+  /**
+   * Annual interest on debt, in percent, while net worth is below 0. Omit for none: a negative
+   * net worth is a debt, and it does not grow at the investment return.
+   */
+  debtAnnualRatePct?: number;
   /** Annual inflation, in percent. 0 turns the real/nominal distinction off. */
   annualInflationPct: number;
   /** Annual pay rise, in percent, applied once a year. */
@@ -338,6 +343,7 @@ export function projectRetirement(input: RetirementInput): RetirementProjection 
 
   const horizon = horizonFor(input);
   const rMonthly = monthlyRate(input.annualReturnPct);
+  const dMonthly = monthlyRate(input.debtAnnualRatePct ?? 0);
   const iMonthly = monthlyRate(input.annualInflationPct);
   const raisePct = input.annualRaisePct ?? 0;
   const raiseMonth = input.raiseMonth ?? 1;
@@ -367,7 +373,9 @@ export function projectRetirement(input: RetirementInput): RetirementProjection 
     const saved = index === 0 ? 0 : income - expenses;
 
     if (index > 0) {
-      netWorth = netWorth * (1 + rMonthly) + saved;
+      // A portfolio earns the return; a debt costs its own rate (none unless given). Savings pay
+      // a debt down at face value, and once the balance is positive it compounds again.
+      netWorth = netWorth * (1 + (netWorth < 0 ? dMonthly : rMonthly)) + saved;
       cumulativeSaved += saved;
       totalSaved += saved;
     }
