@@ -86,6 +86,15 @@
   font-weight: 600;
   line-height: 1.25;
   color: var(--text-primary, var(--text));
+  /* A long or unbroken name wraps inside the card and stops at three lines; title holds the rest. */
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: hidden;
 }
 
 .goalIconBtns {
@@ -206,6 +215,11 @@
 .contribInput:focus-visible {
   outline: 2px solid var(--primary);
   outline-offset: -1px;
+}
+
+/* The projection lead quotes goal names, which may have no space to break on. */
+.leadText {
+  overflow-wrap: anywhere;
 }
 
 /* Projections SVG */
