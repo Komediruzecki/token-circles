@@ -163,6 +163,50 @@ describe('MCP people ledger tools', () => {
     );
   });
 
+  it('lists, searches and sums a forgive row as on no account', async () => {
+    await env.DB.prepare(
+      "INSERT INTO people (id, profile_id, name, name_key) VALUES (98562, ?, 'Ana', 'ana')"
+    )
+      .bind(PROFILE_ID)
+      .run();
+    await env.DB.batch([
+      env.DB.prepare(
+        "INSERT INTO transactions (id, profile_id, account_id, category_id, type, amount, amount_local, currency, date, description) VALUES (98573, ?, 98521, 98531, 'expense', 25, 25, 'EUR', '2026-05-03', 'Market')"
+      ).bind(PROFILE_ID),
+      env.DB.prepare(
+        "INSERT INTO transactions (id, profile_id, account_id, category_id, type, amount, amount_local, currency, date, description, forgives_person_id) VALUES (98574, ?, NULL, 98531, 'expense', 40, 40, 'EUR', '2026-05-20', 'Forgave the rest of Ana''s loan', 98562)"
+      ).bind(PROFILE_ID),
+    ]);
+
+    const searched = unwrap(await callMcp('list_transactions', { search: 'Forgave' }));
+    expect(searched.totalCount).toBe(1);
+    expect(searched.rows[0]).toMatchObject({
+      id: 98574,
+      account_id: null,
+      transfer_account_id: null,
+      category: 'Groceries',
+      amount: 40,
+    });
+    const all = unwrap(
+      await callMcp('list_transactions', { from: '2026-05-01', to: '2026-05-31' })
+    );
+    expect(all.rows.map((r: any) => r.id)).toEqual([98574, 98573]);
+    const onChecking = unwrap(await callMcp('list_transactions', { accountIds: [98521] }));
+    expect(onChecking.rows.map((r: any) => r.id)).toEqual([98573]);
+
+    const byAccount = unwrap(await callMcp('summarize_spending', { groupBy: 'account' }));
+    expect(byAccount.groups).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ key: 'No account', total: 40, count: 1 }),
+        expect.objectContaining({ key: 'Checking', total: 25, count: 1 }),
+      ])
+    );
+    const byCategory = unwrap(await callMcp('summarize_spending', { groupBy: 'category' }));
+    expect(byCategory.groups).toEqual([
+      expect.objectContaining({ key: 'Groceries', total: 65, count: 2 }),
+    ]);
+  });
+
   it('supports mark_loan_rows and merge_people with dryRun before committing', async () => {
     await env.DB.batch([
       env.DB.prepare(

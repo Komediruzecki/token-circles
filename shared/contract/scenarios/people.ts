@@ -1505,4 +1505,80 @@ export const people = [
     expect(dash.body.peopleLoans).toMatchObject({ owedToYou: 0, youOwe: 40 });
     expect((await api.delete(`/api/people/${ana}`)).status).toBe(409);
   }),
+
+  // Forgive the rest 8: a forgive row is on no account. It still shows up wherever rows are listed
+  // (the CSV export, the transaction search, the rows a PDF report reads, the P&L report), never
+  // as on an account, and an account's own list leaves it out.
+  scenario(
+    'a forgive row on no account shows up in exports, search and reports, and on no account',
+    async (api, expect) => {
+      const { acc, gifts, ana } = await anaOwesForty(api, expect);
+      await forgive(api, expect, ana, { currency: 'EUR', category_id: gifts, date: '2026-05-20' });
+
+      const csv = await api.get('/api/export/transactions?format=csv');
+      expectOk(expect, csv, 'GET /api/export/transactions as CSV');
+      const lines = String(csv.body).split('\n');
+      expect(lines[0]).toBe(
+        'date,description,amount,type,currency,means_of_payment,beneficiary,payor,notes,category'
+      );
+      expect(lines).toContain("2026-05-20,Forgave the rest of Ana's loan,40,expense,EUR,,,,,Gifts");
+      const exported = await api.get('/api/export/transactions?format=json');
+      expectOk(expect, exported, 'GET /api/export/transactions as JSON');
+      const exportedRow = (exported.body as Json[]).find(
+        (r) => r.description === "Forgave the rest of Ana's loan"
+      );
+      expect(exportedRow).toMatchObject({ amount: 40, type: 'expense', category: 'Gifts' });
+      expect(Object.keys(exportedRow!)).not.toContain('account');
+
+      // The transaction search, as the Transactions page and the Dashboard search panel ask it.
+      const found = await api.get('/api/transactions?search=Forgave');
+      expectOk(expect, found, 'GET /api/transactions?search=');
+      const foundRows = (Array.isArray(found.body) ? found.body : found.body.rows) as Json[];
+      expect(foundRows).toHaveLength(1);
+      expect(foundRows[0]).toMatchObject({
+        description: "Forgave the rest of Ana's loan",
+        account_id: null,
+        transfer_account_id: null,
+        category_name: 'Gifts',
+        forgives_person_id: ana,
+      });
+      const recent = await api.get('/api/transactions?limit=500');
+      expectOk(expect, recent, 'GET /api/transactions?limit=500');
+      const recentRows = (Array.isArray(recent.body) ? recent.body : recent.body.rows) as Json[];
+      expect(recentRows.map((r) => r.description)).toContain("Forgave the rest of Ana's loan");
+
+      // An account's own rows leave it out.
+      const onChecking = await api.get(`/api/transactions?account_id=${acc}`);
+      expectOk(expect, onChecking, 'GET /api/transactions?account_id=');
+      const checkingRows = (
+        Array.isArray(onChecking.body) ? onChecking.body : onChecking.body.rows
+      ) as Json[];
+      expect(checkingRows.map((r) => r.description)).not.toContain(
+        "Forgave the rest of Ana's loan"
+      );
+      expect(checkingRows).toHaveLength(2);
+
+      // The rows a PDF report reads (Settings draws the PDFs in the browser from this range),
+      // the P&L figures, and the PDFs the API answers.
+      const range = await api.get('/api/transactions?startDate=2026-05-01&endDate=2026-05-31');
+      expectOk(expect, range, 'GET /api/transactions for a report range');
+      const rangeRows = (Array.isArray(range.body) ? range.body : range.body.rows) as Json[];
+      expect(rangeRows.find((r) => r.forgives_person_id === ana)).toMatchObject({
+        amount: 40,
+        account_id: null,
+      });
+      const pl = await api.get('/api/reports/pl-summary?year=2026');
+      expectOk(expect, pl, 'GET /api/reports/pl-summary');
+      expectMoney(expect, pl.body.expenses?.total, 40, 'P&L expenses are the forgiven 40');
+      for (const path of [
+        '/api/reports/annual-pdf?year=2026',
+        '/api/reports/pl-summary-pdf?year=2026',
+        '/api/reports/tax-summary-pdf?year=2026',
+      ]) {
+        const reply = await api.get(path);
+        expectOk(expect, reply, `GET ${path}`);
+        expect(String(reply.body).slice(0, 5), `GET ${path} answers a PDF`).toBe('%PDF-');
+      }
+    }
+  ),
 ];
