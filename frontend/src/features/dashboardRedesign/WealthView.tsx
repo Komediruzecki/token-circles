@@ -1,7 +1,7 @@
 import { createMemo, createResource, For, Show } from 'solid-js'
 import { LineChart, RankedBars } from '../../components/charts'
 import SavingsGauge from '../../components/Dashboard/SavingsGauge'
-import { TotalsOnlyNote } from '../../components/WidgetBoundary'
+import { TotalsOnlyNote, WidgetBoundary } from '../../components/WidgetBoundary'
 import { api, formatCurrency, getLocalCurrency } from '../../core/api'
 import { useAppState } from '../../core/appStore'
 import { entityVersion } from '../../core/dataVersions'
@@ -275,9 +275,11 @@ export default function WealthView(props: WealthViewProps) {
         </Show>
       </DashboardCard>
 
-      <div class={styles.savingsCol} data-test-id="wealth-savings-card">
-        <SavingsGauge view={props.guidance} profile={props.profile} />
-      </div>
+      <WidgetBoundary id="savings-gauge" title="Savings rate" class={styles.savingsCol}>
+        <div class={styles.savingsCol} data-test-id="wealth-savings-card">
+          <SavingsGauge view={props.guidance} profile={props.profile} />
+        </div>
+      </WidgetBoundary>
 
       <DashboardCard
         title="Holdings"

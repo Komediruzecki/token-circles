@@ -23,7 +23,7 @@ import { HeatGrid, RankedBars } from '../../components/charts'
 import DataScopeInfo from '../../components/DataScopeInfo'
 import DashboardNextStep from '../../components/guidance/DashboardNextStep'
 import TraceDrawer from '../../components/TraceDrawer'
-import { TotalsOnlyNote } from '../../components/WidgetBoundary'
+import { TotalsOnlyNote, WidgetBoundary } from '../../components/WidgetBoundary'
 import { api, apiHouseholdGet, formatCurrency, formatDate, getLocalCurrency } from '../../core/api'
 import { householdProfileIds } from '../../core/apiProfileScope'
 import { useAppState } from '../../core/appStore'
@@ -666,9 +666,11 @@ export default function DashboardRedesign() {
   const renderOverview = () => (
     <>
       <Show when={!activeIsTotalsOnly()}>
-        <div class={styles.nextStepWrap}>
-          <DashboardNextStep view={guidance} profile={circlesProfile} />
-        </div>
+        <WidgetBoundary id="next-step" title="Your next step">
+          <div class={styles.nextStepWrap}>
+            <DashboardNextStep view={guidance} profile={circlesProfile} />
+          </div>
+        </WidgetBoundary>
       </Show>
 
       <div class={styles.grid}>
@@ -871,12 +873,14 @@ export default function DashboardRedesign() {
         </Show>
 
         <Show when={isVisible('badges') && !activeIsTotalsOnly()}>
-          <OverviewBadgeStrip
-            class={styles.span12}
-            onOpenProgress={() => {
-              selectFocus('progress')
-            }}
-          />
+          <WidgetBoundary id="badges" title="Badges and streak" class={styles.span12}>
+            <OverviewBadgeStrip
+              class={styles.span12}
+              onOpenProgress={() => {
+                selectFocus('progress')
+              }}
+            />
+          </WidgetBoundary>
         </Show>
       </div>
     </>
