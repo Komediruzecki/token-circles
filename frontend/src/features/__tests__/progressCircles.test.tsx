@@ -289,7 +289,8 @@ describe('Your next step', () => {
     )
     expect(choice.checked).toBe(false)
     expect(choice.disabled).toBe(false)
-    expect(takeAnswers).not.toHaveBeenCalled()
+    // Optimistically applied, then rolled back to the previous empty record on failure.
+    expect(takeAnswers).toHaveBeenLastCalledWith(1, {})
   })
 
   it('asks for the own number as an amount, and refuses one that is not above 0', async () => {
@@ -607,6 +608,29 @@ describe('what a circle checks, and the questions it asks', () => {
     expect(
       q(view, '[data-check="yearly-bills"] [data-test-id="circle-check-waiting"]').textContent
     ).toBe('Waiting on your answer')
+  })
+
+  it('preserves a recorded free-money answer in Circle 4 without re-asking the blank question', () => {
+    guidance.set!(
+      viewOf(facts({ region: 'HR', freeMoney: 'not-taken' }), true, {
+        freeMoney: { region: 'HR', answer: 'not-taken' },
+      })
+    )
+    const view = open(4)
+    const step = q(view, '[data-test-id="next-step-card"]')
+    expect(step.getAttribute('data-step')).toBe('free-money')
+    expect(step.querySelectorAll('[data-test-id="next-step-choice"]')).toHaveLength(0)
+    // No redundant self-link inside Solid ground's own view.
+    expect(step.querySelector('[data-test-id="next-step-action"]')).toBeNull()
+
+    const check = q(view, '[data-check="free-money"]')
+    expect(q(check, '[data-test-id="circle-check-detail"]').textContent).toBe('Your answer: No.')
+    const chips = radios(check, 'circle-free-money-choice')
+    expect(chips.map((chip) => [chip.label, chip.input.checked])).toEqual([
+      ['Yes', false],
+      ['No', true],
+      ['Not sure', false],
+    ])
   })
 
   it('puts a choice back when it did not save', async () => {

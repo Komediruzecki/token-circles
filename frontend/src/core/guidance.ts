@@ -176,9 +176,14 @@ async function loadInputs(profileId: number): Promise<void> {
 export function takeAnswers(profileId: number, answers: Answers): void {
   const before = state.inputs()
   if (before?.profileId !== profileId || activeProfileId() !== profileId) return
-  // A read already on the way started before this save: it is left to land, and its answers are
-  // replaced by a read after the save (the save's write bumps the settings version).
-  state.setInputs({ ...before, answers })
+  // Invalidate any earlier in-flight loadInputs so stale pre-save data cannot overwrite this save.
+  loads++
+  const next: GuidanceInputs = { ...before, answers }
+  state.setInputs(next)
+  const existing = state.view()
+  if (existing !== null && existing.profileId === profileId) {
+    state.setView(workOut(existing.snapshot, next, existing.gate))
+  }
 }
 
 /** The circles from `snap` and `inputs`. Pure apart from the clock the facts already hold. */

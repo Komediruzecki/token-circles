@@ -22,6 +22,7 @@ import { api, getLocalCurrency } from '../../core/api'
 import { activeProfileId } from '../../core/apiProfileScope'
 import { getProfileVersion } from '../../core/appStore'
 import { entityVersion } from '../../core/dataVersions'
+import { takeAnswers } from '../../core/guidance'
 import { answersIn, saveAnswers } from '../../core/guidanceAnswers'
 import { benchmarksShown } from '../../core/guidanceGate'
 import { refetchOnActive } from '../../core/pageVisibility'
@@ -93,15 +94,21 @@ export function AboutThisSpace() {
     chooseRegion({ answer: answers().region, imports: imports(), currency: currency() })
 
   const save = async (changes: AnswerChanges): Promise<boolean> => {
+    const profileId = activeProfileId()
     const before = answers()
     setProblem(null)
     setSaving(true)
-    setAnswers(readAnswers(mergeAnswers(before, changes)))
+    const optimistic = readAnswers(mergeAnswers(before, changes))
+    setAnswers(optimistic)
+    takeAnswers(profileId, optimistic)
     try {
-      setAnswers(await saveAnswers(changes))
+      const saved = await saveAnswers(changes, profileId)
+      setAnswers(saved)
+      takeAnswers(profileId, saved)
       return true
     } catch {
       setAnswers(before)
+      takeAnswers(profileId, before)
       setProblem(SAVE_FAILED)
       return false
     } finally {

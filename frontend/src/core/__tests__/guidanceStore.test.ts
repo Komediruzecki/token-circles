@@ -8,7 +8,13 @@ import { createRoot } from 'solid-js'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { bumpProfileVersion, setPage } from '../appStore'
 import { invalidateEntity, invalidateForRequest } from '../dataVersions'
-import { __resetGuidanceForTest, holdingsOf, useGuidance, withdrawalRateIn } from '../guidance'
+import {
+  __resetGuidanceForTest,
+  holdingsOf,
+  takeAnswers,
+  useGuidance,
+  withdrawalRateIn,
+} from '../guidance'
 import type { guidanceFacts as GuidanceFacts } from '../../../../shared/guidance/facts'
 import type { AchievementsSnapshot } from '../achievementsStore'
 import type { GuidanceView } from '../guidance'
@@ -21,6 +27,7 @@ const net = vi.hoisted(() => ({
   settingsReads: 0,
   holdingsReads: 0,
   failSettings: false,
+  settingsGate: null as null | Promise<void>,
 }))
 
 vi.mock('../achievementsStore', async () => {
@@ -48,6 +55,7 @@ vi.mock('../api', async (importOriginal) => ({
   api: {
     getSettings: async () => {
       net.settingsReads++
+      if (net.settingsGate) await net.settingsGate
       if (net.failSettings) throw new Error('offline')
       return { ...net.settings }
     },
@@ -137,6 +145,7 @@ beforeEach(() => {
   net.settingsReads = 0
   net.holdingsReads = 0
   net.failSettings = false
+  net.settingsGate = null
   counted.facts = 0
   store.set!(null)
   __resetGuidanceForTest()
@@ -318,6 +327,40 @@ describe('what it follows', () => {
     invalidateEntity('settings')
     await painted()
     expect(view()!.inputs.answers.carriesCardBalance).toBe(false)
+  })
+
+  it('syncs takeAnswers immediately and blocks slower pre-save settings reads from overwriting it', async () => {
+    setPage('dashboard')
+    mount('dashboard')
+    const progress = use('progress')
+    store.set!(snap(1))
+    await vi.waitFor(() => {
+      expect(view()).not.toBeNull()
+    })
+
+    // Start a slow pre-save settings read that will eventually return stale empty settings.
+    let releaseRead!: () => void
+    net.settingsGate = new Promise<void>((resolve) => {
+      releaseRead = resolve
+    })
+    net.settings = {}
+    const beforeReads = net.settingsReads
+    invalidateEntity('settings')
+    await vi.waitFor(() => {
+      expect(net.settingsReads).toBe(beforeReads + 1)
+    })
+
+    // User answers while the earlier read is still in flight: both views see it synchronously.
+    takeAnswers(1, { setsAsideYearly: true, freeMoney: { region: 'HR', answer: 'not-taken' } })
+    expect(view()!.inputs.answers.setsAsideYearly).toBe(true)
+    expect(progress()!.inputs.answers.freeMoney).toEqual({ region: 'HR', answer: 'not-taken' })
+
+    // Now the stale earlier read resolves: it must NOT overwrite the newer answer.
+    releaseRead()
+    net.settingsGate = null
+    await settled()
+    expect(view()!.inputs.answers.setsAsideYearly).toBe(true)
+    expect(progress()!.inputs.answers.freeMoney).toEqual({ region: 'HR', answer: 'not-taken' })
   })
 })
 
