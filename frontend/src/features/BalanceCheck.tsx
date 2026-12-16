@@ -23,7 +23,7 @@
  * /api/accounts/:id/opening), so the account adds up from that day on.
  */
 import { createResource, createSignal, createUniqueId, For, Show } from 'solid-js'
-import { checkDayLabel, dayBefore } from '../../../shared/balanceAnchors'
+import { checkDayLabel, dayBefore, overTolerance } from '../../../shared/balanceAnchors'
 import { addDays } from '../../../shared/calendarMonths'
 import { Writable } from '../components/WriteGate'
 import { apiGet, apiPost, formatCurrency, toast } from '../core/api'
@@ -98,9 +98,18 @@ function CheckLine(props: {
       return `Off by ${formatCurrency(Math.abs(a.drift))}${on}.`
     }
     if (a.drift === 0) return "Matches the app's count."
-    if (!a.flagged)
-      return `Off by ${formatCurrency(Math.abs(a.drift))}, within what this account allows.`
-    return null
+    if (a.flagged) return null
+    // Within what the account allows is said of the drift the check was saved with, the one that
+    // decides `flagged`. Rows deleted since (Delete all, an undone import) can make the drift now
+    // larger, so that one is given beside it.
+    const now = formatCurrency(Math.abs(a.drift))
+    const saved = a.drift_at_save
+    if (saved === null || overTolerance(saved, props.tolerance)) return `Off by ${now}.`
+    if (Math.abs(saved - a.drift) < 0.005) return `Off by ${now}, within what this account allows.`
+    if (saved === 0) return `Off by ${now} now. It matched the app's count when it was saved.`
+    return `Off by ${now} now. When it was saved it was off by ${formatCurrency(
+      Math.abs(saved)
+    )}, within what this account allows.`
   }
   return (
     <li
