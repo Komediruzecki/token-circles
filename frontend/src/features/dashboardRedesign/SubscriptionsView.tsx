@@ -227,6 +227,8 @@ export default function SubscriptionsView(props: SubscriptionsViewProps) {
     subsResource.state === 'errored' || subsResource.error ? undefined : subsResource.latest
   const items = () => subsLatest() ?? []
   const loading = () => subsResource.loading && !subsLatest()
+  // Every card here is built from this one read, so each says so when it failed.
+  const subsError = () => (subsResource.error ? "Couldn't load this. Try again." : null)
 
   const next30Items = createMemo(() => {
     const start = todayIso()
@@ -319,7 +321,7 @@ export default function SubscriptionsView(props: SubscriptionsViewProps) {
         }
         loading={loading()}
         minBodyHeight={240}
-        error={subsResource.error ? "Couldn't load this. Try again." : null}
+        error={subsError()}
         onRetry={() => void refetch()}
         empty={!loading() && !activeIsTotalsOnly() && items().length === 0}
         emptyTitle="No recurring items yet."
@@ -536,6 +538,8 @@ export default function SubscriptionsView(props: SubscriptionsViewProps) {
         }
         loading={loading()}
         minBodyHeight={240}
+        error={subsError()}
+        onRetry={() => void refetch()}
         empty={!loading() && !activeIsTotalsOnly() && items().length === 0}
         emptyMessage="No recurring bills or subscriptions yet."
         testId="subs-every-month"
@@ -565,6 +569,8 @@ export default function SubscriptionsView(props: SubscriptionsViewProps) {
         title="Recurring items"
         sentence="Every active subscription and regular bill in date order. Yearly plans show their monthly share."
         loading={loading()}
+        error={subsError()}
+        onRetry={() => void refetch()}
         empty={!loading() && !activeIsTotalsOnly() && items().length === 0}
         emptyTitle="No recurring bills or subscriptions yet."
         emptyMessage="Track regular bills on the Bills page to plan the month ahead."

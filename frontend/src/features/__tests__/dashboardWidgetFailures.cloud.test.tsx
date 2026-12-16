@@ -12,6 +12,11 @@
  * a request can fail. The page must render, the card built from that read must say it could not
  * load in plain words, with none of the raw answer on screen, and every other card on the preset
  * must show its data. The local-first twin is dashboardWidgetFailures.local.test.tsx.
+ *
+ * A card whose read failed says so with Try again, rather than an empty state: before, Where it
+ * went, Upcoming and Recent entries told a person they had no entries or bills when /api/dashboard
+ * had failed, and the Overview hero, the Wealth net worth card and the Subscriptions cards did the
+ * same when their own read failed alone.
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -112,11 +117,6 @@ interface Scenario {
   reads: { path: string; query?: string }[]
   /** The cards built from those reads, each of which must say it could not load. */
   failed: string[]
-  /**
-   * Other cards built from the same read. Their data did not arrive, so they are left out of the
-   * "keeps its data" check, and they show an empty state rather than a failure today.
-   */
-  unchecked?: string[]
 }
 
 const SCENARIOS: Scenario[] = [
@@ -124,8 +124,7 @@ const SCENARIOS: Scenario[] = [
     name: '/api/dashboard',
     focus: 'overview',
     reads: [{ path: '/api/dashboard' }],
-    failed: ['dashboard-metrics'],
-    unchecked: ['Where it went', 'Upcoming', 'dashboard-transactions'],
+    failed: ['dashboard-metrics', 'Where it went', 'Upcoming', 'dashboard-transactions'],
   },
   {
     name: '/api/dashboard/charts and /api/dashboard/net-worth (Overview)',
@@ -137,6 +136,18 @@ const SCENARIOS: Scenario[] = [
     name: '/api/dashboard/charts and /api/dashboard/net-worth (Wealth)',
     focus: 'wealth',
     reads: [{ path: '/api/dashboard/charts' }, { path: '/api/dashboard/net-worth' }],
+    failed: ['wealth-networth-card'],
+  },
+  {
+    name: '/api/dashboard/charts alone (Overview)',
+    focus: 'overview',
+    reads: [{ path: '/api/dashboard/charts' }],
+    failed: ['dashboard-charts'],
+  },
+  {
+    name: '/api/dashboard/net-worth alone (Wealth)',
+    focus: 'wealth',
+    reads: [{ path: '/api/dashboard/net-worth' }],
     failed: ['wealth-networth-card'],
   },
   {
@@ -155,8 +166,7 @@ const SCENARIOS: Scenario[] = [
     name: '/api/bills and /api/recurring',
     focus: 'subscriptions',
     reads: [{ path: '/api/bills' }, { path: '/api/recurring' }],
-    failed: ['subs-next-30-days'],
-    unchecked: ['subs-list'],
+    failed: ['subs-next-30-days', 'subs-every-month', 'subs-list'],
   },
   {
     name: '/api/accounts',
@@ -316,7 +326,7 @@ describe.each(SCENARIOS)('when $name fails', (scenario) => {
       }
     }
     for (const [id, probe] of Object.entries(PROBES[scenario.focus])) {
-      if (scenario.failed.includes(id) || scenario.unchecked?.includes(id)) continue
+      if (scenario.failed.includes(id)) continue
       expectShowsData(id, probe)
     }
   })
@@ -353,5 +363,25 @@ describe('Try again', () => {
     for (const id of ['Where it went', 'Upcoming', 'dashboard-transactions']) {
       expectShowsData(id, PROBES.overview[id])
     }
+  })
+  it.each([
+    { focus: 'overview', reads: [{ path: '/api/dashboard' }], id: 'dashboard-transactions' },
+    { focus: 'overview', reads: [{ path: '/api/dashboard/charts' }], id: 'dashboard-charts' },
+    { focus: 'wealth', reads: [{ path: '/api/dashboard/net-worth' }], id: 'wealth-networth-card' },
+    {
+      focus: 'subscriptions',
+      reads: [{ path: '/api/bills' }, { path: '/api/recurring' }],
+      id: 'subs-list',
+    },
+  ] as const)('reads $id again from its own Try again', async ({ focus, reads, id }) => {
+    failing = { reads: [...reads], mode: '500' }
+    await mountDashboard(focus)
+    expect(failureIn(id)).not.toBeNull()
+
+    failing = null
+    tryAgainIn(id).click()
+    await settle()
+
+    expectShowsData(id, PROBES[focus][id])
   })
 })

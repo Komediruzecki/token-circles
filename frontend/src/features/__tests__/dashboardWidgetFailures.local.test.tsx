@@ -85,11 +85,6 @@ interface Scenario {
   handlers: string[]
   /** The cards built from them, each of which must say it could not load. */
   failed: string[]
-  /**
-   * Other cards built from the same read. Their data did not arrive, so they are left out of the
-   * "keeps its data" check, and they show an empty state rather than a failure today.
-   */
-  unchecked?: string[]
 }
 
 const SCENARIOS: Scenario[] = [
@@ -97,8 +92,7 @@ const SCENARIOS: Scenario[] = [
     name: '/api/dashboard',
     focus: 'overview',
     handlers: ['dashboardMain'],
-    failed: ['dashboard-metrics'],
-    unchecked: ['Where it went', 'Upcoming', 'dashboard-transactions'],
+    failed: ['dashboard-metrics', 'Where it went', 'Upcoming', 'dashboard-transactions'],
   },
   {
     name: '/api/dashboard/charts and /api/dashboard/net-worth (Overview)',
@@ -128,8 +122,7 @@ const SCENARIOS: Scenario[] = [
     name: '/api/bills and /api/recurring',
     focus: 'subscriptions',
     handlers: ['billsList', 'recurringList'],
-    failed: ['subs-next-30-days'],
-    unchecked: ['subs-list'],
+    failed: ['subs-next-30-days', 'subs-every-month', 'subs-list'],
   },
   {
     name: '/api/accounts',
@@ -322,7 +315,7 @@ describe.each(SCENARIOS)('local-first: when the handler for $name throws', (scen
       expect(retry, `${id} offers Try again`).toBeTruthy()
     }
     for (const [id, probe] of Object.entries(PROBES[scenario.focus])) {
-      if (scenario.failed.includes(id) || scenario.unchecked?.includes(id)) continue
+      if (scenario.failed.includes(id)) continue
       expectShowsData(id, probe)
     }
   })
