@@ -336,6 +336,7 @@ export function AllCircles(): JSX.Element {
       <button
         type="button"
         class={styles.outGuide}
+        data-read-only-ok="true"
         data-test-id="next-step-guide"
         onClick={() => {
           openMoneyBasicsGuide('seven-circles', { openDetail: true })
