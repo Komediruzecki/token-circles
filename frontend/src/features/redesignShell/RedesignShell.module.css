@@ -925,9 +925,12 @@
 
   .tabPill {
     min-height: 44px;
+    min-width: 44px;
     line-height: 44px;
   }
 
+  .ctrlBtn,
+  .btnPrimary,
   .btnSecondary {
     min-height: 44px;
   }

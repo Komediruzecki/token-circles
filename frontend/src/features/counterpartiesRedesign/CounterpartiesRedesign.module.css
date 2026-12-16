@@ -250,7 +250,7 @@
   display: grid;
   grid-template-columns: 1fr 1px 1fr;
   align-items: center;
-  font-size: 10.5px;
+  font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -268,7 +268,7 @@
 }
 
 .meridianAxisCol {
-  font-size: 10.5px;
+  font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -454,7 +454,7 @@
 }
 
 .groupMixTitle {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.05em;
   text-transform: uppercase;
@@ -725,7 +725,7 @@
   height: 19px;
   padding: 0 7px;
   border-radius: 999px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   white-space: nowrap;
   flex-shrink: 0;
@@ -768,7 +768,7 @@
 }
 
 .cpFlowSub {
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -989,7 +989,7 @@
 }
 
 .miniStatLabel {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.04em;
@@ -1018,7 +1018,7 @@
 }
 
 .drawerSectionLabel {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.05em;
   text-transform: uppercase;
@@ -1276,7 +1276,7 @@
   }
 
   .meridianVal {
-    font-size: 11.5px;
+    font-size: 12px;
   }
 
   /* Keep card controls left-aligned on phones so they stay clear of the bottom-right + FAB */

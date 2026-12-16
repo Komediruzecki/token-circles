@@ -199,3 +199,12 @@ export function projectionLead(
     .map((g) => `${g.name} reaches ${money(g.target_amount)} in ${monthLabel(leadMonths(g))}`)
   return `At ${money(totalMonthly)} a month, ${parts.join(' and ')}.`
 }
+
+/**
+ * A goal name short enough for a chart label: SVG text cannot wrap, so a long name is cut to
+ * `max` characters with an ellipsis. The full name stays in the card title and the tooltip.
+ */
+export function chartGoalName(name: string, max = 24): string {
+  const chars = Array.from(name)
+  return chars.length <= max ? name : `${chars.slice(0, max - 1).join('')}…`
+}

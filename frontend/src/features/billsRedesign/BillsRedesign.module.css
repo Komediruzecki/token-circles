@@ -23,7 +23,7 @@
 }
 
 .tabCount {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   opacity: 0.85;
@@ -155,7 +155,7 @@
 .orbitCoreLabel {
   fill: var(--text-secondary);
   font-family: var(--font-inter);
-  font-size: 9px;
+  font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.12em;
   pointer-events: none;
@@ -164,7 +164,7 @@
 .orbitCoreSub {
   fill: var(--text-secondary);
   font-family: var(--font-inter);
-  font-size: 9.5px;
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
   pointer-events: none;
 }
@@ -212,7 +212,7 @@
 
 .clusterRestMeta {
   fill: var(--text-secondary);
-  font-size: 11px;
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
 
@@ -256,7 +256,7 @@
 
 .satMoreCount {
   fill: var(--text-primary, var(--text));
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   pointer-events: none;
@@ -264,13 +264,13 @@
 
 .satLabelName {
   fill: var(--text-primary, var(--text));
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 600;
 }
 
 .satLabelMeta {
   fill: var(--text-secondary);
-  font-size: 10.5px;
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
 
@@ -527,7 +527,7 @@
 .calDow {
   background: var(--bg-secondary);
   color: var(--text-secondary);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   text-align: center;
   padding: 7px 2px;
@@ -597,14 +597,14 @@
 }
 
 .calDayTotal {
-  font-size: 10.5px;
+  font-size: 12px;
   color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
   display: none;
 }
 
 .calSoonTag {
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 600;
   color: var(--warning-text);
   line-height: 1;
@@ -628,7 +628,7 @@
 }
 
 .calMoreCount {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   color: var(--text-secondary);
   font-variant-numeric: tabular-nums;

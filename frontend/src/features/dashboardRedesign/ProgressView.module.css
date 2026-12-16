@@ -86,7 +86,7 @@
 
 .streakUnit {
   font-family: var(--font-inter);
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 500;
   line-height: 1;
   color: var(--text-secondary);
@@ -261,7 +261,7 @@
 }
 
 .circleState {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-secondary);
 }
 
@@ -324,7 +324,7 @@
 
 .badgeDate {
   margin-top: auto;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
   color: var(--text-secondary);
   font-variant-numeric: tabular-nums;

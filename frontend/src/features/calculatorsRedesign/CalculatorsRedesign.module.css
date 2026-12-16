@@ -71,7 +71,7 @@
 }
 
 .miniLabel {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-secondary);
   white-space: nowrap;
 }
@@ -97,7 +97,7 @@
 }
 
 .subGroupLabel {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.05em;
   text-transform: uppercase;
@@ -452,7 +452,7 @@
 .axisText {
   fill: var(--chart-text);
   font-family: var(--font-inter);
-  font-size: 11.5px;
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
 
@@ -467,7 +467,7 @@
 .endCaption {
   fill: var(--text-secondary);
   font-family: var(--font-inter);
-  font-size: 11px;
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
 
@@ -536,7 +536,7 @@
 .tagText {
   fill: var(--text-primary, var(--text));
   font-family: var(--font-inter);
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
@@ -667,7 +667,7 @@
 
 .dataTable th {
   text-align: left;
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 600;
   color: var(--text-secondary);
   padding: 9px 10px;
@@ -716,7 +716,7 @@
 
 .mobileOnlyRate {
   display: none;
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
 }
@@ -728,7 +728,7 @@
   border-radius: 999px;
   border: 1px solid var(--border);
   background: var(--bg-secondary);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   color: var(--primary-text);
   margin-left: 6px;
@@ -1008,7 +1008,7 @@
   }
 
   .cols3Meta {
-    font-size: 11px;
+    font-size: 12px;
   }
 
   .inlineNumWrap {

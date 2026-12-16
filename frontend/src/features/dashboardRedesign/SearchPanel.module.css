@@ -142,7 +142,7 @@
 }
 
 .sectionLabel {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.05em;
   text-transform: uppercase;
@@ -314,7 +314,7 @@
 }
 
 .categoryCardSub {
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
   overflow: hidden;
@@ -453,7 +453,7 @@
 }
 
 .resultSub {
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--text-secondary);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -555,11 +555,19 @@
 
   .input {
     font-size: 16px;
+    min-height: 44px;
   }
 
   .scopeChip {
-    height: 34px;
+    height: 44px;
+    min-width: 44px;
     padding: 0 12px;
+  }
+
+  .footerAction {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
   }
 
   .quickBtn,
@@ -569,8 +577,15 @@
 
   .quickJumpPrimary,
   .quickJumpGhost {
-    min-height: 36px;
+    min-height: 44px;
     padding: 0 12px;
+  }
+
+  /* A 44 px target; the negative margin lets it use the field's right padding. */
+  .clearBtn {
+    width: 44px;
+    height: 44px;
+    margin-right: -10px;
   }
 }
 

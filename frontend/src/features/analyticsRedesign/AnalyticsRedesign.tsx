@@ -58,6 +58,7 @@ import { stickyPeriodBar } from '../../core/uiPrefs'
 import { useSheetViewport } from '../../core/visualViewport'
 import { dialogFocus } from '../../utils/dialogFocus'
 import { localToday, MONTH_NAMES } from '../../utils/period'
+import { useNarrowContainer } from '../calculatorsRedesign/calcHelpers'
 import shell from '../redesignShell/RedesignShell.module.css'
 import { useStickyHeader } from '../redesignShell/useStickyHeader'
 import {
@@ -580,11 +581,19 @@ export default function AnalyticsRedesign() {
   }
 
   // Dual straight-segment Income vs Expenses chart layout
-  const LINE_W = 620
-  const LINE_H = 228
-  const LINE_PAD = { top: 20, right: 86, bottom: 28, left: 60 }
-  const linePlotW = LINE_W - LINE_PAD.left - LINE_PAD.right
-  const linePlotH = LINE_H - LINE_PAD.top - LINE_PAD.bottom
+  // On a phone the chart draws at about 300 px, so its drawing is 300 units wide: the 12-unit axis
+  // labels then stay 12 px or more on screen instead of shrinking to half that.
+  const { isNarrow: isNarrowLine, bindRef: bindLineBox } = useNarrowContainer(460)
+  const lineGeom = createMemo(() =>
+    isNarrowLine()
+      ? { W: 300, H: 228, pad: { top: 20, right: 70, bottom: 28, left: 48 } }
+      : { W: 620, H: 228, pad: { top: 20, right: 86, bottom: 28, left: 60 } }
+  )
+  const LINE_W = () => lineGeom().W
+  const LINE_H = () => lineGeom().H
+  const LINE_PAD = () => lineGeom().pad
+  const linePlotW = () => LINE_W() - LINE_PAD().left - LINE_PAD().right
+  const linePlotH = () => LINE_H() - LINE_PAD().top - LINE_PAD().bottom
 
   const lineScale = createMemo(() => {
     const ms = yearMonths()
@@ -597,13 +606,13 @@ export default function AnalyticsRedesign() {
   const lineCoords = createMemo(() => {
     const s = lineScale()
     const ms = yearMonths()
-    const rightX = LINE_PAD.left + linePlotW
-    const bottomY = LINE_PAD.top + linePlotH
+    const rightX = LINE_PAD().left + linePlotW()
+    const bottomY = LINE_PAD().top + linePlotH()
     return ms.map((m, i) => ({
       m,
-      x: scaleX(i, ms.length, LINE_PAD.left, rightX),
-      incY: scaleY(m.income, s.min, s.max, LINE_PAD.top, bottomY),
-      expY: scaleY(m.expense, s.min, s.max, LINE_PAD.top, bottomY),
+      x: scaleX(i, ms.length, LINE_PAD().left, rightX),
+      incY: scaleY(m.income, s.min, s.max, LINE_PAD().top, bottomY),
+      expY: scaleY(m.expense, s.min, s.max, LINE_PAD().top, bottomY),
     }))
   })
 
@@ -1041,10 +1050,11 @@ export default function AnalyticsRedesign() {
                         <ChartFrame
                           sentence={`Monthly income versus expenses for ${selectedYear()}`}
                           testId="analytics-income-expense-chart"
+                          ref={bindLineBox}
                         >
                           <svg
                             class={styles.chartSvg}
-                            viewBox={`0 0 ${LINE_W} ${LINE_H}`}
+                            viewBox={`0 0 ${LINE_W()} ${LINE_H()}`}
                             role="img"
                             aria-label={`Monthly income versus expenses for ${selectedYear()}`}
                             onMouseLeave={() => {
@@ -1058,20 +1068,20 @@ export default function AnalyticsRedesign() {
                                     tick,
                                     lineScale().min,
                                     lineScale().max,
-                                    LINE_PAD.top,
-                                    LINE_PAD.top + linePlotH
+                                    LINE_PAD().top,
+                                    LINE_PAD().top + linePlotH()
                                   )
                                 return (
                                   <>
                                     <line
-                                      x1={LINE_PAD.left}
+                                      x1={LINE_PAD().left}
                                       y1={y()}
-                                      x2={LINE_W - LINE_PAD.right}
+                                      x2={LINE_W() - LINE_PAD().right}
                                       y2={y()}
                                       class={styles.gridLine}
                                     />
                                     <text
-                                      x={LINE_PAD.left - 8}
+                                      x={LINE_PAD().left - 8}
                                       y={y() + 4}
                                       text-anchor="end"
                                       class={styles.axisText}
@@ -1084,15 +1094,18 @@ export default function AnalyticsRedesign() {
                             </For>
 
                             <For each={lineCoords()}>
-                              {(pt) => (
-                                <text
-                                  x={pt.x}
-                                  y={LINE_H - 6}
-                                  text-anchor="middle"
-                                  class={styles.axisText}
-                                >
-                                  {pt.m.label}
-                                </text>
+                              {(pt, i) => (
+                                // A phone has room for every third month at a readable size.
+                                <Show when={!isNarrowLine() || i() % 3 === 0}>
+                                  <text
+                                    x={pt.x}
+                                    y={LINE_H() - 6}
+                                    text-anchor="middle"
+                                    class={styles.axisText}
+                                  >
+                                    {pt.m.label}
+                                  </text>
+                                </Show>
                               )}
                             </For>
 
@@ -1126,10 +1139,10 @@ export default function AnalyticsRedesign() {
                                     class={styles.expenseDot}
                                   />
                                   <rect
-                                    x={pt.x - linePlotW / 24}
-                                    y={LINE_PAD.top}
-                                    width={linePlotW / 12}
-                                    height={linePlotH}
+                                    x={pt.x - linePlotW() / 24}
+                                    y={LINE_PAD().top}
+                                    width={linePlotW() / 12}
+                                    height={linePlotH()}
                                     class={styles.hitCol}
                                     tabIndex={0}
                                     aria-label={`${pt.m.label} ${selectedYear()}: Income ${wholeMoney(pt.m.income)}, Expenses ${wholeMoney(pt.m.expense)}`}
@@ -1179,8 +1192,8 @@ export default function AnalyticsRedesign() {
                             {(pt) => (
                               <ChartTooltip
                                 visible={true}
-                                xPercent={(pt().x / LINE_W) * 100}
-                                yPercent={(Math.min(pt().incY, pt().expY) / LINE_H) * 100}
+                                xPercent={(pt().x / LINE_W()) * 100}
+                                yPercent={(Math.min(pt().incY, pt().expY) / LINE_H()) * 100}
                                 title={`${pt().m.label} ${selectedYear()}`}
                                 entries={[
                                   {

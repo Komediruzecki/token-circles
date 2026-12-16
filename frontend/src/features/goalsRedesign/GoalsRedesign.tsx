@@ -48,6 +48,7 @@ import { createContributionForm, createGoalForm } from '../goalForm'
 import shell from '../redesignShell/RedesignShell.module.css'
 import { useStickyHeader } from '../redesignShell/useStickyHeader'
 import {
+  chartGoalName,
   goalPercent,
   goalsSummary,
   isGoalActive,
@@ -302,10 +303,11 @@ export default function GoalsRedesign() {
   // Straight-segment projections from €0 baseline (responsive phone viewBox so labels never clip)
   const projGeom = createMemo(() => {
     const phone = isNarrowChart()
-    const W = phone ? 338 : 940
+    // About as many units as the phone draws it in pixels, so 12-unit labels stay 12 px.
+    const W = phone ? 300 : 940
     const H = phone ? 232 : 236
     const pad = phone
-      ? { top: 24, right: 16, bottom: 34, left: 56 }
+      ? { top: 24, right: 16, bottom: 34, left: 50 }
       : { top: 20, right: 260, bottom: 36, left: 68 }
     const pw = W - pad.left - pad.right
     const ph = H - pad.top - pad.bottom
@@ -940,7 +942,7 @@ export default function GoalsRedesign() {
                                       text-anchor="end"
                                       class={styles.projEndLabel}
                                     >
-                                      {line.g.name} · {wholeMoney(line.target)}
+                                      {chartGoalName(line.g.name)} · {wholeMoney(line.target)}
                                     </text>
                                   }
                                 >
@@ -949,7 +951,8 @@ export default function GoalsRedesign() {
                                     y={line.lblY + 4}
                                     class={styles.projEndLabel}
                                   >
-                                    {line.g.name} · {wholeMoney(line.target)} · {line.endLabel}
+                                    {chartGoalName(line.g.name)} · {wholeMoney(line.target)} ·{' '}
+                                    {line.endLabel}
                                   </text>
                                 </Show>
                               </>
