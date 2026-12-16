@@ -107,8 +107,8 @@ describe('shared/peopleLedger', () => {
 
   it('extracts person names from explicit column, then beneficiary/payor by direction, else null', () => {
     expect(
-      extractLoanPersonName({ type: 'expense', person: 'Mara', beneficiary: 'Other', payor: '' })
-    ).toBe('Mara')
+      extractLoanPersonName({ type: 'expense', person: 'Nora', beneficiary: 'Other', payor: '' })
+    ).toBe('Nora')
     expect(extractLoanPersonName({ type: 'expense', beneficiary: 'Ana', payor: 'Me' })).toBe('Ana')
     expect(extractLoanPersonName({ type: 'income', beneficiary: 'Me', payor: 'Ben' })).toBe('Ben')
     expect(extractLoanPersonName({ type: 'income', beneficiary: 'Fallback', payor: '' })).toBe(
