@@ -1,4 +1,5 @@
-import { addCategory, addTransaction, expectMoney, listTransactions } from '../helpers';
+import { addCategory, addTransaction, balanceOf, expectMoney, listTransactions } from '../helpers';
+import { FORGIVE_MESSAGES } from '../../peopleForgive';
 import { added, expectOk, scenario } from '../types';
 import type { ContractApi, Expect, Json } from '../types';
 import { account } from './accounts';
@@ -32,6 +33,82 @@ async function addPerson(
   expectOk(expect, reply, `POST /api/people (${name})`);
   expect(reply.status).toBe(201);
   return reply.body.id as number;
+}
+
+/**
+ * Ana borrowed 100 on 1 May 2026 and paid 60 back the next day, so she owes you 40. The profile
+ * has a Gifts spending category to forgive the rest into.
+ */
+async function anaOwesForty(api: ContractApi, expect: Expect) {
+  const acc = await account(api, expect, 'Checking', 500);
+  const loanOut = await addLoanCategory(api, expect, 'Lent out', 'expense');
+  const loanIn = await addLoanCategory(api, expect, 'Paid back', 'income');
+  const gifts = await addCategory(api, expect, 'Gifts', 'expense');
+  const ana = await addPerson(api, expect, 'Ana');
+  const lent = await addTransaction(api, expect, {
+    type: 'expense',
+    description: 'Concert tickets for Ana',
+    amount: 100,
+    currency: 'EUR',
+    date: '2026-05-01',
+    account_id: acc,
+    category_id: loanOut,
+    person_id: ana,
+    loan_role: 'lent',
+  });
+  const repaid = await addTransaction(api, expect, {
+    type: 'income',
+    description: 'Ana paid back',
+    amount: 60,
+    currency: 'EUR',
+    date: '2026-05-02',
+    account_id: acc,
+    category_id: loanIn,
+    person_id: ana,
+    loan_role: 'repaid',
+  });
+  return { acc, loanOut, loanIn, gifts, ana, lent, repaid };
+}
+
+/** POST /api/people/:id/forgive that must work: answers the body (201). */
+async function forgive(
+  api: ContractApi,
+  expect: Expect,
+  personId: number,
+  body: Record<string, unknown>
+): Promise<Json> {
+  const reply = await api.post(`/api/people/${personId}/forgive`, body);
+  expectOk(expect, reply, 'POST /api/people/:id/forgive');
+  expect(reply.status).toBe(201);
+  return reply.body;
+}
+
+/** POST /api/people/:id/forgive that must be refused at `field` with `message`. */
+async function forgiveRefused(
+  api: ContractApi,
+  expect: Expect,
+  personId: number,
+  body: Record<string, unknown>,
+  field: string,
+  message: string
+): Promise<void> {
+  const reply = await api.post(`/api/people/${personId}/forgive`, body);
+  expect(reply.status, JSON.stringify(reply.body)).toBe(400);
+  expect(reply.body.fields?.[field]).toBe(message);
+}
+
+/** The month's spending in one category on the Dashboard for May 2026 (0 when it has none). */
+async function mayCategorySpending(
+  api: ContractApi,
+  expect: Expect,
+  name: string
+): Promise<number> {
+  const dash = await api.get('/api/dashboard?year=2026&month=5');
+  expectOk(expect, dash, 'GET /api/dashboard');
+  const entry = ((dash.body.expenseByCategory ?? []) as Json[]).find(
+    (c) => c.category_name === name
+  );
+  return Number(entry?.total ?? 0);
 }
 
 /**
@@ -1032,4 +1109,400 @@ export const people = [
       }
     }
   ),
+
+  // Forgive the rest 1: Ana owes 40 of 100. Forgiving it with Gifts adds one expense of 40 in Gifts
+  // on no account, dated the day given and naming Ana; she is settled, May's spending grows by 40
+  // in Gifts, the account balance stays, and the Dashboard's owed-to-you line drops by 40.
+  scenario(
+    'forgiving the rest turns what is open into spending in the picked category and settles the person',
+    async (api, expect) => {
+      const { acc, gifts, ana, loanOut } = await anaOwesForty(api, expect);
+      const ben = await addPerson(api, expect, 'Ben');
+      await addTransaction(api, expect, {
+        type: 'expense',
+        description: 'Bus pass for Ben',
+        amount: 25,
+        currency: 'EUR',
+        date: '2026-05-03',
+        account_id: acc,
+        category_id: loanOut,
+        person_id: ben,
+        loan_role: 'lent',
+      });
+
+      const dashBefore = await api.get('/api/dashboard?year=2026&month=5');
+      expectOk(expect, dashBefore, 'GET /api/dashboard before forgiving');
+      expectMoney(expect, dashBefore.body.totalExpenses, 0, 'May expenses before');
+      expect(dashBefore.body.peopleLoans).toMatchObject({ owedToYou: 65, youOwe: 0 });
+      expectMoney(expect, await balanceOf(api, expect, acc), 435, 'balance before');
+
+      const done = await forgive(api, expect, ana, {
+        currency: 'EUR',
+        category_id: gifts,
+        date: '2026-05-20',
+      });
+      expect(done.transaction).toMatchObject({
+        type: 'expense',
+        amount: 40,
+        currency: 'EUR',
+        category_id: gifts,
+        date: '2026-05-20',
+        forgives_person_id: ana,
+        description: "Forgave the rest of Ana's loan",
+      });
+      expect(done.transaction.account_id ?? null).toBeNull();
+      expect(done.transaction.person_id ?? null).toBeNull();
+      expect(done.transaction.loan_role ?? null).toBeNull();
+      expect(done.balances).toEqual([]);
+
+      const stored = await api.get(`/api/transactions/${done.transaction.id}`);
+      expectOk(expect, stored, 'GET the forgive row');
+      expect(stored.body.forgives_person_id).toBe(ana);
+
+      const ledger = await api.get(`/api/people/${ana}/rows`);
+      expectOk(expect, ledger, 'GET /api/people/:id/rows after forgiving');
+      expect(ledger.body.balances).toEqual([]);
+      expect(ledger.body.flag_count).toBe(0);
+      const last = (ledger.body.rows as Json[])[ledger.body.rows.length - 1];
+      expect(last).toMatchObject({
+        source: 'forgiven',
+        category_name: 'Gifts',
+        open_before: 40,
+        open_after: 0,
+        loan_role: null,
+        flag: null,
+      });
+
+      const list = await api.get('/api/people');
+      expectOk(expect, list, 'GET /api/people after forgiving');
+      const entry = (list.body.people as Json[]).find((p) => p.id === ana);
+      expect(entry).toMatchObject({ is_open: false, balances: [], row_count: 3 });
+
+      const dashAfter = await api.get('/api/dashboard?year=2026&month=5');
+      expectOk(expect, dashAfter, 'GET /api/dashboard after forgiving');
+      expectMoney(expect, dashAfter.body.totalExpenses, 40, 'May expenses after');
+      expect(dashAfter.body.peopleLoans).toMatchObject({ owedToYou: 25, youOwe: 0 });
+      expectMoney(expect, await mayCategorySpending(api, expect, 'Gifts'), 40, 'Gifts in May');
+      expectMoney(expect, await balanceOf(api, expect, acc), 435, 'balance after');
+    }
+  ),
+
+  // Forgive the rest 2: deleting the forgive row opens the 40 again, and spending drops back.
+  scenario(
+    'deleting a forgive row opens the loan again and takes it out of spending',
+    async (api, expect) => {
+      const { acc, gifts, ana } = await anaOwesForty(api, expect);
+      const done = await forgive(api, expect, ana, { currency: 'EUR', category_id: gifts });
+      expectMoney(expect, await mayCategorySpending(api, expect, 'Gifts'), 0, 'Gifts in May');
+
+      expectOk(
+        expect,
+        await api.delete(`/api/transactions/${done.transaction.id}`),
+        'DELETE the forgive row'
+      );
+      const ledger = await api.get(`/api/people/${ana}/rows`);
+      expectOk(expect, ledger, 'GET /api/people/:id/rows after removing');
+      expect(ledger.body.balances).toEqual([
+        expect.objectContaining({ currency: 'EUR', open: 40 }),
+      ]);
+      const list = await api.get('/api/people');
+      expectOk(expect, list, 'GET /api/people after removing');
+      expect((list.body.people as Json[]).find((p) => p.id === ana)?.is_open).toBe(true);
+      expectMoney(expect, await balanceOf(api, expect, acc), 460, 'balance after removing');
+
+      // Forgiven on 20 May, removed: May has no spending in Gifts.
+      const again = await forgive(api, expect, ana, {
+        currency: 'EUR',
+        category_id: gifts,
+        date: '2026-05-20',
+      });
+      expectMoney(expect, await mayCategorySpending(api, expect, 'Gifts'), 40, 'Gifts with it');
+      expectOk(
+        expect,
+        await api.delete(`/api/transactions/${again.transaction.id}`),
+        'DELETE it again'
+      );
+      expectMoney(expect, await mayCategorySpending(api, expect, 'Gifts'), 0, 'Gifts without it');
+    }
+  ),
+
+  // Forgive the rest 3: refused when nothing is owed to you in that currency (settled, or you owe
+  // them), for a loan or income category, and for a date that is not one; unknown people are 404.
+  scenario('forgiving refuses what cannot be forgiven, field by field', async (api, expect) => {
+    const { acc, gifts, ana, loanOut, loanIn } = await anaOwesForty(api, expect);
+    const salary = await addCategory(api, expect, 'Salary', 'income');
+    const cleo = await addPerson(api, expect, 'Cleo');
+    const dino = await addPerson(api, expect, 'Dino');
+    await addTransaction(api, expect, {
+      type: 'income',
+      description: 'Borrowed from Dino',
+      amount: 30,
+      currency: 'EUR',
+      date: '2026-05-04',
+      account_id: acc,
+      category_id: loanIn,
+      person_id: dino,
+      loan_role: 'borrowed',
+    });
+    const rowsBefore = (await listTransactions(api, expect)).length;
+
+    await forgiveRefused(
+      api,
+      expect,
+      cleo,
+      { currency: 'EUR', category_id: gifts },
+      'currency',
+      FORGIVE_MESSAGES.nothingOwed('EUR')
+    );
+    await forgiveRefused(
+      api,
+      expect,
+      dino,
+      { currency: 'EUR', category_id: gifts },
+      'currency',
+      FORGIVE_MESSAGES.nothingOwed('EUR')
+    );
+    await forgiveRefused(
+      api,
+      expect,
+      ana,
+      { currency: 'USD', category_id: gifts },
+      'currency',
+      FORGIVE_MESSAGES.nothingOwed('USD')
+    );
+    await forgiveRefused(
+      api,
+      expect,
+      ana,
+      { category_id: gifts },
+      'currency',
+      FORGIVE_MESSAGES.currency
+    );
+    await forgiveRefused(
+      api,
+      expect,
+      ana,
+      { currency: 'EUR', category_id: loanOut },
+      'category_id',
+      FORGIVE_MESSAGES.category
+    );
+    await forgiveRefused(
+      api,
+      expect,
+      ana,
+      { currency: 'EUR', category_id: salary },
+      'category_id',
+      FORGIVE_MESSAGES.category
+    );
+    await forgiveRefused(
+      api,
+      expect,
+      ana,
+      { currency: 'EUR' },
+      'category_id',
+      FORGIVE_MESSAGES.category
+    );
+    await forgiveRefused(
+      api,
+      expect,
+      ana,
+      { currency: 'EUR', category_id: gifts, date: '2026-02-30' },
+      'date',
+      FORGIVE_MESSAGES.date
+    );
+    const theirGifts = await addCategory(api.other, expect, 'Their gifts', 'expense');
+    await forgiveRefused(
+      api,
+      expect,
+      ana,
+      { currency: 'EUR', category_id: theirGifts },
+      'category_id',
+      FORGIVE_MESSAGES.category
+    );
+
+    expect((await api.post('/api/people/999999/forgive', { currency: 'EUR' })).status).toBe(404);
+    expect(
+      (await api.other.post(`/api/people/${ana}/forgive`, { currency: 'EUR', category_id: gifts }))
+        .status
+    ).toBe(404);
+
+    expect(await listTransactions(api, expect)).toHaveLength(rowsBefore);
+    const ledger = await api.get(`/api/people/${ana}/rows`);
+    expect(ledger.body.balances).toEqual([expect.objectContaining({ currency: 'EUR', open: 40 })]);
+  }),
+
+  // Forgive the rest 4: two currencies stay apart. Forgiving EUR leaves USD open, and the USD row
+  // carries the base-currency value the ledger had.
+  scenario('forgiving one currency leaves the other open', async (api, expect) => {
+    expectOk(expect, await api.put('/api/settings', { currency: 'EUR' }), 'PUT base currency');
+    const { acc, gifts, ana, loanOut } = await anaOwesForty(api, expect);
+    await addTransaction(api, expect, {
+      type: 'expense',
+      description: 'Museum tickets for Ana',
+      amount: 50,
+      currency: 'USD',
+      amount_local: 46.25,
+      exchange_rate: 0.925,
+      date: '2026-05-05',
+      account_id: acc,
+      category_id: loanOut,
+      person_id: ana,
+      loan_role: 'lent',
+    });
+
+    const eur = await forgive(api, expect, ana, {
+      currency: 'eur',
+      category_id: gifts,
+      date: '2026-05-21',
+    });
+    expect(eur.transaction).toMatchObject({ amount: 40, currency: 'EUR', amount_local: 40 });
+    expect(eur.balances).toEqual([expect.objectContaining({ currency: 'USD', open: 50 })]);
+    const list = await api.get('/api/people');
+    expectOk(expect, list, 'GET /api/people after forgiving EUR');
+    expect((list.body.people as Json[]).find((p) => p.id === ana)).toMatchObject({
+      is_open: true,
+      balances: [expect.objectContaining({ currency: 'USD', open: 50, open_local: 46.25 })],
+    });
+
+    const usd = await forgive(api, expect, ana, {
+      currency: 'USD',
+      category_id: gifts,
+      date: '2026-05-21',
+    });
+    expect(usd.transaction).toMatchObject({ amount: 50, currency: 'USD', amount_local: 46.25 });
+    expect(usd.balances).toEqual([]);
+    expectMoney(expect, await mayCategorySpending(api, expect, 'Gifts'), 86.25, 'Gifts in May');
+  }),
+
+  // Forgive the rest 5: a person whose only row is a forgive row cannot be deleted (409); merging
+  // moves the forgive row to the other person, and their open amounts add up.
+  scenario(
+    'a forgive row keeps its person from being deleted, and merging moves it',
+    async (api, expect) => {
+      const { acc, gifts, ana, loanOut, lent, repaid } = await anaOwesForty(api, expect);
+      const ben = await addPerson(api, expect, 'Ben');
+      await addTransaction(api, expect, {
+        type: 'expense',
+        description: 'Rent share for Ben',
+        amount: 70,
+        currency: 'EUR',
+        date: '2026-05-06',
+        account_id: acc,
+        category_id: loanOut,
+        person_id: ben,
+        loan_role: 'lent',
+      });
+      const done = await forgive(api, expect, ana, { currency: 'EUR', category_id: gifts });
+      // Take Ana's loan rows away, so the forgive row is the only row that names her.
+      expectOk(expect, await api.delete(`/api/transactions/${lent}`), 'DELETE the lent row');
+      expectOk(expect, await api.delete(`/api/transactions/${repaid}`), 'DELETE the repaid row');
+
+      const refused = await api.delete(`/api/people/${ana}`);
+      expect(refused.status).toBe(409);
+
+      const merged = await api.post(`/api/people/${ana}/merge`, { into_person_id: ben });
+      expectOk(expect, merged, 'POST /api/people/:id/merge');
+      expect(merged.body.merged_rows).toBe(1);
+
+      const moved = await api.get(`/api/transactions/${done.transaction.id}`);
+      expectOk(expect, moved, 'GET the moved forgive row');
+      expect(moved.body.forgives_person_id).toBe(ben);
+      const list = await api.get('/api/people');
+      expectOk(expect, list, 'GET /api/people after merge');
+      expect(list.body.people).toHaveLength(1);
+      // Ana: -40 (her loan rows are gone, the forgive row stays); Ben: 70. Together: 30.
+      expect(list.body.people[0]).toMatchObject({
+        id: ben,
+        balances: [expect.objectContaining({ currency: 'EUR', open: 30 })],
+      });
+      const ledger = await api.get(`/api/people/${ben}/rows`);
+      expect((ledger.body.rows as Json[]).map((r) => r.source)).toEqual(['loan', 'forgiven']);
+    }
+  ),
+
+  // Forgive the rest 6: an edit cannot turn a forgive row into a loan row or into money in; editing
+  // its notes, or moving it to another spending category, keeps the link to the person.
+  scenario(
+    'a forgive row stays spending through edits and keeps its person',
+    async (api, expect) => {
+      const { acc, gifts, ana, loanOut } = await anaOwesForty(api, expect);
+      const treats = await addCategory(api, expect, 'Treats', 'expense');
+      const done = await forgive(api, expect, ana, { currency: 'EUR', category_id: gifts });
+      const id = done.transaction.id as number;
+      const balanceBefore = await balanceOf(api, expect, acc);
+
+      const intoLoans = await api.put(`/api/transactions/${id}`, { category_id: loanOut });
+      expect(intoLoans.status).toBe(400);
+      expect(intoLoans.body.fields?.category_id).toBe(FORGIVE_MESSAGES.rowForgives);
+      const toIncome = await api.put(`/api/transactions/${id}`, { type: 'income' });
+      expect(toIncome.status).toBe(400);
+      expect(toIncome.body.fields?.type).toBe(FORGIVE_MESSAGES.rowForgives);
+      // On an account it would spend the lent money a second time: the balance must not move.
+      const onAccount = await api.put(`/api/transactions/${id}`, { account_id: acc });
+      expect(onAccount.status).toBe(400);
+      expect(onAccount.body.fields?.account_id).toBe(FORGIVE_MESSAGES.rowOffAccounts);
+      expect(await balanceOf(api, expect, acc)).toBe(balanceBefore);
+      const bulk = await api.put('/api/transactions/bulk', {
+        action: 'update',
+        ids: [id],
+        data: { category_id: loanOut },
+      });
+      expect(bulk.status).toBe(400);
+      const marked = await api.post('/api/transactions/mark-loan', { ids: [id], person_id: ana });
+      expect(marked.status).toBe(400);
+
+      // The Transactions form sends person_id and loan_role as null with every save of a row
+      // outside a loan category: the link is a column of its own, so it stays.
+      expectOk(
+        expect,
+        await api.put(`/api/transactions/${id}`, {
+          notes: 'Birthday',
+          category_id: treats,
+          amount: 40,
+          person_id: null,
+          loan_role: null,
+        }),
+        'PUT notes and another spending category'
+      );
+      const stored = await api.get(`/api/transactions/${id}`);
+      expectOk(expect, stored, 'GET the edited forgive row');
+      expect(stored.body).toMatchObject({
+        notes: 'Birthday',
+        category_id: treats,
+        type: 'expense',
+        forgives_person_id: ana,
+      });
+      const ledger = await api.get(`/api/people/${ana}/rows`);
+      expect(ledger.body.balances).toEqual([]);
+    }
+  ),
+
+  // Forgive the rest 7: a forgive row sits in an ordinary category, so it still counts when the
+  // profile has no loan category left. Switching both off takes Ana off her loan rows; the row that
+  // forgave the rest still names her, so the summary and the Dashboard read 40 the other way.
+  scenario('a forgive row counts when the profile has no loan category', async (api, expect) => {
+    const { gifts, ana, loanOut, loanIn } = await anaOwesForty(api, expect);
+    await forgive(api, expect, ana, { currency: 'EUR', category_id: gifts, date: '2026-05-20' });
+    for (const id of [loanOut, loanIn]) {
+      expectOk(
+        expect,
+        await api.put(`/api/categories/${id}`, { holds_loans: false }),
+        'PUT holds_loans false'
+      );
+    }
+
+    const list = await api.get('/api/people');
+    expectOk(expect, list, 'GET /api/people with no loan category');
+    expect(list.body.people).toEqual([
+      expect.objectContaining({
+        id: ana,
+        row_count: 1,
+        balances: [expect.objectContaining({ currency: 'EUR', open: -40 })],
+      }),
+    ]);
+    const dash = await api.get('/api/dashboard?year=2026&month=5');
+    expectOk(expect, dash, 'GET /api/dashboard with no loan category');
+    expect(dash.body.peopleLoans).toMatchObject({ owedToYou: 0, youOwe: 40 });
+    expect((await api.delete(`/api/people/${ana}`)).status).toBe(409);
+  }),
 ];

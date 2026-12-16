@@ -1408,6 +1408,25 @@ export class ApiClient {
     })
   }
 
+  /**
+   * "Forgive the rest": what the person owes you in `currency` becomes spending in `category_id`,
+   * dated `date` (today when left out). Deleting the row it answers opens the loan again.
+   */
+  forgivePersonLoan(
+    id: number,
+    data: { currency: string; category_id: number; date?: string }
+  ): Promise<{
+    transaction: Models.Transaction
+    person_id: number
+    balances: CurrencyOpenBalance[]
+  }> {
+    return this.request(`/people/${id}/forgive`, undefined, {
+      method: 'POST',
+      body: data,
+      profileScope: 'active',
+    })
+  }
+
   markTransactionsAsLoan(data: {
     ids: number[]
     person_id?: number | null

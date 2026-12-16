@@ -41,6 +41,7 @@ import {
   validateTransactionLoanFields,
   type LoanRole,
 } from '../../../shared/peopleLedger';
+import { FORGIVE_MESSAGES, forgiveRowEditProblems } from '../../../shared/peopleForgive';
 import { ensureLoanCategory } from './transfers';
 import { findOrCreatePerson, loadPersonLedger } from './people';
 import {
@@ -72,6 +73,7 @@ interface TxRow {
   transfer_role?: string | null;
   person_id?: number | null;
   loan_role?: string | null;
+  forgives_person_id?: number | null;
   currency?: string | null;
   date?: string | null;
   transfer_date?: string | null;
@@ -766,6 +768,7 @@ transactionsRoutes.put('/api/transactions/bulk', requireAuth, async (c) => {
     const categoryChanging = Object.prototype.hasOwnProperty.call(data, 'category_id');
     const newType = typeChanging ? String(data.type) : null;
     let clearedPersonAndRole = false;
+    let targetHoldsLoans = false;
     if (typeChanging) {
       updates.push('transfer_account_id = NULL');
     }
@@ -774,7 +777,8 @@ transactionsRoutes.put('/api/transactions/bulk', requireAuth, async (c) => {
         data.category_id === null || data.category_id === ''
           ? null
           : parseInt(data.category_id, 10);
-      if (!(await categoryHoldsLoans(c.env.DB, targetCatId, pid))) {
+      targetHoldsLoans = await categoryHoldsLoans(c.env.DB, targetCatId, pid);
+      if (!targetHoldsLoans) {
         updates.push('person_id = NULL', 'loan_role = NULL');
         clearedPersonAndRole = true;
       }
@@ -811,13 +815,20 @@ transactionsRoutes.put('/api/transactions/bulk', requireAuth, async (c) => {
       const rows = await db.all<TxRow>(
         c.env.DB,
         `SELECT id, category_id, account_id, transfer_account_id, type, amount, amount_local,
-                transfer_group_id, date, transfer_date
+                transfer_group_id, date, transfer_date, forgives_person_id
            FROM transactions WHERE profile_id IN (${inClause}) AND id IN (${placeholders})`,
         ...pids,
         ...chunk
       );
       const unlink = touchesCrossProfileField ? await halvesToUnlink(c, rows) : [];
       for (const row of rows) {
+        // A forgive row stays ordinary spending (shared/peopleForgive.ts), as on a single edit.
+        const forgiveProblems = forgiveRowEditProblems({
+          forgivesPersonId: row.forgives_person_id,
+          type: typeChanging && newType ? newType : row.type,
+          categoryHoldsLoans: targetHoldsLoans,
+        });
+        if (Object.keys(forgiveProblems).length > 0) throw refuse(forgiveProblems);
         // Validate the row AS IT WILL BE after this update. Among invariant-relevant fields
         // only `type` is bulk-editable (amount/account ids are not), and a type change clears
         // transfer_account_id (the SET above), so the resulting state is derivable per row.
@@ -997,7 +1008,8 @@ transactionsRoutes.post('/api/transactions/mark-loan', requireAuth, async (c) =>
       c.env.DB,
       `SELECT t.id, t.date, t.type, t.amount, t.amount_local, t.currency, t.category_id,
               t.account_id, t.transfer_account_id, t.transfer_group_id, t.transfer_role,
-              t.person_id, t.loan_role, COALESCE(c.holds_loans, 0) AS category_holds_loans
+              t.person_id, t.loan_role, t.forgives_person_id,
+              COALESCE(c.holds_loans, 0) AS category_holds_loans
          FROM transactions t
          LEFT JOIN categories c ON t.category_id = c.id AND c.profile_id = t.profile_id
         WHERE t.profile_id = ? AND t.id IN (${ph})`,
@@ -1011,6 +1023,8 @@ transactionsRoutes.post('/api/transactions/mark-loan', requireAuth, async (c) =>
   }
 
   for (const row of rows) {
+    // A forgive row stays spending: moving it into loans would count it twice.
+    if (row.forgives_person_id != null) throw refuse({ ids: FORGIVE_MESSAGES.rowForgives });
     if (row.type !== 'expense' && row.type !== 'income') {
       throw new HttpError(
         400,
@@ -1384,6 +1398,14 @@ transactionsRoutes.put('/api/transactions/:id', requireAuth, async (c) => {
   const resultingCatId = patch.category_id !== undefined ? patch.category_id : oldTx.category_id;
   const resultingType = patch.type ?? oldTx.type;
   const resultingHoldsLoans = await categoryHoldsLoans(c.env.DB, resultingCatId, pid);
+  // A forgive row keeps its link (the body never sets it) and stays ordinary spending.
+  const forgiveProblems = forgiveRowEditProblems({
+    forgivesPersonId: oldTx.forgives_person_id,
+    type: resultingType,
+    categoryHoldsLoans: resultingHoldsLoans,
+    accountId: patch.account_id !== undefined ? patch.account_id : oldTx.account_id,
+  });
+  if (Object.keys(forgiveProblems).length > 0) throw refuse(forgiveProblems);
   if (!resultingHoldsLoans) {
     if (patch.person_id != null || patch.loan_role != null) {
       const errs = validateTransactionLoanFields({

@@ -14,6 +14,9 @@
  *   legs (`transfer_role IN ('borrowed', 'reimbursement')`) with one-sided loan
  *   rows naming them; cross-profile legs carry `transfer_group_id` and no
  *   `person_id`, so nothing is ever double-counted.
+ * - A forgive row ("Forgive the rest") is ordinary spending that names the person in
+ *   `forgives_person_id`. It closes what they owe you: it counts minus its amount, whatever
+ *   its type, carries no role and is never flagged.
  */
 import { formatDate } from './dateFormat';
 import { toCents } from './money';
@@ -244,12 +247,34 @@ export function inferLoanRole(type: 'expense' | 'income', openBefore: number): L
   return openBefore >= 0.005 ? 'repaid' : 'borrowed';
 }
 
+/** Where a row in a person's ledger comes from. */
+export type PersonLedgerSource = 'loan' | 'household_transfer' | 'forgiven';
+
 /** Signed cash-flow contribution of one loan row to "open = they owe you - you owe them". */
 export function loanRowDelta(type: string, amount: number): number {
   const mag = Math.abs(Number(amount) || 0);
   if (type === 'expense') return mag;
   if (type === 'income') return -mag;
   return 0;
+}
+
+/**
+ * A row's contribution to what is open with its person: a forgive row closes what they owe you
+ * (minus its amount, whatever its type); every other row counts by its cash direction.
+ */
+export function ledgerRowDelta(row: {
+  type: string;
+  amount: number;
+  source?: PersonLedgerSource;
+}): number {
+  if (row.source === 'forgiven') return -Math.abs(Number(row.amount) || 0);
+  return loanRowDelta(row.type, row.amount);
+}
+
+/** Whether a stored transaction row is a forgive row: it names a person in `forgives_person_id`. */
+export function forgivenPersonIdOf(row: { forgives_person_id?: unknown }): number | null {
+  const id = row.forgives_person_id;
+  return typeof id === 'number' && Number.isInteger(id) && id > 0 ? id : null;
 }
 
 /**
@@ -319,12 +344,14 @@ export interface PersonLedgerInputRow {
   /** Set on cross-profile household transfer legs combined into a linked person's ledger. */
   transfer_group_id?: string | null;
   transfer_role?: string | null;
-  source?: 'loan' | 'household_transfer';
+  /** Set on forgive rows: the person whose loan the row forgives. */
+  forgives_person_id?: number | null;
+  source?: PersonLedgerSource;
 }
 
 export interface PersonLedgerRow extends PersonLedgerInputRow {
   currency: string;
-  source: 'loan' | 'household_transfer';
+  source: PersonLedgerSource;
   /** Open balance with this person in this row's currency right before this row. */
   open_before: number;
   /** Open balance with this person in this row's currency right after this row. */
@@ -374,8 +401,15 @@ export function computePersonRowLedger(
 
   for (const row of ordered) {
     const currency = normalizeLoanCurrency(row.currency, defaultCurrency);
+    const source: PersonLedgerSource =
+      row.source ??
+      (forgivenPersonIdOf(row) !== null
+        ? 'forgiven'
+        : row.transfer_group_id
+          ? 'household_transfer'
+          : 'loan');
     const openBefore = cleanCents(runningByCurrency.get(currency) ?? 0);
-    const delta = loanRowDelta(row.type, row.amount);
+    const delta = ledgerRowDelta({ type: row.type, amount: row.amount, source });
     const openAfter = cleanCents(openBefore + delta);
     runningByCurrency.set(currency, openAfter);
 
@@ -384,10 +418,11 @@ export function computePersonRowLedger(
         ? row.amount_local
         : row.amount;
     const prevLocal = runningLocalByCurrency.get(currency) ?? 0;
-    runningLocalByCurrency.set(currency, cleanCents(prevLocal + loanRowDelta(row.type, localAmt)));
+    runningLocalByCurrency.set(
+      currency,
+      cleanCents(prevLocal + ledgerRowDelta({ type: row.type, amount: localAmt, source }))
+    );
 
-    const source: 'loan' | 'household_transfer' =
-      row.source ?? (row.transfer_group_id ? 'household_transfer' : 'loan');
     // Household transfer legs use transfer_role ('borrowed' / 'reimbursement') rather than
     // one-sided loan_role, so disagreement checks apply to one-sided loan rows with a loan_role.
     const role = source === 'loan' && isLoanRole(row.loan_role) ? row.loan_role : null;
@@ -450,12 +485,20 @@ export function assignChronologicalLoanRoles<
     type: string;
     amount: number;
     currency?: string | null;
+    source?: PersonLedgerSource;
   }[],
   targetRows: readonly T[],
   defaultCurrency = 'EUR'
 ): Map<number, LoanRole> {
   const targetIds = new Set(targetRows.map((r) => r.id));
-  const combined = [...existingRows.filter((r) => !targetIds.has(r.id)), ...targetRows].sort(
+  const combined: {
+    id: number;
+    date: string;
+    type: string;
+    amount: number;
+    currency?: string | null;
+    source?: PersonLedgerSource;
+  }[] = [...existingRows.filter((r) => !targetIds.has(r.id)), ...targetRows].sort(
     compareChronological
   );
 
@@ -469,7 +512,7 @@ export function assignChronologicalLoanRoles<
     if (targetIds.has(row.id)) {
       assigned.set(row.id, inferLoanRole(row.type, openBefore));
     }
-    const openAfter = cleanCents(openBefore + loanRowDelta(row.type, row.amount));
+    const openAfter = cleanCents(openBefore + ledgerRowDelta(row));
     running.set(currency, openAfter);
   }
 
@@ -641,6 +684,7 @@ function maxAbsOpen(balances: readonly CurrencyOpenBalance[]): number {
  */
 export function computePeopleSummary(opts: {
   people: readonly PersonRecord[];
+  /** Loan rows (in a loan category) and forgive rows (`forgives_person_id` set). */
   loanRows: readonly (PersonLedgerInputRow & { person_id?: number | null })[];
   householdLegs: readonly HouseholdTransferLegForPerson[];
   profileNames: ReadonlyMap<number, string>;
@@ -652,6 +696,14 @@ export function computePeopleSummary(opts: {
   const unnamedRows: PersonLedgerInputRow[] = [];
 
   for (const row of opts.loanRows) {
+    // A forgive row belongs to the person it forgives, never to the unnamed bucket.
+    const forgiven = forgivenPersonIdOf(row);
+    if (forgiven !== null) {
+      const list = rowsByPerson.get(forgiven) ?? [];
+      list.push({ ...row, source: 'forgiven' });
+      rowsByPerson.set(forgiven, list);
+      continue;
+    }
     // Cross-profile transfer legs are attributed via householdLegs, never as unnamed or direct rows.
     if (row.transfer_group_id) continue;
     if (typeof row.person_id === 'number' && row.person_id > 0) {

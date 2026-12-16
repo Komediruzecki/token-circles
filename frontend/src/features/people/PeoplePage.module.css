@@ -274,7 +274,46 @@
   border: 1px solid var(--border);
 }
 
+.balanceRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.forgivePanel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--card-bg);
+  min-width: 0;
+}
+
+.forgivePanel .formGroup {
+  margin-bottom: 0;
+}
+
+.forgiveCopy {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.ledgerActions {
+  display: flex;
+  justify-content: flex-end;
+}
+
 .detailBalanceLine {
+  min-width: 0;
+  overflow-wrap: anywhere;
   font-family: var(--font-display);
   word-spacing: var(--font-display-word-spacing);
   font-size: 18px;

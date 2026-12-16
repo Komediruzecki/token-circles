@@ -11,6 +11,9 @@ import { canAccessProfile, getAccessibleProfileIds, getProfileId } from '../prof
 import { accept, HttpError, refuse } from '../http';
 import * as db from '../db';
 import { configuredBaseCurrency } from '../base-currency';
+import { localToday } from '../local-date';
+import { recalcGoalsByCategory } from '../recalc-goals';
+import { checkForgive, planForgive } from '../../../shared/peopleForgive';
 import { summarizeFields } from '../../../shared/refusal';
 import {
   checkPersonCreate,
@@ -52,6 +55,7 @@ interface DbLoanRow {
   notes: string | null;
   transfer_group_id: string | null;
   transfer_role: string | null;
+  forgives_person_id: number | null;
 }
 
 interface DbCrossProfileLeg {
@@ -90,9 +94,16 @@ function toLedgerInputRow(row: DbLoanRow): PersonLedgerInputRow & { person_id: n
     notes: row.notes ?? '',
     transfer_group_id: row.transfer_group_id ?? null,
     transfer_role: row.transfer_role ?? null,
-    source: 'loan',
+    forgives_person_id: row.forgives_person_id ?? null,
+    source: row.forgives_person_id != null ? 'forgiven' : 'loan',
   };
 }
+
+/** The columns every people-ledger query reads, `t` being transactions, `c` and `a` its joins. */
+const LEDGER_COLUMNS = `t.id, t.date, t.description, t.type, t.amount, t.amount_local, t.currency,
+              t.loan_role, t.person_id, t.category_id, c.name AS category_name,
+              t.account_id, a.name AS account_name, t.beneficiary, t.payor, t.notes,
+              t.transfer_group_id, t.transfer_role, t.forgives_person_id`;
 
 /**
  * Load accessible cross-profile loan legs touching `profileId`, plus profile names.
@@ -163,17 +174,15 @@ export async function loadProfilePeopleSummary(
         ORDER BY name ASC, id ASC`,
       profileId
     ),
+    // Loan rows (in a loan category) and forgive rows (naming a person in forgives_person_id).
     db.all<DbLoanRow>(
       d1,
-      `SELECT t.id, t.date, t.description, t.type, t.amount, t.amount_local, t.currency,
-              t.loan_role, t.person_id, t.category_id, c.name AS category_name,
-              t.account_id, a.name AS account_name, t.beneficiary, t.payor, t.notes,
-              t.transfer_group_id, t.transfer_role
+      `SELECT ${LEDGER_COLUMNS}
          FROM transactions t
-         JOIN categories c ON t.category_id = c.id AND c.profile_id = t.profile_id
+         LEFT JOIN categories c ON t.category_id = c.id AND c.profile_id = t.profile_id
          LEFT JOIN accounts a ON t.account_id = a.id AND a.profile_id = t.profile_id
         WHERE t.profile_id = ?
-          AND COALESCE(c.holds_loans, 0) = 1
+          AND (COALESCE(c.holds_loans, 0) = 1 OR t.forgives_person_id IS NOT NULL)
           AND t.transfer_group_id IS NULL
         ORDER BY t.date ASC, t.id ASC`,
       profileId
@@ -240,21 +249,22 @@ export async function loadPersonLedger(
 
   const defaultCurrency = (await configuredBaseCurrency(d1, profileId)) ?? 'EUR';
   const [oneSided, hh, catRows, acctRows] = await Promise.all([
+    // Their loan rows, and the rows that forgive what they owed (a forgive row is theirs only).
     db.all<DbLoanRow>(
       d1,
-      `SELECT t.id, t.date, t.description, t.type, t.amount, t.amount_local, t.currency,
-              t.loan_role, t.person_id, t.category_id, c.name AS category_name,
-              t.account_id, a.name AS account_name, t.beneficiary, t.payor, t.notes,
-              t.transfer_group_id, t.transfer_role
+      `SELECT ${LEDGER_COLUMNS}
          FROM transactions t
-         JOIN categories c ON t.category_id = c.id AND c.profile_id = t.profile_id
+         LEFT JOIN categories c ON t.category_id = c.id AND c.profile_id = t.profile_id
          LEFT JOIN accounts a ON t.account_id = a.id AND a.profile_id = t.profile_id
         WHERE t.profile_id = ?
-          AND t.person_id = ?
           AND t.transfer_group_id IS NULL
-          AND COALESCE(c.holds_loans, 0) = 1
+          AND (
+            (t.person_id = ? AND COALESCE(c.holds_loans, 0) = 1 AND t.forgives_person_id IS NULL)
+            OR t.forgives_person_id = ?
+          )
         ORDER BY t.date ASC, t.id ASC`,
       profileId,
+      personId,
       personId
     ),
     person.linked_profile_id != null
@@ -324,16 +334,14 @@ export async function loadUnnamedLoanRows(d1: D1Database, profileId: number) {
   const defaultCurrency = (await configuredBaseCurrency(d1, profileId)) ?? 'EUR';
   const rows = await db.all<DbLoanRow>(
     d1,
-    `SELECT t.id, t.date, t.description, t.type, t.amount, t.amount_local, t.currency,
-            t.loan_role, t.person_id, t.category_id, c.name AS category_name,
-            t.account_id, a.name AS account_name, t.beneficiary, t.payor, t.notes,
-            t.transfer_group_id, t.transfer_role
+    `SELECT ${LEDGER_COLUMNS}
        FROM transactions t
        JOIN categories c ON t.category_id = c.id AND c.profile_id = t.profile_id
        LEFT JOIN accounts a ON t.account_id = a.id AND a.profile_id = t.profile_id
       WHERE t.profile_id = ?
         AND COALESCE(c.holds_loans, 0) = 1
         AND t.person_id IS NULL
+        AND t.forgives_person_id IS NULL
         AND t.transfer_group_id IS NULL
       ORDER BY t.date ASC, t.id ASC`,
     profileId
@@ -423,8 +431,9 @@ export async function mergePeopleRecords(
 
   const countRow = await db.first<{ c: number }>(
     d1,
-    'SELECT COUNT(*) AS c FROM transactions WHERE profile_id = ? AND person_id = ?',
+    'SELECT COUNT(*) AS c FROM transactions WHERE profile_id = ? AND (person_id = ? OR forgives_person_id = ?)',
     profileId,
+    source.id,
     source.id
   );
   const mergedRows = countRow?.c ?? 0;
@@ -445,6 +454,12 @@ export async function mergePeopleRecords(
     d1
       .prepare(
         "UPDATE transactions SET person_id = ?, updated_at = datetime('now') WHERE profile_id = ? AND person_id = ?"
+      )
+      .bind(target.id, profileId, source.id),
+    // Forgive rows follow their person, as loan rows do.
+    d1
+      .prepare(
+        "UPDATE transactions SET forgives_person_id = ?, updated_at = datetime('now') WHERE profile_id = ? AND forgives_person_id = ?"
       )
       .bind(target.id, profileId, source.id),
   ];
@@ -673,10 +688,12 @@ peopleRoutes.delete('/api/people/:id', requireAuth, async (c) => {
   );
   if (!existing) throw new HttpError(404, 'Person not found');
 
+  // A forgive row names the person too: deleting them would leave it forgiving no one.
   const used = await db.first<{ c: number }>(
     c.env.DB,
-    'SELECT COUNT(*) AS c FROM transactions WHERE profile_id = ? AND person_id = ?',
+    'SELECT COUNT(*) AS c FROM transactions WHERE profile_id = ? AND (person_id = ? OR forgives_person_id = ?)',
     pid,
+    personId,
     personId
   );
   if ((used?.c ?? 0) > 0) {
@@ -708,4 +725,75 @@ peopleRoutes.post('/api/people/:id/merge', requireAuth, async (c) => {
     merged_rows: result.merged_rows,
     into_person_id: result.target.id,
   });
+});
+
+// ── POST /api/people/:id/forgive ──────────────────────────────────────────────
+// "Forgive the rest": what the person owes you in one currency becomes spending in a category you
+// pick, dated the day you forgive it (shared/peopleForgive.ts). Deleting the row opens it again.
+peopleRoutes.post('/api/people/:id/forgive', requireAuth, async (c) => {
+  const pid = await getProfileId(c);
+  const personId = parseInt(c.req.param('id'), 10);
+  if (!Number.isInteger(personId) || personId <= 0) throw new HttpError(404, 'Person not found');
+  const body: unknown = await c.req.json().catch(() => ({}));
+
+  const ledger = await loadPersonLedger(c.env.DB, c.get('userId'), pid, personId);
+  if (!ledger) throw new HttpError(404, 'Person not found');
+  const categories = await db.all<{ id: number; type: string; holds_loans: number | null }>(
+    c.env.DB,
+    'SELECT id, type, holds_loans FROM categories WHERE profile_id = ?',
+    pid
+  );
+  const byId = new Map(categories.map((cat) => [cat.id, cat]));
+  const input = accept(
+    checkForgive(body, {
+      today: localToday(c),
+      balances: ledger.balances,
+      categoryOf: (id) => byId.get(id) ?? null,
+    })
+  );
+  const row = planForgive({
+    input,
+    person: ledger.person,
+    baseCurrency: (await configuredBaseCurrency(c.env.DB, pid)) ?? 'EUR',
+  });
+
+  // No account, so no balance moves: the money left an account when it was lent.
+  const res = await db.run(
+    c.env.DB,
+    `INSERT INTO transactions (description, amount, date, beneficiary, payor, category_id, currency,
+        amount_local, means_of_payment, exchange_rate, type, notes, profile_id, account_id,
+        transfer_account_id, person_id, loan_role, forgives_person_id)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    row.description,
+    row.amount,
+    row.date,
+    row.beneficiary,
+    row.payor,
+    row.category_id,
+    row.currency,
+    row.amount_local,
+    row.means_of_payment,
+    row.exchange_rate,
+    row.type,
+    row.notes,
+    pid,
+    row.account_id,
+    row.transfer_account_id,
+    row.person_id,
+    row.loan_role,
+    row.forgives_person_id
+  );
+  const created = await db.first<Record<string, unknown>>(
+    c.env.DB,
+    'SELECT * FROM transactions WHERE id = ? AND profile_id = ?',
+    res.meta.last_row_id,
+    pid
+  );
+  await recalcGoalsByCategory(c.env.DB, row.category_id, [pid]);
+
+  const after = await loadPersonLedger(c.env.DB, c.get('userId'), pid, personId);
+  return c.json(
+    { transaction: created, person_id: personId, balances: after?.balances ?? [] },
+    201
+  );
 });

@@ -6,7 +6,8 @@
  * Sub-routes:
  *   #people           -> open people, unnamed bucket, household members, collapsible settled list
  *   #people/unnamed   -> loan rows without a person name (per-row and bulk naming)
- *   #people/:id       -> one person's chronological ledger and actions
+ *   #people/:id       -> one person's chronological ledger and actions, including "Forgive the
+ *                        rest" (what they owe you becomes spending in a category you pick)
  */
 import { createMemo, createSignal, For, onCleanup, onMount, Show } from 'solid-js'
 import { formatDate } from '../../../../shared/dateFormat'
@@ -132,6 +133,12 @@ export default function PeoplePage() {
   const [mergeError, setMergeError] = createSignal<string | null>(null)
   const [savingMerge, setSavingMerge] = createSignal(false)
 
+  // Forgive the rest: one currency at a time, in a panel under the person's balances
+  const [forgiveCurrency, setForgiveCurrency] = createSignal<string | null>(null)
+  const [forgiveCategoryId, setForgiveCategoryId] = createSignal('')
+  const [forgiveError, setForgiveError] = createSignal<string | null>(null)
+  const [savingForgive, setSavingForgive] = createSignal(false)
+
   useSheetViewport(
     () => personModalOpen() || nameModalIds() !== null || recordMode() !== null || mergeModalOpen()
   )
@@ -145,6 +152,7 @@ export default function PeoplePage() {
   })
 
   const navigateTo = (hash: string) => {
+    setForgiveCurrency(null)
     window.location.hash = hash
     setRoute(parsePeopleHash(hash))
   }
@@ -231,6 +239,20 @@ export default function PeoplePage() {
   const linkableProfiles = createMemo(() => {
     const currentId = activeProfileId()
     return state.profiles.filter((p) => p.id !== currentId && !isTotalsOnly(p))
+  })
+
+  // What a loan can be forgiven into: spending categories that do not hold loans.
+  const spendingCategories = createMemo(() =>
+    categories()
+      .filter((c) => c.type === 'expense' && !c.holds_loans)
+      .sort((a, b) => a.name.localeCompare(b.name))
+  )
+
+  // The balance the forgive panel is open for, while the person still owes you in that currency.
+  const forgiveTarget = createMemo(() => {
+    const currency = forgiveCurrency()
+    if (!currency) return null
+    return detail()?.balances.find((b) => b.currency === currency && b.open >= 0.005) ?? null
   })
 
   const otherPeopleForMerge = createMemo(() => {
@@ -520,6 +542,64 @@ export default function PeoplePage() {
       setRecordFormError(plainMessage(err, "Couldn't save this entry. Try again."))
     } finally {
       setSavingRecord(false)
+    }
+  }
+
+  const openForgive = (currency: string) => {
+    if (activeIsReadOnly()) return
+    setForgiveCurrency(currency)
+    setForgiveCategoryId('')
+    setForgiveError(null)
+  }
+
+  const handleForgive = async (e: Event) => {
+    e.preventDefault()
+    const current = detail()?.person
+    const bal = forgiveTarget()
+    if (!current || !bal || savingForgive()) return
+    const categoryId = parseInt(forgiveCategoryId(), 10)
+    if (!Number.isInteger(categoryId) || categoryId <= 0) {
+      setForgiveError('Pick a spending category.')
+      return
+    }
+    setSavingForgive(true)
+    setForgiveError(null)
+    try {
+      await api.forgivePersonLoan(current.id, {
+        currency: bal.currency,
+        category_id: categoryId,
+        date: localToday(),
+      })
+      setForgiveCurrency(null)
+      showToast(
+        `${current.name} no longer owes you ${formatCurrency(bal.open, bal.currency)}.`,
+        'success'
+      )
+    } catch (err) {
+      setForgiveError(plainMessage(err, "Couldn't forgive this loan. Try again."))
+    } finally {
+      setSavingForgive(false)
+    }
+  }
+
+  const handleRemoveForgiven = async (row: PersonLedgerRow) => {
+    if (activeIsReadOnly()) return
+    const name = detail()?.person.name ?? 'This person'
+    const amount = formatCurrency(Math.abs(row.amount), row.currency)
+    const confirmed = await showConfirm(
+      `${name} will owe you ${amount} again, and the row leaves your spending.`,
+      {
+        title: 'Remove the forgiven row?',
+        danger: true,
+        confirmText: 'Remove',
+      }
+    )
+    if (!confirmed) return
+    try {
+      await api.deleteTransaction(row.id)
+      showToast(`${name} owes you ${amount} again.`, 'success')
+    } catch (err) {
+      showToast(plainMessage(err, "Couldn't remove the forgiven row. Try again."), 'error')
     }
   }
 
@@ -1055,23 +1135,129 @@ export default function PeoplePage() {
                   >
                     <For each={d().balances}>
                       {(bal) => (
-                        <span
-                          class={styles.detailBalanceLine}
-                          classList={{
-                            [styles.toneOwed]: bal.open > 0,
-                            [styles.toneOwe]: bal.open < 0,
-                          }}
-                        >
-                          {formatPersonBalancePhrase(
-                            d().person.name,
-                            bal.open,
-                            formatCurrency(Math.abs(bal.open), bal.currency)
-                          )}
-                        </span>
+                        <div class={styles.balanceRow}>
+                          <span
+                            class={styles.detailBalanceLine}
+                            classList={{
+                              [styles.toneOwed]: bal.open > 0,
+                              [styles.toneOwe]: bal.open < 0,
+                            }}
+                          >
+                            {formatPersonBalancePhrase(
+                              d().person.name,
+                              bal.open,
+                              formatCurrency(Math.abs(bal.open), bal.currency)
+                            )}
+                          </span>
+                          <Show when={bal.open >= 0.005}>
+                            <Writable>
+                              <button
+                                type="button"
+                                class={shell.btnSecondary}
+                                data-test-id="forgive-open-btn"
+                                data-currency={bal.currency}
+                                aria-label={`Forgive the rest of ${formatCurrency(bal.open, bal.currency)}`}
+                                aria-expanded={forgiveCurrency() === bal.currency}
+                                onClick={() => {
+                                  openForgive(bal.currency)
+                                }}
+                              >
+                                Forgive the rest
+                              </button>
+                            </Writable>
+                          </Show>
+                        </div>
                       )}
                     </For>
                   </Show>
                 </div>
+
+                <Show when={forgiveTarget()}>
+                  {(bal) => (
+                    <Writable>
+                      <form
+                        class={styles.forgivePanel}
+                        data-test-id="forgive-form"
+                        onSubmit={(e) => void handleForgive(e)}
+                      >
+                        <p class={styles.forgiveCopy}>
+                          {d().person.name} owes you {formatCurrency(bal().open, bal().currency)}.
+                          Forgiving it turns it into spending in the category you pick, dated today.
+                          Remove it later to open the loan again.
+                        </p>
+                        <Show when={forgiveError()}>
+                          {(message) => (
+                            <div
+                              class={styles.formError}
+                              role="alert"
+                              data-test-id="forgive-form-error"
+                            >
+                              {message()}
+                            </div>
+                          )}
+                        </Show>
+                        <Show
+                          when={spendingCategories().length > 0}
+                          fallback={
+                            <p class={styles.formHint} data-test-id="forgive-no-categories">
+                              Add a spending category first, then come back to forgive this.{' '}
+                              <a href="#categories" class={shell.inlineLink}>
+                                Open Categories
+                              </a>
+                            </p>
+                          }
+                        >
+                          <div class={styles.formGroup}>
+                            <label class={styles.formLabel} for="forgive-category-field">
+                              Spending category
+                            </label>
+                            <select
+                              id="forgive-category-field"
+                              class={shell.ctrlSelect}
+                              data-test-id="forgive-category-select"
+                              value={forgiveCategoryId()}
+                              onChange={(e) => {
+                                setForgiveCategoryId(e.currentTarget.value)
+                              }}
+                            >
+                              <option value="">Choose a category</option>
+                              <For each={spendingCategories()}>
+                                {(cat) => (
+                                  <option
+                                    value={String(cat.id)}
+                                    selected={String(cat.id) === forgiveCategoryId()}
+                                  >
+                                    {cat.name}
+                                  </option>
+                                )}
+                              </For>
+                            </select>
+                          </div>
+                        </Show>
+                        <div class={styles.actionRow}>
+                          <button
+                            type="submit"
+                            class={shell.btnPrimary}
+                            data-test-id="forgive-confirm-btn"
+                            disabled={savingForgive() || spendingCategories().length === 0}
+                          >
+                            {savingForgive()
+                              ? 'Forgiving...'
+                              : `Forgive ${formatCurrency(bal().open, bal().currency)}`}
+                          </button>
+                          <button
+                            type="button"
+                            class={shell.btnSecondary}
+                            data-test-id="forgive-cancel-btn"
+                            onClick={() => setForgiveCurrency(null)}
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      </form>
+                    </Writable>
+                  )}
+                </Show>
 
                 <Writable>
                   <div class={styles.actionRow}>
@@ -1135,17 +1321,18 @@ export default function PeoplePage() {
                                 <span class={styles.ledgerDesc}>
                                   {row.description || row.category_name || 'Loan row'}
                                 </span>
-                                <Show
-                                  when={row.source === 'household_transfer'}
-                                  fallback={
-                                    <Show when={row.loan_role}>
-                                      {(role) => (
-                                        <span class={styles.badge}>{ROLE_LABELS[role()]}</span>
-                                      )}
-                                    </Show>
-                                  }
-                                >
+                                <Show when={row.source === 'household_transfer'}>
                                   <span class={styles.badge}>Household transfer</span>
+                                </Show>
+                                <Show when={row.source === 'forgiven'}>
+                                  <span class={styles.badge} data-test-id="ledger-forgiven-badge">
+                                    Forgiven
+                                  </span>
+                                </Show>
+                                <Show when={row.source === 'loan' && row.loan_role}>
+                                  {(role) => (
+                                    <span class={styles.badge}>{ROLE_LABELS[role()]}</span>
+                                  )}
                                 </Show>
                               </div>
                               <div class={styles.ledgerMeta}>
@@ -1156,16 +1343,26 @@ export default function PeoplePage() {
                             </div>
 
                             <div class={styles.ledgerNumbers}>
-                              <span
-                                class={styles.ledgerAmount}
-                                classList={{
-                                  [styles.toneOwed]: row.type === 'expense',
-                                  [styles.toneOwe]: row.type === 'income',
-                                }}
+                              <Show
+                                when={row.source === 'forgiven'}
+                                fallback={
+                                  <span
+                                    class={styles.ledgerAmount}
+                                    classList={{
+                                      [styles.toneOwed]: row.type === 'expense',
+                                      [styles.toneOwe]: row.type === 'income',
+                                    }}
+                                  >
+                                    {row.type === 'income' ? '+' : '-'}
+                                    {formatCurrency(Math.abs(row.amount), row.currency)}
+                                  </span>
+                                }
                               >
-                                {row.type === 'income' ? '+' : '-'}
-                                {formatCurrency(Math.abs(row.amount), row.currency)}
-                              </span>
+                                {/* Spending, not money that moved: no sign and no owed colour. */}
+                                <span class={styles.ledgerAmount}>
+                                  {formatCurrency(Math.abs(row.amount), row.currency)}
+                                </span>
+                              </Show>
                               <span
                                 class={styles.ledgerRunning}
                                 data-test-id="ledger-running-balance"
@@ -1174,6 +1371,22 @@ export default function PeoplePage() {
                               </span>
                             </div>
                           </div>
+
+                          <Show when={row.source === 'forgiven'}>
+                            <Writable>
+                              <div class={styles.ledgerActions}>
+                                <button
+                                  type="button"
+                                  class={shell.btnSecondary}
+                                  data-test-id="ledger-remove-forgiven-btn"
+                                  aria-label={`Remove the forgiven row of ${formatCurrency(Math.abs(row.amount), row.currency)}`}
+                                  onClick={() => void handleRemoveForgiven(row)}
+                                >
+                                  Remove
+                                </button>
+                              </div>
+                            </Writable>
+                          </Show>
 
                           <Show when={row.flag}>
                             {(flagText) => (

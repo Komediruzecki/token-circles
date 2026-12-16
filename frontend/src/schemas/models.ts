@@ -116,6 +116,8 @@ export const TransactionSchema = z.object({
   person_id: z.number().nullable().optional(),
   person_name: z.string().nullable().optional(),
   loan_role: z.enum(['lent', 'borrowed', 'repaid']).nullable().optional(),
+  // A forgive row ("Forgive the rest" on a person) names the person whose loan it closes.
+  forgives_person_id: z.number().nullable().optional(),
   category_holds_loans: z
     .boolean()
     .or(z.number().transform((n) => !!n))
