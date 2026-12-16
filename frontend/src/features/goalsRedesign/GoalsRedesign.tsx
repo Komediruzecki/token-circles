@@ -15,6 +15,7 @@
  */
 import { createEffect, createMemo, createSignal, For, onCleanup, Show } from 'solid-js'
 import { formatDate } from '../../../../shared/dateFormat'
+import { GOAL_NAME_MAX } from '../../../../shared/goalSchema'
 import { addMonths } from '../../../../shared/retirement'
 import { ChartFrame, ChartTooltip, scaleY } from '../../components/charts'
 import ConfirmButton from '../../components/ConfirmButton'
@@ -46,6 +47,21 @@ import { localToday } from '../../utils/period'
 import { createContributionForm, createGoalForm } from '../goalForm'
 import shell from '../redesignShell/RedesignShell.module.css'
 import { useStickyHeader } from '../redesignShell/useStickyHeader'
+import {
+  goalPercent,
+  goalsSummary,
+  isGoalActive,
+  isGoalReached,
+  monthlyPace,
+  monthsToTarget,
+  projectedValue,
+  projectGoal,
+  PROJECTION_MAX_GOALS,
+  projectionLead,
+  projectionScale,
+  projectionWaypoints,
+  urgentGoalId as soonestGoalId,
+} from './goalsMath'
 import styles from './GoalsRedesign.module.css'
 import type { TooltipEntry } from '../../components/charts'
 
@@ -263,8 +279,8 @@ export default function GoalsRedesign() {
     return map
   })
 
-  const activeGoals = createMemo(() => goals().filter((g) => g.current_amount < g.target_amount))
-  const reachedGoals = createMemo(() => goals().filter((g) => g.current_amount >= g.target_amount))
+  const activeGoals = createMemo(() => goals().filter(isGoalActive))
+  const reachedGoals = createMemo(() => goals().filter(isGoalReached))
 
   const filteredGoals = createMemo(() => {
     const f = filter()
@@ -273,25 +289,15 @@ export default function GoalsRedesign() {
     return goals()
   })
 
-  const totalSaved = createMemo(() => goals().reduce((s, g) => s + (g.current_amount || 0), 0))
-  const totalTarget = createMemo(() => goals().reduce((s, g) => s + (g.target_amount || 0), 0))
-  const totalRemaining = createMemo(() =>
-    goals().reduce((s, g) => s + Math.max(0, g.target_amount - g.current_amount), 0)
-  )
-  const totalMonthly = createMemo(() =>
-    activeGoals().reduce((s, g) => s + (g.monthly_contribution ?? 0), 0)
-  )
-  const overallPct = createMemo(() =>
-    totalTarget() > 0 ? Math.min(100, Math.round((totalSaved() / totalTarget()) * 100)) : 0
-  )
+  const summary = createMemo(() => goalsSummary(goals()))
+  const totalSaved = () => summary().totalSaved
+  const totalTarget = () => summary().totalTarget
+  const totalRemaining = () => summary().totalRemaining
+  const totalMonthly = () => summary().totalMonthly
+  const overallPct = () => summary().overallPct
 
   // Strict One Warm Touch: single soonest active goal with a deadline
-  const urgentGoalId = createMemo<number | null>(() => {
-    const withDates = activeGoals()
-      .filter((g) => Boolean(g.target_date))
-      .sort((a, b) => (a.target_date ?? '').localeCompare(b.target_date ?? ''))
-    return withDates[0]?.id ?? null
-  })
+  const urgentGoalId = createMemo<number | null>(() => soonestGoalId(activeGoals()))
 
   // Straight-segment projections from €0 baseline (responsive phone viewBox so labels never clip)
   const projGeom = createMemo(() => {
@@ -305,41 +311,20 @@ export default function GoalsRedesign() {
     const ph = H - pad.top - pad.bottom
 
     const projected = activeGoals()
-      .slice(0, 4)
+      .slice(0, PROJECTION_MAX_GOALS)
       .map((g, idx) => {
-        const current = Number.isFinite(g.current_amount) ? g.current_amount : 0
-        const target = Number.isFinite(g.target_amount) ? g.target_amount : 0
-        const rem = Math.max(0, target - current)
-        const rawMonthly = g.monthly_contribution ?? 0
-        const monthly = Number.isFinite(rawMonthly) && rawMonthly > 0 ? rawMonthly : 0
-        const monthsNeeded = monthly > 0 ? Math.min(120, Math.max(1, Math.ceil(rem / monthly))) : 24
-        const rate = monthly > 0 ? monthly : rem / Math.max(1, monthsNeeded)
+        const p = projectGoal(g)
         return {
           g,
-          current,
-          target,
-          monthly,
-          rate,
-          isImplied: monthly <= 0,
-          monthsNeeded,
-          endLabel: monthLabelFromNow(monthsNeeded),
+          ...p,
+          endLabel: monthLabelFromNow(p.monthsNeeded),
           isPrimary: idx === 0,
         }
       })
 
-    const maxMonths = Math.max(12, ...projected.map((p) => p.monthsNeeded))
-    const maxTarget = Math.max(10_000, ...projected.map((p) => p.target))
-    const step = maxTarget > 30_000 ? 15_000 : maxTarget > 12_000 ? 5_000 : 2_500
-    const yMax = Math.ceil((maxTarget * 1.08) / step) * step
-    const gridVals = phone
-      ? [0, Math.round(yMax / 2), yMax]
-      : [0, Math.round(yMax / 3), Math.round((yMax * 2) / 3), yMax]
+    const { maxMonths, yMax, gridVals, xTicks } = projectionScale(projected, phone)
     const xPos = (m: number) => pad.left + (m / maxMonths) * pw
     const yPos = (v: number) => scaleY(Math.max(0, v), 0, yMax, pad.top, pad.top + ph)
-    const tickCount = phone ? 2 : 4
-    const xTicks = Array.from({ length: tickCount + 1 }, (_, i) =>
-      Math.round((maxMonths / tickCount) * i)
-    )
 
     const lines = projected
       .map((item) => ({
@@ -361,20 +346,9 @@ export default function GoalsRedesign() {
     return { phone, W, H, pad, gridVals, xTicks, xPos, yPos, lines }
   })
 
-  const projLead = createMemo(() => {
-    const active = activeGoals()
-    if (active.length === 0) return 'Every goal in this profile has reached its target amount.'
-    if (totalMonthly() <= 0) {
-      return 'No monthly pace set yet. Showing an illustrative 24-month path; edit a goal to set your monthly contribution.'
-    }
-    const parts = active.slice(0, 2).map((g) => {
-      const rem = Math.max(0, g.target_amount - g.current_amount)
-      const monthly = g.monthly_contribution ?? 0
-      const m = monthly > 0 ? Math.ceil(rem / monthly) : 24
-      return `${g.name} reaches ${wholeMoney(g.target_amount)} in ${monthLabelFromNow(m)}`
-    })
-    return `At ${wholeMoney(totalMonthly())} a month, ${parts.join(' and ')}.`
-  })
+  const projLead = createMemo(() =>
+    projectionLead(activeGoals(), totalMonthly(), wholeMoney, monthLabelFromNow)
+  )
 
   const handleFilterKeyDown = (e: KeyboardEvent, index: number) => {
     if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight' && e.key !== 'Home' && e.key !== 'End') {
@@ -577,30 +551,13 @@ export default function GoalsRedesign() {
                 >
                   <For each={filteredGoals()}>
                     {(goal) => {
-                      const reached = () => goal.current_amount >= goal.target_amount
-                      const pct = () =>
-                        Math.min(
-                          100,
-                          Math.max(
-                            0,
-                            Math.round(
-                              (goal.current_amount / Math.max(1, goal.target_amount)) * 100
-                            )
-                          )
-                        )
+                      const reached = () => isGoalReached(goal)
+                      const pct = () => goalPercent(goal)
                       const dash = () => (pct() / 100) * RING_CIRC
                       const linkedName = () =>
                         goal.category_id ? categoryNameById().get(goal.category_id) : null
-                      const monthly = () => {
-                        const raw = goal.monthly_contribution ?? 0
-                        return Number.isFinite(raw) && raw > 0 ? raw : 0
-                      }
-                      const monthsNeeded = () =>
-                        !reached() && monthly() > 0
-                          ? Math.ceil(
-                              Math.max(0, goal.target_amount - goal.current_amount) / monthly()
-                            )
-                          : null
+                      const monthly = () => monthlyPace(goal.monthly_contribution)
+                      const monthsNeeded = () => monthsToTarget(goal)
                       const isWarm = () => goal.id === urgentGoalId() && !reached()
                       return (
                         <section
@@ -641,7 +598,11 @@ export default function GoalsRedesign() {
 
                             <div class={styles.goalInfo}>
                               <div class={styles.goalTopRow}>
-                                <h2 class={styles.goalTitle} data-test-id="goal-name">
+                                <h2
+                                  class={styles.goalTitle}
+                                  title={goal.name}
+                                  data-test-id="goal-name"
+                                >
                                   {goal.name}
                                 </h2>
                                 <Writable>
@@ -853,7 +814,7 @@ export default function GoalsRedesign() {
                 <div class={shell.cardHead}>
                   <h2 class={shell.cardTitle}>Goal projections</h2>
                 </div>
-                <p class={shell.cardDesc}>{projLead()}</p>
+                <p class={`${shell.cardDesc} ${styles.leadText}`}>{projLead()}</p>
                 <div ref={bindChartBox} class={shell.cardBody}>
                   <Show
                     when={projGeom().lines.length > 0}
@@ -914,11 +875,7 @@ export default function GoalsRedesign() {
 
                         <For each={projGeom().lines}>
                           {(line) => {
-                            const waypoints = [
-                              0,
-                              Math.round(line.monthsNeeded / 2),
-                              line.monthsNeeded,
-                            ]
+                            const waypoints = projectionWaypoints(line.monthsNeeded)
                             return (
                               <>
                                 <line
@@ -934,7 +891,7 @@ export default function GoalsRedesign() {
                                 />
                                 <For each={waypoints}>
                                   {(m) => {
-                                    const val = Math.min(line.target, line.current + line.rate * m)
+                                    const val = projectedValue(line, m)
                                     const wx = projGeom().xPos(m)
                                     const wy = projGeom().yPos(val)
                                     const isEnd = m === line.monthsNeeded
@@ -1069,6 +1026,7 @@ export default function GoalsRedesign() {
                     type="text"
                     class={shell.textInput}
                     data-test-id="goals-form-name"
+                    maxLength={GOAL_NAME_MAX}
                     value={goalForm.values.name}
                     placeholder="Emergency fund"
                     onInput={(e) => {
