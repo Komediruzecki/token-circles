@@ -14,8 +14,9 @@
  * afresh, which loads it again. A profile switch also mounts it afresh, since everything loads
  * again for the new profile.
  *
- * Every widget on the Dashboard sits in one (frontend/src/features/__tests__/
- * dashboardWidgetBoundaries.test.tsx fails when one does not).
+ * Each card on the Dashboard sits in one (DashboardCard.tsx), and so do the badge strip, the next
+ * steps and the savings gauge, which are drawn outside a card. frontend/src/features/__tests__/
+ * dashboardWidgetThrows.test.tsx makes each kind throw and checks that the rest of the page stays.
  */
 import { catchError, createEffect, createMemo, createSignal, on, Show, untrack } from 'solid-js'
 import { getProfileVersion } from '../core/appStore'
