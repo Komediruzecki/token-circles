@@ -12,6 +12,11 @@
  * card built from totals shows them, and each card made of single records shows a short note in
  * its place, on every preset. (Local-first has no households: a local profile is always its
  * person's own.)
+ *
+ * Spending's Expense entries card is one of them: it used to say "No expenses recorded" there,
+ * because the list it counts is always empty on such a profile. And the profile list can land
+ * after the cards have asked for records: a refusal that came back before it must give way to the
+ * note once it says the profile is shared, rather than stay on the page as a failure.
  */
 import { ErrorBoundary } from 'solid-js'
 import { render } from 'solid-js/web'
@@ -234,6 +239,33 @@ describe('the Dashboard of a profile shared as totals only', () => {
         ).toBe(false)
       }
       expect(urls.some((u) => u.search.includes('threshold=80'))).toBe(false)
+    }
+  )
+
+  it('puts the note in place of Expense entries on Spending', async () => {
+    await mountDashboard('spending')
+    const entries = byTestId('spending-entries')!
+    expect(entries.textContent).not.toContain('No expenses recorded')
+    expect(notes('recent-transactions').length, entries.textContent ?? '').toBeGreaterThan(0)
+  })
+
+  it.each([
+    { focus: 'wealth', refused: 'wealth-holdings-card' },
+    { focus: 'subscriptions', refused: 'subs-list' },
+  ] as const)(
+    'puts the notes in place once the profile list says the profile is shared ($focus)',
+    async ({ focus, refused }) => {
+      // The profile list can land after the cards have asked for records: the refusals they got
+      // before it must not stay on the page as failures.
+      setCurrentProfile({ ...SHARED, visibility: undefined, is_owner: undefined } as Profile)
+      await mountDashboard(focus)
+      expect(byTestId(refused)!.querySelector('[role="alert"]')).not.toBeNull()
+
+      setCurrentProfile(SHARED)
+      for (let i = 0; i < 10; i++) await new Promise((r) => setTimeout(r, 0))
+      const failed = host.querySelector('[role="alert"]')?.closest('section')?.textContent
+      expect(failed ?? null).toBeNull()
+      for (const id of NOTED[focus]) expect(notes(id).length, id).toBeGreaterThan(0)
     }
   )
 
