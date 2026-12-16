@@ -268,6 +268,23 @@ export function validateBackupForLocalRestore(value: unknown): asserts value is 
       )
     }
   })
+  // A forgive row names the person whose loan it closes, who must be in the row's own profile.
+  ;(data.transactions as unknown[]).forEach((value, index) => {
+    const row = objectRow(value, `transactions[${index}]`)
+    const raw = row.forgives_person_id
+    if (raw === null || raw === undefined || raw === '') return
+    const personId = positiveId(raw, `transactions[${index}].forgives_person_id`)
+    if (!personIds.has(personId)) {
+      throw new Error(
+        `transactions[${index}].forgives_person_id references missing person ${personId}`
+      )
+    }
+    if (personProfileById.get(personId) !== Number(row.profile_id)) {
+      throw new Error(
+        `transactions[${index}].forgives_person_id references person ${personId} in another profile`
+      )
+    }
+  })
 
   // A source of a deleted row has no transaction; any other names one the file carries.
   const transactionIds = new Set(

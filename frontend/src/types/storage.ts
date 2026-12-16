@@ -102,6 +102,8 @@ export interface Transaction {
   reconciled_at?: string
   person_id?: number | null
   loan_role?: 'lent' | 'borrowed' | 'repaid' | null
+  /** Set on a forgive row: the person whose loan it closes ("Forgive the rest"). */
+  forgives_person_id?: number | null
 }
 
 export interface Category {

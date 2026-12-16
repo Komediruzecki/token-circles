@@ -2471,16 +2471,18 @@ export class IndexedDBAdapter implements StorageAdapter {
       if (data.transactions) {
         for (const transaction of data.transactions) {
           const id = transaction.id
-          const rawPersonId: unknown = transaction.person_id
-          const mappedPersonId =
-            rawPersonId === null || rawPersonId === undefined || rawPersonId === ''
+          const toRestoredPerson = (raw: unknown): number | null =>
+            raw === null || raw === undefined || raw === ''
               ? null
-              : (personIdMap.get(Number(rawPersonId)) ?? null)
+              : (personIdMap.get(Number(raw)) ?? null)
+          const mappedPersonId = toRestoredPerson(transaction.person_id)
           const parsedLoanRole = readLoanRole(transaction.loan_role)
           const normalizedLoanRole = 'value' in parsedLoanRole ? parsedLoanRole.value : null
           const row = remap({
             ...transaction,
             person_id: mappedPersonId,
+            // A forgive row keeps naming the person whose loan it closes, under that person's new id.
+            forgives_person_id: toRestoredPerson(transaction.forgives_person_id),
             loan_role: normalizedLoanRole,
             tag_ids: tagsByTransaction.get(id) ?? transaction.tag_ids ?? [],
           })
