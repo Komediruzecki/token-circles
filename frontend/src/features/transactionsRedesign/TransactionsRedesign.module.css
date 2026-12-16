@@ -310,25 +310,6 @@
   margin-bottom: 10px;
 }
 
-.filterSelect {
-  height: 34px;
-  max-width: 190px;
-  padding: 0 10px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--card-bg);
-  color: var(--text-primary, var(--text));
-  font-family: inherit;
-  font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
-}
-
-.filterSelect:focus-visible {
-  outline: 2px solid var(--primary);
-  outline-offset: 1px;
-}
-
 .filterBtn {
   display: inline-flex;
   align-items: center;
@@ -1723,8 +1704,13 @@ select.fieldControl {
 }
 
 .pickerClearBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  min-width: 44px;
   border: 0;
-  padding: 2px 6px;
+  padding: 0 8px;
   background: transparent;
   color: var(--primary-text);
   font-family: inherit;
@@ -1747,10 +1733,7 @@ select.fieldControl {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-  max-height: 184px;
-  overflow-y: auto;
   padding: 2px 1px;
-  overscroll-behavior: contain;
 }
 
 .pickerChip {
@@ -2499,13 +2482,11 @@ select.fieldControl {
 /* Touch / coarse pointer inputs always >= 16px (including landscape touch phones like 852x390) */
 @media (pointer: coarse) {
   .searchInput,
-  .filterSelect,
   .fieldControl {
     font-size: 16px;
   }
 
   .searchField,
-  .filterSelect,
   .fieldControl {
     min-height: 44px;
   }

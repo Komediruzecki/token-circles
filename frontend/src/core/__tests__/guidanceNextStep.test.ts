@@ -587,10 +587,15 @@ describe('once a year is on file', () => {
 })
 
 describe('the After this line', () => {
-  it('joins one or two, and is empty with none', () => {
+  it('joins one, two, or three+ distinct items, and is empty with none', () => {
     expect(thenLine([])).toBeNull()
     expect(thenLine(['grow your cushion'])).toBe('After this: grow your cushion.')
     expect(thenLine(['a', 'b'])).toBe('After this: a and b.')
+    expect(thenLine(['a', 'b', 'c'])).toBe('After this: a, b and c.')
+    expect(thenLine(['a', 'b', 'c', 'd'])).toBe('After this: a, b, c and d.')
+    expect(
+      thenLine(['a', 'grow your cushion to three months', 'grow your cushion to six months'])
+    ).toBe('After this: a and grow your cushion to three months, then to six months.')
   })
 
   it('says a head two steps share once', () => {

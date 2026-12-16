@@ -211,17 +211,37 @@ describe('TourSelectionModal Guided Path & Money Basics', () => {
     expect(detail?.textContent).not.toContain('treći stup')
     expect(detail?.textContent).not.toContain('401(k)')
 
-    // Back to Money Basics returns to the 6-card grid, and Read guide re-opens the walkthrough.
+    // Back to Money Basics returns to the 6-card grid and restores focus to Read guide.
     host.querySelector<HTMLButtonElement>('[data-test-id="money-guide-back"]')!.click()
+    expect(host.querySelector('[data-test-id="money-guide-detail-seven-circles"]')).toBeNull()
+    const readBtn = host.querySelector<HTMLButtonElement>(
+      '[data-test-id="money-guide-read-seven-circles"]'
+    )!
+    expect(readBtn).not.toBeNull()
+    expect(document.activeElement).toBe(readBtn)
+
+    // Read guide re-opens the walkthrough and moves focus to the Back button.
+    readBtn.click()
+    expect(host.querySelector('[data-test-id="money-guide-detail-seven-circles"]')).not.toBeNull()
+    expect(document.activeElement).toBe(
+      host.querySelector<HTMLButtonElement>('[data-test-id="money-guide-back"]')
+    )
+
+    // Footer "Switch to App Tours" resets activeGuideDetail so returning to Money Basics shows the grid.
+    const switchBtn = [...host.querySelectorAll<HTMLButtonElement>('button')].find(
+      (b) => b.textContent?.trim() === 'Switch to App Tours'
+    )!
+    expect(switchBtn).toBeDefined()
+    switchBtn.click()
+    expect(host.querySelector('[data-test-id="tour-snake-path"]')).not.toBeNull()
+    host.querySelector<HTMLButtonElement>('[data-test-id="tour-tab-basics"]')!.click()
     expect(host.querySelector('[data-test-id="money-guide-detail-seven-circles"]')).toBeNull()
     expect(host.querySelector('[data-test-id="money-guide-seven-circles"]')).not.toBeNull()
 
+    // Re-open walkthrough and Start Progress tour launches the progress spotlight tour.
     host
       .querySelector<HTMLButtonElement>('[data-test-id="money-guide-read-seven-circles"]')!
       .click()
-    expect(host.querySelector('[data-test-id="money-guide-detail-seven-circles"]')).not.toBeNull()
-
-    // Start Progress tour launches the progress spotlight tour and closes the modal.
     host.querySelector<HTMLButtonElement>('[data-test-id="money-guide-detail-start-tour"]')!.click()
     expect(spotlightActive()).toBe(true)
     expect(activeTourId()).toBe('progress')

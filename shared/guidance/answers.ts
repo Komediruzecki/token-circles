@@ -282,6 +282,29 @@ export function mergeAnswers(stored: unknown, changes: AnswerChanges): AnswersRe
 }
 
 /**
+ * Roll back only the fields listed in `changes` whose current value still matches `optimistic`,
+ * restoring each to its `previous` value while keeping any concurrent accepted saves intact.
+ */
+export function revertAnswerChanges(
+  current: Answers,
+  previous: Answers,
+  optimistic: Answers,
+  changes: AnswerChanges
+): Answers {
+  const rollback: AnswerChanges = {};
+  let changed = false;
+  for (const field of ANSWER_FIELDS) {
+    if (!Object.prototype.hasOwnProperty.call(changes, field)) continue;
+    if (changes[field] === undefined) continue;
+    if (JSON.stringify(current[field]) !== JSON.stringify(optimistic[field])) continue;
+    const prev = previous[field];
+    (rollback as Record<string, unknown>)[field] = prev === undefined ? null : prev;
+    changed = true;
+  }
+  return changed ? readAnswers(mergeAnswers(current, rollback)) : current;
+}
+
+/**
  * Whether a field this build knows is well formed. Well formed is the shape, not a value this
  * build knows: a short id for a region, a tenure or a free-money answer, so that a newer build's
  * values are stored.

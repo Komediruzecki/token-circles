@@ -208,6 +208,8 @@ export default function TourSelectionModal() {
 
   let appTabRef: HTMLButtonElement | undefined
   let basicsTabRef: HTMLButtonElement | undefined
+  let readSevenCirclesBtnRef: HTMLButtonElement | undefined
+  let detailBackBtnRef: HTMLButtonElement | undefined
 
   const completedMap = createMemo(() => loadCompletedTours())
   const completedCount = createMemo(() => getCompletedCount())
@@ -817,12 +819,14 @@ export default function TourSelectionModal() {
                                   <div class={styles.guideFooterActions}>
                                     <Show when={guide.id === 'seven-circles'}>
                                       <button
+                                        ref={readSevenCirclesBtnRef}
                                         type="button"
                                         class={styles.guideReadBtn}
                                         data-test-id="money-guide-read-seven-circles"
                                         onClick={() => {
                                           setHighlightedGuideId('seven-circles')
                                           setActiveGuideDetail('seven-circles')
+                                          detailBackBtnRef?.focus({ preventScroll: true })
                                         }}
                                       >
                                         Read guide
@@ -853,11 +857,13 @@ export default function TourSelectionModal() {
                 <div class={styles.detailPanel} data-test-id="money-guide-detail-seven-circles">
                   <div class={styles.detailTopBar}>
                     <button
+                      ref={detailBackBtnRef}
                       type="button"
                       class={styles.detailBackBtn}
                       data-test-id="money-guide-back"
                       onClick={() => {
                         setActiveGuideDetail(null)
+                        readSevenCirclesBtnRef?.focus({ preventScroll: true })
                       }}
                     >
                       <svg
@@ -969,6 +975,7 @@ export default function TourSelectionModal() {
                 type="button"
                 class={styles.secondaryPillSmall}
                 onClick={() => {
+                  setActiveGuideDetail(null)
                   setActiveTab('app')
                 }}
               >

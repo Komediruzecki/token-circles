@@ -7,7 +7,7 @@
  *
  * The words come from shared/guidance/nextStep.ts; this draws them.
  */
-import { createSignal, createUniqueId, For, Show } from 'solid-js'
+import { createEffect, createSignal, createUniqueId, For, on, Show } from 'solid-js'
 import { Dynamic } from 'solid-js/web'
 import { mergeAnswers, readAnswers } from '../../../../shared/guidance/answers'
 import { stepCircleName } from '../../../../shared/guidance/nextStep'
@@ -114,6 +114,28 @@ export default function NextStepCard(props: NextStepCardProps): JSX.Element {
   const [problem, setProblem] = createSignal<string | null>(null)
   const [pendingPick, setPendingPick] = createSignal<{ step: string; answer: unknown } | null>(null)
   const [reloading, setReloading] = createSignal(false)
+  let saveSeq = 0
+
+  createEffect(
+    on(
+      () => [props.view.profileId, props.step.id] as const,
+      () => {
+        setProblem(null)
+      },
+      { defer: true }
+    )
+  )
+
+  createEffect(
+    on(
+      () => props.view.profileId,
+      () => {
+        setPendingPick(null)
+        setSaving(false)
+      },
+      { defer: true }
+    )
+  )
 
   const level = () => props.level ?? 2
   const row = () =>
@@ -158,6 +180,7 @@ export default function NextStepCard(props: NextStepCardProps): JSX.Element {
   const answer = async (changes: AnswerChanges, pick: unknown) => {
     if (activeIsReadOnly()) return
     const profileId = props.view.profileId
+    const seq = ++saveSeq
     const previousAnswers = props.view.inputs.answers
     const optimistic = readAnswers(mergeAnswers(previousAnswers, changes))
     setPendingPick({ step: props.step.id, answer: pick })
@@ -167,11 +190,15 @@ export default function NextStepCard(props: NextStepCardProps): JSX.Element {
     try {
       takeAnswers(profileId, await saveAnswers(changes, profileId))
     } catch {
-      takeAnswers(profileId, previousAnswers)
-      setProblem(SAVE_FAILED)
+      takeAnswers(profileId, previousAnswers, { rollback: { optimistic, changes } })
+      if (props.view.profileId === profileId) {
+        setProblem(SAVE_FAILED)
+      }
     } finally {
-      setPendingPick(null)
-      setSaving(false)
+      if (seq === saveSeq) {
+        setPendingPick(null)
+        setSaving(false)
+      }
     }
   }
 

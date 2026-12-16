@@ -121,6 +121,9 @@ describe('MultiSelectDropdown', () => {
       '[data-test-id="filter-many-search"]'
     )!
     expect(search).not.toBeNull()
+    expect(search.getAttribute('role')).toBe('combobox')
+    expect(search.getAttribute('aria-expanded')).toBe('true')
+    expect(search.getAttribute('aria-autocomplete')).toBe('list')
 
     search.value = 'fiber'
     search.dispatchEvent(new InputEvent('input', { bubbles: true }))
@@ -130,6 +133,25 @@ describe('MultiSelectDropdown', () => {
     )
     expect(visibleOptions).toHaveLength(1)
     expect(visibleOptions[0]?.textContent).toContain('Utilities & Fiber')
+
+    // Option mousedown prevents focus theft from search input
+    const mousedown = new MouseEvent('mousedown', { bubbles: true, cancelable: true })
+    visibleOptions[0]!.dispatchEvent(mousedown)
+    expect(mousedown.defaultPrevented).toBe(true)
+
+    // Pressing Enter on the search clear button does not toggle the active option
+    const clearBtn = document.body.querySelector<HTMLButtonElement>(
+      '[data-test-id="filter-many-popover"] button[aria-label="Clear search"]'
+    )!
+    expect(clearBtn).not.toBeNull()
+    const enterOnClear = new KeyboardEvent('keydown', {
+      key: 'Enter',
+      bubbles: true,
+      cancelable: true,
+    })
+    clearBtn.dispatchEvent(enterOnClear)
+    expect(enterOnClear.defaultPrevented).toBe(false)
+    expect(selected()).toEqual([])
   })
 
   it('supports keyboard ArrowDown, Enter toggle, and Escape returning focus to trigger', () => {
@@ -194,8 +216,57 @@ describe('MultiSelectDropdown', () => {
     listbox.dispatchEvent(new Event('scroll', { bubbles: false }))
     expect(document.body.querySelector('[data-test-id="filter-portal-popover"]')).not.toBeNull()
 
-    // Clicking outside closes the popover
-    document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))
+    // Clicking outside via pointerdown closes the popover
+    document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }))
     expect(document.body.querySelector('[data-test-id="filter-portal-popover"]')).toBeNull()
+  })
+
+  it('repositions on window resize without closing and clamps maxHeight on short viewports', () => {
+    const [selected, setSelected] = createSignal<number[]>([])
+    dispose = render(
+      () => (
+        <MultiSelectDropdown
+          testId="filter-resize"
+          ariaLabel="Filter by category"
+          allLabel="All categories"
+          options={SAMPLE_OPTIONS}
+          selectedIds={selected()}
+          onChange={setSelected}
+        />
+      ),
+      host
+    )
+
+    const trigger = host.querySelector<HTMLButtonElement>('[data-test-id="filter-resize"]')!
+    vi.spyOn(trigger, 'getBoundingClientRect').mockReturnValue({
+      top: 100,
+      bottom: 134,
+      left: 20,
+      right: 180,
+      width: 160,
+      height: 34,
+      x: 20,
+      y: 100,
+      toJSON: () => ({}),
+    })
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 320 })
+
+    trigger.click()
+    const popover = document.body.querySelector<HTMLElement>(
+      '[data-test-id="filter-resize-popover"]'
+    )!
+    expect(popover).not.toBeNull()
+    // roomBelow = 320 - 134 - 6 - 8 = 172 -> clamped between 120 and 320
+    expect(popover.style.maxHeight).toBe('172px')
+
+    // Soft keyboard shrink triggers window resize: popover stays open and re-clamps maxHeight
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 260 })
+    window.dispatchEvent(new Event('resize'))
+    const stillOpen = document.body.querySelector<HTMLElement>(
+      '[data-test-id="filter-resize-popover"]'
+    )
+    expect(stillOpen).not.toBeNull()
+    // roomBelow = 260 - 134 - 6 - 8 = 112 -> floored at 120px
+    expect(stillOpen!.style.maxHeight).toBe('120px')
   })
 })

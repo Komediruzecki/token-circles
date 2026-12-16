@@ -14,8 +14,8 @@
  * A load that fails shows its error in place of the answers, which would otherwise read as "Not
  * answered yet." beside it, and the next load that succeeds clears it (review M21).
  */
-import { createSignal, Show } from 'solid-js'
-import { mergeAnswers, readAnswers } from '../../../../shared/guidance/answers'
+import { createEffect, createSignal, on, Show } from 'solid-js'
+import { mergeAnswers, readAnswers, revertAnswerChanges } from '../../../../shared/guidance/answers'
 import { SAVE_FAILED } from '../../../../shared/guidance/questions'
 import { chooseRegion } from '../../../../shared/guidance/region'
 import { api, getLocalCurrency } from '../../core/api'
@@ -47,6 +47,23 @@ export function AboutThisSpace() {
   // A save that failed; a load that failed is `loadFailed`, and hides the answers.
   const [problem, setProblem] = createSignal<string | null>(null)
   const [loadFailed, setLoadFailed] = createSignal(false)
+  let saveSeq = 0
+  let seenProfileId = activeProfileId()
+
+  createEffect(
+    on(
+      getProfileVersion,
+      () => {
+        const currentProfileId = activeProfileId()
+        if (currentProfileId !== seenProfileId) {
+          seenProfileId = currentProfileId
+          setProblem(null)
+          setSaving(false)
+        }
+      },
+      { defer: true }
+    )
+  )
 
   const load = async () => {
     const profileId = activeProfileId()
@@ -95,6 +112,7 @@ export function AboutThisSpace() {
 
   const save = async (changes: AnswerChanges): Promise<boolean> => {
     const profileId = activeProfileId()
+    const seq = ++saveSeq
     const before = answers()
     setProblem(null)
     setSaving(true)
@@ -103,16 +121,18 @@ export function AboutThisSpace() {
     takeAnswers(profileId, optimistic)
     try {
       const saved = await saveAnswers(changes, profileId)
-      setAnswers(saved)
       takeAnswers(profileId, saved)
+      if (activeProfileId() !== profileId) return true
+      setAnswers(saved)
       return true
     } catch {
-      setAnswers(before)
-      takeAnswers(profileId, before)
+      takeAnswers(profileId, before, { rollback: { optimistic, changes } })
+      if (activeProfileId() !== profileId) return false
+      setAnswers((current) => revertAnswerChanges(current, before, optimistic, changes))
       setProblem(SAVE_FAILED)
       return false
     } finally {
-      setSaving(false)
+      if (seq === saveSeq && activeProfileId() === profileId) setSaving(false)
     }
   }
 

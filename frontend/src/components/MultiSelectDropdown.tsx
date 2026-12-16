@@ -54,10 +54,13 @@ interface PopoverAnchor {
   bottom?: number
   left: number
   minWidth: number
+  maxHeight: number
 }
 
 const EDGE = 8
 const GAP = 6
+const MIN_POPOVER_HEIGHT = 120
+const MAX_POPOVER_HEIGHT = 320
 
 export default function MultiSelectDropdown(props: MultiSelectDropdownProps) {
   const uid = createUniqueId()
@@ -70,11 +73,13 @@ export default function MultiSelectDropdown(props: MultiSelectDropdownProps) {
     top: 0,
     left: EDGE,
     minWidth: 224,
+    maxHeight: MAX_POPOVER_HEIGHT,
   })
 
   let triggerEl: HTMLButtonElement | undefined
   let popoverEl: HTMLDivElement | undefined
   let searchEl: HTMLInputElement | undefined
+  let searchClearEl: HTMLButtonElement | undefined
   let listEl: HTMLDivElement | undefined
   let openedAt = { top: 0, left: 0 }
 
@@ -147,24 +152,42 @@ export default function MultiSelectDropdown(props: MultiSelectDropdownProps) {
     if (!triggerEl) return
     const rect = triggerEl.getBoundingClientRect()
     openedAt = { top: rect.top, left: rect.left }
-    const minWidth = Math.min(Math.max(224, Math.round(rect.width)), window.innerWidth - EDGE * 2)
+    const viewportW = window.visualViewport?.width ?? window.innerWidth
+    const viewportH = window.visualViewport?.height ?? window.innerHeight
+    const minWidth = Math.min(
+      Math.max(224, Math.round(rect.width)),
+      Math.max(160, viewportW - EDGE * 2)
+    )
     const width = popoverEl?.offsetWidth || minWidth
-    const height = popoverEl?.offsetHeight || 260
-    const left = Math.max(EDGE, Math.min(rect.left, window.innerWidth - width - EDGE))
+    const height = Math.min(
+      MAX_POPOVER_HEIGHT,
+      popoverEl?.scrollHeight || popoverEl?.offsetHeight || 260
+    )
+    const left = Math.max(EDGE, Math.min(rect.left, viewportW - width - EDGE))
 
-    const roomBelow = window.innerHeight - rect.bottom - GAP - EDGE
+    const roomBelow = viewportH - rect.bottom - GAP - EDGE
     const roomAbove = rect.top - GAP - EDGE
     if (height > roomBelow && roomAbove > roomBelow) {
+      const maxHeight = Math.max(
+        MIN_POPOVER_HEIGHT,
+        Math.min(MAX_POPOVER_HEIGHT, Math.floor(roomAbove))
+      )
       setAnchor({
-        bottom: window.innerHeight - rect.top + GAP,
+        bottom: Math.max(EDGE, window.innerHeight - rect.top + GAP),
         left,
         minWidth,
+        maxHeight,
       })
     } else {
+      const maxHeight = Math.max(
+        MIN_POPOVER_HEIGHT,
+        Math.min(MAX_POPOVER_HEIGHT, Math.floor(roomBelow))
+      )
       setAnchor({
-        top: rect.bottom + GAP,
+        top: Math.max(EDGE, rect.bottom + GAP),
         left,
         minWidth,
+        maxHeight,
       })
     }
   }
@@ -247,6 +270,9 @@ export default function MultiSelectDropdown(props: MultiSelectDropdownProps) {
 
   const onPopoverKeyDown = (e: KeyboardEvent) => {
     const inSearch = e.target === searchEl
+    const inSearchClear =
+      e.target === searchClearEl ||
+      (e.target instanceof Node && Boolean(searchClearEl?.contains(e.target)))
     switch (e.key) {
       case 'Escape':
         e.preventDefault()
@@ -277,11 +303,13 @@ export default function MultiSelectDropdown(props: MultiSelectDropdownProps) {
         }
         break
       case 'Enter':
-        e.preventDefault()
-        activateEntry(flatEntries()[activeIndex()])
+        if (!inSearchClear) {
+          e.preventDefault()
+          activateEntry(flatEntries()[activeIndex()])
+        }
         break
       case ' ':
-        if (!inSearch) {
+        if (!inSearch && !inSearchClear) {
           e.preventDefault()
           activateEntry(flatEntries()[activeIndex()])
         }
@@ -311,7 +339,7 @@ export default function MultiSelectDropdown(props: MultiSelectDropdownProps) {
       }
     }
 
-    const onMouseDown = (e: MouseEvent) => {
+    const onPointerDown = (e: Event) => {
       const target = e.target as Node | null
       if (!target) return
       if (popoverEl?.contains(target) || triggerEl?.contains(target)) return
@@ -333,19 +361,22 @@ export default function MultiSelectDropdown(props: MultiSelectDropdownProps) {
     }
 
     const onResize = () => {
-      close(false)
+      positionPopover()
     }
 
     document.addEventListener('keydown', onKeyDown)
-    document.addEventListener('mousedown', onMouseDown)
+    document.addEventListener('pointerdown', onPointerDown)
     window.addEventListener('scroll', onScroll, { capture: true, passive: true })
     window.addEventListener('resize', onResize)
+    const vv = window.visualViewport
+    vv?.addEventListener('resize', onResize)
 
     onCleanup(() => {
       document.removeEventListener('keydown', onKeyDown)
-      document.removeEventListener('mousedown', onMouseDown)
+      document.removeEventListener('pointerdown', onPointerDown)
       window.removeEventListener('scroll', onScroll, { capture: true })
       window.removeEventListener('resize', onResize)
+      vv?.removeEventListener('resize', onResize)
     })
   })
 
@@ -409,6 +440,7 @@ export default function MultiSelectDropdown(props: MultiSelectDropdownProps) {
               bottom: anchor().bottom === undefined ? undefined : `${anchor().bottom}px`,
               left: `${anchor().left}px`,
               'min-width': `${anchor().minWidth}px`,
+              'max-height': `${anchor().maxHeight}px`,
             }}
             onKeyDown={onPopoverKeyDown}
           >
@@ -432,6 +464,9 @@ export default function MultiSelectDropdown(props: MultiSelectDropdownProps) {
                 <input
                   ref={searchEl}
                   type="text"
+                  role="combobox"
+                  aria-expanded="true"
+                  aria-autocomplete="list"
                   class={styles.searchInput}
                   placeholder="Filter..."
                   aria-label={`Search ${props.ariaLabel.toLowerCase()}`}
@@ -446,6 +481,7 @@ export default function MultiSelectDropdown(props: MultiSelectDropdownProps) {
                 />
                 <Show when={query().length > 0}>
                   <button
+                    ref={searchClearEl}
                     type="button"
                     class={styles.searchClear}
                     aria-label="Clear search"
@@ -497,6 +533,9 @@ export default function MultiSelectDropdown(props: MultiSelectDropdownProps) {
                   classList={{
                     [styles.optionSelected]: props.selectedIds.length === 0,
                     [styles.optionHighlighted]: activeIndex() === 0,
+                  }}
+                  onMouseDown={(e) => {
+                    e.preventDefault()
                   }}
                   onMouseEnter={() => setActiveIndex(0)}
                   onClick={() => {
@@ -572,6 +611,9 @@ export default function MultiSelectDropdown(props: MultiSelectDropdownProps) {
                           classList={{
                             [styles.optionSelected]: selected(),
                             [styles.optionHighlighted]: highlighted(),
+                          }}
+                          onMouseDown={(e) => {
+                            e.preventDefault()
                           }}
                           onMouseEnter={() => {
                             const i = flatIdx()

@@ -5,9 +5,6 @@
  */
 import type { FreeMoneyAnswer, TenureAnswer } from './answers';
 
-/** Under a question in Your next step and the circle view. */
-export const ASKED_ONCE = 'Asked once. You can change it in Settings, About this space.';
-
 /** An answer that did not save, wherever it was given. */
 export const SAVE_FAILED = "Couldn't save your answer. Try again.";
 
@@ -159,7 +156,3 @@ export function freeMoneyQuestion(region: string): FreeMoneyQuestion | null {
     ? (FREE_MONEY_QUESTIONS[region] ?? null)
     : null;
 }
-
-/** The guidance line: under the questions about money a person might put away, and on each view. */
-export const GUIDANCE_LINE =
-  'Token Circles explains and calculates. It does not give financial advice. For decisions about investments, loans or pensions, talk to a licensed adviser.';
