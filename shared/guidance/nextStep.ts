@@ -5,7 +5,8 @@
  * - **Less than a year on file**: Getting started's first step (shared/orientation.ts), and "Then:"
  *   its next two. The circles are not firm yet, so they name no step (`Placement.next` is null).
  * - **A year on file**: the current circle's first check not met, in the method's order, and
- *   "Then:" the next two not met, crossing into the circles further out.
+ *   "Then:" the next two not met, crossing into the circles further out. The optional free-money
+ *   check is asked once; once answered, whatever the answer, it never holds the step back.
  * - **Every circle reached**: says so, with a link to the circles.
  *
  * A check not known is asked or read again, never advised. The `why` uses the person's own numbers

@@ -72,8 +72,11 @@ const HELD_BACK = [
 /** Dev-only preview strings that must never ship in production builds. */
 const DEV_ONLY = [
   'tc_dev_explore_all_levels',
+  'tc_dev_explore_region',
   'Explore all levels (preview)',
   'Dev preview: exploring all 7 circles',
+  'Exit preview',
+  'Preview mode is active on Progress',
 ]
 
 async function go(page: Page, hash: string): Promise<void> {

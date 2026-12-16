@@ -8,6 +8,7 @@ import {
   exploreLevelsAvailable,
   setExploreAllLevels,
 } from '../../core/guidanceExplore'
+import { activeIsReadOnly } from '../../core/profileAccess'
 import styles from './ExploreLevels.module.css'
 import type { JSX } from 'solid-js'
 
@@ -18,7 +19,7 @@ export function ExploreLevelsToggle(): JSX.Element {
   const hintId = `${id}-hint`
 
   return (
-    <Show when={exploreLevelsAvailable()}>
+    <Show when={exploreLevelsAvailable() && !activeIsReadOnly()}>
       <div class={styles.settingsCard} data-test-id="explore-all-levels-card">
         <div class={styles.settingsRow}>
           <div class={styles.settingsCopy}>
