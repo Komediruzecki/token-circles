@@ -53,6 +53,9 @@ export default function WealthView(props: WealthViewProps) {
     gatedSource('dashboard', () => ({
       pv: state.profileVersion,
       v: entityVersion('accounts'),
+      // The profile list can land after a read was refused: once it says the profile is shared as
+      // totals only, read again (which asks for nothing), so the refusal gives way to the note.
+      to: activeIsTotalsOnly(),
     })),
     async () => {
       if (activeIsTotalsOnly()) return [] as Models.Account[]
@@ -65,6 +68,7 @@ export default function WealthView(props: WealthViewProps) {
     gatedSource('dashboard', () => ({
       pv: state.profileVersion,
       v: entityVersion('portfolio'),
+      to: activeIsTotalsOnly(),
     })),
     async () => {
       if (activeIsTotalsOnly()) return [] as Holding[]

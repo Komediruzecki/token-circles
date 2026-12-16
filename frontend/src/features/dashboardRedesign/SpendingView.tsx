@@ -76,6 +76,9 @@ export default function SpendingView(props: SpendingViewProps) {
       month: props.month,
       pv: state.profileVersion,
       v: entityVersion('budgets'),
+      // The profile list can land after a read was refused: once it says the profile is shared as
+      // totals only, read again (which asks for nothing), so the refusal gives way to the note.
+      to: activeIsTotalsOnly(),
     })),
     async ({ year, month }) => {
       if (activeIsTotalsOnly()) return [] as BudgetSummaryRow[]
@@ -452,7 +455,7 @@ export default function SpendingView(props: SpendingViewProps) {
         title="Expense entries"
         sentence={`Recent expenses in ${props.periodLabel}.`}
         loading={props.loadingMetrics}
-        empty={!props.loadingMetrics && expenseEntries().length === 0}
+        empty={!props.loadingMetrics && !activeIsTotalsOnly() && expenseEntries().length === 0}
         emptyMessage={`No expenses recorded in ${props.periodLabel} yet.`}
         testId="spending-entries"
         class={styles.entriesCol}
