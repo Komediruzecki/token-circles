@@ -515,6 +515,28 @@
 }
 
 @media (max-width: 768px), (pointer: coarse) {
+  /* A 44 px tall slider whose visible track stays 6 px. */
+  .rangeInput {
+    height: 44px;
+    background: transparent;
+  }
+
+  .rangeInput::-webkit-slider-runnable-track {
+    height: 6px;
+    border-radius: 999px;
+    background: var(--budget-bar-bg);
+  }
+
+  .rangeInput::-webkit-slider-thumb {
+    margin-top: -5px;
+  }
+
+  .rangeInput::-moz-range-track {
+    height: 6px;
+    border-radius: 999px;
+    background: var(--budget-bar-bg);
+  }
+
   .numInput {
     font-size: 16px;
     min-height: 44px;

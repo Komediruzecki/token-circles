@@ -8,6 +8,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import {
+  chartGoalName,
   goalPercent,
   goalsSummary,
   isGoalActive,
@@ -356,5 +357,15 @@ describe('several goals', () => {
       totalMonthly: 0,
       overallPct: 50,
     })
+  })
+})
+
+describe('chartGoalName', () => {
+  it('keeps a short name and cuts a long one to 24 characters with an ellipsis', () => {
+    expect(chartGoalName('New laptop')).toBe('New laptop')
+    const long = chartGoalName('Sailboat'.repeat(12))
+    expect(Array.from(long)).toHaveLength(24)
+    expect(long.endsWith('\u2026')).toBe(true)
+    expect(chartGoalName('x'.repeat(24))).toBe('x'.repeat(24))
   })
 })

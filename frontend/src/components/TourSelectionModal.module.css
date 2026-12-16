@@ -174,7 +174,7 @@
 
 .progressRingNum {
   position: absolute;
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 600;
   color: var(--text);
   font-variant-numeric: tabular-nums;
@@ -395,7 +395,7 @@
 }
 
 .chapterTag {
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -523,7 +523,7 @@
 }
 
 .tourBadge {
-  font-size: 10.5px;
+  font-size: 12px;
   font-weight: 500;
   line-height: 1.2;
   color: var(--text-secondary);
@@ -756,7 +756,7 @@
 }
 
 .guideTime {
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--text-secondary);
   white-space: nowrap;
 }
@@ -1074,8 +1074,8 @@
 }
 
 .mobileTabsWrap .tabPill {
-  height: 36px;
-  line-height: 36px;
+  height: 44px;
+  line-height: 44px;
   text-align: center;
 }
 
@@ -1103,7 +1103,7 @@
 }
 
 .mobileNextEyebrow {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
   color: var(--text-secondary);
 }
@@ -1163,7 +1163,7 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  font-size: 10.5px;
+  font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -1314,7 +1314,7 @@
   background: var(--bg-secondary);
   color: var(--text-secondary);
   font-family: inherit;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
   line-height: 1.2;
   cursor: pointer;
@@ -1446,9 +1446,26 @@
     height: 44px;
   }
 
+  /* Phone targets are 44 px both ways (compact-ui CUI-TAP-01). */
   .primaryPill,
-  .secondaryPill {
-    min-height: 40px;
+  .secondaryPill,
+  .secondaryPillSmall,
+  .ghostPill,
+  .guideLinkChip {
+    height: auto;
+    min-height: 44px;
+  }
+
+  .tabPill {
+    height: 44px;
+    line-height: 44px;
+  }
+
+  .mobileGuideChip,
+  .inlineLinkBtn {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
   }
 
   .detailBackBtn,
@@ -1467,7 +1484,7 @@
   }
 
   .resetBtn {
-    min-height: 40px;
+    min-height: 44px;
   }
 }
 

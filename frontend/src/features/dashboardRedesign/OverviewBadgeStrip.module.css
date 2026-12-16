@@ -64,7 +64,7 @@
 
 .streakUnit {
   font-family: var(--font-inter);
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 500;
   line-height: 1;
   color: var(--text-secondary);
@@ -131,14 +131,14 @@
   -webkit-box-orient: vertical;
   max-width: 100%;
   overflow: hidden;
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 500;
   line-height: 1.25;
   color: var(--text-primary, var(--text));
 }
 
 .badgeDate {
-  font-size: 10.5px;
+  font-size: 12px;
   line-height: 1.2;
   color: var(--text-secondary);
   font-variant-numeric: tabular-nums;

@@ -144,7 +144,7 @@
   border-radius: 999px;
   background: var(--primary);
   color: var(--on-primary);
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 600;
   display: inline-flex;
   align-items: center;
@@ -576,7 +576,7 @@
 }
 
 .recurringFreq {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   padding: 2px 7px;
   border-radius: 999px;
@@ -980,7 +980,7 @@
   border: 1px solid var(--border);
   background: var(--bg-secondary);
   color: var(--text-secondary);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
   white-space: nowrap;
   max-width: 130px;
@@ -1005,7 +1005,7 @@
   background: var(--bg-secondary);
   color: var(--primary-text);
   font-family: inherit;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
   cursor: pointer;
   white-space: nowrap;
@@ -1030,7 +1030,7 @@
   border: 1px solid var(--border);
   background: var(--bg-secondary);
   color: var(--text-secondary);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
   white-space: nowrap;
   flex-shrink: 0;
@@ -1094,7 +1094,7 @@
 }
 
 .amtFx {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -1801,7 +1801,7 @@ select.fieldControl {
 }
 
 .pickerChipMeta {
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 500;
   color: var(--text-secondary);
   flex-shrink: 0;
@@ -2094,7 +2094,7 @@ select.fieldControl {
 
 /* Filter sheet tools section */
 .sheetSectionLabel {
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -2167,7 +2167,7 @@ select.fieldControl {
 }
 
 .receiptMetaLabel {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-secondary);
   text-transform: uppercase;
   letter-spacing: 0.04em;

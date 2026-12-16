@@ -375,10 +375,12 @@ export default function RetirementRedesign() {
   // SVG layout (1:1 dedicated phone viewBox when narrow so labels stay >= 12px)
   const svgGeom = createMemo(() => {
     const phone = isNarrowChart()
-    const W = phone ? 338 : 680
+    // The phone drawing is about as wide as it draws (300 units in ~310 px), so 12-unit labels
+    // stay 12 px or more on screen.
+    const W = phone ? 300 : 680
     const H = phone ? 236 : 264
     const pad = phone
-      ? { top: 26, right: 64, bottom: 30, left: 48 }
+      ? { top: 26, right: 58, bottom: 30, left: 44 }
       : { top: 26, right: 86, bottom: 30, left: 58 }
     const pw = W - pad.left - pad.right
     const ph = H - pad.top - pad.bottom
