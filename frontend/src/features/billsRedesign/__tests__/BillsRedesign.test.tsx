@@ -59,7 +59,23 @@ import { __resetDataVersionsForTest } from '../../../core/dataVersions'
 import { BRANDS, matchBrand } from '../../subscriptionBrands'
 import BillsRedesign from '../BillsRedesign'
 import { clusterRecurringItems, compactDueWords, findSoonestUnpaid } from '../clusterRecurringItems'
+import {
+  clusterPos,
+  clusterRadius,
+  layoutSatelliteLabels,
+  ORBIT_CORE_R,
+  ORBIT_CX,
+  ORBIT_CY,
+  ORBIT_SAT_DISC_R,
+  ORBIT_SAT_R,
+  ORBIT_VIEW_H,
+  ORBIT_VIEW_W,
+  rectOverlapsCircle,
+  rectsOverlap,
+  satelliteStepDeg,
+} from '../RecurringOrbit'
 import type { RecurringRecord } from '../clusterRecurringItems'
+import type { ObstacleCircle, SatelliteLayoutInput } from '../RecurringOrbit'
 
 function hexToRgb(hex: string): [number, number, number] {
   const clean = hex.replace('#', '')
@@ -257,6 +273,107 @@ describe('clusterRecurringItems pure clustering and single-warm-item rules', () 
   })
 })
 
+describe('RecurringOrbit collision-free satellite label layout', () => {
+  const sampleSubSpecs = [
+    { key: 'icloud', name: 'iCloud+', meta: '€3/mo · 5d overdue' },
+    { key: 'resend', name: 'Resend', meta: '€20/mo · 2d overdue' },
+    { key: 'suno', name: 'Suno', meta: '€11/mo · 7d overdue' },
+    { key: 'soundverse', name: 'SoundVerse', meta: '€11/mo · 3d overdue' },
+    { key: 'elevenlabs', name: 'ElevenLabs', meta: '€22/mo · Due in 4d' },
+    { key: 'more', name: '+3 more', meta: 'View in list' },
+  ] as const
+
+  function buildScenario(clusterAngleDeg: number, slotCount: number) {
+    const stepDeg = satelliteStepDeg(slotCount)
+    const startDeg = clusterAngleDeg - ((slotCount - 1) * stepDeg) / 2
+    const inputs: SatelliteLayoutInput[] = Array.from({ length: slotCount }, (_, idx) => {
+      const sDeg = startDeg + idx * stepDeg
+      const sRad = (sDeg * Math.PI) / 180
+      const spec = sampleSubSpecs[idx]!
+      return {
+        key: spec.key,
+        angleDeg: sDeg,
+        sx: ORBIT_CX + Math.cos(sRad) * ORBIT_SAT_R,
+        sy: ORBIT_CY + Math.sin(sRad) * ORBIT_SAT_R,
+        name: spec.name,
+        meta: spec.meta,
+      }
+    })
+    const pentagonAngles = [-90, -18, 54, 126, 198]
+    const clusterAngles = pentagonAngles.includes(clusterAngleDeg)
+      ? pentagonAngles
+      : [clusterAngleDeg, clusterAngleDeg + 90, clusterAngleDeg + 180, clusterAngleDeg + 270]
+    const obstacles: ObstacleCircle[] = [
+      { cx: ORBIT_CX, cy: ORBIT_CY, r: ORBIT_CORE_R + 4 },
+      ...clusterAngles.map((deg, idx) => {
+        const pos = clusterPos(deg)
+        return { cx: pos.x, cy: pos.y, r: clusterRadius(idx === 0 ? 120 : 40, 120) + 3 }
+      }),
+      ...inputs.map((inp) => ({ cx: inp.sx, cy: inp.sy, r: ORBIT_SAT_DISC_R + 3 })),
+    ]
+    return { inputs, obstacles }
+  }
+
+  it('produces zero pairwise label overlaps, zero disc overlaps, and zero viewBox clips across 1..6 satellites at all cluster angles', () => {
+    const testAngles = [-90, 90, 0, 180, -18, 54, 126, 198]
+    for (const angle of testAngles) {
+      for (let count = 1; count <= 6; count++) {
+        const { inputs, obstacles } = buildScenario(angle, count)
+        const placed = layoutSatelliteLabels(inputs, obstacles)
+        expect(placed, `angle=${angle} count=${count}`).toHaveLength(count)
+
+        const visible = placed.filter((p) => p.showLabel && p.bounds !== null)
+        // Every standard 1..6 configuration keeps all labels visible with zero overlaps.
+        expect(visible.length, `angle=${angle} count=${count} visible`).toBe(count)
+
+        for (const p of visible) {
+          const b = p.bounds!
+          expect(b.left, `${angle}/${count}/${p.key} left`).toBeGreaterThanOrEqual(0)
+          expect(b.right, `${angle}/${count}/${p.key} right`).toBeLessThanOrEqual(ORBIT_VIEW_W)
+          expect(b.top, `${angle}/${count}/${p.key} top`).toBeGreaterThanOrEqual(0)
+          expect(b.bottom, `${angle}/${count}/${p.key} bottom`).toBeLessThanOrEqual(ORBIT_VIEW_H)
+          for (const obs of obstacles) {
+            expect(
+              rectOverlapsCircle(b, obs),
+              `${angle}/${count}/${p.key} overlaps obstacle (${obs.cx.toFixed(1)},${obs.cy.toFixed(1)})`
+            ).toBe(false)
+          }
+        }
+
+        for (let i = 0; i < visible.length; i++) {
+          for (let j = i + 1; j < visible.length; j++) {
+            expect(
+              rectsOverlap(visible[i]!.bounds!, visible[j]!.bounds!),
+              `${angle}/${count}: ${visible[i]!.key} overlaps ${visible[j]!.key}`
+            ).toBe(false)
+          }
+        }
+      }
+    }
+  })
+
+  it('splits the top 6-satellite Subscriptions fan cleanly outward (Suno left, SoundVerse right)', () => {
+    const { inputs, obstacles } = buildScenario(-90, 6)
+    const placed = layoutSatelliteLabels(inputs, obstacles)
+    const suno = placed.find((p) => p.key === 'suno')!
+    const soundverse = placed.find((p) => p.key === 'soundverse')!
+    expect(suno.anchor).toBe('end')
+    expect(soundverse.anchor).toBe('start')
+    expect(suno.bounds!.right).toBeLessThan(soundverse.bounds!.left)
+  })
+
+  it('gracefully hides a label via occlusion guard when an extreme obstacle blocks every placement', () => {
+    const { inputs, obstacles } = buildScenario(-90, 2)
+    // Add a giant synthetic obstacle covering the entire left label zone
+    const blocked: ObstacleCircle[] = [...obstacles, { cx: 180, cy: 100, r: 160 }]
+    const placed = layoutSatelliteLabels(inputs, blocked)
+    expect(placed[0]!.showLabel).toBe(false)
+    expect(placed[0]!.bounds).toBeNull()
+    expect(placed[1]!.showLabel).toBe(true)
+    expect(placed[1]!.bounds).not.toBeNull()
+  })
+})
+
 describe('BillsRedesign component integration', () => {
   let host: HTMLDivElement
   let dispose: (() => void) | undefined
@@ -393,6 +510,15 @@ describe('BillsRedesign component integration', () => {
       expect(host.querySelector('[data-test-id="orbit-satellite-10"]')).not.toBeNull()
       expect(host.querySelectorAll('[data-test-id="recurring-row"]').length).toBe(1)
     })
+
+    // Focusing/hovering a satellite live-updates the center core readout with that item
+    const sat10 = host.querySelector<SVGGElement>('[data-test-id="orbit-satellite-10"]')!
+    sat10.dispatchEvent(new FocusEvent('focus'))
+    expect(host.querySelector('[data-test-id="orbit-core-label"]')?.textContent).toBe(
+      'APPLE ICLOUD+'
+    )
+    sat10.dispatchEvent(new FocusEvent('blur'))
+    expect(host.querySelector('[data-test-id="orbit-core-label"]')?.textContent).toBe('CLOUD')
 
     // Clicking row opens RecurringDetailDrawer
     ;(host.querySelector('[data-test-id="recurring-row-name"]') as HTMLButtonElement).click()
