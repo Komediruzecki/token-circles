@@ -319,6 +319,8 @@ export default function Turnstile(props: {
           display: 'flex',
           'justify-content': 'center',
           width: props.size === 'flexible' ? '100%' : undefined,
+          'max-width': '100%',
+          'min-width': '0',
           margin: props.appearance === 'interaction-only' ? '0' : '4px 0 12px',
         }}
       />
