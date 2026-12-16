@@ -255,6 +255,11 @@ const routes: RouteDef[] = [
       DELETE: (ctx) => h.categoriesDelete(ctx.params),
     }),
   },
+  {
+    pattern: /^\/categories\/(\d+)\/person-rows$/,
+    methods: ['GET'],
+    handler: dispatch({ GET: (ctx) => h.categoriesPersonRows(ctx.params) }),
+  },
 
   // ── Accounts ──
   {

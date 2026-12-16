@@ -45,6 +45,7 @@ export {
   categoriesDelete,
   categoriesGet,
   categoriesList,
+  categoriesPersonRows,
   categoriesUpdate,
 } from './handlers/categories'
 

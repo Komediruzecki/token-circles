@@ -138,6 +138,27 @@ export async function categoriesUpdate(
   return ok()
 }
 
+/**
+ * How many rows of the category name a person: what turning off "Holds money lent or borrowed"
+ * clears the person on. The Categories page asks before that save when this is more than 0. The
+ * Worker counts the same rows (worker/src/routes/categories.ts).
+ */
+export async function categoriesPersonRows(params: Record<string, string>): Promise<Response> {
+  const id = idParam(params)
+  const current = await currentProfileRecord('categories', id)
+  if (!current) return notFound('Category')
+  const db = await getDB()
+  const rows = (await db.getAllFromIndex(
+    'transactions',
+    'by_profile',
+    current.profile_id
+  )) as Array<Record<string, unknown>>
+  const count = rows.filter(
+    (row) => Number(row.category_id) === id && row.person_id !== null && row.person_id !== undefined
+  ).length
+  return json({ count })
+}
+
 export async function categoriesDelete(params: Record<string, string>): Promise<Response> {
   const id = idParam(params)
   if (!(await currentProfileRecord('categories', id))) return notFound('Category')
