@@ -8,6 +8,7 @@ import { FORGOT_PASSWORD, hashRouteName } from '../core/hashRoute'
 import { afterHistoryStep, createHistoryStep } from '../core/historyStep'
 import { clearLocalSetupPending } from '../core/onboardingFlag'
 import { setStorageMode } from '../core/storage/storageFactory'
+import { useVisualViewportHeight } from '../core/visualViewport'
 import {
   conditionalMediationAvailable,
   markPasskeyNudgeAfterLogin,
@@ -58,6 +59,7 @@ function reloadPage() {
 const CONFIRM_BY_SIGNING_IN = 'Sign in to confirm your address.'
 
 export default function LoginScreen() {
+  useVisualViewportHeight(() => true)
   // #forgot-password opens the screen on the form that sends a reset link: the Reset password
   // button of the "already has an account" mail links there.
   const forgotInHash = () => hashRouteName(window.location.hash) === FORGOT_PASSWORD

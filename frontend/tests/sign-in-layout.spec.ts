@@ -57,9 +57,39 @@ const VIEWPORTS: readonly ViewportCase[] = [
     checkReachFooterByScroll: false,
   },
   {
+    name: '844x390',
+    width: 844,
+    height: 390,
+    isMobile: true,
+    hasTouch: true,
+    zeroScrollNoBox: false,
+    checkSubmitWithBox: false,
+    checkReachFooterByScroll: true,
+  },
+  {
     name: '740x360',
     width: 740,
     height: 360,
+    isMobile: true,
+    hasTouch: true,
+    zeroScrollNoBox: false,
+    checkSubmitWithBox: false,
+    checkReachFooterByScroll: true,
+  },
+  {
+    name: '390x360-keyboard',
+    width: 390,
+    height: 360,
+    isMobile: true,
+    hasTouch: true,
+    zeroScrollNoBox: false,
+    checkSubmitWithBox: false,
+    checkReachFooterByScroll: true,
+  },
+  {
+    name: '360x340-keyboard',
+    width: 360,
+    height: 340,
     isMobile: true,
     hasTouch: true,
     zeroScrollNoBox: false,
@@ -103,8 +133,8 @@ async function setCaptchaBox(page: Page, present: boolean): Promise<void> {
     const box = document.createElement('div')
     box.setAttribute('data-test-id', 'e2e-captcha-box')
     box.style.height = '65px'
-    box.style.width = '100%'
-    box.style.maxWidth = '300px'
+    box.style.width = '300px'
+    box.style.minWidth = '300px'
     box.style.margin = '0 auto 8px'
     slot.appendChild(box)
   }, present)
@@ -199,6 +229,7 @@ async function assertLayoutInvariants(
       docScrollWidth: document.scrollingElement!.scrollWidth,
       cardScrollWidth: card.scrollWidth,
       cardClientWidth: card.clientWidth,
+      cardDisplay: getComputedStyle(card).display,
       aboveZero,
       unreachable,
       undersized,
@@ -247,7 +278,11 @@ async function assertLayoutInvariants(
     }
   }
 
-  // 5. No sideways scroll on document or card.
+  // 5. No sideways scroll on document or card, and portrait phones (even with software keyboard
+  //    open where width > height) never switch into the two-column landscape grid.
+  if (vp.width <= 620) {
+    expect(metrics.cardDisplay, `${label}: portrait phone stays single-column`).not.toBe('grid')
+  }
   expect(metrics.docScrollWidth, `${label}: no document sideways scroll`).toBeLessThanOrEqual(
     metrics.innerWidth
   )

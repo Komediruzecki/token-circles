@@ -375,11 +375,15 @@ describe('sign-in and captcha stylesheet rules', () => {
 
     expect(screenCss).toContain('@media (max-height: 560px)')
     expect(screenCss).toContain('@media (max-width: 620px)')
-    expect(screenCss).toContain('@media (max-height: 520px) and (orientation: landscape)')
+    expect(screenCss).toContain(
+      '@media (min-width: 660px) and (max-height: 520px) and (orientation: landscape)'
+    )
+    expect(screenCss).not.toContain('@media (max-height: 520px) and (orientation: landscape)')
 
     expect(captchaCss).toContain('position: fixed')
     expect(captchaCss).toContain('inset-inline: 0')
     expect(captchaCss).toContain('bottom: 0')
+    expect(captchaCss).toContain('bottom: var(--vvb, 0px)')
     expect(captchaCss).toContain('border: 1px solid var(--border-floating)')
     expect(captchaCss).toContain('border-inline: 0')
     expect(captchaCss).toContain('border-bottom: 0')
