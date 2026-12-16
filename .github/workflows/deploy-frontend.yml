@@ -1,10 +1,10 @@
 name: Deploy Frontend
 
 # Frontend vite app -> Cloudflare Worker (static assets, SPA).
-#   push main          -> dev   (dev.tokencircles.com, built with --mode dev / .env.dev)
-#   tag  v*            -> prod  (app.tokencircles.com)
-#   pull_request       -> preview (versioned wrangler upload)
-#   workflow_dispatch  -> choose dev | prod
+#   push main                    -> dev     (dev.tokencircles.com, built with --mode dev / .env.dev)
+#   workflow_call (release-prod) -> prod    (tokencircles.com, triggered by v* tags after worker deploy)
+#   pull_request                 -> preview (versioned wrangler upload)
+#   workflow_dispatch            -> choose dev | prod
 #
 # IMPORTANT: disable Cloudflare "Workers Builds" for this project. The prod deploy here
 # targets the same `finance-manager` worker that Workers Builds auto-deploys, so leaving
@@ -14,7 +14,6 @@ name: Deploy Frontend
 on:
   push:
     branches: [main]
-    tags: ['v*']
   pull_request:
     types: [opened, synchronize, reopened]
   workflow_dispatch:
@@ -25,6 +24,17 @@ on:
         default: 'dev'
         type: choice
         options: [dev, prod]
+  workflow_call:
+    inputs:
+      environment:
+        description: 'Environment to deploy to'
+        required: true
+        type: string
+    secrets:
+      CLOUDFLARE_API_TOKEN:
+        required: false
+      CLOUDFLARE_ACCOUNT_ID:
+        required: false
 
 permissions:
   contents: read
@@ -34,6 +44,10 @@ jobs:
   deploy-frontend:
     name: Build & Deploy Frontend
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    concurrency:
+      group: deploy-frontend-${{ github.event.pull_request.number || inputs.environment || 'dev' }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     env:
       DEPLOY_ENABLED: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}
     steps:
@@ -46,17 +60,31 @@ jobs:
 
       - name: Resolve environment
         id: env
+        env:
+          INPUT_ENV: ${{ inputs.environment }}
+          EVENT_NAME: ${{ github.event_name }}
         run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            ENV="${{ github.event.inputs.environment }}"
-          elif [[ "${{ github.ref }}" == refs/tags/v* ]]; then
-            ENV="prod"
-          elif [ "${{ github.event_name }}" = "pull_request" ]; then
+          if [ -n "$INPUT_ENV" ]; then
+            ENV="$INPUT_ENV"
+          elif [ "$EVENT_NAME" = "pull_request" ]; then
             ENV="preview"
+          elif [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            ENV="prod"
           else
             ENV="dev"
           fi
+          if [ "$ENV" != "dev" ] && [ "$ENV" != "prod" ] && [ "$ENV" != "preview" ]; then
+            echo "Invalid target environment: $ENV (expected dev, prod, or preview)." >&2
+            exit 1
+          fi
           echo "env=$ENV" >> "$GITHUB_OUTPUT"
+          if [ "$ENV" = "prod" ]; then
+            echo "app_url=https://tokencircles.com" >> "$GITHUB_OUTPUT"
+          elif [ "$ENV" = "dev" ]; then
+            echo "app_url=https://dev.tokencircles.com" >> "$GITHUB_OUTPUT"
+          else
+            echo "app_url=" >> "$GITHUB_OUTPUT"
+          fi
           echo "Deploying frontend to: $ENV"
 
       - name: Setup pnpm
@@ -74,18 +102,64 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Build (${{ steps.env.outputs.env }})
+        env:
+          DEPLOY_ENV: ${{ steps.env.outputs.env }}
         run: |
-          if [ "${{ steps.env.outputs.env }}" = "prod" ]; then
+          if [ "$DEPLOY_ENV" = "prod" ]; then
             pnpm -C frontend run build
           else
             pnpm -C frontend run build:dev
           fi
 
       - name: Verify build output
-        run: test -f frontend/dist/index.html
+        id: build_verify
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f frontend/dist/index.html
+          test -f frontend/dist/version.json
+          ls frontend/dist/assets/*.js >/dev/null 2>&1
+          ls frontend/dist/assets/*.css >/dev/null 2>&1
+          expected_sha=$(git rev-parse --short HEAD)
+          built_sha=$(jq -r '.gitSha // empty' frontend/dist/version.json)
+          built_version=$(jq -r '.version // empty' frontend/dist/version.json)
+          if [ -z "$built_sha" ] || [ "$built_sha" != "$expected_sha" ] || [[ "${GITHUB_SHA}" != "${built_sha}"* ]]; then
+            echo "Built frontend/dist/version.json gitSha (${built_sha:-empty}) does not match HEAD (${expected_sha} / ${GITHUB_SHA})." >&2
+            exit 1
+          fi
+          echo "expected_sha=${built_sha}" >> "$GITHUB_OUTPUT"
+          echo "expected_version=${built_version}" >> "$GITHUB_OUTPUT"
+          echo "Build artifacts verified (version=${built_version}, gitSha=${built_sha})"
+
+      # GitHub can deliver push webhooks to main out of order, or a newer commit can land while
+      # this build runs. Never let an older commit overwrite dev.tokencircles.com after main moved ahead.
+      - name: Guard against stale dev deploy
+        id: dev_freshness
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.env.outputs.env == 'dev'
+        shell: bash
+        run: |
+          set -euo pipefail
+          latest_main="$(git ls-remote origin refs/heads/main | awk '$2 == "refs/heads/main" { print $1; exit }')"
+          current_sha="$(git rev-parse HEAD)"
+          if [ -z "$latest_main" ]; then
+            echo "Could not resolve refs/heads/main from origin." >&2
+            exit 1
+          fi
+          if [ "$current_sha" != "$latest_main" ]; then
+            echo "Skipping stale dev deploy: HEAD ($current_sha) is behind origin/main ($latest_main)."
+            echo "deploy=false" >> "$GITHUB_OUTPUT"
+            {
+              echo "### Skipped stale dev deploy"
+              echo
+              echo "- Checked-out commit: \`${current_sha}\`"
+              echo "- Current \`origin/main\`: \`${latest_main}\`"
+            } >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Deploy (${{ steps.env.outputs.env }})
-        if: env.DEPLOY_ENABLED == 'true' && steps.env.outputs.env != 'preview'
+        if: env.DEPLOY_ENABLED == 'true' && steps.env.outputs.env != 'preview' && steps.dev_freshness.outputs.deploy != 'false'
         uses: cloudflare/wrangler-action@v4
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -93,9 +167,74 @@ jobs:
           workingDirectory: frontend
           command: deploy --env ${{ steps.env.outputs.env }}
           packageManager: pnpm
-          # wrangler-action@v3 installs an old default wrangler that errors "Missing entry-point"
-          # on this assets-only Worker (no `main`). Pin a current 4.x that supports it.
-          wranglerVersion: '4.106.0'
+          # Align with worker/package.json (wrangler 4.126.0) so frontend and worker deploys
+          # run on the exact same Cloudflare CLI toolchain.
+          wranglerVersion: '4.126.0'
+
+      - name: Verify live frontend (${{ steps.env.outputs.env }})
+        if: env.DEPLOY_ENABLED == 'true' && steps.env.outputs.env != 'preview' && steps.dev_freshness.outputs.deploy != 'false'
+        shell: bash
+        env:
+          APP_URL: ${{ steps.env.outputs.app_url }}
+          EXPECTED_SHA: ${{ steps.build_verify.outputs.expected_sha }}
+        run: |
+          set -euo pipefail
+          version_url="${APP_URL}/version.json"
+          root_url="${APP_URL}/"
+          hdr_file="$(mktemp)"
+          trap 'rm -f "$hdr_file"' EXIT
+
+          # Retry briefly so Cloudflare edge propagation settles before failing on gitSha mismatch.
+          matched=false
+          live_version=""
+          live_sha=""
+          for attempt in 1 2 3 4 5 6; do
+            if ! version_json=$(curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 3 "$version_url"); then
+              status=$(curl --silent --show-error -D "$hdr_file" -o /dev/null -w '%{http_code}' "$version_url" || true)
+              if [ "$status" = "403" ] && grep -qi '^cf-mitigated:.*challenge' "$hdr_file"; then
+                echo "::warning title=Cloudflare WAF challenged runner IP::Public /version.json probe returned HTTP 403 (cf-mitigated: challenge); skipping public probe."
+                exit 0
+              fi
+              echo "Live version.json probe failed for ${version_url} (HTTP ${status:-unknown})." >&2
+              exit 1
+            fi
+
+            live_sha=$(printf '%s' "$version_json" | jq -r '.gitSha // empty')
+            live_version=$(printf '%s' "$version_json" | jq -r '.version // empty')
+            if [ -n "$live_sha" ] && [ "$live_sha" = "$EXPECTED_SHA" ] && [[ "${GITHUB_SHA}" == "${live_sha}"* ]]; then
+              matched=true
+              break
+            fi
+
+            if [ "$attempt" -lt 6 ]; then
+              echo "Attempt ${attempt}/6: ${version_url} returned gitSha=${live_sha:-empty}, waiting for ${EXPECTED_SHA}..."
+              sleep 3
+            fi
+          done
+
+          if [ "$matched" != "true" ]; then
+            echo "Live ${version_url} gitSha (${live_sha:-empty}) did not converge to expected ${EXPECTED_SHA} (${GITHUB_SHA})." >&2
+            exit 1
+          fi
+
+          if ! curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 3 -o /dev/null "$root_url"; then
+            status=$(curl --silent --show-error -D "$hdr_file" -o /dev/null -w '%{http_code}' "$root_url" || true)
+            if [ "$status" = "403" ] && grep -qi '^cf-mitigated:.*challenge' "$hdr_file"; then
+              echo "::warning title=Cloudflare WAF challenged runner IP::Public root probe returned HTTP 403 (cf-mitigated: challenge); skipping root probe."
+              exit 0
+            fi
+            echo "Live root probe failed for ${root_url} (HTTP ${status:-unknown})." >&2
+            exit 1
+          fi
+
+          echo "Verified live frontend at ${APP_URL} (version=${live_version}, gitSha=${live_sha})"
+          {
+            echo "### Live frontend verification"
+            echo
+            echo "- URL: \`${APP_URL}\`"
+            echo "- Version: \`${live_version}\`"
+            echo "- Commit: \`${live_sha}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
 
       # Uploads a new *version* of the finance-manager-preview Worker and captures
       # its unique, immutable preview URL. Unlike `deploy` (which always
@@ -111,23 +250,23 @@ jobs:
         working-directory: frontend
         run: |
           set -o pipefail
-          
+
           # Attempt version upload
           UPLOAD_SUCCESS=true
-          npx wrangler@4.106.0 versions upload --env preview 2>&1 | tee upload.log || UPLOAD_SUCCESS=false
-          
+          npx wrangler@4.126.0 versions upload --env preview 2>&1 | tee upload.log || UPLOAD_SUCCESS=false
+
           if [ "$UPLOAD_SUCCESS" = "false" ]; then
             if grep -qE "does not yet exist|deploy command first" upload.log; then
               echo "Worker finance-manager-preview does not exist yet. Running deploy first to initialize it..."
-              npx wrangler@4.106.0 deploy --env preview
+              npx wrangler@4.126.0 deploy --env preview
               echo "Retrying version upload..."
-              npx wrangler@4.106.0 versions upload --env preview 2>&1 | tee upload.log
+              npx wrangler@4.126.0 versions upload --env preview 2>&1 | tee upload.log
             else
               echo "Wrangler upload failed with an unrelated error."
               exit 1
             fi
           fi
-          
+
           # Prefer the explicit "Version Preview URL" line; fall back to any
           # workers.dev URL in the output.
           url=$(grep -iE 'preview url' upload.log \
@@ -142,34 +281,38 @@ jobs:
       - name: Post Preview Link
         if: env.DEPLOY_ENABLED == 'true' && steps.env.outputs.env == 'preview' && steps.deploy-preview.outputs.deployment-url != ''
         uses: actions/github-script@v9
+        env:
+          PREVIEW_URL: ${{ steps.deploy-preview.outputs.deployment-url }}
         with:
           script: |
             const fs = require('fs');
             const path = require('path');
-            
+
             const templatePath = path.join(process.env.GITHUB_WORKSPACE, '.github/workflows/pr-deployment-table.md');
             let body = fs.readFileSync(templatePath, 'utf8');
-            
-            const url = '${{ steps.deploy-preview.outputs.deployment-url }}';
+
+            const url = process.env.PREVIEW_URL;
             const commit = context.sha.substring(0, 7);
-            const commitUrl = `${context.server_url}/${context.repo.owner}/${context.repo.repo}/commit/${context.sha}`;
-            const logsUrl = `${context.server_url}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+            // Context uses camelCase; `server_url` is undefined and rendered
+            // literal "undefined/..." links in the PR comment.
+            const commitUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/commit/${context.sha}`;
+            const logsUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
             const updated = new Date().toUTCString();
-            
+
             body = body
               .replace('LOGS_URL', logsUrl)
               .replace('COMMIT_SHA', commit)
               .replace('COMMIT_URL', commitUrl)
               .replace('PREVIEW_URL', url)
               .replace('UPDATED_TIME', updated);
-            
+
             const { data: comments } = await github.rest.issues.listComments({
               owner: context.repo.owner,
               repo: context.repo.repo,
               issue_number: context.issue.number,
             });
 
-            const botComment = comments.find(comment => 
+            const botComment = comments.find(comment =>
               comment.user.type === 'Bot' && comment.body.includes('Deploying with Cloudflare Workers')
             );
 

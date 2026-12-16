@@ -1,0 +1,42 @@
+name: Release Production
+
+# Coordinated production release: the API Worker (prod secret presence check, validated D1 Time
+# Travel bookmark, verified Cloudflare-internal standby D1 clone, D1 migrations, deploy, and live
+# /api/health probe) MUST complete before the Frontend deploys to tokencircles.com.
+#   tag  v*            -> prod (automatic)
+#   workflow_dispatch  -> manual coordinated prod release (prefer tagging so version stamps cleanly)
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  # Statically required by GitHub Actions because reusable callee deploy-frontend.yml declares
+  # pull-requests: write for its pull_request preview comment step.
+  pull-requests: write
+
+concurrency:
+  group: release-prod
+  cancel-in-progress: false
+
+jobs:
+  deploy-worker:
+    name: Deploy API Worker (prod)
+    uses: ./.github/workflows/deploy-worker.yml
+    with:
+      environment: prod
+    secrets:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+  deploy-frontend:
+    name: Deploy Frontend (prod)
+    needs: deploy-worker
+    uses: ./.github/workflows/deploy-frontend.yml
+    with:
+      environment: prod
+    secrets:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

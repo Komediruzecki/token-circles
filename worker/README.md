@@ -135,22 +135,36 @@ the session cookie cross-subdomain via `COOKIE_DOMAIN`. Full account/domain/D1 r
 
 ### CI deploys (GitHub Actions)
 
-`.github/workflows/deploy-worker.yml` (this worker) and `deploy-frontend.yml` (the app) mirror
-the mercurypitch/chaos-master setup: **push to `main` → dev**, **tag `v*` → prod**, plus manual
-`workflow_dispatch` (pick dev/prod). The worker job runs `d1 migrations apply` before deploying.
+`.github/workflows/deploy-worker.yml` (this worker) and `deploy-frontend.yml` (the app) deploy
+**push to `main` -> dev** (`api.dev.tokencircles.com` and `dev.tokencircles.com`), with a stale-dev
+guard so an out-of-order push never overwrites a newer `main` deploy. **Tag `v*` -> prod** runs
+through `.github/workflows/release-prod.yml`, which calls `deploy-worker.yml` first and only
+triggers `deploy-frontend.yml` after the Worker backup, migrations, deploy, and live `/api/health`
+probe succeed. Both deploy workflows also support manual `workflow_dispatch` (pick `dev` or `prod`).
 Prerequisites:
 
 - Repo secrets **`CLOUDFLARE_API_TOKEN`** + **`CLOUDFLARE_ACCOUNT_ID`** (deploy steps skip if the
   token is absent). The token needs Workers Scripts / D1 / R2 / Workers Routes / SSL edit (the
   "Edit Cloudflare Workers" template + SSL); add Zone DNS:Edit if custom-domain attach fails.
 - The one-time `d1:create` / `r2:create` / `secret:` setup above must be done per env, and the
-  printed `database_id` pasted into `wrangler.jsonc`, before the first CI deploy.
+  printed `database_id` pasted into `wrangler.jsonc`, before the first CI deploy. On `prod`,
+  `worker/scripts/check-prod-secrets.mjs` verifies all required Worker secrets are present before
+  touching D1 or deploying.
 - **Disable Cloudflare "Workers Builds"** for the frontend — its auto-deploy targets the same
   worker as the prod job and would race on a tag.
-- Prod deploys **only** from a `v*` tag. A `workflow_dispatch` build stamps its version from
-  `git describe`, so it ships as `5.11.0-3-gabc1234`; see `docs/deploy-update-pipeline.md` for
-  the incident that taught us. The worker job takes a full `d1 export` backup and uploads it as
-  an artifact _before_ applying migrations.
+- Prod deploys **only** from a `v*` tag (via `release-prod.yml`). A `workflow_dispatch` build
+  stamps its version from `git describe`, so it ships as `5.11.0-3-gabc1234`; see
+  `docs/deploy-update-pipeline.md` for the incident that taught us.
+- **Dual Cloudflare-internal prod D1 backups (never GitHub Actions artifacts):** this repository is
+  public, so SQL dumps are never uploaded as workflow artifacts. Before `d1 migrations apply` runs
+  on `prod`, `deploy-worker.yml` captures two independent restore paths strictly inside Cloudflare:
+  1. A validated D1 Time Travel bookmark (30-day point-in-time restore, logged in the job summary):
+     `wrangler d1 time-travel restore finance-manager --env prod --bookmark=<bookmark>`.
+  2. A verified standby D1 clone (`finance-manager-backup-<run>-<attempt>`), exported to an
+     ephemeral runner file scrubbed on `EXIT`, imported into the new standby DB, and verified with
+     `SELECT COUNT(*) AS users FROM users` before any older standby backup is pruned (if export,
+     import, or verification fails, the broken staging DB is deleted, the previous verified standby
+     stays intact, and migrations abort).
 
 ## Auth
 
