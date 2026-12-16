@@ -55,10 +55,8 @@ describe('charts on pages', () => {
     expect(token).toBe(REDESIGN_CHART_FAMILY)
   })
 
-  it('is applied where Chart.tsx and ChartWrapper.tsx load Chart.js', () => {
-    for (const file of ['components/Chart.tsx', 'components/ChartWrapper.tsx']) {
-      expect(read(resolve(SRC, file))).toMatch(/setChartFontForGate\(\w+\)/)
-    }
+  it('is applied where Chart.tsx loads Chart.js', () => {
+    expect(read(resolve(SRC, 'components/Chart.tsx'))).toMatch(/setChartFontForGate\(\w+\)/)
   })
 
   it('chartFontDefaults.ts has no runtime imports', () => {
@@ -66,11 +64,8 @@ describe('charts on pages', () => {
     expect([...specifiers]).toEqual([])
   })
 
-  it('reaches no font file from Chart.tsx or ChartWrapper.tsx', () => {
-    const entries = ['components/Chart.tsx', 'components/ChartWrapper.tsx'].map((f) =>
-      resolve(SRC, f)
-    )
-    const { modules, specifiers } = reached(entries)
+  it('reaches no font file from Chart.tsx', () => {
+    const { modules, specifiers } = reached([resolve(SRC, 'components/Chart.tsx')])
     expect(modules).toContain(resolve(SRC, 'components/chartFontDefaults.ts'))
     expect([...modules].filter((m) => /core[\\/]reportFonts\.ts$/.test(m))).toEqual([])
     expect([...specifiers].filter((s) => /^@fontsource\/|\?url$/.test(s))).toEqual([])

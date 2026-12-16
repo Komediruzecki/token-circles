@@ -56,40 +56,6 @@ for (const src of Object.values(componentSources)) {
   for (const m of src.matchAll(/(?:data-tour|tourAnchor)="([a-z0-9-]+)"/g)) domKeys.add(m[1]!)
 }
 
-// Superseded legacy files still on disk that router.tsx no longer mounts. Every tour anchor must
-// exist in the active component tree, never solely in these unrouted legacy files.
-const routedFiles = new Set<string>()
-for (const m of routerSrc.matchAll(/import\('\.\/(features\/[^']+\.tsx)'\)/g)) {
-  routedFiles.add(`../../${m[1]}`)
-}
-const unroutedLegacyFiles = new Set<string>([
-  '../../features/Accounts.tsx',
-  '../../features/Analytics.tsx',
-  '../../features/Bills.tsx',
-  '../../features/Budgets.tsx',
-  '../../features/Categories.tsx',
-  '../../features/CompoundInterestCalculator.tsx',
-  '../../features/Counterparties.tsx',
-  '../../features/Dashboard.tsx',
-  '../../features/EmergencyFundCalculator.tsx',
-  '../../features/Goals.tsx',
-  '../../features/Portfolio.tsx',
-  '../../features/RentBuyCalculator.tsx',
-  '../../features/Retirement.tsx',
-  '../../features/RetirementPlanner.tsx',
-  '../../features/Transactions.tsx',
-  '../../components/FilterBar.tsx',
-  '../../components/TransactionTable.tsx',
-])
-
-const activeDomKeys = new Set<string>()
-for (const [path, src] of Object.entries(componentSources)) {
-  if (unroutedLegacyFiles.has(path) && !routedFiles.has(path)) continue
-  for (const m of src.matchAll(/(?:data-tour|tourAnchor)="([a-z0-9-]+)"/g)) {
-    activeDomKeys.add(m[1]!)
-  }
-}
-
 // Valid route names, parsed straight from the router's `pages` map.
 const routeNames = new Set<string>()
 for (const m of routerSrc.matchAll(/^\s+([A-Za-z0-9]+):\s*lazy\(/gm)) routeNames.add(m[1])
@@ -176,20 +142,6 @@ describe('spotlight tours', () => {
     expect(
       missing,
       `anchors referenced by a step but missing in the DOM:\n${missing.join('\n')}`
-    ).toEqual([])
-  })
-
-  it('every step anchor exists in active routed page sources (not solely in unrouted legacy files)', () => {
-    expect(routedFiles.size).toBeGreaterThan(10)
-    const missing = allSteps
-      .filter((s) => {
-        const key = keyOf(s.targetSelector)
-        return !key || !activeDomKeys.has(key)
-      })
-      .map((s) => `${s.tour} / "${s.title}" -> ${s.targetSelector}`)
-    expect(
-      missing,
-      `anchors missing from active pages (found only in unrouted legacy components):\n${missing.join('\n')}`
     ).toEqual([])
   })
 

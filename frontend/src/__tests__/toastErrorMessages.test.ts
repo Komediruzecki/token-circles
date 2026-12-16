@@ -33,8 +33,6 @@ const SRC = resolve(__dirname, '..')
 /** Files that toasted a caught error's message before the rule, and how many times. */
 const KNOWN: Record<string, number> = {
   'components/ResendVerification.tsx': 1,
-  'features/CompoundInterestCalculator.tsx': 1,
-  'features/EmergencyFundCalculator.tsx': 1,
 }
 
 const TOASTS = new Set(['toast', 'showToast', 'addToast'])

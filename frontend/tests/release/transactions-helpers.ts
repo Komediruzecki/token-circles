@@ -364,8 +364,7 @@ export async function listReloadsSince(page: Page, mark: number): Promise<number
       (e) =>
         e.method === 'GET' &&
         e.path === '/api/transactions' &&
-        (e.stack.includes('/src/features/transactionsRedesign/TransactionsRedesign.tsx') ||
-          e.stack.includes('/src/features/Transactions.tsx'))
+        e.stack.includes('/src/features/transactionsRedesign/TransactionsRedesign.tsx')
     ).length
 }
 
@@ -375,8 +374,7 @@ export async function allListGetsSince(page: Page, mark: number): Promise<string
     .slice(mark)
     .filter((e) => e.method === 'GET' && e.path === '/api/transactions')
     .map((e) =>
-      e.stack.includes('/src/features/transactionsRedesign/TransactionsRedesign.tsx') ||
-      e.stack.includes('/src/features/Transactions.tsx')
+      e.stack.includes('/src/features/transactionsRedesign/TransactionsRedesign.tsx')
         ? 'TransactionsRedesign.tsx'
         : e.stack.includes('/src/core/achievementsStore.ts')
           ? 'achievementsStore.ts'

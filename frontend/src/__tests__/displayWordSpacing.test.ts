@@ -115,7 +115,7 @@ describe('the display face word spacing', () => {
     // The walk found both kinds: the Dashboard's money figures and the boot screen's name.
     expect(without.map((rule) => rule.where)).toEqual(
       expect.arrayContaining([
-        `${join('features', 'DashboardPage.module.css')}: .metric-value`,
+        `${join('features', 'dashboardRedesign', 'SummaryCard.module.css')}: .value`,
         `${join('components', 'OrbitSpinner.module.css')}: .boot-name`,
       ])
     )

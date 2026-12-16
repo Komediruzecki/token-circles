@@ -32,8 +32,36 @@ import styles from './BillsRedesign.module.css'
 import { compactDueWords, isRecurringActive } from './clusterRecurringItems'
 import RecurringIconTile from './RecurringIconTile'
 import { wholeMoney } from './RecurringOrbit'
-import type { CalendarBill, CalendarData } from '../BillCalendar'
 import type { RecurringRecord } from './clusterRecurringItems'
+
+/** One bill on a day of /api/bills/calendar. */
+interface CalendarBill {
+  id: number
+  name: string
+  amount: number
+  frequency: string
+  category_name?: string
+  category_color?: string
+  category_id?: number | null
+  date: string
+  paid: boolean
+  type: 'bill' | 'subscription'
+  is_overdue: boolean
+}
+
+/** The month /api/bills/calendar answers with. */
+interface CalendarData {
+  year: number
+  month: number
+  monthLabel: string
+  firstDow: number
+  days: Record<string, CalendarBill[]>
+  summary: {
+    totalAmount: number
+    paidAmount: number
+    billCount: number
+  }
+}
 
 export interface RecurringCalendarProps {
   fullView?: boolean

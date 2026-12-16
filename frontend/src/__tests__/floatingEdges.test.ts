@@ -31,19 +31,15 @@ const FLOATING: ReadonlyArray<readonly [file: string, selector: string, what: st
     '.menu',
     'the card menu on Loans and the other card lists',
   ],
-  ['components/FilterBar.module.css', '.dropdownContent', 'the filter dropdowns'],
   [
     'components/MultiSelectDropdown.module.css',
     '.popover',
     'the redesigned multi-select filter dropdowns',
   ],
-  ['features/BillCalendar.module.css', '.popover', "the bill calendar's day popover"],
   ['components/InfoTip.module.css', '.panel', 'the explanation behind an (i)'],
   ['components/Spotlight.module.css', '.tooltip', "a guided tour's step"],
   ['components/Profile.module.css', '.profileDropdownMenu.visible', 'the profile switcher'],
   ['components/Toast.module.css', '.toast', 'toasts, in every kind'],
-  ['components/SectionRail.module.css', '.rail', 'the section rail down the right edge'],
-  ['components/SectionRail.module.css', '.tip', "the section rail's labels"],
   ['components/PasskeyNudge.module.css', '.nudge', 'the passkey offer after a sign-in'],
   ['components/charts/charts.module.css', '.tooltip', 'the SVG dashboard chart tooltip'],
   [
@@ -90,9 +86,6 @@ const NOT_FLOATING: Record<string, string> = {
   'components/Layout.module.css .fab': 'a button filled with --primary',
   'components/OrbitAdd/OrbitAdd.module.css .button': 'a button filled with --sidebar-accent',
   'components/OrbitAdd/OrbitAdd.module.css .sat': "a satellite dot on the add button's rim",
-  'features/RetirementPage.module.css .zoom-reset': 'a button over the chart',
-  'features/AnalyticsPage.module.css .dialog':
-    "the heatmap's day detail, a dialog: dialogEdges.test.ts checks its edge",
   'features/dashboardRedesign/HeaderPanel.module.css .dialog':
     'the redesigned dashboard views dialog: dialogEdges.test.ts checks its edge',
   'components/GlobalUtility/GlobalUtilityHost.module.css .dialog':
@@ -125,8 +118,6 @@ const NOT_FLOATING: Record<string, string> = {
  * these are the ones that stay, and why.
  */
 const INLINE: Record<string, string> = {
-  'components/D3HeatmapChart.tsx':
-    "the heatmap's tooltip, built by D3 outside Solid: the last test of the next block checks its pair",
   'components/BillingPlans.tsx': "the badge on a plan card's top edge, not a surface over content",
 }
 
@@ -201,14 +192,11 @@ const MIN_EDGE = { light: 2, dark: 3 } as const
  */
 const TEXT_ON_FLOATING: ReadonlyArray<readonly [file: string, inside: RegExp]> = [
   ['components/OverflowMenu.module.css', /^\.(?!trigger\b)/],
-  ['components/FilterBar.module.css', /^\.(?:dropdownContent|optionList|checkboxLabel)\b/],
   ['components/MultiSelectDropdown.module.css', /^\.(?!trigger|swatch|chevron|divider|optionDot)/],
-  ['features/BillCalendar.module.css', /^\.(?:popover(?!Backdrop|BillColor)|amountOverdue)/],
   ['components/InfoTip.module.css', /^\.(?!trigger\b)/],
   ['components/Spotlight.module.css', /^\.(?!overlay\b|backdropSvg\b)/],
   ['components/Profile.module.css', /^\.profileDropdown(?:Menu|Item|Header|Status)\b/],
   ['components/Toast.module.css', /^\.(?!toastContainer\b)/],
-  ['components/SectionRail.module.css', /\.tip\b/],
   ['components/PasskeyNudge.module.css', /^\./],
   ['components/charts/charts.module.css', /^\.tooltip/],
   ['components/CaptchaCheck.module.css', /^\.(?:bottomSheet|sheet)/],
@@ -347,14 +335,6 @@ describe('every floating surface draws its own edge', () => {
       expect(border).toMatch(/var\(--border-floating\)/)
     }
   )
-
-  it("paints the heatmap's tooltip, styled inline, from the pair", () => {
-    const source = readFileSync(join(SRC, 'components/D3HeatmapChart.tsx'), 'utf8')
-    const style = /tooltipEl\.style\.cssText\s*=\s*'([^']+)'/.exec(source)?.[1]
-    expect(style).toBeDefined()
-    expect(style).toMatch(/background:var\(--surface-floating\)/)
-    expect(style).toMatch(/border:1px solid var\(--border-floating\)/)
-  })
 })
 
 /** A colour as sRGB channels from 0 to 255 and an alpha from 0 to 1. */
@@ -574,16 +554,11 @@ describe('text on a floating surface reads 4.5:1 on it, in every theme', () => {
         }
       }
     }
-    // Two surfaces are painted from script, not a stylesheet.
-    const heatmap = /tooltipEl\.style\.cssText\s*=\s*'[^']*;color:([^;']+);/.exec(
-      readFileSync(join(SRC, 'components/D3HeatmapChart.tsx'), 'utf8')
-    )?.[1]
+    // One surface is painted from script, not a stylesheet.
     const chart = /const ink = \([^)]*\) => token\(context, '(--[\w-]+)'/.exec(
       readFileSync(join(SRC, 'components/chartFloatingTooltip.ts'), 'utf8')
     )?.[1]
-    expect(heatmap).toBeDefined()
     expect(chart).toBeDefined()
-    measure("the heatmap's tooltip", { where: '', ink: heatmap! }, theme)
     measure("a chart's tooltip", { where: '', ink: `var(${chart!})` }, theme)
     expect(weak).toEqual([])
   })
