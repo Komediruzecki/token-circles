@@ -680,6 +680,35 @@ export default function RetirementRedesign() {
                 </div>
 
                 <div class={styles.sliderStack}>
+                  {/* The projection runs to an age only from a birth month: without one it spans
+                      a fixed 60 years and the horizon controls below have nothing to move. */}
+                  <Field
+                    form={form}
+                    name="birthMonth"
+                    label="Birth month"
+                    id="ret-in-birth"
+                    class={styles.numBox}
+                  >
+                    {(control) => (
+                      <input
+                        {...control}
+                        type="month"
+                        class={styles.numInput}
+                        data-test-id="retirement-input-birth"
+                        min="1900-01"
+                        max={startMonth()}
+                        value={plan().birthMonth ?? ''}
+                        onInput={(e) => {
+                          const value = e.currentTarget.value
+                          updatePlan(
+                            'birthMonth',
+                            value === '' ? null : (value as RetirementSettings['birthMonth'])
+                          )
+                        }}
+                      />
+                    )}
+                  </Field>
+
                   <Show when={plan().mode === 'simple'}>
                     <Field
                       form={form}
@@ -752,7 +781,9 @@ export default function RetirementRedesign() {
                       labelClass={styles.sliderHead}
                       tip={
                         <span class={styles.sliderVal}>
-                          Age {plan().lifeExpectancyAge} ({horizonYears()} yrs)
+                          {plan().birthMonth
+                            ? `Age ${plan().lifeExpectancyAge} (${horizonYears()} yrs)`
+                            : 'Add your birth month'}
                         </span>
                       }
                     >
@@ -762,6 +793,7 @@ export default function RetirementRedesign() {
                           type="range"
                           class={styles.rangeInput}
                           data-test-id="retirement-input-life"
+                          disabled={!plan().birthMonth}
                           min={45}
                           max={100}
                           step={1}
@@ -927,6 +959,9 @@ export default function RetirementRedesign() {
                         label="Plan until age"
                         id="ret-in-life"
                         class={styles.numBox}
+                        hint={
+                          plan().birthMonth ? undefined : 'Add your birth month to plan to an age.'
+                        }
                       >
                         {(control) => (
                           <NumberField
@@ -936,6 +971,7 @@ export default function RetirementRedesign() {
                             step="1"
                             class={styles.numInput}
                             testId="retirement-input-life"
+                            disabled={!plan().birthMonth}
                             value={plan().lifeExpectancyAge}
                             onChange={(v) => {
                               updatePlan('lifeExpectancyAge', v)
