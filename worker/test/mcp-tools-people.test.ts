@@ -126,6 +126,43 @@ describe('MCP people ledger tools', () => {
     expect(ledger.flag_count).toBe(0);
   });
 
+  it('counts a forgive row in list_people and get_person_rows, and mark_loan_rows refuses it', async () => {
+    await env.DB.prepare(
+      "INSERT INTO people (id, profile_id, name, name_key) VALUES (98561, ?, 'Ana', 'ana')"
+    )
+      .bind(PROFILE_ID)
+      .run();
+    await env.DB.batch([
+      env.DB.prepare(
+        "INSERT INTO transactions (id, profile_id, account_id, category_id, type, amount, amount_local, currency, date, description, person_id, loan_role) VALUES (98571, ?, 98521, 98532, 'expense', 100, 100, 'EUR', '2026-05-01', 'Lent for tickets', 98561, 'lent')"
+      ).bind(PROFILE_ID),
+      env.DB.prepare(
+        "INSERT INTO transactions (id, profile_id, account_id, category_id, type, amount, amount_local, currency, date, description, forgives_person_id) VALUES (98572, ?, NULL, 98531, 'expense', 40, 40, 'EUR', '2026-05-20', 'Forgave the rest of Ana''s loan', 98561)"
+      ).bind(PROFILE_ID),
+    ]);
+
+    const listed = unwrap(await callMcp('list_people', {}));
+    expect(listed.people[0].balances).toEqual([
+      expect.objectContaining({ currency: 'EUR', open: 60 }),
+    ]);
+    const ledger = unwrap(await callMcp('get_person_rows', { personName: 'Ana' }));
+    expect(ledger.rows.map((r: any) => [r.id, r.source, r.open_after])).toEqual([
+      [98571, 'loan', 100],
+      [98572, 'forgiven', 60],
+    ]);
+    expect(unwrap(await callMcp('get_person_rows', { unnamed: true })).count).toBe(0);
+
+    const marked = await callMcp('mark_loan_rows', {
+      transactionIds: [98572],
+      personName: 'Ana',
+      dryRun: false,
+    });
+    expect(marked.isError).toBe(true);
+    expect(marked.content[0].text).toContain(
+      'This row forgives a loan. Delete it to open the loan again.'
+    );
+  });
+
   it('supports mark_loan_rows and merge_people with dryRun before committing', async () => {
     await env.DB.batch([
       env.DB.prepare(

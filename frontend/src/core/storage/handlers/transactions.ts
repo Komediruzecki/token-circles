@@ -7,6 +7,7 @@ import {
   confirmsCheckChangeQuery,
 } from '../../../../../shared/balanceAnchors'
 import { internalTransferGroupIds } from '../../../../../shared/crossProfileTransfer'
+import { FORGIVE_MESSAGES, forgiveRowEditProblems } from '../../../../../shared/peopleForgive'
 import {
   assignChronologicalLoanRoles,
   PERSON_MESSAGES,
@@ -498,6 +499,14 @@ export async function transactionsUpdate(
     patch.category_id !== undefined ? patch.category_id : toCat(before.category_id)
   const resultingType = patch.type ?? before.type
   const resultingHoldsLoans = await localCategoryHoldsLoans(resultingCatId, profileId)
+  // A forgive row keeps its link (the body never sets it) and stays ordinary spending.
+  const forgiveProblems = forgiveRowEditProblems({
+    forgivesPersonId: before.forgives_person_id,
+    type: resultingType,
+    categoryHoldsLoans: resultingHoldsLoans,
+    accountId: patch.account_id !== undefined ? patch.account_id : before.account_id,
+  })
+  if (Object.keys(forgiveProblems).length > 0) return refuse(forgiveProblems)
   if (!resultingHoldsLoans) {
     if (
       (patch.person_id !== null && patch.person_id !== undefined) ||
@@ -766,6 +775,13 @@ export async function transactionsBulk(body: unknown, headers?: HeadersInit): Pr
           }
         }
         if (Object.keys(patch).length > 0) {
+          // A forgive row stays ordinary spending (shared/peopleForgive.ts), as on a single edit.
+          const forgiveProblems = forgiveRowEditProblems({
+            forgivesPersonId: tx.forgives_person_id,
+            type: patch.type ?? tx.type,
+            categoryHoldsLoans: 'category_id' in patch && Boolean(bulkTargetCatHoldsLoans),
+          })
+          if (Object.keys(forgiveProblems).length > 0) return refuse(forgiveProblems)
           if (patch.type !== undefined && tx.type === 'transfer') {
             patch.transfer_account_id = null
           }
@@ -867,6 +883,10 @@ export async function transactionsMarkLoan(
   }
 
   for (const row of rows) {
+    // A forgive row stays spending: moving it into loans would count it twice.
+    if (row.forgives_person_id !== null && row.forgives_person_id !== undefined) {
+      return refuse({ ids: FORGIVE_MESSAGES.rowForgives })
+    }
     if (row.type !== 'expense' && row.type !== 'income') {
       return json(
         {

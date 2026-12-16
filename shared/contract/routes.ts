@@ -127,6 +127,7 @@ export const CONTRACT_ROUTES: readonly RouteKey[] = [
   'GET /api/people/unnamed/rows',
   'GET /api/people/:id/rows',
   'POST /api/people/:id/merge',
+  'POST /api/people/:id/forgive',
   'GET /api/portfolio/holdings',
   'POST /api/portfolio/holdings',
   'DELETE /api/portfolio/holdings/:id',

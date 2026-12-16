@@ -263,6 +263,7 @@ export { getCounterparties } from './handlers/counterparties'
 export {
   peopleCreate,
   peopleDelete,
+  peopleForgive,
   peopleGetRows,
   peopleList,
   peopleMerge,

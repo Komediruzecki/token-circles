@@ -23,6 +23,7 @@ import {
   type LoanRole,
   type PersonRecord,
 } from '../../../shared/peopleLedger';
+import { FORGIVE_MESSAGES } from '../../../shared/peopleForgive';
 
 defineTool({
   name: 'list_people',
@@ -118,6 +119,7 @@ defineTool({
       currency: string | null;
       category_id: number | null;
       transfer_group_id: string | null;
+      forgives_person_id: number | null;
       category_holds_loans: number;
     }> = [];
 
@@ -127,7 +129,8 @@ defineTool({
       const batch = await db.all<(typeof rows)[number]>(
         c.env.DB,
         `SELECT t.id, t.date, t.description, t.type, t.amount, t.currency, t.category_id,
-                t.transfer_group_id, COALESCE(c.holds_loans, 0) AS category_holds_loans
+                t.transfer_group_id, t.forgives_person_id,
+                COALESCE(c.holds_loans, 0) AS category_holds_loans
            FROM transactions t
            LEFT JOIN categories c ON t.category_id = c.id AND c.profile_id = t.profile_id
           WHERE t.profile_id = ? AND t.id IN (${ph})`,
@@ -141,6 +144,10 @@ defineTool({
     }
 
     for (const row of rows) {
+      // A forgive row stays spending: moving it into loans would count it twice.
+      if (row.forgives_person_id != null) {
+        throw refuse({ transactionIds: FORGIVE_MESSAGES.rowForgives });
+      }
       if (row.type !== 'expense' && row.type !== 'income') {
         throw new HttpError(
           400,
@@ -325,8 +332,9 @@ defineTool({
 
     const countRow = await db.first<{ c: number }>(
       c.env.DB,
-      'SELECT COUNT(*) AS c FROM transactions WHERE profile_id = ? AND person_id = ?',
+      'SELECT COUNT(*) AS c FROM transactions WHERE profile_id = ? AND (person_id = ? OR forgives_person_id = ?)',
       profileId,
+      source.id,
       source.id
     );
     const rowsToMove = countRow?.c ?? 0;

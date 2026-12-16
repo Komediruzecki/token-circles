@@ -2,12 +2,14 @@
  * People Ledger handlers ("Who owes whom" per person) — IndexedDB-backed parity
  * with worker/src/routes/people.ts.
  */
+import { checkForgive, planForgive } from '../../../../../shared/peopleForgive'
 import {
   checkPersonCreate,
   checkPersonEdit,
   computePeopleLoansNetWorthMany,
   computePeopleSummary,
   computePersonRowLedger,
+  forgivenPersonIdOf,
   householdTransferLegsForProfile,
   isLoanRole,
   PERSON_MESSAGES,
@@ -16,9 +18,12 @@ import {
   personNameTaken,
 } from '../../../../../shared/peopleLedger'
 import { refusalOf } from '../../../../../shared/refusal'
+import { localTransactionDefaults } from '../../validation'
 import { ensureBaseCurrency } from '../baseCurrency'
 import { getDB, PEOPLE_STORE } from '../idb'
-import { idParam, json, notFound, refuse, writeProfileIdFromHeaders } from './helpers'
+import { recalcGoalsByCategory } from './goals'
+import { adapter, idParam, json, notFound, refuse, writeProfileIdFromHeaders } from './helpers'
+import { normalizeTransaction } from './normalize'
 import type {
   HouseholdTransferLegForPerson,
   PeopleListSummary,
@@ -54,8 +59,21 @@ function toLedgerInputRow(
     notes: String(row.notes ?? ''),
     transfer_group_id: typeof row.transfer_group_id === 'string' ? row.transfer_group_id : null,
     transfer_role: typeof row.transfer_role === 'string' ? row.transfer_role : null,
-    source: 'loan',
+    forgives_person_id: forgivenPersonIdOf(row),
+    source: forgivenPersonIdOf(row) !== null ? 'forgiven' : 'loan',
   }
+}
+
+/**
+ * Whether a stored row counts in Who owes whom: a one-sided loan row (in a loan category, not a
+ * cross-profile leg), or a forgive row, which names its person in `forgives_person_id` and sits in
+ * an ordinary category. The Worker reads the same rows (worker/src/routes/people.ts).
+ */
+function isLedgerRow(row: Record<string, any>, loanCatIds: ReadonlySet<number>): boolean {
+  if (forgivenPersonIdOf(row) !== null) return true
+  return (
+    typeof row.category_id === 'number' && loanCatIds.has(row.category_id) && !row.transfer_group_id
+  )
 }
 
 function isCrossProfileLoanLeg(row: Record<string, any>): boolean {
@@ -125,8 +143,10 @@ export async function loadLocalPeopleSummary(
   let profileTxns: Record<string, any>[]
   let crossLegs: Record<string, any>[]
   if (profiles.length <= 1) {
+    // A profile with no loan category can still hold forgive rows, which name a person: with no
+    // person and no loan category there is nothing to read.
     profileTxns =
-      loanCatIds.size > 0
+      loanCatIds.size > 0 || people.length > 0
         ? ((await db.getAllFromIndex('transactions', 'by_profile', profileId)) as Record<
             string,
             any
@@ -147,10 +167,7 @@ export async function loadLocalPeopleSummary(
   )
 
   const loanRows = profileTxns
-    .filter(
-      (t) =>
-        typeof t.category_id === 'number' && loanCatIds.has(t.category_id) && !t.transfer_group_id
-    )
+    .filter((t) => isLedgerRow(t, loanCatIds))
     .map((t) => toLedgerInputRow(t, catNames, acctNames))
 
   return computePeopleSummary({
@@ -212,7 +229,12 @@ export async function computeLocalPeopleLoansNetWorth(
     ? preloadedTxns.some((t) => selectedSet.has(Number(t.profile_id)) && isCrossProfileLoanLeg(t))
     : false
 
-  if (!hasAnyLoanCategory && preloadedTxns && !hasPreloadedCrossLeg) {
+  if (
+    !hasAnyLoanCategory &&
+    preloadedTxns &&
+    !hasPreloadedCrossLeg &&
+    !preloadedTxns.some((t) => selectedSet.has(Number(t.profile_id)) && forgivenPersonIdOf(t))
+  ) {
     return undefined
   }
 
@@ -251,10 +273,7 @@ export async function computeLocalPeopleLoansNetWorth(
         : ((await db.getAllFromIndex('transactions', 'by_profile', pid)) as Record<string, any>[])
 
     const loanRows = sourceTxns
-      .filter(
-        (t) =>
-          typeof t.category_id === 'number' && loanCatIds.has(t.category_id) && !t.transfer_group_id
-      )
+      .filter((t) => isLedgerRow(t, loanCatIds))
       .map((t) => toLedgerInputRow(t, catNames, acctNames))
 
     const allLegs =
@@ -279,7 +298,10 @@ export async function computeLocalPeopleLoansNetWorth(
   return computePeopleLoansNetWorthMany(summaries)
 }
 
-/** Load existing loan rows (one-sided + linked household legs) for a person, for chronological role assignment. */
+/**
+ * Load a person's ledger rows: their one-sided loan rows, the rows that forgive what they owed, and
+ * linked household legs. Used for their ledger and for chronological role assignment.
+ */
 export async function loadLocalPersonExistingLoanRows(
   profileId: number,
   person: PersonRecord
@@ -303,13 +325,11 @@ export async function loadLocalPersonExistingLoanRows(
   const acctNames = new Map(accts.map((a) => [Number(a.id), String(a.name)]))
 
   const combined: PersonLedgerInputRow[] = (txns as Record<string, any>[])
-    .filter(
-      (t) =>
-        t.person_id === person.id &&
-        !t.transfer_group_id &&
-        typeof t.category_id === 'number' &&
-        loanCatIds.has(t.category_id)
-    )
+    .filter((t) => {
+      const forgiven = forgivenPersonIdOf(t)
+      if (forgiven !== null) return forgiven === person.id
+      return t.person_id === person.id && isLedgerRow(t, loanCatIds)
+    })
     .map((t) => toLedgerInputRow(t, catNames, acctNames))
 
   if (person.linked_profile_id !== null && person.linked_profile_id !== undefined) {
@@ -448,6 +468,7 @@ export async function peopleUnnamedRows(headers?: HeadersInit): Promise<Response
         typeof t.category_id === 'number' &&
         loanCatIds.has(t.category_id) &&
         (t.person_id === null || t.person_id === undefined) &&
+        forgivenPersonIdOf(t) === null &&
         !t.transfer_group_id
     )
     .map((t) => toLedgerInputRow(t, catNames, acctNames))
@@ -553,7 +574,10 @@ export async function peopleDelete(
   if (!existing || existing.profile_id !== pid) return notFound('Person')
 
   const txns = await db.getAllFromIndex('transactions', 'by_profile', pid)
-  const inUse = (txns as Record<string, any>[]).some((t) => t.person_id === personId)
+  // A forgive row names the person too: deleting them would leave it forgiving no one.
+  const inUse = (txns as Record<string, any>[]).some(
+    (t) => t.person_id === personId || forgivenPersonIdOf(t) === personId
+  )
   if (inUse) {
     return json({ error: PERSON_MESSAGES.inUse }, 409)
   }
@@ -610,8 +634,16 @@ export async function peopleMerge(
   const profileTxns = (await txStore.index('by_profile').getAll(pid)) as Record<string, any>[]
   let mergedRows = 0
   for (const row of profileTxns) {
-    if (row.person_id === sourceId) {
-      await txStore.put({ ...row, person_id: intoId, updated_at: now } as never)
+    // Forgive rows follow their person, as loan rows do.
+    const movesPerson = row.person_id === sourceId
+    const movesForgive = forgivenPersonIdOf(row) === sourceId
+    if (movesPerson || movesForgive) {
+      await txStore.put({
+        ...row,
+        ...(movesPerson ? { person_id: intoId } : {}),
+        ...(movesForgive ? { forgives_person_id: intoId } : {}),
+        updated_at: now,
+      } as never)
       mergedRows += 1
     }
   }
@@ -640,4 +672,69 @@ export async function peopleMerge(
   await tx.done
 
   return json({ ok: true, merged_rows: mergedRows, into_person_id: intoId })
+}
+
+// ── POST /api/people/:id/forgive ──────────────────────────────────────────────
+/**
+ * "Forgive the rest", as the Worker does it (shared/peopleForgive.ts): what the person owes you in
+ * one currency becomes spending in a category you pick, on no account, naming the person in
+ * `forgives_person_id`. Deleting the row opens the loan again.
+ */
+export async function peopleForgive(
+  params: Record<string, string>,
+  body: unknown,
+  headers?: HeadersInit
+): Promise<Response> {
+  const pid = await writeProfileIdFromHeaders(headers)
+  const personId = idParam(params)
+  if (!Number.isInteger(personId) || personId <= 0) return notFound('Person')
+
+  const db = await getDB()
+  const person = (await db.get(PEOPLE_STORE, personId)) as PersonRecord | undefined
+  if (!person || person.profile_id !== pid) return notFound('Person')
+
+  const baseCurrency = await ensureBaseCurrency(undefined, false)
+  const [rows, cats] = await Promise.all([
+    loadLocalPersonExistingLoanRows(pid, person),
+    db.getAllFromIndex('categories', 'by_profile', pid) as Promise<Record<string, any>[]>,
+  ])
+  const ledger = computePersonRowLedger(rows, person.name, baseCurrency)
+  const byId = new Map(cats.map((c) => [Number(c.id), c]))
+  const checked = checkForgive(body, {
+    today: localTransactionDefaults().today,
+    balances: ledger.balances,
+    categoryOf: (id) => {
+      const cat = byId.get(id)
+      return cat ? { id, type: String(cat.type), holds_loans: cat.holds_loans } : null
+    },
+  })
+  if (!checked.ok) return refuse(checked.fields)
+
+  const now = new Date().toISOString()
+  const row = {
+    ...planForgive({ input: checked.value, person, baseCurrency }),
+    profile_id: pid,
+    reconciled: 0,
+    created_at: now,
+    updated_at: now,
+  }
+  // No account, so no balance moves: the money left an account when it was lent.
+  const id = await adapter.createTransaction(
+    row as unknown as Parameters<typeof adapter.createTransaction>[0]
+  )
+  await recalcGoalsByCategory(row.category_id)
+
+  const after = computePersonRowLedger(
+    await loadLocalPersonExistingLoanRows(pid, person),
+    person.name,
+    baseCurrency
+  )
+  return json(
+    {
+      transaction: normalizeTransaction({ id, ...row }),
+      person_id: personId,
+      balances: after.balances,
+    },
+    201
+  )
 }

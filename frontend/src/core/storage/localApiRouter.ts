@@ -1017,6 +1017,11 @@ const routes: RouteDef[] = [
     handler: dispatch({ POST: (ctx) => h.peopleMerge(ctx.params, ctx.body, ctx.headers) }),
   },
   {
+    pattern: /^\/people\/(\d+)\/forgive$/,
+    methods: ['POST'],
+    handler: dispatch({ POST: (ctx) => h.peopleForgive(ctx.params, ctx.body, ctx.headers) }),
+  },
+  {
     pattern: /^\/people\/(\d+)$/,
     methods: ['PUT', 'DELETE'],
     handler: dispatch({

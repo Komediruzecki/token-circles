@@ -89,6 +89,8 @@ export interface Transaction {
   person_id?: number | null
   person_name?: string | null
   loan_role?: 'lent' | 'borrowed' | 'repaid' | null
+  /** Set on a forgive row: the person whose loan it closes ("Forgive the rest"). */
+  forgives_person_id?: number | null
   category_holds_loans?: boolean
   /** The batch an import stamped the row with; none on a row typed in the app. */
   import_id?: string | null
