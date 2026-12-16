@@ -1,7 +1,7 @@
 /**
- * Lists the shell chunks loaded on demand at boot (OrbitRail and OrbitAdd) in the built HTML
- * inside a `<template>`, so the service worker's install precaches them alongside the entry
- * (`firstPaintAssets` in packages/pwa-kit/src/sw-runtime.ts).
+ * Lists the chunks the service worker must hold for an offline start in the built HTML inside a
+ * `<template>`, so its install precaches them alongside the entry (`firstPaintAssets` in
+ * packages/pwa-kit/src/sw-runtime.ts).
  *
  * The browser parses a `<template>` without fetching or running its contents, so missing files
  * while offline never trigger index.html's boot watchdog, while the service worker still reads
@@ -11,12 +11,29 @@ import { resolve } from 'node:path'
 import type { Plugin } from 'vite'
 
 /**
- * Shell chunks loaded on demand at start, relative to the frontend folder. Each listed module
- * owns a ChunkBoundary in App.tsx.
+ * Chunks the worker's install fetches beside the entry, relative to the frontend folder. The
+ * worker fetches nothing else ahead of time: a chunk left off this list works offline only once the
+ * page has asked for it while online, and a deploy renames every chunk.
+ *
+ * - Shell chunks loaded on demand at start. OrbitRail and OrbitAdd each own a ChunkBoundary in
+ *   App.tsx; apiSchemas is what every checked API answer waits for (core/api.ts), so without it
+ *   no data loads offline.
+ * - Parts drawn inside <OnDemand> in App.tsx. They used to ride in the entry chunk, and so came
+ *   with every install; listing them keeps them working offline without putting them back on the
+ *   first screen's critical path.
  */
 export const SHELL_CHUNKS: readonly string[] = [
   'src/components/OrbitRail/OrbitRail.tsx',
   'src/components/OrbitAdd/OrbitAdd.tsx',
+  'src/core/apiSchemas.ts',
+  'src/components/ConfirmEmailScreen.tsx',
+  'src/components/KeyboardShortcutsModal.tsx',
+  'src/components/LoginModal.tsx',
+  'src/components/LoginScreen.tsx',
+  'src/components/ProfileModal.tsx',
+  'src/components/ResetPassword.tsx',
+  'src/components/Spotlight.tsx',
+  'src/components/TourSelectionModal.tsx',
 ]
 
 /** What shellChunkFiles reads of a build's output: Rollup's chunks, with Vite's CSS for each. */

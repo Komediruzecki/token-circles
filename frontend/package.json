@@ -41,6 +41,7 @@
     "test:ui": "playwright test --ui",
     "test:headed": "playwright test --headed",
     "analyze-bundle": "VITE_ANALYZE_BUNDLE=true vite build",
+    "check:entry-size": "node scripts/check-entry-size.mjs",
     "pwa:icons": "node scripts/gen-pwa-icons.mjs",
     "pwa:shots": "playwright test --config=playwright.shots.config.ts"
   },

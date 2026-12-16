@@ -6,8 +6,8 @@ on:
   pull_request:
     branches: [main]
 
-# Three gates, one per thing that actually ships: the SolidJS frontend, the Cloudflare Worker,
-# and lint. Those two runtimes are the whole product — browser-only mode is IndexedDB, cloud mode
+# Four gates: one per thing that actually ships (the SolidJS frontend, the Cloudflare Worker),
+# lint, and the size of the script the first screen waits for. Those two runtimes are the whole product — browser-only mode is IndexedDB, cloud mode
 # is the Worker. e2e.yml drives the built frontend against a locally-run Worker.
 
 jobs:
@@ -108,3 +108,37 @@ jobs:
       # while declaring a plugin that never ran -- this gate makes any such drift fail loudly.
       - name: Check formatting
         run: pnpm run format:check
+
+  entry-size:
+    name: Entry Chunk Budget
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          version: 10
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build frontend
+        working-directory: ./frontend
+        run: pnpm run build
+
+      # The entry chunk is the one script index.html loads before anything draws. It doubled in one
+      # release (104 kB to 222 kB gzip) through static imports nobody measured. This fails when its
+      # gzip size passes ENTRY_GZIP_LIMIT in frontend/scripts/lib/entryBudget.mjs, and says how to
+      # find what grew.
+      - name: Check entry chunk size
+        working-directory: ./frontend
+        run: pnpm run check:entry-size

@@ -2,9 +2,7 @@
  * API Client - Type-safe HTTP client for backend API
  */
 
-import { z } from 'zod'
 import { readClearedKinds } from '../../../shared/accessCleared'
-import * as Schemas from '../schemas/models.js'
 import { apiErrorFrom } from './apiError'
 import { apiFetch } from './apiFetch'
 import { profileRequestHeaders } from './apiProfileScope'
@@ -21,6 +19,7 @@ import type {
 import type * as ApiTypes from '../types/api.js'
 import type * as Models from '../types/models.js'
 import type { ApiProfileScope } from './apiProfileScope'
+import type { ApiSchemaName, ApiSchemaOutput } from './apiSchemas'
 
 // API base URL. Empty/unset (local dev + client-only builds) => same-origin '/api', which the
 // vite proxy forwards to the local worker. Set VITE_API_URL (e.g. https://api.dev.<domain>) for
@@ -68,17 +67,31 @@ export interface CheckChangeOptions {
   confirmCheckChange?: boolean
 }
 
+/**
+ * The schema names whose checked answer is a `T`, as `z.ZodType<T>` once said of the schema itself:
+ * a request typed as one shape cannot be checked against a schema for another.
+ */
+type SchemaFor<T> = {
+  [K in ApiSchemaName]: ApiSchemaOutput<K> extends T ? K : never
+}[ApiSchemaName]
+
 export class ApiClient {
   /**
    * Make an HTTP request to the API
    */
   private async request<T>(
     endpoint: string,
-    schema?: z.ZodType<T>,
+    schema?: SchemaFor<T>,
     options: ApiTypes.ApiClientOptions = {}
   ): Promise<T> {
     const url = API_BASE + endpoint
     const method = options.method || 'GET'
+    // The schemas live in a chunk of their own (core/apiSchemas.ts). Ask for it now, so it loads
+    // while the request is out rather than after the answer. The handled copy keeps a failed
+    // import from surfacing as an unhandled rejection when the answer is an error and the schema
+    // is never read; the await below still sees the failure.
+    const schemas = schema ? import('./apiSchemas') : undefined
+    schemas?.catch(() => undefined)
 
     // Handle body - serialize JsonObject to string
     let body: string | undefined
@@ -153,9 +166,10 @@ export class ApiClient {
 
       const rawData = await response.json()
 
-      if (schema) {
+      if (schema && schemas) {
+        const { apiSchemas } = await schemas
         try {
-          return schema.parse(rawData)
+          return apiSchemas[schema].parse(rawData) as T
         } catch (error) {
           console.error(`[ApiClient] Validation failed for ${endpoint}`, error, rawData)
           const err = new Error(`API Response Validation failed for ${endpoint}`) as Error & {
@@ -372,21 +386,21 @@ export class ApiClient {
    * Get all profiles
    */
   async getProfiles(): Promise<Models.Profile[]> {
-    return this.request<Models.Profile[]>('/profiles', z.array(Schemas.ProfileSchema))
+    return this.request<Models.Profile[]>('/profiles', 'profiles')
   }
 
   /**
    * Get a single profile
    */
   async getProfile(id: number): Promise<Models.Profile> {
-    return this.request<Models.Profile>(`/profiles/${id}`, Schemas.ProfileSchema)
+    return this.request<Models.Profile>(`/profiles/${id}`, 'profile')
   }
 
   /**
    * Create a new profile
    */
   async createProfile(name: string): Promise<Models.Profile> {
-    return this.request<Models.Profile>('/profiles', Schemas.ProfileSchema, {
+    return this.request<Models.Profile>('/profiles', 'profile', {
       method: 'POST',
       body: { name },
     })
@@ -462,10 +476,7 @@ export class ApiClient {
 
     const res = await this.request<any>(
       `/transactions?${queryParams.toString()}`,
-      z.union([
-        z.array(Schemas.TransactionSchema),
-        z.object({ rows: z.array(Schemas.TransactionSchema) }).loose(),
-      ]),
+      'transactionList',
       { profileScope: 'household' }
     )
     return Array.isArray(res) ? res : res.rows || []
@@ -475,14 +486,14 @@ export class ApiClient {
    * Get a single transaction
    */
   async getTransaction(id: number): Promise<Models.Transaction> {
-    return this.request<Models.Transaction>(`/transactions/${id}`, Schemas.TransactionSchema)
+    return this.request<Models.Transaction>(`/transactions/${id}`, 'transaction')
   }
 
   /**
    * Create a new transaction
    */
   async createTransaction(data: ApiTypes.TransactionCreateParams): Promise<Models.Transaction> {
-    return this.request<Models.Transaction>('/transactions', Schemas.TransactionSchema, {
+    return this.request<Models.Transaction>('/transactions', 'transaction', {
       method: 'POST',
       body: data,
     })
@@ -533,7 +544,7 @@ export class ApiClient {
    * active profile's alone also filters on `profile_id` (core/quickEntryLists.ts does).
    */
   async getCategories(profileScope: ApiProfileScope = 'household'): Promise<Models.Category[]> {
-    return this.request<Models.Category[]>('/categories', z.array(Schemas.CategorySchema), {
+    return this.request<Models.Category[]>('/categories', 'categories', {
       profileScope,
     })
   }
@@ -542,14 +553,14 @@ export class ApiClient {
    * Get a single category
    */
   async getCategory(id: number): Promise<Models.Category> {
-    return this.request<Models.Category>(`/categories/${id}`, Schemas.CategorySchema)
+    return this.request<Models.Category>(`/categories/${id}`, 'category')
   }
 
   /**
    * Create a category
    */
   async createCategory(data: Omit<Models.Category, 'id' | 'created_at'>): Promise<Models.Category> {
-    return this.request<Models.Category>('/categories', Schemas.CategorySchema, {
+    return this.request<Models.Category>('/categories', 'category', {
       method: 'POST',
       body: data,
     })
@@ -579,7 +590,7 @@ export class ApiClient {
    * Get category mappings for auto-mapping
    */
   async getCategoryMappings(): Promise<Models.CategoryMapping[]> {
-    return this.request<Models.CategoryMapping[]>('/categories/mappings', Schemas.GenericSchema)
+    return this.request<Models.CategoryMapping[]>('/categories/mappings', undefined)
   }
 
   /**
@@ -607,14 +618,10 @@ export class ApiClient {
    * Auto-map uncategorized transactions
    */
   async autoMapTransactions(transactionIds: number[]): Promise<{ ok: boolean; mapped: number }> {
-    return this.request<{ ok: boolean; mapped: number }>(
-      '/categories/auto-map',
-      Schemas.GenericSchema,
-      {
-        method: 'POST',
-        body: { transaction_ids: transactionIds },
-      }
-    )
+    return this.request<{ ok: boolean; mapped: number }>('/categories/auto-map', undefined, {
+      method: 'POST',
+      body: { transaction_ids: transactionIds },
+    })
   }
 
   // ============ ACCOUNTS ============
@@ -624,7 +631,7 @@ export class ApiClient {
    * local-first caveat as getCategories).
    */
   async getAccounts(profileScope: ApiProfileScope = 'household'): Promise<Models.Account[]> {
-    return this.request<Models.Account[]>('/accounts', z.array(Schemas.AccountSchema), {
+    return this.request<Models.Account[]>('/accounts', 'accounts', {
       profileScope,
     })
   }
@@ -633,7 +640,7 @@ export class ApiClient {
    * Get a single account
    */
   async getAccount(id: number): Promise<Models.Account> {
-    return this.request<Models.Account>(`/accounts/${id}`, Schemas.AccountSchema)
+    return this.request<Models.Account>(`/accounts/${id}`, 'account')
   }
 
   /**
@@ -643,7 +650,7 @@ export class ApiClient {
     // POST /accounts returns { id, message }, not a full account. Validating the
     // response against AccountSchema threw *after* the row was created, surfacing a
     // false "Failed to create account" error — validate the real shape instead.
-    return this.request<{ id: number }>('/accounts', z.object({ id: z.number() }), {
+    return this.request<{ id: number }>('/accounts', 'createdId', {
       method: 'POST',
       body: data,
     })
@@ -670,7 +677,7 @@ export class ApiClient {
    * Get balance history for an account
    */
   async getBalanceHistory(id: number): Promise<Models.BalanceHistory[]> {
-    return this.request<Models.BalanceHistory[]>(`/accounts/${id}/history`, Schemas.GenericSchema)
+    return this.request<Models.BalanceHistory[]>(`/accounts/${id}/history`, undefined)
   }
 
   /**
@@ -698,7 +705,7 @@ export class ApiClient {
    * Get all budgets
    */
   async getBudgets(): Promise<Models.Budget[]> {
-    return this.request<Models.Budget[]>('/budgets', z.array(Schemas.BudgetSchema), {
+    return this.request<Models.Budget[]>('/budgets', 'budgets', {
       profileScope: 'household',
     })
   }
@@ -707,7 +714,7 @@ export class ApiClient {
    * Create a budget
    */
   async createBudget(data: ApiTypes.BudgetCreateParams): Promise<Models.Budget> {
-    return this.request<Models.Budget>('/budgets', Schemas.BudgetSchema, {
+    return this.request<Models.Budget>('/budgets', 'budget', {
       method: 'POST',
       body: data,
     })
@@ -736,20 +743,16 @@ export class ApiClient {
    * Get all savings goals
    */
   async getGoals(): Promise<Models.SavingsGoal[]> {
-    return this.request<Models.SavingsGoal[]>(
-      '/savings-goals',
-      z.array(Schemas.SavingsGoalSchema),
-      {
-        profileScope: 'household',
-      }
-    )
+    return this.request<Models.SavingsGoal[]>('/savings-goals', 'savingsGoals', {
+      profileScope: 'household',
+    })
   }
 
   /**
    * Create a savings goal
    */
   async createGoal(data: ApiTypes.GoalCreateParams): Promise<Models.SavingsGoal> {
-    return this.request<Models.SavingsGoal>('/savings-goals', Schemas.SavingsGoalSchema, {
+    return this.request<Models.SavingsGoal>('/savings-goals', 'savingsGoal', {
       method: 'POST',
       body: data,
     })
@@ -788,7 +791,7 @@ export class ApiClient {
    * Get all loans
    */
   async getLoans(): Promise<Models.Loan[]> {
-    return this.request<Models.Loan[]>('/loans', z.array(Schemas.LoanSchema), {
+    return this.request<Models.Loan[]>('/loans', 'loans', {
       profileScope: 'household',
     })
   }
@@ -800,14 +803,14 @@ export class ApiClient {
     id: number,
     expected?: Pick<ApiTypes.ApiClientOptions, 'expectedStatuses'>
   ): Promise<Models.Loan> {
-    return this.request<Models.Loan>(`/loans/${id}`, Schemas.LoanSchema, expected)
+    return this.request<Models.Loan>(`/loans/${id}`, 'loan', expected)
   }
 
   /**
    * Create a loan
    */
   async createLoan(data: ApiTypes.LoanCreateParams): Promise<Models.Loan> {
-    return this.request<Models.Loan>('/loans', Schemas.LoanSchema, {
+    return this.request<Models.Loan>('/loans', 'loan', {
       method: 'POST',
       body: data,
     })
@@ -836,7 +839,7 @@ export class ApiClient {
    * Get all bills
    */
   async getBills(): Promise<Models.Bill[]> {
-    return this.request<Models.Bill[]>('/bills', z.array(Schemas.BillSchema), {
+    return this.request<Models.Bill[]>('/bills', 'bills', {
       profileScope: 'household',
     })
   }
@@ -845,14 +848,14 @@ export class ApiClient {
    * Get a single bill
    */
   async getBill(id: number): Promise<Models.Bill> {
-    return this.request<Models.Bill>(`/bills/${id}`, Schemas.BillSchema)
+    return this.request<Models.Bill>(`/bills/${id}`, 'bill')
   }
 
   /**
    * Create a bill
    */
   async createBill(data: Omit<Models.Bill, 'id' | 'created_at'>): Promise<Models.Bill> {
-    return this.request<Models.Bill>('/bills', Schemas.BillSchema, {
+    return this.request<Models.Bill>('/bills', 'bill', {
       method: 'POST',
       body: data,
     })
@@ -888,15 +891,12 @@ export class ApiClient {
    * Get all settings for current profile
    */
   async getSettings(): Promise<Models.Settings> {
-    return this.request<Models.Settings>('/settings', Schemas.SettingsSchema)
+    return this.request<Models.Settings>('/settings', 'settings')
   }
 
   /** Past imports, newest first (mirrors GET /api/import-logs). */
   async getImportLogs(): Promise<Array<{ id: number; created_at: string }>> {
-    return this.request(
-      '/import-logs',
-      z.array(z.looseObject({ id: z.number(), created_at: z.string() }))
-    )
+    return this.request('/import-logs', 'importLogs')
   }
 
   /**
@@ -931,7 +931,7 @@ export class ApiClient {
     const qs = tagId ? `?tagId=${tagId}` : ''
     const res = await this.request<{ years: number[] }>(
       `/analytics/distinct-years${qs}`,
-      Schemas.GenericSchema,
+      undefined,
       { profileScope: 'household' }
     )
     const years = res.years || []
@@ -967,7 +967,7 @@ export class ApiClient {
     if (includeExcluded) qs.set('include_excluded', '1')
     if (tagId) qs.set('tagId', String(tagId))
     const params = qs.toString() ? `?${qs.toString()}` : ''
-    return this.request<Models.DashboardMetrics>(`/dashboard${params}`, Schemas.GenericSchema, {
+    return this.request<Models.DashboardMetrics>(`/dashboard${params}`, undefined, {
       profileScope: 'household',
     })
   }
@@ -985,18 +985,16 @@ export class ApiClient {
     if (includeExcluded) qs.set('include_excluded', '1')
     if (tagId) qs.set('tagId', String(tagId))
     const params = qs.toString() ? `?${qs.toString()}` : ''
-    return this.request<Models.DashboardChartsResponse>(
-      `/dashboard/charts${params}`,
-      Schemas.GenericSchema,
-      { profileScope: 'household' }
-    )
+    return this.request<Models.DashboardChartsResponse>(`/dashboard/charts${params}`, undefined, {
+      profileScope: 'household',
+    })
   }
 
   /**
    * Get net worth timeline data
    */
   async getNetWorth(): Promise<Models.NetWorthResponse> {
-    return this.request<Models.NetWorthResponse>('/dashboard/net-worth', Schemas.GenericSchema, {
+    return this.request<Models.NetWorthResponse>('/dashboard/net-worth', undefined, {
       profileScope: 'household',
     })
   }
@@ -1048,10 +1046,7 @@ export class ApiClient {
    * Get exchange rate for a specific currency pair
    */
   async getExchangeRate(base: string, target: string): Promise<{ rate: number }> {
-    return this.request<{ rate: number }>(
-      `/exchange-rates/${base}/${target}`,
-      Schemas.GenericSchema
-    )
+    return this.request<{ rate: number }>(`/exchange-rates/${base}/${target}`, undefined)
   }
 
   // ============ HEALTH ============
@@ -1060,7 +1055,7 @@ export class ApiClient {
    * Health check
    */
   async healthCheck(): Promise<{ status: string; timestamp: string }> {
-    return this.request<{ status: string; timestamp: string }>('/health', Schemas.GenericSchema)
+    return this.request<{ status: string; timestamp: string }>('/health', undefined)
   }
 
   // ============ RECEIPTS ============
@@ -1093,17 +1088,14 @@ export class ApiClient {
    * Get a single receipt by ID
    */
   async getReceipt(id: number): Promise<Models.Receipt> {
-    return this.request<Models.Receipt>(`/receipts/${id}`, Schemas.GenericSchema)
+    return this.request<Models.Receipt>(`/receipts/${id}`, undefined)
   }
 
   /**
    * Get all receipts for a transaction
    */
   async getReceiptsForTransaction(transactionId: number): Promise<Models.Receipt[]> {
-    return this.request<Models.Receipt[]>(
-      `/receipts/transaction/${transactionId}`,
-      Schemas.GenericSchema
-    )
+    return this.request<Models.Receipt[]>(`/receipts/transaction/${transactionId}`, undefined)
   }
 
   /**
@@ -1309,20 +1301,20 @@ export class ApiClient {
   // ============ RECURRING TRANSACTIONS ============
 
   getRecurring(): Promise<Models.RecurringTransaction[]> {
-    return this.request<Models.RecurringTransaction[]>('/recurring', Schemas.GenericSchema, {
+    return this.request<Models.RecurringTransaction[]>('/recurring', undefined, {
       profileScope: 'household',
     })
   }
 
   getRecurringById(id: number): Promise<Models.RecurringTransaction> {
-    return this.request<Models.RecurringTransaction>(`/recurring/${id}`, Schemas.GenericSchema)
+    return this.request<Models.RecurringTransaction>(`/recurring/${id}`, undefined)
   }
 
   createRecurring(
     data: Partial<Models.RecurringTransaction> &
       Pick<Models.RecurringTransaction, 'description' | 'amount' | 'type' | 'frequency'>
   ): Promise<Models.RecurringTransaction> {
-    return this.request<Models.RecurringTransaction>('/recurring', Schemas.GenericSchema, {
+    return this.request<Models.RecurringTransaction>('/recurring', undefined, {
       method: 'POST',
       body: data,
     })
@@ -1332,7 +1324,7 @@ export class ApiClient {
     id: number,
     data: Partial<Models.RecurringTransaction>
   ): Promise<Models.RecurringTransaction> {
-    return this.request<Models.RecurringTransaction>(`/recurring/${id}`, Schemas.GenericSchema, {
+    return this.request<Models.RecurringTransaction>(`/recurring/${id}`, undefined, {
       method: 'PUT',
       body: data,
     })
