@@ -195,7 +195,8 @@ export function checkTransactionForm(
   if (!values.date.trim()) fields.date = M.date
   if (values.type !== 'transfer') {
     if (values.category_id === null) fields.category_id = M.category
-    if (values.account_id === null) {
+    // A row that forgives a loan is on no account and the runtimes keep it off one.
+    if (values.account_id === null && (opened?.forgives_person_id ?? null) === null) {
       fields.account_id = values.type === 'income' ? M.accountIncome : M.accountExpense
     }
   }

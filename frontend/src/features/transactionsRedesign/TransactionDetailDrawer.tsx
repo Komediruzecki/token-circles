@@ -28,6 +28,7 @@ import { ORBIT_ADD_BUTTON_ID } from '../../core/orbitAdd'
 import { useSheetViewport } from '../../core/visualViewport'
 import { dialogFocus } from '../../utils/dialogFocus'
 import shell from '../redesignShell/RedesignShell.module.css'
+import { FORGIVEN_LOAN_LABEL } from './transactionGrouping'
 import styles from './TransactionsRedesign.module.css'
 import type { LoanRole } from '../../../../shared/peopleLedger'
 import type { Form } from '../../components/form'
@@ -600,85 +601,100 @@ export default function TransactionDetailDrawer(props: TransactionDetailDrawerPr
               </Show>
             </Show>
 
-            <div ref={accountFieldRef} tabindex="-1">
-              <Field
-                form={props.txForm}
-                name="account_id"
-                group={props.formAccounts.length === 0}
-                label={currentType() === 'transfer' ? 'From account' : 'Account'}
-                class={styles.fieldGroup}
-                labelClass={styles.fieldLabel}
-              >
-                {(control) => (
-                  <Show
-                    when={props.formAccounts.length > 0}
-                    fallback={
-                      <div {...control}>
-                        <Switch
-                          fallback={
-                            <select
-                              class={styles.fieldControl}
-                              data-test-id="tx-account-loading"
-                              disabled
-                            >
-                              <option>Loading accounts...</option>
-                            </select>
-                          }
-                        >
-                          <Match when={props.accountsFailed}>
-                            <AccountsDidNotLoad
-                              onRetry={props.onRetryAccounts}
-                              focusTarget={() => accountFieldRef}
-                            />
-                          </Match>
-                          <Match when={props.accountsAreIn}>
-                            <div class={styles.inlineActionRow}>
-                              <span class={styles.inlineHint}>No accounts yet.</span>
-                              <Show when={!isReadOnly()}>
-                                <button
-                                  type="button"
-                                  class={shell.btnPrimary}
-                                  data-test-id="tx-create-cash-account"
-                                  onClick={() => {
-                                    void props.onCreateCashAccount()
-                                  }}
-                                >
-                                  Create a "Cash" account
-                                </button>
-                              </Show>
-                            </div>
-                          </Match>
-                        </Switch>
-                      </div>
-                    }
+            <Show
+              when={
+                props.mode !== 'add' &&
+                props.mode !== 'copy' &&
+                (props.transaction?.forgives_person_id ?? null) !== null
+              }
+              fallback={
+                <div ref={accountFieldRef} tabindex="-1">
+                  <Field
+                    form={props.txForm}
+                    name="account_id"
+                    group={props.formAccounts.length === 0}
+                    label={currentType() === 'transfer' ? 'From account' : 'Account'}
+                    class={styles.fieldGroup}
+                    labelClass={styles.fieldLabel}
                   >
-                    <select
-                      {...control}
-                      class={styles.fieldControl}
-                      data-test-id="tx-account"
-                      disabled={isReadOnly()}
-                      value={props.txForm.values.account_id ?? ''}
-                      onInput={(e) => {
-                        const val = e.currentTarget.value
-                        props.txForm.set('account_id', val ? parseInt(val, 10) : null)
-                      }}
-                    >
-                      <option value="">Select account...</option>
-                      <For each={props.formAccounts}>
-                        {(acct) => (
-                          <option
-                            value={String(acct.id)}
-                            selected={acct.id === props.txForm.values.account_id}
-                          >
-                            {acct.name} ({accountTypeBadge(acct.type)})
-                          </option>
-                        )}
-                      </For>
-                    </select>
-                  </Show>
-                )}
-              </Field>
-            </div>
+                    {(control) => (
+                      <Show
+                        when={props.formAccounts.length > 0}
+                        fallback={
+                          <div {...control}>
+                            <Switch
+                              fallback={
+                                <select
+                                  class={styles.fieldControl}
+                                  data-test-id="tx-account-loading"
+                                  disabled
+                                >
+                                  <option>Loading accounts...</option>
+                                </select>
+                              }
+                            >
+                              <Match when={props.accountsFailed}>
+                                <AccountsDidNotLoad
+                                  onRetry={props.onRetryAccounts}
+                                  focusTarget={() => accountFieldRef}
+                                />
+                              </Match>
+                              <Match when={props.accountsAreIn}>
+                                <div class={styles.inlineActionRow}>
+                                  <span class={styles.inlineHint}>No accounts yet.</span>
+                                  <Show when={!isReadOnly()}>
+                                    <button
+                                      type="button"
+                                      class={shell.btnPrimary}
+                                      data-test-id="tx-create-cash-account"
+                                      onClick={() => {
+                                        void props.onCreateCashAccount()
+                                      }}
+                                    >
+                                      Create a "Cash" account
+                                    </button>
+                                  </Show>
+                                </div>
+                              </Match>
+                            </Switch>
+                          </div>
+                        }
+                      >
+                        <select
+                          {...control}
+                          class={styles.fieldControl}
+                          data-test-id="tx-account"
+                          disabled={isReadOnly()}
+                          value={props.txForm.values.account_id ?? ''}
+                          onInput={(e) => {
+                            const val = e.currentTarget.value
+                            props.txForm.set('account_id', val ? parseInt(val, 10) : null)
+                          }}
+                        >
+                          <option value="">Select account...</option>
+                          <For each={props.formAccounts}>
+                            {(acct) => (
+                              <option
+                                value={String(acct.id)}
+                                selected={acct.id === props.txForm.values.account_id}
+                              >
+                                {acct.name} ({accountTypeBadge(acct.type)})
+                              </option>
+                            )}
+                          </For>
+                        </select>
+                      </Show>
+                    )}
+                  </Field>
+                </div>
+              }
+            >
+              {/* A forgive row is on no account and is kept off one: no picker to refuse later. */}
+              <div class={styles.fieldGroup}>
+                <span class={styles.fieldLabel}>Account</span>
+                <span data-test-id="tx-account-forgiven">{FORGIVEN_LOAN_LABEL}</span>
+              </div>
+            </Show>
 
             {/* Tags */}
             <div class={styles.fieldGroup}>
