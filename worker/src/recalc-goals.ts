@@ -12,7 +12,19 @@ export async function recalcGoalsByCategory(
   categoryId: number | null,
   pids: number[]
 ): Promise<void> {
-  if (!categoryId || pids.length === 0) return;
+  for (const [id, amount] of await goalAmountsByCategory(d1, categoryId, pids)) {
+    await db.update(d1, 'savings_goals', { current_amount: amount }, 'id = ?', id);
+  }
+}
+
+/** What recalcGoalsByCategory would write, by goal id, without writing it. */
+async function goalAmountsByCategory(
+  d1: D1Database,
+  categoryId: number | null,
+  pids: number[]
+): Promise<Map<number, number>> {
+  const amounts = new Map<number, number>();
+  if (!categoryId || pids.length === 0) return amounts;
   const inClause = pids.map(() => '?').join(',');
   const goals = await db.all<{
     id: number;
@@ -38,8 +50,9 @@ export async function recalcGoalsByCategory(
       ...pids,
       start
     );
-    await db.update(d1, 'savings_goals', { current_amount: total?.total ?? 0 }, 'id = ?', g.id);
+    amounts.set(g.id, total?.total ?? 0);
   }
+  return amounts;
 }
 
 // Recompute every category-linked goal for the given profile(s). Called when the Goals
@@ -58,4 +71,30 @@ export async function recalcAllGoals(d1: D1Database, pids: number[]): Promise<vo
   for (const { category_id } of cats) {
     await recalcGoalsByCategory(d1, category_id, pids);
   }
+}
+
+/**
+ * The amounts recalcAllGoals would write for the given profile(s), by goal id, without writing.
+ * For a reader who may not change the goals: a member of a View only profile sees fresh progress,
+ * and the owner's rows stay as they are.
+ */
+export async function freshGoalAmounts(
+  d1: D1Database,
+  pids: number[]
+): Promise<Map<number, number>> {
+  const amounts = new Map<number, number>();
+  if (pids.length === 0) return amounts;
+  const inClause = pids.map(() => '?').join(',');
+  const cats = await db.all<{ category_id: number }>(
+    d1,
+    `SELECT DISTINCT category_id FROM savings_goals
+       WHERE category_id IS NOT NULL AND profile_id IN (${inClause})`,
+    ...pids
+  );
+  for (const { category_id } of cats) {
+    for (const [id, amount] of await goalAmountsByCategory(d1, category_id, pids)) {
+      amounts.set(id, amount);
+    }
+  }
+  return amounts;
 }

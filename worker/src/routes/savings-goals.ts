@@ -7,9 +7,9 @@ import {
 } from '../../../shared/goalSchema';
 import type { AppEnv } from '../index';
 import { requireAuth } from '../auth';
-import { getProfileId, getProfileIds } from '../profile';
+import { getAccessibleProfileIds, getProfileId, getProfileIds } from '../profile';
 import { accept, HttpError, refuse } from '../http';
-import { recalcAllGoals, recalcGoalsByCategory } from '../recalc-goals';
+import { freshGoalAmounts, recalcAllGoals, recalcGoalsByCategory } from '../recalc-goals';
 import * as db from '../db';
 import { localToday } from '../local-date';
 
@@ -19,20 +19,33 @@ export const savingsGoalsRoutes = new Hono<AppEnv>();
 
 savingsGoalsRoutes.get('/api/savings-goals', requireAuth, async (c) => {
   const pids = await getProfileIds(c);
-  // Refresh category-linked progress on load so the page never shows a stale amount.
+  // Refresh category-linked progress on load so the page never shows a stale amount. A read
+  // writes only to profiles the caller may change: for one shared with them as View only, the
+  // fresh amounts are worked out and returned, and the owner's rows are left alone (H-N2).
   // Best-effort: if the recompute fails, still return the stored values rather than 500.
+  let fresh = new Map<number, number>();
   try {
-    await recalcAllGoals(c.env.DB, pids);
+    const writable = new Set(await getAccessibleProfileIds(c.env.DB, c.get('userId'), 'write'));
+    await recalcAllGoals(
+      c.env.DB,
+      pids.filter((pid) => writable.has(pid))
+    );
+    fresh = await freshGoalAmounts(
+      c.env.DB,
+      pids.filter((pid) => !writable.has(pid))
+    );
   } catch (e) {
     console.error('recalcAllGoals failed', e);
   }
   const ph = pids.map(() => '?').join(',');
-  const rows = await db.all(
+  const rows = await db.all<{ id: number; current_amount: number }>(
     c.env.DB,
     `SELECT * FROM savings_goals WHERE profile_id IN (${ph}) ORDER BY id`,
     ...pids
   );
-  return c.json(rows);
+  return c.json(
+    rows.map((row) => (fresh.has(row.id) ? { ...row, current_amount: fresh.get(row.id)! } : row))
+  );
 });
 
 // The rules and their words are shared/goalSchema.ts, which local-first and the Goals dialog run

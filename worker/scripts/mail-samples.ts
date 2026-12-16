@@ -18,6 +18,7 @@ import {
   renderEmailChangeNotice,
   renderEmailVerification,
   renderHouseholdInvite,
+  renderHouseholdJoined,
   renderLoginCode,
   renderPasswordReset,
   renderPaymentActionRequired,
@@ -137,10 +138,21 @@ export function mailSamples(opts: SampleOptions = {}): MailSample[] {
       template: 'renderHouseholdInvite',
       render: () =>
         renderHouseholdInvite({
-          householdName: 'Linden Street 4',
-          inviterLabel: 'ana@example.com',
+          inviterEmail: 'ana@example.com',
           role: 'member',
           ttlHours: 48,
+          ...origins,
+        }),
+    },
+    {
+      name: 'household-joined',
+      template: 'renderHouseholdJoined',
+      render: () =>
+        renderHouseholdJoined({
+          householdId: 4,
+          householdName: 'Linden Street 4',
+          joinerEmail: 'ben@example.com',
+          role: 'member',
           ...origins,
         }),
     },

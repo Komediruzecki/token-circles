@@ -42,7 +42,7 @@ function renderActivityIcon(item: ActivityItem) {
       />
     )
   }
-  if (item.kind === 'household_invite') {
+  if (item.kind === 'household_invite' || item.kind === 'household_join') {
     return (
       <span class={styles.iconBubble} aria-hidden="true">
         <svg viewBox="0 0 24 24" width="16" height="16">

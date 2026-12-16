@@ -2,7 +2,7 @@
  * HouseholdManager — multi-user household sharing, profile visibility controls,
  * cross-profile Borrowed / Reimbursements transfers, and "Who owes whom" balances.
  */
-import { createEffect, createMemo, createSignal, For, on, Show } from 'solid-js'
+import { createEffect, createMemo, createSignal, For, on, onCleanup, onMount, Show } from 'solid-js'
 import { formatMoment } from '../../../shared/dateFormat'
 import { isProfileVisibility, PROFILE_VISIBILITIES } from '../../../shared/householdSchema'
 import { formatCurrency, formatDate, getLocalCurrency, toast } from '../core/api'
@@ -10,6 +10,7 @@ import { apiFetch } from '../core/apiFetch'
 import { bumpProfileVersion, getProfileVersion } from '../core/appStore'
 import { showConfirm } from '../core/confirmStore'
 import { entityVersion } from '../core/dataVersions'
+import { takeHashParam } from '../core/hashRoute'
 import { getStorageMode } from '../core/storage/storageFactory'
 import { useSheetViewport } from '../core/visualViewport'
 import { refreshActivityFeeds } from '../features/dashboardRedesign/activityStore'
@@ -135,6 +136,8 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
   const [inviteEmails, setInviteEmails] = createSignal<Record<number, string>>({})
   const [inviteRoles, setInviteRoles] = createSignal<Record<number, 'member' | 'admin'>>({})
   const [busy, setBusy] = createSignal(false)
+  /** The household a link asked to show (`#settings?tab=exports&household=<id>`), until shown. */
+  const [focusHouseholdId, setFocusHouseholdId] = createSignal<number | null>(null)
 
   const inviteEmailFor = (hid: number) => inviteEmails()[hid] ?? ''
   const setInviteEmailFor = (hid: number, val: string) =>
@@ -245,6 +248,47 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
       }
     )
   )
+
+  // A join notice (mail or Activity) links to one household's members, where Remove sits next to
+  // the person who joined. Take the id from the address once, then bring that household into view
+  // as soon as it has loaded.
+  const takeFocusFromHash = () => {
+    const raw = takeHashParam('settings', 'household')
+    const id = raw === null ? NaN : Number(raw)
+    if (!Number.isInteger(id) || id <= 0) return
+    // The page may have stayed mounted since before the join: load the members afresh, so the
+    // person who just joined is there to remove, and focus the household once they are in.
+    void loadHouseholds().then(() => setFocusHouseholdId(id))
+  }
+  onMount(() => {
+    takeFocusFromHash()
+    window.addEventListener('hashchange', takeFocusFromHash)
+    onCleanup(() => {
+      window.removeEventListener('hashchange', takeFocusFromHash)
+    })
+  })
+  createEffect(() => {
+    const id = focusHouseholdId()
+    if (id === null || !households().some((h) => h.id === id)) return
+    queueMicrotask(() => {
+      const box = document.querySelector<HTMLElement>(`[data-test-id="household-box-${id}"]`)
+      if (!box) return
+      box.scrollIntoView?.({ block: 'start', behavior: 'smooth' })
+      box.focus({ preventScroll: true })
+      setFocusHouseholdId(null)
+    })
+  })
+
+  /**
+   * The other members of a household, for the share picker: two households can carry names that
+   * look alike, and the people in them tell them apart.
+   */
+  const householdOptionLabel = (h: HouseholdSummary): string => {
+    const others = h.members
+      .filter((m) => !m.is_self)
+      .map((m) => m.email || m.username || `User #${m.user_id}`)
+    return others.length > 0 ? `${h.name} (with ${others.join(', ')})` : `${h.name} (only you)`
+  }
 
   const ownedProfiles = createMemo(() =>
     props.profiles.filter((p) => p.is_owner === undefined || Boolean(p.is_owner))
@@ -759,7 +803,13 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
             <div class={styles.householdList}>
               <For each={households()}>
                 {(h) => (
-                  <div class={styles.householdBox} data-test-id={`household-box-${h.id}`}>
+                  <div
+                    class={styles.householdBox}
+                    data-test-id={`household-box-${h.id}`}
+                    tabIndex={-1}
+                    role="group"
+                    aria-label={`${h.name} household`}
+                  >
                     <div class={styles.householdHeader}>
                       <span class={styles.householdName}>{h.name}</span>
                       <span class={styles.roleBadge}>{h.role}</span>
@@ -979,7 +1029,7 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
                                         value={String(h.id)}
                                         selected={h.id === defaultHouseholdId()}
                                       >
-                                        {h.name}
+                                        {householdOptionLabel(h)}
                                       </option>
                                     )}
                                   </For>
