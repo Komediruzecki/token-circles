@@ -296,6 +296,8 @@ describe('Analytics on a profile shared as totals only', () => {
     const note = dialog.querySelector('[data-widget-note="totals-only"]')
     expect(note, 'the day says nothing about totals only').not.toBeNull()
     expect(note!.textContent).toContain(TOTALS_ONLY_REASON)
+    // Said once: no second note under it in other words.
+    expect(dialog.querySelector('[data-test-id="analytics-day-note"]')).toBeNull()
     expect(dialog.textContent).not.toContain('No expense entries recorded')
     // Nothing offers the single transactions the profile does not share.
     expect(dialog.textContent).not.toContain('Open in Transactions')
