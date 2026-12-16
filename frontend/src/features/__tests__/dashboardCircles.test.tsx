@@ -5,6 +5,10 @@
  * selected (review A6). With more than one selected, both name the profile they are about; with
  * one, the whole page is that profile and neither does. On the redesigned Dashboard
  * (features/dashboardRedesign) Your next step sits on Overview and the savings gauge on Wealth.
+ *
+ * Pages stay mounted once visited (core/appStore.ts), so both follow a change of the selection
+ * while the Dashboard is open: Settings and the sidebar store the new selection and bump the
+ * profile version, and the name comes or goes with it.
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -12,7 +16,7 @@ import { placeCircle } from '../../../../shared/guidance/circles'
 import { ledgerRows, ledgerStatus } from '../../../../shared/guidance/ledger'
 import { nextStepOf, nextStepOnceHidden } from '../../../../shared/guidance/nextStep'
 import { facts, words } from '../../core/__tests__/guidanceFixtures'
-import { setCurrentProfile, setPage, setProfiles } from '../../core/appStore'
+import { bumpProfileVersion, setCurrentProfile, setPage, setProfiles } from '../../core/appStore'
 import { setPeriod } from '../../core/periodStore'
 import type { GuidanceView } from '../../core/guidance'
 
@@ -163,12 +167,18 @@ describe('the profile the circles are about, on a Dashboard that adds up a house
     ['overview', stepProfile, '[data-test-id="next-step-card"]'],
     ['wealth', gaugeProfile, '[data-test-id="savings-gauge"]'],
   ] as const)(
-    'is not named while the Dashboard shows that profile alone (%s)',
+    'is not named while the Dashboard shows that profile alone, and follows the selection (%s)',
     async (focus, named, circle) => {
       localStorage.setItem('selectedProfileIds', JSON.stringify([2]))
       await mountDashboard(focus)
       expect(host.querySelector(circle)).not.toBeNull()
       expect(named()).toBeNull()
+
+      // Settings > Household or the sidebar adds a profile: the stored selection, and the bump.
+      localStorage.setItem('selectedProfileIds', JSON.stringify([2, 3]))
+      bumpProfileVersion()
+      await settle()
+      expect(named()).toBe('For Holiday house only')
     }
   )
 })
