@@ -493,6 +493,24 @@ function validateBackup(data: NormalizedBackup): Map<number, Uint8Array> {
         );
       }
     }
+    // A forgive row names the person whose loan it closes, who must be in the row's own profile.
+    requireReference(row, 'forgives_person_id', personIds, `transactions[${index}]`);
+    if (
+      row.forgives_person_id !== null &&
+      row.forgives_person_id !== undefined &&
+      row.forgives_person_id !== ''
+    ) {
+      const personId = numericId(
+        row.forgives_person_id,
+        `transactions[${index}].forgives_person_id`
+      );
+      if (personProfileById.get(personId) !== Number(row.profile_id)) {
+        throw new HttpError(
+          422,
+          `transactions[${index}].forgives_person_id references person ${personId} in another profile`
+        );
+      }
+    }
     const parsedLoanRole = readLoanRole(row.loan_role);
     if ('error' in parsedLoanRole) {
       throw new HttpError(422, `transactions[${index}].loan_role: ${parsedLoanRole.error}`);
@@ -1221,6 +1239,11 @@ export async function restoreBackup(
             `transactions[${index}].transfer_account_id`
           ),
           person_id: mapped(personMap, row.person_id, `transactions[${index}].person_id`),
+          forgives_person_id: mapped(
+            personMap,
+            row.forgives_person_id,
+            `transactions[${index}].forgives_person_id`
+          ),
           loan_role: (() => {
             const parsed = readLoanRole(row.loan_role);
             return 'value' in parsed ? parsed.value : null;

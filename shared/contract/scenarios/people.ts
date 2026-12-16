@@ -1581,4 +1581,31 @@ export const people = [
       }
     }
   ),
+  // Forgive the rest 9: a backup and restore keep the forgive row's link to its person.
+  scenario('backup and restore keep a forgive row on its person', async (api, expect) => {
+    const { gifts, ana } = await anaOwesForty(api, expect);
+    await forgive(api, expect, ana, { currency: 'EUR', category_id: gifts, date: '2026-05-20' });
+
+    const exported = await api.unscoped.get('/api/export');
+    expectOk(expect, exported, 'GET /api/export');
+    const restored = await api.unscoped.post('/api/import', exported.body);
+    expectOk(expect, restored, 'POST /api/import');
+
+    const profiles = await profileList(api.unscoped, expect);
+    const me = profiles.find((p) => p.name === 'Me')!;
+    const back = api.as(me.id as number);
+    const people = await back.get('/api/people');
+    expectOk(expect, people, 'GET /api/people after restore');
+    expect(people.body.people).toHaveLength(1);
+    const anaAgain = people.body.people[0];
+    expect(anaAgain).toMatchObject({ name: 'Ana', is_open: false, balances: [] });
+
+    const rows = await listTransactions(back, expect);
+    const forgiven = rows.find((r) => r.description === "Forgave the rest of Ana's loan");
+    expect(forgiven).toBeDefined();
+    expect(forgiven!.forgives_person_id).toBe(anaAgain.id);
+    const ledger = await back.get(`/api/people/${anaAgain.id}/rows`);
+    expectOk(expect, ledger, 'GET /api/people/:id/rows after restore');
+    expect((ledger.body.rows as Json[]).map((r) => r.source)).toEqual(['loan', 'loan', 'forgiven']);
+  }),
 ];
