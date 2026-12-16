@@ -835,3 +835,32 @@ describe('targets at the edges', () => {
     expect(result.lifestyles[0].crossing?.index).toBe(0)
   })
 })
+
+describe('debt', () => {
+  it('a negative net worth does not grow at the investment return', () => {
+    // 12,000 of debt and nothing saved: at a 6% return the old model grew the debt to -12,740.
+    const p = projectRetirement(baseInput({ netWorth: -12000, annualReturnPct: 6 }))
+    expect(p.finalNetWorth).toBe(-12000)
+    expect(p.totalGrowth).toBe(0)
+  })
+
+  it('debt grows at its own rate when the input gives one', () => {
+    const p = projectRetirement(
+      baseInput({ netWorth: -12000, annualReturnPct: 6, debtAnnualRatePct: 10 })
+    )
+    // A year at 10% a year, compounded monthly from the annual rate: exactly 10%.
+    expect(p.finalNetWorth).toBeCloseTo(-13200, 6)
+  })
+
+  it('savings pay the debt down at face value, then the portfolio compounds', () => {
+    const p = projectRetirement(
+      baseInput({ netWorth: -6000, monthlyIncome: 1000, annualReturnPct: 12, horizonMonths: 12 })
+    )
+    // Six months of 1,000 clear the debt with no interest added; the next six compound.
+    expect(p.rows[6]!.netWorth).toBeCloseTo(0, 9)
+    const r = monthlyRate(12)
+    let expected = 0
+    for (let m = 7; m <= 12; m++) expected = expected * (1 + r) + 1000
+    expect(p.finalNetWorth).toBeCloseTo(expected, 6)
+  })
+})
