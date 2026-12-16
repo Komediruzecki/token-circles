@@ -22,3 +22,9 @@ Object.defineProperty(window, 'localStorage', {
   value: localStorageMock,
   writable: true,
 })
+
+// ApiClient.request imports the response schemas (core/apiSchemas.ts, zod included) on first use.
+// In the browser that chunk is precached and loads while the request is out; here it is a cold
+// module transform that would land inside the first checked request's vi.waitFor window and time
+// it out on a slow runner. Loaded once up front, as it was when api.ts imported zod statically.
+await import('./core/apiSchemas')
