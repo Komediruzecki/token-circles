@@ -99,6 +99,11 @@ test.describe('Wave-3c Calculators desktop (1440x900) in Orbit Dark and Dawn Lig
       await expect(page.getByTestId('rent-buy-chart-svg')).toBeVisible()
       await auditLayout(page, `1440 ${theme} rentBuy`, false)
 
+      // Defaults leave the renter narrowly ahead; 5% home value growth makes buying win.
+      await expect(page.getByTestId('break-even-message')).toContainText(
+        /renting leaves you ahead/i
+      )
+      await page.getByTestId('appreciation-input').fill('5')
       await expect(page.getByTestId('break-even-message')).toContainText(/buying becomes cheaper/i)
       const rentBefore = await page.getByTestId('total-rent-paid').textContent()
       await page.getByTestId('rent-monthly-input').fill('1600')
@@ -110,7 +115,9 @@ test.describe('Wave-3c Calculators desktop (1440x900) in Orbit Dark and Dawn Lig
       await expect(page.getByTestId('hoa-input')).toBeVisible()
       await expect(page.getByTestId('rent-buy-ownership-panel')).toContainText('Monthly HOA')
       await page.getByTestId('rent-buy-chart-wealth').click()
-      await expect(page.getByTestId('rent-buy-chart-card')).toContainText('Home principal equity')
+      await expect(page.getByTestId('rent-buy-chart-card')).toContainText(
+        'Home value minus loan owed'
+      )
 
       // 3) Emergency Fund: live baseline + what-if simulation + Profile baseline restore
       await waitForApp(page, 'emergency', 'emergency-header')
