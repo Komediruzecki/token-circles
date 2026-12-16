@@ -323,6 +323,11 @@ const routes: RouteDef[] = [
     handler: dispatch({ POST: (ctx) => h.anchorsAccept(ctx.params) }),
   },
   {
+    pattern: /^\/accounts\/(\d+)\/opening$/,
+    methods: ['POST'],
+    handler: dispatch({ POST: (ctx) => h.anchorsOpening(ctx.params, ctx.body) }),
+  },
+  {
     pattern: /^\/balance-checks$/,
     methods: ['GET'],
     handler: dispatch({ GET: () => h.balanceChecks() }),

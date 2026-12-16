@@ -10,6 +10,10 @@
  *   is empty. A row dated on or before the first anchor changes no balance: it is history.
  * - An account with no anchor yet keeps the rule from before anchors: its starting balance plus
  *   every row.
+ * - An account with no starting balance, no starting date and no opening works its balance back
+ *   from its first check until that check: the check's balance less the rows between
+ *   (worksBackFromFirstCheck). An opening day with a balance (planOpening) makes it add up from
+ *   that day on instead.
  * - The drift of an anchor is its balance minus the balance computed from the anchor before it,
  *   worked out when it is read. The first anchor has none: rows before it never have to add up.
  * - Each account gets one `migrated` anchor (the opening), on its starting date or the day before
@@ -217,24 +221,62 @@ export function computedBalance(
   return toCents(total);
 }
 
+/** An account's starting date as a day (YYYY-MM-DD), or null when it has none the app can read. */
+export function startingDayOf(startingDate: string | null | undefined): string | null {
+  return typeof startingDate === 'string' && isCalendarDate(startingDate.slice(0, 10))
+    ? startingDate.slice(0, 10)
+    : null;
+}
+
+/**
+ * Whether an account works its balance back from its first check: it has no starting balance and
+ * no starting date, and its first anchor is a check, not an opening. Until that check, its balance
+ * at the end of a day is the check's balance less the rows after that day, up to the check
+ * (balanceAsOf). An opening day with a balance (planOpening) ends it.
+ */
+export function worksBackFromFirstCheck(
+  account: { starting_balance?: number | null; starting_date?: string | null },
+  sorted: readonly AnchorLike[]
+): boolean {
+  return (
+    sorted.length > 0 &&
+    sorted[0].source !== 'migrated' &&
+    (Number(account.starting_balance) || 0) === 0 &&
+    startingDayOf(account.starting_date) === null
+  );
+}
+
+/** The day of the first check an account works back from (worksBackFromFirstCheck), or null. */
+export function worksBackFrom(
+  account: { starting_balance?: number | null; starting_date?: string | null },
+  sorted: readonly AnchorLike[]
+): string | null {
+  return worksBackFromFirstCheck(account, sorted) ? sorted[0].as_of_date : null;
+}
+
 /**
  * An account's balance at the end of `day` (YYYY-MM-DD), by the same rule as `computedBalance`:
  * - With no anchor, `startingBalance` plus every effect dated on or before `day`.
  * - With anchors (oldest first), the latest anchor dated on or before `day` plus the effects
  *   after that anchor and on or before `day`.
  * - For a day before the first anchor:
- *   - If the first anchor is a `migrated` opening anchor (or `startingBalance === 0`), returns
- *     `sorted[0].balance` so pre-migration drift or an opening anchor does not show up as a change.
- *   - Otherwise (`sorted[0].source !== 'migrated'` and `startingBalance !== 0`, e.g. an account
- *     with a starting balance, no `starting_date`, and no earlier opening anchor before its first
+ *   - If the first anchor is a `migrated` opening anchor, returns `sorted[0].balance` so
+ *     pre-migration drift or an opening anchor does not show up as a change.
+ *   - If the account has a starting balance (`sorted[0].source !== 'migrated'` and
+ *     `startingBalance !== 0`, e.g. no `starting_date` and no opening anchor before its first
  *     manual/statement check), returns `startingBalance` plus every effect dated on or before
  *     `day` so the first check reflects its balance move from the account's starting balance.
+ *   - If it has neither a starting balance nor a starting date (worksBackFromFirstCheck), works
+ *     back from the first check: its balance less the effects after `day`, up to the check. A
+ *     check typed mid-month, before the month's rows were imported, then shows the whole month.
+ *   - If it has a starting date but no starting balance, returns `sorted[0].balance`.
  */
 export function balanceAsOf(
   sorted: readonly AnchorLike[],
   effects: readonly RowEffect[],
   startingBalance: number,
-  day: string
+  day: string,
+  startingDate?: string | null
 ): number {
   const start = Number(startingBalance) || 0;
   if (sorted.length === 0) {
@@ -252,14 +294,22 @@ export function balanceAsOf(
     }
   }
   if (base === null) {
-    if (sorted[0].source !== 'migrated' && start !== 0) {
+    const first = sorted[0];
+    if (first.source !== 'migrated' && start !== 0) {
       let total = start;
       for (const effect of effects) {
         if (effect.date <= day) total += effect.delta;
       }
       return toCents(total);
     }
-    return toCents(Number(sorted[0].balance) || 0);
+    if (worksBackFromFirstCheck({ starting_balance: start, starting_date: startingDate }, sorted)) {
+      let total = Number(first.balance) || 0;
+      for (const effect of effects) {
+        if (effect.date > day && effect.date <= first.as_of_date) total -= effect.delta;
+      }
+      return toCents(total);
+    }
+    return toCents(Number(first.balance) || 0);
   }
   let total = Number(base.balance) || 0;
   for (const effect of effects) {
@@ -278,11 +328,12 @@ export function periodBalanceChange(
   effects: readonly RowEffect[],
   startingBalance: number,
   prevEndDate: string,
-  endDate: string
+  endDate: string,
+  startingDate?: string | null
 ): number {
   return toCents(
-    balanceAsOf(sorted, effects, startingBalance, endDate) -
-      balanceAsOf(sorted, effects, startingBalance, prevEndDate)
+    balanceAsOf(sorted, effects, startingBalance, endDate, startingDate) -
+      balanceAsOf(sorted, effects, startingBalance, prevEndDate, startingDate)
   );
 }
 
@@ -298,9 +349,17 @@ export function periodBalanceChange(
  * `(date > bound && date <= endDate) || (transfer_date > bound && transfer_date <= endDate)`
  * yields the exact same `periodBalanceChange` for every account as scanning all history
  * `<= endDate`.
+ *
+ * An account that works back from its first check (worksBackFromFirstCheck) needs no earlier
+ * row: before the check, each end of the month is the check less the rows after it, so the rows
+ * after the check's month's end, which the scan leaves out, cancel in the change.
  */
 export function periodBalanceLowerBound(
-  accounts: readonly { id: number; starting_balance?: number | null }[],
+  accounts: readonly {
+    id: number;
+    starting_balance?: number | null;
+    starting_date?: string | null;
+  }[],
   anchorsMap: ReadonlyMap<number, readonly AnchorLike[]>,
   prevEndDate: string,
   endDate: string
@@ -409,10 +468,7 @@ export function openingAnchorDay(
   startingDate: string | null | undefined,
   effects: readonly RowEffect[]
 ): string | null {
-  const start =
-    typeof startingDate === 'string' && isCalendarDate(startingDate.slice(0, 10))
-      ? startingDate.slice(0, 10)
-      : null;
+  const start = startingDayOf(startingDate);
   if (effects.length === 0) return start;
   let first = effects[0].date;
   for (const effect of effects) if (effect.date < first) first = effect.date;
@@ -768,6 +824,11 @@ export const ANCHOR_MESSAGES = {
   notFound: 'This account has no balance check with that id.',
   followsCheck:
     "This account's balance follows its latest balance check, so it can't be typed here. Enter today's balance instead.",
+  openingTaken: 'This account already has an opening balance.',
+  openingNoCheck: 'Enter a balance check first: the opening balance comes before it.',
+  openingDay: 'The account has to open before its first balance check.',
+  openingBalanceDay:
+    'Give the balance for the opening day or a later one, up to its first balance check.',
 } as const;
 
 /**
@@ -1025,6 +1086,12 @@ export interface AnchorReport {
   balance: number;
   drift_tolerance: number;
   drift_check: number;
+  /**
+   * The day of the first check the balance before it is worked back from (worksBackFrom): the
+   * account has no starting balance, no starting date and no opening. Null otherwise. An opening
+   * day with a balance (POST /api/accounts/:id/opening) ends it.
+   */
+  works_back_from: string | null;
   anchors: AnchorView[];
 }
 
@@ -1038,7 +1105,115 @@ export function anchorReport(
     balance: computedBalance(sorted, effects, account.starting_balance ?? 0),
     drift_tolerance: driftToleranceOf(account),
     drift_check: account.drift_check === 0 ? 0 : 1,
+    works_back_from: worksBackFrom(account, sorted),
     anchors: anchorViews(account, sorted, effects),
+  };
+}
+
+/** What POST /api/accounts/:id/opening sends: the day the account opened, and a balance it had. */
+export interface OpeningInput {
+  /** The day the account opened: the day of its opening anchor. */
+  as_of_date: string;
+  /** Its balance at the end of `balance_date`. */
+  balance: number;
+  /** The day of that balance: the opening day, or a later one up to its first check. */
+  balance_date: string;
+}
+
+/** The body of POST /api/accounts/:id/opening, read. `balance_date` is the opening day if blank. */
+export function checkOpening(body: unknown): Checked<OpeningInput> {
+  const record = asRecord(body);
+  const fields: FieldErrors = {};
+  const readDay = (raw: unknown) => (typeof raw === 'string' ? raw.trim() : '');
+  const day = readDay(record.as_of_date ?? record.date);
+  if (!isCalendarDate(day)) fields.as_of_date = ANCHOR_MESSAGES.date;
+  const balance = asNumber(record.balance);
+  if (balance === null) fields.balance = ANCHOR_MESSAGES.balance;
+  const on = isBlank(record.balance_date) ? day : readDay(record.balance_date);
+  if (!isCalendarDate(on)) fields.balance_date = ANCHOR_MESSAGES.date;
+  else if (!fields.as_of_date && on < day) fields.balance_date = ANCHOR_MESSAGES.openingBalanceDay;
+  if (Object.keys(fields).length > 0) return { ok: false, fields };
+  return { ok: true, value: { as_of_date: day, balance: toCents(balance!), balance_date: on } };
+}
+
+/** What adding an opening writes. */
+export interface OpeningPlan {
+  /** The opening anchor (`migrated`) to write. */
+  opening: { as_of_date: string; balance: number };
+  /**
+   * The first check, saved again against the opening: the drift it has from it and the rows its
+   * period counts (drift_at_save, rows_at_save, rows_from), as saving it would record them.
+   */
+  first: StoredAnchor;
+  /** The account's starting balance and date after: the opening's. */
+  starting: { starting_balance: number; starting_date: string };
+  /** Every anchor of the account after, oldest first. The opening has a negative stand-in id. */
+  anchors: StoredAnchor[];
+}
+
+/**
+ * Plans an opening for an account that has checks and no opening: an anchor on the day it opened,
+ * with the balance given for that day, or worked back from the balance given for a later day up to
+ * its first check (that balance less the rows between). The account then adds up from that day
+ * on: rows on or before it are history, and the first check has a period, a drift and rows.
+ */
+export function planOpening(
+  account: AnchorAccount,
+  sorted: readonly StoredAnchor[],
+  input: OpeningInput,
+  effects: readonly RowEffect[],
+  now: string
+): { ok: true; plan: OpeningPlan } | { ok: false; fields: FieldErrors } {
+  if (sorted.some((anchor) => anchor.source === 'migrated')) {
+    return { ok: false, fields: { opening: ANCHOR_MESSAGES.openingTaken } };
+  }
+  if (sorted.length === 0)
+    return { ok: false, fields: { opening: ANCHOR_MESSAGES.openingNoCheck } };
+  const first = sorted[0];
+  if (input.as_of_date >= first.as_of_date) {
+    return { ok: false, fields: { as_of_date: ANCHOR_MESSAGES.openingDay } };
+  }
+  if (input.balance_date > first.as_of_date) {
+    return { ok: false, fields: { balance_date: ANCHOR_MESSAGES.openingBalanceDay } };
+  }
+  let total = input.balance;
+  for (const effect of effects) {
+    if (effect.date > input.as_of_date && effect.date <= input.balance_date) total -= effect.delta;
+  }
+  const balance = toCents(total);
+  const opening: StoredAnchor = {
+    id: -1,
+    account_id: account.id,
+    as_of_date: input.as_of_date,
+    balance,
+    source: 'migrated',
+    currency: account.currency ?? '',
+    holds: null,
+    note: '',
+    drift_at_save: null,
+    rows_at_save: null,
+    rows_from: null,
+    accepted_at: null,
+    created_at: now,
+    updated_at: now,
+  };
+  const ordered = anchorsInOrder([opening, ...sorted]);
+  const period = anchorPeriods(ordered, effects).find((p) => p.anchor.id === first.id);
+  const saved: StoredAnchor = {
+    ...first,
+    drift_at_save: period ? period.drift : null,
+    rows_at_save: period && period.from !== null ? period.rows : null,
+    rows_from: period ? period.from : null,
+    updated_at: now,
+  };
+  return {
+    ok: true,
+    plan: {
+      opening: { as_of_date: opening.as_of_date, balance },
+      first: saved,
+      starting: { starting_balance: balance, starting_date: input.as_of_date },
+      anchors: ordered.map((anchor) => (anchor.id === first.id ? saved : anchor)),
+    },
   };
 }
 
@@ -1220,6 +1395,11 @@ export interface AccountAnchorSummary {
   anchor_source: string | null;
   /** How many of the account's anchors wait in Balance checks. */
   flagged_anchors: number;
+  /**
+   * The day of the first check its balance before that day is worked back from (worksBackFrom),
+   * or null: the account drawer says so and offers its opening day and balance.
+   */
+  works_back_from: string | null;
 }
 
 export function accountAnchorSummary(
@@ -1245,6 +1425,7 @@ export function accountAnchorSummary(
     anchor_balance: latest ? toCents(Number(latest.balance) || 0) : null,
     anchor_source: latest ? latest.source : null,
     flagged_anchors: sorted.filter((anchor) => isFlagged(anchor, account)).length,
+    works_back_from: worksBackFrom(account, sorted),
   };
 }
 

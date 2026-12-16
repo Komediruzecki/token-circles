@@ -194,6 +194,14 @@
   color: var(--text);
 }
 
+/* An account that works back from its first check: how it counts until then, and its opening. */
+.opening {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
 /* The rows waiting at the account's checks (WaitingRows.tsx): a block per check. */
 .waiting {
   display: flex;

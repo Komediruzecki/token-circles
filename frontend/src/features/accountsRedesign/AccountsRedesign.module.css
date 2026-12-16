@@ -666,6 +666,29 @@
   flex-wrap: wrap;
 }
 
+/* An account that works back from its first check: how, and Add opening balance. */
+.drawerWorksBack {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.drawerWorksBackText {
+  margin: 0;
+  flex: 1 1 220px;
+  min-width: 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
 .drawerWaitingWrap {
   margin-top: 12px;
   display: flex;

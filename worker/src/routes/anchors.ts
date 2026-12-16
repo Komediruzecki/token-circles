@@ -6,6 +6,7 @@ import { getProfileId } from '../profile';
 import {
   acceptAnchor,
   addAnchors,
+  addOpening,
   deleteAnchor,
   editAnchor,
   listAnchors,
@@ -70,6 +71,13 @@ anchorsRoutes.post('/api/accounts/:id/anchors/:anchorId/accept', requireAuth, as
     await acceptAnchor(c.env.DB, await getProfileId(c), c.req.param('id'), c.req.param('anchorId'))
   )
 );
+
+// The day an account that works back from its first check opened, with a balance it had then or
+// later (shared/balanceAnchors.ts planOpening): from then on the account adds up.
+anchorsRoutes.post('/api/accounts/:id/opening', requireAuth, async (c) => {
+  const body: unknown = await c.req.json().catch(() => ({}));
+  return answer(c, await addOpening(c.env.DB, await getProfileId(c), c.req.param('id'), body));
+});
 
 anchorsRoutes.get('/api/balance-checks', requireAuth, async (c) =>
   answer(c, await listBalanceChecks(c.env.DB, await getProfileId(c)))

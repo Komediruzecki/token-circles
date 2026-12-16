@@ -265,3 +265,118 @@ describe('rows waiting at a check of the account', () => {
     expect(rows.map((row) => row.description).sort()).toEqual(['Bakery', 'Groceries', 'Market'])
   })
 })
+
+describe('an account that works back from its first check', () => {
+  /** A card with no starting balance or date, a check typed on 10 Mar, then rows from before it. */
+  async function addCard(): Promise<number> {
+    const db = await getDB()
+    const card = (await db.add('accounts', {
+      name: 'Card',
+      type: 'giro',
+      balance: 0,
+      starting_balance: 0,
+      starting_date: null,
+      currency: 'EUR',
+      drift_tolerance: null,
+      drift_check: 1,
+      profile_id: 1,
+    })) as number
+    await apiPost(`/api/accounts/${card}/anchors`, { as_of_date: '2026-03-10', balance: 1000 })
+    for (const [date, amount] of [
+      ['2026-02-05', 100],
+      ['2026-03-03', 200],
+    ] as const) {
+      await db.add('transactions', {
+        profile_id: 1,
+        type: 'expense',
+        description: 'Market',
+        amount,
+        currency: 'EUR',
+        date,
+        account_id: card,
+        created_at: `${date}T08:00:00.000Z`,
+      })
+    }
+    return card
+  }
+
+  function showCard(card: number) {
+    dispose = render(
+      () => <BalanceCheckDialog account={{ id: card, name: 'Card' }} onClose={() => {}} />,
+      host
+    )
+  }
+
+  const fill = (testId: string, value: string) => {
+    const input = host.querySelector(`[data-test-id="${testId}"]`) as HTMLInputElement
+    input.value = value
+    input.dispatchEvent(new InputEvent('input', { bubbles: true }))
+  }
+
+  it('says how it counts until the check, and an opening makes it add up from that day', async () => {
+    const card = await addCard()
+    showCard(card)
+    await vi.waitFor(() => {
+      expect(host.querySelector('[data-test-id="balance-check-works-back"]')).not.toBeNull()
+    })
+    const note = text('balance-check-works-back')
+    expect(note).toContain('Until 10 Mar 2026, the app works this balance back from that check')
+    expect(note).toContain('its balance on that day or a later one, up to 10 Mar 2026')
+    expect(note).not.toMatch(/—/)
+
+    ;(host.querySelector('[data-test-id="balance-check-add-opening"]') as HTMLButtonElement).click()
+    const opened = host.querySelector(
+      '[data-test-id="balance-check-opening-day"]'
+    ) as HTMLInputElement
+    expect(opened.max).toBe('2026-03-09')
+    // Nothing typed yet: the form asks for the day first.
+    ;(
+      host.querySelector('[data-test-id="balance-check-opening-save"]') as HTMLButtonElement
+    ).click()
+    expect(text('balance-check-opening-error')).toBe('Enter the day the account opened.')
+    // A day on or after the check is out of the date field's range, so the browser keeps it.
+    const form = host.querySelector(
+      '[data-test-id="balance-check-opening-form"]'
+    ) as HTMLFormElement
+    fill('balance-check-opening-day', '2026-03-10')
+    expect(form.checkValidity()).toBe(false)
+    fill('balance-check-opening-balance', '1000')
+
+    // Opened on 1 Feb; the balance it knows is the check's, on 10 Mar.
+    fill('balance-check-opening-day', '2026-02-01')
+    fill('balance-check-opening-balance-day', '2026-03-10')
+    ;(
+      host.querySelector('[data-test-id="balance-check-opening-save"]') as HTMLButtonElement
+    ).click()
+    await vi.waitFor(() => {
+      expect(host.querySelector('[data-test-id="balance-check-works-back"]')).toBeNull()
+    })
+    const lines = [...host.querySelectorAll('[data-test-id="balance-check-line"]')]
+    expect(lines.map((line) => line.getAttribute('data-source'))).toEqual(['you', 'migrated'])
+    expect(lines[0].textContent).toContain("Matches the app's count.")
+    const db = await getDB()
+    const anchors = (await db.getAll('account_anchors')) as Array<{
+      account_id: number
+      source: string
+      as_of_date: string
+      balance: number
+    }>
+    // Worked back: 1,000.00 plus the 100.00 and 200.00 spent between.
+    expect(anchors.find((a) => a.account_id === card && a.source === 'migrated')).toMatchObject({
+      as_of_date: '2026-02-01',
+      balance: 1300,
+    })
+    expect(await db.get('accounts', card)).toMatchObject({
+      starting_balance: 1300,
+      starting_date: '2026-02-01',
+    })
+  })
+
+  it('says nothing of it for an account with a starting balance and date', async () => {
+    show()
+    await vi.waitFor(() => {
+      expect(host.querySelector('[data-test-id="balance-check-line"]')).not.toBeNull()
+    })
+    expect(host.querySelector('[data-test-id="balance-check-works-back"]')).toBeNull()
+  })
+})

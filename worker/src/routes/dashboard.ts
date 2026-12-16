@@ -49,6 +49,7 @@ interface AccountRow {
   currency: string;
   balance: number | null;
   starting_balance?: number | null;
+  starting_date?: string | null;
 }
 
 // ── GET /api/dashboard ────────────────────────────────────────────────────────
@@ -180,7 +181,8 @@ dashboardRoutes.get('/api/dashboard', requireAuth, async (c) => {
   // Account balances.
   const accounts = await db.all<AccountRow>(
     c.env.DB,
-    `SELECT id, name, type, currency, balance, starting_balance FROM accounts WHERE profile_id IN (${inClause})`,
+    `SELECT id, name, type, currency, balance, starting_balance, starting_date
+       FROM accounts WHERE profile_id IN (${inClause})`,
     ...pids
   );
   const balance = accounts.reduce((sum, a) => sum + (a.balance || 0), 0);
@@ -188,7 +190,8 @@ dashboardRoutes.get('/api/dashboard', requireAuth, async (c) => {
   // The change under Net Worth: how far the balances it sums moved in the month, by the same rule
   // that computes each account's balance (shared/balanceAnchors.ts periodBalanceChange): anchors
   // reset the balance on their day, rows after the active anchor move it, and each transfer leg
-  // counts on its own date. Rows for deleted accounts are left out.
+  // counts on its own date. An account with no starting balance or date works back from its first
+  // check. Rows for deleted accounts are left out.
   let momBalanceDelta: number | null = null;
   if (!windowed) {
     if (accounts.length === 0) {
@@ -247,7 +250,8 @@ dashboardRoutes.get('/api/dashboard', requireAuth, async (c) => {
           effectsByAccount.get(acct.id) ?? [],
           acct.starting_balance ?? 0,
           prevEndDate,
-          endDate
+          endDate,
+          acct.starting_date ?? null
         );
       }
       momBalanceDelta = toCents(sum);

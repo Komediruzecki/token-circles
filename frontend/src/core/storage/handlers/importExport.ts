@@ -354,7 +354,8 @@ export async function dashboardMain(query: URLSearchParams): Promise<Response> {
     // The change under Net Worth: how far the balances it sums moved in the month, by the same
     // rule that computes each account's balance (shared/balanceAnchors.ts periodBalanceChange):
     // anchors reset the balance on their day, rows after the active anchor move it, and each
-    // transfer leg counts on its own date. Rows for deleted accounts are left out.
+    // transfer leg counts on its own date. An account with no starting balance or date works back
+    // from its first check. Rows for deleted accounts are left out.
     let momBalanceDelta: number | null = null
     if (!windowed) {
       if (accts.length === 0) {
@@ -380,7 +381,8 @@ export async function dashboardMain(query: URLSearchParams): Promise<Response> {
             effectsByAccount.get(acct.id) ?? [],
             acct.starting_balance ?? 0,
             prevEnd,
-            endDate
+            endDate,
+            acct.starting_date ?? null
           )
         }
         momBalanceDelta = toCents(balanceMoved)
