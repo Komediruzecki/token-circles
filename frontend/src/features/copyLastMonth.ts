@@ -5,6 +5,9 @@ import { formatDate } from '../../../shared/dateFormat'
  * categories already had one (POST /api/budgets/duplicate-last answers both).
  */
 export interface CopyLastMonthAnswer {
+  /** false when there was nothing to copy, with `message` saying why. */
+  ok?: boolean
+  message?: string
   /** Budgets copied into the month. */
   count?: number
   /** Last month's categories that already had a budget in the month, which were left as they are. */
@@ -24,6 +27,7 @@ export function copyLastMonthToast(
   answer: CopyLastMonthAnswer,
   month: string
 ): { message: string; type: 'success' | 'info' } {
+  if (answer.ok === false && answer.message) return { message: answer.message, type: 'info' }
   const from = monthLabel(month, -1)
   const into = monthLabel(month)
   const copied = answer.count ?? 0

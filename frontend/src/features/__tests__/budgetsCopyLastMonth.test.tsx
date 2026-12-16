@@ -80,13 +80,25 @@ async function copyAnswering(answer: unknown): Promise<unknown[]> {
   return vi.mocked(showToast).mock.calls[0]
 }
 
-// The page's toast words for each answer are not pinned here: the page that ships hands the toast
-// a month label ("April 2026") where it takes YYYY-MM, and drops the answer's own words when there
-// was nothing to copy. Reported as a defect, with the failing tests kept outside the suite.
 describe('Copy last month', () => {
-  it('copies the month before the one on screen, and says so in one toast', async () => {
-    const [, type] = await copyAnswering({ ok: true, count: 2, already_budgeted: 0 })
-    expect(type).toBe('success')
+  it('says how many it copied and how many categories already had a budget', async () => {
+    expect(await copyAnswering({ ok: true, count: 1, already_budgeted: 1 })).toEqual([
+      'Copied 1 of 2 budgets from March 2026. The other category already had a budget for April 2026 and keeps it.',
+      'success',
+    ])
+  })
+
+  it('says nothing was copied when every category already had one', async () => {
+    expect(await copyAnswering({ ok: true, count: 0, already_budgeted: 2 })).toEqual([
+      'Nothing copied: every category budgeted in March 2026 already has a budget for April 2026',
+      'info',
+    ])
+  })
+
+  it('passes on why there was nothing to copy', async () => {
+    expect(
+      await copyAnswering({ ok: false, message: 'No budgets found for previous month' })
+    ).toEqual(['No budgets found for previous month', 'info'])
   })
 })
 
