@@ -41,4 +41,12 @@ describe('which single-key shortcut a press is', () => {
       expect(singleKey(press(key), true)).toBeNull()
     }
   })
+
+  it('returns null without throwing on synthetic autofill keydown events lacking key', () => {
+    expect(
+      singleKey({ key: undefined, ctrlKey: false, metaKey: false, altKey: false }, true)
+    ).toBeNull()
+    const autofillEvent = new Event('keydown', { bubbles: true }) as unknown as KeyboardEvent
+    expect(singleKey(autofillEvent, true)).toBeNull()
+  })
 })
