@@ -57,30 +57,40 @@ import { spotlightActive, spotlightStep, tourSteps } from '../../core/spotlightS
 import { stickyPeriodBar } from '../../core/uiPrefs'
 import { useSheetViewport } from '../../core/visualViewport'
 import { dialogFocus } from '../../utils/dialogFocus'
-import { localToday, MONTH_NAMES, MONTH_NAMES_SHORT } from '../../utils/period'
+import { localToday, MONTH_NAMES } from '../../utils/period'
 import shell from '../redesignShell/RedesignShell.module.css'
 import { useStickyHeader } from '../redesignShell/useStickyHeader'
+import {
+  analyticsQuerySuffix,
+  availableYearList,
+  buildFlowLayout,
+  buildFlowSinks,
+  buildQuarters,
+  buildYearMonths,
+  categoryShareOfExpensesPct,
+  hasAnyYearData,
+  heatDaysFromDates,
+  incomeSourceList,
+  keptVsPreviousYear,
+  meetsSavingsTarget,
+  monthlyAverage,
+  monthsToRequest,
+  planDayDrillDown,
+  previousYearKept,
+  quarterBarWidthPct,
+  stripZeroCents,
+  topExpenseCategories,
+  yearTotals,
+} from './analyticsMath'
 import styles from './AnalyticsRedesign.module.css'
 import type { DataScopeSummary } from '../../../../shared/dataScope'
 import type { TransactionFilterParams } from '../../../../shared/transactionFilterUrl'
 import type { HeatDay, RankedBarItem, TooltipEntry } from '../../components/charts'
 import type { CalcTrace } from '../../components/TraceDrawer'
 import type { Transaction } from '../../types/models'
+import type { CategoryTrendsRow, MonthlyStatsRow, YearMonthPoint } from './analyticsMath'
 
 type AnalyticsTab = 'overview' | 'trends' | 'flow'
-
-interface MonthlyStatsRow {
-  month: string
-  income: number
-  expense: number
-}
-
-interface CategoryTrendsRow {
-  category: string
-  category_name?: string
-  color?: string
-  data: number[]
-}
 
 interface CategoryTrendsResponse {
   labels: string[]
@@ -93,15 +103,6 @@ interface HeatmapResponse {
   dataScope?: DataScopeSummary
 }
 
-interface YearMonthPoint {
-  index: number
-  label: string
-  ym: string
-  income: number
-  expense: number
-  kept: number
-}
-
 const ANALYTICS_TABS: readonly { id: AnalyticsTab; label: string }[] = [
   { id: 'overview', label: 'Overview' },
   { id: 'trends', label: 'Trends' },
@@ -109,7 +110,7 @@ const ANALYTICS_TABS: readonly { id: AnalyticsTab; label: string }[] = [
 ]
 
 const wholeMoney = (amount: number) =>
-  formatCurrency(Math.round(amount), getLocalCurrency()).replace(/[.,]00(?=\D*$)/, '')
+  stripZeroCents(formatCurrency(Math.round(amount), getLocalCurrency()))
 
 function readHashTagId(): number | null {
   const raw = window.location.hash.replace(/^#/, '')
@@ -216,13 +217,6 @@ export default function AnalyticsRedesign() {
       .filter((name): name is string => Boolean(name))
   })
 
-  const buildQuerySuffix = (inc: boolean, tagId: number | null) => {
-    const parts: string[] = []
-    if (inc) parts.push('include_excluded=1')
-    if (tagId !== null) parts.push(`tagId=${tagId}`)
-    return parts.length > 0 ? `&${parts.join('&')}` : ''
-  }
-
   const [tags] = createResource(
     gatedSource('analytics', () => [state.profileVersion, entityVersion('tags')] as const),
     async () => {
@@ -266,10 +260,8 @@ export default function AnalyticsRedesign() {
       tagId: selectedTagId(),
     })),
     async ({ year, inc, tagId }) => {
-      const now = new Date()
-      const monthsNeeded = (now.getFullYear() - (year - 1)) * 12 + now.getMonth() + 1
-      const months = Math.max(24, monthsNeeded)
-      const suffix = buildQuerySuffix(inc, tagId)
+      const months = monthsToRequest(year, new Date())
+      const suffix = analyticsQuerySuffix(inc, tagId)
       const data = await withinTime(
         apiHouseholdGet<MonthlyStatsRow[]>(`/api/stats/monthly?months=${months}${suffix}`)
       )
@@ -286,7 +278,7 @@ export default function AnalyticsRedesign() {
       tagId: selectedTagId(),
     })),
     async ({ year, inc, tagId }) => {
-      const suffix = buildQuerySuffix(inc, tagId)
+      const suffix = analyticsQuerySuffix(inc, tagId)
       return withinTime(
         apiHouseholdGet<CategoryTrendsResponse>(
           `/api/analytics/category-trends?type=expense&year=${year}${suffix}`
@@ -304,7 +296,7 @@ export default function AnalyticsRedesign() {
       tagId: selectedTagId(),
     })),
     async ({ year, inc, tagId }) => {
-      const suffix = buildQuerySuffix(inc, tagId)
+      const suffix = analyticsQuerySuffix(inc, tagId)
       return withinTime(
         apiHouseholdGet<CategoryTrendsResponse>(
           `/api/analytics/category-trends?type=income&year=${year}${suffix}`
@@ -322,7 +314,7 @@ export default function AnalyticsRedesign() {
       tagId: selectedTagId(),
     })),
     async ({ year, inc, tagId }) => {
-      const suffix = buildQuerySuffix(inc, tagId)
+      const suffix = analyticsQuerySuffix(inc, tagId)
       return withinTime(
         apiHouseholdGet<HeatmapResponse>(
           `/api/analytics/daily-heatmap?year=${year}&type=expense${suffix}`
@@ -353,12 +345,7 @@ export default function AnalyticsRedesign() {
     }
   })
 
-  const availableYears = createMemo(() => {
-    const raw = yearsData.latest ?? []
-    const cur = selectedYear()
-    const set = new Set<number>([...raw, cur])
-    return [...set].sort((a, b) => a - b)
-  })
+  const availableYears = createMemo(() => availableYearList(yearsData.latest ?? [], selectedYear()))
 
   const canStepPrev = () => {
     const yrs = availableYears()
@@ -386,64 +373,36 @@ export default function AnalyticsRedesign() {
   })
 
   // 12-month series for selected year and previous year
-  const yearMonths = createMemo<YearMonthPoint[]>(() => {
-    const y = selectedYear()
-    const rows = monthlyRows()
-    const byYm = new Map<string, MonthlyStatsRow>()
-    for (const r of rows) byYm.set(r.month.slice(0, 7), r)
-    return MONTH_NAMES_SHORT.map((label, i) => {
-      const ym = `${y}-${String(i + 1).padStart(2, '0')}`
-      const hit = byYm.get(ym)
-      const income = hit?.income ?? 0
-      const expense = hit?.expense ?? 0
-      return { index: i, label, ym, income, expense, kept: income - expense }
-    })
-  })
-
-  const prevYearKept = createMemo<number | null>(() => {
-    const prevY = selectedYear() - 1
-    const rows = monthlyRows().filter((r) => r.month.startsWith(`${prevY}-`))
-    if (rows.length === 0) return null
-    return rows.reduce((sum, r) => sum + ((r.income ?? 0) - (r.expense ?? 0)), 0)
-  })
-
-  const totalIncome = createMemo(() => yearMonths().reduce((s, m) => s + m.income, 0))
-  const totalExpenses = createMemo(() => yearMonths().reduce((s, m) => s + m.expense, 0))
-  const totalKept = createMemo(() => totalIncome() - totalExpenses())
-  const savingsRate = createMemo(() =>
-    totalIncome() > 0 ? (totalKept() / totalIncome()) * 100 : 0
+  const yearMonths = createMemo<YearMonthPoint[]>(() =>
+    buildYearMonths(monthlyRows(), selectedYear())
   )
-  const vsPrevYear = createMemo(() => {
-    const prev = prevYearKept()
-    return prev === null ? null : totalKept() - prev
-  })
 
-  const topCategories = createMemo(() => {
-    const datasets = expenseCatsData()?.datasets ?? []
-    return datasets
-      .map((ds) => ({
-        name: ds.category_name || ds.category || 'Uncategorized',
-        amount: ds.data.reduce((s, v) => s + (v || 0), 0),
-      }))
-      .filter((row) => row.amount > 0)
-      .sort((a, b) => b.amount - a.amount)
-  })
+  const prevYearKept = createMemo<number | null>(() =>
+    previousYearKept(monthlyRows(), selectedYear())
+  )
 
-  const hasYearData = createMemo(
-    () =>
-      totalIncome() > 0 ||
-      totalExpenses() > 0 ||
-      topCategories().length > 0 ||
-      Object.keys(heatmapData()?.dates ?? {}).length > 0
+  const totals = createMemo(() => yearTotals(yearMonths()))
+  const totalIncome = () => totals().income
+  const totalExpenses = () => totals().expenses
+  const totalKept = () => totals().kept
+  const savingsRate = () => totals().savingsRate
+  const vsPrevYear = createMemo(() => keptVsPreviousYear(totalKept(), prevYearKept()))
+
+  const topCategories = createMemo(() => topExpenseCategories(expenseCatsData()?.datasets ?? []))
+
+  const hasYearData = createMemo(() =>
+    hasAnyYearData({
+      totalIncome: totalIncome(),
+      totalExpenses: totalExpenses(),
+      categoryCount: topCategories().length,
+      heatmapDayCount: Object.keys(heatmapData()?.dates ?? {}).length,
+    })
   )
 
   const topFiveCategories = createMemo(() => topCategories().slice(0, 5))
-  const topFiveSharePct = createMemo(() => {
-    const exp = totalExpenses()
-    if (exp <= 0) return 0
-    const sum = topFiveCategories().reduce((s, c) => s + c.amount, 0)
-    return Math.min(100, Math.round((sum / exp) * 100))
-  })
+  const topFiveSharePct = createMemo(() =>
+    categoryShareOfExpensesPct(topFiveCategories(), totalExpenses())
+  )
 
   const rankedCategoryItems = createMemo<RankedBarItem[]>(() =>
     topFiveCategories().map((cat) => ({
@@ -454,37 +413,13 @@ export default function AnalyticsRedesign() {
     }))
   )
 
-  const heatDays = createMemo<HeatDay[]>(() => {
-    const dates = heatmapData()?.dates ?? {}
-    return Object.entries(dates).map(([date, amount]) => ({ date, amount: amount || 0 }))
-  })
+  const heatDays = createMemo<HeatDay[]>(() => heatDaysFromDates(heatmapData()?.dates))
 
-  const quarters = createMemo(() => {
-    const ms = yearMonths()
-    const y = selectedYear()
-    return [0, 1, 2, 3].map((q) => {
-      const slice = ms.slice(q * 3, q * 3 + 3)
-      const income = slice.reduce((s, m) => s + m.income, 0)
-      const expense = slice.reduce((s, m) => s + m.expense, 0)
-      const kept = income - expense
-      const rate = income > 0 ? (kept / income) * 100 : 0
-      return { label: `Q${q + 1} ${y}`, income, expense, kept, rate }
-    })
-  })
+  const quarters = createMemo(() => buildQuarters(yearMonths(), selectedYear()))
 
-  const incomeSources = createMemo(() => {
-    const datasets = incomeCatsData()?.datasets ?? []
-    const rows = datasets
-      .map((ds) => ({
-        name: ds.category_name || ds.category || 'Income',
-        amount: ds.data.reduce((s, v) => s + (v || 0), 0),
-      }))
-      .filter((r) => r.amount > 0)
-      .sort((a, b) => b.amount - a.amount)
-    if (rows.length > 0) return rows.slice(0, 4)
-    if (totalIncome() > 0) return [{ name: 'Total income', amount: totalIncome() }]
-    return []
-  })
+  const incomeSources = createMemo(() =>
+    incomeSourceList(incomeCatsData()?.datasets ?? [], totalIncome())
+  )
 
   const dataScope = createMemo(
     () => expenseCatsData()?.dataScope ?? heatmapData()?.dataScope ?? undefined
@@ -507,7 +442,7 @@ export default function AnalyticsRedesign() {
         formula: 'Sum of income transactions across all 12 months',
         inputs: [
           { label: 'Annual income', value: formatCurrency(inc, getLocalCurrency()) },
-          { label: 'Monthly average', value: wholeMoney(inc / 12) },
+          { label: 'Monthly average', value: wholeMoney(monthlyAverage(inc)) },
         ],
         scope: [String(y)],
         breakdown: yearMonths()
@@ -521,7 +456,7 @@ export default function AnalyticsRedesign() {
         formula: 'Sum of expense transactions across all 12 months',
         inputs: [
           { label: 'Annual expenses', value: formatCurrency(exp, getLocalCurrency()) },
-          { label: 'Monthly average', value: wholeMoney(exp / 12) },
+          { label: 'Monthly average', value: wholeMoney(monthlyAverage(exp)) },
         ],
         scope: [String(y)],
         breakdown: topCategories()
@@ -616,16 +551,14 @@ export default function AnalyticsRedesign() {
     setDayModalDate(day.date)
     setDayRows([])
     setDayNote(null)
-    if (activeIsTotalsOnly()) {
-      setDayNote('Individual entries are hidden on a Totals only profile.')
+    const plan = planDayDrillDown(day.date, selectedTagId(), activeIsTotalsOnly())
+    if (plan.kind === 'note') {
+      setDayNote(plan.note)
       return
     }
     setDayLoading(true)
     try {
-      const tagQ = selectedTagId() !== null ? `&tag=${selectedTagId()}` : ''
-      const res = await apiHouseholdGet<Transaction[] | { rows: Transaction[] }>(
-        `/api/transactions?startDate=${day.date}&endDate=${day.date}&type=expense${tagQ}&limit=25`
-      )
+      const res = await apiHouseholdGet<Transaction[] | { rows: Transaction[] }>(plan.path)
       setDayRows(listRows<Transaction>(res))
     } catch (e) {
       setDayNote(describeFailure(e).message)
@@ -716,99 +649,13 @@ export default function AnalyticsRedesign() {
   }
 
   // Tokenized 3-column SVG Cash Flow layout
-  const flowModel = createMemo(() => {
-    const W = 920
-    const H = 264
-    const leftX = 160
-    const midX = 400
-    const rightX = 660
-    const nodeW = 14
-    const topPad = 24
-    const usableH = H - 42
-    const gap = 8
-
-    const total = Math.max(1, totalIncome())
-    const srcs = incomeSources()
-    const topExp = topFiveCategories()
-    const topExpSum = topExp.reduce((s, c) => s + c.amount, 0)
-    const otherExp = Math.max(0, totalExpenses() - topExpSum)
-    const kept = Math.max(0, totalKept())
-
-    const sinks: Array<{ name: string; amount: number; kept: boolean }> = [
-      ...topExp.map((c) => ({ name: c.name, amount: c.amount, kept: false })),
-      ...(otherExp > 0 ? [{ name: 'Other spending', amount: otherExp, kept: false }] : []),
-      ...(kept > 0 ? [{ name: 'Kept (savings)', amount: kept, kept: true }] : []),
-    ]
-    const sinkTotal = Math.max(
-      1,
-      sinks.reduce((s, x) => s + x.amount, 0)
-    )
-    const srcAvail = Math.max(24, usableH - gap * Math.max(0, srcs.length - 1))
-    const sinkAvail = Math.max(24, usableH - gap * Math.max(0, sinks.length - 1))
-
-    let sy = topPad
-    const srcNodes = srcs.map((s) => {
-      const h = Math.max(16, (s.amount / total) * srcAvail)
-      const node = { ...s, y: sy, h }
-      sy += h + gap
-      return node
+  const flowModel = createMemo(() =>
+    buildFlowLayout({
+      totalIncome: totalIncome(),
+      incomeSources: incomeSources(),
+      sinks: buildFlowSinks(topFiveCategories(), totalExpenses(), totalKept()),
     })
-
-    let ky = topPad
-    const sinkNodes = sinks.map((s) => {
-      const h = Math.max(14, (s.amount / sinkTotal) * sinkAvail)
-      const node = { ...s, y: ky, h }
-      ky += h + gap
-      return node
-    })
-
-    const midH = Math.min(
-      usableH,
-      Math.max(
-        24,
-        sinkNodes.reduce((s, n) => s + n.h, 0)
-      )
-    )
-    const midY = topPad + (usableH - midH) / 2
-
-    const ribbon = (x0: number, y0: number, h0: number, x1: number, y1: number, h1: number) => {
-      const mx = (x0 + x1) / 2
-      return `M${x0} ${y0.toFixed(1)} C${mx} ${y0.toFixed(1)} ${mx} ${y1.toFixed(1)} ${x1} ${y1.toFixed(1)} L${x1} ${(y1 + h1).toFixed(1)} C${mx} ${(y1 + h1).toFixed(1)} ${mx} ${(y0 + h0).toFixed(1)} ${x0} ${(y0 + h0).toFixed(1)} Z`
-    }
-
-    let inY = midY
-    const leftLinks = srcNodes.map((s) => {
-      const mh = (s.amount / total) * midH
-      const d = ribbon(leftX + nodeW, s.y, s.h, midX, inY, mh)
-      const cy = (s.y + s.h / 2 + inY + mh / 2) / 2
-      inY += mh
-      return { ...s, d, xPct: ((leftX + midX) / 2 / W) * 100, yPct: (cy / H) * 100 }
-    })
-
-    let outY = midY
-    const rightLinks = sinkNodes.map((s) => {
-      const mh = (s.amount / sinkTotal) * midH
-      const d = ribbon(midX + nodeW, outY, mh, rightX, s.y, s.h)
-      const cy = (s.y + s.h / 2 + outY + mh / 2) / 2
-      outY += mh
-      return { ...s, d, xPct: ((midX + rightX) / 2 / W) * 100, yPct: (cy / H) * 100 }
-    })
-
-    return {
-      W,
-      H,
-      leftX,
-      midX,
-      rightX,
-      nodeW,
-      midY,
-      midH,
-      srcNodes,
-      sinkNodes,
-      leftLinks,
-      rightLinks,
-    }
-  })
+  )
 
   return (
     <div class={shell.page} data-test-id="analytics-page">
@@ -1068,7 +915,9 @@ export default function AnalyticsRedesign() {
                     <span class={`${shell.kpiValue} ${shell.kpiIncome}`}>
                       {wholeMoney(totalIncome())}
                     </span>
-                    <span class={shell.kpiSub}>{wholeMoney(totalIncome() / 12)} / mo avg</span>
+                    <span class={shell.kpiSub}>
+                      {wholeMoney(monthlyAverage(totalIncome()))} / mo avg
+                    </span>
                   </button>
                 </div>
 
@@ -1085,7 +934,9 @@ export default function AnalyticsRedesign() {
                     <span class={`${shell.kpiValue} ${shell.kpiExpense}`}>
                       {wholeMoney(totalExpenses())}
                     </span>
-                    <span class={shell.kpiSub}>{wholeMoney(totalExpenses() / 12)} / mo avg</span>
+                    <span class={shell.kpiSub}>
+                      {wholeMoney(monthlyAverage(totalExpenses()))} / mo avg
+                    </span>
                   </button>
                 </div>
 
@@ -1109,7 +960,7 @@ export default function AnalyticsRedesign() {
                     >
                       <Show
                         when={vsPrevYear() !== null}
-                        fallback={`${wholeMoney(totalKept() / 12)} / mo avg`}
+                        fallback={`${wholeMoney(monthlyAverage(totalKept()))} / mo avg`}
                       >
                         {`${vsPrevYear()! >= 0 ? '+' : ''}${wholeMoney(vsPrevYear()!)} vs ${selectedYear() - 1}`}
                       </Show>
@@ -1129,7 +980,7 @@ export default function AnalyticsRedesign() {
                     <span class={shell.kpiLabel}>Savings rate</span>
                     <span class={shell.kpiValue}>{savingsRate().toFixed(1)}%</span>
                     <span class={shell.kpiSub}>
-                      Target 20% · {savingsRate() >= 20 ? 'on track' : 'below target'}
+                      Target 20% · {meetsSavingsTarget(savingsRate()) ? 'on track' : 'below target'}
                     </span>
                   </button>
                 </div>
@@ -1184,7 +1035,7 @@ export default function AnalyticsRedesign() {
                       </div>
                       <p class={shell.cardDesc}>
                         You kept {wholeMoney(totalKept())} across 12 months in {selectedYear()},
-                        averaging {wholeMoney(totalKept() / 12)} a month.
+                        averaging {wholeMoney(monthlyAverage(totalKept()))} a month.
                       </p>
                       <div class={`${shell.cardBody} ${shell.chartWrap}`}>
                         <ChartFrame
@@ -1498,10 +1349,7 @@ export default function AnalyticsRedesign() {
                         <div class={styles.quarterList}>
                           <For each={quarters()}>
                             {(q) => {
-                              const widthPct = Math.max(
-                                2,
-                                Math.min(100, (Math.max(0, q.rate) / 40) * 100)
-                              )
+                              const widthPct = quarterBarWidthPct(q.rate)
                               return (
                                 <div class={styles.quarterItem}>
                                   <div class={styles.quarterTop}>
