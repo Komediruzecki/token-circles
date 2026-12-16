@@ -220,6 +220,8 @@ export default function CounterpartiesRedesign() {
         entityVersion('transactions'),
         entityVersion('categories'),
         entityVersion('people'),
+        // The drawer names each transaction's account from the accounts read.
+        entityVersion('accounts'),
       ] as const,
     () => {
       void loadData(period(), !userChosePeriod())

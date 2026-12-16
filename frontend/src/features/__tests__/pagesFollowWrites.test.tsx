@@ -356,11 +356,12 @@ const PAGES: PageCase[] = [
   // what keeps the spent column current.
   { page: 'budgets', reads: '/api/budgets/improvements', follows: ['budgets'] },
   // Counted by the categories read: the transactions read runs twice in one load when the last
-  // 90 days have no named counterparty and the page falls back to all time.
+  // 90 days have no named counterparty and the page falls back to all time. One load reads every
+  // list, accounts included: the drawer names each transaction's account from it.
   {
     page: 'counterparties',
     reads: 'api.getCategories',
-    follows: ['transactions', 'categories', 'people'],
+    follows: ['transactions', 'categories', 'people', 'accounts'],
   },
   {
     page: 'emergency',
