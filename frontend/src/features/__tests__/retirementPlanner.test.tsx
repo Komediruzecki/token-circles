@@ -458,7 +458,7 @@ describe('a read that fails', () => {
 
     const banner = byTestId(root, 'retirement-settings-error')!
     expect(banner.getAttribute('role')).toBe('alert')
-    expect(banner.textContent).toContain('Could not load your retirement assumptions')
+    expect(banner.textContent).toContain("Your retirement assumptions didn't load.")
     expect(byTestId(root, 'retirement-assumptions')).not.toBeNull()
     expect(yearColumns(root).length).toBeGreaterThan(0)
 
@@ -479,9 +479,9 @@ describe('a read that fails', () => {
 
     const banner = byTestId(root, 'retirement-goals-error')!
     expect(banner.getAttribute('role')).toBe('alert')
-    expect(banner.textContent).toContain('Could not load retirement goals')
+    expect(banner.textContent).toContain("Your retirement goals didn't load.")
     expect(byTestId(root, 'retirement-goals')!.textContent).toContain(
-      'Could not load retirement goals'
+      "Retirement goals didn't load"
     )
     expect(root.textContent).not.toContain('Add your first retirement goal')
     // The plan above is unaffected.
@@ -990,5 +990,57 @@ describe('the chart marks when each lifestyle is reached', () => {
     const x = Number(box.getAttribute('x'))
     expect(x).toBeGreaterThanOrEqual(left)
     expect(x + Number(box.getAttribute('width'))).toBeLessThanOrEqual(right)
+  })
+})
+
+describe('the plan horizon needs a date of birth', () => {
+  it('disables the plan horizon, and says why, when there is no date of birth', async () => {
+    // No birth month: shared/retirement.ts falls back to a fixed 60-year span and ignores
+    // lifeExpectancyAge, so a slider that looked live moved nothing.
+    serverSettings = { lifeExpectancyAge: 90 }
+    const root = await mountPlanner()
+    const slider = inputByTestId(root, 'retirement-input-life')!
+    expect(slider.disabled).toBe(true)
+    const head = host.querySelector('label[for="ret-sl-life"]')!.parentElement!.textContent
+    expect(head).toContain('Add your birth month')
+    expect(head).not.toContain('Age 90')
+
+    await advanced(root)
+    expect(inputByTestId(root, 'retirement-input-life')!.disabled).toBe(true)
+  })
+
+  it('sets the birth month on the page, after which the horizon moves the projection', async () => {
+    serverSettings = { lifeExpectancyAge: 90 }
+    const root = await mountPlanner()
+    const born = inputByTestId(root, 'retirement-input-birth')!
+    expect(born.type).toBe('month')
+    expect(born.value).toBe('')
+
+    await type(born, '1994-01')
+    const slider = inputByTestId(root, 'retirement-input-life')!
+    expect(slider.disabled).toBe(false)
+    const before = netWorthSeries(root).length
+    await type(slider, '70')
+    expect(netWorthSeries(root).length).toBeLessThan(before)
+
+    buttonByTestId(root, 'retirement-save-settings')!.click()
+    await flush()
+    await flush()
+    expect(apiPut).toHaveBeenCalledTimes(1)
+    expect(apiPut.mock.calls[0]![1]).toMatchObject({ birthMonth: '1994-01', lifeExpectancyAge: 70 })
+  })
+
+  it('clearing the birth month leaves it unset, not an empty text', async () => {
+    serverSettings = { birthMonth: '1994-01', lifeExpectancyAge: 80 }
+    const root = await mountPlanner()
+    const born = inputByTestId(root, 'retirement-input-birth')!
+    expect(born.value).toBe('1994-01')
+
+    await type(born, '')
+    expect(inputByTestId(root, 'retirement-input-life')!.disabled).toBe(true)
+    buttonByTestId(root, 'retirement-save-settings')!.click()
+    await flush()
+    await flush()
+    expect(apiPut.mock.calls[0]![1]).toMatchObject({ birthMonth: null })
   })
 })
