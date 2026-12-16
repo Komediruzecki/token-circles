@@ -26,7 +26,7 @@ import { useStickyHeader } from '../redesignShell/useStickyHeader'
 import {
   compactMoney,
   computeEmergencyPlan,
-  niceMax,
+  signedAxis,
   tickMoney,
   useBaseCurrency,
   useNarrowContainer,
@@ -90,7 +90,8 @@ export default function EmergencyFundRedesign() {
     try {
       const data = await apiGet<EmergencyApiResponse>('/api/calculator/emergency-fund')
       const nextSpend = Math.max(0, Math.round(Number(data?.avgMonthlyExpenses) || 0))
-      const nextCash = Math.max(0, Math.round(Number(data?.totalEmergencyFund) || 0))
+      // An overdrawn savings total stays negative so the page shows it, not an empty account.
+      const nextCash = Math.round(Number(data?.totalEmergencyFund) || 0)
       const nextMonths = Math.max(0, Math.round(Number(data?.monthsWithData) || 0))
       setBaselineSpend(nextSpend)
       setBaselineCash(nextCash)
@@ -170,6 +171,9 @@ export default function EmergencyFundRedesign() {
       return `Your ${wholeMoney(cash(), curr)} covers ${p.runwayMonths.toFixed(1)} months, clearing your ${targetMonths()}-month target.`
     }
     const etaPart = p.monthsToTarget !== null ? ` in ${p.monthsToTarget} months` : ''
+    if (cash() < 0) {
+      return `Your savings are overdrawn by ${wholeMoney(-cash(), curr)}. Saving ${wholeMoney(topUp(), curr)}/mo closes the ${wholeMoney(p.gap, curr)} gap${etaPart}.`
+    }
     return `Current cash covers ${p.runwayMonths.toFixed(1)} months. Saving ${wholeMoney(topUp(), curr)}/mo closes the ${wholeMoney(p.gap, curr)} gap${etaPart}.`
   })
 
@@ -231,11 +235,15 @@ export default function EmergencyFundRedesign() {
     const p = plan()
     const lastPt = p.trajectory[p.trajectory.length - 1]
     const peakVal = Math.max(lastPt?.balance ?? 0, p.targetAmount, spend() * 6, 1000)
-    const { step, yMax } = niceMax(peakVal * 1.1)
-    const yTicks = phone ? [0, step * 2, yMax] : [0, step, step * 2, step * 3, yMax]
+    const lowVal = Math.min(...p.trajectory.map((pt) => pt.balance), 0)
+    // Overdrawn savings are drawn below a zero line instead of resting on it.
+    const axis = signedAxis(lowVal * 1.1, peakVal * 1.1)
+    const { step, yMin, yMax } = axis
+    const yTicks =
+      yMin < 0 ? (phone ? [yMin, 0, yMax] : axis.ticks) : phone ? [0, step * 2, yMax] : axis.ticks
 
     const xPos = (m: number) => pad.left + (m / Math.max(1, p.horizonMonths)) * pw
-    const yPos = (val: number) => pad.top + ph - (Math.max(0, val) / Math.max(1, yMax)) * ph
+    const yPos = (val: number) => pad.top + ph - ((val - yMin) / Math.max(1, yMax - yMin)) * ph
 
     const mStep = p.horizonMonths <= 12 ? 3 : p.horizonMonths <= 24 ? 6 : 12
     const xTicks: number[] = []
@@ -507,7 +515,7 @@ export default function EmergencyFundRedesign() {
                   min={0}
                   max={cashSliderMax()}
                   step={250}
-                  inputMin={0}
+                  inputMin={-2000000}
                   inputMax={2000000}
                   prefix={currPrefix()}
                   inputTestId="emergency-cash-input"

@@ -21,6 +21,7 @@ import {
   compactMoney,
   niceMax,
   parseLocaleNumber,
+  signedMoney,
   tickMoney,
   useBaseCurrency,
   useNarrowContainer,
@@ -264,8 +265,8 @@ export default function CompoundRedesign() {
       { label: 'Contributed', value: wholeMoney(pt.contributions, curr) },
       {
         label: 'Interest',
-        value: `+${wholeMoney(Math.max(0, pt.interest), curr)}`,
-        tone: 'positive',
+        value: signedMoney(pt.interest, curr),
+        tone: pt.interest < 0 ? 'negative' : 'positive',
       },
     ]
     return {
@@ -280,7 +281,7 @@ export default function CompoundRedesign() {
   const chartSentence = createMemo(() => {
     const p = projection()
     const curr = currency()
-    return `Projected balance reaches ${wholeMoney(p.finalBalance, curr)} after ${years()} years, with ${wholeMoney(p.totalContributions, curr)} contributed and ${wholeMoney(Math.max(0, p.totalInterest), curr)} in interest.`
+    return `Projected balance reaches ${wholeMoney(p.finalBalance, curr)} after ${years()} years, with ${wholeMoney(p.totalContributions, curr)} contributed and ${signedMoney(p.totalInterest, curr)} in interest.`
   })
 
   return (
@@ -351,8 +352,8 @@ export default function CompoundRedesign() {
         leftLabel="Projected balance"
         leftValue={wholeMoney(projection().finalBalance, currency())}
         rightLabel="Interest earned"
-        rightValue={`+${wholeMoney(Math.max(0, projection().totalInterest), currency())}`}
-        rightPositive
+        rightValue={signedMoney(projection().totalInterest, currency())}
+        rightPositive={projection().totalInterest >= 0}
         testId="compound-mobile-verdict"
       />
 
@@ -383,8 +384,12 @@ export default function CompoundRedesign() {
           </div>
           <div class={shell.kpiCell}>
             <span class={shell.kpiLabel}>Interest earned</span>
-            <span class={`${shell.kpiValue} ${shell.kpiPos}`} data-test-id="compound-kpi-interest">
-              +{wholeMoney(Math.max(0, projection().totalInterest), currency())}
+            <span
+              class={shell.kpiValue}
+              classList={{ [shell.kpiPos]: projection().totalInterest >= 0 }}
+              data-test-id="compound-kpi-interest"
+            >
+              {signedMoney(projection().totalInterest, currency())}
             </span>
             <span class={shell.kpiSub}>{projection().interestSharePct.toFixed(1)}% of balance</span>
           </div>
@@ -467,7 +472,7 @@ export default function CompoundRedesign() {
                 min={0}
                 max={15}
                 step={0.5}
-                inputMin={0}
+                inputMin={-30}
                 inputMax={30}
                 suffix="%"
                 narrow
@@ -588,8 +593,8 @@ export default function CompoundRedesign() {
           </div>
           <p class={shell.cardDesc} data-test-id="compound-chart-lead">
             Contributions reach {wholeMoney(projection().totalContributions, currency())};
-            compounding adds {wholeMoney(Math.max(0, projection().totalInterest), currency())} over{' '}
-            {years()} years.
+            compounding {projection().totalInterest < 0 ? 'loses' : 'adds'}{' '}
+            {wholeMoney(Math.abs(projection().totalInterest), currency())} over {years()} years.
           </p>
 
           <div class={shell.cardBody}>
@@ -890,7 +895,7 @@ export default function CompoundRedesign() {
                         <td class={styles.hideSm}>
                           <div
                             class={styles.splitBar}
-                            title={`Contributions ${wholeMoney(row.end.contributions, currency())} / Interest ${wholeMoney(Math.max(0, row.end.interest), currency())}`}
+                            title={`Contributions ${wholeMoney(row.end.contributions, currency())} / Interest ${signedMoney(row.end.interest, currency())}`}
                           >
                             <div
                               class={styles.splitSegContrib}
@@ -902,8 +907,11 @@ export default function CompoundRedesign() {
                         <td class={styles.numCol}>
                           <strong>{wholeMoney(row.end.balance, currency())}</strong>
                         </td>
-                        <td class={`${styles.numCol} ${styles.posText}`}>
-                          +{wholeMoney(Math.max(0, row.end.interest), currency())}
+                        <td
+                          class={styles.numCol}
+                          classList={{ [styles.posText]: row.end.interest >= 0 }}
+                        >
+                          {signedMoney(row.end.interest, currency())}
                         </td>
                       </tr>
                     )

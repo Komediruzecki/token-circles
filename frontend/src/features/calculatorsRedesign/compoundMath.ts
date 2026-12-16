@@ -67,7 +67,8 @@ const clampFinite = (value: number, min: number, max: number, fallback: number):
 export function projectCompoundInterest(input: CompoundInterestInput): CompoundProjectionResult {
   const principal = clampFinite(input.principal, 0, 1_000_000_000, 0)
   const monthlyContribution = clampFinite(input.monthlyContribution, 0, 10_000_000, 0)
-  const annualReturn = clampFinite(input.annualReturn, 0, 50, 0)
+  // A losing year is a real input: negative returns shrink the balance instead of reading as 0%.
+  const annualReturn = clampFinite(input.annualReturn, -50, 50, 0)
   const years = Math.round(clampFinite(input.years, 1, 50, 1))
   const n: number = input.compoundsPerYear === 4 ? 4 : input.compoundsPerYear === 1 ? 1 : 12
   const annualInflationPct = clampFinite(input.annualInflationPct ?? 2.5, 0, 30, 2.5)
@@ -130,7 +131,7 @@ export interface CompoundScenariosBundle {
 }
 
 export function compoundScenarios(input: CompoundInterestInput): CompoundScenariosBundle {
-  const rate = clampFinite(input.annualReturn, 0, 50, 0)
+  const rate = clampFinite(input.annualReturn, -50, 50, 0)
   const s4 = projectCompoundInterest({ ...input, annualReturn: 4 })
   const s6 = projectCompoundInterest({ ...input, annualReturn: 6 })
   const s8 = projectCompoundInterest({ ...input, annualReturn: 8 })
