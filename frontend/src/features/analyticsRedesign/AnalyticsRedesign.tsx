@@ -1758,7 +1758,9 @@ export default function AnalyticsRedesign() {
                 <TotalsOnlyNote id="analytics-day-totals-only" title="Daily entries" />
               </Show>
 
-              <Show when={dayNote()}>
+              {/* On a profile known to be totals only, TotalsOnlyNote above already says why; the
+                  drill-down plan's own note would say it a second time. */}
+              <Show when={!activeIsTotalsOnly() && dayNote()}>
                 {(note) => (
                   <p class={styles.dayNote} data-test-id="analytics-day-note">
                     {note()}
