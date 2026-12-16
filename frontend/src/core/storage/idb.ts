@@ -89,6 +89,7 @@ import type {
   Goal,
   Loan,
   LogEntry,
+  RestoreOutcome,
   Settings,
   StorageAdapter,
   Transaction,
@@ -2286,7 +2287,7 @@ export class IndexedDBAdapter implements StorageAdapter {
     }
   }
 
-  async importData(data: ExportData): Promise<void> {
+  async importData(data: ExportData): Promise<RestoreOutcome> {
     validateBackupForLocalRestore(data)
     const db = await getDB()
     const receiptFiles = new Map(
@@ -2564,8 +2565,21 @@ export class IndexedDBAdapter implements StorageAdapter {
       await addAll('categoryMappings', data.categoryMappings)
       await addAll('import_logs', data.importLogs)
       // Balance anchors keep their ids and their accounts', as the accounts do. A file made before
-      // anchors has none: its accounts keep the rule from before them until their first one.
-      await addAll(ANCHORS_STORE, data.accountAnchors)
+      // anchors carries none: each account it put back gets the opening anchor the v17 upgrade
+      // gave every account, or, with no day for one, a starting balance that takes up any drift,
+      // so no balance changes when it is next worked out, as on the Worker. Those are made, not
+      // restored, so the restore's count leaves them out.
+      if (Array.isArray(data.accountAnchors)) await addAll(ANCHORS_STORE, data.accountAnchors)
+      else if (stores.includes(ANCHORS_STORE)) {
+        await writeOpeningAnchors(
+          {
+            accounts: tx.objectStore('accounts'),
+            transactions: stores.includes('transactions') ? tx.objectStore('transactions') : null,
+            anchors: tx.objectStore(ANCHORS_STORE),
+          },
+          new Date().toISOString()
+        )
+      }
       if (data.importSources && stores.includes('import_sources')) {
         // Stored as objects here; a Worker backup carries them the same way, but read text too.
         for (const source of data.importSources) {
@@ -2724,6 +2738,8 @@ export class IndexedDBAdapter implements StorageAdapter {
       throw error
     }
     if (firstProfileId) localStorage.setItem('currentProfileId', String(firstProfileId))
+    // Local-first has no households, so no profile here is shared, and none comes back private.
+    return { profiles_made_private: [] }
   }
 
   // ---- Cleanup ----

@@ -126,10 +126,12 @@ describe('localHandlers - export/import', () => {
     const res = await importData(importPayload)
     expect(res.status).toBe(200)
     // The Worker's answer: one profile, one category and the currency, and the profile restored.
+    // Local-first has no households, so no profile comes back private.
     expect(await res.json()).toEqual({
       profiles_restored: 1,
       rows_restored: 2,
       first_profile_id: Number(localStorage.getItem('currentProfileId')),
+      profiles_made_private: [],
     })
   })
 

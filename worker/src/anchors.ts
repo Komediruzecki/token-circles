@@ -17,12 +17,14 @@ import {
   checkAnchorList,
   checkLedgers,
   checkOpening,
+  openingAnchorFor,
   planAnchorEdit,
   planAnchorSave,
   planOpening,
   rowEffects,
   withRowsNow,
 } from '../../shared/balanceAnchors';
+import { toCents } from '../../shared/money';
 import type {
   AccountChecks,
   AnchorAccount,
@@ -475,4 +477,91 @@ export async function listBalanceChecks(DB: D1Database, profileId: number): Prom
     a.as_of_date < b.as_of_date ? 1 : a.as_of_date > b.as_of_date ? -1 : b.id - a.id
   );
   return { status: 200, body: { checks } };
+}
+
+/** The statements sent in one batch, as the restore sends its rows (backup.ts runChunks). */
+const STATEMENTS_PER_BATCH = 100;
+
+/**
+ * The opening anchors migration 0048 gave every account, made for the accounts of `profileIds`:
+ * what a restore of a backup made before anchors puts back (backup.ts restoreBackup), from the
+ * accounts and rows it has just written.
+ *
+ * Each account with a row or a starting date gets one on its starting date, or on the day before
+ * its first row when that is earlier, with its stored balance less every row after it
+ * (openingAnchorFor). Like every opening it records no rows (rows_at_save and rows_from stay
+ * NULL). An account with neither keeps the rule from before anchors, its starting balance plus
+ * every row, and where its stored balance had drifted from that, the starting balance takes up the
+ * difference. Either way its balance does not change when it is next worked out. Rows count by
+ * the Worker's convention (rowEffects), as recompute-balances.ts counts them. Answers how many
+ * anchors it made.
+ */
+export async function writeOpeningAnchors(
+  DB: D1Database,
+  profileIds: readonly number[]
+): Promise<number> {
+  if (profileIds.length === 0) return 0;
+  const placeholders = profileIds.map(() => '?').join(',');
+  const [accounts, rows] = await Promise.all([
+    db.all<{
+      id: number;
+      profile_id: number;
+      balance: number | null;
+      starting_balance: number | null;
+      starting_date: string | null;
+      currency: string | null;
+    }>(
+      DB,
+      `SELECT id, profile_id, balance, starting_balance, starting_date, currency
+         FROM accounts WHERE profile_id IN (${placeholders})`,
+      ...profileIds
+    ),
+    db.all<LedgerRow & { id: number }>(
+      DB,
+      `SELECT id, type, amount, amount_local, account_id, transfer_account_id, date, transfer_date
+         FROM transactions WHERE profile_id IN (${placeholders})`,
+      ...profileIds
+    ),
+  ]);
+  const effectsOf = new Map<number, RowEffect[]>();
+  for (const row of rows) {
+    for (const effect of rowEffects(row)) {
+      const list = effectsOf.get(effect.accountId) ?? [];
+      list.push(effect);
+      effectsOf.set(effect.accountId, list);
+    }
+  }
+  const statements: D1PreparedStatement[] = [];
+  let made = 0;
+  for (const account of accounts) {
+    const balance = Number(account.balance) || 0;
+    const effects = effectsOf.get(account.id) ?? [];
+    const opening = openingAnchorFor({ balance, starting_date: account.starting_date }, effects);
+    if (opening !== null) {
+      statements.push(
+        DB.prepare(
+          `INSERT INTO account_anchors (profile_id, account_id, as_of_date, balance, currency, source)
+           VALUES (?, ?, ?, ?, ?, 'migrated')`
+        ).bind(
+          account.profile_id,
+          account.id,
+          opening.as_of_date,
+          opening.balance,
+          account.currency ?? ''
+        )
+      );
+      made++;
+      continue;
+    }
+    const start = toCents(balance - effects.reduce((sum, effect) => sum + effect.delta, 0));
+    if (Math.abs(start - (Number(account.starting_balance) || 0)) >= 0.005) {
+      statements.push(
+        DB.prepare('UPDATE accounts SET starting_balance = ? WHERE id = ?').bind(start, account.id)
+      );
+    }
+  }
+  for (let offset = 0; offset < statements.length; offset += STATEMENTS_PER_BATCH) {
+    await DB.batch(statements.slice(offset, offset + STATEMENTS_PER_BATCH));
+  }
+  return made;
 }

@@ -29,6 +29,10 @@ import {
   remapCheckedPeriodDetail,
 } from '../../shared/checkedPeriod';
 import { personNameKey, readLoanRole } from '../../shared/peopleLedger';
+import { restoredUserStateValue } from '../../shared/accountState';
+import { isUserStateKey } from '../../shared/accountStateKeys';
+import { isProfileVisibility } from '../../shared/householdSchema';
+import { defaultDriftCheck } from '../../shared/balanceAnchors';
 
 /**
  * A review item's detail with its ids moved to the restored ones: the accounts a card top-up could
@@ -58,6 +62,7 @@ function remapReviewDetail(
 }
 import { specFromRow, type BankImportRulesRow } from './bank-import-rules';
 import { unlinkTransferHalvesOutside } from './profileData';
+import { writeOpeningAnchors } from './anchors';
 
 export const BACKUP_VERSION = '3.0.0';
 
@@ -73,6 +78,12 @@ export interface BackupData {
   version: string;
   export_date: string;
   storage_mode: 'serverless' | 'self-hosted';
+  /**
+   * The profiles, each with who it is shared with: `visibility` and `household_id` (migration
+   * 0043). A backup made before them, or by local-first, has neither, and its profiles come back
+   * private. A restore never makes a household: a shared profile goes back to its household only
+   * while that household exists and the person restoring is in it.
+   */
   profiles: Row[];
   categories: Row[];
   people: Row[];
@@ -106,7 +117,8 @@ export interface BackupData {
   transferReviews: Row[];
   /**
    * Balance anchors (migration 0048), each naming its account by the backup's id. A backup made
-   * before them has none: its restore leaves each account counting from its starting balance.
+   * before them has none: its restore gives each account the opening anchor 0048 gave it, so no
+   * balance changes when it is next worked out (anchors.ts writeOpeningAnchors).
    */
   accountAnchors: Row[];
   categoryMappings: Row[];
@@ -130,6 +142,13 @@ export interface BackupData {
   settingsRows: Row[];
   settings: Record<string, unknown>;
   /**
+   * The account's own state (migration 0034, `user_state`): the setup wizard's record, the tours
+   * finished and the Getting started card, each value as stored. A restore merges each over what
+   * the account holds and takes nothing back (shared/accountState.ts restoredUserStateValue).
+   * Older backups have none, and neither do local-first's: it keeps this state in the browser.
+   */
+  userState?: Row[];
+  /**
    * Receipts whose stored file could not be read, and which were therefore left out of this
    * backup entirely — metadata row included, so the file stays internally consistent and
    * restorable. Absent (not empty) when nothing was skipped, so an older backup is unchanged.
@@ -147,6 +166,9 @@ interface NormalizedBackup extends Omit<BackupData, 'receiptFiles'> {
   receiptFiles: ReceiptFileBackup[];
   /** The file carries source records (made after migration 0045), even if none. */
   carriesSources: boolean;
+  /** The file carries balance anchors (made after migration 0048), even if none. */
+  carriesAnchors: boolean;
+  userState: Row[];
 }
 
 const PROFILE_SCOPED_KEYS = [
@@ -383,6 +405,7 @@ function normalizeBackup(input: unknown): NormalizedBackup {
     carriesSources: Array.isArray(data.transactionSources),
     transferReviews: rows(data.transferReviews, 'transferReviews'),
     accountAnchors: rows(data.accountAnchors, 'accountAnchors'),
+    carriesAnchors: Array.isArray(data.accountAnchors),
     categoryMappings: rows(data.categoryMappings, 'categoryMappings'),
     receipts: rows(data.receipts, 'receipts'),
     receiptFiles,
@@ -397,6 +420,7 @@ function normalizeBackup(input: unknown): NormalizedBackup {
     customReports: rows(data.customReports, 'customReports'),
     settingsRows,
     settings,
+    userState: rows(data.userState, 'userState'),
   };
 }
 
@@ -668,10 +692,11 @@ export async function exportBackup(env: Env, userId: number, pids: number[]): Pr
     importChoiceRows,
     customReports,
     settingsRows,
+    userState,
   ] = await Promise.all([
     db.all<Row>(
       env.DB,
-      `SELECT id, name, user_id, created_at FROM profiles
+      `SELECT id, name, user_id, created_at, visibility, household_id FROM profiles
        WHERE user_id = ? AND id IN (${inClause}) ORDER BY id`,
       userId,
       ...pids
@@ -713,6 +738,11 @@ export async function exportBackup(env: Env, userId: number, pids: number[]): Pr
     scoped('import_choices', 'ORDER BY id'),
     db.all<Row>(env.DB, 'SELECT * FROM custom_reports WHERE user_id = ? ORDER BY id', userId),
     scoped('settings'),
+    db.all<Row>(
+      env.DB,
+      'SELECT key, value, updated_at FROM user_state WHERE user_id = ? ORDER BY key',
+      userId
+    ),
   ]);
 
   // One unreadable receipt used to fail the whole export with a 503 — no backup file at all,
@@ -838,6 +868,7 @@ export async function exportBackup(env: Env, userId: number, pids: number[]): Pr
     customReports,
     settingsRows,
     settings,
+    userState,
     ...(skippedReceipts.length > 0 ? { skippedReceipts } : {}),
   };
 }
@@ -940,11 +971,91 @@ async function cleanupProfiles(DB: D1Database, profileIds: number[]): Promise<vo
   await DB.batch(statements);
 }
 
+/** What a restore answers (POST /api/import); local-first answers the same. */
+export interface RestoreSummary {
+  profiles_restored: number;
+  rows_restored: number;
+  /** The first restored profile, which the app makes the active one. */
+  first_profile_id: number;
+  /**
+   * The profiles the file shared with a household that came back private, by the names they came
+   * back under: the household is gone, or the person restoring is no longer in it.
+   */
+  profiles_made_private: string[];
+}
+
+/** Whether a backup's profile was shared with a household: any visibility but private. */
+function sharedInFile(profile: Row): boolean {
+  return (
+    typeof profile.visibility === 'string' &&
+    profile.visibility !== '' &&
+    profile.visibility !== 'private'
+  );
+}
+
+/**
+ * The household a backup's profile goes back to and how it is shared there, or null when it comes
+ * back private: a private profile, or a sharing this Worker cannot read (no household, or a
+ * visibility it does not know).
+ */
+function sharingOf(profile: Row): { visibility: string; householdId: number } | null {
+  if (!sharedInFile(profile) || !isProfileVisibility(profile.visibility)) return null;
+  const householdId = Number(profile.household_id);
+  if (!Number.isSafeInteger(householdId) || householdId <= 0) return null;
+  return { visibility: profile.visibility, householdId };
+}
+
+/**
+ * The statements that put a backup's account state back (BackupData.userState): each key the file
+ * carries, merged over the row the account holds, taking nothing back. A row written while the
+ * restore ran is left as written: the update names the value it was merged over, as the account
+ * state route's write does (routes/account-state.ts). A key the file carries twice keeps the last.
+ */
+async function userStateStatements(
+  DB: D1Database,
+  userId: number,
+  rows: Row[]
+): Promise<D1PreparedStatement[]> {
+  const restored = new Map<string, unknown>();
+  for (const row of rows) {
+    if (typeof row.key === 'string' && isUserStateKey(row.key)) restored.set(row.key, row.value);
+  }
+  if (restored.size === 0) return [];
+  const stored = new Map(
+    (
+      await db.all<{ key: string; value: string }>(
+        DB,
+        'SELECT key, value FROM user_state WHERE user_id = ?',
+        userId
+      )
+    ).map((row) => [row.key, row.value])
+  );
+  const statements: D1PreparedStatement[] = [];
+  for (const [key, value] of restored) {
+    if (!isUserStateKey(key)) continue;
+    const current = stored.get(key) ?? null;
+    const merged = restoredUserStateValue(key, current, value);
+    if (merged === null) continue;
+    const text = JSON.stringify(merged);
+    statements.push(
+      current === null
+        ? DB.prepare(
+            'INSERT OR IGNORE INTO user_state (user_id, key, value) VALUES (?, ?, ?)'
+          ).bind(userId, key, text)
+        : DB.prepare(
+            `UPDATE user_state SET value = ?, updated_at = datetime('now')
+              WHERE user_id = ? AND key = ? AND value = ?`
+          ).bind(text, userId, key, current)
+    );
+  }
+  return statements;
+}
+
 export async function restoreBackup(
   env: Env,
   userId: number,
   input: unknown
-): Promise<{ profiles_restored: number; rows_restored: number; first_profile_id: number }> {
+): Promise<RestoreSummary> {
   const data = normalizeBackup(input);
   const receiptBytes = validateBackup(data);
   if (data.receipts.length > 0 && !env.RECEIPTS) {
@@ -1045,9 +1156,12 @@ export async function restoreBackup(
         linked_profile_id: linkedProfileId,
       };
     });
-    const accountMap = await insertMappedRows('accounts', data.accounts, (row, index) =>
-      withProfile(row, `accounts[${index}]`)
-    );
+    // An account from a file made before migration 0048 has no drift check: it gets the one 0048
+    // gave it, off for a brokerage account (defaultDriftCheck), as local-first's restore does.
+    const accountMap = await insertMappedRows('accounts', data.accounts, (row, index) => ({
+      ...withProfile(row, `accounts[${index}]`),
+      drift_check: row.drift_check ?? defaultDriftCheck(row.type),
+    }));
     const loanMap = await insertMappedRows('loans', data.loans, (row, index) =>
       withProfile(row, `loans[${index}]`)
     );
@@ -1183,6 +1297,11 @@ export async function restoreBackup(
       ...withProfile(row, `accountAnchors[${index}]`),
       account_id: mapped(accountMap, row.account_id, `accountAnchors[${index}].account_id`, false),
     }));
+    // A file made before anchors (migration 0048) carries none. Each account it puts back gets the
+    // opening anchor 0048 gave every account, or, with no day for one, a starting balance that
+    // takes up any drift, so no balance changes when it is next worked out. Those are made, not
+    // restored, so rows_restored leaves them out, as local-first counts only the file's rows.
+    if (!data.carriesAnchors) await writeOpeningAnchors(DB, stagedProfileIds);
     await insertRows('account_balance_history', data.balanceHistoryRows, (row, index) => ({
       ...row,
       account_id: mapped(
@@ -1500,12 +1619,48 @@ export async function restoreBackup(
         ).bind(userId, String(data.profiles[index]!.name).trim(), stagedProfileIds[index])
       );
     }
+    // A profile the file shares goes back to its household only while that household exists and
+    // this person is in it, checked in the statement itself, as the share route checks it
+    // (routes/households.ts). Otherwise it stays private, as it was staged, and the answer names
+    // it. A restore never makes a household, a member or an invite.
+    const sharingStatementOf = new Map<number, number>();
+    data.profiles.forEach((profile, index) => {
+      const sharing = sharingOf(profile);
+      if (sharing === null) return;
+      sharingStatementOf.set(index, finalStatements.length);
+      finalStatements.push(
+        DB.prepare(
+          `UPDATE profiles SET visibility = ?, household_id = ?
+            WHERE id = ? AND user_id = ?
+              AND EXISTS (
+                SELECT 1 FROM household_members hm JOIN households h ON h.id = hm.household_id
+                 WHERE hm.household_id = ? AND hm.user_id = ?
+              )`
+        ).bind(
+          sharing.visibility,
+          sharing.householdId,
+          stagedProfileIds[index],
+          userId,
+          sharing.householdId,
+          userId
+        )
+      );
+    });
+    finalStatements.push(...(await userStateStatements(DB, userId, data.userState)));
     for (const report of data.customReports) {
       finalStatements.push(
         await prepareInsert(DB, 'custom_reports', { ...report, user_id: userId })
       );
     }
-    await DB.batch(finalStatements);
+    const finalResults = await DB.batch(finalStatements);
+    // Worked out from the batch's own answers: nothing after the swap may throw into the cleanup
+    // below, which would remove the profiles just restored.
+    const madePrivate = data.profiles.flatMap((profile, index) => {
+      if (!sharedInFile(profile)) return [];
+      const statement = sharingStatementOf.get(index);
+      const shared = statement !== undefined && (finalResults[statement]?.meta.changes ?? 0) > 0;
+      return shared ? [] : [String(profile.name).trim()];
+    });
 
     if (env.RECEIPTS) {
       const oldKeys = oldReceiptKeys.map((row) => row.storage_path).filter(Boolean);
@@ -1520,6 +1675,7 @@ export async function restoreBackup(
       profiles_restored: stagedProfileIds.length,
       rows_restored: rowsRestored,
       first_profile_id: stagedProfileIds[0]!,
+      profiles_made_private: madePrivate,
     };
   } catch (error) {
     await cleanupProfiles(DB, stagedProfileIds).catch((cleanupError: unknown) => {
