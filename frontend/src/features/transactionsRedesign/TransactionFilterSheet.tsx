@@ -146,7 +146,9 @@ export default function TransactionFilterSheet(props: TransactionFilterSheetProp
                 <button
                   type="button"
                   class={styles.pickerClearBtn}
-                  onClick={() => { props.onCategoriesChange([]); }}
+                  onClick={() => {
+                    props.onCategoriesChange([])
+                  }}
                 >
                   Clear
                 </button>
@@ -163,7 +165,9 @@ export default function TransactionFilterSheet(props: TransactionFilterSheetProp
                 class={styles.pickerChip}
                 classList={{ [styles.pickerChipActive]: props.selectedCategories.length === 0 }}
                 aria-pressed={props.selectedCategories.length === 0}
-                onClick={() => { props.onCategoriesChange([]); }}
+                onClick={() => {
+                  props.onCategoriesChange([])
+                }}
               >
                 <Show when={props.selectedCategories.length === 0}>
                   <CheckGlyph />
@@ -180,8 +184,9 @@ export default function TransactionFilterSheet(props: TransactionFilterSheetProp
                       classList={{ [styles.pickerChipActive]: active() }}
                       aria-pressed={active()}
                       data-test-id={`filter-sheet-category-${cat.id}`}
-                      onClick={() => { props.onCategoriesChange(toggleId(props.selectedCategories, cat.id)); }
-                      }
+                      onClick={() => {
+                        props.onCategoriesChange(toggleId(props.selectedCategories, cat.id))
+                      }}
                     >
                       <span
                         class={styles.pickerDot}
@@ -215,7 +220,9 @@ export default function TransactionFilterSheet(props: TransactionFilterSheetProp
                 <button
                   type="button"
                   class={styles.pickerClearBtn}
-                  onClick={() => { props.onAccountsChange([]); }}
+                  onClick={() => {
+                    props.onAccountsChange([])
+                  }}
                 >
                   Clear
                 </button>
@@ -232,7 +239,9 @@ export default function TransactionFilterSheet(props: TransactionFilterSheetProp
                 class={styles.pickerChip}
                 classList={{ [styles.pickerChipActive]: props.selectedAccountIds.length === 0 }}
                 aria-pressed={props.selectedAccountIds.length === 0}
-                onClick={() => { props.onAccountsChange([]); }}
+                onClick={() => {
+                  props.onAccountsChange([])
+                }}
               >
                 <Show when={props.selectedAccountIds.length === 0}>
                   <CheckGlyph />
@@ -250,8 +259,9 @@ export default function TransactionFilterSheet(props: TransactionFilterSheetProp
                       classList={{ [styles.pickerChipActive]: active() }}
                       aria-pressed={active()}
                       data-test-id={`filter-sheet-account-${acc.id}`}
-                      onClick={() => { props.onAccountsChange(toggleId(props.selectedAccountIds, acc.id)); }
-                      }
+                      onClick={() => {
+                        props.onAccountsChange(toggleId(props.selectedAccountIds, acc.id))
+                      }}
                     >
                       <span class={styles.pickerChipLabel}>{acc.name}</span>
                       <Show when={meta()}>
@@ -280,7 +290,9 @@ export default function TransactionFilterSheet(props: TransactionFilterSheetProp
                 <button
                   type="button"
                   class={styles.pickerClearBtn}
-                  onClick={() => { props.onTagsChange([]); }}
+                  onClick={() => {
+                    props.onTagsChange([])
+                  }}
                 >
                   Clear
                 </button>
@@ -301,7 +313,9 @@ export default function TransactionFilterSheet(props: TransactionFilterSheetProp
                   class={styles.pickerChip}
                   classList={{ [styles.pickerChipActive]: props.selectedTags.length === 0 }}
                   aria-pressed={props.selectedTags.length === 0}
-                  onClick={() => { props.onTagsChange([]); }}
+                  onClick={() => {
+                    props.onTagsChange([])
+                  }}
                 >
                   <Show when={props.selectedTags.length === 0}>
                     <CheckGlyph />
@@ -318,7 +332,9 @@ export default function TransactionFilterSheet(props: TransactionFilterSheetProp
                         classList={{ [styles.pickerChipActive]: active() }}
                         aria-pressed={active()}
                         data-test-id={`filter-sheet-tag-${tag.id}`}
-                        onClick={() => { props.onTagsChange(toggleId(props.selectedTags, tag.id)); }}
+                        onClick={() => {
+                          props.onTagsChange(toggleId(props.selectedTags, tag.id))
+                        }}
                       >
                         <span
                           class={styles.pickerDot}
