@@ -176,6 +176,13 @@ export default function DashboardRedesign() {
     persistTagHash(id)
   }
 
+  // The address says the tag filter the page shows, as `tag=`: an older link's `tagId=` gives way.
+  const keepTagOnAddress = () => {
+    const id = untrack(selectedTagId)
+    if (id !== null) persistTagHash(id)
+  }
+  keepTagOnAddress()
+
   const toggleWidget = (id: string) => {
     setVisibleWidgets((prev) => {
       const next = prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
@@ -235,6 +242,9 @@ export default function DashboardRedesign() {
     if (nextFocus) setFocusSignal(nextFocus)
     const nextTag = readHashTagId()
     if (nextTag !== null) setSelectedTagIdSignal(nextTag)
+    // A link that names the page alone (the menu's) gets the filter the page shows back on the
+    // address, so a reload keeps it.
+    keepTagOnAddress()
   }
   window.addEventListener('hashchange', onHashChange)
   onCleanup(() => {

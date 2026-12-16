@@ -11,6 +11,9 @@
  * lost `tag=`, so a reload dropped the filter. Now the page puts the filter back on the address, as
  * the period store does for the period.
  *
+ * An older link's `tagId=` gives way to `tag=` on both pages, so the address names the filter one
+ * way only.
+ *
  * The pages here are the redesigned ones that ship (features/dashboardRedesign, where the tag
  * filter sits in the Views panel, and features/analyticsRedesign).
  */
@@ -205,12 +208,6 @@ describe.each(PAGES)("$name's address", (page) => {
     expect(byTestId(`${page.name}-tag-banner`)).toBeNull()
     expect(window.location.hash).toBe(at('?period=2026-07'))
   })
-})
-
-// Analytics only: the Dashboard does not rewrite an older tagId link, nor put the filter back on
-// the address after a trip away and back.
-describe.each(PAGES.filter((page) => page.name === 'analytics'))("$name's address", (page) => {
-  const at = (query: string) => `#${page.name}${query}`
 
   it("lets an older link's tagId give way to tag", async () => {
     await openAt(page, at('?period=2026-07&tagId=3'))
