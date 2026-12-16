@@ -50,6 +50,7 @@ jobs:
       cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     env:
       DEPLOY_ENABLED: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}
+      WRANGLER_SEND_METRICS: 'false'
     steps:
       - uses: actions/checkout@v7
         with:
@@ -127,6 +128,17 @@ jobs:
             echo "Built frontend/dist/version.json gitSha (${built_sha:-empty}) does not match HEAD (${expected_sha} / ${GITHUB_SHA})." >&2
             exit 1
           fi
+          if [ -z "$built_version" ]; then
+            echo "Built frontend/dist/version.json is missing version." >&2
+            exit 1
+          fi
+          if [[ "${GITHUB_REF:-}" == refs/tags/v* ]]; then
+            expected_tag_version="${GITHUB_REF_NAME#v}"
+            if [ "$built_version" != "$expected_tag_version" ]; then
+              echo "Built frontend/dist/version.json version (${built_version}) does not match release tag (${expected_tag_version})." >&2
+              exit 1
+            fi
+          fi
           echo "expected_sha=${built_sha}" >> "$GITHUB_OUTPUT"
           echo "expected_version=${built_version}" >> "$GITHUB_OUTPUT"
           echo "Build artifacts verified (version=${built_version}, gitSha=${built_sha})"
@@ -177,6 +189,7 @@ jobs:
         env:
           APP_URL: ${{ steps.env.outputs.app_url }}
           EXPECTED_SHA: ${{ steps.build_verify.outputs.expected_sha }}
+          EXPECTED_VERSION: ${{ steps.build_verify.outputs.expected_version }}
         run: |
           set -euo pipefail
           version_url="${APP_URL}/version.json"
@@ -184,13 +197,13 @@ jobs:
           hdr_file="$(mktemp)"
           trap 'rm -f "$hdr_file"' EXIT
 
-          # Retry briefly so Cloudflare edge propagation settles before failing on gitSha mismatch.
+          # Retry briefly so Cloudflare edge propagation settles before failing on version/gitSha mismatch.
           matched=false
           live_version=""
           live_sha=""
           for attempt in 1 2 3 4 5 6; do
-            if ! version_json=$(curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 3 "$version_url"); then
-              status=$(curl --silent --show-error -D "$hdr_file" -o /dev/null -w '%{http_code}' "$version_url" || true)
+            if ! version_json=$(curl --fail --silent --show-error --connect-timeout 10 --max-time 20 --retry 5 --retry-all-errors --retry-delay 3 "$version_url"); then
+              status=$(curl --silent --show-error --connect-timeout 10 --max-time 20 -D "$hdr_file" -o /dev/null -w '%{http_code}' "$version_url" || true)
               if [ "$status" = "403" ] && grep -qi '^cf-mitigated:.*challenge' "$hdr_file"; then
                 echo "::warning title=Cloudflare WAF challenged runner IP::Public /version.json probe returned HTTP 403 (cf-mitigated: challenge); skipping public probe."
                 exit 0
@@ -199,26 +212,26 @@ jobs:
               exit 1
             fi
 
-            live_sha=$(printf '%s' "$version_json" | jq -r '.gitSha // empty')
-            live_version=$(printf '%s' "$version_json" | jq -r '.version // empty')
-            if [ -n "$live_sha" ] && [ "$live_sha" = "$EXPECTED_SHA" ] && [[ "${GITHUB_SHA}" == "${live_sha}"* ]]; then
+            live_sha=$(printf '%s' "$version_json" | jq -r '.gitSha // empty' 2>/dev/null || true)
+            live_version=$(printf '%s' "$version_json" | jq -r '.version // empty' 2>/dev/null || true)
+            if [ -n "$live_sha" ] && [ "$live_sha" = "$EXPECTED_SHA" ] && [[ "${GITHUB_SHA}" == "${live_sha}"* ]] && [ "$live_version" = "$EXPECTED_VERSION" ]; then
               matched=true
               break
             fi
 
             if [ "$attempt" -lt 6 ]; then
-              echo "Attempt ${attempt}/6: ${version_url} returned gitSha=${live_sha:-empty}, waiting for ${EXPECTED_SHA}..."
+              echo "Attempt ${attempt}/6: ${version_url} returned version=${live_version:-empty} gitSha=${live_sha:-empty}, waiting for version=${EXPECTED_VERSION} gitSha=${EXPECTED_SHA}..."
               sleep 3
             fi
           done
 
           if [ "$matched" != "true" ]; then
-            echo "Live ${version_url} gitSha (${live_sha:-empty}) did not converge to expected ${EXPECTED_SHA} (${GITHUB_SHA})." >&2
+            echo "Live ${version_url} (version=${live_version:-empty}, gitSha=${live_sha:-empty}) did not converge to expected version=${EXPECTED_VERSION} gitSha=${EXPECTED_SHA} (${GITHUB_SHA})." >&2
             exit 1
           fi
 
-          if ! curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 3 -o /dev/null "$root_url"; then
-            status=$(curl --silent --show-error -D "$hdr_file" -o /dev/null -w '%{http_code}' "$root_url" || true)
+          if ! curl --fail --silent --show-error --connect-timeout 10 --max-time 20 --retry 5 --retry-all-errors --retry-delay 3 -o /dev/null "$root_url"; then
+            status=$(curl --silent --show-error --connect-timeout 10 --max-time 20 -D "$hdr_file" -o /dev/null -w '%{http_code}' "$root_url" || true)
             if [ "$status" = "403" ] && grep -qi '^cf-mitigated:.*challenge' "$hdr_file"; then
               echo "::warning title=Cloudflare WAF challenged runner IP::Public root probe returned HTTP 403 (cf-mitigated: challenge); skipping root probe."
               exit 0

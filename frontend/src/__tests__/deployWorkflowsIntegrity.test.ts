@@ -6,7 +6,7 @@
  * public workflow artifact, or reintroduces the `context.server_url` preview link bug.
  */
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -107,10 +107,16 @@ describe('deploy-worker.yml hardening', () => {
     )
     expect(backupBlock).toContain("trap 'rm -f /tmp/prod-backup.sql' EXIT")
     expect(backupBlock).toContain('wrangler d1 export')
+    expect(backupBlock).toContain('-y --output /tmp/prod-backup.sql')
     // eslint-disable-next-line sonarjs/publicly-writable-directories -- asserting workflow string content, not writing to /tmp
     expect(backupBlock).toContain('/tmp/prod-backup.sql')
     expect(backupBlock).toContain('if [ ! -s /tmp/prod-backup.sql ]')
-    expect(backupBlock).toContain('wrangler d1 create "${backup_name}"')
+    expect(backupBlock).toContain(
+      'wrangler d1 create "${backup_name}" --location eeur --no-update-config'
+    )
+    expect(backupBlock).toContain('if ! backup_id=')
+    expect(backupBlock).toContain('if ! user_count=')
+    expect(workflow).toContain("WRANGLER_SEND_METRICS: 'false'")
 
     const importIdx = backupBlock.indexOf('--file=/tmp/prod-backup.sql')
     const verifyIdx = backupBlock.indexOf('SELECT COUNT(*) AS users FROM users')
@@ -131,10 +137,11 @@ describe('deploy-worker.yml hardening', () => {
     const afterPrune = backupBlock.slice(pruneIdx)
     expect(afterPrune).toContain('wrangler d1 delete "${old}"')
 
-    // Live health check probes /api/health after deploy.
+    // Live health check probes /api/health after deploy with bounded curl timeouts.
     const healthBlock = workflow.slice(healthIdx)
     expect(healthBlock).toContain('/api/health')
     expect(healthBlock).toContain('.ok == true')
+    expect(healthBlock).toContain('--connect-timeout 10 --max-time 20')
   })
 })
 
@@ -169,7 +176,7 @@ describe('deploy-frontend.yml hardening and PR preview link fix', () => {
     expect(workflow).toMatch(/^\s{4}concurrency:/m)
     expect(workflow).toContain('git ls-remote origin refs/heads/main')
 
-    // Verifies build artifacts including version.json and assets before deploy.
+    // Verifies build artifacts including version.json, tag version stamp, and assets before deploy.
     const verifyBlock = sectionBetween(
       workflow,
       'name: Verify build output',
@@ -179,8 +186,9 @@ describe('deploy-frontend.yml hardening and PR preview link fix', () => {
     expect(verifyBlock).toContain('frontend/dist/version.json')
     expect(verifyBlock).toContain('frontend/dist/assets/*.js')
     expect(verifyBlock).toContain('frontend/dist/assets/*.css')
+    expect(verifyBlock).toContain('expected_tag_version="${GITHUB_REF_NAME#v}"')
 
-    // Probes live /version.json (gitSha) and / after dev/prod deploys.
+    // Probes live /version.json (gitSha + version) and / after dev/prod deploys with bounded timeouts.
     const liveBlock = sectionBetween(
       workflow,
       'name: Verify live frontend',
@@ -188,6 +196,10 @@ describe('deploy-frontend.yml hardening and PR preview link fix', () => {
     )
     expect(liveBlock).toContain('/version.json')
     expect(liveBlock).toContain('.gitSha')
+    expect(liveBlock).toContain('EXPECTED_VERSION:')
+    expect(liveBlock).toContain('[ "$live_version" = "$EXPECTED_VERSION" ]')
+    expect(liveBlock).toContain("jq -r '.gitSha // empty' 2>/dev/null || true")
+    expect(liveBlock).toContain('--connect-timeout 10 --max-time 20')
 
     // Never regresses back to undefined `context.server_url`.
     expect(workflow).toContain('context.serverUrl')
@@ -196,12 +208,12 @@ describe('deploy-frontend.yml hardening and PR preview link fix', () => {
 })
 
 describe('worker/scripts/check-prod-secrets.mjs', () => {
-  it('passes when all required secrets are present (even with warning text before JSON)', () => {
+  it('passes when all required secrets are present despite leading and trailing bracketed warnings', () => {
     const dir = mkdtempSync(join(tmpdir(), 'tc-prod-secrets-ok-'))
     try {
       const fixture = join(dir, 'secrets.json')
       const payload = [
-        'Proxy warning line before JSON output',
+        '[WARNING] Proxy environment variables detected before JSON output',
         JSON.stringify([
           { name: 'JWT_SECRET', type: 'secret_text' },
           { name: 'GOOGLE_CLIENT_SECRET', type: 'secret_text' },
@@ -211,6 +223,7 @@ describe('worker/scripts/check-prod-secrets.mjs', () => {
           { name: 'RESEND_API_KEY', type: 'secret_text' },
           { name: 'SUPPORT_EMAIL', type: 'secret_text' },
         ]),
+        '[WARNING] Trailing diagnostic notice with [brackets] after JSON output',
       ].join('\n')
       writeFileSync(fixture, payload)
 
@@ -220,6 +233,33 @@ describe('worker/scripts/check-prod-secrets.mjs', () => {
         { encoding: 'utf8' }
       )
       expect(output).toContain('Verified all 7 required production secrets')
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('executes and fails closed even when invoked through a symlinked path', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'tc-prod-secrets-symlink-'))
+    try {
+      const fixture = join(dir, 'secrets.json')
+      const linkPath = join(dir, 'check-secrets-link.mjs')
+      writeFileSync(fixture, JSON.stringify([{ name: 'JWT_SECRET', type: 'secret_text' }]))
+      symlinkSync(CHECK_PROD_SECRETS_SCRIPT, linkPath)
+
+      let failed = false
+      let stderr = ''
+      try {
+        execFileSync(process.execPath, [linkPath, '--secrets', fixture], {
+          encoding: 'utf8',
+          stdio: ['ignore', 'pipe', 'pipe'],
+        })
+      } catch (err) {
+        failed = true
+        const execErr = err as { stderr?: string }
+        stderr = execErr.stderr ?? ''
+      }
+      expect(failed).toBe(true)
+      expect(stderr).toContain('TURNSTILE_SECRET')
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }

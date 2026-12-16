@@ -10,7 +10,7 @@
 //   node scripts/check-prod-secrets.mjs [--secrets <json-file>] [--help]
 
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { readFileSync, realpathSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -31,26 +31,80 @@ export const REQUIRED_PROD_SECRETS = [
   'SUPPORT_EMAIL',
 ];
 
+function namesFromParsedArray(list) {
+  if (!Array.isArray(list)) return null;
+  return list
+    .map((entry) => entry?.name)
+    .filter((name) => typeof name === 'string' && name.length > 0);
+}
+
+/**
+ * Extracts a balanced `[...]` JSON array substring starting at `startIndex`, respecting JSON
+ * string quotes and escapes so brackets inside strings or trailing diagnostic lines never break
+ * array extraction.
+ */
+function extractBalancedJsonArray(text, startIndex) {
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  for (let i = startIndex; i < text.length; i += 1) {
+    const ch = text[i];
+    if (inString) {
+      if (escaped) {
+        escaped = false;
+      } else if (ch === '\\') {
+        escaped = true;
+      } else if (ch === '"') {
+        inString = false;
+      }
+      continue;
+    }
+    if (ch === '"') {
+      inString = true;
+    } else if (ch === '[') {
+      depth += 1;
+    } else if (ch === ']') {
+      depth -= 1;
+      if (depth === 0) {
+        return text.slice(startIndex, i + 1);
+      }
+    }
+  }
+  return null;
+}
+
 /**
  * Extracts secret names from `wrangler secret list --format json` stdout, ignoring
- * any leading diagnostic or warning lines before the JSON array.
+ * any leading or trailing diagnostic/warning lines around the JSON array.
  * Returns null if the output does not contain a valid JSON array.
  */
 export function parseSecretNames(text) {
   if (typeof text !== 'string') return null;
-  const start = text.search(/^\[\s*(?:$|\{|\])/m);
-  if (start === -1) return null;
-  const end = text.lastIndexOf(']');
-  if (end < start) return null;
+  const trimmed = text.trim();
+  if (trimmed.length === 0) return null;
   try {
-    const list = JSON.parse(text.slice(start, end + 1));
-    if (!Array.isArray(list)) return null;
-    return list
-      .map((entry) => entry?.name)
-      .filter((name) => typeof name === 'string' && name.length > 0);
+    const parsed = JSON.parse(trimmed);
+    if (Array.isArray(parsed)) return namesFromParsedArray(parsed);
   } catch {
-    return null;
+    // Fall through to scanning for a balanced JSON array amidst diagnostic output.
   }
+
+  let searchFrom = 0;
+  while (searchFrom < text.length) {
+    const start = text.indexOf('[', searchFrom);
+    if (start === -1) return null;
+    const candidate = extractBalancedJsonArray(text, start);
+    if (candidate !== null) {
+      try {
+        const parsed = JSON.parse(candidate);
+        if (Array.isArray(parsed)) return namesFromParsedArray(parsed);
+      } catch {
+        // Not a valid JSON array (for example a "[WARNING]" banner); keep scanning.
+      }
+    }
+    searchFrom = start + 1;
+  }
+  return null;
 }
 
 /** Returns required production secret names that are absent from `configuredNames`. */
@@ -80,7 +134,7 @@ function listProdSecretsFromCloudflare() {
       cwd: workerDir,
       encoding: 'utf8',
       shell: false,
-      env: { ...process.env, CI: 'true' },
+      env: { ...process.env, CI: 'true', WRANGLER_SEND_METRICS: 'false' },
     }
   );
   if (result.error) {
@@ -168,6 +222,15 @@ function main() {
   );
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+function isMainModule() {
+  if (!process.argv[1]) return false;
+  try {
+    return realpathSync(fileURLToPath(import.meta.url)) === realpathSync(process.argv[1]);
+  } catch {
+    return false;
+  }
+}
+
+if (isMainModule()) {
   main();
 }

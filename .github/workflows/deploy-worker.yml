@@ -54,6 +54,7 @@ jobs:
       cancel-in-progress: false
     env:
       DEPLOY_ENABLED: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}
+      WRANGLER_SEND_METRICS: 'false'
     steps:
       - uses: actions/checkout@v7
 
@@ -200,18 +201,24 @@ jobs:
 
           backup_name="finance-manager-backup-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
           echo "== Exporting ${DB_NAME} to ephemeral /tmp/prod-backup.sql =="
-          CI=true pnpm exec wrangler d1 export "${DB_NAME}" --remote --env prod --output /tmp/prod-backup.sql
+          CI=true pnpm exec wrangler d1 export "${DB_NAME}" --remote --env prod -y --output /tmp/prod-backup.sql
           if [ ! -s /tmp/prod-backup.sql ]; then
             echo "Exported SQL file /tmp/prod-backup.sql is missing or empty. Aborting before migrations." >&2
             exit 1
           fi
 
           echo "== Creating standby D1 database ${backup_name} =="
-          CI=true pnpm exec wrangler d1 create "${backup_name}" --location eeur
+          CI=true pnpm exec wrangler d1 create "${backup_name}" --location eeur --no-update-config
 
-          backup_id=$(CI=true pnpm exec wrangler d1 list --json \
-            | jq -r --arg name "${backup_name}" '.[] | select(.name == $name) | .uuid' | head -1)
-          if [ -z "$backup_id" ]; then
+          backup_id=""
+          if ! d1_list_json=$(CI=true pnpm exec wrangler d1 list --json); then
+            echo "Could not list D1 databases after creating ${backup_name}; removing unverified staging DB." >&2
+            CI=true pnpm exec wrangler d1 delete "${backup_name}" --skip-confirmation || true
+            exit 1
+          fi
+          if ! backup_id=$(printf '%s' "$d1_list_json" \
+            | jq -r --arg name "${backup_name}" '.[] | select(.name == $name) | .uuid' | head -1) \
+            || [ -z "$backup_id" ]; then
             echo "Could not resolve the new standby database id for ${backup_name}; cleaning up." >&2
             CI=true pnpm exec wrangler d1 delete "${backup_name}" --skip-confirmation || true
             exit 1
@@ -233,8 +240,10 @@ jobs:
             exit 1
           fi
 
-          user_count=$(printf '%s' "$verify_json" | jq -r 'if (.[0].success == true) and ((.[0].results[0].users | type) == "number") and (.[0].results[0].users > 0) then (.[0].results[0].users | tostring) else empty end')
-          if [ -z "$user_count" ]; then
+          user_count=""
+          if ! user_count=$(printf '%s' "$verify_json" \
+            | jq -r 'if (.[0].success == true) and ((.[0].results[0].users | type) == "number") and (.[0].results[0].users > 0) then (.[0].results[0].users | tostring) else empty end') \
+            || [ -z "$user_count" ]; then
             echo "Verification query on ${backup_name} did not return a positive user count; removing broken staging DB and keeping previous standby backup intact." >&2
             CI=true pnpm exec wrangler d1 delete "${backup_name}" --skip-confirmation || true
             exit 1
@@ -255,6 +264,7 @@ jobs:
             echo "- Verified user count: \`${user_count}\`"
           } >> "$GITHUB_STEP_SUMMARY"
 
+      # Omit wranglerVersion intentionally so wrangler-action@v4 reuses worker/node_modules/.bin/wrangler (4.126.0).
       - name: Apply D1 migrations (${{ steps.env.outputs.env }})
         if: env.DEPLOY_ENABLED == 'true' && steps.dev_freshness.outputs.deploy != 'false'
         uses: cloudflare/wrangler-action@v4
@@ -265,6 +275,7 @@ jobs:
           command: d1 migrations apply ${{ steps.env.outputs.db }} --remote --env ${{ steps.env.outputs.env }}
           packageManager: pnpm
 
+      # Omit wranglerVersion intentionally so wrangler-action@v4 reuses worker/node_modules/.bin/wrangler (4.126.0).
       - name: Deploy worker (${{ steps.env.outputs.env }})
         if: env.DEPLOY_ENABLED == 'true' && steps.dev_freshness.outputs.deploy != 'false'
         uses: cloudflare/wrangler-action@v4
@@ -287,8 +298,8 @@ jobs:
           hdr_file="$(mktemp)"
           trap 'rm -f "$hdr_file"' EXIT
 
-          if ! health_json=$(curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 3 "$health_url"); then
-            status=$(curl --silent --show-error -D "$hdr_file" -o /dev/null -w '%{http_code}' "$health_url" || true)
+          if ! health_json=$(curl --fail --silent --show-error --connect-timeout 10 --max-time 20 --retry 5 --retry-all-errors --retry-delay 3 "$health_url"); then
+            status=$(curl --silent --show-error --connect-timeout 10 --max-time 20 -D "$hdr_file" -o /dev/null -w '%{http_code}' "$health_url" || true)
             if [ "$status" = "403" ] && grep -qi '^cf-mitigated:.*challenge' "$hdr_file"; then
               echo "::warning title=Cloudflare WAF challenged runner IP::Public /api/health probe returned HTTP 403 (cf-mitigated: challenge); skipping public probe."
               exit 0
