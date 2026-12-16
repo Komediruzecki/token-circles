@@ -352,7 +352,7 @@ export const people = [
       const acc = await account(api, expect, 'Checking', 1000);
       const groceries = await addCategory(api, expect, 'Groceries', 'expense');
       const loanOut = await addLoanCategory(api, expect, 'Borrowed', 'expense');
-      const mara = await addPerson(api, expect, 'Mara');
+      const nora = await addPerson(api, expect, 'Nora');
 
       const txId = await addTransaction(api, expect, {
         type: 'expense',
@@ -362,7 +362,7 @@ export const people = [
         date: '2026-05-10',
         account_id: acc,
         category_id: loanOut,
-        person_id: mara,
+        person_id: nora,
         loan_role: 'lent',
       });
 
@@ -389,17 +389,17 @@ export const people = [
       // Bulk mark-loan moves it back into a loan category with a person and chronological role.
       const marked = await api.post('/api/transactions/mark-loan', {
         ids: [txId],
-        person_id: mara,
+        person_id: nora,
       });
       expectOk(expect, marked, 'POST /api/transactions/mark-loan');
       expect(marked.body.updated).toBe(1);
-      expect(marked.body.person_id).toBe(mara);
+      expect(marked.body.person_id).toBe(nora);
 
       const dashBack = await api.get('/api/dashboard?year=2026&month=5');
       expectOk(expect, dashBack, 'GET dashboard after mark-loan');
       expectMoney(expect, dashBack.body.totalExpenses, 0, 'expenses after mark-loan');
 
-      const ledger = await api.get(`/api/people/${mara}/rows`);
+      const ledger = await api.get(`/api/people/${nora}/rows`);
       expectOk(expect, ledger, 'GET /api/people/:id/rows after mark-loan');
       expect(ledger.body.balances).toEqual([
         expect.objectContaining({ currency: 'EUR', open: 55 }),
@@ -969,6 +969,67 @@ export const people = [
       expect(rows[1].loan_role).toBe('repaid');
       expect(rows[1].flag).toBeNull();
       expect(ledger.body.balances).toEqual([]);
+    }
+  ),
+  // Turning off "Holds money lent or borrowed" clears the person on the category's rows. The
+  // Categories page asks first, with the count of rows that name a person: the same in both
+  // runtimes, 0 for a category with none, and 0 once the switch is off.
+  scenario(
+    'person-rows counts the rows that name a person, and turning off the loan switch clears them',
+    async (api, expect) => {
+      const acc = await account(api, expect, 'Checking', 800);
+      const loanOut = await addLoanCategory(api, expect, 'Lent out', 'expense');
+      const food = await addCategory(api, expect, 'Food', 'expense');
+      const ivo = await addPerson(api, expect, 'Ivo');
+      const row = (description: string, fields: Record<string, unknown>) =>
+        addTransaction(api, expect, {
+          type: 'expense',
+          description,
+          amount: 30,
+          currency: 'EUR',
+          date: '2026-05-04',
+          account_id: acc,
+          category_id: loanOut,
+          ...fields,
+        });
+      const named = [
+        await row('Cinema for Ivo', { person_id: ivo, loan_role: 'lent' }),
+        await row('Train ticket for Ivo', { person_id: ivo, loan_role: 'lent' }),
+      ];
+      // A role with no person, and a plain row: neither names a person.
+      const roleOnly = await row('Lent to someone', { loan_role: 'lent' });
+      await row('Unnamed loan', {});
+      await addTransaction(api, expect, {
+        type: 'expense',
+        description: 'Groceries',
+        amount: 12,
+        currency: 'EUR',
+        date: '2026-05-04',
+        account_id: acc,
+        category_id: food,
+      });
+
+      const before = await api.get(`/api/categories/${loanOut}/person-rows`);
+      expectOk(expect, before, 'GET /api/categories/:id/person-rows');
+      expect(before.body).toEqual({ count: 2 });
+      expect((await api.get(`/api/categories/${food}/person-rows`)).body).toEqual({ count: 0 });
+      expect((await api.other.get(`/api/categories/${loanOut}/person-rows`)).status).toBe(404);
+      expect((await api.get('/api/categories/999999/person-rows')).status).toBe(404);
+
+      expectOk(
+        expect,
+        await api.put(`/api/categories/${loanOut}`, { holds_loans: false }),
+        'PUT holds_loans false'
+      );
+      expect((await api.get(`/api/categories/${loanOut}/person-rows`)).body).toEqual({
+        count: 0,
+      });
+      for (const id of [...named, roleOnly]) {
+        const tx = await api.get(`/api/transactions/${id}`);
+        expectOk(expect, tx, 'GET a cleared row');
+        expect(tx.body.person_id ?? null).toBeNull();
+        expect(tx.body.loan_role ?? null).toBeNull();
+      }
     }
   ),
 ];
