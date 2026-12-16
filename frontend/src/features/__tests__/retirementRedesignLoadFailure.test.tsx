@@ -91,6 +91,8 @@ function mount(): HTMLElement {
 
 function expectPlain(text: string) {
   for (const raw of RAW) expect(text, `banner shows raw text "${raw}"`).not.toContain(raw)
+  // Said once: "Could not load ...: This didn't load." used to say it twice.
+  expect(text.match(/\bload/gi) ?? [], `"load" repeats in "${text}"`).toHaveLength(1)
 }
 
 describe('Retirement redesign load failures', () => {
@@ -106,7 +108,7 @@ describe('Retirement redesign load failures', () => {
       return el!
     })
     const text = banner.textContent ?? ''
-    expect(text).toContain('Could not load your retirement assumptions')
+    expect(text).toContain("Your retirement assumptions didn't load.")
     expect(text).toMatch(/Try again/)
     expectPlain(text)
   })
@@ -130,7 +132,7 @@ describe('Retirement redesign load failures', () => {
       return el!
     })
     const text = banner.textContent ?? ''
-    expect(text).toContain('Could not load retirement goals')
+    expect(text).toContain("Your retirement goals didn't load.")
     expectPlain(text)
   })
 })

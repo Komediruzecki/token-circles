@@ -33,7 +33,7 @@ import { apiDelete, apiGet, apiPut, getLocalCurrency, showToast } from '../../co
 import { plainMessage } from '../../core/apiError'
 import { useAppState } from '../../core/appStore'
 import { entityVersion } from '../../core/dataVersions'
-import { describeFailure } from '../../core/loadFailure'
+import { describeFailure, failureFollowUp } from '../../core/loadFailure'
 import { headerAddsShown } from '../../core/orbitAdd'
 import { usePageAdds } from '../../core/pageAddsRegistry'
 import { signalPageReady } from '../../core/pageTransition'
@@ -210,7 +210,9 @@ export default function RetirementRedesign() {
       setSavedLabel('Saved')
       loadedForProfile = pv
     } catch (err) {
-      setSettingsError(describeFailure(err).message)
+      setSettingsError(
+        `Your retirement assumptions didn't load. ${failureFollowUp(describeFailure(err))}`
+      )
     } finally {
       setLoading(false)
       signalPageReady('retirement')
@@ -243,7 +245,7 @@ export default function RetirementRedesign() {
         }))
       )
     } catch (err) {
-      setGoalsError(describeFailure(err).message)
+      setGoalsError(`Your retirement goals didn't load. ${failureFollowUp(describeFailure(err))}`)
     }
   }
 
@@ -632,7 +634,7 @@ export default function RetirementRedesign() {
                 role="alert"
                 data-test-id="retirement-settings-error"
               >
-                <span>Could not load your retirement assumptions: {msg()}</span>
+                <span>{msg()}</span>
                 <button
                   type="button"
                   class={shell.btnSecondary}
@@ -1360,7 +1362,7 @@ export default function RetirementRedesign() {
               {goals().length > 0
                 ? `${wholeMoney(goalsAllocatedTotal())} allocated across ${goals().length} ${goals().length === 1 ? 'pot' : 'pots'}`
                 : goalsError()
-                  ? 'Could not load retirement goals'
+                  ? "Retirement goals didn't load"
                   : 'No separate retirement pots added yet'}
             </span>
           </div>
@@ -1372,7 +1374,7 @@ export default function RetirementRedesign() {
                 role="alert"
                 data-test-id="retirement-goals-error"
               >
-                <span>Could not load retirement goals: {msg()}</span>
+                <span>{msg()}</span>
                 <button
                   type="button"
                   class={shell.btnSecondary}
