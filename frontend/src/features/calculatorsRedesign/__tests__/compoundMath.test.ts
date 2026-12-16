@@ -92,13 +92,9 @@ describe('compoundMath', () => {
 })
 
 describe('computeRentBuy and computeEmergencyPlan helpers', () => {
-  it('computes default Rent vs. Buy break-even and multiplies monthly HOA by 12', () => {
+  it('runs the default Rent vs. Buy horizon and multiplies monthly HOA by 12', () => {
     const base = computeRentBuy(DEFAULT_RENT_BUY_INPUT)
     expect(base.rows).toHaveLength(30)
-    expect(base.breakEvenYear).not.toBeNull()
-    expect(base.breakEvenYear!).toBeGreaterThan(1)
-    expect(base.breakEvenYear!).toBeLessThan(30)
-    expect(base.winner).toBe('buy')
 
     const higherHoa = computeRentBuy({ ...DEFAULT_RENT_BUY_INPUT, hoa: 300 })
     // +100/mo HOA over 30 years adds exactly 100 * 12 * 30 = 36,000 to cumulative buy cost.
@@ -122,5 +118,34 @@ describe('computeRentBuy and computeEmergencyPlan helpers', () => {
       ['Standard', 6, false],
       ['Conservative', 12, false],
     ])
+  })
+})
+
+describe('negative values are kept, not clamped to zero', () => {
+  it('a negative annual return shrinks the balance', () => {
+    const res = projectCompoundInterest({
+      principal: 10000,
+      monthlyContribution: 0,
+      annualReturn: -12,
+      years: 1,
+      compoundsPerYear: 12,
+    })
+    // 10,000 * (1 - 0.12 / 12)^12 = 8,863.85
+    expect(res.finalBalance).toBe(8864)
+    expect(res.totalInterest).toBe(-1136)
+  })
+
+  it('an overdrawn emergency fund keeps its negative balance in runway, gap and trajectory', () => {
+    const plan = computeEmergencyPlan({
+      monthlyExpenses: 2000,
+      currentCash: -1000,
+      targetMonths: 6,
+      monthlyTopUp: 500,
+    })
+    expect(plan.runwayMonths).toBeCloseTo(-0.5, 6)
+    expect(plan.gap).toBe(13000)
+    expect(plan.monthsToTarget).toBe(26)
+    expect(plan.trajectory[0]!.balance).toBe(-1000)
+    expect(plan.tiers[0]).toMatchObject({ current: -1000, coveragePct: 0, complete: false })
   })
 })

@@ -108,6 +108,20 @@ describe('Wave-3c Calculators Redesign', () => {
         host.querySelector('[data-test-id="compound-kpi-balance"]')?.textContent ?? ''
       expect(realBalance).not.toBe(balance30y)
     })
+
+    it('a negative return shows a loss, not +$0 interest', () => {
+      localStorage.setItem('localCurrency', 'USD')
+      dispose = render(() => <CompoundRedesign />, host)
+      const rate = host.querySelector('[data-test-id="compound-rate-input"]') as HTMLInputElement
+      rate.value = '-5'
+      rate.dispatchEvent(new Event('input', { bubbles: true }))
+
+      const interest = host.querySelector('[data-test-id="compound-kpi-interest"]')?.textContent
+      expect(interest).toMatch(/^-\$[\d,]+$/)
+      expect(host.querySelector('[data-test-id="compound-chart-lead"]')?.textContent).toContain(
+        'compounding loses'
+      )
+    })
   })
 
   describe('RentBuyRedesign', () => {
@@ -147,9 +161,29 @@ describe('Wave-3c Calculators Redesign', () => {
 
       // props.currency ('USD') overrides localStorage ('GBP').
       expect(host.querySelector('[data-test-id="total-rent-paid"]')?.textContent).toContain('$')
+      // Defaults: a 7% return against 3% home value growth leaves the renter narrowly ahead.
+      expect(host.querySelector('[data-test-id="break-even-message"]')?.textContent).toMatch(
+        /renting leaves you ahead/i
+      )
+      expect(host.querySelector('[data-test-id="winner-value"]')?.textContent).toBe('Renting')
+
+      // Home value growth is an input, and it can flip the verdict.
+      const appreciation = host.querySelector(
+        '[data-test-id="appreciation-input"]'
+      ) as HTMLInputElement
+      expect(appreciation.value).toBe('3')
+      appreciation.value = '5'
+      appreciation.dispatchEvent(new Event('input', { bubbles: true }))
+      expect(host.querySelector('[data-test-id="winner-value"]')?.textContent).toBe('Buying')
       expect(host.querySelector('[data-test-id="break-even-message"]')?.textContent).toMatch(
         /buying becomes cheaper/i
       )
+
+      // So can the invest-return input, which the verdict used to ignore.
+      const invest = host.querySelector('[data-test-id="invest-return-input"]') as HTMLInputElement
+      invest.value = '12'
+      invest.dispatchEvent(new Event('input', { bubbles: true }))
+      expect(host.querySelector('[data-test-id="winner-value"]')?.textContent).toBe('Renting')
 
       // Ownership costs are collapsed by default; opening reveals Monthly HOA (not Annual HOA Fees).
       expect(host.querySelector('[data-test-id="hoa-input"]')).toBeNull()
@@ -179,11 +213,57 @@ describe('Wave-3c Calculators Redesign', () => {
 
       // Toggle chart view to Equity vs. invested
       ;(host.querySelector('[data-test-id="rent-buy-chart-wealth"]') as HTMLButtonElement).click()
-      expect(host.textContent).toContain('Home principal equity')
+      expect(host.textContent).toContain('Home value minus loan owed')
+    })
+
+    it('shows a negative net cost as a negative number, drawn below a zero gridline', () => {
+      dispose = render(() => <RentBuyRedesign currency="USD" />, host)
+      const appreciation = host.querySelector(
+        '[data-test-id="appreciation-input"]'
+      ) as HTMLInputElement
+      appreciation.value = '8'
+      appreciation.dispatchEvent(new Event('input', { bubbles: true }))
+
+      // The home outgrows everything paid into it, so buying's net cost drops below zero.
+      expect(host.querySelector('[data-test-id="buy-net-cost"]')?.textContent).toMatch(/-\$[\d,]+/)
+      const ticks = Array.from(
+        host.querySelectorAll('[data-test-id="rent-buy-chart-svg"] text')
+      ).map((t) => t.textContent ?? '')
+      expect(ticks).toContain('$0')
+      expect(ticks.some((t) => /^-\$/.test(t))).toBe(true)
     })
   })
 
   describe('EmergencyFundRedesign', () => {
+    it('shows overdrawn savings as a negative balance with a longer gap, not as $0', async () => {
+      localStorage.setItem('localCurrency', 'USD')
+      mockApiGet.mockResolvedValue({
+        avgMonthlyExpenses: 2000,
+        totalEmergencyFund: -1500,
+        monthsWithData: 6,
+      })
+      dispose = render(() => <EmergencyFundRedesign />, host)
+      await vi.waitFor(() => {
+        expect(host.querySelector('[data-test-id="emergency-kpi-cash"]')?.textContent).toBe(
+          '-$1,500'
+        )
+      })
+      // Six months of 2,000 is 12,000, and the account first has to climb back from -1,500.
+      expect(host.querySelector('[data-test-id="emergency-kpi-gap"]')?.textContent).toContain(
+        '$13,500 left'
+      )
+      expect(host.querySelector('[data-test-id="emergency-kpi-runway"]')?.textContent).toBe(
+        '-0.8 mo'
+      )
+      expect(host.querySelector('[data-test-id="emergency-chart-lead"]')?.textContent).toContain(
+        'overdrawn by $1,500'
+      )
+      const ticks = Array.from(
+        host.querySelectorAll('[data-test-id="emergency-trajectory-svg"] text')
+      ).map((t) => t.textContent ?? '')
+      expect(ticks.some((t) => /^-\$/.test(t))).toBe(true)
+    })
+
     it('loads profile baseline in active currency, supports live simulation + restore, and stays read-only safe', async () => {
       localStorage.setItem('localCurrency', 'USD')
       mockApiGet.mockResolvedValue({
