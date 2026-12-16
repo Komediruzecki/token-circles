@@ -27,7 +27,6 @@ import {
   untrack,
 } from 'solid-js'
 import { checkAllocation } from '../../../../shared/budgetSchema'
-import { formatDate } from '../../../../shared/dateFormat'
 import { toCents } from '../../../../shared/money'
 import { getCategorySvg } from '../../components/CategoryIcon'
 import { ChartFrame, ChartTooltip, scaleX, scaleY } from '../../components/charts'
@@ -50,6 +49,7 @@ import { useAppState } from '../../core/appStore'
 import { entityVersion } from '../../core/dataVersions'
 import { parseDecimalInput } from '../../core/decimalInput'
 import { takeHashParam } from '../../core/hashRoute'
+import { describeFailure } from '../../core/loadFailure'
 import { headerAddsShown } from '../../core/orbitAdd'
 import { usePageAdds } from '../../core/pageAddsRegistry'
 import { signalPageReady } from '../../core/pageTransition'
@@ -60,41 +60,49 @@ import { spotlightActive, spotlightStep, tourSteps } from '../../core/spotlightS
 import { stickyPeriodBar } from '../../core/uiPrefs'
 import { useSheetViewport } from '../../core/visualViewport'
 import { dialogFocus } from '../../utils/dialogFocus'
-import { localToday, MONTH_NAMES_SHORT, toYYYYMM } from '../../utils/period'
+import { localToday, toYYYYMM } from '../../utils/period'
 import { createBudgetForm } from '../budgetForm'
 import { fromSpendingToast } from '../budgetToasts'
 import { copyLastMonthToast } from '../copyLastMonth'
 import shell from '../redesignShell/RedesignShell.module.css'
 import { useStickyHeader } from '../redesignShell/useStickyHeader'
+import {
+  adherenceSeries as adherenceSeriesOf,
+  adherenceYMax,
+  allocationList,
+  budgetedRows as budgetedRowsOf,
+  budgetTotals,
+  daysLeft as daysLeftOf,
+  effectiveAllocated as effectiveAllocatedOf,
+  filterAllocations,
+  forecastRows as forecastRowsOf,
+  isFixedCost,
+  isNearOrOver,
+  isUnbudgeted,
+  maxSpend,
+  monthParts as monthPartsOf,
+  orbitStats as orbitStatsOf,
+  paceBarPct,
+  paceLead as paceLeadOf,
+  perDay as perDayOf,
+  rowUsage,
+  todayGuidePct as todayGuidePctOf,
+  warmCategoryId as warmCategoryIdOf,
+  wholeMoney as wholeMoneyOf,
+} from './budgetsMath'
 import styles from './BudgetsRedesign.module.css'
 import type { TooltipEntry } from '../../components/charts'
-import type { BudgetImprovement, ZeroBasedAllocation, ZeroBasedResponse } from '../../types/models'
+import type { BudgetImprovement, ZeroBasedResponse } from '../../types/models'
 import type { FromSpendingAnswer } from '../budgetToasts'
 import type { CopyLastMonthAnswer } from '../copyLastMonth'
+import type { AllocFilter, CategoryAllocation, RawAllocation } from './budgetsMath'
 
 type BudgetsTab = 'allocations' | 'adherence'
-type AllocFilter = 'all' | 'near' | 'unbudgeted'
 
 const BUDGETS_TABS: readonly { id: BudgetsTab; label: string }[] = [
   { id: 'allocations', label: 'Allocations' },
   { id: 'adherence', label: 'Adherence & Forecast' },
 ]
-
-interface CategoryAllocation {
-  budget_id: number | null
-  category_id: number
-  category_name: string
-  category_color: string
-  category_icon: string | null
-  allocated: number
-  spent: number
-  remaining_budget: number
-  percent_used: number
-  status: 'ok' | 'warning' | 'over'
-  can_allocate: boolean
-  is_budgeted: boolean
-  rollover_enabled: boolean
-}
 
 interface ZeroBasedSummaryRaw {
   income?: number
@@ -103,8 +111,8 @@ interface ZeroBasedSummaryRaw {
   remaining?: number
   zero_based_remaining?: number
   zeroBasedRemaining?: number
-  allocations?: ZeroBasedAllocation[]
-  categories?: ZeroBasedAllocation[]
+  allocations?: RawAllocation[]
+  categories?: RawAllocation[]
 }
 
 interface ForecastData {
@@ -123,7 +131,7 @@ interface ForecastData {
 }
 
 const wholeMoney = (amount: number) =>
-  formatCurrency(Math.round(amount), getLocalCurrency()).replace(/[.,]00(?=\D*$)/, '')
+  wholeMoneyOf(amount, (n) => formatCurrency(n, getLocalCurrency()))
 
 function currencySymbol(): string {
   const sample = formatCurrency(0, getLocalCurrency())
@@ -175,7 +183,7 @@ export default function BudgetsRedesign() {
 
   useSheetViewport(() => showAllocateModal() || editingLimitRow() !== null)
 
-  const [budgetResource] = createResource(
+  const [budgetResource, { refetch: reloadBudgets }] = createResource(
     gatedSource('budgets', () => ({
       m: month(),
       pv: state.profileVersion,
@@ -191,36 +199,9 @@ export default function BudgetsRedesign() {
         ),
       ])
 
-      const rawList = (allocationsRes?.allocations || allocationsRes?.categories || []) as Array<
-        ZeroBasedAllocation & {
-          budget_id?: number | null
-          category_icon?: string | null
-          can_allocate?: boolean
-          is_budgeted?: boolean
-          rollover_enabled?: boolean
-        }
-      >
-      const list: CategoryAllocation[] = rawList.map((item) => {
-        const allocated = item.amount || item.allocated || 0
-        const spent = item.spent || 0
-        const remaining = allocated - spent
-        const pct = allocated > 0 ? Math.round((spent / allocated) * 100) : 0
-        return {
-          budget_id: item.budget_id ?? null,
-          category_id: item.category_id,
-          category_name: item.category_name,
-          category_color: item.category_color || '',
-          category_icon: item.category_icon ?? null,
-          allocated,
-          spent,
-          remaining_budget: remaining,
-          percent_used: item.percent_used ?? pct,
-          status: item.status || (pct > 100 ? 'over' : pct >= 90 ? 'warning' : 'ok'),
-          can_allocate: item.can_allocate ?? true,
-          is_budgeted: item.is_budgeted ?? allocated > 0,
-          rollover_enabled: Boolean(item.rollover_enabled),
-        }
-      })
+      const list = allocationList(
+        allocationsRes as { allocations?: RawAllocation[]; categories?: RawAllocation[] } | null
+      )
 
       return {
         allocations: list,
@@ -244,39 +225,32 @@ export default function BudgetsRedesign() {
     }
   })
 
-  const loading = () => budgetResource.loading && !budgetResource.latest
-  const allocations = () => budgetResource.latest?.allocations ?? []
-  const summaryRaw = () => budgetResource.latest?.summary ?? {}
-  const improvements = () => budgetResource.latest?.improvements ?? []
+  // The month's allocations and summary are essential: when either fails the page says so
+  // inline (budgets-load-error) instead of throwing to the page's error boundary, and shows no
+  // figures. Reading `.latest` of an errored resource throws, so it is read only without an error
+  // (a retry keeps the old error until it settles, which keeps the loading state up meanwhile).
+  // The forecast and the adherence history are extras, already caught in the fetcher.
+  const loaded = () => (budgetResource.error ? undefined : budgetResource.latest)
+  const loadFailure = () =>
+    budgetResource.state === 'errored' ? describeFailure(budgetResource.error) : null
+  const loading = () => budgetResource.loading && !loaded()
+  const allocations = () => loaded()?.allocations ?? []
+  const summaryRaw = () => loaded()?.summary ?? {}
+  const improvements = () => loaded()?.improvements ?? []
 
   // Live draft-adjusted limit for a stable server row without cloning row objects
-  const effectiveAllocated = (row: CategoryAllocation): number => {
-    const draftStr = draftLimits()[row.category_id]
-    if (draftStr === undefined) return row.allocated
-    const parsed = parseDecimalInput(draftStr.trim())
-    if (parsed === null || parsed < 0) return row.allocated
-    return parsed
-  }
+  const effectiveAllocated = (row: CategoryAllocation): number =>
+    effectiveAllocatedOf(row, draftLimits()[row.category_id])
 
-  // Filter predicates read saved server row.allocated so typing into an inline input never
-  // removes or unmounts the active row mid-keystroke.
-  const isNearOrOver = (row: CategoryAllocation) =>
-    row.allocated > 0 && row.spent / row.allocated >= 0.8
-  const isUnbudgeted = (row: CategoryAllocation) => row.allocated <= 0
+  // Filter predicates (isNearOrOver, isUnbudgeted) read saved server row.allocated so typing into
+  // an inline input never removes or unmounts the active row mid-keystroke.
 
   const nearCount = createMemo(() => allocations().filter(isNearOrOver).length)
   const unbudgetedCount = createMemo(() => allocations().filter(isUnbudgeted).length)
 
-  const filteredAllocations = createMemo(() => {
-    const q = allocQuery().trim().toLowerCase()
-    const filter = allocFilter()
-    return allocations().filter((row) => {
-      if (q && !row.category_name.toLowerCase().includes(q)) return false
-      if (filter === 'near') return isNearOrOver(row)
-      if (filter === 'unbudgeted') return isUnbudgeted(row)
-      return true
-    })
-  })
+  const filteredAllocations = createMemo(() =>
+    filterAllocations(allocations(), allocQuery(), allocFilter())
+  )
 
   const activeSheetRow = createMemo(() => {
     const current = editingLimitRow()
@@ -372,93 +346,38 @@ export default function BudgetsRedesign() {
     })
   })
 
-  const budgetedRows = createMemo(() =>
-    allocations()
-      .filter((r) => effectiveAllocated(r) > 0 || r.spent > 0)
-      .sort((a, b) => {
-        const aHas = effectiveAllocated(a) > 0 ? 1 : 0
-        const bHas = effectiveAllocated(b) > 0 ? 1 : 0
-        if (aHas !== bHas) return bHas - aHas
-        return b.spent - a.spent
-      })
-  )
+  const budgetedRows = createMemo(() => budgetedRowsOf(allocations(), effectiveAllocated))
 
   const paceTopRows = createMemo(() => budgetedRows().slice(0, 6))
-  const maxUnbudgetedSpend = createMemo(() => Math.max(1, ...paceTopRows().map((r) => r.spent)))
+  const maxUnbudgetedSpend = createMemo(() => maxSpend(paceTopRows()))
 
-  const monthParts = createMemo(() => {
-    const [y, m] = month().split('-').map(Number)
-    const year = y || Number(localToday().slice(0, 4))
-    const mon = m || Number(localToday().slice(5, 7))
-    const daysInMonth = new Date(year, mon, 0).getDate()
-    const today = localToday()
-    const todayYm = today.slice(0, 7)
-    let day = daysInMonth
-    if (month() === todayYm) day = Number(today.slice(8, 10))
-    else if (month() > todayYm) day = 1
-    const prevDate = new Date(year, mon - 2, 1)
-    const prevShort = MONTH_NAMES_SHORT[prevDate.getMonth()] ?? 'Prev'
-    const prevYm = `${prevDate.getFullYear()}-${String(prevDate.getMonth() + 1).padStart(2, '0')}`
-    const prevLong = formatDate(prevYm, 'monthLong')
-    return {
-      year,
-      mon,
-      daysInMonth,
-      day: Math.max(1, Math.min(daysInMonth, day)),
-      monthShort: MONTH_NAMES_SHORT[mon - 1] ?? '',
-      prevShort,
-      prevLong,
-    }
-  })
+  const monthParts = createMemo(() => monthPartsOf(month(), localToday()))
 
-  const incomeTotal = () => summaryRaw().income ?? 0
-  const allocatedTotal = createMemo(() =>
-    allocations().reduce((s, r) => s + effectiveAllocated(r), 0)
+  const totals = createMemo(() =>
+    budgetTotals(allocations(), effectiveAllocated, summaryRaw().income)
   )
-  const hasAnyBudget = createMemo(() => allocatedTotal() > 0)
-  const spentTotal = createMemo(() => allocations().reduce((s, r) => s + r.spent, 0))
-  const remainingTotal = () => allocatedTotal() - spentTotal()
-  const unallocatedTotal = () => incomeTotal() - allocatedTotal()
+  const incomeTotal = () => totals().income
+  const allocatedTotal = () => totals().allocated
+  const hasAnyBudget = () => totals().hasAnyBudget
+  const spentTotal = () => totals().spent
+  const remainingTotal = () => totals().remaining
+  const unallocatedTotal = () => totals().unallocated
 
-  const daysLeft = () => Math.max(0, monthParts().daysInMonth - monthParts().day)
-  const perDay = () => (remainingTotal() > 0 && daysLeft() > 0 ? remainingTotal() / daysLeft() : 0)
+  const daysLeft = () => daysLeftOf(monthParts())
+  const perDay = () => perDayOf(remainingTotal(), daysLeft())
 
   // Strict One Warm Touch: at most one category flagged in Spending vs budget
-  const warmCategoryId = createMemo<number | null>(() => {
-    let bestId: number | null = null
-    let bestRatio = 0
-    for (const r of budgetedRows()) {
-      const alloc = effectiveAllocated(r)
-      if (alloc <= 0) continue
-      const ratio = r.spent / alloc
-      const isHousing = /housing|rent|mortgage/i.test(r.category_name)
-      const isUrgent = ratio > 1 || (!isHousing && ratio >= 0.8)
-      if (isUrgent && ratio > bestRatio) {
-        bestRatio = ratio
-        bestId = r.category_id
-      }
-    }
-    return bestId
-  })
+  const warmCategoryId = createMemo<number | null>(() =>
+    warmCategoryIdOf(budgetedRows(), effectiveAllocated)
+  )
 
-  const paceLead = createMemo(() => {
-    if (!hasAnyBudget()) {
-      return `No monthly limits set for ${helpers.label(period())} yet; showing top spending categories.`
-    }
-    const wid = warmCategoryId()
-    if (wid === null) return 'Every budgeted category is comfortably within its monthly limit.'
-    const row = budgetedRows().find((r) => r.category_id === wid)
-    if (!row) return 'Every budgeted category is comfortably within its monthly limit.'
-    const alloc = effectiveAllocated(row)
-    if (row.spent > alloc) {
-      return `${row.category_name} is ${wholeMoney(row.spent - alloc)} over its monthly limit.`
-    }
-    const budgetedCount = budgetedRows().filter((r) => effectiveAllocated(r) > 0).length
-    const others = Math.max(0, budgetedCount - 1)
-    return others > 0
-      ? `${row.category_name} is near its monthly limit; ${others} other ${others === 1 ? 'category is' : 'categories are'} on pace.`
-      : `${row.category_name} is near its monthly limit.`
-  })
+  const paceLead = createMemo(() =>
+    paceLeadOf(budgetedRows(), effectiveAllocated, {
+      hasAnyBudget: hasAnyBudget(),
+      monthLabel: helpers.label(period()),
+      money: wholeMoney,
+    })
+  )
 
   const allocateForm = createBudgetForm({
     month,
@@ -654,35 +573,9 @@ export default function BudgetsRedesign() {
     })
   })
 
-  const orbitStats = createMemo(() => {
-    const alloc = allocatedTotal()
-    const spent = spentTotal()
-    const rem = alloc - spent
-    const hasLimits = alloc > 0
-    const ratio = hasLimits ? spent / alloc : 0
-    const clamped = Math.min(1, Math.max(0, ratio))
-    const pct = Math.round(ratio * 100)
-    const isOver = hasLimits && rem < 0
-    return {
-      alloc,
-      spent,
-      rem,
-      hasLimits,
-      pct,
-      isOver,
-      dashLen: CIRC * clamped,
-      topText: !hasLimits
-        ? wholeMoney(spent)
-        : isOver
-          ? `${wholeMoney(Math.abs(rem))} over`
-          : wholeMoney(rem),
-      subText: !hasLimits
-        ? 'spent · no limits set'
-        : isOver
-          ? `${wholeMoney(spent)} of ${wholeMoney(alloc)}`
-          : `remaining of ${wholeMoney(alloc)}`,
-    }
-  })
+  const orbitStats = createMemo(() =>
+    orbitStatsOf(allocatedTotal(), spentTotal(), CIRC, wholeMoney)
+  )
 
   // Adherence 6-month line chart geometry
   const ADH_W = 620
@@ -691,31 +584,16 @@ export default function BudgetsRedesign() {
   const adhPlotW = ADH_W - ADH_PAD.left - ADH_PAD.right
   const adhPlotH = ADH_H - ADH_PAD.top - ADH_PAD.bottom
 
-  const adherenceSeries = createMemo(() => {
-    const raw = improvements()
-    if (raw.length > 0) {
-      const sliced = [...raw].sort((a, b) => a.month.localeCompare(b.month)).slice(-6)
-      return sliced.map((row) => ({
-        label:
-          sliced.length === 1
-            ? formatDate(row.month, 'month')
-            : (formatDate(row.month, 'month').split(' ')[0] ?? row.month),
-        fullLabel: formatDate(row.month, 'monthLong'),
-        pct: Math.round(row.adherence_pct ?? 0),
-      }))
-    }
-    return [
-      {
-        label: helpers.label(period()),
-        fullLabel: helpers.label(period()),
-        pct: orbitStats().pct,
-      },
-    ]
-  })
+  const adherenceSeries = createMemo(() =>
+    adherenceSeriesOf(improvements(), {
+      label: helpers.label(period()),
+      pct: orbitStats().pct,
+    })
+  )
 
   const adherenceCoords = createMemo(() => {
     const pts = adherenceSeries()
-    const yMax = Math.max(120, ...pts.map((p) => p.pct + 10))
+    const yMax = adherenceYMax(pts)
     return {
       yMax,
       pts: pts.map((p, i) => ({
@@ -740,28 +618,11 @@ export default function BudgetsRedesign() {
     return adherenceCoords().pts[idx]
   })
 
-  const forecastRows = createMemo(() => {
-    const { day, daysInMonth } = monthParts()
-    const budgeted = budgetedRows().filter((r) => effectiveAllocated(r) > 0)
-    const source = budgeted.length > 0 ? budgeted.slice(0, 6) : budgetedRows().slice(0, 6)
-    const projectedList = source.map((r) => {
-      const isFixed = /housing|rent|mortgage/i.test(r.category_name)
-      const projected = isFixed ? r.spent : Math.round((r.spent / Math.max(1, day)) * daysInMonth)
-      return { ...r, allocated: effectiveAllocated(r), projected }
-    })
-    const maxProj = Math.max(1, ...projectedList.map((r) => r.projected))
-    return projectedList.map((r) => {
-      const hasLimit = r.allocated > 0
-      const diff = hasLimit ? r.allocated - r.projected : 0
-      const pct = hasLimit
-        ? Math.min(100, Math.round((r.projected / Math.max(1, r.allocated)) * 100))
-        : Math.min(100, Math.round((r.projected / maxProj) * 100))
-      return { ...r, hasLimit, diff, pct }
-    })
-  })
+  const forecastRows = createMemo(() =>
+    forecastRowsOf(budgetedRows(), effectiveAllocated, monthParts().day, monthParts().daysInMonth)
+  )
 
-  const todayGuidePct = () =>
-    Math.min(100, Math.max(0, (monthParts().day / Math.max(1, monthParts().daysInMonth)) * 100))
+  const todayGuidePct = () => todayGuidePctOf(monthParts().day, monthParts().daysInMonth)
 
   const handleTabKeyDown = (e: KeyboardEvent, index: number) => {
     if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight' && e.key !== 'Home' && e.key !== 'End') {
@@ -954,13 +815,45 @@ export default function BudgetsRedesign() {
       </div>
 
       <Show
-        when={!loading()}
+        when={!loading() && !loadFailure()}
         fallback={
-          <div class={shell.pageGrid} data-test-id="loading-state" aria-busy="true">
-            <div class={`${shell.card} ${shell.c12}`}>
-              <div class={styles.loadingBlock} />
-            </div>
-          </div>
+          <Show
+            when={loadFailure()}
+            fallback={
+              <div class={shell.pageGrid} data-test-id="loading-state" aria-busy="true">
+                <div class={`${shell.card} ${shell.c12}`}>
+                  <div class={styles.loadingBlock} />
+                </div>
+              </div>
+            }
+          >
+            {(failure) => (
+              <div class={shell.pageGrid}>
+                <div
+                  class={`${styles.loadErrorBanner} ${shell.c12}`}
+                  role="alert"
+                  data-test-id="budgets-load-error"
+                >
+                  <span>
+                    <strong>Couldn't load your budgets for {helpers.label(period())}.</strong>{' '}
+                    {/* The shared sentence for a server error says "This didn't load" again. */}
+                    {failure().kind === 'server' ? 'Try again in a moment.' : failure().message}
+                  </span>
+                  <Show when={failure().retry}>
+                    <button
+                      type="button"
+                      class={`${shell.btnSecondary} ${styles.loadErrorRetry}`}
+                      onClick={() => {
+                        void reloadBudgets()
+                      }}
+                    >
+                      Retry
+                    </button>
+                  </Show>
+                </div>
+              </div>
+            )}
+          </Show>
         }
       >
         <Show
@@ -1265,10 +1158,7 @@ export default function BudgetsRedesign() {
                           <For each={paceTopRows()}>
                             {(row) => {
                               const alloc = () => effectiveAllocated(row)
-                              const ratio = () =>
-                                alloc() > 0 ? row.spent / alloc() : row.spent / maxUnbudgetedSpend()
-                              const pct = () =>
-                                Math.min(100, Math.max(0, Math.round(ratio() * 100)))
+                              const pct = () => paceBarPct(row.spent, alloc(), maxUnbudgetedSpend())
                               const isOver = () => alloc() > 0 && row.spent > alloc()
                               const isWarm = () => row.category_id === warmCategoryId()
                               return (
@@ -1486,12 +1376,12 @@ export default function BudgetsRedesign() {
                               <For each={filteredAllocations()}>
                                 {(row) => {
                                   const alloc = () => effectiveAllocated(row)
-                                  const rem = () => alloc() - row.spent
-                                  const pct = () =>
-                                    alloc() > 0 ? Math.round((row.spent / alloc()) * 100) : 0
-                                  const barPct = () => Math.min(100, Math.max(0, pct()))
-                                  const isOver = () => alloc() > 0 && rem() < 0
-                                  const isHousing = /housing|rent|mortgage/i.test(row.category_name)
+                                  const usage = () => rowUsage(alloc(), row.spent)
+                                  const rem = () => usage().rem
+                                  const pct = () => usage().pct
+                                  const barPct = () => usage().barPct
+                                  const isOver = () => usage().isOver
+                                  const isHousing = isFixedCost(row.category_name)
                                   const inputVal = () =>
                                     draftLimits()[row.category_id] ??
                                     (row.allocated > 0 ? String(row.allocated) : '0')
@@ -1657,11 +1547,11 @@ export default function BudgetsRedesign() {
                           <For each={filteredAllocations()}>
                             {(row) => {
                               const alloc = () => effectiveAllocated(row)
-                              const rem = () => alloc() - row.spent
-                              const pct = () =>
-                                alloc() > 0 ? Math.round((row.spent / alloc()) * 100) : 0
-                              const barPct = () => Math.min(100, Math.max(0, pct()))
-                              const isOver = () => alloc() > 0 && rem() < 0
+                              const usage = () => rowUsage(alloc(), row.spent)
+                              const rem = () => usage().rem
+                              const pct = () => usage().pct
+                              const barPct = () => usage().barPct
+                              const isOver = () => usage().isOver
                               const isWarm = () => !isOver() && row.category_id === warmCategoryId()
                               const inputVal = () =>
                                 draftLimits()[row.category_id] ??

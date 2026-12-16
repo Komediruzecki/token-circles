@@ -1263,3 +1263,24 @@
     transition: none;
   }
 }
+
+/* Inline load failure under the period bar (budgets-load-error), as on Retirement. */
+.loadErrorBanner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  border: 1px solid var(--danger-outline);
+  border-radius: 10px;
+  background: var(--danger-bg);
+  color: var(--danger-text);
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.loadErrorRetry {
+  min-height: 44px;
+  min-width: 44px;
+}
