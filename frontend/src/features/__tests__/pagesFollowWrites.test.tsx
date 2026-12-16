@@ -2,16 +2,19 @@
  * Every page that keeps a copy of server data follows writes made anywhere else in the app, and
  * refreshes when the app comes back from the background.
  *
- * Until this, only Transactions, Goals, Bills, Budgets and Tags read an entity counter
- * (core/dataVersions.ts), and only for their category lists. The pages below tracked the profile
- * alone: a write on one page never reached another until a reload or a profile switch, and resume
- * revalidation (#573), which rides the same counters, refreshed none of them.
+ * Each page is the one the app ships, taken from the router's own map (router.tsx), so the test
+ * follows whatever the app loads for that page: the redesigned pages, plus Loans and Housing,
+ * which were never redesigned.
  *
- * Each page also reloaded by hand after its own writes. The write already bumps the counter
- * through apiFetch, so the manual reload is gone and the counts below pin that: one fetch per
- * write, where a leftover manual reload makes it two. Each write is also made with its bump
- * withheld, when it must reload nothing at all: that is what fails if the page reloads by hand,
- * even where the hand-made reload is the only one.
+ * A page that only tracked the profile never saw a write made on another page until a reload or
+ * a profile switch, and resume revalidation (#573), which rides the same entity counters
+ * (core/dataVersions.ts), refreshed none of them. Each case below writes one entity the page shows
+ * and expects exactly one refetch.
+ *
+ * Each page also leaves the reload after its own writes to the counter: the write already bumps it
+ * through apiFetch, so a manual reload makes the count two where it should be one. Each write is
+ * also made with its bump withheld, when it must reload nothing at all: that is what fails if the
+ * page reloads by hand, even where the hand-made reload is the only one.
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -25,10 +28,17 @@ import {
 } from '../../core/dataVersions'
 import { pageAdds } from '../../core/pageAddsRegistry'
 import { setPeriod } from '../../core/periodStore'
-import { localMonth } from '../../utils/period'
-import type { PageName } from '../../types/models'
+import { pages } from '../../router'
+import type { PageComponent, PageName } from '../../types/models'
 
-/** Every read, in order, as the URL the page asked for. */
+/** The page the app ships for `name`, as the router loads it. */
+const shipped = (name: PageName) =>
+  pages[name] as PageComponent & { preload: () => Promise<unknown> }
+
+/**
+ * Every read, in order, as the URL the page asked for. A read through the typed client (`api`) is
+ * recorded as `api.<method>`.
+ */
 let reads: string[] = []
 
 /** How many times the page read one endpoint, whatever its query string. */
@@ -42,7 +52,7 @@ function respond(url: string): unknown {
       return [
         {
           id: 1,
-          name: 'Checking',
+          name: 'Sample Checking',
           type: 'giro',
           bank_name: '',
           balance: 100,
@@ -55,11 +65,25 @@ function respond(url: string): unknown {
       return [{ id: 1, name: 'Me' }]
     case '/api/categories':
       return [{ id: 1, name: 'Groceries', type: 'expense', color: '#ef4444', icon: null }]
+    case '/api/budgets/zero-based':
+      // One expense category with no limit yet, so Budgets lists a row whose limit can be set.
+      return {
+        allocations: [
+          {
+            category_id: 1,
+            category_name: 'Groceries',
+            category_color: '#ef4444',
+            amount: 0,
+            spent: 0,
+            can_allocate: true,
+          },
+        ],
+      }
     case '/api/loans':
       return [
         {
           id: 1,
-          name: 'Car loan',
+          name: 'Sample car loan',
           principal: 1000,
           interest_rate: 5,
           term_months: 12,
@@ -192,9 +216,17 @@ vi.mock('../../core/api', async (importOriginal) => {
     apiDelete: vi.fn(async () => ({ ok: true })),
     showToast: vi.fn(),
     toast: vi.fn(),
-    // Nothing on these pages should reach the typed client; if one does, it gets an empty list
-    // instead of a real network call.
-    api: new Proxy({}, { get: () => async () => [] }),
+    // Counterparties reads through the typed client. Each call is recorded as a read and answers
+    // an empty list instead of reaching the network.
+    api: new Proxy(
+      {},
+      {
+        get: (_target, method) => async () => {
+          reads.push(`api.${String(method)}`)
+          return []
+        },
+      }
+    ),
   }
 })
 
@@ -221,11 +253,11 @@ const settle = async () => {
 }
 
 // Loading a page module is the slow part of a mount. Done once up front, so a loaded machine
-// cannot push a page's first test past its timeout — a mount that outlives its test keeps
+// cannot push a page's first test past its timeout: a mount that outlives its test keeps
 // counting reads into the next one.
 beforeAll(async () => {
-  for (const module of new Set([...PAGES, ...OWN_WRITES].map((c) => c.module))) {
-    await import(module)
+  for (const page of new Set([...PAGES, ...OWN_WRITES].map((c) => c.page))) {
+    await shipped(page).preload()
   }
 }, 120_000)
 
@@ -248,8 +280,6 @@ beforeEach(() => {
     onchange: null,
     dispatchEvent: () => false,
   }))
-  // Portfolio asks with the browser's own confirm().
-  vi.stubGlobal('confirm', () => true)
   setPeriod({ mode: 'range', year: 2026, preset: 'all' })
   host = document.createElement('div')
   document.body.appendChild(host)
@@ -262,17 +292,18 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-/** Mount one page as the visible page — every loader is gated on visibility. */
-async function mountPage(page: PageName, module: string) {
+/** Mount the shipped page as the visible page: every loader is gated on visibility. */
+async function mountPage(page: PageName) {
   setPage(page)
-  const { default: Page } = await import(module)
+  const Page = shipped(page)
+  await Page.preload()
   dispose = render(() => <Page />, host)
   await settle()
   return host
 }
 
 /** Click a control, or the button inside the wrapper that carries the test id. */
-function click(root: HTMLElement, selector: string) {
+function click(root: ParentNode, selector: string) {
   const found = root.querySelector<HTMLElement>(selector)
   expect(found, `nothing matches ${selector}`).not.toBeNull()
   const button = found!.tagName === 'BUTTON' ? found! : found!.querySelector('button')
@@ -282,7 +313,6 @@ function click(root: HTMLElement, selector: string) {
 
 interface PageCase {
   page: PageName
-  module: string
   /** The endpoint that holds the page's own list. */
   reads: string
   /** Every entity whose writes change what that endpoint returns. */
@@ -290,77 +320,65 @@ interface PageCase {
 }
 
 const PAGES: PageCase[] = [
+  // Balances, each account's latest transaction, the owner's profile name, and the transfers
+  // waiting at a balance check.
   {
     page: 'accounts',
-    module: '../Accounts',
     reads: '/api/accounts',
-    follows: ['accounts', 'transactions', 'profiles'],
+    follows: ['accounts', 'transactions', 'profiles', 'transfer-reviews'],
   },
+  // Each card shows its budget and what was spent against it this month.
   {
     page: 'categories',
-    module: '../Categories',
     reads: '/api/categories',
-    follows: ['categories', 'budgets'],
+    follows: ['categories', 'budgets', 'transactions'],
   },
-  { page: 'loans', module: '../Loans', reads: '/api/loans', follows: ['loans'] },
-  {
-    page: 'portfolio',
-    module: '../Portfolio',
-    reads: '/api/portfolio/holdings',
-    follows: ['portfolio'],
-  },
-  { page: 'housing', module: '../Housing', reads: '/api/housing', follows: ['housing'] },
+  { page: 'loans', reads: '/api/loans', follows: ['loans'] },
+  { page: 'portfolio', reads: '/api/portfolio/holdings', follows: ['portfolio'] },
+  { page: 'housing', reads: '/api/housing', follows: ['housing'] },
   // The subscriptions panel on Housing is a list of bills, each coloured by its category.
-  {
-    page: 'housing',
-    module: '../Housing',
-    reads: '/api/bills',
-    follows: ['bills', 'categories'],
-  },
+  { page: 'housing', reads: '/api/bills', follows: ['bills', 'categories'] },
+  { page: 'retirement', reads: '/api/retirement-goals', follows: ['retirement-goals'] },
+  // The plan starts from the net worth the accounts and transactions add up to, less what the
+  // retirement goals already set aside.
   {
     page: 'retirement',
-    module: '../Retirement',
-    reads: '/api/retirement-goals',
-    follows: ['retirement-goals'],
+    reads: '/api/retirement/settings',
+    follows: ['transactions', 'accounts', 'retirement-goals'],
   },
   // A goal linked to a category counts that category's transactions, recomputed on every read.
-  {
-    page: 'goals',
-    module: '../Goals',
-    reads: '/api/savings-goals',
-    follows: ['savings-goals', 'transactions'],
-  },
-  { page: 'bills', module: '../Bills', reads: '/api/bills', follows: ['bills'] },
-  {
-    page: 'budgets',
-    module: '../Budgets',
-    reads: '/api/budgets/improvements',
-    follows: ['budgets'],
-  },
+  { page: 'goals', reads: '/api/savings-goals', follows: ['savings-goals', 'transactions'] },
+  // A goal card names the category it is linked to.
+  { page: 'goals', reads: '/api/categories', follows: ['categories'] },
+  // Each row is labelled with its category.
+  { page: 'bills', reads: '/api/bills', follows: ['bills', 'categories'] },
+  // Every transaction and category write also bumps `budgets` (core/dataVersions.ts), which is
+  // what keeps the spent column current.
+  { page: 'budgets', reads: '/api/budgets/improvements', follows: ['budgets'] },
+  // Counted by the categories read: the transactions read runs twice in one load when the last
+  // 90 days have no named counterparty and the page falls back to all time.
   {
     page: 'counterparties',
-    module: '../Counterparties',
-    reads: '/api/counterparties',
-    follows: ['transactions'],
+    reads: 'api.getCategories',
+    follows: ['transactions', 'categories', 'people'],
   },
   {
     page: 'emergency',
-    module: '../EmergencyFundCalculator',
     reads: '/api/calculator/emergency-fund',
     follows: ['transactions', 'accounts'],
   },
 ]
 
 describe.each(PAGES)(
-  '$page follows the data it shows',
-  ({ page, module, reads: path, follows }) => {
+  '$page follows the data it shows in $reads',
+  ({ page, reads: path, follows }) => {
     it('reads once on mount', async () => {
-      await mountPage(page, module)
+      await mountPage(page)
       expect(readsOf(path)).toBe(1)
     })
 
     it.each(follows)('refetches once when %s is written elsewhere', async (tag) => {
-      await mountPage(page, module)
+      await mountPage(page)
       expect(readsOf(path)).toBe(1)
 
       // What a write on any other page does: apiFetch raises the counter for everyone holding a
@@ -372,7 +390,7 @@ describe.each(PAGES)(
     })
 
     it('refetches once when the app resumes', async () => {
-      await mountPage(page, module)
+      await mountPage(page)
       expect(readsOf(path)).toBe(1)
 
       // Resume revalidation (core/dataRevalidation.ts) bumps every counter that is tracked.
@@ -383,7 +401,7 @@ describe.each(PAGES)(
     })
 
     it('defers while hidden and refetches once on the next show', async () => {
-      await mountPage(page, module)
+      await mountPage(page)
       expect(readsOf(path)).toBe(1)
 
       setPage('transactions')
@@ -401,24 +419,18 @@ describe.each(PAGES)(
 )
 
 describe('one write that moves several entities a page follows is one refetch', () => {
-  // A transaction write bumps `transactions` and `accounts` in one batch; a category write bumps
-  // `categories` and `budgets`. A page tracking both must load once, not once per counter.
+  // A transaction write bumps `transactions`, `accounts`, `budgets` and more in one batch; a
+  // category write bumps `categories` and `budgets`. A page tracking several must load once, not
+  // once per counter.
   it.each([
-    { page: 'accounts', module: '../Accounts', path: '/api/accounts', write: '/api/transactions' },
-    {
-      page: 'categories',
-      module: '../Categories',
-      path: '/api/categories',
-      write: '/api/categories',
-    },
-    {
-      page: 'emergency',
-      module: '../EmergencyFundCalculator',
-      path: '/api/calculator/emergency-fund',
-      write: '/api/transactions',
-    },
-  ] as const)('$page, for a POST to $write', async ({ page, module, path, write }) => {
-    await mountPage(page, module)
+    { page: 'accounts', path: '/api/accounts', write: '/api/transactions' },
+    { page: 'categories', path: '/api/categories', write: '/api/categories' },
+    { page: 'categories', path: '/api/categories', write: '/api/transactions' },
+    { page: 'retirement', path: '/api/retirement/settings', write: '/api/transactions' },
+    { page: 'counterparties', path: 'api.getCategories', write: '/api/categories' },
+    { page: 'emergency', path: '/api/calculator/emergency-fund', write: '/api/transactions' },
+  ] as const)('$page, for a POST to $write', async ({ page, path, write }) => {
+    await mountPage(page)
     expect(readsOf(path)).toBe(1)
 
     invalidateForRequest(write, 'POST', true)
@@ -429,7 +441,7 @@ describe('one write that moves several entities a page follows is one refetch', 
 })
 
 /** Type into a field the way a person does: the value, then the input event Solid listens for. */
-function typeInto(root: HTMLElement, selector: string, value: string) {
+function typeInto(root: ParentNode, selector: string, value: string) {
   const field = root.querySelector<HTMLInputElement>(selector)
   expect(field, `nothing matches ${selector}`).not.toBeNull()
   field!.value = value
@@ -449,7 +461,7 @@ function clickText(text: string) {
  * Submit the form that holds `selector`. Dispatched rather than clicked, so jsdom's constraint
  * validation stays out of it: what is under test is what the save does, not the form's fields.
  */
-function submit(root: HTMLElement, selector = 'button[type="submit"]') {
+function submit(root: ParentNode, selector = 'button[type="submit"]') {
   const form = root.querySelector(selector)?.closest('form')
   expect(form, `no form holds ${selector}`).toBeTruthy()
   form!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
@@ -461,22 +473,40 @@ interface OwnWrite {
   /** What the user does, as the test names it. */
   does: string
   page: PageName
-  module: string
   reads: string
   /** Everything the user does, ending in the write. */
   act: (root: HTMLElement) => void | Promise<void>
   helper: keyof typeof WRITE_HELPERS
   method: string
-  url: string
+  /** The URL written to, or a matcher for one whose query the page computes. */
+  url: unknown
 }
 
-/** Open the subscription card's menu on Bills and pick one of its items. */
-async function subscriptionMenu(root: HTMLElement, item: string) {
-  click(root, '[data-test-id="bills-tab-subscriptions"]')
+/** Open an account's detail drawer from its name in the list. */
+async function openAccount(root: HTMLElement) {
+  click(root, '[data-test-id="account-name"]')
   await settle()
-  click(root, 'button[aria-label="More actions for Gym"]')
+}
+
+/** Open the category dialog from the card's Edit button. */
+async function openCategory(root: HTMLElement) {
+  click(root, '[data-test-id="edit-category-btn"]')
   await settle()
-  clickText(item)
+}
+
+/** Open a holding's detail drawer from its row. */
+async function openHolding(root: HTMLElement) {
+  click(root, '[data-test-id="portfolio-holding-row"]')
+  await settle()
+}
+
+/** Open a bill or subscription's detail drawer from its row on the Overview list. */
+async function openRecurring(root: HTMLElement, id: number) {
+  click(
+    root,
+    `[data-test-id="recurring-row"][data-item-id="${id}"] [data-test-id="recurring-row-name"]`
+  )
+  await settle()
 }
 
 /** Fill the Portfolio add form with one buy of `ticker` and save it. */
@@ -498,14 +528,13 @@ const OWN_WRITES: OwnWrite[] = [
   {
     does: 'creates an account',
     page: 'accounts',
-    module: '../Accounts',
     reads: '/api/accounts',
     act: async (root) => {
       pageAdds('accounts')
         .find((a) => a.testId === 'add-account-btn')!
         .run()
       await settle()
-      typeInto(root, ACCOUNT_NAME, 'Savings')
+      typeInto(root, ACCOUNT_NAME, 'Sample Savings')
       submit(root, ACCOUNT_NAME)
     },
     helper: 'apiPost',
@@ -515,10 +544,10 @@ const OWN_WRITES: OwnWrite[] = [
   {
     does: 'edits an account',
     page: 'accounts',
-    module: '../Accounts',
     reads: '/api/accounts',
     act: async (root) => {
-      click(root, '[data-test-id="account-edit-btn"]')
+      await openAccount(root)
+      click(document.body, '[data-test-id="account-edit-btn"]')
       await settle()
       submit(root, ACCOUNT_NAME)
     },
@@ -529,10 +558,10 @@ const OWN_WRITES: OwnWrite[] = [
   {
     does: 'deletes an account',
     page: 'accounts',
-    module: '../Accounts',
     reads: '/api/accounts',
-    act: (root) => {
-      click(root, '[data-test-id="account-delete-btn"]')
+    act: async (root) => {
+      await openAccount(root)
+      click(document.body, '[data-test-id="account-delete-btn"]')
     },
     helper: 'apiDelete',
     method: 'DELETE',
@@ -541,12 +570,10 @@ const OWN_WRITES: OwnWrite[] = [
   {
     does: 'edits a category',
     page: 'categories',
-    module: '../Categories',
     reads: '/api/categories',
     act: async (root) => {
-      click(root, '[data-test-id="edit-category-btn"]')
-      await settle()
-      submit(root)
+      await openCategory(root)
+      submit(root, '[data-test-id="category-modal-overlay"] button[type="submit"]')
     },
     helper: 'apiPut',
     method: 'PUT',
@@ -555,47 +582,54 @@ const OWN_WRITES: OwnWrite[] = [
   {
     does: 'deletes a category',
     page: 'categories',
-    module: '../Categories',
     reads: '/api/categories',
-    act: (root) => {
-      click(root, 'button[aria-label^="Delete the "][aria-label$=" category"]')
+    act: async (root) => {
+      await openCategory(root)
+      click(root, '[data-test-id="delete-category-btn"]')
     },
     helper: 'apiDelete',
     method: 'DELETE',
     url: '/api/categories/1',
   },
   {
+    // A colour is picked in the category dialog and saved with it.
     does: 'recolours a category',
     page: 'categories',
-    module: '../Categories',
     reads: '/api/categories',
-    act: (root) => {
-      click(root, 'button[title^="#"]')
+    act: async (root) => {
+      await openCategory(root)
+      const swatch = [
+        ...root.querySelectorAll<HTMLButtonElement>('[data-test-id="category-color-swatch"]'),
+      ].find((b) => b.getAttribute('aria-pressed') !== 'true')
+      expect(swatch, 'no other colour to pick').toBeDefined()
+      swatch!.click()
+      submit(root, '[data-test-id="category-modal-overlay"] button[type="submit"]')
     },
     helper: 'apiPut',
     method: 'PUT',
     url: '/api/categories/1',
   },
   {
-    // The budget summary on each card is read with the categories.
+    // A category's monthly limit is set on Budgets; the Categories card's "Set budget" goes there.
     does: 'sets a category budget',
-    page: 'categories',
-    module: '../Categories',
-    reads: '/api/categories',
-    act: async (root) => {
-      clickText('Budget')
-      await settle()
-      typeInto(root, 'input[placeholder="500.00"]', '250')
-      clickText('Save Budget')
+    page: 'budgets',
+    reads: '/api/budgets/improvements',
+    act: (root) => {
+      const field = root.querySelector<HTMLInputElement>(
+        'input[aria-label="Groceries monthly budget limit"]'
+      )
+      expect(field, 'no limit field for Groceries').not.toBeNull()
+      field!.value = '250'
+      field!.dispatchEvent(new Event('input', { bubbles: true }))
+      field!.dispatchEvent(new FocusEvent('blur'))
     },
     helper: 'apiPost',
     method: 'POST',
-    url: `/api/budgets/allocate?month=${localMonth()}`,
+    url: expect.stringMatching(/^\/api\/budgets\/allocate\?month=\d{4}-\d{2}$/),
   },
   {
     does: 'edits a loan',
     page: 'loans',
-    module: '../Loans',
     reads: '/api/loans',
     act: async (root) => {
       // Edit is in the card's menu, which is portalled to <body>.
@@ -611,7 +645,6 @@ const OWN_WRITES: OwnWrite[] = [
   {
     does: 'deletes a loan',
     page: 'loans',
-    module: '../Loans',
     reads: '/api/loans',
     act: (root) => {
       click(root, '[data-test-id="loans-item-menu"]')
@@ -622,14 +655,13 @@ const OWN_WRITES: OwnWrite[] = [
     url: '/api/loans/1',
   },
   {
+    // The holding's drawer edits it in place and stays open after the save.
     does: 'edits a holding',
     page: 'portfolio',
-    module: '../Portfolio',
     reads: '/api/portfolio/holdings',
     act: async (root) => {
-      click(root, 'button[title="Edit"]')
-      await settle()
-      submit(root, '[data-test-id="portfolio-modal-submit"]')
+      await openHolding(root)
+      submit(root, '[data-test-id="holding-drawer-save"]')
     },
     helper: 'apiPut',
     method: 'PUT',
@@ -639,7 +671,6 @@ const OWN_WRITES: OwnWrite[] = [
     // A buy of a ticker already held is merged into that holding, once the user agrees.
     does: 'merges a buy into the holding it adds to',
     page: 'portfolio',
-    module: '../Portfolio',
     reads: '/api/portfolio/holdings',
     act: (root) => addHolding(root, 'ACME'),
     helper: 'apiPut',
@@ -649,7 +680,6 @@ const OWN_WRITES: OwnWrite[] = [
   {
     does: 'adds a holding',
     page: 'portfolio',
-    module: '../Portfolio',
     reads: '/api/portfolio/holdings',
     act: (root) => addHolding(root, 'NEWCO'),
     helper: 'apiPost',
@@ -659,10 +689,10 @@ const OWN_WRITES: OwnWrite[] = [
   {
     does: 'deletes a holding',
     page: 'portfolio',
-    module: '../Portfolio',
     reads: '/api/portfolio/holdings',
-    act: (root) => {
-      click(root, 'button[title="Delete"]')
+    act: async (root) => {
+      await openHolding(root)
+      click(root, '[data-test-id="holding-delete-btn"]')
     },
     helper: 'apiDelete',
     method: 'DELETE',
@@ -671,7 +701,6 @@ const OWN_WRITES: OwnWrite[] = [
   {
     does: 'adds a housing cost',
     page: 'housing',
-    module: '../Housing',
     reads: '/api/housing',
     act: async (root) => {
       pageAdds('housing')
@@ -689,7 +718,6 @@ const OWN_WRITES: OwnWrite[] = [
   {
     does: 'deletes a housing cost',
     page: 'housing',
-    module: '../Housing',
     reads: '/api/housing',
     act: (root) => {
       click(root, '[data-test-id="housing-card-delete"]')
@@ -701,7 +729,6 @@ const OWN_WRITES: OwnWrite[] = [
   {
     does: 'edits a retirement goal',
     page: 'retirement',
-    module: '../Retirement',
     reads: '/api/retirement-goals',
     act: async (root) => {
       click(root, '[data-test-id="retirement-goal-edit-btn"]')
@@ -715,7 +742,6 @@ const OWN_WRITES: OwnWrite[] = [
   {
     does: 'deletes a retirement goal',
     page: 'retirement',
-    module: '../Retirement',
     reads: '/api/retirement-goals',
     act: (root) => {
       click(root, '[data-test-id="retirement-goal-delete-btn"]')
@@ -727,7 +753,6 @@ const OWN_WRITES: OwnWrite[] = [
   {
     does: 'edits a goal',
     page: 'goals',
-    module: '../Goals',
     reads: '/api/savings-goals',
     act: async (root) => {
       click(root, '[data-test-id="goal-edit-btn"]')
@@ -741,13 +766,12 @@ const OWN_WRITES: OwnWrite[] = [
   {
     does: 'puts money towards a goal',
     page: 'goals',
-    module: '../Goals',
     reads: '/api/savings-goals',
     act: async (root) => {
       click(root, '[data-test-id="goal-contribute-btn"]')
       await settle()
-      typeInto(root, 'input[placeholder="Amount..."]', '50')
-      clickText('Add')
+      typeInto(root, '[data-test-id="goal-contribute-amount"]', '50')
+      submit(root, '[data-test-id="goal-contribute-amount"]')
     },
     helper: 'apiPost',
     method: 'POST',
@@ -756,7 +780,6 @@ const OWN_WRITES: OwnWrite[] = [
   {
     does: 'deletes a goal',
     page: 'goals',
-    module: '../Goals',
     reads: '/api/savings-goals',
     act: (root) => {
       click(root, '[data-test-id="goal-delete-btn"]')
@@ -768,10 +791,10 @@ const OWN_WRITES: OwnWrite[] = [
   {
     does: 'edits a bill',
     page: 'bills',
-    module: '../Bills',
     reads: '/api/bills',
     act: async (root) => {
-      click(root, '[data-test-id="bill-edit-btn"]')
+      await openRecurring(root, 1)
+      click(root, '[data-test-id="drawer-edit-btn"]')
       await settle()
       submit(root, '[data-test-id="bill-form-submit"]')
     },
@@ -782,10 +805,9 @@ const OWN_WRITES: OwnWrite[] = [
   {
     does: 'marks a bill paid',
     page: 'bills',
-    module: '../Bills',
     reads: '/api/bills',
     act: (root) => {
-      click(root, '[data-test-id="bill-mark-paid-btn"]')
+      click(root, '[data-test-id="row-mark-paid-1"]')
     },
     helper: 'apiPost',
     method: 'POST',
@@ -794,9 +816,11 @@ const OWN_WRITES: OwnWrite[] = [
   {
     does: 'pauses a subscription',
     page: 'bills',
-    module: '../Bills',
     reads: '/api/bills',
-    act: (root) => subscriptionMenu(root, 'Pause'),
+    act: async (root) => {
+      await openRecurring(root, 2)
+      click(root, '[data-test-id="drawer-pause-btn"]')
+    },
     helper: 'apiPut',
     method: 'PUT',
     url: '/api/bills/2',
@@ -804,9 +828,11 @@ const OWN_WRITES: OwnWrite[] = [
   {
     does: 'deletes a subscription',
     page: 'bills',
-    module: '../Bills',
     reads: '/api/bills',
-    act: (root) => subscriptionMenu(root, 'Delete'),
+    act: async (root) => {
+      await openRecurring(root, 2)
+      click(root, '[data-test-id="drawer-delete-btn"]')
+    },
     helper: 'apiDelete',
     method: 'DELETE',
     url: '/api/bills/2',
@@ -814,16 +840,15 @@ const OWN_WRITES: OwnWrite[] = [
   {
     does: 'adds a subscription from the catalog',
     page: 'bills',
-    module: '../Bills',
     reads: '/api/bills',
     act: async (root) => {
       click(root, '[data-test-id="bills-tab-subscriptions"]')
       await settle()
       click(root, '[data-test-id="browse-catalog-btn"]')
       await settle()
-      typeInto(root, 'input[aria-label="Search the catalog"]', 'Netflix')
+      typeInto(document.body, 'input[aria-label="Search the catalog"]', 'Netflix')
       await settle()
-      const row = [...root.querySelectorAll<HTMLElement>('[role="button"]')].find((r) =>
+      const row = [...document.querySelectorAll<HTMLElement>('[role="button"]')].find((r) =>
         r.textContent?.includes('Netflix')
       )
       expect(row, 'the catalog offers no Netflix').toBeDefined()
@@ -839,12 +864,12 @@ const OWN_WRITES: OwnWrite[] = [
 
 describe.each(OWN_WRITES)(
   '$page, when the user $does',
-  ({ page, module, reads: path, act, helper, method, url }) => {
+  ({ page, reads: path, act, helper, method, url }) => {
     const write = WRITE_HELPERS[helper]
     const body = helper === 'apiDelete' ? [] : [expect.anything()]
 
     it('reloads once, through the counter the write bumps', async () => {
-      const root = await mountPage(page, module)
+      const root = await mountPage(page)
       expect(readsOf(path)).toBe(1)
 
       nextWriteInvalidates(write, method)
@@ -857,7 +882,7 @@ describe.each(OWN_WRITES)(
     })
 
     it('does not reload by hand: with the bump withheld, nothing reloads', async () => {
-      const root = await mountPage(page, module)
+      const root = await mountPage(page)
       expect(readsOf(path)).toBe(1)
 
       // The mocked helper succeeds without bumping anything. The one reload above has to be the
@@ -873,7 +898,7 @@ describe.each(OWN_WRITES)(
 
 describe('writes that take more than one click', () => {
   it('Portfolio: refreshing prices does not reload the holdings', async () => {
-    const root = await mountPage('portfolio', '../Portfolio')
+    const root = await mountPage('portfolio')
     expect(readsOf('/api/portfolio/holdings')).toBe(1)
 
     // The real apiFetch hands every POST to invalidateForRequest. A quote lookup has to come out
@@ -890,7 +915,7 @@ describe('writes that take more than one click', () => {
   })
 
   it('Housing: each list reloads only for writes to what it shows', async () => {
-    await mountPage('housing', '../Housing')
+    await mountPage('housing')
     expect(readsOf('/api/housing')).toBe(1)
     expect(readsOf('/api/bills')).toBe(1)
 
@@ -907,89 +932,80 @@ describe('writes that take more than one click', () => {
   })
 })
 
+/**
+ * Open the Calendar tab on Bills, focused on September 2026, and return how many times the
+ * calendar has been read so far. The Overview tab carries a calendar of its own, so the count at
+ * this point is not always one: what follows is measured from it.
+ */
+async function openCalendar() {
+  setPeriod({ mode: 'month', year: 2026, month: 9, preset: 'all' })
+  const root = await mountPage('bills')
+  click(root, '[data-test-id="bills-tab-calendar"]')
+  await settle()
+  expect(root.querySelector('[data-test-id="bill-calendar-grid"]')).not.toBeNull()
+  return { root, calendarReads: readsOf('/api/bills/calendar') }
+}
+
+/** Open the 15th on the calendar and press Pay on Rent. */
+async function payFromCalendar(root: HTMLElement) {
+  click(root, '[data-test-id="cal-day-15"]')
+  await settle()
+  click(root, '[data-test-id="day-drawer-pay-1"]')
+  await settle()
+}
+
 describe('Bills marks a bill paid through the counter, not by hand', () => {
   it('still reloads once to undo the optimistic tick when marking paid fails', async () => {
-    const root = await mountPage('bills', '../Bills')
+    const root = await mountPage('bills')
     expect(readsOf('/api/bills')).toBe(1)
 
     // A rejected write bumps nothing, so the page has to ask for the refetch that reverts it.
     vi.mocked(apiPost).mockRejectedValueOnce(new Error('offline'))
-    click(root, '[data-test-id="bill-mark-paid-btn"]')
+    click(root, '[data-test-id="row-mark-paid-1"]')
     await settle()
 
+    expect(apiPost).toHaveBeenCalledWith('/api/bills/1/mark-paid', {})
     expect(readsOf('/api/bills')).toBe(2)
   })
 
   it('reloads the calendar and the list once each when paid from the calendar', async () => {
-    setPeriod({ mode: 'month', year: 2026, month: 9, preset: 'all' })
-    const root = await mountPage('bills', '../Bills')
-    const calendarTab = [...root.querySelectorAll('button')].find(
-      (b) => b.textContent?.trim() === 'Calendar'
-    )
-    expect(calendarTab).toBeDefined()
-    calendarTab!.click()
-    await settle()
-    expect(readsOf('/api/bills/calendar')).toBe(1)
+    const { root, calendarReads } = await openCalendar()
     expect(readsOf('/api/bills')).toBe(1)
 
-    root.querySelector<HTMLElement>('[role="button"]')!.click()
-    await settle()
-    const pay = [...root.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Pay')
-    expect(pay).toBeDefined()
     nextWriteInvalidates(apiPost, 'POST')
-    pay!.click()
-    await settle()
+    await payFromCalendar(root)
 
     expect(apiPost).toHaveBeenCalledWith('/api/bills/1/mark-paid', {})
-    // One each, from the write's bump. The calendar used to refetch itself and then ask Bills to
-    // refetch too, on top of what the counter now does.
-    expect(readsOf('/api/bills/calendar')).toBe(2)
+    // One each, from the write's bump.
+    expect(readsOf('/api/bills/calendar')).toBe(calendarReads + 1)
     expect(readsOf('/api/bills')).toBe(2)
   })
 
   it('leaves both reloads after paying from the calendar to the counter', async () => {
-    setPeriod({ mode: 'month', year: 2026, month: 9, preset: 'all' })
-    const root = await mountPage('bills', '../Bills')
-    clickText('Calendar')
-    await settle()
-    root.querySelector<HTMLElement>('[role="button"]')!.click()
-    await settle()
+    const { root, calendarReads } = await openCalendar()
 
     // The mocked write succeeds without bumping anything, so any reload here is one by hand.
-    clickText('Pay')
-    await settle()
+    await payFromCalendar(root)
 
     expect(apiPost).toHaveBeenCalledWith('/api/bills/1/mark-paid', {})
-    expect(readsOf('/api/bills/calendar')).toBe(1)
+    expect(readsOf('/api/bills/calendar')).toBe(calendarReads)
     expect(readsOf('/api/bills')).toBe(1)
   })
 })
 
 describe('the bill calendar', () => {
-  async function openCalendar() {
-    setPeriod({ mode: 'month', year: 2026, month: 9, preset: 'all' })
-    const root = await mountPage('bills', '../Bills')
-    const calendarTab = [...root.querySelectorAll('button')].find(
-      (b) => b.textContent?.trim() === 'Calendar'
-    )
-    expect(calendarTab).toBeDefined()
-    calendarTab!.click()
-    await settle()
-    expect(readsOf('/api/bills/calendar')).toBe(1)
-  }
-
   it('refetches once when a bill is written elsewhere', async () => {
-    await openCalendar()
+    const { calendarReads } = await openCalendar()
     invalidateEntity('bills')
     await settle()
-    expect(readsOf('/api/bills/calendar')).toBe(2)
+    expect(readsOf('/api/bills/calendar')).toBe(calendarReads + 1)
   })
 
   it('refetches once when a category is written elsewhere', async () => {
     // Each bill on it carries its category's name and colour, joined on the server.
-    await openCalendar()
+    const { calendarReads } = await openCalendar()
     invalidateEntity('categories')
     await settle()
-    expect(readsOf('/api/bills/calendar')).toBe(2)
+    expect(readsOf('/api/bills/calendar')).toBe(calendarReads + 1)
   })
 })

@@ -1,21 +1,24 @@
 /**
- * Getting started's subscription step links to `#bills?scan=1`: Bills opens the subscription scan,
- * on the Subscriptions tab it belongs to. Run against the real local-first router on
- * fake-indexeddb.
+ * Getting started's subscription step links to `#bills?scan=1`: the Bills & Subscriptions page opens
+ * the subscription scan, on the Subscriptions tab it belongs to. Run against the real local-first
+ * router on fake-indexeddb, with the page that ships (features/billsRedesign/BillsRedesign.tsx).
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import scanStyles from '../../components/SubscriptionScan.module.css'
 import { setCurrentProfile, setPage, setProfiles } from '../../core/appStore'
 import { __resetDataVersionsForTest } from '../../core/dataVersions'
 import { getDB } from '../../core/storage/idb'
-import styles from '../BillsPage.module.css'
+import BillsRedesign from '../billsRedesign/BillsRedesign'
 
 let host: HTMLDivElement
 let dispose: (() => void) | undefined
 
+const OWN = { id: 1, name: 'Me', created_at: '2026-01-01T00:00:00.000Z' }
+/** The same profile as a member sees it when its owner shares it as View only. */
+const VIEW_ONLY = { ...OWN, visibility: 'household_view', is_owner: 0, household_id: 9 }
+
 beforeAll(async () => {
-  await Promise.all([import('../Bills'), import('../../core/storage/localApiRouter')])
+  await import('../../core/storage/localApiRouter')
 }, 120_000)
 
 beforeEach(async () => {
@@ -26,10 +29,10 @@ beforeEach(async () => {
   __resetDataVersionsForTest()
   const db = await getDB()
   for (const store of Array.from(db.objectStoreNames)) await db.clear(store)
-  await db.add('profiles', { id: 1, name: 'Me', created_at: '2026-01-01T00:00:00.000Z' })
+  await db.add('profiles', OWN)
   await db.put('settings', { key: 'currency', value: 'EUR' })
-  setProfiles([{ id: 1, name: 'Me' }] as never)
-  setCurrentProfile({ id: 1, name: 'Me' } as never)
+  setProfiles([OWN] as never)
+  setCurrentProfile(OWN as never)
   Element.prototype.scrollIntoView = () => {}
   vi.stubGlobal('matchMedia', (query: string) => ({
     matches: false,
@@ -51,26 +54,25 @@ afterEach(() => {
   dispose = undefined
   host.remove()
   history.replaceState(null, '', '#')
+  setProfiles([OWN] as never)
+  setCurrentProfile(OWN as never)
   vi.unstubAllGlobals()
 })
 
 async function mountPage(): Promise<void> {
-  const { default: Bills } = await import('../Bills')
-  dispose = render(() => <Bills />, host)
+  dispose = render(() => <BillsRedesign />, host)
   await vi.waitFor(() => {
     expect(host.querySelector('[data-test-id="bills-tab-subscriptions"]')).not.toBeNull()
   })
 }
 
+/** The scan is on the page shut too, faded out and inert; open, it is a modal dialog. */
 const scanOpen = () =>
-  host
-    .querySelector('[data-test-id="sub-scan-modal"]')
-    ?.parentElement?.classList.contains(scanStyles.open) ?? false
+  host.querySelector('[data-test-id="sub-scan-modal"]')?.getAttribute('aria-modal') === 'true'
 
 const subscriptionsTabActive = () =>
-  host
-    .querySelector('[data-test-id="bills-tab-subscriptions"]')!
-    .classList.contains(styles.tabActive)
+  host.querySelector('[data-test-id="bills-tab-subscriptions"]')!.getAttribute('aria-selected') ===
+  'true'
 
 describe('arriving from Getting started', () => {
   it('opens the scan on the Subscriptions tab, once', async () => {
@@ -97,6 +99,19 @@ describe('arriving from Getting started', () => {
       expect(scanOpen()).toBe(true)
     })
     expect(subscriptionsTabActive()).toBe(true)
+  })
+
+  it('on a View only profile shows the Subscriptions tab and opens no scan, which would add', async () => {
+    setProfiles([VIEW_ONLY] as never)
+    setCurrentProfile(VIEW_ONLY as never)
+    history.replaceState(null, '', '#bills?scan=1')
+    await mountPage()
+
+    await vi.waitFor(() => {
+      expect(subscriptionsTabActive()).toBe(true)
+    })
+    expect(window.location.hash).toBe('#bills')
+    expect(scanOpen()).toBe(false)
   })
 })
 
@@ -127,7 +142,7 @@ describe('with nothing imported yet', () => {
       type: 'expense',
       amount: 12,
       date: '2026-10-01',
-      description: 'Groceries',
+      description: 'Sample Groceries',
     })
     history.replaceState(null, '', '#bills?scan=1')
     await mountPage()

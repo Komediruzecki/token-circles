@@ -1,6 +1,7 @@
 /**
- * The account card's Balance check line counts the rows waiting at that account's checks (L4a),
- * so they can be found after a reload; an account with none says nothing. Invented values only.
+ * The account row's Balance check line on the page that ships (accountsRedesign/AccountsRedesign.tsx)
+ * counts the rows waiting at that account's checks (L4a), so they can be found after a reload; an
+ * account with none says nothing. Invented values only.
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -82,8 +83,8 @@ afterEach(() => {
 
 describe("an account card's Balance check line", () => {
   it('counts the rows waiting at its checks, and only its own', async () => {
-    const { default: Accounts } = await import('../Accounts')
-    dispose = render(() => <Accounts />, host)
+    const { default: AccountsRedesign } = await import('../accountsRedesign/AccountsRedesign')
+    dispose = render(() => <AccountsRedesign />, host)
     await vi.waitFor(() => {
       expect(host.querySelectorAll('[data-test-id="account-card"]')).toHaveLength(2)
     })

@@ -1,26 +1,28 @@
 /**
- * The header add buttons and the redesign gate (core/orbitAdd.ts, headerAddsShown). Closed, every
- * page draws its add in its header as it always has; open, none does, and the add button's fan
- * offers them instead under the same test ids. Budgets' add is in its section and stays there. What
- * sat beside an add moves to the row it acts on.
+ * The header add buttons and the add button at the bottom right (core/orbitAdd.ts,
+ * headerAddsShown). With the add button there, no page draws an add in its header: the button's fan
+ * offers them instead under the same test ids. If the add button's chunk fails to load, every page
+ * draws its add in its header again, so nothing becomes impossible to add.
  *
- * Each page is rendered whole against the local-first router on fake-indexeddb, with one profile
- * and nothing in it, so what is checked is what a person with an empty profile sees.
+ * The pages are the ones the app ships, from the router's own `pages` map (frontend/src/router.tsx).
+ * Each is rendered whole against the local-first router on fake-indexeddb, with one profile and
+ * nothing in it, so what is checked is what a person with an empty profile sees.
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { billForm } from '../../../../shared/contract/scenarios/bills'
 import { BANK_IMPORT_HASH } from '../../../../shared/importRoute'
+import { apiPost } from '../../core/api'
 import { setCurrentProfile, setPage, setProfiles } from '../../core/appStore'
 import { __resetDataVersionsForTest } from '../../core/dataVersions'
 import { setOrbitAddFailed } from '../../core/orbitAdd'
 import { setPeriod } from '../../core/periodStore'
 import { getDB } from '../../core/storage/idb'
-import type { Component } from 'solid-js'
-import type { PageName } from '../../types/models'
+import { pages } from '../../router'
+import type { PageComponent, PageName } from '../../types/models'
 
 interface PageCase {
   readonly page: PageName
-  readonly load: () => Promise<{ default: Component }>
   /** Whether the page has drawn its header. */
   readonly ready: (host: HTMLElement) => boolean
   /** The header add, found in the page. */
@@ -51,72 +53,61 @@ const says =
 const PAGES: readonly PageCase[] = [
   {
     page: 'transactions',
-    load: () => import('../Transactions'),
     ready: shows('transactions-header'),
     add: testId('add-transaction-btn'),
-    // The empty state with the gate open, the table with it closed.
-    drawn: shows('transactions-empty', 'transactions-table'),
+    drawn: shows('transactions-empty'),
   },
   {
     page: 'bills',
-    load: () => import('../Bills'),
     ready: shows('bills-header'),
     add: testId('add-bill-btn'),
     drawn: shows('bills-empty'),
   },
   {
     page: 'accounts',
-    load: () => import('../Accounts'),
     ready: shows('accounts-header'),
     add: testId('add-account-btn'),
-    drawn: says('No accounts yet'),
+    drawn: shows('accounts-empty'),
   },
   {
     page: 'categories',
-    load: () => import('../Categories'),
     ready: shows('categories-header'),
     add: testId('add-category-btn'),
-    drawn: says('No categories yet'),
+    drawn: shows('categories-empty'),
   },
   {
     page: 'goals',
-    load: () => import('../Goals'),
     ready: shows('goals-header'),
     add: testId('add-goal-btn'),
     drawn: shows('goals-empty'),
   },
   {
     page: 'loans',
-    load: () => import('../Loans'),
     ready: shows('loans-header'),
     add: testId('add-loan-btn'),
     drawn: shows('loans-empty'),
   },
   {
     page: 'housing',
-    load: () => import('../Housing'),
     ready: shows('housing-header'),
     add: testId('add-housing-btn'),
     drawn: shows('housing-empty'),
   },
   {
     page: 'portfolio',
-    load: () => import('../Portfolio'),
     ready: shows('portfolio-header'),
     add: testId('add-holding-btn'),
-    drawn: shows('portfolio-summary'),
+    drawn: shows('portfolio-empty'),
   },
   {
     page: 'retirement',
-    load: () => import('../Retirement'),
     ready: shows('retirement-header'),
     add: testId('add-retirement-goal-btn'),
     drawn: shows('retirement-summary'),
   },
   {
     page: 'tags',
-    load: () => import('../Tags'),
-    // Its title is an h1 with the gate open and the h2 it always was with it closed.
+    // Its title is an h1 with the add button there and the h2 it always was without it.
     ready: (host) =>
       host.querySelector('[data-tour="tags-header"]')?.textContent?.trim() === 'Tags',
     // The one header add without a test id: found by its words, as a person finds it.
@@ -126,15 +117,17 @@ const PAGES: readonly PageCase[] = [
       ) ?? null,
     drawn: says('No tags yet'),
   },
+  {
+    page: 'budgets',
+    ready: shows('budgets-header'),
+    add: testId('budgets-add-allocation-btn'),
+    drawn: shows('budgets-empty'),
+  },
 ]
 
-/** Budgets has no header add: its "Add Allocation" sits in its section, with the gate open too. */
-const BUDGETS = {
-  load: () => import('../Budgets'),
-  ready: shows('budgets-header'),
-  sectionAdd: 'budgets-add-allocation-btn',
-  drawn: says('No allocations for this month yet.'),
-} as const
+/** The page the app ships under `page`: the router's own entry. */
+const shipped = (page: PageName) =>
+  pages[page] as PageComponent & { preload: () => Promise<unknown> }
 
 let host: HTMLDivElement
 let dispose: (() => void) | undefined
@@ -142,9 +135,7 @@ let dispose: (() => void) | undefined
 beforeAll(async () => {
   // Paid here, not in the first test: the pages and the router are heavy imports.
   await Promise.all([
-    ...PAGES.map((p) => p.load()),
-    BUDGETS.load(),
-    import('../../components/RecurringSection'),
+    ...PAGES.map((p) => shipped(p.page).preload()),
     import('../../core/storage/localApiRouter'),
   ])
 }, 120_000)
@@ -187,20 +178,14 @@ afterEach(() => {
 
 const byTestId = (id: string) => host.querySelector(`[data-test-id="${id}"]`)
 
-async function mount(p: Pick<PageCase, 'load' | 'ready'> & { page: PageName }): Promise<void> {
+async function mount(p: Pick<PageCase, 'page' | 'ready'>): Promise<void> {
   setPage(p.page)
-  const { default: Page } = await p.load()
+  const Page = shipped(p.page)
+  await Page.preload()
   dispose = render(() => <Page />, host)
   await vi.waitFor(() => {
     expect(p.ready(host)).toBe(true)
   })
-}
-
-/** The buttons in the Budgets header, leaving out the title's own explainer. */
-function budgetsHeaderButtons(): HTMLButtonElement[] {
-  const title = byTestId('budgets-header')!
-  const header = title.parentElement!.parentElement!
-  return Array.from(header.querySelectorAll('button')).filter((b) => !title.contains(b))
 }
 
 /** Until the page's first answers are drawn. */
@@ -209,6 +194,10 @@ async function untilDrawn(drawn: (host: HTMLElement) => boolean): Promise<void> 
     expect(drawn(host)).toBe(true)
   })
 }
+
+/** The Recurring Transactions strip on the shipped Transactions page. */
+const recurringToggle = () =>
+  byTestId('recurring-strip')!.querySelector<HTMLButtonElement>('button[aria-expanded]')!
 
 describe('when the OrbitAdd chunk fails to load (header fallback)', () => {
   beforeEach(() => {
@@ -223,32 +212,28 @@ describe('when the OrbitAdd chunk fails to load (header fallback)', () => {
     })
   }
 
-  it("keeps Budgets' add in its section, and draws none in its header", async () => {
-    await mount({ ...BUDGETS, page: 'budgets' })
-    await untilDrawn(BUDGETS.drawn)
-    expect(byTestId(BUDGETS.sectionAdd)?.textContent?.trim()).toBe('Add Allocation')
-    expect(budgetsHeaderButtons()).toEqual([])
-  })
-
-  it('keeps the Transactions header tools and the filter row as fallback', async () => {
+  it('opens the entry form from the Transactions empty state, as no quick entry is there', async () => {
     await mount(PAGES[0])
-    const header = byTestId('transactions-actions')!
-    expect(Array.from(header.querySelectorAll('button')).map((b) => b.textContent?.trim())).toEqual(
-      ['Add', 'Auto', 'Reconcile']
-    )
-    expect(byTestId('auto-categorize-btn')).toBeNull()
-    expect(byTestId('clear-filters-btn')).toBeNull()
-    expect(byTestId('transactions-empty')).toBeNull()
+    await untilDrawn(PAGES[0].drawn)
+    ;(byTestId('transactions-empty-add') as HTMLButtonElement).click()
+    await vi.waitFor(() => {
+      expect(byTestId('tx-detail-drawer')).not.toBeNull()
+    })
   })
 
-  it('keeps the Recurring list add in its heading, and the list shut', async () => {
+  it('keeps the Recurring list shut, and does not remember it on this device', async () => {
     localStorage.setItem('recurringListOpen', '1')
-    const { default: RecurringSection } = await import('../../components/RecurringSection')
-    dispose = render(() => <RecurringSection categories={[]} accounts={[]} />, host)
-    const heading = host.querySelector('h2')!.parentElement!
-    expect(heading.querySelector('button')?.textContent?.trim()).toBe('Add')
+    await mount(PAGES[0])
+    await vi.waitFor(() => {
+      expect(byTestId('recurring-strip')).not.toBeNull()
+    })
+    expect(recurringToggle().getAttribute('aria-expanded')).toBe('false')
     expect(byTestId('recurring-add-row')).toBeNull()
-    expect(host.textContent).not.toContain('No recurring items')
+    recurringToggle().click()
+    expect(byTestId('recurring-add-row')?.textContent?.trim()).toBe('Add recurring transaction')
+    expect(localStorage.getItem('recurringListOpen')).toBe('1')
+    recurringToggle().click()
+    expect(localStorage.getItem('recurringListOpen')).toBe('1')
   })
 })
 
@@ -265,20 +250,13 @@ describe('with the default OrbitAdd button', () => {
     })
   }
 
-  it("keeps Budgets' add in its section as well, and draws none in its header", async () => {
-    await mount({ ...BUDGETS, page: 'budgets' })
-    await untilDrawn(BUDGETS.drawn)
-    expect(byTestId(BUDGETS.sectionAdd)?.textContent?.trim()).toBe('Add Allocation')
-    expect(budgetsHeaderButtons()).toEqual([])
-  })
-
-  it('moves Auto-categorize into the filter row, names its tools, and draws no Reconcile', async () => {
+  it('puts Auto-categorize in the filter row, and draws no Reconcile', async () => {
     await mount(PAGES[0])
-    expect(byTestId('transactions-actions')).toBeNull()
-    expect(byTestId('auto-categorize-btn')?.textContent?.trim()).toBe('Auto-categorize')
-    expect(byTestId('clear-filters-btn')?.getAttribute('aria-label')).toBe('Clear filters')
-    expect(byTestId('clear-filters-btn')?.getAttribute('title')).toBe('Clear filters')
-    expect(byTestId('reconciled-toggle')?.getAttribute('aria-label')).toBe('Hide reconciled')
+    const auto = byTestId('auto-categorize-btn')!
+    expect(auto.textContent?.trim()).toBe('Auto-categorize')
+    expect(byTestId('filter-bar')!.contains(auto)).toBe(true)
+    expect(byTestId('transactions-header')!.contains(auto)).toBe(false)
+    expect(byTestId('filter-clear')?.textContent?.trim()).toBe('Clear filters')
     expect(
       Array.from(host.querySelectorAll('button')).some((b) => b.textContent?.trim() === 'Reconcile')
     ).toBe(false)
@@ -295,29 +273,37 @@ describe('with the default OrbitAdd button', () => {
     expect(window.location.hash).toBe(BANK_IMPORT_HASH)
   })
 
-  it('makes the Recurring list add its last row, and opens the list as this device left it', async () => {
-    const { default: RecurringSection } = await import('../../components/RecurringSection')
-    dispose = render(() => <RecurringSection categories={[]} accounts={[]} />, host)
-    const heading = host.querySelector('h2')!.parentElement!
-    expect(heading.querySelector('button')).toBeNull()
+  it('opens the Recurring list as this device left it, and remembers it', async () => {
+    await mount(PAGES[0])
+    await vi.waitFor(() => {
+      expect(byTestId('recurring-strip')).not.toBeNull()
+    })
+    expect(recurringToggle().getAttribute('aria-expanded')).toBe('false')
     expect(byTestId('recurring-add-row')).toBeNull()
 
     // Opened, it remembers.
-    ;(heading as HTMLElement).click()
+    recurringToggle().click()
     expect(byTestId('recurring-add-row')?.textContent?.trim()).toBe('Add recurring transaction')
     expect(localStorage.getItem('recurringListOpen')).toBe('1')
-    dispose()
-    dispose = render(() => <RecurringSection categories={[]} accounts={[]} />, host)
-    expect(byTestId('recurring-add-row')).not.toBeNull()
+    dispose!()
+    dispose = undefined
+    await mount(PAGES[0])
+    await vi.waitFor(() => {
+      expect(byTestId('recurring-add-row')).not.toBeNull()
+    })
 
     // Shut, it remembers that too.
-    ;(host.querySelector('h2')!.parentElement as HTMLElement).click()
+    recurringToggle().click()
     expect(localStorage.getItem('recurringListOpen')).toBe('0')
     expect(byTestId('recurring-add-row')).toBeNull()
   })
 
-  it('puts the subscription tools under the Bills tabs on the Subscriptions tab', async () => {
+  it('puts the subscription tools under the Bills tabs on the Subscriptions tab only', async () => {
+    await apiPost('/api/bills', billForm({ name: 'Sample Water' }))
     await mount(PAGES[1])
+    await vi.waitFor(() => {
+      expect(host.textContent).toContain('Sample Water')
+    })
     expect(byTestId('subscription-tools')).toBeNull()
     ;(byTestId('bills-tab-subscriptions') as HTMLButtonElement).click()
     await vi.waitFor(() => {
@@ -326,8 +312,8 @@ describe('with the default OrbitAdd button', () => {
     const tools = byTestId('subscription-tools')!
     expect(tools.querySelector('[data-test-id="scan-subscriptions-btn"]')).not.toBeNull()
     expect(tools.querySelector('[data-test-id="browse-catalog-btn"]')).not.toBeNull()
-    // The header's top row: the title block, and nothing to press.
-    const headerTop = byTestId('bills-header')!.parentElement!.parentElement!
-    expect(headerTop.querySelectorAll('button')).toHaveLength(0)
+    // None of them sits in the page header.
+    const header = byTestId('bills-header')!.closest('header') ?? byTestId('bills-header')!
+    expect(header.contains(tools)).toBe(false)
   })
 })

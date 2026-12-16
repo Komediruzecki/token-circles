@@ -1,5 +1,6 @@
 /**
- * The Transactions form, run against the real local-first router on fake-indexeddb.
+ * The Transactions entry form (the shipped page's detail drawer, TransactionDetailDrawer), run
+ * against the real local-first router on fake-indexeddb.
  *
  * The form people use most. These drive it as a person does, through the page, and read what the
  * router stored: the router runs the same rules as the Worker (shared/transactionSchema.ts), so
@@ -11,6 +12,10 @@
  * fixed. A refusal the form could not see coming (a category deleted in another tab) lands under
  * its field the same way. A Cash account that could not be created says so under the account
  * field, where its button is.
+ *
+ * Ported from the legacy features/Transactions.tsx to features/transactionsRedesign: the drawer is
+ * on the page only while it is open, an edit opens from the row itself, and the tags sit in the
+ * form's main part rather than behind its "Currency and counterparties" toggle.
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -41,7 +46,10 @@ let dispose: (() => void) | undefined
 beforeAll(async () => {
   // Paid here, not inside the first test's waitFor: the page and the router `apiFetch` loads on the
   // first request are heavy imports, and a loaded machine made them outlast a timeout.
-  await Promise.all([import('../Transactions'), import('../../core/storage/localApiRouter')])
+  await Promise.all([
+    import('../transactionsRedesign/TransactionsRedesign'),
+    import('../../core/storage/localApiRouter'),
+  ])
 }, 120_000)
 
 beforeEach(async () => {
@@ -154,8 +162,9 @@ afterEach(() => {
 })
 
 async function mountPage(): Promise<void> {
-  const { default: Transactions } = await import('../Transactions')
-  dispose = render(() => <Transactions />, host)
+  const { default: TransactionsRedesign } =
+    await import('../transactionsRedesign/TransactionsRedesign')
+  dispose = render(() => <TransactionsRedesign />, host)
   await vi.waitFor(() => {
     expect(host.querySelectorAll('[data-test-id="transactions-row"]').length).toBeGreaterThan(0)
   })
@@ -168,13 +177,15 @@ function byTestId(id: string): HTMLInputElement {
   return el
 }
 
-/** Opens the edit form of the row with this description. */
+/** Opens the edit form of the row with this description: a press on its description opens it. */
 async function editRow(description: string): Promise<void> {
   const row = Array.from(
     host.querySelectorAll<HTMLElement>('[data-test-id="transactions-row"]')
   ).find((r) => r.textContent?.includes(description))
   if (!row) throw new Error(`no row "${description}"`)
-  row.querySelector<HTMLButtonElement>('button[aria-label="Edit transaction"]')!.click()
+  row
+    .querySelector<HTMLButtonElement>('[data-test-id="transactions-cell-description"] button')!
+    .click()
   await vi.waitFor(() => {
     expect(byTestId('tx-description').value).toBe(description)
   })
@@ -233,12 +244,12 @@ describe('an edit', () => {
 async function openAddForm(): Promise<void> {
   byTestId('add-transaction-btn').click()
   await vi.waitFor(() => {
-    expect(host.querySelector('[data-test-id="tx-modal"]')?.className).toMatch(/show/)
+    expect(modalOpen()).toBe(true)
   })
 }
 
-const modalOpen = () =>
-  /show/.test(host.querySelector('[data-test-id="tx-modal"]')?.className ?? '')
+/** The drawer is on the page only while it is open. */
+const modalOpen = () => host.querySelector('[data-test-id="tx-modal"]') !== null
 
 function choose(el: HTMLInputElement, value: string, event: 'input' | 'change' = 'input'): void {
   el.value = value
@@ -399,7 +410,7 @@ describe('a save', () => {
     await mountPage()
     await openAddForm()
     fillExpense()
-    byTestId('tx-advanced-toggle').click()
+    // The tags are in the form's main part: no toggle to open first.
     await vi.waitFor(() => {
       expect(host.querySelector('button[aria-label="Add tag Trip"]')).not.toBeNull()
     })
@@ -426,7 +437,6 @@ describe('a save', () => {
   it('says why a tag typed into the form could not be created, in the tag rules words', async () => {
     await mountPage()
     await openAddForm()
-    byTestId('tx-advanced-toggle').click()
     const box = byTestId('tx-tag-new-input')
     box.value = 'Weekend trips to the seaside and the mountains in summer'
 

@@ -1,0 +1,321 @@
+/**
+ * What a subscription or bill on the Bills & Subscriptions page offers, run against the real
+ * local-first router on fake-indexeddb:
+ *
+ * - One not yet paid this period offers "Mark paid"; once paid it offers none, and says Paid. The
+ *   old card kept the button after paying, and a second press could only answer 409 into an error
+ *   toast. The page marks it paid the moment it is pressed, so there is no second press.
+ * - Its other actions (Pause or Resume, Edit, Delete) sit in its detail drawer, which Escape shuts.
+ * - A pause or a resume shows at once: a paused item leaves the active list for the Paused one.
+ *
+ * Ported from the legacy subscription card's tests (components/__tests__/subscriptionCard.test.tsx).
+ * The card and its overflow menu are gone; the shipped page has rows and a detail drawer.
+ */
+import { render } from 'solid-js/web'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { setCurrentProfile, setPage, setProfiles } from '../../../core/appStore'
+import { __resetDataVersionsForTest } from '../../../core/dataVersions'
+import { getDB } from '../../../core/storage/idb'
+import { removeToast, toasts } from '../../../core/toastStore'
+import { localToday } from '../../../utils/period'
+import BillsRedesign from '../BillsRedesign'
+
+type Row = Record<string, unknown>
+
+const STREAM = 21
+const PAPER = 22
+
+let host: HTMLDivElement
+let dispose: (() => void) | undefined
+
+beforeAll(async () => {
+  await import('../../../core/storage/localApiRouter')
+}, 120_000)
+
+beforeEach(async () => {
+  localStorage.clear()
+  localStorage.setItem('finance_storage_mode', 'serverless')
+  localStorage.setItem('currentProfileId', '1')
+  localStorage.setItem('localCurrency', 'EUR')
+  __resetDataVersionsForTest()
+  const db = await getDB()
+  for (const store of Array.from(db.objectStoreNames)) await db.clear(store)
+  await db.add('profiles', { id: 1, name: 'Me', created_at: '2026-01-01T00:00:00.000Z' })
+  await db.put('settings', { key: 'currency', value: 'EUR' })
+  for (const toast of toasts()) removeToast(toast.id)
+
+  setProfiles([{ id: 1, name: 'Me' }] as never)
+  setCurrentProfile({ id: 1, name: 'Me' } as never)
+  Element.prototype.scrollIntoView = () => {}
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: false,
+    media: query,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    addListener: () => {},
+    removeListener: () => {},
+    onchange: null,
+    dispatchEvent: () => false,
+  }))
+  setPage('bills')
+  history.replaceState(null, '', '#bills')
+  host = document.createElement('div')
+  document.body.appendChild(host)
+})
+
+afterEach(() => {
+  dispose?.()
+  dispose = undefined
+  host.remove()
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
+
+/** A monthly subscription as local-first stores one. */
+function subscription(fields: Row): never {
+  return {
+    profile_id: 1,
+    amount: 12,
+    due_date: '2026-09-10',
+    day_of_month: null,
+    frequency: 'monthly',
+    category_id: null,
+    account_id: null,
+    notes: '',
+    type: 'subscription',
+    autopay: 0,
+    last_paid_date: null,
+    next_due_date: null,
+    recurring: 1,
+    is_active: 1,
+    created_at: '2026-01-01T00:00:00.000Z',
+    ...fields,
+  } as never
+}
+
+async function seed(...rows: Row[]): Promise<void> {
+  const db = await getDB()
+  for (const row of rows) await db.add('bills', subscription(row))
+}
+
+const rowNames = () =>
+  Array.from(host.querySelectorAll('[data-test-id="recurring-row-name"]')).map((b) =>
+    b.textContent?.trim()
+  )
+
+async function mountPage(): Promise<void> {
+  dispose = render(() => <BillsRedesign />, host)
+  await vi.waitFor(() => {
+    expect(rowNames().length).toBeGreaterThan(0)
+  })
+}
+
+const squash = (text: string | null | undefined) => (text ?? '').replace(/\s+/g, ' ').trim()
+
+function row(name: string): HTMLElement | undefined {
+  return Array.from(host.querySelectorAll<HTMLElement>('[data-test-id="recurring-row"]')).find(
+    (r) => r.querySelector('[data-test-id="recurring-row-name"]')?.textContent?.trim() === name
+  )
+}
+
+const markPaid = (id: number) =>
+  host.querySelector<HTMLButtonElement>(`[data-test-id="row-mark-paid-${id}"]`)
+
+const drawer = () => host.querySelector<HTMLElement>('[data-test-id="recurring-detail-drawer"]')
+
+async function openDrawer(name: string): Promise<void> {
+  row(name)!.querySelector<HTMLButtonElement>('[data-test-id="recurring-row-name"]')!.click()
+  await vi.waitFor(() => {
+    expect(drawer()).not.toBeNull()
+  })
+}
+
+/** The drawer's buttons by their visible text. */
+const drawerButtons = () =>
+  Array.from(drawer()!.querySelectorAll<HTMLButtonElement>('button')).map((b) =>
+    squash(b.textContent)
+  )
+
+const drawerButton = (text: string) =>
+  Array.from(drawer()!.querySelectorAll<HTMLButtonElement>('button')).find(
+    (b) => squash(b.textContent) === text
+  )
+
+const stored = async (id: number) => (await (await getDB()).get('bills', id)) as Row
+
+const failureToasts = () =>
+  toasts()
+    .filter((t) => t.type === 'error' || t.type === 'warning')
+    .map((t) => t.message)
+const successToasts = () =>
+  toasts()
+    .filter((t) => t.type === 'success')
+    .map((t) => t.message)
+
+describe('mark paid', () => {
+  it('offers the action for an unpaid subscription, marks it paid, and offers it no more', async () => {
+    await seed({ id: STREAM, name: 'Sample Stream' })
+    await mountPage()
+    expect(markPaid(STREAM)).not.toBeNull()
+
+    markPaid(STREAM)!.click()
+
+    // Paid at once: the button that could be pressed twice is gone before the answer lands.
+    expect(markPaid(STREAM)).toBeNull()
+    await vi.waitFor(async () => {
+      expect((await stored(STREAM)).last_paid_date).toBe(localToday())
+    })
+    await vi.waitFor(() => {
+      expect(successToasts()).toEqual(['Bill marked as paid'])
+    })
+    expect(markPaid(STREAM)).toBeNull()
+    expect(squash(row('Sample Stream')!.textContent)).toContain('Paid')
+    expect(failureToasts()).toEqual([])
+  })
+
+  it('offers NO mark-paid action once paid this period, in the row or the drawer, and says Paid', async () => {
+    await seed({ id: STREAM, name: 'Sample Stream', last_paid_date: localToday() })
+    await mountPage()
+
+    expect(markPaid(STREAM), 'a paid item must not offer the action that can only 409').toBeNull()
+    expect(squash(row('Sample Stream')!.textContent)).toContain('Paid')
+
+    await openDrawer('Sample Stream')
+    expect(drawer()!.querySelector('[data-test-id="drawer-mark-paid-btn"]')).toBeNull()
+  })
+
+  it('says so and shows the list as it is, when the item was deleted elsewhere', async () => {
+    await seed({ id: STREAM, name: 'Sample Stream' }, { id: PAPER, name: 'Sample Paper' })
+    await mountPage()
+    await (await getDB()).delete('bills', STREAM)
+
+    markPaid(STREAM)!.click()
+
+    await vi.waitFor(() => {
+      expect(toasts()).toHaveLength(1)
+    })
+    // Not marked paid, and not left on the list as if it were.
+    expect(successToasts()).toEqual([])
+    await vi.waitFor(() => {
+      expect(rowNames()).toEqual(['Sample Paper'])
+    })
+  })
+})
+
+describe('the detail drawer', () => {
+  it('holds Mark paid, Edit, Pause and Delete for an active subscription', async () => {
+    await seed({ id: STREAM, name: 'Sample Stream' })
+    await mountPage()
+    expect(drawer(), 'closed until opened').toBeNull()
+
+    await openDrawer('Sample Stream')
+
+    expect(drawerButtons()).toEqual(
+      expect.arrayContaining(['Mark paid', 'Edit', 'Pause', 'Delete'])
+    )
+    expect(drawerButtons()).not.toContain('Resume')
+
+    drawerButton('Edit')!.click()
+    await vi.waitFor(() => {
+      expect(host.querySelector('[data-test-id="bill-modal"]')).not.toBeNull()
+    })
+    expect(drawer(), 'Edit shuts the drawer for the dialog').toBeNull()
+  })
+
+  it('pauses a subscription: it leaves the active list for the Paused one, which offers Resume', async () => {
+    await seed({ id: STREAM, name: 'Sample Stream' }, { id: PAPER, name: 'Sample Paper' })
+    await mountPage()
+    await openDrawer('Sample Stream')
+
+    drawerButton('Pause')!.click()
+
+    await vi.waitFor(async () => {
+      expect((await stored(STREAM)).is_active).toBe(0)
+    })
+    await vi.waitFor(() => {
+      expect(rowNames()).toEqual(['Sample Paper'])
+    })
+    expect(successToasts()).toEqual(['Paused "Sample Stream".'])
+    // The drawer stays on the item, which now offers Resume and nothing to pay.
+    expect(drawerButtons()).toContain('Resume')
+    expect(drawerButtons()).not.toContain('Pause')
+    expect(drawer()!.querySelector('[data-test-id="drawer-mark-paid-btn"]')).toBeNull()
+  })
+
+  it('resumes a paused subscription from the Paused list', async () => {
+    await seed(
+      { id: STREAM, name: 'Sample Stream', is_active: 0 },
+      { id: PAPER, name: 'Sample Paper' }
+    )
+    await mountPage()
+    expect(rowNames()).toEqual(['Sample Paper'])
+
+    host.querySelector<HTMLButtonElement>('[data-test-id="list-filter-paused"]')!.click()
+    await vi.waitFor(() => {
+      expect(rowNames()).toEqual(['Sample Stream'])
+    })
+    expect(markPaid(STREAM)).toBeNull()
+    await openDrawer('Sample Stream')
+    expect(drawerButtons()).not.toContain('Pause')
+
+    drawerButton('Resume')!.click()
+
+    await vi.waitFor(async () => {
+      expect((await stored(STREAM)).is_active).toBe(1)
+    })
+    expect(successToasts()).toEqual(['Resumed "Sample Stream".'])
+    host.querySelector<HTMLButtonElement>('[data-test-id="list-filter-all"]')!.click()
+    await vi.waitFor(() => {
+      expect(rowNames().sort()).toEqual(['Sample Paper', 'Sample Stream'])
+    })
+  })
+
+  it('shuts on Escape and on a press outside, and gives focus back to the row', async () => {
+    await seed({ id: STREAM, name: 'Sample Stream' })
+    await mountPage()
+    const opener = row('Sample Stream')!.querySelector<HTMLButtonElement>(
+      '[data-test-id="recurring-row-name"]'
+    )!
+    opener.focus()
+    await openDrawer('Sample Stream')
+    expect(document.activeElement).not.toBe(opener)
+
+    document.activeElement!.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })
+    )
+    await vi.waitFor(() => {
+      expect(drawer()).toBeNull()
+    })
+    expect(document.activeElement).toBe(opener)
+
+    await openDrawer('Sample Stream')
+    drawer()!.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    await vi.waitFor(() => {
+      expect(drawer()).toBeNull()
+    })
+  })
+})
+
+describe('when it is due', () => {
+  it('says when it falls due next, not when it first did', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(2026, 9, 8, 12))
+    await seed({ id: STREAM, name: 'Sample Stream', due_date: '2026-08-20' })
+    await mountPage()
+
+    const text = squash(row('Sample Stream')!.textContent)
+    expect(text).toContain('20 Oct')
+    expect(text).toContain('Due in 12d')
+    expect(text).not.toContain('overdue')
+  })
+
+  it('counts an unpaid one whose day has passed as overdue', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(2026, 9, 23, 12))
+    await seed({ id: STREAM, name: 'Sample Stream', due_date: '2026-08-20' })
+    await mountPage()
+
+    expect(squash(row('Sample Stream')!.textContent)).toContain('3d overdue')
+  })
+})

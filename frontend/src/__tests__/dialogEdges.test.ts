@@ -105,17 +105,17 @@ describe('every dialog draws its own edge', () => {
     expect(isVisible(profile?.border ?? null)).toBe(true)
   })
 
-  // Its box was styled inline in Analytics.tsx, where nothing here could read it. It now takes its
-  // surface and edge from the page's stylesheet, so losing the edge fails the test above.
+  // Its box was once styled inline, where nothing here could read it. It takes its surface and
+  // edge from the shell's stylesheet, so losing the edge fails the test above.
   it("covers Analytics' heatmap day detail, which once kept its box inline", () => {
     const day = all.find(
-      (s) => s.file === 'features/AnalyticsPage.module.css' && s.selector === '.dialog'
+      (s) => s.file === 'features/redesignShell/RedesignShell.module.css' && s.selector === '.modal'
     )
     expect(day?.background).toBe(true)
     expect(isVisible(day?.border ?? null)).toBe(true)
-    expect(readFileSync(join(SRC, 'features/Analytics.tsx'), 'utf8')).toContain(
-      'class={styles.dialog}'
-    )
+    const page = readFileSync(join(SRC, 'features/analyticsRedesign/AnalyticsRedesign.tsx'), 'utf8')
+    const modal = page.slice(page.indexOf('data-test-id="analytics-day-modal"'))
+    expect(modal.slice(0, modal.indexOf('</div>'))).toContain('class={shell.modal}')
   })
 })
 

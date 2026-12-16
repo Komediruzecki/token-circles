@@ -1,10 +1,10 @@
 /**
- * Transactions when its first read fails, with the redesign gate open: the page says the
- * transactions did not load and offers to try again. It must not say "No transactions yet", which
- * would tell someone with a full ledger that it is empty.
+ * Transactions when its first read fails: the page says the transactions did not load and offers
+ * to try again. It must not say "No transactions yet", which would tell someone with a full ledger
+ * that it is empty.
  *
  * Rendered against the local-first router on fake-indexeddb, with one empty profile; the first
- * read is made to fail.
+ * read is made to fail. The page is the one that ships (TransactionsRedesign).
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -21,7 +21,10 @@ let dispose: (() => void) | undefined
 
 beforeAll(async () => {
   // Paid here, not in the first test: the page and the router are heavy imports.
-  await Promise.all([import('../Transactions'), import('../../core/storage/localApiRouter')])
+  await Promise.all([
+    import('../transactionsRedesign/TransactionsRedesign'),
+    import('../../core/storage/localApiRouter'),
+  ])
 }, 120_000)
 
 beforeEach(async () => {
@@ -71,7 +74,7 @@ const text = () =>
 async function mountWithFirstReadFailing() {
   const read = vi.spyOn(api, 'getTransactions').mockRejectedValueOnce(new Error('offline'))
   setPage('transactions')
-  const { default: Transactions } = await import('../Transactions')
+  const { default: Transactions } = await import('../transactionsRedesign/TransactionsRedesign')
   dispose = render(() => <Transactions />, host)
   await vi.waitFor(() => {
     expect(byTestId('transactions-header')).not.toBeNull()
@@ -103,7 +106,9 @@ describe('Transactions when its first read fails', () => {
     retry.focus()
     retry.click()
     // The button goes as the read starts; focus goes to the page's heading, not to the page.
-    expect(document.activeElement).toBe(byTestId('transactions-header'))
+    const heading = byTestId('transactions-header')!.querySelector('h1, h2')
+    expect(heading?.textContent).toContain('Transactions')
+    expect(document.activeElement).toBe(heading)
     await vi.waitFor(() => {
       expect(read.mock.calls.length).toBeGreaterThan(calls)
       // The profile is empty, and now the page knows it.

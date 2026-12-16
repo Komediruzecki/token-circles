@@ -7,6 +7,11 @@
  * "Needed every month" follows the kind shown, or that guess, until the person changes it. A save
  * stores what the person chose and nothing else, and reopening shows what was saved. An edit sends
  * a kind or a choice only when the person changed it.
+ *
+ * Runs the Categories page that ships (categoriesRedesign/CategoriesRedesign.tsx). The legacy
+ * Budgets page had a category dialog of its own; the Budgets page that ships has none, so the
+ * dialog that holds neither field is now the "+ Add category" one inside the Bills form
+ * (billsRedesign/BillsRedesign.tsx).
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -25,8 +30,8 @@ let dispose: (() => void) | undefined
 beforeAll(async () => {
   // Paid here: the page and the router are heavy imports for a loaded machine.
   await Promise.all([
-    import('../Categories'),
-    import('../Budgets'),
+    import('../categoriesRedesign/CategoriesRedesign'),
+    import('../billsRedesign/BillsRedesign'),
     import('../../core/storage/localApiRouter'),
   ])
 }, 120_000)
@@ -76,7 +81,7 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-async function mount(page: 'categories' | 'budgets', module: string): Promise<void> {
+async function mount(page: 'categories' | 'bills', module: string): Promise<void> {
   setPage(page)
   const { default: Page } = (await import(/* @vite-ignore */ module)) as { default: Component }
   dispose = render(() => <Page />, host)
@@ -155,7 +160,7 @@ async function choice(name: string): Promise<{ kind: unknown; essential: unknown
 
 describe('the Categories dialog', () => {
   it('says the kind the name gives as it is typed, and ticks what that kind needs', async () => {
-    await mount('categories', '../Categories')
+    await mount('categories', '../categoriesRedesign/CategoriesRedesign')
     await addCategory()
 
     type(labelled('Category Name') as HTMLInputElement, 'Restaurant')
@@ -181,7 +186,7 @@ describe('the Categories dialog', () => {
   })
 
   it('stores a guess left alone as no choice, so the app keeps going by the name', async () => {
-    await mount('categories', '../Categories')
+    await mount('categories', '../categoriesRedesign/CategoriesRedesign')
     await addCategory()
     type(labelled('Category Name') as HTMLInputElement, 'Rent')
     save()
@@ -192,7 +197,7 @@ describe('the Categories dialog', () => {
   })
 
   it('stores the kind picked, and a box the person changed', async () => {
-    await mount('categories', '../Categories')
+    await mount('categories', '../categoriesRedesign/CategoriesRedesign')
     await addCategory()
     type(labelled('Category Name') as HTMLInputElement, 'Market')
     expect(kindField()!.value).toBe('')
@@ -215,7 +220,7 @@ describe('the Categories dialog', () => {
   })
 
   it("opens a category with no kind at the one it goes by, its parent's if its name says none", async () => {
-    await mount('categories', '../Categories')
+    await mount('categories', '../categoriesRedesign/CategoriesRedesign')
     await editCategory('Food')
     expect(kindField()!.value).toBe('')
     expect(kindShown()).toBe('From the name: Groceries')
@@ -229,7 +234,7 @@ describe('the Categories dialog', () => {
   })
 
   it("guesses a child's kind from its parent", async () => {
-    await mount('categories', '../Categories')
+    await mount('categories', '../categoriesRedesign/CategoriesRedesign')
     await editCategory('Bakery')
     expect(kindField()!.value).toBe('')
     expect(kindShown()).toBe('From the parent: Groceries')
@@ -238,7 +243,7 @@ describe('the Categories dialog', () => {
   it('opens a stored kind and choice as they are, and keeps them on an edit', async () => {
     const db = await getDB()
     await db.put('categories', { ...FOOD, kind: 'eating_out', essential: 1 })
-    await mount('categories', '../Categories')
+    await mount('categories', '../categoriesRedesign/CategoriesRedesign')
     await editCategory('Food')
     expect(kindField()!.value).toBe('eating_out')
     expect(neededBox()!.checked).toBe(true)
@@ -254,7 +259,7 @@ describe('the Categories dialog', () => {
   it('shows neither for an income category, and clears both when one becomes income', async () => {
     const db = await getDB()
     await db.put('categories', { ...FOOD, kind: 'groceries', essential: 0 })
-    await mount('categories', '../Categories')
+    await mount('categories', '../categoriesRedesign/CategoriesRedesign')
     await editCategory('Food')
     type(labelled('Category Type'), 'income')
     expect(kindField()).toBeNull()
@@ -294,7 +299,7 @@ const guessLine = () => {
 
 describe('the Categories dialog says where its guesses come from', () => {
   it('says why "Needed every month" is ticked or not, following the kind', async () => {
-    await mount('categories', '../Categories')
+    await mount('categories', '../categoriesRedesign/CategoriesRedesign')
     await addCategory()
     type(labelled('Category Name') as HTMLInputElement, 'Rent')
     expect(guessLine()).toBe(
@@ -320,7 +325,7 @@ describe('the Categories dialog says where its guesses come from', () => {
   })
 
   it('drops the line once the box is changed, and for a stored choice', async () => {
-    await mount('categories', '../Categories')
+    await mount('categories', '../categoriesRedesign/CategoriesRedesign')
     await addCategory()
     type(labelled('Category Name') as HTMLInputElement, 'Rent')
     expect(guessLine()).not.toBeNull()
@@ -337,7 +342,7 @@ describe('the Categories dialog says where its guesses come from', () => {
 
     const db = await getDB()
     await db.put('categories', { ...FOOD, kind: null, essential: 0 })
-    await mount('categories', '../Categories')
+    await mount('categories', '../categoriesRedesign/CategoriesRedesign')
     await editCategory('Food')
     expect(neededBox()!.checked).toBe(false)
     expect(guessLine()).toBeNull()
@@ -346,7 +351,7 @@ describe('the Categories dialog says where its guesses come from', () => {
   it('shows the line for a stored kind with no stored choice', async () => {
     const db = await getDB()
     await db.put('categories', { ...FOOD, kind: 'eating_out' })
-    await mount('categories', '../Categories')
+    await mount('categories', '../categoriesRedesign/CategoriesRedesign')
     await editCategory('Food')
     expect(guessLine()).toBe(
       'Unticked to match its kind, Eating out. Tick it if this one is needed every month.'
@@ -354,7 +359,7 @@ describe('the Categories dialog says where its guesses come from', () => {
   })
 
   it("says where the Kind field's empty choice comes from", async () => {
-    await mount('categories', '../Categories')
+    await mount('categories', '../categoriesRedesign/CategoriesRedesign')
     await addCategory()
     type(labelled('Category Name') as HTMLInputElement, 'Rent')
     expect(kindHelp()).toBe(
@@ -369,7 +374,7 @@ describe('the Categories dialog says where its guesses come from', () => {
     expect(kindHelp()).toBe('What this category holds.')
     dispose?.()
 
-    await mount('categories', '../Categories')
+    await mount('categories', '../categoriesRedesign/CategoriesRedesign')
     await editCategory('Bakery')
     expect(kindShown()).toBe('From the parent: Groceries')
     expect(kindHelp()).toBe(
@@ -387,7 +392,7 @@ describe('what the Categories dialog shows is what it stores', () => {
   }
 
   it('saves a name the guess goes by as no kind, and reopens it as it was shown', async () => {
-    await mount('categories', '../Categories')
+    await mount('categories', '../categoriesRedesign/CategoriesRedesign')
     await addCategory()
     type(labelled('Category Name') as HTMLInputElement, 'Coffee beans')
     // Picking a kind and then the guess again: the box follows each.
@@ -408,7 +413,7 @@ describe('what the Categories dialog shows is what it stores', () => {
   })
 
   it('stores a box the person ticked with no kind, and reopens it ticked', async () => {
-    await mount('categories', '../Categories')
+    await mount('categories', '../categoriesRedesign/CategoriesRedesign')
     await addCategory()
     type(labelled('Category Name') as HTMLInputElement, 'Coffee beans')
     tick(neededBox()!, true)
@@ -425,7 +430,7 @@ describe('what the Categories dialog shows is what it stores', () => {
   it('on an edit, stores a box changed back to how it opened when the new kind says otherwise', async () => {
     const db = await getDB()
     await db.put('categories', { ...FOOD, name: 'Coffee' })
-    await mount('categories', '../Categories')
+    await mount('categories', '../categoriesRedesign/CategoriesRedesign')
     await editCategory('Coffee')
     expect(neededBox()!.checked).toBe(false)
     // Housing ticks the box; unticked, it is as it opened, but Housing alone would read ticked.
@@ -446,7 +451,7 @@ describe('an edit', () => {
   it('keeps a kind only a later build knows, and the choice, when it changes the colour', async () => {
     const db = await getDB()
     await db.put('categories', { ...FOOD, kind: 'pets', essential: 1 })
-    await mount('categories', '../Categories')
+    await mount('categories', '../categoriesRedesign/CategoriesRedesign')
     await editCategory('Food')
     // This build goes by the name's guess for a kind it does not know.
     expect(kindField()!.value).toBe('')
@@ -466,12 +471,18 @@ describe('an edit', () => {
   })
 })
 
-describe('the category dialog on Budgets', () => {
+describe('the category dialog inside the Bills form', () => {
   it('shows neither, and sends neither', async () => {
-    await mount('budgets', '../Budgets')
+    await mount('bills', '../billsRedesign/BillsRedesign')
+    await vi.waitFor(() => {
+      expect(pageAdds('bills').some((a) => a.testId === 'add-bill-btn')).toBe(true)
+    })
+    pageAdds('bills')
+      .find((a) => a.testId === 'add-bill-btn')!
+      .run()
     await clickWhenThere(() =>
       Array.from(host.querySelectorAll<HTMLButtonElement>('button')).find(
-        (b) => b.textContent?.trim() === 'Add Category'
+        (b) => b.textContent?.trim() === '+ Add category'
       )
     )
     expect(kindField()).toBeNull()

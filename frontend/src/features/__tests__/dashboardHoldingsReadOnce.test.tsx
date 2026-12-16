@@ -1,17 +1,18 @@
 /**
- * Two things on the Dashboard need the holdings: the overview deck's portfolio list and the circles
- * (core/guidance.ts, Your next step and the savings gauge). Each read them itself, so every
- * portfolio write, resume and next show asked `GET /api/portfolio/holdings` twice for one answer.
- * The release suite's cases 2.5 and 2.15 caught it in cloud mode.
+ * Two things on the Dashboard need the holdings: the Wealth preset's Holdings card
+ * (features/dashboardRedesign/WealthView.tsx) and the circles (core/guidance.ts, Your next step and
+ * the savings gauge). Each read them itself, so every portfolio write, resume and next show asked
+ * `GET /api/portfolio/holdings` twice for one answer. The release suite's cases 2.5 and 2.15 caught
+ * it in cloud mode.
  *
- * They share one read now (`sharedRead` in core/dataVersions.ts): the same question between the
- * same two writes is asked once. dashboardFollowsWrites.test.tsx leaves the circles out to count
- * the cards alone, which is how this went unseen; here they are mounted for real.
+ * They share one read now (`householdHoldings` in core/portfolioHoldings.ts, over `sharedRead` in
+ * core/dataVersions.ts): the same question between the same two writes is asked once.
+ * dashboardFollowsWrites.test.tsx leaves the circles out to count the cards alone, which is how
+ * this went unseen; here they are mounted for real, on the redesigned Dashboard's Wealth preset.
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { bumpProfileVersion, setPage } from '../../core/appStore'
-import { ALL_WIDGET_IDS, WIDGET_STORAGE_KEY } from '../../core/dashboardWidgets'
 import {
   __resetDataVersionsForTest,
   invalidateAllEntities,
@@ -29,7 +30,6 @@ const net = vi.hoisted(() => {
   const rawRead = (url: string): unknown => {
     reads.push(url)
     const path = url.split('?')[0]
-    if (path === '/api/analytics/sankey') return { nodes: [], links: [] }
     if (path === '/api/analytics/daily-heatmap') return { dates: {} }
     if (path === '/api/budgets/alerts') return { alerts: [] }
     return []
@@ -51,6 +51,7 @@ const net = vi.hoisted(() => {
       currency: 'EUR',
     }),
     getNetWorth: async () => ({ totalNetWorth: 0, timeline: [] }),
+    getAccounts: async () => [],
     getSettings: async () => ({}),
   }
   return { reads, rawRead, typed }
@@ -82,7 +83,7 @@ const settle = async () => {
 }
 
 beforeAll(async () => {
-  await import('../Dashboard')
+  await import('../dashboardRedesign/DashboardRedesign')
 }, 60_000)
 
 beforeEach(() => {
@@ -90,8 +91,9 @@ beforeEach(() => {
   __resetGuidanceForTest()
   net.reads.length = 0
   localStorage.setItem('currentProfileId', '1')
-  localStorage.setItem(WIDGET_STORAGE_KEY, JSON.stringify({ visibleWidgets: ALL_WIDGET_IDS }))
-  localStorage.setItem('dashboard_showMore', '1')
+  // The Wealth preset holds the Holdings card; Overview reads no holdings of its own.
+  localStorage.setItem('dashboard_focus', 'wealth')
+  history.replaceState(null, '', '#dashboard')
   Element.prototype.scrollIntoView = () => {}
   vi.stubGlobal('matchMedia', (query: string) => ({
     matches: false,
@@ -103,7 +105,7 @@ beforeEach(() => {
     onchange: null,
     dispatchEvent: () => false,
   }))
-  setPeriod({ mode: 'month', year: 2026, month: 9, preset: 'all' })
+  setPeriod({ mode: 'month', year: 2026, month: 8 })
   host = document.createElement('div')
   document.body.appendChild(host)
 })
@@ -112,15 +114,15 @@ afterEach(() => {
   dispose?.()
   dispose = undefined
   host?.remove()
-  localStorage.removeItem(WIDGET_STORAGE_KEY)
-  localStorage.removeItem('dashboard_showMore')
+  localStorage.removeItem('dashboard_focus')
   localStorage.removeItem('currentProfileId')
+  history.replaceState(null, '', '#')
   vi.unstubAllGlobals()
 })
 
 async function mountDashboard() {
   setPage('dashboard')
-  const { default: Dashboard } = await import('../Dashboard')
+  const { default: Dashboard } = await import('../dashboardRedesign/DashboardRedesign')
   dispose = render(() => <Dashboard />, host)
   await settle()
 }

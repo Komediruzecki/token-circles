@@ -13,6 +13,12 @@
  * Another profile's row is not editable here: the table disables its controls (#386), because the
  * API scopes an edit to the profile in X-Profile-Id. So an edit is always of the active profile's
  * own row, and offers that profile's lists.
+ *
+ * Ported from the legacy features/Transactions.tsx to the shipped page
+ * (features/transactionsRedesign): the form is its entry drawer (TransactionDetailDrawer), on the
+ * page only while open; another profile's row opens that drawer read only; the bulk change of
+ * category is the bulk bar's (BulkBar), and a recurring entry is added from the Recurring strip
+ * (RecurringStrip).
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -93,7 +99,7 @@ let host: HTMLDivElement
 let dispose: (() => void) | undefined
 
 beforeAll(async () => {
-  await import('../Transactions')
+  await import('../transactionsRedesign/TransactionsRedesign')
 }, 120_000)
 
 beforeEach(() => {
@@ -135,8 +141,9 @@ afterEach(() => {
 
 async function mountPage() {
   setOrbitAddFailed(true)
-  const { default: Transactions } = await import('../Transactions')
-  dispose = render(() => <Transactions />, host)
+  const { default: TransactionsRedesign } =
+    await import('../transactionsRedesign/TransactionsRedesign')
+  dispose = render(() => <TransactionsRedesign />, host)
   await settle()
 }
 
@@ -155,16 +162,23 @@ const offered = (testId: string) =>
     .filter((v) => v !== '')
     .map(Number)
 
-const formIsOpen = () =>
-  host.querySelector<HTMLElement>('[data-test-id="tx-modal"]')!.className.includes('show')
+/** The drawer is on the page only while it is open. */
+const formIsOpen = () => host.querySelector('[data-test-id="tx-modal"]') !== null
 
-async function editCoffee() {
-  const coffee = Array.from(host.querySelectorAll('[data-test-id="transactions-row"]')).find((r) =>
-    r.textContent?.includes('Coffee')
+const rowOf = (text: string) =>
+  Array.from(host.querySelectorAll<HTMLElement>('[data-test-id="transactions-row"]')).find((r) =>
+    r.textContent?.includes(text)
   )!
-  coffee.querySelector<HTMLButtonElement>('button[aria-label="Edit transaction"]')!.click()
+
+/** Opens a row's detail drawer, as a press on its description does. */
+async function openRow(text: string) {
+  rowOf(text)
+    .querySelector<HTMLButtonElement>('[data-test-id="transactions-cell-description"] button')!
+    .click()
   await settle()
 }
+
+const editCoffee = () => openRow('Coffee')
 
 /** What typing does to a field: its value, then an input event. */
 function typeInto(testId: string, text: string) {
@@ -235,13 +249,18 @@ describe('the transaction form, with two profiles ticked', () => {
 
   it('leaves the filter bar covering the household', async () => {
     await mountPage()
-    host.querySelector<HTMLElement>('[data-test-id="transactions-filter-category"]')!.click()
+    host
+      .querySelector<HTMLElement>('[data-test-id="filter-bar"] [data-test-id="filter-category"]')!
+      .click()
     await settle()
 
-    const names = Array.from(host.querySelectorAll('[data-test-id="filter-bar"] label')).map((l) =>
-      l.textContent?.trim()
-    )
-    expect(names).toEqual(['All Categories', 'Groceries', 'Fuel', 'Groceries', 'Salary'])
+    // The dropdown's list is drawn in a portal, outside the page.
+    const ids = Array.from(
+      document.querySelectorAll<HTMLElement>(
+        '[data-test-id="filter-category-listbox"] [role="option"][data-option-id]'
+      )
+    ).map((o) => Number(o.dataset.optionId))
+    expect(ids.sort()).toEqual([11, 12, 21, 22])
   })
 })
 
@@ -323,20 +342,15 @@ describe('the rest of the page, with two profiles ticked', () => {
   // active profile. Both writes refuse another profile's category or account.
   it('offers a bulk change of category the active profile’s categories', async () => {
     await mountPage()
-    const coffee = Array.from(host.querySelectorAll('[data-test-id="transactions-row"]')).find(
-      (r) => r.textContent?.includes('Coffee')
-    )!
-    const box = coffee.querySelector<HTMLInputElement>('input[type="checkbox"]')!
+    const box = rowOf('Coffee').querySelector<HTMLInputElement>('input[type="checkbox"]')!
     box.checked = true
     box.dispatchEvent(new Event('change', { bubbles: true }))
     await settle()
-    buttonReading(
-      host.querySelector('[data-test-id="bulk-action-bar"]')!,
-      'Change Category'
-    ).click()
+    buttonReading(host.querySelector('[data-test-id="bulk-action-bar"]')!, 'Category').click()
     await settle()
 
-    expect(optionIds(selectLabelled(host, 'New Category'))).toEqual([11, 12])
+    const modal = host.querySelector('[data-test-id="bulk-category-modal"]')!
+    expect(optionIds(selectLabelled(modal, 'New category'))).toEqual([11, 12])
   })
 
   it('keeps another profile’s rows out of reach while the profile record is still loading', async () => {
@@ -344,30 +358,40 @@ describe('the rest of the page, with two profiles ticked', () => {
     // is in localStorage from the start, and every write already goes out as it.
     setCurrentProfile(null)
     await mountPage()
-    const rowOf = (text: string) =>
-      Array.from(host.querySelectorAll<HTMLElement>('[data-test-id="transactions-row"]')).find(
-        (r) => r.textContent?.includes(text)
-      )!
-    const diesel = rowOf('Diesel')
 
-    expect(diesel.querySelector<HTMLInputElement>('input[type="checkbox"]')!.disabled).toBe(true)
-    expect(diesel.querySelector('button[aria-label="Edit transaction"]')).toBeNull()
     expect(
-      rowOf('Coffee').querySelector<HTMLButtonElement>('button[aria-label="Edit transaction"]')!
-        .disabled
+      rowOf('Diesel').querySelector<HTMLInputElement>('input[type="checkbox"]')!.disabled
+    ).toBe(true)
+    expect(
+      rowOf('Coffee').querySelector<HTMLInputElement>('input[type="checkbox"]')!.disabled
     ).toBe(false)
+
+    // Another profile's row opens to be looked at: nothing in it can be changed or saved.
+    await openRow('Diesel')
+    expect(host.querySelector('[data-test-id="tx-readonly-notice"]')).not.toBeNull()
+    expect(select('tx-category').disabled).toBe(true)
+    expect(host.querySelector('[data-test-id="tx-save-btn"]')).toBeNull()
+    expect(host.querySelector('[data-test-id="tx-delete-btn"]')).toBeNull()
+    host.querySelector<HTMLButtonElement>('[data-test-id="tx-drawer-close"]')!.click()
+    await settle()
+
+    // The active profile's own row opens to be edited.
+    await openRow('Coffee')
+    expect(host.querySelector('[data-test-id="tx-readonly-notice"]')).toBeNull()
+    expect(select('tx-category').disabled).toBe(false)
+    expect(host.querySelector('[data-test-id="tx-save-btn"]')).not.toBeNull()
   })
 
   it('offers a new recurring entry the active profile’s categories and accounts', async () => {
     await mountPage()
-    const section = Array.from(host.querySelectorAll('h2')).find(
-      (h) => h.textContent === 'Recurring Transactions'
-    )!.parentElement!
-    buttonReading(section, 'Add').click()
+    const strip = host.querySelector<HTMLElement>('[data-test-id="recurring-strip"]')!
+    if (!strip.querySelector('[data-test-id="recurring-add-row"]')) {
+      strip.querySelector<HTMLButtonElement>('button[aria-expanded]')!.click()
+      await settle()
+    }
+    strip.querySelector<HTMLButtonElement>('[data-test-id="recurring-add-row"]')!.click()
     await settle()
-    const modal = Array.from(host.querySelectorAll('h3')).find(
-      (h) => h.textContent === 'Add Recurring'
-    )!.parentElement!.parentElement!
+    const modal = host.querySelector('[data-test-id="recurring-modal"]')!
 
     expect(optionIds(selectLabelled(modal, 'Account'))).toEqual([31, 32])
     expect(optionIds(selectLabelled(modal, 'Category'))).toEqual([11, 12])
@@ -377,17 +401,16 @@ describe('the rest of the page, with two profiles ticked', () => {
 describe('Auto Categorize, with two profiles ticked', () => {
   // An edit is scoped to the profile in X-Profile-Id: another profile's row answers 404, and a
   // category of another profile is refused for this one's rows.
-  const modal = () =>
-    Array.from(host.querySelectorAll('h2')).find((h) => h.textContent === 'Auto Categorize')!
-      .parentElement!.parentElement!.parentElement!
-  const modalIsOpen = () => modal().className.includes('isOpen')
+  const modal = () => host.querySelector<HTMLElement>('[data-test-id="auto-cat-modal"]')!
+  // The modal stays on the page while shut; it says aria-modal only while open.
+  const modalIsOpen = () => modal().getAttribute('aria-modal') === 'true'
   const modalRows = () =>
     Array.from(modal().querySelectorAll('[data-test-id="auto-cat-row"]')).map(
       (r) => r.querySelector('p')!.textContent
     )
 
   async function openAutoCategorize() {
-    buttonReading(host, 'Auto').click()
+    host.querySelector<HTMLButtonElement>('[data-test-id="auto-categorize-btn"]')!.click()
     await settle()
   }
 

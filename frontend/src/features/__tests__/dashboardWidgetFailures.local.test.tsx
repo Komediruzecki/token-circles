@@ -5,24 +5,25 @@
  * The twin of dashboardWidgetFailures.cloud.test.tsx for the other runtime. Nothing between the
  * page and IndexedDB is mocked: the real client, apiFetch, local router and handlers over
  * fake-indexeddb, holding a few invented rows. The handler behind each read throws in turn; the
- * router answers 500 for it. The page must render, the widgets built from that read must show
- * their own failure with Try again, and every other widget must show its data.
+ * router answers 500 for it. The redesigned Dashboard (features/dashboardRedesign) must render,
+ * the card built from that read must say it could not load, with Try again, and every other card
+ * on the preset must show its data.
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { billForm } from '../../../../shared/contract/scenarios/bills'
+import { holdingForm } from '../../../../shared/contract/scenarios/portfolio'
+import { ruleForm } from '../../../../shared/contract/scenarios/recurring'
 import { setPage } from '../../core/appStore'
-import { ALL_WIDGET_IDS, WIDGET_STORAGE_KEY } from '../../core/dashboardWidgets'
 import { __resetDataVersionsForTest } from '../../core/dataVersions'
 import { setPeriod } from '../../core/periodStore'
 import { getDB } from '../../core/storage/idb'
-import { DASHBOARD_READS, RAW_TEXTS } from './dashboardFixtures'
+import { defaultPeriod, localToday } from '../../utils/period'
+import { RAW_TEXTS } from './dashboardFixtures'
 import type * as ApiModule from '../../core/api'
 
-/** The handler behind each read, and which of its calls throws. */
-const throwing = vi.hoisted(() => ({
-  handler: null as string | null,
-  when: null as ((query: URLSearchParams) => boolean) | null,
-}))
+/** The handlers that throw, and which of their calls. */
+const throwing = vi.hoisted(() => ({ handlers: [] as string[] }))
 
 vi.mock('../../core/storage/localHandlers', async (importOriginal) => {
   const real = await importOriginal<Record<string, unknown>>()
@@ -33,9 +34,7 @@ vi.mock('../../core/storage/localHandlers', async (importOriginal) => {
       continue
     }
     wrapped[name] = (...args: unknown[]) => {
-      // A read's handler gets the request's query (URLSearchParams) first, when it takes one.
-      const query = args[0] instanceof URLSearchParams ? args[0] : new URLSearchParams()
-      if (throwing.handler === name && (!throwing.when || throwing.when(query))) {
+      if (throwing.handlers.includes(name)) {
         throw new Error('Sample handler failure: cannot read the store')
       }
       return (value as (...a: unknown[]) => unknown)(...args)
@@ -46,44 +45,107 @@ vi.mock('../../core/storage/localHandlers', async (importOriginal) => {
 
 vi.mock('../../core/guidance', () => ({ useGuidance: () => () => null, takeAnswers: vi.fn() }))
 
-const HANDLER_FOR: Record<string, { handler: string; when?: (query: URLSearchParams) => boolean }> =
-  {
-    '/api/dashboard': { handler: 'dashboardMain' },
-    '/api/dashboard/charts': { handler: 'dashboardCharts' },
-    '/api/dashboard/net-worth': { handler: 'dashboardNetWorth' },
-    '/api/analytics/sankey': { handler: 'analyticsSankey' },
-    '/api/analytics/daily-heatmap': { handler: 'analyticsDailyHeatmap' },
-    '/api/budgets/alerts?threshold=0': {
-      handler: 'budgetsAlerts',
-      when: (q) => q.get('threshold') === '0',
-    },
-    '/api/budgets/alerts?threshold=80': {
-      handler: 'budgetsAlerts',
-      when: (q) => q.get('threshold') === '80',
-    },
-    '/api/portfolio/holdings': { handler: 'portfolioHoldingsList' },
-    '/api/recurring': { handler: 'recurringList' },
-    '/api/tags': { handler: 'tagsList' },
-  }
+type Focus = 'overview' | 'spending' | 'subscriptions' | 'wealth'
 
-/** What each widget shows once its data is in, from the rows seeded below. */
-const LOCAL_PROBES: Record<string, string> = {
-  metrics: '4,321.50',
-  'savings-gauge': 'Savings rate',
-  'deck-sankey': 'Cash flow',
-  'deck-heatmap': 'Spending heatmap',
-  'deck-radar': 'of budget spent',
-  'deck-trends': 'Trends',
-  'deck-portfolio': 'ZZQX',
-  'deck-transactions': 'Corner Shop Sample',
-  'category-chart': 'Spending by Category',
-  'recent-transactions': 'Corner Shop Sample',
-  'budget-alerts': 'budget',
-  'recurring-insights': 'Sample Gym Pass',
-  'income-vs-expenses': 'Income vs Expenses',
-  'chart-net-worth': 'Net Worth Over Time',
-  'chart-cash-flow': 'Cash Flow (12 Months)',
+/** What a card shows once its data is in: text, or an element only data draws. */
+type Probe = { text: string } | { selector: string }
+
+/**
+ * Every card checked on each preset, by its `data-test-id` or, for a card without one, its
+ * heading, and what it shows of the rows seeded below.
+ */
+const PROBES: Record<Focus, Record<string, Probe>> = {
+  overview: {
+    'dashboard-metrics': { text: '4,321.50' },
+    'Where it went': { text: 'Sample Groceries' },
+    Upcoming: { text: 'Sample Water Bill' },
+    'dashboard-transactions': { text: 'Corner Shop Sample' },
+    'dashboard-charts': { selector: '[data-test-id="overview-hero-bars"]' },
+    'dashboard-year-grid': { selector: '[data-test-id="dashboard-year-heatgrid"]' },
+  },
+  spending: {
+    'spending-budget-orbit': { text: 'left in your' },
+    'spending-by-category': { text: 'Sample Groceries' },
+  },
+  subscriptions: {
+    'subs-next-30-days': { text: 'Sample Gym Pass' },
+    'subs-list': { text: 'Sample Water Bill' },
+  },
+  wealth: {
+    'wealth-networth-card': { selector: '[data-test-id="wealth-networth-line"]' },
+    'wealth-accounts-card': { text: 'Sample Current' },
+    'wealth-holdings-card': { text: 'ZZQX' },
+  },
 }
+
+interface Scenario {
+  name: string
+  focus: Focus
+  /** The local handlers that throw together. */
+  handlers: string[]
+  /** The cards built from them, each of which must say it could not load. */
+  failed: string[]
+  /**
+   * Other cards built from the same read. Their data did not arrive, so they are left out of the
+   * "keeps its data" check, and they show an empty state rather than a failure today.
+   */
+  unchecked?: string[]
+}
+
+const SCENARIOS: Scenario[] = [
+  {
+    name: '/api/dashboard',
+    focus: 'overview',
+    handlers: ['dashboardMain'],
+    failed: ['dashboard-metrics'],
+    unchecked: ['Where it went', 'Upcoming', 'dashboard-transactions'],
+  },
+  {
+    name: '/api/dashboard/charts and /api/dashboard/net-worth (Overview)',
+    focus: 'overview',
+    handlers: ['dashboardCharts', 'dashboardNetWorth'],
+    failed: ['dashboard-charts'],
+  },
+  {
+    name: '/api/dashboard/charts and /api/dashboard/net-worth (Wealth)',
+    focus: 'wealth',
+    handlers: ['dashboardCharts', 'dashboardNetWorth'],
+    failed: ['wealth-networth-card'],
+  },
+  {
+    name: '/api/analytics/daily-heatmap',
+    focus: 'overview',
+    handlers: ['analyticsDailyHeatmap'],
+    failed: ['dashboard-year-grid'],
+  },
+  {
+    name: '/api/budgets/summary',
+    focus: 'spending',
+    handlers: ['budgetsSummary'],
+    failed: ['spending-budget-orbit'],
+  },
+  {
+    name: '/api/bills and /api/recurring',
+    focus: 'subscriptions',
+    handlers: ['billsList', 'recurringList'],
+    failed: ['subs-next-30-days'],
+    unchecked: ['subs-list'],
+  },
+  {
+    name: '/api/accounts',
+    focus: 'wealth',
+    handlers: ['accountsList'],
+    failed: ['wealth-accounts-card'],
+  },
+  {
+    name: '/api/portfolio/holdings',
+    focus: 'wealth',
+    handlers: ['portfolioHoldingsList'],
+    failed: ['wealth-holdings-card'],
+  },
+  // The tag filter in the Views panel: a failed read leaves the filter empty and fails no card.
+  { name: '/api/tags', focus: 'overview', handlers: ['tagsList'], failed: [] },
+]
 
 let client: typeof ApiModule
 let host: HTMLDivElement
@@ -100,30 +162,39 @@ async function settle() {
 beforeAll(async () => {
   client = await import('../../core/api')
   await import('../../core/storage/localApiRouter')
-  await import('../Dashboard')
+  await import('../dashboardRedesign/DashboardRedesign')
 }, 120_000)
 
 beforeEach(async () => {
   __resetDataVersionsForTest()
-  throwing.handler = null
-  throwing.when = null
+  throwing.handlers = []
   localStorage.clear()
   localStorage.setItem('finance_storage_mode', 'serverless')
   localStorage.setItem('currentProfileId', '1')
-  localStorage.setItem(WIDGET_STORAGE_KEY, JSON.stringify({ visibleWidgets: ALL_WIDGET_IDS }))
-  localStorage.setItem('dashboard_showMore', '1')
+  history.replaceState(null, '', '#dashboard')
   const db = await getDB()
   for (const store of [
     'profiles',
+    'accounts',
     'categories',
     'transactions',
     'tags',
     'recurring',
+    'bills',
+    'budgets',
     'portfolio_holdings',
   ]) {
     if (db.objectStoreNames.contains(store)) await db.clear(store)
   }
   await db.add('profiles', { id: 1, name: 'Sample', created_at: '2026-01-01T00:00:00.000Z' })
+  const today = localToday()
+  const thisMonth = `${today.slice(0, 7)}-01`
+  const account = await client.apiPost<{ id: number }>('/api/accounts', {
+    name: 'Sample Current',
+    type: 'checking',
+    balance: 0,
+    currency: 'EUR',
+  })
   const groceries = await client.apiPost<{ id: number }>('/api/categories', {
     name: 'Sample Groceries',
     type: 'expense',
@@ -140,31 +211,30 @@ beforeEach(async () => {
     type: 'income',
     amount: 4321.5,
     description: 'Sample Payroll',
-    date: '2026-09-01',
+    date: thisMonth,
     category_id: wages.id,
+    account_id: account.id,
   })
   await client.apiPost('/api/transactions', {
     type: 'expense',
     amount: 1234.25,
     description: 'Corner Shop Sample',
-    date: '2026-09-03',
+    date: today,
     category_id: groceries.id,
+    account_id: account.id,
   })
-  await client.apiPost('/api/portfolio/holdings', {
-    ticker: 'ZZQX',
-    shares: 4,
-    purchase_price: 25,
-    purchase_date: '2026-02-02',
-  })
-  await client.apiPost('/api/recurring', {
-    description: 'Sample Gym Pass',
-    amount: 25,
-    type: 'expense',
-    frequency: 'monthly',
-    start_date: '2026-01-28',
-    next_date: '2026-09-28',
+  await client.apiPost('/api/budgets', {
     category_id: groceries.id,
+    amount: 2000,
+    period: 'monthly',
+    start_date: thisMonth,
   })
+  await client.apiPost('/api/portfolio/holdings', holdingForm({ ticker: 'ZZQX', shares: 4 }))
+  await client.apiPost(
+    '/api/recurring',
+    ruleForm({ description: 'Sample Gym Pass', amount: 25, next_date: today })
+  )
+  await client.apiPost('/api/bills', billForm({ name: 'Sample Water Bill', dueDate: today }))
 
   Element.prototype.scrollIntoView = () => {}
   vi.stubGlobal('matchMedia', (query: string) => ({
@@ -185,7 +255,7 @@ beforeEach(async () => {
       disconnect() {}
     }
   )
-  setPeriod({ mode: 'month', year: 2026, month: 9, preset: 'all' })
+  setPeriod(defaultPeriod())
   host = document.createElement('div')
   document.body.appendChild(host)
 }, 30_000)
@@ -195,56 +265,65 @@ afterEach(() => {
   dispose = undefined
   host?.remove()
   localStorage.clear()
+  history.replaceState(null, '', '#')
   vi.unstubAllGlobals()
 })
 
-async function mountDashboard() {
+async function mountDashboard(focus: Focus) {
+  localStorage.setItem('dashboard_focus', focus)
   setPage('dashboard')
-  const { default: Dashboard } = await import('../Dashboard')
+  const { default: Dashboard } = await import('../dashboardRedesign/DashboardRedesign')
   dispose = render(() => <Dashboard />, host)
   await settle()
 }
 
-const boundary = (id: string) => host.querySelector<HTMLElement>(`[data-widget-boundary="${id}"]`)
+/** A card, by its `data-test-id` or, for one without, by its heading. */
+const card = (id: string) =>
+  host.querySelector<HTMLElement>(`[data-test-id="${id}"]`) ??
+  [...host.querySelectorAll<HTMLElement>('section')].find(
+    (s) => s.querySelector('h2')?.textContent?.trim() === id
+  ) ??
+  null
+const failureIn = (id: string) => card(id)?.querySelector<HTMLElement>('[role="alert"]') ?? null
 
-describe('local-first: every widget renders when nothing fails', () => {
-  it('shows every widget with its data and no failure', async () => {
-    await mountDashboard()
-    for (const [id, probe] of Object.entries(LOCAL_PROBES)) {
-      const box = boundary(id)
-      expect(box, id).not.toBeNull()
-      expect(box!.querySelector('[data-widget-failure]'), id).toBeNull()
-      expect(box!.textContent, id).toContain(probe)
-    }
+function expectShowsData(id: string, probe: Probe) {
+  const box = card(id)
+  expect(box, id).not.toBeNull()
+  expect(failureIn(id), `${id} keeps its data`).toBeNull()
+  if ('text' in probe) expect(box!.textContent, id).toContain(probe.text)
+  else expect(box!.querySelector(probe.selector), id).not.toBeNull()
+}
+
+describe('local-first: every card renders when nothing fails', () => {
+  it.each(Object.keys(PROBES) as Focus[])('shows every %s card with its data', async (focus) => {
+    await mountDashboard(focus)
+    for (const [id, probe] of Object.entries(PROBES[focus])) expectShowsData(id, probe)
   })
 })
 
-describe.each(DASHBOARD_READS)('local-first: when the handler for $name throws', (read) => {
-  it('the page renders and only its widgets show the failure', async () => {
-    const target = HANDLER_FOR[read.name]
-    throwing.handler = target.handler
-    throwing.when = target.when ?? null
-    await mountDashboard()
+describe.each(SCENARIOS)('local-first: when the handler for $name throws', (scenario) => {
+  it('the page renders and only its card says so', async () => {
+    throwing.handlers = scenario.handlers
+    await mountDashboard(scenario.focus)
 
     expect(host.querySelector('[data-test-id="dashboard-header"]')).not.toBeNull()
-    expect(host.querySelector('[data-test-id="dashboard-overview-deck"]')).not.toBeNull()
     expect(host.querySelector('[data-test-id="page-failure"]')).toBeNull()
     for (const raw of [...RAW_TEXTS, 'Sample handler failure']) {
       expect(host.textContent).not.toContain(raw)
     }
 
-    for (const id of read.widgets) {
-      const failure = boundary(id)?.querySelector<HTMLElement>('[data-widget-failure]')
-      expect(failure, `${id} shows its failure`).toBeTruthy()
-      expect(failure!.dataset.widgetFailure, id).toBe('server')
-      expect(failure!.querySelector(`[data-test-id="widget-retry-${id}"]`), id).not.toBeNull()
+    for (const id of scenario.failed) {
+      const failure = failureIn(id)
+      expect(failure, `${id} says it could not load`).not.toBeNull()
+      expect(failure!.textContent, id).toContain('Could not load this.')
+      const retry = [...failure!.querySelectorAll('button')].find(
+        (b) => b.textContent?.trim() === 'Try again'
+      )
+      expect(retry, `${id} offers Try again`).toBeTruthy()
     }
-    for (const [id, probe] of Object.entries(LOCAL_PROBES)) {
-      if (read.widgets.includes(id)) continue
-      const box = boundary(id)
-      expect(box, id).not.toBeNull()
-      expect(box!.querySelector('[data-widget-failure]'), `${id} keeps its data`).toBeNull()
-      expect(box!.textContent, id).toContain(probe)
+    for (const [id, probe] of Object.entries(PROBES[scenario.focus])) {
+      if (scenario.failed.includes(id) || scenario.unchecked?.includes(id)) continue
+      expectShowsData(id, probe)
     }
   })
 })

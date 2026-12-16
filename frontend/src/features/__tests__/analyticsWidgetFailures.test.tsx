@@ -4,16 +4,18 @@
  * Its year summary read was one Promise.all, and the page read it at the top: one failed request
  * replaced the whole page with the page-level error. One of those requests, the transaction
  * summary, was never used, and on a profile shared as totals only it is refused, so Analytics
- * failed there every time. Now each section sits in its own WidgetBoundary and the summary asks
- * for aggregates only.
+ * failed there every time. Now each card sits in its own WidgetBoundary, and only the cards built
+ * from a failed read show it.
  *
- * The real client runs against a stubbed Worker. Each read fails in turn, in each way a request
- * can fail: the page renders, the sections built from that read show their own failure, and every
- * other section shows its data.
+ * This renders the page that ships (features/analyticsRedesign/AnalyticsRedesign.tsx): a KPI strip
+ * above three tabs (Overview, Trends, Flow & Heatmap). The real client runs against a stubbed
+ * Worker. Each read fails in turn, in each way a request can fail: the page renders, the cards
+ * built from that read show their own failure on every tab, and every other card shows its data.
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { SUMMARY_ONLY_REFUSAL } from '../../../../shared/householdAccess'
+import { formatAxisAmount } from '../../components/charts'
 import { setCurrentProfile, setPage, setProfiles } from '../../core/appStore'
 import { __resetDataVersionsForTest } from '../../core/dataVersions'
 import { __setWidgetTimeoutForTest, TOTALS_ONLY_REASON } from '../../core/loadFailure'
@@ -22,98 +24,92 @@ import { FAILURE_MODES, KIND_FOR, RAW_TEXTS, urlOf, workerFetch } from './dashbo
 import type { Profile } from '../../types/models'
 import type { FailureMode } from './dashboardFixtures'
 
-const DATASETS = [{ category: 'Sample Groceries', color: '#ef4444', data: [120, 80, 60] }]
+// Last year: every day of it is in the past, so the heatmap draws each one.
+const YEAR = new Date().getFullYear() - 1
+const DAY = `${YEAR}-09-03`
 
-function analyticsAnswer(path: string): unknown {
+function analyticsAnswer(path: string, query: URLSearchParams): unknown {
   switch (path) {
-    case '/api/analytics/category-trends':
-      return { labels: ['Jul', 'Aug', 'Sep'], datasets: DATASETS, numDays: 0 }
     case '/api/stats/monthly':
       return [
-        { month: '2026-08', income: 4000, expense: 1500 },
-        { month: '2026-09', income: 4321.5, expense: 1234.25 },
+        { month: `${YEAR}-08`, income: 4000, expense: 1500 },
+        { month: `${YEAR}-09`, income: 4500, expense: 1200 },
       ]
-    case '/api/dashboard/summary':
-      return {}
+    case '/api/analytics/category-trends':
+      return query.get('type') === 'income'
+        ? { labels: ['Aug', 'Sep'], datasets: [{ category: 'Sample Salary', data: [4000, 4500] }] }
+        : { labels: ['Aug', 'Sep'], datasets: [{ category: 'Sample Groceries', data: [500, 400] }] }
     case '/api/analytics/daily-heatmap':
-      return { dates: { '2026-09-03': 40 } }
-    case '/api/analytics/sankey':
-      return {
-        nodes: [
-          { name: 'Income', category: 'income' },
-          { name: 'Sample Groceries', category: 'expense' },
-        ],
-        links: [{ source: 'Income', target: 'Sample Groceries', value: 120 }],
-        hasBudgets: true,
-      }
-    case '/api/analytics/weeks':
-      return { weeks: [] }
+      return { dates: { [DAY]: 40 } }
     case '/api/analytics/distinct-years':
-      return { years: [2026, 2025], minYear: 2025, maxYear: 2026 }
+      return { years: [YEAR] }
     default:
       return []
   }
 }
 
-/** One read on the page, and the sections built from it. */
+type Tab = 'overview' | 'trends' | 'flow'
+
+/** Each card on the page: the tab it sits on, and what it shows once its data is in. */
+const CARDS: Record<string, { tab: Tab; probe: string }> = {
+  // Income for the year: 4,000 + 4,500.
+  'analytics-overview': { tab: 'overview', probe: '8,500' },
+  // Kept for the year: 8,500 - 2,700.
+  'analytics-monthly': { tab: 'overview', probe: '5,800' },
+  'analytics-by-category': { tab: 'overview', probe: 'Sample Groceries' },
+  // The day's cell names its amount.
+  'analytics-heatmap': { tab: 'overview', probe: '40.00' },
+  // September kept 3,300.
+  'analytics-net-kept': { tab: 'trends', probe: `Sep ${YEAR}: ${formatAxisAmount(3300)}` },
+  // Q3 kept 5,800 of 8,500.
+  'analytics-qrate': { tab: 'trends', probe: '68.2%' },
+  'analytics-quarters': { tab: 'trends', probe: '8,500' },
+  'analytics-flow': { tab: 'flow', probe: 'Sample Salary' },
+  'analytics-flow-heatmap': { tab: 'flow', probe: '40.00' },
+}
+
+/** One read on the page, and the cards built from it. */
 interface AnalyticsRead {
   name: string
   path: string
   query?: string
-  sections: string[]
+  cards: string[]
 }
-
-const SUMMARY_SECTIONS = [
-  'analytics-overview',
-  'analytics-by-category',
-  'analytics-monthly',
-  'analytics-savings',
-  'analytics-top-categories',
-  'analytics-recent',
-]
 
 const READS: AnalyticsRead[] = [
   {
-    name: 'the year summary trends (/api/analytics/category-trends?type=)',
-    path: '/api/analytics/category-trends',
-    query: '?type=',
-    sections: SUMMARY_SECTIONS,
-  },
-  {
     name: '/api/stats/monthly',
     path: '/api/stats/monthly',
-    sections: [...SUMMARY_SECTIONS, 'analytics-month'],
+    cards: [
+      'analytics-overview',
+      'analytics-monthly',
+      'analytics-net-kept',
+      'analytics-qrate',
+      'analytics-quarters',
+      'analytics-flow',
+    ],
   },
   {
-    name: 'the stacked trends (/api/analytics/category-trends?year=)',
+    name: 'the spending by category (/api/analytics/category-trends?type=expense)',
     path: '/api/analytics/category-trends',
-    query: '?year=',
-    sections: ['analytics-trends'],
+    query: '?type=expense',
+    cards: ['analytics-by-category', 'analytics-flow'],
+  },
+  {
+    name: 'the income by category (/api/analytics/category-trends?type=income)',
+    path: '/api/analytics/category-trends',
+    query: '?type=income',
+    cards: ['analytics-flow'],
   },
   {
     name: '/api/analytics/daily-heatmap',
     path: '/api/analytics/daily-heatmap',
-    sections: ['analytics-heatmap'],
+    cards: ['analytics-heatmap', 'analytics-flow-heatmap'],
   },
-  { name: '/api/analytics/sankey', path: '/api/analytics/sankey', sections: ['analytics-flow'] },
-  // Fall back quietly: the year pickers keep this year, the dashboard summary drops its scope note.
-  { name: '/api/analytics/distinct-years', path: '/api/analytics/distinct-years', sections: [] },
-  { name: '/api/dashboard/summary', path: '/api/dashboard/summary', sections: [] },
-  { name: '/api/tags', path: '/api/tags', sections: [] },
+  // Fall back quietly: the year picker keeps this year, the tag filter offers All tags.
+  { name: '/api/analytics/distinct-years', path: '/api/analytics/distinct-years', cards: [] },
+  { name: '/api/tags', path: '/api/tags', cards: [] },
 ]
-
-const PROBES: Record<string, string> = {
-  'analytics-overview': '8,321.50',
-  'analytics-month': 'Target: 20%+',
-  'analytics-trends': 'Category Trends',
-  'analytics-by-category': 'Spending by Category',
-  'analytics-monthly': 'Monthly Income vs Expense',
-  'analytics-heatmap': 'Spending Heatmap',
-  'analytics-flow': 'Budget Flow Diagram',
-  'analytics-savings': 'Savings Rate',
-  'analytics-top-categories': 'Top Categories Breakdown',
-  'analytics-recent': 'Recent Transactions',
-}
 
 let failing: { read: AnalyticsRead; mode: FailureMode } | null = null
 let host: HTMLDivElement
@@ -129,7 +125,7 @@ async function settle() {
 }
 
 beforeAll(async () => {
-  await import('../Analytics')
+  await import('../analyticsRedesign/AnalyticsRedesign')
 }, 60_000)
 
 beforeEach(() => {
@@ -170,7 +166,7 @@ beforeEach(() => {
   )
   fetchSpy = vi.fn(workerFetch(() => failing, analyticsAnswer))
   vi.stubGlobal('fetch', fetchSpy)
-  setPeriod({ mode: 'month', year: 2026, month: 9, preset: 'all' })
+  setPeriod({ mode: 'year', year: YEAR, preset: 'all' })
   host = document.createElement('div')
   document.body.appendChild(host)
 })
@@ -188,54 +184,74 @@ afterEach(() => {
 
 async function mountAnalytics() {
   setPage('analytics')
-  const { default: Analytics } = await import('../Analytics')
+  const { default: Analytics } = await import('../analyticsRedesign/AnalyticsRedesign')
   dispose = render(() => <Analytics />, host)
   await settle()
 }
 
-const section = (id: string) => host.querySelector<HTMLElement>(`[data-widget-boundary="${id}"]`)
+async function openTab(tab: Tab) {
+  host.querySelector<HTMLButtonElement>(`[data-test-id="analytics-tab-${tab}"]`)!.click()
+  await settle()
+}
+
+const card = (id: string) => host.querySelector<HTMLElement>(`[data-widget-boundary="${id}"]`)
+
+/** What a card says, aloud and on screen: its text and the names of its chart marks. */
+function said(el: HTMLElement): string {
+  const names = [...el.querySelectorAll('[aria-label]')].map((n) => n.getAttribute('aria-label'))
+  return `${el.textContent ?? ''} ${names.join(' ')}`
+}
 
 function expectPageRendered() {
   expect(host.querySelector('[data-test-id="analytics-header"]')).not.toBeNull()
   expect(host.querySelector('[data-test-id="page-failure"]')).toBeNull()
+  expect(host.querySelector('[data-test-id="analytics-empty"]')).toBeNull()
   for (const raw of RAW_TEXTS) expect(host.textContent).not.toContain(raw)
 }
 
-describe('Analytics when nothing fails', () => {
-  it('shows every section with its data', async () => {
-    await mountAnalytics()
+function expectShowsData(id: string) {
+  expect(card(id), `${id} is on the page`).not.toBeNull()
+  expect(card(id)!.querySelector('[data-widget-failure]'), `${id} keeps its data`).toBeNull()
+  expect(said(card(id)!), id).toContain(CARDS[id]!.probe)
+}
+
+/** Each tab in turn: every card on it shows its data, or the failure of the read it is built from. */
+async function expectEveryTab(failed: string[], kind?: string) {
+  for (const tab of ['overview', 'trends', 'flow'] as const) {
+    if (tab !== 'overview') await openTab(tab)
     expectPageRendered()
-    for (const [id, probe] of Object.entries(PROBES)) {
-      expect(section(id), id).not.toBeNull()
-      expect(section(id)!.querySelector('[data-widget-failure]'), id).toBeNull()
-      expect(section(id)!.textContent, id).toContain(probe)
+    for (const [id, { tab: on }] of Object.entries(CARDS)) {
+      if (on !== tab) continue
+      if (!failed.includes(id)) {
+        expectShowsData(id)
+        continue
+      }
+      const failure = card(id)?.querySelector<HTMLElement>('[data-widget-failure]')
+      expect(failure, `${id} shows its failure`).toBeTruthy()
+      expect(failure!.dataset.widgetFailure, id).toBe(kind)
     }
+  }
+}
+
+describe('Analytics when nothing fails', () => {
+  it('shows every card with its data, on every tab', async () => {
+    await mountAnalytics()
+    await expectEveryTab([])
   })
 
   it('never asks for the transaction summary, which it does not use', async () => {
     await mountAnalytics()
     const urls = fetchSpy.mock.calls.map(([input]) => String(input))
+    expect(urls.some((u) => u.includes('/api/analytics/category-trends'))).toBe(true)
     expect(urls.some((u) => u.includes('/api/transactions/summary'))).toBe(false)
   })
 })
 
 describe.each(READS)('Analytics when $name fails', (read) => {
-  it.each(FAILURE_MODES)('(%s) the page renders and only its sections show it', async (mode) => {
+  it.each(FAILURE_MODES)('(%s) the page renders and only its cards show it', async (mode) => {
     failing = { read, mode }
     await mountAnalytics()
-    expectPageRendered()
-
-    for (const id of read.sections) {
-      const failure = section(id)?.querySelector<HTMLElement>('[data-widget-failure]')
-      expect(failure, `${id} shows its failure`).toBeTruthy()
-      expect(failure!.dataset.widgetFailure, id).toBe(KIND_FOR[mode])
-    }
-    for (const [id, probe] of Object.entries(PROBES)) {
-      if (read.sections.includes(id)) continue
-      expect(section(id), id).not.toBeNull()
-      expect(section(id)!.querySelector('[data-widget-failure]'), `${id} keeps its data`).toBeNull()
-      expect(section(id)!.textContent, id).toContain(probe)
-    }
+    await expectEveryTab(read.cards, KIND_FOR[mode])
   })
 })
 
@@ -250,24 +266,46 @@ describe('Analytics on a profile shared as totals only', () => {
     is_owner: false,
   })
 
-  it('shows its totals and charts, and says why single transactions are not there', async () => {
+  /** Clicks the day on the Overview heatmap, and waits for its dialog. */
+  async function openTheDay(): Promise<HTMLElement> {
+    const cell = card('analytics-heatmap')!.querySelector<HTMLButtonElement>(`[data-date="${DAY}"]`)
+    expect(cell, `no cell for ${DAY}`).not.toBeNull()
+    cell!.click()
+    await settle()
+    const dialog = host.querySelector<HTMLElement>('[data-test-id="analytics-day-modal"]')
+    expect(dialog, 'the day opened no dialog').not.toBeNull()
+    return dialog!
+  }
+
+  const transactionReads = () =>
+    fetchSpy.mock.calls.filter(([input]) => urlOf(input).pathname === '/api/transactions').length
+
+  it('shows its totals and charts on every tab', async () => {
     setProfiles([OWN, SHARED])
     setCurrentProfile(SHARED)
     await mountAnalytics()
-    expectPageRendered()
-
-    for (const id of Object.keys(PROBES).filter((s) => s !== 'analytics-recent')) {
-      expect(section(id)!.querySelector('[data-widget-failure]'), id).toBeNull()
-      expect(section(id)!.textContent, id).toContain(PROBES[id])
-    }
-    const note = section('analytics-recent')!.querySelector('[data-widget-note="totals-only"]')
-    expect(note).not.toBeNull()
-    expect(note!.textContent).toContain(TOTALS_ONLY_REASON)
+    await expectEveryTab([])
   })
 
   it('says why in a heatmap day, instead of claiming the day was empty', async () => {
     setProfiles([OWN, SHARED])
     setCurrentProfile(SHARED)
+    await mountAnalytics()
+
+    const dialog = await openTheDay()
+    const note = dialog.querySelector('[data-widget-note="totals-only"]')
+    expect(note, 'the day says nothing about totals only').not.toBeNull()
+    expect(note!.textContent).toContain(TOTALS_ONLY_REASON)
+    expect(dialog.textContent).not.toContain('No expense entries recorded')
+    // Nothing offers the single transactions the profile does not share.
+    expect(dialog.textContent).not.toContain('Open in Transactions')
+    expect(transactionReads()).toBe(0)
+  })
+
+  it('says why when the Worker refuses a day before the profile list says totals only', async () => {
+    // The profile list can land after the page: the day's read is refused as totals only.
+    setProfiles([OWN])
+    setCurrentProfile(OWN)
     fetchSpy.mockImplementation(async (input: RequestInfo | URL) => {
       const url = urlOf(input)
       if (url.pathname === '/api/transactions') {
@@ -276,29 +314,17 @@ describe('Analytics on a profile shared as totals only', () => {
           headers: { 'content-type': 'application/json' },
         })
       }
-      return new Response(JSON.stringify(analyticsAnswer(url.pathname)), {
+      return new Response(JSON.stringify(analyticsAnswer(url.pathname, url.searchParams)), {
         headers: { 'content-type': 'application/json' },
       })
     })
     await mountAnalytics()
 
-    // d3 loads on the heatmap's first render; the cells appear once it has.
-    const day = await vi.waitFor(
-      () => {
-        const found = [...host.querySelectorAll('rect.cell')].find((el) => {
-          const date = (el as unknown as { __data__?: Date }).__data__
-          return date?.getFullYear() === 2026 && date.getMonth() === 8 && date.getDate() === 3
-        })
-        expect(found, 'no cell for 3 September').toBeDefined()
-        return found!
-      },
-      { timeout: 10_000 }
-    )
-    day.dispatchEvent(new MouseEvent('click', { bubbles: true }))
-    await settle()
-
-    const note = host.querySelector('[data-test-id="analytics-day-note"]')
+    const dialog = await openTheDay()
+    expect(transactionReads()).toBe(1)
+    const note = dialog.querySelector('[data-test-id="analytics-day-note"]')
     expect(note?.textContent).toBe(TOTALS_ONLY_REASON)
-    expect(host.textContent).not.toContain('No expense transactions for this day')
+    expect(dialog.textContent).not.toContain('No expense entries recorded')
+    for (const raw of RAW_TEXTS) expect(dialog.textContent).not.toContain(raw)
   })
 })

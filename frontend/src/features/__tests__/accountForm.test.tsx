@@ -1,5 +1,6 @@
 /**
- * The Accounts dialog, run against the real local-first router on fake-indexeddb.
+ * The Accounts dialog on the page that ships (accountsRedesign/AccountsRedesign.tsx), run against
+ * the real local-first router on fake-indexeddb. An edit opens from the account's detail drawer.
  *
  * It answered every refused save with "Failed to create account" or "Failed to update account",
  * with nothing in the dialog marked. A base currency other than the one this browser asks for is
@@ -20,8 +21,6 @@ import { pageAdds } from '../../core/pageAddsRegistry'
 import { getDB } from '../../core/storage/idb'
 import { removeToast, toasts } from '../../core/toastStore'
 
-vi.mock('../../components/AccountConstellation', () => ({ default: () => null }))
-
 const EVERYDAY = 1
 const LONG_NAME = 'Joint account '.repeat(8).trim()
 const CONFLICT =
@@ -33,7 +32,10 @@ let host: HTMLDivElement
 let dispose: (() => void) | undefined
 
 beforeAll(async () => {
-  await Promise.all([import('../Accounts'), import('../../core/storage/localApiRouter')])
+  await Promise.all([
+    import('../accountsRedesign/AccountsRedesign'),
+    import('../../core/storage/localApiRouter'),
+  ])
 }, 120_000)
 
 beforeEach(async () => {
@@ -87,8 +89,8 @@ afterEach(() => {
 })
 
 async function mountPage(): Promise<void> {
-  const { default: Accounts } = await import('../Accounts')
-  dispose = render(() => <Accounts />, host)
+  const { default: AccountsRedesign } = await import('../accountsRedesign/AccountsRedesign')
+  dispose = render(() => <AccountsRedesign />, host)
   await vi.waitFor(() => {
     expect(host.querySelectorAll('[data-test-id="account-card"]').length).toBeGreaterThan(0)
   })
@@ -108,12 +110,24 @@ async function openAdd(): Promise<void> {
   })
 }
 
+const drawer = () => host.querySelector<HTMLElement>('[data-test-id="account-detail-drawer"]')
+
+/** Open the account's detail drawer, as a person does by picking it in the list. */
+async function openDrawer(name: string): Promise<HTMLElement> {
+  const button = Array.from(
+    host.querySelectorAll<HTMLButtonElement>('[data-test-id="account-name"]')
+  ).find((b) => b.textContent === name)
+  if (!button) throw new Error(`no account "${name}"`)
+  button.click()
+  return vi.waitFor(() => {
+    expect(drawer()?.querySelector('#account-drawer-title')?.textContent).toBe(name)
+    return drawer()!
+  })
+}
+
 async function openEdit(name: string): Promise<void> {
-  const card = Array.from(host.querySelectorAll<HTMLElement>('[data-test-id="account-card"]')).find(
-    (c) => c.querySelector('[data-test-id="account-name"]')?.textContent === name
-  )
-  if (!card) throw new Error(`no account "${name}"`)
-  card.querySelector<HTMLButtonElement>('[data-test-id="account-edit-btn"]')!.click()
+  const opened = await openDrawer(name)
+  opened.querySelector<HTMLButtonElement>('[data-test-id="account-edit-btn"]')!.click()
   await vi.waitFor(() => {
     expect(field('Account Name').value).toBe(name)
   })
@@ -125,7 +139,7 @@ function field(text: string): HTMLInputElement {
     l.textContent?.trim().startsWith(text)
   )
   if (!label) throw new Error(`no ${text} field in the dialog`)
-  return label.parentElement!.querySelector<HTMLInputElement>('input, select')!
+  return document.getElementById(label.htmlFor) as HTMLInputElement
 }
 
 function type(el: HTMLInputElement, value: string): void {
@@ -314,8 +328,11 @@ describe('an account of a type this build does not know', () => {
     const db = await getDB()
     await db.put('accounts', { ...(await db.get('accounts', EVERYDAY)), type: 'sock_drawer' })
     await mountPage()
-    const card = host.querySelector<HTMLElement>('[data-test-id="account-card"]')!
-    expect(card.querySelector('[data-test-id="account-type"]')?.textContent).toBe('Other account')
+    // The page names the type in the account's drawer, after its bank.
+    const opened = await openDrawer('Everyday')
+    expect(opened.querySelector('[data-test-id="drawer-account-meta"]')?.textContent).toBe(
+      'Credit Union · Other account'
+    )
 
     await openEdit('Everyday')
     type(field('Account Name'), 'Sock drawer')
@@ -363,7 +380,7 @@ describe('an account of a type this build does not know', () => {
 })
 
 describe('a credit card and an overdraft', () => {
-  it('shows a credit card with its badge and an icon of its own, apart from cash', async () => {
+  it('shows a credit card by its name and an icon of its own, apart from cash', async () => {
     const db = await getDB()
     const everyday = (await db.get('accounts', EVERYDAY)) as Row
     await db.put('accounts', { ...everyday, id: 2, name: 'Visa', type: 'credit', balance: -350 })
@@ -378,10 +395,11 @@ describe('a credit card and an overdraft', () => {
       )!
     const icon = (name: string) =>
       card(name).querySelector('[data-test-id="account-icon"] path')?.getAttribute('d')
-    expect(card('Visa').querySelector('[data-test-id="account-type"]')?.textContent).toBe(
-      'Credit Card'
-    )
     expect(new Set([icon('Visa'), icon('Wallet'), icon('Everyday')]).size).toBe(3)
+    const opened = await openDrawer('Visa')
+    expect(opened.querySelector('[data-test-id="drawer-account-meta"]')?.textContent).toBe(
+      'Credit Union · Credit Card'
+    )
   })
 
   it("opens a credit card's edit on Credit Card, not as a plain account", async () => {

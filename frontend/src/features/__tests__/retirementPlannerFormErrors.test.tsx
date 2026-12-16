@@ -1,5 +1,6 @@
 /**
- * The retirement planner's save, run against the real local-first router on fake-indexeddb.
+ * The retirement planner's save on the page that ships (RetirementRedesign), run against the real
+ * local-first router on fake-indexeddb.
  *
  * A save used to send whatever was on screen and have it moved into range without a word: a
  * withdrawal rate of 0 % was saved as 0.1 %, a lifestyle costing nothing was dropped, and a
@@ -10,6 +11,10 @@
  * and marks the field in its own words, a row's under the field of its row, and a field the runtime
  * refuses is marked the same way. A plan an older version stored opens, and saves with only what
  * was changed.
+ *
+ * The page keeps spending periods and pay steps a plan already holds, but offers no control for
+ * them, so the check on a spending period's end has no field to mark here; the rule itself is
+ * covered in core/__tests__/retirementPlanSchema.test.ts.
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -19,9 +24,6 @@ import { setCurrentProfile, setPage, setProfiles } from '../../core/appStore'
 import { __resetDataVersionsForTest } from '../../core/dataVersions'
 import { getDB } from '../../core/storage/idb'
 import { removeToast, toasts } from '../../core/toastStore'
-
-// The chart draws on a canvas jsdom does not have.
-vi.mock('../../components/Chart', () => ({ default: () => null }))
 
 /**
  * Set by a test to change the body on its way to the router: what a client that did not run the
@@ -63,7 +65,10 @@ let host: HTMLDivElement
 let dispose: (() => void) | undefined
 
 beforeAll(async () => {
-  await Promise.all([import('../RetirementPlanner'), import('../../core/storage/localApiRouter')])
+  await Promise.all([
+    import('../retirementRedesign/RetirementRedesign'),
+    import('../../core/storage/localApiRouter'),
+  ])
 }, 120_000)
 
 beforeEach(async () => {
@@ -114,10 +119,18 @@ const inRow = (label: string, index = 0) =>
   Array.from(host.querySelectorAll<HTMLElement>(`[aria-label="${label}"]`))[index]!
 
 async function mountPlanner(): Promise<void> {
-  const { default: RetirementPlanner } = await import('../RetirementPlanner')
-  dispose = render(() => <RetirementPlanner />, host)
+  const { default: RetirementRedesign } = await import('../retirementRedesign/RetirementRedesign')
+  dispose = render(() => <RetirementRedesign />, host)
   await vi.waitFor(() => {
     expect(byTestId('retirement-assumptions')).not.toBeNull()
+  })
+}
+
+/** Income, spending, net worth, the typed withdrawal rate and the lifestyles are advanced mode's. */
+async function advanced(): Promise<void> {
+  byTestId('retirement-mode-advanced')!.click()
+  await vi.waitFor(() => {
+    expect(byTestId('retirement-input-networth')).not.toBeNull()
   })
 }
 
@@ -125,16 +138,6 @@ function type(el: HTMLInputElement, value: string): void {
   el.focus()
   el.value = value
   el.dispatchEvent(new Event('input', { bubbles: true }))
-}
-
-/** A month picker is a month select and a year select. */
-function pickMonth(picker: HTMLElement, value: string): void {
-  const [month, year] = Array.from(picker.querySelectorAll('select'))
-  const [y, m] = value.split('-')
-  year.value = y
-  year.dispatchEvent(new Event('change', { bubbles: true }))
-  month.value = String(Number(m))
-  month.dispatchEvent(new Event('change', { bubbles: true }))
 }
 
 function submit(): void {
@@ -167,6 +170,7 @@ const successToasts = () =>
 describe('a save the rules refuse', () => {
   it('marks a value outside its range in its own words, focuses it, and saves nothing', async () => {
     await mountPlanner()
+    await advanced()
     type(input('retirement-input-swr'), '0')
 
     submit()
@@ -183,6 +187,7 @@ describe('a save the rules refuse', () => {
 
   it('lets the mark go as soon as the field is fixed', async () => {
     await mountPlanner()
+    await advanced()
     type(input('retirement-input-swr'), '25')
     submit()
     await settle()
@@ -196,6 +201,7 @@ describe('a save the rules refuse', () => {
 
   it('marks a lifestyle costing nothing under its own row, and the mark follows the row', async () => {
     await mountPlanner()
+    await advanced()
     byTestId('retirement-add-lifestyle')!.click()
     await settle()
     type(inRow("Monthly spending in today's money", 1) as HTMLInputElement, '0')
@@ -217,33 +223,9 @@ describe('a save the rules refuse', () => {
     expect(await storedPlan()).toBeUndefined()
   })
 
-  it('marks a spending period that ends before it starts, at its end', async () => {
-    await mountPlanner()
-    byTestId('retirement-mode-advanced')!.click()
-    await settle()
-    byTestId('retirement-add-period')!.click()
-    await settle()
-    pickMonth(inRow('Spending period start'), '2031-06')
-    pickMonth(inRow('Spending period end'), '2031-01')
-
-    submit()
-    await settle()
-
-    const [endMonth, endYear] = Array.from(
-      inRow('Spending period end').querySelectorAll<HTMLSelectElement>('select')
-    )
-    for (const select of [endMonth, endYear]) {
-      expect(select.getAttribute('aria-invalid')).toBe('true')
-      expect(describedBy(select)).toBe(M.periodEnd)
-    }
-    expect(document.activeElement).toBe(endMonth)
-    expect(await storedPlan()).toBeUndefined()
-  })
-
   it('says a value the panel does not show in the notice, beside the button', async () => {
     await mountPlanner()
-    byTestId('retirement-mode-advanced')!.click()
-    await settle()
+    await advanced()
     type(input('retirement-input-income'), '-100')
     byTestId('retirement-mode-simple')!.click()
     await settle()
@@ -263,6 +245,7 @@ describe('a save the runtime refuses', () => {
       lifestyles: [{ ...body.lifestyles[0], monthlySpendToday: 0 }],
     })
     await mountPlanner()
+    await advanced()
     type(input('retirement-input-networth'), '30000')
 
     submit()
@@ -283,12 +266,13 @@ describe('a save the runtime refuses', () => {
     }
     vi.spyOn(console, 'error').mockImplementation(() => {})
     await mountPlanner()
+    await advanced()
     type(input('retirement-input-networth'), '30000')
 
     submit()
 
     await vi.waitFor(() => {
-      expect(notice().textContent).toBe("Couldn't save your retirement assumptions. Try again.")
+      expect(notice().textContent).toBe("Couldn't save your retirement plan. Try again.")
     })
     expect(failureToasts()).toEqual([])
     expect(saveButton().getAttribute('aria-disabled')).toBeNull()
@@ -298,13 +282,20 @@ describe('a save the runtime refuses', () => {
 describe('a save that passes', () => {
   it('saves the plan, says so, and the button says it is saved', async () => {
     await mountPlanner()
+    type(input('retirement-input-contribution'), '1500')
+    await advanced()
     type(input('retirement-input-networth'), '30000')
-    type(input('retirement-input-contribution'), '1500.50')
+    type(input('retirement-input-inflation'), '3.25')
 
     submit()
 
     await vi.waitFor(async () => {
-      expect(await storedPlan()).toMatchObject({ netWorth: 30000, monthlyContribution: 1500.5 })
+      expect(await storedPlan()).toMatchObject({
+        mode: 'advanced',
+        netWorth: 30000,
+        monthlyContribution: 1500,
+        annualInflationPct: 3.25,
+      })
     })
     await vi.waitFor(() => {
       expect(saveButton().textContent).toBe('Saved')

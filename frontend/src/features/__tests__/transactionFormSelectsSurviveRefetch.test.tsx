@@ -10,6 +10,10 @@
  * longer see.
  *
  * Each option now carries `selected={...}`, so a rebuilt option takes its state from the model.
+ *
+ * Ported from the legacy features/Transactions.tsx to the shipped page's entry drawer
+ * (features/transactionsRedesign/TransactionDetailDrawer.tsx), whose options carry the same
+ * `selected={...}`.
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -28,12 +32,16 @@ let serverAccounts: Account[] = []
 // let <For> keep its nodes and hide the bug.
 vi.mock('../../core/api', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
-  api: {
-    getTransactions: vi.fn(async () => []),
-    getCategories: vi.fn(async () => serverCategories.map((c) => ({ ...c }))),
-    getTags: vi.fn(async () => []),
-    getAccounts: vi.fn(async () => serverAccounts.map((a) => ({ ...a }))),
-  },
+  api: new Proxy(
+    {
+      getTransactions: vi.fn(async () => []),
+      getCategories: vi.fn(async () => serverCategories.map((c) => ({ ...c }))),
+      getTags: vi.fn(async () => []),
+      getAccounts: vi.fn(async () => serverAccounts.map((a) => ({ ...a }))),
+    } as Record<string, unknown>,
+    // Anything else the page and its children read (people, recurring rules) is an empty list.
+    { get: (target, name: string) => target[name] ?? (async () => []) }
+  ),
   apiPut: vi.fn(async () => ({ ok: true })),
 }))
 
@@ -82,8 +90,9 @@ afterEach(() => {
 })
 
 async function openAddForm() {
-  const { default: Transactions } = await import('../Transactions')
-  dispose = render(() => <Transactions />, host)
+  const { default: TransactionsRedesign } =
+    await import('../transactionsRedesign/TransactionsRedesign')
+  dispose = render(() => <TransactionsRedesign />, host)
   await settle()
   host.querySelector<HTMLElement>('[data-test-id="add-transaction-btn"]')!.click()
   await settle()

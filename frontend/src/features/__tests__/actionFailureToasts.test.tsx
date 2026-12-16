@@ -1,5 +1,8 @@
 /**
- * What Goals, Bills, Budgets and Categories say when an action with no form in front of it fails.
+ * What Goals, Bills, Budgets and Categories say when an action with no form in front of it fails,
+ * on the pages that ship: goalsRedesign/GoalsRedesign.tsx, billsRedesign/BillsRedesign.tsx (with
+ * its item drawer and calendar), budgetsRedesign/BudgetsRedesign.tsx and
+ * categoriesRedesign/CategoriesRedesign.tsx.
  *
  * Each said "Failed to ..." whatever went wrong: a bill already paid in another tab, a goal or a
  * category deleted on another device, the server busy, the network down. Now each says the
@@ -9,6 +12,10 @@
  * The pages run against the real local-first router on fake-indexeddb. A refusal that router gives
  * (a row deleted or paid elsewhere first) comes from it. A failure it cannot give, a server error,
  * no connection, or a TypeError from a bug, is answered at apiFetch in its place.
+ *
+ * Goals that fail to load say so in the page, in a banner with a Retry, not in a toast. Bills
+ * pauses, resumes and deletes from the drawer a row opens. The Budgets page that ships deletes no
+ * categories, so the legacy Budgets category-delete checks live on the Categories page alone.
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -39,10 +46,10 @@ type Row = Record<string, unknown>
 type Page = 'goals' | 'bills' | 'budgets' | 'categories'
 
 const MODULES: Record<Page, string> = {
-  goals: '../Goals',
-  bills: '../Bills',
-  budgets: '../Budgets',
-  categories: '../Categories',
+  goals: '../goalsRedesign/GoalsRedesign',
+  bills: '../billsRedesign/BillsRedesign',
+  budgets: '../budgetsRedesign/BudgetsRedesign',
+  categories: '../categoriesRedesign/CategoriesRedesign',
 }
 
 let host: HTMLDivElement
@@ -248,23 +255,36 @@ async function toldOnly(message: string): Promise<void> {
 
 describe('Goals, when an action fails', () => {
   const goalShown = () => host.querySelectorAll('[data-test-id="goal-card"]').length === 1
+  const loadError = () =>
+    host
+      .querySelector('[data-test-id="goals-load-error"]')
+      ?.textContent?.replace('Retry', '')
+      .trim()
   const deleteGoal = async () => {
-    await click(() => button('button[aria-label="Delete goal"]'))
+    await click(() => button('[data-test-id="goal-delete-btn"]'))
     await confirm()
   }
 
-  it('says why the goals did not load', async () => {
+  it('says why the goals did not load, in the page', async () => {
     answerInstead('GET', '/api/savings-goals', bare(502))
-    await mount('goals', () => host.querySelector('[data-test-id="goals-header"]') !== null)
+    await mount('goals', () => loadError() !== undefined)
 
-    await saidOnly(statusMessage(502))
+    expect(loadError()).toBe(statusMessage(502))
+    expect(toasts().filter((t) => t.type === 'error')).toEqual([])
   })
 
-  it('says a plain sentence when loading fails with no words of its own', async () => {
+  it('says a plain sentence when loading fails with no words of its own, and loads on Retry', async () => {
     answerInstead('GET', '/api/savings-goals', bug)
-    await mount('goals', () => host.querySelector('[data-test-id="goals-header"]') !== null)
+    await mount('goals', () => loadError() !== undefined)
 
-    await saidOnly("Couldn't load your goals. Reload to try again.")
+    expect(loadError()).toBe("Couldn't load your savings goals. Try again.")
+
+    vi.mocked(fetching.apiFetch).mockRestore()
+    button('[data-test-id="goals-retry-btn"]')!.click()
+    await vi.waitFor(() => {
+      expect(goalShown()).toBe(true)
+    })
+    expect(loadError()).toBeUndefined()
   })
 
   // Gone is what was asked, so the page says so, as Bills does, and drops the card. It said the
@@ -274,7 +294,7 @@ describe('Goals, when an action fails', () => {
     await elsewhere('goals', SAVINGS, null)
     await deleteGoal()
 
-    await toldOnly('That goal was already deleted.')
+    await toldOnly('"Rainy Day" was already deleted.')
     await vi.waitFor(() => {
       expect(host.querySelectorAll('[data-test-id="goal-card"]')).toHaveLength(0)
     })
@@ -285,7 +305,7 @@ describe('Goals, when an action fails', () => {
     answerInstead('DELETE', `/api/savings-goals/${SAVINGS}`, bug)
     await deleteGoal()
 
-    await saidOnly("Couldn't delete the goal. Try again.")
+    await saidOnly("Couldn't delete that goal.")
   })
 
   it('never shows what a delete threw in local-first', async () => {
@@ -302,53 +322,46 @@ describe('Goals, when an action fails', () => {
 })
 
 describe('Bills, when an action fails', () => {
-  const billsShown = () => host.querySelectorAll('[data-test-id="bill-card"]').length > 0
-  const deleteOffered = () => button('[data-test-id="bill-delete-btn"] button') !== null
-  const subscriptionMenu = async (item: 'Pause' | 'Resume') => {
-    await click(() => button('[data-test-id="bills-tab-subscriptions"]'))
-    // A paused subscription is listed under the Paused filter only.
-    if (item === 'Resume') {
-      await click(() =>
-        Array.from(host.querySelectorAll<HTMLButtonElement>('button[aria-pressed]')).find((b) =>
-          b.textContent?.trim().startsWith('Paused')
-        )
-      )
-    }
-    await click(() => button('button[aria-label="More actions for Gym"]'))
-    await click(() => byText(item))
-  }
-  const markRentPaid = () =>
-    click(() =>
-      Array.from(host.querySelectorAll<HTMLElement>('[data-test-id="bill-card"]'))
-        .find((c) => c.textContent?.includes('Rent'))
-        ?.querySelector<HTMLButtonElement>('[data-test-id="bill-mark-paid-btn"]')
+  const billsShown = () => host.querySelectorAll('[data-test-id="recurring-row"]').length > 0
+  const row = (name: string) =>
+    Array.from(host.querySelectorAll<HTMLElement>('[data-test-id="recurring-row"]')).find(
+      (r) => r.querySelector('[data-test-id="recurring-row-name"]')?.textContent?.trim() === name
     )
+  /** Opens the drawer of the item called `name`, from its row in the list. */
+  const openDrawer = async (name: string) => {
+    await click(() => row(name)?.querySelector<HTMLElement>('[data-test-id="recurring-row-name"]'))
+    await vi.waitFor(() => {
+      expect(host.querySelector('[data-test-id="recurring-detail-drawer"]')).not.toBeNull()
+    })
+  }
+  const pauseGym = async () => {
+    await openDrawer('Gym')
+    await click(() => button('[data-test-id="drawer-pause-btn"]'))
+  }
+  const resumeGym = async () => {
+    // A paused item is listed under the Paused filter only.
+    await click(() => button('[data-test-id="list-filter-paused"]'))
+    await openDrawer('Gym')
+    expect(button('[data-test-id="drawer-pause-btn"]')!.textContent?.trim()).toBe('Resume')
+    await click(() => button('[data-test-id="drawer-pause-btn"]'))
+  }
+  const markRentPaid = () => click(() => button(`[data-test-id="row-mark-paid-${RENT}"]`))
   const deleteRent = async () => {
-    await click(() => button('[data-test-id="bill-delete-btn"] button'))
+    await openDrawer('Rent')
+    await click(() => button('[data-test-id="drawer-delete-btn"]'))
     await confirm()
   }
   /** Opens Rent's day, the 15th, on the calendar tab. */
   const openRentsDay = async () => {
-    await click(() => byText('Calendar'))
-    await click(() =>
-      Array.from(host.querySelectorAll<HTMLElement>('[role="button"]')).find(
-        (cell) => cell.querySelector('span')?.textContent === '15'
-      )
-    )
+    await click(() => button('[data-test-id="bills-tab-calendar"]'))
+    await click(() => button('[data-test-id="cal-day-15"]'))
   }
-  const payFromCalendar = () =>
-    click(() =>
-      Array.from(host.querySelectorAll<HTMLButtonElement>('button')).find(
-        (b) =>
-          b.textContent?.trim() === 'Pay' &&
-          b.parentElement?.parentElement?.textContent?.includes('Rent')
-      )
-    )
+  const payFromCalendar = () => click(() => button(`[data-test-id="day-drawer-pay-${RENT}"]`))
 
   it('says a subscription deleted elsewhere first is not there, on pausing it', async () => {
     await mount('bills', billsShown)
     await elsewhere('bills', GYM, null)
-    await subscriptionMenu('Pause')
+    await pauseGym()
 
     await saidOnly('Bill not found')
   })
@@ -356,16 +369,16 @@ describe('Bills, when an action fails', () => {
   it('says a plain sentence when pausing fails with no words of its own', async () => {
     await mount('bills', billsShown)
     answerInstead('PUT', `/api/bills/${GYM}`, bug)
-    await subscriptionMenu('Pause')
+    await pauseGym()
 
-    await saidOnly("Couldn't pause the subscription. Try again.")
+    await saidOnly("Couldn't pause the item. Try again.")
   })
 
   it('says a subscription deleted elsewhere first is not there, on resuming it', async () => {
     await elsewhere('bills', GYM, { is_active: 0 })
     await mount('bills', billsShown)
     await elsewhere('bills', GYM, null)
-    await subscriptionMenu('Resume')
+    await resumeGym()
 
     await saidOnly('Bill not found')
   })
@@ -374,9 +387,9 @@ describe('Bills, when an action fails', () => {
     await elsewhere('bills', GYM, { is_active: 0 })
     await mount('bills', billsShown)
     answerInstead('PUT', `/api/bills/${GYM}`, bug)
-    await subscriptionMenu('Resume')
+    await resumeGym()
 
-    await saidOnly("Couldn't resume the subscription. Try again.")
+    await saidOnly("Couldn't resume the item. Try again.")
   })
 
   it('says a bill paid elsewhere first is paid already', async () => {
@@ -414,9 +427,7 @@ describe('Bills, when an action fails', () => {
   })
 
   it("says the server's words when deleting a bill fails", async () => {
-    // Paid, so its card offers Delete.
-    await elsewhere('bills', RENT, { last_paid_date: localToday() })
-    await mount('bills', deleteOffered)
+    await mount('bills', billsShown)
     answerInstead('DELETE', `/api/bills/${RENT}`, saying(503, RETRY_SHORTLY))
     await deleteRent()
 
@@ -424,28 +435,33 @@ describe('Bills, when an action fails', () => {
   })
 
   it('says a plain sentence when deleting fails with no words of its own', async () => {
-    await elsewhere('bills', RENT, { last_paid_date: localToday() })
-    await mount('bills', deleteOffered)
+    await mount('bills', billsShown)
     answerInstead('DELETE', `/api/bills/${RENT}`, bug)
     await deleteRent()
 
     await saidOnly("Couldn't delete the bill. Try again.")
+  })
+
+  it('drops a bill deleted elsewhere first, and says it was already deleted', async () => {
+    await mount('bills', billsShown)
+    await elsewhere('bills', RENT, null)
+    await deleteRent()
+
+    await toldOnly('That bill was already deleted.')
+    await vi.waitFor(() => {
+      expect(row('Rent')).toBeUndefined()
+    })
   })
 })
 
 describe('Budgets, when an action fails', () => {
   const budgetsShown = () =>
     host.textContent.includes('Groceries') &&
-    button('[data-test-id="budgets-add-allocation-btn"]')?.disabled === false
-  const copyLastMonth = () => click(() => byText(/^Copy .+ Budgets$/))
-  const backfill = async () => {
-    await click(() => byText('Backfill from Spending'))
-    await confirm()
-  }
-  const deleteCategory = async () => {
-    await click(() => button('button[aria-label^="Delete the "][aria-label$=" category"]'))
-    await confirm()
-  }
+    button('[data-test-id="budgets-copy-last"]')?.disabled === false
+  const copyLastMonth = () => click(() => button('[data-test-id="budgets-copy-last"]'))
+  /** The month has no budgets and no expense categories: the page offers to build them. */
+  const emptyShown = () => host.querySelector('[data-test-id="budgets-empty"]') !== null
+  const buildFromSpending = () => click(() => byText('Build from spending'))
 
   it("says the server's words when copying last month's budgets fails", async () => {
     await mount('budgets', budgetsShown)
@@ -460,59 +476,34 @@ describe('Budgets, when an action fails', () => {
     answerInstead('POST', '/api/budgets/duplicate-last', bug)
     await copyLastMonth()
 
-    await saidOnly("Couldn't copy last month's budgets. Try again.")
+    await saidOnly("Couldn't copy last month's budgets.")
   })
 
-  it('says the network is down when backfilling cannot reach the server', async () => {
-    await mount('budgets', budgetsShown)
-    answerInstead('POST', '/api/budgets/backfill-from-spending', unreachable)
-    await backfill()
+  it('says the network is down when building from spending cannot reach the server', async () => {
+    await elsewhere('categories', GROCERIES, null)
+    await mount('budgets', emptyShown)
+    answerInstead('POST', '/api/budgets/from-expenses', unreachable)
+    await buildFromSpending()
 
     await saidOnly(UNREACHABLE)
   })
 
-  it('says a plain sentence when backfilling fails with no words of its own', async () => {
-    await mount('budgets', budgetsShown)
-    answerInstead('POST', '/api/budgets/backfill-from-spending', bug)
-    await backfill()
-
-    await saidOnly("Couldn't backfill budgets from your spending. Try again.")
-  })
-
-  // Gone is what was asked, so the page says so and drops the row, as Bills does for a bill. It
-  // said the answer's words as an error, and the cloud's are a bare "Not found".
-  it('drops a category deleted elsewhere first, and says it was already deleted', async () => {
-    await mount('budgets', budgetsShown)
+  it('says a plain sentence when building from spending fails with no words of its own', async () => {
     await elsewhere('categories', GROCERIES, null)
-    await deleteCategory()
+    await mount('budgets', emptyShown)
+    answerInstead('POST', '/api/budgets/from-expenses', bug)
+    await buildFromSpending()
 
-    await toldOnly('That category was already deleted.')
-    await vi.waitFor(() => {
-      expect(button('button[aria-label^="Delete the "][aria-label$=" category"]')).toBeNull()
-    })
-  })
-
-  it("never shows the cloud's bare words for a category deleted elsewhere", async () => {
-    await mount('budgets', budgetsShown)
-    answerInstead('DELETE', `/api/categories/${GROCERIES}`, saying(404, 'Not found'))
-    await deleteCategory()
-
-    await toldOnly('That category was already deleted.')
-  })
-
-  it('says a plain sentence when deleting a category fails with no words of its own', async () => {
-    await mount('budgets', budgetsShown)
-    answerInstead('DELETE', `/api/categories/${GROCERIES}`, bug)
-    await deleteCategory()
-
-    await saidOnly("Couldn't delete the category. Try again.")
+    await saidOnly("Couldn't build budgets from spending.")
   })
 })
 
 describe('Categories, when deleting one fails', () => {
   const categoriesShown = () => host.textContent.includes('Groceries')
+  const deleteButton = () => button('button[aria-label^="Delete the "][aria-label$=" category"]')
   const deleteCategory = async () => {
-    await click(() => button('button[aria-label^="Delete the "][aria-label$=" category"]'))
+    await click(() => button('button[aria-label="Edit Groceries"]'))
+    await click(deleteButton)
     await confirm()
   }
 
@@ -523,7 +514,8 @@ describe('Categories, when deleting one fails', () => {
 
     await toldOnly('That category was already deleted.')
     await vi.waitFor(() => {
-      expect(button('button[aria-label^="Delete the "][aria-label$=" category"]')).toBeNull()
+      expect(deleteButton()).toBeNull()
+      expect(host.querySelector('[data-test-id="category-card"]')).toBeNull()
     })
   })
 

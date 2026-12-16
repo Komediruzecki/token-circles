@@ -1,5 +1,6 @@
 /**
- * The Retirement page's goal dialog, run against the real local-first router on fake-indexeddb.
+ * The Retirement page's goal dialog, on the page that ships (RetirementRedesign), run against the
+ * real local-first router on fake-indexeddb.
  *
  * Every refused save said "Failed to save retirement goal" in a toast, whatever was wrong, with
  * nothing in the dialog marked; the browser's own bubbles were the only check, and a goal saved at
@@ -21,9 +22,6 @@ import { getDB } from '../../core/storage/idb'
 import { removeToast, toasts } from '../../core/toastStore'
 import { retirementGoalBody } from '../retirementGoalForm'
 
-// The planner above the goals draws on a canvas jsdom does not have.
-vi.mock('../../components/Chart', () => ({ default: () => null }))
-
 const PLAN = 1
 const OLD = 2
 
@@ -33,7 +31,10 @@ let host: HTMLDivElement
 let dispose: (() => void) | undefined
 
 beforeAll(async () => {
-  await Promise.all([import('../Retirement'), import('../../core/storage/localApiRouter')])
+  await Promise.all([
+    import('../retirementRedesign/RetirementRedesign'),
+    import('../../core/storage/localApiRouter'),
+  ])
 }, 120_000)
 
 beforeEach(async () => {
@@ -110,8 +111,8 @@ const cards = () =>
 const card = (name: string) => cards().find((c) => c.textContent?.includes(name))
 
 async function mountPage(): Promise<void> {
-  const { default: Retirement } = await import('../Retirement')
-  dispose = render(() => <Retirement />, host)
+  const { default: RetirementRedesign } = await import('../retirementRedesign/RetirementRedesign')
+  dispose = render(() => <RetirementRedesign />, host)
   await vi.waitFor(() => {
     expect(cards()).toHaveLength(2)
   })
@@ -131,7 +132,7 @@ async function openEdit(name: string): Promise<void> {
   if (!found) throw new Error(`no goal "${name}"`)
   byTestId('retirement-goal-edit-btn', found)!.click()
   await vi.waitFor(() => {
-    expect(field('Goal Name').value).toBe(name)
+    expect(field('Goal name').value).toBe(name)
   })
 }
 
@@ -178,14 +179,14 @@ const successToasts = () =>
     .map((t) => t.message)
 
 function fillNewGoal(): void {
-  type(field('Goal Name'), 'Retire early')
-  type(field('Target Amount'), '750000')
-  type(field('Current Amount'), '42000,50')
-  type(field('Current Age'), '38')
-  type(field('Retirement Age'), '60')
-  type(field('Target Date (optional)'), '2050-01-01')
-  type(field('Monthly Contribution'), '1200')
-  type(field('Expected Annual Return (%)'), '6,5')
+  type(field('Goal name'), 'Retire early')
+  type(field('Target amount'), '750000')
+  type(field('Saved so far'), '42000,50')
+  type(field('Current age'), '38')
+  type(field('Retirement age'), '60')
+  type(field('Target date (optional)'), '2050-01-01')
+  type(field('Monthly contribution'), '1200')
+  type(field('Expected return (%)'), '6,5')
 }
 
 describe('adding a retirement goal', () => {
@@ -196,17 +197,17 @@ describe('adding a retirement goal', () => {
     submit()
     await settle()
 
-    expect(field('Goal Name').getAttribute('aria-invalid')).toBe('true')
-    expect(describedBy(field('Goal Name'))).toBe(M.name)
-    expect(describedBy(field('Target Amount'))).toBe(M.target)
-    expect(describedBy(field('Current Age'))).toBe(M.currentAge)
-    expect(describedBy(field('Retirement Age'))).toBe(M.retirementAge)
-    expect(describedBy(field('Expected Annual Return (%)'))).toBe(M.returnRate)
+    expect(field('Goal name').getAttribute('aria-invalid')).toBe('true')
+    expect(describedBy(field('Goal name'))).toBe(M.name)
+    expect(describedBy(field('Target amount'))).toBe(M.target)
+    expect(describedBy(field('Current age'))).toBe(M.currentAge)
+    expect(describedBy(field('Retirement age'))).toBe(M.retirementAge)
+    expect(describedBy(field('Expected return (%)'))).toBe(M.returnRate)
     // Blank, these are zero and none.
-    expect(field('Current Amount').getAttribute('aria-invalid')).toBeNull()
-    expect(field('Monthly Contribution').getAttribute('aria-invalid')).toBeNull()
-    expect(field('Target Date (optional)').getAttribute('aria-invalid')).toBeNull()
-    expect(document.activeElement).toBe(field('Goal Name'))
+    expect(field('Saved so far').getAttribute('aria-invalid')).toBeNull()
+    expect(field('Monthly contribution').getAttribute('aria-invalid')).toBeNull()
+    expect(field('Target date (optional)').getAttribute('aria-invalid')).toBeNull()
+    expect(document.activeElement).toBe(field('Goal name'))
     expect(await goals()).toHaveLength(2)
     expect(failureToasts()).toEqual([])
   })
@@ -215,15 +216,15 @@ describe('adding a retirement goal', () => {
     await mountPage()
     await openAdd()
     fillNewGoal()
-    type(field('Current Age'), '17')
-    type(field('Expected Annual Return (%)'), '25')
+    type(field('Current age'), '17')
+    type(field('Expected return (%)'), '25')
 
     submit()
     await settle()
 
-    expect(describedBy(field('Current Age'))).toBe(M.currentAge)
-    expect(describedBy(field('Expected Annual Return (%)'))).toBe(M.returnRange)
-    expect(document.activeElement).toBe(field('Current Age'))
+    expect(describedBy(field('Current age'))).toBe(M.currentAge)
+    expect(describedBy(field('Expected return (%)'))).toBe(M.returnRange)
+    expect(document.activeElement).toBe(field('Current age'))
     expect(await goals()).toHaveLength(2)
     expect(failureToasts()).toEqual([])
   })
@@ -249,18 +250,21 @@ describe('adding a retirement goal', () => {
     await vi.waitFor(() => {
       expect(dialog()).toBeNull()
     })
+    // The page reads the goals again after the write, so the new card shows without a reload.
+    await vi.waitFor(() => {
+      expect(cards()).toHaveLength(3)
+    })
+    expect(card('Retire early')).toBeDefined()
     expect(successToasts()).toEqual(['Added "Retire early" to your retirement goals.'])
     expect(failureToasts()).toEqual([])
   })
 })
 
 describe('a goal on its card', () => {
-  it('shows a 0 % return as 0 %, and a goal with no date as having none', async () => {
+  it('shows a 0 % return as 0 %, not as a default', async () => {
     await mountPage()
-    expect(byTestId('retirement-expected-return', card('Cash plan'))?.textContent).toBe('0%')
-    expect(byTestId('retirement-target-date', card('Cash plan'))?.textContent).toBe(
-      'No target date'
-    )
+    // The card's last line: the retirement age, the monthly contribution and the return.
+    expect(card('Cash plan')!.textContent).toMatch(/Age 67 · .*400.*\/mo · 0%$/)
   })
 })
 
@@ -268,9 +272,9 @@ describe('editing a retirement goal', () => {
   it('opens a 0 % goal at 0 %, saves a change, and says so', async () => {
     await mountPage()
     await openEdit('Cash plan')
-    expect(field('Expected Annual Return (%)').value).toBe('0')
-    type(field('Goal Name'), 'Cash plan at 62')
-    type(field('Retirement Age'), '62')
+    expect(field('Expected return (%)').value).toBe('0')
+    type(field('Goal name'), 'Cash plan at 62')
+    type(field('Retirement age'), '62')
 
     submit()
 
@@ -282,6 +286,10 @@ describe('editing a retirement goal', () => {
       })
     })
     expect(successToasts()).toEqual(['Saved your changes to "Cash plan at 62".'])
+    await vi.waitFor(() => {
+      expect(card('Cash plan at 62')!.textContent).toMatch(/Age 62 · /)
+    })
+    expect(dialog()).toBeNull()
     expect(failureToasts()).toEqual([])
   })
 
@@ -289,7 +297,7 @@ describe('editing a retirement goal', () => {
     await mountPage()
     const before = await stored(OLD)
     await openEdit('Old plan')
-    type(field('Goal Name'), 'Sea view')
+    type(field('Goal name'), 'Sea view')
 
     submit()
 
@@ -302,16 +310,16 @@ describe('editing a retirement goal', () => {
   it('marks what an edit changes and the rules refuse, under the field', async () => {
     await mountPage()
     await openEdit('Old plan')
-    type(field('Target Amount'), '0,5')
-    type(field('Current Age'), '120')
+    type(field('Target amount'), '0,5')
+    type(field('Current age'), '120')
 
     submit()
     await settle()
 
-    expect(describedBy(field('Current Age'))).toBe(M.currentAge)
+    expect(describedBy(field('Current age'))).toBe(M.currentAge)
     // The target changed, and is more than zero: only the age is wrong.
-    expect(field('Target Amount').getAttribute('aria-invalid')).toBeNull()
-    expect(document.activeElement).toBe(field('Current Age'))
+    expect(field('Target amount').getAttribute('aria-invalid')).toBeNull()
+    expect(document.activeElement).toBe(field('Current age'))
     expect((await stored(OLD)).target_amount).toBe(0)
     expect(failureToasts()).toEqual([])
   })
@@ -322,12 +330,12 @@ describe('editing a retirement goal', () => {
     // Another tab set the age: the dialog still sends back the 0 it opened on, as unchanged.
     const db = await getDB()
     await db.put('retirement_goals', { ...(await stored(OLD)), current_age: 40 } as never)
-    type(field('Goal Name'), 'Sea view')
+    type(field('Goal name'), 'Sea view')
 
     submit()
 
     await vi.waitFor(() => {
-      expect(describedBy(field('Current Age'))).toBe(M.currentAge)
+      expect(describedBy(field('Current age'))).toBe(M.currentAge)
     })
     expect(dialog()).not.toBeNull()
     expect((await stored(OLD)).name).toBe('Old plan')
@@ -338,7 +346,7 @@ describe('editing a retirement goal', () => {
     await mountPage()
     await openEdit('Cash plan')
     await (await getDB()).delete('retirement_goals', PLAN)
-    type(field('Goal Name'), 'Cash plan at 62')
+    type(field('Goal name'), 'Cash plan at 62')
 
     submit()
 

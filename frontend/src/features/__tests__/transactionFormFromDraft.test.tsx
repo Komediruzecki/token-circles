@@ -3,12 +3,17 @@
  * "Transfer or more fields" leaves what was entered and comes here, and the form opens with it as
  * a new entry. Run against the real local-first router on fake-indexeddb, as transactionForm.test
  * does, and read back what a save stored.
+ *
+ * Ported from the legacy features/Transactions.tsx to the shipped page
+ * (features/transactionsRedesign), which takes the draft as it is shown and opens its entry
+ * drawer (TransactionDetailDrawer) with it. On a View only profile it opens nothing.
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setCurrentProfile, setPage, setProfiles } from '../../core/appStore'
 import { __resetDataVersionsForTest } from '../../core/dataVersions'
 import { setPeriod } from '../../core/periodStore'
+import { readOnlyReason } from '../../core/profileAccess'
 import { getDB } from '../../core/storage/idb'
 import { removeToast, toasts } from '../../core/toastStore'
 import {
@@ -40,7 +45,10 @@ let dispose: (() => void) | undefined
 
 beforeAll(async () => {
   // Paid here: the page and the router are heavy imports (transactionForm.test.tsx says why).
-  await Promise.all([import('../Transactions'), import('../../core/storage/localApiRouter')])
+  await Promise.all([
+    import('../transactionsRedesign/TransactionsRedesign'),
+    import('../../core/storage/localApiRouter'),
+  ])
 }, 120_000)
 
 beforeEach(async () => {
@@ -134,8 +142,9 @@ afterEach(() => {
 })
 
 async function mountPage(): Promise<void> {
-  const { default: Transactions } = await import('../Transactions')
-  dispose = render(() => <Transactions />, host)
+  const { default: TransactionsRedesign } =
+    await import('../transactionsRedesign/TransactionsRedesign')
+  dispose = render(() => <TransactionsRedesign />, host)
   await vi.waitFor(() => {
     expect(host.querySelectorAll('[data-test-id="transactions-row"]').length).toBeGreaterThan(0)
   })
@@ -147,8 +156,8 @@ function byTestId(id: string): HTMLInputElement {
   return el
 }
 
-const modalOpen = () =>
-  /show/.test(host.querySelector('[data-test-id="tx-modal"]')?.className ?? '')
+/** The drawer is on the page only while it is open. */
+const modalOpen = () => host.querySelector('[data-test-id="tx-modal"]') !== null
 
 async function formOpens(): Promise<void> {
   await vi.waitFor(() => {
@@ -170,7 +179,7 @@ describe('the full form, opened from the quick entry', () => {
     expect(byTestId('tx-amount').value).toBe('42.5')
     expect(byTestId('tx-description').value).toBe('Market run')
     expect(byTestId('tx-date').value).toBe('2026-10-03')
-    expect(byTestId('tx-type-expense').className).toMatch(/active/)
+    expect(byTestId('tx-type-expense').getAttribute('aria-pressed')).toBe('true')
     await vi.waitFor(() => {
       expect(byTestId('tx-category').value).toBe(String(GROCERIES))
       expect(byTestId('tx-account').value).toBe(String(SAVINGS))
@@ -230,5 +239,26 @@ describe('the full form, opened from the quick entry', () => {
     await mountPage()
     await new Promise((r) => setTimeout(r, 50))
     expect(modalOpen()).toBe(false)
+  })
+
+  it('opens nothing on a View only profile, and says why', async () => {
+    // Another household member's profile, shared as View only.
+    const viewOnly = {
+      id: 1,
+      name: 'Me',
+      visibility: 'household_view',
+      is_owner: 0,
+      household_id: 9,
+    }
+    setProfiles([viewOnly, { id: 3, name: 'Sample own' }] as never)
+    setCurrentProfile(viewOnly as never)
+    leaveTransactionDraft(DRAFT)
+    await mountPage()
+    await new Promise((r) => setTimeout(r, 50))
+
+    expect(modalOpen()).toBe(false)
+    expect(readOnlyReason()).not.toBeNull()
+    expect(toasts().map((t) => t.message)).toContain(readOnlyReason())
+    expect(await storedBy('Market run')).toBeUndefined()
   })
 })

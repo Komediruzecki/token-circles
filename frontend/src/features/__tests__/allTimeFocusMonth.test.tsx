@@ -1,42 +1,42 @@
 /**
  * All time runs from 1970-01-01 to today. That start stands in for "everything": nobody means it as
  * a month. The pages that show one month at a time took their month from a range's start, so on All
- * time Dashboard asked for January 1970's cash flow ("No flows for All time yet.") and 1970's
- * spending heatmap, Budgets showed January 1970 with every figure at zero and offered "Copy
- * December 1969 Budgets", and the bill calendar drew January 1970. On All time each one shows this
- * month, the month the range reaches.
+ * time Dashboard asked for January 1970's cash flow and 1970's spending heatmap, Budgets showed
+ * January 1970 with every figure at zero and offered "Copy December 1969 Budgets", and the bill
+ * calendar drew January 1970. On All time each one shows this month, the month the range reaches:
+ * the redesigned Dashboard (features/dashboardRedesign) on Overview and Spending, the redesigned
+ * Budgets (features/budgetsRedesign), and the bill calendar.
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setPage } from '../../core/appStore'
-import { ALL_WIDGET_IDS, WIDGET_STORAGE_KEY } from '../../core/dashboardWidgets'
 import { __resetDataVersionsForTest } from '../../core/dataVersions'
 import { setPeriod } from '../../core/periodStore'
-import { fromPill } from '../../utils/period'
+import { fromPill, MONTH_NAMES_SHORT } from '../../utils/period'
 import type { PageName } from '../../types/models'
 
 const NOW = new Date()
 const YEAR = NOW.getFullYear()
 const MONTH = NOW.getMonth() + 1
 const YEAR_MONTH = `${YEAR}-${String(MONTH).padStart(2, '0')}`
-const LAST_MONTH = new Date(YEAR, MONTH - 2, 1).toLocaleDateString('en-US', {
-  month: 'long',
-  year: 'numeric',
-})
+const THIS_MONTH_LONG = NOW.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
+const LAST_MONTH_SHORT = MONTH_NAMES_SHORT[new Date(YEAR, MONTH - 2, 1).getMonth()]
 
 /** Every read, as the URL the page asked for. */
 let reads: string[] = []
+/** What /api/bills answers: Bills draws its calendars only once it holds a bill. */
+let billRows: unknown[] = []
 const readsOf = (path: string) => reads.filter((url) => url.split('?')[0] === path)
 
 function rawRead(url: string): unknown {
   reads.push(url)
   switch (url.split('?')[0]) {
-    case '/api/analytics/sankey':
-      return { nodes: [], links: [] }
     case '/api/analytics/daily-heatmap':
       return { dates: {} }
     case '/api/budgets/alerts':
       return { alerts: [] }
+    case '/api/bills':
+      return billRows
     case '/api/bills/calendar':
       return {
         year: YEAR,
@@ -91,7 +91,11 @@ const settle = async () => {
   await flush()
 }
 
-const PAGES = ['../Dashboard', '../Budgets', '../BillCalendar']
+const PAGES = [
+  '../dashboardRedesign/DashboardRedesign',
+  '../budgetsRedesign/BudgetsRedesign',
+  '../billsRedesign/BillsRedesign',
+]
 
 beforeAll(async () => {
   for (const module of PAGES) await import(module)
@@ -100,8 +104,8 @@ beforeAll(async () => {
 beforeEach(() => {
   __resetDataVersionsForTest()
   reads = []
-  // Every Dashboard widget on, so the deck's cash flow and heatmap mount.
-  localStorage.setItem(WIDGET_STORAGE_KEY, JSON.stringify({ visibleWidgets: ALL_WIDGET_IDS }))
+  billRows = []
+  history.replaceState(null, '', '#')
   Element.prototype.scrollIntoView = () => {}
   vi.stubGlobal('matchMedia', (query: string) => ({
     matches: false,
@@ -123,7 +127,8 @@ afterEach(() => {
   dispose?.()
   dispose = undefined
   host?.remove()
-  localStorage.removeItem(WIDGET_STORAGE_KEY)
+  localStorage.removeItem('dashboard_focus')
+  history.replaceState(null, '', '#')
   vi.unstubAllGlobals()
 })
 
@@ -140,30 +145,59 @@ function onlyAsked(path: string, url: string) {
   expect(new Set(readsOf(path))).toEqual(new Set([url]))
 }
 
+/** A Dashboard card, by its `data-test-id`. */
+const card = (id: string) => host.querySelector<HTMLElement>(`[data-test-id="${id}"]`)
+
 describe('on All time, a page that shows one month shows this month', () => {
-  it("Dashboard draws this month's cash flow and this year's spending heatmap", async () => {
-    await mountPage('dashboard', '../Dashboard')
-    onlyAsked('/api/analytics/sankey', `/api/analytics/sankey?year=${YEAR}&month=${MONTH}`)
+  it("Dashboard draws this year's spending heatmap on Overview", async () => {
+    localStorage.setItem('dashboard_focus', 'overview')
+    await mountPage('dashboard', '../dashboardRedesign/DashboardRedesign')
     onlyAsked(
       '/api/analytics/daily-heatmap',
       `/api/analytics/daily-heatmap?year=${YEAR}&type=expense`
     )
-    const heatmap = [...host.querySelectorAll('section')].find((s) =>
-      s.querySelector('h3')?.textContent?.includes('Spending heatmap')
+    expect(card('dashboard-year-grid')?.querySelector('h2')?.textContent).toBe(
+      `Spending by day, ${YEAR}`
     )
-    expect(heatmap?.querySelector('header a')?.textContent?.trim()).toBe(`${YEAR} →`)
+    expect(host.textContent).not.toMatch(/19(69|70)/)
+  })
+
+  it("Dashboard shows this month's budgets and calendar on Spending", async () => {
+    localStorage.setItem('dashboard_focus', 'spending')
+    await mountPage('dashboard', '../dashboardRedesign/DashboardRedesign')
+    onlyAsked('/api/budgets/summary', `/api/budgets/summary?year=${YEAR}&month=${MONTH}`)
+    expect(card('spending-monthly-note')?.textContent).toContain(`Showing ${THIS_MONTH_LONG}.`)
+    expect(card('spending-month-calendar')?.querySelector('h2')?.textContent).toBe(THIS_MONTH_LONG)
+    expect(host.textContent).not.toMatch(/19(69|70)/)
   })
 
   it("Budgets shows this month's budgets and copies from last month", async () => {
-    await mountPage('budgets', '../Budgets')
+    await mountPage('budgets', '../budgetsRedesign/BudgetsRedesign')
     onlyAsked('/api/budgets/zero-based', `/api/budgets/zero-based?month=${YEAR_MONTH}`)
-    expect(host.textContent).toContain(`Copy ${LAST_MONTH} Budgets`)
-    expect(host.textContent).toContain(`From ${LAST_MONTH} Expenses`)
+    onlyAsked(
+      '/api/budgets/zero-based/summary',
+      `/api/budgets/zero-based/summary?month=${YEAR_MONTH}`
+    )
+    expect(card('budgets-copy-last')?.textContent?.trim()).toBe(`Copy ${LAST_MONTH_SHORT}`)
     expect(host.textContent).not.toMatch(/19(69|70)/)
   })
 
   it('the bill calendar draws this month', async () => {
-    await mountPage('bills', '../BillCalendar')
+    billRows = [
+      {
+        id: 1,
+        name: 'Sample Rent',
+        amount: 500,
+        due_date: `${YEAR_MONTH}-15`,
+        frequency: 'monthly',
+        category: '',
+        autopay: false,
+        paid: false,
+        type: 'bill',
+        is_active: 1,
+      },
+    ]
+    await mountPage('bills', '../billsRedesign/BillsRedesign')
     onlyAsked('/api/bills/calendar', `/api/bills/calendar?year=${YEAR}&month=${MONTH}`)
   })
 })

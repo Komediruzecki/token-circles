@@ -3,6 +3,10 @@
  * reaches. Chart.js paints it 80% black with no edge: 1.22:1 on an Orbit card, nothing marking
  * where it ends. These check that every chart paints it from the theme's floating pair instead,
  * read off its own canvas, and that nothing in front of Chart.js paints over that.
+ *
+ * The shipped pages draw with components/Chart (Tags) and with the SVG charts in
+ * components/charts, whose tooltip is an element the stylesheet reaches. The legacy ChartWrapper
+ * no longer ships, so its case is gone.
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -28,7 +32,6 @@ const fake = vi.hoisted(() => {
 vi.mock('chart.js/auto', () => ({ default: fake.FakeChart }))
 
 import Chart from '../Chart'
-import ChartWrapper from '../ChartWrapper'
 
 type Scripted = (context: { chart: { canvas: HTMLCanvasElement | null } }) => string
 
@@ -95,16 +98,5 @@ describe('every chart paints its tooltip as a floating surface', () => {
     })
     expect(typeof fake.FakeChart.defaults.plugins.tooltip.backgroundColor).toBe('function')
     expect(typeof fake.FakeChart.defaults.plugins.tooltip.borderColor).toBe('function')
-  })
-
-  it('ChartWrapper installs it too, and its own defaults leave the surface and edge to it', async () => {
-    mount(() => <ChartWrapper type="line" data={DATA} />)
-    await vi.waitFor(() => {
-      expect(fake.FakeChart.configs).toHaveLength(1)
-    })
-    expect(typeof fake.FakeChart.defaults.plugins.tooltip.backgroundColor).toBe('function')
-    const own = fake.FakeChart.configs[0].options?.plugins?.tooltip ?? {}
-    expect(own.backgroundColor).toBeUndefined()
-    expect(own.borderColor).toBeUndefined()
   })
 })

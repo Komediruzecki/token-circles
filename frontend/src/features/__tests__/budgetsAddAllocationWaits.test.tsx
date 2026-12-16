@@ -1,8 +1,10 @@
 /**
  * "Add allocation", the Budgets chip of the add button, pressed before the month has loaded: it
  * waits for the load and then opens the dialog, and never says to add an expense category first
- * to a profile that has one. A load that fails drops it: the page says what went wrong, inside the
- * error boundary every page has in the app.
+ * to a profile that has one. A load that fails drops it: the page says what went wrong in its own
+ * banner (budgets-load-error), and the error boundary every page has in the app stays out of it.
+ *
+ * Runs the Budgets page that ships (budgetsRedesign/BudgetsRedesign.tsx).
  */
 import { ErrorBoundary } from 'solid-js'
 import { render } from 'solid-js/web'
@@ -89,7 +91,7 @@ const dialog = () => document.querySelector('[data-test-id="budgets-allocate-mod
 
 async function pressBeforeTheMonthLoads() {
   setPage('budgets')
-  const { default: Budgets } = await import('../Budgets')
+  const { default: Budgets } = await import('../budgetsRedesign/BudgetsRedesign')
   dispose = render(
     () => (
       <ErrorBoundary fallback={<p data-test-id="page-error">Page Error</p>}>
@@ -134,9 +136,10 @@ describe('Add allocation, pressed before the month has loaded', () => {
     await pressBeforeTheMonthLoads()
     answer.reject(new Error('offline'))
     await vi.waitFor(() => {
-      expect(host.querySelector('[data-test-id="page-error"]')).not.toBeNull()
+      expect(host.querySelector('[data-test-id="budgets-load-error"]')).not.toBeNull()
     })
     await flush()
+    expect(host.querySelector('[data-test-id="page-error"]')).toBeNull()
     expect(showToast).not.toHaveBeenCalled()
     expect(dialog()).toBeNull()
   })

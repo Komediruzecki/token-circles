@@ -1,5 +1,6 @@
 /**
- * Reference data on the Transactions page must follow writes made anywhere else.
+ * Reference data on the Transactions page must follow writes made anywhere else. The page is the
+ * one that ships (TransactionsRedesign); its add/edit form is the transaction detail drawer.
  *
  * THE BUG THIS PINS. The add/edit transaction form's category dropdown was fed by a signal
  * written exactly once, in `onMount`. Pages stay mounted for the whole session (#317), so a
@@ -50,18 +51,24 @@ const createTag = vi.fn(async (name: string, color?: string) => ({
   color: color ?? '#6e9bff',
 }))
 
-vi.mock('../../core/api', async (importOriginal) => ({
-  ...(await importOriginal<Record<string, unknown>>()),
-  api: {
+vi.mock('../../core/api', async (importOriginal) => {
+  const reads: Record<string, unknown> = {
     getTransactions: vi.fn(async () => []),
     getCategories: () => getCategories(),
     getTags: () => getTags(),
     getAccounts: () => getAccounts(),
     createAccount: () => createAccount(),
     createTag: (name: string, color?: string) => createTag(name, color),
-  },
-  apiPut: vi.fn(async () => ({ ok: true })),
-}))
+  }
+  return {
+    ...(await importOriginal<Record<string, unknown>>()),
+    // Anything else the page's children ask the typed client for gets an empty list.
+    api: new Proxy(reads, { get: (target, name: string) => target[name] ?? (async () => []) }),
+    // The open-reviews banner reads through apiGet; no review is open.
+    apiGet: vi.fn(async () => ({ items: [] })),
+    apiPut: vi.fn(async () => ({ ok: true })),
+  }
+})
 
 let host: HTMLDivElement
 let dispose: (() => void) | undefined
@@ -109,7 +116,7 @@ afterEach(() => {
 })
 
 async function mountTransactions() {
-  const { default: Transactions } = await import('../Transactions')
+  const { default: Transactions } = await import('../transactionsRedesign/TransactionsRedesign')
   dispose = render(() => <Transactions />, host)
   await flush()
   await flush()
@@ -117,9 +124,9 @@ async function mountTransactions() {
 }
 
 /**
- * Open the add-transaction form — the surface the bug was reported against. Asserting against the
- * form's own dropdowns rather than the filter bar's is the point: this is the control the user
- * could not find their new category in.
+ * Open the add-transaction drawer: the surface the bug was reported against. Asserting against
+ * the drawer's own dropdowns rather than the filter bar's is the point: this is the control the
+ * user could not find their new category in.
  */
 function openTransactionForm(root: HTMLElement) {
   root.querySelector<HTMLElement>('[data-test-id="add-transaction-btn"]')!.click()
@@ -134,7 +141,7 @@ const optionsOf = (root: HTMLElement, testId: string) =>
     .filter(Boolean)
 
 const offeredCategoryNames = (root: HTMLElement) => optionsOf(root, 'tx-category')
-/** Account options render as "<name> (<balance>)", so match on the name rather than the label. */
+/** Account options render as "<name> (<type>)", so match on the name rather than the label. */
 const offersAccount = (root: HTMLElement, name: string) =>
   optionsOf(root, 'tx-account').some((label) => label.includes(name))
 
@@ -147,48 +154,42 @@ function deferred<T>() {
   return { promise, resolve }
 }
 
+/** The drawer, when it is open. */
+const drawer = (root: HTMLElement) => root.querySelector('[data-test-id="tx-detail-drawer"]')
+
 /**
- * The names a filter-bar dropdown lists: the household's categories or accounts. Opened by its
- * button, read, and closed again.
+ * The names a filter-bar dropdown lists: the household's categories, accounts or tags. Opened by
+ * its button, read off the list it opens in a portal on the document body, and closed again.
  */
-async function filterBarNames(root: HTMLElement, opener: () => HTMLElement): Promise<string[]> {
+async function filterBarNames(root: HTMLElement, testId: string): Promise<string[]> {
+  const opener = () =>
+    root.querySelector<HTMLElement>(`[data-test-id="filter-bar"] [data-test-id="${testId}"]`)!
   opener().click()
   await flush()
-  const names = Array.from(root.querySelectorAll('[data-test-id="filter-bar"] label'))
-    .map((l) => l.textContent?.trim() ?? '')
-    .filter((name) => name !== '' && !name.startsWith('All '))
+  const names = Array.from(
+    document.querySelectorAll<HTMLElement>(
+      `[data-test-id="${testId}-popover"] [role="option"]:not([data-test-id="${testId}-option-all"])`
+    )
+  )
+    .map((o) => o.dataset.optionLabel ?? '')
+    .filter((name) => name !== '')
   opener().click()
   await flush()
   return names
 }
-const filterBarCategories = (root: HTMLElement) =>
-  filterBarNames(root, () =>
-    root.querySelector<HTMLElement>('[data-test-id="transactions-filter-category"]')!
-  )
-const filterBarAccounts = (root: HTMLElement) =>
-  filterBarNames(root, () =>
-    Array.from(root.querySelectorAll<HTMLElement>('[data-test-id="filter-bar"] button')).find((b) =>
-      b.textContent?.includes('All Accounts')
-    )!
-  )
-const filterBarTags = (root: HTMLElement) =>
-  filterBarNames(root, () =>
-    Array.from(root.querySelectorAll<HTMLElement>('[data-test-id="filter-bar"] button')).find(
-      (b) => b.textContent?.includes('All Tags') || b.textContent?.includes('Selected')
-    )!
-  )
+const filterBarCategories = (root: HTMLElement) => filterBarNames(root, 'filter-category')
+const filterBarAccounts = (root: HTMLElement) => filterBarNames(root, 'filter-account')
+const filterBarTags = (root: HTMLElement) => filterBarNames(root, 'filter-tag')
 
-/** The label of the filter bar's tag dropdown: "All Tags", or how many are picked. */
+/** The label of the filter bar's tag dropdown: "All tags", or how many are picked. */
 const tagFilterLabel = (root: HTMLElement) =>
-  Array.from(root.querySelectorAll<HTMLElement>('[data-test-id="filter-bar"] button'))
-    .map((b) => b.textContent?.trim() ?? '')
-    .find((text) => text === 'All Tags' || text.endsWith(' Selected'))
+  root
+    .querySelector<HTMLElement>('[data-test-id="filter-bar"] [data-test-id="filter-tag"]')
+    ?.textContent?.trim()
 
-/** The tags the add form offers to put on the new entry, by name. */
+/** The tags the add drawer offers to put on the new entry, by name. */
 async function formOffersTags(root: HTMLElement): Promise<string[]> {
   openTransactionForm(root)
-  await flush()
-  root.querySelector<HTMLElement>('[data-test-id="tx-advanced-toggle"]')!.click()
   await flush()
   return Array.from(root.querySelectorAll('[data-test-id="tx-tag-options"] button')).map(
     (b) => b.getAttribute('aria-label')?.replace('Add tag ', '') ?? ''
@@ -340,9 +341,7 @@ describe('Transactions reference data', () => {
     expect(getCategories).toHaveBeenCalledTimes(2)
     expect(getAccounts).toHaveBeenCalledTimes(2)
     expect(await filterBarCategories(root)).toEqual([])
-    expect(root.querySelector('[data-test-id="filter-bar"]')!.textContent).not.toContain(
-      'All Accounts'
-    )
+    expect(await filterBarAccounts(root)).toEqual([])
   })
 
   it('does not refetch while the page is hidden, and flushes once when it is shown again', async () => {
@@ -455,9 +454,7 @@ describe('a new entry opened before the accounts are in', () => {
 
     expect(root.querySelector('[data-test-id="tx-account-loading"]')).not.toBeNull()
     expect(root.querySelector('[data-test-id="tx-create-cash-account"]')).toBeNull()
-    expect(root.querySelector('[data-test-id="tx-modal"]')!.textContent).not.toContain(
-      'No accounts yet'
-    )
+    expect(drawer(root)!.textContent).not.toContain('No accounts yet')
 
     // In, and there are none: now the shortcut is the right offer.
     slow.resolve([])
@@ -496,7 +493,7 @@ describe('a new entry opened before the accounts are in', () => {
     await flush()
 
     const failed = root.querySelector<HTMLElement>('[data-test-id="tx-accounts-failed"]')
-    expect(failed?.textContent).toContain("Accounts didn't load.")
+    expect(failed?.textContent).toContain('Accounts did not load.')
     expect(root.querySelector('[data-test-id="tx-account-loading"]')).toBeNull()
     expect(root.querySelector('[data-test-id="tx-create-cash-account"]')).toBeNull()
 
@@ -613,13 +610,14 @@ describe('a new entry opened before the accounts are in', () => {
     await flush()
     await flush()
 
-    // A switch closes the form, and names what it lost: here, nothing.
+    expect(drawer(root)).not.toBeNull()
+    // A switch closes the drawer, and names what it lost: here, nothing.
     localStorage.setItem('currentProfileId', '2')
     bumpProfileVersion()
     await flush()
     await flush()
 
-    expect(root.querySelector('[data-test-id="tx-modal"]')!.className).not.toContain('show')
+    expect(drawer(root)).toBeNull()
     expect(toasts().map((t) => t.message)).toEqual([])
   })
 })
@@ -695,19 +693,17 @@ describe('the tag list', () => {
       await flush()
 
       expect(getTags).toHaveBeenCalledTimes(2)
-      expect(tagFilterLabel(root)).toBe('All Tags')
+      expect(tagFilterLabel(root)).toBe('All tags')
     } finally {
       window.location.hash = ''
     }
   })
 
-  it('offers a tag made from the form at once, before the list reloads', async () => {
+  it('offers a tag made from the drawer at once, before the list reloads', async () => {
     const root = await mountTransactions()
     const slow = deferred<Tg[]>()
     getTags.mockImplementationOnce(() => slow.promise)
     openTransactionForm(root)
-    await flush()
-    root.querySelector<HTMLElement>('[data-test-id="tx-advanced-toggle"]')!.click()
     await flush()
     const box = root.querySelector<HTMLInputElement>('[data-test-id="tx-tag-new-input"]')!
     box.value = 'Garden'

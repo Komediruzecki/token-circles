@@ -1,42 +1,73 @@
 /**
- * Category and tag colours are stored WITH their `#`, and four places added a second one.
+ * Category and tag colours are stored WITH their `#`, and four places once added a second one.
  *
  * Every write path keeps the hash: the column defaults are `'#6b7280'`
  * (`worker/migrations/0001_init.sql`), the seeded categories are `'#22C55E'`, `'#F97316'` and so
  * on (`worker/src/profileData.ts`), the local handler writes `'#6e9bff'`, and the pickers are
- * `<input type="color">`, which can only produce `#rrggbb`. Nothing anywhere strips it — and the
- * places that render these colours correctly, `Tags.tsx` and `BulkActionBar.tsx`, pass the stored
- * value straight through.
+ * `<input type="color">`, which can only produce `#rrggbb`. Nothing anywhere strips it.
  *
  * So `` `#${tag.color}` `` built `##6e9bff`. The CSS parser rejects it and the assignment is
  * dropped silently, leaving the element with no background at all. That is invisible in a diff and
- * nearly invisible on screen too — until you notice what it does to `.tag`, which sets
- * `color: #fff` and nothing else: a tag chip on a transaction row was white text on the table's
- * own background.
+ * nearly invisible on screen too: a tag on a transaction row lost its colour.
  *
- * This assertion reads the colour back off the DOM, because that is the layer the bug lives in:
- * the markup is right, the value is right, and only the browser's rejection of `##` shows it. The
- * other three sites are 10x10 dots with no colour of their own, so they simply stopped being
- * there; they are covered by the source scan in src/__tests__/storedColourHash.test.ts.
+ * This assertion reads the colour back off the DOM of the page that ships (TransactionsRedesign,
+ * whose rows show each tag with a coloured dot), because that is the layer the bug lives in: the
+ * markup is right, the value is right, and only the browser's rejection of `##` shows it. The other
+ * sites are covered by the source scan in src/__tests__/storedColourHash.test.ts.
  */
 import { render } from 'solid-js/web'
-import { afterEach, describe, expect, it } from 'vitest'
-import TransactionTable from '../TransactionTable'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { api } from '../../core/api'
+import { setCurrentProfile, setPage, setProfiles } from '../../core/appStore'
+import { __resetDataVersionsForTest } from '../../core/dataVersions'
+import { setPeriod } from '../../core/periodStore'
+import TransactionsRedesign from '../../features/transactionsRedesign/TransactionsRedesign'
 import type { Transaction } from '../../types/models'
 
 let host: HTMLDivElement
-let dispose: () => void
+let dispose: (() => void) | undefined
+
+beforeEach(() => {
+  localStorage.clear()
+  localStorage.setItem('currentProfileId', '1')
+  localStorage.setItem('localCurrency', 'EUR')
+  __resetDataVersionsForTest()
+  setProfiles([{ id: 1, name: 'Sample Personal', created_at: '2026-01-01' }] as never)
+  setCurrentProfile({ id: 1, name: 'Sample Personal', created_at: '2026-01-01' } as never)
+  setPeriod({ mode: 'range', year: 2026, preset: 'all' })
+  setPage('transactions')
+  Element.prototype.scrollIntoView = () => {}
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: false,
+    media: query,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    addListener: () => {},
+    removeListener: () => {},
+    onchange: null,
+    dispatchEvent: () => false,
+  }))
+  vi.spyOn(api, 'getCategories').mockResolvedValue([])
+  vi.spyOn(api, 'getAccounts').mockResolvedValue([])
+  vi.spyOn(api, 'getTags').mockResolvedValue([])
+  vi.spyOn(api, 'getRecurring').mockResolvedValue([])
+})
 
 afterEach(() => {
   dispose?.()
+  dispose = undefined
   host?.remove()
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+  setCurrentProfile(null)
+  setProfiles([])
 })
 
 function taggedRow(color: string): Transaction {
   return {
     id: 1,
     profile_id: 1,
-    description: 'Row 1',
+    description: 'Sample row',
     type: 'expense',
     amount: 10,
     amount_local: 10,
@@ -45,6 +76,7 @@ function taggedRow(color: string): Transaction {
     date: '2026-01-01',
     account_id: null,
     transfer_account_id: null,
+    category_id: null,
     category_name: null,
     category_color: null,
     reconciled: false,
@@ -52,56 +84,50 @@ function taggedRow(color: string): Transaction {
   } as unknown as Transaction
 }
 
-function mountTable(color: string): void {
+async function mountList(color: string) {
+  vi.spyOn(api, 'getTransactions').mockResolvedValue([taggedRow(color)])
   host = document.createElement('div')
   document.body.appendChild(host)
-  dispose = render(
-    () => (
-      <TransactionTable
-        transactions={[taggedRow(color)]}
-        selectedTransactions={[]}
-        onSelectionChange={() => {}}
-        activeProfileId={1}
-      />
-    ),
-    host
-  )
+  dispose = render(() => <TransactionsRedesign />, host)
+  await vi.waitFor(() => {
+    expect(host.querySelector('[data-test-id="transactions-row"]')).not.toBeNull()
+  })
 }
 
-/** The chip itself, not the `.tags` wrapper around it. */
-function chip(): HTMLElement {
-  const found = Array.from(host.querySelectorAll<HTMLElement>('span[class]')).find((el) =>
-    /(^|\s|_)tag_/.test(el.className)
+/** The tag's coloured dot on the row, beside the tag's name. */
+function tagDot(): HTMLElement {
+  const cell = host.querySelector('[data-test-id="transactions-cell-description"]')!
+  const found = Array.from(cell.querySelectorAll<HTMLElement>('span[aria-hidden="true"]')).find(
+    (el) => el.parentElement?.textContent?.trim() === 'Company'
   )
-  expect(found, 'the tag chip should render').toBeTruthy()
+  expect(found, 'the tag on the row should render with its dot').toBeTruthy()
   return found!
 }
 
+const painted = (el: HTMLElement) => el.style.background || el.style.backgroundColor
+
 describe('a stored colour reaches the DOM as it was stored', () => {
-  it('paints the tag chip on a transaction row', () => {
-    mountTable('#6e9bff')
-    // Not "some colour": the one the tag was given. `##6e9bff` leaves the background unset, and
-    // the chip's own `color: #fff` then renders white on the table background.
+  it('paints the tag on a transaction row', async () => {
+    await mountList('#6e9bff')
+    // Not "some colour": the one the tag was given. `##6e9bff` leaves the background unset.
     //
-    // Asserting the attribute does not contain `##` would be worthless here — an invalid
+    // Asserting the attribute does not contain `##` would be worthless here: an invalid
     // declaration is dropped outright, so the attribute is empty either way and the check passes
     // with the bug present. The colour has to be read back.
-    const painted = chip().style.background || chip().style.backgroundColor
-    expect(painted).not.toBe('')
-    expect(painted.replace(/\s/g, '').toLowerCase()).toContain('rgb(110,155,255)')
+    expect(painted(tagDot())).not.toBe('')
+    expect(painted(tagDot()).replace(/\s/g, '').toLowerCase()).toContain('rgb(110,155,255)')
   })
 
-  it('keeps working for a colour written in upper case', () => {
+  it('keeps working for a colour written in upper case', async () => {
     // The seeded categories are upper case (`#F97316`), so the parser has to accept those too.
-    mountTable('#F97316')
-    expect(chip().style.background || chip().style.backgroundColor).not.toBe('')
+    await mountList('#F97316')
+    expect(painted(tagDot()).replace(/\s/g, '').toLowerCase()).toContain('rgb(249,115,22)')
   })
 
-  it('still paints a chip whose tag has no colour at all', () => {
-    // The column is nullable, and an unpainted chip is the same invisible white-on-white the
-    // double hash produced. The fallback is the column's own default rather than var(--primary),
-    // which the chip's white label only reaches 2.7:1 against in the dark theme.
-    mountTable(null as unknown as string)
-    expect(chip().style.background || chip().style.backgroundColor).not.toBe('')
+  it('still paints a tag that has no colour at all', async () => {
+    // The column is nullable, and an unpainted dot is the same invisible tag the double hash
+    // produced. The shipped page falls back to the theme's primary colour.
+    await mountList(null as unknown as string)
+    expect(painted(tagDot())).not.toBe('')
   })
 })

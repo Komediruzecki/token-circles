@@ -1,14 +1,15 @@
 /**
- * The Dashboard's Upcoming Bills card says when each bill falls due next.
+ * The Dashboard's Upcoming card says when each bill falls due next.
  *
  * It said "Due {date} • Due in {daysUntil(date)}", and daysUntil already said "Due in", so a bill
  * read "Due in Due in 12 days". The date was due_date, the first one the bill was saved with, which
  * never moves: in October a bill first due in August read "Due Aug 20, 2026 • Due in 49 days
- * overdue". Both runtimes answer next_due_date (shared/billSchedule.ts); the card says that one.
+ * overdue". Both runtimes answer next_due_date (shared/billSchedule.ts); the redesigned
+ * Dashboard's Upcoming card (features/dashboardRedesign) says that one, soonest first.
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ALL_WIDGET_IDS, WIDGET_STORAGE_KEY } from '../../core/dashboardWidgets'
+import { setPage } from '../../core/appStore'
 import { __resetDataVersionsForTest } from '../../core/dataVersions'
 import { setPeriod } from '../../core/periodStore'
 
@@ -33,6 +34,8 @@ const upcomingBills = [
   },
 ]
 
+vi.mock('../../core/guidance', () => ({ useGuidance: () => () => null, takeAnswers: vi.fn() }))
+
 vi.mock('../../core/api', async (importOriginal) => {
   const original = await importOriginal<Record<string, unknown>>()
   const empty = async () => []
@@ -40,7 +43,6 @@ vi.mock('../../core/api', async (importOriginal) => {
     ...original,
     apiGet: vi.fn(async (url: string) => {
       const path = url.split('?')[0]
-      if (path === '/api/analytics/sankey') return { nodes: [], links: [] }
       if (path === '/api/analytics/daily-heatmap') return { dates: {} }
       if (path === '/api/budgets/alerts') return { alerts: [] }
       return []
@@ -76,15 +78,14 @@ let host: HTMLDivElement
 let dispose: (() => void) | undefined
 
 beforeAll(async () => {
-  await import('../Dashboard')
+  await import('../dashboardRedesign/DashboardRedesign')
 }, 60_000)
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(new Date(2026, 9, 8, 12))
   __resetDataVersionsForTest()
-  localStorage.setItem(WIDGET_STORAGE_KEY, JSON.stringify({ visibleWidgets: ALL_WIDGET_IDS }))
-  localStorage.setItem('dashboard_showMore', '1')
+  history.replaceState(null, '', '#dashboard')
   Element.prototype.scrollIntoView = () => {}
   vi.stubGlobal('matchMedia', (query: string) => ({
     matches: false,
@@ -105,23 +106,30 @@ afterEach(() => {
   dispose?.()
   dispose = undefined
   host.remove()
-  localStorage.removeItem(WIDGET_STORAGE_KEY)
-  localStorage.removeItem('dashboard_showMore')
+  history.replaceState(null, '', '#')
   vi.useRealTimers()
   vi.unstubAllGlobals()
 })
 
-describe("the Dashboard's Upcoming Bills", () => {
-  it('says when each bill falls due next, once', async () => {
-    const { default: Dashboard } = await import('../Dashboard')
+/** The Upcoming card, by its heading. */
+const upcoming = () =>
+  [...host.querySelectorAll('section')].find(
+    (s) => s.querySelector('h2')?.textContent?.trim() === 'Upcoming'
+  )
+
+describe("the Dashboard's Upcoming card", () => {
+  it('says when each bill falls due next, once, soonest first', async () => {
+    setPage('dashboard')
+    const { default: Dashboard } = await import('../dashboardRedesign/DashboardRedesign')
     dispose = render(() => <Dashboard />, host)
 
     await vi.waitFor(() => {
-      expect(host.textContent).toContain('Upcoming Bills')
-      expect(host.textContent).toContain('20 Oct 2026 • Due in 12 days')
+      expect(upcoming()?.textContent).toContain('20 Oct 2026 · Due in 12 days')
     })
-    expect(host.textContent).toContain('8 Oct 2026 • Due today')
-    expect(host.textContent).not.toContain('Due in Due in')
-    expect(host.textContent).not.toContain('20 Aug')
+    const card = upcoming()!
+    expect(card.textContent).toContain('8 Oct 2026 · Due today')
+    expect(card.textContent).not.toContain('Due in Due in')
+    expect(card.textContent).not.toContain('20 Aug')
+    expect(card.textContent!.indexOf('Rent')).toBeLessThan(card.textContent!.indexOf('Power'))
   })
 })

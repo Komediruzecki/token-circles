@@ -1,12 +1,14 @@
 /**
- * The heatmap's tooltip renders at the end of the page, outside the deck that re-grounds Analytics
- * in graphite. It took its colours from where it rendered, so over the deck it painted Orbit's navy
- * floating pair instead of the deck's (19 Nov). It now carries the theme scope its chart sits in, as
- * InfoTip's panel does, in a wrapper that draws no box of its own.
+ * The heatmap's tooltip takes its colours from the theme scope its chart sits in.
+ *
+ * The legacy heatmap rendered its tooltip at the end of the page, outside the deck that re-grounds
+ * a page in graphite, so over the deck it painted Orbit's navy floating pair instead of the deck's
+ * (19 Nov). The heatmap that ships (components/charts/HeatGrid.tsx) draws its tooltip inside its
+ * own chart frame, so whatever scope the chart sits in reaches it, and it goes with the chart.
  */
 import { render } from 'solid-js/web'
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import D3HeatmapChart from '../D3HeatmapChart'
+import { afterEach, describe, expect, it } from 'vitest'
+import { HeatGrid } from '../charts'
 
 let host: HTMLDivElement | undefined
 let dispose: (() => void) | undefined
@@ -15,67 +17,50 @@ afterEach(() => {
   dispose?.()
   dispose = undefined
   host?.remove()
-  vi.unstubAllGlobals()
 })
 
-const mountIn = (scope?: string) => {
-  // The chart re-renders on resize; jsdom has no ResizeObserver.
-  vi.stubGlobal(
-    'ResizeObserver',
-    class {
-      observe() {}
-      unobserve() {}
-      disconnect() {}
-    }
-  )
+const tooltips = () => document.querySelectorAll('[data-test-id="svg-chart-tooltip"]')
+
+/** Mounts a year heatmap in `scope` and hovers 14 March. Returns the tooltip it shows. */
+const hoverIn = (scope?: string): HTMLElement => {
   host = document.createElement('div')
   if (scope) host.className = scope
   document.body.appendChild(host)
   dispose = render(
-    () => <D3HeatmapChart data={new Map([['2026-03-14', 12.5]])} year={2026} type="expense" />,
+    () => (
+      <HeatGrid
+        sentence="Daily spending heatmap for 2026"
+        mode="year"
+        year={2026}
+        today="2026-12-31"
+        days={[{ date: '2026-03-14', amount: 12.5 }]}
+      />
+    ),
     host
   )
-  const tooltip = document.getElementById('heatmap-tooltip')
-  expect(tooltip, 'the chart made no tooltip').not.toBeNull()
+  const cell = host.querySelector('[data-date="2026-03-14"]')
+  expect(cell, 'no cell for 14 March').not.toBeNull()
+  cell!.dispatchEvent(new MouseEvent('mouseenter'))
+  const tooltip = document.querySelector<HTMLElement>('[data-test-id="svg-chart-tooltip"]')
+  expect(tooltip, 'hovering the day showed no tooltip').not.toBeNull()
   return tooltip!
 }
 
-const wrappers = () =>
-  [...document.body.children].filter((el) => (el as HTMLElement).style.display === 'contents')
-
 describe("the heatmap's tooltip", () => {
-  it("wears the deck's scope, so on Analytics it paints the deck's own pair", () => {
-    const tooltip = mountIn('instrument-deck')
-    expect(host!.contains(tooltip)).toBe(false)
-    const scope = tooltip.closest('.instrument-deck')
-    expect(scope).not.toBeNull()
-    expect(scope).not.toBe(host)
-    // The scope carries tokens only, so the deck's background and radius never paint around it.
-    expect((scope as HTMLElement).style.display).toBe('contents')
+  it("wears the deck's scope, so on a deck it paints the deck's own pair", () => {
+    const tooltip = hoverIn('instrument-deck')
+    expect(host!.contains(tooltip)).toBe(true)
+    expect(tooltip.closest('.instrument-deck')).toBe(host)
   })
 
   it('takes no scope when its chart sits in none', () => {
-    expect(mountIn().closest('.instrument-deck')).toBeNull()
+    expect(hoverIn().closest('.instrument-deck')).toBeNull()
   })
 
   it('leaves nothing behind when the chart goes', () => {
-    mountIn('instrument-deck')
+    hoverIn('instrument-deck')
     dispose!()
     dispose = undefined
-    expect(document.getElementById('heatmap-tooltip')).toBeNull()
-    expect(wrappers()).toEqual([])
-  })
-
-  it('leaves nothing behind when the chart goes while a render still waits for d3', async () => {
-    // The chart loads d3 the first time it draws. A render still waiting for it came back after
-    // the chart had gone and put up a new tooltip, which nothing removed. The full suite caught one
-    // on 26 Nov, when d3 happened to arrive between two cases.
-    mountIn('instrument-deck')
-    dispose!()
-    dispose = undefined
-    await vi.dynamicImportSettled()
-    await new Promise((r) => setTimeout(r, 0))
-    expect(document.getElementById('heatmap-tooltip')).toBeNull()
-    expect(wrappers()).toEqual([])
+    expect(tooltips()).toHaveLength(0)
   })
 })

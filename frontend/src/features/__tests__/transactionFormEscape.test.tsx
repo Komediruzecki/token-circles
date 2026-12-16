@@ -2,6 +2,10 @@
  * Escape shuts Transactions' entry form, as its Cancel does, and focus goes back to the button
  * that opened it.
  *
+ * Ported from the legacy features/Transactions.tsx to the shipped page
+ * (features/transactionsRedesign): its entry form is TransactionDetailDrawer, put on the page as
+ * it opens and taken off as it shuts, with Escape and focus return through utils/dialogFocus.
+ *
  * Found in review on 19 Nov 2026 and reproduced the same day: with the form open from "Add
  * transaction", one Escape and then a second left it open, with focus on the add button behind
  * it and with focus in its amount or its description. The form had no Escape at all. It stays on
@@ -40,7 +44,7 @@ let host: HTMLDivElement
 let dispose: (() => void) | undefined
 
 beforeAll(async () => {
-  await import('../Transactions')
+  await import('../transactionsRedesign/TransactionsRedesign')
 }, 120_000)
 
 beforeEach(async () => {
@@ -64,8 +68,9 @@ beforeEach(async () => {
   setPeriod({ mode: 'range', year: 2026, preset: 'all' })
   host = document.createElement('div')
   document.body.appendChild(host)
-  const { default: Transactions } = await import('../Transactions')
-  dispose = render(() => <Transactions />, host)
+  const { default: TransactionsRedesign } =
+    await import('../transactionsRedesign/TransactionsRedesign')
+  dispose = render(() => <TransactionsRedesign />, host)
   await settle()
 })
 
@@ -81,13 +86,10 @@ afterEach(() => {
 })
 
 const addButton = () => host.querySelector<HTMLElement>('[data-test-id="add-transaction-btn"]')!
-const formIsOpen = () =>
-  host.querySelector<HTMLElement>('[data-test-id="tx-modal"]')!.className.includes('show')
+/** The drawer is on the page only while it is open. */
+const formIsOpen = () => host.querySelector('[data-test-id="tx-modal"]') !== null
 
 async function openFromTheAddButton() {
-  // jsdom lays nothing out. In a browser the form has a box while it is open, and none when shut.
-  const form = host.querySelector<HTMLElement>('[data-test-id="tx-modal"]')!
-  form.getClientRects = () => (formIsOpen() ? [{}] : []) as unknown as DOMRectList
   addButton().focus()
   addButton().click()
   await settle()
@@ -289,10 +291,10 @@ describe('the receipt viewer', () => {
     chip.focus()
     chip.click()
     await settle()
-    const viewer = host.querySelector('[role="dialog"][aria-labelledby="receipt-modal-heading"]')!
+    const viewer = host.querySelector('[role="dialog"][aria-labelledby="receipt-viewer-heading"]')!
     expect(viewer.contains(document.activeElement)).toBe(true)
 
-    viewer.querySelector<HTMLButtonElement>('button[aria-label="Close modal"]')!.click()
+    viewer.querySelector<HTMLButtonElement>('button[aria-label="Close receipt viewer"]')!.click()
     await settle()
     expect(host.querySelector('[data-test-id="receipt-modal"]')).toBeNull()
     expect(document.activeElement).toBe(chip)

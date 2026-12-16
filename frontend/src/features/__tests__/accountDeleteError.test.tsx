@@ -1,3 +1,8 @@
+/**
+ * Deleting an account the runtime refuses, on the page that ships
+ * (accountsRedesign/AccountsRedesign.tsx), where the delete sits in the account's detail drawer.
+ * A 409 says the runtime's reason in the error toast; any other failure says the page's own words.
+ */
 import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../../core/apiError'
@@ -89,69 +94,42 @@ afterEach(() => {
 const REFUSAL_REASON =
   'This account has transactions. Move them to another account or delete them first.'
 
+/** Open the account's drawer and delete it; the confirmation answers yes. */
+async function deleteFromDrawer(): Promise<void> {
+  const { default: AccountsRedesign } = await import('../accountsRedesign/AccountsRedesign')
+  dispose = render(() => <AccountsRedesign />, host)
+
+  const openBtn = await vi.waitFor(() => {
+    const btn = host.querySelector<HTMLButtonElement>('[data-test-id="account-name"]')
+    expect(btn).not.toBeNull()
+    return btn!
+  })
+  openBtn.click()
+
+  const deleteBtn = await vi.waitFor(() => {
+    const btn = host.querySelector<HTMLButtonElement>('[data-test-id="account-delete-btn"]')
+    expect(btn).not.toBeNull()
+    return btn!
+  })
+  deleteBtn.click()
+
+  await vi.waitFor(() => {
+    expect(mockShowToast).toHaveBeenCalled()
+  })
+}
+
 describe('account deletion 409 refusal message', () => {
-  it('Accounts.tsx shows the 409 server reason in the error toast instead of the generic fallback', async () => {
-    mockApiDelete.mockRejectedValueOnce(new ApiError(409, REFUSAL_REASON))
-    const { default: Accounts } = await import('../Accounts')
-    dispose = render(() => <Accounts />, host)
-
-    const deleteBtn = await vi.waitFor(() => {
-      const btn = host.querySelector<HTMLButtonElement>(
-        '[data-test-id="account-delete-btn"] button'
-      )
-      expect(btn).not.toBeNull()
-      return btn!
-    })
-    deleteBtn.click()
-
-    await vi.waitFor(() => {
-      expect(mockShowToast).toHaveBeenCalled()
-    })
-    expect(mockShowToast).toHaveBeenCalledWith(REFUSAL_REASON, 'error')
-  })
-
-  it('Accounts.tsx falls back to the generic message for non-ApiError failures', async () => {
-    mockApiDelete.mockRejectedValueOnce(new Error('TypeError: boom'))
-    const { default: Accounts } = await import('../Accounts')
-    dispose = render(() => <Accounts />, host)
-
-    const deleteBtn = await vi.waitFor(() => {
-      const btn = host.querySelector<HTMLButtonElement>(
-        '[data-test-id="account-delete-btn"] button'
-      )
-      expect(btn).not.toBeNull()
-      return btn!
-    })
-    deleteBtn.click()
-
-    await vi.waitFor(() => {
-      expect(mockShowToast).toHaveBeenCalled()
-    })
-    expect(mockShowToast).toHaveBeenCalledWith('Failed to delete account', 'error')
-  })
-
   it('AccountsRedesign.tsx shows the 409 server reason in the error toast', async () => {
     mockApiDelete.mockRejectedValueOnce(new ApiError(409, REFUSAL_REASON))
-    const { default: AccountsRedesign } = await import('../accountsRedesign/AccountsRedesign')
-    dispose = render(() => <AccountsRedesign />, host)
-
-    const openBtn = await vi.waitFor(() => {
-      const btn = host.querySelector<HTMLButtonElement>('[data-test-id="account-name"]')
-      expect(btn).not.toBeNull()
-      return btn!
-    })
-    openBtn.click()
-
-    const deleteBtn = await vi.waitFor(() => {
-      const btn = host.querySelector<HTMLButtonElement>('[data-test-id="account-delete-btn"]')
-      expect(btn).not.toBeNull()
-      return btn!
-    })
-    deleteBtn.click()
-
-    await vi.waitFor(() => {
-      expect(mockShowToast).toHaveBeenCalled()
-    })
+    await deleteFromDrawer()
     expect(mockShowToast).toHaveBeenCalledWith(REFUSAL_REASON, 'error')
+    expect(mockShowConfirm).toHaveBeenCalledTimes(1)
+  })
+
+  it('AccountsRedesign.tsx falls back to its own words for non-ApiError failures', async () => {
+    mockApiDelete.mockRejectedValueOnce(new Error('TypeError: boom'))
+    await deleteFromDrawer()
+    expect(mockShowToast).toHaveBeenCalledWith("Couldn't delete that account.", 'error')
+    expect(mockShowToast).not.toHaveBeenCalledWith('TypeError: boom', 'error')
   })
 })
