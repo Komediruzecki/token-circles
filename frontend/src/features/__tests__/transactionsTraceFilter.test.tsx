@@ -1,3 +1,12 @@
+/**
+ * A Trace deep link (`#transactions?from=..&to=..&type=..&categoryId=..&trace=<label>`) filters
+ * the Transactions list to what the trace counted, with a banner naming it, without moving the
+ * app's period; Clear on the banner drops the trace's filters.
+ *
+ * Ported from the legacy features/Transactions.tsx to the shipped page
+ * (features/transactionsRedesign/TransactionsRedesign.tsx), run against the real local-first
+ * router on fake-indexeddb.
+ */
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setPage } from '../../core/appStore'
@@ -5,7 +14,7 @@ import { period as globalPeriod, setPeriod } from '../../core/periodStore'
 import { getDB } from '../../core/storage/idb'
 import { removeToast, toasts } from '../../core/toastStore'
 import { monthPeriod } from '../../utils/period'
-import Transactions from '../Transactions'
+import TransactionsRedesign from '../transactionsRedesign/TransactionsRedesign'
 
 let host: HTMLDivElement
 let dispose: (() => void) | undefined
@@ -127,7 +136,7 @@ describe('Transactions trace deep-link banner and filter reset', () => {
     window.location.hash =
       '#transactions?from=2026-03-01&to=2026-03-31&type=expense&categoryId=10&trace=Groceries'
     setPage('transactions')
-    dispose = render(() => <Transactions />, host)
+    dispose = render(() => <TransactionsRedesign />, host)
 
     await vi.waitFor(() => {
       const banner = host.querySelector('[data-test-id="transactions-trace-banner"]')

@@ -15,7 +15,13 @@ import { describe, expect, it } from 'vitest'
 import { ACCOUNT_TYPES } from '../../../shared/accountSchema'
 import { IMPORT_ACCOUNT_TYPES } from '../features/import/accountTypeChoices'
 
-const ACCOUNTS = join(import.meta.dirname, '..', 'features', 'Accounts.tsx')
+const ACCOUNTS = join(
+  import.meta.dirname,
+  '..',
+  'features',
+  'accountsRedesign',
+  'AccountsRedesign.tsx'
+)
 const ACCOUNT_SELECT = join(import.meta.dirname, '..', 'components', 'AccountSelect.tsx')
 const MAPPING = join(import.meta.dirname, '..', 'features', 'import', 'ImportMappingStep.tsx')
 const WIZARD = join(import.meta.dirname, '..', 'components', 'onboarding', 'OnboardingWizard.tsx')

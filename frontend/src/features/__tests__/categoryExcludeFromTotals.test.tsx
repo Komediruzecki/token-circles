@@ -1,9 +1,8 @@
 /**
- * End-to-end local-first UI test for Plan B:
- * - Creating and editing a category with "Exclude from totals & charts" on Categories page.
- * - Badge visibility on category cards.
- * - Dashboard KPI card excludes flagged categories by default and updates on 1-click toggle
- *   inside the <DataScopeInfo /> popover.
+ * End-to-end local-first UI test for Plan B, on the Categories page that ships
+ * (categoriesRedesign/CategoriesRedesign.tsx):
+ * - Creating and editing a category with "Exclude from totals & charts".
+ * - Badge visibility on category rows, and the Excluded count in the page's summary strip.
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -11,7 +10,7 @@ import { setPage } from '../../core/appStore'
 import { pageAdds } from '../../core/pageAddsRegistry'
 import { getDB } from '../../core/storage/idb'
 import { removeToast, toasts } from '../../core/toastStore'
-import Categories from '../Categories'
+import Categories from '../categoriesRedesign/CategoriesRedesign'
 
 vi.mock('../../components/Chart', () => ({ default: () => null }))
 
@@ -52,6 +51,12 @@ afterEach(() => {
   for (const t of [...toasts()]) removeToast(t.id)
 })
 
+/** The number under "Excluded" in the summary strip. */
+const excludedCount = () =>
+  Array.from(host.querySelectorAll<HTMLElement>('[data-test-id="categories-kpi-strip"] > div'))
+    .find((cell) => cell.firstElementChild?.textContent?.trim() === 'Excluded')
+    ?.children[1]?.textContent?.trim()
+
 describe('Categories page exclude_from_totals toggle', () => {
   it('creates an excluded category, displays its badge, and toggles it off on edit', async () => {
     setPage('categories')
@@ -90,6 +95,7 @@ describe('Categories page exclude_from_totals toggle', () => {
         'Excluded from totals'
       )
     })
+    expect(excludedCount()).toBe('1')
 
     // Edit Borrowed and untick exclude_from_totals
     const editBtn = host.querySelector<HTMLButtonElement>('button[aria-label="Edit Borrowed"]')!
@@ -114,5 +120,6 @@ describe('Categories page exclude_from_totals toggle', () => {
     await vi.waitFor(() => {
       expect(host.querySelector('[data-test-id="category-excluded-badge"]')).toBeNull()
     })
+    expect(excludedCount()).toBe('0')
   })
 })

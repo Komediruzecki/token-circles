@@ -3,6 +3,10 @@
  * keeps a record, so the next import skips it and Import again on the Import page lets it back in;
  * a row typed in the app keeps nothing. Driven through the real page, the dialog's own arguments
  * read back. Every name and amount is invented.
+ *
+ * Ported from the legacy features/Transactions.tsx to the shipped page
+ * (features/transactionsRedesign): a single row is deleted from its detail drawer's Delete
+ * (TransactionDetailDrawer), a selection from the bulk bar's Delete (BulkBar).
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -38,14 +42,18 @@ let serverTransactions: Transaction[] = []
 
 vi.mock('../../core/api', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
-  api: {
-    getTransactions: vi.fn(async () => serverTransactions),
-    getCategories: vi.fn(async () => []),
-    getTags: vi.fn(async () => []),
-    getAccounts: vi.fn(async () => []),
-    deleteTransaction: vi.fn(async () => ({ ok: true })),
-    bulkDeleteTransactions: vi.fn(async () => ({ ok: true })),
-  },
+  api: new Proxy(
+    {
+      getTransactions: vi.fn(async () => serverTransactions),
+      getCategories: vi.fn(async () => []),
+      getTags: vi.fn(async () => []),
+      getAccounts: vi.fn(async () => []),
+      deleteTransaction: vi.fn(async () => ({ ok: true })),
+      bulkDeleteTransactions: vi.fn(async () => ({ ok: true })),
+    } as Record<string, unknown>,
+    // Anything else the page and its children read (people, recurring rules) is an empty list.
+    { get: (target, name: string) => target[name] ?? (async () => []) }
+  ),
   apiPut: vi.fn(async () => ({ ok: true })),
 }))
 
@@ -87,8 +95,9 @@ afterEach(() => {
 })
 
 async function mountTransactions() {
-  const { default: Transactions } = await import('../Transactions')
-  dispose = render(() => <Transactions />, host)
+  const { default: TransactionsRedesign } =
+    await import('../transactionsRedesign/TransactionsRedesign')
+  dispose = render(() => <TransactionsRedesign />, host)
   await flush()
   await flush()
   return host
@@ -108,6 +117,16 @@ function tick(row: HTMLElement) {
   box.dispatchEvent(new Event('change', { bubbles: true }))
 }
 
+/** Opens the row's detail drawer, from its description, and presses its Delete. */
+async function deleteFromDrawer(root: HTMLElement, description: string) {
+  rowByDescription(root, description)!
+    .querySelector<HTMLButtonElement>('[data-test-id="transactions-cell-description"] button')!
+    .click()
+  await flush()
+  root.querySelector<HTMLButtonElement>('[data-test-id="tx-delete-btn"]')!.click()
+  await flush()
+}
+
 const lastConfirm = () => {
   const call = vi.mocked(showConfirm).mock.calls.at(-1)
   return { message: call?.[0], title: call?.[1]?.title }
@@ -116,10 +135,7 @@ const lastConfirm = () => {
 describe('the delete dialog says what a delete leaves behind', () => {
   it('an imported row: the next import skips it, and where to let it in again', async () => {
     const root = await mountTransactions()
-    rowByDescription(root, 'Bakery')!
-      .querySelector<HTMLButtonElement>('button[aria-label="Delete transaction"]')!
-      .click()
-    await flush()
+    await deleteFromDrawer(root, 'Bakery')
     expect(lastConfirm()).toEqual({
       title: 'Delete transaction "Bakery"?',
       message:
@@ -129,10 +145,7 @@ describe('the delete dialog says what a delete leaves behind', () => {
 
   it('a row typed in the app: nothing about it is kept', async () => {
     const root = await mountTransactions()
-    rowByDescription(root, 'Window cleaner')!
-      .querySelector<HTMLButtonElement>('button[aria-label="Delete transaction"]')!
-      .click()
-    await flush()
+    await deleteFromDrawer(root, 'Window cleaner')
     expect(lastConfirm()).toEqual({
       title: 'Delete transaction "Window cleaner"?',
       message: 'It was typed in the app, so nothing about it is kept.',
@@ -144,8 +157,8 @@ describe('the delete dialog says what a delete leaves behind', () => {
     tick(rowByDescription(root, 'Bakery')!)
     tick(rowByDescription(root, 'Window cleaner')!)
     await flush()
-    Array.from(root.querySelectorAll<HTMLButtonElement>('button'))
-      .find((b) => b.textContent?.trim() === 'Delete Selected')!
+    Array.from(root.querySelectorAll<HTMLButtonElement>('[data-test-id="bulk-action-bar"] button'))
+      .find((b) => b.textContent?.trim() === 'Delete')!
       .click()
     await flush()
     expect(lastConfirm()).toEqual({

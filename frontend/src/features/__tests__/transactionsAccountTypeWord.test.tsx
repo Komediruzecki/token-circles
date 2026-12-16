@@ -5,6 +5,9 @@
  *
  * The list here comes from a mocked api.getAccounts that hands rows over as stored, so the select
  * is what reads the type, not the reader in front of it.
+ *
+ * Ported from the legacy features/Transactions.tsx to the shipped page's entry drawer
+ * (features/transactionsRedesign/TransactionDetailDrawer.tsx).
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -22,12 +25,16 @@ const serverAccounts = [
 
 vi.mock('../../core/api', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
-  api: {
-    getTransactions: vi.fn(async () => []),
-    getCategories: vi.fn(async () => []),
-    getTags: vi.fn(async () => []),
-    getAccounts: vi.fn(async () => serverAccounts.map((a) => ({ ...a }))),
-  },
+  api: new Proxy(
+    {
+      getTransactions: vi.fn(async () => []),
+      getCategories: vi.fn(async () => []),
+      getTags: vi.fn(async () => []),
+      getAccounts: vi.fn(async () => serverAccounts.map((a) => ({ ...a }))),
+    } as Record<string, unknown>,
+    // Anything else the page and its children read (people, recurring rules) is an empty list.
+    { get: (target, name: string) => target[name] ?? (async () => []) }
+  ),
 }))
 
 const flush = () => new Promise((r) => setTimeout(r, 0))
@@ -64,8 +71,9 @@ afterEach(() => {
 
 describe("the add-transaction form's account select", () => {
   it('names each account with its type as the Accounts badge says it', async () => {
-    const { default: Transactions } = await import('../Transactions')
-    dispose = render(() => <Transactions />, host)
+    const { default: TransactionsRedesign } =
+      await import('../transactionsRedesign/TransactionsRedesign')
+    dispose = render(() => <TransactionsRedesign />, host)
     await flush()
     await flush()
     host.querySelector<HTMLElement>('[data-test-id="add-transaction-btn"]')!.click()

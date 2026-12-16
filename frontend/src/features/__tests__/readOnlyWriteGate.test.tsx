@@ -6,12 +6,14 @@
  * person's own profile the same page offers them all, which is also local-first's case: a local
  * profile is always its person's own (frontend/src/core/profileAccess.ts).
  *
- * The pages read real records through the local-first router, seeded with the contract's own forms
- * (shared/contract). The active profile is marked View only the way the Worker's profile list marks
- * it (`visibility`, `is_owner`). Every name and amount is invented.
+ * The pages are the ones the app ships: each comes from the router's own `pages` map
+ * (frontend/src/router.tsx), so a page swapped there is the page tested here. They read real records
+ * through the local-first router, seeded with the contract's own forms (shared/contract). The active
+ * profile is marked View only the way the Worker's profile list marks it (`visibility`,
+ * `is_owner`). Every name and amount is invented.
  *
- * Each check runs in both layouts: today's, with the adds in the page header, and the redesign's,
- * where they move to the add button's fan and some page tools move next to their lists.
+ * A page's adds sit in the add button's fan, which App draws and which App swaps for a disabled
+ * quick add on a View only profile (__tests__/readOnlyProfileApp.test.tsx).
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -32,9 +34,10 @@ import { setPeriod } from '../../core/periodStore'
 import { getDB } from '../../core/storage/idb'
 import { toasts } from '../../core/toastStore'
 import { leaveTransactionDraft } from '../../core/transactionDraft'
+import { pages } from '../../router'
 import { defaultPeriod } from '../../utils/period'
-import type { Component } from 'solid-js'
-import type { PageName, Profile } from '../../types/models'
+import { changeControls, nameOf } from './writeControls'
+import type { PageComponent, PageName, Profile } from '../../types/models'
 
 vi.mock('../../components/Chart', () => ({ default: () => null }))
 
@@ -43,123 +46,42 @@ const OWN = { id: 1, name: 'Robin Sample', created_at: '2026-01-01T00:00:00.000Z
 const VIEW_ONLY = { ...OWN, visibility: 'household_view', is_owner: 0, household_id: 9 }
 const MEMBERS_OWN = { id: 2, name: 'Sam Sample', created_at: OWN.created_at, is_owner: 1 }
 
-type PageModule = { default: Component }
-
 /** Each page made of records, and a record of its own that it shows. */
-const PAGES: Record<string, { load: () => Promise<PageModule>; shows: string; reads?: true }> = {
-  transactions: { load: () => import('../Transactions'), shows: 'Sample Kettle' },
-  budgets: { load: () => import('../Budgets'), shows: 'Sample Groceries' },
-  goals: { load: () => import('../Goals'), shows: 'Sample Bike' },
-  bills: { load: () => import('../Bills'), shows: 'Sample Water' },
-  loans: { load: () => import('../Loans'), shows: 'Sample Car Loan' },
-  accounts: { load: () => import('../Accounts'), shows: 'Sample Current' },
-  categories: { load: () => import('../Categories'), shows: 'Sample Groceries' },
-  tags: { load: () => import('../Tags'), shows: 'Sample Tag' },
-  // Read-only on any profile: its names come from the transactions.
-  counterparties: {
-    load: () => import('../Counterparties'),
-    shows: 'Sample Hardware',
-    reads: true,
-  },
-  portfolio: { load: () => import('../Portfolio'), shows: 'ACME' },
-  retirement: { load: () => import('../Retirement'), shows: 'Sample Retirement' },
-  housing: { load: () => import('../Housing'), shows: 'Sample Flat' },
+const PAGES: Record<string, { shows: string; reads?: true }> = {
+  transactions: { shows: 'Sample Kettle' },
+  budgets: { shows: 'Sample Groceries' },
+  goals: { shows: 'Sample Bike' },
+  bills: { shows: 'Sample Water' },
+  loans: { shows: 'Sample Car Loan' },
+  accounts: { shows: 'Sample Current' },
+  categories: { shows: 'Sample Groceries' },
+  tags: { shows: 'Sample Tag' },
+  // Read-only on any profile: its names come from the transactions. A shop's spending sits in the
+  // shops group, which says how many shops it holds.
+  counterparties: { shows: '1 merchant', reads: true },
+  portfolio: { shows: 'ACME' },
+  retirement: { shows: 'Sample Retirement' },
+  housing: { shows: 'Sample Flat' },
   // Pages of totals and charts, which read on any profile: on View only they show it all, and
-  // still offer no change (Analytics' "Set budgets" prompts go).
-  dashboard: { load: () => import('../Dashboard'), shows: 'Dashboard', reads: true },
-  progress: { load: () => import('../Progress'), shows: 'Progress', reads: true },
-  emergency: {
-    load: () => import('../EmergencyFundCalculator'),
-    shows: 'Emergency Fund Tracker',
-    reads: true,
-  },
-  analytics: { load: () => import('../Analytics'), shows: 'Analytics', reads: true },
+  // still offer no change.
+  dashboard: { shows: 'Dashboard', reads: true },
+  progress: { shows: 'Progress', reads: true },
+  emergency: { shows: 'Emergency Fund', reads: true },
+  analytics: { shows: 'Analytics', reads: true },
 }
-
-/** The words a control that changes a record starts with. */
-const CHANGE_WORDS = [
-  ...['+', 'add', 'new', 'edit', 'delete', 'remove', 'save', 'create', 'import', 'upload'],
-  ...['duplicate', 'copy', 'split', 'merge', 'archive', 'restore', 'reset', 'rename', 'move'],
-  ...['link', 'unlink', 'reconcile', 'mark', 'apply', 'assign', 'pay', 'record', 'update'],
-  ...['change', 'set', 'undo', 'auto-categorize', 'auto-categorise', 'auto categorize'],
-  ...['autocategorize', 'categorize', 'categorise', 'allocate', 'fund', 'contribute', 'log'],
-  ...['top up', 'adjust', 'repay', 'scan', 'attach', 'skip', 'pause', 'resume', 'dismiss'],
-  ...['accept', 'approve', 'enable', 'disable'],
-]
-
-/** Whether a control's name starts with one of those words, as a whole word. */
-function namesAChange(name: string): boolean {
-  const text = name.toLowerCase()
-  return CHANGE_WORDS.some(
-    (word) => text.startsWith(word) && (word === '+' || !/\w/.test(text.charAt(word.length)))
-  )
-}
-
-/** The same words in a test id, which names an icon-only control (`goal-edit-btn`). */
-const CHANGE_ID_PARTS = new Set([
-  ...['add', 'new', 'edit', 'delete', 'remove', 'save', 'create', 'import', 'upload'],
-  ...['duplicate', 'copy', 'archive', 'restore', 'reset', 'rename', 'reconcile', 'pay', 'paid'],
-  ...['mark', 'apply', 'assign', 'record', 'update', 'change', 'set', 'split', 'merge', 'link'],
-  ...['unlink', 'submit'],
-])
-const idNamesAChange = (testId: string) =>
-  testId
-    .toLowerCase()
-    .split('-')
-    .some((part) => CHANGE_ID_PARTS.has(part))
-
-/** A control's name as a person hears it. */
-function nameOf(el: HTMLElement): string {
-  return (
-    (
-      el.getAttribute('aria-label') ??
-      el.getAttribute('title') ??
-      (el as HTMLInputElement).value ??
-      ''
-    ).trim() || (el.textContent ?? '').replace(/\s+/g, ' ').trim()
-  )
-}
-
-// `:disabled` holds for a control inside a disabled fieldset too, as the browser treats it.
-const enabled = (el: Element) =>
-  !el.matches(':disabled') && el.getAttribute('aria-disabled') !== 'true'
 
 /**
- * Whether `el` sits in a dialog that is shut. The Transactions form stays mounted while shut, out
- * of sight (`display: none`) and modal only while open; that it never opens here is its own test.
+ * Controls that open a record whose every change control is disabled on View only, so they may
+ * stay. Each has a test of its own below that opens it and finds nothing to change.
  */
-const inShutDialog = (el: Element) =>
-  el.closest('[role="dialog"]:not([aria-modal="true"])') !== null
-
-/** Every control on the page that would change a record if pressed, filled or dropped on. */
-function changeControls(root: HTMLElement): string[] {
-  const found: string[] = []
-  for (const el of root.querySelectorAll<HTMLElement>(
-    'button, [role="button"], [role="menuitem"], input[type="submit"], input[type="button"]'
-  )) {
-    const name = nameOf(el)
-    const testId = el.getAttribute('data-test-id') ?? ''
-    // `data-read-only-ok` marks a display option, such as a chart toggle, that changes no record.
-    if (el.closest('[data-read-only-ok]') || inShutDialog(el)) continue
-    if (enabled(el) && (namesAChange(name) || idNamesAChange(testId))) {
-      found.push(`control "${name || testId}"`)
-    }
-  }
-  for (const el of root.querySelectorAll<HTMLElement>('input[type="file"]')) {
-    if (enabled(el)) found.push('file input')
-  }
-  // A record form, or an editor inside a row: anything typed or chosen there is a change.
-  for (const el of root.querySelectorAll<HTMLElement>(
-    'form input, form select, form textarea, tr input, tr select, tr textarea, [role="row"] input, [role="row"] select, [contenteditable="true"]'
-  )) {
-    if (!enabled(el) || el.closest('[data-read-only-ok]') || inShutDialog(el)) continue
-    found.push(`field "${nameOf(el) || el.getAttribute('name') || el.tagName.toLowerCase()}"`)
-  }
-  for (const el of root.querySelectorAll<HTMLElement>('[draggable="true"]')) {
-    found.push(`draggable "${nameOf(el).slice(0, 40)}"`)
-  }
-  return [...new Set(found)]
+const OPENS_READ_ONLY: Partial<Record<string, readonly RegExp[]>> = {
+  // A phone row of Budgets' allocations opens that category's limit sheet.
+  budgets: [/^Edit .+ limit and rollover$/],
 }
+
+/** The page the app ships under `name`: the router's own entry. */
+const shipped = (name: string) =>
+  pages[name as PageName] as PageComponent & { preload: () => Promise<unknown> }
 
 const lastToast = () => toasts().at(-1)
 
@@ -169,7 +91,7 @@ let dispose: (() => void) | undefined
 beforeAll(async () => {
   await Promise.all([
     import('../../core/storage/localApiRouter'),
-    ...Object.values(PAGES).map((page) => page.load()),
+    ...Object.keys(PAGES).map((name) => shipped(name).preload()),
   ])
 }, 180_000)
 
@@ -266,7 +188,8 @@ afterEach(() => {
 async function open(name: string): Promise<void> {
   const page = PAGES[name]!
   setPage(name as never)
-  const { default: Page } = await page.load()
+  const Page = shipped(name)
+  await Page.preload()
   dispose = render(() => <Page />, host)
   await vi.waitFor(
     () => {
@@ -286,7 +209,7 @@ describe('the write gate on every page made of records', () => {
         setProfiles([VIEW_ONLY, MEMBERS_OWN] as unknown as Profile[])
         setCurrentProfile(VIEW_ONLY as unknown as Profile)
         await open(name)
-        const found = changeControls(host)
+        const found = changeControls(host, OPENS_READ_ONLY[name])
         expect(found, found.join(' | ')).toEqual([])
       }
     )
@@ -307,8 +230,31 @@ describe('the write gate on every page made of records', () => {
       profileId: VIEW_ONLY.id,
     })
     await open('transactions')
-    expect(host.querySelector('[data-test-id="tx-modal"]')!.getAttribute('aria-modal')).toBeNull()
+    // The entry drawer is mounted only while open.
+    expect(host.querySelector('[data-test-id="tx-modal"]')).toBeNull()
+    expect(host.querySelector('[role="dialog"]')).toBeNull()
     expect(lastToast()?.message).toBe(VIEW_ONLY_REFUSAL)
+  })
+
+  it("opens Budgets' phone limit sheet with nothing to change on a View only profile", async () => {
+    setProfiles([VIEW_ONLY, MEMBERS_OWN] as unknown as Profile[])
+    setCurrentProfile(VIEW_ONLY as unknown as Profile)
+    await open('budgets')
+    const row = host.querySelector<HTMLButtonElement>(
+      'button[aria-label="Edit Sample Groceries limit and rollover"]'
+    )!
+    row.click()
+    const sheet = await vi.waitFor(() => {
+      const found = host.querySelector<HTMLElement>('[data-test-id="budgets-limit-sheet"]')
+      expect(found).not.toBeNull()
+      return found!
+    })
+    expect(sheet.textContent).toContain('Sample Groceries')
+    const shutters = new Set(['Close category budget editor', 'Cancel'])
+    const live = Array.from(sheet.querySelectorAll<HTMLElement>('button, input, select, textarea'))
+      .filter((el) => !el.matches(':disabled') && !shutters.has(nameOf(el)))
+      .map((el) => nameOf(el) || el.tagName.toLowerCase())
+    expect(live, live.join(' | ')).toEqual([])
   })
 
   describe("the same page on the person's own profile, as in local-first", () => {

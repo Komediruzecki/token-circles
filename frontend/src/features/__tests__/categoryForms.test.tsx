@@ -1,5 +1,8 @@
 /**
- * The four category dialogs, run against the real local-first router on fake-indexeddb.
+ * The category dialogs on the pages that ship, run against the real local-first router on
+ * fake-indexeddb: the Categories page's (categoriesRedesign/CategoriesRedesign.tsx) and the
+ * "+ Add category" one inside the Bills form (billsRedesign/BillsRedesign.tsx). The legacy Budgets
+ * and Goals pages had one too; the Budgets and Goals pages that ship have none.
  *
  * Categories, Budgets, and the "+ Add Category" dialogs inside the Bills and Goals forms all create
  * categories, and each answered a refused save the same way: a toast saying the save failed, with
@@ -10,8 +13,8 @@
  * Now the dialog checks the values with the rules both runtimes run, marks the field in its own
  * words, and puts a server's reason (a name already taken) under the same field. No failure toast.
  *
- * The two dialogs that edit (Categories and Budgets) check only what an edit changes, as both
- * runtimes do, so a category saved under older rules can still be edited.
+ * The dialog that edits (Categories) checks only what an edit changes, as both runtimes do, so a
+ * category saved under older rules can still be edited.
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -52,7 +55,7 @@ async function clickWhenThere(find: () => HTMLElement | null | undefined): Promi
   el!.click()
 }
 
-const runPageAdd = async (page: 'categories' | 'bills' | 'goals', testId: string) => {
+const runPageAdd = async (page: 'categories' | 'bills', testId: string) => {
   await vi.waitFor(() => {
     expect(pageAdds(page).some((a) => a.testId === testId)).toBe(true)
   })
@@ -62,42 +65,25 @@ const runPageAdd = async (page: 'categories' | 'bills' | 'goals', testId: string
 }
 
 const openCategories = () => runPageAdd('categories', 'add-category-btn')
-const openBudgets = () => clickWhenThere(() => byText('Add Category'))
-const openInline = () => clickWhenThere(() => byText('+ Add Category'))
+const openInline = () => clickWhenThere(() => byText('+ Add category'))
 
 const SURFACES: Surface[] = [
   {
     page: 'categories',
-    module: '../Categories',
+    module: '../categoriesRedesign/CategoriesRedesign',
     open: openCategories,
     reopen: openCategories,
     edit: () =>
       clickWhenThere(() => host.querySelector<HTMLElement>('[data-test-id="edit-category-btn"]')),
   },
   {
-    page: 'budgets',
-    module: '../Budgets',
-    open: openBudgets,
-    reopen: openBudgets,
-    edit: () => clickWhenThere(() => host.querySelector<HTMLElement>('button[title="Edit"]')),
-  },
-  {
     page: 'bills',
-    module: '../Bills',
+    module: '../billsRedesign/BillsRedesign',
     open: async () => {
       await runPageAdd('bills', 'add-bill-btn')
       await openInline()
     },
     // Cancelling the category dialog leaves the bill form open under it.
-    reopen: openInline,
-  },
-  {
-    page: 'goals',
-    module: '../Goals',
-    open: async () => {
-      await runPageAdd('goals', 'add-goal-btn')
-      await openInline()
-    },
     reopen: openInline,
   },
 ]

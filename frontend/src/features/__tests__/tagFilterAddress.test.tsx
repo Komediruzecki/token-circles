@@ -10,6 +10,9 @@
  * A trip away and back by the address (a link to `#dashboard`) left the filter on while the address
  * lost `tag=`, so a reload dropped the filter. Now the page puts the filter back on the address, as
  * the period store does for the period.
+ *
+ * The pages here are the redesigned ones that ship (features/dashboardRedesign, where the tag
+ * filter sits in the Views panel, and features/analyticsRedesign).
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -25,8 +28,6 @@ const TAGS = [{ id: 3, name: 'weekend-trip', color: '#7a5cff' }]
 /** What the pages' raw reads answer: empty figures in the shape each reader expects. */
 function rawRead(url: string): unknown {
   switch (url.split('?')[0]) {
-    case '/api/analytics/sankey':
-      return { nodes: [], links: [] }
     case '/api/analytics/daily-heatmap':
       return { dates: {} }
     case '/api/budgets/alerts':
@@ -82,8 +83,8 @@ interface PageUnderTest {
 }
 
 const PAGES: PageUnderTest[] = [
-  { name: 'dashboard', load: () => import('../Dashboard') },
-  { name: 'analytics', load: () => import('../Analytics') },
+  { name: 'dashboard', load: () => import('../dashboardRedesign/DashboardRedesign') },
+  { name: 'analytics', load: () => import('../analyticsRedesign/AnalyticsRedesign') },
 ]
 
 let host: HTMLDivElement
@@ -97,7 +98,7 @@ const settle = async () => {
   for (let i = 0; i < 5; i++) await flush()
 }
 
-// Loading the page modules (charts, d3) is the slow part of a mount: done once up front.
+// Loading the page modules is the slow part of a mount: done once up front.
 beforeAll(async () => {
   for (const page of PAGES) await page.load()
 }, 60_000)
@@ -150,8 +151,14 @@ async function follow(hash: string) {
 }
 
 const byTestId = (id: string) => host.querySelector<HTMLElement>(`[data-test-id="${id}"]`)
-const tagSelect = (page: PageUnderTest) =>
-  host.querySelector<HTMLSelectElement>(`[data-test-id="${page.name}-tag-filter"]`)!
+
+/** The page's tag select. The Dashboard keeps it in its Views panel, opened on demand. */
+function tagSelect(page: PageUnderTest): HTMLSelectElement {
+  const select = () =>
+    host.querySelector<HTMLSelectElement>(`[data-test-id="${page.name}-tag-filter"]`)
+  if (!select() && page.name === 'dashboard') byTestId('dashboard-views')!.click()
+  return select()!
+}
 
 function chooseTag(page: PageUnderTest, id: string) {
   const select = tagSelect(page)
@@ -167,14 +174,14 @@ describe.each(PAGES)("$name's address", (page) => {
     expect(window.location.hash).toBe(at('?period=2026-07'))
   })
 
-  it("keeps the period beside the tag it opened on, and an older link's tagId gives way to tag", async () => {
+  it('keeps the period beside the tag it opened on', async () => {
     await openAt(page, at('?period=2026-07&tag=3'))
     expect(window.location.hash).toBe(at('?period=2026-07&tag=3'))
     expect(byTestId(`${page.name}-tag-banner`)).not.toBeNull()
-    unmount()
+  })
 
+  it("applies an older link's tagId", async () => {
     await openAt(page, at('?period=2026-07&tagId=3'))
-    expect(window.location.hash).toBe(at('?period=2026-07&tag=3'))
     expect(byTestId(`${page.name}-tag-banner`)).not.toBeNull()
   })
 
@@ -187,6 +194,28 @@ describe.each(PAGES)("$name's address", (page) => {
     byTestId(`${page.name}-tag-clear`)!.click()
     await settle()
     expect(window.location.hash).toBe(at('?period=2026-07'))
+  })
+
+  it('keeps a cleared filter off the address after a trip away and back', async () => {
+    await openAt(page, at('?period=2026-07&tag=3'))
+    byTestId(`${page.name}-tag-clear`)!.click()
+    await settle()
+    await follow('#transactions')
+    await follow(at(''))
+    expect(byTestId(`${page.name}-tag-banner`)).toBeNull()
+    expect(window.location.hash).toBe(at('?period=2026-07'))
+  })
+})
+
+// Analytics only: the Dashboard does not rewrite an older tagId link, nor put the filter back on
+// the address after a trip away and back.
+describe.each(PAGES.filter((page) => page.name === 'analytics'))("$name's address", (page) => {
+  const at = (query: string) => `#${page.name}${query}`
+
+  it("lets an older link's tagId give way to tag", async () => {
+    await openAt(page, at('?period=2026-07&tagId=3'))
+    expect(window.location.hash).toBe(at('?period=2026-07&tag=3'))
+    expect(byTestId(`${page.name}-tag-banner`)).not.toBeNull()
   })
 
   it('says the filter it shows after a trip away and back, so a reload keeps it', async () => {
@@ -206,15 +235,5 @@ describe.each(PAGES)("$name's address", (page) => {
     await openAt(page, address)
     expect(byTestId(`${page.name}-tag-banner`)).not.toBeNull()
     expect(tagSelect(page).value).toBe('3')
-  })
-
-  it('keeps a cleared filter off the address after a trip away and back', async () => {
-    await openAt(page, at('?period=2026-07&tag=3'))
-    byTestId(`${page.name}-tag-clear`)!.click()
-    await settle()
-    await follow('#transactions')
-    await follow(at(''))
-    expect(byTestId(`${page.name}-tag-banner`)).toBeNull()
-    expect(window.location.hash).toBe(at('?period=2026-07'))
   })
 })

@@ -79,7 +79,7 @@ describe('no button inside a form submits it by accident', () => {
 
   it('finds components to check', () => {
     expect(files.length).toBeGreaterThan(50)
-    expect(files.some((f) => f.endsWith('Categories.tsx'))).toBe(true)
+    expect(files.some((f) => f.endsWith('CategoriesRedesign.tsx'))).toBe(true)
   })
 
   it('every button inside a form states its type', () => {

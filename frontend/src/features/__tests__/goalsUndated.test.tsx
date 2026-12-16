@@ -9,7 +9,10 @@
  * never had. The date field was also required, so a goal could not be created, or kept, without
  * one.
  *
- * These run the real page against the real local-first router on fake-indexeddb.
+ * These run the Goals page that ships (goalsRedesign/GoalsRedesign.tsx) against the real
+ * local-first router on fake-indexeddb. Its cards show a date line ("Due <date>") only for a goal
+ * that has a date; an undated goal says its monthly pace instead. Its rings show only the share
+ * saved, with no month, so the legacy check on a ring's "by <month>" has nothing to port to.
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -75,7 +78,10 @@ beforeAll(async () => {
   // The first tests would otherwise pay for these imports inside their own timeouts: the page, and
   // the local-first router `apiFetch` imports on the page's first request. Under a loaded machine
   // the router alone outlasted two tests' `waitFor`.
-  await Promise.all([import('../Goals'), import('../../core/storage/localApiRouter')])
+  await Promise.all([
+    import('../goalsRedesign/GoalsRedesign'),
+    import('../../core/storage/localApiRouter'),
+  ])
 }, 120_000)
 
 beforeEach(async () => {
@@ -111,7 +117,7 @@ afterEach(() => {
 
 async function mountGoals(): Promise<void> {
   setPage('goals')
-  const { default: Goals } = await import('../Goals')
+  const { default: Goals } = await import('../goalsRedesign/GoalsRedesign')
   dispose = render(() => <Goals />, host)
   await vi.waitFor(() => {
     expect(cards()).toHaveLength(GOALS.length)
@@ -131,9 +137,21 @@ function card(name: string): HTMLElement {
 const dateLine = (name: string) =>
   card(name).querySelector('[data-test-id="goal-date"]')?.textContent?.trim()
 
-/** What the full-size ring in the Goals Progress section says under the goal's name. */
-const ringLine = (name: string) =>
-  host.querySelector(`p[title="${name}"]`)?.nextElementSibling?.textContent ?? ''
+/** A card shows no date at all: no date line, no "Due", and never today's date. */
+function expectUndated(name: string): void {
+  expect(dateLine(name)).toBeUndefined()
+  expect(card(name).textContent).not.toContain('Due')
+  expect(card(name).textContent).not.toContain(TODAY)
+}
+
+/** The control a label names, through the label's `for`, as a person finds it. */
+function labelledBy(text: string): HTMLInputElement {
+  const label = Array.from(host.querySelectorAll('label')).find(
+    (l) => l.textContent?.trim() === text
+  )
+  if (!label) throw new Error(`no ${text} field`)
+  return document.getElementById(label.htmlFor) as HTMLInputElement
+}
 
 const input = (testId: string) =>
   host.querySelector<HTMLInputElement>(`[data-test-id="${testId}"]`)!
@@ -154,10 +172,10 @@ async function submit(): Promise<void> {
   })
 }
 
-/** Wait for the reloaded list to show `name` with `line` as its date line. */
-async function untilDateLine(name: string, line: string): Promise<void> {
+/** Wait for the reloaded list to show `name` with no date. */
+async function untilUndated(name: string): Promise<void> {
   await vi.waitFor(() => {
-    expect(dateLine(name)).toBe(line)
+    expectUndated(name)
   })
 }
 
@@ -171,23 +189,10 @@ describe('a goal without a target date', () => {
   it('is shown as having none, not as due today', async () => {
     await mountGoals()
 
-    for (const name of ['Emergency Fund', 'Rainy Day']) {
-      expect(dateLine(name)).toBe('No target date')
-      expect(dateLine(name)).not.toContain(TODAY)
-    }
-    expect(dateLine('New Car')?.startsWith('30 Jun 2030 • ')).toBe(true)
-    expect(dateLine('New Car')).toMatch(/ • Due in \d+ days$/)
-    expect(dateLine('House')?.startsWith('15 Jan 2031 • ')).toBe(true)
-    expect(dateLine('House')).toMatch(/ • Due in \d+ days$/)
-  })
-
-  it('has no "by" month on its progress ring', async () => {
-    await mountGoals()
-
-    expect(ringLine('Emergency Fund')).not.toContain('· by')
-    expect(ringLine('Rainy Day')).not.toContain('· by')
-    expect(ringLine('New Car')).toContain('· by Jun 2030')
-    expect(ringLine('House')).toContain('· by Jan 2031')
+    for (const name of ['Emergency Fund', 'Rainy Day']) expectUndated(name)
+    // Under either name the date reaches the card.
+    expect(dateLine('New Car')).toBe('Due 30 Jun 2030')
+    expect(dateLine('House')).toBe('Due 15 Jan 2031')
   })
 
   it('opens for editing with an empty date field, and stays undated when saved', async () => {
@@ -199,7 +204,7 @@ describe('a goal without a target date', () => {
     type(input('goals-form-name'), 'Emergency Fund, renamed')
     await submit()
 
-    await untilDateLine('Emergency Fund, renamed', 'No target date')
+    await untilUndated('Emergency Fund, renamed')
     expect(await storedDate(1)).toBeNull()
   })
 
@@ -214,7 +219,7 @@ describe('a goal without a target date', () => {
     type(input('goals-form-target'), '800')
     await submit()
 
-    await untilDateLine('Someday', 'No target date')
+    await untilUndated('Someday')
     const db = await getDB()
     const created = (await db.getAll('goals')).find((g) => g.name === 'Someday')
     expect(created.deadline || created.target_date || null).toBeNull()
@@ -236,7 +241,7 @@ describe('a goal with a target date', () => {
     type(input('goals-form-date'), '')
     await submit()
 
-    await untilDateLine('New Car', 'No target date')
+    await untilUndated('New Car')
     expect(await storedDate(3)).toBeNull()
   })
 })
@@ -283,9 +288,9 @@ describe('in cloud mode', () => {
   it('shows a goal the Worker stored without a date as undated', async () => {
     await mountGoals()
 
-    expect(dateLine('Emergency Fund')).toBe('No target date')
-    expect(dateLine('Rainy Day')).toBe('No target date')
-    expect(dateLine('House')?.startsWith('15 Jan 2031 • ')).toBe(true)
+    expectUndated('Emergency Fund')
+    expectUndated('Rainy Day')
+    expect(dateLine('House')).toBe('Due 15 Jan 2031')
   })
 
   it('does not send a date when an undated goal is renamed', async () => {
@@ -307,8 +312,7 @@ describe('in cloud mode', () => {
     pageAdds('goals')
       .find((a) => a.testId === 'add-goal-btn')!
       .run()
-    const label = input('goals-form-date').parentElement!.querySelector('label')!
-    expect(label.textContent).toBe('Target Date (optional)')
+    expect(labelledBy('Target date (optional)')).toBe(input('goals-form-date'))
     type(input('goals-form-name'), 'Someday')
     type(input('goals-form-target'), '800')
     await submit()

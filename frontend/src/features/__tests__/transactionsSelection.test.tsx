@@ -1,12 +1,13 @@
 /**
- * Bulk selection vs. the rows that actually exist, driven through the real page.
+ * Bulk selection vs. the rows that actually exist, driven through the page that ships
+ * (TransactionsRedesign).
  *
- * The bug this pins: ticking a row and then deleting that same row with its own row-level
- * delete button left the id in `selectedTransactions`. The bar kept counting a row that was
- * gone ("1 selected" over an empty table), and the next bulk action posted an id the server no
- * longer had — the worker skipped it and the serverless path failed its ownership check, so the
- * action silently under-applied. Only a test that clicks the real controls catches a call site
- * forgetting a setter, so this file mounts the page.
+ * The bug this pins: ticking a row and then deleting that same row (now from its detail drawer)
+ * left the id in `selectedTransactions`. The bar kept counting a row that was gone ("1 selected"
+ * over an empty table), and the next bulk action posted an id the server no longer had: the
+ * worker skipped it and the serverless path failed its ownership check, so the action silently
+ * under-applied. Only a test that clicks the real controls catches a call site forgetting a
+ * setter, so this file mounts the page.
  *
  * The complement matters just as much: a row hidden by a FILTER is still selected on purpose.
  * Selecting across pages/filters and then acting on the lot is what the bulk bar is for, so the
@@ -47,17 +48,22 @@ const deleteTransaction = vi.fn(async (id: number) => {
   return { ok: true }
 })
 
-vi.mock('../../core/api', async (importOriginal) => ({
-  ...(await importOriginal<Record<string, unknown>>()),
-  api: {
+vi.mock('../../core/api', async (importOriginal) => {
+  const reads: Record<string, unknown> = {
     getTransactions: vi.fn(async () => serverTransactions),
     getCategories: vi.fn(async () => []),
     getTags: vi.fn(async () => []),
     getAccounts: vi.fn(async () => []),
     deleteTransaction,
-  },
-  apiPut: vi.fn(async () => ({ ok: true })),
-}))
+  }
+  return {
+    ...(await importOriginal<Record<string, unknown>>()),
+    // Anything else the page's children ask the typed client for gets an empty list.
+    api: new Proxy(reads, { get: (target, name: string) => target[name] ?? (async () => []) }),
+    apiGet: vi.fn(async () => ({ items: [] })),
+    apiPut: vi.fn(async () => ({ ok: true })),
+  }
+})
 
 // The confirm dialog runs the caller's work and reports progress; the delete lives inside that
 // callback, so the mock has to actually invoke it rather than just resolving true.
@@ -75,10 +81,11 @@ let dispose: (() => void) | undefined
 const flush = () => new Promise((r) => setTimeout(r, 0))
 
 beforeEach(() => {
+  localStorage.setItem('currentProfileId', '1')
   serverTransactions = [tx(1, 'Coffee'), tx(2, 'Books')]
   deleteTransaction.mockClear()
-  // jsdom implements neither; the page's period pills ask about prefers-reduced-motion and
-  // various controls scroll themselves into view.
+  // jsdom implements neither; the page asks about prefers-reduced-motion and the viewport width,
+  // and various controls scroll themselves into view.
   Element.prototype.scrollIntoView = () => {}
   vi.stubGlobal('matchMedia', (query: string) => ({
     matches: false,
@@ -105,7 +112,7 @@ afterEach(() => {
 })
 
 async function mountTransactions() {
-  const { default: Transactions } = await import('../Transactions')
+  const { default: Transactions } = await import('../transactionsRedesign/TransactionsRedesign')
   dispose = render(() => <Transactions />, host)
   await flush()
   await flush()
@@ -135,6 +142,15 @@ function tick(row: HTMLElement) {
   box.dispatchEvent(new Event('change', { bubbles: true }))
 }
 
+/** Open the row's detail drawer and delete it from there, as the shipped page offers. */
+async function deleteFromDrawer(root: HTMLElement, description: string) {
+  rowByDescription(root, description)!.click()
+  await flush()
+  root.querySelector<HTMLButtonElement>('[data-test-id="tx-delete-btn"]')!.click()
+  await flush()
+  await flush()
+}
+
 describe('deleting a selected row', () => {
   it('drops it from the selection, so the bar stops counting a row that is gone', async () => {
     const root = await mountTransactions()
@@ -144,12 +160,7 @@ describe('deleting a selected row', () => {
     await flush()
     expect(selectionCount(root)).toBe('1 selected')
 
-    const del = rowByDescription(root, 'Coffee')!.querySelector<HTMLButtonElement>(
-      'button[aria-label="Delete transaction"]'
-    )!
-    del.click()
-    await flush()
-    await flush()
+    await deleteFromDrawer(root, 'Coffee')
 
     expect(deleteTransaction).toHaveBeenCalledWith(1)
     expect(rowByDescription(root, 'Coffee'), 'row should be gone from the table').toBeUndefined()
@@ -164,18 +175,14 @@ describe('deleting a selected row', () => {
     await flush()
     expect(selectionCount(root)).toBe('2 selected')
 
-    rowByDescription(root, 'Coffee')!
-      .querySelector<HTMLButtonElement>('button[aria-label="Delete transaction"]')!
-      .click()
-    await flush()
-    await flush()
+    await deleteFromDrawer(root, 'Coffee')
 
     expect(selectionCount(root), 'the row that survived is still selected').toBe('1 selected')
   })
 })
 
 describe('a row that disappears from a refetch', () => {
-  it('is unselected too — the refetch paths cannot unselect it themselves', async () => {
+  it('is unselected too; the refetch paths cannot unselect it themselves', async () => {
     const root = await mountTransactions()
 
     tick(rowByDescription(root, 'Books')!)
@@ -194,19 +201,22 @@ describe('a row that disappears from a refetch', () => {
 })
 
 describe('a row hidden by a filter', () => {
-  it('stays selected — filtering the view is not unselecting', async () => {
+  it('stays selected: filtering the view is not unselecting', async () => {
     const root = await mountTransactions()
 
     tick(rowByDescription(root, 'Books')!)
     await flush()
     expect(selectionCount(root)).toBe('1 selected')
 
-    const search = root.querySelector<HTMLInputElement>('[data-test-id="transactions-search"]')!
+    const search = root.querySelector<HTMLInputElement>(
+      '[data-test-id="transactions-search-input"]'
+    )!
     search.value = 'Coffee'
     search.dispatchEvent(new Event('input', { bubbles: true }))
     await flush()
 
     expect(rowByDescription(root, 'Books'), 'filtered out of the table').toBeUndefined()
+    expect(rowByDescription(root, 'Coffee'), 'the match is listed').toBeDefined()
     expect(selectionCount(root), 'but still selected').toBe('1 selected')
   })
 })

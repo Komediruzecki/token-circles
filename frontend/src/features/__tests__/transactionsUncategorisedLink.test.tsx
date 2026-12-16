@@ -3,6 +3,10 @@
  * The page then lists what the step counted: the active profile's entries with no category,
  * transfers aside, from all time, whatever filters the list had before. A note above the list
  * says so, with the way back to every entry.
+ *
+ * Ported from the legacy features/Transactions.tsx to the shipped page
+ * (features/transactionsRedesign/TransactionsRedesign.tsx): its type filters are tabs, its search
+ * is "Search transactions", and reconciled entries are hidden from the filter bar's Reconciled.
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -54,18 +58,22 @@ const categoryRead = vi.hoisted(() => ({ next: null as null | (() => Promise<unk
 
 vi.mock('../../core/api', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
-  api: {
-    getTransactions: vi.fn(async () => serverTransactions),
-    getCategories: vi.fn(() => {
-      const next = categoryRead.next
-      categoryRead.next = null
-      return next
-        ? next()
-        : Promise.resolve([{ id: 7, name: 'Food', type: 'expense', profile_id: 1 }])
-    }),
-    getTags: vi.fn(async () => [{ id: 9, name: 'Trip', color: '#336699', profile_id: 1 }]),
-    getAccounts: vi.fn(async () => [{ id: 3, name: 'Main', profile_id: 1 }]),
-  },
+  api: new Proxy(
+    {
+      getTransactions: vi.fn(async () => serverTransactions),
+      getCategories: vi.fn(() => {
+        const next = categoryRead.next
+        categoryRead.next = null
+        return next
+          ? next()
+          : Promise.resolve([{ id: 7, name: 'Food', type: 'expense', profile_id: 1 }])
+      }),
+      getTags: vi.fn(async () => [{ id: 9, name: 'Trip', color: '#336699', profile_id: 1 }]),
+      getAccounts: vi.fn(async () => [{ id: 3, name: 'Main', profile_id: 1 }]),
+    } as Record<string, unknown>,
+    // Anything else the page and its children read (people, recurring rules) is an empty list.
+    { get: (target, name: string) => target[name] ?? (async () => []) }
+  ),
 }))
 
 let host: HTMLDivElement
@@ -102,8 +110,9 @@ afterEach(() => {
 })
 
 async function mountTransactions() {
-  const { default: Transactions } = await import('../Transactions')
-  dispose = render(() => <Transactions />, host)
+  const { default: TransactionsRedesign } =
+    await import('../transactionsRedesign/TransactionsRedesign')
+  dispose = render(() => <TransactionsRedesign />, host)
   await flush()
   await flush()
   return host
@@ -114,8 +123,8 @@ const shown = () =>
   Array.from(host.querySelectorAll<HTMLElement>('[data-test-id="transactions-row"]')).map(
     (row) =>
       row
-        .querySelector('[data-test-id="transactions-cell-description"] > div')
-        ?.firstChild?.textContent?.trim() ?? ''
+        .querySelector('[data-test-id="transactions-cell-description"] button')
+        ?.textContent?.trim() ?? ''
   )
 
 const note = () => host.querySelector('[data-test-id="uncategorised-note"]')
@@ -160,11 +169,11 @@ describe('arriving from Getting started', () => {
     // search, and reconciled entries hidden.
     history.replaceState(null, '', '#transactions?category=Food&account=3&tag=9')
     await mountTransactions()
-    host.querySelector<HTMLButtonElement>('[data-test-id="transactions-type-expense"]')!.click()
-    const search = host.querySelector<HTMLInputElement>('[data-test-id="transactions-search"]')!
+    host.querySelector<HTMLButtonElement>('[role="tab"][data-test-id="tx-filter-expense"]')!.click()
+    const search = host.querySelector<HTMLInputElement>('input[aria-label="Search transactions"]')!
     search.value = 'Gro'
     search.dispatchEvent(new InputEvent('input', { bubbles: true }))
-    host.querySelector<HTMLButtonElement>('button[title="Hide reconciled"]')!.click()
+    host.querySelector<HTMLButtonElement>('[data-test-id="filter-reconciled"]')!.click()
     await flush()
     expect(shown()).toEqual(['Groceries'])
 
@@ -175,9 +184,13 @@ describe('arriving from Getting started', () => {
     expect(shown().sort()).toEqual(['Old market', 'Refund'])
     expect(note()?.textContent).toContain('Showing the 2 entries without a category.')
     expect(search.value).toBe('')
-    expect(host.querySelector('[data-test-id="transactions-type-all"]')?.className ?? '').toMatch(
-      /typeBtnActive/i
-    )
+    // The type tab picked earlier lets go; the list's tab is the uncategorized one.
+    const selected = (id: string) =>
+      host
+        .querySelector(`[role="tab"][data-test-id="tx-filter-${id}"]`)
+        ?.getAttribute('aria-selected')
+    expect(selected('expense')).toBe('false')
+    expect(selected('uncategorised')).toBe('true')
   })
 })
 

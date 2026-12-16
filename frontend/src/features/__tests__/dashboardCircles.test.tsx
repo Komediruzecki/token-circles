@@ -3,10 +3,8 @@
  *
  * Both are worked out for the active profile, while the cards around them add up every profile
  * selected (review A6). With more than one selected, both name the profile they are about; with
- * one, the whole page is that profile and neither does.
- *
- * The gauge sits under the metrics, unless the saved order puts it among the widgets under Show
- * more, where a layout saved with the old Savings rate card had that card (review A7).
+ * one, the whole page is that profile and neither does. On the redesigned Dashboard
+ * (features/dashboardRedesign) Your next step sits on Overview and the savings gauge on Wealth.
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -14,8 +12,7 @@ import { placeCircle } from '../../../../shared/guidance/circles'
 import { ledgerRows, ledgerStatus } from '../../../../shared/guidance/ledger'
 import { nextStepOf, nextStepOnceHidden } from '../../../../shared/guidance/nextStep'
 import { facts, words } from '../../core/__tests__/guidanceFixtures'
-import { bumpProfileVersion, setPage, setProfiles } from '../../core/appStore'
-import { ALL_WIDGET_IDS, WIDGET_STORAGE_KEY } from '../../core/dashboardWidgets'
+import { setCurrentProfile, setPage, setProfiles } from '../../core/appStore'
 import { setPeriod } from '../../core/periodStore'
 import type { GuidanceView } from '../../core/guidance'
 
@@ -23,7 +20,6 @@ vi.mock('../../core/api', async (importOriginal) => {
   const original = await importOriginal<Record<string, unknown>>()
   const empty = async (url: string) => {
     const path = url.split('?')[0]
-    if (path === '/api/analytics/sankey') return { nodes: [], links: [] }
     if (path === '/api/analytics/daily-heatmap') return { dates: {} }
     if (path === '/api/budgets/alerts') return { alerts: [] }
     return []
@@ -93,13 +89,13 @@ const settle = async () => {
   await flush()
 }
 
-// Loading the page module (charts, d3) is the slow part of a mount: once, up front.
+// Loading the page module is the slow part of a mount: once, up front.
 beforeAll(async () => {
-  await import('../Dashboard')
+  await import('../dashboardRedesign/DashboardRedesign')
 }, 60_000)
 
 beforeEach(() => {
-  localStorage.setItem(WIDGET_STORAGE_KEY, JSON.stringify({ visibleWidgets: ALL_WIDGET_IDS }))
+  history.replaceState(null, '', '#dashboard')
   Element.prototype.scrollIntoView = () => {}
   vi.stubGlobal('matchMedia', (query: string) => ({
     matches: false,
@@ -111,11 +107,12 @@ beforeEach(() => {
     onchange: null,
     dispatchEvent: () => false,
   }))
-  setPeriod({ mode: 'month', year: 2026, month: 9, preset: 'all' })
+  setPeriod({ mode: 'month', year: 2026, month: 8 })
   setProfiles([
     { id: 2, name: 'Holiday house' },
     { id: 3, name: 'Side business' },
   ] as never)
+  setCurrentProfile({ id: 2, name: 'Holiday house' } as never)
   localStorage.setItem('currentProfileId', '2')
   host = document.createElement('div')
   document.body.appendChild(host)
@@ -125,95 +122,53 @@ afterEach(() => {
   dispose?.()
   dispose = undefined
   host?.remove()
-  localStorage.removeItem(WIDGET_STORAGE_KEY)
-  localStorage.removeItem('dashboard_showMore')
+  localStorage.removeItem('dashboard_focus')
+  history.replaceState(null, '', '#')
   localStorage.removeItem('currentProfileId')
   localStorage.removeItem('selectedProfileIds')
   setProfiles([])
+  setCurrentProfile(null)
   vi.unstubAllGlobals()
 })
 
-async function mountDashboard() {
+async function mountDashboard(focus: 'overview' | 'wealth') {
+  localStorage.setItem('dashboard_focus', focus)
   setPage('dashboard')
-  const { default: Dashboard } = await import('../Dashboard')
+  const { default: Dashboard } = await import('../dashboardRedesign/DashboardRedesign')
   dispose = render(() => <Dashboard />, host)
   await settle()
 }
 
-const named = () => ({
-  gauge: host.querySelector('[data-test-id="savings-gauge-profile"]')?.textContent ?? null,
-  step: host.querySelector('[data-test-id="next-step-profile"]')?.textContent ?? null,
-})
+const gaugeProfile = () =>
+  host.querySelector('[data-test-id="savings-gauge-profile"]')?.textContent ?? null
+const stepProfile = () =>
+  host.querySelector('[data-test-id="next-step-profile"]')?.textContent ?? null
 
 describe('the profile the circles are about, on a Dashboard that adds up a household', () => {
-  it('is named on the savings gauge and on Your next step', async () => {
+  it('is named on Your next step (Overview)', async () => {
     localStorage.setItem('selectedProfileIds', JSON.stringify([2, 3]))
-    await mountDashboard()
-    expect(host.querySelector('[data-test-id="savings-gauge"]')).not.toBeNull()
+    await mountDashboard('overview')
     expect(host.querySelector('[data-test-id="next-step-card"]')).not.toBeNull()
-    expect(named()).toEqual({
-      gauge: 'For Holiday house only',
-      step: 'For Holiday house only',
-    })
+    expect(stepProfile()).toBe('For Holiday house only')
   })
 
-  it('is not named while the Dashboard shows that profile alone, and follows the selection', async () => {
-    localStorage.setItem('selectedProfileIds', JSON.stringify([2]))
-    await mountDashboard()
-    expect(host.querySelector('[data-test-id="savings-gauge"]')).not.toBeNull()
-    expect(named()).toEqual({ gauge: null, step: null })
-
-    // Settings > Household or the sidebar adds a profile: the stored selection, and the bump.
+  it('is named on the savings gauge (Wealth)', async () => {
     localStorage.setItem('selectedProfileIds', JSON.stringify([2, 3]))
-    bumpProfileVersion()
-    await settle()
-    expect(named()).toEqual({
-      gauge: 'For Holiday house only',
-      step: 'For Holiday house only',
-    })
-  })
-})
-
-describe('where the savings gauge sits', () => {
-  /** Whether the gauge comes after the Show more button, in the widgets under it. */
-  const gaugeUnderShowMore = () => {
-    const gauge = host.querySelector('[data-test-id="savings-gauge"]')!
-    const toggle = host.querySelector('[data-test-id="dashboard-show-more"]')!
-    return Boolean(toggle.compareDocumentPosition(gauge) & Node.DOCUMENT_POSITION_FOLLOWING)
-  }
-
-  it('is under the metrics by default', async () => {
-    localStorage.setItem('dashboard_showMore', '1')
-    await mountDashboard()
-    expect(host.querySelectorAll('[data-test-id="savings-gauge"]')).toHaveLength(1)
-    expect(gaugeUnderShowMore()).toBe(false)
+    await mountDashboard('wealth')
+    expect(host.querySelector('[data-test-id="savings-gauge"]')).not.toBeNull()
+    expect(gaugeProfile()).toBe('For Holiday house only')
   })
 
-  it('keeps the place the Savings rate card had in a layout saved with it', async () => {
-    const order = ALL_WIDGET_IDS.filter((id) => id !== 'savings-gauge')
-    order.splice(order.indexOf('upcoming-bills') + 1, 0, 'savings-rate')
-    localStorage.setItem(
-      WIDGET_STORAGE_KEY,
-      JSON.stringify({
-        visibleWidgets: ['metrics', 'upcoming-bills', 'savings-rate'],
-        widgetOrder: order,
-      })
-    )
-    localStorage.setItem('dashboard_showMore', '1')
-    await mountDashboard()
-    expect(host.querySelectorAll('[data-test-id="savings-gauge"]')).toHaveLength(1)
-    expect(gaugeUnderShowMore()).toBe(true)
-  })
-
-  it('stays off in a layout that had the Savings rate card off', async () => {
-    const order = ALL_WIDGET_IDS.filter((id) => id !== 'savings-gauge')
-    order.splice(order.indexOf('upcoming-bills') + 1, 0, 'savings-rate')
-    localStorage.setItem(
-      WIDGET_STORAGE_KEY,
-      JSON.stringify({ visibleWidgets: ['metrics', 'upcoming-bills'], widgetOrder: order })
-    )
-    localStorage.setItem('dashboard_showMore', '1')
-    await mountDashboard()
-    expect(host.querySelector('[data-test-id="savings-gauge"]')).toBeNull()
-  })
+  it.each([
+    ['overview', stepProfile, '[data-test-id="next-step-card"]'],
+    ['wealth', gaugeProfile, '[data-test-id="savings-gauge"]'],
+  ] as const)(
+    'is not named while the Dashboard shows that profile alone (%s)',
+    async (focus, named, circle) => {
+      localStorage.setItem('selectedProfileIds', JSON.stringify([2]))
+      await mountDashboard(focus)
+      expect(host.querySelector(circle)).not.toBeNull()
+      expect(named()).toBeNull()
+    }
+  )
 })

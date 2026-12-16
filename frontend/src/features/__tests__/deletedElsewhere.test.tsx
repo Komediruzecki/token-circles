@@ -9,7 +9,9 @@
  * the list is read again, so it is not said to be deleted.
  *
  * The pages run against the real local-first router on fake-indexeddb, and a row is deleted
- * behind the page's back, as another tab does.
+ * behind the page's back, as another tab does. Portfolio is the page that ships
+ * (portfolioRedesign/PortfolioRedesign.tsx), where a holding is deleted from the drawer its row
+ * opens.
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -28,7 +30,7 @@ type Page = 'housing' | 'portfolio' | 'tags'
 
 const MODULES: Record<Page, string> = {
   housing: '../Housing',
-  portfolio: '../Portfolio',
+  portfolio: '../portfolioRedesign/PortfolioRedesign',
   tags: '../Tags',
 }
 
@@ -70,8 +72,6 @@ beforeEach(async () => {
     onchange: null,
     dispatchEvent: () => false,
   }))
-  // Portfolio asks with the browser's own confirm.
-  vi.stubGlobal('confirm', () => true)
   vi.spyOn(console, 'error').mockImplementation(() => {})
   host = document.createElement('div')
   document.body.appendChild(host)
@@ -199,12 +199,12 @@ describe('Portfolio, deleting a holding already deleted', () => {
     } as never)) as number
   }
   const rows = () => host.querySelectorAll('[data-test-id="portfolio-holding-row"]').length
-  const deleteFirst = () =>
-    click(() =>
-      host.querySelector<HTMLButtonElement>(
-        '[data-test-id="portfolio-holding-row"] button[title="Delete"]'
-      )
-    )
+  const drawer = () => host.querySelector('[data-test-id="holding-detail-drawer"]')
+  const deleteFirst = async () => {
+    await click(() => host.querySelector<HTMLElement>('[data-test-id="portfolio-holding-row"]'))
+    await click(() => host.querySelector<HTMLButtonElement>('[data-test-id="holding-delete-btn"]'))
+    await confirm()
+  }
 
   it('says it was already deleted, and drops it', async () => {
     const id = await seed(1)
@@ -217,6 +217,7 @@ describe('Portfolio, deleting a holding already deleted', () => {
     await vi.waitFor(() => {
       expect(rows()).toBe(0)
     })
+    expect(drawer()).toBeNull()
   })
 
   it("does not say another profile's holding, which the household view lists, was deleted", async () => {
@@ -228,6 +229,7 @@ describe('Portfolio, deleting a holding already deleted', () => {
 
     await failedOnce()
     expect(rows()).toBe(1)
+    expect(drawer()).not.toBeNull()
   })
 })
 

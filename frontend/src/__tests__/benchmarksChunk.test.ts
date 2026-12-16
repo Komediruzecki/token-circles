@@ -77,7 +77,10 @@ describe('the benchmarks chunk', () => {
   })
 
   it('is not in the chunks of the pages that show the circles', () => {
-    for (const page of ['features/Progress.tsx', 'features/Dashboard.tsx']) {
+    for (const page of [
+      'features/Progress.tsx',
+      'features/dashboardRedesign/DashboardRedesign.tsx',
+    ]) {
       const graph = reachable(resolve(SRC, page))
       expect(graph.has(resolve(SRC, 'components/guidance/CircleView.tsx'))).toBe(
         page === 'features/Progress.tsx'
@@ -95,7 +98,7 @@ describe('the benchmarks chunk', () => {
       expect(source, file).toContain("import('../../../../shared/guidance/cards')")
     }
     // The gauge is on Dashboard's static graph, so the walk above covers what it imports.
-    expect(reachable(resolve(SRC, 'features/Dashboard.tsx'))).toContain(
+    expect(reachable(resolve(SRC, 'features/dashboardRedesign/DashboardRedesign.tsx'))).toContain(
       resolve(SRC, 'components/Dashboard/SavingsGauge.tsx')
     )
   })

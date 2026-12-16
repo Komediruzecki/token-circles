@@ -2,19 +2,22 @@
  * A day on the spending heatmap opens the transactions of that day.
  *
  * The drill-down read the list from `transactions` or `rows` of the answer. That is the Worker's
- * envelope; local-first answers /api/transactions with a bare array, so every day said "No expense
- * transactions for this day", however much was spent on it.
+ * envelope; local-first answers /api/transactions with a bare array, so every day said there were
+ * no expense transactions, however much was spent on it.
  *
- * This runs the real page against the real local-first router on fake-indexeddb.
+ * This runs the page that ships (features/analyticsRedesign/AnalyticsRedesign.tsx), whose day opens
+ * a dialog, against the real local-first router on fake-indexeddb. Every name and amount is
+ * invented.
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setPage } from '../../core/appStore'
 import { __resetDataVersionsForTest } from '../../core/dataVersions'
+import { setPeriod } from '../../core/periodStore'
 import { getDB } from '../../core/storage/idb'
 
-// The heatmap shows the current year.
-const YEAR = new Date().getFullYear()
+// Last year: every day of it is in the past, so its heatmap cells can be clicked.
+const YEAR = new Date().getFullYear() - 1
 const DAY = `${YEAR}-03-10`
 
 let host: HTMLDivElement
@@ -22,7 +25,10 @@ let dispose: (() => void) | undefined
 
 beforeAll(async () => {
   // Heavy imports, paid once here rather than inside the test's own waits.
-  await Promise.all([import('../Analytics'), import('../../core/storage/localApiRouter')])
+  await Promise.all([
+    import('../analyticsRedesign/AnalyticsRedesign'),
+    import('../../core/storage/localApiRouter'),
+  ])
 }, 120_000)
 
 beforeEach(async () => {
@@ -32,11 +38,11 @@ beforeEach(async () => {
   __resetDataVersionsForTest()
   const db = await getDB()
   for (const store of Array.from(db.objectStoreNames)) await db.clear(store)
-  await db.add('profiles', { id: 1, name: 'Me', created_at: '2026-01-01T00:00:00.000Z' })
+  await db.add('profiles', { id: 1, name: 'Sample Self', created_at: '2026-01-01T00:00:00.000Z' })
   await db.add('categories', {
     id: 1,
     profile_id: 1,
-    name: 'Groceries',
+    name: 'Sample Groceries',
     type: 'expense',
     color: '#59d2a2',
     icon: 'tag',
@@ -55,21 +61,31 @@ beforeEach(async () => {
       created_at: `${YEAR}-01-01T09:00:00.000Z`,
       ...values,
     } as never)
-  await row(1, { description: 'Market stall', amount: 12.5, amount_local: 12.5, date: DAY })
-  await row(2, { description: 'Bakery', amount: 4, amount_local: 4, date: DAY })
+  await row(1, { description: 'Sample Market', amount: 12.5, amount_local: 12.5, date: DAY })
+  await row(2, { description: 'Sample Bakery', amount: 4, amount_local: 4, date: DAY })
   await row(3, {
-    description: 'Hardware shop',
+    description: 'Sample Hardware',
     amount: 30,
     amount_local: 30,
     date: `${YEAR}-03-11`,
   })
-  await row(4, { description: 'Refund', amount: 9, amount_local: 9, date: DAY, type: 'income' })
+  await row(4, {
+    description: 'Sample Refund',
+    amount: 9,
+    amount_local: 9,
+    date: DAY,
+    type: 'income',
+  })
   // The other profile's spending that day.
-  await db.add('profiles', { id: 2, name: 'Partner', created_at: '2026-01-01T00:00:00.000Z' })
+  await db.add('profiles', {
+    id: 2,
+    name: 'Sample Partner',
+    created_at: '2026-01-01T00:00:00.000Z',
+  })
   await row(5, {
     profile_id: 2,
     category_id: null,
-    description: 'Their market',
+    description: 'Sample Partner Market',
     amount: 100,
     amount_local: 100,
     date: DAY,
@@ -86,7 +102,6 @@ beforeEach(async () => {
     onchange: null,
     dispatchEvent: () => false,
   }))
-  // The heatmap re-renders on resize; jsdom has no ResizeObserver.
   vi.stubGlobal(
     'ResizeObserver',
     class {
@@ -95,6 +110,7 @@ beforeEach(async () => {
       disconnect() {}
     }
   )
+  setPeriod({ mode: 'year', year: YEAR, preset: 'all' })
   host = document.createElement('div')
   document.body.appendChild(host)
 })
@@ -106,25 +122,34 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-/** Opens Analytics and clicks 10 March on the heatmap. */
-async function clickTheTenthOfMarch() {
+const dialog = () => host.querySelector<HTMLElement>('[data-test-id="analytics-day-modal"]')
+
+/** Opens Analytics and clicks 10 March on the Overview heatmap. Returns the cell. */
+async function clickTheTenthOfMarch(): Promise<HTMLButtonElement> {
   setPage('analytics')
-  const { default: Analytics } = await import('../Analytics')
+  const { default: Analytics } = await import('../analyticsRedesign/AnalyticsRedesign')
   dispose = render(() => <Analytics />, host)
 
-  // d3 loads on the heatmap's first render; the cells appear once it has.
   const cell = await vi.waitFor(
     () => {
-      const found = [...host.querySelectorAll('rect.cell')].find((el) => {
-        const day = (el as unknown as { __data__?: Date }).__data__
-        return day?.getMonth() === 2 && day.getDate() === 10
-      })
-      expect(found, 'no cell for 10 March').toBeDefined()
+      const found = host.querySelector<HTMLButtonElement>(
+        `[data-widget-boundary="analytics-heatmap"] [data-date="${DAY}"]`
+      )
+      expect(found, 'no cell for 10 March').not.toBeNull()
+      // The grid draws before the heatmap's read lands, and draws its cells again once it has.
+      expect(found!.getAttribute('aria-label'), 'the heatmap has not loaded').not.toMatch(
+        /\b0\.00$/
+      )
       return found!
     },
     { timeout: 10_000 }
   )
-  cell.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+  cell.focus()
+  cell.click()
+  await vi.waitFor(() => {
+    expect(dialog(), 'the day opened no dialog').not.toBeNull()
+  })
+  return cell
 }
 
 describe('the spending heatmap in local-first', () => {
@@ -132,14 +157,14 @@ describe('the spending heatmap in local-first', () => {
     await clickTheTenthOfMarch()
 
     await vi.waitFor(() => {
-      expect(document.body.textContent).toContain('Market stall')
+      expect(dialog()!.textContent).toContain('Sample Market')
     })
-    expect(document.body.textContent).toContain('Bakery')
-    expect(document.body.textContent).not.toContain('No expense transactions for this day')
+    expect(dialog()!.textContent).toContain('Sample Bakery')
+    expect(dialog()!.textContent).not.toContain('No expense entries recorded')
     // Only that day, only its expenses, and only this profile's.
-    expect(document.body.textContent).not.toContain('Hardware shop')
-    expect(document.body.textContent).not.toContain('Refund')
-    expect(document.body.textContent).not.toContain('Their market')
+    expect(dialog()!.textContent).not.toContain('Sample Hardware')
+    expect(dialog()!.textContent).not.toContain('Sample Refund')
+    expect(dialog()!.textContent).not.toContain('Sample Partner Market')
   })
 
   // The heatmap sums the profiles selected in the household; the day's list reads the same ones.
@@ -148,10 +173,10 @@ describe('the spending heatmap in local-first', () => {
     await clickTheTenthOfMarch()
 
     await vi.waitFor(() => {
-      expect(document.body.textContent).toContain('Their market')
+      expect(dialog()!.textContent).toContain('Sample Partner Market')
     })
-    expect(document.body.textContent).toContain('Market stall')
-    expect(document.body.textContent).toContain('Bakery')
+    expect(dialog()!.textContent).toContain('Sample Market')
+    expect(dialog()!.textContent).toContain('Sample Bakery')
   })
 
   it("lists the other profile's alone when it is the one in use", async () => {
@@ -160,9 +185,47 @@ describe('the spending heatmap in local-first', () => {
     await clickTheTenthOfMarch()
 
     await vi.waitFor(() => {
-      expect(document.body.textContent).toContain('Their market')
+      expect(dialog()!.textContent).toContain('Sample Partner Market')
     })
-    expect(document.body.textContent).not.toContain('Market stall')
-    expect(document.body.textContent).not.toContain('Bakery')
+    expect(dialog()!.textContent).not.toContain('Sample Market')
+    expect(dialog()!.textContent).not.toContain('Sample Bakery')
+  })
+
+  it('says so for a day with no spending, instead of listing another day', async () => {
+    setPage('analytics')
+    const { default: Analytics } = await import('../analyticsRedesign/AnalyticsRedesign')
+    dispose = render(() => <Analytics />, host)
+    const empty = await vi.waitFor(
+      () => {
+        const found = host.querySelector<HTMLButtonElement>(
+          `[data-widget-boundary="analytics-heatmap"] [data-date="${YEAR}-03-12"]`
+        )
+        expect(found, 'no cell for 12 March').not.toBeNull()
+        return found!
+      },
+      { timeout: 10_000 }
+    )
+    empty.click()
+    await vi.waitFor(() => {
+      expect(dialog()?.textContent).toContain('No expense entries recorded')
+    })
+    expect(dialog()!.textContent).not.toContain('Sample Hardware')
+    expect(dialog()!.textContent).not.toContain('Sample Market')
+  })
+
+  it('shuts on Escape and gives focus back to the day', async () => {
+    const cell = await clickTheTenthOfMarch()
+    await vi.waitFor(() => {
+      expect(dialog()!.textContent).toContain('Sample Market')
+    })
+    expect(dialog()!.contains(document.activeElement)).toBe(true)
+
+    document.activeElement!.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })
+    )
+    await vi.waitFor(() => {
+      expect(dialog()).toBeNull()
+    })
+    expect(document.activeElement).toBe(cell)
   })
 })

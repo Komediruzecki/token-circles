@@ -10,16 +10,22 @@
  * That second mechanism is now redundant: the write already bumps the counter through apiFetch, so
  * the manual call is removed and the page refreshes through the same seam as everyone else. The
  * count assertions below are what pin that — a leftover manual reload shows up as a third fetch.
+ *
+ * Runs the pages that ship: goalsRedesign/GoalsRedesign.tsx, billsRedesign/BillsRedesign.tsx,
+ * budgetsRedesign/BudgetsRedesign.tsx, and Tags. The Budgets page that ships keeps no category
+ * list of its own: its rows are the month's allocation plan, which answers one row per expense
+ * category, so it is pinned by that plan's reads.
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { apiPost, apiPut } from '../../core/api'
+import { apiPost } from '../../core/api'
 import { setPage } from '../../core/appStore'
 import {
   __resetDataVersionsForTest,
   invalidateEntity,
   invalidateForRequest,
 } from '../../core/dataVersions'
+import { pageAdds } from '../../core/pageAddsRegistry'
 import { setPeriod } from '../../core/periodStore'
 
 type Cat = { id: number; name: string; type: 'income' | 'expense'; color: string }
@@ -33,12 +39,30 @@ const categoryFetches = vi.fn()
 /** Every read of Budgets' allocation plan — the table the page is named for. */
 const planFetches = vi.fn()
 
+/** One expense category's row in the month's plan, with nothing budgeted or spent. */
+const planRow = (c: Cat) => ({
+  category_id: c.id,
+  category_name: c.name,
+  category_color: c.color,
+  amount: 0,
+  allocated: 0,
+  spent: 0,
+  remaining: 0,
+  percent_used: 0,
+  status: 'ok',
+  is_budgeted: false,
+  can_allocate: true,
+})
+
 function getByPath(url: string): unknown {
   if (url.startsWith('/api/categories')) {
     categoryFetches()
     return serverCategories
   }
-  if (url.startsWith('/api/budgets/zero-based?')) planFetches()
+  if (url.startsWith('/api/budgets/zero-based?')) {
+    planFetches()
+    return { allocations: serverCategories.filter((c) => c.type === 'expense').map(planRow) }
+  }
   return []
 }
 
@@ -47,11 +71,7 @@ function getByPath(url: string): unknown {
  * it wrote to. The module mock replaces the raw helpers wholesale, so without this a page's own
  * write would look, to the page, as if it had changed nothing.
  */
-function nextWriteInvalidates(
-  helper: typeof apiPost | typeof apiPut,
-  method: string,
-  body: unknown
-) {
+function nextWriteInvalidates(helper: typeof apiPost, method: string, body: unknown) {
   vi.mocked(helper).mockImplementationOnce(async (url: string) => {
     invalidateForRequest(url, method, true)
     return body as never
@@ -127,9 +147,8 @@ async function mountPage(page: 'goals' | 'bills' | 'budgets' | 'tags', module: s
 }
 
 const PAGES = [
-  { page: 'goals', module: '../Goals' },
-  { page: 'bills', module: '../Bills' },
-  { page: 'budgets', module: '../Budgets' },
+  { page: 'goals', module: '../goalsRedesign/GoalsRedesign' },
+  { page: 'bills', module: '../billsRedesign/BillsRedesign' },
   { page: 'tags', module: '../Tags' },
 ] as const
 
@@ -177,22 +196,36 @@ describe.each(PAGES)('$page keeps its category list fresh', ({ page, module }) =
   })
 })
 
-describe('Budgets renders the refreshed list', () => {
-  // Budgets is the one of the four that renders its categories on the page itself rather than
-  // only inside a modal, so it can prove the refetched rows actually reach the DOM.
-  it('shows a category created elsewhere without a reload', async () => {
-    const root = await mountPage('budgets', '../Budgets')
-    expect(root.textContent).toContain('Groceries')
-    expect(root.textContent).not.toContain('Utilities')
+describe('Bills creates a category from its own form', () => {
+  it('does not reload by hand after its own create', async () => {
+    const root = await mountPage('bills', '../billsRedesign/BillsRedesign')
+    expect(categoryFetches).toHaveBeenCalledTimes(1)
 
-    serverCategories = [
-      ...serverCategories,
-      { id: 2, name: 'Utilities', type: 'expense', color: '#000' },
-    ]
-    invalidateEntity('categories')
+    pageAdds('bills')
+      .find((a) => a.testId === 'add-bill-btn')!
+      .run()
+    await settle()
+    Array.from(root.querySelectorAll<HTMLButtonElement>('button'))
+      .find((b) => b.textContent?.trim() === '+ Add category')!
+      .click()
+    await settle()
+    const label = Array.from(root.querySelectorAll('label')).find(
+      (l) => l.textContent?.trim() === 'Category Name'
+    )!
+    const name = document.getElementById(label.htmlFor) as HTMLInputElement
+    name.value = 'Utilities'
+    name.dispatchEvent(new Event('input', { bubbles: true }))
+    nextWriteInvalidates(apiPost, 'POST', { id: 2 })
+    name.closest('form')!.querySelector<HTMLButtonElement>('button[type="submit"]')!.click()
+    await settle()
     await settle()
 
-    expect(root.textContent).toContain('Utilities')
+    expect(apiPost).toHaveBeenCalledWith(
+      '/api/categories',
+      expect.objectContaining({ name: 'Utilities' })
+    )
+    // Two: the mount and the write's own bump. A third is a leftover manual reload.
+    expect(categoryFetches).toHaveBeenCalledTimes(2)
   })
 })
 
@@ -200,8 +233,28 @@ describe('Budgets follows every write that moves its figures', () => {
   // The allocation plan is keyed on categories and totals spending, so a category write and a
   // transaction write both change it. It used to follow only the focus month and the profile:
   // a category created on the Categories page never became a row here until the month changed.
+  it('loads the allocation plan exactly once on mount', async () => {
+    await mountPage('budgets', '../budgetsRedesign/BudgetsRedesign')
+    expect(planFetches).toHaveBeenCalledTimes(1)
+  })
+
+  it('shows a category created elsewhere without a reload', async () => {
+    const root = await mountPage('budgets', '../budgetsRedesign/BudgetsRedesign')
+    expect(root.textContent).toContain('Groceries')
+    expect(root.textContent).not.toContain('Utilities')
+
+    serverCategories = [
+      ...serverCategories,
+      { id: 2, name: 'Utilities', type: 'expense', color: '#000' },
+    ]
+    invalidateForRequest('/api/categories', 'POST', true)
+    await settle()
+
+    expect(root.textContent).toContain('Utilities')
+  })
+
   it('refetches the allocation plan when a transaction is saved elsewhere', async () => {
-    await mountPage('budgets', '../Budgets')
+    await mountPage('budgets', '../budgetsRedesign/BudgetsRedesign')
     expect(planFetches).toHaveBeenCalledTimes(1)
 
     invalidateForRequest('/api/transactions', 'POST', true)
@@ -210,50 +263,42 @@ describe('Budgets follows every write that moves its figures', () => {
     expect(planFetches).toHaveBeenCalledTimes(2)
   })
 
-  it('refetches the allocation plan when a category is created elsewhere', async () => {
-    await mountPage('budgets', '../Budgets')
+  it('refetches the allocation plan once for a category write, which bumps two counters', async () => {
+    await mountPage('budgets', '../budgetsRedesign/BudgetsRedesign')
     expect(planFetches).toHaveBeenCalledTimes(1)
 
+    // A category write bumps `categories` and, through the fan-out, `budgets`. If the two bumps
+    // arrived as separate updates a page tracking both would load everything twice.
     invalidateForRequest('/api/categories', 'POST', true)
     await settle()
 
     expect(planFetches).toHaveBeenCalledTimes(2)
   })
 
-  it('fetches the category list once for a write that bumps both counters it tracks', async () => {
-    await mountPage('budgets', '../Budgets')
-    expect(categoryFetches).toHaveBeenCalledTimes(1)
+  it('defers the refetch while hidden and flushes it once on the next show', async () => {
+    await mountPage('budgets', '../budgetsRedesign/BudgetsRedesign')
+    expect(planFetches).toHaveBeenCalledTimes(1)
 
-    // A category write bumps `categories` and, through the fan-out, `budgets`. The list tracks
-    // both; if the two bumps arrive as separate updates the page loads everything twice.
+    setPage('dashboard')
+    await flush()
+
+    invalidateForRequest('/api/transactions', 'POST', true)
     invalidateForRequest('/api/categories', 'POST', true)
     await settle()
+    expect(planFetches).toHaveBeenCalledTimes(1)
 
-    expect(categoryFetches).toHaveBeenCalledTimes(2)
-  })
-
-  it('does not reload by hand after its own colour change', async () => {
-    const root = await mountPage('budgets', '../Budgets')
-    expect(categoryFetches).toHaveBeenCalledTimes(1)
-
-    nextWriteInvalidates(apiPut, 'PUT', { ok: true })
-    const swatch = root.querySelector<HTMLButtonElement>('button[title^="#"]')
-    expect(swatch).not.toBeNull()
-    swatch!.click()
+    setPage('budgets')
     await settle()
-
-    expect(apiPut).toHaveBeenCalledWith('/api/categories/1', expect.objectContaining({}))
-    // Two: the mount and the write's own bump. A third is a leftover manual loadCategories().
-    expect(categoryFetches).toHaveBeenCalledTimes(2)
+    expect(planFetches).toHaveBeenCalledTimes(2)
   })
 
   it('does not refetch by hand after its own bulk action', async () => {
-    const root = await mountPage('budgets', '../Budgets')
+    const root = await mountPage('budgets', '../budgetsRedesign/BudgetsRedesign')
     expect(planFetches).toHaveBeenCalledTimes(1)
 
     nextWriteInvalidates(apiPost, 'POST', { ok: true, count: 2 })
     const copyLastMonth = root.querySelector<HTMLButtonElement>(
-      '[title^="Copy the budget amounts"]'
+      '[data-test-id="budgets-copy-last"]'
     )
     expect(copyLastMonth).not.toBeNull()
     copyLastMonth!.click()

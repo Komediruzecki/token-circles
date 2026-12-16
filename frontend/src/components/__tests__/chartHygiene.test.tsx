@@ -1,9 +1,13 @@
 /**
  * Guards for Chart.js wrapper hygiene (PR 0):
- * - Emulated prefers-reduced-motion disables animations in both Chart and ChartWrapper.
+ * - Emulated prefers-reduced-motion disables animations in Chart, and only then.
  * - Partial options (like Income vs Expenses' `{ scales: { y: { grace: '10%' } } }`) merge over
  *   defaults so themed tick/grid/legend colours and currency tick formatting are kept.
  * - Default y-axis ticks use the app's base currency format rather than bare `toLocaleString()`.
+ *
+ * Chart still ships (Tags draws with it). The legacy ChartWrapper, which applied the merged
+ * defaults and the currency ticks on a live chart, no longer ships, so its runtime cases are gone;
+ * the helpers keep their own cases here.
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -31,7 +35,6 @@ const fake = vi.hoisted(() => {
 vi.mock('chart.js/auto', () => ({ default: fake.FakeChart }))
 
 import Chart from '../Chart'
-import ChartWrapper from '../ChartWrapper'
 
 const DATA = {
   labels: ['Income', 'Expenses', 'Net'],
@@ -129,40 +132,7 @@ describe('chartHygiene helpers', () => {
   })
 })
 
-describe('ChartWrapper and Chart runtime guards', () => {
-  it('keeps themed tick colours and currency tick formatting when caller passes partial options', async () => {
-    document.documentElement.style.setProperty('--chart-text', '#9fb0d6')
-    document.documentElement.style.setProperty('--chart-grid', '#26324f')
-    mount(() => (
-      <ChartWrapper type="bar" data={DATA} options={{ scales: { y: { grace: '10%' } as never } }} />
-    ))
-    await vi.waitFor(() => {
-      expect(fake.FakeChart.configs).toHaveLength(1)
-    })
-
-    const opts = fake.FakeChart.configs[0].options as {
-      scales: {
-        x: { ticks: { color: string } }
-        y: { grace: string; ticks: { color: string; callback: (v: number) => string } }
-      }
-    }
-    expect(opts.scales.y.grace).toBe('10%')
-    expect(opts.scales.y.ticks.color).toBe('#9fb0d6')
-    expect(opts.scales.x.ticks.color).toBe('#9fb0d6')
-    expect(opts.scales.y.ticks.callback(5400)).toBe('€5,400')
-    document.documentElement.style.removeProperty('--chart-text')
-    document.documentElement.style.removeProperty('--chart-grid')
-  })
-
-  it('sets animation: false on ChartWrapper under prefers-reduced-motion: reduce', async () => {
-    stubReducedMotion(true)
-    mount(() => <ChartWrapper type="line" data={DATA} options={{ animation: { duration: 600 } }} />)
-    await vi.waitFor(() => {
-      expect(fake.FakeChart.configs).toHaveLength(1)
-    })
-    expect(fake.FakeChart.configs[0].options?.animation).toBe(false)
-  })
-
+describe('Chart runtime guards', () => {
   it('sets animation: false on Chart under prefers-reduced-motion: reduce', async () => {
     stubReducedMotion(true)
     mount(() => <Chart type="line" data={DATA} options={{ animation: { duration: 600 } }} />)
@@ -172,15 +142,12 @@ describe('ChartWrapper and Chart runtime guards', () => {
     expect(fake.FakeChart.configs[0].options?.animation).toBe(false)
   })
 
-  it('keeps ChartWrapper default animation when reduced motion is off', async () => {
+  it("keeps the caller's animation on Chart when reduced motion is off", async () => {
     stubReducedMotion(false)
-    mount(() => <ChartWrapper type="line" data={DATA} />)
+    mount(() => <Chart type="line" data={DATA} options={{ animation: { duration: 600 } }} />)
     await vi.waitFor(() => {
       expect(fake.FakeChart.configs).toHaveLength(1)
     })
-    expect(fake.FakeChart.configs[0].options?.animation).toEqual({
-      duration: 750,
-      easing: 'easeInOutQuad',
-    })
+    expect(fake.FakeChart.configs[0].options?.animation).toEqual({ duration: 600 })
   })
 })

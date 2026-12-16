@@ -10,6 +10,8 @@
  * Now both forms check the values with the rules both runtimes run (shared/goalSchema.ts) and mark
  * the field in its own words, and a field the runtime refuses is marked the same way. An edit
  * checks only what it changes, so a goal saved under older rules can still be edited.
+ *
+ * Runs the Goals page that ships (goalsRedesign/GoalsRedesign.tsx), with its own field labels.
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -32,7 +34,10 @@ let host: HTMLDivElement
 let dispose: (() => void) | undefined
 
 beforeAll(async () => {
-  await Promise.all([import('../Goals'), import('../../core/storage/localApiRouter')])
+  await Promise.all([
+    import('../goalsRedesign/GoalsRedesign'),
+    import('../../core/storage/localApiRouter'),
+  ])
 }, 120_000)
 
 beforeEach(async () => {
@@ -94,7 +99,7 @@ afterEach(() => {
 })
 
 async function mountPage(): Promise<void> {
-  const { default: Goals } = await import('../Goals')
+  const { default: Goals } = await import('../goalsRedesign/GoalsRedesign')
   dispose = render(() => <Goals />, host)
   await vi.waitFor(() => {
     expect(host.querySelectorAll('[data-test-id="goal-card"]').length).toBeGreaterThan(0)
@@ -123,7 +128,7 @@ function card(name: string): HTMLElement {
 async function openEdit(name: string): Promise<void> {
   card(name).querySelector<HTMLButtonElement>('[data-test-id="goal-edit-btn"]')!.click()
   await vi.waitFor(() => {
-    expect(field('Goal Name').value).toBe(name)
+    expect(field('Goal name').value).toBe(name)
   })
 }
 
@@ -140,6 +145,12 @@ function type(el: HTMLInputElement, value: string): void {
   el.focus()
   el.value = value
   el.dispatchEvent(new Event('input', { bubbles: true }))
+}
+
+/** Picks an option, as the select's own change event reports it. */
+function choose(el: HTMLInputElement, value: string): void {
+  el.value = value
+  el.dispatchEvent(new Event('change', { bubbles: true }))
 }
 
 function submit(within: HTMLElement = dialog()!): void {
@@ -178,10 +189,10 @@ describe('adding a goal', () => {
     submit()
     await settle()
 
-    expect(field('Goal Name').getAttribute('aria-invalid')).toBe('true')
-    expect(describedBy(field('Goal Name'))).toBe(M.name)
-    expect(describedBy(field('Target Amount'))).toBe(M.target)
-    expect(document.activeElement).toBe(field('Goal Name'))
+    expect(field('Goal name').getAttribute('aria-invalid')).toBe('true')
+    expect(describedBy(field('Goal name'))).toBe(M.name)
+    expect(describedBy(field('Target amount'))).toBe(M.target)
+    expect(document.activeElement).toBe(field('Goal name'))
     expect(await goals()).toHaveLength(1)
     expect(failureToasts()).toEqual([])
   })
@@ -189,16 +200,16 @@ describe('adding a goal', () => {
   it('marks a target of zero and a monthly amount it cannot read, under each', async () => {
     await mountPage()
     await openAdd()
-    type(field('Goal Name'), 'New bike')
-    type(field('Target Amount'), '0')
-    type(field('Monthly Contribution'), 'lots')
+    type(field('Goal name'), 'New bike')
+    type(field('Target amount'), '0')
+    type(field('Monthly contribution'), 'lots')
 
     submit()
     await settle()
 
-    expect(describedBy(field('Target Amount'))).toBe(M.targetPositive)
-    expect(describedBy(field('Monthly Contribution'))).toBe(M.monthly)
-    expect(document.activeElement).toBe(field('Target Amount'))
+    expect(describedBy(field('Target amount'))).toBe(M.targetPositive)
+    expect(describedBy(field('Monthly contribution'))).toBe(M.monthly)
+    expect(document.activeElement).toBe(field('Target amount'))
     expect(await goals()).toHaveLength(1)
     expect(failureToasts()).toEqual([])
   })
@@ -209,18 +220,18 @@ describe('adding a goal', () => {
     submit()
     await settle()
 
-    type(field('Goal Name'), 'New bike')
+    type(field('Goal name'), 'New bike')
 
-    expect(field('Goal Name').getAttribute('aria-invalid')).toBeNull()
-    expect(describedBy(field('Target Amount'))).toBe(M.target)
+    expect(field('Goal name').getAttribute('aria-invalid')).toBeNull()
+    expect(describedBy(field('Target amount'))).toBe(M.target)
   })
 
   it('adds a goal with a comma for the cents, says so, and closes', async () => {
     await mountPage()
     await openAdd()
-    type(field('Goal Name'), 'New bike')
-    type(field('Target Amount'), '1250,50')
-    type(field('Target Date'), '2027-03-01')
+    type(field('Goal name'), 'New bike')
+    type(field('Target amount'), '1250,50')
+    type(field('Target date'), '2027-03-01')
 
     submit()
 
@@ -242,18 +253,18 @@ describe('adding a goal', () => {
   it('marks a category deleted while the dialog was open, under the category', async () => {
     await mountPage()
     await openAdd()
-    type(field('Goal Name'), 'Rainy day')
-    type(field('Target Amount'), '500')
-    type(field('Linked Category'), String(SAVINGS))
+    type(field('Goal name'), 'Rainy day')
+    type(field('Target amount'), '500')
+    choose(field('Linked category'), String(SAVINGS))
     // Deleted in another tab: this page still offers it.
     await (await getDB()).delete('categories', SAVINGS)
 
     submit()
 
     await vi.waitFor(() => {
-      expect(describedBy(field('Linked Category'))).toContain(M.category)
+      expect(describedBy(field('Linked category'))).toContain(M.category)
     })
-    expect(field('Linked Category').getAttribute('aria-invalid')).toBe('true')
+    expect(field('Linked category').getAttribute('aria-invalid')).toBe('true')
     expect(dialog()).not.toBeNull()
     expect(await goals()).toHaveLength(1)
     expect(failureToasts()).toEqual([])
@@ -271,16 +282,18 @@ describe('editing a goal', () => {
 
     await openAdd()
 
-    expect(host.querySelector('[data-test-id="goals-modal-title"]')?.textContent).toBe('New Goal')
-    expect(field('Goal Name').value).toBe('')
-    expect(field('Target Amount').value).toBe('')
+    expect(host.querySelector('[data-test-id="goals-modal-title"]')?.textContent).toBe(
+      'New savings goal'
+    )
+    expect(field('Goal name').value).toBe('')
+    expect(field('Target amount').value).toBe('')
   })
 
   it('saves a new name and target, keeps the date, and names it in the toast', async () => {
     await mountPage()
     await openEdit('Holiday')
-    type(field('Goal Name'), 'Summer holiday')
-    type(field('Target Amount'), '1500')
+    type(field('Goal name'), 'Summer holiday')
+    type(field('Target amount'), '1500')
 
     submit()
 
@@ -301,13 +314,13 @@ describe('editing a goal', () => {
   it('marks a target the edit blanks, and saves nothing', async () => {
     await mountPage()
     await openEdit('Holiday')
-    type(field('Target Amount'), ' ')
+    type(field('Target amount'), ' ')
 
     submit()
     await settle()
 
-    expect(describedBy(field('Target Amount'))).toBe(M.target)
-    expect(document.activeElement).toBe(field('Target Amount'))
+    expect(describedBy(field('Target amount'))).toBe(M.target)
+    expect(document.activeElement).toBe(field('Target amount'))
     expect((await holiday()).target_amount).toBe(1000)
     expect(failureToasts()).toEqual([])
   })
@@ -317,7 +330,7 @@ describe('editing a goal', () => {
     await db.put('goals', { ...(await holiday()), name: LONG_NAME, target_amount: 0 })
     await mountPage()
     await openEdit(LONG_NAME)
-    type(field('Target Date'), '2028-01-31')
+    type(field('Target date'), '2028-01-31')
 
     submit()
 
