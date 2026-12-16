@@ -128,3 +128,62 @@ jobs:
           path: ~/.config/.wrangler/logs/
           retention-days: 30
           if-no-files-found: ignore
+
+  # The specs that need a real build: the Orbit rail and add button as production fetches them, the
+  # first offline start after an update (two builds, a real service worker), and that the first
+  # screen fetches only chunks the worker's install brings in. The main suite skips them, since it
+  # runs against the dev server. playwright.build.config.ts starts no server, so this job needs no
+  # Worker.
+  build-specs:
+    name: Build specs
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          version: 10
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Install Playwright Browsers
+        working-directory: ./frontend
+        run: pnpm exec playwright install --with-deps chromium
+
+      # rail-offline.spec.ts needs an update: a second build of the same tree with another commit
+      # id, so every chunk that imports the entry is renamed, as a deploy renames it. The empty
+      # commit exists only on this runner.
+      - name: Build twice, at two commit ids
+        working-directory: ./frontend
+        run: |
+          pnpm exec vite build --mode dev --outDir "$RUNNER_TEMP/build-first"
+          git -c user.name=ci -c user.email=ci@localhost commit --allow-empty -q -m "second build id"
+          pnpm exec vite build --mode dev --outDir "$RUNNER_TEMP/build-update"
+
+      - name: Run build specs
+        working-directory: ./frontend
+        env:
+          CI: true
+          REDESIGN_BUILD_DIR: ${{ runner.temp }}/build-first
+          REDESIGN_UPDATE_DIR: ${{ runner.temp }}/build-update
+        run: pnpm run test:e2e:build
+
+      - name: Upload failure traces
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-traces-build-specs
+          path: frontend/test-results/
+          retention-days: 30
+          if-no-files-found: ignore
