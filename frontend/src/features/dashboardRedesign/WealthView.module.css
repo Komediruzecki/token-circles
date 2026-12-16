@@ -168,53 +168,26 @@
   text-decoration: underline;
 }
 
-.peopleLoansStrip {
-  margin-top: 12px;
+.peopleLoansLine {
+  margin: 12px 0 0;
   padding-top: 12px;
   border-top: 1px solid var(--border);
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.peopleLoansHead {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-
-.peopleLoansTitle {
-  font-size: 12.5px;
-  font-weight: 600;
+  font-size: 13px;
+  line-height: 1.5;
   color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
 }
 
-.ctaLinkInline {
-  font-size: 12.5px;
+.peopleLoansLink {
   font-weight: 600;
   color: var(--primary-text);
   text-decoration: none;
+  white-space: nowrap;
 }
 
-.ctaLinkInline:hover {
+.peopleLoansLink:hover {
   text-decoration: underline;
-}
-
-.peopleLoansList {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 16px;
-  font-size: 13px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-
-.peopleLoansRow {
-  display: inline-flex;
-  flex-wrap: wrap;
-  gap: 12px;
 }
 
 @media (max-width: 1199px) and (min-width: 769px) {
@@ -230,6 +203,13 @@
 }
 
 @media (max-width: 768px) {
+  /* A phone-sized touch target for the one link in the line. */
+  .peopleLoansLink {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+
   .nwCol,
   .accountsCol,
   .savingsCol,

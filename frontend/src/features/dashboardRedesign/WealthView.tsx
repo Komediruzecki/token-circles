@@ -89,6 +89,24 @@ export default function WealthView(props: WealthViewProps) {
     }))
   })
 
+  // Money open with people stays out of the net worth total on purpose, so the line under the
+  // chart says so in words. Each currency in its own money, a side that is zero left out.
+  const peopleLoansLine = createMemo(() => {
+    const parts = (props.peopleLoans?.byCurrency ?? [])
+      .map((entry) =>
+        [
+          entry.owedToYou >= 0.005
+            ? `${formatCurrency(entry.owedToYou, entry.currency)} owed to you`
+            : '',
+          entry.youOwe >= 0.005 ? `${formatCurrency(entry.youOwe, entry.currency)} you owe` : '',
+        ]
+          .filter(Boolean)
+          .join(', ')
+      )
+      .filter(Boolean)
+    return parts.length > 0 ? parts.join(' · ') : null
+  })
+
   const netWorthSentence = createMemo(() => {
     const pts = netWorthPoints()
     if (pts.length < 2) {
@@ -184,34 +202,14 @@ export default function WealthView(props: WealthViewProps) {
           testId="wealth-networth-line"
           onPointTrace={props.onTraceNetWorth}
         />
-        <Show when={props.peopleLoans}>
-          {(loans) => (
-            <div class={styles.peopleLoansStrip} data-test-id="wealth-people-loans">
-              <div class={styles.peopleLoansHead}>
-                <span class={styles.peopleLoansTitle}>Open with people</span>
-                <a href="#people" class={styles.ctaLinkInline}>
-                  Open Who owes whom
-                </a>
-              </div>
-              <div class={styles.peopleLoansList}>
-                <For each={loans().byCurrency}>
-                  {(entry) => (
-                    <div class={styles.peopleLoansRow}>
-                      <Show when={entry.owedToYou > 0}>
-                        <span class={styles.deltaPositive}>
-                          Owed to you: {formatCurrency(entry.owedToYou, entry.currency)}
-                        </span>
-                      </Show>
-                      <Show when={entry.youOwe > 0}>
-                        <span class={styles.deltaNegative}>
-                          You owe: {formatCurrency(entry.youOwe, entry.currency)}
-                        </span>
-                      </Show>
-                    </div>
-                  )}
-                </For>
-              </div>
-            </div>
+        <Show when={peopleLoansLine()}>
+          {(open) => (
+            <p class={styles.peopleLoansLine} data-test-id="wealth-people-loans">
+              Not counted in net worth: {open()}.{' '}
+              <a href="#people" class={styles.peopleLoansLink}>
+                Who owes whom
+              </a>
+            </p>
           )}
         </Show>
       </DashboardCard>
