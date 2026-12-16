@@ -123,3 +123,23 @@ export function describeFailure(error: unknown): Failure {
   }
   return failure('broken', 'Something went wrong showing this. Try again.', true)
 }
+
+/**
+ * The sentence to put after a banner that already says what did not load ("Your budgets for
+ * March didn't load."), so the two together never say "didn't load" twice. Failures whose own
+ * sentence only repeats that become the next step; the rest keep their reason.
+ */
+export function failureFollowUp(failure: Pick<Failure, 'kind' | 'message'>): string {
+  switch (failure.kind) {
+    case 'server':
+      return 'Try again in a moment.'
+    case 'timeout':
+      return 'It took too long. Try again.'
+    case 'bad-answer':
+      return "The answer couldn't be read. Try again."
+    case 'broken':
+      return 'Try again.'
+    default:
+      return failure.message
+  }
+}

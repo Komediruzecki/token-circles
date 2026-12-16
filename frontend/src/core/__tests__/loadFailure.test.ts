@@ -6,6 +6,7 @@ import { SUMMARY_ONLY_REFUSAL } from '../../../../shared/householdAccess'
 import { ApiError, OFFLINE, UNREACHABLE } from '../apiError'
 import {
   describeFailure,
+  failureFollowUp,
   isTotalsOnlyRefusal,
   LoadTimeoutError,
   TOTALS_ONLY_REASON,
@@ -100,5 +101,28 @@ describe('withinTime', () => {
 
   it('ends the wait for an answer that never comes', async () => {
     await expect(withinTime(new Promise(() => {}), 10)).rejects.toBeInstanceOf(LoadTimeoutError)
+  })
+})
+
+describe('failureFollowUp', () => {
+  const after = (error: unknown) => failureFollowUp(describeFailure(error))
+
+  it('never repeats "load" after a banner that already says what did not load', () => {
+    for (const error of [
+      new ApiError(500, 'internal'),
+      new LoadTimeoutError(),
+      new TypeError('Failed to fetch'),
+      new Error('Invalid response format'),
+    ]) {
+      expect(after(error)).not.toMatch(/load/i)
+      expect(after(error)).toMatch(/Try again/)
+    }
+  })
+
+  it('keeps the reason when the reason is news', () => {
+    expect(after(new ApiError(0, OFFLINE))).toBe(OFFLINE)
+    expect(after(new ApiError(401, 'no session'))).toBe(
+      'Your session has ended. Sign in again to see this.'
+    )
   })
 })
