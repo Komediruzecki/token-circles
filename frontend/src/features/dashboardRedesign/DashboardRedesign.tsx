@@ -129,7 +129,10 @@ export default function DashboardRedesign() {
   const [periodRefetching, setPeriodRefetching] = createSignal(false)
   const [loadingCharts, setLoadingCharts] = createSignal(true)
   const [metricsError, setMetricsError] = createSignal<string | null>(null)
+  // The monthly history (/api/dashboard/charts) and the net worth history
+  // (/api/dashboard/net-worth) fail apart: each card says so when its own read failed.
   const [chartsError, setChartsError] = createSignal<string | null>(null)
+  const [netWorthError, setNetWorthError] = createSignal<string | null>(null)
   const [trace, setTrace] = createSignal<CalcTrace | null>(null)
 
   const handleOnline = () => {
@@ -331,6 +334,7 @@ export default function DashboardRedesign() {
       if (!chartsData && !nwData) {
         batch(() => {
           setChartsError("Couldn't load this. Try again.")
+          setNetWorthError("Couldn't load this. Try again.")
           setLoadingCharts(false)
         })
         return
@@ -346,7 +350,8 @@ export default function DashboardRedesign() {
           expenses: monthly.map((m) => m.expense || 0),
           netWorth: timeline.map((t) => t.balance),
         })
-        setChartsError(null)
+        setChartsError(chartsData ? null : "Couldn't load this. Try again.")
+        setNetWorthError(nwData ? null : "Couldn't load this. Try again.")
         setLoadingCharts(false)
       })
     })
@@ -677,7 +682,7 @@ export default function DashboardRedesign() {
           netWorth={metrics()?.balance ?? 0}
           monthlyData={monthlyData()}
           loading={loadingCharts()}
-          error={chartsError()}
+          error={summaryMetric() === 'networth' ? netWorthError() : chartsError()}
           onRetry={() => void refreshDashboard()}
           onMonthTrace={openMonthTrace}
           class={`${styles.span8} ${styles.heroLeft} ${styles.heroCard}`}
@@ -723,6 +728,8 @@ export default function DashboardRedesign() {
                 : `Spending by category in ${periodText()}.`
             }
             loading={loadingMetrics()}
+            error={metricsError()}
+            onRetry={() => void refreshDashboard()}
             empty={!loadingMetrics() && rankedCategoryItems().length === 0}
             emptyMessage={`No categorised expenses in ${periodText()} yet.`}
             class={`${styles.span4} ${styles.tabletHalf}`}
@@ -740,6 +747,8 @@ export default function DashboardRedesign() {
               title="Upcoming"
               sentence="Scheduled bills coming up next."
               loading={loadingMetrics()}
+              error={metricsError()}
+              onRetry={() => void refreshDashboard()}
               empty={!loadingMetrics() && !activeIsTotalsOnly() && upcomingBills().length === 0}
               emptyMessage="No upcoming bills scheduled."
               class={`${styles.span4} ${styles.tabletHalf}`}
@@ -781,6 +790,8 @@ export default function DashboardRedesign() {
             title="Recent entries"
             sentence={`Latest transactions recorded for ${periodText()}.`}
             loading={loadingMetrics()}
+            error={metricsError()}
+            onRetry={() => void refreshDashboard()}
             empty={!loadingMetrics() && !activeIsTotalsOnly() && recentEntries().length === 0}
             emptyMessage={
               activeIsReadOnly()
@@ -897,7 +908,7 @@ export default function DashboardRedesign() {
       peopleLoans={metrics()?.peopleLoans}
       monthlyData={monthlyData()}
       loadingCharts={loadingCharts()}
-      chartsError={chartsError()}
+      chartsError={netWorthError()}
       onRetryCharts={() => void refreshDashboard()}
       onTraceNetWorth={() => {
         openSummaryTrace('networth')
