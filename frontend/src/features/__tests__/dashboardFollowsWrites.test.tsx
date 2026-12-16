@@ -175,7 +175,8 @@ const READERS: { reader: string; focus: Focus; key: string; follows: string[] }[
     reader: 'the recurring items (Subscriptions)',
     focus: 'subscriptions',
     key: 'api.getRecurring',
-    follows: ['recurring', 'bills'],
+    // Categories too: its table shows each rule's category name, and its bars group by it.
+    follows: ['recurring', 'bills', 'categories'],
   },
   {
     reader: 'the accounts (Wealth)',

@@ -158,6 +158,8 @@ export default function SubscriptionsView(props: SubscriptionsViewProps) {
       pv: state.profileVersion,
       bv: entityVersion('bills'),
       rv: entityVersion('recurring'),
+      // Each rule's category name is joined from categories, and the bars group by it.
+      cv: entityVersion('categories'),
       // The profile list can land after a read was refused: once it says the profile is shared as
       // totals only, read again (which asks for nothing), so the refusal gives way to the note.
       to: activeIsTotalsOnly(),
