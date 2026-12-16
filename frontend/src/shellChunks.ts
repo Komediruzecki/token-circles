@@ -17,7 +17,11 @@ import type { Plugin } from 'vite'
  *
  * - Shell chunks loaded on demand at start. OrbitRail and OrbitAdd each own a ChunkBoundary in
  *   App.tsx; apiSchemas is what every checked API answer waits for (core/api.ts), so without it
- *   no data loads offline.
+ *   no data loads offline. localApiRouter answers every local-first request (core/apiFetch.ts),
+ *   GlobalUtilityHost is preloaded by index.tsx, and DashboardRedesign is the page the app opens
+ *   on: without any one of them the first offline start after an update stays on the boot screen.
+ *   tests/redesign/shell-chunks-build.spec.ts fails when the first screen fetches a chunk that
+ *   this list does not bring in.
  * - Parts drawn inside <OnDemand> in App.tsx. They used to ride in the entry chunk, and so came
  *   with every install; listing them keeps them working offline without putting them back on the
  *   first screen's critical path.
@@ -26,6 +30,9 @@ export const SHELL_CHUNKS: readonly string[] = [
   'src/components/OrbitRail/OrbitRail.tsx',
   'src/components/OrbitAdd/OrbitAdd.tsx',
   'src/core/apiSchemas.ts',
+  'src/core/storage/localApiRouter.ts',
+  'src/components/GlobalUtility/GlobalUtilityHost.tsx',
+  'src/features/dashboardRedesign/DashboardRedesign.tsx',
   'src/components/ConfirmEmailScreen.tsx',
   'src/components/KeyboardShortcutsModal.tsx',
   'src/components/LoginModal.tsx',
