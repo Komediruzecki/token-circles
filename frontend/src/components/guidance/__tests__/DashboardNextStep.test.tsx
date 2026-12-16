@@ -9,6 +9,7 @@ import { ledgerRows, ledgerStatus } from '../../../../../shared/guidance/ledger'
 import { nextStepOf, nextStepOnceHidden } from '../../../../../shared/guidance/nextStep'
 import { facts, words } from '../../../core/__tests__/guidanceFixtures'
 import { setCurrentProfile } from '../../../core/appStore'
+import { takeAnswers } from '../../../core/guidance'
 import { saveAnswers } from '../../../core/guidanceAnswers'
 import DashboardNextStep from '../DashboardNextStep'
 import NextStepCard from '../NextStepCard'
@@ -94,7 +95,8 @@ afterEach(() => {
   dispose?.()
   host?.remove()
   setCurrentProfile(null)
-  vi.mocked(saveAnswers).mockClear()
+  vi.mocked(saveAnswers).mockReset()
+  vi.mocked(takeAnswers).mockReset()
 })
 
 async function mount(
@@ -259,5 +261,95 @@ describe('read-only shared profiles in DashboardNextStep and NextStepCard', () =
     record.set!({ hidden: false })
     const c = await mount(viewOf(SEVEN_MONTHS))
     expect(shows(c)).toEqual({ gettingStarted: false, nextStep: false })
+  })
+})
+
+describe('answer sync across Dashboard and Progress cards', () => {
+  it('syncs an answer optimistically to a sibling NextStepCard and clears highlight if removed later', async () => {
+    const { createRoot, createSignal } = await import('solid-js')
+    const hrFacts = (answer?: 'taken' | 'not-taken' | 'not-sure') => {
+      const f = facts({ region: 'HR', ...(answer ? { freeMoney: answer } : {}) })
+      const placement = placeCircle(f, { freeMoney: true })
+      const input = { placement, facts: f, orientation: null, words }
+      return {
+        profileId: 1,
+        snapshot: {} as never,
+        inputs: {
+          profileId: 1,
+          answers: answer ? { freeMoney: { region: 'HR', answer } } : {},
+          withdrawalRatePct: 4,
+          currency: 'EUR',
+          holdings: 0,
+        },
+        gate: true,
+        region: { region: 'HR' as const, reason: 'answer' as const, via: null },
+        facts: f,
+        placement,
+        rows: ledgerRows(placement, f, words),
+        status: ledgerStatus(placement, f, words),
+        next: nextStepOf(input),
+        nextOnceHidden: nextStepOnceHidden(input),
+        words,
+      } satisfies GuidanceView
+    }
+
+    const [sharedView, setSharedView] = createRoot(() => createSignal<GuidanceView>(hrFacts()))
+    let resolveSave!: (answers: Record<string, unknown>) => void
+    vi.mocked(saveAnswers).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveSave = resolve as never
+        })
+    )
+    vi.mocked(takeAnswers).mockImplementation((_profileId, nextAnswers) => {
+      const ans = nextAnswers.freeMoney?.answer
+      setSharedView(
+        hrFacts(ans === 'taken' || ans === 'not-taken' || ans === 'not-sure' ? ans : undefined)
+      )
+    })
+
+    host = document.createElement('div')
+    document.body.appendChild(host)
+    dispose = render(
+      () => (
+        <div>
+          <div data-test-id="dash-card">
+            <NextStepCard step={sharedView().next} view={sharedView()} />
+          </div>
+          <div data-test-id="prog-card">
+            <NextStepCard step={sharedView().next} view={sharedView()} />
+          </div>
+        </div>
+      ),
+      host
+    )
+
+    // Click "No" on the first card while saveAnswers is still pending.
+    const dashRadios = host.querySelectorAll<HTMLInputElement>(
+      '[data-test-id="dash-card"] [data-test-id="next-step-choice"] input'
+    )
+    expect(dashRadios).toHaveLength(3)
+    dashRadios[1].click()
+
+    // Even before saveAnswers resolves, BOTH cards already stop re-asking and point to Solid ground.
+    expect(
+      host.querySelectorAll('[data-test-id="prog-card"] [data-test-id="next-step-choice"]')
+    ).toHaveLength(0)
+    expect(
+      host.querySelector('[data-test-id="prog-card"] [data-test-id="next-step-action"]')
+        ?.textContent
+    ).toBe('Open Solid ground')
+
+    // Settle the save, then simulate Settings removing the answer on keep-alive cards.
+    resolveSave({ freeMoney: { region: 'HR', answer: 'not-taken' } })
+    await Promise.resolve()
+    await Promise.resolve()
+
+    setSharedView(hrFacts(undefined))
+    const reasked = host.querySelectorAll<HTMLInputElement>(
+      '[data-test-id="dash-card"] [data-test-id="next-step-choice"] input'
+    )
+    expect(reasked).toHaveLength(3)
+    expect([...reasked].some((input) => input.checked)).toBe(false)
   })
 })

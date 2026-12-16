@@ -9,6 +9,7 @@
  */
 import { createSignal, createUniqueId, For, Show } from 'solid-js'
 import { Dynamic } from 'solid-js/web'
+import { mergeAnswers, readAnswers } from '../../../../shared/guidance/answers'
 import { stepCircleName } from '../../../../shared/guidance/nextStep'
 import {
   ENOUGH_ABOVE_ZERO,
@@ -111,7 +112,7 @@ export default function NextStepCard(props: NextStepCardProps): JSX.Element {
   const headingId = `next-step-${id}`
   const [saving, setSaving] = createSignal(false)
   const [problem, setProblem] = createSignal<string | null>(null)
-  const [chosen, setChosen] = createSignal<{ step: string; answer: unknown } | null>(null)
+  const [pendingPick, setPendingPick] = createSignal<{ step: string; answer: unknown } | null>(null)
   const [reloading, setReloading] = createSignal(false)
 
   const level = () => props.level ?? 2
@@ -121,29 +122,55 @@ export default function NextStepCard(props: NextStepCardProps): JSX.Element {
     props.step.action?.kind === 'question' ? props.step.action.question : null
   const link = () => {
     const action = props.step.action
-    return action && (action.kind === 'open' || action.kind === 'circles') ? action : null
+    if (!action || (action.kind !== 'open' && action.kind !== 'circles')) return null
+    if (
+      props.inCircle &&
+      action.kind === 'circles' &&
+      props.step.circle !== null &&
+      action.hash === `#progress/${props.step.circle}`
+    ) {
+      return null
+    }
+    return action
   }
   const reload = () => (props.step.action?.kind === 'reload' ? props.step.action : null)
   const freeMoney = () => freeMoneyQuestion(props.view.region.region)
 
-  /** The answer picked for the step on screen, while it saves. */
+  /** The answer currently stored for this step in the shared guidance view. */
+  const persistedAnswer = (): unknown => {
+    const answers = props.view.inputs.answers
+    if (question() === 'yearly-bills') return answers.setsAsideYearly
+    if (question() === 'free-money') {
+      return answers.freeMoney?.region === props.view.region.region
+        ? answers.freeMoney.answer
+        : undefined
+    }
+    return undefined
+  }
+
+  /** The answer shown as picked: local pending selection while saving, else persisted store state. */
   const picked = (): unknown => {
-    const pick = chosen()
-    return pick !== null && pick.step === props.step.id ? pick.answer : undefined
+    const pick = pendingPick()
+    if (pick !== null && pick.step === props.step.id) return pick.answer
+    return persistedAnswer()
   }
 
   const answer = async (changes: AnswerChanges, pick: unknown) => {
     if (activeIsReadOnly()) return
     const profileId = props.view.profileId
-    setChosen({ step: props.step.id, answer: pick })
+    const previousAnswers = props.view.inputs.answers
+    const optimistic = readAnswers(mergeAnswers(previousAnswers, changes))
+    setPendingPick({ step: props.step.id, answer: pick })
     setProblem(null)
     setSaving(true)
+    takeAnswers(profileId, optimistic)
     try {
       takeAnswers(profileId, await saveAnswers(changes, profileId))
     } catch {
-      setChosen(null)
+      takeAnswers(profileId, previousAnswers)
       setProblem(SAVE_FAILED)
     } finally {
+      setPendingPick(null)
       setSaving(false)
     }
   }

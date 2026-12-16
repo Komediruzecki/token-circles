@@ -351,6 +351,25 @@ describe('once a year is on file', () => {
     expect(step(facts({ region: 'DE', freeMoney: 'taken' })).id).toBe('solid-cushion')
   })
 
+  it('does not re-ask the free-money question once answered not-taken, partly, or not-sure', () => {
+    for (const answer of ['not-taken', 'partly', 'not-sure'] as const) {
+      const next = step(facts({ region: 'HR', freeMoney: answer }))
+      expect(next.id, answer).toBe('free-money')
+      expect(next.circle, answer).toBe(4)
+      expect(next.action, answer).toEqual({
+        kind: 'circles',
+        hash: '#progress/4',
+        label: 'Open Solid ground',
+      })
+      expect(next.fine, answer).toBeNull()
+    }
+    expect(step(facts({ region: 'HR', freeMoney: 'not-sure' })).why).toContain('Not sure')
+    expect(step(facts({ region: 'US', freeMoney: 'partly' })).why).toContain('part of this benefit')
+    expect(step(facts({ region: 'HR', freeMoney: 'not-taken' })).why).toContain(
+      'not claiming this benefit yet'
+    )
+  })
+
   describe('the debt check', () => {
     // Guard: the card question was dropped on 16 Nov 2026. Whatever was stored for it before, no
     // step asks it: a card too new to show it cleared counts as carried debt instead.
