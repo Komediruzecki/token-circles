@@ -2,8 +2,8 @@
  * The Savings Goals page's figures, with expected values worked out by hand. Every name and
  * amount is invented.
  *
- * Some cases pin behaviour that looks wrong (a negative overall percent, an overshoot that hides
- * another goal's shortfall, a lead sentence that quotes 24 months for a goal with no pace). They
+ * Some cases pin behaviour that looks wrong (a lead sentence that quotes 24 months for a goal
+ * with no pace). They
  * are marked "current behaviour" and describe what the page shows today, not what it should.
  */
 import { describe, expect, it } from 'vitest'
@@ -159,22 +159,23 @@ describe('reached goals', () => {
     })
   })
 
-  it('current behaviour: one overshoot hides another goal shortfall in the overall percent', () => {
+  it('one overshoot does not hide another goal shortfall in the overall percent', () => {
     const behind = goal({ target_amount: 1000, current_amount: 0, monthly_contribution: 100 })
     const ahead = goal({ target_amount: 1000, current_amount: 2000 })
-    // 2,000 of 2,000 reads as 100% while 1,000 is still to save.
+    // Saved still reports the 2,000 in the bank, but progress counts each goal up to its
+    // target: 1,000 of 2,000 is 50%, with 1,000 still to save.
     expect(goalsSummary([behind, ahead])).toEqual({
       totalSaved: 2000,
       totalTarget: 2000,
       totalRemaining: 1000,
       totalMonthly: 100,
-      overallPct: 100,
+      overallPct: 50,
     })
   })
 })
 
 describe('negative and zero values', () => {
-  it('current behaviour: a negative saved amount gives a negative overall percent', () => {
+  it('a negative saved amount counts as no progress, never a negative percent', () => {
     const debt = goal({ target_amount: 2000, current_amount: -500 })
     expect(isGoalActive(debt)).toBe(true)
     expect(goalPercent(debt)).toBe(0)
@@ -183,7 +184,7 @@ describe('negative and zero values', () => {
       totalTarget: 2000,
       totalRemaining: 2500,
       totalMonthly: 0,
-      overallPct: -25,
+      overallPct: 0,
     })
   })
 

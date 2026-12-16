@@ -61,8 +61,14 @@ export function goalsSummary(goals: readonly GoalNumbers[]): GoalsSummary {
   const totalMonthly = goals
     .filter(isGoalActive)
     .reduce((s, g) => s + (g.monthly_contribution ?? 0), 0)
+  // Progress counts each goal up to its own target, so money past one goal's target cannot hide
+  // another goal's shortfall, and a negative balance counts as none. Saved stays the real total.
+  const progressSaved = goals.reduce(
+    (s, g) => s + Math.min(Math.max(0, g.current_amount || 0), Math.max(0, g.target_amount || 0)),
+    0
+  )
   const overallPct =
-    totalTarget > 0 ? Math.min(100, Math.round((totalSaved / totalTarget) * 100)) : 0
+    totalTarget > 0 ? Math.min(100, Math.round((progressSaved / totalTarget) * 100)) : 0
   return { totalSaved, totalTarget, totalRemaining, totalMonthly, overallPct }
 }
 
