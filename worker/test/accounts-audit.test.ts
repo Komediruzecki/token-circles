@@ -89,7 +89,7 @@ describe('worker accounts — deletion blocked while referenced (audit A6)', () 
     const res = await api('/api/accounts/1', { method: 'DELETE' });
     expect(res.status).toBe(409);
     const body = (await res.json()) as { error: string };
-    expect(body.error).toMatch(/reassign or delete/i);
+    expect(body.error).toMatch(/Move them to another account or delete them first/);
     expect(await accountExists(1)).toBe(true);
   });
 

@@ -86,7 +86,8 @@ afterEach(() => {
   localStorage.clear()
 })
 
-const REFUSAL_REASON = 'Account has transactions — reassign or delete them first.'
+const REFUSAL_REASON =
+  'This account has transactions. Move them to another account or delete them first.'
 
 describe('account deletion 409 refusal message', () => {
   it('Accounts.tsx shows the 409 server reason in the error toast instead of the generic fallback', async () => {

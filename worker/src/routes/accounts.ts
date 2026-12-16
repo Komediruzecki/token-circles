@@ -7,7 +7,11 @@ import * as db from '../db';
 import { resolveProfileBaseCurrency } from '../base-currency';
 import { recomputeBalancesForAccounts } from '../recompute-balances';
 import { normalizedTransactionAmountSql } from '../transaction-amount';
-import { checkAccountCreate, checkAccountEdit } from '../../../shared/accountSchema';
+import {
+  ACCOUNT_MESSAGES,
+  checkAccountCreate,
+  checkAccountEdit,
+} from '../../../shared/accountSchema';
 import {
   ANCHOR_MESSAGES,
   accountAnchorSummary,
@@ -266,7 +270,7 @@ accountsRoutes.delete('/api/accounts/:id', requireAuth, async (c) => {
     id
   );
   if (txRef) {
-    throw new HttpError(409, 'Account has transactions — reassign or delete them first.');
+    throw new HttpError(409, ACCOUNT_MESSAGES.inUse);
   }
   await c.env.DB.batch([
     c.env.DB.prepare('DELETE FROM account_balance_history WHERE account_id = ?').bind(id),
