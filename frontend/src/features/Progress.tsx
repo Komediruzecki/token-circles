@@ -343,7 +343,7 @@ export default function Progress(): JSX.Element {
             testId="progress-divider-advice"
             label="Worth a look"
             actions={
-              !activeIsReadOnly() && dismissedAdvice().length > 0 ? (
+              !activeIsReadOnly() && !exploreActive() && dismissedAdvice().length > 0 ? (
                 <OrbitalAction
                   onClick={() => {
                     void restoreAdvice()
@@ -368,7 +368,8 @@ export default function Progress(): JSX.Element {
                 setPage(page as PageName)
               }}
               onDismiss={
-                activeIsReadOnly()
+                // The preview never writes: dismissing advice saves to settings, so it waits.
+                activeIsReadOnly() || exploreActive()
                   ? undefined
                   : (id) => {
                       void dismissAdvice(id)

@@ -299,3 +299,27 @@ it('shows the dev-only Explore all levels toggle in dev, flips preview state, an
   expect(sessionStorage.getItem('tc_dev_explore_all_levels')).toBeNull()
   expect(await storedAnswers()).toEqual({})
 })
+
+// Progress ignores the preview on a profile shared as View only, so the toggle must not offer it.
+it('leaves the Explore all levels toggle out on a profile shared as View only', async () => {
+  vi.stubEnv('MODE', 'dev')
+  const { setCurrentProfile } = await import('../../core/appStore')
+  const { ExploreLevelsToggle } = await import('../../components/guidance/ExploreLevelsToggle')
+  setCurrentProfile({
+    id: 2,
+    name: 'Robin Sample',
+    created_at: '2026-01-01T00:00:00.000Z',
+    visibility: 'household_view',
+    is_owner: false,
+  })
+  try {
+    dispose = render(() => <ExploreLevelsToggle />, host)
+    expect(host.querySelector('[data-test-id="explore-all-levels-card"]')).toBeNull()
+    dispose()
+    setCurrentProfile(null)
+    dispose = render(() => <ExploreLevelsToggle />, host)
+    expect(host.querySelector('[data-test-id="explore-all-levels-card"]')).not.toBeNull()
+  } finally {
+    setCurrentProfile(null)
+  }
+})
