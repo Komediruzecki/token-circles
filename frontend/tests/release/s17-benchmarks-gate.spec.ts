@@ -55,9 +55,9 @@ async function serveCandidate(page: Page, fetched: string[]): Promise<void> {
  */
 const HELD_BACK = [
   'Entgeltumwandlung',
-  'voluntary pension fund',
-  'Are you in your workplace pension',
-  'Does your employer match what you put into',
+  'voluntary 3rd pillar pension fund',
+  'Are you enrolled in your workplace pension',
+  'Does your employer match your 401(k)',
   'Where do you live?',
   'We compare your numbers with official statistics',
   'Who does this space cover?',

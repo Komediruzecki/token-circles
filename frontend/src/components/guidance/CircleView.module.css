@@ -110,13 +110,6 @@
   margin-top: 4px;
 }
 
-.guide {
-  margin: 4px 0 0;
-  font-size: 12px;
-  line-height: 1.5;
-  color: var(--text-secondary);
-}
-
 /* What the circle checks, and the person's numbers: each a part with its own heading. */
 .part {
   display: grid;

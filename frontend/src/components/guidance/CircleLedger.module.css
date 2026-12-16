@@ -258,9 +258,33 @@
   color: var(--text-secondary);
 }
 
-.guide {
-  margin: 14px 0 0;
-  font-size: 12px;
-  line-height: 1.5;
+.guide-row {
+  margin: 8px 0 0;
+  display: flex;
+  justify-content: flex-start;
+}
+
+.guide-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
   color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.guide-link:hover {
+  color: var(--primary-hover);
+  text-decoration: underline;
+}
+
+.guide-link:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
 }

@@ -19,7 +19,7 @@ import {
   SORTED_SHARE,
 } from './circles';
 import { debtName, gapOf, monthsText, rateText, shareOf } from './ledger';
-import { ASKED_ONCE, ENOUGH_QUESTION, freeMoneyQuestion, YEARLY_BILLS_QUESTION } from './questions';
+import { ENOUGH_QUESTION, freeMoneyQuestion, YEARLY_BILLS_QUESTION } from './questions';
 import { DAYS_IN_A_MONTH, importYearReason } from '../orientation';
 import type { Check, CircleNumber, Placement } from './circles';
 import { EXPENSIVE_DEBT_NOTE } from './facts';
@@ -58,11 +58,10 @@ export interface NextStep {
   whyHere: string | null;
   action: StepAction | null;
   meter: StepMeter | null;
-  /** "Then: set a budget for Groceries, and build a one-month cushion." */
+  /** "After this: set a budget for Groceries and build a one-month cushion." */
   then: string | null;
   /**
-   * Small print under the step. Under a question: that it is asked once, and where to change it.
-   * Under a debt step: that 10% is a rule of thumb.
+   * Small print under the step. Under a debt step: that 10% is a rule of thumb.
    */
   fine: string | null;
   /** The article on about.tokencircles.com that answers the step's why (shared/articles.ts). */
@@ -110,8 +109,8 @@ function headOf(item: string): { head: string; rest: string } | null {
 }
 
 /**
- * "Then: a, and b." A step that shares its head with the one before it says only the rest: "Then:
- * grow your cushion to three months, then to six months."
+ * "After this: a and b." A step that shares its head with the one before it says only the rest:
+ * "After this: grow your cushion to three months, then to six months."
  */
 export function thenLine(items: readonly string[]): string | null {
   if (items.length === 0) return null;
@@ -120,9 +119,9 @@ export function thenLine(items: readonly string[]): string | null {
     const before = headOf(items[i - 1]);
     const here = headOf(items[i]);
     line +=
-      before && here && before.head === here.head ? `, then ${here.rest}` : `, and ${items[i]}`;
+      before && here && before.head === here.head ? `, then ${here.rest}` : ` and ${items[i]}`;
   }
-  return `Then: ${line}.`;
+  return `After this: ${line}.`;
 }
 
 /** A bar's share: below 1 while the check is not met, whatever the rounding. */
@@ -164,8 +163,8 @@ const reloadStep = (what: string): StepWords => ({
 });
 
 const NO_ACCOUNT_STEP: StepWords = {
-  title: 'Add the accounts your money is in',
-  thenText: 'add the accounts your money is in',
+  title: 'Add your cash or savings accounts',
+  thenText: 'add your cash or savings accounts',
   why: 'None of your accounts is a savings, cash or current account yet, so there is no cushion to count.',
   action: open('#accounts', 'Accounts'),
   meter: null,
@@ -173,8 +172,8 @@ const NO_ACCOUNT_STEP: StepWords = {
 };
 
 const NO_SPENDING_STEP: StepWords = {
-  title: 'Add the account you spend from',
-  thenText: 'add the account you spend from',
+  title: 'Import your main spending account',
+  thenText: 'import your main spending account',
   why: "There's no spending on file yet, so Clear picture has nothing to sort. Import the statements of the account you pay from.",
   // Clear picture's view shows the sorted check under it.
   whyHere: "There's no spending on file yet, so there's nothing to sort.",
@@ -203,8 +202,8 @@ function debtStep(facts: GuidanceFacts, check: Check, words: NextStepWords): Ste
   if (debt.kind === 'loan') {
     return {
       title: `Compare paying ${name} off faster`,
-      thenText: `compare paying ${name} off faster`,
-      why: `It costs ${rateText(debt.rate ?? 0)}% a year. Solid ground asks for no debt at 10% or more.`,
+      thenText: `compare faster payoff options for ${name}`,
+      why: `Costs ${rateText(debt.rate ?? 0)}% a year. Solid ground asks for no debt at 10% or more.`,
       // Its rate is on Your numbers' debts, and the circle's line asks for no debt at 10% or more.
       whyHere: null,
       action: open(debt.id === null ? '#loans' : `#loans/${debt.id}/compare`, 'Loans'),
@@ -216,8 +215,8 @@ function debtStep(facts: GuidanceFacts, check: Check, words: NextStepWords): Ste
   if (debt.rate === null) {
     return {
       title: `${name} carries ${owed}`,
-      thenText: `add the rate ${name} charges`,
-      why: 'With no rate set, it counts as debt at 10% or more. Add its rate in Accounts.',
+      thenText: `add an interest rate for ${name}`,
+      why: 'No interest rate is set yet, so this counts as debt at 10% or more. Add its rate in Accounts.',
       action: open('#accounts', 'Accounts'),
       meter: null,
       fine: EXPENSIVE_DEBT_NOTE,
@@ -225,8 +224,8 @@ function debtStep(facts: GuidanceFacts, check: Check, words: NextStepWords): Ste
   }
   return {
     title: `${name} costs ${rateText(debt.rate)}% a year`,
-    thenText: `look at the ${rateText(debt.rate)}% ${name} costs`,
-    why: `It carries ${owed}. Solid ground asks for no debt at 10% or more.`,
+    thenText: `review ${name} (${rateText(debt.rate)}% interest)`,
+    why: `Balance of ${owed}. Solid ground asks for no debt at 10% or more.`,
     // What it carries is on Your numbers' debts; the title has the rate.
     whyHere: null,
     action: open('#accounts', 'Accounts'),
@@ -343,7 +342,7 @@ function stepFor(
           why: question.question,
           action: { kind: 'question', question: 'free-money' },
           meter: null,
-          fine: ASKED_ONCE,
+          fine: null,
         };
       }
       const answer = facts.freeMoney;
@@ -376,11 +375,11 @@ function stepFor(
       if (check.met === null) {
         return {
           title: YEARLY_BILLS_QUESTION,
-          thenText: 'say whether you set yearly bills aside',
+          thenText: 'confirm whether you save for yearly bills',
           why: yearlyWhy(facts, words),
           action: { kind: 'question', question: 'yearly-bills' },
           meter: null,
-          fine: ASKED_ONCE,
+          fine: null,
         };
       }
       const monthly = words.money(Math.ceil(facts.yearlyBills.perMonth));
@@ -425,12 +424,12 @@ function stepFor(
       const gap = words.money(gapOf(check.target, check.value));
       const onePoint = facts.income !== null && facts.income > 0 ? facts.income / 100 : null;
       return {
-        title: 'Raise your savings rate by one point',
-        thenText: 'raise your savings rate by one point',
+        title: 'Lift your savings rate by 1%',
+        thenText: 'lift your savings rate by 1%',
         why:
           onePoint === null
             ? `${gap} to two years of spending.`
-            : `One more point is ${words.money(Math.max(1, Math.ceil(onePoint)))} a month. ${gap} to two years of spending.`,
+            : `Adding 1% is ${words.money(Math.max(1, Math.ceil(onePoint)))} a month. ${gap} to two years of spending.`,
         action: open('#goals', 'Goals'),
         meter: moneyMeter(check, words),
         fine: null,
@@ -456,11 +455,11 @@ function stepFor(
         if (current !== 7) return null;
         return {
           title: ENOUGH_QUESTION,
-          thenText: 'name your own number for more than enough',
+          thenText: 'set your long-term spending target',
           why: 'Work optional is reached. Your own number decides the last circle; there is no default.',
           action: { kind: 'question', question: 'enough' },
           meter: null,
-          fine: ASKED_ONCE,
+          fine: null,
         };
       }
       if (check.unknown === 'unread') return reloadStep('this check');

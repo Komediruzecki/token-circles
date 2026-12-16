@@ -10,8 +10,8 @@
 import { For, Show } from 'solid-js'
 import { CIRCLE_NAMES } from '../../../../shared/guidance/circles'
 import { CIRCLE_LINES } from '../../../../shared/guidance/ledger'
-import { GUIDANCE_LINE } from '../../../../shared/guidance/questions'
 import { circleHash } from '../../core/progressRoute'
+import { openMoneyBasicsGuide } from '../../core/spotlightStore'
 import OrbitalDivider from '../OrbitalDivider'
 import CircleGlyph from './CircleGlyph'
 import styles from './CircleLedger.module.css'
@@ -154,7 +154,33 @@ export default function CircleLedger(props: { view: GuidanceView | null }): JSX.
           </p>
         )}
       </Show>
-      <p class={styles.guide}>{GUIDANCE_LINE}</p>
+      <div class={styles.guideRow}>
+        <button
+          type="button"
+          class={styles.guideLink}
+          data-test-id="circles-guide-link"
+          onClick={() => {
+            openMoneyBasicsGuide('seven-circles', { openDetail: true })
+          }}
+        >
+          <svg
+            width="15"
+            height="15"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <circle cx="12" cy="12" r="9" />
+            <path d="M12 16v-4" />
+            <path d="M12 8h.01" />
+          </svg>
+          How circles work
+        </button>
+      </div>
     </section>
   )
 }

@@ -309,12 +309,12 @@ describe('what a circle checks', () => {
 
   it("reads back the free-money answer in its chip's words", () => {
     expect(row(facts({ region: 'DE', freeMoney: 'taken' }), 4, 'free-money')).toMatchObject({
-      title: 'Free money from your employer',
+      title: 'Employer pension top-up',
       detail: 'Your answer: I use it.',
       state: 'met',
     })
     expect(row(facts({ region: 'US', freeMoney: 'partly' }), 4, 'free-money')).toMatchObject({
-      title: "Your employer's match",
+      title: 'Employer retirement match',
       detail: 'Your answer: Some of it.',
       state: 'not-yet',
     })

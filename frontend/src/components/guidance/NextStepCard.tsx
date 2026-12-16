@@ -14,7 +14,6 @@ import { stepCircleName } from '../../../../shared/guidance/nextStep'
 import {
   ENOUGH_ABOVE_ZERO,
   freeMoneyQuestion,
-  GUIDANCE_LINE,
   SAVE_FAILED,
   YEARLY_BILLS_OPTIONS,
 } from '../../../../shared/guidance/questions'
@@ -23,6 +22,7 @@ import { circlesProfileLine } from '../../core/circlesProfile'
 import { takeAnswers } from '../../core/guidance'
 import { saveAnswers } from '../../core/guidanceAnswers'
 import { activeIsReadOnly } from '../../core/profileAccess'
+import { openMoneyBasicsGuide } from '../../core/spotlightStore'
 import ArticleLink from './ArticleLink'
 import CircleGlyph from './CircleGlyph'
 import styles from './NextStepCard.module.css'
@@ -275,9 +275,6 @@ export default function NextStepCard(props: NextStepCardProps): JSX.Element {
         <Show when={props.step.fine}>
           <p class={styles.fine}>{props.step.fine}</p>
         </Show>
-        <Show when={question() === 'free-money'}>
-          <p class={styles.fine}>{GUIDANCE_LINE}</p>
-        </Show>
 
         <Show when={props.inCircle ? null : props.step.meter}>
           {(meter) => <Meter meter={meter()} />}
@@ -318,7 +315,7 @@ export default function NextStepCard(props: NextStepCardProps): JSX.Element {
         <Show when={props.step.then}>
           {(then) => (
             <p class={styles.then} data-test-id="next-step-then">
-              <b>Then:</b> {then().replace(/^Then: /, '')}
+              <b>After this:</b> {then().replace(/^After this: /, '')}
             </p>
           )}
         </Show>
@@ -328,7 +325,7 @@ export default function NextStepCard(props: NextStepCardProps): JSX.Element {
   )
 }
 
-/** Under the card on Dashboard: the way to all seven circles, on Progress. */
+/** Under the card on Dashboard: the way to all seven circles and the guide behind them. */
 export function AllCircles(): JSX.Element {
   return (
     <div class={styles.out}>
@@ -336,6 +333,16 @@ export function AllCircles(): JSX.Element {
         See all seven circles
         <ArrowIcon />
       </a>
+      <button
+        type="button"
+        class={styles.outGuide}
+        data-test-id="next-step-guide"
+        onClick={() => {
+          openMoneyBasicsGuide('seven-circles', { openDetail: true })
+        }}
+      >
+        How circles work
+      </button>
     </div>
   )
 }

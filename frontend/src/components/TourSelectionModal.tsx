@@ -10,7 +10,7 @@
  * - Money Basics: 6 custom geometric SVG visual guide cards wired directly to their
  *   corresponding app pages (compact icon cards on mobile).
  */
-import { createMemo, createSignal, For, onCleanup, onMount, Show } from 'solid-js'
+import { createEffect, createMemo, createSignal, For, onCleanup, onMount, Show } from 'solid-js'
 import { accountStateOwner, isServerAccount } from '../core/accountState'
 import { startOnboarding } from '../core/onboardingStore'
 import {
@@ -21,9 +21,11 @@ import {
   loadCompletedTours,
   resetAllTours,
   setShowTourSelection,
+  setTourModalRequest,
   SPOTLIGHT_TOURS,
   startFullTour,
   startTour,
+  tourModalRequest,
 } from '../core/spotlightStore'
 import { useSheetViewport } from '../core/visualViewport'
 import { dialogFocus } from '../utils/dialogFocus'
@@ -102,6 +104,69 @@ const MOBILE_STAGE_SEGMENTS = buildMobileStageSegments()
 const RING_RADIUS = 16
 const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS
 
+const SEVEN_CIRCLES_STEPS = [
+  {
+    number: 1,
+    name: 'Clear picture',
+    detail:
+      'Twelve months of tracked entries with at least 90% of spending sorted into categories.',
+  },
+  {
+    number: 2,
+    name: 'Paying your way',
+    detail:
+      'Your own monthly income covers your average monthly spending without relying on temporary support.',
+  },
+  {
+    number: 3,
+    name: 'Breathing room',
+    detail:
+      'One month of essential expenses saved in accessible cash or savings so payday is not a deadline.',
+  },
+  {
+    number: 4,
+    name: 'Solid ground',
+    detail:
+      'Three to six months of essentials set aside, yearly bills planned for, and no high-interest debt at 10% or more.',
+  },
+  {
+    number: 5,
+    name: 'Room to choose',
+    detail:
+      'Two years of annual spending set aside across investments and cash beyond your six-month cushion.',
+  },
+  {
+    number: 6,
+    name: 'Work optional',
+    detail:
+      'Enough invested that your planned yearly withdrawal rate could cover your regular annual spending.',
+  },
+  {
+    number: 7,
+    name: 'More than enough',
+    detail: 'Your own personal annual spending target for life beyond the basics, with no default.',
+  },
+] as const
+
+const SEVEN_CIRCLES_CONCEPTS = [
+  {
+    title: 'Emergency cushions (1, 3, and 6 months)',
+    body: 'Counts money you can reach quickly (savings, cash, and current-account floor balances) against essential monthly expenses. One month stops surprises from turning into debt; three to six months absorbs bigger shocks like a job change.',
+  },
+  {
+    title: 'High-interest debt (10% rule of thumb)',
+    body: 'Personal-finance guides generally treat debt at 10% interest or higher as urgent because it grows faster than typical long-term returns. Adding the interest rate on each credit account or loan keeps this check accurate.',
+  },
+  {
+    title: 'Employer and state pension top-ups',
+    body: 'Where an employer match or state bonus rewards voluntary pension savings, claiming that available top-up appears in Circle 4 before extra debt payoff because an immediate bonus is hard to beat.',
+  },
+  {
+    title: 'Yearly bills and Circle 7',
+    body: 'Annual bills such as insurance or taxes can disrupt a monthly budget unless you divide them by twelve and save monthly. Once you reach Circle 6, Circle 7 asks for your own annual target.',
+  },
+] as const
+
 function useCompactModal(): () => boolean {
   const query = '(max-width: 719px)'
   const read = () =>
@@ -130,6 +195,16 @@ export default function TourSelectionModal() {
   const [activeTab, setActiveTab] = createSignal<ModalTab>('app')
   const [hoveredTourId, setHoveredTourId] = createSignal<string | null>(null)
   const [highlightedGuideId, setHighlightedGuideId] = createSignal<MoneyGuideId | null>(null)
+  const [activeGuideDetail, setActiveGuideDetail] = createSignal<MoneyGuideId | null>(null)
+
+  createEffect(() => {
+    const req = tourModalRequest()
+    if (!req) return
+    setActiveTab(req.tab)
+    if (req.guideId) setHighlightedGuideId(req.guideId)
+    setActiveGuideDetail(req.openDetail && req.guideId === 'seven-circles' ? req.guideId : null)
+    setTourModalRequest(null)
+  })
 
   let appTabRef: HTMLButtonElement | undefined
   let basicsTabRef: HTMLButtonElement | undefined
@@ -156,6 +231,8 @@ export default function TourSelectionModal() {
   onMount(() => void loadAccountTours())
 
   const closeModal = () => {
+    setActiveGuideDetail(null)
+    setTourModalRequest(null)
     setShowTourSelection(false)
   }
 
@@ -172,16 +249,20 @@ export default function TourSelectionModal() {
           : activeTab() === 'app'
             ? 'basics'
             : 'app'
+    setActiveGuideDetail(null)
     setActiveTab(next)
     ;(next === 'app' ? appTabRef : basicsTabRef)?.focus()
   }
 
   const openGuideTab = (guideId: MoneyGuideId) => {
     setHighlightedGuideId(guideId)
+    setActiveGuideDetail(null)
     setActiveTab('basics')
   }
 
   const openGuideWorkspace = (guide: MoneyBasicsGuide) => {
+    setActiveGuideDetail(null)
+    setTourModalRequest(null)
     setShowTourSelection(false)
     window.location.hash = guide.page
   }
@@ -211,6 +292,7 @@ export default function TourSelectionModal() {
         tabIndex={activeTab() === 'app' ? 0 : -1}
         data-test-id="tour-tab-app"
         onClick={() => {
+          setActiveGuideDetail(null)
           setActiveTab('app')
         }}
       >
@@ -229,6 +311,7 @@ export default function TourSelectionModal() {
         data-test-id="tour-tab-basics"
         onClick={() => {
           setHighlightedGuideId(null)
+          setActiveGuideDetail(null)
           setActiveTab('basics')
         }}
       >
@@ -695,56 +778,177 @@ export default function TourSelectionModal() {
               aria-labelledby="tour-tab-basics"
               data-test-id="tour-basics-panel"
             >
-              <p class={styles.basicsIntro}>
-                Visual introductions to the financial ideas behind your numbers. Pick a guide to
-                open its workspace in the app.
-              </p>
+              <Show
+                when={activeGuideDetail() === 'seven-circles'}
+                fallback={
+                  <>
+                    <p class={styles.basicsIntro}>
+                      Visual introductions to the financial ideas behind your numbers. Pick a guide
+                      to open its workspace in the app.
+                    </p>
 
-              <div
-                class={styles.basicsGrid}
-                classList={{ [styles.basicsGridCompact]: isCompact() }}
-              >
-                <For each={MONEY_BASICS_GUIDES}>
-                  {(guide) => {
-                    const isHighlighted = () => highlightedGuideId() === guide.id
-                    return (
-                      <article
-                        class={styles.guideCard}
-                        classList={{
-                          [styles.guideCardCompact]: isCompact(),
-                          [styles.guideCardHighlighted]: isHighlighted(),
-                        }}
-                        data-test-id={`money-guide-${guide.id}`}
-                      >
-                        <div
-                          class={styles.guideDiagram}
-                          classList={{ [styles.guideDiagramCompact]: isCompact() }}
-                        >
-                          <MoneyBasicsDiagram id={guide.id} compact={isCompact()} />
-                        </div>
-                        <div class={styles.guideBody}>
-                          <h3 class={styles.guideTitle}>{guide.title}</h3>
-                          <p class={styles.guideSummary}>{guide.summary}</p>
-                          <div class={styles.guideFooter}>
-                            <span class={styles.guideTime}>{guide.readTime}</span>
-                            <button
-                              type="button"
-                              class={styles.guideOpenBtn}
-                              data-test-id={`money-guide-open-${guide.id}`}
-                              onClick={() => {
-                                openGuideWorkspace(guide)
+                    <div
+                      class={styles.basicsGrid}
+                      classList={{ [styles.basicsGridCompact]: isCompact() }}
+                    >
+                      <For each={MONEY_BASICS_GUIDES}>
+                        {(guide) => {
+                          const isHighlighted = () => highlightedGuideId() === guide.id
+                          return (
+                            <article
+                              class={styles.guideCard}
+                              classList={{
+                                [styles.guideCardCompact]: isCompact(),
+                                [styles.guideCardHighlighted]: isHighlighted(),
                               }}
+                              data-test-id={`money-guide-${guide.id}`}
                             >
-                              <span>{guide.actionLabel}</span>
-                              <ArrowRightIcon />
-                            </button>
+                              <div
+                                class={styles.guideDiagram}
+                                classList={{ [styles.guideDiagramCompact]: isCompact() }}
+                              >
+                                <MoneyBasicsDiagram id={guide.id} compact={isCompact()} />
+                              </div>
+                              <div class={styles.guideBody}>
+                                <h3 class={styles.guideTitle}>{guide.title}</h3>
+                                <p class={styles.guideSummary}>{guide.summary}</p>
+                                <div class={styles.guideFooter}>
+                                  <span class={styles.guideTime}>{guide.readTime}</span>
+                                  <div class={styles.guideFooterActions}>
+                                    <Show when={guide.id === 'seven-circles'}>
+                                      <button
+                                        type="button"
+                                        class={styles.guideReadBtn}
+                                        data-test-id="money-guide-read-seven-circles"
+                                        onClick={() => {
+                                          setHighlightedGuideId('seven-circles')
+                                          setActiveGuideDetail('seven-circles')
+                                        }}
+                                      >
+                                        Read guide
+                                      </button>
+                                    </Show>
+                                    <button
+                                      type="button"
+                                      class={styles.guideOpenBtn}
+                                      data-test-id={`money-guide-open-${guide.id}`}
+                                      onClick={() => {
+                                        openGuideWorkspace(guide)
+                                      }}
+                                    >
+                                      <span>{guide.actionLabel}</span>
+                                      <ArrowRightIcon />
+                                    </button>
+                                  </div>
+                                </div>
+                              </div>
+                            </article>
+                          )
+                        }}
+                      </For>
+                    </div>
+                  </>
+                }
+              >
+                <div class={styles.detailPanel} data-test-id="money-guide-detail-seven-circles">
+                  <div class={styles.detailTopBar}>
+                    <button
+                      type="button"
+                      class={styles.detailBackBtn}
+                      data-test-id="money-guide-back"
+                      onClick={() => {
+                        setActiveGuideDetail(null)
+                      }}
+                    >
+                      <svg
+                        width="14"
+                        height="14"
+                        viewBox="0 0 16 16"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="1.8"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        aria-hidden="true"
+                      >
+                        <path d="M10 3.5 5.5 8l4.5 4.5" />
+                      </svg>
+                      Back to Money Basics
+                    </button>
+                  </div>
+
+                  <div class={styles.detailHero}>
+                    <div class={styles.detailHeroArt} aria-hidden="true">
+                      <MoneyBasicsDiagram id="seven-circles" compact />
+                    </div>
+                    <div class={styles.detailHeroCopy}>
+                      <h3 class={styles.detailTitle}>How the seven circles work</h3>
+                      <p class={styles.detailLead}>
+                        The seven circles are milestones worked out privately on your device from
+                        your own accounts, entries, loans, and bills. Each circle builds on the one
+                        before it so Your next step matches where you stand right now.
+                      </p>
+                    </div>
+                  </div>
+
+                  <div class={styles.detailSection}>
+                    <h4 class={styles.detailSectionTitle}>The seven circles in order</h4>
+                    <ol class={styles.detailCircleList}>
+                      <For each={SEVEN_CIRCLES_STEPS}>
+                        {(item) => (
+                          <li class={styles.detailCircleItem}>
+                            <span class={styles.detailCircleNum} aria-hidden="true">
+                              {item.number}
+                            </span>
+                            <div class={styles.detailCircleBody}>
+                              <span class={styles.detailCircleName}>{item.name}</span>
+                              <p class={styles.detailCircleDesc}>{item.detail}</p>
+                            </div>
+                          </li>
+                        )}
+                      </For>
+                    </ol>
+                  </div>
+
+                  <div class={styles.detailSection}>
+                    <h4 class={styles.detailSectionTitle}>Key ideas behind the checks</h4>
+                    <div class={styles.detailConceptsGrid}>
+                      <For each={SEVEN_CIRCLES_CONCEPTS}>
+                        {(concept) => (
+                          <div class={styles.detailConceptCard}>
+                            <h5 class={styles.detailConceptTitle}>{concept.title}</h5>
+                            <p class={styles.detailConceptBody}>{concept.body}</p>
                           </div>
-                        </div>
-                      </article>
-                    )
-                  }}
-                </For>
-              </div>
+                        )}
+                      </For>
+                    </div>
+                  </div>
+
+                  <div class={styles.detailActions}>
+                    <button
+                      type="button"
+                      class={styles.primaryPill}
+                      data-test-id="money-guide-detail-open-progress"
+                      onClick={() => {
+                        openGuideWorkspace(moneyGuideById('seven-circles'))
+                      }}
+                    >
+                      <span>Open Progress</span>
+                      <ArrowRightIcon />
+                    </button>
+                    <button
+                      type="button"
+                      class={styles.secondaryPill}
+                      data-test-id="money-guide-detail-start-tour"
+                      onClick={() => {
+                        startTour('progress')
+                      }}
+                    >
+                      Start Progress tour
+                    </button>
+                  </div>
+                </div>
+              </Show>
             </div>
           </Show>
         </div>

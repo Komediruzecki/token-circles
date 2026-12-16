@@ -15,7 +15,6 @@ import {
   stepCircleName,
   thenLine,
 } from '../../../../shared/guidance/nextStep'
-import { ASKED_ONCE } from '../../../../shared/guidance/questions'
 import { REGIONS } from '../../../../shared/guidance/region'
 import { orientationSteps } from '../../../../shared/orientation'
 import { BASE_FACTS as base, facts, words } from './guidanceFixtures'
@@ -73,7 +72,7 @@ describe('before a year is on file', () => {
       // Getting started's link: the Bank Imports tab (review M4).
       action: { kind: 'open', hash: '#import/bank', label: 'Open Import' },
       meter: { kind: 'cells', on: 7, left: '7 of 12 months on file', right: 'A year' },
-      then: 'Then: sort the 30 entries without a category, and build a one-month cushion.',
+      then: 'After this: sort the 30 entries without a category and build a one-month cushion.',
       fine: null,
       article: 'bank-year',
     })
@@ -89,7 +88,7 @@ describe('before a year is on file', () => {
     expect(hidden).toMatchObject({
       id: 'sort-uncategorised',
       title: 'Sort the 30 entries without a category',
-      then: 'Then: build a one-month cushion.',
+      then: 'After this: build a one-month cushion.',
     })
     // One step on the list: it is the step, since there is no other to take.
     const [year] = orientationSteps(ORIENTATION)
@@ -143,7 +142,7 @@ describe('once a year is on file', () => {
       whyHere: '€2,000 to go.',
       action: { kind: 'open', hash: '#goals', label: 'Open Goals' },
       meter: { kind: 'bar', share: 2 / 3, left: '2 months', right: '3 months' },
-      then: 'Then: grow your cushion to six months, and raise your savings rate by one point.',
+      then: 'After this: grow your cushion to six months and lift your savings rate by 1%.',
       fine: null,
     })
   })
@@ -206,7 +205,7 @@ describe('once a year is on file', () => {
     expect(next).toMatchObject({
       id: 'sorted',
       circle: 1,
-      title: 'Add the account you spend from',
+      title: 'Import your main spending account',
       why: "There's no spending on file yet, so Clear picture has nothing to sort. Import the statements of the account you pay from.",
       whyHere: "There's no spending on file yet, so there's nothing to sort.",
       action: { kind: 'open', hash: '#import', label: 'Open Import' },
@@ -290,10 +289,10 @@ describe('once a year is on file', () => {
   it('asks for an account to count, once, before the cushion checks', () => {
     expect(step(facts({ liquid: null, cushionMonths: null }))).toMatchObject({
       id: 'first-cushion',
-      title: 'Add the accounts your money is in',
+      title: 'Add your cash or savings accounts',
       action: { kind: 'open', hash: '#accounts', label: 'Open Accounts' },
       // The withdrawal rate is Work optional's to raise (review M15), not a then three circles off.
-      then: 'Then: raise your savings rate by one point.',
+      then: 'After this: lift your savings rate by 1%.',
     })
   })
 
@@ -338,14 +337,14 @@ describe('once a year is on file', () => {
     expect(step(de)).toMatchObject({
       id: 'free-money',
       circle: 4,
-      title: 'Check the free money your employer adds',
+      title: 'Check your employer pension top-up',
       action: { kind: 'question', question: 'free-money' },
-      fine: ASKED_ONCE,
+      fine: null,
     })
     expect(step(de).why).toContain('Entgeltumwandlung')
     expect(step(de, { freeMoney: false }).id).toBe('solid-cushion')
-    expect(step(facts({ region: 'US' })).title).toBe("Check your employer's match")
-    expect(step(facts({ region: 'HR' })).title).toBe("Check the state's top-up")
+    expect(step(facts({ region: 'US' })).title).toBe('Check your employer retirement match')
+    expect(step(facts({ region: 'HR' })).title).toBe('Check the 3rd pillar pension bonus')
     expect(step(facts({ region: 'UK' })).title).toBe('Check your workplace pension')
     // Taken: the step moves on.
     expect(step(facts({ region: 'DE', freeMoney: 'taken' })).id).toBe('solid-cushion')
@@ -437,7 +436,7 @@ describe('once a year is on file', () => {
       })
       expect(step(facts({ debts: [loan] }))).toMatchObject({
         title: 'Compare paying Car loan off faster',
-        why: 'It costs 11.5% a year. Solid ground asks for no debt at 10% or more.',
+        why: 'Costs 11.5% a year. Solid ground asks for no debt at 10% or more.',
         // The rate is on Your numbers' debts; the circle's line says the 10%.
         whyHere: null,
         action: { kind: 'open', hash: '#loans/2/compare', label: 'Open Loans' },
@@ -447,15 +446,16 @@ describe('once a year is on file', () => {
     it('names a card and its rate, or asks for the rate', () => {
       expect(step(facts({ debts: [debt({})] }))).toMatchObject({
         title: 'Visa costs 19.9% a year',
-        why: 'It carries €400. Solid ground asks for no debt at 10% or more.',
+        why: 'Balance of €400. Solid ground asks for no debt at 10% or more.',
         whyHere: null,
         action: { kind: 'open', hash: '#accounts', label: 'Open Accounts' },
       })
       const noRate = debt({ kind: 'overdraft', name: null, owed: 90.4, rate: null })
       expect(step(facts({ debts: [noRate] }))).toMatchObject({
         title: 'An overdraft carries €90',
-        why: 'With no rate set, it counts as debt at 10% or more. Add its rate in Accounts.',
-        whyHere: 'With no rate set, it counts as debt at 10% or more. Add its rate in Accounts.',
+        why: 'No interest rate is set yet, so this counts as debt at 10% or more. Add its rate in Accounts.',
+        whyHere:
+          'No interest rate is set yet, so this counts as debt at 10% or more. Add its rate in Accounts.',
       })
     })
 
@@ -480,8 +480,8 @@ describe('once a year is on file', () => {
         title: 'Do you set aside money for yearly bills each month?',
         why: '2 yearly bills on Bills come to €770 a year: about €65 a month.',
         action: { kind: 'question', question: 'yearly-bills' },
-        fine: ASKED_ONCE,
-        then: 'Then: grow your cushion to three months, then to six months.',
+        fine: null,
+        then: 'After this: grow your cushion to three months, then to six months.',
       })
       expect(step(facts({ yearlyBills: { count: 1, perYear: 600, perMonth: 50 } })).why).toBe(
         'One yearly bill on Bills comes to €600 a year: about €50 a month.'
@@ -498,15 +498,15 @@ describe('once a year is on file', () => {
     })
   })
 
-  it('raises the savings rate by a point towards two years of spending', () => {
+  it('lifts the savings rate by 1% towards two years of spending', () => {
     expect(step(facts({ cushionMonths: 4, liquid: 8000, invested: 10000 }))).toMatchObject({
       id: 'two-years',
       circle: 5,
-      title: 'Raise your savings rate by one point',
-      why: 'One more point is €30 a month. €50,000 to two years of spending.',
-      whyHere: 'One more point is €30 a month. €50,000 to two years of spending.',
+      title: 'Lift your savings rate by 1%',
+      why: 'Adding 1% is €30 a month. €50,000 to two years of spending.',
+      whyHere: 'Adding 1% is €30 a month. €50,000 to two years of spending.',
       meter: { kind: 'bar', left: '€10,000', right: '€60,000' },
-      // Review M15: "Then: check the withdrawal rate you plan with." a circle before Work optional.
+      // Review M15: "After this: check the withdrawal rate you plan with." a circle before Work optional.
       then: null,
     })
   })
@@ -531,7 +531,7 @@ describe('once a year is on file', () => {
       title: 'What would a year of more than enough cost?',
       why: 'Work optional is reached. Your own number decides the last circle; there is no default.',
       action: { kind: 'question', question: 'enough' },
-      fine: ASKED_ONCE,
+      fine: null,
     })
     expect(step({ ...seventh, enoughPerYear: 40000 })).toMatchObject({
       title: 'Your own number: €1,000,000',
@@ -586,37 +586,39 @@ describe('once a year is on file', () => {
   })
 })
 
-describe('the Then line', () => {
+describe('the After this line', () => {
   it('joins one or two, and is empty with none', () => {
     expect(thenLine([])).toBeNull()
-    expect(thenLine(['grow your cushion'])).toBe('Then: grow your cushion.')
-    expect(thenLine(['a', 'b'])).toBe('Then: a, and b.')
+    expect(thenLine(['grow your cushion'])).toBe('After this: grow your cushion.')
+    expect(thenLine(['a', 'b'])).toBe('After this: a and b.')
   })
 
   it('says a head two steps share once', () => {
     expect(thenLine(['grow your cushion to three months', 'grow your cushion to six months'])).toBe(
-      'Then: grow your cushion to three months, then to six months.'
+      'After this: grow your cushion to three months, then to six months.'
     )
     expect(thenLine(['set a budget for Groceries', 'set a budget for Eating out'])).toBe(
-      'Then: set a budget for Groceries, then for Eating out.'
+      'After this: set a budget for Groceries, then for Eating out.'
     )
     expect(thenLine(['look at the 19% Visa costs', 'look at the 12% Car loan costs'])).toBe(
-      'Then: look at the 19% Visa costs, then at the 12% Car loan costs.'
+      'After this: look at the 19% Visa costs, then at the 12% Car loan costs.'
     )
   })
 
   it('keeps both steps whole when their heads differ', () => {
+    expect(thenLine(['grow your cushion to six months', 'lift your savings rate by 1%'])).toBe(
+      'After this: grow your cushion to six months and lift your savings rate by 1%.'
+    )
     expect(
-      thenLine(['grow your cushion to six months', 'raise your savings rate by one point'])
-    ).toBe('Then: grow your cushion to six months, and raise your savings rate by one point.')
-    // The same first words are not a head: a head ends where a linking word starts the rest.
-    expect(
-      thenLine(['say whether you carry a card balance', 'say whether you set yearly bills aside'])
+      thenLine([
+        'add an interest rate for Revolut Joint',
+        'confirm whether you save for yearly bills',
+      ])
     ).toBe(
-      'Then: say whether you carry a card balance, and say whether you set yearly bills aside.'
+      'After this: add an interest rate for Revolut Joint and confirm whether you save for yearly bills.'
     )
     expect(thenLine(['import a year of statements', 'import the rest of your year'])).toBe(
-      'Then: import a year of statements, and import the rest of your year.'
+      'After this: import a year of statements and import the rest of your year.'
     )
   })
 })
