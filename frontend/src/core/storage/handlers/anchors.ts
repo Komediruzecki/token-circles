@@ -8,6 +8,7 @@
  * its own profile, as local-first has always moved them.
  */
 import {
+  acceptedAgreement,
   ANCHOR_MESSAGES,
   anchorReport,
   anchorsInOrder,
@@ -148,6 +149,8 @@ export async function saveLocalAnchors(
       holds: anchor.holds ?? null,
       note: anchor.note ?? '',
       drift_at_save: anchor.drift_at_save ?? null,
+      rows_at_save: anchor.rows_at_save ?? null,
+      rows_from: anchor.rows_from ?? null,
       accepted_at: null,
       created_at: anchor.created_at ?? now,
       updated_at: now,
@@ -255,6 +258,11 @@ export async function anchorsDelete(params: Record<string, string>): Promise<Res
   return json({ ok: true, account_balance: balance })
 }
 
+/**
+ * Accepting records the drift the anchor agrees with (its drift now) and the rows it agrees with
+ * now (acceptedAgreement), so an import holds rows at it again. Accepting it again records them
+ * again; it stays accepted from the first time. As on the Worker.
+ */
 export async function anchorsAccept(params: Record<string, string>): Promise<Response> {
   const db = await getDB()
   const pid = await profileId()
@@ -265,9 +273,12 @@ export async function anchorsAccept(params: Record<string, string>): Promise<Res
     StoredAnchor | undefined
   if (!anchor || anchor.account_id !== account.id) return anchorNotFound()
   if (anchor.source === 'migrated') return refusal({ anchor: ANCHOR_MESSAGES.migrated })
-  if (!anchor.accepted_at) {
-    await tx.objectStore(ANCHORS_STORE).put({ ...anchor, accepted_at: new Date().toISOString() })
-  }
+  const { anchors, effects } = await ledgerIn(tx, account)
+  await tx.objectStore(ANCHORS_STORE).put({
+    ...anchor,
+    ...acceptedAgreement(anchors, anchor.id, effects),
+    accepted_at: anchor.accepted_at || new Date().toISOString(),
+  })
   await tx.done
   return viewAfter(account, anchor.id)
 }

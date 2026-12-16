@@ -9,6 +9,7 @@
  * on or before it moves that anchor's drift instead, which is worked out when it is read.
  */
 import {
+  anchorPeriods,
   anchorsInOrder,
   computedBalance,
   defaultDriftCheck,
@@ -34,6 +35,8 @@ export interface LocalAnchor extends AnchorLike {
   holds: number | null
   note: string
   drift_at_save: number | null
+  rows_at_save: number | null
+  rows_from: string | null
   accepted_at: string | null
   created_at: string
   updated_at: string
@@ -196,10 +199,60 @@ export async function writeOpeningAnchors(
       holds: null,
       note: '',
       drift_at_save: null,
+      rows_at_save: null,
+      rows_from: null,
       accepted_at: null,
       created_at: now,
       updated_at: now,
     })
+  }
+}
+
+/**
+ * The v20 upgrade, as migration 0051 does it on the Worker: every anchor but the opening records
+ * the rows its period has now (rows_at_save) and the day that period starts after (rows_from), so
+ * an import holds rows at a check only while they are all there (shared/balanceAnchors.ts
+ * agreesWithRows). A first anchor has no period and records none. A row moves only the accounts
+ * of its own profile, as local-first has always moved them.
+ */
+export async function writeRowsAgreed(stores: {
+  accounts: UpgradeStore
+  transactions: UpgradeStore | null
+  anchors: UpgradeStore
+}): Promise<void> {
+  const anchors = (await stores.anchors.getAll()) as LocalAnchor[]
+  if (anchors.length === 0) return
+  const accounts = (await stores.accounts.getAll()) as Array<Record<string, any>>
+  const rows = stores.transactions ? ((await stores.transactions.getAll()) as StoredRow[]) : []
+  const profileOf = new Map<number, number>()
+  for (const account of accounts) profileOf.set(account.id as number, account.profile_id as number)
+  const effectsOf = new Map<number, RowEffect[]>()
+  for (const row of rows) {
+    for (const effect of localEffects(row)) {
+      if (profileOf.get(effect.accountId) !== row.profile_id) continue
+      const list = effectsOf.get(effect.accountId) ?? []
+      list.push(effect)
+      effectsOf.set(effect.accountId, list)
+    }
+  }
+  const byAccount = new Map<number, LocalAnchor[]>()
+  for (const anchor of anchors) {
+    const list = byAccount.get(anchor.account_id) ?? []
+    list.push(anchor)
+    byAccount.set(anchor.account_id, list)
+  }
+  for (const [accountId, own] of byAccount) {
+    for (const period of anchorPeriods(anchorsInOrder(own), effectsOf.get(accountId) ?? [])) {
+      const anchor = period.anchor
+      const agreed =
+        anchor.source !== 'migrated' && period.from !== null
+          ? { rows_at_save: period.rows, rows_from: period.from }
+          : { rows_at_save: null, rows_from: null }
+      if (anchor.rows_at_save === agreed.rows_at_save && anchor.rows_from === agreed.rows_from) {
+        continue
+      }
+      await stores.anchors.put({ ...anchor, ...agreed })
+    }
   }
 }
 

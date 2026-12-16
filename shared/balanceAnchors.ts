@@ -20,6 +20,10 @@
  * - The soft lock (decision 4): a change to a row dated on or before the last check of its
  *   account is confirmed first. Each side of a transfer counts on its own date. An import holds
  *   the rows dated there for review instead of importing them (L4).
+ * - An import holds rows at a check only while the check still has the rows it was saved or
+ *   accepted with (agreesWithRows). Delete all transactions and undoing an import keep the checks
+ *   but take their rows, so importing the same rows again holds none of them, and each check then
+ *   counts them again.
  */
 import { storedAccountType } from './accountSchema';
 import { addDays } from './calendarMonths';
@@ -144,7 +148,19 @@ export interface AnchorLike {
   source: string;
   holds?: number | null;
   accepted_at?: string | null;
+  /** The drift it agrees with: worked out when it was saved, and again when it was accepted. */
   drift_at_save?: number | null;
+  /**
+   * How many effects its period counted when it was saved or accepted (migration 0051). An import
+   * holds rows at it only while that period still has at least as many (agreesWithRows). Null for
+   * an anchor with no period: the opening, or a first anchor.
+   */
+  rows_at_save?: number | null;
+  /**
+   * The day that period started after then: the anchor before it. Kept, so adding or removing
+   * another anchor does not change which rows it counted. Null with `rows_at_save`.
+   */
+  rows_from?: string | null;
 }
 
 /** An account's anchors, oldest first. */
@@ -446,6 +462,116 @@ export function countsAsCheck(anchor: AnchorLike, account: CheckSettings): boole
 export interface AccountChecks<T extends AnchorLike = AnchorLike> {
   anchors: readonly T[];
   settings: CheckSettings;
+  /**
+   * How many effects each check's recorded period holds now, by anchor id (rowsNow). An import
+   * reads the ledgers with it, so a check holds rows only while it still has the rows it agreed
+   * with (agreesWithRows). The soft lock reads them without it.
+   */
+  rowsNow?: ReadonlyMap<number, number>;
+}
+
+/** How many of `effects` fall after `from` (exclusive) and on or before `to`. */
+function effectsBetween(effects: readonly RowEffect[], from: string, to: string): number {
+  let count = 0;
+  for (const effect of effects) if (effect.date > from && effect.date <= to) count += 1;
+  return count;
+}
+
+/**
+ * How many of one account's effects each anchor's recorded period holds now, by anchor id: the
+ * days after `rows_from` up to its own day. Only an anchor that recorded its rows is in it.
+ */
+export function rowsNow<T extends AnchorLike>(
+  sorted: readonly T[],
+  effects: readonly RowEffect[]
+): Map<number, number> {
+  const out = new Map<number, number>();
+  for (const anchor of sorted) {
+    if (typeof anchor.rows_at_save !== 'number' || typeof anchor.rows_from !== 'string') continue;
+    out.set(anchor.id, effectsBetween(effects, anchor.rows_from, anchor.as_of_date));
+  }
+  return out;
+}
+
+/**
+ * The ledgers with how many effects each check's recorded period holds now (rowsNow), from every
+ * effect given (any account): what an import's holds read. An account with no anchor that
+ * recorded its rows keeps its ledger as it is.
+ */
+export function withRowsNow<T extends AnchorLike>(
+  ledgers: ReadonlyMap<number, AccountChecks<T>>,
+  effects: readonly RowEffect[]
+): Map<number, AccountChecks<T>> {
+  const byAccount = new Map<number, RowEffect[]>();
+  for (const effect of effects) {
+    if (!ledgers.has(effect.accountId)) continue;
+    const list = byAccount.get(effect.accountId) ?? [];
+    list.push(effect);
+    byAccount.set(effect.accountId, list);
+  }
+  const out = new Map<number, AccountChecks<T>>();
+  for (const [accountId, ledger] of ledgers) {
+    const recorded = ledger.anchors.some((anchor) => typeof anchor.rows_at_save === 'number');
+    out.set(
+      accountId,
+      recorded
+        ? { ...ledger, rowsNow: rowsNow(ledger.anchors, byAccount.get(accountId) ?? []) }
+        : ledger
+    );
+  }
+  return out;
+}
+
+/**
+ * Whether an anchor still has the rows it agreed with: its recorded period (the days after
+ * `rows_from` up to its own day) holds at least the `rows_at_save` effects it counted when it was
+ * saved or accepted. Delete all transactions and undoing an import take rows away, so it stops
+ * agreeing until they are back; adding rows, changing them, or adding another check before it
+ * does not. A check on a quiet period counted none, so it keeps agreeing. Without `rowsNow` (the
+ * soft lock), or for an anchor that recorded no rows, it agrees.
+ */
+export function agreesWithRows(anchor: AnchorLike, ledger: AccountChecks): boolean {
+  const now = ledger.rowsNow?.get(anchor.id);
+  if (now === undefined || typeof anchor.rows_at_save !== 'number') return true;
+  return now >= anchor.rows_at_save;
+}
+
+/**
+ * The latest anchor of an account that holds import rows: it counts as a check and still has the
+ * rows it agreed with (agreesWithRows). Null when none does.
+ */
+export function lastHoldingAnchor<T extends AnchorLike>(
+  ledger: AccountChecks<T> | undefined
+): T | null {
+  if (!ledger) return null;
+  const sorted = ledger.anchors;
+  for (let i = sorted.length - 1; i >= 0; i--) {
+    const anchor = sorted[i];
+    if (countsAsCheck(anchor, ledger.settings) && agreesWithRows(anchor, ledger)) return anchor;
+  }
+  return null;
+}
+
+/** What an anchor records about the rows it agrees with: its period's start and its effects. */
+export interface RowsAgreed {
+  rows_at_save: number | null;
+  rows_from: string | null;
+}
+
+/**
+ * What accepting anchor `anchorId` records: the drift it agrees with (its drift now) and the rows
+ * it agrees with now (RowsAgreed), so an import holds rows at it again.
+ */
+export function acceptedAgreement(
+  sorted: readonly AnchorLike[],
+  anchorId: number,
+  effects: readonly RowEffect[]
+): RowsAgreed & { drift_at_save: number | null } {
+  const period = anchorPeriods(sorted, effects).find((p) => p.anchor.id === anchorId);
+  if (!period || period.from === null) {
+    return { drift_at_save: period?.drift ?? null, rows_at_save: null, rows_from: null };
+  }
+  return { drift_at_save: period.drift, rows_at_save: period.rows, rows_from: period.from };
 }
 
 /** Each account's anchors and check settings, by account id: what the soft lock and holds read. */
@@ -553,16 +679,22 @@ export function needsCheckConfirmation(
 }
 
 /**
- * Whether one dated effect lands inside a checked period: on or before its account's last check,
- * in the period of an anchor (landingOf), so it changes a check as an edit there would. A row on
- * or before the account's first anchor is history and changes none. An import row with such an
- * effect waits at that check for review instead of being imported (L4).
+ * Whether one dated effect lands inside a checked period: on or before its account's last check
+ * that holds rows (lastHoldingAnchor), in the period of an anchor (landingOf), so it changes a
+ * check as an edit there would. A row on or before the account's first anchor is history and
+ * changes none. An import row with such an effect waits at that check for review instead of being
+ * imported (L4).
+ *
+ * A row in the period of an anchor that no longer has the rows it agreed with is not held: they
+ * were deleted, or another source has not come back yet, and this import may be what brings them
+ * back. Once they are, the anchor holds rows again.
  */
 export function insideCheckedPeriod(ledgers: CheckLedgers, effect: RowEffect): boolean {
   const ledger = ledgers.get(effect.accountId);
-  const checked = lastCheckedAnchor(ledger);
-  if (!ledger || checked === null || effect.date > checked.as_of_date) return false;
-  return landingOf(ledger.anchors, effect.date).at === 'period';
+  const holding = lastHoldingAnchor(ledger);
+  if (!ledger || holding === null || effect.date > holding.as_of_date) return false;
+  const where = landingOf(ledger.anchors, effect.date);
+  return where.at === 'period' && agreesWithRows(ledger.anchors[where.index], ledger);
 }
 
 /**
@@ -917,6 +1049,9 @@ export interface PlannedAnchor {
   replaces: StoredAnchor | null;
   /** Its drift as saved: past the account's tolerance, it waits in Balance checks. */
   drift_at_save: number | null;
+  /** The rows it agrees with as saved (RowsAgreed): its period's start and its effects. */
+  rows_at_save: number | null;
+  rows_from: string | null;
   /** The id it will have: the replaced anchor's, or a negative stand-in for a new one. */
   id: number;
 }
@@ -979,6 +1114,8 @@ export function planAnchorSave(
       holds: null,
       note: '',
       drift_at_save: null,
+      rows_at_save: null,
+      rows_from: null,
       accepted_at: null,
       created_at: now,
       updated_at: now,
@@ -996,6 +1133,8 @@ export function planAnchorSave(
       holds: input.holds,
       note: input.note,
       drift_at_save: null,
+      rows_at_save: null,
+      rows_from: null,
       accepted_at: null,
       created_at: replaces?.created_at ?? now,
       updated_at: now,
@@ -1004,14 +1143,22 @@ export function planAnchorSave(
     return { input, replaces, anchor };
   });
   const ordered = anchorsInOrder(after);
-  const drifts = new Map(anchorPeriods(ordered, effects).map((p) => [p.anchor.id, p.drift]));
-  for (const { anchor } of planned) anchor.drift_at_save = drifts.get(anchor.id) ?? null;
+  const periods = new Map(anchorPeriods(ordered, effects).map((p) => [p.anchor.id, p]));
+  for (const { anchor } of planned) {
+    const period = periods.get(anchor.id);
+    anchor.drift_at_save = period ? period.drift : null;
+    // The rows it agrees with as saved: an import holds rows at it while they are all there.
+    anchor.rows_at_save = period && period.from !== null ? period.rows : null;
+    anchor.rows_from = period ? period.from : null;
+  }
   return {
     opening,
     saves: planned.map(({ input, replaces, anchor }) => ({
       input,
       replaces,
       drift_at_save: anchor.drift_at_save ?? null,
+      rows_at_save: anchor.rows_at_save ?? null,
+      rows_from: anchor.rows_from ?? null,
       id: anchor.id,
     })),
     anchors: ordered,
@@ -1050,6 +1197,9 @@ export function planAnchorEdit(
       const ordered = anchorsInOrder(sorted.map((a) => (a.id === anchor.id ? next : a)));
       const period = anchorPeriods(ordered, effects).find((p) => p.anchor.id === anchor.id);
       next.drift_at_save = period ? period.drift : null;
+      // Saved again, so it agrees with the rows its period has now.
+      next.rows_at_save = period && period.from !== null ? period.rows : null;
+      next.rows_from = period ? period.from : null;
     }
   }
   return next;

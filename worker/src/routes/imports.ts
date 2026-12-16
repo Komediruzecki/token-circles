@@ -522,12 +522,15 @@ export async function executeImport(
   const release = input.release ?? null;
   const released = new Set(release?.sourceIds ?? []);
   const catalogSources = release ? sources.filter((s) => !released.has(s.id)) : sources;
-  // A row dated inside a checked period waits at the check instead (L4a, shared/checkedPeriod.ts).
+  // A row dated inside a checked period waits at the check instead (L4a, shared/checkedPeriod.ts),
+  // while the check still has the rows it agreed with: after Delete all transactions or an undone
+  // import, the same rows come back without waiting.
   const checks = release
     ? null
     : await checksForAccounts(
         DB,
-        accounts.map((a) => a.id)
+        accounts.map((a) => a.id),
+        { rows: true }
       );
 
   // The profile's rule set gives the account types and handling the request leaves out, so the

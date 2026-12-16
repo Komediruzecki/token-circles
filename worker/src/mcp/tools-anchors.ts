@@ -76,7 +76,7 @@ defineTool({
   name: 'accept_anchor',
   title: 'Accept the drift of a balance check',
   description:
-    'Accept the drift of one anchor from list_anchors or list_balance_checks: it leaves Balance checks, and the drift stays recorded on the anchor as a dated line in the register, out of spending and income. No transaction is written. From then on, changing a row dated on or before it asks first (the change answers 409 with code anchor_check_changes unless it carries confirmCheckChange: true). The opening anchor (source migrated) cannot be accepted.',
+    'Accept the drift of one anchor from list_anchors or list_balance_checks: it leaves Balance checks, and the drift stays recorded on the anchor as a dated line in the register, out of spending and income. No transaction is written. The anchor records the drift it has now (drift_at_save) and the rows its period counts now; accepting it again records them again. From then on, changing a row dated on or before it asks first (the change answers 409 with code anchor_check_changes unless it carries confirmCheckChange: true), and an import holds rows dated in its period for review while every row it counted is still there. The opening anchor (source migrated) cannot be accepted.',
   scope: 'write',
   input: z
     .object({

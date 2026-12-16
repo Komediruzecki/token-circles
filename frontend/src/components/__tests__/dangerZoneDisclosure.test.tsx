@@ -61,6 +61,13 @@ describe('what each Danger Zone delete says it does with the records of deleted 
 
   it('names the next import for Delete all, and the records and decisions for the rest', () => {
     expect(DELETE_ALL_LINE).toContain('The next import brings imported rows back')
+    // B1: the checks stay, and the rows they counted no longer wait at them. The contract
+    // scenario "Delete all transactions keeps the checks, and importing the same file again holds
+    // nothing" proves it in both runtimes.
+    expect(DELETE_ALL_LINE).toContain(
+      'Your balance checks stay, and the rows they counted come back without waiting at them.'
+    )
+    expect(DELETE_ALL_LINE).not.toMatch(/—/)
     for (const line of [CLEAR_PROFILE_LINE, DELETE_PROFILE_LINE, RESET_ALL_LINE]) {
       expect(line).toContain('permanently')
       expect(line).toContain('the records of deleted imported rows')
