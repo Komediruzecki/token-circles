@@ -452,6 +452,17 @@ describe('Bills, when an action fails', () => {
       expect(row('Rent')).toBeUndefined()
     })
   })
+
+  it('drops a bill deleted elsewhere first when marking it paid, and says it was already deleted', async () => {
+    await mount('bills', billsShown)
+    await elsewhere('bills', RENT, null)
+    await markRentPaid()
+
+    await toldOnly('That bill was already deleted.')
+    await vi.waitFor(() => {
+      expect(row('Rent')).toBeUndefined()
+    })
+  })
 })
 
 describe('Budgets, when an action fails', () => {

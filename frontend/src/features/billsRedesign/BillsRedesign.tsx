@@ -365,6 +365,13 @@ export default function BillsRedesign() {
       await apiPost(`/api/bills/${id}/mark-paid`, {})
       showToast('Bill marked as paid', 'success')
     } catch (err) {
+      // Deleted elsewhere first: the same answer Delete gives, not a failure.
+      if (errorStatus(err) === 404) {
+        if (drawerItemId() === id) setDrawerItemId(null)
+        showToast('That bill was already deleted.', 'info')
+        await refetchBills()
+        return
+      }
       showToast(plainMessage(err, "Couldn't mark the bill paid. Try again."), 'error')
       await refetchBills()
     } finally {
