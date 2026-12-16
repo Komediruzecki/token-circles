@@ -106,10 +106,10 @@ export const FREE_MONEY_QUESTIONS: Readonly<
   ? {}
   : {
       DE: {
-        title: 'Check the free money your employer adds',
-        check: 'Free money from your employer',
+        title: 'Check your employer pension top-up',
+        check: 'Employer pension top-up',
         question:
-          'Does your employer offer a company pension through salary conversion (Entgeltumwandlung)? By law, your employer adds 15% of what you convert, where it saves social contributions.',
+          'Does your employer offer a company pension via salary conversion (Entgeltumwandlung)? Where it saves social contributions, employers add a 15% top-up to what you put in.',
         options: [
           { label: 'I use it', answer: 'taken' },
           { label: 'Offered, not using it', answer: 'not-taken' },
@@ -118,10 +118,10 @@ export const FREE_MONEY_QUESTIONS: Readonly<
         ],
       },
       HR: {
-        title: "Check the state's top-up",
-        check: "The state's pension top-up",
+        title: 'Check the 3rd pillar pension bonus',
+        check: '3rd pillar state bonus',
         question:
-          'Do you pay into a voluntary pension fund (treći stup)? The state adds 15% of up to EUR 663.61 a year, at most EUR 99.54.',
+          'Do you contribute to a voluntary 3rd pillar pension fund (treći stup)? Croatia adds a 15% state bonus each year on up to EUR 663.61 you put in (up to EUR 99.54 extra).',
         options: [
           { label: 'Yes', answer: 'taken' },
           { label: 'No', answer: 'not-taken' },
@@ -130,9 +130,9 @@ export const FREE_MONEY_QUESTIONS: Readonly<
       },
       UK: {
         title: 'Check your workplace pension',
-        check: 'Your workplace pension',
+        check: 'Workplace pension match',
         question:
-          "Are you in your workplace pension? While you're enrolled, your employer pays at least 3% of qualifying earnings.",
+          'Are you enrolled in your workplace pension? While you stay in, your employer adds at least 3% of your qualifying earnings on top of your pay.',
         options: [
           { label: 'Yes', answer: 'taken' },
           { label: 'I opted out', answer: 'not-taken' },
@@ -140,10 +140,10 @@ export const FREE_MONEY_QUESTIONS: Readonly<
         ],
       },
       US: {
-        title: "Check your employer's match",
-        check: "Your employer's match",
+        title: 'Check your employer retirement match',
+        check: 'Employer retirement match',
         question:
-          'Does your employer match what you put into a retirement plan? Contributing enough to get the full match is the step most guides put before extra debt payments.',
+          'Does your employer match your 401(k) or retirement plan contributions? Putting in enough for the full match is free money worth claiming before extra debt payoff.',
         options: [
           { label: 'Yes, all of it', answer: 'taken' },
           { label: 'Some of it', answer: 'partly' },

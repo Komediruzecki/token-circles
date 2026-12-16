@@ -126,7 +126,7 @@ async function aYearInSolidGround(page: Page): Promise<void> {
   )
   await expect(step.getByTestId('next-step-action')).toHaveAttribute('href', '#goals')
   await expect(step.getByTestId('next-step-then')).toHaveText(
-    'Then: grow your cushion to six months, and raise your savings rate by one point.'
+    'After this: grow your cushion to six months and lift your savings rate by 1%.'
   )
 }
 

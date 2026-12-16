@@ -8,7 +8,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   activeTourId,
   endSpotlight,
+  openMoneyBasicsGuide,
   setShowTourSelection,
+  setTourModalRequest,
   showTourSelection,
   SPOTLIGHT_TOURS,
   spotlightActive,
@@ -53,6 +55,7 @@ afterEach(() => {
   dispose?.()
   dispose = undefined
   if (spotlightActive()) endSpotlight()
+  setTourModalRequest(null)
   host.remove()
   vi.unstubAllGlobals()
   localStorage.clear()
@@ -191,5 +194,37 @@ describe('TourSelectionModal Guided Path & Money Basics', () => {
     expect(host.textContent).toContain(
       `${SPOTLIGHT_TOURS.length}/${SPOTLIGHT_TOURS.length} tours completed`
     )
+  })
+
+  it('opens directly to the inline Seven Circles walkthrough via openMoneyBasicsGuide', () => {
+    openMoneyBasicsGuide('seven-circles', { openDetail: true })
+    dispose = render(() => <TourSelectionModal />, host)
+
+    const detail = host.querySelector('[data-test-id="money-guide-detail-seven-circles"]')
+    expect(detail).not.toBeNull()
+    expect(detail?.textContent).toContain('How the seven circles work')
+    expect(detail?.textContent).toContain('Clear picture')
+    expect(detail?.textContent).toContain('More than enough')
+    expect(detail?.textContent).toContain('Emergency cushions (1, 3, and 6 months)')
+    // Prod-gate guard: country-specific held-back terms must never appear in the guide modal.
+    expect(detail?.textContent).not.toContain('Entgeltumwandlung')
+    expect(detail?.textContent).not.toContain('treći stup')
+    expect(detail?.textContent).not.toContain('401(k)')
+
+    // Back to Money Basics returns to the 6-card grid, and Read guide re-opens the walkthrough.
+    host.querySelector<HTMLButtonElement>('[data-test-id="money-guide-back"]')!.click()
+    expect(host.querySelector('[data-test-id="money-guide-detail-seven-circles"]')).toBeNull()
+    expect(host.querySelector('[data-test-id="money-guide-seven-circles"]')).not.toBeNull()
+
+    host
+      .querySelector<HTMLButtonElement>('[data-test-id="money-guide-read-seven-circles"]')!
+      .click()
+    expect(host.querySelector('[data-test-id="money-guide-detail-seven-circles"]')).not.toBeNull()
+
+    // Start Progress tour launches the progress spotlight tour and closes the modal.
+    host.querySelector<HTMLButtonElement>('[data-test-id="money-guide-detail-start-tour"]')!.click()
+    expect(spotlightActive()).toBe(true)
+    expect(activeTourId()).toBe('progress')
+    expect(showTourSelection()).toBe(false)
   })
 })

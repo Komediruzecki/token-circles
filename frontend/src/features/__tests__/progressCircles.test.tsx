@@ -64,7 +64,14 @@ import { setCurrentProfile } from '../../core/appStore'
 import { takeAnswers } from '../../core/guidance'
 import { openPrints } from '../../core/progressRoute'
 import { settingsTab } from '../../core/settingsStore'
-import { endSpotlight, startTour } from '../../core/spotlightStore'
+import {
+  endSpotlight,
+  setShowTourSelection,
+  setTourModalRequest,
+  showTourSelection,
+  startTour,
+  tourModalRequest,
+} from '../../core/spotlightStore'
 import Progress from '../Progress'
 
 /** The view the store would answer for `f`. */
@@ -113,6 +120,8 @@ afterEach(() => {
   dispose?.()
   host?.remove()
   setCurrentProfile(null)
+  setShowTourSelection(false)
+  setTourModalRequest(null)
 })
 const mount = (el: () => JSX.Element): HTMLDivElement => {
   host = document.createElement('div')
@@ -188,7 +197,19 @@ describe('the ledger', () => {
     expect(q(c, '[data-test-id="circles-ledger"] li[aria-hidden="true"]').textContent).toBe(
       'CircleYour numbersWhere you are'
     )
-    expect(c.textContent).toContain('It does not give financial advice.')
+    // Legal disclaimer and settings boilerplate are omitted from the in-app circles cards.
+    expect(c.textContent).not.toContain('It does not give financial advice.')
+    expect(c.textContent).not.toContain('Asked once.')
+    // "How circles work" opens the Seven Circles guide directly inside Money Basics.
+    const guideBtn = q(c, '[data-test-id="circles-guide-link"]') as HTMLButtonElement
+    expect(guideBtn.textContent).toContain('How circles work')
+    guideBtn.click()
+    expect(showTourSelection()).toBe(true)
+    expect(tourModalRequest()).toEqual({
+      tab: 'basics',
+      guideId: 'seven-circles',
+      openDetail: true,
+    })
   })
 
   it('says when the figures appear, before three months are tracked', () => {
@@ -237,7 +258,7 @@ describe('Your next step', () => {
     expect(action.getAttribute('href')).toBe('#goals')
     expect(action.textContent).toBe('Open Goals')
     expect(q(card, '[data-test-id="next-step-then"]').textContent).toBe(
-      'Then: grow your cushion to six months, and raise your savings rate by one point.'
+      'After this: grow your cushion to six months and lift your savings rate by 1%.'
     )
   })
 
@@ -334,6 +355,7 @@ describe("a circle's own view", () => {
     expect(document.activeElement).toBe(q(view, 'h2'))
     expect(view.textContent).toContain('Circle 4 of 7')
     expect(view.textContent).toContain("You're here")
+    expect(view.textContent).not.toContain('It does not give financial advice.')
     // The circle being worked on carries Your next step.
     expect(view.querySelector('[data-test-id="next-step-card"]')).not.toBeNull()
     expect(q(c, '[data-test-id="progress-list"]').hidden).toBe(true)

@@ -11,6 +11,12 @@ import { facts, words } from '../../../core/__tests__/guidanceFixtures'
 import { setCurrentProfile } from '../../../core/appStore'
 import { takeAnswers } from '../../../core/guidance'
 import { saveAnswers } from '../../../core/guidanceAnswers'
+import {
+  setShowTourSelection,
+  setTourModalRequest,
+  showTourSelection,
+  tourModalRequest,
+} from '../../../core/spotlightStore'
 import DashboardNextStep from '../DashboardNextStep'
 import NextStepCard from '../NextStepCard'
 import type { GuidanceFacts } from '../../../../../shared/guidance/facts'
@@ -95,6 +101,8 @@ afterEach(() => {
   dispose?.()
   host?.remove()
   setCurrentProfile(null)
+  setShowTourSelection(false)
+  setTourModalRequest(null)
   vi.mocked(saveAnswers).mockReset()
   vi.mocked(takeAnswers).mockReset()
 })
@@ -133,6 +141,15 @@ describe("Getting started's place on Dashboard", () => {
     const link = card.querySelector<HTMLAnchorElement>('[data-test-id="next-step-circles"]')!
     expect(link.textContent).toBe('See all seven circles')
     expect(link.getAttribute('href')).toBe('#progress')
+    const guideBtn = card.querySelector<HTMLButtonElement>('[data-test-id="next-step-guide"]')!
+    expect(guideBtn.textContent).toBe('How circles work')
+    guideBtn.click()
+    expect(showTourSelection()).toBe(true)
+    expect(tourModalRequest()).toEqual({
+      tab: 'basics',
+      guideId: 'seven-circles',
+      openDetail: true,
+    })
   })
 
   it('holds Your next step once Getting started is hidden, or for an account without one', async () => {

@@ -32,7 +32,6 @@ import {
   ESSENTIALS_HINT,
   ESSENTIALS_QUESTION,
   freeMoneyQuestion,
-  GUIDANCE_LINE,
   SUPPORT_HINT,
   SUPPORT_QUESTION,
   TENURE_HINT,
@@ -521,7 +520,6 @@ export default function CircleView(props: CircleViewProps): JSX.Element {
               </section>
             )}
           </Show>
-          <p class={styles.guide}>{GUIDANCE_LINE}</p>
         </div>
       </div>
     </section>

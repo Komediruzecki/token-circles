@@ -23,6 +23,7 @@ import {
   writeAccountState,
 } from './accountState'
 import type { Accessor, Signal } from 'solid-js'
+import type { MoneyGuideId } from '../components/tours/tourPathData'
 
 export interface SpotlightStep {
   title: string
@@ -704,6 +705,19 @@ export function provideRestep(read: Restep): () => void {
 export const [activeTourId, setActiveTourId] = createSignal<string | null>(null)
 export const [showTourSelection, setShowTourSelection] = createSignal(false)
 
+export interface TourModalRequest {
+  readonly tab: 'app' | 'basics'
+  readonly guideId?: MoneyGuideId
+  readonly openDetail?: boolean
+}
+
+export const [tourModalRequest, setTourModalRequest] = createSignal<TourModalRequest | null>(null)
+
+export function openMoneyBasicsGuide(guideId: MoneyGuideId, opts?: { openDetail?: boolean }): void {
+  setTourModalRequest({ tab: 'basics', guideId, openDetail: opts?.openDetail })
+  setShowTourSelection(true)
+}
+
 // ── Persistence ──
 
 /** Signed in: the account keeps the list. Local-first, or nobody: this browser does. */
@@ -832,6 +846,7 @@ export function startTour(tourId: string) {
   setActiveTourId(tourId)
   setSpotlightStep(0)
   setSpotlightActive(true)
+  setTourModalRequest(null)
   setShowTourSelection(false)
 }
 
@@ -845,6 +860,7 @@ export function startFullTour() {
   setActiveTourId('full')
   setSpotlightStep(0)
   setSpotlightActive(true)
+  setTourModalRequest(null)
   setShowTourSelection(false)
 }
 

@@ -222,6 +222,11 @@
 }
 
 .out {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
   margin: 12px 0 -8px;
   border-top: 1px solid var(--border);
 }
@@ -239,6 +244,31 @@
 }
 
 .out-link:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.out-guide {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 48px;
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.out-guide:hover {
+  color: var(--text);
+  text-decoration: underline;
+}
+
+.out-guide:focus-visible {
   outline: 2px solid var(--primary);
   outline-offset: 2px;
 }
