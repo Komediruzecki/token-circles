@@ -159,6 +159,62 @@ describe('Balance check', () => {
     expect(opened).toEqual([everyday])
   })
 
+  it('says a check is within what the account allows by the drift it was saved with', async () => {
+    const db = await getDB()
+    // A wallet that allows 20.00: a check off by 2.00 when it was saved is within that.
+    const wallet = (await db.add('accounts', {
+      name: 'Wallet',
+      type: 'cash',
+      balance: 100,
+      starting_balance: 100,
+      starting_date: '2026-10-01',
+      currency: 'EUR',
+      drift_tolerance: 20,
+      drift_check: 1,
+      profile_id: 1,
+    })) as number
+    const rows: number[] = []
+    for (const [date, amount] of [
+      ['2026-10-05', 25],
+      ['2026-10-08', 40],
+    ] as const) {
+      rows.push(
+        (await db.add('transactions', {
+          profile_id: 1,
+          type: 'expense',
+          description: 'Kiosk',
+          amount,
+          currency: 'EUR',
+          date,
+          account_id: wallet,
+          created_at: `${date}T08:00:00.000Z`,
+        })) as number
+      )
+    }
+    await apiPost(`/api/accounts/${wallet}/anchors`, { as_of_date: '2026-10-14', balance: 33 })
+    const lineText = async () => {
+      dispose?.()
+      dispose = render(
+        () => <BalanceCheckDialog account={{ id: wallet, name: 'Wallet' }} onClose={() => {}} />,
+        host
+      )
+      await vi.waitFor(() => {
+        expect(host.querySelector('[data-test-id="balance-check-line"]')).not.toBeNull()
+      })
+      return host.querySelector('[data-test-id="balance-check-line"]')!.textContent ?? ''
+    }
+    expect(await lineText()).toMatch(/Off by .*2\.00, within what this account allows\./)
+
+    // The 40.00 row goes (as Delete all or an undone import takes rows): the drift now is 42.00,
+    // past what the account allows, but the check was saved within it, so it is not flagged.
+    await db.delete('transactions', rows[1])
+    const text = await lineText()
+    expect(text).toMatch(
+      /Off by .*42\.00 now\. When it was saved it was off by .*2\.00, within what this account allows\./
+    )
+    expect(host.querySelector('[data-test-id="balance-check-reset"]')).toBeNull()
+  })
+
   it('words each period by its days and rows', () => {
     expect(periodLabel({ from: '2026-10-01', to: '2026-10-14', rows: 1 })).toBe(
       '2 Oct to 14 Oct 2026, 1 row'
