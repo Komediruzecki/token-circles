@@ -9,6 +9,44 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
+### Backups: pre-anchor files keep their balances; sharing and account state travel
+
+- **A backup made before balance anchors restores every balance as it was**
+  (`worker/src/backup.ts` restoreBackup, `worker/src/anchors.ts` `writeOpeningAnchors`,
+  `frontend/src/core/storage/idb.ts` importData). A file with no `accountAnchors` key (v5.17.6 and
+  earlier, D1 migration 0032) used to restore with no anchors, so the next recompute counted every
+  account from its starting balance: a drifted account moved from 182.50 to 145.00 and one with no
+  rows from 250.00 to 0.00. Restore now applies migration 0048's rule in both runtimes: each account
+  with a row or a starting date gets a `migrated` opening anchor (`openingAnchorFor`, with
+  `rows_at_save` and `rows_from` NULL like every opening); an account with neither gets
+  `starting_balance = round2(balance - sum(effects))` when it drifted. The Worker counts rows by
+  `rowEffects`, local-first by `localEffects` (its v17 upgrade's `writeOpeningAnchors`, reused).
+  The made anchors are not counted in `rows_restored`. On the Worker an account row without
+  `drift_check` now gets `defaultDriftCheck(type)` (0 for brokerage accounts, as 0048 set it)
+  instead of the column default 1; local-first already did this.
+- **Profiles keep who they are shared with.** `exportBackup` writes `visibility` and
+  `household_id` on each profile. Restore re-links a profile inside the swap batch, with the
+  membership check in the UPDATE itself (as `PUT /api/profiles/:id/visibility` does), so a profile
+  goes back only to a household that exists and that the user is still in. A restore never inserts
+  a household, member or invite, so an edited file cannot attach a profile to someone else's
+  household. The answer gains `profiles_made_private: string[]`, worked out from the batch's own
+  `meta.changes` (nothing after the swap may throw into the staged-profile cleanup); local-first
+  answers `[]`, as it has no households. `StorageAdapter.importData` returns `RestoreOutcome`, and
+  Settings carries the names across its reload in sessionStorage (`frontend/src/core/restoreNotice.ts`)
+  and shows them in a warning toast.
+- **The account's own state travels** (`userState`: `user_state` rows with `key`, the stored
+  `value` text and `updated_at`). Restore merges each known key over the stored row with
+  `restoredUserStateValue` (`shared/accountState.ts`), taking nothing back: a finished wizard stays
+  finished, a finished backup record finishes an unfinished one, otherwise the further step wins;
+  tours are the union; a hidden Getting started card stays hidden; a stored row this build cannot
+  read is left alone. Writes are a guarded `UPDATE ... AND value = <read>` or `INSERT OR IGNORE`
+  in the swap batch, as the account-state route writes. Local-first keeps this state in
+  localStorage and neither exports nor restores it.
+- **Tests.** Contract scenario "a backup made before balance anchors restores every balance as it
+  was" (both runtimes), the restore answer's new field in the round-trip scenario,
+  `worker/test/backup-sharing-and-state.test.ts` (12) and
+  `frontend/src/core/__tests__/restoreNotice.test.ts` (8).
+
 ### Brand redesign: open the gate and make the redesigned shell and pages default
 
 - **Gate and legacy sidebar removed** (`frontend/src/App.tsx`, `frontend/index.html`,

@@ -10,7 +10,7 @@ import { EXPORT_MESSAGES } from '../../exportColumns';
 import { answersRecord } from '../../guidance/answers';
 import { added, expectOk, scenario } from '../types';
 import type { ContractApi, Expect, Json, Owned } from '../types';
-import { account } from './accounts';
+import { account, accountBody } from './accounts';
 import { sourceForm } from './importSources';
 import { fillProfile, NONE, profileList } from './profiles';
 import { ANSWERS, answersKeyOf } from './settings';
@@ -73,6 +73,8 @@ async function backUpAndRestore(api: ContractApi, expect: Expect) {
     profiles_restored: 2,
     rows_restored: expect.any(Number),
     first_profile_id: me,
+    // Neither profile was shared with a household, so neither came back private.
+    profiles_made_private: [],
   });
   expect(restored.body.rows_restored).toBeGreaterThanOrEqual(20);
   return { before, mine, theirs, me, partner };
@@ -91,6 +93,81 @@ export async function restoredAsIs(api: ContractApi, expect: Expect): Promise<Co
 }
 
 export const backup = [
+  scenario(
+    'a backup made before balance anchors restores every balance as it was',
+    async (api, expect) => {
+      const drifted = await account(api, expect, 'Drifted', 0);
+      await addTransaction(api, expect, {
+        type: 'income',
+        description: 'Salary',
+        amount: 200,
+        date: '2026-03-02',
+        account_id: drifted,
+      });
+      await addTransaction(api, expect, { amount: 55, date: '2026-03-10', account_id: drifted });
+      await account(api, expect, 'Idle', 0);
+      await added(api, expect, '/api/accounts', { ...accountBody('Broker', 0), type: 'ib' });
+
+      const taken = await api.unscoped.get('/api/export');
+      expectOk(expect, taken, 'GET /api/export');
+      const file = taken.body;
+      // The file as v5.17.6 wrote it, before migration 0048: no anchors and no drift settings, and
+      // each stored balance as the account showed it, which had drifted from its rows. Drifted's
+      // rows add up to 145.00 and it showed 182.50; Idle has no rows and showed 250.00.
+      delete file.accountAnchors;
+      for (const row of file.accounts as Json[]) {
+        delete row.drift_check;
+        delete row.drift_tolerance;
+        row.starting_balance = 0;
+        row.starting_date = null;
+        if (row.name === 'Drifted') row.balance = 182.5;
+        if (row.name === 'Idle') row.balance = 250;
+      }
+      const restored = await api.unscoped.post('/api/import', file);
+      expectOk(expect, restored, 'POST /api/import');
+      expect(restored.body.profiles_made_private).toEqual([]);
+
+      const me = (await profileList(api.unscoped, expect)).find((p) => p.name === 'Me')!;
+      const back = api.as(me.id as number);
+      const listed = (await back.get('/api/accounts')).body as Json[];
+      const id = (name: string) => listed.find((a) => a.name === name)!.id as number;
+
+      // Working the balances out again from anchors and rows changes neither.
+      const recomputed = await back.post('/api/accounts/recompute-balances');
+      expectOk(expect, recomputed, 'POST /api/accounts/recompute-balances');
+      expectMoney(expect, await balanceOf(back, expect, id('Drifted')), 182.5, 'Drifted');
+      expectMoney(expect, await balanceOf(back, expect, id('Idle')), 250, 'Idle');
+
+      // Drifted counts from the opening anchor 0048 gives: the day before its first row, holding
+      // the stored balance less its rows.
+      const opening = await back.get(`/api/accounts/${id('Drifted')}/anchors`);
+      expectOk(expect, opening, 'GET the anchors of Drifted');
+      expect(opening.body.anchors).toEqual([
+        expect.objectContaining({ as_of_date: '2026-03-01', source: 'migrated' }),
+      ]);
+      expectMoney(expect, opening.body.anchors[0].balance, 37.5, 'the opening');
+      // Like every opening it records no rows, and a backup taken now carries it so.
+      const again = await api.unscoped.get('/api/export');
+      expectOk(expect, again, 'GET /api/export after the restore');
+      expect(again.body.accountAnchors).toEqual([
+        expect.objectContaining({
+          as_of_date: '2026-03-01',
+          source: 'migrated',
+          rows_at_save: null,
+          rows_from: null,
+        }),
+      ]);
+      // Idle has neither a row nor a starting date, so no day for an anchor: its starting balance
+      // takes up the drift instead.
+      const idle = await back.get(`/api/accounts/${id('Idle')}`);
+      expectMoney(expect, idle.body.starting_balance, 250, 'the starting balance of Idle');
+      const idleAnchors = await back.get(`/api/accounts/${id('Idle')}/anchors`);
+      expect(idleAnchors.body.anchors).toEqual([]);
+      // A brokerage account checks no drift, as 0048 left it.
+      expect((await back.get(`/api/accounts/${id('Broker')}`)).body.drift_check).toBe(0);
+    }
+  ),
+
   scenario(
     'a backup is taken and restored, and everything in it comes back',
     async (api, expect) => {

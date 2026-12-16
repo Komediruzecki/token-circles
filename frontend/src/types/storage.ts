@@ -65,7 +65,7 @@ export interface StorageAdapter {
 
   // Export/Import
   exportData(): Promise<ExportData>
-  importData(data: ExportData): Promise<void>
+  importData(data: ExportData): Promise<RestoreOutcome>
 
   // Cleanup
   clearAllData(): Promise<void>
@@ -250,12 +250,19 @@ export interface ExportData {
    */
   transferReviews?: Record<string, unknown>[]
   /**
-   * Balance anchors (shared/balanceAnchors.ts), each naming its account by the file's id. Files
-   * made before anchors have none, and their accounts keep the rule from before them.
+   * Balance anchors (shared/balanceAnchors.ts), each naming its account by the file's id. A file
+   * made before anchors has none: a restore gives each account the opening anchor the upgrade to
+   * anchors gave it (anchorStore.ts writeOpeningAnchors), so no balance changes.
    */
   accountAnchors?: Record<string, unknown>[]
   customReports?: Record<string, unknown>[]
   settingsRows?: Record<string, unknown>[]
+  /**
+   * The cloud account's own state (the setup wizard's record, tours, the Getting started card),
+   * as the Worker stores it in `user_state`. Local-first keeps that state in the browser, so its
+   * files carry none and its restore leaves this out.
+   */
+  userState?: Record<string, unknown>[]
 
   settings: ExportSettings
 
@@ -273,6 +280,18 @@ export interface ExportProfile {
   name: string
   created_at: string
   updated_at: string
+  /** Who the profile is shared with, in a cloud file (shared/householdSchema.ts). */
+  visibility?: string
+  household_id?: number | null
+}
+
+/** What a restore says beyond the data it put back (worker/src/backup.ts RestoreSummary). */
+export interface RestoreOutcome {
+  /**
+   * The profiles the file shared with a household that came back private: the household is gone,
+   * or this person is no longer in it. Always empty in local-first, which has no households.
+   */
+  profiles_made_private: string[]
 }
 
 export interface ExportCategory {

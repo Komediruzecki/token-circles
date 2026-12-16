@@ -47,6 +47,7 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **Accounts whose balance didn't match their history now show the starting balance that matches it.** An account with no transactions and no starting date takes its balance as its starting balance, so its edit form shows the figure the balance is worked out from. The balance itself doesn't change.
 - **One button at the bottom right holds what each page lets you add.** Bills offers Add bill and Add subscription, Accounts offers Add account, and every page offers Add transaction, always last. The page headers no longer carry add buttons.
 - **Redesigned navigation, typography, and core pages.** The app now uses an icon-first desktop rail with hover tooltips and pinnable labels, a compact mobile top strip with a quick profile switcher, IBM Plex Sans and Jost typography, and page transitions. Dashboard, Transactions, Accounts, Budgets, Categories, Bills & Subscriptions, Portfolio, Goals, Retirement, Analytics, Counterparties, Import, and the Calculators share one compact layout with mobile-safe drawers, unified KPI strips, and SVG charts.
 - **Compact sign-in screen and Example data strip.** Sign-in fits on tablets and landscape phones without cutting off the top, puts Continue with Google first, and folds email codes and passkeys into one link row. When browsing example data locally without an account, a compact header strip offers one-tap Create account instead of a misleading Sign out control.

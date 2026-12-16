@@ -11,6 +11,7 @@ import type {
   ExportData,
   Goal,
   Loan,
+  RestoreOutcome,
   Settings,
   StorageAdapter,
   Transaction,
@@ -656,7 +657,7 @@ class SelfHostedAdapter implements StorageAdapter {
     return response.json()
   }
 
-  async importData(data: ExportData): Promise<void> {
+  async importData(data: ExportData): Promise<RestoreOutcome> {
     const response = await fetch('/api/import', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -666,11 +667,19 @@ class SelfHostedAdapter implements StorageAdapter {
 
     // The Worker's refusal, in its own words (worker/src/backup.ts says what is wrong with a file).
     if (!response.ok) throw await apiErrorFrom(response)
-    const result = (await response.json()) as { first_profile_id?: number }
+    const result = (await response.json()) as {
+      first_profile_id?: number
+      profiles_made_private?: unknown
+    }
     if (result.first_profile_id) {
       localStorage.setItem('currentProfileId', String(result.first_profile_id))
       localStorage.setItem('selectedProfileIds', JSON.stringify([result.first_profile_id]))
     }
+    // A Worker from before the answer named them answers none.
+    const madePrivate = Array.isArray(result.profiles_made_private)
+      ? result.profiles_made_private.filter((name): name is string => typeof name === 'string')
+      : []
+    return { profiles_made_private: madePrivate }
   }
 
   // Cleanup

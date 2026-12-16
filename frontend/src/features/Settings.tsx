@@ -72,6 +72,7 @@ import { startOnboarding } from '../core/onboardingStore'
 import { refetchOnActive } from '../core/pageVisibility'
 import { period } from '../core/periodStore'
 import { activeIsTotalsOnly, activeIsViewOnly, isOwn } from '../core/profileAccess'
+import { keepRestoreNotice, takeRestoreNotice } from '../core/restoreNotice'
 import { isTabVisible, setSettingsTab, settingsTab } from '../core/settingsStore'
 import { setShowShortcuts } from '../core/shortcutsStore'
 import { setSingleKeyShortcuts, singleKeyShortcuts } from '../core/singleKeySwitch'
@@ -1120,7 +1121,10 @@ export default function Settings() {
     setRestoringBackup(true)
     try {
       const adapter = await getStorageAdapter()
-      await adapter.importData(data)
+      const outcome = await adapter.importData(data)
+      // A shared profile whose household is gone came back private: say which once the page is
+      // back (restoreNotice.ts), since the reload clears any toast shown now.
+      keepRestoreNotice(outcome.profiles_made_private)
       toast('Backup restored successfully.', 'success')
       window.location.reload()
     } catch (error) {
@@ -1132,6 +1136,12 @@ export default function Settings() {
       setRestoringBackup(false)
     }
   }
+
+  // The profiles a restore just brought back private, named once after its reload.
+  onMount(() => {
+    const notice = takeRestoreNotice()
+    if (notice) toast(notice, 'warning', { title: 'Backup restored' })
+  })
 
   const handleReset = async () => {
     await apiFetch('/api/clear-all', {

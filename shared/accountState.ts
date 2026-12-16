@@ -331,3 +331,62 @@ export function applyUserStateWrite<K extends UserStateKey>(
   const changed = current === null || JSON.stringify(checked.value) !== JSON.stringify(current);
   return { ok: true, value: checked.value, changed };
 }
+
+/**
+ * What a backup's row puts under `key` (worker/src/backup.ts restoreBackup), merged with what the
+ * account holds now by the rules every write follows, so a restore takes nothing back: a finished
+ * wizard stays finished and an unfinished one keeps the further step, a tour seen on either side
+ * stays seen, and a hidden card stays hidden. A backup whose wizard was finished finishes an
+ * unfinished one here, so a move to a new account does not show the wizard again.
+ *
+ * Null when the row is left as it is: the backup's value cannot be read, the stored row cannot be
+ * read (it is never replaced, as applyUserStateWrite never replaces it), the account already holds
+ * everything the backup does, or the merge would outgrow USER_STATE_MAX_BYTES. `restored` is the
+ * stored text a backup carries, or the value itself.
+ */
+export function restoredUserStateValue<K extends UserStateKey>(
+  key: K,
+  stored: string | null,
+  restored: unknown
+): UserStateValues[K] | null {
+  const current = readUserStateValue(key, stored);
+  if (stored !== null && current === null) return null;
+  const backup = readUserStateValue(
+    key,
+    typeof restored === 'string' ? restored : JSON.stringify(restored ?? null)
+  );
+  if (backup === null) return null;
+  let merged: UserStateValues[UserStateKey];
+  switch (key) {
+    case 'onboarding': {
+      const now = current as OnboardingRecord | null;
+      const then = backup as OnboardingRecord;
+      if (now !== null && onboardingFinished(now)) merged = now;
+      else if (now === null || onboardingFinished(then)) merged = then;
+      else merged = { ...now, step: furthestStep(now.step, then.step) };
+      break;
+    }
+    case 'tours':
+      merged = {
+        seen: [
+          ...new Set([
+            ...((current as ToursRecord | null)?.seen ?? []),
+            ...(backup as ToursRecord).seen,
+          ]),
+        ],
+      };
+      break;
+    case 'getting_started':
+      merged = {
+        hidden:
+          (current as GettingStartedRecord | null)?.hidden === true ||
+          (backup as GettingStartedRecord).hidden,
+      };
+      break;
+    default:
+      return null;
+  }
+  if (current !== null && JSON.stringify(merged) === JSON.stringify(current)) return null;
+  if (byteLength(JSON.stringify(merged)) > USER_STATE_MAX_BYTES) return null;
+  return merged as UserStateValues[K];
+}
