@@ -178,10 +178,17 @@ export function computePeriodMetrics(transactions: readonly Transaction[]): Peri
 }
 
 /** Readable account / transfer-flow label without arrow characters. */
+/** What a forgive row shows where other rows show their account. */
+export const FORGIVEN_LOAN_LABEL = 'Forgiven loan'
+
 export function accountFlowLabel(
-  tx: Pick<Transaction, 'type' | 'account_id' | 'transfer_account_id' | 'means_of_payment'>,
+  tx: Pick<Transaction, 'type' | 'account_id' | 'transfer_account_id' | 'means_of_payment'> &
+    Pick<Partial<Transaction>, 'forgives_person_id'>,
   accountsById: ReadonlyMap<number, string>
 ): string {
+  // A row that forgives the rest of a loan is spending on no account, and is kept off accounts:
+  // "Unassigned" would ask for an account it cannot take.
+  if ((tx.forgives_person_id ?? null) !== null) return FORGIVEN_LOAN_LABEL
   const hasAccountId = typeof tx.account_id === 'number'
   const fromName =
     (hasAccountId ? accountsById.get(tx.account_id as number) : undefined) ||
