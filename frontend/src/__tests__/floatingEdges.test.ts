@@ -32,6 +32,11 @@ const FLOATING: ReadonlyArray<readonly [file: string, selector: string, what: st
     'the card menu on Loans and the other card lists',
   ],
   ['components/FilterBar.module.css', '.dropdownContent', 'the filter dropdowns'],
+  [
+    'components/MultiSelectDropdown.module.css',
+    '.popover',
+    'the redesigned multi-select filter dropdowns',
+  ],
   ['features/BillCalendar.module.css', '.popover', "the bill calendar's day popover"],
   ['components/InfoTip.module.css', '.panel', 'the explanation behind an (i)'],
   ['components/Spotlight.module.css', '.tooltip', "a guided tour's step"],
@@ -197,6 +202,7 @@ const MIN_EDGE = { light: 2, dark: 3 } as const
 const TEXT_ON_FLOATING: ReadonlyArray<readonly [file: string, inside: RegExp]> = [
   ['components/OverflowMenu.module.css', /^\.(?!trigger\b)/],
   ['components/FilterBar.module.css', /^\.(?:dropdownContent|optionList|checkboxLabel)\b/],
+  ['components/MultiSelectDropdown.module.css', /^\.(?!trigger|swatch|chevron|divider|optionDot)/],
   ['features/BillCalendar.module.css', /^\.(?:popover(?!Backdrop|BillColor)|amountOverdue)/],
   ['components/InfoTip.module.css', /^\.(?!trigger\b)/],
   ['components/Spotlight.module.css', /^\.(?!overlay\b|backdropSvg\b)/],

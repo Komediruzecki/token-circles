@@ -160,18 +160,26 @@ export async function searchList(page: Page, text: string): Promise<void> {
 }
 
 /**
- * The filter bar's tag select while no tag filter is set (value is "" / "All tags").
+ * The filter bar's tag dropdown trigger while no tag filter is set
+ * (`data-selected-count="0"`, label "All tags").
  */
 export function unfilteredTagButton(page: Page): Locator {
   return page.getByTestId('filter-tag')
 }
 
-/** Read the tag names offered by the filter bar's tag select. */
+/** Read the tag names offered by the filter bar's custom multi-select tag dropdown. */
 export async function tagFilterOffers(page: Page): Promise<string[]> {
-  const select = page.getByTestId('filter-tag')
-  await expect(select).toBeVisible()
-  const names = (await select.locator('option').allInnerTexts()).map((t) => t.trim())
-  return names.filter((n) => n !== 'All tags')
+  const trigger = page.getByTestId('filter-tag')
+  await expect(trigger).toBeVisible()
+  await trigger.click()
+  const listbox = page.getByTestId('filter-tag-listbox')
+  await expect(listbox).toBeVisible()
+  const names = await listbox
+    .locator('[role="option"][data-option-id]')
+    .evaluateAll((els) => els.map((el) => (el.getAttribute('data-option-label') ?? '').trim()))
+  await page.keyboard.press('Escape')
+  await expect(listbox).toBeHidden()
+  return names.filter((n) => n.length > 0 && n !== 'All tags')
 }
 
 /**

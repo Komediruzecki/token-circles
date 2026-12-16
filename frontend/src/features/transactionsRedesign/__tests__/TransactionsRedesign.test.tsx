@@ -808,4 +808,111 @@ describe('TransactionsRedesign component integration', () => {
       expect(host.querySelector('[data-test-id="tx-detail-drawer"]')).toBeNull()
     })
   })
+
+  it('supports multi-select category filtering via the custom dropdown and removable chips', async () => {
+    vi.spyOn(api, 'getTransactions').mockResolvedValue([
+      makeTx({
+        id: 701,
+        description: 'Corner Grocer',
+        category_id: 10,
+        category_name: 'Groceries',
+        amount: 42,
+        date: '2026-12-14',
+      }),
+      makeTx({
+        id: 702,
+        description: 'City Metro Pass',
+        category_id: 11,
+        category_name: 'Transport',
+        amount: 28,
+        date: '2026-12-13',
+      }),
+      makeTx({
+        id: 703,
+        description: 'Monthly Salary',
+        type: 'income',
+        category_id: 12,
+        category_name: 'Salary',
+        amount: 3200,
+        date: '2026-12-01',
+      }),
+    ])
+    vi.spyOn(api, 'getCategories').mockResolvedValue([
+      {
+        id: 10,
+        name: 'Groceries',
+        type: 'expense',
+        color: '#2fb886',
+        icon: 'shopping-cart',
+        profile_id: 1,
+      } as never,
+      {
+        id: 11,
+        name: 'Transport',
+        type: 'expense',
+        color: '#6e9bff',
+        icon: 'bus',
+        profile_id: 1,
+      } as never,
+      {
+        id: 12,
+        name: 'Salary',
+        type: 'income',
+        color: '#22c55e',
+        icon: 'briefcase',
+        profile_id: 1,
+      } as never,
+    ])
+    vi.spyOn(api, 'getAccounts').mockResolvedValue([
+      {
+        id: 1,
+        name: 'Main Checking',
+        type: 'giro',
+        balance: 2500,
+        currency: 'EUR',
+        profile_id: 1,
+      } as never,
+    ])
+    vi.spyOn(api, 'getTags').mockResolvedValue([])
+    vi.spyOn(api, 'getRecurring').mockResolvedValue([])
+
+    dispose = render(() => <TransactionsRedesign />, host)
+
+    await vi.waitFor(() => {
+      expect(host.querySelectorAll('[data-test-id="transactions-row"]').length).toBe(3)
+    })
+
+    const catTrigger = host.querySelector<HTMLButtonElement>('[data-test-id="filter-category"]')!
+    expect(catTrigger.tagName).toBe('BUTTON')
+    expect(catTrigger.getAttribute('data-selected-count')).toBe('0')
+
+    catTrigger.click()
+    await vi.waitFor(() => {
+      expect(document.body.querySelector('[data-test-id="filter-category-listbox"]')).not.toBeNull()
+    })
+
+    // Select two categories at once (Groceries + Transport)
+    document.body
+      .querySelector<HTMLButtonElement>('[data-test-id="filter-category-option-10"]')!
+      .click()
+    document.body
+      .querySelector<HTMLButtonElement>('[data-test-id="filter-category-option-11"]')!
+      .click()
+
+    await vi.waitFor(() => {
+      expect(catTrigger.getAttribute('data-selected-count')).toBe('2')
+      expect(catTrigger.textContent).toContain('2 categories')
+      expect(host.querySelectorAll('[data-test-id="transactions-row"]').length).toBe(2)
+      expect(host.querySelector('[data-test-id="active-chip-cat-10"]')).not.toBeNull()
+      expect(host.querySelector('[data-test-id="active-chip-cat-11"]')).not.toBeNull()
+    })
+
+    // Removing one chip leaves the other active
+    host.querySelector<HTMLButtonElement>('[data-test-id="active-chip-cat-10"] button')!.click()
+    await vi.waitFor(() => {
+      expect(catTrigger.getAttribute('data-selected-count')).toBe('1')
+      expect(catTrigger.textContent).toContain('Transport')
+      expect(host.querySelectorAll('[data-test-id="transactions-row"]').length).toBe(1)
+    })
+  })
 })
