@@ -3,7 +3,7 @@ import { CIRCLE_NAMES } from '../../../../shared/guidance/circles'
 import BadgeMedallion from '../../components/BadgeMedallion'
 import { streakLabel } from '../../components/BadgeRail'
 import DashboardNextStep from '../../components/guidance/DashboardNextStep'
-import { TotalsOnlyNote } from '../../components/WidgetBoundary'
+import { TotalsOnlyNote, WidgetBoundary } from '../../components/WidgetBoundary'
 import { ACHIEVEMENTS } from '../../core/achievements/definitions'
 import { streak, unlocks } from '../../core/achievementsStore'
 import { formatDate } from '../../core/api'
@@ -144,16 +144,18 @@ export default function ProgressView(props: ProgressViewProps) {
             </Show>
           }
         >
-          <div class={styles.stepsCol} data-test-id="progress-next-steps">
-            <Show when={props.profile()}>
-              {(name) => (
-                <p class={styles.profileNote} data-test-id="progress-profile-note">
-                  Showing progress for {name()}.
-                </p>
-              )}
-            </Show>
-            <DashboardNextStep view={props.guidance} profile={props.profile} />
-          </div>
+          <WidgetBoundary id="progress-next-steps" title="Your next step" class={styles.stepsCol}>
+            <div class={styles.stepsCol} data-test-id="progress-next-steps">
+              <Show when={props.profile()}>
+                {(name) => (
+                  <p class={styles.profileNote} data-test-id="progress-profile-note">
+                    Showing progress for {name()}.
+                  </p>
+                )}
+              </Show>
+              <DashboardNextStep view={props.guidance} profile={props.profile} />
+            </div>
+          </WidgetBoundary>
         </Show>
 
         <DashboardCard

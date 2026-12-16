@@ -1,4 +1,5 @@
 import { createEffect, createSignal, For, onCleanup, Show } from 'solid-js'
+import { WidgetBoundary } from '../../components/WidgetBoundary'
 import styles from './DashboardCard.module.css'
 import type { JSX } from 'solid-js'
 
@@ -26,7 +27,24 @@ export interface DashboardCardProps {
   children: JSX.Element
 }
 
+/**
+ * A card on the redesigned Dashboard. Each sits in its own WidgetBoundary, so a card that throws
+ * while drawing shows the failure in its own place and leaves the rest of the page alone.
+ */
 export default function DashboardCard(props: DashboardCardProps) {
+  return (
+    <WidgetBoundary
+      id={props.testId ?? props.title}
+      title={props.title}
+      class={props.class}
+      onRetry={props.onRetry}
+    >
+      <CardFrame {...props} />
+    </WidgetBoundary>
+  )
+}
+
+function CardFrame(props: DashboardCardProps) {
   const [showBlocks, setShowBlocks] = createSignal(false)
   const [stalled, setStalled] = createSignal(false)
   const [landed, setLanded] = createSignal(false)
