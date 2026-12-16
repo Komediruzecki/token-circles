@@ -77,6 +77,26 @@ const VIEWPORTS: readonly ViewportCase[] = [
     checkReachFooterByScroll: true,
   },
   {
+    name: '667x375',
+    width: 667,
+    height: 375,
+    isMobile: true,
+    hasTouch: true,
+    zeroScrollNoBox: false,
+    checkSubmitWithBox: false,
+    checkReachFooterByScroll: true,
+  },
+  {
+    name: '640x360',
+    width: 640,
+    height: 360,
+    isMobile: true,
+    hasTouch: true,
+    zeroScrollNoBox: false,
+    checkSubmitWithBox: false,
+    checkReachFooterByScroll: true,
+  },
+  {
     name: '390x360-keyboard',
     width: 390,
     height: 360,
@@ -130,13 +150,14 @@ async function setCaptchaBox(page: Page, present: boolean): Promise<void> {
     if (existing) return
     const slot = document.querySelector('[data-test-id="captcha-slot"]')
     if (!slot) throw new Error('captcha-slot not found')
+    const target = slot.firstElementChild ?? slot
     const box = document.createElement('div')
     box.setAttribute('data-test-id', 'e2e-captcha-box')
     box.style.height = '65px'
     box.style.width = '300px'
     box.style.minWidth = '300px'
     box.style.margin = '0 auto 8px'
-    slot.appendChild(box)
+    target.appendChild(box)
   }, present)
 }
 
@@ -278,10 +299,11 @@ async function assertLayoutInvariants(
     }
   }
 
-  // 5. No sideways scroll on document or card, and portrait phones (even with software keyboard
-  //    open where width > height) never switch into the two-column landscape grid.
-  if (vp.width <= 620) {
-    expect(metrics.cardDisplay, `${label}: portrait phone stays single-column`).not.toBe('grid')
+  // 5. No sideways scroll on document or card; portrait phones (even with software keyboard open
+  //    where width > height) and narrow widths under 660 px stay single-column, while real
+  //    landscape phones >= 660 px use the two-column grid on sign-in and register.
+  if (vp.width < 660) {
+    expect(metrics.cardDisplay, `${label}: widths under 660px stay single-column`).not.toBe('grid')
   }
   expect(metrics.docScrollWidth, `${label}: no document sideways scroll`).toBeLessThanOrEqual(
     metrics.innerWidth

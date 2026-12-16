@@ -6,10 +6,6 @@
   min-height: 0;
 }
 
-.slot:has(iframe) {
-  margin-bottom: 8px;
-}
-
 .slotInner {
   display: flex;
   flex-direction: column;
