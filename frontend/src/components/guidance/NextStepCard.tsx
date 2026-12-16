@@ -105,6 +105,11 @@ export interface NextStepCardProps {
    * (core/circlesProfile.ts).
    */
   profile?: string | null
+  /**
+   * Dev-only preview handler: when set, answering a question updates ephemeral preview state
+   * instead of calling saveAnswers or mutating the shared guidance store.
+   */
+  onPreviewAnswer?: (changes: AnswerChanges) => void
 }
 
 export default function NextStepCard(props: NextStepCardProps): JSX.Element {
@@ -179,6 +184,10 @@ export default function NextStepCard(props: NextStepCardProps): JSX.Element {
 
   const answer = async (changes: AnswerChanges, pick: unknown) => {
     if (activeIsReadOnly()) return
+    if (props.onPreviewAnswer) {
+      props.onPreviewAnswer(changes)
+      return
+    }
     const profileId = props.view.profileId
     const seq = ++saveSeq
     const previousAnswers = props.view.inputs.answers
