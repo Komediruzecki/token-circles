@@ -122,6 +122,8 @@ export const ACCOUNT_MESSAGES = {
   creditRate: 'Enter the rate as a percentage from 0 to 100, like 15.9, or leave it blank.',
   creditLimitType: 'Only a credit card or a Giro account has a limit.',
   creditRateType: 'Only a credit card or a Giro account has an interest rate.',
+  /** The 409 for deleting an account that rows still use, in both runtimes. */
+  inUse: 'This account has transactions. Move them to another account or delete them first.',
 } as const;
 
 /** An import's refusal of an account to create whose type the app does not have, in both runtimes. */

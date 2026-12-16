@@ -141,6 +141,9 @@ export const accounts = [
 
       const refused = await api.delete(`/api/accounts/${id}`);
       expect(refused.status, JSON.stringify(refused.body)).toBe(409);
+      expect(refused.body.error).toBe(
+        'This account has transactions. Move them to another account or delete them first.'
+      );
       expect((await api.get(`/api/accounts/${id}`)).body).toMatchObject({ id, name: 'Everyday' });
       expectMoney(expect, await balanceOf(api, expect, id), 480, 'balance');
 

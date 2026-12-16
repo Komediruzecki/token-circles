@@ -3,6 +3,7 @@
  * Implements StorageAdapter for serverless/client-only operation using IndexedDB
  */
 import { openDB } from 'idb'
+import { ACCOUNT_MESSAGES } from '../../../../shared/accountSchema'
 import {
   defaultDriftCheck,
   openingMove,
@@ -243,7 +244,7 @@ export async function removeSourcesOfImport(
 /** Thrown by deleteAccount when transactions still reference the account.
  *  The accounts handler maps this to a 409 JSON response. */
 export class AccountInUseError extends Error {
-  constructor(message = 'Account has transactions — reassign or delete them first.') {
+  constructor(message: string = ACCOUNT_MESSAGES.inUse) {
     super(message)
     this.name = 'AccountInUseError'
   }
