@@ -62,6 +62,11 @@ import { refreshAchievements } from '../../core/achievementsStore'
 import { apiPut } from '../../core/api'
 import { setCurrentProfile } from '../../core/appStore'
 import { takeAnswers } from '../../core/guidance'
+import {
+  __resetExploreForTest,
+  exploreAllLevels,
+  setExploreAllLevels,
+} from '../../core/guidanceExplore'
 import { openPrints } from '../../core/progressRoute'
 import { settingsTab } from '../../core/settingsStore'
 import {
@@ -117,6 +122,8 @@ beforeEach(() => {
   guidance.set!(null)
 })
 afterEach(() => {
+  __resetExploreForTest()
+  sessionStorage.clear()
   dispose?.()
   host?.remove()
   setCurrentProfile(null)
@@ -1491,5 +1498,197 @@ describe('CircleView on a View only profile', () => {
 
     expect(saves.calls).toEqual([])
     expect(vi.mocked(apiPut)).not.toHaveBeenCalled()
+  })
+})
+
+describe('Explore all levels (dev preview)', () => {
+  const openIn = (c: HTMLElement, circle: number) => {
+    go(`#progress/${circle}`)
+    return q(c, '[data-test-id="circle-view"]')
+  }
+
+  it('reveals Circle 7, Circle 4, Circle 3, and Circle 2 questions, switches regions, and never persists changes', async () => {
+    // Profile in Circle 4 with no yearly bills, kindsAsked already true, and tenure/adults already answered.
+    const real = facts({
+      region: 'EU27',
+      spendingByKind: { groceries: 300, eating_out: 100, transport: 250, housing: 900 },
+      subscriptions: { count: 4, perMonth: 60 },
+      windowCategories: [
+        { id: 10, name: 'Salary', type: 'income', perMonth: 3000, essential: false, via: null },
+        {
+          id: 11,
+          name: 'Family help',
+          type: 'income',
+          perMonth: 400,
+          essential: false,
+          via: null,
+        },
+        { id: 21, name: 'Rent', type: 'expense', perMonth: 1000, essential: true, via: 'kind' },
+        { id: 22, name: 'Gym', type: 'expense', perMonth: 80, essential: false, via: 'kind' },
+      ],
+    })
+    guidance.set!(
+      viewOf(real, false, {
+        kindsAsked: true,
+        tenure: 'mortgage',
+        adults: 2,
+      })
+    )
+    setExploreAllLevels(true)
+
+    const c = mount(() => <Progress />)
+    const banner = q(c, '[data-test-id="explore-levels-banner"]')
+    expect(banner.textContent).toContain(
+      'Dev preview: exploring all 7 circles. Answers here are temporary and are not saved.'
+    )
+
+    // Circle 7 shows the enough question even though placement.current is 4 (not 7).
+    const c7 = openIn(c, 7)
+    expect(c7.querySelector('[data-test-id="circle-question-enough"]')).not.toBeNull()
+    expect(q(c7, '[data-check="enough"] [data-test-id="circle-check-waiting"]').textContent).toBe(
+      'Waiting on your answer'
+    )
+    const enoughInput = q(c7, '[data-test-id="circle-enough-amount"]') as HTMLInputElement
+    enoughInput.value = '60000'
+    enoughInput.dispatchEvent(new InputEvent('input', { bubbles: true }))
+    enoughInput.closest('form')!.requestSubmit()
+    await tick()
+    expect(q(c7, '[data-test-id="circle-numbers"]').textContent).toContain('€60,000 a year')
+    expect(q(c7, '[data-test-id="circle-numbers"]').textContent).toContain('€1,500,000')
+
+    // Circle 4 shows yearly-bills (via preview fallback), essentials (even with kindsAsked: true),
+    // and free-money when switching regions across HR, US, DE, UK.
+    const c4 = openIn(c, 4)
+    expect(c4.querySelector('[data-check="yearly-bills"]')).not.toBeNull()
+    expect(c4.querySelector('[data-test-id="circle-question-essentials"]')).not.toBeNull()
+    // EU27 has no free-money scheme.
+    expect(c4.querySelector('[data-check="free-money"]')).toBeNull()
+
+    q(banner, '[data-test-id="explore-region-HR"]').click()
+    await tick()
+    expect(c4.querySelector('[data-check="free-money"]')).not.toBeNull()
+    expect(q(c4, '[data-test-id="next-step-title"]').textContent).toBe(
+      'Check the 3rd pillar pension bonus'
+    )
+    expect(c4.querySelector('[data-test-id="circle-question-yearly-bills"]')).not.toBeNull()
+
+    q(banner, '[data-test-id="explore-region-US"]').click()
+    await tick()
+    expect(q(c4, '[data-test-id="next-step-title"]').textContent).toBe(
+      'Check your employer retirement match'
+    )
+
+    q(banner, '[data-test-id="explore-region-DE"]').click()
+    await tick()
+    expect(q(c4, '[data-test-id="next-step-title"]').textContent).toBe(
+      'Check your employer pension top-up'
+    )
+
+    q(banner, '[data-test-id="explore-region-UK"]').click()
+    await tick()
+    expect(q(c4, '[data-test-id="next-step-title"]').textContent).toBe(
+      'Check your workplace pension'
+    )
+
+    // Switch back to HR and answer "No" on NextStepCard: advances preview step live without saving.
+    q(banner, '[data-test-id="explore-region-HR"]').click()
+    await tick()
+    const stepChoices = [
+      ...c4.querySelectorAll<HTMLInputElement>(
+        '[data-test-id="next-step-card"] [data-test-id="next-step-choice"] input'
+      ),
+    ]
+    stepChoices[1]!.click()
+    await tick()
+    expect(q(c4, '[data-test-id="next-step-card"]').getAttribute('data-step')).toBe('yearly-bills')
+    expect(
+      q(c4, '[data-check="free-money"] [data-test-id="circle-check-detail"]').textContent
+    ).toBe('Your answer: No.')
+
+    // Save essentials in preview mode: never calls apiPut or saveAnswers.
+    const gymCheckbox = c4.querySelectorAll<HTMLInputElement>(
+      '[data-test-id="circle-essentials-row"] input'
+    )[1]!
+    gymCheckbox.click()
+    q(c4, '[data-test-id="circle-essentials-save"]').click()
+    await tick()
+    expect(q(c4, '[data-test-id="circle-numbers"]').textContent).toContain('€2,080')
+
+    // Circle 2 keeps benchmark-card tenure and household questions interactive even when real answers exist.
+    const c2 = openIn(c, 2)
+    await vi.waitFor(() => {
+      expect(c2.querySelector('[data-test-id="circle-question-tenure"]')).not.toBeNull()
+      expect(c2.querySelector('[data-test-id="circle-space-household"]')).not.toBeNull()
+    })
+    q(c2, '[data-test-id="circle-tenure-choice"] input').click()
+    await tick()
+
+    // Zero real persistence calls across every preview interaction.
+    expect(saves.calls).toEqual([])
+    expect(vi.mocked(apiPut)).not.toHaveBeenCalled()
+    expect(vi.mocked(takeAnswers)).not.toHaveBeenCalled()
+
+    // Reset clears temporary preview answers and returns region to Current while keeping preview active.
+    q(banner, '[data-test-id="explore-levels-reset"]').click()
+    await tick()
+    expect(exploreAllLevels()).toBe(true)
+    expect(q(banner, '[data-test-id="explore-region-auto"]').getAttribute('aria-pressed')).toBe(
+      'true'
+    )
+    const c7Reset = openIn(c, 7)
+    expect(q(c7Reset, '[data-test-id="circle-numbers"]').textContent).toContain('Not set')
+
+    // Exit preview restores real state untouched (banner gone, Circle 7 hides enough question again).
+    q(banner, '[data-test-id="explore-levels-exit"]').click()
+    await tick()
+    expect(exploreAllLevels()).toBe(false)
+    expect(c.querySelector('[data-test-id="explore-levels-banner"]')).toBeNull()
+
+    const c7After = openIn(c, 7)
+    expect(c7After.querySelector('[data-test-id="circle-question-enough"]')).toBeNull()
+    expect(
+      q(c7After, '[data-check="enough"] [data-test-id="circle-check-waiting"]').textContent
+    ).toBe('Asked once you reach Work optional')
+    expect(q(c7After, '[data-test-id="circle-numbers"]').textContent).toContain('Not set')
+  })
+
+  it('isolates preview overrides per profile so profile switches never bleed', async () => {
+    const p1 = viewOf(facts({ region: 'HR' }), true, {})
+    const p2: GuidanceView = {
+      ...viewOf(facts({ region: 'HR' }), true, {}),
+      profileId: 2,
+      inputs: {
+        profileId: 2,
+        answers: {},
+        withdrawalRatePct: 4,
+        currency: 'EUR',
+        holdings: 0,
+      },
+    }
+    guidance.set!(p1)
+    setExploreAllLevels(true)
+    const c = mount(() => <Progress />)
+    const view = openIn(c, 4)
+
+    // Answer "No" on profile 1.
+    const stepChoices = [
+      ...view.querySelectorAll<HTMLInputElement>(
+        '[data-test-id="next-step-card"] [data-test-id="next-step-choice"] input'
+      ),
+    ]
+    stepChoices[1]!.click()
+    await tick()
+    expect(
+      q(view, '[data-check="free-money"] [data-test-id="circle-check-detail"]').textContent
+    ).toBe('Your answer: No.')
+
+    // Switch to profile 2: profile 1's preview answer does not bleed into profile 2.
+    guidance.set!(p2)
+    await tick()
+    expect(q(view, '[data-test-id="next-step-card"]').getAttribute('data-step')).toBe('free-money')
+    expect(
+      view.querySelector('[data-check="free-money"] [data-test-id="circle-check-detail"]')
+    ).toBeNull()
+    expect(saves.calls).toEqual([])
   })
 })

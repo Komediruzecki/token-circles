@@ -27,6 +27,7 @@ import { answersIn, saveAnswers } from '../../core/guidanceAnswers'
 import { benchmarksShown } from '../../core/guidanceGate'
 import { refetchOnActive } from '../../core/pageVisibility'
 import { CircleAnswers } from './CircleAnswers'
+import { ExploreLevelsToggle } from './ExploreLevelsToggle'
 import { householdText, regionReasonText } from './regionWords'
 import { SpaceQuestions } from './SpaceQuestions'
 import styles from './SpaceQuestions.module.css'
@@ -179,6 +180,7 @@ export function AboutThisSpace() {
           disabled={saving()}
           onSave={save}
         />
+        {import.meta.env.MODE !== 'production' ? <ExploreLevelsToggle /> : null}
         <Show when={problem()}>
           <p class={styles.problem} role="alert" data-test-id="about-this-space-problem">
             {problem()}

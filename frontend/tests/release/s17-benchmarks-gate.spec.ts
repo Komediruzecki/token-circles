@@ -69,6 +69,13 @@ const HELD_BACK = [
   'How you compare',
 ]
 
+/** Dev-only preview strings that must never ship in production builds. */
+const DEV_ONLY = [
+  'tc_dev_explore_all_levels',
+  'Explore all levels (preview)',
+  'Dev preview: exploring all 7 circles',
+]
+
 async function go(page: Page, hash: string): Promise<void> {
   await page.evaluate((to) => {
     window.location.hash = to
@@ -85,6 +92,7 @@ test.describe('circles part 2: the benchmarks gate in the production build', () 
     // The questions every build asks are there, so these are the app's scripts.
     expect(scripts).toContain('Do you set aside money for yearly bills each month?')
     expect(HELD_BACK.filter((line) => scripts.includes(line))).toEqual([])
+    expect(DEV_ONLY.filter((line) => scripts.includes(line))).toEqual([])
   })
 
   test('the gated pieces are held back, and the circles show @release', async ({ browser }) => {
@@ -109,6 +117,7 @@ test.describe('circles part 2: the benchmarks gate in the production build', () 
       // The circles show: the ledger's seven rows, and a circle's view with its checks.
       await go(page, 'progress')
       await expect(page.locator('[data-circle-row]')).toHaveCount(7, { timeout: 60_000 })
+      await expect(page.getByTestId('explore-levels-banner')).toHaveCount(0)
       await go(page, 'progress/4')
       const view = page.getByTestId('circle-view')
       await expect(view.getByTestId('circle-checks')).toBeVisible({ timeout: 60_000 })
@@ -140,6 +149,8 @@ test.describe('circles part 2: the benchmarks gate in the production build', () 
       await expect(space.getByTestId('settings-circle-answers')).toBeVisible({ timeout: 30_000 })
       await expect(space).not.toContainText('Where do you live?')
       await expect(space.getByTestId('settings-space-region')).toHaveCount(0)
+      await expect(space.getByTestId('explore-all-levels-card')).toHaveCount(0)
+      await expect(space.getByTestId('explore-all-levels-toggle')).toHaveCount(0)
 
       // The cards' chunk, benchmarks.json with it, was never fetched.
       expect(fetched.filter((path) => /\/(cards|benchmarks)[-.]/.test(path))).toEqual([])

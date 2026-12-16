@@ -13,6 +13,7 @@ import { streakLabel } from '../components/BadgeRail'
 import BadgeTimeline from '../components/BadgeTimeline'
 import CircleLedger from '../components/guidance/CircleLedger'
 import CircleView from '../components/guidance/CircleView'
+import { ExploreLevelsBanner } from '../components/guidance/ExploreLevelsBanner'
 import NextStepCard, { NextStepPending } from '../components/guidance/NextStepCard'
 import OrbitalDivider, { OrbitalAction } from '../components/OrbitalDivider'
 import { buildAdvice } from '../core/achievements/advice'
@@ -32,6 +33,12 @@ import {
 import { formatCurrency } from '../core/api'
 import { setPage } from '../core/appStore'
 import { useGuidance } from '../core/guidance'
+import {
+  applyExploreAnswers,
+  applyExploreEssentials,
+  buildExploreView,
+  exploreAllLevels,
+} from '../core/guidanceExplore'
 import { DIVIDER_META as PRINTS_META } from '../core/prints/copy'
 import { activeIsReadOnly } from '../core/profileAccess'
 import {
@@ -77,6 +84,13 @@ const hashOf = (url: string): string => {
 export default function Progress(): JSX.Element {
   const snap = () => snapshot()
   const guidance = useGuidance('progress')
+  const exploreActive = () =>
+    import.meta.env.MODE !== 'production' && !activeIsReadOnly() && exploreAllLevels()
+  const shownGuidance = createMemo(() => {
+    const view = guidance()
+    if (!view) return null
+    return import.meta.env.MODE !== 'production' && exploreActive() ? buildExploreView(view) : view
+  })
 
   /** The circle open in place of the page, from the address. */
   const [opened, setOpened] = createSignal(circleFromHash(window.location.hash))
@@ -232,13 +246,36 @@ export default function Progress(): JSX.Element {
         </p>
       </div>
 
+      {import.meta.env.MODE !== 'production' ? (
+        <Show when={exploreActive()}>
+          <ExploreLevelsBanner />
+        </Show>
+      ) : null}
+
       <Show when={opened()} keyed>
         {(circle) => (
           <CircleView
             circle={circle}
-            view={guidance()}
+            view={shownGuidance()}
             onClose={closeCircle}
             readOnly={activeIsReadOnly()}
+            explore={exploreActive()}
+            onPreviewAnswer={
+              import.meta.env.MODE !== 'production' && exploreActive()
+                ? (changes) => {
+                    const view = shownGuidance()
+                    if (view) applyExploreAnswers(view.profileId, changes)
+                  }
+                : undefined
+            }
+            onPreviewEssentials={
+              import.meta.env.MODE !== 'production' && exploreActive()
+                ? (overrides) => {
+                    const view = shownGuidance()
+                    if (view) applyExploreEssentials(view.profileId, overrides)
+                  }
+                : undefined
+            }
           />
         )}
       </Show>
@@ -250,13 +287,25 @@ export default function Progress(): JSX.Element {
             data-tour="progress-next-step"
             data-test-id="progress-next-step"
           >
-            <Show when={guidance()} fallback={<NextStepPending />}>
-              {(view) => <NextStepCard step={view().next} view={view()} />}
+            <Show when={shownGuidance()} fallback={<NextStepPending />}>
+              {(view) => (
+                <NextStepCard
+                  step={view().next}
+                  view={view()}
+                  onPreviewAnswer={
+                    import.meta.env.MODE !== 'production' && exploreActive()
+                      ? (changes) => {
+                          applyExploreAnswers(view().profileId, changes)
+                        }
+                      : undefined
+                  }
+                />
+              )}
             </Show>
           </div>
         </Show>
 
-        <CircleLedger view={guidance()} />
+        <CircleLedger view={shownGuidance()} />
 
         <section class={styles.card} aria-labelledby="record-title">
           <div class={styles.recordHead}>

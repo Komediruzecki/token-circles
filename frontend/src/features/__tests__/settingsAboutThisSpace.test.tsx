@@ -9,6 +9,7 @@ import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
 import { setPage } from '../../core/appStore'
 import { __resetDataVersionsForTest } from '../../core/dataVersions'
+import { __resetExploreForTest, exploreAllLevels } from '../../core/guidanceExplore'
 import { setSettingsTab } from '../../core/settingsStore'
 import { getDB } from '../../core/storage/idb'
 
@@ -21,6 +22,8 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   localStorage.clear()
+  sessionStorage.clear()
+  __resetExploreForTest()
   localStorage.setItem('finance_storage_mode', 'serverless')
   localStorage.setItem('currentProfileId', '1')
   localStorage.setItem('selectedProfileIds', '[1]')
@@ -46,6 +49,8 @@ beforeEach(async () => {
 })
 
 afterEach(() => {
+  __resetExploreForTest()
+  sessionStorage.clear()
   dispose?.()
   dispose = undefined
   host.remove()
@@ -92,6 +97,8 @@ it("holds back the space questions in the production build, and keeps the circle
   expect(host.textContent).toContain('What your circles asked')
   expect(host.textContent).not.toContain('Where do you live?')
   expect(host.querySelector('[data-test-id="settings-space-region"]')).toBeNull()
+  expect(host.querySelector('[data-test-id="explore-all-levels-card"]')).toBeNull()
+  expect(host.querySelector('[data-test-id="explore-all-levels-toggle"]')).toBeNull()
 })
 
 it('lists each answer the circles asked for, with the support by name', async () => {
@@ -258,4 +265,37 @@ it('lists how the household lives in every other build, to change or remove', as
   await vi.waitFor(() => {
     expect(answer('tenure')).toBeNull()
   })
+})
+
+it('shows the dev-only Explore all levels toggle in dev, flips preview state, and never writes settings', async () => {
+  vi.stubEnv('MODE', 'dev')
+  await openGeneral()
+  const exploreCard = host.querySelector('[data-test-id="explore-all-levels-card"]')
+  expect(exploreCard).not.toBeNull()
+  expect(exploreCard?.textContent).toContain('Dev only')
+  expect(exploreCard?.textContent).toContain('Explore all levels (preview)')
+
+  const toggle = host.querySelector<HTMLButtonElement>(
+    '[data-test-id="explore-all-levels-toggle"]'
+  )!
+  expect(toggle.getAttribute('role')).toBe('switch')
+  expect(toggle.getAttribute('aria-checked')).toBe('false')
+  expect(host.querySelector('[data-test-id="explore-all-levels-open"]')).toBeNull()
+
+  toggle.click()
+  expect(toggle.getAttribute('aria-checked')).toBe('true')
+  expect(exploreAllLevels()).toBe(true)
+  expect(sessionStorage.getItem('tc_dev_explore_all_levels')).toBe('1')
+  const openLink = host.querySelector<HTMLAnchorElement>('[data-test-id="explore-all-levels-open"]')
+  expect(openLink?.getAttribute('href')).toBe('#progress')
+  expect(openLink?.textContent).toBe('Open Progress')
+
+  // Turning preview mode on/off never persists anything into profile settings.
+  expect(await storedAnswers()).toEqual({})
+
+  toggle.click()
+  expect(toggle.getAttribute('aria-checked')).toBe('false')
+  expect(exploreAllLevels()).toBe(false)
+  expect(sessionStorage.getItem('tc_dev_explore_all_levels')).toBeNull()
+  expect(await storedAnswers()).toEqual({})
 })

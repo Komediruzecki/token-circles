@@ -43,6 +43,7 @@ import {
 import { apiPut } from '../../core/api'
 import { asOneWrite } from '../../core/dataVersions'
 import { saveAnswers } from '../../core/guidanceAnswers'
+import { exploreCircleQuestions } from '../../core/guidanceExplore'
 import { activeIsReadOnly } from '../../core/profileAccess'
 import { circleHash } from '../../core/progressRoute'
 import { setSettingsTab } from '../../core/settingsStore'
@@ -123,6 +124,12 @@ export interface CircleViewProps {
   onClose: () => void
   /** True on shared View only / Totals only profiles: hides interactive write controls. */
   readOnly?: boolean
+  /** Dev-only Explore all levels preview mode: reveals all questions without persisting changes. */
+  explore?: boolean
+  /** Dev-only preview answer callback: intercepts writes instead of calling saveAnswers. */
+  onPreviewAnswer?: (changes: AnswerChanges) => void
+  /** Dev-only preview essentials callback: intercepts category writes instead of calling apiPut. */
+  onPreviewEssentials?: (overrides: Readonly<Record<number, boolean>>) => void
 }
 
 /** The question a check row asks, by the check it settles. */
@@ -140,12 +147,24 @@ export default function CircleView(props: CircleViewProps): JSX.Element {
   const answerSave = createAnswerSave(() => props.view?.profileId ?? 0)
   // The cards' questions save on their own, so a failed save is said beside the card.
   const cardSave = createAnswerSave(() => props.view?.profileId ?? 0)
-  const saveAnswer: SaveAnswer = (changes) =>
-    readOnly() ? Promise.resolve(false) : answerSave.save(changes)
+  const saveAnswer: SaveAnswer = (changes) => {
+    if (readOnly()) return Promise.resolve(false)
+    if (import.meta.env.MODE !== 'production' && props.onPreviewAnswer) {
+      props.onPreviewAnswer(changes)
+      return Promise.resolve(true)
+    }
+    return answerSave.save(changes)
+  }
   const runAnswer = (work: () => Promise<Answers>): Promise<boolean> =>
     readOnly() ? Promise.resolve(false) : answerSave.run(work)
-  const saveCard: SaveAnswer = (changes) =>
-    readOnly() ? Promise.resolve(false) : cardSave.save(changes)
+  const saveCard: SaveAnswer = (changes) => {
+    if (readOnly()) return Promise.resolve(false)
+    if (import.meta.env.MODE !== 'production' && props.onPreviewAnswer) {
+      props.onPreviewAnswer(changes)
+      return Promise.resolve(true)
+    }
+    return cardSave.save(changes)
+  }
   // The household chip picked while it saves: a failed save puts the one before back.
   const [householdPick, setHouseholdPick] = createSignal<AnswerChanges | null>(null)
   const withHouseholdPick = (answers: Answers): Answers => {
@@ -165,11 +184,15 @@ export default function CircleView(props: CircleViewProps): JSX.Element {
     if (!view) return []
     const place = view.placement.circles[props.circle - 1]
     const shown = step()
+    const currentCircle =
+      import.meta.env.MODE !== 'production' && props.explore && props.circle === 7
+        ? 7
+        : view.placement.current
     return checkRows(
       place,
       view.facts,
       view.words,
-      view.placement.current,
+      currentCircle,
       shown ? stepCheck(shown, place) : null
     )
   })
@@ -185,11 +208,14 @@ export default function CircleView(props: CircleViewProps): JSX.Element {
   const questions = createMemo((): CircleQuestion[] => {
     const view = props.view
     if (!view) return []
-    const asked = circleQuestions(props.circle, view.facts, {
-      kindsAsked: view.inputs.answers.kindsAsked === true,
-      current: view.placement.current,
-      gate: view.gate,
-    })
+    const asked =
+      import.meta.env.MODE !== 'production' && props.explore
+        ? exploreCircleQuestions(props.circle, view.facts, view.gate)
+        : circleQuestions(props.circle, view.facts, {
+            kindsAsked: view.inputs.answers.kindsAsked === true,
+            current: view.placement.current,
+            gate: view.gate,
+          })
     const action = !readOnly() && row()?.state === 'current' ? view.next.action : null
     const stepAsks = action?.kind === 'question' ? action.question : null
     return asked.filter((question) => question !== stepAsks)
@@ -210,12 +236,18 @@ export default function CircleView(props: CircleViewProps): JSX.Element {
     const module = cardsModule()
     const view = props.view
     if (!module || !view || !comparing()) return []
-    return module.circleCards(props.circle, view.facts, view.words, {
+    const built = module.circleCards(props.circle, view.facts, view.words, {
       region: view.region.region,
       currency: view.inputs.currency,
       tenure: view.inputs.answers.tenure ?? null,
       adults: view.inputs.answers.adults ?? null,
       current: view.placement.current === props.circle,
+    })
+    if (import.meta.env.MODE === 'production' || !props.explore) return built
+    return built.map((card) => {
+      if (card.id === 'housing') return { ...card, ask: 'tenure' as const }
+      if (card.id === 'subscriptions') return { ...card, ask: 'household' as const }
+      return card
     })
   })
 
@@ -293,6 +325,7 @@ export default function CircleView(props: CircleViewProps): JSX.Element {
                 view={view()}
                 level={3}
                 inCircle={view().next.circle === props.circle}
+                onPreviewAnswer={props.onPreviewAnswer}
               />
             )}
           </Show>
@@ -434,6 +467,11 @@ export default function CircleView(props: CircleViewProps): JSX.Element {
                             view={view()}
                             disabled={answerSave.saving()}
                             run={runAnswer}
+                            onPreviewSave={
+                              import.meta.env.MODE !== 'production'
+                                ? props.onPreviewEssentials
+                                : undefined
+                            }
                           />
                         </Show>
                         <Show when={asks('saved-elsewhere')}>
@@ -625,6 +663,7 @@ function EssentialsQuestion(props: {
   view: GuidanceView
   disabled: boolean
   run: (work: () => Promise<Answers>) => Promise<boolean>
+  onPreviewSave?: (overrides: Readonly<Record<number, boolean>>) => void
 }): JSX.Element {
   // Only what the category's stored record lets be marked needed: the Worker and local-first
   // refuse `essential` on any other, and a refused write would stop the rest.
@@ -656,6 +695,14 @@ function EssentialsQuestion(props: {
         requireChange={false}
         testId="circle-essentials"
         onSave={(ticked) => {
+          if (import.meta.env.MODE !== 'production' && props.onPreviewSave) {
+            const overrides: Record<number, boolean> = {}
+            for (const category of categories()) {
+              overrides[category.id] = ticked.has(category.id)
+            }
+            props.onPreviewSave(overrides)
+            return
+          }
           const profileId = props.view.profileId
           const writes = categories().filter(
             (category) =>
