@@ -6,6 +6,11 @@ name: Deploy Frontend
 #   pull_request                 -> preview (versioned wrangler upload)
 #   workflow_dispatch            -> choose dev | prod
 #
+# A dev or prod deploy refuses a build whose IndexedDB version (version.json's dbVersion) is below
+# the live build's: browsers that opened the database at the higher version refuse the lower one with
+# a VersionError and cannot read their local data. After the deploy it confirms through the
+# Cloudflare API that this build's Worker version serves all traffic.
+#
 # IMPORTANT: disable Cloudflare "Workers Builds" for this project. The prod deploy here
 # targets the same `finance-manager` worker that Workers Builds auto-deploys, so leaving
 # both on would double-deploy / race on a tag. (Dev uses `finance-manager-dev`, no clash.)
@@ -124,12 +129,17 @@ jobs:
           expected_sha=$(git rev-parse --short HEAD)
           built_sha=$(jq -r '.gitSha // empty' frontend/dist/version.json)
           built_version=$(jq -r '.version // empty' frontend/dist/version.json)
+          built_db_version=$(jq -r '.dbVersion // empty' frontend/dist/version.json)
           if [ -z "$built_sha" ] || [ "$built_sha" != "$expected_sha" ] || [[ "${GITHUB_SHA}" != "${built_sha}"* ]]; then
             echo "Built frontend/dist/version.json gitSha (${built_sha:-empty}) does not match HEAD (${expected_sha} / ${GITHUB_SHA})." >&2
             exit 1
           fi
           if [ -z "$built_version" ]; then
             echo "Built frontend/dist/version.json is missing version." >&2
+            exit 1
+          fi
+          if ! [[ "$built_db_version" =~ ^[1-9][0-9]*$ ]]; then
+            echo "Built frontend/dist/version.json has no IndexedDB version (dbVersion: ${built_db_version:-empty})." >&2
             exit 1
           fi
           if [[ "${GITHUB_REF:-}" == refs/tags/v* ]]; then
@@ -141,7 +151,11 @@ jobs:
           fi
           echo "expected_sha=${built_sha}" >> "$GITHUB_OUTPUT"
           echo "expected_version=${built_version}" >> "$GITHUB_OUTPUT"
-          echo "Build artifacts verified (version=${built_version}, gitSha=${built_sha})"
+          echo "db_version=${built_db_version}" >> "$GITHUB_OUTPUT"
+          full_sha=$(git rev-parse HEAD)
+          echo "full_sha=${full_sha}" >> "$GITHUB_OUTPUT"
+          echo "short_sha=${full_sha:0:12}" >> "$GITHUB_OUTPUT"
+          echo "Build artifacts verified (version=${built_version}, gitSha=${built_sha}, dbVersion=${built_db_version})"
 
       # GitHub can deliver push webhooks to main out of order, or a newer commit can land while
       # this build runs. Never let an older commit overwrite dev.tokencircles.com after main moved ahead.
@@ -170,18 +184,90 @@ jobs:
             echo "deploy=true" >> "$GITHUB_OUTPUT"
           fi
 
+      # Never put a build in front of browsers that hold a newer IndexedDB than it opens: they refuse
+      # it with a VersionError, and v5.17.6's crash modal then offers to delete local data. The live
+      # number is read from the live version.json and from the active version's stamp on Cloudflare
+      # (the WAF can challenge the public probe, not the API), and the higher one counts.
+      # scripts/deploy-checks.mjs `db-version-guard` holds the rules, including what happens when the
+      # live build predates the stamp or neither source answers.
+      - name: Refuse a build below the live IndexedDB version (${{ steps.env.outputs.env }})
+        if: env.DEPLOY_ENABLED == 'true' && steps.env.outputs.env != 'preview' && steps.dev_freshness.outputs.deploy != 'false'
+        shell: bash
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          DEPLOY_ENV: ${{ steps.env.outputs.env }}
+          APP_URL: ${{ steps.env.outputs.app_url }}
+        run: |
+          set -euo pipefail
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          args=(db-version-guard --env "$DEPLOY_ENV" --build frontend/dist/version.json)
+
+          status=$(curl --silent --show-error --connect-timeout 10 --max-time 20 --retry 3 --retry-all-errors --retry-delay 3 \
+            -H 'Cache-Control: no-cache' -o "$tmp/live.json" -w '%{http_code}' "${APP_URL}/version.json" || true)
+          if [ "$status" = "200" ]; then
+            args+=(--live "$tmp/live.json")
+          else
+            echo "The live ${APP_URL}/version.json answered HTTP ${status:-nothing}; asking the Cloudflare API as well."
+          fi
+
+          if (cd frontend && CI=true npx --yes wrangler@4.126.0 deployments status --env "$DEPLOY_ENV" --json > "$tmp/deployment.json") \
+            && version_id="$(node scripts/deploy-checks.mjs active-version-id "$tmp/deployment.json")" \
+            && (cd frontend && CI=true npx --yes wrangler@4.126.0 versions view "$version_id" --env "$DEPLOY_ENV" --json > "$tmp/version.json"); then
+            args+=(--live-version "$tmp/version.json")
+          else
+            echo "Could not read the active frontend version through the Cloudflare API."
+          fi
+
+          node scripts/deploy-checks.mjs "${args[@]}"
+
+      # `--tag` and `--message` stamp the uploaded Worker version with this build. The step after reads
+      # them back through the Cloudflare API, and the next deploy's IndexedDB check reads its db=.
+      # Same wrangler (4.126.0) as worker/package.json, so both deploys run one Cloudflare CLI.
       - name: Deploy (${{ steps.env.outputs.env }})
         if: env.DEPLOY_ENABLED == 'true' && steps.env.outputs.env != 'preview' && steps.dev_freshness.outputs.deploy != 'false'
-        uses: cloudflare/wrangler-action@v4
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          workingDirectory: frontend
-          command: deploy --env ${{ steps.env.outputs.env }}
-          packageManager: pnpm
-          # Align with worker/package.json (wrangler 4.126.0) so frontend and worker deploys
-          # run on the exact same Cloudflare CLI toolchain.
-          wranglerVersion: '4.126.0'
+        shell: bash
+        working-directory: frontend
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          DEPLOY_ENV: ${{ steps.env.outputs.env }}
+          BUILD_VERSION: ${{ steps.build_verify.outputs.expected_version }}
+          BUILD_SHA: ${{ steps.build_verify.outputs.full_sha }}
+          BUILD_SHORT_SHA: ${{ steps.build_verify.outputs.short_sha }}
+          BUILD_DB_VERSION: ${{ steps.build_verify.outputs.db_version }}
+        run: |
+          set -euo pipefail
+          message="$(node ../scripts/deploy-checks.mjs stamp --version "$BUILD_VERSION" --sha "$BUILD_SHA" --db-version "$BUILD_DB_VERSION")"
+          CI=true npx --yes wrangler@4.126.0 deploy --env "$DEPLOY_ENV" --tag "$BUILD_SHORT_SHA" --message "$message"
+
+      - name: Confirm the active frontend version through the Cloudflare API (${{ steps.env.outputs.env }})
+        if: env.DEPLOY_ENABLED == 'true' && steps.env.outputs.env != 'preview' && steps.dev_freshness.outputs.deploy != 'false'
+        shell: bash
+        working-directory: frontend
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          DEPLOY_ENV: ${{ steps.env.outputs.env }}
+          BUILD_VERSION: ${{ steps.build_verify.outputs.expected_version }}
+          BUILD_SHA: ${{ steps.build_verify.outputs.full_sha }}
+          BUILD_DB_VERSION: ${{ steps.build_verify.outputs.db_version }}
+        run: |
+          set -euo pipefail
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          CI=true npx --yes wrangler@4.126.0 deployments status --env "$DEPLOY_ENV" --json > "$tmp/deployment.json"
+          version_id="$(node ../scripts/deploy-checks.mjs active-version-id "$tmp/deployment.json")"
+          CI=true npx --yes wrangler@4.126.0 versions view "$version_id" --env "$DEPLOY_ENV" --json > "$tmp/version.json"
+          node ../scripts/deploy-checks.mjs verify-active "$tmp/version.json" \
+            --sha "$BUILD_SHA" --version "$BUILD_VERSION" --db-version "$BUILD_DB_VERSION"
+          {
+            echo "### Active frontend version (Cloudflare API)"
+            echo
+            echo "- Version \`${version_id}\` serves all traffic"
+            echo "- Built from \`${BUILD_SHA}\`, version \`${BUILD_VERSION}\`, IndexedDB \`${BUILD_DB_VERSION}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Verify live frontend (${{ steps.env.outputs.env }})
         if: env.DEPLOY_ENABLED == 'true' && steps.env.outputs.env != 'preview' && steps.dev_freshness.outputs.deploy != 'false'
@@ -190,6 +276,7 @@ jobs:
           APP_URL: ${{ steps.env.outputs.app_url }}
           EXPECTED_SHA: ${{ steps.build_verify.outputs.expected_sha }}
           EXPECTED_VERSION: ${{ steps.build_verify.outputs.expected_version }}
+          EXPECTED_DB_VERSION: ${{ steps.build_verify.outputs.db_version }}
         run: |
           set -euo pipefail
           version_url="${APP_URL}/version.json"
@@ -205,7 +292,7 @@ jobs:
             if ! version_json=$(curl --fail --silent --show-error --connect-timeout 10 --max-time 20 --retry 5 --retry-all-errors --retry-delay 3 "$version_url"); then
               status=$(curl --silent --show-error --connect-timeout 10 --max-time 20 -D "$hdr_file" -o /dev/null -w '%{http_code}' "$version_url" || true)
               if [ "$status" = "403" ] && grep -qi '^cf-mitigated:.*challenge' "$hdr_file"; then
-                echo "::warning title=Cloudflare WAF challenged runner IP::Public /version.json probe returned HTTP 403 (cf-mitigated: challenge); skipping public probe."
+                echo "::warning title=Cloudflare WAF challenged runner IP::Public /version.json probe returned HTTP 403 (cf-mitigated: challenge); skipping public probe. The Cloudflare API check already confirmed the active version."
                 exit 0
               fi
               echo "Live version.json probe failed for ${version_url} (HTTP ${status:-unknown})." >&2
@@ -214,26 +301,27 @@ jobs:
 
             live_sha=$(printf '%s' "$version_json" | jq -r '.gitSha // empty' 2>/dev/null || true)
             live_version=$(printf '%s' "$version_json" | jq -r '.version // empty' 2>/dev/null || true)
-            if [ -n "$live_sha" ] && [ "$live_sha" = "$EXPECTED_SHA" ] && [[ "${GITHUB_SHA}" == "${live_sha}"* ]] && [ "$live_version" = "$EXPECTED_VERSION" ]; then
+            live_db_version=$(printf '%s' "$version_json" | jq -r '.dbVersion // empty' 2>/dev/null || true)
+            if [ -n "$live_sha" ] && [ "$live_sha" = "$EXPECTED_SHA" ] && [[ "${GITHUB_SHA}" == "${live_sha}"* ]] && [ "$live_version" = "$EXPECTED_VERSION" ] && [ "$live_db_version" = "$EXPECTED_DB_VERSION" ]; then
               matched=true
               break
             fi
 
             if [ "$attempt" -lt 6 ]; then
-              echo "Attempt ${attempt}/6: ${version_url} returned version=${live_version:-empty} gitSha=${live_sha:-empty}, waiting for version=${EXPECTED_VERSION} gitSha=${EXPECTED_SHA}..."
+              echo "Attempt ${attempt}/6: ${version_url} returned version=${live_version:-empty} gitSha=${live_sha:-empty} dbVersion=${live_db_version:-empty}, waiting for version=${EXPECTED_VERSION} gitSha=${EXPECTED_SHA} dbVersion=${EXPECTED_DB_VERSION}..."
               sleep 3
             fi
           done
 
           if [ "$matched" != "true" ]; then
-            echo "Live ${version_url} (version=${live_version:-empty}, gitSha=${live_sha:-empty}) did not converge to expected version=${EXPECTED_VERSION} gitSha=${EXPECTED_SHA} (${GITHUB_SHA})." >&2
+            echo "Live ${version_url} (version=${live_version:-empty}, gitSha=${live_sha:-empty}, dbVersion=${live_db_version:-empty}) did not converge to expected version=${EXPECTED_VERSION} gitSha=${EXPECTED_SHA} (${GITHUB_SHA}) dbVersion=${EXPECTED_DB_VERSION}." >&2
             exit 1
           fi
 
           if ! curl --fail --silent --show-error --connect-timeout 10 --max-time 20 --retry 5 --retry-all-errors --retry-delay 3 -o /dev/null "$root_url"; then
             status=$(curl --silent --show-error --connect-timeout 10 --max-time 20 -D "$hdr_file" -o /dev/null -w '%{http_code}' "$root_url" || true)
             if [ "$status" = "403" ] && grep -qi '^cf-mitigated:.*challenge' "$hdr_file"; then
-              echo "::warning title=Cloudflare WAF challenged runner IP::Public root probe returned HTTP 403 (cf-mitigated: challenge); skipping root probe."
+              echo "::warning title=Cloudflare WAF challenged runner IP::Public root probe returned HTTP 403 (cf-mitigated: challenge); skipping root probe. The Cloudflare API check already confirmed the active version."
               exit 0
             fi
             echo "Live root probe failed for ${root_url} (HTTP ${status:-unknown})." >&2

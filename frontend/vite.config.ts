@@ -7,6 +7,7 @@ import { pwaManifest } from './src/pwaManifest'
 import { crawlerPolicyPlugin } from './src/crawlerPolicy'
 import { shellChunksPlugin } from './src/shellChunks'
 import { versionJsonPlugin } from './src/buildOutputFiles'
+import { DB_VERSION } from './src/core/storage/dbVersion'
 import solidPlugin from 'vite-plugin-solid'
 import { devtoolsPlugin as devtools } from 'solid-devtools/vite'
 import fs from 'fs'
@@ -124,8 +125,9 @@ export default defineConfig(({ command, mode }) => {
         },
       },
       // version.json, written into the build's resolved outDir (so `vite build --outDir X` gets it
-      // too). See src/buildOutputFiles.ts.
-      versionJsonPlugin({ version: APP_VERSION, gitSha: GIT_SHA }),
+      // too). See src/buildOutputFiles.ts. dbVersion is the IndexedDB version this build opens:
+      // deploy-frontend.yml refuses to put a lower one live.
+      versionJsonPlugin({ version: APP_VERSION, gitSha: GIT_SHA, dbVersion: DB_VERSION }),
       ...(shipsServiceWorker
         ? [
             VitePWA({

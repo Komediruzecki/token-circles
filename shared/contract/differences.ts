@@ -31,7 +31,7 @@ export const DIFFERENCES: Readonly<Record<string, string>> = {
   'auth-local-user':
     "GET /api/auth/me answers the signed-in account on the Worker and a fixed local user ({ id: 1, username: 'local', role: 'admin' }) in local-first, which has no accounts; POST /api/auth/logout ends the Worker's session and changes nothing in local-first. Kept on purpose (slice 6): local-first has no accounts, so there is no account to answer and no session to end.",
   'health-answer':
-    "GET /api/health answers { ok, env, captcha } on the Worker and { status: 'ok', timestamp } in local-first; nothing in the app reads it. Kept on purpose (slice 6): the Worker's answer reports its own environment and captcha setup, which local-first does not have.",
+    "GET /api/health answers { ok, env, captcha, version, gitSha } on the Worker and { status: 'ok', timestamp } in local-first; nothing in the app reads it. Kept on purpose (slice 6): the Worker's answer reports its own environment, captcha setup and the build the deploy stamped into it, which local-first does not have.",
   'stats-monthly-shape':
     'GET /api/stats/monthly answers only the months that have income or expense, each with its net, on the Worker, and every month of the window, empty ones as zeros and without a net, in local-first; Analytics reads only month, income and expense, so its monthly chart leaves out empty months in cloud mode only. Slice 2 (transactions), whose data it reads.',
   'analytics-month-to-date':

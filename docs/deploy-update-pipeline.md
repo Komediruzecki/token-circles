@@ -12,7 +12,7 @@ lifecycle (which cannot be covered by unit tests).
 | Piece                | Where                                                                                    | Role                                                                                                                                                                                                                                                       |
 | -------------------- | ---------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Build identity       | `frontend/vite.config.ts` (`APP_VERSION`, `GIT_SHA`)                                     | One constant pair shared by the `__APP_VERSION__` / `__GIT_SHA__` defines and `version.json`, so a single build can never disagree with its own stamp.                                                                                                     |
-| `version.json`       | emit-version-json plugin; served `no-cache` (`public/_headers`), `NetworkOnly` in the SW | The freshness probe: `{version, gitSha, builtAt}` of whatever the server currently runs.                                                                                                                                                                   |
+| `version.json`       | emit-version-json plugin; served `no-cache` (`public/_headers`), `NetworkOnly` in the SW | The freshness probe: `{version, gitSha, dbVersion, builtAt}` of whatever the server currently runs. `dbVersion` is the IndexedDB version the build opens; the deploy refuses a build below the live one (see "Rolling back a release").                    |
 | Update watcher       | `frontend/src/core/appVersion.ts`                                                        | Polls `version.json` (5 min interval + tab focus + 15 s after boot). On sha mismatch: toast, then service-worker refresh + one reload at the next in-app navigation (hashchange). Owns the `displayVersion` / `serverVersion` / `updateAvailable` signals. |
 | Stale-chunk recovery | `frontend/src/core/bootRecovery.ts`                                                      | `vite:preloadError` / chunk-shaped rejection after a deploy -> service-worker refresh + one guarded reload.                                                                                                                                                |
 | Boot watchdog        | inline script in `frontend/index.html`                                                   | Pre-JS last resort: app asset fails before boot, or nothing mounts in 12 s -> clear SW + caches, reload (one attempt per 2-minute cooldown), else the "Update needed" panel.                                                                               |
@@ -168,6 +168,84 @@ versions (bump a string, rebuild) served over `vite preview` or wrangler dev:
    wrong stamp, then correct themselves to `version.json`'s version within ~15 s (same sha ->
    network string wins) without any reload.
 
+## Rolling back a release
+
+Roll forward only: revert on main, then cut a new tag, which goes through `release-prod.yml`.
+`.claude/skills/prod-update/SKILL.md` has the steps. Never tag, dispatch or deploy a commit
+older than the live release:
+
+- It runs its own old workflow files. Those from 1 July to 5 November 2026 upload a full export
+  of the database as a public artifact, and print a one-hour download link to it in the log.
+- Its frontend may open IndexedDB at a lower version than browsers already hold. The browser
+  refuses with a VersionError, and v5.17.6's crash modal then offers to delete local data.
+
+The build stamps the IndexedDB version it opens into `version.json` as `dbVersion`
+(`frontend/src/core/storage/dbVersion.ts`). Before a dev or prod deploy, `deploy-frontend.yml`
+reads the live number from the live `version.json` and from the active version's stamp on
+Cloudflare, and refuses a build below the higher of the two (`scripts/deploy-checks.mjs
+db-version-guard`). A live build from before the stamp, such as v5.17.6, cannot be compared, and
+the deploy goes ahead. If neither source answers, a prod deploy stops.
+
+The one quick fix that runs no workflow is for the API Worker alone:
+`pnpm exec wrangler rollback --config worker/wrangler.jsonc --env prod -m "<why>"`. It does not
+touch D1. Both deploy workflows stamp each Worker version they upload with
+`version=<v> sha=<commit>` (plus `db=<n>` for the frontend) and read the active one back
+through the Cloudflare API, so `wrangler deployments list` shows which build each version was.
+
+## Restoring the database
+
+Two copies exist before every prod release migrates anything: a D1 Time Travel bookmark, and a
+verified standby clone inside Cloudflare. Both are in the deploy run's job summary. Neither ever
+reaches GitHub: the repository is public, so `ci.yml` fails any workflow that would upload a
+database export, and `artifact-guard.yml` deletes any artifact shaped like one
+(`node scripts/artifact-guard.mjs` lists them from your machine, `--delete` deletes them).
+
+**Worker first, then data.** A restore rewinds the whole database, `d1_migrations` included.
+Restored under the Worker that is live after the release, the data would meet code that expects
+the migrated schema. Put the Worker back first: an older Worker usually copes with the newer,
+additive schema for the minute in between. Leave the frontend alone. It cannot go below the
+IndexedDB version browsers already hold, so expect what needs the new API to fail until you
+roll forward.
+
+### From Time Travel (within 30 days)
+
+```sh
+cd worker
+# 1. Where the database is now, so the restore itself can be undone. Keep the bookmark.
+pnpm exec wrangler d1 time-travel info finance-manager --env prod --json
+
+# 2. The Worker version from before the release. Versions deployed since the stamp carry
+#    version=… sha=… in their message; older ones carry none.
+pnpm exec wrangler deployments list --env prod
+pnpm exec wrangler rollback <version-id> --env prod -m "Back to <version> before restoring D1"
+
+# 3. The data, to the bookmark from the release's job summary (or --timestamp=<RFC 3339 time>).
+pnpm exec wrangler d1 time-travel restore finance-manager --env prod --bookmark=<bookmark>
+
+# 4. The release's migrations show as unapplied again.
+pnpm exec wrangler d1 migrations list finance-manager --env prod --remote
+```
+
+Everything written after the bookmark is lost. The next release applies the listed migrations
+again, before its Worker goes live. Time Travel reaches back 30 days on Workers Paid (7 on Free).
+
+### From the standby clone
+
+When the bookmark is out of reach, or the prod database itself is damaged, use the newest
+standby: `finance-manager-backup-<run id>-<attempt>`, a copy of prod taken just before that
+release's migrations, `d1_migrations` included. Its id is in the job summary ("Prod standby D1
+backup") and in `pnpm exec wrangler d1 list --json`.
+
+1. In `worker/wrangler.jsonc`, set `env.prod.d1_databases[0].database_id` to the standby's id.
+   Keep `database_name` as `finance-manager`: wrangler then sends every `finance-manager --env
+prod` command, Time Travel and exports included, to the standby.
+2. Release that change through the pipeline: a PR to main, then a new tag. The deploy applies
+   the migrations the standby lacks, then deploys a Worker bound to it. Its standby prune keeps
+   the database the prod binding points at, so the restored standby is never deleted, although
+   its name matches.
+3. Everything written after the clone was taken is lost. The old database stays in Cloudflare
+   under the name `finance-manager` until you delete it by hand, once you are sure.
+
 ## Invariants to preserve when touching any of this
 
 - One build = one identity: `define`s and `version.json` must come from the same constants.
@@ -177,3 +255,5 @@ versions (bump a string, rebuild) served over `vite preview` or wrangler dev:
 - Every automatic reload path must (a) refresh the SW first and (b) be bounded by a guard.
 - The IndexedDB database name (`finance-manager`) is user data — never rename it, and no
   recovery path may delete IndexedDB or localStorage (SW registrations + Cache Storage only).
+- The IndexedDB version only goes up, in `frontend/src/core/storage/dbVersion.ts`, and no deploy
+  may put a lower one in front of browsers that opened a higher one.

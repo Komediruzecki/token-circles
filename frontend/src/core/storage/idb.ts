@@ -75,6 +75,7 @@ import {
   announceUpgradeBlocked,
   clearUpgradeBlocked,
 } from './connectionNotices'
+import { DB_VERSION } from './dbVersion'
 import { addKeepingIds, asRetirementGoalRow, isLegacyRetirementGoal } from './retirementGoalRows'
 import { DEFAULT_PROFILE_NAME, fileUnfiledRows } from './unfiledProfileRows'
 import type { IDBPDatabase } from 'idb'
@@ -97,7 +98,8 @@ import type {
 } from '../../types/storage'
 
 const DB_NAME = 'finance-manager'
-const DB_VERSION = 20
+// DB_VERSION lives in ./dbVersion, which the build stamps into version.json for the deploy's
+// never-go-down check (deploy-frontend.yml). Raise it there.
 
 /** The store of people for the People Ledger (shared/peopleLedger.ts), the Worker's `people` table. */
 export const PEOPLE_STORE = 'people'

@@ -1,6 +1,7 @@
 import { defineConfig } from 'vitest/config';
 import { cloudflareTest, readD1Migrations } from '@cloudflare/vitest-pool-workers';
 import { fileURLToPath } from 'node:url';
+import { TEST_BUILD_STAMP } from './test/helpers/build-stamp';
 
 // Runs the real Worker (src/index.ts) in workerd via Miniflare, against a local D1 built from
 // worker/migrations/. On the vitest-4 line, pool-workers integrates as a Vite plugin
@@ -12,6 +13,12 @@ export default defineConfig(async () => {
     fileURLToPath(new URL('./migrations', import.meta.url))
   );
   return {
+    // The build stamp deploy-worker.yml passes to `wrangler deploy --define` (src/build-stamp.ts),
+    // so /api/health answers here as a stamped build does (test/health-build-stamp.test.ts).
+    define: {
+      __WORKER_VERSION__: JSON.stringify(TEST_BUILD_STAMP.version),
+      __WORKER_GIT_SHA__: JSON.stringify(TEST_BUILD_STAMP.gitSha),
+    },
     plugins: [
       cloudflareTest({
         singleWorker: true,

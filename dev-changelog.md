@@ -9,6 +9,58 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
+### Deploy pipeline: roll forward only, prove what went live, keep database copies off GitHub
+
+- **No deploy below the live IndexedDB version** (`frontend/src/core/storage/dbVersion.ts`,
+  `frontend/src/buildOutputFiles.ts`, `frontend/vite.config.ts`, `deploy-frontend.yml`,
+  `scripts/deploy-checks.mjs`): `DB_VERSION` moved into its own module, and the build stamps it
+  into `version.json` as `dbVersion`. Before a dev or prod deploy, "Refuse a build below the live
+  IndexedDB version" reads the live number from the live `version.json` and from the active
+  frontend version's stamp through the Cloudflare API, and refuses a lower build. A live build
+  from before the stamp (v5.17.6) cannot be compared and passes; when neither source answers,
+  prod stops and dev warns.
+- **The Worker names its build** (`worker/src/build-stamp.ts`, `worker/src/index.ts`):
+  `/api/health` returns `version` and `gitSha`, defined at deploy by `wrangler deploy --define`,
+  and `null` in an unstamped build.
+- **Deploys confirm the active version through the Cloudflare API** (`deploy-worker.yml`,
+  `deploy-frontend.yml`): both run `wrangler deploy --tag <sha12> --message "version=<v>
+sha=<sha>[ db=<n>]"` directly instead of through wrangler-action, then read `wrangler
+deployments status --json` and `wrangler versions view --json`, and fail unless one version
+  takes all traffic and carries this build's stamp. The public probes also check
+  `version`/`gitSha`/`dbVersion`; a WAF challenge still skips them with a warning.
+- **The standby clone keeps the prod dump private** (`deploy-worker.yml`): the export goes to a
+  `umask 077` folder under `RUNNER_TEMP` instead of `/tmp/prod-backup.sql`. wrangler's output
+  for the export and the import goes to a file in that folder, never the public log: `d1 export`
+  prints a one-hour download link to the dump, which the old pipeline printed in its prod runs
+  (seen in the v5.17.6 release log, run 41345234904) and current main would have printed in the
+  next release. The dump is deleted the moment the import returns; an EXIT trap, reached by INT,
+  TERM and HUP too, stops a running wrangler and removes the folder on every other way out;
+  `WRANGLER_WRITE_LOGS=false` keeps wrangler's debug log off disk. The prune skips the database
+  the prod binding points at (`worker/scripts/d1-binding-id.mjs`, wrangler's own config reader),
+  so a standby that a restore made live is never deleted; with the binding unreadable it prunes
+  nothing.
+- **Database dumps cannot become artifacts** (`scripts/check-workflow-artifacts.mjs`,
+  `scripts/artifact-guard.mjs`, `scripts/database-dump-names.mjs`, `artifact-guard.yml`,
+  `ci.yml`): CI's new "Workflow artifact guard" job fails a workflow that uploads anything named
+  like a database dump or backup, uploads wrangler's local state, or exports a database in a job
+  that uploads anything. Artifact Guard runs after every workflow (workflow_run runs main's copy,
+  so it also catches old workflow files run from old tags), daily and by hand; it deletes
+  artifacts named like a dump and fails the run. `node scripts/artifact-guard.mjs` lists them
+  from your machine, `--delete` deletes them.
+- **Runbook** (`.claude/skills/prod-update/SKILL.md`, `docs/deploy-update-pipeline.md`): roll
+  forward only, and never tag, dispatch or deploy a commit older than the live release;
+  `wrangler rollback` as a Worker-only stopgap; preflight for the token's rights, a quiet hour
+  and the artifact check; the monitor list matches the single Release Production run; a
+  "Restoring the database" section (Time Travel, Worker first then data, the standby clone).
+- **Tests**: `standbyCloneStep.test.ts` runs the standby step with bash against a fake wrangler;
+  `workflowArtifactGuard.test.ts`, `deployChecks.test.ts` and `deployWorkflowsIntegrity.test.ts`
+  cover the scripts and workflows; `worker/test/health-build-stamp.test.ts`; and
+  `worker/test/exports-carry-no-credentials.test.ts` proves that the full backup, each per-kind
+  CSV and JSON export, the MCP snapshot download and every MCP tool carry no credential hash, TOTP
+  secret or passkey key.
+- Root devDependency `yaml` 2.9.1, the version the lockfile already resolved, for the workflow
+  check.
+
 ### Backups: pre-anchor files keep their balances; sharing and account state travel
 
 - **A backup made before balance anchors restores every balance as it was**

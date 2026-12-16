@@ -6,8 +6,8 @@ on:
   pull_request:
     branches: [main]
 
-# Four gates: one per thing that actually ships (the SolidJS frontend, the Cloudflare Worker),
-# lint, and the size of the script the first screen waits for. Those two runtimes are the whole product — browser-only mode is IndexedDB, cloud mode
+# Five gates: one per thing that actually ships (the SolidJS frontend, the Cloudflare Worker),
+# lint, the size of the script the first screen waits for, and no workflow uploading a database dump. Those two runtimes are the whole product — browser-only mode is IndexedDB, cloud mode
 # is the Worker. e2e.yml drives the built frontend against a locally-run Worker.
 
 jobs:
@@ -142,3 +142,34 @@ jobs:
       - name: Check entry chunk size
         working-directory: ./frontend
         run: pnpm run check:entry-size
+
+  # This repository is public, so anyone signed in to GitHub can download its Actions artifacts.
+  # From 1 July to 5 November 2026 deploy-worker.yml uploaded a plain export of the database as one.
+  # This gate fails any workflow that uploads a database export, a .sql/.sqlite/.db, dump or backup
+  # file, or wrangler's local D1 state. artifact-guard.yml deletes such an artifact if one is
+  # uploaded anyway, for example by an old workflow file run from an old tag.
+  workflow-artifacts:
+    name: Workflow artifact guard
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          version: 10
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Check that no workflow uploads a database dump
+        run: node scripts/check-workflow-artifacts.mjs

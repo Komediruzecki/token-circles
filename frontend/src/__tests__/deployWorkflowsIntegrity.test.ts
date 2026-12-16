@@ -105,28 +105,45 @@ describe('deploy-worker.yml hardening', () => {
       'name: Back up prod D1 database to verified standby clone',
       'name: Apply D1 migrations'
     )
-    expect(backupBlock).toContain("trap 'rm -f /tmp/prod-backup.sql' EXIT")
-    expect(backupBlock).toContain('wrangler d1 export')
-    expect(backupBlock).toContain('-y --output /tmp/prod-backup.sql')
-    // eslint-disable-next-line sonarjs/publicly-writable-directories -- asserting workflow string content, not writing to /tmp
-    expect(backupBlock).toContain('/tmp/prod-backup.sql')
-    expect(backupBlock).toContain('if [ ! -s /tmp/prod-backup.sql ]')
+    // The dump lives in a private folder under RUNNER_TEMP that the EXIT trap removes, and
+    // wrangler's output for the export and the import never reaches the public log
+    // (standbyCloneStep.test.ts runs the step itself to prove all of this).
+    expect(backupBlock).toContain('umask 077')
+    expect(backupBlock).toContain(
+      'private_dir="$(mktemp -d "${RUNNER_TEMP:-/tmp}/d1-standby.XXXXXX")"'
+    )
+    expect(backupBlock).toContain('trap cleanup EXIT')
+    expect(backupBlock).toContain('rm -rf "$private_dir"')
+    expect(backupBlock).toContain("WRANGLER_WRITE_LOGS: 'false'")
+    expect(backupBlock).toContain(
+      'quietly pnpm exec wrangler d1 export "${DB_NAME}" --remote --env prod -y --output "$dump"'
+    )
+    expect(backupBlock).toContain('if [ ! -s "$dump" ]')
     expect(backupBlock).toContain(
       'wrangler d1 create "${backup_name}" --location eeur --no-update-config'
     )
     expect(backupBlock).toContain('if ! backup_id=')
     expect(backupBlock).toContain('if ! user_count=')
+    // eslint-disable-next-line sonarjs/publicly-writable-directories -- asserting the old /tmp dump path is gone, not writing to /tmp
+    expect(backupBlock).not.toContain('/tmp/prod-backup.sql')
     expect(workflow).toContain("WRANGLER_SEND_METRICS: 'false'")
 
-    const importIdx = backupBlock.indexOf('--file=/tmp/prod-backup.sql')
+    const importIdx = backupBlock.indexOf(
+      'quietly pnpm exec wrangler d1 execute "${backup_name}" --remote --file="$dump"'
+    )
     const verifyIdx = backupBlock.indexOf('SELECT COUNT(*) AS users FROM users')
     const pruneIdx = backupBlock.indexOf('old_backups=')
     expect(importIdx).toBeGreaterThan(-1)
     expect(verifyIdx).toBeGreaterThan(importIdx)
     expect(pruneIdx).toBeGreaterThan(verifyIdx)
 
-    // Failure during import or verification removes only the broken staging DB.
+    // Failure during import or verification removes only the broken staging DB, and the dump is
+    // deleted as soon as the import returns, before anything else runs.
     const importToVerify = backupBlock.slice(importIdx, verifyIdx)
+    expect(importToVerify).toContain('rm -f "$dump"')
+    expect(importToVerify.indexOf('rm -f "$dump"')).toBeLessThan(
+      importToVerify.indexOf('if [ "$import_status" -ne 0 ]')
+    )
     expect(importToVerify).toContain('wrangler d1 delete "${backup_name}"')
     const verifyToPrune = backupBlock.slice(verifyIdx, pruneIdx)
     expect(verifyToPrune).toContain('wrangler d1 delete "${backup_name}"')
@@ -136,12 +153,65 @@ describe('deploy-worker.yml hardening', () => {
     expect(beforePrune).not.toContain('wrangler d1 delete "${old}"')
     const afterPrune = backupBlock.slice(pruneIdx)
     expect(afterPrune).toContain('wrangler d1 delete "${old}"')
+    // ...and never the database the prod binding points at, which after a restore from a standby
+    // clone is itself a finance-manager-backup-*.
+    expect(afterPrune).toContain('.uuid != $live')
+    expect(backupBlock).toContain('LIVE_DB_ID: ${{ steps.d1_binding.outputs.database_id }}')
 
     // Live health check probes /api/health after deploy with bounded curl timeouts.
     const healthBlock = workflow.slice(healthIdx)
     expect(healthBlock).toContain('/api/health')
     expect(healthBlock).toContain('.ok == true')
     expect(healthBlock).toContain('--connect-timeout 10 --max-time 20')
+  })
+
+  it('stamps the build into the Worker and confirms the active version through the Cloudflare API', () => {
+    const identityIdx = workflow.indexOf('name: Resolve build identity')
+    const deployIdx = workflow.indexOf('name: Deploy worker')
+    const confirmIdx = workflow.indexOf(
+      'name: Confirm the active Worker version through the Cloudflare API'
+    )
+    const healthIdx = workflow.indexOf('name: Verify live worker health')
+    expect(identityIdx).toBeGreaterThan(-1)
+    expect(deployIdx).toBeGreaterThan(identityIdx)
+    expect(confirmIdx).toBeGreaterThan(deployIdx)
+    expect(healthIdx).toBeGreaterThan(confirmIdx)
+
+    // A non-tag build names itself with git describe, which needs the history and tags.
+    expect(
+      sectionBetween(workflow, 'uses: actions/checkout@v7', 'name: Resolve environment')
+    ).toContain('fetch-depth: 0')
+
+    const deployBlock = sectionBetween(
+      workflow,
+      'name: Deploy worker',
+      'name: Confirm the active Worker version'
+    )
+    expect(deployBlock).toContain('--define "__WORKER_VERSION__:\\"${BUILD_VERSION}\\""')
+    expect(deployBlock).toContain('--define "__WORKER_GIT_SHA__:\\"${BUILD_SHA}\\""')
+    expect(deployBlock).toContain('--tag "$BUILD_SHORT_SHA"')
+    expect(deployBlock).toContain('--message "$message"')
+    expect(deployBlock).toContain(
+      'deploy-checks.mjs stamp --version "$BUILD_VERSION" --sha "$BUILD_SHA"'
+    )
+
+    const confirmBlock = sectionBetween(
+      workflow,
+      'name: Confirm the active Worker version',
+      'name: Verify live worker health'
+    )
+    expect(confirmBlock).toContain('wrangler deployments status --env "$DEPLOY_ENV" --json')
+    expect(confirmBlock).toContain('deploy-checks.mjs active-version-id')
+    expect(confirmBlock).toContain(
+      'wrangler versions view "$version_id" --env "$DEPLOY_ENV" --json'
+    )
+    expect(confirmBlock).toContain(
+      'deploy-checks.mjs verify-active "$tmp/version.json" --sha "$BUILD_SHA" --version "$BUILD_VERSION"'
+    )
+
+    // The public probe must name this build too; only a WAF challenge excuses it.
+    const healthBlock = workflow.slice(healthIdx)
+    expect(healthBlock).toContain('.version == $version and .gitSha == $sha')
   })
 })
 
@@ -204,6 +274,69 @@ describe('deploy-frontend.yml hardening and PR preview link fix', () => {
     // Never regresses back to undefined `context.server_url`.
     expect(workflow).toContain('context.serverUrl')
     expect(workflow).not.toContain('context.server_url')
+  })
+
+  it('refuses a build below the live IndexedDB version, then confirms the active version through the Cloudflare API', () => {
+    const verifyBlock = sectionBetween(
+      workflow,
+      'name: Verify build output',
+      'name: Guard against stale dev deploy'
+    )
+    expect(verifyBlock).toContain(
+      "built_db_version=$(jq -r '.dbVersion // empty' frontend/dist/version.json)"
+    )
+    expect(verifyBlock).toContain('echo "db_version=${built_db_version}" >> "$GITHUB_OUTPUT"')
+
+    const guardIdx = workflow.indexOf('name: Refuse a build below the live IndexedDB version')
+    const deployIdx = workflow.indexOf('name: Deploy (')
+    const confirmIdx = workflow.indexOf(
+      'name: Confirm the active frontend version through the Cloudflare API'
+    )
+    const liveIdx = workflow.indexOf('name: Verify live frontend')
+    expect(guardIdx).toBeGreaterThan(workflow.indexOf('name: Verify build output'))
+    expect(deployIdx).toBeGreaterThan(guardIdx)
+    expect(confirmIdx).toBeGreaterThan(deployIdx)
+    expect(liveIdx).toBeGreaterThan(confirmIdx)
+
+    const guardBlock = sectionBetween(
+      workflow,
+      'name: Refuse a build below the live IndexedDB version',
+      'name: Deploy ('
+    )
+    // Same conditions as the deploy it protects, so it can never be skipped while the deploy runs.
+    expect(guardBlock).toContain(
+      "if: env.DEPLOY_ENABLED == 'true' && steps.env.outputs.env != 'preview' && steps.dev_freshness.outputs.deploy != 'false'"
+    )
+    expect(guardBlock).toContain('${APP_URL}/version.json')
+    expect(guardBlock).toContain('args+=(--live "$tmp/live.json")')
+    expect(guardBlock).toContain('args+=(--live-version "$tmp/version.json")')
+    expect(guardBlock).toContain('node scripts/deploy-checks.mjs "${args[@]}"')
+
+    const deployBlock = sectionBetween(
+      workflow,
+      'name: Deploy (',
+      'name: Confirm the active frontend'
+    )
+    expect(deployBlock).not.toContain('wrangler-action')
+    expect(deployBlock).toContain('--db-version "$BUILD_DB_VERSION"')
+    expect(deployBlock).toContain('--tag "$BUILD_SHORT_SHA" --message "$message"')
+
+    const confirmBlock = sectionBetween(
+      workflow,
+      'name: Confirm the active frontend version',
+      'name: Verify live frontend'
+    )
+    expect(confirmBlock).toContain('deploy-checks.mjs active-version-id')
+    expect(confirmBlock).toContain(
+      '--sha "$BUILD_SHA" --version "$BUILD_VERSION" --db-version "$BUILD_DB_VERSION"'
+    )
+
+    const liveBlock = sectionBetween(
+      workflow,
+      'name: Verify live frontend',
+      'name: Deploy PR Preview'
+    )
+    expect(liveBlock).toContain('[ "$live_db_version" = "$EXPECTED_DB_VERSION" ]')
   })
 })
 

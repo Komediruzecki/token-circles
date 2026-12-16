@@ -1,0 +1,60 @@
+name: Artifact Guard
+
+# Deletes any Actions artifact whose name looks like a database dump, and fails loudly when it finds
+# one. This repository is public, so anyone signed in to GitHub can download its artifacts.
+#
+# From 1 July to 5 November 2026 deploy-worker.yml uploaded a plain `d1 export` of the database as
+# `d1-backup-<env>-<sha>` on every deploy. #696 stopped that, and CI's "Workflow artifact guard"
+# keeps it out of today's workflow files. But a tag or a manual dispatch on an older commit runs that
+# commit's own workflow files. workflow_run always runs this file from the default branch, so it
+# also catches artifacts uploaded by those old files.
+#
+# The list below names every workflow that can upload an artifact, including the names used in the
+# repository's history (git log --all -- .github/workflows: CI, Deploy Frontend, Deploy API Worker,
+# E2E Tests, Release Production). When release-prod.yml calls the deploy workflows, their jobs run
+# inside the Release Production run. Add a workflow here when you add one.
+#
+# Run it by hand from your machine: node scripts/artifact-guard.mjs (lists), --delete (deletes).
+
+on:
+  workflow_run:
+    workflows: [CI, Deploy Frontend, Deploy API Worker, E2E Tests, Release Production]
+    types: [completed]
+  schedule:
+    - cron: '17 5 * * *'
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  contents: read
+
+jobs:
+  delete-database-dumps:
+    name: Delete database dump artifacts
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      # The default branch's copy of the script, never the code of the run that triggered this.
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+
+      # After a workflow run: that run's artifacts. Daily and by hand: every artifact in the repository.
+      - name: Find and delete database dump artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: |
+          set -euo pipefail
+          if [ -n "${RUN_ID}" ]; then
+            node scripts/artifact-guard.mjs --delete --repo "$GITHUB_REPOSITORY" --run "$RUN_ID"
+          else
+            node scripts/artifact-guard.mjs --delete --repo "$GITHUB_REPOSITORY"
+          fi
