@@ -164,6 +164,9 @@ describe('an empty profile', () => {
       hasLimits: false,
       pct: 0,
       isOver: false,
+      isRefund: false,
+      usedLabel: '0%',
+      spentPhrase: '0% spent',
       dashLen: 0,
       topText: '€0',
       subText: 'spent · no limits set',
@@ -207,6 +210,9 @@ describe('one row: Groceries, 400 limit, 150 spent, on 10 March 2026', () => {
       hasLimits: true,
       pct: 38,
       isOver: false,
+      isRefund: false,
+      usedLabel: '38%',
+      spentPhrase: '38% spent',
       dashLen: 37.5,
       topText: '€250',
       subText: 'remaining of €400',
@@ -262,9 +268,18 @@ describe('refunds and over-budget', () => {
     expect(forecastRows([r], saved, 10, 30)[0]).toMatchObject({ projected: -90, diff: 290, pct: 0 })
   })
 
-  it('the ring keeps a negative share as it is (empty arc, "-15%")', () => {
-    // Pinned as found: the share is not clamped, only the arc. See the report on this change.
-    expect(orbitStats(200, -30, CIRC, money)).toMatchObject({ pct: -15, dashLen: 0, rem: 230 })
+  it('a net-refund month reads as a refund on the ring, never as a negative percent', () => {
+    const ring = orbitStats(200, -30, CIRC, money)
+    expect(ring).toMatchObject({ pct: 0, dashLen: 0, rem: 230, isRefund: true })
+    expect(ring.usedLabel).toBe('Net refund')
+    expect(ring.spentPhrase).toBe('a net refund')
+    expect(ring.subText).toBe('remaining of €200, after €30 refunded')
+    expect(JSON.stringify(ring)).not.toContain('-15')
+
+    // Ordinary months keep their percent.
+    const spent = orbitStats(200, 50, CIRC, money)
+    expect(spent).toMatchObject({ pct: 25, isRefund: false, usedLabel: '25%' })
+    expect(spent.spentPhrase).toBe('25% spent')
   })
 
   it('a refunded category with no limit is left out of the pace and the forecast', () => {

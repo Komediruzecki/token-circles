@@ -49,7 +49,7 @@ import { useAppState } from '../../core/appStore'
 import { entityVersion } from '../../core/dataVersions'
 import { parseDecimalInput } from '../../core/decimalInput'
 import { takeHashParam } from '../../core/hashRoute'
-import { describeFailure } from '../../core/loadFailure'
+import { describeFailure, failureFollowUp } from '../../core/loadFailure'
 import { headerAddsShown } from '../../core/orbitAdd'
 import { usePageAdds } from '../../core/pageAddsRegistry'
 import { signalPageReady } from '../../core/pageTransition'
@@ -652,7 +652,7 @@ export default function BudgetsRedesign() {
           tone: 'negative',
         },
         { label: 'Allocated', value: wholeMoney(orbitStats().alloc) },
-        { label: 'Used', value: `${orbitStats().pct}%` },
+        { label: 'Used', value: orbitStats().usedLabel },
       ],
       xPercent: 50,
       yPercent: 25,
@@ -837,7 +837,7 @@ export default function BudgetsRedesign() {
                   <span>
                     <strong>Couldn't load your budgets for {helpers.label(period())}.</strong>{' '}
                     {/* The shared sentence for a server error says "This didn't load" again. */}
-                    {failure().kind === 'server' ? 'Try again in a moment.' : failure().message}
+                    {failureFollowUp(failure())}
                   </span>
                   <Show when={failure().retry}>
                     <button
@@ -999,14 +999,14 @@ export default function BudgetsRedesign() {
                     </p>
                     <div class={`${shell.cardBody} ${shell.chartWrap}`}>
                       <ChartFrame
-                        sentence={`${orbitStats().topText} ${orbitStats().subText}, ${orbitStats().pct}% spent on day ${monthParts().day} of ${monthParts().daysInMonth}`}
+                        sentence={`${orbitStats().topText} ${orbitStats().subText}, ${orbitStats().spentPhrase} on day ${monthParts().day} of ${monthParts().daysInMonth}`}
                         testId="budgets-orbit-chart"
                       >
                         <svg
                           class={styles.orbitSvg}
                           viewBox={`0 0 ${ORBIT_W} ${ORBIT_H}`}
                           role="img"
-                          aria-label={`${orbitStats().topText} ${orbitStats().subText}, ${orbitStats().pct}% spent on day ${monthParts().day} of ${monthParts().daysInMonth}`}
+                          aria-label={`${orbitStats().topText} ${orbitStats().subText}, ${orbitStats().spentPhrase} on day ${monthParts().day} of ${monthParts().daysInMonth}`}
                           onMouseLeave={() => {
                             setOrbitTip(null)
                           }}
@@ -1081,7 +1081,11 @@ export default function BudgetsRedesign() {
                               transform={`rotate(-90 ${CX} ${CY})`}
                               stroke-dasharray={`${orbitStats().dashLen.toFixed(1)} ${CIRC.toFixed(1)}`}
                               tabIndex={0}
-                              aria-label={`${orbitStats().pct}% of budget spent`}
+                              aria-label={
+                                orbitStats().isRefund
+                                  ? 'Net refund: none of the budget spent'
+                                  : `${orbitStats().pct}% of budget spent`
+                              }
                               onMouseEnter={showOrbitPaceTip}
                               onFocus={showOrbitPaceTip}
                               onBlur={() => {
@@ -1104,7 +1108,7 @@ export default function BudgetsRedesign() {
                           </text>
                           <text x={CX} y={CY + 32} text-anchor="middle" class={styles.orbitSub}>
                             {orbitStats().hasLimits
-                              ? `${orbitStats().pct}% · Day ${monthParts().day} of ${monthParts().daysInMonth}`
+                              ? `${orbitStats().usedLabel} · Day ${monthParts().day} of ${monthParts().daysInMonth}`
                               : `Day ${monthParts().day} of ${monthParts().daysInMonth}`}
                           </text>
                         </svg>
