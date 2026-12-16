@@ -228,7 +228,7 @@ test.describe('the Orbit rail in a build, at 1280 x 720', () => {
     await page.route(RAIL_MODULE, () => {
       // Never answered.
     })
-    await page.route(/\/assets\/Transactions-[\w-]+\.js$/, (route) => route.abort())
+    await page.route(/\/assets\/TransactionsRedesign-[\w-]+\.js$/, (route) => route.abort())
     await openDemo(page)
     await expect(failedColumn(page)).toBeVisible({ timeout: 60000 })
     const pages = () => fetched.filter((path) => path === '/').length

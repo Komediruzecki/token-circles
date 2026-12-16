@@ -308,7 +308,10 @@ test.describe('the first offline start after an update, at 1280 x 720', () => {
     const dialog = page.getByRole('dialog', { name: 'Add transaction' })
     await expect(dialog).toBeVisible()
     await page.keyboard.press('Escape')
-    await expect(dialog).toBeHidden()
+    // The sheet stays drawn when shut (GuidedOrbit.tsx): shut, its overlay is inert and the sheet
+    // no longer modal, as dialog-focus.spec.ts checks it.
+    await expect(dialog.locator('xpath=..')).toHaveAttribute('inert', '')
+    await expect(page.locator('[role="dialog"][aria-modal="true"]')).toHaveCount(0)
 
     // Measured, not asserted: a page not opened since the update.
     await page.evaluate(() => (window.location.hash = '#transactions'))
