@@ -261,7 +261,8 @@ export default function BudgetsRedesign() {
   const openLimitSheet = (row: CategoryAllocation) => {
     setEditingLimitRow(row)
     const liveVal = effectiveAllocated(row)
-    setSheetAmount(liveVal > 0 ? String(liveVal) : '0')
+    // To the cent, as Allocate opens: a stored 0.6000000000000001 reads 0.6.
+    setSheetAmount(liveVal > 0 ? String(toCents(liveVal)) : '0')
   }
 
   const nudgeSheetAmount = (delta: number) => {
@@ -508,7 +509,7 @@ export default function BudgetsRedesign() {
         year,
         month: mon,
       })
-      const toast = copyLastMonthToast(res, helpers.label(period()))
+      const toast = copyLastMonthToast(res, month())
       showToast(toast.message, toast.type)
     } catch (err) {
       showToast(plainMessage(err, "Couldn't copy last month's budgets."), 'error')
@@ -1388,7 +1389,7 @@ export default function BudgetsRedesign() {
                                   const isHousing = isFixedCost(row.category_name)
                                   const inputVal = () =>
                                     draftLimits()[row.category_id] ??
-                                    (row.allocated > 0 ? String(row.allocated) : '0')
+                                    (row.allocated > 0 ? String(toCents(row.allocated)) : '0')
                                   const focused = () => focusedCategoryId() === row.category_id
                                   return (
                                     <tr
@@ -1559,7 +1560,7 @@ export default function BudgetsRedesign() {
                               const isWarm = () => !isOver() && row.category_id === warmCategoryId()
                               const inputVal = () =>
                                 draftLimits()[row.category_id] ??
-                                (row.allocated > 0 ? String(row.allocated) : '0')
+                                (row.allocated > 0 ? String(toCents(row.allocated)) : '0')
                               const focused = () => focusedCategoryId() === row.category_id
                               return (
                                 <div
