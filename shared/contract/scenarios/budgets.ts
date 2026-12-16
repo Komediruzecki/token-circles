@@ -544,7 +544,7 @@ export const budgets = [
   scenario("every month's budgets are backfilled from its spending", async (api, expect) => {
     const { food, fun, rent } = await twoMonths(api, expect);
 
-    // Budgets.tsx and the import flow both post an empty body: the whole range.
+    // The import flow (features/import/importFlow.ts) posts an empty body: the whole range.
     const reply = await api.post('/api/budgets/backfill-from-spending', {});
     expectOk(expect, reply, 'POST /api/budgets/backfill-from-spending');
     expect(reply.body).toMatchObject({ ok: true, count: 4, months: 2 });

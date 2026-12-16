@@ -17,7 +17,7 @@ import type { Locator, Page } from '@playwright/test'
 import type { Rgba } from './orbit-add-helpers'
 
 /**
- * The add button at the bottom right and its fan, with the redesign gate open
+ * The add button at the bottom right and its fan
  * (components/OrbitAdd). Signed in as the fixture account, whose seed has accounts, bills and
  * transactions. The fan's chunk is a module of its own on the dev server, so a route on it stands
  * in for a chunk that fails to arrive.

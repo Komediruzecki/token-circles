@@ -1,7 +1,7 @@
 /**
- * Settings > General > Appearance, "Single-key shortcuts": drawn with the redesign gate open only,
- * on by default, and it turns N, T and "?" off on this device (core/singleKeySwitch.ts). Rendered against
- * the local-first router on fake-indexeddb.
+ * Settings > General > Appearance, "Single-key shortcuts": on by default, and it turns N, T and "?"
+ * off on this device (core/singleKeySwitch.ts). Rendered against the local-first router on
+ * fake-indexeddb.
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'

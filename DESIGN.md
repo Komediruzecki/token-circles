@@ -147,8 +147,6 @@ The orbit components that exist today, and what each one means:
 | `Dashboard/OrbitGauge` (a ring gauge with a goal tick)                                                  | Progress                           |
 | `Dashboard` budget orbit (outer ring: the month, with today and the bills due; inner arc: spent budget) | A cycle in time, and progress      |
 | `guidance/CircleGlyph` (one of the seven circles, filling)                                              | Progress                           |
-| `AccountConstellation` (net worth as a core, accounts as satellites)                                    | Membership                         |
-| `SectionRail` (a page's sections as planets on the right edge, desktop only)                            | A place                            |
 | `OrbitSpinner`, `OrbitBootScreen`                                                                       | Loading, the one allowed exception |
 | `OrbitRail` tokens and moon                                                                             | A place                            |
 | `RailHousehold` chip (primary profile disc with a satellite per other profile in view)                  | Membership                         |
@@ -161,10 +159,6 @@ finish cleanup):
 - `OrbitalDivider`: a section separator drawn as an arc with planets. No meaning.
 - `OrbitalToggle`: a switch whose knob travels from sun to planet. No meaning.
 - `TokenOrbitLink`: a pill with three tokens orbiting its border. No meaning, and it moves.
-- `Dashboard/CategoryOrbits`: spending by category as concentric arcs. A share, not a cycle,
-  progress or membership.
-
-`SectionRail` and the new Orbit rail share a word; the code keeps the names apart.
 
 ## 5. Shape, space, depth
 
@@ -484,7 +478,8 @@ Every new or redesigned surface ships with all of these, and the phase two audit
 against the list:
 
 - **Empty:** says what goes here and how to add the first one.
-- **Loading:** skeletons for content (`Skeleton`); the orbit spinner only for whole screens. The
+- **Loading:** skeletons for content (shimmer blocks painted from `--skeleton-base` and
+  `--skeleton-shine`); the orbit spinner only for whole screens. The
   boot screen takes a label, which is where a message such as "close your other tabs" belongs.
 - **Error:** what happened and what to do next, in plain words.
 - **Offline:** says which actions wait for a connection; local-first mode needs none.

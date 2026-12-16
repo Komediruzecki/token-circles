@@ -7,8 +7,7 @@
  *
  * It is in the app's entry, as App and railState are, since the chunk it stands in for is the one
  * that failed. So are its stylesheet and the glyph it draws (RailIcon.tsx), and nothing else of the
- * rail. A production build with the gate closed has none of it: App draws the column only where the
- * gate can open (REDESIGN_CAN_OPEN), so the build drops this and, with it, its stylesheet.
+ * rail.
  */
 import { reloadToLatest } from '@pwa-kit'
 import { Match, Show, Switch } from 'solid-js'

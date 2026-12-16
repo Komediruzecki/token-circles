@@ -1,6 +1,6 @@
 /**
- * The rail's modules load with every page, gate open or closed, so nothing in them may need a
- * newer API than the app does. Intl.Segmenter came late to some browsers (Firefox 125, Safari
+ * The rail's modules load with every page, so nothing in them may need a newer API than the app
+ * does. Intl.Segmenter came late to some browsers (Firefox 125, Safari
  * 14.1): without it the household module must still load, and initials fall back to code points.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'

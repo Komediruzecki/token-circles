@@ -1,5 +1,5 @@
 /**
- * Where the add button's chips sit (brand redesign, behind core/redesignGate.ts).
+ * Where the add button's chips sit (brand redesign).
  *
  * The chips lie on a quarter orbit round the button, from straight above it to its left: 0 and 90
  * degrees for two, 0, 45 and 90 for three. A chip is a disc with a glyph and, to its left, a pill

@@ -444,12 +444,13 @@ export class ApiClient {
    * gap stayed invisible.
    *
    * Every other call site in the app hand-builds this URL with the worker's own names
-   * (clientPdfReports, Analytics, Accounts), so this helper was the odd one out. Translating in
-   * one place keeps the app's vocabulary at the call sites and the worker's on the wire.
+   * (clientPdfReports, balanceToday, AnalyticsRedesign, AccountsRedesign), so this helper was the
+   * odd one out. Translating in one place keeps the app's vocabulary at the call sites and the
+   * worker's on the wire.
    *
-   * Passing NO params deliberately returns every row: Transactions.tsx documents that its
-   * cross-page bulk selection depends on holding the whole list, so `limit` is opt-in and the
-   * default must stay unbounded until that is reworked.
+   * Passing NO params deliberately returns every row: TransactionsRedesign.tsx filters and pages
+   * the whole list in the browser and keeps its bulk selection across pages, so `limit` is opt-in
+   * and the default must stay unbounded until that is reworked.
    */
   async getTransactions(params?: ApiTypes.TransactionListParams): Promise<Models.Transaction[]> {
     const queryParams = new URLSearchParams()

@@ -1,5 +1,5 @@
 /**
- * Redesigned Budgets page (behind core/redesignGate.ts in router.tsx).
+ * Redesigned Budgets page.
  *
  * Matches the locked Round-2 spec while preserving every open-gate contract:
  * - Root carries data-test-id="budgets-page" and sticky header carries data-test-id="period-bar"
@@ -392,7 +392,7 @@ export default function BudgetsRedesign() {
     setShowAllocateModal(true)
   }
 
-  // OrbitAdd "Add allocation" chip contract (matches Budgets.tsx & budgetsAddAllocationWaits.test.tsx)
+  // OrbitAdd "Add allocation" chip contract (budgetsAddAllocationWaits.test.tsx)
   const addAllocation = () => {
     const target = allocations().find((a) => !a.is_budgeted && a.can_allocate) ?? allocations()[0]
     if (target) openAllocateModal(target)

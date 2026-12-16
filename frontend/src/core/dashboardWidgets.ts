@@ -29,10 +29,9 @@ export const DEFAULT_WIDGET_ORDER = [
 ]
 
 /**
- * Widgets the page places at their own spot whatever the saved order says: the badge rail, the
+ * Widgets the page placed at their own spot whatever the saved order said: the badge rail, the
  * metrics, the savings gauge and the overview deck's panels. Only the rest, under Show more,
- * follow the order. Dashboard.tsx leaves these out of its ordered tail, and the Views dialog
- * gives them no drag handle, since dragging one would save an order that changes nothing.
+ * followed the order. No shipped code reads this list or `hasFixedSpot` now.
  *
  * The savings gauge is the one that can be either: see `hasFixedSpot`.
  */

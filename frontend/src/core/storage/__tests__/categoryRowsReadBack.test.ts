@@ -17,7 +17,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { api, apiPost } from '../../api'
 import { getDB } from '../idb'
 
-/** What Budgets and Categories send (Budgets.tsx handleCatSubmit, Categories.tsx handleSubmit). */
+/** What the category form sends (features/categoryForm.ts, bodyOf). */
 const formBody = (name: string, icon: string | null) => ({
   name,
   type: 'expense',

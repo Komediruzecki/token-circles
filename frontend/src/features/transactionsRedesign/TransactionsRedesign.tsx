@@ -1,5 +1,5 @@
 /**
- * Redesigned Transactions page (Wave-3a, behind core/redesignGate.ts in router.tsx).
+ * Redesigned Transactions page (Wave-3a).
  *
  * - Sticky top gradient header (useStickyHeader + stickyPeriodBar) with PageTitle, compact
  *   PeriodCtrl + PeriodOrbit dialog, roving-tabIndex type pills (with single warm amber touch on

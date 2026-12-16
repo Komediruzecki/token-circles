@@ -47,9 +47,8 @@ The pages, grouped as the navigation groups them.
 | Tools       | Housing, Counterparties, Import                                | Find an affordable home cost, track who owes whom, bring in a statement or a spreadsheet                          |
 | Footer      | Settings, Tours                                                | Preferences, storage mode, exports; the guided tours of each page                                                 |
 
-"Reports" and "Tools" are the group names of the new navigation, which is behind the redesign gate
-(see DESIGN.md, Navigation). Today's sidebar calls the third group "Analytics" and leaves the fourth
-unnamed. Page names are the same in both.
+"Reports" and "Tools" are the group names in the Orbit rail, the app's navigation in every build
+(see DESIGN.md, Navigation).
 
 ## Positioning
 
@@ -81,13 +80,12 @@ the next step.
 `frontend/src/__tests__/productVoiceCopy.test.ts` enforces the banned words and the em dash on the
 pages whose copy has been through the pass, and grows as more pages are.
 
-Three strings from the app and how they read in this voice. These are examples; this file does not
+Two strings from the app and how they read in this voice. These are examples; this file does not
 change the strings in the app.
 
 | Today                                                                                                                                                                                                        | In this voice                                                                                                                                                                                               |
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | "Passkey added — next sign-in is one tap" (toast, `PasskeyNudge.tsx`)                                                                                                                                        | "Passkey added. Next time, sign in with one tap."                                                                                                                                                           |
-| "Only category transactions on/after this date count. Defaults to today so past history doesn't fill the goal — set it earlier to include prior activity." (Savings Goals field hint, `Goals.tsx`)           | "Counts this category's transactions from this date on. It starts at today, so past activity doesn't fill the goal. Pick an earlier date to include it."                                                    |
 | "An unexpected error occurred. Try reloading, or clear the app cache. Clearing stored data is a last resort — it erases local accounts and transactions on this device." (error screen, `ErrorBoundary.tsx`) | "Something went wrong on this page. Reload to try again; if it keeps happening, clear the app cache. Clearing stored data is the last resort: it erases the accounts and transactions kept on this device." |
 
 ### Name and marks

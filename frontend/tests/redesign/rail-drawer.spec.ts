@@ -12,7 +12,7 @@ import {
 import type { Locator, Page } from '@playwright/test'
 
 /**
- * The Orbit rail on a phone, with the gate open: the drawer. The rail's open layout at 304 px with
+ * The Orbit rail on a phone: the drawer. The rail's open layout at 304 px with
  * 44 px rows, behind the `Toggle sidebar` button. It slides in from the left over a scrim, holds
  * the page behind it inert and still, takes focus, and gives it back to the toggle when Escape,
  * the scrim, the toggle or a link closes it. Phones held upright, touch, with a notch and a home

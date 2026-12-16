@@ -1,7 +1,7 @@
 /**
  * Lazy-loaded app-wide host for the lifted Search and Activity (notifications) panels.
  *
- * Mounted once inside App.tsx when REDESIGN_CAN_OPEN && redesignShown(). Owns:
+ * Mounted once inside App.tsx. Owns:
  * - Global `/` keyboard shortcut to open Search from any page
  * - Live Activity unread-dot synchronization across profiles
  * - Auto-closing panels on page switch or phone drawer open

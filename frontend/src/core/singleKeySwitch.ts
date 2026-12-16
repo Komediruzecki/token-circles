@@ -1,17 +1,14 @@
 /**
  * singleKeySwitch — whether the single-key shortcuts work on this device: "?" for the shortcuts
- * guide, and with the redesign gate open N for the add button and T for a transaction
- * (core/singleKeys.ts).
+ * guide, N for the add button and T for a transaction (core/singleKeys.ts).
  *
  * On by default. A key with no modifier is also what speech input types and what a stray brush of
  * the keyboard presses, so a person can turn them off (WCAG 2.1.4, Character Key Shortcuts).
- * Settings > Appearance draws the switch with the redesign gate open; closed, "?" works as it
- * always has, whatever is stored.
+ * Settings > Appearance draws the switch.
  *
  * Kept per device in localStorage, as core/uiPrefs.ts keeps its preferences and for the same
- * reasons, but in a file of its own that does nothing until it is first read. Everything that reads
- * it tests REDESIGN_CAN_OPEN first (core/redesignGate.ts), so a production build whose gate stays
- * closed leaves the file out, and uiPrefs.ts stays a chunk of the pages that use it.
+ * reasons, but in a file of its own that does nothing until it is first read, so uiPrefs.ts stays a
+ * chunk of the pages that use it.
  */
 import { createSignal } from 'solid-js'
 import type { Signal } from 'solid-js'

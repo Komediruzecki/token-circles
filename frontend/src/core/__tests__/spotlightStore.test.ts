@@ -184,9 +184,9 @@ describe('spotlight tours', () => {
 })
 
 /*
- * With the redesign gate open the add button at the bottom right is drawn, no page header has an
- * add button, and the steps that pointed at one point at the button (OrbitAdd/orbitAddTour.ts).
- * The same contract holds for the tours as they read then.
+ * While the add button at the bottom right is drawn, no page header has an add button, and the
+ * steps that pointed at one point at the button (OrbitAdd/orbitAddTour.ts). The same contract holds
+ * for the tours as they read then.
  */
 describe('spotlight tours with the add button drawn', () => {
   const shown = SPOTLIGHT_TOURS.flatMap((t) =>

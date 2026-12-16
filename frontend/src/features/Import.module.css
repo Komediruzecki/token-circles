@@ -28,7 +28,8 @@
   background: var(--border);
 }
 
-/* Tab bar (legacy underline tabs when the redesign gate is closed) */
+/* Legacy underline tab bar: only the <Show> fallback in import/ImportDataEntry.tsx uses it, and
+   with usePillTabs fixed at true that fallback never renders. */
 .tabBar {
   display: flex;
   border-bottom: 1px solid var(--border);
@@ -56,7 +57,7 @@
   border-bottom-color: var(--primary);
 }
 
-/* Segmented pill-based import method switcher (Wave-3d when redesign gate is open) */
+/* Segmented pill-based import method switcher (Wave-3d) */
 .tabPillsWrap {
   display: inline-flex;
   align-items: center;
@@ -1722,7 +1723,7 @@
   margin: 0;
 }
 
-/* Compact Wave-3 header when the redesign gate is open */
+/* Compact Wave-3 page header */
 .redesignPageHeader {
   display: flex;
   align-items: center;

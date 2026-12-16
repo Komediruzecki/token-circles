@@ -1,5 +1,5 @@
 /**
- * Redesigned Portfolio page (Wave-3b, behind core/redesignGate.ts).
+ * Redesigned Portfolio page (Wave-3b).
  *
  * - Drops the black graphite .instrument-deck override completely: inherits standard
  *   Orbit Dark indigo-blue and Dawn Light tokens from RedesignShell.

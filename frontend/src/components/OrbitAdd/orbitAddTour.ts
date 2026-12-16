@@ -1,11 +1,11 @@
 /**
- * The guided tours with the add button drawn (brand redesign, behind core/redesignGate.ts). Seven
- * steps point at the add button in a page header, and with the gate open no header has one: the
- * page's adds are in the add button at the bottom right. While it is drawn, OrbitAdd has the tours
- * read those steps through `addButtonStep` (core/spotlightStore.ts, provideRestep): each points at
- * the button and says what to press there.
+ * The guided tours with the add button drawn (brand redesign). Seven steps point at the add button
+ * in a page header, and while the add button is drawn no header has one: the page's adds are in the
+ * add button at the bottom right. While it is drawn, OrbitAdd has the tours read those steps
+ * through `addButtonStep` (core/spotlightStore.ts, provideRestep): each points at the button and
+ * says what to press there.
  *
- * In the fan's chunk, so a build whose gate stays closed carries none of it in its entry.
+ * In the fan's chunk, so the app's entry carries none of it.
  */
 import { pageAddSpecs } from '../../core/pageAdds'
 import type { SpotlightStep } from '../../core/spotlightStore'

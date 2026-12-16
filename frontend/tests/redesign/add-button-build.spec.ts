@@ -1,5 +1,5 @@
 /**
- * The add button in a real build with the gate open, which is what the dev deploy and pull request
+ * The add button in a real build, which is what the dev deploy and pull request
  * previews serve. Only a build has the fan as the chunk production would fetch, and only a build
  * reloads once on its own when a chunk fails to load (core/bootRecovery.ts), as after a deploy
  * that replaced it.
@@ -27,7 +27,7 @@ const ORIGIN = 'http://127.0.0.1:3815'
 /** The fan's chunk, as a build names it. */
 const FAN_MODULE = /\/assets\/OrbitAdd-[\w-]+\.js$/
 
-/** The pages that keep their adds in the add button with the gate open, and their own adds. */
+/** The pages that keep their adds in the add button, and their own adds. */
 const HEADERS = [
   { route: 'transactions', ready: 'transactions-header', add: 'add-transaction-btn' },
   { route: 'bills', ready: 'bills-header', add: 'add-bill-btn' },
@@ -131,7 +131,7 @@ test.describe('the add button in a build with the gate open, at 1280 x 720', () 
     expect([...new Set(asked)]).toEqual([1, 2])
     const askedByNow = asked.length
 
-    // The quick-add button works as it does with the gate closed: it opens the quick entry.
+    // The quick-add button standing in still opens the quick entry.
     await standIn(page).click()
     const entry = page.getByRole('dialog', { name: 'Add transaction' })
     await expect(entry).toHaveAttribute('aria-modal', 'true')

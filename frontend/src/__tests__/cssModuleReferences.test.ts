@@ -104,7 +104,7 @@ describe('every styles.* reference resolves to a class its module declares', () 
       // explanation as the problem. This file is its own best example — it is scanned too.
       const commentless = raw.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/^\s*\/\/.*$/gm, '')
       // References are then looked for with the imports removed as well, so that a specifier like
-      // './ChartContainer.module.css' does not read as a reference to `ChartContainer.module`.
+      // './OrbitAdd.module.css' does not read as a reference to `OrbitAdd.module`.
       const code = commentless.replace(/^\s*import\b[^\n]*$/gm, '')
 
       for (const m of commentless.matchAll(/import\s+(\w+)\s+from\s+'([^']*\.module\.css)'/g)) {

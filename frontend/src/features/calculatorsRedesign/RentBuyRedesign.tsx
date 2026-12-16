@@ -1,5 +1,5 @@
 /**
- * Redesigned Rent vs. Buy calculator (Wave-3c, behind core/redesignGate.ts in router.tsx).
+ * Redesigned Rent vs. Buy calculator (Wave-3c).
  *
  * - Synchronous createMemo math (zero 400ms loading flicker; only localStorage write debounced).
  * - Preserves props.currency override + falls back to reactive getLocalCurrency().

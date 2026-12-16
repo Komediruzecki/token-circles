@@ -1,8 +1,7 @@
 /**
  * "Transfer or more fields" in the Add transaction sheet (GuidedOrbit): the way to the full form
- * for what the sheet does not ask. Drawn on every step with the redesign gate open, and not at all
- * with it closed. It leaves what was entered so far for the Transactions page's form
- * (core/transactionDraft.ts), shuts the sheet and goes there.
+ * for what the sheet does not ask. Drawn on every step. It leaves what was entered so far for the
+ * Transactions page's form (core/transactionDraft.ts), shuts the sheet and goes there.
  */
 import { createSignal } from 'solid-js'
 import { render } from 'solid-js/web'

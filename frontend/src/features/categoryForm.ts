@@ -2,11 +2,11 @@
  * The category form, written once: its values, the check it runs before sending, the create or
  * update call, and the toast that says it worked.
  *
- * Four places create categories: the Categories page, Budgets, and the inline "+ Add Category"
- * dialogs in Bills and Goals. Each keeps its own markup and look and builds it from `Field` and
- * `FormNotice`; what happens on submit is this file, so the four cannot drift apart again. They
- * had: two sent an icon and two did not, and each said something different when a save failed,
- * none of it the reason.
+ * Two places create categories: the Categories page and the inline "+ Add category" dialog in
+ * Bills. Each keeps its own markup and look and builds it from `Field` and `FormNotice`; what
+ * happens on submit is this file, so the two cannot drift apart. When four places each had their
+ * own form, two sent an icon and two did not, and each said something different when a save
+ * failed, none of it the reason.
  *
  * The check is the one the local-first router and the Worker run (shared/categorySchema.ts), so a
  * blank name is caught here, in the same words, before anything is sent. A name that is already

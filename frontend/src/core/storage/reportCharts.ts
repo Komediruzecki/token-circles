@@ -40,8 +40,7 @@ const ORBIT = { C: 130, R_OUTER: 104, R_STEP: 13, STROKE: 7.5, VIEW: 260 } as co
 
 /**
  * Collapse category rows into orbit rings: top `maxRings` by amount, the tail
- * folded into a neutral "Other" bucket. Mirrors the in-app CategoryOrbits so
- * the PDF reads the same. Amounts must be positive magnitudes.
+ * folded into a neutral "Other" bucket. Amounts must be positive magnitudes.
  */
 export function computeOrbitRings(
   rows: CategoryDatum[],

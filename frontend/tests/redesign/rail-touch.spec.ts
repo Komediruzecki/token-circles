@@ -3,7 +3,7 @@ import { groupToken, openGate, railBox, shell } from './rail-phone-helpers'
 import type { Page } from '@playwright/test'
 
 /**
- * The Orbit rail on a touch screen wider than a phone, with the gate open. The 76 px rail names a
+ * The Orbit rail on a touch screen wider than a phone. The 76 px rail names a
  * token only on hover or keyboard focus, which a finger never gives, so where `(hover: none)`
  * matches it draws the captioned rail instead: 96 px, 44 px tokens, a caption under each. The pin
  * stays where the 76 px rail has it (1024 px and up). Chromium's touch emulation answers

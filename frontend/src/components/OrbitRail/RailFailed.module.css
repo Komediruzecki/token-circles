@@ -4,8 +4,7 @@
    .disc, .pill): the logo sits where the rail's does and Reload where its first token would; open,
    the line takes the wordmark's place and Reload is a row, its word on the labels' x.
 
-   Only RailFailed imports this sheet, so a production build with the gate closed, which never draws
-   the column, leaves these rules out with it. data-rail is the shell's mark of the rail's layout
+   Only RailFailed imports this sheet. data-rail is the shell's mark of the rail's layout
    (App.tsx); only the shell has it. */
 .rail-failed {
   --tok: 40px;

@@ -35,9 +35,8 @@ test.describe('Transactions', () => {
   })
 
   test('should have a period (date) filter', async ({ page }) => {
-    // The Transactions page drives date filtering through the shared PeriodBar; the FilterBar's
-    // built-in date presets are intentionally hidden (the page owns the date via PeriodBar). Assert
-    // that period control is present, scoped to the transactions page.
+    // The Transactions page drives date filtering through the shared PeriodBar. Assert that
+    // period control is present, scoped to the transactions page.
     await expect(page.getByTestId('page-transactions').getByTestId('period-bar')).toBeVisible()
   })
 

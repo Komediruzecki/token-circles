@@ -16,7 +16,8 @@ const fireBody = {
 
 export const calculators = [
   scenario('the compound interest calculator', async (api, expect) => {
-    // The page's payload (features/CompoundInterestCalculator.tsx), with its opening figures.
+    // The payload the endpoint takes. The shipped page (calculatorsRedesign/CompoundRedesign.tsx)
+    // works the sum out in the browser (compoundMath.ts) and posts nothing.
     const reply = await api.post('/api/calculator/compound-interest', {
       principal: 10000,
       monthlyContribution: 500,

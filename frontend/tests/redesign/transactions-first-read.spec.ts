@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 import { openGate, waitForApp } from './orbit-add-helpers'
 
 /**
- * Transactions with the redesign gate open, when its first read of the list fails on the network:
+ * Transactions, when its first read of the list fails on the network:
  * it says so and offers to try again, and never that there are no transactions. Signed in as the
  * fixture account, whose seed has transactions.
  */

@@ -1,5 +1,5 @@
 /**
- * The keys of the open add fan (brand redesign, behind core/redesignGate.ts).
+ * The keys of the open add fan (brand redesign).
  *
  * The chips run from the top one round to "Add transaction" on the left, so Down and Left move
  * toward "Add transaction" and Up and Right move back; Home and End jump to the ends. There is no

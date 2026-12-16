@@ -1,8 +1,8 @@
-/* The add button at the bottom right and its fan (OrbitAdd.tsx; brand redesign, behind
-   core/redesignGate.ts). Where things sit comes from orbitAddGeometry.ts, set on the fan as
-   custom properties (--r the orbit's radius, --d a chip's disc, --p its pill, --s0 a satellite's
-   size against a disc, --overshoot the line past the end chips, --fx and --fy the soft focus's
-   reach and --oa-focus-stops its mask). The look is tuned in the first block. */
+/* The add button at the bottom right and its fan (OrbitAdd.tsx; brand redesign). Where things sit
+   comes from orbitAddGeometry.ts, set on the fan as custom properties (--r the orbit's radius, --d
+   a chip's disc, --p its pill, --s0 a satellite's size against a disc, --overshoot the line past
+   the end chips, --fx and --fy the soft focus's reach and --oa-focus-stops its mask). The look is
+   tuned in the first block. */
 
 .root {
   /* The page behind the fan, dimmed evenly, as drawn. */

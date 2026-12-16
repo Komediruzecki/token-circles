@@ -57,7 +57,7 @@ async function assertZeroOverflowAndInputs(page: Page, label: string, enforce16p
 }
 
 /**
- * Boot local-first ?demo=high with the redesign gate open, then add a two-way person,
+ * Boot local-first ?demo=high, then add a two-way person,
  * a small one-off shop (< €25), and an unnamed memo so every Wave-3d grouping & filtering
  * path is exercised with realistic data.
  */

@@ -1,5 +1,5 @@
 /**
- * Redesigned Retirement page (behind core/redesignGate.ts in router.tsx).
+ * Redesigned Retirement page.
  *
  * Matches the locked Round-2 spec:
  * - Transparent resting header -> sticky top fade on scroll (title, Simple / Advanced pills,

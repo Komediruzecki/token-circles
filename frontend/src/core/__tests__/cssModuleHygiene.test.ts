@@ -100,8 +100,8 @@ describe('css modules', () => {
   })
 
   it('every css module is imported by some source file', () => {
-    // Whole filenames only: a substring match makes Button.module.css look referenced by
-    // ExportChartButton.module.css. This file is skipped so its own comments do not count
+    // Whole filenames only: a substring match makes Toggle.module.css look referenced by
+    // OrbitalToggle.module.css. This file is skipped so its own comments do not count
     // as references.
     const imported = new Set<string>()
     for (const [path, src] of Object.entries(sources)) {

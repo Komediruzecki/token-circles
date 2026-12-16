@@ -665,11 +665,10 @@ export type Restep = (step: SpotlightStep) => SpotlightStep
 
 /*
  * Where the page differs from the one the steps were written for, a component that draws the
- * difference says how each step reads. The add button at the bottom right (components/OrbitAdd,
- * behind the redesign gate) provides one while it is drawn: no page header has an add button then,
- * so the steps that pointed at one point at the button. Nothing provides one with the gate closed,
- * and the steps read as written. Made with a pure call: a production build with the gate closed
- * drops it, and its tours read their steps straight from the signal.
+ * difference says how each step reads. The add button at the bottom right (components/OrbitAdd)
+ * provides one while it is drawn: no page header has an add button then, so the steps that pointed
+ * at one point at the button. Nothing provides one while the button is not drawn, and the steps
+ * read as written.
  */
 const restepState = /* @__PURE__ */ createSignal<Restep | null>(null)
 

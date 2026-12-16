@@ -1,5 +1,5 @@
 /**
- * Redesigned Dashboard (brand redesign, behind core/redesignGate.ts).
+ * Redesigned Dashboard (brand redesign).
  *
  * Overview, five focus presets, SVG charts (zero chart.js / d3 imports), Summary-driven linked
  * hero, flat card frames, real TraceDrawer integration, and responsive 12-column grid.

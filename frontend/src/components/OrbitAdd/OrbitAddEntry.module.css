@@ -1,10 +1,9 @@
-/* What the app's entry styles of the add button with the redesign gate open, outside the fan's own
+/* What the app's entry styles of the add button, outside the fan's own
    chunk: the quick entry's way to the full form (GuidedOrbit.tsx), the shortcuts guide's note for
    switched-off keys (KeyboardShortcutsModal.tsx), and the add button's lane beside the pages.
 
-   Only code that tests REDESIGN_CAN_OPEN (core/redesignGate.ts) reads this sheet, so a production
-   build with the gate closed has none of it. A build that keeps the sheet keeps it whole, so the
-   lane below comes with the classes the link and the note use. */
+   A build keeps the sheet whole, so the lane below comes with the classes the link and the note
+   use. */
 
 /* The way to the full form, under the quick entry's steps: a text button, quieter than Back and
    Next. */

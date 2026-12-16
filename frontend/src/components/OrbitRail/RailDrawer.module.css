@@ -1,10 +1,7 @@
 /* The Orbit rail on a phone (RailDrawer.tsx): its column slides in from the left as a drawer, over a
    scrim that dims the page. These rules hold for whatever holds the column (the rail, its
    placeholder, the failed column), each marked with data-drawer; data-rail='drawer' is the shell's
-   mark of a phone (App.tsx), set by no one else.
-
-   Only RailDrawer.tsx imports this sheet, and App draws it only where the gate can open, so a
-   production build with the gate closed leaves these rules out with it. */
+   mark of a phone (App.tsx), set by no one else. Only RailDrawer.tsx imports this sheet. */
 
 /* Under the drawer (100) and its toggle (101), over the toasts, which drop to 98 while the drawer
    is open (Toast.module.css), and over the quick add button (90). */
@@ -46,8 +43,7 @@
    on a notched phone it paints an undimmed band above the open drawer and its scrim. On a phone
    shell it sits at z-index 98 (above the strip at 95 and resting add button at 90, under the scrim
    at 99 and drawer at 100) and fades out while the drawer is open, matching the add fan's own
-   fade so neither closing nor opening flashes an undimmed strip at the top. This sheet loads only
-   where the gate can open: a closed build keeps body::before as is. */
+   fade so neither closing nor opening flashes an undimmed strip at the top. */
 :global(body:has([data-rail='drawer']))::before {
   z-index: 98;
   transition: opacity var(--motion-base) var(--ease-exit);

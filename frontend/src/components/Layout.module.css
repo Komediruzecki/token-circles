@@ -492,7 +492,7 @@
    it. They are set on the shell, which holds both. --fab-bottom is how far the button stands off
    the bottom of the screen: the gap, counted from above the home indicator on a phone with one
    (viewport-fit=cover lets the page run under it). Everything placed from the button's bottom
-   edge reads it: `.fab`, and the add button and its fan under the redesign gate (OrbitAdd). */
+   edge reads it: `.fab`, and the add button and its fan (OrbitAdd). */
 .shell {
   --fab-size: 56px;
   --fab-offset: 22px;
@@ -610,7 +610,7 @@
   visibility: hidden;
 }
 
-/* The Orbit rail (brand redesign, behind core/redesignGate.ts) in place of the sidebar: App sets
+/* The Orbit rail (brand redesign) in place of the sidebar: App sets
    data-rail on the shell to the rail's layout, and main moves over by the rail's width, the same
    --rail-offset the rail draws itself at. A phone's is 'drawer', with no offset: the rail is a
    drawer over the page there (OrbitRail/RailDrawer.module.css). */

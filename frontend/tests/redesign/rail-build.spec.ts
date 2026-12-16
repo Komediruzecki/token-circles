@@ -1,5 +1,5 @@
 /**
- * The Orbit rail and type v2 in a real build with the gate open, which is what the dev deploy and
+ * The Orbit rail and type v2 in a real build, which is what the dev deploy and
  * pull request previews serve. A build applies its stylesheet before the entry script runs, while
  * the dev server injects styles from the entry's own modules, so only a build shows what the first
  * style pass sees; and only a build has the rail as the chunk that production would fetch.

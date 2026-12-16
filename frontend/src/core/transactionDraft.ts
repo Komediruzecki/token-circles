@@ -26,7 +26,6 @@ export interface TransactionDraft {
   readonly profileId: number | null
 }
 
-// Made with a pure call: a production build with the gate closed uses none of this file, and drops it.
 const waiting = /* @__PURE__ */ createSignal<TransactionDraft | null>(null)
 
 /** Stops the watch on the waiting draft's owner; set while one waits. */

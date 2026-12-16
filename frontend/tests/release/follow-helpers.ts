@@ -56,9 +56,10 @@ export async function reloadOn(page: Page, route: string, readyTestId: string): 
 }
 
 /**
- * The Dashboard's classic widgets (Budget Alerts, Recurring Insights, ...) sit below its "Show
- * more" toggle, folded away by default; Recurring Insights is also off by default. Both choices
- * live in localStorage (Dashboard.tsx, dashboardWidgets.ts): set them, then `reloadOn`.
+ * Turns the Dashboard's widgets on in localStorage (`dashboard_widgets`, dashboardWidgets.ts) and
+ * sets `dashboard_showMore`, then `reloadOn`. The shipped Dashboard
+ * (dashboardRedesign/DashboardRedesign.tsx) reads the widget list; it has no "Show more" toggle,
+ * and nothing in the app reads `dashboard_showMore` now.
  */
 export async function unfoldDashboardWidgets(page: Page, extra: readonly string[]): Promise<void> {
   await page.evaluate((ids) => {
