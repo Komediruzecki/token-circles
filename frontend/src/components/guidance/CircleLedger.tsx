@@ -158,6 +158,7 @@ export default function CircleLedger(props: { view: GuidanceView | null }): JSX.
         <button
           type="button"
           class={styles.guideLink}
+          data-read-only-ok="true"
           data-test-id="circles-guide-link"
           onClick={() => {
             openMoneyBasicsGuide('seven-circles', { openDetail: true })
