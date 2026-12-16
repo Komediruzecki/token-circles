@@ -33,12 +33,21 @@ test.describe('Rent vs Buy Calculator', () => {
     await expect(getByTestId(page, 'winner-value')).toBeVisible({ timeout: 10000 })
   })
 
-  test('should show break-even year with default values', async ({ page }) => {
-    // The break-even message renders only when buying overtakes renting within the horizon,
-    // which the default inputs produce. Scope the copy assertion to its test-id container.
+  test('home value growth decides the verdict and the break-even message', async ({ page }) => {
+    // The defaults (7% return, 3% home value growth) leave the renter narrowly ahead.
     const message = getByTestId(page, 'break-even-message')
     await expect(message).toBeVisible({ timeout: 10000 })
+    await expect(message).toContainText(/renting leaves you ahead/i)
+    await expect(getByTestId(page, 'winner-value')).toHaveText('Renting')
+
+    // At 5% the home grows past the renter's investments and buying breaks even.
+    await getByTestId(page, 'appreciation-input').fill('5')
     await expect(message).toContainText(/buying becomes cheaper/i)
+    await expect(getByTestId(page, 'winner-value')).toHaveText('Buying')
+
+    // A higher return hands the verdict back to renting: the invest-return input counts.
+    await getByTestId(page, 'invest-return-input').fill('12')
+    await expect(getByTestId(page, 'winner-value')).toHaveText('Renting')
   })
 
   test('default values produce numeric rent total', async ({ page }) => {

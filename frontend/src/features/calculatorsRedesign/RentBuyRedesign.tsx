@@ -1077,7 +1077,7 @@ export default function RentBuyRedesign(props: Props) {
                   }
                 >
                   <strong>
-                    After {calc().breakEvenYear} years, buying becomes cheaper than renting.
+                    From year {calc().breakEvenYear}, buying becomes cheaper than renting.
                   </strong>
                   <span class={styles.verdictNoteSub}>
                     Home equity of {wholeMoney(calc().last.buyEquity, currency())} beats the
