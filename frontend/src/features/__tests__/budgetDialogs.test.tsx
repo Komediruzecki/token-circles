@@ -479,6 +479,22 @@ describe('a budget stored with a float error', () => {
     expect(failureToasts()).toEqual([])
   })
 
+  it('shows the amount to the cent in the row and in the phone sheet', async () => {
+    await budgetThisMonth(NOISY)
+    await mountBudgets()
+    const rowValue = limitInput()!.value
+    host
+      .querySelector<HTMLButtonElement>('button[aria-label="Edit Groceries limit and rollover"]')!
+      .click()
+    await vi.waitFor(() => {
+      expect(host.querySelector('[data-test-id="budgets-limit-sheet"]')).not.toBeNull()
+    })
+    expect(
+      host.querySelector<HTMLInputElement>('input[aria-label="Groceries monthly limit"]')!.value
+    ).toBe('0.6')
+    expect(rowValue).toBe('0.6')
+  })
+
   it('saves the phone sheet left as it opened without refusing it', async () => {
     await budgetThisMonth(NOISY)
     await mountBudgets()
