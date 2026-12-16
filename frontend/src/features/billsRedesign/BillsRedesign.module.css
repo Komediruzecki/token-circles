@@ -95,17 +95,29 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
+  justify-content: space-between;
+  gap: 10px;
   flex: 1 1 auto;
   min-width: 0;
+  min-height: 0;
+}
+
+.orbitCanvas {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 0;
 }
 
 .orbitSvg {
   width: 100%;
-  max-width: 560px;
+  max-width: 600px;
+  max-height: 365px;
   height: auto;
   display: block;
-  overflow: visible;
+  overflow: hidden;
   user-select: none;
 }
 
@@ -211,6 +223,23 @@
 .satNode {
   cursor: pointer;
   outline: none;
+  transition: opacity var(--motion-fast, 120ms) var(--ease-standard, cubic-bezier(0.2, 0, 0, 1));
+}
+
+.satNodeDimmed {
+  opacity: 0.45;
+}
+
+.satNodeActive .satDisc {
+  fill: var(--surface-hover, var(--card-bg));
+  stroke-width: 2.2;
+}
+
+.satLeader {
+  stroke-width: 1;
+  stroke-opacity: 0.4;
+  stroke-linecap: round;
+  pointer-events: none;
 }
 
 .satDisc {
@@ -255,9 +284,10 @@
   display: flex;
   flex-wrap: wrap;
   gap: 5px;
-  margin-top: 8px;
-  padding-top: 10px;
+  margin-top: 0;
+  padding: 10px 0 4px;
   border-top: 1px solid var(--border);
+  flex-shrink: 0;
 }
 
 .clusterChip {
@@ -1395,6 +1425,7 @@
   .clusterFocusRing,
   .clusterRestLabel,
   .satLayer,
+  .satNode,
   .satDisc,
   .clusterChip,
   .filterChip,
