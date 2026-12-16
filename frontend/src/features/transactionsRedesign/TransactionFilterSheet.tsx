@@ -1,31 +1,48 @@
 /**
- * TransactionFilterSheet: mobile bottom sheet holding Category, Account, and Tag filters
- * (16px touch inputs), Reconciled visibility toggle, Auto-categorize action, and bulk-select mode
- * toggle. Flat --card-bg surface with 1px --border-dialog, circular close button, useSheetViewport,
- * and touch-safe dialogFocus.
+ * TransactionFilterSheet: mobile bottom sheet holding multi-select Category, Account, and Tag
+ * chip pickers (44px touch targets, color dots + category icons, zero native OS select popups),
+ * Reconciled visibility toggle, Auto-categorize action, and bulk-select mode toggle. Flat
+ * --card-bg surface with 1px --border-dialog, circular close button, useSheetViewport, and
+ * touch-safe dialogFocus.
  */
-import { For, Show } from 'solid-js'
+import { createMemo, For, Show } from 'solid-js'
+import { getCategorySvg } from '../../components/CategoryIcon'
 import { Writable } from '../../components/WriteGate'
+import { knownAccountType } from '../../core/accountTypes'
 import { useSheetViewport } from '../../core/visualViewport'
 import { dialogFocus } from '../../utils/dialogFocus'
 import shell from '../redesignShell/RedesignShell.module.css'
 import styles from './TransactionsRedesign.module.css'
 import type { Category, Tag } from '../../types/models'
 
+const SHORT_ACCOUNT_TYPES: Record<string, string> = {
+  giro: 'Checking',
+  savings: 'Savings',
+  ib: 'Investment',
+  cash: 'Cash',
+  credit: 'Credit',
+}
+
+function shortAccountMeta(type?: string): string | undefined {
+  if (!type) return undefined
+  const known = knownAccountType(type)
+  return known ? SHORT_ACCOUNT_TYPES[known] : undefined
+}
+
 export interface TransactionFilterSheetProps {
   categories: Category[]
-  accounts: Array<{ id: number; name: string }>
+  accounts: Array<{ id: number; name: string; type?: string }>
   tags: Tag[]
-  selectedCategoryId: number | null
-  selectedAccountId: number | null
-  selectedTagId: number | null
+  selectedCategories: number[]
+  selectedAccountIds: number[]
+  selectedTags: number[]
   showReconciled: boolean
   uncategorizedCount: number
   mobileSelectMode: boolean
   matchCount: number
-  onCategoryChange: (id: number | null) => void
-  onAccountChange: (id: number | null) => void
-  onTagChange: (id: number | null) => void
+  onCategoriesChange: (ids: number[]) => void
+  onAccountsChange: (ids: number[]) => void
+  onTagsChange: (ids: number[]) => void
   onToggleReconciled: () => void
   onOpenAutoCategorize: () => void
   onToggleMobileSelectMode: () => void
@@ -33,8 +50,35 @@ export interface TransactionFilterSheetProps {
   onClose: () => void
 }
 
+function toggleId(ids: readonly number[], id: number): number[] {
+  return ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]
+}
+
+function CheckGlyph() {
+  return (
+    <svg
+      class={styles.pickerCheck}
+      width="12"
+      height="12"
+      viewBox="0 0 12 12"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="2.2"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M2.2 6.2 4.8 8.8 9.8 3.2" />
+    </svg>
+  )
+}
+
 export default function TransactionFilterSheet(props: TransactionFilterSheetProps) {
   useSheetViewport(() => true)
+
+  const selectedCatSet = createMemo(() => new Set(props.selectedCategories))
+  const selectedAccSet = createMemo(() => new Set(props.selectedAccountIds))
+  const selectedTagSet = createMemo(() => new Set(props.selectedTags))
 
   return (
     <div
@@ -61,7 +105,7 @@ export default function TransactionFilterSheet(props: TransactionFilterSheetProp
         <div class={styles.drawerHead}>
           <div class={styles.drawerIdentity}>
             <h2 id="tx-filter-sheet-title" class={styles.drawerTitle}>
-              Filters & tools
+              Filters &amp; tools
             </h2>
             <div class={styles.drawerSub}>
               {props.matchCount} {props.matchCount === 1 ? 'entry matches' : 'entries match'}
@@ -89,79 +133,208 @@ export default function TransactionFilterSheet(props: TransactionFilterSheetProp
         </div>
 
         <div class={styles.drawerBody}>
-          <div class={styles.fieldGroup}>
-            <label class={styles.fieldLabel} for="filter-sheet-category">
-              Category
-            </label>
-            <select
-              id="filter-sheet-category"
-              class={styles.fieldControl}
-              data-test-id="filter-sheet-category"
-              value={props.selectedCategoryId ?? ''}
-              onChange={(e) => {
-                const raw = e.currentTarget.value
-                props.onCategoryChange(raw ? parseInt(raw, 10) : null)
-              }}
+          {/* Categories multi-select picker */}
+          <div class={styles.fieldGroup} data-test-id="filter-sheet-category">
+            <div class={styles.pickerHead}>
+              <span class={styles.fieldLabel}>
+                Categories
+                <Show when={props.selectedCategories.length > 0}>
+                  <span class={styles.pickerCount}>({props.selectedCategories.length})</span>
+                </Show>
+              </span>
+              <Show when={props.selectedCategories.length > 0}>
+                <button
+                  type="button"
+                  class={styles.pickerClearBtn}
+                  onClick={() => { props.onCategoriesChange([]); }}
+                >
+                  Clear
+                </button>
+              </Show>
+            </div>
+            <div
+              class={styles.pickerChipList}
+              role="group"
+              aria-label="Filter by category"
+              data-test-id="filter-sheet-category-list"
             >
-              <option value="">All categories</option>
+              <button
+                type="button"
+                class={styles.pickerChip}
+                classList={{ [styles.pickerChipActive]: props.selectedCategories.length === 0 }}
+                aria-pressed={props.selectedCategories.length === 0}
+                onClick={() => { props.onCategoriesChange([]); }}
+              >
+                <Show when={props.selectedCategories.length === 0}>
+                  <CheckGlyph />
+                </Show>
+                <span>All categories</span>
+              </button>
               <For each={props.categories}>
-                {(cat) => (
-                  <option value={String(cat.id)} selected={cat.id === props.selectedCategoryId}>
-                    {cat.name}
-                  </option>
-                )}
+                {(cat) => {
+                  const active = () => selectedCatSet().has(cat.id)
+                  return (
+                    <button
+                      type="button"
+                      class={styles.pickerChip}
+                      classList={{ [styles.pickerChipActive]: active() }}
+                      aria-pressed={active()}
+                      data-test-id={`filter-sheet-category-${cat.id}`}
+                      onClick={() => { props.onCategoriesChange(toggleId(props.selectedCategories, cat.id)); }
+                      }
+                    >
+                      <span
+                        class={styles.pickerDot}
+                        style={{ background: cat.color || 'var(--primary)' }}
+                        aria-hidden="true"
+                      />
+                      <span class={styles.pickerIcon} aria-hidden="true">
+                        {getCategorySvg(cat.name, 14, cat.icon ?? null)}
+                      </span>
+                      <span class={styles.pickerChipLabel}>{cat.name}</span>
+                      <Show when={active()}>
+                        <CheckGlyph />
+                      </Show>
+                    </button>
+                  )
+                }}
               </For>
-            </select>
+            </div>
           </div>
 
-          <div class={styles.fieldGroup}>
-            <label class={styles.fieldLabel} for="filter-sheet-account">
-              Account
-            </label>
-            <select
-              id="filter-sheet-account"
-              class={styles.fieldControl}
-              data-test-id="filter-sheet-account"
-              value={props.selectedAccountId ?? ''}
-              onChange={(e) => {
-                const raw = e.currentTarget.value
-                props.onAccountChange(raw ? parseInt(raw, 10) : null)
-              }}
+          {/* Accounts multi-select picker */}
+          <div class={styles.fieldGroup} data-test-id="filter-sheet-account">
+            <div class={styles.pickerHead}>
+              <span class={styles.fieldLabel}>
+                Accounts
+                <Show when={props.selectedAccountIds.length > 0}>
+                  <span class={styles.pickerCount}>({props.selectedAccountIds.length})</span>
+                </Show>
+              </span>
+              <Show when={props.selectedAccountIds.length > 0}>
+                <button
+                  type="button"
+                  class={styles.pickerClearBtn}
+                  onClick={() => { props.onAccountsChange([]); }}
+                >
+                  Clear
+                </button>
+              </Show>
+            </div>
+            <div
+              class={styles.pickerChipList}
+              role="group"
+              aria-label="Filter by account"
+              data-test-id="filter-sheet-account-list"
             >
-              <option value="">All accounts</option>
+              <button
+                type="button"
+                class={styles.pickerChip}
+                classList={{ [styles.pickerChipActive]: props.selectedAccountIds.length === 0 }}
+                aria-pressed={props.selectedAccountIds.length === 0}
+                onClick={() => { props.onAccountsChange([]); }}
+              >
+                <Show when={props.selectedAccountIds.length === 0}>
+                  <CheckGlyph />
+                </Show>
+                <span>All accounts</span>
+              </button>
               <For each={props.accounts}>
-                {(acc) => (
-                  <option value={String(acc.id)} selected={acc.id === props.selectedAccountId}>
-                    {acc.name}
-                  </option>
-                )}
+                {(acc) => {
+                  const active = () => selectedAccSet().has(acc.id)
+                  const meta = () => shortAccountMeta(acc.type)
+                  return (
+                    <button
+                      type="button"
+                      class={styles.pickerChip}
+                      classList={{ [styles.pickerChipActive]: active() }}
+                      aria-pressed={active()}
+                      data-test-id={`filter-sheet-account-${acc.id}`}
+                      onClick={() => { props.onAccountsChange(toggleId(props.selectedAccountIds, acc.id)); }
+                      }
+                    >
+                      <span class={styles.pickerChipLabel}>{acc.name}</span>
+                      <Show when={meta()}>
+                        {(m) => <span class={styles.pickerChipMeta}>{m()}</span>}
+                      </Show>
+                      <Show when={active()}>
+                        <CheckGlyph />
+                      </Show>
+                    </button>
+                  )
+                }}
               </For>
-            </select>
+            </div>
           </div>
 
-          <div class={styles.fieldGroup}>
-            <label class={styles.fieldLabel} for="filter-sheet-tag">
-              Tag
-            </label>
-            <select
-              id="filter-sheet-tag"
-              class={styles.fieldControl}
-              data-test-id="filter-sheet-tag"
-              value={props.selectedTagId ?? ''}
-              onChange={(e) => {
-                const raw = e.currentTarget.value
-                props.onTagChange(raw ? parseInt(raw, 10) : null)
-              }}
+          {/* Tags multi-select picker */}
+          <div class={styles.fieldGroup} data-test-id="filter-sheet-tag">
+            <div class={styles.pickerHead}>
+              <span class={styles.fieldLabel}>
+                Tags
+                <Show when={props.selectedTags.length > 0}>
+                  <span class={styles.pickerCount}>({props.selectedTags.length})</span>
+                </Show>
+              </span>
+              <Show when={props.selectedTags.length > 0}>
+                <button
+                  type="button"
+                  class={styles.pickerClearBtn}
+                  onClick={() => { props.onTagsChange([]); }}
+                >
+                  Clear
+                </button>
+              </Show>
+            </div>
+            <Show
+              when={props.tags.length > 0}
+              fallback={<p class={styles.pickerEmpty}>No tags created yet.</p>}
             >
-              <option value="">All tags</option>
-              <For each={props.tags}>
-                {(tag) => (
-                  <option value={String(tag.id)} selected={tag.id === props.selectedTagId}>
-                    {tag.name}
-                  </option>
-                )}
-              </For>
-            </select>
+              <div
+                class={styles.pickerChipList}
+                role="group"
+                aria-label="Filter by tag"
+                data-test-id="filter-sheet-tag-list"
+              >
+                <button
+                  type="button"
+                  class={styles.pickerChip}
+                  classList={{ [styles.pickerChipActive]: props.selectedTags.length === 0 }}
+                  aria-pressed={props.selectedTags.length === 0}
+                  onClick={() => { props.onTagsChange([]); }}
+                >
+                  <Show when={props.selectedTags.length === 0}>
+                    <CheckGlyph />
+                  </Show>
+                  <span>All tags</span>
+                </button>
+                <For each={props.tags}>
+                  {(tag) => {
+                    const active = () => selectedTagSet().has(tag.id)
+                    return (
+                      <button
+                        type="button"
+                        class={styles.pickerChip}
+                        classList={{ [styles.pickerChipActive]: active() }}
+                        aria-pressed={active()}
+                        data-test-id={`filter-sheet-tag-${tag.id}`}
+                        onClick={() => { props.onTagsChange(toggleId(props.selectedTags, tag.id)); }}
+                      >
+                        <span
+                          class={styles.pickerDot}
+                          style={{ background: tag.color || 'var(--primary)' }}
+                          aria-hidden="true"
+                        />
+                        <span class={styles.pickerChipLabel}>{tag.name}</span>
+                        <Show when={active()}>
+                          <CheckGlyph />
+                        </Show>
+                      </button>
+                    )
+                  }}
+                </For>
+              </div>
+            </Show>
           </div>
 
           <div class={styles.toggleRow}>

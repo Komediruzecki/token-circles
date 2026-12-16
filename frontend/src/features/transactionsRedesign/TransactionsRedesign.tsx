@@ -37,10 +37,12 @@ import AutoCategorizeModal from '../../components/AutoCategorizeModal'
 import { getCategorySvg } from '../../components/CategoryIcon'
 import { createForm } from '../../components/form'
 import { GlobalHeaderActions } from '../../components/GlobalUtility/GlobalHeaderActions'
+import MultiSelectDropdown from '../../components/MultiSelectDropdown'
 import PageTitle from '../../components/PageTitle'
 import PeriodOrbit from '../../components/PeriodOrbit'
 import ReconciliationModal from '../../components/ReconciliationModal'
 import { showReadOnlyNotice, Writable } from '../../components/WriteGate'
+import { knownAccountType } from '../../core/accountTypes'
 import { api, apiPut, errorStatus, formatCurrency, getLocalCurrency, toast } from '../../core/api'
 import { ApiError, plainMessage } from '../../core/apiError'
 import { activeProfileId, householdProfileIds, profileReadScope } from '../../core/apiProfileScope'
@@ -91,11 +93,24 @@ import {
 import styles from './TransactionsRedesign.module.css'
 import type { LoanRole } from '../../../../shared/peopleLedger'
 import type { TransactionFilterParams } from '../../../../shared/transactionFilterUrl'
+import type { MultiSelectOption } from '../../components/MultiSelectDropdown'
 import type { Category, Receipt, Tag, Transaction } from '../../types/models'
 import type { TransactionFormValues } from '../transactionForm'
 import type { SortField, SortOrder, TypeFilter } from './transactionGrouping'
 
 const ITEMS_PER_PAGE = 50
+const SHORT_ACCOUNT_TYPES: Record<string, string> = {
+  giro: 'Checking',
+  savings: 'Savings',
+  ib: 'Investment',
+  cash: 'Cash',
+  credit: 'Credit',
+}
+const CATEGORY_GROUP_ORDER: Record<string, number> = {
+  Expense: 0,
+  Income: 1,
+  Transfer: 2,
+}
 const FOREIGN_ROW_HINT =
   'This transaction belongs to another profile. Switch to that profile to edit it.'
 
@@ -1016,6 +1031,41 @@ export default function TransactionsRedesign() {
     const active = activeId()
     return tags().filter((tag) => tag.profile_id === active)
   })
+
+  const categoryFilterOptions = createMemo<MultiSelectOption[]>(() =>
+    categories()
+      .map((cat) => ({
+        id: cat.id,
+        label: cat.name,
+        color: cat.color || 'var(--primary)',
+        icon: cat.icon ?? null,
+        group: cat.type === 'income' ? 'Income' : cat.type === 'transfer' ? 'Transfer' : 'Expense',
+      }))
+      .sort((a, b) => {
+        const gDiff = (CATEGORY_GROUP_ORDER[a.group] ?? 99) - (CATEGORY_GROUP_ORDER[b.group] ?? 99)
+        if (gDiff !== 0) return gDiff
+        return a.label.localeCompare(b.label)
+      })
+  )
+
+  const accountFilterOptions = createMemo<MultiSelectOption[]>(() =>
+    accounts().map((acc) => {
+      const known = knownAccountType(acc.type)
+      return {
+        id: acc.id,
+        label: acc.name,
+        meta: known ? SHORT_ACCOUNT_TYPES[known] : undefined,
+      }
+    })
+  )
+
+  const tagFilterOptions = createMemo<MultiSelectOption[]>(() =>
+    ownTags().map((tag) => ({
+      id: tag.id,
+      label: tag.name,
+      color: tag.color || 'var(--primary)',
+    }))
+  )
 
   const accountsById = createMemo(() => {
     const map = new Map<number, string>()
@@ -2290,68 +2340,45 @@ export default function TransactionsRedesign() {
 
       {/* Desktop inline filter bar */}
       <div class={styles.filterToolbar} data-test-id="filter-bar" data-tour="transactions-filters">
-        <select
-          class={styles.filterSelect}
-          aria-label="Filter by category"
-          data-test-id="filter-category"
-          value={selectedCategories()[0] ?? ''}
-          onChange={(e) => {
-            const raw = e.currentTarget.value
-            setSelectedCategories(raw ? [parseInt(raw, 10)] : [])
+        <MultiSelectDropdown
+          testId="filter-category"
+          ariaLabel="Filter by category"
+          allLabel="All categories"
+          selectedCountLabel={(n) => `${n} categories`}
+          options={categoryFilterOptions()}
+          selectedIds={selectedCategories()}
+          renderIcon={(opt) => getCategorySvg(opt.label, 14, opt.icon ?? null)}
+          onChange={(next) => {
+            setSelectedCategories(next)
             setCurrentPage(1)
           }}
-        >
-          <option value="">All categories</option>
-          <For each={categories()}>
-            {(cat) => (
-              <option value={String(cat.id)} selected={selectedCategories().includes(cat.id)}>
-                {cat.name}
-              </option>
-            )}
-          </For>
-        </select>
+        />
 
-        <select
-          class={styles.filterSelect}
-          aria-label="Filter by account"
-          data-test-id="filter-account"
-          value={selectedAccountIds()[0] ?? ''}
-          onChange={(e) => {
-            const raw = e.currentTarget.value
-            setSelectedAccountIds(raw ? [parseInt(raw, 10)] : [])
+        <MultiSelectDropdown
+          testId="filter-account"
+          ariaLabel="Filter by account"
+          allLabel="All accounts"
+          selectedCountLabel={(n) => `${n} accounts`}
+          options={accountFilterOptions()}
+          selectedIds={selectedAccountIds()}
+          onChange={(next) => {
+            setSelectedAccountIds(next)
             setCurrentPage(1)
           }}
-        >
-          <option value="">All accounts</option>
-          <For each={accounts()}>
-            {(acc) => (
-              <option value={String(acc.id)} selected={selectedAccountIds().includes(acc.id)}>
-                {acc.name}
-              </option>
-            )}
-          </For>
-        </select>
+        />
 
-        <select
-          class={styles.filterSelect}
-          aria-label="Filter by tag"
-          data-test-id="filter-tag"
-          value={selectedTags()[0] ?? ''}
-          onChange={(e) => {
-            const raw = e.currentTarget.value
-            setSelectedTags(raw ? [parseInt(raw, 10)] : [])
+        <MultiSelectDropdown
+          testId="filter-tag"
+          ariaLabel="Filter by tag"
+          allLabel="All tags"
+          selectedCountLabel={(n) => `${n} tags`}
+          options={tagFilterOptions()}
+          selectedIds={selectedTags()}
+          onChange={(next) => {
+            setSelectedTags(next)
             setCurrentPage(1)
           }}
-        >
-          <option value="">All tags</option>
-          <For each={ownTags()}>
-            {(tag) => (
-              <option value={String(tag.id)} selected={selectedTags().includes(tag.id)}>
-                {tag.name}
-              </option>
-            )}
-          </For>
-        </select>
+        />
 
         <button
           type="button"
@@ -2952,23 +2979,23 @@ export default function TransactionsRedesign() {
           categories={categories()}
           accounts={accounts()}
           tags={ownTags()}
-          selectedCategoryId={selectedCategories()[0] ?? null}
-          selectedAccountId={selectedAccountIds()[0] ?? null}
-          selectedTagId={selectedTags()[0] ?? null}
+          selectedCategories={selectedCategories()}
+          selectedAccountIds={selectedAccountIds()}
+          selectedTags={selectedTags()}
           showReconciled={showReconciled()}
           uncategorizedCount={uncategorizedTransactions().length}
           mobileSelectMode={mobileSelectMode()}
           matchCount={filteredTransactions().length}
-          onCategoryChange={(id) => {
-            setSelectedCategories(id !== null ? [id] : [])
+          onCategoriesChange={(ids) => {
+            setSelectedCategories(ids)
             setCurrentPage(1)
           }}
-          onAccountChange={(id) => {
-            setSelectedAccountIds(id !== null ? [id] : [])
+          onAccountsChange={(ids) => {
+            setSelectedAccountIds(ids)
             setCurrentPage(1)
           }}
-          onTagChange={(id) => {
-            setSelectedTags(id !== null ? [id] : [])
+          onTagsChange={(ids) => {
+            setSelectedTags(ids)
             setCurrentPage(1)
           }}
           onToggleReconciled={() => {

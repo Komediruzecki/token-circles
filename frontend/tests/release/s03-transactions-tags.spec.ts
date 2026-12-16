@@ -193,7 +193,8 @@ for (const [pass, test] of both) {
       const rows = page.getByTestId('transactions-row')
       await expect(rows.first()).toBeVisible()
       const before = await rows.count()
-      await expect(unfilteredTagButton(page)).toHaveValue('')
+      await expect(unfilteredTagButton(page)).toHaveAttribute('data-selected-count', '0')
+      await expect(unfilteredTagButton(page)).toContainText('All tags')
 
       await openAddForm(page)
       await enterFormTag(page, 'zz-tag')
@@ -202,14 +203,14 @@ for (const [pass, test] of both) {
       await expect(page.getByTestId('tx-tag-chip')).toHaveText(['zz-tag'])
       await expect.poll(async () => (await tagsNamed(m, m.a.id, 'zz-tag')).length).toBe(1)
       // The filter bar behind the form is untouched, and so is the list.
-      await expect(unfilteredTagButton(page)).toHaveValue('')
+      await expect(unfilteredTagButton(page)).toHaveAttribute('data-selected-count', '0')
       expect(page.url()).not.toContain('tag=')
       await expect(rows).toHaveCount(before)
 
       // Still so once the form is gone: before #579 the list stayed filtered to the new tag.
       await page.getByTestId('tx-cancel-btn').click()
       await expect(page.getByTestId('tx-modal')).toBeHidden()
-      await expect(unfilteredTagButton(page)).toHaveValue('')
+      await expect(unfilteredTagButton(page)).toHaveAttribute('data-selected-count', '0')
       await expect(rows).toHaveCount(before)
     })
 
