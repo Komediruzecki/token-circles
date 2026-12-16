@@ -496,4 +496,51 @@ describe('GlobalHeaderActions & GlobalUtilityHost', () => {
     ;(host.querySelector('[data-test-id="profile-panel-sign-in"]') as HTMLButtonElement).click()
     expect(onLogin).toHaveBeenCalledTimes(2)
   })
+
+  it('returns focus to the replacement trigger when the original trigger disconnects before close', () => {
+    setPage('dashboard')
+    const host = document.createElement('div')
+    document.body.append(host)
+
+    const [useStrip, setUseStrip] = createSignal(false)
+    disposers.push(
+      render(
+        () => (
+          <>
+            {useStrip() ? (
+              <button
+                type="button"
+                data-global-utility="search"
+                data-test-id="replacement-search-trigger"
+              >
+                Search (strip)
+              </button>
+            ) : (
+              <GlobalHeaderActions page="dashboard" />
+            )}
+            <GlobalUtilityHost />
+          </>
+        ),
+        host
+      )
+    )
+
+    const desktopTrigger = host.querySelector(
+      '[data-test-id="dashboard-search"]'
+    ) as HTMLButtonElement
+    desktopTrigger.click()
+    expect(globalUtilityPanel()).toBe('search')
+
+    // Swap out the original trigger (as happens when crossing the 768 px responsive breakpoint).
+    setUseStrip(true)
+    expect(desktopTrigger.isConnected).toBe(false)
+    const replacement = host.querySelector(
+      '[data-test-id="replacement-search-trigger"]'
+    ) as HTMLButtonElement
+    expect(replacement).not.toBeNull()
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    expect(globalUtilityPanel()).toBeNull()
+    expect(document.activeElement).toBe(replacement)
+  })
 })

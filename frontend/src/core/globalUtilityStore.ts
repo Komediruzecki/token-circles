@@ -83,11 +83,15 @@ export function toggleGlobalUtilityPanel(
 }
 
 export function closeGlobalUtilityPanel(returnFocus = false): void {
+  const closingKind = openPanel()
   const trigger = lastTriggerEl
   setOpenPanel(null)
   lastTriggerEl = null
-  if (returnFocus && trigger && trigger.isConnected) {
+  if (!returnFocus) return
+  if (trigger && trigger.isConnected) {
     trigger.focus()
+  } else if (closingKind) {
+    document.querySelector<HTMLElement>(`[data-global-utility="${closingKind}"]`)?.focus()
   }
 }
 

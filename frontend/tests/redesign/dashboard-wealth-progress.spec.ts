@@ -78,6 +78,11 @@ test.describe('redesigned dashboard wealth, progress, and header panels', () => 
 
     for (const vp of viewports) {
       await page.setViewportSize(vp)
+      if (vp.width <= 768) {
+        await expect(page.getByTestId('strip-profile-btn')).toBeVisible()
+      } else {
+        await expect(page.getByTestId('strip-profile-btn')).toHaveCount(0)
+      }
 
       for (const panel of [
         { trigger: 'dashboard-search', panel: 'dashboard-panel-search' },
