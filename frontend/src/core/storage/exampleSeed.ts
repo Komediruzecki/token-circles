@@ -200,37 +200,191 @@ export const DEMO_SUBSCRIPTIONS: Record<
     { name: 'Amazon Prime', amount: 8.99, dueDay: 11, notes: 'Prime membership' },
     { name: 'iCloud+', amount: 9.99, dueDay: 22, notes: '2TB family storage' },
     { name: 'Xbox Game Pass', amount: 14.99, dueDay: 6, notes: 'Ultimate tier' },
-    { name: 'GitHub', amount: 10, dueDay: 9, notes: 'Copilot Pro' },
+    { name: 'GitHub Copilot', amount: 10, dueDay: 9, notes: 'Pro plan' },
     { name: 'Dropbox', amount: 11.99, dueDay: 24, notes: 'Plus 2TB' },
-    { name: 'Discord', amount: 9.99, dueDay: 19, notes: 'Nitro' },
+    { name: 'Discord Nitro', amount: 9.99, dueDay: 19, notes: 'Monthly plan' },
   ],
 }
 
 /**
- * Who each bill is paid to, all invented: a subscription is paid to its brand, so it keeps its
- * name. The rent goes to each tier's own landlord.
+ * Who each bill is paid to, all invented. A subscription is paid to its brand, and the rent or
+ * mortgage bill is named for its landlord or bank, so each keeps its name. The subscription scan
+ * knows a payment is tracked by its bill's name: a rent bill named "Rent Payment" beside rows paid
+ * to the landlord would be offered as a new regular payment.
  */
 const BILL_PAYEES: Record<string, string> = {
-  'Mortgage Payment': 'Harbourline Bank',
   'Electricity Bill': 'Voltara Energy',
   'Natural Gas': 'Gasmora Supply',
   'Internet Service': 'Fibrenta Internet',
-  'Phone Plan': 'Tellora Mobile',
+  'Mobile plan': 'Tellora Mobile',
   'Car Insurance': 'Ardena Motor Insurance',
   'Health Insurance': 'Medisfera Health',
   'Contents insurance': 'Kuterra Home Insurance',
   'Home insurance': 'Kuterra Home Insurance',
   'Car registration': 'Vehicle Registration Office',
 }
-const LANDLORDS: Record<ExampleTier, string> = {
-  low: 'Lindgrove Lettings',
-  mid: 'Kestrel Lane Rentals',
-  high: 'Harbourline Bank',
+
+function payeeOf(bill: { name: string }): string {
+  return BILL_PAYEES[bill.name] ?? bill.name
 }
 
-function payeeOf(tier: ExampleTier, bill: { name: string }): string {
-  if (bill.name === 'Rent Payment') return LANDLORDS[tier]
-  return BILL_PAYEES[bill.name] ?? bill.name
+/**
+ * How a card statement writes each subscription's charge, as the import reads it. A brand bill gets
+ * one charge a month for the last 24 months, on its due day.
+ */
+const BANK_TEXT: Record<string, string> = {
+  Netflix: 'NETFLIX.COM AMSTERDAM',
+  Spotify: 'Spotify P2C4E8B1A',
+  'iCloud+': 'APPLE.COM/BILL ICLOUD',
+  'Disney+': 'DISNEYPLUS',
+  'Amazon Prime': 'AMAZON PRIME*2K8',
+  'YouTube Premium': 'YOUTUBEPREMIUM GOOGLE',
+  'Google One': 'GOOGLE *Google One',
+  'HBO Max': 'HBOMAX.COM',
+  'Xbox Game Pass': 'XBOX GAME PASS ULTIMATE',
+  'GitHub Copilot': 'GITHUB COPILOT PRO',
+  Dropbox: 'DROPBOX*PLUS 2TB',
+  'Discord Nitro': 'DISCORD* NITRO',
+}
+const CHARGE_MONTHS = 24
+
+/** A plan a profile pays for with no bill yet: what the subscription scan finds. */
+interface ScanFind {
+  payee: string
+  text: string
+  amount: number
+  category: string
+  day: number
+  /** Monthly charges, this month's (if its day has come) counted. */
+  months?: number
+  /** A yearly plan: how many months ago it was last charged, charged a year before that too. */
+  yearlyMonthsAgo?: number
+}
+
+/**
+ * Each tier's untracked plans, all names invented apart from the brands. The gym, the swim school
+ * and the tennis club carry no brand name, so the scan finds them as regular payments.
+ */
+const SCAN_FINDS: Record<ExampleTier, ScanFind[]> = {
+  low: [
+    {
+      payee: 'Nintendo',
+      text: 'NINTENDO *ONLINE',
+      amount: 3.99,
+      category: 'Subscriptions',
+      day: 12,
+      months: 10,
+    },
+    {
+      payee: 'IRONLEAF GYM ZAGREB',
+      text: 'IRONLEAF GYM ZAGREB',
+      amount: 24.9,
+      category: 'Entertainment',
+      day: 3,
+      months: 18,
+    },
+  ],
+  mid: [
+    {
+      payee: 'Audible',
+      text: 'AUDIBLE*M3K9',
+      amount: 9.95,
+      category: 'Subscriptions',
+      day: 18,
+      months: 9,
+    },
+    {
+      payee: 'Microsoft',
+      text: 'MICROSOFT*365 FAMILY',
+      amount: 99.99,
+      category: 'Subscriptions',
+      day: 7,
+      yearlyMonthsAgo: 5,
+    },
+    {
+      payee: 'Little Otters Swim School',
+      text: 'LITTLE OTTERS SWIM SCHOOL',
+      amount: 38,
+      category: 'Education',
+      day: 4,
+      months: 14,
+    },
+  ],
+  high: [
+    {
+      payee: 'Adobe',
+      text: 'ADOBE *CREATIVE CLOUD',
+      amount: 59.99,
+      category: 'Subscriptions',
+      day: 13,
+      months: 20,
+    },
+    {
+      payee: 'OpenAI',
+      text: 'OPENAI *CHATGPT SUBSCR',
+      amount: 22,
+      category: 'Subscriptions',
+      day: 25,
+      months: 11,
+    },
+    {
+      payee: 'Pinewood Tennis Club',
+      text: 'PINEWOOD TENNIS CLUB',
+      amount: 45,
+      category: 'Entertainment',
+      day: 2,
+      months: 16,
+    },
+  ],
+}
+
+/** Mid's Netflix went up from 13.99 six months ago: the scan reads the price it is now. */
+const PRICE_BEFORE: Partial<
+  Record<ExampleTier, Record<string, { amount: number; months: number }>>
+> = {
+  mid: { Netflix: { amount: 13.99, months: 6 } },
+}
+
+/** The card charges of `monthsBack` months before this one: tracked brands, then the finds. */
+function subscriptionCharges(
+  tier: ExampleTier,
+  bills: PlannedBill[],
+  monthsBack: number,
+  lastDay: number
+): Array<{ category: string; description: string; amount: number; day: number; payee: string }> {
+  const out: Array<{
+    category: string
+    description: string
+    amount: number
+    day: number
+    payee: string
+  }> = []
+  if (monthsBack >= CHARGE_MONTHS) return out
+  for (const bill of bills) {
+    const text = BANK_TEXT[bill.name]
+    if (!text || bill.frequency !== 'monthly') continue
+    const day = Number(bill.due_date.slice(8, 10))
+    if (day > lastDay) continue
+    const before = PRICE_BEFORE[tier]?.[bill.name]
+    const amount = before && monthsBack >= before.months ? before.amount : bill.amount
+    out.push({ category: bill.category, description: text, amount, day, payee: bill.payee })
+  }
+  for (const find of SCAN_FINDS[tier]) {
+    if (find.day > lastDay) continue
+    const charged =
+      find.months !== undefined
+        ? monthsBack < find.months
+        : monthsBack === find.yearlyMonthsAgo || monthsBack === find.yearlyMonthsAgo! + 12
+    if (!charged) continue
+    out.push({
+      category: find.category,
+      description: find.text,
+      amount: find.amount,
+      day: find.day,
+      payee: find.payee,
+    })
+  }
+  return out
 }
 
 /** A recurring bill as a tier lists it: its day of the month, or its date for a yearly one. */
@@ -294,7 +448,7 @@ const TIERS: TierSpec[] = [
     ],
     bills: [
       {
-        name: 'Rent Payment',
+        name: 'Lindgrove Lettings',
         amount: 875,
         dueDay: 1,
         notes: 'Monthly rent',
@@ -308,7 +462,7 @@ const TIERS: TierSpec[] = [
         category: 'Utilities',
       },
       {
-        name: 'Phone Plan',
+        name: 'Mobile plan',
         amount: 35,
         dueDay: 5,
         notes: 'Mobile phone',
@@ -351,7 +505,7 @@ const TIERS: TierSpec[] = [
     ],
     bills: [
       {
-        name: 'Rent Payment',
+        name: 'Kestrel Lane Rentals',
         amount: 1650,
         dueDay: 1,
         notes: 'Monthly rent',
@@ -461,7 +615,7 @@ const TIERS: TierSpec[] = [
     ],
     bills: [
       {
-        name: 'Mortgage Payment',
+        name: 'Harbourline Bank',
         amount: 3360,
         dueDay: 1,
         notes: 'Monthly mortgage',
@@ -749,7 +903,7 @@ function planBills(spec: TierSpec, today: Date): PlannedBill[] {
       const lastPaid = new Date(due.getFullYear() - 1, due.getMonth(), due.getDate())
       return {
         name: bill.name,
-        payee: payeeOf(spec.tier, bill),
+        payee: payeeOf(bill),
         amount: bill.amount,
         category: bill.category,
         frequency: 'yearly',
@@ -762,7 +916,7 @@ function planBills(spec: TierSpec, today: Date): PlannedBill[] {
     const paidThisMonth = bill.dueDay <= todayDay
     return {
       name: bill.name,
-      payee: payeeOf(spec.tier, bill),
+      payee: payeeOf(bill),
       amount: bill.amount,
       category: bill.category,
       frequency: 'monthly',
@@ -976,13 +1130,14 @@ export function planExampleProfile(
       )
       // The rent or mortgage is the housing bill's payment, every month.
       const housingRow = spending.find((r) => r.category === 'Housing')
-      if (housingRow) housingRow.payee = payeeOf(spec.tier, housingBill)
+      if (housingRow) housingRow.payee = payeeOf(housingBill)
 
       // This month's bills that fell due by today were paid on their day, out of what their
       // category spends this month.
       if (isThisMonth) {
         for (const bill of bills) {
           if (bill.category === 'Housing' || bill.frequency !== 'monthly') continue
+          if (BANK_TEXT[bill.name]) continue
           if (!bill.last_paid_date.startsWith(monthStr)) continue
           takeFrom(spending, bill.category, bill.amount)
           spending.push({
@@ -992,6 +1147,21 @@ export function planExampleProfile(
             day: Number(bill.last_paid_date.slice(8, 10)),
             payee: bill.payee,
           })
+        }
+      }
+
+      // The last 24 months pay each subscription by card, out of the month's Subscriptions share;
+      // what that share has left goes to Shopping, so the month spends what it did.
+      const monthsBack = (endYear - year) * 12 + (endMonth - month0)
+      const charges = subscriptionCharges(spec.tier, bills, monthsBack, lastDay)
+      if (charges.length > 0) {
+        for (const charge of charges) takeFrom(spending, 'Subscriptions', charge.amount)
+        spending.push(...charges)
+        const share = spending.find((r) => r.category === 'Subscriptions' && !('payee' in r))
+        const shopping = spending.find((r) => r.category === 'Shopping' && !('payee' in r))
+        if (share && shopping) {
+          shopping.amount = cents(shopping.amount + share.amount)
+          share.amount = 0
         }
       }
 
