@@ -64,13 +64,16 @@ function respond(url: string): unknown {
     case '/api/profiles':
       return [{ id: 1, name: 'Me' }]
     case '/api/categories':
-      return [{ id: 1, name: 'Groceries', type: 'expense', color: '#ef4444', icon: null }]
+      return [
+        { id: 1, name: 'Groceries', type: 'expense', color: '#ef4444', icon: null, profile_id: 1 },
+      ]
     case '/api/budgets/zero-based':
       // One expense category with no limit yet, so Budgets lists a row whose limit can be set.
       return {
         allocations: [
           {
             category_id: 1,
+            profile_id: 1,
             category_name: 'Groceries',
             category_color: '#ef4444',
             amount: 0,
@@ -592,6 +595,7 @@ const OWN_WRITES: OwnWrite[] = [
     helper: 'apiPut',
     method: 'PUT',
     url: '/api/categories/1',
+    row: { profileId: 1 },
   },
   {
     does: 'deletes a category',
@@ -604,6 +608,7 @@ const OWN_WRITES: OwnWrite[] = [
     helper: 'apiDelete',
     method: 'DELETE',
     url: '/api/categories/1',
+    row: { profileId: 1 },
   },
   {
     // A colour is picked in the category dialog and saved with it.
@@ -622,6 +627,7 @@ const OWN_WRITES: OwnWrite[] = [
     helper: 'apiPut',
     method: 'PUT',
     url: '/api/categories/1',
+    row: { profileId: 1 },
   },
   {
     // A category's monthly limit is set on Budgets; the Categories card's "Set budget" goes there.
@@ -640,6 +646,7 @@ const OWN_WRITES: OwnWrite[] = [
     helper: 'apiPost',
     method: 'POST',
     url: expect.stringMatching(/^\/api\/budgets\/allocate\?month=\d{4}-\d{2}$/),
+    row: { profileId: 1 },
   },
   {
     does: 'edits a loan',
@@ -778,6 +785,7 @@ const OWN_WRITES: OwnWrite[] = [
     helper: 'apiPut',
     method: 'PUT',
     url: '/api/savings-goals/1',
+    row: { profileId: 1 },
   },
   {
     does: 'puts money towards a goal',
@@ -792,6 +800,7 @@ const OWN_WRITES: OwnWrite[] = [
     helper: 'apiPost',
     method: 'POST',
     url: '/api/savings-goals/1/contribute',
+    row: { profileId: 1 },
   },
   {
     does: 'deletes a goal',
@@ -803,6 +812,7 @@ const OWN_WRITES: OwnWrite[] = [
     helper: 'apiDelete',
     method: 'DELETE',
     url: '/api/savings-goals/1',
+    row: { profileId: 1 },
   },
   {
     does: 'edits a bill',

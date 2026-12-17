@@ -9,6 +9,36 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
+### A change to a goal, a category or a budget goes to the profile that owns it
+
+- **Each change names the row's profile** (#843's `RowRequest`): the goal editor's save and Add
+  funds (`goalForm.ts`) and its delete (`GoalsRedesign.tsx`); the category editor's save and its
+  person-rows count (`categoryForm.ts`) and its delete (`CategoriesRedesign.tsx`); a budget's
+  limit, rollover and Allocate (`BudgetsRedesign.tsx`, `budgetForm.ts` `profileOf`). Before, each
+  went to the active profile, and another profile's row answered 404 or was refused at
+  `category_id`.
+- **Local-first resolves it strictly** (`handlers/goals.ts`, `handlers/categories.ts`,
+  `handlers/budgets.ts`, `localApiRouter.ts`): goal update, contribute and delete; category read,
+  person-rows, update and delete; budget update, delete, rollover and allocate use
+  `rowWriteProfileId` and answer 403 `PROFILE_GONE_REFUSAL` for a profile that is gone. Their
+  category and parent checks, and a goal's progress recount, use the row's profile. The Worker
+  needed no change: `getProfileId` already authorizes the profile the request names.
+- **`/api/budgets/zero-based` rows carry `profile_id`** on both runtimes, so the Budgets page knows
+  whose each category and budget is.
+- **Read-only per row and whose it is**: `<Writable profileId>` and `rowIsReadOnly` gate goal
+  cards, category rows and their editor's Delete, and budget limits and rollover;
+  `ProfileOwnerBadge` shows on each while the rows span profiles, and in the goal and category
+  editors' titles and the limit sheet. The goal editor's category select offers the goal's
+  profile's categories; Allocate offers only writable categories and names each one's profile.
+- **Tests**: contract scenarios on both runtimes in `shared/contract/scenarios/goals.ts`,
+  `categories.ts` and `budgets.ts` (the owner's row changes, its twin of the same name does not,
+  the same request named as the active profile finds nothing, a deleted profile is refused);
+  `worker/test/goals-categories-budgets-owner-profile.test.ts` (each share level, a share narrowed
+  or a member removed while an editor is open, the profile deleted, the row deleted);
+  `frontend/src/features/__tests__/goalsCategoriesBudgetsOwnerProfile.test.tsx` (the three pages on
+  the real local-first router); and `householdRowsOtherPages.test.tsx`, which holds Loans to
+  opening another profile's loan read-only, and Accounts and People to the active profile.
+
 ### Bills: payments are records, and Mark paid links a charge or records "Paid outside the app"
 
 - **`bill_payments` and `bill_match_decisions`** (`worker/migrations/0054_bill_payments.sql`,
