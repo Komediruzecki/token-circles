@@ -308,6 +308,12 @@ row on the Subscriptions tab, Refresh Prices beside the Holdings heading.
 - **"Add transaction" has one place:** the last chip, straight left of the button, on every page
   with a fan. The page's own adds come first, the first of them lit.
 - **Three chips at most:** a page offers two adds of its own, and "Add transaction".
+- **On a narrow phone the fan stands in a column.** When a label would not fit left of the button
+  with 12 px to spare (Add transaction does not at 360 px), the chips stand in a column straight
+  above the button instead, in the same order, Add transaction nearest the button, with no orbit
+  line. Every label then has the screen's width and none ends in an ellipsis. A 390 px phone and
+  the desktop keep the quarter orbit. The rule is `fanLayout` in
+  `frontend/src/components/OrbitAdd/orbitAddGeometry.ts`.
 - **Labels start with a verb** and name the thing: "Add bill", "Add subscription", "Add holding".
   Sentence case, no ellipsis.
 - **Keys:** N does what a press does, T opens the quick entry from any page, and in the fan the
@@ -471,6 +477,31 @@ Today across the Dashboard and the 14 redesigned pages (Target on remaining lega
 - Redesigned pages (Dashboard, Accounts, Budgets, Categories, Bills, Portfolio, Goals, Retirement,
   Analytics, Counterparties, and the three Calculators) draw their charts in flat SVG from the
   theme's tokens, with tooltips in HTML. Chart.js remains only on legacy/report surfaces.
+- **No label covers another (Today).** Labels on a chart are placed by
+  `frontend/src/components/charts/labelLayout.ts`, most important first: on Retirement the end
+  value, then the lifestyle targets, then the crossing tags, then +3% and -3%. Each label tries a
+  short list of places and may slide; it must stay clear of every placed label and every marker
+  dot, and a place clear of the lines is preferred. A label moved away from its point gets a thin
+  leader back to it. A label with no room at all goes to a legend under the plot, never silently
+  away. The Dashboard's bills line follows the same rule with its own layout
+  (`subscriptionLineLayout.ts`): a callout stays within 24 px of its node, on its own side, then
+  the other, then a second row.
+- **A chart fills its card (Today).** `frontend/src/components/charts/chartBox.ts` measures the
+  chart's box and draws 1 SVG unit per CSS px at the height the card gives it, within limits: 39 to
+  95% of the width, 220 to 560 px, on wider cards; 85 to 105%, 220 to 420 px, below 460 px. Text on
+  a chart is never under 12 px as drawn: a drawing that scales down sets its small text larger in
+  units to match.
+- **Lifestyle colours (Today).** `--chart-lifestyle-1` to `--chart-lifestyle-4`, in both themes,
+  colour the Retirement lifestyles in order and repeat from the first after four. Each reads at
+  least 4.5:1 as text on the card and on `--bg-secondary`, and none is `--primary`, which stays the
+  projection's line. A test holds the floor.
+- **Retirement's lifestyle labels (Today).** Each lifestyle draws its target as a dashed line in
+  its colour, named on the line with its target ("Cosy · €450k"). Where the projection reaches it,
+  a dot on the line, a drop line and a tag edged in its colour: "Age 60 · Cosy" on wider charts,
+  "Age 60" on a phone. Tags stack rather than overlap. The lifestyle rows carry a swatch in the same
+  colour, and the sentence above the chart says when each target is reached, or which stay out of
+  reach through the end year. Simple mode charts the first two lifestyles; Advanced charts all of
+  them.
 
 ## 10. States
 
@@ -552,3 +583,9 @@ None of these appear in the app, on the about site or in a film:
 | 2026-12-13 | The Sankey leaves the Dashboard and the budget radar is hidden                                               | With two categories the Sankey spent two thirds of a row on three numbers; the radar's sweep loops                                              |
 | 2026-12-13 | Levels and points stay in mockups                                                                            | A level drawn for a real profile is a figure the app did not work out                                                                           |
 | 2026-12-15 | Redesign gate removed; Orbit rail, OrbitAdd, type v2, and all 14 redesigned pages ship by default            | Every build (dev, preview, production) runs one navigation, one type stack, and one page set; legacy page files queued for follow-up removal    |
+| 2026-12-17 | Four lifestyle colour tokens, repeating after four                                                           | The old planner coloured each lifestyle; new tokens keep 4.5:1 as text on both surfaces in both themes                                          |
+| 2026-12-17 | Simple mode charts the first two lifestyles                                                                  | Simple mode shows two lifestyles in its pair; Advanced, where more are entered, charts all                                                      |
+| 2026-12-17 | A chart label with no room goes to a legend under the plot                                                   | Dropping it would hide a target or a value without saying so                                                                                    |
+| 2026-12-17 | A bills-line callout with no room is cut narrower, then left off                                             | Its node still names the charge in its label and its list; when the pills do not fit either, they drop their totals                             |
+| 2026-12-17 | Chart text that scales down is set larger in units                                                           | A drawing shown narrower than its viewBox drew 12 px text at 8.9 to 11.6 px                                                                     |
+| 2026-12-17 | On a narrow phone the add fan stands its chips in a column                                                   | Wrapping labels to two lines would not help: "transaction" alone needs about 74 px, all the room left of the button at 360 px                   |
