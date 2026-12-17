@@ -107,6 +107,20 @@ export interface PlannedGoal {
   current_amount: number
   deadline: string | null
   notes: string
+  monthly_contribution: number
+  tracking_start_date: string
+}
+
+/** A goal as a tier lists it: its pace, and how many months ago it started being tracked. */
+interface GoalSpec {
+  name: string
+  target_amount: number
+  current_amount: number
+  notes: string
+  monthly_contribution: number
+  trackedMonths: number
+  /** A dated goal: the month and day it is due, next year. */
+  dueNextYear?: string
 }
 
 export interface PlannedLoan {
@@ -137,8 +151,20 @@ export interface ExamplePlan {
   loans: PlannedLoan[]
   holdings: PlannedHolding[]
   people: PlannedPerson[]
+  /** The Retirement page's plan, stored under `retirement_settings:<profileId>`. */
+  retirement: RetirementPlan
   /** The emergency fund plan: the monthly spending it covers. */
   monthlyExpenses: number
+}
+
+/**
+ * What the Retirement page saves for a profile: the person's birth month, what they put away each
+ * month, and the lifestyles it projects. Everything else it derives from the profile's rows.
+ */
+export interface RetirementPlan {
+  birthMonth: string
+  monthlyContribution: number
+  lifestyles: Array<{ id: string; label: string; monthlySpendToday: number }>
 }
 
 /** A pseudo-random but deterministic whole number from `min` to `max`, from a seed. */
@@ -426,9 +452,10 @@ interface TierSpec {
   insuranceDescription: string
   accounts: AccountSpec[]
   bills: BillSpec[]
-  goals: PlannedGoal[]
+  goals: GoalSpec[]
   loans: PlannedLoan[]
   holdings: PlannedHolding[]
+  retirement: RetirementPlan
 }
 
 const TIERS: TierSpec[] = [
@@ -483,11 +510,17 @@ const TIERS: TierSpec[] = [
         name: 'Emergency Fund',
         target_amount: 3000,
         current_amount: 500,
-        deadline: null,
         notes: 'Get started',
+        monthly_contribution: 50,
+        trackedMonths: 10,
       },
     ],
     loans: [],
+    retirement: {
+      birthMonth: '1998-04',
+      monthlyContribution: 100,
+      lifestyles: [{ id: 'city', label: 'Stay in the city', monthlySpendToday: 2200 }],
+    },
     holdings: [],
   },
   {
@@ -563,8 +596,9 @@ const TIERS: TierSpec[] = [
         name: 'Emergency Fund',
         target_amount: 10000,
         current_amount: 4000,
-        deadline: null,
         notes: 'Safety net',
+        monthly_contribution: 400,
+        trackedMonths: 10,
       },
     ],
     loans: [
@@ -576,6 +610,11 @@ const TIERS: TierSpec[] = [
         term_months: 60,
       },
     ],
+    retirement: {
+      birthMonth: '1989-09',
+      monthlyContribution: 600,
+      lifestyles: [{ id: 'city', label: 'Stay in the city', monthlySpendToday: 3800 }],
+    },
     holdings: [
       {
         ticker: 'VWCE.DE',
@@ -695,15 +734,18 @@ const TIERS: TierSpec[] = [
         name: 'Emergency Fund',
         target_amount: 30000,
         current_amount: 18000,
-        deadline: null,
         notes: '6 months expenses',
+        monthly_contribution: 1000,
+        trackedMonths: 18,
       },
       {
         name: 'Vacation',
         target_amount: 5000,
         current_amount: 2500,
-        deadline: null,
         notes: 'Summer trip',
+        monthly_contribution: 400,
+        trackedMonths: 6,
+        dueNextYear: '06-30',
       },
     ],
     loans: [
@@ -729,6 +771,14 @@ const TIERS: TierSpec[] = [
         term_months: 48,
       },
     ],
+    retirement: {
+      birthMonth: '1981-02',
+      monthlyContribution: 2000,
+      lifestyles: [
+        { id: 'city', label: 'Stay in the city', monthlySpendToday: 6500 },
+        { id: 'sea', label: 'Retire by the sea', monthlySpendToday: 4800 },
+      ],
+    },
     holdings: [
       {
         ticker: 'AAPL',
@@ -1059,6 +1109,82 @@ function planAccounts(
   return { accounts, anchors }
 }
 
+/** A balance check on Checking: its day, and how far the bank's balance was from the rows. */
+interface CheckSpec {
+  date: string
+  drift: number
+  note: string
+  accepted: boolean
+}
+
+/**
+ * The balance checks each tier has made on Checking, after the opening twelve months back:
+ * - Low checked at the end of last month and it matched, so that period counts as checked.
+ * - Mid did the same, then checked three days ago and the bank had 23.60 less than the rows
+ *   (cash at the market, not entered yet): that check waits under Balance checks.
+ * - High's check at the end of last month was 6.10 short, a card fee nobody entered, and High
+ *   accepted the difference.
+ * In the first three days of a month the end-of-month checks move a month back, so Mid's waiting
+ * check still comes after its counted one.
+ */
+function checksOf(tier: ExampleTier, today: Date): CheckSpec[] {
+  const back = today.getDate() <= 3 ? 1 : 0
+  const monthEnd = localDay(new Date(today.getFullYear(), today.getMonth() - back, 0))
+  if (tier === 'low') return [{ date: monthEnd, drift: 0, note: '', accepted: false }]
+  if (tier === 'mid') {
+    return [
+      { date: monthEnd, drift: 0, note: '', accepted: false },
+      { date: localDay(addDays(today, -3)), drift: -23.6, note: '', accepted: false },
+    ]
+  }
+  return [{ date: monthEnd, drift: -6.1, note: 'Card fee nobody entered', accepted: true }]
+}
+
+/**
+ * Writes each check as the Balance checks page saves one: the balance the bank showed, the drift
+ * from the rows since the anchor before it, and how many rows that period counted. Checking's
+ * balance is then the last check plus the rows after it.
+ */
+function planChecks(
+  tier: ExampleTier,
+  accounts: PlannedAccount[],
+  anchors: PlannedAnchor[],
+  rows: PlannedTransaction[],
+  today: Date
+): void {
+  const account = accounts.find((a) => a.key === 'checking')!
+  const opening = anchors.find((a) => a.account === 'checking')!
+  const effects = rows
+    .flatMap((row) => effectsOf(row).map((e) => ({ ...e, date: row.date })))
+    .filter((e) => e.account === 'checking')
+  const sumBetween = (from: string, to: string) => {
+    const inside = effects.filter((e) => e.date > from && e.date <= to)
+    return { delta: inside.reduce((sum, e) => sum + e.delta, 0), count: inside.length }
+  }
+  let previous = opening
+  for (const check of checksOf(tier, today)) {
+    const period = sumBetween(previous.as_of_date, check.date)
+    const computed = cents(previous.balance + period.delta)
+    const anchor: PlannedAnchor = {
+      account: 'checking',
+      as_of_date: check.date,
+      balance: cents(computed + check.drift),
+      source: 'you',
+      note: check.note,
+      drift_at_save: check.drift,
+      rows_at_save: period.count,
+      rows_from: previous.as_of_date,
+      accepted_at: check.accepted
+        ? `${localDay(addDays(new Date(`${check.date}T12:00:00`), 1))}T18:00:00.000Z`
+        : null,
+    }
+    anchors.push(anchor)
+    previous = anchor
+  }
+  const last = anchors.filter((a) => a.account === 'checking').at(-1)!
+  account.balance = cents(last.balance + sumBetween(last.as_of_date, '9999-12-31').delta)
+}
+
 /**
  * What one profile's own plan does not draw month by month: the People page's rows and the
  * household's transfers. `spending` counts as spending and is taken out of its month's rows, so
@@ -1209,6 +1335,7 @@ export function planExampleProfile(
 
   transactions.push(...extras.ledger)
   const { accounts, anchors } = planAccounts(spec, transactions, opening)
+  planChecks(spec.tier, accounts, anchors, transactions, today)
   return {
     tier: spec.tier,
     name: spec.name,
@@ -1217,7 +1344,16 @@ export function planExampleProfile(
     transactions,
     bills,
     budgets: planBudgets(transactions, housingBill.amount, today),
-    goals: spec.goals,
+    goals: spec.goals.map((goal) => ({
+      name: goal.name,
+      target_amount: goal.target_amount,
+      current_amount: goal.current_amount,
+      deadline: goal.dueNextYear ? `${endYear + 1}-${goal.dueNextYear}` : null,
+      notes: goal.notes,
+      monthly_contribution: goal.monthly_contribution,
+      tracking_start_date: localDay(new Date(endYear, endMonth - goal.trackedMonths, 1)),
+    })),
+    retirement: spec.retirement,
     loans: spec.loans,
     holdings: spec.holdings,
     people: extras.people,

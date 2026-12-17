@@ -229,7 +229,7 @@ describe('whether the account holds anything the switch would leave behind', () 
 describe('the choice over the examples', () => {
   it('says what goes, and what stays', () => {
     expect(examplesChoiceNote('remove', [...EXAMPLE_PROFILE_NAMES])).toBe(
-      'Deletes Example Low Income, Example Mid Income and Example High Income and everything in them: accounts, transactions, bills, budgets and people.'
+      'Deletes Example Low Income, Example Mid Income and Example High Income and everything in them: accounts, transactions, bills, budgets, people and balance checks.'
     )
     expect(examplesChoiceNote('keep', [...EXAMPLE_PROFILE_NAMES])).toBe(
       'They stay in the profile switcher, beside your new space.'
