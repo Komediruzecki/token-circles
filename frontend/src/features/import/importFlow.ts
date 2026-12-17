@@ -9,7 +9,7 @@
  * called inside a component (it creates memos owned by the caller).
  */
 
-import { createMemo, createSignal } from 'solid-js'
+import { createEffect, createMemo, createSignal, on, onCleanup } from 'solid-js'
 import { createStore, reconcile } from 'solid-js/store'
 import { plannerRulesOf } from '../../../../shared/bankImport/rulesSpec'
 import { classifyCategory } from '../../../../shared/categoryClassifier'
@@ -541,6 +541,9 @@ const nextPaint = () =>
     setTimeout(done, 120)
   })
 
+/** How long the New count waits after a tick or a date change before it asks the dry run. */
+export const NEW_ROWS_DEBOUNCE_MS = 250
+
 export function createImportFlow(opts: ImportFlowOptions = {}) {
   const [activeImportTab, setActiveImportTab] = createSignal<ImportTab>(
     opts.initialTab ?? 'google-sheets'
@@ -772,6 +775,25 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
   // Which subset of rows the preview table shows. A view-only filter — it never
   // changes which rows import or which are selected, only what's paginated/displayed.
   const [previewFilter, setPreviewFilter] = createSignal<PreviewFilter>('all')
+  // The rows the import adds, for the New filter and the import's button: what a dry run of
+  // exactly the rows it sends inserts (countNewRows, below). The dry run of every row cannot say
+  // it: unticking a row the app already holds, or one side of a linked move, changes what the
+  // other rows do, one for one. Null until the first answer for this preview.
+  const [newRowIndices, setNewRowIndices] = createSignal<number[]>([])
+  const [newRowCount, setNewRowCount] = createSignal<number | null>(null)
+  // The rows sent would still be linked into transfers, book pending ones or wait at a balance
+  // check, so an import with no new rows still changes something.
+  const [sendOtherChanges, setSendOtherChanges] = createSignal(false)
+  // A recount is on its way (debounced, or asked and not answered yet).
+  const [countingNewRows, setCountingNewRows] = createSignal(false)
+  // The dry run of every row has answered (invalid rows are unticked by then), and how many times:
+  // a new answer is a new preview, which is counted again.
+  const [previewSettled, setPreviewSettled] = createSignal(false)
+  const [previewVersion, setPreviewVersion] = createSignal(0)
+  // Each send set counted, so an answer for an older one is dropped; and the send set the last
+  // answer was for, so a send set that comes back to it is not asked again.
+  let newRowsAsked = 0
+  let countedKey: string | null = null
 
   // Loading/error
   const [loading, setLoading] = createSignal(false)
@@ -1131,6 +1153,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
     const rows = currentRows()
     if (rows.length === 0) return
     setResultMessage(null)
+    forgetNewRows()
     setActiveStep('preview')
     // Bank imports precompute duplicates from the RAW statement rows (per-second
     // timestamps / balance intact), so two distinct same-day transactions aren't
@@ -1180,6 +1203,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
   // dedup pass will skip because they already exist — so a re-import of the
   // same statement reads "nothing new here", not a silent 0.
   const fetchDryRunPreview = async () => {
+    setPreviewSettled(false)
     setExistingDuplicates(null)
     setExistingDuplicateIndices([])
     setPreviewIssues([])
@@ -1268,6 +1292,9 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
       setNewAccounts([])
       setExistingDuplicates(null)
       setPreviewValidationIssues([])
+    } finally {
+      setPreviewVersion((version) => version + 1)
+      setPreviewSettled(true)
     }
   }
 
@@ -1312,6 +1339,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
 
   const resetForm = () => {
     setActiveStep('upload')
+    forgetNewRows()
     setUploadResult(null)
     setUploadedFile(null)
     setSheetResult(null)
@@ -2461,6 +2489,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
     const rowsOf = (wanted: (issue: ImportIssue) => boolean) =>
       issues.filter(wanted).flatMap((issue) => issue.rows)
     return {
+      new: newRowIndices(),
       waiting: [...invalidRowSet()],
       'read-differently': rowsOf((issue) => issue.group === 'read_differently'),
       mirrored: rowsOf((issue) => issue.kind === 'mirrored_move'),
@@ -2522,6 +2551,151 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
     }
   }
 
+  /**
+   * The rows an import sends, by index into the source's rows: the ticked ones for 'selected',
+   * every row for 'all' (Sync), and for 'new' every row but a bank statement's copies of its own
+   * rows (repeatsAreCopies). Rows outside the date range are left out. Rows already in the app are
+   * skipped by the import itself, whatever the mode.
+   */
+  const rowsToSend = (mode: 'all' | 'new' | 'selected') => {
+    const allRows = currentRows()
+    let sent = allRows.map((_, i) => i)
+    if (mode === 'selected') {
+      const picked = selectedRows()
+      sent = sent.filter((i) => picked.has(i))
+    }
+    let repeatsLeftOut = 0
+    if (mode === 'new' && repeatsAreCopies() && duplicateIndices().length > 0) {
+      const dupSet = duplicateSet()
+      const before = sent.length
+      sent = sent.filter((i) => !dupSet.has(i))
+      repeatsLeftOut = before - sent.length
+    }
+    let dateSkipped = 0
+    const dateIdx = columnMapping().date
+    if (dateIdx !== undefined && (importStartDate() || importEndDate())) {
+      sent = sent.filter((i) => {
+        const out = isDateOutOfRange(allRows[i][dateIdx])
+        if (out) dateSkipped++
+        return !out
+      })
+    }
+    return { sent, repeatsLeftOut, dateSkipped }
+  }
+
+  /**
+   * What an import of the rows `sent` posts, by index into the source's rows. The import and the
+   * dry run that counts its new rows both send it, so the count is of the import that follows.
+   */
+  const importBody = (sent: readonly number[]) => {
+    const allRows = currentRows()
+    const identities = rowIdentities()
+    return {
+      rows: sent.map((i) => allRows[i]),
+      ...withIdentities({
+        sourceRows: identities.sourceRows && sent.map((i) => identities.sourceRows![i]),
+        occurrences: sent.map((i) => identities.occurrences[i] ?? null),
+        statementAccounts:
+          identities.statementAccounts && sent.map((i) => identities.statementAccounts![i] ?? ''),
+        statementBanks:
+          identities.statementBanks && sent.map((i) => identities.statementBanks![i] ?? ''),
+      }),
+      mapping: columnMapping(),
+      categoryTypes: categoryTypes(),
+      pickedCategoryTypes: [...pickedTypes()],
+      accountTypes: accountTypes(),
+      accountBalances: accountBalances(),
+      accountBalanceDates: accountBalanceDates(),
+      // Currency for any accounts this import creates: the user's base currency
+      // (Settings; EUR by default) instead of a hard-coded USD.
+      defaultCurrency: getLocalCurrency(),
+      handling: importHandling(),
+      source: importSource(),
+      // Only gate category creation when the preview surfaced new categories to
+      // confirm; otherwise omit the field to keep auto-create-all (B5 backward-compat).
+      ...(newCategories().length > 0 ? { approvedCategories: [...approvedCategories()] } : {}),
+    }
+  }
+
+  /** A new preview, or none: nothing counted yet. */
+  function forgetNewRows() {
+    newRowsAsked++
+    countedKey = null
+    setNewRowIndices([])
+    setNewRowCount(null)
+    setSendOtherChanges(false)
+    setCountingNewRows(false)
+  }
+
+  // What the import would send now, as a key: the ticked rows inside the date range, the
+  // categories approved and the preview they belong to. Null while there is no settled preview.
+  const sendKey = createMemo<string | null>(() => {
+    if (activeStep() !== 'preview' || !previewSettled()) return null
+    const { sent } = rowsToSend('selected')
+    const approved = newCategories().length > 0 ? [...approvedCategories()].sort() : []
+    return JSON.stringify([previewVersion(), sent, approved])
+  })
+
+  /**
+   * Ask the import's dry run what an import of the rows it would send now inserts, and keep it as
+   * the New filter's rows. An answer that a later count has overtaken is dropped.
+   */
+  const countNewRows = async (key: string, asked: number) => {
+    const { sent } = rowsToSend('selected')
+    let indices: number[] = []
+    let others = false
+    if (sent.length > 0) {
+      try {
+        // The URL flag as well as the body's: see fetchDryRunPreview.
+        const res = await apiFetch('/api/import/execute?dry_run=1', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', ...profileHeaders() },
+          body: JSON.stringify({ ...importBody(sent), dry_run: true }),
+        })
+        const data = res.ok ? await res.json() : null
+        if (asked !== newRowsAsked) return
+        const inserted: unknown[] = Array.isArray(data?.imported_indices)
+          ? data.imported_indices
+          : []
+        indices = inserted
+          .filter((i): i is number => typeof i === 'number' && i >= 0 && i < sent.length)
+          .map((i) => sent[i])
+        const linked = Array.isArray(data?.linked_indices) ? data.linked_indices.length : 0
+        const booked = Array.isArray(data?.booked_indices) ? data.booked_indices.length : 0
+        const waiting = waitingOf(data?.waiting_at_checks)?.total ?? 0
+        others = linked + booked + waiting > 0
+      } catch {
+        if (asked !== newRowsAsked) return
+      }
+    }
+    if (asked !== newRowsAsked) return
+    countedKey = key
+    setNewRowIndices(indices)
+    setNewRowCount(indices.length)
+    setSendOtherChanges(others)
+    setCountingNewRows(false)
+  }
+
+  // Count again a moment after the ticks, the date range or the preview change.
+  createEffect(
+    on(sendKey, (key) => {
+      if (key === null) return
+      if (key === countedKey) {
+        // Back to the send set already counted: its answer stands.
+        newRowsAsked++
+        setCountingNewRows(false)
+        return
+      }
+      // Whatever is on its way is for an older send set from here on.
+      const asked = ++newRowsAsked
+      setCountingNewRows(true)
+      const timer = setTimeout(() => void countNewRows(key, asked), NEW_ROWS_DEBOUNCE_MS)
+      onCleanup(() => {
+        clearTimeout(timer)
+      })
+    })
+  )
+
   // Import execution
   const handleImport = async (mode: 'all' | 'new' | 'selected') => {
     setLoading(true)
@@ -2534,36 +2708,9 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
       })
       const mapping = columnMapping()
       const types = categoryTypes()
-
-      // Get rows to import, by index into the source's rows
       const allRows = currentRows()
-      let sent = allRows.map((_, i) => i)
-      if (mode === 'selected') {
-        sent = sent.filter((i) => selectedRows().has(i))
-      }
-
-      // "Import only new" leaves out a bank statement's copies of its own rows (repeatsAreCopies).
-      // Rows already in the app are skipped by the import itself, whatever the mode.
-      let repeatsLeftOut = 0
-      if (mode === 'new' && repeatsAreCopies() && duplicateIndices().length > 0) {
-        const dupSet = duplicateSet()
-        const before = sent.length
-        sent = sent.filter((i) => !dupSet.has(i))
-        repeatsLeftOut = before - sent.length
-      }
-
-      // Date-range filter: drop rows whose date falls outside the selected window.
-      let dateSkipped = 0
-      const dateIdx = mapping.date
-      if (dateIdx !== undefined && (importStartDate() || importEndDate())) {
-        sent = sent.filter((i) => {
-          const out = isDateOutOfRange(allRows[i][dateIdx])
-          if (out) dateSkipped++
-          return !out
-        })
-      }
-      const rowsToImport = sent.map((i) => allRows[i])
-      const identities = rowIdentities()
+      // The rows to import, by index into the source's rows.
+      const { sent, repeatsLeftOut, dateSkipped } = rowsToSend(mode)
 
       // Reuse a stable id across retries so the worker can de-dupe a re-run of the same import.
       let iid = importId()
@@ -2574,33 +2721,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
       const response = await apiFetch('/api/import/execute', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...profileHeaders() },
-        body: JSON.stringify({
-          rows: rowsToImport,
-          ...withIdentities({
-            sourceRows: identities.sourceRows && sent.map((i) => identities.sourceRows![i]),
-            occurrences: sent.map((i) => identities.occurrences[i] ?? null),
-            statementAccounts:
-              identities.statementAccounts &&
-              sent.map((i) => identities.statementAccounts![i] ?? ''),
-            statementBanks:
-              identities.statementBanks && sent.map((i) => identities.statementBanks![i] ?? ''),
-          }),
-          mapping,
-          categoryTypes: types,
-          pickedCategoryTypes: [...pickedTypes()],
-          accountTypes: accountTypes(),
-          accountBalances: accountBalances(),
-          accountBalanceDates: accountBalanceDates(),
-          // Currency for any accounts this import creates — the user's base currency
-          // (Settings; EUR by default) instead of a hard-coded USD.
-          defaultCurrency: getLocalCurrency(),
-          importId: iid,
-          handling: importHandling(),
-          source: importSource(),
-          // Only gate category creation when the preview surfaced new categories to
-          // confirm; otherwise omit the field to keep auto-create-all (B5 backward-compat).
-          ...(newCategories().length > 0 ? { approvedCategories: [...approvedCategories()] } : {}),
-        }),
+        body: JSON.stringify({ ...importBody(sent), importId: iid }),
       })
 
       const data = await response.json()
@@ -2878,6 +2999,10 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
     runPreviewAction,
     repeatsAreCopies,
     previewRowSets,
+    newRowIndices,
+    newRowCount,
+    sendOtherChanges,
+    countingNewRows,
     previewFilter,
     visibleRowIndices,
     filterCounts,
