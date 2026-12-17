@@ -411,6 +411,71 @@ describe('two profiles selected: the Bills page', () => {
     await expectRobinsBillUntouched()
   })
 
+  it("adds a category from Sam's bill editor to Sam's profile, and the bill can take it", async () => {
+    // A name only Robin's profile has: it is checked against Sam's names, not the active profile's.
+    const db = await getDB()
+    await db.add('categories', {
+      id: 33,
+      profile_id: ROBIN.id,
+      name: 'Sample Garden',
+      type: 'expense',
+      color: '#22c55e',
+      icon: 'tag',
+    } as never)
+    await mountBills()
+    await openDrawer(SAM.id)
+    drawer()!.querySelector<HTMLButtonElement>('[data-test-id="drawer-edit-btn"]')!.click()
+    await vi.waitFor(() => {
+      expect(editor()).not.toBeNull()
+    })
+    ;[...editor()!.querySelectorAll<HTMLButtonElement>('button')]
+      .find((b) => b.textContent?.trim() === '+ Add category')!
+      .click()
+    const dialog = () =>
+      document.querySelector<HTMLElement>('[aria-labelledby="bill-category-modal-heading"]')
+    await vi.waitFor(() => {
+      expect(dialog()).not.toBeNull()
+    })
+    const name = dialog()!.querySelector<HTMLInputElement>('input[type="text"]')!
+    name.value = 'Sample Garden'
+    name.dispatchEvent(new InputEvent('input', { bubbles: true }))
+    dialog()!.querySelector('form')!.requestSubmit()
+
+    let added: { id: number; profile_id: number } | undefined
+    await vi.waitFor(async () => {
+      const all = (await db.getAll('categories')) as Array<{
+        id: number
+        profile_id: number
+        name: string
+      }>
+      added = all.find((c) => c.name === 'Sample Garden' && c.id !== 33)
+      expect(added).toBeDefined()
+    })
+    expect(added!.profile_id).toBe(SAM.id)
+    expect(
+      ((await db.getAllFromIndex('categories', 'by_profile', ROBIN.id)) as unknown[]).length
+    ).toBe(2)
+    await vi.waitFor(() => {
+      expect(dialog()).toBeNull()
+    })
+
+    // Sam's bill offers it, and saves it in Sam's profile.
+    const select = () => field('bill-form-category') as unknown as HTMLSelectElement | null
+    await vi.waitFor(() => {
+      expect([...select()!.options].map((o) => o.value)).toContain(String(added!.id))
+    })
+    select()!.value = String(added!.id)
+    select()!.dispatchEvent(new InputEvent('input', { bubbles: true }))
+    field('bill-form-submit')!.click()
+    await vi.waitFor(async () => {
+      expect(await db.get('bills', SAMS.bill)).toMatchObject({
+        profile_id: SAM.id,
+        category_id: added!.id,
+      })
+    })
+    expect(await db.get('bills', ROBINS.bill)).toMatchObject({ category_id: ROBINS.category })
+  })
+
   it("deletes Sam's bill from its drawer, and keeps Robin's of the same name", async () => {
     await mountBills()
     await openDrawer(SAM.id)

@@ -23,12 +23,14 @@ import { AccountInUseError, getDB } from '../idb'
 import { saveLocalAnchors } from './anchors'
 import {
   adapter,
+  createProfileId,
   currentProfileRecord,
   getAmount,
   idParam,
   json,
   notFound,
   ok,
+  profileGone,
   refuse,
   targetProfileIdsFromHeaders,
 } from './helpers'
@@ -85,13 +87,15 @@ async function withAnchorSummaries(
   return out
 }
 
-export async function accountsCreate(body: unknown): Promise<Response> {
+export async function accountsCreate(body: unknown, headers?: HeadersInit): Promise<Response> {
   // The Worker's rules and words (shared/accountSchema.ts). The router has already run this check
   // on the way in; a direct call (tests, other handlers) gets the same answer. The row stored is
   // the one the check gives back: every field with its default, a new account at its starting
   // balance, and nothing the body made up.
   const checked = checkAccountCreate(body)
   if (!checked.ok) return refuse(checked.fields)
+  const pid = await createProfileId(headers)
+  if (pid === null) return profileGone()
   let currency: string
   try {
     currency = await ensureBaseCurrency(checked.value.currency ?? getLocalCurrency())
@@ -107,7 +111,7 @@ export async function accountsCreate(body: unknown): Promise<Response> {
     drift_tolerance: drift.value.drift_tolerance ?? null,
     drift_check: drift.value.drift_check ?? defaultDriftCheck(checked.value.type),
     currency,
-    profile_id: await adapter.getCurrentProfileId(),
+    profile_id: pid,
   }
   const id = await adapter.createAccount(
     acct as unknown as Parameters<typeof adapter.createAccount>[0]

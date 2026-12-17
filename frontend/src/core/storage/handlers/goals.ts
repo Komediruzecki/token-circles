@@ -12,6 +12,7 @@ import { localToday } from '../../../utils/period'
 import { getDB } from '../idb'
 import {
   adapter,
+  createProfileId,
   currentProfileOwns,
   currentProfileRecord,
   getAmount,
@@ -86,15 +87,17 @@ export async function goalsList(): Promise<Response> {
 // The rules and their words are shared/goalSchema.ts, which the Worker and the Goals dialog run
 // too. Only the checked fields are stored, `deadline` among them: the body used to be stored as it
 // came, the form's `target_date` included.
-export async function goalsCreate(body: unknown): Promise<Response> {
+export async function goalsCreate(body: unknown, headers?: HeadersInit): Promise<Response> {
   const checked = checkGoalCreate(body, { today: localToday() })
   if (!checked.ok) return refuse(checked.fields)
-  const goal = { ...checked.value, profile_id: await adapter.getCurrentProfileId() }
-  if (!(await currentProfileOwns('categories', goal.category_id))) {
+  const pid = await createProfileId(headers)
+  if (pid === null) return profileGone()
+  const goal = { ...checked.value, profile_id: pid }
+  if (!(await currentProfileOwns('categories', goal.category_id, pid))) {
     return refuse({ category_id: GOAL_MESSAGES.category })
   }
   const id = await adapter.createGoal(goal as unknown as Parameters<typeof adapter.createGoal>[0])
-  if (goal.category_id) await recalcGoalsByCategory(goal.category_id)
+  if (goal.category_id) await recalcGoalsByCategory(goal.category_id, [pid])
   const refreshed = await (await getDB()).get('goals', id)
   return json(refreshed ?? { id, ...goal }, 201)
 }

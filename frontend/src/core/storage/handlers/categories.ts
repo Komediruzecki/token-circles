@@ -24,6 +24,7 @@ import { profileMappings, upsertMapping } from './categoryMappings'
 import { recalcGoalsByCategory } from './goals'
 import {
   adapter,
+  createProfileId,
   currentProfileOwns,
   currentProfileRecord,
   idParam,
@@ -43,16 +44,18 @@ export async function categoriesList(query: URLSearchParams): Promise<Response> 
   return json(cats.map(normalizeCategory))
 }
 
-export async function categoriesCreate(body: unknown): Promise<Response> {
+export async function categoriesCreate(body: unknown, headers?: HeadersInit): Promise<Response> {
   // The Worker's rules and words (shared/categorySchema.ts). The router has already run this
   // check on the way in; a direct call (tests, other handlers) gets the same answer.
   const checked = checkCategoryCreate(body)
   if (!checked.ok) return refuse(checked.fields)
   const input = checked.value
 
-  const pid = await adapter.getCurrentProfileId()
+  // The profile the request names: another one's, for a category added from its bill's editor.
+  const pid = await createProfileId(headers)
+  if (pid === null) return profileGone()
   // A parent from another profile is refused at that field, as the Worker refuses it.
-  if (!(await currentProfileOwns('categories', input.parent_id))) {
+  if (!(await currentProfileOwns('categories', input.parent_id, pid))) {
     return refuse({ parent_id: CATEGORY_MESSAGES.parent })
   }
 

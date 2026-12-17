@@ -17,7 +17,17 @@ import {
 } from '../../../../../shared/loanSchema'
 import { localToday } from '../../../utils/period'
 import { getDB } from '../idb'
-import { adapter, currentProfileRecord, idParam, json, notFound, ok, refuse } from './helpers'
+import {
+  adapter,
+  createProfileId,
+  currentProfileRecord,
+  idParam,
+  json,
+  notFound,
+  ok,
+  profileGone,
+  refuse,
+} from './helpers'
 import { normalizeLoan } from './normalize'
 import type { LoanInput } from '../../../../../shared/loanSchedule'
 
@@ -48,12 +58,14 @@ export async function loansList(): Promise<Response> {
 }
 
 /** A new loan as checked, with its rate periods; keys the app never reads are not stored. */
-export async function loansCreate(body: unknown): Promise<Response> {
+export async function loansCreate(body: unknown, headers?: HeadersInit): Promise<Response> {
   const checked = checkLoanCreate(body)
   if (!checked.ok) return refuse(checked.fields)
+  const pid = await createProfileId(headers)
+  if (pid === null) return profileGone()
   const loan: Record<string, unknown> = {
     ...checked.value,
-    profile_id: await adapter.getCurrentProfileId(),
+    profile_id: pid,
     prepayments: [],
   }
   giveIds(loan)
