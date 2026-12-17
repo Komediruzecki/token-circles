@@ -3,7 +3,8 @@
  * share a node only when they fall on the same day, and that node is a stack of brand circles
  * captioned with its day, count and total, which opens the day's list. A month with more nodes than
  * the card holds at a readable spacing scrolls sideways (mouse drag, wheel, arrow keys) instead of
- * squeezing its nodes over each other; a month that fits never scrolls. Invented values only, each
+ * squeezing its nodes over each other; a month that fits never scrolls. A node with one bill opens
+ * that bill's editor in one tap; a drag never opens anything. Invented values only, each
  * test in a profile of its own so no other spec's bills land on its line.
  */
 import { expect, test } from '@playwright/test'
@@ -148,6 +149,11 @@ test.describe('subscriptions line: same-day stacks and sideways scrolling', () =
         await expect(stack3).toHaveAttribute('aria-expanded', 'true')
         await detail.getByRole('button', { name: 'Close' }).click()
         await expect(detail).toHaveCount(0)
+
+        // A row of the day's list opens that bill's editor.
+        await stack3.click()
+        await detail.getByTestId('subs-item-open').first().click()
+        await expect(page.getByTestId('bill-modal')).toBeVisible()
       })
     })
 
@@ -171,7 +177,6 @@ test.describe('subscriptions line: same-day stacks and sideways scrolling', () =
         await page.mouse.up()
 
         expect(await scrollLeft(scroller)).toBeGreaterThan(150)
-        await expect(node).toHaveAttribute('aria-expanded', 'false')
         await expect(page.getByTestId('subs-cluster-detail')).toHaveCount(0)
         await expect(page.getByTestId('bill-modal')).toHaveCount(0)
         expect(await page.evaluate(() => window.getSelection()?.toString() ?? '')).toBe('')
@@ -180,7 +185,9 @@ test.describe('subscriptions line: same-day stacks and sideways scrolling', () =
       })
     })
 
-    test(`${at}: a click on a node of a scrolled line still opens it`, async ({ page }) => {
+    test(`${at}: a click on a single node of a scrolled line opens its editor`, async ({
+      page,
+    }) => {
       await withLine(page, size, MONTH, async (scroller) => {
         await scroller.evaluate((el) => {
           el.scrollLeft = el.scrollWidth
@@ -193,11 +200,11 @@ test.describe('subscriptions line: same-day stacks and sideways scrolling', () =
         await page.mouse.down()
         await page.mouse.move(box.x + box.width / 2 + 2, box.y + box.height / 2)
         await page.mouse.up()
-        const detail = page.getByTestId('subs-cluster-detail')
-        await expect(detail).toBeVisible()
-        await expect(detail).toContainText(last.name)
-        await detail.getByTestId('subs-item-open').click()
-        await expect(page.getByTestId('bill-modal')).toBeVisible()
+        // One tap: the bill's editor, with no day list in between.
+        const editor = page.getByTestId('bill-modal')
+        await expect(editor).toBeVisible()
+        await expect(editor.getByTestId('bill-form-name')).toHaveValue(last.name)
+        await expect(page.getByTestId('subs-cluster-detail')).toHaveCount(0)
       })
     })
 

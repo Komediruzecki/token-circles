@@ -127,7 +127,10 @@ async function mountLine(): Promise<void> {
   )
 }
 
-/** Tap the line's mark for `date` and answer the list it opens below the line. */
+/**
+ * Tap the line's mark for `date` and answer the list it opens below the line: a stack's, or a
+ * single charge's where its bill cannot open in the editor (View only, a recurring rule).
+ */
 async function openDay(date: string): Promise<HTMLElement> {
   host.querySelector<HTMLButtonElement>(`[data-test-id="subs-day-${date}"]`)!.click()
   await vi.waitFor(() => {
@@ -137,19 +140,14 @@ async function openDay(date: string): Promise<HTMLElement> {
 }
 
 describe("the Dashboard's subscriptions line opens the bill", () => {
-  it('opens the item under the line in the editor, from the row or its name button', async () => {
+  it("opens a day's single bill in the editor in one tap on its node", async () => {
     await mountLine()
-    const detail = await openDay(dayAhead(5))
-    const item = detail.querySelector<HTMLElement>(
-      `[data-test-id="subs-cluster-item-bill-${waterId}"]`
-    )!
-    const name = item.querySelector<HTMLButtonElement>('[data-test-id="subs-item-open"]')
-    expect(name?.tagName).toBe('BUTTON')
-    expect(name?.type).toBe('button')
-    expect(name?.textContent?.trim()).toBe('Sample Water Bill')
+    const node = host.querySelector<HTMLButtonElement>(`[data-test-id="subs-day-${dayAhead(5)}"]`)!
+    expect(node.getAttribute('aria-haspopup')).toBe('dialog')
+    expect(node.hasAttribute('aria-expanded')).toBe(false)
     expect(editor()).toBeNull()
 
-    item.click()
+    node.click()
 
     await vi.waitFor(() => {
       expect(editor()).not.toBeNull()
@@ -158,6 +156,8 @@ describe("the Dashboard's subscriptions line opens the bill", () => {
     expect(field('bill-form-name')?.value).toBe('Sample Water Bill')
     expect(field('bill-form-amount')?.value).toBe('61.5')
     expect(field('bill-form-date')?.value).toBe(dayAhead(5))
+    // One tap opens the editor: no day list in between.
+    expect(host.querySelector('[data-test-id="subs-cluster-detail"]')).toBeNull()
   })
 
   it("opens from the phone's list, and a subscription as a subscription", async () => {

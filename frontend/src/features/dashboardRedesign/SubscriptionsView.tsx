@@ -607,6 +607,14 @@ export default function SubscriptionsView(props: SubscriptionsViewProps) {
                         const toggle = () => {
                           setSelectedDate((cur) => (cur === cluster.date ? null : cluster.date))
                         }
+                        // A single bill opens in the editor in one tap, through the launcher its
+                        // rows use. Where it can't (View only, a recurring rule) the node opens the
+                        // day's list instead, as a stack always does.
+                        const singleOpens = () => !isMulti && opens(primaryItem())
+                        const pressSingle = () => {
+                          if (singleOpens()) open(primaryItem())
+                          else toggle()
+                        }
                         return (
                           <div class={styles.nodeAnchor} style={{ left: left() }}>
                             <Show
@@ -619,12 +627,13 @@ export default function SubscriptionsView(props: SubscriptionsViewProps) {
                                     [styles.circleNodeWarm]: cluster.warm,
                                     [styles.circleNodeSelected]: isOpen(),
                                   }}
-                                  aria-expanded={isOpen()}
+                                  aria-expanded={singleOpens() ? undefined : isOpen()}
+                                  aria-haspopup={singleOpens() ? 'dialog' : undefined}
                                   aria-label={label}
                                   title={label}
                                   data-test-id={`subs-day-${cluster.date}`}
                                   data-warm-touch={cluster.warm ? 'true' : undefined}
-                                  onClick={toggle}
+                                  onClick={pressSingle}
                                 >
                                   {renderServiceGlyph(primaryItem().name)}
                                 </button>
