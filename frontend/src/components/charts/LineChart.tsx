@@ -1,4 +1,5 @@
 import { createMemo, createSignal, For, onCleanup, onMount, Show } from 'solid-js'
+import { formatCurrency, formatWholeCurrency } from '../../core/api'
 import { createLongPressController } from '../../utils/useTraceTrigger'
 import ChartFrame from './ChartFrame'
 import styles from './charts.module.css'
@@ -33,6 +34,11 @@ export interface LineChartProps {
   height?: number
   testId?: string
   onPointTrace?: (point: LinePoint, index: number) => void
+  /**
+   * The currency the values are in, for a series that is not in the app's own: a balance with
+   * someone in dollars. Left out, amounts are written in the app's currency.
+   */
+  currency?: string
 }
 
 const DEFAULT_VIEW_W = 640
@@ -43,6 +49,12 @@ export default function LineChart(props: LineChartProps) {
   const viewH = () => props.height ?? 220
   const pad = { top: 24, right: 80, bottom: 28, left: 66 }
   const plotW = () => Math.max(120, viewW() - pad.left - pad.right)
+  /** Whole amounts on the axis, the points' names and the end label. */
+  const axisAmount = (value: number) =>
+    props.currency ? formatWholeCurrency(value, props.currency) : formatAxisAmount(value)
+  /** The tooltip's full amount, in the series' currency when it has one of its own. */
+  const tooltipEntry = (label: string, amount: number): TooltipEntry =>
+    props.currency ? { label, value: formatCurrency(amount, props.currency) } : { label, amount }
 
   onMount(() => {
     const syncWidth = () => {
@@ -138,10 +150,10 @@ export default function LineChart(props: LineChartProps) {
   const tooltipEntries = (): TooltipEntry[] => {
     const active = activeCoord()
     if (!active) return []
-    const entries: TooltipEntry[] = [{ label: props.seriesLabel, amount: active.point.value }]
+    const entries: TooltipEntry[] = [tooltipEntry(props.seriesLabel, active.point.value)]
     const sec = props.secondary
     if (sec && sec.values[active.index] !== undefined) {
-      entries.push({ label: sec.label, amount: sec.values[active.index]! })
+      entries.push(tooltipEntry(sec.label, sec.values[active.index]!))
     }
     return entries
   }
@@ -223,7 +235,7 @@ export default function LineChart(props: LineChartProps) {
                   class={styles.axisText}
                   data-test-id="svg-chart-y-tick"
                 >
-                  {formatAxisAmount(tick)}
+                  {axisAmount(tick)}
                 </text>
               </g>
             )
@@ -275,7 +287,7 @@ export default function LineChart(props: LineChartProps) {
                   class={styles.pointGroup}
                   role="button"
                   tabIndex={isTabStop() ? 0 : -1}
-                  aria-label={`${c.point.tooltipTitle ?? c.point.label}: ${formatAxisAmount(c.point.value)}`}
+                  aria-label={`${c.point.tooltipTitle ?? c.point.label}: ${axisAmount(c.point.value)}`}
                   data-test-id={`svg-line-point-${c.index}`}
                   onMouseEnter={() => {
                     setActiveIndex(c.index)
@@ -337,7 +349,7 @@ export default function LineChart(props: LineChartProps) {
               }
               data-test-id="svg-line-end-label"
             >
-              {formatAxisAmount(end().point.value)}
+              {axisAmount(end().point.value)}
             </text>
           )}
         </Show>

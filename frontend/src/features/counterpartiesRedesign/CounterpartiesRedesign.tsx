@@ -31,6 +31,7 @@ import { signalPageReady } from '../../core/pageTransition'
 import { refetchOnActive } from '../../core/pageVisibility'
 import { activeIsReadOnly } from '../../core/profileAccess'
 import { stickyPeriodBar } from '../../core/uiPrefs'
+import { personHref } from '../people/peopleRoute'
 import shell from '../redesignShell/RedesignShell.module.css'
 import { useStickyHeader } from '../redesignShell/useStickyHeader'
 import styles from './CounterpartiesRedesign.module.css'
@@ -478,7 +479,7 @@ export default function CounterpartiesRedesign() {
                       <Show when={peopleByNameKey().get(personNameKey(row.name))}>
                         {(personId) => (
                           <a
-                            href={`#people/${personId()}`}
+                            href={personHref(personId())}
                             class={shell.inlineLink}
                             data-test-id={`cp-person-link-${personId()}`}
                             data-read-only-ok=""

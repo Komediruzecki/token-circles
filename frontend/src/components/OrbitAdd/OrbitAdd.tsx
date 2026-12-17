@@ -87,6 +87,7 @@ const GLYPHS: Record<PageAddIcon, Glyph> = {
   retirement: PAGE_ICONS.retirement,
   tags: PAGE_ICONS.tags,
   budgets: PAGE_ICONS.budgets,
+  people: PAGE_ICONS.people,
 }
 
 type FanState = 'closed' | 'open' | 'closing'

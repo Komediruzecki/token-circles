@@ -1,7 +1,8 @@
 /**
- * "Forgive the rest" on the person page (#people/:id): the action shows only for a currency in
- * which the person owes you, saving turns it into spending and settles them, and Remove on the
- * forgiven row opens the loan again. Invented people, categories and amounts.
+ * "Forgive the rest" in a person's open row (opened here by the old address #people/:id): the
+ * action shows only for a currency in which the person owes you, saving turns it into spending and
+ * settles them, and Remove on the forgiven row opens the loan again. Invented people, categories
+ * and amounts.
  *
  * The page's data is a small in-memory ledger behind the mocked API. Each write tells the page what
  * changed the way apiFetch does (invalidateForRequest), so the page reloads as it does in the app.
@@ -209,9 +210,9 @@ describe('PeoplePage: Forgive the rest', () => {
     const host = mount()
     await flush()
 
-    const balance = host.querySelector('[data-test-id="person-detail-balance"]')!.textContent
-    expect(balance).toContain('Ana owes you €40.00')
-    expect(balance).toContain('You owe Ana $20.00')
+    const balance = host.querySelector('[data-test-id="person-row-balance"]')!.textContent
+    expect(balance).toContain('Owes you €40.00')
+    expect(balance).toContain('You owe $20.00')
     const buttons = forgiveButtons(host)
     expect(buttons).toHaveLength(1)
     expect(buttons[0]!.dataset.currency).toBe('EUR')
@@ -224,9 +225,10 @@ describe('PeoplePage: Forgive the rest', () => {
     const host = mount()
     await flush()
 
-    expect(host.querySelector('[data-test-id="person-detail-balance"]')!.textContent).toContain(
-      'Ana owes you €40.00'
+    expect(host.querySelector('[data-test-id="person-row-balance"]')!.textContent).toContain(
+      'Owes you €40.00'
     )
+    expect(host.querySelector('[data-test-id="person-panel"]')).not.toBeNull()
     expect(forgiveButtons(host)).toHaveLength(0)
   })
 
@@ -275,9 +277,7 @@ describe('PeoplePage: Forgive the rest', () => {
       date: localToday(),
     })
     expect(host.querySelector('[data-test-id="forgive-form"]')).toBeNull()
-    expect(host.querySelector('[data-test-id="person-detail-balance"]')!.textContent).toContain(
-      'Settled with Ana'
-    )
+    expect(host.querySelector('[data-test-id="person-row-balance"]')!.textContent).toBe('Settled')
     expect(forgiveButtons(host)).toHaveLength(0)
     const rows = host.querySelectorAll('[data-test-id="person-ledger-row"]')
     const last = rows[rows.length - 1]!
@@ -316,8 +316,8 @@ describe('PeoplePage: Forgive the rest', () => {
     expect(asked).toHaveLength(1)
     expect(asked[0]![0]).toBe('Ana will owe you €40.00 again, and the row leaves your spending.')
     expect(deleteSpy).toHaveBeenCalledWith(FORGIVEN.id)
-    expect(host.querySelector('[data-test-id="person-detail-balance"]')!.textContent).toContain(
-      'Ana owes you €40.00'
+    expect(host.querySelector('[data-test-id="person-row-balance"]')!.textContent).toContain(
+      'Owes you €40.00'
     )
     expect(forgiveButtons(host)).toHaveLength(1)
     expect(host.querySelector('[data-test-id="ledger-forgiven-badge"]')).toBeNull()

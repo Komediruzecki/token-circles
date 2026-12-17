@@ -1,5 +1,12 @@
 import { expect, test } from '@playwright/test'
-import { E2E_BASE, login } from './test-helpers'
+import { E2E_BASE, login, openPageAdd } from './test-helpers'
+import type { Locator, Page } from '@playwright/test'
+
+/** A person's row on Who owes whom, by their exact name. */
+const personRow = (page: Page, name: string): Locator =>
+  page.getByTestId('person-row').filter({
+    has: page.getByTestId('person-row-toggle').getByText(name, { exact: true }),
+  })
 
 test.describe('People Ledger (Who owes whom)', () => {
   test('tracks money lent, partial repayment, merge, categories switch, counterparties link, and fits 360px phone', async ({
@@ -17,8 +24,9 @@ test.describe('People Ledger (Who owes whom)', () => {
     await page.getByTestId('nav-link-people').click()
     await expect(page.getByTestId('page-people')).toBeVisible({ timeout: 15000 })
 
-    // Add first person and wait for the list refresh before reading Settled state.
-    await page.getByTestId('add-person-btn').click()
+    // Add first person from the add button's fan, and wait for the list refresh before reading
+    // Settled state.
+    await openPageAdd(page, 'add-person-btn')
     await expect(page.getByTestId('person-modal')).toBeVisible()
     await page.getByTestId('person-name-input').fill(anaName)
     await page.getByTestId('person-note-input').fill('E2E friend')
@@ -33,40 +41,40 @@ test.describe('People Ledger (Who owes whom)', () => {
     ])
     await expect(page.getByTestId('person-modal')).toBeHidden()
 
-    // Open Ana's detail page (expand Settled if collapsed).
+    // Ana has no rows yet, so her row is under Settled (expand it if collapsed).
     const toggleSettled = page.getByTestId('toggle-settled-btn')
     await expect(toggleSettled).toBeVisible()
     if ((await toggleSettled.getAttribute('aria-expanded')) !== 'true') {
       await toggleSettled.click()
     }
-    const anaRow = page.getByTestId('person-row').filter({ hasText: anaName }).first()
+    const anaRow = personRow(page, anaName)
     await expect(anaRow).toBeVisible()
-    await anaRow.click()
-    await expect(page.getByTestId('person-detail-name')).toHaveText(anaName)
 
-    // Record €100 lent to Ana.
-    await page.getByTestId('record-loan-btn').click()
+    // Record €100 lent to Ana, straight from her row.
+    await anaRow.getByTestId('person-lend-btn').click()
     await expect(page.getByTestId('record-loan-modal')).toBeVisible()
+    await expect(page.getByTestId('record-dir-out')).toHaveAttribute('aria-pressed', 'true')
     await page.getByTestId('record-amount-input').fill('100')
     await page.getByTestId('record-save-btn').click()
     await expect(page.getByTestId('record-loan-modal')).toBeHidden()
-    await expect(page.getByTestId('person-detail-balance')).toContainText(`${anaName} owes you`)
-    await expect(page.getByTestId('person-detail-balance')).toContainText('100.00')
+    await expect(anaRow.getByTestId('person-row-balance')).toContainText('Owes you')
+    await expect(anaRow.getByTestId('person-row-balance')).toContainText('100.00')
 
-    // Record €60 partial repayment from Ana.
-    await page.getByTestId('record-repayment-btn').click()
+    // Open her row, and record €60 partial repayment from Ana there.
+    await anaRow.getByTestId('person-row-toggle').click()
+    await expect(anaRow.getByTestId('person-panel')).toBeVisible()
+    await anaRow.getByTestId('record-repayment-btn').click()
     await expect(page.getByTestId('record-loan-modal')).toBeVisible()
     await expect(page.getByTestId('record-dir-in')).toHaveAttribute('aria-pressed', 'true')
     await page.getByTestId('record-amount-input').fill('60')
     await page.getByTestId('record-save-btn').click()
     await expect(page.getByTestId('record-loan-modal')).toBeHidden()
-    await expect(page.getByTestId('person-detail-balance')).toContainText('40.00')
-    await expect(page.getByTestId('person-ledger-row')).toHaveCount(2)
+    await expect(anaRow.getByTestId('person-row-balance')).toContainText('40.00')
+    await expect(anaRow.getByTestId('person-ledger-row')).toHaveCount(2)
 
-    // Go back, add duplicate person Ana Alt, record €15 lent, then merge into Ana.
-    await page.getByTestId('people-back-btn').click()
-    await expect(page.getByTestId('add-person-btn')).toBeVisible()
-    await page.getByTestId('add-person-btn').click()
+    // Add duplicate person Ana Alt, record €15 lent, then merge into Ana.
+    await openPageAdd(page, 'add-person-btn')
+    await expect(page.getByTestId('person-modal')).toBeVisible()
     await page.getByTestId('person-name-input').fill(anaAltName)
     await Promise.all([
       page.waitForResponse(
@@ -84,18 +92,20 @@ test.describe('People Ledger (Who owes whom)', () => {
     if ((await settledBtn2.getAttribute('aria-expanded')) !== 'true') {
       await settledBtn2.click()
     }
-    const anaAltRow = page.getByTestId('person-row').filter({ hasText: anaAltName }).first()
+    const anaAltRow = personRow(page, anaAltName)
     await expect(anaAltRow).toBeVisible()
-    await anaAltRow.click()
-    await expect(page.getByTestId('person-detail-name')).toHaveText(anaAltName)
 
-    await page.getByTestId('record-loan-btn').click()
+    await anaAltRow.getByTestId('person-lend-btn').click()
     await page.getByTestId('record-amount-input').fill('15')
     await page.getByTestId('record-save-btn').click()
-    await expect(page.getByTestId('person-detail-balance')).toContainText('15.00')
+    await expect(page.getByTestId('record-loan-modal')).toBeHidden()
+    await expect(anaAltRow.getByTestId('person-row-balance')).toContainText('15.00')
 
-    // Merge Ana Alt into Ana -> combined open balance 55.00.
-    await page.getByTestId('merge-person-btn').click()
+    // Merge Ana Alt into Ana, from the menu in her open row -> combined open balance 55.00.
+    await anaAltRow.getByTestId('person-row-toggle').click()
+    await expect(anaAltRow.getByTestId('person-panel')).toBeVisible()
+    await anaAltRow.getByTestId('person-panel-menu').click()
+    await page.getByTestId('person-merge-item').click()
     await expect(page.getByTestId('merge-person-modal')).toBeVisible()
     const targetOption = page
       .getByTestId('merge-target-select')
@@ -105,26 +115,29 @@ test.describe('People Ledger (Who owes whom)', () => {
     await page.getByTestId('merge-target-select').selectOption(targetValue!)
     await page.getByTestId('merge-confirm-btn').click()
     await expect(page.getByTestId('merge-person-modal')).toBeHidden()
-    await expect(page.getByTestId('person-detail-name')).toHaveText(anaName)
-    await expect(page.getByTestId('person-detail-balance')).toContainText('55.00')
-    await expect(page.getByTestId('person-ledger-row')).toHaveCount(3)
+    // The merge opens the person kept: Ana's row, with every row of both.
+    await expect(anaAltRow).toHaveCount(0)
+    await expect(anaRow.getByTestId('person-row-toggle')).toHaveAttribute('aria-expanded', 'true')
+    await expect(anaRow.getByTestId('person-row-balance')).toContainText('55.00')
+    await expect(anaRow.getByTestId('person-ledger-row')).toHaveCount(3)
 
     // Verify 360px phone layout: zero sideways scroll and >= 44px touch targets on key controls.
     await page.setViewportSize({ width: 360, height: 800 })
-    const detailOverflow = await page.evaluate(
-      () => document.documentElement.scrollWidth <= document.documentElement.clientWidth
-    )
-    expect(detailOverflow).toBe(true)
-    const backBox = await page.getByTestId('people-back-btn').boundingBox()
-    expect(backBox).not.toBeNull()
-    expect(backBox!.height).toBeGreaterThanOrEqual(44)
-
-    await page.getByTestId('people-back-btn').click()
-    await expect(page.getByTestId('people-open-list')).toBeVisible()
     const listOverflow = await page.evaluate(
       () => document.documentElement.scrollWidth <= document.documentElement.clientWidth
     )
     expect(listOverflow).toBe(true)
+    for (const id of [
+      'person-edit-btn',
+      'person-lend-btn',
+      'person-borrow-btn',
+      'record-repayment-btn',
+      'person-panel-close',
+    ]) {
+      const box = await anaRow.getByTestId(id).boundingBox()
+      expect(box, id).not.toBeNull()
+      expect(box!.height, id).toBeGreaterThanOrEqual(44)
+    }
 
     // Restore desktop viewport and verify Categories holds_loans switch + Counterparties link.
     await page.setViewportSize({ width: 1280, height: 720 })
