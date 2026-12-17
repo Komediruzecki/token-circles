@@ -17,8 +17,11 @@ import { ADD_TRANSACTION, PAGE_ADDS } from '../../../core/pageAdds'
 import {
   buttonShape,
   chipAngles,
+  columnChips,
+  columnDistances,
   fanBox,
   fanChips,
+  fanLayout,
   fanRadius,
   gapBetween,
   ORBIT_ADD,
@@ -243,5 +246,49 @@ describe('the soft focus behind the fan', () => {
 
   it('is one of the two backdrops', () => {
     expect(['soft-focus', 'dim']).toContain(ORBIT_ADD.backdrop)
+  })
+})
+
+describe('a narrower phone', () => {
+  const { buttonSize, buttonOffset } = ORBIT_ADD.phone
+  const centreAt = (width: number) => width - buttonOffset - buttonSize / 2
+  const widthsFor = (labels: string[], input: FanInput) =>
+    labels.map((label) => pillWidth(textWidth(label), input, label === ADD_TRANSACTION.label))
+
+  it('keeps the orbit at 390 px and stands the chips in a column at 360, for every fan', () => {
+    for (const labels of fans()) {
+      expect(
+        fanLayout(widthsFor(labels, 'touch'), 'touch', centreAt(390)),
+        labels.join(' / ')
+      ).toBe('orbit')
+      // Add transaction, left of the button, needs about 101 px of label and 74 are left.
+      expect(
+        fanLayout(widthsFor(labels, 'touch'), 'touch', centreAt(360)),
+        labels.join(' / ')
+      ).toBe('column')
+    }
+  })
+
+  it('in the column, every label is whole 12 px inside a 360 px screen, and no chip touches another', () => {
+    for (const labels of fans()) {
+      const chips = columnChips(widthsFor(labels, 'touch'), 'touch', buttonSize)
+      const button = buttonShape(buttonSize)
+      for (const [i, chip] of chips.entries()) {
+        expect(centreAt(360) + chip.pill.left).toBeGreaterThanOrEqual(ORBIT_ADD.screenEdge)
+        expect(gapBetween(chip.disc, button)).toBeGreaterThanOrEqual(ORBIT_ADD.pillToDisc)
+        for (const other of chips.slice(i + 1)) {
+          expect(gapBetween(chip.pill, other.disc)).toBeGreaterThanOrEqual(ORBIT_ADD.pillToDisc)
+          expect(gapBetween(chip.disc, other.disc)).toBeGreaterThan(0)
+          expect(gapBetween(chip.pill, other.pill)).toBeGreaterThan(0)
+        }
+      }
+    }
+  })
+
+  it('lists the column top chip first, as the orbit does, with Add transaction nearest the button', () => {
+    const d = columnDistances(3, 'touch', buttonSize)
+    expect(d[0]).toBeGreaterThan(d[1])
+    expect(d[1]).toBeGreaterThan(d[2])
+    expect(d[2]).toBe(buttonShape(buttonSize).r + ORBIT_ADD.pillToDisc + 24)
   })
 })

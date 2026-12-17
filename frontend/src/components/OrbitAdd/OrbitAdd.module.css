@@ -251,6 +251,11 @@
   );
 }
 
+/* A column of chips straight above the button has no orbit to trace. */
+.fan[data-layout='column'] .line {
+  display: none;
+}
+
 .menu {
   position: absolute;
   right: var(--fab-offset);

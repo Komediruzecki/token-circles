@@ -8,6 +8,10 @@
  * The unit tests check that it also keeps every label in the table SCREEN_EDGE from the edge of a
  * 390 px phone, and that no chip touches another or the button.
  *
+ * A narrower phone has less room left of the button. When a label would not fit there, the fan
+ * stands its chips in a column straight above the button instead (fanLayout), so every label
+ * has the width of the screen and none is cut short.
+ *
  * Every number the fan is drawn from is here, so the look can be tuned in one place. Positions are
  * relative to the button's centre, x to the right and y down, as the screen has them.
  */
@@ -173,6 +177,59 @@ export function gapBetween(a: Shape, b: Shape): number {
   const nx = Math.min(Math.max(circle.x, rect.left), rect.right)
   const ny = Math.min(Math.max(circle.y, rect.top), rect.bottom)
   return Math.hypot(circle.x - nx, circle.y - ny) - circle.r
+}
+
+/**
+ * How the fan stands its chips: on the quarter orbit, or in a column straight above the button
+ * when a label would not fit left of it on the orbit.
+ */
+export type FanLayout = 'orbit' | 'column'
+
+/**
+ * The column's chips: discs straight above the button, the lowest `pillToDisc` clear of the
+ * button's halo, each next one a disc and `pillToDisc` higher. Distances from the button's
+ * centre, top chip first, as the orbit lists them.
+ */
+export function columnDistances(count: number, input: FanInput, buttonSize: number): number[] {
+  const { disc, pill } = ORBIT_ADD.chip[input]
+  const lowest = buttonShape(buttonSize).r + ORBIT_ADD.pillToDisc + disc / 2
+  const pitch = Math.max(disc, pill / 2 + disc / 2) + ORBIT_ADD.pillToDisc
+  return Array.from({ length: count }, (_, i) => lowest + (count - 1 - i) * pitch)
+}
+
+/** The column's chips as drawn, top first, in the same shapes as fanChips gives. */
+export function columnChips(
+  pillWidths: readonly number[],
+  input: FanInput,
+  buttonSize: number
+): ChipShape[] {
+  const { disc, pill } = ORBIT_ADD.chip[input]
+  const distances = columnDistances(pillWidths.length, input, buttonSize)
+  return pillWidths.map((width, i) => {
+    const y = -distances[i]
+    return {
+      angle: 0,
+      disc: { kind: 'circle', x: 0, y, r: disc / 2 },
+      pill: { kind: 'rect', left: -width, top: y - pill / 2, right: 0, bottom: y + pill / 2 },
+    }
+  })
+}
+
+/**
+ * The orbit while every label fits left of the button with `screenEdge` to spare, the column
+ * once one would not. `centreX` is the button's centre from the screen's left edge, and the
+ * widths are the pills' full widths, before any ellipsis.
+ */
+export function fanLayout(
+  pillWidths: readonly number[],
+  input: FanInput,
+  centreX: number,
+  radius = fanRadius(input)
+): FanLayout {
+  const fits = fanChips(pillWidths, input, radius).every(
+    (chip) => centreX + chip.pill.left >= ORBIT_ADD.screenEdge
+  )
+  return fits ? 'orbit' : 'column'
 }
 
 /** The button with its halo, as a circle at the centre. */

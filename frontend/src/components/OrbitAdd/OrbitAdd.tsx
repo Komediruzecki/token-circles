@@ -38,8 +38,11 @@ import styles from './OrbitAdd.module.css'
 import {
   chipAngles,
   chipTrig,
+  columnChips,
+  columnDistances,
   fanBox,
   fanChips,
+  fanLayout,
   fanRadius,
   ORBIT_ADD,
   softFocusAxes,
@@ -51,6 +54,7 @@ import type { Accessor } from 'solid-js'
 import type { PageAdd, PageAddIcon } from '../../core/pageAdds'
 import type { PageName } from '../../types/models'
 import type { Glyph } from '../OrbitRail/icons'
+import type { FanLayout } from './orbitAddGeometry'
 import type { FanInput } from './orbitAddGeometry'
 
 /** The soft focus's mask: its strength at the places orbitAddGeometry.ts sets. */
@@ -144,6 +148,17 @@ export function OrbitAdd(props: OrbitAddProps) {
 
   const [state, setState] = createSignal<FanState>('closed')
   const isOpen = () => state() === 'open'
+  /** The orbit, or the column when a label would not fit left of the button (fanLayout). */
+  const [layout, setLayout] = createSignal<FanLayout>('orbit')
+  const [buttonSize, setButtonSize] = createSignal<number>(ORBIT_ADD.phone.buttonSize)
+  /** Each chip's place as --sin and --cos against the radius: on the orbit, or straight above. */
+  const slotTrig = createMemo(() => {
+    if (layout() === 'orbit') return trig()
+    return columnDistances(chips().length, input(), buttonSize()).map((d) => ({
+      sin: 0,
+      cos: Math.round((d / radius()) * 10000) / 10000,
+    }))
+  })
   /** The soft focus's half-axes, from the fan's box as drawn. */
   const [focusReach, setFocusReach] = createSignal<{ x: number; y: number } | null>(null)
 
@@ -173,12 +188,22 @@ export function OrbitAdd(props: OrbitAddProps) {
    * change that), the discs and the button with its halo (orbitAddGeometry.ts, softFocusAxes).
    */
   const measure = () => {
-    const widths = chipEls().map(
-      (chip) => chip.querySelector<HTMLElement>('[data-pill]')?.offsetWidth ?? 0
-    )
+    // A pill's full width, before its label's ellipsis: what it would need on screen.
+    const widths = chipEls().map((chip) => {
+      const pill = chip.querySelector<HTMLElement>('[data-pill]')
+      const label = pill?.querySelector<HTMLElement>('[data-label]')
+      if (!pill) return 0
+      return pill.offsetWidth + (label ? label.scrollWidth - label.clientWidth : 0)
+    })
     if (widths.length < 2) return
     const size = button.offsetWidth || ORBIT_ADD.phone.buttonSize
-    setFocusReach(softFocusAxes(fanBox(fanChips(widths, input(), radius()), size)))
+    const rect = button.getBoundingClientRect()
+    const next = fanLayout(widths, input(), rect.left + rect.width / 2, radius())
+    setButtonSize(size)
+    setLayout(next)
+    const shapes =
+      next === 'orbit' ? fanChips(widths, input(), radius()) : columnChips(widths, input(), size)
+    setFocusReach(softFocusAxes(fanBox(shapes, size)))
   }
 
   const open = () => {
@@ -351,6 +376,7 @@ export function OrbitAdd(props: OrbitAddProps) {
           class={styles.fan}
           data-state={state()}
           data-input={input()}
+          data-layout={layout()}
           data-test-id="orbit-add-fan"
           style={{
             '--r': `${radius()}px`,
@@ -391,8 +417,8 @@ export function OrbitAdd(props: OrbitAddProps) {
                   class={styles.slot}
                   data-lit={i() === 0 ? '' : undefined}
                   style={{
-                    '--sin': String(trig()[i()]?.sin ?? 0),
-                    '--cos': String(trig()[i()]?.cos ?? 1),
+                    '--sin': String(slotTrig()[i()]?.sin ?? 0),
+                    '--cos': String(slotTrig()[i()]?.cos ?? 1),
                   }}
                 >
                   <button
@@ -407,7 +433,9 @@ export function OrbitAdd(props: OrbitAddProps) {
                     }}
                   >
                     <span class={styles.pill} data-pill="">
-                      <span class={styles.label}>{chip.label}</span>
+                      <span class={styles.label} data-label="">
+                        {chip.label}
+                      </span>
                       <Show when={hasKey(chip) && input() === 'mouse'}>
                         <kbd class={styles.key} aria-hidden="true">
                           {ADD_TRANSACTION.key}
