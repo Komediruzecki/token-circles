@@ -9,6 +9,38 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
+### Bills: payments are records, and Mark paid links a charge or records "Paid outside the app"
+
+- **`bill_payments` and `bill_match_decisions`** (`worker/migrations/0054_bill_payments.sql`,
+  IndexedDB version 21 in `frontend/src/core/storage/idb.ts`): one row per due date a bill is paid
+  for (`occurrence`), with the transaction that paid it or none, its kind (`confirmed`, `outside`,
+  `recorded`; `matched` is for the matcher to come), the amount in the base currency and the paid
+  date. Unique on (`bill_id`, `occurrence`) and on `transaction_id`. Triggers keep
+  `bills.last_paid_date` on the latest row, delete a transaction's row with the transaction and a
+  bill's rows with the bill; IndexedDB does the same in code on every delete path. Paid status still
+  reads `last_paid_date`, so older clients and the reminder cron work unchanged.
+- **Backfill**: each bill's latest payment and the one migration 0053 kept for undo become rows,
+  filed under `shared/billSchedule.ts` `coveredDate` and linked to the expense Mark paid wrote (same
+  name, day and amount, the bill's account or none). `shared/billPayments.ts` `legacyPaymentRows`
+  is the same rule in TypeScript, for the IndexedDB upgrade and for backups made before 0054;
+  `worker/test/bill-payments-migration-0054.test.ts` holds the SQL to it on 800 dated bills.
+  0053's `payment_transaction_id`, `payment_wrote_transaction` and `payment_previous_paid_date`
+  are cleared and stay as read-only columns (the schema stays additive, so the Worker can roll
+  back); `GET /api/bills/:id` answers them from the latest row, with `latest_payment`.
+- **Routes, both runtimes**: `POST /api/bills/:id/mark-paid` takes `{ transactionId }` (a charge in
+  the bill's own profile, an expense, inside the window around the due date, linked to nothing),
+  `{ kind: 'outside' }` or `{ kind: 'recorded' }`; an empty body still records the expense, for
+  older clients. It answers `paymentId`. `POST /api/bills/:id/mark-unpaid` takes `{ paymentId }`
+  (or the older `{ transactionId }`, or nothing for the latest) and deletes the expense only for a
+  `recorded` row. New `GET /api/bills/:id/payments` answers the open due date, its window, whether
+  the profile imports, the unlinked expenses in the window nearest first, and the bill's payments.
+  Contract scenarios in `shared/contract/scenarios/billPayments.ts`.
+- **Mark paid sheet** (`frontend/src/features/billsRedesign/MarkPaidSheet.tsx`,
+  `frontend/src/features/billCharges.ts`): offers the charges whose payee names the bill first,
+  then Paid outside the app, with Also add it to my transactions for a profile that doesn't import.
+- **Backups and the time machine** carry `billPayments` (export, restore, validation) and list both
+  tables (`worker/scripts/time-machine.ts`).
+
 ### A change to a bill goes to the profile that owns it
 
 - **The row names its profile** (`frontend/src/core/api.ts`, `frontend/src/core/apiProfileScope.ts`):

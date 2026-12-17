@@ -18,7 +18,7 @@
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { apiDelete, apiPost, apiPut } from '../../core/api'
+import { apiDelete, apiGet, apiPost, apiPut } from '../../core/api'
 import { setPage } from '../../core/appStore'
 import {
   __resetDataVersionsForTest,
@@ -165,6 +165,15 @@ function respond(url: string): unknown {
           profile_id: 1,
         },
       ]
+    // Mark paid's sheet: no charge near Rent's date, in a profile that imports.
+    case '/api/bills/1/payments':
+      return {
+        occurrence: '2026-10-01',
+        window: { from: '2026-09-21', to: '2026-10-11' },
+        imports: true,
+        charges: [],
+        payments: [],
+      }
     case '/api/bills/calendar':
       return {
         year: 2026,
@@ -816,8 +825,10 @@ const OWN_WRITES: OwnWrite[] = [
     does: 'marks a bill paid',
     page: 'bills',
     reads: '/api/bills',
-    act: (root) => {
+    act: async (root) => {
       click(root, '[data-test-id="row-mark-paid-1"]')
+      await settle()
+      click(document, '[data-test-id="mark-paid-outside"]')
     },
     helper: 'apiPost',
     method: 'POST',
@@ -965,6 +976,8 @@ async function payFromCalendar(root: HTMLElement) {
   await settle()
   click(root, '[data-test-id="day-drawer-pay-1"]')
   await settle()
+  click(document, '[data-test-id="mark-paid-outside"]')
+  await settle()
 }
 
 describe('Bills marks a bill paid through the counter, not by hand', () => {
@@ -976,8 +989,14 @@ describe('Bills marks a bill paid through the counter, not by hand', () => {
     vi.mocked(apiPost).mockRejectedValueOnce(new Error('offline'))
     click(root, '[data-test-id="row-mark-paid-1"]')
     await settle()
+    click(document, '[data-test-id="mark-paid-outside"]')
+    await settle()
 
-    expect(apiPost).toHaveBeenCalledWith('/api/bills/1/mark-paid', {}, { profileId: 1 })
+    expect(apiPost).toHaveBeenCalledWith(
+      '/api/bills/1/mark-paid',
+      { kind: 'outside' },
+      { profileId: 1 }
+    )
     expect(readsOf('/api/bills')).toBe(2)
   })
 
@@ -988,10 +1007,30 @@ describe('Bills marks a bill paid through the counter, not by hand', () => {
     nextWriteInvalidates(apiPost, 'POST')
     await payFromCalendar(root)
 
-    expect(apiPost).toHaveBeenCalledWith('/api/bills/1/mark-paid', {}, { profileId: 1 })
+    expect(apiPost).toHaveBeenCalledWith(
+      '/api/bills/1/mark-paid',
+      { kind: 'outside' },
+      { profileId: 1 }
+    )
     // One each, from the write's bump.
     expect(readsOf('/api/bills/calendar')).toBe(calendarReads + 1)
     expect(readsOf('/api/bills')).toBe(2)
+  })
+
+  it("keeps Mark paid's sheet, and its one read of the charges, when the list reloads under it", async () => {
+    const root = await mountPage('bills')
+    click(root, '[data-test-id="row-mark-paid-1"]')
+    await settle()
+    const sheetReads = () =>
+      vi.mocked(apiGet).mock.calls.filter(([url]) => url === '/api/bills/1/payments').length
+    expect(sheetReads()).toBe(1)
+
+    invalidateEntity('bills')
+    await settle()
+
+    expect(readsOf('/api/bills')).toBe(2)
+    expect(root.querySelector('[data-test-id="mark-paid-sheet"]')).not.toBeNull()
+    expect(sheetReads()).toBe(1)
   })
 
   it('leaves both reloads after paying from the calendar to the counter', async () => {
@@ -1000,7 +1039,11 @@ describe('Bills marks a bill paid through the counter, not by hand', () => {
     // The mocked write succeeds without bumping anything, so any reload here is one by hand.
     await payFromCalendar(root)
 
-    expect(apiPost).toHaveBeenCalledWith('/api/bills/1/mark-paid', {}, { profileId: 1 })
+    expect(apiPost).toHaveBeenCalledWith(
+      '/api/bills/1/mark-paid',
+      { kind: 'outside' },
+      { profileId: 1 }
+    )
     expect(readsOf('/api/bills/calendar')).toBe(calendarReads)
     expect(readsOf('/api/bills')).toBe(1)
   })

@@ -179,6 +179,9 @@ export const PROFILE_TABLES = [
   'budgets',
   'budgets_zero_based',
   'savings_goals',
+  // A bill's payments name the bill and the transaction that paid it: they go before both.
+  'bill_payments',
+  'bill_match_decisions',
   'bills',
   'recurring_transactions',
   // Transfers to check and decisions name rows and their sources: they go first, with them.

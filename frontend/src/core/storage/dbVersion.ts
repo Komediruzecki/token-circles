@@ -10,4 +10,4 @@
  * deploy-frontend.yml reads this number from the new build's version.json, compares it with the
  * live build's, and refuses to deploy a lower one.
  */
-export const DB_VERSION = 20
+export const DB_VERSION = 21

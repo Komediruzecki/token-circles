@@ -33,6 +33,7 @@ import { restoredUserStateValue } from '../../shared/accountState';
 import { isUserStateKey } from '../../shared/accountStateKeys';
 import { isProfileVisibility } from '../../shared/householdSchema';
 import { defaultDriftCheck } from '../../shared/balanceAnchors';
+import { legacyPaymentRows } from '../../shared/billPayments';
 
 /**
  * A review item's detail with its ids moved to the restored ones: the accounts a card top-up could
@@ -121,6 +122,12 @@ export interface BackupData {
    * balance changes when it is next worked out (anchors.ts writeOpeningAnchors).
    */
   accountAnchors: Row[];
+  /**
+   * Each bill's payments (migration 0054), each naming its bill and the transaction that paid it
+   * (none when paid outside the app) by the backup's ids. A backup made before them has none: its
+   * restore gives each paid bill the rows 0054 gave it (shared/billPayments.ts legacyPaymentRows).
+   */
+  billPayments: Row[];
   categoryMappings: Row[];
   receipts: Row[];
   receiptFiles: ReceiptFileBackup[];
@@ -168,6 +175,8 @@ interface NormalizedBackup extends Omit<BackupData, 'receiptFiles'> {
   carriesSources: boolean;
   /** The file carries balance anchors (made after migration 0048), even if none. */
   carriesAnchors: boolean;
+  /** The file carries bill payments (made after migration 0054), even if none. */
+  carriesPayments: boolean;
   userState: Row[];
 }
 
@@ -178,6 +187,7 @@ const PROFILE_SCOPED_KEYS = [
   'transactionSources',
   'transferReviews',
   'accountAnchors',
+  'billPayments',
   'accounts',
   'budgets',
   'budgetsZeroBased',
@@ -208,6 +218,8 @@ const PROFILE_TABLES = [
   'bank_import_rules',
   'import_choices',
   'recurring_transactions',
+  'bill_payments',
+  'bill_match_decisions',
   'bills',
   'housings',
   'budgets_zero_based',
@@ -406,6 +418,8 @@ function normalizeBackup(input: unknown): NormalizedBackup {
     transferReviews: rows(data.transferReviews, 'transferReviews'),
     accountAnchors: rows(data.accountAnchors, 'accountAnchors'),
     carriesAnchors: Array.isArray(data.accountAnchors),
+    billPayments: rows(data.billPayments, 'billPayments'),
+    carriesPayments: Array.isArray(data.billPayments),
     categoryMappings: rows(data.categoryMappings, 'categoryMappings'),
     receipts: rows(data.receipts, 'receipts'),
     receiptFiles,
@@ -458,6 +472,7 @@ function validateBackup(data: NormalizedBackup): Map<number, Uint8Array> {
   const accountIds = uniqueIds(data.accounts, 'accounts');
   const loanIds = uniqueIds(data.loans, 'loans');
   const transactionIds = uniqueIds(data.transactions, 'transactions');
+  const billIds = uniqueIds(data.bills, 'bills');
   const tagIds = uniqueIds(data.tags, 'tags');
   const receiptIds = uniqueIds(data.receipts, 'receipts');
 
@@ -569,6 +584,11 @@ function validateBackup(data: NormalizedBackup): Map<number, Uint8Array> {
   data.accountAnchors.forEach((row, index) =>
     requireReference(row, 'account_id', accountIds, `accountAnchors[${index}]`, false)
   );
+  // A payment names its bill, and the transaction that paid it unless it was paid outside the app.
+  data.billPayments.forEach((row, index) => {
+    requireReference(row, 'bill_id', billIds, `billPayments[${index}]`, false);
+    requireReference(row, 'transaction_id', transactionIds, `billPayments[${index}]`);
+  });
   data.receipts.forEach((row, index) =>
     requireReference(row, 'transaction_id', transactionIds, `receipts[${index}]`)
   );
@@ -592,6 +612,22 @@ function validateBackup(data: NormalizedBackup): Map<number, Uint8Array> {
     }
     receiptTransactions.add(transactionId);
   }
+  // One payment per bill and date, and one per transaction (migration 0054's unique keys).
+  const paidDates = new Set<string>();
+  const paidBy = new Set<number>();
+  data.billPayments.forEach((row, index) => {
+    const key = JSON.stringify([Number(row.bill_id), String(row.occurrence ?? '')]);
+    if (paidDates.has(key)) {
+      throw new HttpError(422, `billPayments[${index}] pays a date of bill ${row.bill_id} twice`);
+    }
+    paidDates.add(key);
+    if (row.transaction_id === null || row.transaction_id === undefined) return;
+    const transactionId = Number(row.transaction_id);
+    if (paidBy.has(transactionId)) {
+      throw new HttpError(422, `billPayments[${index}] names transaction ${transactionId} twice`);
+    }
+    paidBy.add(transactionId);
+  });
   // One source per external id within a connection (idx_transaction_sources_external).
   const externalIds = new Set<string>();
   for (const row of data.transactionSources) {
@@ -701,6 +737,7 @@ export async function exportBackup(env: Env, userId: number, pids: number[]): Pr
     transactionSources,
     transferReviews,
     accountAnchors,
+    billPayments,
     categoryMappings,
     receipts,
     balanceHistoryRows,
@@ -747,6 +784,7 @@ export async function exportBackup(env: Env, userId: number, pids: number[]): Pr
     scoped('transaction_sources', 'ORDER BY id'),
     scoped('transfer_reviews', 'ORDER BY id'),
     scoped('account_anchors', 'ORDER BY id'),
+    scoped('bill_payments', 'ORDER BY id'),
     scoped('category_mappings'),
     scoped('receipts'),
     child('account_balance_history', 'accounts', 'account_id'),
@@ -875,6 +913,7 @@ export async function exportBackup(env: Env, userId: number, pids: number[]): Pr
     transactionSources,
     transferReviews,
     accountAnchors,
+    billPayments,
     categoryMappings,
     receipts: includedReceipts,
     receiptFiles,
@@ -944,14 +983,16 @@ async function runChunks(
   return ids;
 }
 
-/** A bill's payment columns (migration 0053) with the expense under its restored id, or none. */
-function paymentTransactionOf(row: Row, transactionMap: Map<number, number>): Row {
-  if (!('payment_transaction_id' in row)) return {};
-  const old = Number(row.payment_transaction_id);
-  return {
-    payment_transaction_id:
-      row.payment_transaction_id == null ? null : (transactionMap.get(old) ?? null),
-  };
+/** Migration 0053's payment columns, cleared: rows in bill_payments hold what they held. */
+const LEGACY_PAYMENT_CLEARED = {
+  payment_transaction_id: null,
+  payment_wrote_transaction: null,
+  payment_previous_paid_date: null,
+} as const;
+
+/** Whether a bill row from a file names any of migration 0053's payment columns. */
+function paymentColumnsIn(row: Row): boolean {
+  return Object.keys(LEGACY_PAYMENT_CLEARED).some((key) => key in row);
 }
 
 function mapped(
@@ -1299,15 +1340,53 @@ export async function restoreBackup(
     await insertRows('portfolio_holdings', data.portfolioHoldings, (row, index) =>
       withProfile(row, `portfolioHoldings[${index}]`)
     );
-    await insertRows('bills', data.bills, (row, index) => ({
+    const billMap = await insertMappedRows('bills', data.bills, (row, index) => ({
       ...withProfile(row, `bills[${index}]`),
       category_id: mapped(categoryMap, row.category_id, `bills[${index}].category_id`),
       account_id: mapped(accountMap, row.account_id, `bills[${index}].account_id`),
-      // The expense the latest payment is recorded by, under its restored id, so an undo after a
-      // restore deletes that expense and no other. One no longer in the backup (deleted since the
-      // payment) is none: the undo then only puts the paid date back.
-      ...paymentTransactionOf(row, transactionMap),
+      // Migration 0053's payment columns are read-only since 0054 moved them into bill_payments.
+      // A file from before 0054 still carries them: its payment rows are made from them below.
+      ...(paymentColumnsIn(row) ? LEGACY_PAYMENT_CLEARED : {}),
     }));
+    // Each payment under its restored bill and transaction. A file made before bill payments carries
+    // none: each paid bill it puts back gets the rows migration 0054 gave it, made from its paid date,
+    // its 0053 columns and the file's transactions. Those are made, not restored, so rows_restored
+    // leaves them out, as it does the opening anchors.
+    if (data.carriesPayments) {
+      await insertRows('bill_payments', data.billPayments, (row, index) => ({
+        ...withProfile(row, `billPayments[${index}]`),
+        bill_id: mapped(billMap, row.bill_id, `billPayments[${index}].bill_id`, false),
+        transaction_id: mapped(
+          transactionMap,
+          row.transaction_id,
+          `billPayments[${index}].transaction_id`
+        ),
+      }));
+    } else {
+      const made = legacyPaymentRows(
+        data.bills.map((row) => ({
+          ...row,
+          id: Number(row.id),
+          profile_id: Number(row.profile_id),
+        })),
+        data.transactions.map((row) => ({
+          ...row,
+          id: Number(row.id),
+          profile_id: Number(row.profile_id),
+        }))
+      );
+      const statements = await Promise.all(
+        made.map((row) =>
+          prepareInsert(DB, 'bill_payments', {
+            ...row,
+            profile_id: mapped(profileMap, row.profile_id, 'bills.profile_id', false),
+            bill_id: mapped(billMap, row.bill_id, 'bills.id', false),
+            transaction_id: mapped(transactionMap, row.transaction_id, 'transactions.id'),
+          })
+        )
+      );
+      await runChunks(DB, statements);
+    }
     await insertRows('recurring_transactions', data.recurring, (row, index) => ({
       ...withProfile(row, `recurring[${index}]`),
       category_id: mapped(categoryMap, row.category_id, `recurring[${index}].category_id`),

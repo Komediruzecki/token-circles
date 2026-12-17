@@ -1,8 +1,9 @@
 /**
  * Undo for Mark paid, on the Worker, beyond what the contract scenarios (shared/contract/scenarios/
- * bills.ts) send to both runtimes: the paid date a bill had before the payment comes back, an
- * expense the payment only took is left alone, two undos at once move the money back once, and a
- * restored backup's bill names its payment's expense under the expense's new id.
+ * bills.ts and billPayments.ts) send to both runtimes: the paid date of the payment before comes
+ * back, a charge the payment only linked is left alone, two undos at once move the money back once,
+ * and a restored backup's payments name their bills and expenses under the new ids, made from the
+ * bill's own columns when the file is from before bill_payments (migration 0054).
  */
 import { env, SELF } from 'cloudflare:test';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -14,7 +15,15 @@ const PROFILE = 710;
 let cookie = '';
 
 beforeEach(async () => {
-  for (const table of ['transactions', 'bills', 'accounts', 'settings', 'profiles', 'users']) {
+  for (const table of [
+    'bill_payments',
+    'transactions',
+    'bills',
+    'accounts',
+    'settings',
+    'profiles',
+    'users',
+  ]) {
     await env.DB.prepare(`DELETE FROM ${table}`).run();
   }
   await env.DB.batch([
@@ -71,36 +80,67 @@ const billRow = (id: number) =>
     .bind(id)
     .first<Record<string, unknown>>();
 
+const paymentsOf = async (id: number) =>
+  (
+    await env.DB.prepare(
+      `SELECT kind, transaction_id, occurrence, paid_date FROM bill_payments
+        WHERE bill_id = ? ORDER BY occurrence`
+    )
+      .bind(id)
+      .all<Record<string, unknown>>()
+  ).results;
+
+/** A payment row as the app writes it, which moves the bill's paid date (migration 0054). */
+const seedPayment = (billId: number, kind: string, date: string, transactionId: number | null) =>
+  env.DB.prepare(
+    `INSERT INTO bill_payments (profile_id, bill_id, occurrence, transaction_id, kind, amount, paid_date)
+     VALUES (?, ?, ?, ?, ?, 30, ?)`
+  )
+    .bind(PROFILE, billId, date, transactionId, kind, date)
+    .run();
+
+const LEGACY_CLEARED = {
+  payment_transaction_id: null,
+  payment_wrote_transaction: null,
+  payment_previous_paid_date: null,
+};
+
 const transactionCount = async () =>
   (await env.DB.prepare('SELECT COUNT(*) AS n FROM transactions').first<{ n: number }>())!.n;
 
 describe('undoing Mark paid on the Worker', () => {
-  it('puts back the paid date the bill had before the payment', async () => {
-    const { billId, accountId } = await seedBill('2025-11-05');
+  it('puts back the paid date of the payment before', async () => {
+    const { billId, accountId } = await seedBill(null);
+    await seedPayment(billId, 'outside', '2025-11-05', null);
+    expect((await billRow(billId))?.last_paid_date).toBe('2025-11-05');
     const paid = await request(`/api/bills/${billId}/mark-paid`, {});
     expect(paid.status).toBe(200);
     const { transactionId } = (await paid.json()) as { transactionId: number };
-    expect(await billRow(billId)).toMatchObject({
+    // The bill row's own payment columns stay empty; the bill answers them from its latest payment
+    // for a page from before bill_payments.
+    expect(await billRow(billId)).toMatchObject(LEGACY_CLEARED);
+    const bill = (await (await request(`/api/bills/${billId}`, undefined, 'GET')).json()) as Record<
+      string,
+      unknown
+    >;
+    expect(bill).toMatchObject({
       payment_transaction_id: transactionId,
       payment_wrote_transaction: 1,
-      payment_previous_paid_date: '2025-11-05',
     });
     expect(await balance(accountId)).toBe(470);
 
     const undone = await request(`/api/bills/${billId}/mark-unpaid`, { transactionId });
     expect(undone.status).toBe(200);
     expect(await undone.json()).toEqual({ ok: true, last_paid_date: '2025-11-05' });
-    expect(await billRow(billId)).toEqual({
-      last_paid_date: '2025-11-05',
-      payment_transaction_id: null,
-      payment_wrote_transaction: null,
-      payment_previous_paid_date: null,
-    });
+    expect(await billRow(billId)).toEqual({ last_paid_date: '2025-11-05', ...LEGACY_CLEARED });
+    expect(await paymentsOf(billId)).toEqual([
+      { kind: 'outside', transaction_id: null, occurrence: '2025-11-05', paid_date: '2025-11-05' },
+    ]);
     expect(await balance(accountId)).toBe(500);
     expect(await transactionCount()).toBe(0);
   });
 
-  it('leaves an expense the payment took rather than wrote', async () => {
+  it('leaves a charge the payment linked rather than wrote', async () => {
     const { billId } = await seedBill(null);
     const taken = await env.DB.prepare(
       `INSERT INTO transactions (profile_id, description, amount, type, date, currency, amount_local)
@@ -108,17 +148,13 @@ describe('undoing Mark paid on the Worker', () => {
     )
       .bind(PROFILE)
       .run();
-    const takenId = taken.meta.last_row_id as number;
-    await env.DB.prepare(
-      `UPDATE bills SET last_paid_date = '2026-12-04', payment_transaction_id = ?,
-              payment_wrote_transaction = 0, payment_previous_paid_date = NULL WHERE id = ?`
-    )
-      .bind(takenId, billId)
-      .run();
+    await seedPayment(billId, 'confirmed', '2026-12-04', taken.meta.last_row_id as number);
+    expect((await billRow(billId))?.last_paid_date).toBe('2026-12-04');
 
     const undone = await request(`/api/bills/${billId}/mark-unpaid`, {});
     expect(undone.status).toBe(200);
     expect((await billRow(billId))?.last_paid_date).toBeNull();
+    expect(await paymentsOf(billId)).toEqual([]);
     expect(await transactionCount()).toBe(1);
   });
 
@@ -138,7 +174,7 @@ describe('undoing Mark paid on the Worker', () => {
 });
 
 describe('restoring a bill with a payment', () => {
-  function backup(paymentTransactionId: number | null) {
+  function backup(paymentTransactionId: number | null, billPayments?: unknown[]) {
     return {
       version: '3.0.0',
       export_date: '2026-12-02T00:00:00.000Z',
@@ -178,28 +214,63 @@ describe('restoring a bill with a payment', () => {
       goals: [],
       loans: [],
       settings: {},
+      ...(billPayments === undefined ? {} : { billPayments }),
     };
   }
 
-  it("names the payment's expense under its restored id, and none the file lacks", async () => {
-    await restoreBackup(env, USER, backup(40));
-    const restored = await env.DB.prepare(
-      `SELECT b.payment_transaction_id AS paid_by, t.id AS expense
-         FROM bills b JOIN profiles p ON p.id = b.profile_id
-         JOIN transactions t ON t.profile_id = b.profile_id
-        WHERE p.user_id = ?`
-    )
-      .bind(USER)
-      .first<{ paid_by: number; expense: number }>();
-    expect(restored?.paid_by).toBe(restored?.expense);
+  const restoredPayments = async () =>
+    (
+      await env.DB.prepare(
+        `SELECT bp.kind, bp.occurrence, bp.paid_date, bp.bill_id = b.id AS on_bill,
+                bp.transaction_id, t.id AS expense,
+                b.payment_transaction_id, b.payment_wrote_transaction, b.payment_previous_paid_date
+           FROM bill_payments bp JOIN bills b ON b.id = bp.bill_id
+           JOIN profiles p ON p.id = b.profile_id
+           LEFT JOIN transactions t ON t.profile_id = b.profile_id
+          WHERE p.user_id = ? ORDER BY bp.occurrence`
+      )
+        .bind(USER)
+        .all<Record<string, unknown>>()
+    ).results;
 
+  it('names the bill and the expense of each payment under their restored ids', async () => {
+    await restoreBackup(
+      env,
+      USER,
+      backup(null, [
+        {
+          id: 3,
+          profile_id: 1,
+          bill_id: 9,
+          occurrence: '2026-12-01',
+          transaction_id: 40,
+          kind: 'confirmed',
+          amount: 30,
+          paid_date: '2026-12-01',
+        },
+      ])
+    );
+    const [row] = await restoredPayments();
+    expect(row).toMatchObject({ kind: 'confirmed', occurrence: '2026-12-01', on_bill: 1 });
+    expect(row!.transaction_id).toBe(row!.expense);
+  });
+
+  it('gives a bill from a file made before bill payments the payments its columns name', async () => {
+    // The latest payment wrote expense 40; the one before it, on 1 November, has no expense left
+    // in the file, so it reads as paid outside the app.
+    await restoreBackup(env, USER, backup(40));
+    const rows = await restoredPayments();
+    expect(rows).toMatchObject([
+      { kind: 'outside', occurrence: '2026-11-01', paid_date: '2026-11-01', transaction_id: null },
+      { kind: 'recorded', occurrence: '2026-12-01', paid_date: '2026-12-01', ...LEGACY_CLEARED },
+    ]);
+    expect(rows[1]!.transaction_id).toBe(rows[1]!.expense);
+
+    // A file whose bill names an expense it lacks: the expense with the bill's name, amount and
+    // paid date is the one Mark paid wrote, as migration 0054 finds it.
     await restoreBackup(env, USER, backup(4040));
-    const orphan = await env.DB.prepare(
-      `SELECT b.payment_transaction_id AS paid_by, b.payment_previous_paid_date AS before
-         FROM bills b JOIN profiles p ON p.id = b.profile_id WHERE p.user_id = ?`
-    )
-      .bind(USER)
-      .first<{ paid_by: number | null; before: string | null }>();
-    expect(orphan).toEqual({ paid_by: null, before: '2026-11-01' });
+    const found = await restoredPayments();
+    expect(found.map((r) => r.kind)).toEqual(['outside', 'recorded']);
+    expect(found[1]!.transaction_id).toBe(found[1]!.expense);
   });
 });

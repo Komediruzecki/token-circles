@@ -257,6 +257,12 @@ export interface ExportData {
    * anchors gave it (anchorStore.ts writeOpeningAnchors), so no balance changes.
    */
   accountAnchors?: Record<string, unknown>[]
+  /**
+   * Each bill's payments (shared/billPayments.ts), each naming its bill and the transaction that
+   * paid it (none when paid outside the app) by the file's ids. A file made before them has none:
+   * a restore gives each paid bill the rows the upgrade to them gave it (legacyPaymentRows).
+   */
+  billPayments?: Record<string, unknown>[]
   customReports?: Record<string, unknown>[]
   settingsRows?: Record<string, unknown>[]
   /**

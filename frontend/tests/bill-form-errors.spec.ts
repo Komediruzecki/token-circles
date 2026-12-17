@@ -310,8 +310,10 @@ for (const mode of MODES) {
       await expect(dialog(page)).toHaveCount(0)
       await expect(toasts(page).getByText(`Saved your changes to "${name}-renamed".`)).toBeVisible()
 
-      // Paid: mark paid from the row button; the row shows Paid and its mark-paid button disappears.
+      // Paid: mark paid from the row button, paid outside the app as no charge is near its date; the
+      // row shows Paid and its mark-paid button disappears.
       await card(page, `${name}-renamed`).locator('[data-test-id^="row-mark-paid-"]').click()
+      await page.getByTestId('mark-paid-sheet').getByTestId('mark-paid-outside').click()
 
       await expect(toasts(page).getByText(`Marked "${name}-renamed" paid.`)).toBeVisible()
       await expect(

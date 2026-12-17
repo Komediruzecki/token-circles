@@ -2,18 +2,34 @@
  * Bills handlers — IndexedDB-backed implementations
  */
 import {
+  BILL_PAYMENT_MESSAGES,
+  latestPayment,
+  legacyPaymentFields,
+  markPaidChoice,
+  undoTarget,
+} from '../../../../../shared/billPayments'
+import {
   billDay,
+  chargeWindow,
   comingUp,
   daysFrom,
   dueWithin,
   isPaidUp,
   nextDueDate,
+  openOccurrence,
 } from '../../../../../shared/billSchedule'
 import { BILL_MESSAGES, checkBillCreate, checkBillEdit } from '../../../../../shared/billSchema'
 import { formatDate } from '../../../../../shared/dateFormat'
 import { isoDate, localToday } from '../../../utils/period'
 import { ensureBaseCurrency } from '../baseCurrency'
-import { getDB } from '../idb'
+import {
+  DECISIONS_STORE,
+  dropPaymentsOfBills,
+  getDB,
+  PAYMENTS_STORE,
+  paymentStoresOf,
+  SOURCES_STORE,
+} from '../idb'
 import {
   adapter,
   currentProfileOwns,
@@ -27,6 +43,7 @@ import {
   rowWriteProfileId,
 } from './helpers'
 import { normalizeBill } from './normalize'
+import type { BillCharge, BillPayment } from '../../../../../shared/billPayments'
 
 /**
  * A stored bill as the schedule reads it (shared/billSchedule.ts, the Worker's rule too). A payment
@@ -197,19 +214,111 @@ export async function billsCreate(body: unknown): Promise<Response> {
   return json({ id }, 201)
 }
 
+/** The bill `params` names in `profileId`, or null. */
+async function billIn(
+  params: Record<string, string>,
+  profileId: number
+): Promise<Record<string, any> | null> {
+  return currentProfileRecord('bills', idParam(params), profileId)
+}
+
+/** The bill's payments, in its own profile, the latest date first, then the one made last. */
+async function paymentsOf(bill: Record<string, unknown>): Promise<BillPayment[]> {
+  const db = await getDB()
+  const rows = (await db.getAllFromIndex(PAYMENTS_STORE, 'by_bill', bill.id as number)) as Record<
+    string,
+    unknown
+  >[]
+  return rows
+    .filter((row) => row.profile_id === bill.profile_id)
+    .map((row) => ({
+      id: row.id as number,
+      profile_id: row.profile_id as number,
+      bill_id: row.bill_id as number,
+      occurrence: row.occurrence as string,
+      transaction_id: (row.transaction_id as number | null | undefined) ?? null,
+      kind: row.kind as BillPayment['kind'],
+      amount: Number(row.amount) || 0,
+      paid_date: row.paid_date as string,
+      created_at: (row.created_at as string | undefined) ?? '',
+    }))
+    .sort((a, b) => b.occurrence.localeCompare(a.occurrence) || b.id - a.id)
+}
+
 /**
- * One bill, read in the profile the request names: the bill's own, which a household view need not
- * have active (rowWriteProfileId). A profile this browser no longer has holds no bill.
+ * GET /api/bills/:id, as the Worker answers it: the bill with its latest payment, and the fields an
+ * editor from before bill payments reads for it (shared/billPayments.ts legacyPaymentFields). Read
+ * in the profile the request names: the bill's own, which a household view need not have active
+ * (rowWriteProfileId). A profile this browser no longer has holds no bill.
  */
 export async function billsGet(
   params: Record<string, string>,
   headers?: HeadersInit
 ): Promise<Response> {
   const pid = await rowWriteProfileId(headers)
-  const b = pid === null ? null : await currentProfileRecord('bills', idParam(params), pid)
-  return b
-    ? json({ ...normalizeBill(b), autopay: b.autopay === 1 || b.autopay === true })
-    : notFound('Bill')
+  const b = pid === null ? null : await billIn(params, pid)
+  if (!b) return notFound('Bill')
+  const latest = latestPayment(await paymentsOf(b))
+  return json({
+    ...normalizeBill(b),
+    autopay: b.autopay === 1 || b.autopay === true,
+    ...legacyPaymentFields(latest),
+    latest_payment: latest,
+  })
+}
+
+/** Whole days between two YYYY-MM-DD dates, either way round. */
+const daysApart = (a: string, b: string) => Math.abs(Date.parse(a) - Date.parse(b)) / 86_400_000
+
+/**
+ * GET /api/bills/:id/payments, as the Worker answers it: what Mark paid's sheet reads. The date
+ * Mark paid pays and the days a charge can have paid it on, the expenses of the bill's own profile
+ * in those days that pay no bill yet (nearest the date first, then by id, at most 100), whether the
+ * profile has imported anything, and every payment the bill has.
+ */
+export async function billsPayments(
+  params: Record<string, string>,
+  headers?: HeadersInit
+): Promise<Response> {
+  const pid = await rowWriteProfileId(headers)
+  const bill = pid === null ? null : await billIn(params, pid)
+  if (!bill) return notFound('Bill')
+  const db = await getDB()
+  const owner = bill.profile_id as number
+  const occurrence = openOccurrence(timing(bill), localToday())
+  const window = occurrence === null ? null : chargeWindow(timing(bill), occurrence)
+  const charges: BillCharge[] = []
+  if (occurrence !== null && window !== null) {
+    const candidates: (Record<string, unknown> & { id: number; day: string })[] = []
+    for (const row of await db.getAllFromIndex('transactions', 'by_profile', owner)) {
+      const day = String(row.date ?? '').slice(0, 10)
+      if (row.type !== 'expense' || day < window.from || day > window.to) continue
+      if ((await db.countFromIndex(PAYMENTS_STORE, 'by_transaction', row.id as number)) > 0) {
+        continue
+      }
+      candidates.push({ ...(row as Record<string, unknown>), id: row.id as number, day })
+    }
+    candidates.sort(
+      (a, b) => daysApart(a.day, occurrence) - daysApart(b.day, occurrence) || a.id - b.id
+    )
+    for (const row of candidates.slice(0, 100)) {
+      charges.push({
+        id: row.id,
+        date: row.date as string,
+        description: (row.description as string | undefined) ?? '',
+        beneficiary: (row.beneficiary as string | null | undefined) ?? null,
+        payor: (row.payor as string | null | undefined) ?? null,
+        amount: Number(row.amount) || 0,
+        currency: (row.currency as string | null | undefined) ?? null,
+        amount_local: typeof row.amount_local === 'number' ? row.amount_local : null,
+        account_id: (row.account_id as number | null | undefined) ?? null,
+      })
+    }
+  }
+  const imports =
+    (await db.countFromIndex('import_logs', 'by_profile', owner)) > 0 ||
+    (await db.countFromIndex(SOURCES_STORE, 'by_profile', owner)) > 0
+  return json({ occurrence, window, imports, charges, payments: await paymentsOf(bill) })
 }
 
 // A change to a bill goes to the profile that owns it, which the request names (rowWriteProfileId):
@@ -262,7 +371,11 @@ export async function billsDelete(
   const pid = await rowWriteProfileId(headers)
   if (pid === null) return profileGone()
   if (!(await currentProfileRecord('bills', id, pid))) return notFound('Bill')
-  await db.delete('bills', id)
+  // Its payments and decisions go with it, as the Worker's trigger takes them (migration 0054).
+  const tx = db.transaction(['bills', PAYMENTS_STORE, DECISIONS_STORE], 'readwrite')
+  await dropPaymentsOfBills(paymentStoresOf(tx), [id])
+  await tx.objectStore('bills').delete(id)
+  await tx.done
   return ok()
 }
 
@@ -325,52 +438,58 @@ export async function dashboardUpcomingBills(): Promise<Record<string, unknown>[
 }
 
 /**
- * Pay a bill, as the Worker's mark-paid does: refused when it is already paid for its current
- * period, and otherwise an expense transaction for its amount, dated today in the base currency,
- * that moves its account's balance, with the bill stamped paid. Marking paid used to stamp the
- * bill and nothing else here, so in local-first mode a paid bill never reached the transactions,
- * the account balance, or anything counted from them.
+ * Mark a bill paid, as the Worker's mark-paid does (shared/billPayments.ts markPaidChoice): link
+ * the charge `transactionId` names, record it as paid outside the app, or write the expense, which
+ * an empty body (an older client's Mark paid) still does. Refused when the bill is paid up, and
+ * when the charge is not an expense of the bill's profile near the date it is due, or pays a bill
+ * already. Answers the payment's id, and the transaction when there is one.
  */
 export async function billsPayOrMarkPaid(
   params: Record<string, string>,
-  headers?: HeadersInit
+  headers?: HeadersInit,
+  body?: unknown
 ): Promise<Response> {
-  // The bill's own profile, which the request names: the expense and the account it moves are that
-  // profile's too.
+  // The bill's own profile, which the request names: the expense and the account it moves, the
+  // charge it links and the payment it writes are that profile's too. Checked before the body, as
+  // the Worker's getProfileId is.
   const pid = await rowWriteProfileId(headers)
   if (pid === null) return profileGone()
+  const choice = markPaidChoice(body)
+  if (!choice) return json({ error: BILL_PAYMENT_MESSAGES.badChoice }, 400)
   // A paid date is a wall-clock date, so it must be the user's date. toISOString() gave the UTC
   // one, which east of UTC is still yesterday for the first hours of every local day — so a bill
   // paid at 01:00 on the 1st was stamped with last month and read back as unpaid.
   const now = new Date()
-  const result = await adapter.payBill(
-    idParam(params),
-    pid,
+  const result = await adapter.payBill(idParam(params), pid, choice, {
+    today: isoDate(now),
     // The base currency the balances are kept in, as the Worker reads its profile's: the browser's
     // own stands in until Settings stores one. It was always the browser's, stored base or not.
-    {
-      date: isoDate(now),
-      currency: await ensureBaseCurrency(undefined, false),
-      createdAt: now.toISOString(),
-    },
-    (bill) => isPaidUp(timing(bill), isoDate(now))
-  )
-  if (result === 'missing') return notFound('Bill')
-  if (result === 'already-paid') {
-    return json({ error: 'Bill already paid for current period' }, 409)
+    currency: await ensureBaseCurrency(undefined, false),
+    createdAt: now.toISOString(),
+  })
+  switch (result) {
+    case 'missing':
+      return notFound('Bill')
+    case 'already-paid':
+      return json({ error: BILL_PAYMENT_MESSAGES.alreadyPaid }, 409)
+    case 'charge-missing':
+      return json({ error: BILL_PAYMENT_MESSAGES.chargeMissing }, 404)
+    case 'charge-not-expense':
+      return json({ error: BILL_PAYMENT_MESSAGES.chargeNotExpense }, 409)
+    case 'charge-too-far':
+      return json({ error: BILL_PAYMENT_MESSAGES.chargeTooFar }, 409)
+    case 'charge-taken':
+      return json({ error: BILL_PAYMENT_MESSAGES.chargeTaken }, 409)
+    default:
+      return json({ ok: true, paymentId: result.paymentId, transactionId: result.transactionId })
   }
-  return json({ ok: true, transactionId: result.transactionId })
 }
 
-/** What an undo says when the bill has no payment it recorded (the Worker's words too). */
-const NO_PAYMENT_TO_UNDO = 'This bill has no payment to undo.'
-/** What an undo says when the payment its toast named is not the bill's latest any more. */
-const PAYMENT_ALREADY_UNDONE = 'That payment was already undone.'
-
 /**
- * Undo the bill's latest payment, as the Worker's mark-unpaid does: the expense marking paid wrote
- * goes with what it moved, and the paid date goes back. The toast names its payment by
- * `transactionId`; the editor's Mark unpaid names none and undoes the latest.
+ * Undo one of the bill's payments, as the Worker's mark-unpaid does: the one `paymentId` names
+ * (the toast's), the one an older toast named by its `transactionId`, or else the latest (the
+ * editor's Mark unpaid). A recorded payment's expense goes with what it moved; a linked charge
+ * stays. The paid date goes back to the payment before.
  */
 export async function billsMarkUnpaid(
   params: Record<string, string>,
@@ -379,14 +498,11 @@ export async function billsMarkUnpaid(
 ): Promise<Response> {
   const pid = await rowWriteProfileId(headers)
   if (pid === null) return profileGone()
-  const sent = (body as { transactionId?: unknown } | null)?.transactionId
-  const result = await adapter.unpayBill(
-    idParam(params),
-    pid,
-    sent === undefined || sent === null ? null : Number(sent)
-  )
+  const result = await adapter.unpayBill(idParam(params), pid, undoTarget(body))
   if (result === 'missing') return notFound('Bill')
-  if (result === 'nothing') return json({ error: NO_PAYMENT_TO_UNDO }, 409)
-  if (result === 'already-undone') return json({ error: PAYMENT_ALREADY_UNDONE }, 409)
+  if (result === 'nothing') return json({ error: BILL_PAYMENT_MESSAGES.noPaymentToUndo }, 409)
+  if (result === 'already-undone') {
+    return json({ error: BILL_PAYMENT_MESSAGES.paymentAlreadyUndone }, 409)
+  }
   return json({ ok: true, last_paid_date: result.lastPaidDate })
 }

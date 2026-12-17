@@ -6,13 +6,18 @@
 import { describe, expect, it } from 'vitest'
 import {
   billDay,
+  chargeWindow,
   comingUp,
   daysFrom,
   dueWithin,
   isPaidUp,
   nextDueDate,
+  occurrenceOf,
+  openOccurrence,
+  paidDateFor,
   paidFrom,
 } from '../../../../shared/billSchedule'
+import { addCalendarMonths, addDays } from '../../../../shared/calendarMonths'
 
 describe("a bill's day of the month", () => {
   it('is its due date’s day', () => {
@@ -343,5 +348,96 @@ describe('the bills coming up', () => {
       'Rent',
       'Water',
     ])
+  })
+})
+
+describe('the date a payment pays (bill_payments occurrence)', () => {
+  it('is the month’s date for a monthly bill, the anniversary for a yearly one, the step for a weekly one', () => {
+    const monthly = { frequency: 'monthly', due_date: '2026-01-31' }
+    expect(occurrenceOf(monthly, '2026-02-03')).toBe('2026-02-28')
+    expect(occurrenceOf(monthly, '2026-03-30')).toBe('2026-03-31')
+    const yearly = { frequency: 'yearly', due_date: '2025-01-11' }
+    expect(occurrenceOf(yearly, '2026-12-17')).toBe('2027-01-11')
+    expect(occurrenceOf(yearly, '2026-12-11')).toBe('2026-01-11')
+    const weekly = { frequency: 'weekly', due_date: '2026-11-02' }
+    expect(occurrenceOf(weekly, '2026-11-11')).toBe('2026-11-09')
+    expect(occurrenceOf(weekly, '2026-10-28')).toBe('2026-11-02')
+    expect(occurrenceOf(weekly, '2026-10-20')).toBeNull()
+    expect(occurrenceOf(monthly, 'not a date')).toBeNull()
+  })
+
+  it('is the date the schedule moves past once that payment is recorded', () => {
+    const bills = [
+      { frequency: 'monthly', due_date: '2025-08-31' },
+      { frequency: 'monthly', due_date: '2025-09-15' },
+      { frequency: 'yearly', due_date: '2024-02-29' },
+      { frequency: 'yearly', due_date: '2025-11-20' },
+      { frequency: 'weekly', due_date: '2025-06-02' },
+      { frequency: 'biweekly', due_date: '2025-06-06' },
+      { frequency: 'daily', due_date: '2025-06-01' },
+    ]
+    const after = (bill: { frequency: string; due_date: string }, date: string) =>
+      bill.frequency === 'monthly'
+        ? addCalendarMonths(date, 1, billDay(bill))
+        : bill.frequency === 'yearly'
+          ? addCalendarMonths(date, 12, billDay(bill))
+          : addDays(date, { weekly: 7, biweekly: 14, daily: 1 }[bill.frequency] ?? 0)
+    for (const bill of bills) {
+      for (let offset = 0; offset < 400; offset += 3) {
+        const day = addDays('2026-01-01', offset)
+        const paid = occurrenceOf(bill, day)
+        expect(paid, `${bill.frequency} ${bill.due_date} paid ${day}`).not.toBeNull()
+        expect(
+          nextDueDate({ ...bill, last_paid_date: day }, day),
+          `${bill.frequency} ${bill.due_date} paid ${day}`
+        ).toBe(after(bill, paid!))
+      }
+    }
+  })
+
+  it('is what Mark paid pays: the next due date, and none once the bill is paid up', () => {
+    const bill = { frequency: 'monthly', due_date: '2026-10-05' }
+    expect(openOccurrence(bill, '2026-12-17')).toBe('2026-12-05')
+    expect(openOccurrence({ ...bill, last_paid_date: '2026-12-02' }, '2026-12-17')).toBeNull()
+  })
+})
+
+describe('the date a linked payment is recorded as paid on (last_paid_date)', () => {
+  const bill = { frequency: 'monthly', due_date: '2026-10-01' }
+
+  it('is the charge’s day when it falls in the period of the date it pays', () => {
+    expect(paidDateFor(bill, '2027-01-01', '2027-01-03', '2027-01-04')).toBe('2027-01-03')
+  })
+
+  it('moves to the first day of that period when the charge came before it, once it has begun', () => {
+    const paid = paidDateFor(bill, '2027-01-01', '2026-12-29', '2027-01-03')
+    expect(paid).toBe('2027-01-01')
+    expect(isPaidUp({ ...bill, last_paid_date: paid }, '2027-01-03')).toBe(true)
+    expect(paidDateFor(bill, '2027-01-01', '2026-12-29', '2026-12-30')).toBe('2026-12-29')
+  })
+})
+
+describe('the days a charge can have paid a date in (the charge window)', () => {
+  it('is 3 days either side for weekly, 5 for biweekly, 10 for monthly and 30 for yearly', () => {
+    expect(chargeWindow({ frequency: 'weekly' }, '2026-12-10')).toEqual({
+      from: '2026-12-07',
+      to: '2026-12-13',
+    })
+    expect(chargeWindow({ frequency: 'biweekly' }, '2026-12-10')).toEqual({
+      from: '2026-12-05',
+      to: '2026-12-15',
+    })
+    expect(chargeWindow({ frequency: 'monthly' }, '2026-12-10')).toEqual({
+      from: '2026-11-30',
+      to: '2026-12-20',
+    })
+    expect(chargeWindow({ frequency: 'yearly' }, '2027-01-11')).toEqual({
+      from: '2026-12-12',
+      to: '2027-02-10',
+    })
+    expect(chargeWindow({ frequency: 'daily' }, '2026-12-10')).toEqual({
+      from: '2026-12-10',
+      to: '2026-12-10',
+    })
   })
 })

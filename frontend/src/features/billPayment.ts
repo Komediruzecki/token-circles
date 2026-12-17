@@ -1,15 +1,18 @@
 /**
  * Mark paid and its undo, for every place that pays a bill (the Bills list, its calendar and its
- * drawer) and the editor that undoes one later.
+ * drawer, through the Mark paid sheet) and the editor that undoes one later.
  *
- * Marking paid says so in a toast with Undo. Undo calls POST /api/bills/:id/mark-unpaid with the
- * payment's expense, so a toast left over from a payment already undone undoes nothing; the
- * editor's Mark unpaid sends none and undoes the bill's latest payment. Neither runtime cares how
- * the payment was recorded: one that took an imported expense instead of writing one is undone
- * the same way, and the expense stays.
+ * A payment is a row in bill_payments (migration 0054): a charge already in the app, linked; a
+ * payment made outside the app; or an expense the app adds. Marking paid says so in a toast with
+ * Undo. Undo calls POST /api/bills/:id/mark-unpaid with the payment's id, so a toast left over from
+ * a payment already undone undoes nothing; the editor's Mark unpaid names none and undoes the
+ * bill's latest payment. Undo removes the payment and, for an expense the app added, the expense;
+ * a linked charge stays.
  */
+import { formatDate } from '../../../shared/dateFormat'
 import { apiPost, errorStatus, showToast } from '../core/api'
 import { plainMessage } from '../core/apiError'
+import type { BillPayment } from '../../../shared/billPayments'
 
 /** A bill as these calls need it. */
 export interface PayableBill {
@@ -22,11 +25,24 @@ export interface PayableBill {
   profile_id?: number | null
 }
 
-/** The fields a bill carries for its latest payment (migration 0053, and local-first's twin). */
+/**
+ * What GET /api/bills/:id says of the bill's latest payment: the row, and migration 0053's fields
+ * made from it for a page from before bill_payments.
+ */
 export interface BillPaymentFields {
   last_paid_date?: string | null
   payment_transaction_id?: number | null
   payment_wrote_transaction?: number | null
+  latest_payment?: BillPayment | null
+}
+
+/** How Mark paid pays the bill (shared/billPayments.ts markPaidChoice reads it). */
+export type MarkPaidBody = { transactionId: number } | { kind: 'outside' } | { kind: 'recorded' }
+
+/** Which payment an undo removes: the one the toast made, or the bill's latest. */
+export interface UndoTarget {
+  paymentId?: number
+  transactionId?: number
 }
 
 /** One toast channel, so a burst of payments and undos shows the latest only. */
@@ -35,22 +51,30 @@ const CHANNEL = 'bill-payment'
 /** Long enough to read the toast and reach Undo; an error toast stays longer anyway. */
 const UNDO_TOAST_MS = 8000
 
-/** Whether the bill's latest payment can be undone: one this app recorded and not yet undone. */
+/** Whether the bill has a payment to undo: its latest, from the row or the fields made from it. */
 export function hasUndoablePayment(bill: BillPaymentFields | null | undefined): boolean {
+  if (bill?.latest_payment) return true
   return bill?.payment_wrote_transaction !== null && bill?.payment_wrote_transaction !== undefined
 }
 
+/** The bill's latest payment in a line: how it was paid, and the day. */
+export function paymentLine(payment: Pick<BillPayment, 'kind' | 'paid_date'>): string {
+  const day = formatDate(payment.paid_date, 'dayMonth')
+  if (payment.kind === 'outside') return `Paid outside the app · ${day}`
+  if (payment.kind === 'recorded') return `Expense added · ${day}`
+  return `Linked to a charge · ${day}`
+}
+
 /**
- * Undo the bill's latest payment, or the one `transactionId` names. Answers whether it was undone.
- * A refusal (already undone, deleted elsewhere) says why in a toast; nothing is thrown.
+ * Undo the bill's latest payment, or the one `target` names. Answers whether it was undone. A
+ * refusal (already undone, deleted elsewhere) says why in a toast; nothing is thrown.
  */
-export async function undoBillPayment(bill: PayableBill, transactionId?: number): Promise<boolean> {
+export async function undoBillPayment(
+  bill: PayableBill,
+  target: UndoTarget = {}
+): Promise<boolean> {
   try {
-    await apiPost(
-      `/api/bills/${bill.id}/mark-unpaid`,
-      transactionId === undefined ? {} : { transactionId },
-      { profileId: bill.profile_id }
-    )
+    await apiPost(`/api/bills/${bill.id}/mark-unpaid`, target, { profileId: bill.profile_id })
     showToast(`"${bill.name}" is unpaid again.`, 'success', { channel: CHANNEL })
     return true
   } catch (err) {
@@ -71,23 +95,30 @@ export async function undoBillPayment(bill: PayableBill, transactionId?: number)
 }
 
 /**
- * Mark the bill paid and offer Undo in the toast. Throws what the request threw, so the caller can
- * put its list back; answers the expense the payment wrote.
+ * Mark the bill paid as `body` says and offer Undo in the toast. Throws what the request threw, so
+ * the caller can put its list back; answers the payment and the transaction it names, if any.
  */
-export async function markBillPaid(bill: PayableBill): Promise<number | undefined> {
-  const reply = await apiPost<{ ok: boolean; transactionId?: number }>(
+export async function markBillPaid(
+  bill: PayableBill,
+  body: MarkPaidBody
+): Promise<{ paymentId?: number; transactionId?: number }> {
+  const reply = await apiPost<{ ok: boolean; paymentId?: number; transactionId?: number }>(
     `/api/bills/${bill.id}/mark-paid`,
-    {},
+    body,
     { profileId: bill.profile_id }
   )
+  const paymentId = typeof reply?.paymentId === 'number' ? reply.paymentId : undefined
   const transactionId = typeof reply?.transactionId === 'number' ? reply.transactionId : undefined
+  // A Worker from before bill_payments answers no payment id: its undo names the expense instead.
+  const target: UndoTarget =
+    paymentId !== undefined ? { paymentId } : transactionId !== undefined ? { transactionId } : {}
   showToast(`Marked "${bill.name}" paid.`, 'success', {
     channel: CHANNEL,
     durationMs: UNDO_TOAST_MS,
     action: {
       label: 'Undo',
-      onClick: () => void undoBillPayment(bill, transactionId),
+      onClick: () => void undoBillPayment(bill, target),
     },
   })
-  return transactionId
+  return { paymentId, transactionId }
 }

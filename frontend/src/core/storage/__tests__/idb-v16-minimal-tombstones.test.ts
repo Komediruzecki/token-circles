@@ -109,7 +109,7 @@ describe('the v16 upgrade', () => {
   it("clears what a deleted row's record no longer keeps, and nothing else", async () => {
     await v15With([ACTIVE, DELETED])
     const upgraded = await openWithTodaysCode()
-    expect(upgraded.version).toBe(20)
+    expect(upgraded.version).toBe(21)
     expect(await upgraded.getAll('transaction_sources')).toEqual([
       ACTIVE,
       // What matching and the list read stays, the day it was deleted included.
@@ -124,7 +124,7 @@ describe('the v16 upgrade', () => {
 
     // Opened again, nothing changes.
     const reopened = await openWithTodaysCode()
-    expect(reopened.version).toBe(20)
+    expect(reopened.version).toBe(21)
     expect(await reopened.get('transaction_sources', 8)).toMatchObject({
       raw_row: null,
       raw_description: 'Bus ticket',

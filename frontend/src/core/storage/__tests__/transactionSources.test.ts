@@ -94,7 +94,7 @@ describe('the v14 upgrade', () => {
     ])
 
     const upgraded = await openWithTodaysCode()
-    expect(upgraded.version).toBe(20)
+    expect(upgraded.version).toBe(21)
     const sources = (await upgraded.getAll(SOURCES_STORE)) as Row[]
     expect(sources.map((s) => [s.transaction_id, s.raw_description, s.raw_counterparty])).toEqual([
       [1, 'Old import', 'Corner shop'],

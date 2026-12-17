@@ -36,8 +36,11 @@ import { localToday } from '../../../utils/period'
 import { getLocalCurrency } from '../../api'
 import { ensureBaseCurrency } from '../baseCurrency'
 import {
+  dropPaymentsOfDeleted,
   getDB,
   keepSourcesOfDeleted,
+  PAYMENT_STORES,
+  paymentStoresOf,
   PEOPLE_STORE,
   REVIEWS_STORE,
   settleReviewsOfDeleted,
@@ -255,7 +258,10 @@ async function decide(
     // Every link in one transaction: the kept row becomes the transfer, the other row's sources
     // and tags move onto it, the item is stored as linked, the other open items naming either
     // row close, and the other row is deleted.
-    const tx = db.transaction(['transactions', SOURCES_STORE, REVIEWS_STORE], 'readwrite')
+    const tx = db.transaction(
+      ['transactions', SOURCES_STORE, REVIEWS_STORE, ...PAYMENT_STORES],
+      'readwrite'
+    )
     const txStore = tx.objectStore('transactions')
     const sourceStore = tx.objectStore(SOURCES_STORE)
     const reviewStore = tx.objectStore(REVIEWS_STORE)
@@ -309,6 +315,7 @@ async function decide(
       await txStore.delete(plan.otherId)
       await keepSourcesOfDeleted(sourceStore, [plan.otherId])
       await settleReviewsOfDeleted(reviewStore, [plan.otherId])
+      await dropPaymentsOfDeleted(paymentStoresOf(tx), [plan.otherId])
     }
     await tx.done
     await adapter.recomputeBalances(pid)
@@ -446,7 +453,10 @@ export async function transferReviewsScan(body: unknown, headers?: HeadersInit):
   let skipped = 0
 
   if (plan.links.length > 0 || plan.reviews.length > 0) {
-    const tx = db.transaction(['transactions', SOURCES_STORE, REVIEWS_STORE], 'readwrite')
+    const tx = db.transaction(
+      ['transactions', SOURCES_STORE, REVIEWS_STORE, ...PAYMENT_STORES],
+      'readwrite'
+    )
     const txStore = tx.objectStore('transactions')
     const sourceStore = tx.objectStore(SOURCES_STORE)
     const reviewStore = tx.objectStore(REVIEWS_STORE)
@@ -506,6 +516,7 @@ export async function transferReviewsScan(body: unknown, headers?: HeadersInit):
       await txStore.delete(link.otherId)
       await keepSourcesOfDeleted(sourceStore, [link.otherId])
       await settleReviewsOfDeleted(reviewStore, [link.otherId])
+      await dropPaymentsOfDeleted(paymentStoresOf(tx), [link.otherId])
       linked += 1
     }
 

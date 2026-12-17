@@ -15,6 +15,8 @@ import {
   plannerRulesOf,
   storedPlannerRules,
 } from '../../../../shared/bankImport/rulesSpec'
+import { baseAmountOf, legacyPaymentRows, paymentToUndo } from '../../../../shared/billPayments'
+import { chargeWindow, openOccurrence, paidDateFor } from '../../../../shared/billSchedule'
 import {
   CHECKED_PERIOD_KIND,
   checkedPeriodPairKey,
@@ -80,6 +82,14 @@ import { EXAMPLE_TIER_NAMES, localDay, planExampleProfiles } from './exampleSeed
 import { addKeepingIds, asRetirementGoalRow, isLegacyRetirementGoal } from './retirementGoalRows'
 import { DEFAULT_PROFILE_NAME, fileUnfiledRows } from './unfiledProfileRows'
 import type { IDBPDatabase } from 'idb'
+import type {
+  BillPayment,
+  LegacyPaidBill,
+  LegacyTransaction,
+  MarkPaidChoice,
+  NewBillPayment,
+  UndoTarget,
+} from '../../../../shared/billPayments'
 import type { Kind } from '../../../../shared/guidance/kinds'
 import type { ImportCheckReason, SheetKey } from '../../../../shared/importChoices'
 import type {
@@ -120,6 +130,179 @@ export const CHOICES_STORE = 'import_choices'
  * Worker's transfer_reviews (migration 0046).
  */
 export const REVIEWS_STORE = 'transfer_reviews'
+
+/**
+ * The store of bill payments (shared/billPayments.ts), the Worker's bill_payments (migration
+ * 0054): one row per date a bill is paid for, naming the transaction that paid it, or none when it
+ * was paid outside the app.
+ */
+export const PAYMENTS_STORE = 'bill_payments'
+
+/**
+ * The store of charges a person said are not a bill's ("Not this one"), the Worker's
+ * bill_match_decisions (migration 0054). Nothing writes it yet; it goes with its profile, its bill
+ * and its transaction all the same.
+ */
+export const DECISIONS_STORE = 'bill_match_decisions'
+
+/** The stores a delete that can take payments with it opens, beside its own. */
+export const PAYMENT_STORES = ['bills', PAYMENTS_STORE, DECISIONS_STORE] as const
+
+type PaymentStore = {
+  index(name: 'by_bill' | 'by_transaction' | 'by_profile'): {
+    getAll(query: IDBValidKey): Promise<any[]>
+  }
+  delete(key: IDBValidKey): Promise<unknown>
+}
+
+/** The bills, payments and decisions stores of an open readwrite transaction on PAYMENT_STORES. */
+export interface PaymentStores {
+  bills: { get(key: IDBValidKey): Promise<any>; put(value: any): Promise<unknown> }
+  payments: PaymentStore
+  decisions: PaymentStore
+}
+
+/** PAYMENT_STORES of `t`, for the functions below. */
+export function paymentStoresOf(t: { objectStore(name: string): unknown }): PaymentStores {
+  return {
+    bills: t.objectStore('bills') as PaymentStores['bills'],
+    payments: t.objectStore(PAYMENTS_STORE) as PaymentStore,
+    decisions: t.objectStore(DECISIONS_STORE) as PaymentStore,
+  }
+}
+
+/**
+ * Within a readwrite transaction on the bills and payments stores: each bill's last_paid_date (and
+ * last_paid, which older versions of this app read) becomes the latest paid_date of its rows, or
+ * null with none, as the Worker's triggers keep it (migration 0054). Every place that adds or
+ * removes a payment runs this after, since IndexedDB has no triggers.
+ */
+export async function syncBillPaidDates(
+  stores: Pick<PaymentStores, 'bills' | 'payments'>,
+  billIds: Iterable<number>
+): Promise<void> {
+  for (const billId of new Set(billIds)) {
+    const bill = (await stores.bills.get(billId)) as Record<string, unknown> | undefined
+    if (!bill) continue
+    let latest: string | null = null
+    for (const row of await stores.payments.index('by_bill').getAll(billId)) {
+      const day = row.paid_date
+      if (typeof day === 'string' && (latest === null || day > latest)) latest = day
+    }
+    if (bill.last_paid_date === latest && (bill.last_paid ?? null) === latest) continue
+    await stores.bills.put({ ...bill, last_paid_date: latest, last_paid: latest })
+  }
+}
+
+/**
+ * Within a readwrite transaction on PAYMENT_STORES: the payments and "Not this one" decisions
+ * naming transactions being deleted go, so the dates they paid are open again, and those bills'
+ * paid dates follow, as the Worker's AFTER DELETE trigger on transactions does (migration 0054).
+ * Every local delete of transactions runs this beside settleReviewsOfDeleted or the purge.
+ */
+export async function dropPaymentsOfDeleted(
+  stores: PaymentStores,
+  transactionIds: Iterable<number>
+): Promise<void> {
+  const bills = new Set<number>()
+  for (const transactionId of new Set(transactionIds)) {
+    for (const row of await stores.payments.index('by_transaction').getAll(transactionId)) {
+      await stores.payments.delete(row.id)
+      bills.add(row.bill_id)
+    }
+    for (const decision of await stores.decisions.index('by_transaction').getAll(transactionId)) {
+      await stores.decisions.delete(decision.id)
+    }
+  }
+  await syncBillPaidDates(stores, bills)
+}
+
+/**
+ * Within a readwrite transaction on the payments and decisions stores: a deleted bill's payments
+ * and decisions go with it, as the Worker's AFTER DELETE trigger on bills does (migration 0054).
+ */
+export async function dropPaymentsOfBills(
+  stores: Pick<PaymentStores, 'payments' | 'decisions'>,
+  billIds: Iterable<number>
+): Promise<void> {
+  for (const billId of new Set(billIds)) {
+    for (const row of await stores.payments.index('by_bill').getAll(billId)) {
+      await stores.payments.delete(row.id)
+    }
+    for (const decision of await stores.decisions.index('by_bill').getAll(billId)) {
+      await stores.decisions.delete(decision.id)
+    }
+  }
+}
+
+/**
+ * Within a readwrite transaction on PAYMENT_STORES, once every transaction of the profiles is
+ * deleted: their payments that named one go, and every decision of theirs (each names one), with
+ * the bills' paid dates following, as dropPaymentsOfDeleted does row by row.
+ */
+export async function dropPaymentsOfProfilesRows(
+  stores: PaymentStores,
+  profileIds: Iterable<number>
+): Promise<void> {
+  const bills = new Set<number>()
+  for (const profileId of new Set(profileIds)) {
+    for (const row of await stores.payments.index('by_profile').getAll(profileId)) {
+      if (row.transaction_id === null || row.transaction_id === undefined) continue
+      await stores.payments.delete(row.id)
+      bills.add(row.bill_id)
+    }
+    for (const decision of await stores.decisions.index('by_profile').getAll(profileId)) {
+      await stores.decisions.delete(decision.id)
+    }
+  }
+  await syncBillPaidDates(stores, bills)
+}
+
+/** A bill as the schedule reads it: a payment an older version recorded may carry only last_paid. */
+export function billTiming<T extends Record<string, unknown>>(bill: T): T {
+  return { ...bill, last_paid_date: bill.last_paid_date ?? bill.last_paid ?? null }
+}
+
+/**
+ * The payment rows legacyPaymentRows makes for `bills`, from `transactions`, ready to add: each
+ * bill read with its older last_paid when it has no last_paid_date, and a row that would clash with
+ * one before it on its date or its transaction left out, as the Worker's INSERT OR IGNORE leaves
+ * it (migration 0054), so a damaged pair of bills naming one expense cannot fail the write.
+ */
+export function legacyPaymentRowsOf(
+  bills: readonly Record<string, unknown>[],
+  transactions: readonly Record<string, unknown>[],
+  createdAt: string
+): (NewBillPayment & { created_at: string })[] {
+  const ided = <T extends Record<string, unknown>>(rows: readonly T[]) =>
+    rows.filter(
+      (row): row is T & { id: number; profile_id: number } =>
+        Number.isSafeInteger(row.id) && Number.isSafeInteger(row.profile_id)
+    )
+  const made = legacyPaymentRows(
+    ided(bills).map((bill) => billTiming(bill)) as unknown as LegacyPaidBill[],
+    ided(transactions) as unknown as LegacyTransaction[]
+  )
+  const dates = new Set<string>()
+  const taken = new Set<number>()
+  const rows: (NewBillPayment & { created_at: string })[] = []
+  for (const row of made) {
+    const date = `${row.bill_id} ${row.occurrence}`
+    if (dates.has(date)) continue
+    if (row.transaction_id !== null && taken.has(row.transaction_id)) continue
+    dates.add(date)
+    if (row.transaction_id !== null) taken.add(row.transaction_id)
+    rows.push({ ...row, created_at: createdAt })
+  }
+  return rows
+}
+
+/** Migration 0053's payment fields, cleared: payment rows hold what they held. */
+export const LEGACY_PAYMENT_CLEARED = {
+  payment_transaction_id: null,
+  payment_wrote_transaction: null,
+  payment_previous_paid_date: null,
+} as const
 
 /**
  * Within a readwrite transaction on the reviews store: the open items naming transactions being
@@ -453,6 +636,24 @@ async function upgradeSchema(
     people.createIndex('by_name_key', ['profile_id', 'name_key'], { unique: true })
   }
 
+  // v21: bill payments and "Not this one" decisions (mirrors worker migration 0054). One payment
+  // per bill per date and one per transaction, as the Worker's unique keys: a row paid outside the
+  // app names no transaction, and IndexedDB leaves a record whose key is null out of the index, as
+  // the Worker's partial index leaves it. Created here, above the first `await`; the payments the
+  // bills recorded before are moved into rows at the end of this function.
+  if (oldVersion < 21) {
+    const payments = db.createObjectStore(PAYMENTS_STORE, { keyPath: 'id', autoIncrement: true })
+    payments.createIndex('by_profile', 'profile_id')
+    payments.createIndex('by_bill', 'bill_id')
+    payments.createIndex('by_bill_occurrence', ['bill_id', 'occurrence'], { unique: true })
+    payments.createIndex('by_transaction', 'transaction_id', { unique: true })
+    const decisions = db.createObjectStore(DECISIONS_STORE, { keyPath: 'id', autoIncrement: true })
+    decisions.createIndex('by_profile', 'profile_id')
+    decisions.createIndex('by_bill', 'bill_id')
+    decisions.createIndex('by_transaction', 'transaction_id')
+    decisions.createIndex('by_pair', ['bill_id', 'transaction_id'], { unique: true })
+  }
+
   // v10: unify the account starting-date field name (audit D7). The same concept was
   // written under three names — canonical `starting_date` (read by the UI + worker), plus
   // legacy `starting_balance_date` (demo seed) and `balance_date` (CSV/bank import). Only
@@ -695,6 +896,31 @@ async function upgradeSchema(
         : null,
       anchors: tx.objectStore(ANCHORS_STORE),
     })
+  }
+
+  // v21: each bill's payments as rows, as worker migration 0054 makes them
+  // (shared/billPayments.ts legacyPaymentRows): its latest payment with the expense it named, the
+  // one before it that an undo put back, and Mark paid's expense for one that named none. The
+  // bills' payment fields are cleared after, as nothing reads or writes them again. The paid dates
+  // stay as they were, as the Worker's do: its triggers come after the backfill.
+  if (
+    oldVersion < 21 &&
+    oldVersion >= 1 &&
+    tx &&
+    db.objectStoreNames.contains('bills') &&
+    db.objectStoreNames.contains('transactions')
+  ) {
+    const billStore = tx.objectStore('bills')
+    const bills = (await billStore.getAll()) as Record<string, unknown>[]
+    const transactions = (await tx.objectStore('transactions').getAll()) as Record<
+      string,
+      unknown
+    >[]
+    const payments = tx.objectStore(PAYMENTS_STORE)
+    for (const row of legacyPaymentRowsOf(bills, transactions, new Date().toISOString())) {
+      await payments.add(row)
+    }
+    for (const bill of bills) await billStore.put({ ...bill, ...LEGACY_PAYMENT_CLEARED })
   }
 }
 
@@ -1096,6 +1322,10 @@ export class IndexedDBAdapter implements StorageAdapter {
       'loans',
       'receipts',
       'portfolioHoldings',
+      // A bill's payments and decisions go with the profile's bills and transactions, as the
+      // Worker's PROFILE_TABLES lists them (worker/src/profileData.ts).
+      PAYMENTS_STORE,
+      DECISIONS_STORE,
       'bills',
       'housings',
       'recurring',
@@ -1425,84 +1655,136 @@ export class IndexedDBAdapter implements StorageAdapter {
   }
 
   /**
-   * Pay a bill as the Worker's mark-paid does: an expense transaction for the bill's amount, on its
-   * account and category, and the bill stamped paid on `payment.date`. The check and every write
-   * are one IndexedDB transaction, as they are one batch on the Worker: a second tap, or a second
-   * tab, runs after the first and finds the bill paid, so the money never leaves twice. Nothing
-   * is written for a bill that is missing, another profile's, or `isPaid` for its period.
+   * Mark a bill paid as the Worker's mark-paid does (shared/billPayments.ts markPaidChoice), for
+   * the date it is due on `payment.today` (shared/billSchedule.ts openOccurrence):
+   *
+   * - `recorded`: an expense for the bill's amount, on its account and category, that moves the
+   *   account's balance, and a payment row naming it;
+   * - `outside`: the row alone, naming no transaction;
+   * - `confirmed`: a row linking the charge named, which must be an expense of the bill's profile,
+   *   within chargeWindow of the date, and pay no bill yet. No expense is written.
+   *
+   * Every payment and charge is the bill's own profile's. The checks and every write are one
+   * IndexedDB transaction, as they are one batch on the Worker: a second tap, or a second tab, runs
+   * after the first and finds the bill paid, so the money never leaves twice. Nothing is written
+   * for a bill that is missing, another profile's, or paid up.
    */
   async payBill(
     billId: number,
     profileId: number,
-    payment: { date: string; currency: string; createdAt: string },
-    isPaid: (bill: Record<string, unknown>) => boolean
-  ): Promise<{ transactionId: number } | 'missing' | 'already-paid'> {
+    choice: MarkPaidChoice,
+    payment: { today: string; currency: string; createdAt: string }
+  ): Promise<
+    | { paymentId: number; transactionId?: number }
+    | 'missing'
+    | 'already-paid'
+    | 'charge-missing'
+    | 'charge-not-expense'
+    | 'charge-too-far'
+    | 'charge-taken'
+  > {
     const db = await getDB()
     const t = db.transaction(
-      ['bills', 'transactions', 'accounts', 'categories', PEOPLE_STORE, ANCHORS_STORE],
+      [
+        'bills',
+        'transactions',
+        'accounts',
+        'categories',
+        PEOPLE_STORE,
+        ANCHORS_STORE,
+        PAYMENTS_STORE,
+      ],
       'readwrite'
     )
+    const done = async <T>(answer: T): Promise<T> => {
+      await t.done
+      return answer
+    }
     const bill = (await t.objectStore('bills').get(billId)) as Record<string, unknown> | undefined
-    if (!bill || bill.profile_id !== profileId) {
-      await t.done
-      return 'missing'
+    if (!bill || bill.profile_id !== profileId) return done('missing' as const)
+    const owner = bill.profile_id as number
+    const timing = billTiming(bill)
+    const occurrence = openOccurrence(timing, payment.today)
+    const payments = t.objectStore(PAYMENTS_STORE)
+    if (
+      occurrence === null ||
+      (await payments.index('by_bill_occurrence').count([billId, occurrence])) > 0
+    ) {
+      return done('already-paid' as const)
     }
-    if (isPaid(bill)) {
-      await t.done
-      return 'already-paid'
+
+    let transactionId: number | undefined
+    let day = payment.today
+    let amount = Math.abs(Number(bill.amount) || 0)
+    if (choice.kind === 'confirmed') {
+      const charge = (await t.objectStore('transactions').get(choice.transactionId)) as
+        Record<string, unknown> | undefined
+      if (!charge || charge.profile_id !== owner) return done('charge-missing' as const)
+      if (charge.type !== 'expense') return done('charge-not-expense' as const)
+      const window = chargeWindow(timing, occurrence)
+      day = typeof charge.date === 'string' ? charge.date.slice(0, 10) : ''
+      if (day < window.from || day > window.to) return done('charge-too-far' as const)
+      if ((await payments.index('by_transaction').count(choice.transactionId)) > 0) {
+        return done('charge-taken' as const)
+      }
+      transactionId = choice.transactionId
+      amount = baseAmountOf(charge)
+    } else if (choice.kind === 'recorded') {
+      // A bill has no currency of its own: its amount is in the base currency, so the row says so
+      // and carries amount_local = amount, as the Worker's does.
+      const row = {
+        profile_id: owner,
+        description: bill.name,
+        amount: bill.amount,
+        type: 'expense',
+        category_id: bill.category_id ?? null,
+        account_id: bill.account_id ?? null,
+        transfer_account_id: null,
+        date: payment.today,
+        notes: bill.notes || '',
+        currency: payment.currency,
+        amount_local: bill.amount,
+        exchange_rate: 1,
+        reconciled: 0,
+        created_at: payment.createdAt,
+      } as unknown as Transaction
+      await this._assertTransactionLinks(t, row)
+      transactionId = (await t.objectStore('transactions').add(row)) as number
+      // To the cent, as the Worker's mark-paid: 10.3 less 0.1 less 0.2 is 10, not 10.000000000000002.
+      await this._applyDeltasInTx(t, datedBalanceDeltas(row), owner, { toCents: true })
     }
-    // A bill has no currency of its own: its amount is in the base currency, so the row says so
-    // and carries amount_local = amount, as the Worker's does.
-    const row = {
-      profile_id: profileId,
-      description: bill.name,
-      amount: bill.amount,
-      type: 'expense',
-      category_id: bill.category_id ?? null,
-      account_id: bill.account_id ?? null,
-      transfer_account_id: null,
-      date: payment.date,
-      notes: bill.notes || '',
-      currency: payment.currency,
-      amount_local: bill.amount,
-      exchange_rate: 1,
-      reconciled: 0,
+
+    const paymentId = (await payments.add({
+      profile_id: owner,
+      bill_id: billId,
+      occurrence,
+      transaction_id: transactionId ?? null,
+      kind: choice.kind,
+      amount,
+      paid_date: paidDateFor(timing, occurrence, day, payment.today),
       created_at: payment.createdAt,
-    } as unknown as Transaction
-    await this._assertTransactionLinks(t, row)
-    const transactionId = (await t.objectStore('transactions').add(row)) as number
-    // To the cent, as the Worker's mark-paid: 10.3 less 0.1 less 0.2 is 10, not 10.000000000000002.
-    await this._applyDeltasInTx(t, datedBalanceDeltas(row), profileId, { toCents: true })
-    // What the payment changed, kept so it can be undone (unpayBill), as the Worker keeps it in the
-    // bill's payment columns (migration 0053).
-    await t.objectStore('bills').put({
-      ...bill,
-      last_paid_date: payment.date,
-      last_paid: payment.date,
-      payment_transaction_id: transactionId,
-      payment_wrote_transaction: 1,
-      payment_previous_paid_date: bill.last_paid_date ?? bill.last_paid ?? null,
-    })
+    })) as number
+    await syncBillPaidDates({ bills: t.objectStore('bills'), payments }, [billId])
     await t.done
-    return { transactionId }
+    return transactionId === undefined ? { paymentId } : { paymentId, transactionId }
   }
 
   /**
-   * Undo a bill's latest payment as the Worker's mark-unpaid does: the expense marking paid wrote
-   * goes, with what it moves on its account now (as deleteTransaction takes a row back), an
-   * expense the payment only took stays, and the paid date goes back to what it was. One
-   * IndexedDB transaction, so a second undo runs after the first and finds nothing to undo.
-   * `transactionId`, when given, is the payment a toast names: a different latest payment, or
-   * none, is 'already-undone'.
+   * Undo one of a bill's payments as the Worker's mark-unpaid does (shared/billPayments.ts
+   * paymentToUndo): the one `target` names, or the latest. The row goes, so its date is open
+   * again and the paid date goes back to the payment before. A `recorded` payment's expense goes
+   * too, with what it moves on its account now, as deleteTransaction takes a row back; a linked
+   * charge stays, as it is the bank's. One IndexedDB transaction, so a second undo runs after the
+   * first and finds nothing to undo: 'already-undone' when it named a payment, 'nothing' when not.
    */
   async unpayBill(
     billId: number,
     profileId: number,
-    transactionId: number | null
+    target: UndoTarget
   ): Promise<{ lastPaidDate: string | null } | 'missing' | 'nothing' | 'already-undone'> {
     const db = await getDB()
     const t = db.transaction(
-      ['bills', 'transactions', 'accounts', SOURCES_STORE, REVIEWS_STORE, ANCHORS_STORE],
+      ['transactions', 'accounts', SOURCES_STORE, REVIEWS_STORE, ANCHORS_STORE, ...PAYMENT_STORES],
       'readwrite'
     )
     const bill = (await t.objectStore('bills').get(billId)) as Record<string, unknown> | undefined
@@ -1510,38 +1792,38 @@ export class IndexedDBAdapter implements StorageAdapter {
       await t.done
       return 'missing'
     }
-    const recorded = (bill.payment_transaction_id as number | null | undefined) ?? null
-    const wrote = bill.payment_wrote_transaction
-    if (transactionId !== null && transactionId !== recorded) {
+    const owner = bill.profile_id as number
+    const stores = paymentStoresOf(t)
+    const rows = ((await stores.payments.index('by_bill').getAll(billId)) as BillPayment[]).filter(
+      (row) => row.profile_id === owner
+    )
+    const row = paymentToUndo(rows, target)
+    if (!row) {
       await t.done
-      return 'already-undone'
+      return target.paymentId !== null || target.transactionId !== null
+        ? 'already-undone'
+        : 'nothing'
     }
-    if (wrote === null || wrote === undefined) {
-      await t.done
-      return transactionId !== null ? 'already-undone' : 'nothing'
+    const txStore = t.objectStore('transactions')
+    const expense =
+      row.kind === 'recorded' && row.transaction_id !== null
+        ? await txStore.get(row.transaction_id)
+        : undefined
+    if (expense && expense.profile_id === owner) {
+      // As deleteTransaction takes a row back; the row and the bill's paid date follow it.
+      const deltas = datedBalanceDeltas(expense).map((adj) => ({ ...adj, delta: -adj.delta }))
+      await txStore.delete(expense.id)
+      await keepSourcesOfDeleted(t.objectStore(SOURCES_STORE), [expense.id])
+      await settleReviewsOfDeleted(t.objectStore(REVIEWS_STORE), [expense.id])
+      await dropPaymentsOfDeleted(stores, [expense.id])
+      await this._applyDeltasInTx(t, deltas, owner, { toCents: true })
+    } else {
+      await stores.payments.delete(row.id)
+      await syncBillPaidDates(stores, [billId])
     }
-    if (wrote === 1 && recorded !== null) {
-      const txStore = t.objectStore('transactions')
-      const old = await txStore.get(recorded)
-      if (old && old.profile_id === profileId) {
-        const deltas = datedBalanceDeltas(old).map((adj) => ({ ...adj, delta: -adj.delta }))
-        await txStore.delete(recorded)
-        await keepSourcesOfDeleted(t.objectStore(SOURCES_STORE), [recorded])
-        await settleReviewsOfDeleted(t.objectStore(REVIEWS_STORE), [recorded])
-        await this._applyDeltasInTx(t, deltas, profileId, { toCents: true })
-      }
-    }
-    const previous = (bill.payment_previous_paid_date as string | null | undefined) ?? null
-    await t.objectStore('bills').put({
-      ...bill,
-      last_paid_date: previous,
-      last_paid: previous,
-      payment_transaction_id: null,
-      payment_wrote_transaction: null,
-      payment_previous_paid_date: null,
-    })
+    const after = (await stores.bills.get(billId)) as Record<string, unknown> | undefined
     await t.done
-    return { lastPaidDate: previous }
+    return { lastPaidDate: (after?.last_paid_date as string | null | undefined) ?? null }
   }
 
   async updateTransaction(id: number, tx: Partial<Transaction>): Promise<void> {
@@ -1583,7 +1865,7 @@ export class IndexedDBAdapter implements StorageAdapter {
   async deleteTransaction(id: number): Promise<void> {
     const db = await getDB()
     const t = db.transaction(
-      ['transactions', 'accounts', SOURCES_STORE, REVIEWS_STORE, ANCHORS_STORE],
+      ['transactions', 'accounts', SOURCES_STORE, REVIEWS_STORE, ANCHORS_STORE, ...PAYMENT_STORES],
       'readwrite'
     )
     const txStore = t.objectStore('transactions')
@@ -1593,6 +1875,7 @@ export class IndexedDBAdapter implements StorageAdapter {
       await txStore.delete(id)
       await keepSourcesOfDeleted(t.objectStore(SOURCES_STORE), [id])
       await settleReviewsOfDeleted(t.objectStore(REVIEWS_STORE), [id])
+      await dropPaymentsOfDeleted(paymentStoresOf(t), [id])
       await this._applyDeltasInTx(t, deltas, old.profile_id)
     }
     await t.done
@@ -1602,7 +1885,7 @@ export class IndexedDBAdapter implements StorageAdapter {
   async bulkDeleteTransactions(ids: number[]): Promise<number> {
     const db = await getDB()
     const t = db.transaction(
-      ['transactions', 'accounts', SOURCES_STORE, REVIEWS_STORE, ANCHORS_STORE],
+      ['transactions', 'accounts', SOURCES_STORE, REVIEWS_STORE, ANCHORS_STORE, ...PAYMENT_STORES],
       'readwrite'
     )
     const txStore = t.objectStore('transactions')
@@ -1620,6 +1903,7 @@ export class IndexedDBAdapter implements StorageAdapter {
     }
     await keepSourcesOfDeleted(t.objectStore(SOURCES_STORE), deleted)
     await settleReviewsOfDeleted(t.objectStore(REVIEWS_STORE), deleted)
+    await dropPaymentsOfDeleted(paymentStoresOf(t), deleted)
     for (const [profileId, deltas] of deltasByProfile) {
       await this._applyDeltasInTx(t, deltas, profileId)
     }
@@ -1636,7 +1920,15 @@ export class IndexedDBAdapter implements StorageAdapter {
     // came from, as clearing the profile does, so the next import brings them back (the Worker's
     // DELETE /api/transactions).
     const t = db.transaction(
-      ['accounts', 'transactions', SOURCES_STORE, REVIEWS_STORE, ANCHORS_STORE, CHOICES_STORE],
+      [
+        'accounts',
+        'transactions',
+        SOURCES_STORE,
+        REVIEWS_STORE,
+        ANCHORS_STORE,
+        CHOICES_STORE,
+        ...PAYMENT_STORES,
+      ],
       'readwrite'
     )
     const accounts = t.objectStore('accounts')
@@ -1658,6 +1950,10 @@ export class IndexedDBAdapter implements StorageAdapter {
         await transactions.delete(row.id)
       }
     }
+    // The payments those rows made go, and "Not this one" about them, as the Worker's trigger takes
+    // them with each row: the bills they paid are unpaid again. A payment made outside the app
+    // names no row and stays.
+    await dropPaymentsOfProfilesRows(paymentStoresOf(t), targets)
     // Each sheet the profiles remember opens Map columns at its next import: the rows it brings
     // back are checked first (F4, as the Worker's DELETE /api/transactions).
     await markChoicesToCheck(t.objectStore(CHOICES_STORE), targets, 'deleted')
@@ -2168,6 +2464,7 @@ export class IndexedDBAdapter implements StorageAdapter {
       transactionSources,
       transferReviews,
       accountAnchors,
+      billPayments,
       profiles,
       rawSettings,
       settings,
@@ -2195,6 +2492,7 @@ export class IndexedDBAdapter implements StorageAdapter {
       db.objectStoreNames.contains(SOURCES_STORE) ? db.getAll(SOURCES_STORE) : [],
       db.objectStoreNames.contains(REVIEWS_STORE) ? db.getAll(REVIEWS_STORE) : [],
       db.objectStoreNames.contains(ANCHORS_STORE) ? db.getAll(ANCHORS_STORE) : [],
+      db.objectStoreNames.contains(PAYMENTS_STORE) ? db.getAll(PAYMENTS_STORE) : [],
       db.getAll('profiles'),
       db.getAll('settings'),
       this.getSettings(),
@@ -2345,6 +2643,7 @@ export class IndexedDBAdapter implements StorageAdapter {
       transactionSources: filterByProfile(transactionSources),
       transferReviews: filterByProfile(transferReviews),
       accountAnchors: filterByProfile(accountAnchors),
+      billPayments: filterByProfile(billPayments),
       bankImportRules,
       budgetsZeroBased: filterExtensionByProfile(extensions.budgetsZeroBased),
       retirementGoals: filterByProfile(retirementGoals),
@@ -2412,6 +2711,10 @@ export class IndexedDBAdapter implements StorageAdapter {
       SOURCES_STORE,
       REVIEWS_STORE,
       ANCHORS_STORE,
+      // A bill's payments; the "Not this one" decisions are not in a backup, on either runtime, and
+      // those of the profiles being replaced go with them.
+      PAYMENTS_STORE,
+      DECISIONS_STORE,
       'settings',
     ]
     const stores = requestedStores.filter((store) => db.objectStoreNames.contains(store))
@@ -2627,22 +2930,58 @@ export class IndexedDBAdapter implements StorageAdapter {
         if (!rows || !stores.includes(store)) return
         for (const row of rows) await tx.objectStore(store).add(remap(row))
       }
-      // A bill's latest payment names its expense under the expense's restored id, so an undo after
-      // a restore deletes that expense and no other; one the backup lacks is none.
+      // Migration 0053's payment fields are read-only since version 21 moved them into payment
+      // rows. A file from before it still carries them: its rows are made from them below.
       await addAll(
         'bills',
         data.bills?.map((bill) =>
-          'payment_transaction_id' in bill
-            ? {
-                ...bill,
-                payment_transaction_id:
-                  bill.payment_transaction_id === null || bill.payment_transaction_id === undefined
-                    ? null
-                    : (transactionIdMap.get(Number(bill.payment_transaction_id)) ?? null),
-              }
+          Object.keys(LEGACY_PAYMENT_CLEARED).some((key) => key in bill)
+            ? { ...bill, ...LEGACY_PAYMENT_CLEARED }
             : bill
         )
       )
+      // Each payment under its bill, which keeps its id, and its transaction's restored id, with a
+      // fresh id of its own. A file made before bill payments carries none: each paid bill it put
+      // back gets the rows the version 21 upgrade (and the Worker's migration 0054) gives it, made
+      // from its paid date, its payment fields and the file's transactions. Those are made, not
+      // restored, so the restore's count leaves them out. The bills' paid dates follow their rows,
+      // as the Worker's triggers move them.
+      if (stores.includes(PAYMENTS_STORE) && stores.includes('bills')) {
+        const restoredBills = new Set((data.bills ?? []).map((bill) => Number(bill.id)))
+        const rows: Record<string, unknown>[] = Array.isArray(data.billPayments)
+          ? data.billPayments.map((row) => {
+              const restored: Record<string, unknown> = { ...row }
+              delete restored.id
+              return restored
+            })
+          : legacyPaymentRowsOf(
+              data.bills ?? [],
+              (data.transactions ?? []) as unknown as Record<string, unknown>[],
+              new Date().toISOString()
+            )
+        const paymentStore = tx.objectStore(PAYMENTS_STORE)
+        const paidBills = new Set<number>()
+        for (const row of rows) {
+          const billId = Number(row.bill_id)
+          if (!restoredBills.has(billId)) continue
+          const fileTransactionId = row.transaction_id
+          await paymentStore.add({
+            ...remap(row),
+            bill_id: billId,
+            transaction_id:
+              fileTransactionId === null || fileTransactionId === undefined
+                ? null
+                : (transactionIdMap.get(Number(fileTransactionId)) ?? null),
+            created_at:
+              typeof row.created_at === 'string' ? row.created_at : new Date().toISOString(),
+          })
+          paidBills.add(billId)
+        }
+        await syncBillPaidDates(
+          { bills: tx.objectStore('bills'), payments: paymentStore },
+          paidBills
+        )
+      }
       await addAll('recurring', data.recurring)
       await addAll('tags', data.tags)
       await addAll('tagRules', data.tagRules)
@@ -2857,6 +3196,8 @@ export class IndexedDBAdapter implements StorageAdapter {
       SOURCES_STORE,
       REVIEWS_STORE,
       ANCHORS_STORE,
+      PAYMENTS_STORE,
+      DECISIONS_STORE,
     ]
     if (options.includeProfiles) stores.push('profiles')
     const existingStores = stores.filter((store) => db.objectStoreNames.contains(store))

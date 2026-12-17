@@ -345,7 +345,14 @@ describe('Bills, when an action fails', () => {
     expect(button('[data-test-id="drawer-pause-btn"]')!.textContent?.trim()).toBe('Resume')
     await click(() => button('[data-test-id="drawer-pause-btn"]'))
   }
+  /** Opens Mark paid's sheet for Rent, from its row. */
   const markRentPaid = () => click(() => button(`[data-test-id="row-mark-paid-${RENT}"]`))
+  /** Waits for the sheet to have read Rent's charges, so a change made now comes after it. */
+  const sheetRead = () =>
+    vi.waitFor(() => {
+      expect(button('[data-test-id="mark-paid-outside"]')).toBeTruthy()
+    })
+  const payOutside = () => click(() => button('[data-test-id="mark-paid-outside"]'))
   const deleteRent = async () => {
     await openDrawer('Rent')
     await click(() => button('[data-test-id="drawer-delete-btn"]'))
@@ -394,8 +401,10 @@ describe('Bills, when an action fails', () => {
 
   it('says a bill paid elsewhere first is paid already', async () => {
     await mount('bills', billsShown)
-    await elsewhere('bills', RENT, { last_paid_date: localToday() })
     await markRentPaid()
+    await sheetRead()
+    await elsewhere('bills', RENT, { last_paid_date: localToday() })
+    await payOutside()
 
     await saidOnly('Bill already paid for current period')
   })
@@ -404,6 +413,7 @@ describe('Bills, when an action fails', () => {
     await mount('bills', billsShown)
     answerInstead('POST', `/api/bills/${RENT}/mark-paid`, bug)
     await markRentPaid()
+    await payOutside()
 
     await saidOnly("Couldn't mark the bill paid. Try again.")
   })
@@ -411,8 +421,10 @@ describe('Bills, when an action fails', () => {
   it('says a bill paid elsewhere first is paid already, from the calendar', async () => {
     await mount('bills', billsShown)
     await openRentsDay()
-    await elsewhere('bills', RENT, { last_paid_date: localToday() })
     await payFromCalendar()
+    await sheetRead()
+    await elsewhere('bills', RENT, { last_paid_date: localToday() })
+    await payOutside()
 
     await saidOnly('Bill already paid for current period')
   })
@@ -422,6 +434,7 @@ describe('Bills, when an action fails', () => {
     await openRentsDay()
     answerInstead('POST', `/api/bills/${RENT}/mark-paid`, bug)
     await payFromCalendar()
+    await payOutside()
 
     await saidOnly("Couldn't mark the bill paid. Try again.")
   })

@@ -312,7 +312,7 @@ export const bills = [
   ),
 
   scenario(
-    'an undo takes the expense as it is now, and still unpays a bill whose expense is gone',
+    'an undo takes the expense as it is now, and deleting the expense unpays the bill at once',
     async (api, expect) => {
       const everyday = await account(api, expect, 'Everyday', 1000);
       const water = await bill(api, expect, { account_id: everyday });
@@ -331,7 +331,8 @@ export const bills = [
       expectOk(expect, await api.post(`/api/bills/${water}/mark-unpaid`, {}), 'undo Water');
       expectMoney(expect, await balanceOf(api, expect, everyday), 1000, 'Everyday');
 
-      // The expense was deleted after the payment: the bill is still unpaid by the undo.
+      // The expense was deleted after the payment: its payment went with it (bill_payments), so
+      // the bill is unpaid at once and an undo finds nothing left to undo.
       const second = await api.post(`/api/bills/${netflix}/mark-paid`, {});
       expectOk(expect, second, 'pay Netflix');
       expectOk(
@@ -339,8 +340,10 @@ export const bills = [
         await api.delete(`/api/transactions/${second.body.transactionId}`),
         'delete the expense'
       );
-      expectOk(expect, await api.post(`/api/bills/${netflix}/mark-unpaid`, {}), 'undo Netflix');
       expect((await api.get(`/api/bills/${netflix}`)).body.last_paid_date).toBeNull();
+      const undo = await api.post(`/api/bills/${netflix}/mark-unpaid`, {});
+      expect(undo.status).toBe(409);
+      expect(undo.body).toEqual({ error: NO_PAYMENT_TO_UNDO });
       expect(await listTransactions(api, expect)).toEqual([]);
     }
   ),
@@ -578,13 +581,18 @@ export const bills = [
       for (const reply of [
         await toGone.put(`/api/bills/${theirs}`, { amount: 44.5 }),
         await toGone.post(`/api/bills/${theirs}/mark-paid`, {}),
+        // Each way Mark paid's sheet pays, and each way an undo names its payment.
+        await toGone.post(`/api/bills/${theirs}/mark-paid`, { kind: 'outside' }),
+        await toGone.post(`/api/bills/${theirs}/mark-paid`, { transactionId: 1 }),
         await toGone.post(`/api/bills/${theirs}/mark-unpaid`, {}),
+        await toGone.post(`/api/bills/${theirs}/mark-unpaid`, { paymentId: 1 }),
         await toGone.delete(`/api/bills/${theirs}`),
       ]) {
         expect(reply.status).toBe(403);
         expect(reply.body).toEqual({ error: PROFILE_GONE_REFUSAL });
       }
       expect((await toGone.get(`/api/bills/${theirs}`)).status).toBe(404);
+      expect((await toGone.get(`/api/bills/${theirs}/payments`)).status).toBe(404);
 
       const kept = (await api.get(`/api/bills/${mine}`)).body;
       expect(kept).toMatchObject({ id: mine, name: 'Water', last_paid_date: null });

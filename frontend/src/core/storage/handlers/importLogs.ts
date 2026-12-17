@@ -5,7 +5,14 @@
  */
 import { storedBankFormats } from '../../../../../shared/bankFormats'
 import { ROWS_CHANGED } from '../../../../../shared/rowGuard'
-import { getDB, removeSourcesOfImport, SOURCES_STORE } from '../idb'
+import {
+  dropPaymentsOfDeleted,
+  getDB,
+  PAYMENT_STORES,
+  paymentStoresOf,
+  removeSourcesOfImport,
+  SOURCES_STORE,
+} from '../idb'
 import { adapter, idParam, json } from './helpers'
 import { undoLinksOfImport } from './transferReviews'
 
@@ -67,16 +74,20 @@ export async function importLogsDelete(params: Record<string, string>): Promise<
     // Another device changed a linked row meanwhile: nothing was written and the log stays.
     if (unlinked.changedElsewhere) return json({ error: ROWS_CHANGED }, 409)
     // The rows and their sources go together, as the Worker deletes them in one batch.
-    const tx = db.transaction(['transactions', SOURCES_STORE], 'readwrite')
+    // The bills those rows paid are unpaid again, as the Worker's trigger takes their payments.
+    const tx = db.transaction(['transactions', SOURCES_STORE, ...PAYMENT_STORES], 'readwrite')
     const transactions = tx.objectStore('transactions')
     const txns = (await transactions.index('by_profile').getAll(pid)) as Record<string, unknown>[]
+    const deletedIds: number[] = []
     for (const t of txns) {
       if (t.import_id === importId) {
         await transactions.delete(t.id as number)
+        deletedIds.push(t.id as number)
         deleted++
       }
     }
     await removeSourcesOfImport(tx.objectStore(SOURCES_STORE), pid, importId)
+    await dropPaymentsOfDeleted(paymentStoresOf(tx), deletedIds)
     await tx.done
     if (deleted > 0 || unlinked.changed) await adapter.recomputeBalances(pid)
   }

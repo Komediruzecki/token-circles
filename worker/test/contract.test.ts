@@ -136,6 +136,7 @@ const PROFILE_TABLES: Partial<Record<StoredKind, string>> = {
   'transaction sources': 'transaction_sources',
   transactions: 'transactions',
   'transfer reviews': 'transfer_reviews',
+  'bill payments': 'bill_payments',
 };
 
 /** What D1 holds for a profile (ContractApi.stored). */

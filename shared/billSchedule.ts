@@ -213,6 +213,86 @@ export function nextDueDate(bill: BillTiming, today: string): string {
   return first !== null && first > next ? first : next;
 }
 
+/**
+ * The date a payment made on `date` pays, the one nextDueDate moves past once it is recorded: the
+ * month's date for a monthly bill, the anniversary for a yearly one, the date a daily, weekly or
+ * biweekly one last fell due. Null for a payment more than a step before a stepped bill's first
+ * due date, which pays none of its dates. A bill_payments row covers this date (its `occurrence`).
+ */
+export function occurrenceOf(bill: BillTiming, date: string): string | null {
+  const day = dateOf(date);
+  if (day === null) return null;
+  const frequency = frequencyOf(bill);
+  const step = STEP_DAYS.get(frequency);
+  if (step !== undefined) {
+    const anchor = anchorOf(bill, day);
+    if (day >= anchor) return stepOnOrBefore(anchor, step, day);
+    return day >= addDays(anchor, -step) ? anchor : null;
+  }
+  if (frequency === 'yearly') return yearOccurrence(bill, day);
+  return inMonthOf(day, billDay(bill));
+}
+
+/**
+ * The date a payment made on `day` is filed under (bill_payments.occurrence): the date it pays
+ * (occurrenceOf), or, for one that pays none, the first day of the step it was made in, which it
+ * pays up as paidFrom says. A weekly bill first due on 31 October, paid on 1 and again on 9
+ * October, has a payment filed under 26 September and one under 3 October.
+ */
+export function coveredDate(bill: BillTiming, day: string): string {
+  return occurrenceOf(bill, day) ?? paidFrom(bill, day);
+}
+
+/**
+ * The date Mark paid files its payment under on `today` (coveredDate), or null when the bill is
+ * paid up. For a bill already past its first due date, the date it is due.
+ */
+export function openOccurrence(bill: BillTiming, today: string): string | null {
+  return isPaidUp(bill, today) ? null : coveredDate(bill, today);
+}
+
+/**
+ * The date a payment of `occurrence`, made on `day`, is recorded as paid on (last_paid_date): `day`
+ * itself, or the first day of the occurrence's period when `day` falls before it and that period
+ * has begun by `today`, so the bill reads paid for it. A charge on 29 December that pays the bill
+ * due on 1 January counts from 1 January; a payment made before the period begins keeps its day.
+ */
+export function paidDateFor(
+  bill: BillTiming,
+  occurrence: string,
+  day: string,
+  today: string
+): string {
+  const start = paidFrom(bill, occurrence);
+  return day < start && start <= today ? start : day;
+}
+
+/**
+ * How many days either side of a due date a charge can have paid it: 3 for a weekly bill, 5 for a
+ * biweekly one, 10 for a monthly one and YEAR_WINDOW_DAYS for a yearly one; a daily bill takes the
+ * day itself.
+ */
+export function chargeWindowDays(bill: BillTiming): number {
+  switch (frequencyOf(bill)) {
+    case 'daily':
+      return 0;
+    case 'weekly':
+      return 3;
+    case 'biweekly':
+      return 5;
+    case 'yearly':
+      return YEAR_WINDOW_DAYS;
+    default:
+      return 10;
+  }
+}
+
+/** The first and last day a charge can have paid `occurrence` on: chargeWindowDays either side. */
+export function chargeWindow(bill: BillTiming, occurrence: string): { from: string; to: string } {
+  const days = chargeWindowDays(bill);
+  return { from: addDays(occurrence, -days), to: addDays(occurrence, days) };
+}
+
 /** Whole days from `today` to `date`: negative when it is past. */
 export function daysFrom(today: string, date: string): number {
   return Math.round((Date.parse(date) - Date.parse(today)) / 86_400_000);

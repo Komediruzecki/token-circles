@@ -131,7 +131,12 @@ export async function fillProfile(api: ContractApi, expect: Expect): Promise<Own
     start_date: '2026-03-01',
   });
   await added(api, expect, '/api/savings-goals', goalForm());
-  await added(api, expect, '/api/bills', billForm());
+  const bill = await added(api, expect, '/api/bills', billForm());
+  expectOk(
+    expect,
+    await api.post(`/api/bills/${bill}/mark-paid`, { kind: 'outside' }),
+    'POST mark-paid outside the app'
+  );
   await added(api, expect, '/api/recurring', ruleForm());
   const car = await added(
     api,

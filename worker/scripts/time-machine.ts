@@ -75,6 +75,8 @@ export const MOVED: ReadonlyArray<{ table: string; owner: Owner; columns: readon
   },
   { table: 'bank_import_rules', owner: 'profile', columns: ['updated_at'] },
   { table: 'bills', owner: 'profile', columns: ['created_at'] },
+  { table: 'bill_payments', owner: 'profile', columns: ['created_at'] },
+  { table: 'bill_match_decisions', owner: 'profile', columns: ['created_at'] },
   { table: 'budgets', owner: 'profile', columns: ['created_at'] },
   { table: 'budgets_zero_based', owner: 'profile', columns: ['created_at'] },
   { table: 'categories', owner: 'profile', columns: ['created_at'] },
@@ -153,6 +155,8 @@ export const CHOSEN: Readonly<Record<string, readonly string[]>> = {
     // The paid date a payment replaced, which undoing it restores (migration 0053).
     'payment_previous_paid_date',
   ],
+  // The due date a payment covers, and the day it counts as paid on (migration 0054).
+  bill_payments: ['occurrence', 'paid_date'],
   budgets: ['start_date', 'end_date'],
   budgets_zero_based: ['month'],
   housings: ['due_date'],
