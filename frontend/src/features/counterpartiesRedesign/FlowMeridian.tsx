@@ -1,11 +1,15 @@
 /**
  * FlowMeridian: fixed-typography directional cash-flow chart for Counterparties.
  *
- * Renders up to 7 top entities on a crisp CSS grid with flat bar tracks extending
+ * Renders up to 7 top entities (5 on a phone) on a crisp CSS grid with flat bar tracks extending
  * left for net Paid out and right for net Received, sized proportionally with
  * entry-count dots and zero SVG viewBox blowup or neon blur filters.
+ *
+ * On a phone each row is a 44 px touch target, and seven of them with the header and the footer
+ * were 362 px tall at 360 and 390 px wide, past the 360 px the card has
+ * (flow-meridian-phone.spec.ts). Five rows fit, and the footer counts the rest.
  */
-import { createMemo, createSignal, For, Show } from 'solid-js'
+import { createMemo, createSignal, For, onCleanup, onMount, Show } from 'solid-js'
 import styles from './CounterpartiesRedesign.module.css'
 import { fmtCompactSigned, fmtExact } from './counterpartyData'
 import type { CounterpartyEntity } from './counterpartyData'
@@ -18,15 +22,33 @@ export interface FlowMeridianProps {
 }
 
 const MAX_ROWS = 7
+const PHONE_ROWS = 5
+
+/** Whether the screen is phone-sized, as the stylesheet's 768 px breakpoint reads it. */
+function createPhoneWidth() {
+  const [phone, setPhone] = createSignal(false)
+  onMount(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return
+    const mq = window.matchMedia('(max-width: 768px)')
+    const sync = () => setPhone(mq.matches)
+    sync()
+    mq.addEventListener('change', sync)
+    onCleanup(() => {
+      mq.removeEventListener('change', sync)
+    })
+  })
+  return phone
+}
 
 export default function FlowMeridian(props: FlowMeridianProps) {
   const [hoveredName, setHoveredName] = createSignal<string | null>(null)
+  const phone = createPhoneWidth()
 
   const plotted = createMemo(() =>
     [...props.rows]
       .filter((r) => Math.abs(r.net) >= 0.01)
       .sort((a, b) => Math.abs(b.net) - Math.abs(a.net) || a.name.localeCompare(b.name))
-      .slice(0, MAX_ROWS)
+      .slice(0, phone() ? PHONE_ROWS : MAX_ROWS)
   )
 
   const scales = createMemo(() => {

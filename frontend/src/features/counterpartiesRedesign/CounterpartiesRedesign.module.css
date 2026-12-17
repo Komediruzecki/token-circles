@@ -1271,8 +1271,14 @@
     gap: 6px;
   }
 
+  /* Each row a 44 px touch target, its name button the full height of it. */
+  .meridianRow {
+    height: 44px;
+  }
+
   .meridianNameBtn {
     font-size: 12px;
+    align-self: stretch;
   }
 
   .meridianVal {
