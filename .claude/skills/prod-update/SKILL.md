@@ -209,7 +209,9 @@ timeout 1800 gh run watch <run-id> --exit-status
    restore needs, also in the job summary
 6. `Back up prod D1 database to verified standby clone`: a copy of prod inside Cloudflare, also
    named in the job summary
-7. `Apply D1 migrations (prod)`: every migration must report ✅
+7. `Apply D1 migrations (prod)`: wrangler's table must show every migration as applied (its
+   success mark) and none as failed. The list is every migration after the one prod was on, which
+   the step's own output names; do not count from a number written down earlier
 8. `Deploy worker (prod)`
 9. `Confirm the active Worker version through the Cloudflare API (prod)`
 10. `Verify live worker health (prod)`
@@ -227,13 +229,14 @@ then; the API confirmation before it is what proves the deploy.
 
 ```sh
 curl -s https://tokencircles.com/version.json
-# {"version":"5.9.1","gitSha":"<7-char sha>","dbVersion":19,"builtAt":"…"}
+# {"version":"5.9.1","gitSha":"<7-char sha>","dbVersion":<n>,"builtAt":"…"}
 curl -s https://api.tokencircles.com/api/health
 # {"ok":true,"env":"production","captcha":"configured","version":"5.9.1","gitSha":"<full sha>"}
 ```
 
 Both `version`s must equal the tag without its `v`, and both `gitSha`s must be the commit you
-tagged. Anything of the shape `5.9.0-3-g…` means a non-tag build reached prod — see the warning
+tagged. `dbVersion` must equal `DB_VERSION` in `frontend/src/core/storage/dbVersion.ts` at that
+tag. Anything of the shape `5.9.0-3-g…` means a non-tag build reached prod — see the warning
 at the top. If the WAF challenges `curl`, read the "Active API Worker version" and "Active
 frontend version" sections of the run's job summary instead.
 
