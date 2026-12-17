@@ -8,7 +8,7 @@
  * the name (`profile_name`), and from the profile list otherwise.
  */
 import { getProfiles } from '../core/appStore'
-import { initialsOf } from './OrbitRail/RailHousehold'
+import { initialsOf } from '../utils/profileInitials'
 import styles from './ProfileOwnerBadge.module.css'
 
 /** The profile's name, or null when neither the row nor the profile list has it. */

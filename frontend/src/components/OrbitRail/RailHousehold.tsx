@@ -20,6 +20,7 @@
 import { createMemo, For, onCleanup, onMount, Show } from 'solid-js'
 import { isExampleProfileName } from '../../core/demoMode'
 import { isTotalsOnly, isViewOnly } from '../../core/profileAccess'
+import { initialsOf } from '../../utils/profileInitials'
 import profileStyles from '../Profile.module.css'
 import { CONTROL_ICONS, RailIcon } from './icons'
 import { satelliteAngle } from './orbitGeometry'
@@ -58,36 +59,6 @@ export interface RailHouseholdProps {
 const POPOVER_ID = 'rail-household'
 /** Past this many, the satellites stop and the count on the label carries the rest. */
 const MAX_SATELLITES = 8
-
-/**
- * A word's letters. Where the browser segments text, a letter stays whole even when it is an emoji
- * or carries marks; elsewhere (Firefox before 125, Safari before 14.1) a letter is a code point.
- * The segmenter is made on first use: this module loads with every page, and
- * one made at load would stop the app from starting where Intl.Segmenter is missing.
- */
-let graphemes: Intl.Segmenter | null | undefined
-
-function lettersOf(word: string): string[] {
-  if (graphemes === undefined) {
-    const Segmenter = (Intl as { Segmenter?: typeof Intl.Segmenter }).Segmenter
-    graphemes =
-      typeof Segmenter === 'function' ? new Segmenter(undefined, { granularity: 'grapheme' }) : null
-  }
-  return graphemes ? [...graphemes.segment(word)].map((g) => g.segment) : Array.from(word)
-}
-
-/**
- * Two letters for a profile: the first letters of its first two words, or the first two letters of
- * a single word ("Example Mid Income" EM, "Lena" Le), so profiles that share a first word still
- * read apart.
- */
-export function initialsOf(name: string): string {
-  const words = name.trim().split(/\s+/).filter(Boolean)
-  if (words.length === 0) return '?'
-  if (words.length > 1) return `${lettersOf(words[0])[0]}${lettersOf(words[1])[0]}`.toUpperCase()
-  const [first, second = ''] = lettersOf(words[0])
-  return first.toUpperCase() + second
-}
 
 /** The chip's words with profiles to choose from and none in view. */
 const NONE_IN_VIEW = 'No profile selected'
