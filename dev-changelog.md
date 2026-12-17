@@ -800,6 +800,39 @@ Reload and Clear cache & reload did nothing. Signed out and offline, the app did
   (`entryGraph.test.ts`), and the panel paints `--surface-floating` with the `--border-floating`
   edge (UI-28, `floatingEdges.test.ts`).
 
+### Subscription scan: bills tracked by their payee, "Looks like your X bill", adds that start paid
+
+- **New route** `GET /api/bills/linked-transactions`, both runtimes, in the request's own profile
+  (`getProfileId` on the Worker, `rowWriteProfileId` locally; a profile the browser no longer has
+  answers no links): `{ links: Array<{ bill_id, transaction_id }> }`, every `bill_payments` row
+  with a transaction, ordered by bill then transaction. It runs the matcher first, as
+  `GET /api/bills` does, so a parallel read is complete. In `CONTRACT_ROUTES`; contract scenario
+  in `shared/contract/scenarios/billMatching.ts` (a linked charge listed, an outside payment not,
+  another profile's link not).
+- **Detection** (`frontend/src/features/scanTracking.ts`, pure): `trackingOf` makes a find
+  tracked when any of its charges (the whole payee group, other prices included) is in
+  `linkedTransactionIds` (a `Set` of ids, or a `Map` of id to bill id, which names the bill) or
+  matches a bill's `payee_pattern` (`matchesPayeePattern`); a link wins over a pattern.
+  `looksLikeBill` proposes, for a find not tracked, an active bill with no pattern, the find's
+  frequency, `amountFits(bill, find.amount)` and a date whose charge window holds the find's
+  latest charge (`occurrenceNear(..., { beforeFirstDue: true })`, new in
+  `shared/billSchedule.ts`); nearest amount wins, and a bill that tracks another find is not
+  offered. Both the named path and the recurring finder apply it. `DetectedSubscription` gains
+  `trackedBy`, `looksLike` (with the bill's `profile_id`) and `payeePattern`
+  (`payeePatternOf` of the run's payee texts); `ExistingBillLike` gains the bill's id, amount,
+  range, frequency, dates, pattern, profile and `is_active`. Name-word matching is not part of the
+  tracked check.
+- **Scan UI** (`SubscriptionScan.tsx`): reads the links alongside the bills (a failed read is no
+  links). A `looksLike` row starts unticked and shows "Looks like your <Bill> bill" with
+  "Link to <Bill>" (44 px, wraps at 360 px), which PUTs `/api/bills/:id { payee_pattern }` with
+  the bill's `profileId`; the row then reads tracked, toast `Linked to "<Bill>".`, a failure says
+  the server's words or "Couldn't link it. Try again." under the row. A tracked row whose bill has
+  another name reads "Tracked as <Bill>".
+- **The scan's add** sends `payee_pattern`. When the row's date is one period after the latest
+  charge, not rolled forward (`anchorChargeForRow`), the bill is due on that charge's day and the
+  add posts `mark-paid { transactionId }` to it with the active profile; a 409 (the matcher linked
+  it first) is quiet, any other failure is logged and the bill stays added.
+
 ### Bills: charges pay bills on read, and Payments to check asks about the rest
 
 - **Migration 0055** (`worker/migrations/0055_bill_payee_pattern.sql`): `bills.payee_pattern`
