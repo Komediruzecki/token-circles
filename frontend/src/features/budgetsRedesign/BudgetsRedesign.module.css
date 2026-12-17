@@ -74,7 +74,7 @@
 
 .orbitDayLabel {
   fill: var(--text-secondary);
-  font-size: 12px;
+  font-size: var(--orbit-text, 12px);
   font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
@@ -116,7 +116,7 @@
 
 .orbitSub {
   fill: var(--text-secondary);
-  font-size: 12px;
+  font-size: var(--orbit-text, 12px);
   font-variant-numeric: tabular-nums;
 }
 
@@ -1290,13 +1290,4 @@
   margin: 4px 0 0;
   font-size: 13px;
   color: var(--text-secondary);
-}
-
-/* A phone shows the 352-unit orbit at about 310 px: its small text is set larger in units so it
-   still draws at 12 px or more. */
-@media (max-width: 480px) {
-  .orbitSub,
-  .orbitDayLabel {
-    font-size: 13.7px;
-  }
 }

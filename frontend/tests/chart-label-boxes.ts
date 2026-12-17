@@ -44,7 +44,10 @@ export async function measureChart(chart: Locator): Promise<ChartMeasure> {
     })
     const markers: Box[] = []
     svg.querySelectorAll('circle').forEach((c, i) => {
-      if (Number(c.getAttribute('r')) < 3) return
+      // Markers are dots, r 3 to 10. A larger circle is a disc or a ring that text sits inside on
+      // purpose (the Accounts core, the Budgets orbit), not a point a label could hide.
+      const radius = Number(c.getAttribute('r'))
+      if (radius < 3 || radius > 10) return
       const b = c.getBoundingClientRect()
       // The dot itself, without its stroke halo.
       const inset = b.width * 0.15
