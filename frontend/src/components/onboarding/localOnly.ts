@@ -253,7 +253,7 @@ export const EXAMPLES_CHOICE_LEGEND = 'The example profiles'
 export function examplesChoiceNote(choice: 'remove' | 'keep', names: readonly string[]): string {
   const them = names.length === 1 ? 'it' : 'them'
   return choice === 'remove'
-    ? `Deletes ${joined(names)} and everything in ${them}: accounts, transactions, bills and budgets.`
+    ? `Deletes ${joined(names)} and everything in ${them}: accounts, transactions, bills, budgets and people.`
     : `${names.length === 1 ? 'It stays' : 'They stay'} in the profile switcher, beside your new space.`
 }
 

@@ -5,7 +5,9 @@
  */
 import { describe, expect, it } from 'vitest'
 import { isPaidUp, nextDueDate } from '../../../../../shared/billSchedule'
-import { localDay, planExampleProfiles } from '../exampleSeed'
+import { LOAN_CATEGORIES, localDay, planExampleProfiles } from '../exampleSeed'
+
+const LOAN_NAMES = new Set<string>(Object.values(LOAN_CATEGORIES))
 
 const DAYS = [
   new Date(2026, 11, 17),
@@ -68,7 +70,8 @@ describe.each(DAYS.map((d) => [localDay(d), d] as const))(
       for (const plan of plans.filter((p) => p.tier !== 'low')) {
         const byMonth = new Map<string, number>()
         for (const row of plan.transactions) {
-          if (row.type === 'transfer') continue
+          // Transfers, and money lent or borrowed, are neither income nor spending.
+          if (row.type === 'transfer' || LOAN_NAMES.has(row.category ?? '')) continue
           const month = row.date.slice(0, 7)
           byMonth.set(
             month,

@@ -190,7 +190,7 @@ it('makes a new space over an example, selects it, and removes the examples by d
   expect(radio('remove')?.checked).toBe(true)
   expect(radio('keep')?.checked).toBe(false)
   expect(host.querySelector('[data-test-id="onboarding-examples-note"]')?.textContent).toBe(
-    'Deletes Example Low Income, Example Mid Income and Example High Income and everything in them: accounts, transactions, bills and budgets.'
+    'Deletes Example Low Income, Example Mid Income and Example High Income and everything in them: accounts, transactions, bills, budgets and people.'
   )
 
   nameAndContinue(name, 'Our flat')

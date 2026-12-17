@@ -76,7 +76,7 @@ import {
   clearUpgradeBlocked,
 } from './connectionNotices'
 import { DB_VERSION } from './dbVersion'
-import { EXAMPLE_TIER_NAMES, localDay, planExampleProfiles } from './exampleSeed'
+import { EXAMPLE_TIER_NAMES, LOAN_CATEGORIES, localDay, planExampleProfiles } from './exampleSeed'
 import { addKeepingIds, asRetirementGoalRow, isLegacyRetirementGoal } from './retirementGoalRows'
 import { DEFAULT_PROFILE_NAME, fileUnfiledRows } from './unfiledProfileRows'
 import type { IDBPDatabase } from 'idb'
@@ -2972,8 +2972,16 @@ export async function seedDemoProfiles(): Promise<void> {
   // Marked once the profiles are stored: a request that reads the mark finds them.
   localStorage.setItem('finance_had_profiles', '1')
 
-  for (const [index, plan] of planExampleProfiles(new Date()).entries()) {
-    await writeExamplePlan(db, claimed[index], plan)
+  const plans = planExampleProfiles(new Date())
+  const profileOfTier = new Map(plans.map((plan, index) => [plan.tier, claimed[index]]))
+  // A household transfer's two halves share one group id, written on two profiles.
+  const groups = new Map<string, string>()
+  const groupId = (key: string): string => {
+    if (!groups.has(key)) groups.set(key, newTransferGroupId())
+    return groups.get(key)!
+  }
+  for (const [index, plan] of plans.entries()) {
+    await writeExamplePlan(db, claimed[index], plan, profileOfTier, groupId)
   }
 
   // Set current profile to the mid-income (second) profile
@@ -2982,6 +2990,16 @@ export async function seedDemoProfiles(): Promise<void> {
   if (midProfile) {
     localStorage.setItem('currentProfileId', String(midProfile.id))
   }
+}
+
+let exampleGroupSeq = 0
+
+/** A new transfer group id, as the local router makes one for a cross-profile transfer. */
+function newTransferGroupId(): string {
+  const webCrypto = globalThis.crypto
+  if (typeof webCrypto?.randomUUID === 'function') return webCrypto.randomUUID()
+  exampleGroupSeq += 1
+  return `xfer-${Date.now()}-${exampleGroupSeq}`
 }
 
 /**
@@ -2993,15 +3011,36 @@ export async function seedDemoProfiles(): Promise<void> {
 async function writeExamplePlan(
   db: Awaited<ReturnType<typeof getDB>>,
   profileId: number,
-  plan: ExamplePlan
+  plan: ExamplePlan,
+  profileOfTier: ReadonlyMap<string, number>,
+  groupId: (key: string) => string
 ): Promise<void> {
   const seededAt = new Date().toISOString()
   const thisMonth = localDay(new Date()).slice(0, 7)
 
-  const head = db.transaction(['categories', 'accounts'], 'readwrite')
+  const head = db.transaction(['categories', 'accounts', PEOPLE_STORE], 'readwrite')
   const catStore = head.objectStore('categories')
   if ((await catStore.index('by_profile').getAll(profileId)).length === 0) {
     await addDefaultCategories(catStore, profileId)
+  }
+  // The loan categories People rows and household transfers are filed in, as
+  // ensureLoanCategoryLocal makes them: kept out of the totals.
+  if (plan.transactions.some((r) => r.person || r.household)) {
+    for (const type of ['expense', 'income'] as const) {
+      await catStore.add({
+        name: LOAN_CATEGORIES[type],
+        ...loanCategoryDefaults(type),
+        type,
+        parent_id: null,
+        tax_deductible: false,
+        exclude_from_totals: true,
+        holds_loans: true,
+        kind: null,
+        essential: null,
+        profile_id: profileId,
+        created_at: seededAt,
+      })
+    }
   }
   const categories = await catStore.index('by_profile').getAll(profileId)
   const categoryId = new Map<string, number>()
@@ -3012,6 +3051,23 @@ async function writeExamplePlan(
     accountId.set(
       key,
       (await head.objectStore('accounts').add({ ...row, profile_id: profileId })) as number
+    )
+  }
+  const personId = new Map<string, number>()
+  for (const person of plan.people) {
+    personId.set(
+      person.key,
+      (await head.objectStore(PEOPLE_STORE).add({
+        profile_id: profileId,
+        name: person.name,
+        name_key: personNameKey(person.name),
+        note: person.note,
+        linked_profile_id: person.linkedTier
+          ? (profileOfTier.get(person.linkedTier) ?? null)
+          : null,
+        created_at: seededAt,
+        updated_at: seededAt,
+      })) as number
     )
   }
   await head.done
@@ -3044,13 +3100,24 @@ async function writeExamplePlan(
         profile_id: profileId,
         reconciled: row.date < thisMonth ? 1 : 0,
         notes: row.notes,
-        account_id: accountId.get(row.account) ?? null,
+        account_id: row.account === null ? null : (accountId.get(row.account) ?? null),
         ...(row.transferAccount
           ? { transfer_account_id: accountId.get(row.transferAccount) ?? null }
           : {}),
+        ...(row.person ? { person_id: personId.get(row.person), loan_role: row.loanRole } : {}),
+        ...(row.forgivesPerson
+          ? { forgives_person_id: personId.get(row.forgivesPerson), transfer_account_id: null }
+          : {}),
+        ...(row.household
+          ? {
+              transfer_group_id: groupId(row.household.group),
+              transfer_role: row.household.role,
+              reconciled: false,
+            }
+          : {}),
         beneficiary: row.beneficiary,
         payor: row.payor,
-        amount_local: null,
+        amount_local: row.household ? row.amount : null,
         exchange_rate: 1,
         created_at: stamp,
         updated_at: stamp,
