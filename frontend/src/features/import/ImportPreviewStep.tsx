@@ -6,6 +6,7 @@
 import { For, Show } from 'solid-js'
 import InfoTip from '../../components/InfoTip'
 import styles from '../Import.module.css'
+import shell from '../redesignShell/RedesignShell.module.css'
 import { BankRulesEditor } from './BankRulesEditor'
 import { ImportFindings } from './ImportFindings'
 import { sourceRowNumber } from './importFlow'
@@ -93,18 +94,14 @@ export function ImportPreviewStep(props: { flow: ImportFlow; embedded?: boolean 
             <div class={styles.importButtons}>
               <button
                 type="button"
-                class={`${styles.btn} ${styles.btnPrimary}`}
+                class={shell.btnPrimary}
                 data-test-id="import-execute"
                 onClick={() => void flow.handleImport('selected')}
                 disabled={flow.importAction().disabled}
               >
                 {flow.importAction().label}
               </button>
-              <button
-                type="button"
-                class={`${styles.btn} ${styles.btnGhost}`}
-                onClick={flow.resetForm}
-              >
+              <button type="button" class={shell.ctrlBtn} onClick={flow.resetForm}>
                 Cancel
               </button>
             </div>
@@ -227,23 +224,27 @@ export function ImportPreviewStep(props: { flow: ImportFlow; embedded?: boolean 
       <Show when={filters().length > 0}>
         <div class={styles.filterBar} data-test-id="import-preview-filter">
           <span class={styles.filterBarLabel}>Show:</span>
-          <For each={[{ id: 'all' as PreviewFilter, label: 'All' }, ...filters()]}>
-            {(filter) => (
-              <button
-                type="button"
-                class={`${styles.btn} ${styles.btnSm} ${
-                  flow.previewFilter() === filter.id ? styles.btnPrimary : styles.btnGhost
-                }`}
-                aria-pressed={flow.previewFilter() === filter.id ? 'true' : 'false'}
-                data-test-id={`import-filter-${filter.id}`}
-                onClick={() => {
-                  flow.applyPreviewFilter(filter.id)
-                }}
-              >
-                {filter.label} ({counts()[filter.id].toLocaleString('en-GB')})
-              </button>
-            )}
-          </For>
+          {/* The redesign's pills, on a track that wraps: on a phone they go to a second line
+              instead of running off the screen. */}
+          <div class={styles.filterPills}>
+            <For each={[{ id: 'all' as PreviewFilter, label: 'All' }, ...filters()]}>
+              {(filter) => (
+                <button
+                  type="button"
+                  class={`${shell.tabPill} ${
+                    flow.previewFilter() === filter.id ? shell.tabPillActive : ''
+                  }`}
+                  aria-pressed={flow.previewFilter() === filter.id ? 'true' : 'false'}
+                  data-test-id={`import-filter-${filter.id}`}
+                  onClick={() => {
+                    flow.applyPreviewFilter(filter.id)
+                  }}
+                >
+                  {filter.label} ({counts()[filter.id].toLocaleString('en-GB')})
+                </button>
+              )}
+            </For>
+          </div>
         </div>
       </Show>
 
@@ -363,7 +364,8 @@ export function ImportPreviewStep(props: { flow: ImportFlow; embedded?: boolean 
       {flow.visibleRowIndices().length > flow.rowsPerPage() && (
         <div class={styles.pagination}>
           <button
-            class={`${styles.btn} ${styles.btnSm} ${styles.btnGhost}`}
+            type="button"
+            class={shell.ctrlBtn}
             disabled={flow.currentPage() === 1}
             onClick={() => flow.setCurrentPage((p) => p - 1)}
           >
@@ -373,7 +375,8 @@ export function ImportPreviewStep(props: { flow: ImportFlow; embedded?: boolean 
             Page {flow.currentPage()} of {flow.totalPages()}
           </span>
           <button
-            class={`${styles.btn} ${styles.btnSm} ${styles.btnGhost}`}
+            type="button"
+            class={shell.ctrlBtn}
             disabled={flow.currentPage() === flow.totalPages()}
             onClick={() => flow.setCurrentPage((p) => p + 1)}
           >
