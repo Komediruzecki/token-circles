@@ -18,6 +18,7 @@ import { checkContribution, checkGoalCreate, checkGoalEdit } from '../../../shar
 import { fieldErrorsOf } from '../../../shared/refusal'
 import { createForm } from '../components/form'
 import { apiPost, apiPut, formatCurrency, showToast } from '../core/api'
+import { changedFields } from '../core/changedFields'
 import { parseDecimalInput } from '../core/decimalInput'
 import { localToday } from '../utils/period'
 import type { Form } from '../components/form'
@@ -90,6 +91,8 @@ export interface GoalFormOptions {
 export function createGoalForm(options: GoalFormOptions): GoalForm {
   /** The goal an edit opened, which its check compares against. Null for a new one. */
   let editing: EditableGoal | null = null
+  /** The values an edit opened with: an edit sends only the fields that differ from them. */
+  let opened: GoalFormValues = BLANK
 
   const form = createForm<GoalFormValues>({
     initial: BLANK,
@@ -100,14 +103,17 @@ export function createGoalForm(options: GoalFormOptions): GoalForm {
       )
     },
     send: async (values) => {
-      const body = goalBody(values)
       const name = values.name.trim()
       if (editing) {
-        await apiPut(`/api/savings-goals/${editing.id}`, body)
+        // Only what changed, so an older tab cannot write its old values back (core/changedFields).
+        const changed = changedFields(goalBody(opened), goalBody(values))
+        if (Object.keys(changed).length > 0) {
+          await apiPut(`/api/savings-goals/${editing.id}`, changed)
+        }
         showToast(`Saved your changes to "${name}".`, 'success')
         return
       }
-      await apiPost('/api/savings-goals', body)
+      await apiPost('/api/savings-goals', goalBody(values))
       showToast(`Added "${name}" to your goals.`, 'success')
     },
     saved: () => {
@@ -118,20 +124,17 @@ export function createGoalForm(options: GoalFormOptions): GoalForm {
 
   const open = (goal?: EditableGoal | null) => {
     editing = goal ?? null
-    form.reset(
-      goal
-        ? {
-            name: goal.name,
-            target_amount: String(goal.target_amount),
-            deadline: goal.target_date ?? '',
-            monthly_contribution: goal.monthly_contribution
-              ? String(goal.monthly_contribution)
-              : '',
-            category_id: goal.category_id ? String(goal.category_id) : '',
-            tracking_start_date: goal.tracking_start_date || '',
-          }
-        : BLANK
-    )
+    opened = goal
+      ? {
+          name: goal.name,
+          target_amount: String(goal.target_amount),
+          deadline: goal.target_date ?? '',
+          monthly_contribution: goal.monthly_contribution ? String(goal.monthly_contribution) : '',
+          category_id: goal.category_id ? String(goal.category_id) : '',
+          tracking_start_date: goal.tracking_start_date || '',
+        }
+      : BLANK
+    form.reset({ ...opened })
   }
 
   return Object.assign(form, { open })

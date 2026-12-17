@@ -16,11 +16,16 @@
  *
  * An edit checks only what it changes, as the runtimes do: a bill saved under older rules (an
  * amount of 0, a frequency no screen offers) can still be renamed.
+ *
+ * An edit also sends only what it changes, compared with the values the dialog opened with. The
+ * dialog fills from the page's list as that tab loaded it, so sending every field let a second,
+ * older tab write its old due date back over a newer one when only the amount was changed there.
  */
 import { checkBillCreate, checkBillEdit } from '../../../shared/billSchema'
 import { fieldErrorsOf } from '../../../shared/refusal'
 import { createForm } from '../components/form'
 import { apiPost, apiPut, showToast } from '../core/api'
+import { changedFields } from '../core/changedFields'
 import { parseDecimalInput } from '../core/decimalInput'
 import type { Form } from '../components/form'
 
@@ -88,6 +93,18 @@ export function billBody(values: BillFormValues): Record<string, unknown> {
   }
 }
 
+/**
+ * The body an edit sends: only the fields whose value differs from what the dialog opened with,
+ * each compared as `billBody` would send it (so 12.5 typed as "12,50" is no change). Empty when
+ * nothing changed.
+ */
+export function billEditBody(
+  opened: BillFormValues,
+  values: BillFormValues
+): Record<string, unknown> {
+  return changedFields(billBody(opened), billBody(values))
+}
+
 export interface BillFormOptions {
   /** After a save: close the dialog. The form itself is reset by `open`. */
   onSaved: () => void
@@ -96,6 +113,8 @@ export interface BillFormOptions {
 export function createBillForm(options: BillFormOptions): BillForm {
   /** The bill an edit opened, which its check compares against. Null for a new one. */
   let editing: EditableBill | null = null
+  /** The values an edit opened with, which its body is compared against. */
+  let opened: BillFormValues = blank('bill')
 
   const form = createForm<BillFormValues>({
     initial: blank('bill'),
@@ -104,14 +123,14 @@ export function createBillForm(options: BillFormOptions): BillForm {
       return fieldErrorsOf(editing ? checkBillEdit(body, editing) : checkBillCreate(body))
     },
     send: async (values) => {
-      const body = billBody(values)
       const name = values.name.trim()
       if (editing) {
-        await apiPut(`/api/bills/${editing.id}`, body)
+        const changed = billEditBody(opened, values)
+        if (Object.keys(changed).length > 0) await apiPut(`/api/bills/${editing.id}`, changed)
         showToast(`Saved your changes to "${name}".`, 'success')
         return
       }
-      await apiPost('/api/bills', body)
+      await apiPost('/api/bills', billBody(values))
       const list = values.type === 'subscription' ? 'subscriptions' : 'bills'
       showToast(`Added "${name}" to your ${list}.`, 'success')
     },
@@ -123,19 +142,18 @@ export function createBillForm(options: BillFormOptions): BillForm {
 
   const open = (bill?: EditableBill | null, kind: BillKind = 'bill') => {
     editing = bill ?? null
-    form.reset(
-      bill
-        ? {
-            name: bill.name,
-            amount: String(bill.amount),
-            due_date: bill.due_date ?? '',
-            category_id: bill.category_id ? String(bill.category_id) : '',
-            frequency: bill.frequency || 'monthly',
-            type: bill.type === 'subscription' ? 'subscription' : 'bill',
-            autopay: Boolean(bill.autopay),
-          }
-        : blank(kind)
-    )
+    opened = bill
+      ? {
+          name: bill.name,
+          amount: String(bill.amount),
+          due_date: bill.due_date ?? '',
+          category_id: bill.category_id ? String(bill.category_id) : '',
+          frequency: bill.frequency || 'monthly',
+          type: bill.type === 'subscription' ? 'subscription' : 'bill',
+          autopay: Boolean(bill.autopay),
+        }
+      : blank(kind)
+    form.reset({ ...opened })
   }
 
   return Object.assign(form, { open })

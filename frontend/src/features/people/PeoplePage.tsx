@@ -43,6 +43,7 @@ import { api, apiPost, formatCurrency, getLocalCurrency, showToast } from '../..
 import { plainMessage } from '../../core/apiError'
 import { activeProfileId } from '../../core/apiProfileScope'
 import { useAppState } from '../../core/appStore'
+import { changedFields } from '../../core/changedFields'
 import { showConfirm } from '../../core/confirmStore'
 import { convertToBase } from '../../core/currency'
 import { entityVersion } from '../../core/dataVersions'
@@ -522,11 +523,18 @@ export default function PeoplePage() {
     try {
       const editing = editingPerson()
       if (editing) {
-        await api.updatePerson(editing.id, {
-          name: trimmed,
-          note: personNote().trim(),
-          linked_profile_id: linked,
-        })
+        // Only what changed, so an older tab cannot write its old values back (core/changedFields).
+        const changed = changedFields(
+          {
+            name: editing.name.trim(),
+            note: (editing.note ?? '').trim(),
+            linked_profile_id: editing.linked_profile_id ?? null,
+          },
+          { name: trimmed, note: personNote().trim(), linked_profile_id: linked }
+        )
+        if (Object.keys(changed).length > 0) {
+          await api.updatePerson(editing.id, changed as Parameters<typeof api.updatePerson>[1])
+        }
         showToast(`Saved changes to ${trimmed}.`, 'success')
       } else {
         const created = await api.createPerson({

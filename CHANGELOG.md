@@ -78,6 +78,7 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Two open tabs keep up with each other.** Saving in one tab refreshes the others straight away; before, another tab caught up only after you had been away from it for a minute, so it kept showing bills you had already removed. The bill, goal and person editors now send only the fields you changed, so an editor left open in an older tab can't write its old due date or amount back over a newer one.
 - **The period picker no longer lets the page show through.** Its panel is nearly solid now, and the month buttons are solid, so the dashboard's charts and the ring's own track no longer run behind the month names. Measured against the busiest spot behind them in the light theme, the month names rose from 4.3:1 to over 5.2:1 and the shortcut hint from 2.8:1 to 5.2:1.
 - **Keeping a pair apart or dismissing it** when one of its rows is a waiting sub-account row lets that row wait again for the move that funded it, as unlinking does. Before, it dropped out of the transfers to check for good.
 - **A bulk delete of imported rows says how many it deleted.** Two rows read as four, because the records they leave behind were counted too.

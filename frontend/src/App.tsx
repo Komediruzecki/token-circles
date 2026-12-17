@@ -107,6 +107,7 @@ import {
   tourSteps,
 } from './core/spotlightStore'
 import { getStorageMode, setStorageMode } from './core/storage/storageFactory'
+import { startTabSync, stopTabSync } from './core/tabSync'
 import { pages as allPages } from './router.tsx'
 import { dialogOpen } from './utils/dialogFocus'
 import { handFocusOn } from './utils/returnFocus'
@@ -504,6 +505,8 @@ export function App() {
     // This keeps a sign-in that lands here without a reload on the right account too.
     const account = await api.signedInAccount()
     setOnboardingOwner(onboardingOwnerFor(serverMode, account?.id))
+    // Other tabs of this account hear its writes, and this tab hears theirs (core/tabSync.ts).
+    startTabSync(onboardingOwnerFor(serverMode, account?.id))
     void loadBillingPlan()
     await loadProfiles()
     if (profiles().length > 0) {
@@ -532,6 +535,7 @@ export function App() {
     setConfirmGate(null)
     setIsAuthenticated(false)
     setOnboardingOwner(onboardingOwnerFor(serverMode, null))
+    startTabSync(onboardingOwnerFor(serverMode, null))
     setCurrentProfile(null)
     // The list is the signed-out account's. A failed read no longer clears it (loadProfiles), so
     // sign-out does, before another account signs in on this tab.
@@ -616,6 +620,8 @@ export function App() {
     applyScreenTheme(screenNow())
     // Onboarding is decided per account: the signed-in one, or local-first's one local account.
     setOnboardingOwner(onboardingOwnerFor(serverMode, loggedIn ? account.id : null))
+    startTabSync(onboardingOwnerFor(serverMode, loggedIn ? account.id : null))
+    lateTeardowns.push(stopTabSync)
     // A `?plan=` link from the marketing site, parked in localStorage by planIntent because
     // both the mode switch and sign-in itself reload the page. Now that there is an account,
     // land on the tier the visitor picked. Not logged in yet: leave it stored — the gate is
@@ -847,6 +853,7 @@ export function App() {
     setIsAuthenticated(false)
     setCurrentProfile(null)
     localStorage.removeItem('currentProfileId')
+    startTabSync(onboardingOwnerFor(serverMode, null))
     handleLogin()
   }
   window.addEventListener('auth:required', handleAuthRequired)
@@ -861,6 +868,7 @@ export function App() {
       if (account === null || !waitsForConfirmLink(account)) return
       setConfirmGate(account)
       setIsAuthenticated(false)
+      startTabSync(null)
     })
   }
   window.addEventListener(EMAIL_UNCONFIRMED_EVENT, handleEmailUnconfirmed)
