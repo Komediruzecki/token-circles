@@ -272,6 +272,20 @@ describe('clusterRecurringItems pure clustering and single-warm-item rules', () 
     expect(compactDueWords(unpaidSoon, TODAY)).toBe('Due in 2d')
     expect(compactDueWords(makeItem({ is_active: 0 }), TODAY)).toBe('Paused')
   })
+
+  // A yearly renewal paid on the day is next due a year on. "Paid" said nothing of how long for,
+  // and the yearly row beside it read "Due in 25d" when its date was wrong.
+  it('says how long a paid item is paid for when its next date is more than 31 days away', () => {
+    const paidFor = (next: string) =>
+      compactDueWords(makeItem({ paid: true, frequency: 'yearly', next_due_date: next }), TODAY)
+    expect(paidFor('2027-09-20')).toBe('Paid until 20 Sep 2027')
+    expect(paidFor('2027-01-15')).toBe('Paid until 15 Jan 2027')
+    expect(paidFor('2027-01-14')).toBe('Paid')
+    // An unpaid one counts down, however far away.
+    expect(compactDueWords(makeItem({ paid: false, next_due_date: '2027-09-20' }), TODAY)).toBe(
+      'Due in 280d'
+    )
+  })
 })
 
 describe('RecurringOrbit collision-free satellite label layout', () => {

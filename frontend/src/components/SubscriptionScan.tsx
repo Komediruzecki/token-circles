@@ -43,11 +43,14 @@ import BrandGlyph from '../features/BrandGlyph'
 import { matchBrand } from '../features/subscriptionBrands'
 import {
   detectSubscriptions,
+  dueDateForRow,
+  periodUnknown,
   recentForScan,
   worthTracking,
 } from '../features/subscriptionDetection'
 import { dayText } from '../utils/dayText'
 import { dialogFocusWhile } from '../utils/dialogFocus'
+import { localToday } from '../utils/period'
 import { createForm, FormNotice, SubmitButton } from './form'
 import { OrbitSpinner } from './OrbitSpinner'
 import { refusedMessages } from './refusedSubscriptions'
@@ -148,8 +151,15 @@ export interface SubscriptionScanPanelProps {
 
 interface RowState {
   included: boolean
-  frequency: DetectedFrequency
+  /** The row's billing period, or null for a find with one charge until the person chooses. */
+  frequency: DetectedFrequency | null
 }
+
+/** What a row with one charge asks, and says again when it is added without an answer. */
+const ONE_CHARGE = 'One charge so far. Monthly or yearly?'
+
+/** The form's name for a row's billing period: the price has the row's key. */
+const periodKey = (key: string) => `period:${key}`
 
 /** A row's price as typed: a number when it reads as one, the text when it does not, or null. */
 function amountOf(text: string | undefined): number | string | null {
@@ -226,7 +236,7 @@ export function SubscriptionScanPanel(props: SubscriptionScanPanelProps) {
       for (const d of found) {
         next[d.key] = {
           included: worthTracking(d),
-          frequency: d.frequency,
+          frequency: periodUnknown(d) ? null : d.frequency,
         }
         // As money is written: 4.50, never 4.5.
         prices[d.key] = d.amount.toFixed(2)
@@ -270,6 +280,7 @@ export function SubscriptionScanPanel(props: SubscriptionScanPanelProps) {
   const monthlyTotal = createMemo(() =>
     chosen().reduce((sum, d) => {
       const r = row(d.key)
+      if (r.frequency === null) return sum
       return sum + monthlyEquivalent(priceOf(form.values[d.key]), r.frequency)
     }, 0)
   )
@@ -320,15 +331,31 @@ export function SubscriptionScanPanel(props: SubscriptionScanPanelProps) {
     return undefined
   }
 
-  /** The bill a row adds. A regular payment keeps the category its charges are filed under. */
-  const billOf = (d: DetectedSubscription, price: string | undefined) => ({
-    name: d.name,
-    amount: amountOf(price),
-    dueDate: d.suggestedDueDate,
-    category_id: categoryOf(d),
-    frequency: row(d.key).frequency,
-    type: d.billType,
-  })
+  /**
+   * The bill a row adds. A regular payment keeps the category its charges are filed under. Its date
+   * follows the row's price and period (dueDateForRow): it was the one worked out for the period
+   * the scan found, whatever the row was changed to.
+   */
+  const billOf = (d: DetectedSubscription, price: string | undefined) => {
+    const amount = amountOf(price)
+    const frequency = row(d.key).frequency
+    return {
+      name: d.name,
+      amount,
+      dueDate:
+        frequency === null
+          ? d.suggestedDueDate
+          : dueDateForRow(
+              d,
+              typeof amount === 'number' ? amount : null,
+              frequency,
+              Date.parse(`${localToday()}T00:00:00Z`)
+            ),
+      category_id: categoryOf(d),
+      frequency,
+      type: d.billType,
+    }
+  }
 
   /** How many the last add created, for the host's `addSelected`. */
   let lastAdded = 0
@@ -340,6 +367,8 @@ export function SubscriptionScanPanel(props: SubscriptionScanPanelProps) {
       for (const d of chosen()) {
         const checked = checkBillCreate(billOf(d, values[d.key]))
         if (!checked.ok && checked.fields.amount) fields[d.key] = checked.fields.amount
+        // A blank period is saved as monthly: a row with one charge is not, until it is chosen.
+        if (row(d.key).frequency === null) fields[periodKey(d.key)] = ONE_CHARGE
       }
       return fields
     },
@@ -425,8 +454,13 @@ export function SubscriptionScanPanel(props: SubscriptionScanPanelProps) {
     const isTracked = () => d.alreadyTracked || added().has(d.key)
     const priceId = `sub-scan-price-${createUniqueId()}`
     const errorId = `${priceId}-error`
+    const periodId = `${priceId}-period`
+    const askId = `${priceId}-ask`
     // A row left out is not added, so what was wrong with its price is not said.
     const problem = () => (!isTracked() && row(d.key).included ? form.error(d.key) : undefined)
+    const asking = () => !isTracked() && row(d.key).frequency === null
+    const periodProblem = () =>
+      asking() && row(d.key).included ? form.error(periodKey(d.key)) : undefined
     return (
       <div
         class={styles.row}
@@ -516,21 +550,40 @@ export function SubscriptionScanPanel(props: SubscriptionScanPanelProps) {
                 <span class={styles.cur}>{d.currency || getLocalCurrency()}</span>
               </span>
             </Registered>
-            <select
-              class={styles.freq}
-              data-test-id="sub-scan-frequency"
-              value={row(d.key).frequency}
-              onChange={(e) => {
-                patchRow(d.key, { frequency: e.currentTarget.value as DetectedFrequency })
-              }}
-              aria-label={`${d.name} billing period`}
-            >
-              <option value="weekly">Weekly</option>
-              <option value="biweekly">Biweekly</option>
-              <option value="monthly">Monthly</option>
-              <option value="yearly">Yearly</option>
-            </select>
+            <Registered name={periodKey(d.key)} id={periodId}>
+              <select
+                id={periodId}
+                class={styles.freq}
+                data-test-id="sub-scan-frequency"
+                value={row(d.key).frequency ?? ''}
+                onChange={(e) => {
+                  patchRow(d.key, { frequency: e.currentTarget.value as DetectedFrequency })
+                }}
+                aria-label={`${d.name} billing period`}
+                aria-invalid={periodProblem() ? 'true' : undefined}
+                aria-describedby={asking() ? askId : undefined}
+              >
+                <Show when={row(d.key).frequency === null}>
+                  <option value="" disabled>
+                    Choose
+                  </option>
+                </Show>
+                <option value="weekly">Weekly</option>
+                <option value="biweekly">Biweekly</option>
+                <option value="monthly">Monthly</option>
+                <option value="yearly">Yearly</option>
+              </select>
+            </Registered>
           </span>
+        </Show>
+        <Show when={asking()}>
+          <p
+            id={askId}
+            class={periodProblem() ? styles.priceError : styles.ask}
+            data-test-id="sub-scan-ask"
+          >
+            {ONE_CHARGE}
+          </p>
         </Show>
         <Show when={problem()}>
           <p id={errorId} class={styles.priceError} data-test-id="sub-scan-price-error">

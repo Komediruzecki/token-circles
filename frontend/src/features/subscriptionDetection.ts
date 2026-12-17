@@ -175,6 +175,39 @@ export function worthTracking(found: DetectedSubscription): boolean {
   return !found.alreadyTracked && found.confidence !== 'low'
 }
 
+/**
+ * Whether the scan has no period to go on for a find: one charge, and no catalogue plan at its
+ * price. A single charge has no gap to read a cadence from, so the row asks rather than adding it
+ * as monthly, which it did for a yearly renewal found once. A catalogue plan's price is a monthly
+ * one.
+ */
+export function periodUnknown(found: Pick<DetectedSubscription, 'occurrences' | 'matchedPlan'>) {
+  return found.occurrences === 1 && !found.matchedPlan
+}
+
+/**
+ * The first due date a find adds with, at the price and the period its row shows. As found, the
+ * date the scan worked out. With either changed, the charge in its evidence whose amount is closest
+ * to the row's price (the latest of two as close), one period of the row's on, rolled forward so it
+ * is never before today. A find guessed monthly from a small store charge and set to yearly at the
+ * renewal's price adds with the renewal's next date: it added the monthly guess's, 25 days out.
+ */
+export function dueDateForRow(
+  found: Pick<DetectedSubscription, 'amount' | 'frequency' | 'suggestedDueDate' | 'evidence'>,
+  price: number | null,
+  frequency: DetectedFrequency,
+  todayMs: number
+): string {
+  const target = price ?? found.amount
+  if (target === found.amount && frequency === found.frequency) return found.suggestedDueDate
+  const cents = (amount: number) => Math.round(Math.abs(amount - target) * 100)
+  const closest = [...found.evidence.charges].sort(
+    (a, b) => cents(a.amount) - cents(b.amount) || b.date.localeCompare(a.date)
+  )[0]
+  if (!closest) return found.suggestedDueDate
+  return nextDueDate(parseDay(closest.date), frequency, todayMs)
+}
+
 /** Bounded Levenshtein distance (small inputs only). */
 export function editDistance(a: string, b: string): number {
   if (a === b) return 0

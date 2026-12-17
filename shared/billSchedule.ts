@@ -23,10 +23,17 @@
  * or fourteen days from their first due date, whenever they are paid, and a daily one every day.
  *
  * Paid up means a payment on or after the start of the current period: the first of this month
- * for a monthly bill, 1 January for a yearly one, the date a daily, weekly or biweekly one last
- * fell due. One of those paid up to a step before its first due date has paid that date. The next
- * due date is the current period's when the bill is not paid up (in the past, it is overdue until
- * the period ends), and the next period's when it is. Never before the bill's own first due date.
+ * for a monthly bill, 30 days before the anniversary of this year for a yearly one, the date a
+ * daily, weekly or biweekly one last fell due. One of those paid up to a step before its first due
+ * date has paid that date. The next due date is the current period's when the bill is not paid up
+ * (in the past, it is overdue until the period ends), and the next period's when it is. Never
+ * before the bill's own first due date.
+ *
+ * A yearly bill's year runs from one anniversary to the next, and opens YEAR_WINDOW_DAYS before
+ * each, the window a renewal can come early in. A payment pays the anniversary that falls within
+ * that many days after it, or else the one before it, so a renewal paid on the day pays the bill
+ * until the same day next year. Its year was the calendar year: a payment made in December stopped
+ * counting on 1 January, the bill read unpaid again, and Mark paid took a second year.
  *
  * GET /api/bills/upcoming answers every active bill this way, the most overdue first; the
  * Dashboard lists the ones due from today through the next 30 days.
@@ -97,10 +104,41 @@ function stepOnOrBefore(anchor: string, step: number, date: string): string {
 }
 
 /**
+ * How many days before a yearly bill's anniversary its year opens: a payment that early pays it.
+ * The same 30 days either way the bill-payment matcher allows a yearly bill.
+ */
+export const YEAR_WINDOW_DAYS = 30;
+
+/** The month a yearly bill falls due in: its due date's, or January for one with only a day. */
+function monthOf(bill: BillTiming): string {
+  return dateOf(bill.due_date)?.slice(5, 7) ?? '01';
+}
+
+/** The yearly bill's anniversary in `year`: its month and day, or the month's last day. */
+function anniversaryIn(bill: BillTiming, year: number): string {
+  return addCalendarMonths(
+    `${String(year).padStart(4, '0')}-${monthOf(bill)}-01`,
+    0,
+    billDay(bill)
+  );
+}
+
+/**
+ * The anniversary whose year `date` falls in: the latest on or before YEAR_WINDOW_DAYS after it. A
+ * payment on `date` pays this one.
+ */
+function yearOccurrence(bill: BillTiming, date: string): string {
+  const reach = addDays(date, YEAR_WINDOW_DAYS);
+  const year = Number(reach.slice(0, 4));
+  const thisYear = anniversaryIn(bill, year);
+  return thisYear <= reach ? thisYear : anniversaryIn(bill, year - 1);
+}
+
+/**
  * The first day of the period `today` is in, for the bill: a payment dated on or after it has
- * paid the bill up. The first of the month, 1 January, or the date a daily, weekly or biweekly bill
- * last fell due. Two clients on different calendars agree on it, whichever stamped the payment
- * (worker/test/bills-paid-across-zones.test.ts).
+ * paid the bill up. The first of the month, 30 days before this year's anniversary, or the date a
+ * daily, weekly or biweekly bill last fell due. Two clients on different calendars agree on it,
+ * whichever stamped the payment (worker/test/bills-paid-across-zones.test.ts).
  */
 export function paidFrom(bill: BillTiming, today: string): string {
   const frequency = frequencyOf(bill);
@@ -114,7 +152,7 @@ export function paidFrom(bill: BillTiming, today: string): string {
     if (today >= early && today < addDays(anchor, step)) return early;
     return stepOnOrBefore(anchor, step, today);
   }
-  if (frequency === 'yearly') return `${today.slice(0, 4)}-01-01`;
+  if (frequency === 'yearly') return addDays(yearOccurrence(bill, today), -YEAR_WINDOW_DAYS);
   return `${today.slice(0, 7)}-01`;
 }
 
@@ -160,10 +198,13 @@ export function nextDueDate(bill: BillTiming, today: string): string {
       next = today >= anchor ? stepOnOrBefore(anchor, step, today) : anchor;
     }
   } else if (frequency === 'yearly') {
-    // Its due date's month, or January for a bill with only a day of the month.
-    const month = first ? first.slice(5, 7) : '01';
-    const thisYear = addCalendarMonths(`${today.slice(0, 4)}-${month}-01`, 0, billDay(bill));
-    next = paidUp ? addCalendarMonths(thisYear, 12, billDay(bill)) : thisYear;
+    // Paid up: the anniversary after the one the payment paid. Not: the anniversary of this year,
+    // overdue once it has passed until the next year opens.
+    const paid = dateOf(bill.last_paid_date);
+    next =
+      paidUp && paid !== null
+        ? addCalendarMonths(yearOccurrence(bill, paid), 12, billDay(bill))
+        : yearOccurrence(bill, today);
   } else {
     const thisMonth = inMonthOf(today, billDay(bill));
     next = paidUp ? addCalendarMonths(thisMonth, 1, billDay(bill)) : thisMonth;

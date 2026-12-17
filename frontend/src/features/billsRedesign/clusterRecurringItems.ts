@@ -9,7 +9,7 @@
  */
 import { monthlyEquivalent } from '../../core/subscriptionMath'
 import { localToday } from '../../utils/period'
-import { daysToDue, nextDue } from '../billDue'
+import { daysToDue, dueDateLabel, nextDue } from '../billDue'
 import { matchBrand } from '../subscriptionBrands'
 
 export interface RecurringRecord {
@@ -235,11 +235,19 @@ export function clusterRecurringItems(
   }
 }
 
+/**
+ * How far off a paid item's next date is before its label says until when it is paid: a yearly
+ * renewal paid on the day reads "Paid until 20 Sep 2027", a bill due again within the month "Paid".
+ */
+export const PAID_UNTIL_DAYS = 31
+
 /** Compact due countdown label for orbit satellites and mobile rows. */
 export function compactDueWords(item: RecurringRecord, today: string = localToday()): string {
   if (!isRecurringActive(item)) return 'Paused'
-  if (item.paid) return 'Paid'
   const diff = daysToDue(item, today)
+  if (item.paid) {
+    return diff > PAID_UNTIL_DAYS ? `Paid until ${dueDateLabel(nextDue(item))}` : 'Paid'
+  }
   if (diff < 0) return `${-diff}d overdue`
   if (diff === 0) return 'Due today'
   if (diff === 1) return 'Due tomorrow'
