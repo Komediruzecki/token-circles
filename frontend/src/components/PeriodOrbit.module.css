@@ -28,9 +28,14 @@
   gap: 18px;
   padding: 20px 22px 18px;
   border-radius: 20px;
-  background: color-mix(in oklab, var(--card-bg) 88%, transparent);
-  backdrop-filter: blur(18px) saturate(140%);
-  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  /*
+   * Glass, but nearly solid. At 88% the dashboard's charts and orbit read through the panel and
+   * pulled the month names under 4.5:1 in the light theme. 96% with a wider blur keeps a hint of
+   * the page behind as colour, never as shapes a line of text has to sit on.
+   */
+  background: color-mix(in oklab, var(--card-bg) 96%, transparent);
+  backdrop-filter: blur(28px) saturate(150%);
+  -webkit-backdrop-filter: blur(28px) saturate(150%);
   border: 1px solid color-mix(in oklab, var(--primary) 18%, var(--border-dialog));
   box-shadow: 0 24px 60px -12px rgba(4, 8, 20, 0.6);
   animation: rise 0.2s cubic-bezier(0.16, 1, 0.3, 1);
@@ -113,7 +118,8 @@
   align-items: center;
   justify-content: center;
   border: 1px solid var(--border);
-  background: color-mix(in oklab, var(--card-bg) 80%, transparent);
+  /* Solid: the ring's track runs through the middle of every button, right behind its name. */
+  background: var(--card-bg);
   color: var(--text-secondary);
   font-size: 0.8rem;
   font-weight: 600;
@@ -375,7 +381,6 @@
 .hint {
   font-size: 0.75rem;
   color: var(--text-secondary);
-  opacity: 0.75;
   text-align: right;
 }
 
@@ -433,5 +438,26 @@
   }
   .ringArc {
     transition: none;
+  }
+}
+
+.pillBreak {
+  display: none;
+}
+
+.yearNote {
+  margin: -8px 0 0;
+  font-size: 0.75rem;
+  line-height: 1.4;
+  color: var(--text-secondary);
+  text-align: center;
+}
+
+/* After the base rule above, so it wins on a phone. */
+@media (max-width: 560px) {
+  .pillBreak {
+    display: block;
+    flex-basis: 100%;
+    height: 0;
   }
 }

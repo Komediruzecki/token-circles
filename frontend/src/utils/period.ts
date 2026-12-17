@@ -192,6 +192,29 @@ export function yearPeriod(year: number): Period {
   return { mode: 'year', year }
 }
 
+/**
+ * A whole calendar year, the way the year pill and the year arrows pick it.
+ *
+ * The current year is Year to date: the rest of it has not happened, and the pill row already has
+ * a pill for it. So stepping into this year lands on Year to date rather than on a second period
+ * that means the same thing under another name.
+ */
+export function wholeYear(year: number, now: Date = new Date()): Period {
+  return year === now.getFullYear() ? fromPill('ytd', now) : yearPeriod(year)
+}
+
+/**
+ * The picker's pill for the year on its ring, placed before All time. None for the current year,
+ * where Year to date already is that pill.
+ */
+export function yearPill(
+  year: number,
+  now: Date = new Date()
+): { label: string; title: string } | null {
+  if (year === now.getFullYear()) return null
+  return { label: `${year}`, title: `All of ${year}, January to December` }
+}
+
 /** Build a period from a quick-pill. `custom` is not a pill and returns the default. */
 export function fromPill(pill: PeriodPreset, now: Date = new Date()): Period {
   const year = now.getFullYear()
@@ -282,9 +305,17 @@ export function label(p: Period, now: Date = new Date()): string {
 
 // ── Stepping ─────────────────────────────────────────────────────────────────
 
-/** Step forward/back: month by a month, year by a year, range by its own length. */
-export function shift(p: Period, dir: -1 | 1): Period {
-  if (p.mode === 'year') return { ...p, year: p.year + dir, preset: undefined }
+/** True when the arrows step this period a calendar year at a time. */
+function stepsByYear(p: Period): boolean {
+  return p.mode === 'year' || p.preset === 'ytd'
+}
+
+/**
+ * Step forward/back: month by a month, a year (and Year to date) by a year, any other range by its
+ * own length.
+ */
+export function shift(p: Period, dir: -1 | 1, now: Date = new Date()): Period {
+  if (stepsByYear(p)) return wholeYear(p.year + dir, now)
   if (p.mode === 'month') {
     // Stepping a month drops any pill highlight (it's no longer "this/last month").
     return { ...monthPeriod(p.year, (p.month ?? 0) + dir), preset: undefined }
@@ -303,6 +334,12 @@ export function shift(p: Period, dir: -1 | 1): Period {
   }
 }
 
+/** What the header arrows say they do: "Previous month", "Next year", "Previous period". */
+export function stepLabel(p: Period, dir: -1 | 1): string {
+  const unit = p.mode === 'month' ? 'month' : stepsByYear(p) ? 'year' : 'period'
+  return `${dir === -1 ? 'Previous' : 'Next'} ${unit}`
+}
+
 // ── Comparison ───────────────────────────────────────────────────────────────
 
 export function periodsEqual(a: Period, b: Period): boolean {
@@ -319,7 +356,7 @@ const PRESET_NAMES: PeriodPreset[] = ['thisMonth', 'lastMonth', 'ytd', 'last30',
 /**
  * Serialize into flat query params for the URL hash:
  *   month  → { period: "2026-07" }
- *   year   → { period: "2026" }
+ *   year   → { period: "2025" }        (the current year is Year to date, below)
  *   preset → { period: "ytd" }        (any range/month pill)
  *   custom → { from, to }
  */
@@ -338,7 +375,7 @@ export function parsePeriod(params: Record<string, string>, now: Date = new Date
     if ((PRESET_NAMES as string[]).includes(raw)) return fromPill(raw as PeriodPreset, now)
     const m = /^(\d{4})-(\d{2})$/.exec(raw)
     if (m) return monthPeriod(Number(m[1]), Number(m[2]) - 1)
-    if (/^\d{4}$/.test(raw)) return yearPeriod(Number(raw))
+    if (/^\d{4}$/.test(raw)) return wholeYear(Number(raw), now)
   }
   if (params.from && params.to) {
     return {

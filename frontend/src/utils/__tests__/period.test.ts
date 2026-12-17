@@ -162,7 +162,7 @@ describe('shift', () => {
   })
 
   it('year steps', () => {
-    expect(shift({ mode: 'year', year: 2026 }, 1)).toMatchObject({ mode: 'year', year: 2027 })
+    expect(shift({ mode: 'year', year: 2026 }, 1, NOW)).toMatchObject({ mode: 'year', year: 2027 })
   })
 
   it('range steps by its own length', () => {
@@ -193,7 +193,7 @@ describe('periodsEqual', () => {
 describe('serialize / parse round-trips', () => {
   const cases: Period[] = [
     { mode: 'month', year: 2026, month: 6 },
-    { mode: 'year', year: 2026 },
+    { mode: 'year', year: 2025 }, // a past year: the current one reads back as Year to date
     fromPill('ytd', NOW),
     fromPill('last30', NOW),
     fromPill('all', NOW),

@@ -65,7 +65,7 @@ import { listTransferReviews, unlinkTransfer } from '../../core/transferReviews'
 import { stickyPeriodBar } from '../../core/uiPrefs'
 import { useSheetViewport } from '../../core/visualViewport'
 import { dialogFocus } from '../../utils/dialogFocus'
-import { fromPill, toRange } from '../../utils/period'
+import { fromPill, stepLabel, toRange } from '../../utils/period'
 import shell from '../redesignShell/RedesignShell.module.css'
 import { useStickyHeader } from '../redesignShell/useStickyHeader'
 import {
@@ -1905,7 +1905,7 @@ export default function TransactionsRedesign() {
           <button
             type="button"
             class={shell.periodStep}
-            aria-label="Previous period"
+            aria-label={stepLabel(period(), -1)}
             data-test-id="period-prev"
             onClick={() => {
               step(-1)
@@ -1937,7 +1937,7 @@ export default function TransactionsRedesign() {
           <button
             type="button"
             class={shell.periodStep}
-            aria-label="Next period"
+            aria-label={stepLabel(period(), 1)}
             data-test-id="period-next"
             onClick={() => {
               step(1)

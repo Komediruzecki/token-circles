@@ -6,7 +6,7 @@
 import { createSignal, For, onCleanup, onMount, Show } from 'solid-js'
 import { usePeriod } from '../core/periodStore'
 import { stickyPeriodBar } from '../core/uiPrefs'
-import { periodPills } from '../utils/period'
+import { periodPills, stepLabel } from '../utils/period'
 import styles from './PeriodBar.module.css'
 import PeriodOrbit from './PeriodOrbit'
 import type { PeriodPreset } from '../utils/period'
@@ -120,7 +120,7 @@ export default function PeriodBar(props: Props) {
             onClick={() => {
               doStep(-1)
             }}
-            aria-label="Previous period"
+            aria-label={stepLabel(period(), -1)}
             data-test-id="period-prev"
           >
             <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
@@ -151,7 +151,7 @@ export default function PeriodBar(props: Props) {
             onClick={() => {
               doStep(1)
             }}
-            aria-label="Next period"
+            aria-label={stepLabel(period(), 1)}
             data-test-id="period-next"
           >
             <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
