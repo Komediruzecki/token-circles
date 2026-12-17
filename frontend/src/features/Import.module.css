@@ -1186,19 +1186,33 @@
    fingertip, as the rules editor's controls are. */
 @media (pointer: coarse), (max-width: 768px) {
   .findingActions .btn,
-  .filterBar .btn,
   .createItem {
     min-height: 44px;
   }
 }
 
-/* The table's filter, under the findings: one button per group with rows behind it. */
+/* The table's filter, under the findings: one pill per group with rows behind it. The pills are
+   the redesign's (RedesignShell .tabPill), on its track, which wraps here: a phone puts them on a
+   second line instead of a sideways scroll. */
 .filterBar {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
   margin-bottom: 12px;
+}
+
+.filterPills {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: var(--bg-secondary);
 }
 
 .filterBarLabel {
@@ -1211,6 +1225,7 @@
 .pagination {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 12px;
   margin-bottom: 20px;
 }
@@ -1296,7 +1311,7 @@
     width: 100%;
   }
 
-  .importButtons .btn {
+  .importButtons > button {
     flex: 1 1 auto;
   }
 

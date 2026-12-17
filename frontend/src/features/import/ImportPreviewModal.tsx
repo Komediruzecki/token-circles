@@ -10,7 +10,7 @@
  */
 import { Show } from 'solid-js'
 import { dialogFocus } from '../../utils/dialogFocus'
-import importStyles from '../Import.module.css'
+import shell from '../redesignShell/RedesignShell.module.css'
 import { ImportMappingStep } from './ImportMappingStep'
 import styles from './ImportPreviewModal.module.css'
 import { ImportPreviewStep } from './ImportPreviewStep'
@@ -89,7 +89,7 @@ export function ImportPreviewModal(props: {
                 )}
               </Show>
               <button
-                class={`${importStyles.btn} ${importStyles.btnGhost}`}
+                class={shell.ctrlBtn}
                 type="button"
                 onClick={props.onClose}
                 disabled={props.flow.loading()}
@@ -97,7 +97,7 @@ export function ImportPreviewModal(props: {
                 Cancel
               </button>
               <button
-                class={`${importStyles.btn} ${importStyles.btnPrimary}`}
+                class={shell.btnPrimary}
                 type="button"
                 data-test-id="import-execute"
                 disabled={props.flow.importAction().disabled}

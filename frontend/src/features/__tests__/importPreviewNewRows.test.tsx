@@ -11,6 +11,8 @@ import { setCurrentProfile, setPage, setProfiles } from '../../core/appStore'
 import { __resetDataVersionsForTest } from '../../core/dataVersions'
 import { getDB } from '../../core/storage/idb'
 import { removeToast, toasts } from '../../core/toastStore'
+import importStyles from '../Import.module.css'
+import shell from '../redesignShell/RedesignShell.module.css'
 
 const LINK = 'https://docs.google.com/spreadsheets/d/example-preview/edit#gid=0'
 const HEADER = 'Date,Description,Amount,Means of Payment\n'
@@ -271,5 +273,59 @@ describe('the New filter', () => {
     expect(Number(textOf('import-preview-new'))).toBe(0)
     expect(byTestId('import-filter-new')).toBeNull()
     expect(pillCount('existing')).toBe(7)
+  }, 30_000)
+})
+
+describe("the preview's buttons and pills", () => {
+  it("are the redesign shell's, and the pills say which one is on", async () => {
+    sheet.csv = HEADER + WHOLE_SHEET
+    await mountImport()
+    await previewTheSheet()
+
+    const action = executeButton()!
+    expect(action.classList.contains(shell.btnPrimary)).toBe(true)
+    const cancel = [...host.querySelectorAll<HTMLButtonElement>('button')].find(
+      (b) => b.textContent?.trim() === 'Cancel'
+    )!
+    expect(cancel.classList.contains(shell.ctrlBtn)).toBe(true)
+    expect(cancel.parentElement).toBe(action.parentElement)
+
+    // Read again after each change: the pills are drawn again when the filter changes.
+    const pillsNow = () => [
+      ...byTestId('import-preview-filter')!.querySelectorAll<HTMLButtonElement>('button'),
+    ]
+    const pills = pillsNow()
+    expect(pills.map((pill) => pill.textContent)).toEqual([
+      'All (8)',
+      'New (7)',
+      'Waiting for you (1)',
+      'Repeats (1)',
+    ])
+    for (const pill of pills) {
+      expect(pill.classList.contains(shell.tabPill)).toBe(true)
+      expect(pill.parentElement!.classList.contains(importStyles.filterPills)).toBe(true)
+    }
+    const on = () =>
+      pillsNow()
+        .filter((pill) => pill.classList.contains(shell.tabPillActive))
+        .map((pill) => pill.textContent)
+    expect(on()).toEqual(['All (8)'])
+    expect(pills.map((pill) => pill.getAttribute('aria-pressed'))).toEqual([
+      'true',
+      'false',
+      'false',
+      'false',
+    ])
+
+    pills[1].click()
+    await vi.waitFor(() => {
+      expect(on()).toEqual(['New (7)'])
+    })
+    expect(pillsNow().map((pill) => pill.getAttribute('aria-pressed'))).toEqual([
+      'false',
+      'true',
+      'false',
+      'false',
+    ])
   }, 30_000)
 })
