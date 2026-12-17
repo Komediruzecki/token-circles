@@ -34,6 +34,7 @@ function redesignStylesheets(): string[] {
     resolve(SRC, 'components/TourSelectionModal.module.css'),
     resolve(SRC, 'components/PeriodOrbit.module.css'),
     resolve(SRC, 'components/charts/charts.module.css'),
+    resolve(SRC, 'features/people/PeoplePage.module.css'),
   ]
 }
 

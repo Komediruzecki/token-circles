@@ -13,6 +13,7 @@ import { buildTransactionFilterHash } from '../../../../shared/transactionFilter
 import { activeIsReadOnly } from '../../core/profileAccess'
 import { useSheetViewport } from '../../core/visualViewport'
 import { dialogFocus } from '../../utils/dialogFocus'
+import { personHref } from '../people/peopleRoute'
 import shell from '../redesignShell/RedesignShell.module.css'
 import styles from './CounterpartiesRedesign.module.css'
 import { fmtExact, fmtSignedExact, GROUP_OVERRIDE_OPTIONS } from './counterpartyData'
@@ -226,7 +227,7 @@ export default function CounterpartyDetailDrawer(props: CounterpartyDetailDrawer
             <Show when={props.matchedPersonId}>
               {(personId) => (
                 <a
-                  href={`#people/${personId()}`}
+                  href={personHref(personId())}
                   class={shell.inlineLink}
                   data-test-id="cp-drawer-person-link"
                   onClick={() => {

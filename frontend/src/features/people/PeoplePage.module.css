@@ -1,4 +1,8 @@
-/* Who owes whom (People Ledger) — flat hairline cards, mobile-safe at 360px, dark + light tokens. */
+/*
+ * Who owes whom (People Ledger): one compact row per person, opening downwards to the balance over
+ * time and the history (PersonPanel). Hairlines between rows, a tone step for the open part, the
+ * shell's buttons; mobile-safe at 360px, dark and light tokens.
+ */
 
 .backBtn {
   display: inline-flex;
@@ -83,36 +87,6 @@
   flex-direction: column;
 }
 
-.personRow {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 14px 6px;
-  border-bottom: 1px solid var(--border);
-  text-decoration: none;
-  color: inherit;
-  min-height: 60px;
-  box-sizing: border-box;
-  transition: background-color var(--motion-fast, 120ms)
-    var(--ease-standard, cubic-bezier(0.22, 1, 0.36, 1));
-}
-
-.personRow:last-child {
-  border-bottom: 0;
-}
-
-.personRow:hover {
-  background: var(--surface-hover, var(--bg-secondary));
-  border-radius: 8px;
-}
-
-.personRow:focus-visible {
-  outline: 2px solid var(--primary);
-  outline-offset: 2px;
-  border-radius: 8px;
-}
-
 .personMain {
   display: flex;
   flex-direction: column;
@@ -129,14 +103,14 @@
 }
 
 .personName {
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 600;
   color: var(--text-primary, var(--text));
   overflow-wrap: anywhere;
 }
 
 .personMeta {
-  font-size: 12.5px;
+  font-size: 12px;
   color: var(--text-secondary);
   overflow-wrap: anywhere;
 }
@@ -177,7 +151,7 @@
   border-radius: 999px;
   border: 1px solid var(--border);
   background: var(--bg-secondary);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   color: var(--text-secondary);
   white-space: nowrap;
@@ -200,15 +174,362 @@
   background: transparent;
   color: var(--text-primary, var(--text));
   font-family: inherit;
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 600;
   cursor: pointer;
+}
+
+.settledToggle > span:last-child {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--text-secondary);
 }
 
 .settledToggle:focus-visible {
   outline: 2px solid var(--primary);
   outline-offset: 2px;
   border-radius: 6px;
+}
+
+/* ── A person's row ── */
+
+.rows {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rowItem {
+  border-top: 1px solid var(--border);
+  /* A link that names a person scrolls their row to the top: clear of the sticky header. */
+  scroll-margin-top: 88px;
+}
+
+.rowItem:first-child {
+  border-top: 0;
+}
+
+/*
+ * Name and when last, what is open, the actions, the pull. The name's button covers the whole row
+ * (::after), so a press anywhere on it opens the row; the actions sit above that.
+ */
+.row {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto 24px;
+  grid-template-areas:
+    'who amount actions handle'
+    'meta amount actions handle';
+  align-items: center;
+  gap: 2px 12px;
+  min-height: 60px;
+  padding: 10px 0;
+  box-sizing: border-box;
+}
+
+.rowWho {
+  grid-area: who;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  min-width: 0;
+}
+
+.rowName {
+  margin: 0;
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--text-primary, var(--text));
+}
+
+.rowToggle {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.rowToggle::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 8px;
+}
+
+.rowToggle:focus-visible {
+  outline: none;
+}
+
+.rowToggle:focus-visible::after {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.rowMeta {
+  grid-area: meta;
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.rowAmounts {
+  grid-area: amount;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.rowAmount {
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.rowActions {
+  grid-area: actions;
+  position: relative;
+  z-index: 1;
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.rowHandle {
+  grid-area: handle;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  color: var(--text-secondary);
+  transition:
+    background 120ms ease,
+    border-color 120ms ease,
+    color 120ms ease;
+}
+
+.rowHandle svg {
+  transition: transform 200ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.row:hover .rowHandle {
+  border-color: color-mix(in oklab, var(--primary) 45%, var(--border));
+  color: var(--primary);
+}
+
+.rowItem[data-open] .rowHandle {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
+.rowItem[data-open] .rowHandle svg {
+  transform: rotate(180deg);
+}
+
+/* ── What opens under a row (PersonPanel) ── */
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin: 0 0 12px;
+  padding: 14px 16px 6px;
+  border-radius: 10px;
+  background: var(--bg-secondary);
+  min-width: 0;
+}
+
+.panelBar {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.panelActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.panelTools {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.panelTools .panelMenu,
+.panelClose {
+  width: 36px;
+  height: 36px;
+}
+
+.panelClose {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.panelClose:hover {
+  background: var(--card-bg);
+  color: var(--text-primary, var(--text));
+}
+
+.panelClose:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+}
+
+.panelNote {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.panelSkeleton {
+  min-height: 160px;
+  margin-bottom: 10px;
+  border-radius: 8px;
+  background: var(--card-bg);
+  opacity: 0.7;
+}
+
+.panelError {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin-bottom: 10px;
+  font-size: 14px;
+  color: var(--text-secondary);
+}
+
+.panelError p {
+  margin: 0;
+}
+
+.blockHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+.blockTitle {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-primary, var(--text));
+}
+
+.blockSub {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.chartBlock {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.chartKey {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-secondary);
+  text-wrap: pretty;
+}
+
+.historyBlock {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.historyEmpty {
+  margin: 0;
+  padding: 10px 0;
+  font-size: 14px;
+  color: var(--text-secondary);
+}
+
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .panel {
+    animation: person-open 280ms cubic-bezier(0.2, 0, 0, 1) both;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .panel {
+    animation: person-fade 120ms ease both;
+  }
+}
+
+/* Played once: a page shown again (display: none before) does not open it a second time. */
+.panel[data-played] {
+  animation: none;
+}
+
+@keyframes person-open {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+}
+
+@keyframes person-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+/* A finger's size, wherever the shell's buttons take it (a phone's width, or a touch screen). */
+@media (pointer: coarse), (max-width: 768px) {
+  .panelTools .panelMenu,
+  .panelClose {
+    width: 44px;
+    height: 44px;
+  }
 }
 
 .householdRow {
@@ -225,71 +546,12 @@
   border-bottom: 0;
 }
 
-.detailHero {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.detailTop {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-
-.detailNameWrap {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-}
-
-.detailName {
-  margin: 0;
-  font-family: var(--font-display);
-  word-spacing: var(--font-display-word-spacing);
-  font-size: 22px;
-  font-weight: 600;
-  color: var(--text-primary, var(--text));
-  overflow-wrap: anywhere;
-}
-
-.detailNote {
-  margin: 0;
-  font-size: 13.5px;
-  color: var(--text-secondary);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-.detailBalances {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 12px 14px;
-  border-radius: 10px;
-  background: var(--bg-secondary);
-  border: 1px solid var(--border);
-}
-
-.balanceRow {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  flex-wrap: wrap;
-  min-width: 0;
-}
-
 .forgivePanel {
   display: flex;
   flex-direction: column;
   gap: 10px;
   padding: 12px 14px;
-  border-radius: 10px;
-  border: 1px solid var(--border);
+  border-radius: 8px;
   background: var(--card-bg);
   min-width: 0;
 }
@@ -300,7 +562,7 @@
 
 .forgiveCopy {
   margin: 0;
-  font-size: 13.5px;
+  font-size: 14px;
   line-height: 1.45;
   color: var(--text-secondary);
   overflow-wrap: anywhere;
@@ -311,16 +573,6 @@
   justify-content: flex-end;
 }
 
-.detailBalanceLine {
-  min-width: 0;
-  overflow-wrap: anywhere;
-  font-family: var(--font-display);
-  word-spacing: var(--font-display-word-spacing);
-  font-size: 18px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-
 .actionRow {
   display: flex;
   align-items: center;
@@ -328,43 +580,19 @@
   flex-wrap: wrap;
 }
 
-.btnDangerGhost {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  min-height: 36px;
-  padding: 0 12px;
-  border: 1px solid color-mix(in oklab, var(--danger-outline, var(--danger)) 60%, var(--border));
-  border-radius: 8px;
-  background: var(--danger-bg, transparent);
-  color: var(--danger-text);
-  font-family: inherit;
-  font-size: 13px;
-  font-weight: 600;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.btnDangerGhost:hover:not(:disabled) {
-  background: color-mix(in oklab, var(--danger) 12%, transparent);
-}
-
-.btnDangerGhost:focus-visible {
-  outline: 2px solid var(--primary);
-  outline-offset: 2px;
-}
-
 .ledgerList {
   display: flex;
   flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
 .ledgerRow {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 14px 4px;
+  padding: 10px 0;
   border-bottom: 1px solid var(--border);
 }
 
@@ -395,14 +623,14 @@
 }
 
 .ledgerDesc {
-  font-size: 14.5px;
+  font-size: 14px;
   font-weight: 600;
   color: var(--text-primary, var(--text));
   overflow-wrap: anywhere;
 }
 
 .ledgerMeta {
-  font-size: 12.5px;
+  font-size: 12px;
   color: var(--text-secondary);
 }
 
@@ -417,7 +645,7 @@
 }
 
 .ledgerAmount {
-  font-size: 14.5px;
+  font-size: 14px;
   font-weight: 600;
   white-space: nowrap;
 }
@@ -551,14 +779,8 @@
 
 @media (max-width: 768px) {
   .backBtn,
-  .btnDangerGhost,
   .radioBtn {
     min-height: 44px;
-  }
-
-  .personRow {
-    flex-direction: column;
-    align-items: flex-start;
   }
 
   .personBalances {
@@ -589,5 +811,31 @@
   .twoCol,
   .radioRow {
     grid-template-columns: 1fr;
+  }
+}
+
+/*
+ * Phone: what is open stays beside the name, the actions go under it beside when last, and the
+ * open part runs to the card's edges so the chart keeps its full width.
+ */
+@media (max-width: 600px) {
+  .row {
+    grid-template-areas:
+      'who who amount handle'
+      'meta actions actions actions';
+    row-gap: 6px;
+  }
+
+  /* The open part runs to the card's edges, its text in line with the row's. */
+  .panel {
+    margin-inline: -16px;
+    padding: 12px 16px 4px;
+    border-radius: 0;
+  }
+
+  /* The chart alone runs 6px further out each side: on a 360px screen it draws at 322px, past
+     LineChart's 320 minimum, so its 12px axis text is not scaled down. */
+  .chartFrame {
+    margin-inline: -6px;
   }
 }

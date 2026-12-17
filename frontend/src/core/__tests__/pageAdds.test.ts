@@ -37,7 +37,7 @@ describe('PAGE_ADDS', () => {
     ])
   })
 
-  it('lists the ten pages that had an add in their header, Budgets in place of its section add', () => {
+  it('lists the ten pages that had an add in their header, Budgets in place of its section add, and Who owes whom', () => {
     expect(Object.keys(PAGE_ADDS).sort()).toEqual(
       [
         'accounts',
@@ -47,6 +47,7 @@ describe('PAGE_ADDS', () => {
         'goals',
         'housing',
         'loans',
+        'people',
         'portfolio',
         'retirement',
         'tags',
@@ -70,6 +71,7 @@ describe('PAGE_ADDS', () => {
       retirement: ['Add retirement goal'],
       tags: ['Add tag'],
       budgets: ['Add allocation'],
+      people: ['Add person'],
     })
   })
 
@@ -86,6 +88,7 @@ describe('PAGE_ADDS', () => {
       housing: ['add-housing-btn'],
       portfolio: ['add-holding-btn'],
       retirement: ['add-retirement-goal-btn'],
+      people: ['add-person-btn'],
     })
   })
 

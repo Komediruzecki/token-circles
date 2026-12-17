@@ -1,8 +1,10 @@
 /**
  * Unit tests for PeoplePage ("Who owes whom"):
  * - list view (open people sorted first, multi-currency lines, unnamed banner, collapsible settled)
- * - detail view (#people/:id running balance, role-disagreement flag shown verbatim, merge, record repayment)
+ * - an open row (running balance, role-disagreement flag shown verbatim), opened by the old
+ *   person address #people/:id, which now opens the person's row on the list
  * - unnamed view (#people/unnamed naming a row)
+ * Rows, their actions and the add button's Add person: PeoplePageRows.test.tsx.
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -41,6 +43,7 @@ vi.mock('../../../core/profileAccess', async (importOriginal) => {
 })
 
 import { api } from '../../../core/api'
+import { pageAdds } from '../../../core/pageAddsRegistry'
 import PeoplePage from '../PeoplePage'
 
 const SAMPLE_SUMMARY: PeopleListSummary = {
@@ -212,8 +215,8 @@ describe('PeoplePage', () => {
       '[data-test-id="people-open-list"] [data-test-id="person-row"]'
     )
     expect(openRows).toHaveLength(1)
-    expect(openRows[0]!.textContent).toContain('Ana owes you €50.00')
-    expect(openRows[0]!.textContent).toContain('You owe Ana $20.00')
+    expect(openRows[0]!.textContent).toContain('Owes you €50.00')
+    expect(openRows[0]!.textContent).toContain('You owe $20.00')
     expect(openRows[0]!.textContent).toContain('1 note to check')
 
     // Settled section starts collapsed when open people exist, and expands on click.
@@ -228,18 +231,21 @@ describe('PeoplePage', () => {
     expect(settledRows[0]!.textContent).toContain('Ben')
   })
 
-  it('renders person detail view with chronological running balances and verbatim role-disagreement flag', async () => {
+  it("opens the person's row from #people/:id, with chronological running balances and the verbatim role-disagreement flag", async () => {
     window.location.hash = '#people/1'
     const host = document.createElement('div')
     document.body.append(host)
     disposers.push(render(() => <PeoplePage />, host))
     await flush()
 
-    expect(host.querySelector('[data-test-id="person-detail-name"]')?.textContent).toBe('Ana')
-    const rows = host.querySelectorAll('[data-test-id="person-ledger-row"]')
+    const toggle = host.querySelector('[data-test-id="person-row-toggle"]')!
+    expect(toggle.textContent).toBe('Ana')
+    expect(toggle.getAttribute('aria-expanded')).toBe('true')
+    const panel = host.querySelector('[data-test-id="person-panel"]')!
+    const rows = panel.querySelectorAll('[data-test-id="person-ledger-row"]')
     expect(rows).toHaveLength(2)
     expect(rows[0]!.textContent).toContain('After: Ana owes you €50.00')
-    const flag = host.querySelector('[data-test-id="ledger-row-flag"]')
+    const flag = panel.querySelector('[data-test-id="ledger-row-flag"]')
     expect(flag?.textContent).toBe('Repaid, but nothing was open with Ana on 3 May.')
   })
 
@@ -304,7 +310,8 @@ describe('PeoplePage', () => {
     disposers.push(render(() => <PeoplePage />, host))
     await flush()
 
-    host.querySelector<HTMLButtonElement>('[data-test-id="add-person-btn"]')!.click()
+    // Add person is the add button's (core/pageAdds.ts).
+    pageAdds('people')[0]!.run()
     await flush()
 
     const options = Array.from(

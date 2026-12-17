@@ -32,6 +32,7 @@ export type PageAddIcon =
   | 'retirement'
   | 'tags'
   | 'budgets'
+  | 'people'
 
 /** One add, as a client shows it. */
 export interface PageAddSpec {
@@ -87,6 +88,8 @@ export const PAGE_ADDS = {
   budgets: [
     { id: 'allocation', label: 'Add allocation', icon: 'budgets', testId: 'add-allocation-btn' },
   ],
+  // Who owes whom has no add in its header: a person is added here, or from the empty page.
+  people: [{ id: 'person', label: 'Add person', icon: 'people', testId: 'add-person-btn' }],
 } as const satisfies { readonly [P in PageName]?: readonly PageAddSpec[] }
 
 /** The add on every page: last in every fan, and the button itself where a page has no adds. */

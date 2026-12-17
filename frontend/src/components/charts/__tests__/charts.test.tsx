@@ -170,6 +170,37 @@ describe('LineChart, BarChart, RankedBars and HeatGrid', () => {
     expect(onTrace).toHaveBeenCalledWith({ label: 'Nov', value: 166448.9 }, 1)
   })
 
+  it('LineChart writes its axis, end label, points and tooltip in the currency it is given', () => {
+    const host = mount(() => (
+      <LineChart
+        sentence="Balance in USD after each row."
+        seriesLabel="Balance"
+        points={[
+          { label: '3 May', value: -20 },
+          { label: '9 May', value: 15.5 },
+        ]}
+        currency="USD"
+        includeZero
+      />
+    ))
+
+    const ticks = Array.from(host.querySelectorAll('[data-test-id="svg-chart-y-tick"]')).map(
+      (t) => t.textContent ?? ''
+    )
+    expect(ticks.length).toBeGreaterThan(1)
+    for (const tick of ticks) {
+      expect(tick).toContain('$')
+      expect(tick).not.toContain('€')
+    }
+    expect(host.querySelector('[data-test-id="svg-line-end-label"]')?.textContent).toBe('$16')
+    const p0 = host.querySelector('[data-test-id="svg-line-point-0"]') as SVGGElement
+    expect(p0.getAttribute('aria-label')).toBe('3 May: -$20')
+    p0.dispatchEvent(new FocusEvent('focus'))
+    expect(host.querySelector('[data-test-id="svg-chart-tooltip-amount"]')?.textContent).toBe(
+      '-$20.00'
+    )
+  })
+
   it('BarChart renders negative values below zero and triggers trace on Enter', () => {
     const onTrace = vi.fn()
     const sentence = 'You kept €5,207 of €5,461 in December.'
