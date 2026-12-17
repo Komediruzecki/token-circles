@@ -142,7 +142,9 @@ describe.each(PROFILES)('%s, seeded today', (name) => {
     for (const account of accounts) {
       const anchors = (await db.getAllFromIndex(ANCHORS_STORE, 'by_account', account.id)) as
         AnchorLike[] | never[]
-      expect(anchors.length, `${account.name} opens with an anchor`).toBe(1)
+      // One opening anchor; Checking's balance checks come after it (exampleSeedChecks.test.ts).
+      const openings = anchors.filter((a) => a.source === 'migrated')
+      expect(openings.length, `${account.name} opens with an anchor`).toBe(1)
       expect(localComputedBalance(account as never, anchors, rows as never)).toBeCloseTo(
         account.balance,
         2

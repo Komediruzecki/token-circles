@@ -169,23 +169,28 @@ for (const [pass, test] of both) {
 }
 
 localTest.describe('5.16.0 s5 goals [local]', () => {
-  localTest('5.4 the seeded goals read No target date, not Due today @release', async ({ m }) => {
-    const { page } = m
-    await openGoals(page)
-    // Example Mid Income, active on a fresh demo.
-    await expect(page.getByTestId('goal-card')).toHaveCount(1)
-    await expectUndated(page, 'Emergency Fund')
+  // High's Vacation is the one seeded goal with a date (example profiles, item 6): due 30 June next
+  // year, so the page shows a dated projection beside the undated ones.
+  localTest(
+    '5.4 the seeded goals read No target date or their date, not Due today @release',
+    async ({ m }) => {
+      const { page } = m
+      await openGoals(page)
+      // Example Mid Income, active on a fresh demo.
+      await expect(page.getByTestId('goal-card')).toHaveCount(1)
+      await expectUndated(page, 'Emergency Fund')
 
-    const high = await m.profileNamed('Example High Income')
-    await switchTo(page, high)
-    await expect(page.getByTestId('goal-card')).toHaveCount(2)
-    await expectUndated(page, 'Emergency Fund')
-    await expectUndated(page, 'Vacation')
+      const high = await m.profileNamed('Example High Income')
+      await switchTo(page, high)
+      await expect(page.getByTestId('goal-card')).toHaveCount(2)
+      await expectUndated(page, 'Emergency Fund')
+      await expectDated(page, 'Vacation', `${new Date().getFullYear() + 1}-06-30`)
 
-    const cards = page.getByTestId('goals-grid')
-    await expect(cards).not.toContainText('Due today')
-    await expect(cards).not.toContainText('Invalid Date')
-  })
+      const cards = page.getByTestId('goals-grid')
+      await expect(cards).not.toContainText('Due today')
+      await expect(cards).not.toContainText('Invalid Date')
+    }
+  )
 
   localTest('5.5 Retirement lists only retirement goals @release', async ({ m }) => {
     const { page } = m
