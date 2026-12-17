@@ -76,6 +76,7 @@ import {
   clearUpgradeBlocked,
 } from './connectionNotices'
 import { DB_VERSION } from './dbVersion'
+import { EXAMPLE_TIER_NAMES, localDay, planExampleProfiles } from './exampleSeed'
 import { addKeepingIds, asRetirementGoalRow, isLegacyRetirementGoal } from './retirementGoalRows'
 import { DEFAULT_PROFILE_NAME, fileUnfiledRows } from './unfiledProfileRows'
 import type { IDBPDatabase } from 'idb'
@@ -96,6 +97,7 @@ import type {
   Transaction,
   TransactionFilters,
 } from '../../types/storage'
+import type { AccountKey, ExamplePlan } from './exampleSeed'
 
 const DB_NAME = 'finance-manager'
 // DB_VERSION lives in ./dbVersion, which the build stamps into version.json for the deploy's
@@ -2936,95 +2938,11 @@ export function emergencyFundConfigKey(profileId: number): string {
   return `emergency_fund_config_${String(profileId)}`
 }
 
-// `shaped`: whether the profile's years spend to a shape of their own (demoYearShape). Low spends
-// 95% of what it earns, so a month heavier than usual would spend more than came in; its months
-// already differ in what they keep, which its prints' bands show.
-const DEMO_PROFILES = [
-  { name: 'Example Low Income', income: 2500, spendFraction: 0.95, shaped: false },
-  { name: 'Example Mid Income', income: 5500, spendFraction: 0.82, shaped: true },
-  { name: 'Example High Income', income: 12000, spendFraction: 0.72, shaped: true },
-]
-
-/**
- * How one of the example years spends through its months, as shares of the usual: two or three
- * quiet months, in places of that year's own, at 55 to 70% of the usual, and the rest at 100 to
- * 103%, scaled so the year averages 1 and spends what it did. Every year had been the same twelve
- * months give or take 15% per category, so its print was too, and Every print showed 26 seals
- * that looked alike (3 Nov test run): petals 85 to 100% long, 4.4 share points apart from one
- * year to the next. Shaped, the short petals move from year to year, 14.4 points apart, and no
- * month of Mid or High spends more than it earned. `rand` is the seed's own.
- */
-export function demoYearShape(
-  year: number,
-  rand: (seed: number, min: number, max: number) => number
-): number[] {
-  const quiet = new Set<number>()
-  const count = 2 + rand(year * 31 + 5, 0, 1)
-  for (let i = 0; quiet.size < count && i < 40; i++) quiet.add(rand(year * 97 + i * 13 + 1, 0, 11))
-  const raw = Array.from({ length: 12 }, (_, m) =>
-    quiet.has(m)
-      ? 0.55 + rand(year * 53 + m * 7 + 3, 0, 15) / 100
-      : 1 + rand(year * 53 + m * 7 + 3, 0, 3) / 100
-  )
-  const mean = raw.reduce((sum, r) => sum + r, 0) / raw.length
-  return raw.map((r) => r / mean)
-}
-
-// Account types must match AccountSchema's enum (giro/savings/ib/cash — 'checking' was
-// renamed to 'giro' in v4; stale 'checking' rows broke /accounts validation in demo mode).
-const DEMO_ACCOUNTS = [
-  { name: 'Checking Account', type: 'giro', currency: 'EUR' },
-  { name: 'Savings Account', type: 'savings', currency: 'EUR' },
-]
-
-// Extra subscriptions per income tier, on top of each tier's base bills (low already has a
-// phone plan; mid Netflix/Spotify/internet; high Netflix/Spotify/Google One/internet).
-// Names deliberately match subscriptionBrands keywords so the Bills → Subscriptions view
-// shows real brand icons. Low = lean, Mid = typical household, High = subscription-heavy.
-export const DEMO_SUBSCRIPTIONS: Record<
-  'low' | 'mid' | 'high',
-  { name: string; amount: number; dueDay: number; notes: string; frequency?: string }[]
-> = {
-  low: [
-    { name: 'Netflix', amount: 7.99, dueDay: 14, notes: 'Basic with ads' },
-    { name: 'Spotify', amount: 5.99, dueDay: 21, notes: 'Student plan' },
-  ],
-  mid: [
-    { name: 'YouTube Premium', amount: 12.99, dueDay: 8, notes: 'Ad-free and background play' },
-    { name: 'Disney+', amount: 9.99, dueDay: 16, notes: 'Standard plan' },
-    { name: 'iCloud+', amount: 2.99, dueDay: 22, notes: '200GB storage' },
-    { name: 'Amazon Prime', amount: 8.99, dueDay: 27, notes: 'Monthly membership' },
-  ],
-  high: [
-    { name: 'YouTube Premium', amount: 12.99, dueDay: 8, notes: 'Ad-free and background play' },
-    { name: 'Disney+', amount: 13.99, dueDay: 16, notes: 'Premium, no ads' },
-    { name: 'HBO Max', amount: 16.99, dueDay: 3, notes: '4K plan' },
-    // Monthly (not the annual plan): the Subscriptions summary shows every amount as
-    // "/mo" and does not normalize yearly plans — an annual price would read misleading.
-    { name: 'Amazon Prime', amount: 8.99, dueDay: 11, notes: 'Prime membership' },
-    { name: 'iCloud+', amount: 9.99, dueDay: 22, notes: '2TB family storage' },
-    { name: 'Xbox Game Pass', amount: 14.99, dueDay: 6, notes: 'Ultimate tier' },
-    { name: 'GitHub', amount: 10, dueDay: 9, notes: 'Copilot Pro' },
-    { name: 'Dropbox', amount: 11.99, dueDay: 24, notes: 'Plus 2TB' },
-    { name: 'Discord', amount: 9.99, dueDay: 19, notes: 'Nitro' },
-  ],
-}
-
-// Monthly expense templates — fractions of total monthly spending
-const MONTHLY_EXPENSES = [
-  { name: 'Housing', description: 'Monthly rent', pct: 0.37 },
-  { name: 'Groceries', description: 'Grocery shopping', pct: 0.21 },
-  { name: 'Transportation', description: 'Transport pass', pct: 0.11 },
-  { name: 'Utilities', description: 'Electric and water bill', pct: 0.08 },
-  { name: 'Eating out', description: 'Dining out', pct: 0.07 },
-  { name: 'Shopping', description: 'Clothes and supplies', pct: 0.06 },
-  { name: 'Insurance', description: 'Auto insurance', pct: 0.05 },
-  { name: 'Subscriptions', description: 'Streaming services', pct: 0.05 },
-]
+export { DEMO_SUBSCRIPTIONS, demoYearShape } from './exampleSeed'
 
 /**
  * Add the example profiles, if the store is empty, in one transaction, and answer their ids in
- * DEMO_PROFILES order, or null when the store already has a profile. Two tabs seeding at once used
+ * EXAMPLE_TIER_NAMES order, or null when the store already has a profile. Two tabs seeding at once used
  * to add a set each, one profile per transaction; now the second finds the first's and stops.
  */
 async function claimExampleProfiles(
@@ -3036,10 +2954,8 @@ async function claimExampleProfiles(
     return null
   }
   const ids: number[] = []
-  for (const profile of DEMO_PROFILES) {
-    ids.push(
-      (await tx.store.add({ name: profile.name, created_at: new Date().toISOString() })) as number
-    )
+  for (const name of EXAMPLE_TIER_NAMES) {
+    ids.push((await tx.store.add({ name, created_at: new Date().toISOString() })) as number)
   }
   await tx.done
   return ids
@@ -3056,546 +2972,8 @@ export async function seedDemoProfiles(): Promise<void> {
   // Marked once the profiles are stored: a request that reads the mark finds them.
   localStorage.setItem('finance_had_profiles', '1')
 
-  // Inline seed helper so we don't need to import
-  async function seedCats(profileId: number) {
-    const cats = await db.getAllFromIndex('categories', 'by_profile', profileId)
-    if (cats.length > 0) return
-    const now = new Date().toISOString()
-    for (const cat of DEFAULT_CATEGORIES) {
-      // icon/parent_id/created_at are required by CategorySchema — write complete rows.
-      await db.add('categories', {
-        icon: '',
-        parent_id: null,
-        created_at: now,
-        ...cat,
-        profile_id: profileId,
-      })
-    }
-  }
-
-  // Generate a pseudo-random but deterministic number from a seed
-  const pseudoRand = (seed: number, min: number, max: number) => {
-    const x = Math.sin(seed) * 10000
-    const r = x - Math.floor(x)
-    return Math.round(min + r * (max - min))
-  }
-
-  for (const [index, profile] of DEMO_PROFILES.entries()) {
-    const profileId = claimed[index]
-
-    // Seed categories
-    await seedCats(profileId)
-    const categories = await db.getAllFromIndex('categories', 'by_profile', profileId)
-    const catByName = (name: string) => categories.find((c) => c.name === name)
-
-    // Create accounts
-    const savingsMult = profile.name.includes('Low')
-      ? 0.2
-      : profile.name.includes('Mid')
-        ? 1.0
-        : 2.5
-    const accountIds: number[] = []
-    for (const acct of DEMO_ACCOUNTS) {
-      const multiplier = acct.type === 'giro' ? 0.3 : savingsMult
-      const balance = Math.round(profile.income * multiplier)
-      const id = (await db.add('accounts', {
-        name: acct.name,
-        type: acct.type,
-        currency: acct.currency,
-        balance,
-        starting_balance: balance,
-        starting_date: '2020-01-01',
-        notes: '',
-        profile_id: profileId,
-      })) as number
-      accountIds.push(id)
-    }
-
-    // Generate transactions from 2000-01 through current month. Collect every row first, then
-    // write them all in a single IndexedDB transaction below (see the bulk insert after this
-    // loop) — the previous commit-per-row cost ~2,800 IDB transactions per profile.
-    const now = new Date()
-    const startYear = 2000
-    const endYear = now.getFullYear()
-    const endMonth = now.getMonth() // 0-indexed
-    const txRecords: Record<string, unknown>[] = []
-
-    for (let year = startYear; year <= endYear; year++) {
-      const lastMonth = year === endYear ? endMonth : 11
-      const shape = profile.shaped ? demoYearShape(year, pseudoRand) : null
-      for (let month = 0; month <= lastMonth; month++) {
-        const monthStr = `${year}-${String(month + 1).padStart(2, '0')}`
-        const daysInMonth = new Date(year, month + 1, 0).getDate()
-        const yearIndex = year - startYear
-
-        // Salary income on the 1st — grows 3% per year
-        const salaryGrowth = Math.pow(1.03, yearIndex)
-        const monthlyIncome = Math.round(profile.income * salaryGrowth)
-        const salaryCat = catByName('Salary')
-        if (salaryCat) {
-          // beneficiary/payor/amount_local/exchange_rate/created_at/updated_at are required
-          // by TransactionSchema — incomplete rows fail the ApiClient response validation.
-          txRecords.push({
-            description: 'Monthly Salary',
-            amount: monthlyIncome,
-            type: 'income',
-            category_id: salaryCat.id,
-            date: `${monthStr}-01`,
-            currency: 'EUR',
-            profile_id: profileId,
-            reconciled: 1,
-            notes: '',
-            account_id: accountIds[0],
-            beneficiary: '',
-            payor: 'Employer',
-            amount_local: null,
-            exchange_rate: 1,
-            created_at: `${monthStr}-01T00:00:00.000Z`,
-            updated_at: `${monthStr}-01T00:00:00.000Z`,
-          })
-        }
-
-        // Monthly expense transactions
-        const totalMonthlySpend = Math.round(
-          monthlyIncome * profile.spendFraction * (shape ? shape[month] : 1)
-        )
-        for (const ex of MONTHLY_EXPENSES) {
-          const cat = catByName(ex.name)
-          if (!cat) continue
-          // Vary day and amount slightly per month using seed
-          const seed = year * 100 + month + MONTHLY_EXPENSES.indexOf(ex) * 1000
-          const day = Math.min(pseudoRand(seed, 2, 28), daysInMonth - 1)
-          const amount = Math.round(
-            totalMonthlySpend * ex.pct * (0.85 + pseudoRand(seed + 1, 0, 30) / 100)
-          )
-          if (amount <= 0) continue
-
-          const txDate = `${monthStr}-${String(day).padStart(2, '0')}`
-          txRecords.push({
-            description: ex.description,
-            amount,
-            type: 'expense',
-            category_id: cat.id,
-            date: txDate,
-            currency: 'EUR',
-            profile_id: profileId,
-            reconciled: year < endYear || month < endMonth ? 1 : 0,
-            notes: '',
-            account_id: accountIds[0],
-            beneficiary: ex.name,
-            payor: '',
-            amount_local: null,
-            exchange_rate: 1,
-            created_at: `${txDate}T00:00:00.000Z`,
-            updated_at: `${txDate}T00:00:00.000Z`,
-          })
-        }
-      }
-    }
-
-    // Bulk-insert this profile's transactions in one IndexedDB transaction. Sharing a single
-    // transaction across all ~2,800 rows turns thousands of separate commits into one, which was
-    // the bulk of the serverless demo's first-load cost (and of every e2e context that re-seeds).
-    if (txRecords.length > 0) {
-      const txWrite = db.transaction('transactions', 'readwrite')
-      await Promise.all([...txRecords.map((r) => txWrite.store.add(r)), txWrite.done])
-    }
-
-    // ── Portfolio holdings (Mid and High income only) ──
-    if (!profile.name.includes('Low')) {
-      const portfolioStocks = profile.name.includes('High')
-        ? [
-            { ticker: 'AAPL', shares: 50, price: 175, name: 'Apple Inc.' },
-            { ticker: 'MSFT', shares: 30, price: 380, name: 'Microsoft Corp.' },
-            { ticker: 'VWCE.DE', shares: 80, price: 95, name: 'Vanguard FTSE All-World' },
-            { ticker: 'AMZN', shares: 20, price: 185, name: 'Amazon.com Inc.' },
-          ]
-        : [
-            { ticker: 'VWCE.DE', shares: 25, price: 95, name: 'Vanguard FTSE All-World' },
-            { ticker: 'AAPL', shares: 15, price: 175, name: 'Apple Inc.' },
-          ]
-
-      for (const holding of portfolioStocks) {
-        await db.add('portfolioHoldings', {
-          ticker: holding.ticker,
-          name: holding.name,
-          shares: holding.shares,
-          purchase_price: holding.price,
-          purchase_date: '2022-06-15',
-          profile_id: profileId,
-        })
-      }
-    }
-
-    // Every key the API contract requires is written out below. IndexedDB has no column defaults,
-    // so a key left off here is absent on the row and fails ApiClient's validation on every read.
-    const seededAt = now.toISOString()
-
-    // ── Loans ──
-    if (profile.name.includes('High')) {
-      // Mortgage
-      await db.add('loans', {
-        name: 'Home Mortgage',
-        principal: 250000,
-        interest_rate: 3.5,
-        start_date: '2021-03-01',
-        term_months: 240,
-        profile_id: profileId,
-        created_at: seededAt,
-      })
-    }
-    if (profile.name.includes('Mid')) {
-      // Car loan
-      await db.add('loans', {
-        name: 'Car Loan',
-        principal: 18000,
-        interest_rate: 4.9,
-        start_date: '2022-08-01',
-        term_months: 60,
-        profile_id: profileId,
-        created_at: seededAt,
-      })
-    }
-
-    // ── Savings goals ──
-    const goals = profile.name.includes('High')
-      ? [
-          {
-            name: 'Emergency Fund',
-            target_amount: 30000,
-            current_amount: 18000,
-            notes: '6 months expenses',
-          },
-          { name: 'Vacation', target_amount: 5000, current_amount: 2500, notes: 'Summer trip' },
-        ]
-      : profile.name.includes('Mid')
-        ? [
-            {
-              name: 'Emergency Fund',
-              target_amount: 10000,
-              current_amount: 4000,
-              notes: 'Safety net',
-            },
-          ]
-        : [
-            {
-              name: 'Emergency Fund',
-              target_amount: 3000,
-              current_amount: 500,
-              notes: 'Get started',
-            },
-          ]
-
-    for (const g of goals) {
-      await db.add('goals', {
-        name: g.name,
-        target_amount: g.target_amount,
-        current_amount: g.current_amount,
-        deadline: null,
-        notes: g.notes,
-        profile_id: profileId,
-        created_at: seededAt,
-      })
-    }
-
-    // ── Extra accounts for Mid and High tiers ──
-    if (!profile.name.includes('Low')) {
-      await db.add('accounts', {
-        name: 'Investment Account',
-        type: 'ib',
-        currency: 'EUR',
-        balance: profile.name.includes('High') ? 150000 : 25000,
-        starting_balance: profile.name.includes('High') ? 120000 : 20000,
-        starting_date: '2020-01-01',
-        notes: '',
-        profile_id: profileId,
-      })
-    }
-    if (profile.name.includes('High')) {
-      await db.add('accounts', {
-        name: 'Retirement 401k',
-        type: 'ib',
-        currency: 'EUR',
-        balance: 180000,
-        starting_balance: 100000,
-        starting_date: '2015-01-01',
-        notes: 'Tax-advantaged retirement account',
-        profile_id: profileId,
-      })
-    }
-
-    // ── Additional loans ──
-    if (profile.name.includes('High')) {
-      await db.add('loans', {
-        name: 'Investment Property Loan',
-        principal: 200000,
-        interest_rate: 4.2,
-        start_date: '2023-06-01',
-        term_months: 240,
-        profile_id: profileId,
-        created_at: seededAt,
-      })
-    }
-    if (!profile.name.includes('Low')) {
-      await db.add('loans', {
-        name: profile.name.includes('High') ? 'Luxury Car Lease' : 'Auto Loan',
-        principal: profile.name.includes('High') ? 55000 : 18000,
-        interest_rate: profile.name.includes('High') ? 3.9 : 5.2,
-        start_date: profile.name.includes('High') ? '2024-01-15' : '2022-08-01',
-        term_months: profile.name.includes('High') ? 48 : 60,
-        profile_id: profileId,
-        created_at: seededAt,
-      })
-    }
-
-    // ── Bills ──
-    const bills = profile.name.includes('High')
-      ? [
-          {
-            name: 'Mortgage Payment',
-            amount: Math.round(profile.income * 0.28),
-            dueDay: 1,
-            recurring: 1,
-            frequency: 'monthly',
-            notes: 'Monthly mortgage',
-            category: 'Housing',
-          },
-          {
-            name: 'Electricity Bill',
-            amount: 180,
-            dueDay: 15,
-            recurring: 1,
-            frequency: 'monthly',
-            notes: 'Monthly electricity',
-            category: 'Utilities',
-          },
-          {
-            name: 'Natural Gas',
-            amount: 95,
-            dueDay: 20,
-            recurring: 1,
-            frequency: 'monthly',
-            notes: 'Monthly gas',
-            category: 'Utilities',
-          },
-          {
-            name: 'Internet Service',
-            amount: 80,
-            dueDay: 5,
-            recurring: 1,
-            frequency: 'monthly',
-            notes: 'Fiber internet',
-            category: 'Subscriptions',
-            type: 'subscription',
-          },
-          {
-            name: 'Health Insurance',
-            amount: 420,
-            dueDay: 1,
-            recurring: 1,
-            frequency: 'monthly',
-            notes: 'Health coverage',
-            category: 'Insurance',
-          },
-          {
-            name: 'Car Insurance',
-            amount: 180,
-            dueDay: 10,
-            recurring: 1,
-            frequency: 'monthly',
-            notes: 'Auto coverage',
-            category: 'Insurance',
-          },
-          {
-            name: 'Netflix',
-            amount: 15.99,
-            dueDay: 12,
-            recurring: 1,
-            frequency: 'monthly',
-            notes: 'Premium plan',
-            category: 'Subscriptions',
-            type: 'subscription',
-          },
-          {
-            name: 'Spotify',
-            amount: 11.99,
-            dueDay: 18,
-            recurring: 1,
-            frequency: 'monthly',
-            notes: 'Family plan',
-            category: 'Subscriptions',
-            type: 'subscription',
-          },
-          {
-            name: 'Google One',
-            amount: 9.99,
-            dueDay: 25,
-            recurring: 1,
-            frequency: 'monthly',
-            notes: '2TB cloud storage',
-            category: 'Subscriptions',
-            type: 'subscription',
-          },
-        ]
-      : profile.name.includes('Mid')
-        ? [
-            {
-              name: 'Rent Payment',
-              amount: Math.round(profile.income * 0.3),
-              dueDay: 1,
-              recurring: 1,
-              frequency: 'monthly',
-              notes: 'Monthly rent',
-              category: 'Housing',
-            },
-            {
-              name: 'Electricity Bill',
-              amount: 130,
-              dueDay: 15,
-              recurring: 1,
-              frequency: 'monthly',
-              notes: 'Monthly electricity',
-              category: 'Utilities',
-            },
-            {
-              name: 'Internet Service',
-              amount: 60,
-              dueDay: 5,
-              recurring: 1,
-              frequency: 'monthly',
-              notes: 'Home internet',
-              category: 'Subscriptions',
-              type: 'subscription',
-            },
-            {
-              name: 'Car Insurance',
-              amount: 120,
-              dueDay: 10,
-              recurring: 1,
-              frequency: 'monthly',
-              notes: 'Auto coverage',
-              category: 'Insurance',
-            },
-            {
-              name: 'Netflix',
-              amount: 15.99,
-              dueDay: 14,
-              recurring: 1,
-              frequency: 'monthly',
-              notes: 'Standard plan',
-              category: 'Subscriptions',
-              type: 'subscription',
-            },
-            {
-              name: 'Spotify',
-              amount: 11.99,
-              dueDay: 20,
-              recurring: 1,
-              frequency: 'monthly',
-              notes: 'Individual plan',
-              category: 'Subscriptions',
-              type: 'subscription',
-            },
-          ]
-        : [
-            {
-              name: 'Rent Payment',
-              amount: Math.round(profile.income * 0.35),
-              dueDay: 1,
-              recurring: 1,
-              frequency: 'monthly',
-              notes: 'Monthly rent',
-              category: 'Housing',
-            },
-            {
-              name: 'Electricity Bill',
-              amount: 90,
-              dueDay: 15,
-              recurring: 1,
-              frequency: 'monthly',
-              notes: 'Monthly electricity',
-              category: 'Utilities',
-            },
-            {
-              name: 'Phone Plan',
-              amount: 35,
-              dueDay: 5,
-              recurring: 1,
-              frequency: 'monthly',
-              notes: 'Mobile phone',
-              category: 'Subscriptions',
-              type: 'subscription',
-            },
-          ]
-
-    // Merge in the tier's extra subscriptions (brand names -> icons in the Subscriptions view)
-    const tier = profile.name.includes('High')
-      ? 'high'
-      : profile.name.includes('Mid')
-        ? 'mid'
-        : 'low'
-    const tierSubscriptions = DEMO_SUBSCRIPTIONS[tier].map((s) => ({
-      name: s.name,
-      amount: s.amount,
-      dueDay: s.dueDay,
-      recurring: 1,
-      frequency: s.frequency ?? 'monthly',
-      notes: s.notes,
-      category: 'Subscriptions',
-      type: 'subscription',
-    }))
-
-    for (const bill of [...bills, ...tierSubscriptions]) {
-      const dueDate = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(bill.dueDay).padStart(2, '0')}`
-      await db.add('bills', {
-        name: bill.name,
-        amount: bill.amount,
-        due_date: dueDate,
-        category_id: catByName(bill.category)?.id ?? null,
-        recurring: bill.recurring,
-        frequency: bill.frequency,
-        notes: bill.notes,
-        is_active: 1,
-        last_paid_date: null,
-        next_due_date: null,
-        profile_id: profileId,
-        type: (bill as any).type || 'bill',
-        created_at: seededAt,
-      })
-    }
-
-    // ── Budgets ──
-    const budgetCategories = [
-      { name: 'Housing', pct: 0.37 },
-      { name: 'Groceries', pct: 0.21 },
-      { name: 'Transportation', pct: 0.11 },
-      { name: 'Eating out', pct: 0.07 },
-      { name: 'Shopping', pct: 0.06 },
-      { name: 'Subscriptions', pct: 0.05 },
-    ]
-    for (const bc of budgetCategories) {
-      const cat = catByName(bc.name)
-      if (!cat) continue
-      const budgetAmount = Math.round(profile.income * profile.spendFraction * bc.pct)
-      await db.add('budgets', {
-        category_id: cat.id,
-        amount: budgetAmount,
-        period: 'monthly',
-        start_date: `${now.getFullYear()}-01-01`,
-        end_date: null,
-        rollover_enabled: 1,
-        rollover_amount: 0,
-        profile_id: profileId,
-        created_at: seededAt,
-      })
-    }
-
-    // ── Emergency fund config ──
-    const monthlyExpenses = Math.round(profile.income * profile.spendFraction)
-    await db.put('settings', {
-      key: emergencyFundConfigKey(profileId),
-      value: JSON.stringify({ monthly_expenses: monthlyExpenses, profile_id: profileId }),
-    })
+  for (const [index, plan] of planExampleProfiles(new Date()).entries()) {
+    await writeExamplePlan(db, claimed[index], plan)
   }
 
   // Set current profile to the mid-income (second) profile
@@ -3604,4 +2982,148 @@ export async function seedDemoProfiles(): Promise<void> {
   if (midProfile) {
     localStorage.setItem('currentProfileId', String(midProfile.id))
   }
+}
+
+/**
+ * Write one example profile's plan (exampleSeed.ts) onto the profile `profileId`: its categories
+ * and accounts first, for their ids, then every other row in one IndexedDB transaction. Every key
+ * the API contract requires is written out: IndexedDB has no column defaults, so a key left off
+ * is absent on the row and fails ApiClient's validation on every read.
+ */
+async function writeExamplePlan(
+  db: Awaited<ReturnType<typeof getDB>>,
+  profileId: number,
+  plan: ExamplePlan
+): Promise<void> {
+  const seededAt = new Date().toISOString()
+  const thisMonth = localDay(new Date()).slice(0, 7)
+
+  const head = db.transaction(['categories', 'accounts'], 'readwrite')
+  const catStore = head.objectStore('categories')
+  if ((await catStore.index('by_profile').getAll(profileId)).length === 0) {
+    await addDefaultCategories(catStore, profileId)
+  }
+  const categories = await catStore.index('by_profile').getAll(profileId)
+  const categoryId = new Map<string, number>()
+  for (const c of categories) categoryId.set(String(c.name), c.id as number)
+  const accountId = new Map<AccountKey, number>()
+  for (const account of plan.accounts) {
+    const { key, ...row } = account
+    accountId.set(
+      key,
+      (await head.objectStore('accounts').add({ ...row, profile_id: profileId })) as number
+    )
+  }
+  await head.done
+
+  const catOf = (name: string | null): number | null =>
+    name === null ? null : (categoryId.get(name) ?? null)
+  const stores = [
+    'transactions',
+    ANCHORS_STORE,
+    'bills',
+    'budgets',
+    'goals',
+    'loans',
+    'portfolioHoldings',
+    'settings',
+  ]
+  const t = db.transaction(stores, 'readwrite')
+  const writes: Promise<unknown>[] = []
+  const txStore = t.objectStore('transactions')
+  for (const row of plan.transactions) {
+    const stamp = `${row.date}T00:00:00.000Z`
+    writes.push(
+      txStore.add({
+        description: row.description,
+        amount: row.amount,
+        type: row.type,
+        category_id: catOf(row.category),
+        date: row.date,
+        currency: 'EUR',
+        profile_id: profileId,
+        reconciled: row.date < thisMonth ? 1 : 0,
+        notes: row.notes,
+        account_id: accountId.get(row.account) ?? null,
+        ...(row.transferAccount
+          ? { transfer_account_id: accountId.get(row.transferAccount) ?? null }
+          : {}),
+        beneficiary: row.beneficiary,
+        payor: row.payor,
+        amount_local: null,
+        exchange_rate: 1,
+        created_at: stamp,
+        updated_at: stamp,
+      })
+    )
+  }
+  for (const { account, ...anchor } of plan.anchors) {
+    writes.push(
+      t.objectStore(ANCHORS_STORE).add({
+        ...anchor,
+        profile_id: profileId,
+        account_id: accountId.get(account),
+        currency: 'EUR',
+        holds: null,
+        created_at: seededAt,
+        updated_at: seededAt,
+      })
+    )
+  }
+  for (const bill of plan.bills) {
+    writes.push(
+      t.objectStore('bills').add({
+        name: bill.name,
+        amount: bill.amount,
+        due_date: bill.due_date,
+        category_id: catOf(bill.category),
+        recurring: 1,
+        frequency: bill.frequency,
+        notes: bill.notes,
+        is_active: 1,
+        last_paid_date: bill.last_paid_date,
+        next_due_date: null,
+        profile_id: profileId,
+        type: bill.type,
+        created_at: seededAt,
+      })
+    )
+  }
+  for (const budget of plan.budgets) {
+    const category = catOf(budget.category)
+    if (category === null) continue
+    writes.push(
+      t.objectStore('budgets').add({
+        category_id: category,
+        amount: budget.amount,
+        period: 'monthly',
+        start_date: budget.start_date,
+        end_date: null,
+        rollover_enabled: 0,
+        rollover_amount: 0,
+        profile_id: profileId,
+        created_at: seededAt,
+      })
+    )
+  }
+  for (const goal of plan.goals) {
+    writes.push(
+      t.objectStore('goals').add({ ...goal, profile_id: profileId, created_at: seededAt })
+    )
+  }
+  for (const loan of plan.loans) {
+    writes.push(
+      t.objectStore('loans').add({ ...loan, profile_id: profileId, created_at: seededAt })
+    )
+  }
+  for (const holding of plan.holdings) {
+    writes.push(t.objectStore('portfolioHoldings').add({ ...holding, profile_id: profileId }))
+  }
+  writes.push(
+    t.objectStore('settings').put({
+      key: emergencyFundConfigKey(profileId),
+      value: JSON.stringify({ monthly_expenses: plan.monthlyExpenses, profile_id: profileId }),
+    })
+  )
+  await Promise.all([...writes, t.done])
 }
