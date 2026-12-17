@@ -254,8 +254,8 @@ export interface ImportSummary {
   importId: string
   /**
    * For a Google Sheet, the rows its first Sync would bring in once this import is in: rows this
-   * import did not send (unticked, outside the date range, a copy Import only new left out) that
-   * the import's dedupe would not skip. Counted by a dry run over every row (round 4).
+   * import did not send (unticked, or outside the date range) that the import's dedupe would not
+   * skip. Counted by a dry run over every row (round 4).
    */
   leftOut: number
   /**
