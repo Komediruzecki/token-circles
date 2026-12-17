@@ -9,6 +9,8 @@
 export interface ImportActionInput {
   /** The rows the import inserts, from the send set's dry run. Null until the first answer. */
   newRows: number | null
+  /** The send set's dry run failed or did not say which rows it inserts: no count to show. */
+  countFailed?: boolean
   /** The send set's dry run would still link rows into transfers, book pending ones or hold rows
    * at a balance check, so an import with no new rows still changes something. */
   otherChanges: boolean
@@ -24,8 +26,11 @@ export interface ImportAction {
 }
 
 export function importAction(input: ImportActionInput): ImportAction {
-  if (input.newRows === null) return { label: 'Counting new rows', disabled: true }
   const waits = input.counting || input.importing
+  // Without a count the button still does what it always did, import the ticked rows, and says
+  // that instead of a number. The import itself still skips rows already in the app.
+  if (input.countFailed) return { label: 'Import selected rows', disabled: waits }
+  if (input.newRows === null) return { label: 'Counting new rows', disabled: true }
   if (input.newRows > 0) {
     const n = input.newRows
     return {

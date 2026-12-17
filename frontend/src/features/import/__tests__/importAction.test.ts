@@ -49,6 +49,16 @@ describe("the import's one action", () => {
     })
   })
 
+  it('imports the selected rows, without a number, when the count failed', () => {
+    expect(importAction({ ...ready, newRows: null, countFailed: true })).toEqual({
+      label: 'Import selected rows',
+      disabled: false,
+    })
+    expect(
+      importAction({ ...ready, newRows: null, countFailed: true, counting: true }).disabled
+    ).toBe(true)
+  })
+
   it('waits while the import runs', () => {
     expect(importAction({ ...ready, newRows: 3, importing: true }).disabled).toBe(true)
   })

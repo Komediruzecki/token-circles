@@ -6,10 +6,25 @@
  * invented.
  */
 import { createRoot } from 'solid-js'
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { __resetDataVersionsForTest } from '../../../core/dataVersions'
 import { getDB } from '../../../core/storage/idb'
+import type * as ApiFetchModule from '../../../core/apiFetch'
 import type { ImportFlow } from '../importFlow'
+
+/** Set to answer every dry run with a server error, as a failed one is answered. */
+const dryRunFails = vi.hoisted(() => ({ on: false }))
+
+vi.mock('../../../core/apiFetch', async (importOriginal) => {
+  const real = await importOriginal<typeof ApiFetchModule>()
+  return {
+    ...real,
+    apiFetch: (url: string, init?: RequestInit) =>
+      dryRunFails.on && url === '/api/import/execute?dry_run=1'
+        ? Promise.resolve(new Response('{"error":"Example dry run failure"}', { status: 500 }))
+        : real.apiFetch(url, init),
+  }
+})
 
 let flow: ImportFlow
 let dispose: () => void
@@ -19,6 +34,7 @@ beforeAll(async () => {
 }, 120_000)
 
 beforeEach(async () => {
+  dryRunFails.on = false
   localStorage.clear()
   localStorage.setItem('finance_storage_mode', 'serverless')
   localStorage.setItem('currentProfileId', '1')
@@ -110,5 +126,23 @@ describe('the New count', () => {
     expect(flow.countingNewRows()).toBe(true)
     await waitUntil(counted, 'the recount')
     expect(flow.newRowIndices()).toEqual([1])
+  })
+
+  it('still imports the selected rows, saying so without a number, when a recount fails', async () => {
+    await preview()
+    await waitUntil(counted, 'the first count')
+    expect(flow.importAction()).toEqual({ label: 'Import 2 new rows', disabled: false })
+
+    dryRunFails.on = true
+    flow.toggleRow(2)
+    await waitUntil(() => !flow.countingNewRows(), 'the failed recount')
+    expect(flow.newRowCount()).toBeNull()
+    expect(flow.importAction()).toEqual({ label: 'Import selected rows', disabled: false })
+
+    // The count comes back with the next change to the rows sent.
+    dryRunFails.on = false
+    flow.toggleRow(2)
+    await waitUntil(counted, 'the recount')
+    expect(flow.importAction()).toEqual({ label: 'Import 2 new rows', disabled: false })
   })
 })
