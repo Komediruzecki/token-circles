@@ -193,7 +193,9 @@ export default function Progress(): JSX.Element {
 
   const review = createMemo(() => {
     const s = snap()
-    return s ? buildYearReview({ transactions: s.transactions, today: s.today }) : null
+    return s
+      ? buildYearReview({ transactions: s.transactions, today: s.today, categories: s.categories })
+      : null
   })
 
   const nextIn = (band: Band): AchievementDef | undefined =>

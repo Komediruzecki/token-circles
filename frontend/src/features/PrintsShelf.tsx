@@ -131,6 +131,7 @@ export default function PrintsShelf(): JSX.Element {
       transactions: s.transactions,
       trackedMonths: s.evaluation.trackedMonths,
       today: s.today,
+      categories: s.categories,
     })
   })
 

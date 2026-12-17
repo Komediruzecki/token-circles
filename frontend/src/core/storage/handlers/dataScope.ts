@@ -10,6 +10,10 @@ import {
 import { getAmount } from './helpers'
 import type { DataScopeSummary } from '../../../../../shared/dataScope'
 
+// The filter lives in shared/dataScope.ts, so the badges, the prints and the circles count
+// income and spending by the same rule as the Dashboard.
+export { excludedCategoryIds, filterExcludedTransactions } from '../../../../../shared/dataScope'
+
 export interface LocalCategoryLike {
   id: number
   name: string
@@ -26,25 +30,6 @@ export interface LocalTxnLike {
 
 export function includeExcludedFromQuery(query: URLSearchParams): boolean {
   return parseIncludeExcluded(query.get('include_excluded'))
-}
-
-export function excludedCategoryIds(cats: readonly LocalCategoryLike[]): Set<number> {
-  const ids = new Set<number>()
-  for (const cat of cats) {
-    if (isExcludedCategory(cat)) ids.add(cat.id)
-  }
-  return ids
-}
-
-export function filterExcludedTransactions<T extends { category_id?: number | null }>(
-  txns: readonly T[],
-  excludedIds: ReadonlySet<number>,
-  includeExcluded: boolean
-): T[] {
-  if (includeExcluded || excludedIds.size === 0) return [...txns]
-  return txns.filter(
-    (t) => t.category_id === null || t.category_id === undefined || !excludedIds.has(t.category_id)
-  )
 }
 
 export function computeLocalDataScope(

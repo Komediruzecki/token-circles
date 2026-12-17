@@ -69,7 +69,8 @@ export interface AchievementsSnapshot {
   importLogs: EvaluateInput['importLogs']
   /** With their ids and names, which the circles' debt check names. */
   loans: SnapshotLoan[]
-  categories: Array<{ id: number; name: string }>
+  /** Whole rows: which are excluded from totals decides what the sums of money count. */
+  categories: Array<{ id: number; name: string; exclude_from_totals?: unknown }>
   bills: Bill[]
   /** Null when they could not be read: the badges are worked out all the same. */
   accounts: Account[] | null
@@ -303,6 +304,7 @@ async function run(profileId: number): Promise<UnlockRecord[]> {
     goals,
     importLogs,
     loans,
+    categories,
     selfHosted: isSelfHosted(),
     today,
   })

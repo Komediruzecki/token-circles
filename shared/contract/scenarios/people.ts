@@ -1,4 +1,13 @@
-import { addCategory, addTransaction, balanceOf, expectMoney, listTransactions } from '../helpers';
+import {
+  addCategory,
+  addTransaction,
+  balanceOf,
+  expectMoney,
+  listTransactions,
+  rowsOf,
+} from '../helpers';
+import { countedInTotals, isLoanCategory } from '../../dataScope';
+import { flowsOf } from '../../guidance/flows';
 import { FORGIVE_MESSAGES } from '../../peopleForgive';
 import { added, expectOk, scenario } from '../types';
 import type { ContractApi, Expect, Json } from '../types';
@@ -1608,4 +1617,72 @@ export const people = [
     expectOk(expect, ledger, 'GET /api/people/:id/rows after restore');
     expect((ledger.body.rows as Json[]).map((r) => r.source)).toEqual(['loan', 'loan', 'forgiven']);
   }),
+  // Money lent and paid back is not spending or income anywhere. The badges, the prints and the
+  // circles read the rows and categories each runtime answers, through the helper the Dashboard's
+  // local-first totals use (shared/dataScope.ts), and must reach the Dashboard's own totals.
+  scenario(
+    'money lent and paid back counts in no total the badges and prints read, as on the Dashboard',
+    async (api, expect) => {
+      const { acc, gifts, ana } = await anaOwesForty(api, expect);
+      const salary = await addCategory(api, expect, 'Salary', 'income');
+      const groceries = await addCategory(api, expect, 'Groceries', 'expense');
+      await addTransaction(api, expect, {
+        type: 'income',
+        description: 'Pay',
+        amount: 2000,
+        currency: 'EUR',
+        date: '2026-05-01',
+        account_id: acc,
+        category_id: salary,
+      });
+      await addTransaction(api, expect, {
+        type: 'expense',
+        description: 'Market',
+        amount: 150,
+        currency: 'EUR',
+        date: '2026-05-03',
+        account_id: acc,
+        category_id: groceries,
+      });
+
+      /** May 2026 as the badges add it up, from what this runtime answers. */
+      const mayAsBadgesRead = async () => {
+        const rows = (await listTransactions(api, expect)).filter((r) =>
+          String(r.date).startsWith('2026-05')
+        );
+        const categories = await rowsOf(api, expect, '/api/categories');
+        const amount = (r: Json) => Math.abs(Number(r.amount_local ?? r.amount));
+        return {
+          counted: flowsOf(countedInTotals(rows, categories), amount),
+          all: flowsOf(rows, amount),
+          loanCategories: categories
+            .filter((c) => isLoanCategory(c))
+            .map((c) => c.name as string)
+            .sort(),
+        };
+      };
+      const mayOnDashboard = async () => {
+        const dash = await api.get('/api/dashboard?year=2026&month=5');
+        expectOk(expect, dash, 'GET /api/dashboard');
+        return { income: Number(dash.body.totalIncome), spending: Number(dash.body.totalExpenses) };
+      };
+
+      const before = await mayAsBadgesRead();
+      // The loan rows are in the list (100 lent, 60 paid back), and the Dashboard leaves them out.
+      expectMoney(expect, before.all.spending, 250, 'every expense row');
+      expectMoney(expect, before.all.income, 2060, 'every income row');
+      expect(await mayOnDashboard()).toEqual({ income: 2000, spending: 150 });
+      expectMoney(expect, before.counted.spending, 150, 'spending as the badges read it');
+      expectMoney(expect, before.counted.income, 2000, 'income as the badges read it');
+      // The scan reads the same flag off the same rows, stored as 1 or as true.
+      expect(before.loanCategories).toEqual(['Lent out', 'Paid back']);
+
+      // Forgiving the rest is spending, in a category that holds no loans: both count it.
+      await forgive(api, expect, ana, { currency: 'EUR', category_id: gifts, date: '2026-05-20' });
+      const after = await mayAsBadgesRead();
+      expect(await mayOnDashboard()).toEqual({ income: 2000, spending: 190 });
+      expectMoney(expect, after.counted.spending, 190, 'spending with the forgive row');
+      expectMoney(expect, after.counted.income, 2000, 'income with the forgive row');
+    }
+  ),
 ];

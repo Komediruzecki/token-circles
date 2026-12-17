@@ -3,6 +3,7 @@
  * an input, so a fixture profile always evaluates the same way. Runs over arrays the app already
  * holds; cost is one pass per array.
  */
+import { countedInTotals } from '../../../../shared/dataScope'
 import { flowsOf, savedOf } from '../../../../shared/guidance/flows'
 import { amortize, payoffDate } from '../../../../shared/loanSchedule'
 import { trackedMonthsOf } from '../../../../shared/trackedMonths'
@@ -10,6 +11,7 @@ import { normalizedTransactionAmount } from '../transactionAmount'
 import { budgetsForMonth } from './budgets'
 import { ACHIEVEMENTS, VOLUME_STEPS } from './definitions'
 import { addMonths, currentStreak, monthOf, monthReaching, runs } from './months'
+import type { TotalsCategory } from '../../../../shared/dataScope'
 import type { Budget, SavingsGoal, Transaction } from '../../types/models'
 import type { AchievementId } from './definitions'
 
@@ -44,6 +46,13 @@ export interface EvaluateInput {
     rate_periods: Array<{ rate: number; start_month: number; end_month: number | null }>
     prepayments: Array<{ month: number; amount: number }>
   }>
+  /**
+   * The profile's categories. An entry filed under one excluded from totals counts in no sum of
+   * money here, as on the Dashboard: every loan category is one, so money lent to or borrowed
+   * from people is never spending or income (shared/dataScope.ts `countedInTotals`). It still
+   * counts as an entry. Left out, every entry counts.
+   */
+  categories?: readonly TotalsCategory[]
   /** Server mode against an origin that is not ours. */
   selfHosted: boolean
   /** YYYY-MM-DD. Injected so evaluation is reproducible. */
@@ -128,10 +137,14 @@ export function evaluateAchievements(input: EvaluateInput): Evaluation {
   )
   const trackedSet = new Set(tracked)
   const inMonth = (m: string): Tx[] => byMonth.get(m) ?? []
+  // What each month counts in its sums of money: every entry but those the Dashboard leaves out
+  // of its totals, such as money lent to or borrowed from people.
+  const countedByMonth = bucketByMonth(countedInTotals(input.transactions, input.categories ?? []))
+  const countedIn = (m: string): Tx[] => countedByMonth.get(m) ?? []
 
   // A month saved when what reached an account beat what was spent. A deduction lowers income
   // and is never spending (shared/guidance/flows.ts).
-  const savingMonths = tracked.filter((m) => savedOf(flowsOf(inMonth(m), baseAmount)) > 0)
+  const savingMonths = tracked.filter((m) => savedOf(flowsOf(countedIn(m), baseAmount)) > 0)
   const namedMonths = tracked.filter((m) =>
     inMonth(m).every((t) => t.type === 'transfer' || t.category_id !== null)
   )
@@ -150,7 +163,7 @@ export function evaluateAchievements(input: EvaluateInput): Evaluation {
     if (m >= nowMonth) return false // only finished months
     const active = budgetsForMonth(input.budgets, m)
     if (active.length === 0) return false
-    const list = inMonth(m)
+    const list = countedIn(m)
     return active.every(
       (b) =>
         sum(
@@ -196,7 +209,7 @@ export function evaluateAchievements(input: EvaluateInput): Evaluation {
   const avgMonthlySpend =
     tracked.length === 0
       ? 0
-      : tracked.reduce((acc, m) => acc + flowsOf(inMonth(m), baseAmount).spending, 0) /
+      : tracked.reduce((acc, m) => acc + flowsOf(countedIn(m), baseAmount).spending, 0) /
         tracked.length
 
   const reachedGoals = input.goals.filter(
