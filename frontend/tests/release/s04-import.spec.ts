@@ -197,11 +197,21 @@ for (const [pass, test] of both) {
         const requests = await since()
         const log = requests.map(describeFetch).join('\n    ')
         // A statement from a bank the app knows opens on a summary, dry-run once, and Check the
-        // columns leads on to the preview, dry-run once more (review M4).
+        // columns leads on to the preview, dry-run once more (review M4). Each is followed by a
+        // dry run of only the rows the import sends, which counts its new rows (countNewRows).
+        const dryRuns = requests.filter(
+          (r) => r.method === 'POST' && /\/api\/import\/execute\?/.test(r.url)
+        )
         expect(
-          requests.filter((r) => r.method === 'POST' && /\/api\/import\/execute\?/.test(r.url)),
+          dryRuns.filter((r) => /fetchDryRunPreview/.test(r.stack)),
           `the summary and the preview dry-run the import once each:\n    ${log}`
         ).toHaveLength(2)
+        expect(
+          dryRuns
+            .filter((r) => !/fetchDryRunPreview|countNewRows/.test(r.stack))
+            .map(describeFetch),
+          `every other dry run counts the rows the import sends:\n    ${log}`
+        ).toEqual([])
         // The badge evaluator's reads are 4.2b's to check.
         expect(
           requests
