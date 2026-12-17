@@ -242,7 +242,7 @@ const routes: RouteDef[] = [
     methods: ['GET', 'POST', 'DELETE'],
     handler: dispatch({
       GET: (ctx) => h.categoriesList(ctx.query),
-      POST: (ctx) => h.categoriesCreate(ctx.body),
+      POST: (ctx) => h.categoriesCreate(ctx.body, ctx.headers),
       DELETE: (ctx) => h.deleteAllCategories(ctx.headers),
     }),
   },
@@ -267,7 +267,7 @@ const routes: RouteDef[] = [
     methods: ['GET', 'POST'],
     handler: dispatch({
       GET: (ctx) => h.accountsList(ctx.headers),
-      POST: (ctx) => h.accountsCreate(ctx.body),
+      POST: (ctx) => h.accountsCreate(ctx.body, ctx.headers),
     }),
   },
   // Literal path — registered before /accounts/(\d+) so it isn't shadowed (it wouldn't
@@ -339,7 +339,7 @@ const routes: RouteDef[] = [
     methods: ['GET', 'POST'],
     handler: dispatch({
       GET: () => h.budgetsList(),
-      POST: (ctx) => h.budgetsCreate(ctx.body),
+      POST: (ctx) => h.budgetsCreate(ctx.body, ctx.headers),
     }),
   },
   {
@@ -418,7 +418,7 @@ const routes: RouteDef[] = [
     methods: ['GET', 'POST'],
     handler: dispatch({
       GET: () => h.goalsList(),
-      POST: (ctx) => h.goalsCreate(ctx.body),
+      POST: (ctx) => h.goalsCreate(ctx.body, ctx.headers),
     }),
   },
   {
@@ -441,7 +441,7 @@ const routes: RouteDef[] = [
     methods: ['GET', 'POST'],
     handler: dispatch({
       GET: () => h.loansList(),
-      POST: (ctx) => h.loansCreate(ctx.body),
+      POST: (ctx) => h.loansCreate(ctx.body, ctx.headers),
     }),
   },
   {
@@ -584,7 +584,7 @@ const routes: RouteDef[] = [
     methods: ['GET', 'POST'],
     handler: dispatch({
       GET: (ctx) => h.billsList(ctx.query),
-      POST: (ctx) => h.billsCreate(ctx.body),
+      POST: (ctx) => h.billsCreate(ctx.body, ctx.headers),
     }),
   },
   {
@@ -628,7 +628,7 @@ const routes: RouteDef[] = [
     methods: ['GET', 'POST'],
     handler: dispatch({
       GET: () => h.tagsList(),
-      POST: (ctx) => h.tagsCreate(ctx.body),
+      POST: (ctx) => h.tagsCreate(ctx.body, ctx.headers),
     }),
   },
   // Literal segments first — /tags/(\d+) only matches digits, but keeping the same ordering as

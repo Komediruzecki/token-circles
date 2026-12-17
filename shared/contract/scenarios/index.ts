@@ -12,6 +12,7 @@ import { checkedPeriod } from './checkedPeriod';
 import { counterparties } from './counterparties';
 import { dashboard } from './dashboard';
 import { goalScenarios } from './goals';
+import { householdCreates } from './householdCreates';
 import { housing } from './housing';
 import { importChoices } from './importChoices';
 import { imports } from './imports';
@@ -48,6 +49,7 @@ export const SCENARIOS: Readonly<Record<string, readonly Scenario[]>> = {
   counterparties,
   dashboard,
   goals: goalScenarios,
+  householdCreates,
   housing,
   importChoices,
   imports,

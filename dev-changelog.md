@@ -23,6 +23,14 @@ All notable changes to Token Circles are documented here. The format is based on
   `rowWriteProfileId` and answer 403 `PROFILE_GONE_REFUSAL` for a profile that is gone. Their
   category and parent checks, and a goal's progress recount, use the row's profile. The Worker
   needed no change: `getProfileId` already authorizes the profile the request names.
+- **A new row goes to the profile the request names** (`handlers/helpers.ts` `createProfileId`):
+  local-first account, category, tag, person, budget, goal, loan and bill creates read
+  `X-Profile-Id` as the Worker's `getProfileId` already did. Another profile this browser no longer
+  has answers 403 `PROFILE_GONE_REFUSAL`; a request naming the active profile, or none, keeps
+  `getCurrentProfileId` and its first-run and deleted-active fallbacks. Before, #843's
+  "+ Add category" from another profile's bill editor filed the category on the active profile,
+  and `peopleCreate` (`writeProfileIdFromHeaders`) filed a person named for a gone profile on the
+  active one. Their account, category and parent checks use the new row's profile.
 - **`/api/budgets/zero-based` rows carry `profile_id`** on both runtimes, so the Budgets page knows
   whose each category and budget is.
 - **Read-only per row and whose it is**: `<Writable profileId>` and `rowIsReadOnly` gate goal
@@ -37,7 +45,10 @@ All notable changes to Token Circles are documented here. The format is based on
   or a member removed while an editor is open, the profile deleted, the row deleted);
   `frontend/src/features/__tests__/goalsCategoriesBudgetsOwnerProfile.test.tsx` (the three pages on
   the real local-first router); and `householdRowsOtherPages.test.tsx`, which holds Loans to
-  opening another profile's loan read-only, and Accounts and People to the active profile.
+  opening another profile's loan read-only, and Accounts and People to the active profile. Creates:
+  `shared/contract/scenarios/householdCreates.ts` on both runtimes,
+  `core/storage/__tests__/createProfileId.test.ts`, and the bill editor's "+ Add category" in
+  `billOwnerProfile.test.tsx`.
 
 ### Bills: payments are records, and Mark paid links a charge or records "Paid outside the app"
 

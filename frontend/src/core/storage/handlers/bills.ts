@@ -32,6 +32,7 @@ import {
 } from '../idb'
 import {
   adapter,
+  createProfileId,
   currentProfileOwns,
   currentProfileRecord,
   idParam,
@@ -187,20 +188,22 @@ export async function billsCalendar(query?: URLSearchParams): Promise<Response> 
 // The rules and their words are shared/billSchema.ts, which the Worker and the Bills dialog run
 // too. Only the checked fields are stored. A bill without a day of the month stores none, as on the
 // Worker: it stored 1, so the same bill fell due on different days (`day-of-month-default`).
-export async function billsCreate(body: unknown): Promise<Response> {
+export async function billsCreate(body: unknown, headers?: HeadersInit): Promise<Response> {
   const checked = checkBillCreate(body)
   if (!checked.ok) return refuse(checked.fields)
   const bill = checked.value
+  const pid = await createProfileId(headers)
+  if (pid === null) return profileGone()
   // The account first, then the category, as the Worker checks them: a bill on another profile's
   // account and category is refused at the same field in both runtimes.
-  if (!(await currentProfileOwns('accounts', bill.account_id))) {
+  if (!(await currentProfileOwns('accounts', bill.account_id, pid))) {
     return refuse({ account_id: BILL_MESSAGES.account })
   }
-  if (!(await currentProfileOwns('categories', bill.category_id))) {
+  if (!(await currentProfileOwns('categories', bill.category_id, pid))) {
     return refuse({ category_id: BILL_MESSAGES.category })
   }
   const record = {
-    profile_id: await adapter.getCurrentProfileId(),
+    profile_id: pid,
     ...bill,
     autopay: bill.autopay ? 1 : 0,
     // The Worker's column defaults; BillSchema requires each key.

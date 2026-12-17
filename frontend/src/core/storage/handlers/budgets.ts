@@ -18,6 +18,7 @@ import { getDB } from '../idb'
 import { excludedCategoryIds, filterExcludedTransactions } from './dataScope'
 import {
   adapter,
+  createProfileId,
   currentProfileOwns,
   currentProfileRecord,
   endOfNextMonth,
@@ -51,16 +52,18 @@ export function localBudgetDefaults(): BudgetDefaults {
 
 // The rules and their words are shared/budgetSchema.ts, which the Worker and the budget dialogs run
 // too. Only the checked fields are stored: the body used to be stored as it came.
-export async function budgetsCreate(body: unknown): Promise<Response> {
+export async function budgetsCreate(body: unknown, headers?: HeadersInit): Promise<Response> {
   const checked = checkBudgetCreate(body, localBudgetDefaults())
   if (!checked.ok) return refuse(checked.fields)
-  if (!(await currentProfileOwns('categories', checked.value.category_id))) {
+  const pid = await createProfileId(headers)
+  if (pid === null) return profileGone()
+  if (!(await currentProfileOwns('categories', checked.value.category_id, pid))) {
     return refuse({ category_id: BUDGET_MESSAGES.category })
   }
   const budget = {
     ...checked.value,
     rollover_amount: 0,
-    profile_id: await adapter.getCurrentProfileId(),
+    profile_id: pid,
   }
   const id = await adapter.createBudget(
     budget as unknown as Parameters<typeof adapter.createBudget>[0]

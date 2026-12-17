@@ -22,7 +22,16 @@ import { localTransactionDefaults } from '../../validation'
 import { ensureBaseCurrency } from '../baseCurrency'
 import { getDB, PEOPLE_STORE } from '../idb'
 import { recalcGoalsByCategory } from './goals'
-import { adapter, idParam, json, notFound, refuse, writeProfileIdFromHeaders } from './helpers'
+import {
+  adapter,
+  createProfileId,
+  idParam,
+  json,
+  notFound,
+  profileGone,
+  refuse,
+  writeProfileIdFromHeaders,
+} from './helpers'
 import { normalizeTransaction } from './normalize'
 import type {
   HouseholdTransferLegForPerson,
@@ -420,7 +429,10 @@ export async function peopleList(headers?: HeadersInit): Promise<Response> {
 export async function peopleCreate(body: unknown, headers?: HeadersInit): Promise<Response> {
   const checked = checkPersonCreate(body)
   if (!checked.ok) return refuse(checked.fields)
-  const pid = await writeProfileIdFromHeaders(headers)
+  // The profile the request names, as the Worker files it: one this browser no longer has is
+  // refused, where writeProfileIdFromHeaders would have filed the person on the active profile.
+  const pid = await createProfileId(headers)
+  if (pid === null) return profileGone()
   const db = await getDB()
   const key = personNameKey(checked.value.name)
 

@@ -4,6 +4,7 @@
 import { formatDate } from '../../../../../shared/dateFormat'
 import { PROFILE_GONE_REFUSAL } from '../../../../../shared/householdAccess'
 import { refusalOf } from '../../../../../shared/refusal'
+import { activeProfileId } from '../../apiProfileScope'
 import { normalizedTransactionAmount } from '../../transactionAmount'
 import { getDB, IndexedDBAdapter } from '../idb'
 import type { FieldErrors } from '../../../../../shared/refusal'
@@ -90,6 +91,28 @@ export async function rowWriteProfileId(headers?: HeadersInit): Promise<number |
   if (raw === null || raw.trim() === '') return adapter.getCurrentProfileId()
   const id = Number(raw.split(',')[0]?.trim())
   if (!Number.isInteger(id) || id <= 0) return null
+  const db = await getDB()
+  return (await db.get('profiles', id)) ? id : null
+}
+
+/**
+ * The profile a new row goes to: the one the request names (X-Profile-Id), as the Worker files it.
+ *
+ * The app names the active profile on every request, and another one only for a row it adds on that
+ * profile's behalf: the bill editor's "+ Add category", opened on another profile's bill, names the
+ * bill's profile. Null when the request names another profile this browser no longer has: the create
+ * is refused with PROFILE_GONE_REFUSAL (`profileGone`), never filed on the active profile instead.
+ *
+ * A request that names the active profile, or none, keeps `getCurrentProfileId`, which also makes
+ * the first profile of an empty browser and moves off an active profile deleted in another tab:
+ * strict here, the first account of a new browser would be refused.
+ */
+export async function createProfileId(headers?: HeadersInit): Promise<number | null> {
+  const raw = headers ? new Headers(headers).get('x-profile-id') : null
+  if (raw === null || raw.trim() === '') return adapter.getCurrentProfileId()
+  const id = Number(raw.split(',')[0]?.trim())
+  if (!Number.isInteger(id) || id <= 0) return null
+  if (id === activeProfileId()) return adapter.getCurrentProfileId()
   const db = await getDB()
   return (await db.get('profiles', id)) ? id : null
 }

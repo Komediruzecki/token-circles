@@ -17,12 +17,14 @@ import {
 import { getDB } from '../idb'
 import {
   adapter,
+  createProfileId,
   currentProfileOwns,
   currentProfileRecord,
   idParam,
   json,
   notFound,
   ok,
+  profileGone,
   refuse,
 } from './helpers'
 
@@ -42,9 +44,10 @@ export async function tagsList(): Promise<Response> {
   }
 }
 
-export async function tagsCreate(body: unknown): Promise<Response> {
+export async function tagsCreate(body: unknown, headers?: HeadersInit): Promise<Response> {
   const db = await getDB()
-  const pid = await adapter.getCurrentProfileId()
+  const pid = await createProfileId(headers)
+  if (pid === null) return profileGone()
   const own = (await db.getAllFromIndex('tags', 'by_profile', pid)) as {
     id: number
     name: unknown
