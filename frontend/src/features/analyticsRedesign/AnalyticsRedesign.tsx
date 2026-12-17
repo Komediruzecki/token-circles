@@ -553,10 +553,8 @@ export default function AnalyticsRedesign() {
     setDayRows([])
     setDayNote(null)
     const plan = planDayDrillDown(day.date, selectedTagId(), activeIsTotalsOnly())
-    if (plan.kind === 'note') {
-      setDayNote(plan.note)
-      return
-    }
+    // Single entries are not shared on a Totals only profile: the dialog's TotalsOnlyNote says so.
+    if (plan.kind === 'totals-only') return
     setDayLoading(true)
     try {
       const res = await apiHouseholdGet<Transaction[] | { rows: Transaction[] }>(plan.path)
@@ -1758,8 +1756,8 @@ export default function AnalyticsRedesign() {
                 <TotalsOnlyNote id="analytics-day-totals-only" title="Daily entries" />
               </Show>
 
-              {/* On a profile known to be totals only, TotalsOnlyNote above already says why; the
-                  drill-down plan's own note would say it a second time. */}
+              {/* On a profile known to be totals only, TotalsOnlyNote above already says why; a
+                  refusal from the day's read would say it a second time. */}
               <Show when={!activeIsTotalsOnly() && dayNote()}>
                 {(note) => (
                   <p class={styles.dayNote} data-test-id="analytics-day-note">
@@ -1772,7 +1770,11 @@ export default function AnalyticsRedesign() {
                 <p class={styles.dayNote}>Loading entries...</p>
               </Show>
 
-              <Show when={!dayLoading() && !dayNote() && dayRows().length === 0}>
+              <Show
+                when={
+                  !activeIsTotalsOnly() && !dayLoading() && !dayNote() && dayRows().length === 0
+                }
+              >
                 <p class={styles.dayNote}>
                   No expense entries recorded on {formatDate(dateIso())}.
                 </p>
