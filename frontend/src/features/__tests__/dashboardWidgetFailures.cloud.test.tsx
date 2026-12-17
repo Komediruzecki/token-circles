@@ -98,6 +98,9 @@ const PROBES: Record<Focus, Record<string, Probe>> = {
   spending: {
     'spending-budget-orbit': { text: 'left in your' },
     'spending-by-category': { text: 'Sample Groceries' },
+    'spending-pace': { selector: '[data-test-id="spending-pace-chart"]' },
+    'spending-month-calendar': { selector: '[data-test-id="spending-month-heatgrid"]' },
+    'spending-entries': { text: 'Corner Shop Sample' },
   },
   subscriptions: {
     'subs-next-30-days': { text: 'Sample Gym Pass' },
@@ -155,6 +158,20 @@ const SCENARIOS: Scenario[] = [
     focus: 'overview',
     reads: [{ path: '/api/analytics/daily-heatmap' }],
     failed: ['dashboard-year-grid'],
+  },
+  // Spending draws By category and Expense entries from /api/dashboard, and the pace chart and
+  // month calendar from the daily heatmap: each pair says so when its own read failed.
+  {
+    name: '/api/dashboard on Spending',
+    focus: 'spending',
+    reads: [{ path: '/api/dashboard' }],
+    failed: ['spending-by-category', 'spending-entries'],
+  },
+  {
+    name: '/api/analytics/daily-heatmap on Spending',
+    focus: 'spending',
+    reads: [{ path: '/api/analytics/daily-heatmap' }],
+    failed: ['spending-pace', 'spending-month-calendar'],
   },
   {
     name: '/api/budgets/summary',
@@ -349,6 +366,24 @@ describe('Try again', () => {
 
     expectShowsData('wealth-holdings-card', PROBES.wealth['wealth-holdings-card'])
   })
+
+  it.each([
+    ['/api/dashboard', ['spending-by-category', 'spending-entries']],
+    ['/api/analytics/daily-heatmap', ['spending-pace', 'spending-month-calendar']],
+  ] as const)(
+    'brings the Spending cards built from %s back once the read holds',
+    async (path, ids) => {
+      failing = { reads: [{ path }], mode: 'network down' }
+      await mountDashboard('spending')
+      for (const id of ids) expect(failureIn(id), id).not.toBeNull()
+
+      failing = null
+      tryAgainIn(ids[0]).click()
+      await settle()
+
+      for (const id of ids) expectShowsData(id, PROBES.spending[id])
+    }
+  )
 
   it('brings the Summary back from /api/dashboard once the read holds', async () => {
     failing = { reads: [{ path: '/api/dashboard' }], mode: 'network down' }
