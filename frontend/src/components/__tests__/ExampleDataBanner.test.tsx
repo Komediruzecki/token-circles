@@ -82,12 +82,32 @@ describe('ExampleDataBanner visibility and action', () => {
 
     const banner = host.querySelector('[data-test-id="example-data-banner"]')
     expect(banner?.getAttribute('data-placement')).toBe('header-strip')
-    expect(banner?.textContent).toContain('Showing example data')
+    expect(banner?.textContent).toContain('Example data')
     expect(banner?.textContent?.toLowerCase()).not.toContain('demo')
+    // One button in the strip; Create account is in the panel it opens.
+    expect(host.querySelector('[data-test-id="example-data-cta"]')).toBeNull()
+    const toggle = host.querySelector<HTMLButtonElement>('[data-test-id="example-data-toggle"]')!
+    expect(toggle.getAttribute('aria-expanded')).toBe('false')
+    toggle.click()
+    expect(toggle.getAttribute('aria-expanded')).toBe('true')
+    expect(host.querySelector('[data-test-id="example-data-panel"]')?.textContent).toContain(
+      'This is example data'
+    )
     const cta = host.querySelector<HTMLButtonElement>('[data-test-id="example-data-cta"]')
     expect(cta?.textContent?.trim()).toBe('Create account')
     cta!.click()
     expect(onCreateAccount).toHaveBeenCalledTimes(1)
+    expect(host.querySelector('[data-test-id="example-data-panel"]')).toBeNull()
+  })
+
+  it('closes the panel on Escape and gives focus back to its button', () => {
+    setCurrentProfile(profile(1, 'Example Mid Income'))
+    mount(false, () => undefined, { variant: 'strip' })
+    const toggle = host.querySelector<HTMLButtonElement>('[data-test-id="example-data-toggle"]')!
+    toggle.click()
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    expect(host.querySelector('[data-test-id="example-data-panel"]')).toBeNull()
+    expect(document.activeElement).toBe(toggle)
   })
 
   it.each(['Personal Profile', 'Our flat', 'Household'])(

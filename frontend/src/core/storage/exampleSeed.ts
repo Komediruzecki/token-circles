@@ -813,6 +813,13 @@ const TIERS: TierSpec[] = [
 ]
 
 /** The example profiles' names, in the order the seed adds them. */
+/**
+ * The seed's version. Raise it whenever a change here changes what the example profiles hold: a
+ * browser seeded by an earlier version, or by one from before the version was recorded, is offered
+ * "Refresh example data" in the example data strip.
+ */
+export const EXAMPLE_SEED_VERSION = 1
+
 export const EXAMPLE_TIER_NAMES: readonly string[] = TIERS.map((t) => t.name)
 
 // Monthly expense templates — fractions of total monthly spending. The order is part of each

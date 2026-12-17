@@ -52,7 +52,8 @@
 .stripActions {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  /* Four 44 px targets side by side: their icons are 18 px, so the space shows inside them. */
+  gap: 0;
   flex: none;
   margin-left: auto;
 }
@@ -61,8 +62,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 36px;
-  height: 36px;
+  width: 44px;
+  height: 44px;
   padding: 0;
   border: 1px solid transparent;
   border-radius: 9px;
@@ -98,10 +99,7 @@
   color: var(--text-primary, var(--text));
 }
 
-/*
- * The tour button is a full 44 px target on a phone. The strip is 44 px tall, so it fits without
- * moving the row; it only reads 8 px wider than its 36 px neighbours on hover.
- */
+/* The tour button is a 44 px target on a phone, like every strip button. */
 .stripTourBtn {
   width: 44px;
   height: 44px;

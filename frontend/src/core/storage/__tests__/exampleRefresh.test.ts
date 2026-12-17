@@ -1,0 +1,154 @@
+/**
+ * The example data records which seed made it, and a refresh replaces the example profiles and
+ * nothing else (example profiles, seed version and Refresh example data).
+ *
+ * - The seed stores its version; data from an earlier version, or with no record (a browser seeded
+ *   before the record existed), is stale. A browser with no example profiles is never stale.
+ * - exampleEdits names what a refresh would lose: rows added or changed on the examples.
+ * - refreshExampleProfiles leaves the person's own profile and its rows alone, makes the examples
+ *   again, and keeps the profile in use on the same example by name.
+ */
+import { beforeEach, describe, expect, it } from 'vitest'
+import { EXAMPLE_SEED_VERSION } from '../exampleSeed'
+import {
+  EXAMPLE_SEED_KEY,
+  exampleDataStale,
+  exampleEdits,
+  getDB,
+  refreshExampleProfiles,
+  seedDemoProfiles,
+} from '../idb'
+import { routeApiRequest } from '../localApiRouter'
+
+type Row = Record<string, any>
+
+async function profiles(): Promise<Map<string, number>> {
+  const db = await getDB()
+  return new Map(((await db.getAll('profiles')) as Row[]).map((p) => [p.name, p.id]))
+}
+
+async function call(method: string, path: string, body?: unknown): Promise<Response> {
+  return routeApiRequest(`/api${path}`, {
+    method,
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  })
+}
+
+beforeEach(async () => {
+  localStorage.clear()
+  localStorage.setItem('finance_storage_mode', 'serverless')
+  const db = await getDB()
+  for (const store of Array.from(db.objectStoreNames)) await db.clear(store)
+  await seedDemoProfiles()
+}, 120_000)
+
+describe('seed version', () => {
+  it('records the version that seeded the examples, so they are not stale', async () => {
+    const db = await getDB()
+    const stored = (await db.get('settings', EXAMPLE_SEED_KEY)) as Row
+    expect(stored.value.version).toBe(EXAMPLE_SEED_VERSION)
+    expect(await exampleDataStale()).toBe(false)
+  })
+
+  it('counts data with no record, or an earlier version, as stale', async () => {
+    const db = await getDB()
+    await db.put('settings', {
+      key: EXAMPLE_SEED_KEY,
+      value: { version: EXAMPLE_SEED_VERSION - 1, seeded_at: '2026-01-01T00:00:00.000Z' },
+    })
+    expect(await exampleDataStale()).toBe(true)
+    await db.delete('settings', EXAMPLE_SEED_KEY)
+    expect(await exampleDataStale()).toBe(true)
+  })
+
+  it('is never stale without example profiles', async () => {
+    const db = await getDB()
+    await db.delete('settings', EXAMPLE_SEED_KEY)
+    for (const id of (await profiles()).values()) await db.delete('profiles', id)
+    expect(await exampleDataStale()).toBe(false)
+  })
+})
+
+describe('refresh', () => {
+  it('names the rows added or changed on the examples, and nothing after a fresh seed', async () => {
+    expect(await exampleEdits()).toEqual([])
+    const ids = await profiles()
+    localStorage.setItem('currentProfileId', String(ids.get('Example Mid Income')))
+    const later = new Date(Date.now() + 120_000).toISOString()
+    const db = await getDB()
+    const rows = (await db.getAllFromIndex(
+      'transactions',
+      'by_profile',
+      ids.get('Example Mid Income')
+    )) as Row[]
+    await db.put('transactions', { ...rows[0], description: 'Changed by me', updated_at: later })
+    await db.put('transactions', { ...rows[1], description: 'And this', updated_at: later })
+    const bills = (await db.getAllFromIndex(
+      'bills',
+      'by_profile',
+      ids.get('Example Low Income')
+    )) as Row[]
+    await db.put('bills', { ...bills[0], updated_at: later })
+    expect(await exampleEdits()).toEqual(['2 transactions', '1 bill'])
+  })
+
+  it('replaces only the examples, and keeps the one in use by name', async () => {
+    const db = await getDB()
+    const own = (await db.add('profiles', {
+      name: 'Our flat',
+      created_at: new Date().toISOString(),
+    })) as number
+    localStorage.setItem('currentProfileId', String(own))
+    const created = await call('POST', '/transactions', {
+      description: 'Our groceries',
+      amount: 42,
+      type: 'expense',
+      date: '2026-12-01',
+    })
+    expect(created.status).toBeLessThan(300)
+
+    const before = await profiles()
+    localStorage.setItem('currentProfileId', String(before.get('Example High Income')))
+    localStorage.setItem(
+      'selectedProfileIds',
+      JSON.stringify([before.get('Example Low Income'), before.get('Example Mid Income'), own])
+    )
+    await db.delete('settings', EXAMPLE_SEED_KEY)
+
+    await refreshExampleProfiles()
+
+    const after = await profiles()
+    expect([...after.keys()].sort()).toEqual([
+      'Example High Income',
+      'Example Low Income',
+      'Example Mid Income',
+      'Our flat',
+    ])
+    expect(after.get('Our flat')).toBe(own)
+    expect(after.get('Example High Income')).not.toBe(before.get('Example High Income'))
+    expect(localStorage.getItem('currentProfileId')).toBe(String(after.get('Example High Income')))
+    expect(JSON.parse(localStorage.getItem('selectedProfileIds')!)).toEqual([
+      after.get('Example Low Income'),
+      after.get('Example Mid Income'),
+      own,
+    ])
+    const ownRows = (await db.getAllFromIndex('transactions', 'by_profile', own)) as Row[]
+    expect(ownRows.map((r) => r.description)).toEqual(['Our groceries'])
+    // Nothing of the old examples is left, and the new ones are whole.
+    const oldIds = new Set(
+      [...before.entries()].filter(([n]) => n.startsWith('Example')).map(([, id]) => id)
+    )
+    const leftovers = ((await db.getAll('transactions')) as Row[]).filter((r) =>
+      oldIds.has(r.profile_id)
+    )
+    expect(leftovers).toEqual([])
+    const fresh = await db.getAllFromIndex(
+      'transactions',
+      'by_profile',
+      after.get('Example Mid Income')
+    )
+    expect(fresh.length).toBeGreaterThan(2000)
+    expect(await exampleDataStale()).toBe(false)
+    expect(await exampleEdits()).toEqual([])
+  }, 120_000)
+})

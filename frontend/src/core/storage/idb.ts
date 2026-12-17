@@ -78,7 +78,13 @@ import {
   clearUpgradeBlocked,
 } from './connectionNotices'
 import { DB_VERSION } from './dbVersion'
-import { EXAMPLE_TIER_NAMES, LOAN_CATEGORIES, localDay, planExampleProfiles } from './exampleSeed'
+import {
+  EXAMPLE_SEED_VERSION,
+  EXAMPLE_TIER_NAMES,
+  LOAN_CATEGORIES,
+  localDay,
+  planExampleProfiles,
+} from './exampleSeed'
 import { addKeepingIds, asRetirementGoalRow, isLegacyRetirementGoal } from './retirementGoalRows'
 import { DEFAULT_PROFILE_NAME, fileUnfiledRows } from './unfiledProfileRows'
 import type { IDBPDatabase } from 'idb'
@@ -3287,10 +3293,11 @@ export { DEMO_SUBSCRIPTIONS, demoYearShape } from './exampleSeed'
  * to add a set each, one profile per transaction; now the second finds the first's and stops.
  */
 async function claimExampleProfiles(
-  db: Awaited<ReturnType<typeof getDB>>
+  db: Awaited<ReturnType<typeof getDB>>,
+  alongside = false
 ): Promise<number[] | null> {
   const tx = db.transaction('profiles', 'readwrite')
-  if ((await tx.store.count()) > 0) {
+  if (!alongside && (await tx.store.count()) > 0) {
     await tx.done
     return null
   }
@@ -3312,9 +3319,23 @@ export async function seedDemoProfiles(): Promise<void> {
   if (!claimed) return
   // Marked once the profiles are stored: a request that reads the mark finds them.
   localStorage.setItem('finance_had_profiles', '1')
+  await writeExampleProfiles(db, claimed)
 
+  // Set current profile to the mid-income (second) profile
+  const profiles = await db.getAll('profiles')
+  const midProfile = profiles.find((p) => p.name === 'Example Mid Income')
+  if (midProfile) {
+    localStorage.setItem('currentProfileId', String(midProfile.id))
+  }
+}
+
+/** Writes today's plan onto the example profiles `ids`, and records which seed made them. */
+async function writeExampleProfiles(
+  db: Awaited<ReturnType<typeof getDB>>,
+  ids: number[]
+): Promise<void> {
   const plans = planExampleProfiles(new Date())
-  const profileOfTier = new Map(plans.map((plan, index) => [plan.tier, claimed[index]]))
+  const profileOfTier = new Map(plans.map((plan, index) => [plan.tier, ids[index]]))
   // A household transfer's two halves share one group id, written on two profiles.
   const groups = new Map<string, string>()
   const groupId = (key: string): string => {
@@ -3322,14 +3343,125 @@ export async function seedDemoProfiles(): Promise<void> {
     return groups.get(key)!
   }
   for (const [index, plan] of plans.entries()) {
-    await writeExamplePlan(db, claimed[index], plan, profileOfTier, groupId)
+    await writeExamplePlan(db, ids[index], plan, profileOfTier, groupId)
+  }
+  const record: ExampleSeedRecord = {
+    version: EXAMPLE_SEED_VERSION,
+    seeded_at: new Date().toISOString(),
+  }
+  await db.put('settings', { key: EXAMPLE_SEED_KEY, value: record })
+}
+
+/** The settings key of the example data's seed record. */
+export const EXAMPLE_SEED_KEY = 'example_seed'
+
+/** Which version of the seed (exampleSeed.ts) made the example profiles, and when. */
+export interface ExampleSeedRecord {
+  version: number
+  seeded_at: string
+}
+
+type ProfileRecord = { id: number; name: string; created_at?: string }
+
+/** The example profiles in this browser. */
+async function exampleProfilesIn(db: Awaited<ReturnType<typeof getDB>>): Promise<ProfileRecord[]> {
+  const profiles = (await db.getAll('profiles')) as ProfileRecord[]
+  return profiles.filter((p) => EXAMPLE_TIER_NAMES.includes(p.name))
+}
+
+/**
+ * Whether the example data is older than the seed this build makes: a record from an earlier
+ * version, or none at all (a browser seeded before the record existed). False when this browser
+ * has no example profiles.
+ */
+export async function exampleDataStale(): Promise<boolean> {
+  const db = await getDB()
+  if ((await exampleProfilesIn(db)).length === 0) return false
+  const stored = (await db.get('settings', EXAMPLE_SEED_KEY)) as
+    { value?: Partial<ExampleSeedRecord> } | undefined
+  const version = stored?.value?.version
+  return typeof version !== 'number' || version < EXAMPLE_SEED_VERSION
+}
+
+/** The stores a person can change on an example profile, as a refresh names them. */
+const EXAMPLE_EDIT_STORES: ReadonlyArray<readonly [store: string, one: string, many: string]> = [
+  ['transactions', 'transaction', 'transactions'],
+  ['accounts', 'account', 'accounts'],
+  ['bills', 'bill', 'bills'],
+  ['budgets', 'budget', 'budgets'],
+  ['goals', 'goal', 'goals'],
+  ['loans', 'loan', 'loans'],
+  ['categories', 'category', 'categories'],
+  [PEOPLE_STORE, 'person', 'people'],
+  [ANCHORS_STORE, 'balance check', 'balance checks'],
+  ['portfolioHoldings', 'holding', 'holdings'],
+  ['tags', 'tag', 'tags'],
+]
+
+/**
+ * What a refresh would lose: the rows added or changed on the example profiles since they were
+ * seeded, by kind ("3 transactions"), most first. A row counts when it was written more than a
+ * minute after its profile was made. Rows deleted from them come back with the refresh, so they
+ * are not lost.
+ */
+export async function exampleEdits(): Promise<string[]> {
+  const db = await getDB()
+  const examples = await exampleProfilesIn(db)
+  const madeAt = new Map(
+    examples.map((p) => [p.id, (p.created_at ? Date.parse(p.created_at) : 0) + 60_000])
+  )
+  const counts: Array<[number, string]> = []
+  for (const [store, one, many] of EXAMPLE_EDIT_STORES) {
+    if (!db.objectStoreNames.contains(store as never)) continue
+    const rows = (await db.getAll(store as never)) as Array<Record<string, unknown>>
+    let count = 0
+    for (const row of rows) {
+      const cutoff = madeAt.get(row.profile_id as number)
+      if (cutoff === undefined) continue
+      const stamp = (value: unknown) => (typeof value === 'string' ? Date.parse(value) || 0 : 0)
+      const written = Math.max(stamp(row.updated_at), stamp(row.created_at))
+      if (written > cutoff) count += 1
+    }
+    if (count > 0) counts.push([count, `${count} ${count === 1 ? one : many}`])
+  }
+  return counts.sort((a, b) => b[0] - a[0]).map(([, label]) => label)
+}
+
+/**
+ * Replaces the example profiles with today's seed and leaves every other profile as it is. The
+ * profile in use and the profiles in view keep pointing at the same examples, by name.
+ */
+export async function refreshExampleProfiles(): Promise<void> {
+  const db = await getDB()
+  const old = await exampleProfilesIn(db)
+  const nameOf = new Map(old.map((p) => [p.id, p.name]))
+  const currentName = nameOf.get(Number(localStorage.getItem('currentProfileId')))
+  let selected: number[] = []
+  try {
+    const parsed = JSON.parse(localStorage.getItem('selectedProfileIds') ?? '[]') as unknown
+    if (Array.isArray(parsed))
+      selected = parsed.filter((id): id is number => typeof id === 'number')
+  } catch {
+    selected = []
   }
 
-  // Set current profile to the mid-income (second) profile
-  const profiles = await db.getAll('profiles')
-  const midProfile = profiles.find((p) => p.name === 'Example Mid Income')
-  if (midProfile) {
-    localStorage.setItem('currentProfileId', String(midProfile.id))
+  if (old.length > 0) {
+    await new IndexedDBAdapter().clearProfileData(
+      old.map((p) => p.id),
+      { deleteProfiles: true }
+    )
+  }
+  const ids = (await claimExampleProfiles(db, true))!
+  await writeExampleProfiles(db, ids)
+
+  const idOfName = new Map(EXAMPLE_TIER_NAMES.map((name, index) => [name, ids[index]]))
+  if (currentName) localStorage.setItem('currentProfileId', String(idOfName.get(currentName)))
+  if (selected.length > 0) {
+    const next = selected.map((id) => {
+      const name = nameOf.get(id)
+      return name ? idOfName.get(name)! : id
+    })
+    localStorage.setItem('selectedProfileIds', JSON.stringify(next))
   }
 }
 
@@ -3429,7 +3561,10 @@ async function writeExamplePlan(
   const writes: Promise<unknown>[] = []
   const txStore = t.objectStore('transactions')
   for (const row of plan.transactions) {
-    const stamp = `${row.date}T00:00:00.000Z`
+    // Written on its day, and never later than the seed itself: a row of today, at midnight UTC,
+    // can be hours ahead of the seed east of Greenwich, and would read as edited (exampleEdits).
+    const onItsDay = `${row.date}T00:00:00.000Z`
+    const stamp = onItsDay < seededAt ? onItsDay : seededAt
     writes.push(
       txStore.add({
         description: row.description,

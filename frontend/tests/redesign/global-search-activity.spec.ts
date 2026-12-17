@@ -164,7 +164,7 @@ for (const vp of [
   test.describe(`Phone RailStrip with Example data banner + Search + Activity + Profile at ${vp.width}x${vp.height}`, () => {
     test.use({ viewport: vp, hasTouch: true, isMobile: true })
 
-    test('fits Example data CTA beside Search, Activity, and Profile on one 44 px row with zero overflow', async ({
+    test('fits the Example data button beside Search, Activity, and Profile on one 44 px row with zero overflow', async ({
       page,
     }) => {
       test.setTimeout(90_000)
@@ -179,7 +179,7 @@ for (const vp of [
       const layout = await page.evaluate(() => {
         const strip = document.querySelector('[data-rail-strip]') as HTMLElement | null
         const cta = document.querySelector(
-          '[data-test-id="example-data-cta"]'
+          '[data-test-id="example-data-toggle"]'
         ) as HTMLElement | null
         const search = document.querySelector(
           '[data-global-utility="search"]'
@@ -196,6 +196,8 @@ for (const vp of [
         const pr = profile.getBoundingClientRect()
         return {
           stripHeight: Math.round(sr.height),
+          // Every button in the strip is a 44 px target.
+          targets: [cr, br, ar, pr].map((r) => Math.round(Math.min(r.width, r.height))),
           ctaClearsSearch: cr.right <= br.left + 1,
           searchClearsActivity: br.right <= ar.left + 1,
           activityClearsProfile: ar.right <= pr.left + 1,
@@ -205,6 +207,7 @@ for (const vp of [
       })
       expect(layout).toEqual({
         stripHeight: 44,
+        targets: [44, 44, 44, 44],
         ctaClearsSearch: true,
         searchClearsActivity: true,
         activityClearsProfile: true,
