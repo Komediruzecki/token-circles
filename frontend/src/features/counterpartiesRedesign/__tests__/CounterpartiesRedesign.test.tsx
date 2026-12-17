@@ -45,6 +45,16 @@ import { ImportDataEntry } from '../../import/ImportDataEntry'
 import { createImportFlow } from '../../import/importFlow'
 import CounterpartiesRedesign from '../CounterpartiesRedesign'
 
+/**
+ * How long a wait gives the page. Its reads are mocked and answer at once, but its first draw in a
+ * file costs about half a second of CPU (360 to 570 ms measured alone, a later one 50 ms): under a
+ * full suite's load that passed vi.waitFor's 1 s default, and the wait gave up with the page still
+ * drawing. A wait ends as soon as the page is there, so a long limit costs a passing run nothing.
+ */
+const LOADED = { timeout: 10_000 }
+// Room for those waits inside a test.
+vi.setConfig({ testTimeout: 20_000 })
+
 const todayIso = () => {
   const d = new Date()
   const y = d.getFullYear()
@@ -321,7 +331,7 @@ describe('CounterpartiesRedesign', () => {
     await vi.waitFor(() => {
       expect(host.querySelector('[data-test-id="cp-kpi-strip"]')).not.toBeNull()
       expect(host.querySelector('[data-test-id="flow-meridian"]')).not.toBeNull()
-    })
+    }, LOADED)
 
     // Directional cash-flow labels; no misleading "We Owe" / "Owed to Us" debt copy
     expect(host.textContent).toContain('Two-way net')
@@ -356,7 +366,7 @@ describe('CounterpartiesRedesign', () => {
     ;(host.querySelector('[data-test-id="cp-view-shops-btn"]') as HTMLButtonElement).click()
     await vi.waitFor(() => {
       expect(host.querySelector('[data-test-id="cp-hide-small-toggle"]')).not.toBeNull()
-    })
+    }, LOADED)
     const shopsGroup = host.querySelector('[data-test-id="cp-group-shops"]')!
     expect(shopsGroup.textContent).toContain('FreshMart Market')
     expect(shopsGroup.textContent).not.toContain('Corner Bakery 04')
@@ -367,7 +377,7 @@ describe('CounterpartiesRedesign', () => {
       expect(host.querySelector('[data-test-id="cp-group-shops"]')?.textContent).toContain(
         'Corner Bakery 04'
       )
-    })
+    }, LOADED)
   })
 
   it('opens CounterpartyDetailDrawer, persists group overrides to /api/settings, and resets to auto', async () => {
@@ -375,7 +385,7 @@ describe('CounterpartiesRedesign', () => {
 
     await vi.waitFor(() => {
       expect(host.querySelector('[data-test-id="cp-row-name"]')).not.toBeNull()
-    })
+    }, LOADED)
 
     const helenaBtn = Array.from(
       host.querySelectorAll<HTMLButtonElement>('[data-test-id="cp-row-name"]')
@@ -384,7 +394,7 @@ describe('CounterpartiesRedesign', () => {
 
     await vi.waitFor(() => {
       expect(host.querySelector('[data-test-id="counterparty-detail-drawer"]')).not.toBeNull()
-    })
+    }, LOADED)
 
     expect(host.querySelector('[data-test-id="cp-drawer-title"]')?.textContent).toBe('Helena Kovac')
     expect(host.querySelectorAll('[data-test-id="cp-drawer-tx-row"]').length).toBe(2)
@@ -400,7 +410,7 @@ describe('CounterpartiesRedesign', () => {
         JSON.stringify({ 'Helena Kovac': 'orgs' })
       )
       expect(host.querySelector('[data-test-id="cp-drawer-reset-auto"]')).not.toBeNull()
-    })
+    }, LOADED)
 
     // Reset to auto removes override
     ;(host.querySelector('[data-test-id="cp-drawer-reset-auto"]') as HTMLButtonElement).click()
@@ -410,7 +420,7 @@ describe('CounterpartiesRedesign', () => {
         JSON.stringify({})
       )
       expect(host.querySelector('[data-test-id="cp-drawer-reset-auto"]')).toBeNull()
-    })
+    }, LOADED)
   })
 
   it('auto-falls back to All time when 90 days has no named counterparties', async () => {
@@ -443,7 +453,7 @@ describe('CounterpartiesRedesign', () => {
 
     await vi.waitFor(() => {
       expect(host.textContent).toContain('Archive Corp')
-    })
+    }, LOADED)
     const periodSelect = host.querySelector<HTMLSelectElement>('[data-test-id="cp-period-select"]')!
     expect(periodSelect.value).toBe('all')
   })
@@ -454,12 +464,12 @@ describe('CounterpartiesRedesign', () => {
 
     await vi.waitFor(() => {
       expect(host.querySelector('[data-test-id="cp-row-name"]')).not.toBeNull()
-    })
+    }, LOADED)
     ;(host.querySelector('[data-test-id="cp-row-name"]') as HTMLButtonElement).click()
 
     await vi.waitFor(() => {
       expect(host.querySelector('[data-test-id="counterparty-detail-drawer"]')).not.toBeNull()
-    })
+    }, LOADED)
     expect(host.querySelector('[data-test-id="cp-drawer-group-picker"]')).toBeNull()
     expect(host.querySelector('[data-test-id="cp-drawer-group-readonly"]')).not.toBeNull()
     expect(mockUpdateSetting).not.toHaveBeenCalled()
@@ -506,20 +516,20 @@ describe('ImportDataEntry pill view switcher', () => {
       expect(tabs[1]!.getAttribute('aria-selected')).toBe('true')
       expect(tabs[1]!.tabIndex).toBe(0)
       expect(tabs[0]!.tabIndex).toBe(-1)
-    })
+    }, LOADED)
 
     // End moves to Bank Imports
     tabs[1]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }))
     await vi.waitFor(() => {
       expect(tabs[3]!.getAttribute('aria-selected')).toBe('true')
       expect(tabs[3]!.tabIndex).toBe(0)
-    })
+    }, LOADED)
 
     // ArrowLeft moves to Paste CSV
     tabs[3]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }))
     await vi.waitFor(() => {
       expect(tabs[2]!.getAttribute('aria-selected')).toBe('true')
       expect(tabs[2]!.tabIndex).toBe(0)
-    })
+    }, LOADED)
   })
 })

@@ -48,6 +48,16 @@ import SearchPanel from '../SearchPanel'
 
 let dispose: (() => void) | undefined
 
+/**
+ * How long a wait gives a panel to load. Its reads are mocked and answer at once, but the first
+ * draw in a file costs CPU that a full suite's load stretched past vi.waitFor's 1 s default, and
+ * the wait gave up with the panel still loading. A wait ends as soon as the panel is there, so a
+ * long limit costs a passing run nothing.
+ */
+const LOADED = { timeout: 10_000 }
+// Room for those waits inside a test.
+vi.setConfig({ testTimeout: 20_000 })
+
 function addDaysIso(baseIso: string, delta: number): string {
   const [y, m, d] = baseIso.split('-').map(Number)
   const dt = new Date(y, m - 1, d + delta)
@@ -184,7 +194,7 @@ describe('ActivityPanel (PR 8)', () => {
     await vi.waitFor(() => {
       expect(host.querySelector('[data-test-id="activity-section-bills"]')).not.toBeNull()
       expect(host.querySelector('[data-test-id="activity-section-system"]')).not.toBeNull()
-    })
+    }, LOADED)
 
     // Kept section shows earned badges permanently; only one warm dot across two bills due within 3 days.
     expect(host.querySelector('[data-test-id="activity-item-badge:five-years"]')).not.toBeNull()
@@ -248,7 +258,7 @@ describe('SearchPanel (PR 8)', () => {
       input.value = 'trznica'
       input.dispatchEvent(new Event('input', { bubbles: true }))
       expect(host.querySelector('[data-test-id="search-result-tx:501"]')).not.toBeNull()
-    })
+    }, LOADED)
 
     // Typo tolerance finds Electricity Bill.
     input.value = 'elctricity'
