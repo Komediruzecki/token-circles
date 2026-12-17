@@ -88,24 +88,19 @@
   align-items: center;
 }
 
-.nodeCallout {
+/* A callout's place and width come from subscriptionLineLayout.ts, in pixels from the axis line. */
+.lineLabel {
   position: absolute;
-  left: 50%;
-  transform: translateX(-50%);
   display: flex;
   flex-direction: column;
   align-items: center;
   text-align: center;
-  width: 118px;
+  min-width: 0;
   pointer-events: none;
 }
 
-.nodeCalloutAbove {
-  bottom: calc(100% + 10px);
-}
-
-.nodeCalloutBelow {
-  top: calc(100% + 10px);
+.lineLabel > span {
+  max-width: 100%;
 }
 
 .calloutName {
@@ -204,6 +199,8 @@
 
 .clusterCue {
   font-size: 12px;
+  line-height: 1.25;
+  white-space: nowrap;
   color: var(--primary-text);
   font-weight: 500;
 }

@@ -1,4 +1,4 @@
-import { createMemo, createResource, createSignal, For, Show } from 'solid-js'
+import { createMemo, createResource, createSignal, For, onCleanup, Show } from 'solid-js'
 import { getCategorySvg } from '../../components/CategoryIcon'
 import { RankedBars } from '../../components/charts'
 import { TotalsOnlyNote } from '../../components/WidgetBoundary'
@@ -14,9 +14,11 @@ import { createBillEditorLauncher } from '../billsRedesign/billEditorLauncher'
 import BrandGlyph from '../BrandGlyph'
 import { matchBrand } from '../subscriptionBrands'
 import DashboardCard from './DashboardCard'
+import { layoutSubscriptionLine, LINE, nodesFit, pillWidth } from './subscriptionLineLayout'
 import styles from './SubscriptionsView.module.css'
 import type { RankedBarItem } from '../../components/charts'
 import type * as Models from '../../types/models'
+import type { LineCalloutInput, LineLayout } from './subscriptionLineLayout'
 
 export interface UnifiedRecurringItem {
   id: string
@@ -36,8 +38,10 @@ export interface DayChargeCluster {
   items: UnifiedRecurringItem[]
   total: number
   warm: boolean
-  /** Collision-adjusted percentage position along the 30-day track (6..94). */
+  /** Collision-adjusted percentage position along the 30-day track, before the axis is measured. */
   posPercent: number
+  /** The day's own place on the track in percent (10..88), which the measured layout spreads. */
+  atPercent: number
 }
 
 const money = (amount: number) => formatCurrency(amount, getLocalCurrency())
@@ -327,8 +331,103 @@ export default function SubscriptionsView(props: SubscriptionsViewProps) {
         total: groupItems.reduce((s, it) => s + it.amount, 0),
         warm,
         posPercent: spread[idx] ?? 50,
+        atPercent: rawPositions[idx] ?? 50,
       }
     })
+  })
+
+  // The desktop line is laid out in pixels along its measured axis (subscriptionLineLayout.ts),
+  // so a crowded week stacks its callouts instead of printing names over names.
+  const [axisWidth, setAxisWidth] = createSignal(0)
+  let axisObserver: ResizeObserver | undefined
+  const observeAxis = (el: HTMLDivElement) => {
+    axisObserver?.disconnect()
+    const read = () => {
+      const w = Math.floor(el.getBoundingClientRect().width)
+      if (Math.abs(w - axisWidth()) >= 1) setAxisWidth(w)
+    }
+    read()
+    if (typeof ResizeObserver !== 'undefined') {
+      axisObserver = new ResizeObserver(read)
+      axisObserver.observe(el)
+    }
+  }
+  onCleanup(() => axisObserver?.disconnect())
+
+  const fullPillText = (cluster: DayChargeCluster) =>
+    `${cluster.items.length} due · ${money(cluster.total)}`
+  // A month too crowded for every pill to show its total drops the totals from the pills; each
+  // pill's accessible label and its list still give them.
+  const compactPills = createMemo(() => {
+    const width = axisWidth()
+    if (width <= 0) return false
+    const widths = dayClusters().map((c) =>
+      c.items.length > 1 ? pillWidth(fullPillText(c)) : LINE.circle
+    )
+    return !nodesFit(width, widths)
+  })
+  const pillText = (cluster: DayChargeCluster) =>
+    compactPills() ? `${cluster.items.length} due` : fullPillText(cluster)
+
+  type LineCallout = LineCalloutInput & { date: string; kind: 'single' | 'date' | 'cue' }
+  const lineCallouts = createMemo(() =>
+    dayClusters().flatMap((cluster, idx): LineCallout[] => {
+      const prefer: 'above' | 'below' = idx % 2 === 0 ? 'above' : 'below'
+      const base = { date: cluster.date }
+      if (cluster.items.length > 1) {
+        return [
+          {
+            ...base,
+            id: `${cluster.date}:date`,
+            kind: 'date',
+            lines: [formatDate(cluster.date, 'dayMonth')],
+            prefer: 'above',
+            priority: 100 - idx,
+          },
+          {
+            ...base,
+            id: `${cluster.date}:cue`,
+            kind: 'cue',
+            lines: ['Open list'],
+            prefer: 'below',
+            priority: 10 - idx / 100,
+            optional: true,
+          },
+        ]
+      }
+      return [
+        {
+          ...base,
+          id: `${cluster.date}:single`,
+          kind: 'single',
+          lines: [
+            cluster.items[0]!.name,
+            `${dueCue(cluster.daysAhead, cluster.date)} · ${money(cluster.total)}`,
+          ],
+          prefer,
+          priority: (cluster.warm ? 200 : 100) - idx,
+        },
+      ]
+    })
+  )
+
+  const lineLayout = createMemo<LineLayout>(() => {
+    const width = axisWidth()
+    if (width <= 0) return { nodeX: {}, callouts: {}, hidden: [], above: 0, below: 0 }
+    const callouts = lineCallouts()
+    return layoutSubscriptionLine(
+      width,
+      dayClusters().map((cluster) => {
+        const multi = cluster.items.length > 1
+        return {
+          key: cluster.date,
+          at: cluster.atPercent / 100,
+          w: multi ? pillWidth(pillText(cluster)) : LINE.circle,
+          h: multi ? LINE.pillH : LINE.circle,
+          callouts: callouts.filter((c) => c.date === cluster.date),
+        }
+      })
+    )
   })
 
   const activeCluster = createMemo(
@@ -412,70 +511,52 @@ export default function SubscriptionsView(props: SubscriptionsViewProps) {
             </div>
 
             <div class={styles.timelineDesktop} data-test-id="subs-timeline-desktop">
-              <div class={styles.timelineStage}>
-                <div class={styles.timelineAxis}>
+              <div
+                class={styles.timelineStage}
+                style={{
+                  'padding-top': `${Math.max(68, lineLayout().above + 8)}px`,
+                }}
+              >
+                <div class={styles.timelineAxis} ref={observeAxis}>
                   <For each={dayClusters()}>
-                    {(cluster, idx) => {
+                    {(cluster) => {
                       const isMulti = cluster.items.length > 1
                       const isOpen = () => selectedDate() === cluster.date
-                      const above = () => idx() % 2 === 0
                       const primaryItem = () => cluster.items[0]!
                       const label = isMulti
                         ? `${cluster.items.length} charges on ${formatDate(cluster.date)}, totalling ${money(cluster.total)}`
                         : `${primaryItem().name}, ${money(cluster.total)} on ${formatDate(cluster.date)}`
+                      const left = () => {
+                        const x = lineLayout().nodeX[cluster.date]
+                        return x === undefined ? `${cluster.posPercent.toFixed(1)}%` : `${x}px`
+                      }
                       return (
-                        <div
-                          class={styles.nodeAnchor}
-                          style={{ left: `${cluster.posPercent.toFixed(1)}%` }}
-                        >
+                        <div class={styles.nodeAnchor} style={{ left: left() }}>
                           <Show
                             when={isMulti}
                             fallback={
-                              <>
-                                <div
-                                  class={styles.nodeCallout}
-                                  classList={{
-                                    [styles.nodeCalloutAbove]: above(),
-                                    [styles.nodeCalloutBelow]: !above(),
-                                  }}
-                                  aria-hidden="true"
-                                >
-                                  <span class={styles.calloutName}>{primaryItem().name}</span>
-                                  <span class={styles.calloutMeta}>
-                                    {dueCue(cluster.daysAhead, cluster.date)} ·{' '}
-                                    {money(cluster.total)}
-                                  </span>
-                                </div>
-                                <button
-                                  type="button"
-                                  class={styles.circleNode}
-                                  classList={{
-                                    [styles.circleNodeWarm]: cluster.warm,
-                                    [styles.circleNodeSelected]: isOpen(),
-                                  }}
-                                  aria-expanded={isOpen()}
-                                  aria-label={label}
-                                  data-test-id={`subs-day-${cluster.date}`}
-                                  data-warm-touch={cluster.warm ? 'true' : undefined}
-                                  onClick={() => {
-                                    setSelectedDate((cur) =>
-                                      cur === cluster.date ? null : cluster.date
-                                    )
-                                  }}
-                                >
-                                  {renderServiceGlyph(primaryItem().name)}
-                                </button>
-                              </>
+                              <button
+                                type="button"
+                                class={styles.circleNode}
+                                classList={{
+                                  [styles.circleNodeWarm]: cluster.warm,
+                                  [styles.circleNodeSelected]: isOpen(),
+                                }}
+                                aria-expanded={isOpen()}
+                                aria-label={label}
+                                title={label}
+                                data-test-id={`subs-day-${cluster.date}`}
+                                data-warm-touch={cluster.warm ? 'true' : undefined}
+                                onClick={() => {
+                                  setSelectedDate((cur) =>
+                                    cur === cluster.date ? null : cluster.date
+                                  )
+                                }}
+                              >
+                                {renderServiceGlyph(primaryItem().name)}
+                              </button>
                             }
                           >
-                            <div
-                              class={`${styles.nodeCallout} ${styles.nodeCalloutAbove}`}
-                              aria-hidden="true"
-                            >
-                              <span class={styles.calloutName}>
-                                {formatDate(cluster.date, 'dayMonth')}
-                              </span>
-                            </div>
                             <button
                               type="button"
                               class={styles.clusterNode}
@@ -490,26 +571,48 @@ export default function SubscriptionsView(props: SubscriptionsViewProps) {
                                 )
                               }}
                             >
-                              <span>
-                                {cluster.items.length} due · {money(cluster.total)}
-                              </span>
+                              <span>{pillText(cluster)}</span>
                             </button>
-                            <div
-                              class={`${styles.nodeCallout} ${styles.nodeCalloutBelow}`}
-                              aria-hidden="true"
-                            >
-                              <span class={styles.clusterCue}>
-                                {isOpen() ? 'Hide list' : 'Open list'}
-                              </span>
-                            </div>
                           </Show>
                         </div>
                       )
                     }}
                   </For>
+                  <For each={lineCallouts()}>
+                    {(c) => (
+                      <Show when={lineLayout().callouts[c.id]}>
+                        {(box) => (
+                          <div
+                            class={styles.lineLabel}
+                            style={{
+                              left: `${box().x}px`,
+                              top: `${box().y}px`,
+                              width: `${box().w}px`,
+                            }}
+                            aria-hidden="true"
+                            data-line-label={c.kind}
+                          >
+                            <span class={c.kind === 'cue' ? styles.clusterCue : styles.calloutName}>
+                              {c.kind === 'cue' && selectedDate() === c.date
+                                ? 'Hide list'
+                                : c.lines[0]}
+                            </span>
+                            <Show when={c.lines[1]}>
+                              <span class={styles.calloutMeta}>{c.lines[1]}</span>
+                            </Show>
+                          </div>
+                        )}
+                      </Show>
+                    )}
+                  </For>
                 </div>
-                <div class={styles.timelineTicks}>
-                  <For each={tickDates()}>{(d) => <span>{formatDate(d, 'dayMonth')}</span>}</For>
+                <div
+                  class={styles.timelineTicks}
+                  style={{ 'margin-top': `${Math.max(52, lineLayout().below + 6)}px` }}
+                >
+                  <For each={tickDates()}>
+                    {(d) => <span data-line-tick="">{formatDate(d, 'dayMonth')}</span>}
+                  </For>
                 </div>
               </div>
 
