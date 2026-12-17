@@ -158,7 +158,9 @@ export default defineConfig(({ command, mode }) => {
                 // hard-coded 'dist' made `vite build --outDir X` precache whatever was in dist/
                 // (nothing, or an older build's hashed files) instead of X.
                 globPatterns: [
-                  'assets/**/*.{js,css}',
+                  // The woff2 fonts too: the install fetches them (shellFontFiles in
+                  // src/shellChunks.ts), and the worker stores nothing outside this manifest.
+                  'assets/**/*.{js,css,woff2}',
                   'manifest.webmanifest',
                   'theme-init.js',
                   'favicon.svg',
@@ -170,7 +172,7 @@ export default defineConfig(({ command, mode }) => {
                 // which would mean the biggest chunk is the one asset never cached.
                 maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
                 // Hashed filenames are already their own revision.
-                dontCacheBustURLsMatching: /-[A-Za-z0-9_-]{8}\.(?:js|css)$/,
+                dontCacheBustURLsMatching: /-[A-Za-z0-9_-]{8}\.(?:js|css|woff2)$/,
               },
             }),
           ]
