@@ -404,6 +404,8 @@ export interface Bill {
   is_active?: number | boolean | null
   /** bill or subscription; none reads as bill. */
   type?: string | null
+  /** 1 or true when the bill is paid automatically. */
+  autopay?: number | boolean | null
 }
 
 // ============ SETTINGS ============
