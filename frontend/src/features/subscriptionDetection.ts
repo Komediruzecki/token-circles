@@ -17,6 +17,7 @@ import { categoryLookup } from '../../../shared/guidance/kinds'
 import { payeePatternOf } from '../../../shared/payeeText'
 import { localToday } from '../utils/period'
 import {
+  addPeriod,
   cadenceFromGapDays,
   chargeEvidence,
   commonCurrency,
@@ -30,6 +31,7 @@ import {
   parseDay,
   pickAmountCluster,
   sameAmount,
+  toIsoDate,
 } from './chargePatterns'
 import {
   filedUnderLoans,
@@ -44,7 +46,7 @@ import { CATALOG_ITEMS } from './subscriptionCatalog'
 import type { BillType } from '../../../shared/billSchema'
 import type { KindedCategory } from '../../../shared/guidance/kinds'
 import type { PayeeTexts } from '../../../shared/payeeText'
-import type { ChargeEvidence, DetectedFrequency, GroupTxn } from './chargePatterns'
+import type { ChargeEvidence, DetectedFrequency, EvidenceCharge, GroupTxn } from './chargePatterns'
 import type { BillRef, LinkedTransactions } from './scanTracking'
 import type { CatalogItem, CatalogPlan } from './subscriptionCatalog'
 
@@ -253,6 +255,24 @@ export function dueDateForRow(
   )[0]
   if (!closest) return found.suggestedDueDate
   return nextDueDate(parseDay(closest.date), frequency, todayMs)
+}
+
+/**
+ * The charge a row's bill starts from: the find's latest charge, when the row's date is one period
+ * of the row's after it, not rolled forward to today, so that charge pays the current period. The
+ * scan adds the bill due on that charge's day and links the charge to it, so the bill reads paid
+ * from the start and falls due next on the row's date. None when the latest charge is older than a
+ * period, or has no id to link.
+ */
+export function anchorChargeForRow(
+  found: Pick<DetectedSubscription, 'evidence'>,
+  rowDate: string,
+  frequency: DetectedFrequency
+): EvidenceCharge | undefined {
+  const charges = found.evidence.charges
+  const latest = charges[charges.length - 1]
+  if (latest?.id === undefined) return undefined
+  return toIsoDate(addPeriod(parseDay(latest.date), frequency)) === rowDate ? latest : undefined
 }
 
 /** Bounded Levenshtein distance (small inputs only). */

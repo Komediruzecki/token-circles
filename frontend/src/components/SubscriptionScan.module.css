@@ -488,6 +488,50 @@
   overflow-wrap: anywhere;
 }
 
+/* "Looks like your Rent bill" and its link, on their own line under the row. The button is a
+   44 px target everywhere, and the line wraps so a long bill name never pushes a 360 px row
+   sideways. */
+.lookalike {
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  min-width: 0;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--text-secondary);
+}
+
+.lookalike-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.link {
+  min-height: 44px;
+  max-width: 100%;
+  padding: 8px 14px;
+  border: 1px solid color-mix(in oklab, var(--primary) 55%, var(--border));
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.link:hover:not([aria-disabled='true']) {
+  background: var(--surface-hover);
+}
+
+.link[aria-disabled='true'] {
+  opacity: 0.55;
+  cursor: default;
+}
+
 /* A row with one charge asks for its period, on its own line under the row, as an error would be
    said there (.price-error) until it is answered. */
 .ask {

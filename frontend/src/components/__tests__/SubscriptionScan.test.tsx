@@ -21,6 +21,7 @@ import { SubscriptionScanModal, SubscriptionScanPanel } from '../SubscriptionSca
 const apiMocks = vi.hoisted(() => ({
   apiGet: vi.fn(),
   apiPost: vi.fn(),
+  apiPut: vi.fn(),
   showToast: vi.fn(),
 }))
 
@@ -43,6 +44,7 @@ function charge(description: string, amount: number, days: number) {
 beforeEach(() => {
   apiMocks.apiGet.mockReset()
   apiMocks.apiPost.mockReset()
+  apiMocks.apiPut.mockReset()
   apiMocks.showToast.mockReset()
   apiMocks.apiGet.mockImplementation(async (url: string) => {
     if (url === '/api/transactions') {
@@ -1040,5 +1042,192 @@ describe('a row whose price or period is changed', () => {
     choose(select, 'yearly')
     expect(await scan.addSelected()).toBe(3)
     expect(sent('Dropbox')).toMatchObject({ frequency: 'yearly', dueDate: '2027-07-04' })
+  })
+})
+
+describe('bills the person already has under another name', () => {
+  /** The day `days` ago, as a charge is dated. */
+  const daysAgo = (days: number) =>
+    new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10)
+
+  /** A charge with an id, `days` ago. */
+  const withId = (id: number, description: string, amount: number, days: number) => ({
+    ...charge(description, amount, days),
+    id,
+  })
+
+  /** Four monthly payments to a lettings company, the latest 5 days ago. */
+  const lettings = [95, 65, 35, 5].map((days, i) =>
+    withId(11 + i, 'BRAMBLE LETTINGS LTD', 950, days)
+  )
+
+  /** "Rent", set up with next month's date: monthly, on the day the lettings charges come. */
+  const rentBill = (fields: Record<string, unknown> = {}) => {
+    const next = new Date(`${daysAgo(5)}T00:00:00Z`)
+    next.setUTCMonth(next.getUTCMonth() + 1)
+    return {
+      id: 7,
+      name: 'Rent',
+      type: 'bill',
+      amount: 950,
+      frequency: 'monthly',
+      due_date: next.toISOString().slice(0, 10),
+      payee_pattern: null,
+      profile_id: 1,
+      is_active: 1,
+      ...fields,
+    }
+  }
+
+  function answer(replies: Record<string, unknown>) {
+    apiMocks.apiGet.mockImplementation(async (url: string) => {
+      const reply = replies[url]
+      if (reply instanceof Error) throw reply
+      return reply ?? []
+    })
+  }
+
+  async function mount(rowName: string): Promise<Exposed> {
+    let exposed: Exposed | undefined
+    host = document.createElement('div')
+    document.body.appendChild(host)
+    dispose = render(
+      () => (
+        <SubscriptionScanPanel
+          active={() => true}
+          expose={(api) => {
+            exposed = api
+          }}
+        />
+      ),
+      host
+    )
+    await vi.waitFor(() => {
+      expect(host.querySelector(`[data-name="${rowName}"]`)).not.toBeNull()
+    })
+    return exposed!
+  }
+
+  const rowOf = (name: string) => host.querySelector<HTMLElement>(`[data-name="${name}"]`)!
+  const metaOf = (name: string) =>
+    rowOf(name).querySelector('[data-test-id="sub-scan-meta"]')?.textContent ?? ''
+  const linkButton = (name: string) =>
+    rowOf(name).querySelector<HTMLButtonElement>('[data-test-id="sub-scan-link"]')
+
+  it('offers to link a find to the bill it looks like, unticked, and one tap links it', async () => {
+    answer({ '/api/transactions': lettings, '/api/bills': [rentBill()] })
+    apiMocks.apiPut.mockResolvedValue({ ok: true })
+    const scan = await mount('BRAMBLE LETTINGS LTD')
+
+    const row = rowOf('BRAMBLE LETTINGS LTD')
+    expect(
+      row.querySelector<HTMLInputElement>('[data-test-id="sub-scan-row-checkbox"]')!.checked
+    ).toBe(false)
+    expect(scan.chosenCount()).toBe(0)
+    expect(row.querySelector('[data-test-id="sub-scan-lookalike"]')?.textContent).toContain(
+      'Looks like your Rent bill'
+    )
+    expect(linkButton('BRAMBLE LETTINGS LTD')?.textContent).toBe('Link to Rent')
+
+    linkButton('BRAMBLE LETTINGS LTD')!.click()
+    await vi.waitFor(() => {
+      expect(metaOf('BRAMBLE LETTINGS LTD')).toContain('Tracked as Rent')
+    })
+    expect(apiMocks.apiPut).toHaveBeenCalledTimes(1)
+    expect(apiMocks.apiPut).toHaveBeenCalledWith(
+      '/api/bills/7',
+      { payee_pattern: 'bramble lettings' },
+      { profileId: 1 }
+    )
+    expect(apiMocks.showToast).toHaveBeenCalledWith('Linked to "Rent".', 'success')
+    expect(linkButton('BRAMBLE LETTINGS LTD')).toBeNull()
+  })
+
+  it("says the server's words when the link is refused, and its own when nothing answered", async () => {
+    answer({ '/api/transactions': lettings, '/api/bills': [rentBill()] })
+    apiMocks.apiPut.mockRejectedValueOnce(new ApiError(403, "You don't have access to that."))
+    await mount('BRAMBLE LETTINGS LTD')
+
+    linkButton('BRAMBLE LETTINGS LTD')!.click()
+    const failure = () =>
+      rowOf('BRAMBLE LETTINGS LTD').querySelector('[data-test-id="sub-scan-link-error"]')
+        ?.textContent
+    await vi.waitFor(() => {
+      expect(failure()).toBe("You don't have access to that.")
+    })
+    expect(metaOf('BRAMBLE LETTINGS LTD')).not.toContain('Tracked')
+
+    apiMocks.apiPut.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    linkButton('BRAMBLE LETTINGS LTD')!.click()
+    await vi.waitFor(() => {
+      expect(failure()).toBe("Couldn't link it. Try again.")
+    })
+  })
+
+  it('reads a find whose charge pays a bill of another name as tracked by that bill', async () => {
+    answer({
+      '/api/transactions': lettings,
+      '/api/bills': [rentBill({ id: 8, name: 'Flat', amount: 400 })],
+      '/api/bills/linked-transactions': { links: [{ bill_id: 8, transaction_id: 13 }] },
+    })
+    await mount('BRAMBLE LETTINGS LTD')
+    expect(metaOf('BRAMBLE LETTINGS LTD')).toContain('Tracked as Flat')
+    expect(linkButton('BRAMBLE LETTINGS LTD')).toBeNull()
+  })
+
+  it('scans all the same when the linked charges cannot be read', async () => {
+    answer({
+      '/api/transactions': lettings,
+      '/api/bills/linked-transactions': new ApiError(500, 'Something went wrong.'),
+    })
+    const scan = await mount('BRAMBLE LETTINGS LTD')
+    expect(metaOf('BRAMBLE LETTINGS LTD')).not.toContain('Tracked')
+    expect(scan.found()).toBe(1)
+  })
+
+  it("adds a bill with the payee's words, anchored on the latest charge, and links that charge", async () => {
+    const netflix = [95, 65, 35, 5].map((days, i) =>
+      withId(1 + i, 'NETFLIX.COM AMSTERDAM', 13.99, days)
+    )
+    // The latest charge 40 days ago: a period on from it is past, so the row's date rolls on.
+    const spotify = [100, 70, 40].map((days, i) =>
+      withId(21 + i, 'Spotify P0FF8B1C34', 10.99, days)
+    )
+    answer({ '/api/transactions': [...netflix, ...spotify] })
+    apiMocks.apiPost.mockImplementation(async (url: string, body: { name?: string }) => {
+      if (url === '/api/bills') return { id: body.name === 'Netflix' ? 31 : 32 }
+      // The matcher linked the charge before Mark paid did.
+      throw new ApiError(409, 'This bill is already paid for that date.')
+    })
+    const scan = await mount('Netflix')
+    expect(scan.chosenCount()).toBe(2)
+
+    expect(await scan.addSelected()).toBe(2)
+
+    const sentBill = (name: string) =>
+      apiMocks.apiPost.mock.calls.find(
+        ([url, body]) => url === '/api/bills' && (body as { name: string }).name === name
+      )?.[1]
+    expect(sentBill('Netflix')).toMatchObject({
+      payee_pattern: 'netflix com',
+      dueDate: daysAgo(5),
+      frequency: 'monthly',
+    })
+    expect(apiMocks.apiPost).toHaveBeenCalledWith(
+      '/api/bills/31/mark-paid',
+      { transactionId: 4 },
+      { profileId: 1 }
+    )
+    const rolled = sentBill('Spotify') as { dueDate: string; payee_pattern: string }
+    // The words every charge shares: the letters of the mandate reference they all carry too.
+    expect(rolled.payee_pattern).toBe('spotify ff')
+    expect(rolled.dueDate > localToday()).toBe(true)
+    expect(
+      apiMocks.apiPost.mock.calls.filter(([url]) => url === '/api/bills/32/mark-paid')
+    ).toEqual([])
+    // The 409 is quiet: both were added, and nothing failed.
+    expect(errorToasts()).toEqual([])
+    expect(notice()).toBe('')
+    expect(apiMocks.showToast).toHaveBeenCalledWith('2 subscriptions added', 'success')
   })
 })

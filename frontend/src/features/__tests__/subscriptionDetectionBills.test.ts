@@ -5,7 +5,7 @@
  * is that bill ("Looks like your Rent bill"). Invented payees and amounts throughout.
  */
 import { describe, expect, it } from 'vitest'
-import { detectSubscriptions } from '../subscriptionDetection'
+import { anchorChargeForRow, detectSubscriptions } from '../subscriptionDetection'
 import type { DetectableTransaction, ExistingBillLike } from '../subscriptionDetection'
 
 const TODAY = '2026-07-16'
@@ -190,5 +190,26 @@ describe('what is not proposed as the same bill', () => {
     )
     expect(findOf(found, 'EXAMPLE STORAGE').trackedBy).toEqual({ id: 7, name: 'Rent' })
     expect(findOf(found, 'BRAMBLE LETTINGS LTD').looksLike).toBeUndefined()
+  })
+})
+
+describe('the charge a new bill starts from', () => {
+  const lettings = () => findOf(detect(LETTINGS, []), 'BRAMBLE LETTINGS LTD')
+
+  it("is the latest charge when the row's date is a period after it", () => {
+    expect(lettings().suggestedDueDate).toBe('2026-08-01')
+    expect(anchorChargeForRow(lettings(), '2026-08-01', 'monthly')).toMatchObject({
+      id: 13,
+      date: '2026-07-01',
+    })
+  })
+
+  it('is none when the date rolled on past it, or the charge has no id to link', () => {
+    expect(anchorChargeForRow(lettings(), '2026-09-01', 'monthly')).toBeUndefined()
+    const unnamed = detect(
+      LETTINGS.map(({ id: _id, ...charge }) => charge),
+      []
+    ).find((f) => f.name === 'BRAMBLE LETTINGS LTD')!
+    expect(anchorChargeForRow(unnamed, '2026-08-01', 'monthly')).toBeUndefined()
   })
 })
