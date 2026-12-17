@@ -46,6 +46,15 @@
   font-weight: 500;
 }
 
+/* The editor's question under a date more than one period ahead: a warning, not a refusal. */
+.dateWarning {
+  display: block;
+  margin-top: 6px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--warning-text);
+}
+
 .tonePaid {
   color: var(--success-text);
   font-weight: 500;

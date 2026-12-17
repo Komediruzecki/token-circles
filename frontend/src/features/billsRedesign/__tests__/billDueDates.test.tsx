@@ -201,6 +201,32 @@ describe('the bill rows', () => {
   })
 })
 
+// A yearly subscription paid on its anniversary is paid for a year. Its row said only "Paid", and
+// one whose stored date was wrong read "Due in 25d" though it was paid.
+describe('a yearly subscription paid for its year', () => {
+  it('reads "Paid until" with the date its next year is due', async () => {
+    const db = await getDB()
+    await db.add(
+      'bills',
+      bill({
+        id: 4,
+        name: 'Sample Cloud',
+        amount: 89,
+        frequency: 'yearly',
+        type: 'subscription',
+        due_date: '2025-09-20',
+        last_paid_date: '2026-09-20',
+      })
+    )
+    await mountPage(4)
+
+    const text = squash(row('Sample Cloud').textContent)
+    expect(text).toContain('Paid until 20 Sep 2027')
+    expect(text).not.toContain('Due in')
+    expect(row('Sample Cloud').querySelector('[data-test-id="row-mark-paid-4"]')).toBeNull()
+  })
+})
+
 // Review M12: a count read "1 bills". The page counts in the singular for one.
 describe('the counts', () => {
   const remaining = () => squash(host.querySelector('[data-test-id="kpi-remaining"]')!.textContent)

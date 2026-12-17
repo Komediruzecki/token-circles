@@ -1,3 +1,4 @@
+import { addCalendarMonths, addDays } from '../../calendarMonths';
 import { addCategory, balanceOf, expectMoney, isoDay, listTransactions } from '../helpers';
 import { added, expectOk, scenario } from '../types';
 import type { ContractApi, Expect, Json } from '../types';
@@ -340,6 +341,34 @@ export const bills = [
       expectOk(expect, await api.post(`/api/bills/${netflix}/mark-unpaid`, {}), 'undo Netflix');
       expect((await api.get(`/api/bills/${netflix}`)).body.last_paid_date).toBeNull();
       expect(await listTransactions(api, expect)).toEqual([]);
+    }
+  ),
+
+  // A yearly bill's year runs from one anniversary to the next and opens 30 days before each, so a
+  // renewal paid 25 days early pays that anniversary: paid until the same day a year on, and a
+  // second tap records nothing. Its year was the calendar year, which a December payment left on
+  // 1 January, when Mark paid took a second year.
+  scenario(
+    'a yearly bill paid ahead of its anniversary is paid until the next one',
+    async (api, expect) => {
+      const due = addDays(isoDay(new Date()), 25);
+      const id = await bill(api, expect, {
+        name: 'Example Cloud',
+        amount: 89,
+        dueDate: due,
+        frequency: 'yearly',
+        type: 'subscription',
+      });
+      expect(await billsList(api, expect)).toContainEqual(
+        expect.objectContaining({ id, next_due_date: due, paid: false })
+      );
+
+      expectOk(expect, await api.post(`/api/bills/${id}/mark-paid`, {}), 'POST mark-paid');
+      expect(await billsList(api, expect)).toContainEqual(
+        expect.objectContaining({ id, next_due_date: addCalendarMonths(due, 12), paid: true })
+      );
+      expect((await api.post(`/api/bills/${id}/mark-paid`, {})).status).toBe(409);
+      expect(await listTransactions(api, expect)).toHaveLength(1);
     }
   ),
 

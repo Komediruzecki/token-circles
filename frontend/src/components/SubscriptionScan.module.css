@@ -487,6 +487,16 @@
   overflow-wrap: anywhere;
 }
 
+/* A row with one charge asks for its period, on its own line under the row, as an error would be
+   said there (.price-error) until it is answered. */
+.ask {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--text-secondary);
+}
+
 /* A finger and iOS Safari: a field under 16 px zooms the page when it takes focus, and the price
    field was a 64 x 20 px target inside its border. On a coarse pointer the price field, the
    period and the row's tick and name are each at least 44 px tall, their text 16 px, and the

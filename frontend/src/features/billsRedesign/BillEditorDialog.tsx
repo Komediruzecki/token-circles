@@ -16,6 +16,7 @@ import { entityVersion } from '../../core/dataVersions'
 import { activeIsReadOnly } from '../../core/profileAccess'
 import { useSheetViewport } from '../../core/visualViewport'
 import { dialogFocus } from '../../utils/dialogFocus'
+import { farDateWarning } from '../billDue'
 import { hasUndoablePayment, undoBillPayment } from '../billPayment'
 import shell from '../redesignShell/RedesignShell.module.css'
 import styles from './BillsRedesign.module.css'
@@ -78,6 +79,9 @@ export default function BillEditorDialog(props: BillEditorDialogProps) {
       setUndoing(false)
     }
   }
+  /** A date more than one period ahead is questioned under the field (billDue.ts), not refused. */
+  const dateWarning = () =>
+    farDateWarning(props.form.values.due_date, props.form.values.frequency, props.form.values.type)
 
   return (
     <>
@@ -174,6 +178,8 @@ export default function BillEditorDialog(props: BillEditorDialogProps) {
                   label="Due Date"
                   class={styles.formGroup}
                   labelClass={styles.formLabel}
+                  hint={dateWarning() ?? undefined}
+                  hintClass={styles.dateWarning}
                 >
                   {(control) => (
                     <input

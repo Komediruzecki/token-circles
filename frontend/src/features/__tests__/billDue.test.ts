@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { daysToDue, dueDateLabel, dueInWords, nextDue } from '../billDue'
+import { daysToDue, dueDateLabel, dueInWords, farDateWarning, nextDue } from '../billDue'
 
 describe('nextDue', () => {
   it('is the date the runtimes say the bill falls due next', () => {
@@ -47,5 +47,46 @@ describe('dueDateLabel', () => {
 
   it('gives back what it cannot read', () => {
     expect(dueDateLabel('soon')).toBe('soon')
+  })
+})
+
+// The audit's monthly row: its first date's year moved on by one, so the bill read "Due in 255
+// days", and the editor took a monthly bill 8 months out without a word.
+describe('farDateWarning', () => {
+  const today = '2026-12-17'
+
+  it('asks about the year when a date is months beyond one period', () => {
+    expect(farDateWarning('2027-08-17', 'monthly', 'bill', today)).toBe(
+      "That's 8 months away, and this bill is monthly. Is the year right?"
+    )
+    expect(farDateWarning('2028-02-20', 'yearly', 'subscription', today)).toBe(
+      "That's 14 months away, and this subscription is yearly. Is the year right?"
+    )
+  })
+
+  it('asks about the date when it is nearer, in weeks or days', () => {
+    expect(farDateWarning('2027-01-28', 'monthly', 'bill', today)).toBe(
+      "That's 6 weeks away, and this bill is monthly. Is the date right?"
+    )
+    expect(farDateWarning('2026-12-27', 'weekly', 'bill', today)).toBe(
+      "That's 10 days away, and this bill is weekly. Is the date right?"
+    )
+    expect(farDateWarning('2027-03-20', 'monthly', 'bill', today)).toBe(
+      "That's 3 months away, and this bill is monthly. Is the date right?"
+    )
+  })
+
+  it('says nothing about a date within one period, or one in the past', () => {
+    expect(farDateWarning('2027-01-17', 'monthly', 'bill', today)).toBeNull()
+    expect(farDateWarning('2027-12-17', 'yearly', 'bill', today)).toBeNull()
+    expect(farDateWarning('2026-12-31', 'biweekly', 'bill', today)).toBeNull()
+    expect(farDateWarning('2026-04-02', 'monthly', 'bill', today)).toBeNull()
+    expect(farDateWarning('', 'monthly', 'bill', today)).toBeNull()
+  })
+
+  it('counts years past two', () => {
+    expect(farDateWarning('2029-06-01', 'yearly', 'bill', today)).toBe(
+      "That's 2 years away, and this bill is yearly. Is the year right?"
+    )
   })
 })

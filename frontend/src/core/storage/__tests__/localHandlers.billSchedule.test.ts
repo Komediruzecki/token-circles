@@ -289,6 +289,63 @@ describe('a weekly bill', () => {
   })
 })
 
+// The row from the audit: yearly, a first due date 25 days out, marked paid on 17 December. Its year
+// was the calendar year, so on 2 January it read unpaid and due in 9 days and took a second
+// payment, and on 12 January it read one day overdue.
+describe('a yearly bill', () => {
+  it('stays paid for its year past 1 January, and takes no second payment', async () => {
+    on('2026-12-17')
+    const id = await bill('Example Cloud', {
+      dueDate: '2027-01-11',
+      frequency: 'yearly',
+      amount: 89,
+    })
+    expect((await upcoming())[0]).toMatchObject({
+      next_due_date: '2027-01-11',
+      days_until: 25,
+      paid: false,
+    })
+    expect(await dashboard()).toEqual([
+      { name: 'Example Cloud', next_due_date: '2027-01-11', days_until: 25 },
+    ])
+    expect((await send('POST', `/api/bills/${id}/mark-paid`)).status).toBe(200)
+    expect((await upcoming())[0]).toMatchObject({ next_due_date: '2028-01-11', paid: true })
+    expect(await dashboard()).toEqual([])
+
+    for (const day of ['2027-01-02', '2027-01-12']) {
+      on(day)
+      expect((await upcoming())[0], day).toMatchObject({
+        next_due_date: '2028-01-11',
+        is_overdue: false,
+        paid: true,
+      })
+      expect((await send('POST', `/api/bills/${id}/mark-paid`)).status, day).toBe(409)
+    }
+    expect((await (await getDB()).get('accounts', GIRO))?.balance).toBe(911)
+  })
+
+  it('opens its next year 30 days before the anniversary', async () => {
+    on('2026-11-20')
+    const id = await bill('Example Insurance', {
+      dueDate: '2026-11-20',
+      frequency: 'yearly',
+      amount: 300,
+    })
+    expect((await send('POST', `/api/bills/${id}/mark-paid`)).status).toBe(200)
+    on('2027-10-20')
+    expect((await upcoming())[0]).toMatchObject({ next_due_date: '2027-11-20', paid: true })
+    expect((await send('POST', `/api/bills/${id}/mark-paid`)).status).toBe(409)
+    on('2027-10-21')
+    expect((await upcoming())[0]).toMatchObject({
+      next_due_date: '2027-11-20',
+      days_until: 30,
+      paid: false,
+    })
+    expect((await send('POST', `/api/bills/${id}/mark-paid`)).status).toBe(200)
+    expect((await upcoming())[0]).toMatchObject({ next_due_date: '2028-11-20', paid: true })
+  })
+})
+
 describe('a bill stored as daily', () => {
   // The Bills dialog no longer offers daily, but local-first stored it before it checked, and the
   // Worker took any frequency. Read as monthly, such a bill fell due once a month.

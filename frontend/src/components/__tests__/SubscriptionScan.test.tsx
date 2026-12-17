@@ -965,3 +965,80 @@ describe('the charges behind a find', () => {
     expect(host.querySelectorAll('[data-test-id="sub-scan-evidence-charge"]')).toHaveLength(3)
   })
 })
+
+// The audit's yearly row: a yearly renewal, a store purchase and a small charge under one brand, so
+// the scan guessed monthly from the latest charge. Set to yearly at the renewal's price, the row
+// still sent the monthly guess's date, and the bill read due in 25 days.
+describe('a row whose price or period is changed', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-07-16T12:00:00Z'))
+    apiMocks.apiPost.mockResolvedValue({ id: 1 })
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  /** The charges from the tests above, and `extra` with them. */
+  function withCharges(...extra: ReturnType<typeof charge>[]) {
+    apiMocks.apiGet.mockImplementation(async (url: string) => {
+      if (url !== '/api/transactions') return []
+      return [
+        ...[95, 65, 35, 5].map((days) => charge('NETFLIX.COM AMSTERDAM', 13.99, days)),
+        ...[95, 65, 35, 5].map((days) => charge('Spotify P0FF8B1C34', 10.99, days)),
+        ...extra,
+      ]
+    })
+  }
+
+  const control = (name: string, test: string) =>
+    host.querySelector<HTMLElement>(`[data-name="${name}"] [data-test-id="${test}"]`)!
+  const period = (name: string) => control(name, 'sub-scan-frequency') as HTMLSelectElement
+
+  const sent = (name: string) =>
+    apiMocks.apiPost.mock.calls
+      .map(([, body]) => body as { name: string; dueDate: string; frequency: string })
+      .find((body) => body.name === name)
+
+  function choose(select: HTMLSelectElement, value: string) {
+    select.value = value
+    select.dispatchEvent(new Event('change', { bubbles: true }))
+  }
+
+  it('adds with the date of the charge closest to its price, a period of the row on', async () => {
+    // The renewal on 20 May, a purchase on 19 June, the latest charge on 10 July.
+    withCharges(
+      charge('DROPBOX RENEWAL', 119.88, 57),
+      charge('DROPBOX', 3.5, 27),
+      charge('DROPBOX', 7.25, 6)
+    )
+    const scan = await mountScan()
+    control('Dropbox', 'sub-scan-row-checkbox').click()
+    type(price('Dropbox'), '119.88')
+    choose(period('Dropbox'), 'yearly')
+
+    expect(await scan.addSelected()).toBe(3)
+    expect(sent('Dropbox')).toMatchObject({ frequency: 'yearly', dueDate: '2027-05-20' })
+    // A row left as found keeps the date the scan worked out.
+    expect(sent('Netflix')).toMatchObject({ frequency: 'monthly', dueDate: '2026-08-11' })
+  })
+
+  it('asks whether a find with one charge is monthly or yearly, and adds nothing until told', async () => {
+    withCharges(charge('DROPBOX', 119.88, 12))
+    const scan = await mountScan()
+    const select = period('Dropbox')
+    expect(select.value).toBe('')
+    expect(describedBy(select)).toBe('One charge so far. Monthly or yearly?')
+
+    control('Dropbox', 'sub-scan-row-checkbox').click()
+    expect(await scan.addSelected()).toBe(0)
+    expect(apiMocks.apiPost).not.toHaveBeenCalled()
+    expect(select.getAttribute('aria-invalid')).toBe('true')
+    expect(document.activeElement).toBe(select)
+
+    choose(select, 'yearly')
+    expect(await scan.addSelected()).toBe(3)
+    expect(sent('Dropbox')).toMatchObject({ frequency: 'yearly', dueDate: '2027-07-04' })
+  })
+})

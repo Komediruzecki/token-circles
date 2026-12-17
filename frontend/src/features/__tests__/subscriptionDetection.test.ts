@@ -4,6 +4,7 @@ import { CATALOG_ITEMS } from '../subscriptionCatalog'
 import {
   cadenceFromGapDays,
   detectSubscriptions,
+  dueDateForRow,
   editDistance,
   matchMerchant,
   MERCHANT_KEYS,
@@ -540,5 +541,44 @@ describe('an old steady price does not win', () => {
       txn('SPOTIFY', 15.99, '2026-07-10'),
     ])
     expect(found.amount).toBeCloseTo(15.99, 2)
+  })
+})
+
+// The audit's yearly row: the scan put a yearly renewal, store purchases and a small monthly charge
+// under one brand, guessed monthly, and worked the date out from the latest charge. Set to yearly
+// at the renewal's price, the row still added the monthly guess's date, 25 days out.
+describe('the date a row adds with', () => {
+  const renewal = txn('DROPBOX RENEWAL', 119.88, '2026-05-20')
+  const found = detect([
+    renewal,
+    txn('DROPBOX', 3.5, '2026-06-19'),
+    txn('DROPBOX', 7.25, '2026-07-10'),
+  ])[0]!
+  const today = Date.parse(`${TODAY}T00:00:00Z`)
+
+  it('is the one the scan worked out while the price and period are as found', () => {
+    expect(found).toMatchObject({
+      frequency: 'monthly',
+      amount: 7.25,
+      suggestedDueDate: '2026-08-10',
+    })
+    expect(dueDateForRow(found, 7.25, 'monthly', today)).toBe('2026-08-10')
+  })
+
+  it('follows the charge closest to the price, a period of the row on', () => {
+    expect(dueDateForRow(found, 119.88, 'yearly', today)).toBe('2027-05-20')
+    // A price between two charges goes by the nearer one, and a period changed alone by the price.
+    expect(dueDateForRow(found, 4, 'monthly', today)).toBe('2026-07-19')
+    expect(dueDateForRow(found, 7.25, 'weekly', today)).toBe('2026-07-17')
+  })
+
+  it('is never before today', () => {
+    // The renewal plus a month is long past: whole months on, to the first date from today.
+    expect(dueDateForRow(found, 119.88, 'monthly', today)).toBe('2026-07-20')
+  })
+
+  it('goes by the latest of two charges at the same distance from the price', () => {
+    const twice = detect([txn('DROPBOX', 10, '2026-05-10'), txn('DROPBOX', 14, '2026-06-12')])[0]!
+    expect(dueDateForRow(twice, 12, 'yearly', today)).toBe('2027-06-12')
   })
 })
