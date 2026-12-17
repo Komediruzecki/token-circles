@@ -60,7 +60,7 @@ import { spotlightActive, spotlightStep, tourSteps } from '../../core/spotlightS
 import { stickyPeriodBar } from '../../core/uiPrefs'
 import { useSheetViewport } from '../../core/visualViewport'
 import { dialogFocus } from '../../utils/dialogFocus'
-import { localToday, stepLabel, toYYYYMM } from '../../utils/period'
+import { localToday, monthIn, shift, stepLabel, toYYYYMM } from '../../utils/period'
 import { createBudgetForm } from '../budgetForm'
 import { fromSpendingToast } from '../budgetToasts'
 import { copyLastMonthToast } from '../copyLastMonth'
@@ -140,7 +140,16 @@ function currencySymbol(): string {
 
 export default function BudgetsRedesign() {
   const state = useAppState()
-  const { period, step, helpers } = usePeriod()
+  const { period, setPeriod, helpers } = usePeriod()
+  // Budgets are monthly. A year or a range carried over from another page opens on one month of
+  // it (monthIn): the month that is today, else its last. It used to open on the month the period
+  // starts in, January under a "2025" label. The arrows step months from there.
+  const budgetPeriod = () => monthIn(period())
+  const carriedFrom = () => (period().mode === 'month' ? null : helpers.label(period()))
+  const budgetLabel = () => helpers.label(budgetPeriod())
+  const step = (dir: -1 | 1) => {
+    setPeriod(shift(budgetPeriod(), dir))
+  }
   let headerRef: HTMLDivElement | undefined
   const stuck = useStickyHeader(() => headerRef, stickyPeriodBar)
   const tabRefs: Partial<Record<BudgetsTab, HTMLButtonElement>> = {}
@@ -149,7 +158,7 @@ export default function BudgetsRedesign() {
   const mobileRowRefs: Partial<Record<number, HTMLDivElement>> = {}
   const mobileInputRefs: Partial<Record<number, HTMLInputElement>> = {}
 
-  const month = () => toYYYYMM(period())
+  const month = () => toYYYYMM(budgetPeriod())
   const budgetsShown = usePageActive('budgets')
   const [tab, setTab] = createSignal<BudgetsTab>('allocations')
 
@@ -375,7 +384,7 @@ export default function BudgetsRedesign() {
   const paceLead = createMemo(() =>
     paceLeadOf(budgetedRows(), effectiveAllocated, {
       hasAnyBudget: hasAnyBudget(),
-      monthLabel: helpers.label(period()),
+      monthLabel: budgetLabel(),
       money: wholeMoney,
     })
   )
@@ -456,7 +465,7 @@ export default function BudgetsRedesign() {
     try {
       await apiPost(`/api/budgets/allocate?month=${encodeURIComponent(month())}`, check.value)
       showToast(
-        `Set ${row.category_name} budget for ${helpers.label(period())} to ${formatCurrency(cents, getLocalCurrency())}.`,
+        `Set ${row.category_name} budget for ${budgetLabel()} to ${formatCurrency(cents, getLocalCurrency())}.`,
         'success'
       )
       return true
@@ -527,7 +536,7 @@ export default function BudgetsRedesign() {
         year,
         month: mon,
       })
-      const toast = fromSpendingToast(res, prevLong, helpers.label(period()))
+      const toast = fromSpendingToast(res, prevLong, budgetLabel())
       showToast(toast.text, toast.kind)
     } catch (err) {
       showToast(plainMessage(err, "Couldn't build budgets from spending."), 'error')
@@ -587,7 +596,7 @@ export default function BudgetsRedesign() {
 
   const adherenceSeries = createMemo(() =>
     adherenceSeriesOf(improvements(), {
-      label: helpers.label(period()),
+      label: budgetLabel(),
       pct: orbitStats().pct,
     })
   )
@@ -691,7 +700,7 @@ export default function BudgetsRedesign() {
             <button
               type="button"
               class={`${shell.periodStep} ${styles.headerPeriodStep}`}
-              aria-label={stepLabel(period(), -1)}
+              aria-label={stepLabel(budgetPeriod(), -1)}
               data-test-id="period-prev"
               onClick={() => {
                 step(-1)
@@ -718,12 +727,12 @@ export default function BudgetsRedesign() {
                 setOrbitPickerOpen(true)
               }}
             >
-              {helpers.label(period())}
+              {budgetLabel()}
             </button>
             <button
               type="button"
               class={`${shell.periodStep} ${styles.headerPeriodStep}`}
-              aria-label={stepLabel(period(), 1)}
+              aria-label={stepLabel(budgetPeriod(), 1)}
               data-test-id="period-next"
               onClick={() => {
                 step(1)
@@ -813,6 +822,13 @@ export default function BudgetsRedesign() {
             <GlobalHeaderActions page="budgets" />
           </div>
         </header>
+        <Show when={carriedFrom()}>
+          {(from) => (
+            <p class={styles.carriedNote} data-test-id="budgets-month-note">
+              Budgets are monthly, so {from()} opens on {budgetLabel()}.
+            </p>
+          )}
+        </Show>
       </div>
 
       <Show
@@ -836,7 +852,7 @@ export default function BudgetsRedesign() {
                   data-test-id="budgets-load-error"
                 >
                   <span>
-                    <strong>Couldn't load your budgets for {helpers.label(period())}.</strong>{' '}
+                    <strong>Couldn't load your budgets for {budgetLabel()}.</strong>{' '}
                     {/* The shared sentence for a server error says "This didn't load" again. */}
                     {failureFollowUp(failure())}
                   </span>
@@ -867,7 +883,7 @@ export default function BudgetsRedesign() {
                 data-tour="budgets-allocations"
                 data-tour-empty="true"
               >
-                <h2 class={shell.emptyTitle}>No budgets set for {helpers.label(period())}</h2>
+                <h2 class={shell.emptyTitle}>No budgets set for {budgetLabel()}</h2>
                 <p class={shell.emptyCopy}>
                   Assign monthly limits to your expense categories, copy last month, or generate a
                   starter plan from recent spending.
@@ -1825,7 +1841,7 @@ export default function BudgetsRedesign() {
                         when={forecastRows().length > 0}
                         fallback={
                           <p class={shell.cardDesc}>
-                            No spending or budget limits recorded for {helpers.label(period())} yet.
+                            No spending or budget limits recorded for {budgetLabel()} yet.
                           </p>
                         }
                       >
@@ -1955,11 +1971,7 @@ export default function BudgetsRedesign() {
                 )}
               </Field>
 
-              <Field
-                form={allocateForm}
-                name="amount"
-                label={`Monthly limit (${helpers.label(period())})`}
-              >
+              <Field form={allocateForm} name="amount" label={`Monthly limit (${budgetLabel()})`}>
                 {(control) => (
                   <input
                     {...control}
@@ -2051,7 +2063,7 @@ export default function BudgetsRedesign() {
               </div>
 
               <p class={styles.sheetSummary}>
-                Spent {formatCurrency(row().spent, getLocalCurrency())} in {helpers.label(period())}
+                Spent {formatCurrency(row().spent, getLocalCurrency())} in {budgetLabel()}
               </p>
 
               <form

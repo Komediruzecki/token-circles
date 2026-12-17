@@ -1,4 +1,4 @@
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import type { AppEnv } from '../index';
 import { requireAuth } from '../auth';
 import { getDetailProfileIds, getSummaryProfileIds } from '../profile';
@@ -465,6 +465,15 @@ dashboardRoutes.get('/api/dashboard/summary', requireAuth, async (c) => {
   });
 });
 
+/** A `from`/`to` pair of ISO dates in the query, in order; null when either is missing or junk. */
+function chartWindowFromRequest(c: Context<AppEnv>): { from: string; to: string } | null {
+  const from = c.req.query('from') ?? '';
+  const to = c.req.query('to') ?? '';
+  const iso = /^\d{4}-\d{2}-\d{2}$/;
+  if (!iso.test(from) || !iso.test(to) || from > to) return null;
+  return { from, to };
+}
+
 // ── GET /api/dashboard/charts ─────────────────────────────────────────────────
 dashboardRoutes.get('/api/dashboard/charts', requireAuth, async (c) => {
   const pids = await getSummaryProfileIds(c);
@@ -482,8 +491,11 @@ dashboardRoutes.get('/api/dashboard/charts', requireAuth, async (c) => {
     endDate.getMonth() - parseInt(String(months)) + 1,
     1
   );
-  const startStr = startDate.toISOString().split('T')[0];
-  const endStr = endDate.toISOString().split('T')[0];
+  // The period a chart shows (the Dashboard's chartWindow) replaces the months up to today: with
+  // 2025 picked, the bars are 2025's.
+  const window = chartWindowFromRequest(c);
+  const startStr = window?.from ?? startDate.toISOString().split('T')[0];
+  const endStr = window?.to ?? endDate.toISOString().split('T')[0];
 
   const netT = internalTransferNettingSql('t', pids);
   const byCategory = await db.all(

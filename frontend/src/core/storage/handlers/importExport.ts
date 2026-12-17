@@ -534,8 +534,14 @@ export async function dashboardCharts(query: URLSearchParams): Promise<Response>
     // ended yesterday for the first hours of every day and began on the last day of the month
     // before (local midnight on the 1st is still the day before in UTC); west of UTC it ran into
     // tomorrow every evening.
-    const startStr = localToday(startDate)
-    const endStr = localToday(endDate)
+    // The period a chart shows (the Dashboard's chartWindow) replaces the months up to today, as on
+    // the Worker: with 2025 picked, the bars are 2025's.
+    const iso = /^\d{4}-\d{2}-\d{2}$/
+    const from = query.get('from') ?? ''
+    const to = query.get('to') ?? ''
+    const window = iso.test(from) && iso.test(to) && from <= to ? { from, to } : null
+    const startStr = window?.from ?? localToday(startDate)
+    const endStr = window?.to ?? localToday(endDate)
 
     const tagId = tagIdFromQuery(query)
     const allTxns = await filterTransactionsByTag(

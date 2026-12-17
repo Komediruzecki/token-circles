@@ -979,10 +979,16 @@ export class ApiClient {
   async getDashboardCharts(
     months?: number,
     includeExcluded?: boolean,
-    tagId?: number | null
+    tagId?: number | null,
+    /** The dates the monthly bars cover (chartWindow); without them, `months` up to today. */
+    window?: { from: string; to: string }
   ): Promise<Models.DashboardChartsResponse> {
     const qs = new URLSearchParams()
     if (months) qs.set('months', String(months))
+    if (window) {
+      qs.set('from', window.from)
+      qs.set('to', window.to)
+    }
     if (includeExcluded) qs.set('include_excluded', '1')
     if (tagId) qs.set('tagId', String(tagId))
     const params = qs.toString() ? `?${qs.toString()}` : ''

@@ -134,6 +134,22 @@ describe('localHandlers - dashboard', () => {
     expect(data.cashFlow).toBeInstanceOf(Array)
   })
 
+  it('charts the window it is asked for, and ignores one that is not two dates in order', async () => {
+    // From the 12th: the expense on the 15th counts, those on the 10th and 11th do not.
+    const lateMay = await (
+      await dashboardCharts(new URLSearchParams({ from: '2026-05-12', to: '2026-05-31' }))
+    ).json()
+    expect(lateMay.monthly).toEqual([{ month: '2026-05', income: 0, expense: 150 }])
+    const before = await (
+      await dashboardCharts(new URLSearchParams({ from: '2025-01-01', to: '2025-12-31' }))
+    ).json()
+    expect(before.monthly).toEqual([])
+    const junk = await (
+      await dashboardCharts(new URLSearchParams({ from: '2026-05-31', to: '2026-05-01' }))
+    ).json()
+    expect(junk.monthly).toBeInstanceOf(Array)
+  })
+
   it('gets net worth', async () => {
     const res = await dashboardNetWorth()
     expect(res.status).toBe(200)

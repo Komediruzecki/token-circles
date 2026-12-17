@@ -1284,3 +1284,10 @@
   min-height: 44px;
   min-width: 44px;
 }
+
+/* A year or range carried over from another page opens on one month: the line under the header. */
+.carriedNote {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--text-secondary);
+}

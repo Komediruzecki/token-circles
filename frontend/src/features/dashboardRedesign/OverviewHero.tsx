@@ -208,8 +208,13 @@ export default function OverviewHero(props: OverviewHeroProps) {
             animateDraw={shouldDraw()}
             height={240}
             testId="overview-hero-line"
-            onPointTrace={(pt) => {
-              props.onMonthTrace('networth', pt.tooltipTitle ?? pt.label, pt.value)
+            onPointTrace={(pt, idx) => {
+              props.onMonthTrace(
+                'networth',
+                pt.tooltipTitle ?? pt.label,
+                pt.value,
+                props.monthlyData?.netWorthMonths?.slice(-12)[idx]
+              )
             }}
           />
         </Show>

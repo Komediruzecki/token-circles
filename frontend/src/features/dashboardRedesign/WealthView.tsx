@@ -33,7 +33,8 @@ export interface WealthViewProps {
   loadingCharts: boolean
   chartsError: string | null
   onRetryCharts: () => void
-  onTraceNetWorth: () => void
+  /** Open the net worth drawer: for a tapped point's month, or (no point) for today. */
+  onTraceNetWorth: (point?: { label: string; value: number; index: number }) => void
   guidance: GuidanceView | null
   profile: string | null
 }
@@ -200,7 +201,9 @@ export default function WealthView(props: WealthViewProps) {
           includeZero={false}
           height={240}
           testId="wealth-networth-line"
-          onPointTrace={props.onTraceNetWorth}
+          onPointTrace={(pt, index) => {
+            props.onTraceNetWorth({ label: pt.tooltipTitle ?? pt.label, value: pt.value, index })
+          }}
         />
         <Show when={peopleLoansLine()}>
           {(open) => (
