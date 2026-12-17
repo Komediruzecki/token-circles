@@ -21,11 +21,9 @@ import {
   onMount,
   Show,
 } from 'solid-js'
-import { Field, FormNotice, SubmitButton } from '../../components/form'
 import { GlobalHeaderActions } from '../../components/GlobalUtility/GlobalHeaderActions'
 import SubscriptionCatalogModal from '../../components/SubscriptionCatalogModal'
 import { SubscriptionScanModal } from '../../components/SubscriptionScan'
-import ToggleField from '../../components/ToggleField'
 import { Writable } from '../../components/WriteGate'
 import {
   apiDelete,
@@ -48,14 +46,13 @@ import { gatedSource } from '../../core/pageVisibility'
 import { activeIsReadOnly } from '../../core/profileAccess'
 import { frequencySuffix } from '../../core/subscriptionMath'
 import { stickyPeriodBar } from '../../core/uiPrefs'
-import { useSheetViewport } from '../../core/visualViewport'
-import { dialogFocus } from '../../utils/dialogFocus'
 import { localToday } from '../../utils/period'
 import { daysToDue, dueDateLabel, nextDue } from '../billDue'
 import { createBillForm } from '../billForm'
 import { createCategoryForm } from '../categoryForm'
 import shell from '../redesignShell/RedesignShell.module.css'
 import { useStickyHeader } from '../redesignShell/useStickyHeader'
+import BillEditorDialog from './BillEditorDialog'
 import styles from './BillsRedesign.module.css'
 import {
   clusterRecurringItems,
@@ -70,7 +67,6 @@ import RecurringDetailDrawer from './RecurringDetailDrawer'
 import RecurringIconTile from './RecurringIconTile'
 import RecurringOrbit, { wholeMoney } from './RecurringOrbit'
 import type { BillKind } from '../billForm'
-import type { CategoryFormValues } from '../categoryForm'
 import type { RecurringRecord } from './clusterRecurringItems'
 
 type BillsTab = 'overview' | 'subscriptions' | 'bills' | 'calendar'
@@ -126,8 +122,6 @@ export default function BillsRedesign() {
   const [showCategoryModal, setShowCategoryModal] = createSignal(false)
   const [editingBill, setEditingBill] = createSignal<RecurringRecord | null>(null)
   const [markingPaid, setMarkingPaid] = createSignal<Set<number>>(new Set())
-
-  useSheetViewport(() => showAddModal() || showCategoryModal())
 
   const [billsResource, { refetch: refetchBills, mutate: mutateBills }] = createResource(
     gatedSource('bills', () =>
@@ -1062,338 +1056,17 @@ export default function BillsRedesign() {
         )}
       </Show>
 
-      {/* Add / Edit Bill or Subscription Modal (exact field & validation parity via createBillForm) */}
-      <Show when={showAddModal()}>
-        <div
-          class={shell.modalOverlay}
-          onClick={(e) => {
-            if (e.target === e.currentTarget) closeBillModal()
-          }}
-        >
-          <div
-            ref={(el) => {
-              dialogFocus(el, { onEscape: closeBillModal })
-            }}
-            class={shell.modal}
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="bill-modal-heading"
-            data-test-id="bill-modal"
-            onClick={(e) => {
-              e.stopPropagation()
-            }}
-          >
-            <div class={shell.modalHeader}>
-              <h2 id="bill-modal-heading" class={shell.modalTitle} data-test-id="bill-modal-title">
-                {editingBill() ? 'Edit' : 'Add'}{' '}
-                {billForm.values.type === 'subscription' ? 'Subscription' : 'Bill'}
-              </h2>
-              <button
-                type="button"
-                class={shell.modalClose}
-                aria-label="Close bill dialog"
-                onClick={closeBillModal}
-              >
-                <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
-                  <path
-                    d="M6 6l12 12M18 6L6 18"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                  />
-                </svg>
-              </button>
-            </div>
-            <form class={shell.formGrid} {...billForm.attrs}>
-              <FormNotice form={billForm} testId="bill-form-notice" />
-              <Field
-                form={billForm}
-                name="name"
-                label="Name"
-                class={styles.formGroup}
-                labelClass={styles.formLabel}
-              >
-                {(control) => (
-                  <input
-                    {...control}
-                    type="text"
-                    class={shell.textInput}
-                    data-test-id="bill-form-name"
-                    placeholder="e.g., Rent, Electricity, Spotify"
-                    value={billForm.values.name}
-                    onInput={(e) => billForm.set('name', e.currentTarget.value)}
-                    required
-                  />
-                )}
-              </Field>
-              <div class={shell.formTwoCol}>
-                <Field
-                  form={billForm}
-                  name="amount"
-                  label="Amount"
-                  class={styles.formGroup}
-                  labelClass={styles.formLabel}
-                >
-                  {(control) => (
-                    <input
-                      {...control}
-                      type="text"
-                      inputMode="decimal"
-                      class={shell.textInput}
-                      data-test-id="bill-form-amount"
-                      placeholder="50.00"
-                      value={billForm.values.amount}
-                      onInput={(e) => billForm.set('amount', e.currentTarget.value)}
-                      required
-                    />
-                  )}
-                </Field>
-                <Field
-                  form={billForm}
-                  name="due_date"
-                  label="Due Date"
-                  class={styles.formGroup}
-                  labelClass={styles.formLabel}
-                >
-                  {(control) => (
-                    <input
-                      {...control}
-                      type="date"
-                      class={shell.textInput}
-                      data-test-id="bill-form-date"
-                      value={billForm.values.due_date}
-                      onInput={(e) => billForm.set('due_date', e.currentTarget.value)}
-                      required
-                    />
-                  )}
-                </Field>
-              </div>
-              <Field
-                form={billForm}
-                name="category_id"
-                label="Category"
-                class={styles.formGroup}
-                labelClass={styles.formLabel}
-              >
-                {(control) => (
-                  <>
-                    <select
-                      {...control}
-                      class={`${shell.ctrlSelect} ${styles.formSelect}`}
-                      data-test-id="bill-form-category"
-                      value={billForm.values.category_id}
-                      onInput={(e) => billForm.set('category_id', e.currentTarget.value)}
-                    >
-                      <option value="">No category</option>
-                      <For each={categoryOptions()}>
-                        {(cat) => (
-                          <option
-                            value={String(cat.id)}
-                            selected={String(cat.id) === billForm.values.category_id}
-                          >
-                            {cat.name}
-                          </option>
-                        )}
-                      </For>
-                    </select>
-                    <button type="button" class={shell.inlineLink} onClick={openCategoryModal}>
-                      + Add category
-                    </button>
-                  </>
-                )}
-              </Field>
-              <div class={shell.formTwoCol}>
-                <Field
-                  form={billForm}
-                  name="frequency"
-                  label="Frequency"
-                  class={styles.formGroup}
-                  labelClass={styles.formLabel}
-                >
-                  {(control) => (
-                    <select
-                      {...control}
-                      class={`${shell.ctrlSelect} ${styles.formSelect}`}
-                      data-test-id="bill-form-frequency"
-                      value={billForm.values.frequency}
-                      onInput={(e) => billForm.set('frequency', e.currentTarget.value)}
-                    >
-                      <option value="monthly">Monthly</option>
-                      <option value="weekly">Weekly</option>
-                      <option value="biweekly">Biweekly</option>
-                      <option value="yearly">Yearly</option>
-                    </select>
-                  )}
-                </Field>
-                <Field
-                  form={billForm}
-                  name="type"
-                  label="Type"
-                  class={styles.formGroup}
-                  labelClass={styles.formLabel}
-                >
-                  {(control) => (
-                    <select
-                      {...control}
-                      class={`${shell.ctrlSelect} ${styles.formSelect}`}
-                      data-test-id="bill-form-type"
-                      value={billForm.values.type}
-                      onInput={(e) => billForm.set('type', e.currentTarget.value as BillKind)}
-                    >
-                      <option value="bill">Regular Bill</option>
-                      <option value="subscription">Subscription</option>
-                    </select>
-                  )}
-                </Field>
-              </div>
-              <div class={styles.formGroup}>
-                <ToggleField
-                  title="Autopay"
-                  description="Indicate that this charge is paid automatically."
-                  checked={() => billForm.values.autopay}
-                  onChange={(v) => billForm.set('autopay', v)}
-                />
-              </div>
-              <div class={shell.modalFooter}>
-                <button type="button" class={shell.btnSecondary} onClick={closeBillModal}>
-                  Cancel
-                </button>
-                <SubmitButton
-                  class={shell.btnPrimary}
-                  data-test-id="bill-form-submit"
-                  busy={billForm.submitting()}
-                  busyLabel={editingBill() ? 'Saving...' : 'Adding...'}
-                >
-                  {editingBill() ? 'Update' : 'Add'}{' '}
-                  {billForm.values.type === 'subscription' ? 'Subscription' : 'Bill'}
-                </SubmitButton>
-              </div>
-            </form>
-          </div>
-        </div>
-      </Show>
-
-      {/* Add Category Modal */}
-      <Show when={showCategoryModal()}>
-        <div
-          class={shell.modalOverlay}
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setShowCategoryModal(false)
-          }}
-        >
-          <div
-            ref={(el) => {
-              dialogFocus(el, { onEscape: () => setShowCategoryModal(false) })
-            }}
-            class={shell.modal}
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="bill-category-modal-heading"
-            onClick={(e) => {
-              e.stopPropagation()
-            }}
-          >
-            <div class={shell.modalHeader}>
-              <h2 id="bill-category-modal-heading" class={shell.modalTitle}>
-                Add Category
-              </h2>
-              <button
-                type="button"
-                class={shell.modalClose}
-                aria-label="Close category dialog"
-                onClick={() => setShowCategoryModal(false)}
-              >
-                <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
-                  <path
-                    d="M6 6l12 12M18 6L6 18"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                  />
-                </svg>
-              </button>
-            </div>
-            <form class={shell.formGrid} {...categoryForm.attrs}>
-              <FormNotice form={categoryForm} />
-              <Field
-                form={categoryForm}
-                name="name"
-                label="Category Name"
-                class={styles.formGroup}
-                labelClass={styles.formLabel}
-              >
-                {(control) => (
-                  <input
-                    {...control}
-                    type="text"
-                    class={shell.textInput}
-                    placeholder="e.g., Utilities, Entertainment"
-                    value={categoryForm.values.name}
-                    onInput={(e) => categoryForm.set('name', e.currentTarget.value)}
-                    required
-                  />
-                )}
-              </Field>
-              <Field
-                form={categoryForm}
-                name="type"
-                label="Type"
-                class={styles.formGroup}
-                labelClass={styles.formLabel}
-              >
-                {(control) => (
-                  <select
-                    {...control}
-                    class={`${shell.ctrlSelect} ${styles.formSelect}`}
-                    value={categoryForm.values.type}
-                    onInput={(e) =>
-                      categoryForm.set('type', e.currentTarget.value as CategoryFormValues['type'])
-                    }
-                  >
-                    <option value="expense">Expense</option>
-                    <option value="income">Income</option>
-                  </select>
-                )}
-              </Field>
-              <Field
-                form={categoryForm}
-                name="color"
-                label="Color"
-                class={styles.formGroup}
-                labelClass={styles.formLabel}
-              >
-                {(control) => (
-                  <input
-                    {...control}
-                    type="color"
-                    class={styles.colorInput}
-                    value={categoryForm.values.color}
-                    onInput={(e) => categoryForm.set('color', e.currentTarget.value)}
-                  />
-                )}
-              </Field>
-              <div class={shell.modalFooter}>
-                <button
-                  type="button"
-                  class={shell.btnSecondary}
-                  onClick={() => setShowCategoryModal(false)}
-                >
-                  Cancel
-                </button>
-                <SubmitButton
-                  class={shell.btnPrimary}
-                  busy={categoryForm.submitting()}
-                  busyLabel="Adding..."
-                >
-                  Add Category
-                </SubmitButton>
-              </div>
-            </form>
-          </div>
-        </div>
-      </Show>
+      <BillEditorDialog
+        open={showAddModal()}
+        form={billForm}
+        editing={editingBill() !== null}
+        categories={categoryOptions()}
+        onClose={closeBillModal}
+        categoryForm={categoryForm}
+        categoryOpen={showCategoryModal()}
+        onAddCategory={openCategoryModal}
+        onCloseCategory={() => setShowCategoryModal(false)}
+      />
 
       <Writable>
         <SubscriptionCatalogModal
