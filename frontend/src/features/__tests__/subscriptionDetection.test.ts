@@ -488,3 +488,57 @@ describe('the evidence behind a find', () => {
     expect(found.evidence.leftOut).toBe(1)
   })
 })
+
+describe('one plan, one find', () => {
+  it('merges a brand-name run into the catalogue plan it continues at the same price', () => {
+    // The statement said "YOUTUBE PREMIUM" for months, then only "YOUTUBE", at the same price.
+    const found = detect([
+      ...['2026-01-08', '2026-02-08', '2026-03-08'].map((d) => txn('YOUTUBE PREMIUM', 12.99, d)),
+      ...['2026-04-08', '2026-05-08', '2026-06-08'].map((d) => txn('YOUTUBE', 12.99, d)),
+    ])
+    expect(found.map((d) => d.name)).toEqual(['YouTube Premium'])
+    expect(found[0].occurrences).toBe(6)
+    expect(found[0].lastDate).toBe('2026-06-08')
+    expect(found[0].confidence).toBe('high')
+  })
+
+  it('keeps a brand-name run apart from a catalogue plan at another price', () => {
+    const found = detect([
+      ...['2026-01-08', '2026-02-08', '2026-03-08'].map((d) => txn('YOUTUBE PREMIUM', 12.99, d)),
+      ...['2026-04-20', '2026-05-20', '2026-06-20'].map((d) => txn('YOUTUBE', 3.49, d)),
+    ])
+    expect(found.map((d) => d.name).sort()).toEqual(['YouTube', 'YouTube Premium'])
+  })
+})
+
+describe('the steady run wins', () => {
+  it('finds a small monthly charge behind card purchases that share its name', () => {
+    // A store charge every month, and card payments through the same wallet on other days, the
+    // latest two at a similar price.
+    const found = detect([
+      ...['2026-02-04', '2026-03-04', '2026-04-04', '2026-05-04', '2026-06-04'].map((d) =>
+        txn('APPLE', 1.49, d)
+      ),
+      txn('SHOP EXAMPLE - APPLE PAY', 61.2, '2026-03-17'),
+      txn('SHOP EXAMPLE - APPLE PAY', 18.4, '2026-05-21'),
+      txn('SHOP EXAMPLE - APPLE PAY', 42.3, '2026-06-28'),
+      txn('SHOP EXAMPLE - APPLE PAY', 43.1, '2026-07-09'),
+    ])
+    expect(found).toHaveLength(1)
+    expect(found[0].name).toBe('Apple')
+    expect(found[0].amount).toBeCloseTo(1.49, 2)
+    expect(found[0].frequency).toBe('monthly')
+    expect(found[0].occurrences).toBe(5)
+  })
+})
+
+describe('an old steady price does not win', () => {
+  it('follows the current charges when the steady run stopped months before them', () => {
+    const [found] = detect([
+      ...['2026-01-03', '2026-02-03', '2026-03-03'].map((d) => txn('SPOTIFY', 10.99, d)),
+      txn('SPOTIFY', 15.99, '2026-05-02'),
+      txn('SPOTIFY', 15.99, '2026-07-10'),
+    ])
+    expect(found.amount).toBeCloseTo(15.99, 2)
+  })
+})
