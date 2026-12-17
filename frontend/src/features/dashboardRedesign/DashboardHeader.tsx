@@ -10,6 +10,7 @@ import {
 } from '../../core/globalUtilityStore'
 import { usePeriod } from '../../core/periodStore'
 import { stickyPeriodBar } from '../../core/uiPrefs'
+import { stepLabel } from '../../utils/period'
 import { getUnreadActivityCount } from './activityStore'
 import { DASHBOARD_FOCUSES, FOCUS_ITEMS } from './dashboardFocus'
 import styles from './DashboardHeader.module.css'
@@ -228,7 +229,7 @@ export default function DashboardHeader(props: DashboardHeaderProps) {
         <button
           type="button"
           class={styles.stepBtn}
-          aria-label="Previous period"
+          aria-label={stepLabel(period(), -1)}
           data-test-id="period-prev"
           onClick={() => {
             step(-1)
@@ -260,7 +261,7 @@ export default function DashboardHeader(props: DashboardHeaderProps) {
         <button
           type="button"
           class={styles.stepBtn}
-          aria-label="Next period"
+          aria-label={stepLabel(period(), 1)}
           data-test-id="period-next"
           onClick={() => {
             step(1)

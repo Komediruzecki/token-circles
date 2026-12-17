@@ -60,7 +60,7 @@ import { spotlightActive, spotlightStep, tourSteps } from '../../core/spotlightS
 import { stickyPeriodBar } from '../../core/uiPrefs'
 import { useSheetViewport } from '../../core/visualViewport'
 import { dialogFocus } from '../../utils/dialogFocus'
-import { localToday, toYYYYMM } from '../../utils/period'
+import { localToday, stepLabel, toYYYYMM } from '../../utils/period'
 import { createBudgetForm } from '../budgetForm'
 import { fromSpendingToast } from '../budgetToasts'
 import { copyLastMonthToast } from '../copyLastMonth'
@@ -691,7 +691,7 @@ export default function BudgetsRedesign() {
             <button
               type="button"
               class={`${shell.periodStep} ${styles.headerPeriodStep}`}
-              aria-label="Previous month"
+              aria-label={stepLabel(period(), -1)}
               data-test-id="period-prev"
               onClick={() => {
                 step(-1)
@@ -723,7 +723,7 @@ export default function BudgetsRedesign() {
             <button
               type="button"
               class={`${shell.periodStep} ${styles.headerPeriodStep}`}
-              aria-label="Next month"
+              aria-label={stepLabel(period(), 1)}
               data-test-id="period-next"
               onClick={() => {
                 step(1)
@@ -2155,6 +2155,8 @@ export default function BudgetsRedesign() {
       <Show when={orbitPickerOpen()}>
         <PeriodOrbit
           pillTestIds
+          allowYear={false}
+          yearNote="Budgets are set month by month, so there is no whole-year view here. Pick a month on the ring."
           onClose={() => {
             setOrbitPickerOpen(false)
           }}

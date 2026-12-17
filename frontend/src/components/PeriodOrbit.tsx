@@ -10,7 +10,15 @@ import { Portal } from 'solid-js/web'
 import { setOrbitOpen, usePeriod } from '../core/periodStore'
 import { useSheetViewport } from '../core/visualViewport'
 import { dialogFocus } from '../utils/dialogFocus'
-import { isoDate, MONTH_NAMES, MONTH_NAMES_SHORT, monthPeriod, periodPills } from '../utils/period'
+import {
+  isoDate,
+  MONTH_NAMES,
+  MONTH_NAMES_SHORT,
+  monthPeriod,
+  periodPills,
+  yearPeriod,
+  yearPill,
+} from '../utils/period'
 import styles from './PeriodOrbit.module.css'
 import type { Period } from '../utils/period'
 
@@ -18,6 +26,13 @@ interface Props {
   onClose: () => void
   /** Emit `data-test-id="period-pill-*"` on quick-period pills when no PeriodBar pills are rendered. */
   pillTestIds?: boolean
+  /**
+   * Offer the pill that selects the whole year on the ring (default on). Off on a page that can
+   * only show one month at a time, where `yearNote` says why the pill is missing.
+   */
+  allowYear?: boolean
+  /** Shown where the year pill would be, when `allowYear` is off and the ring is on another year. */
+  yearNote?: string
 }
 
 const RING_R = 104
@@ -70,6 +85,15 @@ export default function PeriodOrbit(props: Props) {
   const activePill = () => {
     const p = period().preset
     return p && p !== 'custom' ? p : null
+  }
+
+  /** The year pill for the ring's year; null on the current year, where Year to date is. */
+  const yearChoice = () => yearPill(workYear())
+  const yearActive = () => period().mode === 'year' && period().year === workYear()
+
+  const applyYear = () => {
+    setPeriod(yearPeriod(workYear()))
+    props.onClose()
   }
 
   const isCurrentMonth = (i: number) =>
@@ -377,21 +401,55 @@ export default function PeriodOrbit(props: Props) {
           <div class={styles.pills} role="group" aria-label="Quick periods">
             <For each={periodPills()}>
               {(pill) => (
-                <button
-                  type="button"
-                  class={styles.pill}
-                  classList={{ [styles.pillActive]: activePill() === pill.id }}
-                  title={pill.title}
-                  data-test-id={props.pillTestIds ? `period-pill-${pill.id}` : undefined}
-                  onClick={() => {
-                    applyPill(pill.id)
-                  }}
-                >
-                  {pill.label}
-                </button>
+                <>
+                  {/* The whole year on the ring, just before All time. */}
+                  <Show when={pill.id === 'all' && props.allowYear !== false && yearChoice()}>
+                    {(year) => (
+                      <>
+                        {/*
+                          On a phone seven pills wrap three, three, one, and All time sits alone on
+                          a row. Breaking before the year keeps the two whole spans together:
+                          the year and All time share the last row.
+                        */}
+                        <span class={styles.pillBreak} aria-hidden="true" />
+                        <button
+                          type="button"
+                          class={styles.pill}
+                          classList={{ [styles.pillActive]: yearActive() }}
+                          aria-pressed={yearActive()}
+                          title={year().title}
+                          data-test-id={props.pillTestIds ? 'period-pill-year' : undefined}
+                          onClick={() => {
+                            applyYear()
+                          }}
+                        >
+                          {year().label}
+                        </button>
+                      </>
+                    )}
+                  </Show>
+                  <button
+                    type="button"
+                    class={styles.pill}
+                    classList={{ [styles.pillActive]: activePill() === pill.id }}
+                    aria-pressed={activePill() === pill.id}
+                    title={pill.title}
+                    data-test-id={props.pillTestIds ? `period-pill-${pill.id}` : undefined}
+                    onClick={() => {
+                      applyPill(pill.id)
+                    }}
+                  >
+                    {pill.label}
+                  </button>
+                </>
               )}
             </For>
           </div>
+          <Show when={props.allowYear === false && props.yearNote && yearChoice()}>
+            <p class={styles.yearNote} data-test-id="period-year-note">
+              {props.yearNote}
+            </p>
+          </Show>
 
           <div class={styles.footer}>
             <button
