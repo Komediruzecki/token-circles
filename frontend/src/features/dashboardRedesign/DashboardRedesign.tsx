@@ -620,6 +620,10 @@ export default function DashboardRedesign() {
       scope.push(`${ds.includeExcluded ? 'Including excluded' : 'Excluded'}: ${names}`)
     }
     const shouldExclude = !includeExcluded()
+    // The selection lives in localStorage, which nothing tracks: Settings and the sidebar bump the
+    // profile version when they change it, so an open drawer nets transfers from that moment, not
+    // only once the Dashboard's reload for the new selection lands.
+    void getProfileVersion()
     const shouldNet = householdProfileIds().length > 1
     const attachScope = (f?: TransactionFilterParams): TransactionFilterParams | undefined => {
       if (!f) return f
