@@ -49,6 +49,29 @@ All notable changes to Token Circles are documented here. The format is based on
   `shared/contract/scenarios/householdCreates.ts` on both runtimes,
   `core/storage/__tests__/createProfileId.test.ts`, and the bill editor's "+ Add category" in
   `billOwnerProfile.test.tsx`.
+### Loan rows are not spending in the badges, prints, review, advice, circles or the scan
+
+- **One rule, the Dashboard's**: `shared/dataScope.ts` `countedInTotals(entries, categories)` drops
+  every entry filed under a category with `exclude_from_totals`, which every `holds_loans` category
+  has (`shared/categorySchema.ts`; migration 0050, backup restore and both import paths write it).
+  It is the local-first Dashboard's filter: `excludedCategoryIds` and `filterExcludedTransactions`
+  moved from `frontend/src/core/storage/handlers/dataScope.ts` to `shared/dataScope.ts`, and the
+  handler re-exports them. The Worker keeps its SQL form (`excludeCategorySql`).
+- **Where it now applies**: `evaluateAchievements` (saving months, held budgets, the average month
+  of spending behind Rainy day), `buildYearReview`, `monthInTheRed`, `biggestUnbudgeted`, the
+  advice's budget drift, `shelfView` (the prints' petals and band) and `shared/guidance/facts.ts`
+  `sumWindow` (the circles and Getting started's cushion; transfers there are kept). Each takes the
+  profile's categories (`categories`, optional; left out, every entry counts), and the achievements
+  store, Progress, the prints shelf and Getting started pass the snapshot's. Counts of entries
+  (tracked months, volume badges, Named everything) still read every row.
+- **Scan**: `frontend/src/features/recurringPayments.ts` `filedUnderLoans` (on
+  `shared/dataScope.ts` `isLoanCategory`) skips a row under a `holds_loans` category in the
+  recurring finder and before `detectSubscriptions`' named match. A bank loan's payments are filed
+  under ordinary categories and are still proposed.
+- **Tests**: `frontend/src/core/achievements/__tests__/loansNotSpending.test.ts`,
+  `frontend/src/features/__tests__/scanLeavesOutLoans.test.ts`, a store test in
+  `achievementsStore.test.ts`, and a contract scenario in `shared/contract/scenarios/people.ts` that
+  holds the badges' month totals to `GET /api/dashboard` on the Worker and in local-first.
 
 ### Bills: payments are records, and Mark paid links a charge or records "Paid outside the app"
 
@@ -127,6 +150,7 @@ All notable changes to Token Circles are documented here. The format is based on
   narrowed or a member removed while the editor is open, the profile deleted, the bill deleted),
   `frontend/src/features/__tests__/billOwnerProfile.test.tsx` (Upcoming, Bills, the bills line, the
   editor's Mark unpaid, read-only rows, tab sync, the export a move to the cloud sends) and the scan.
+
 ### People: "Not named yet" is a row of the list, assigned in place
 
 - **The row** (`frontend/src/features/people/PeoplePage.tsx`, `PeoplePage.module.css`): the loan
