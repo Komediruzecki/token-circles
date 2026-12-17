@@ -35,39 +35,30 @@ function goalCard(page: Page, name: string) {
 }
 
 /**
- * The goal's rings: the compact one on its card and the full one under Goals Progress, which is
- * the one that says "by <month>" for a dated goal.
+ * An undated goal's card names no date: it has no `goal-date` line, and reads its monthly pace, or
+ * "No monthly pace set", where a dated goal reads "Due <date>". Nothing on it says "Due" or
+ * "Invalid Date".
  */
-function goalRings(page: Page, name: string) {
-  return page.locator(`svg[role="img"][aria-label^="${name}:"]`).locator('xpath=..')
-}
-
-const BY_MONTH = / by [A-Z][a-z]+ \d{4}/
-
-/** The card reads "No target date", and neither ring names a month. */
 async function expectUndated(page: Page, name: string): Promise<void> {
-  await expect(goalCard(page, name).getByTestId('goal-date')).toHaveText('No target date')
-  const rings = goalRings(page, name)
-  await expect(rings).toHaveCount(2)
-  for (const text of await rings.allInnerTexts()) expect(text).not.toMatch(BY_MONTH)
+  const card = goalCard(page, name)
+  await expect(card).toHaveCount(1)
+  await expect(card.getByTestId('goal-date')).toHaveCount(0)
+  await expect(card).not.toContainText('Due ')
+  await expect(card).not.toContainText('Invalid Date')
 }
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
 /**
- * The card writes the date day first ("23 May 2027"), and the full ring says "by May 2027". Read
- * from the stored YYYY-MM-DD as written, with no clock.
+ * A dated goal's card writes the date day first, "Due 23 May 2027", on its `goal-date` line: the
+ * warm flag for the soonest goal, the meta line for the others. Read from the stored YYYY-MM-DD as
+ * written, with no clock.
  */
 async function expectDated(page: Page, name: string, iso: string): Promise<void> {
   const [year, month, day] = iso.slice(0, 10).split('-').map(Number)
-  const shown = {
-    card: `${day} ${MONTHS[month - 1]} ${year}`,
-    ring: `${MONTHS[month - 1]} ${year}`,
-  }
-  await expect(goalCard(page, name).getByTestId('goal-date')).toContainText(shown.card)
-  const rings = goalRings(page, name)
-  await expect(rings).toHaveCount(2)
-  expect((await rings.allInnerTexts()).join(' | ')).toContain(`by ${shown.ring}`)
+  await expect(goalCard(page, name).getByTestId('goal-date')).toHaveText(
+    `Due ${day} ${MONTHS[month - 1]} ${year}`
+  )
 }
 
 /** The one stored goal of the starting profile with this name. */
@@ -209,7 +200,8 @@ localTest.describe('5.16.0 s5 goals [local]', () => {
     })
 
     await goPage(page, 'retirement', 'retirement-header')
-    const section = page.getByTestId('retirement-goals')
+    // The section's heading bar, and its cards in the grid under it.
+    const section = page.getByTestId('retirement-goals-grid')
     const cards = section.getByTestId('retirement-goal-card')
     await expect(cards).toHaveCount(1)
     await expect(cards.getByTestId('retirement-goal-name')).toHaveText('Zz Harbor Pension')
