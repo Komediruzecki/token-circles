@@ -86,26 +86,43 @@ export function shellChunkFiles(
   return files
 }
 
+/**
+ * Every font file the build ships as woff2, sorted. They are the faces styles/index.css declares
+ * for the first screen; each deploy keeps their names (a font's hash is its content), but the
+ * worker's install fetches only what the page names, so without them here an install never holds
+ * a font and the first offline start draws in fallback faces. The woff copies are left out: every
+ * browser that runs the app reads woff2.
+ */
+export function shellFontFiles(bundle: Readonly<Record<string, BuiltFile>>): string[] {
+  return Object.values(bundle)
+    .filter((file) => file.type === 'asset' && file.fileName.endsWith('.woff2'))
+    .map((file) => file.fileName)
+    .sort()
+}
+
 const THEME_SCRIPT = /<script src="(\.?\/)theme-init\.js"><\/script>/
 
 /**
  * Inserts `<template data-shell-chunks>` right after the theme script so the service worker
- * precaches `chunks` on install without the browser fetching them before hydration.
+ * precaches `chunks` on install without the browser fetching them before hydration. A template's
+ * content is inert, so the font preloads in it fetch nothing either.
  */
 export function withShellChunks(html: string, chunks: readonly string[]): string {
   if (chunks.length === 0) return html
   const theme = THEME_SCRIPT.exec(html)
   if (!theme) throw new Error('shell-chunks: index.html has no <script src="/theme-init.js">')
   const at = theme.index + theme[0].length
-  const links = chunks.map((chunk) =>
-    chunk.endsWith('.css')
-      ? `<link rel="stylesheet" href="${theme[1]}${chunk}">`
-      : `<link rel="modulepreload" href="${theme[1]}${chunk}">`
-  )
+  const links = chunks.map((chunk) => {
+    const href = `${theme[1]}${chunk}`
+    if (chunk.endsWith('.css')) return `<link rel="stylesheet" href="${href}">`
+    if (chunk.endsWith('.woff2'))
+      return `<link rel="preload" as="font" type="font/woff2" crossorigin href="${href}">`
+    return `<link rel="modulepreload" href="${href}">`
+  })
   return `${html.slice(0, at)}\n    <template data-shell-chunks>${links.join('')}</template>${html.slice(at)}`
 }
 
-/** Names SHELL_CHUNKS in built HTML for the service worker's install precache. */
+/** Names SHELL_CHUNKS and the fonts in built HTML for the service worker's install precache. */
 export function shellChunksPlugin(): Plugin {
   let root = ''
   return {
@@ -124,7 +141,8 @@ export function shellChunksPlugin(): Plugin {
           root,
           ctx.chunk?.fileName
         )
-        return withShellChunks(html, chunks)
+        const fonts = shellFontFiles(ctx.bundle as Readonly<Record<string, BuiltFile>>)
+        return withShellChunks(html, [...chunks, ...fonts])
       },
     },
   }

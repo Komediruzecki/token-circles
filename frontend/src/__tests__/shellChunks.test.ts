@@ -2,13 +2,19 @@
  * Shell chunks plugin tests: names SHELL_CHUNKS (the Orbit rail and add button, the API response
  * schemas, and the parts App draws on demand) in an inert `<template>` in built HTML so the
  * service worker's install fetches them (`firstPaintAssets`) while browsers never fetch them
- * before hydration.
+ * before hydration. The woff2 fonts go in the same template, so the install fetches them too.
  */
 import { firstPaintAssets } from '@pwa-kit'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { SHELL_CHUNKS, shellChunkFiles, shellChunksPlugin, withShellChunks } from '../shellChunks'
+import {
+  SHELL_CHUNKS,
+  shellChunkFiles,
+  shellChunksPlugin,
+  shellFontFiles,
+  withShellChunks,
+} from '../shellChunks'
 import type { BuiltFile } from '../shellChunks'
 
 const ROOT = '/app/frontend'
@@ -120,6 +126,43 @@ describe('shellChunkFiles', () => {
   })
 })
 
+describe('shellFontFiles', () => {
+  it('names every woff2 file the build ships, sorted, and no woff copy', () => {
+    const bundle: Record<string, BuiltFile> = {
+      ...BUNDLE,
+      'assets/jost-latin-600-normal-J1.woff2': {
+        type: 'asset',
+        fileName: 'assets/jost-latin-600-normal-J1.woff2',
+      },
+      'assets/jost-latin-600-normal-J2.woff': {
+        type: 'asset',
+        fileName: 'assets/jost-latin-600-normal-J2.woff',
+      },
+      'assets/ibm-plex-sans-latin-400-normal-P1.woff2': {
+        type: 'asset',
+        fileName: 'assets/ibm-plex-sans-latin-400-normal-P1.woff2',
+      },
+    }
+    expect(shellFontFiles(bundle)).toEqual([
+      'assets/ibm-plex-sans-latin-400-normal-P1.woff2',
+      'assets/jost-latin-600-normal-J1.woff2',
+    ])
+  })
+
+  it('names a font as an inert preload the service worker reads', () => {
+    const html = withShellChunks('<head>\n    <script src="./theme-init.js"></script>\n</head>', [
+      'assets/jost-latin-600-normal-J1.woff2',
+    ])
+    expect(html).toContain(
+      '<template data-shell-chunks><link rel="preload" as="font" type="font/woff2" crossorigin ' +
+        'href="./assets/jost-latin-600-normal-J1.woff2"></template>'
+    )
+    expect(firstPaintAssets(html, new Set(['/assets/jost-latin-600-normal-J1.woff2']))).toEqual([
+      '/assets/jost-latin-600-normal-J1.woff2',
+    ])
+  })
+})
+
 describe('shellChunksPlugin', () => {
   type Hooks = {
     configResolved: (config: { root: string }) => void
@@ -158,6 +201,14 @@ describe('shellChunksPlugin', () => {
     const files = shellChunkFiles(bundle, SHELL_CHUNKS, ROOT, 'assets/index-E1.js')
     expect(built).toContain('<template data-shell-chunks>')
     for (const file of files) expect(built).toContain(`href="./${file}"`)
+
+    // And the fonts the build ships.
+    const font = 'assets/ibm-plex-sans-latin-400-normal-P1.woff2'
+    const withFont = plugin.transformIndexHtml.handler(HTML, {
+      bundle: { ...bundle, [font]: { type: 'asset', fileName: font } },
+      chunk: { fileName: 'assets/index-E1.js' },
+    })
+    expect(withFont).toContain(`href="./${font}"`)
 
     expect(plugin.transformIndexHtml.handler(HTML, {})).toBe(HTML)
   })

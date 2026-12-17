@@ -7,9 +7,14 @@
  * stalls on the boot screen waiting for it. That happened with the local API router, the dashboard
  * and the global utility host (rail-offline.spec.ts shows it with two builds and a real worker).
  *
+ * Fonts keep their names across deploys, but the worker stores nothing outside its precache
+ * manifest, and the install fetches only what the page names. With neither, no install ever held a
+ * font, and every offline start drew in fallback faces.
+ *
  * This needs one build and no worker: it loads the local-first demo's first screen, keeps every
- * script and stylesheet it fetched, and fails naming any the page does not name. A new lazy part of
- * the first screen fails here until it is added to SHELL_CHUNKS.
+ * script, stylesheet and font it fetched, and fails naming any the page does not name, or any the
+ * page names that the worker's manifest (sw.js) leaves out. A new lazy part of the first screen
+ * fails here until it is added to SHELL_CHUNKS.
  *
  * Skipped without a build:
  *
@@ -45,13 +50,19 @@ async function serveBuild(context: BrowserContext, fetched: string[]): Promise<v
   })
 }
 
-/** The scripts and stylesheets the built page names, which the worker's install fetches. */
+/** The scripts, stylesheets and fonts the built page names, which the worker's install fetches. */
 function namedByPage(): Set<string> {
   const html = readFileSync(join(BUILD as string, 'index.html'), 'utf8')
   const named = new Set<string>()
-  for (const match of html.matchAll(/(?:src|href)="\.?\/(assets\/[^"]+\.(?:js|css))"/g))
+  for (const match of html.matchAll(/(?:src|href)="\.?\/(assets\/[^"]+\.(?:js|css|woff2?))"/g))
     named.add(`/${match[1]}`)
   return named
+}
+
+/** The asset paths in the worker's precache manifest: all it will ever store. */
+function inWorkerManifest(): Set<string> {
+  const worker = readFileSync(join(BUILD as string, 'sw.js'), 'utf8')
+  return new Set([...worker.matchAll(/"url":"(assets\/[^"]+)"/g)].map((match) => `/${match[1]}`))
 }
 
 for (const { name, width, height } of [
@@ -80,6 +91,7 @@ for (const { name, width, height } of [
     // What the dashboard's widgets ask for once they are drawn, past the first idle network.
     // eslint-disable-next-line sonarjs/no-fixed-wait-in-tests -- an observation window for late fetches
     await page.waitForTimeout(1500)
+    await page.evaluate(() => document.fonts.ready)
 
     const named = namedByPage()
     const chunks = [...new Set(fetched.filter((path) => /^\/assets\/.+\.(?:js|css)$/.test(path)))]
@@ -88,6 +100,21 @@ for (const { name, width, height } of [
     expect(
       chunks.filter((path) => !named.has(path)),
       'chunks the first screen fetched that index.html does not name: add their module to SHELL_CHUNKS'
+    ).toEqual([])
+
+    const fonts = [...new Set(fetched.filter((path) => /^\/assets\/.+\.woff2?$/.test(path)))]
+    // IBM Plex Sans is the body face: a first screen that fetched no font measured nothing.
+    expect(fonts.some((path) => /\/ibm-plex-sans-latin-400-normal-[\w-]+\.woff2$/.test(path))).toBe(
+      true
+    )
+    expect(
+      fonts.filter((path) => !named.has(path)),
+      'fonts the first screen fetched that index.html does not name: shellFontFiles must name them'
+    ).toEqual([])
+    const manifest = inWorkerManifest()
+    expect(
+      [...named].filter((path) => !manifest.has(path)),
+      "files index.html names that the worker's manifest leaves out: the install skips them"
     ).toEqual([])
   })
 }

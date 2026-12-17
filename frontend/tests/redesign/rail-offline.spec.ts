@@ -268,6 +268,20 @@ test.describe('the first offline start after an update, at 1280 x 720', () => {
     expect(await cached(page, fan)).toEqual(fan)
     await expect(orbitAdd(page)).toBeVisible({ timeout: 30000 })
     await expect(standIn(page)).toHaveCount(0)
+    // And every face the first screen asked for came from the worker: a font it does not hold
+    // fails to load offline, and the screen draws in a fallback face.
+    const faces = await page.evaluate(async () => {
+      await document.fonts.ready
+      const all = [...document.fonts]
+      return {
+        loaded: all.filter((face) => face.status === 'loaded').length,
+        failed: all
+          .filter((face) => face.status === 'error')
+          .map((face) => `${face.family} ${face.weight}`),
+      }
+    })
+    expect(faces.failed, 'font faces that failed to load offline').toEqual([])
+    expect(faces.loaded).toBeGreaterThan(0)
 
     // Measured, not asserted: a page whose chunk the update renamed and nobody has opened since.
     // Page chunks import the entry by name too, so the update's worker has none of them yet.
