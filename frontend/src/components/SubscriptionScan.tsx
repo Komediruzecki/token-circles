@@ -33,7 +33,7 @@ import {
 } from 'solid-js'
 import { BILL_MESSAGES, BILL_NAME_MAX, checkBillCreate } from '../../../shared/billSchema'
 import { BANK_IMPORT_HASH } from '../../../shared/importRoute'
-import { apiGet, apiPost, getLocalCurrency, listRows, showToast } from '../core/api'
+import { apiGet, apiPost, apiPut, getLocalCurrency, listRows, showToast } from '../core/api'
 import { ApiError } from '../core/apiError'
 import { activeProfileId } from '../core/apiProfileScope'
 import { parseDecimalInput } from '../core/decimalInput'
@@ -42,8 +42,10 @@ import { useSheetViewport } from '../core/visualViewport'
 import BrandGlyph from '../features/BrandGlyph'
 import { matchBrand } from '../features/subscriptionBrands'
 import {
+  anchorChargeForRow,
   detectSubscriptions,
   dueDateForRow,
+  normalizeMerchantText,
   periodUnknown,
   recentForScan,
   worthTracking,
@@ -59,18 +61,17 @@ import styles from './SubscriptionScan.module.css'
 import type { JSX } from 'solid-js'
 import type { KindedCategory } from '../../../shared/guidance/kinds'
 import type { FieldErrors } from '../../../shared/refusal'
+import type { BillRef } from '../features/scanTracking'
 import type {
   DetectableTransaction,
   DetectedFrequency,
   DetectedSubscription,
+  ExistingBillLike,
 } from '../features/subscriptionDetection'
 import type { RefusedSubscription } from './refusedSubscriptions'
 
-interface BillRow {
-  name: string
-  type?: string | null
-  profile_id?: number | null
-}
+/** A bill as GET /api/bills answers it: its name, and what says whether a find is its payee's. */
+type BillRow = ExistingBillLike
 
 interface CategoryRow extends KindedCategory {
   id: number
@@ -159,6 +160,26 @@ interface RowState {
 /** What a row with one charge asks, and says again when it is added without an answer. */
 const ONE_CHARGE = 'One charge so far. Monthly or yearly?'
 
+/** What a row says when linking it to the bill it looks like failed with no words of the server's. */
+const LINK_FAILED = "Couldn't link it. Try again."
+
+/**
+ * The charges that pay a bill, each with the bill it pays, from GET /api/bills/linked-transactions.
+ * Anything else (an older runtime, a failed read) is none: the scan goes on by names and payee
+ * words.
+ */
+function linksOf(reply: unknown): Map<number, number> {
+  const links = new Map<number, number>()
+  const rows = (reply as { links?: unknown } | null)?.links
+  if (!Array.isArray(rows)) return links
+  for (const row of rows as { bill_id?: unknown; transaction_id?: unknown }[]) {
+    if (Number.isInteger(row.transaction_id) && Number.isInteger(row.bill_id)) {
+      links.set(Number(row.transaction_id), Number(row.bill_id))
+    }
+  }
+  return links
+}
+
 /** The form's name for a row's billing period: the price has the row's key. */
 const periodKey = (key: string) => `period:${key}`
 
@@ -208,16 +229,25 @@ export function SubscriptionScanPanel(props: SubscriptionScanPanelProps) {
   const [categories, setCategories] = createSignal<CategoryRow[]>([])
   const [accounts, setAccounts] = createSignal<ReadonlyMap<number, string>>(new Map())
   const [added, setAdded] = createSignal<Set<string>>(new Set())
+  /** The rows linked to the bill they looked like, since the last scan, by row key. */
+  const [linkedTo, setLinkedTo] = createSignal<Record<string, BillRef>>({})
+  /** The rows whose link is on its way. */
+  const [linking, setLinking] = createSignal<ReadonlySet<string>>(new Set())
+  /** Why a row's link failed, by row key. */
+  const [linkErrors, setLinkErrors] = createSignal<Record<string, string>>({})
 
   const scan = async () => {
     setScanning(true)
     try {
-      const [txnsRes, billsRes, catsRes, accountsRes] = await Promise.all([
+      const [txnsRes, billsRes, catsRes, accountsRes, linkedRes] = await Promise.all([
         apiGet('/api/transactions'),
         apiGet('/api/bills'),
         apiGet('/api/categories'),
         // Only names the charges under a row: a scan without them still scans.
         apiGet('/api/accounts').catch(() => []),
+        // The charges that pay a bill already. A scan without them still scans, by names and the
+        // payee words bills keep.
+        apiGet('/api/bills/linked-transactions').catch(() => null),
       ])
       // listRows, not Array.isArray: the server-mode /api/transactions response
       // is a { rows, total } envelope — a bare-array assumption scans nothing.
@@ -233,13 +263,15 @@ export function SubscriptionScanPanel(props: SubscriptionScanPanelProps) {
       setNothingToScan(txns.length === 0)
       const found = detectSubscriptions(recentForScan(txns, Date.now()), bills, {
         categories: cats,
+        linkedTransactionIds: linksOf(linkedRes),
       })
       setDetected(found)
       const next: Record<string, RowState> = {}
       const prices: Record<string, string> = {}
       for (const d of found) {
         next[d.key] = {
-          included: worthTracking(d),
+          // A find that looks like a bill the person has is asked about first, not added again.
+          included: worthTracking(d) && !d.looksLike,
           frequency: periodUnknown(d) ? null : d.frequency,
         }
         // As money is written: 4.50, never 4.5.
@@ -248,6 +280,8 @@ export function SubscriptionScanPanel(props: SubscriptionScanPanelProps) {
       setRows(next)
       form.reset(prices)
       setAdded(new Set<string>())
+      setLinkedTo({})
+      setLinkErrors({})
     } catch (err) {
       console.error('Subscription scan failed:', err)
       setNothingToScan(false)
@@ -276,10 +310,13 @@ export function SubscriptionScanPanel(props: SubscriptionScanPanelProps) {
     return typeof amount === 'number' ? amount : 0
   }
 
-  const selectable = createMemo(() =>
-    detected().filter((d) => !d.alreadyTracked && !added().has(d.key))
-  )
-  const tracked = createMemo(() => detected().filter((d) => d.alreadyTracked || added().has(d.key)))
+  /** Whether a row reads as tracked: found so, added, or linked to its bill since the scan. */
+  const isTrackedRow = (d: DetectedSubscription) =>
+    d.alreadyTracked || added().has(d.key) || d.key in linkedTo()
+  const selectable = createMemo(() => detected().filter((d) => !isTrackedRow(d)))
+  const tracked = createMemo(() => detected().filter(isTrackedRow))
+  /** The bills linked from a row since the scan: no other row offers them again. */
+  const linkedBills = createMemo(() => new Set(Object.values(linkedTo()).map((bill) => bill.id)))
   const chosen = createMemo(() => selectable().filter((d) => row(d.key).included))
   const monthlyTotal = createMemo(() =>
     chosen().reduce((sum, d) => {
@@ -336,28 +373,101 @@ export function SubscriptionScanPanel(props: SubscriptionScanPanelProps) {
   }
 
   /**
-   * The bill a row adds. A regular payment keeps the category its charges are filed under. Its date
-   * follows the row's price and period (dueDateForRow): it was the one worked out for the period
-   * the scan found, whatever the row was changed to.
+   * The date a row shows for its next charge. It follows the row's price and period
+   * (dueDateForRow): it was the one worked out for the period the scan found, whatever the row was
+   * changed to.
    */
-  const billOf = (d: DetectedSubscription, price: string | undefined) => {
+  const rowDateOf = (d: DetectedSubscription, price: string | undefined): string => {
     const amount = amountOf(price)
     const frequency = row(d.key).frequency
+    return frequency === null
+      ? d.suggestedDueDate
+      : dueDateForRow(
+          d,
+          typeof amount === 'number' ? amount : null,
+          frequency,
+          Date.parse(`${localToday()}T00:00:00Z`)
+        )
+  }
+
+  /** The charge the row's bill starts from (anchorChargeForRow), when its latest pays this period. */
+  const anchorOf = (d: DetectedSubscription, price: string | undefined) => {
+    const frequency = row(d.key).frequency
+    return frequency === null ? undefined : anchorChargeForRow(d, rowDateOf(d, price), frequency)
+  }
+
+  /**
+   * The bill a row adds. A regular payment keeps the category its charges are filed under. It
+   * keeps the payee words of its charges, so the matcher finds them whatever the bill is called.
+   * When its latest charge pays the current period, the bill is due on that charge's day, and the
+   * add links the charge (`linkAnchor`): the bill reads paid, and falls due next on the row's date.
+   * Otherwise it is due on the row's date.
+   */
+  const billOf = (d: DetectedSubscription, price: string | undefined) => {
+    const anchor = anchorOf(d, price)
     return {
       name: d.name,
-      amount,
-      dueDate:
-        frequency === null
-          ? d.suggestedDueDate
-          : dueDateForRow(
-              d,
-              typeof amount === 'number' ? amount : null,
-              frequency,
-              Date.parse(`${localToday()}T00:00:00Z`)
-            ),
+      amount: amountOf(price),
+      dueDate: anchor?.date ?? rowDateOf(d, price),
       category_id: categoryOf(d),
-      frequency,
+      frequency: row(d.key).frequency,
       type: d.billType,
+      ...(d.payeePattern ? { payee_pattern: d.payeePattern } : {}),
+    }
+  }
+
+  /**
+   * Link the charge a new bill starts from to it, in the profile the bill was added to. A 409 means
+   * the charge pays it already (the matcher ran first) and is not news. Any other failure leaves
+   * the bill added, only not yet paid: the matcher links the charge on the next read of bills, by
+   * the payee words it keeps.
+   */
+  const linkAnchor = async (billId: number, transactionId: number) => {
+    try {
+      await apiPost(
+        `/api/bills/${String(billId)}/mark-paid`,
+        { transactionId },
+        { profileId: activeProfileId() }
+      )
+    } catch (err) {
+      if (!(err instanceof ApiError && err.status === 409)) {
+        console.error('Failed to link the charge to the new bill', billId, err)
+      }
+    }
+  }
+
+  /**
+   * "Link to <Bill>": the bill a find looks like keeps the find's payee words, in the bill's own
+   * profile, and the row reads tracked by it. A failure is said under the row, in the server's
+   * words when it gave some.
+   */
+  const linkToBill = async (d: DetectedSubscription) => {
+    const bill = d.looksLike
+    const pattern = d.payeePattern
+    if (!bill || !pattern || linking().has(d.key) || form.submitting()) return
+    setLinking((prev) => new Set(prev).add(d.key))
+    setLinkErrors((prev) => {
+      const { [d.key]: _gone, ...rest } = prev
+      return rest
+    })
+    try {
+      await apiPut(
+        `/api/bills/${String(bill.id)}`,
+        { payee_pattern: pattern },
+        { profileId: bill.profile_id }
+      )
+      setLinkedTo((prev) => ({ ...prev, [d.key]: { id: bill.id, name: bill.name } }))
+      if (!props.quiet) showToast(`Linked to "${bill.name}".`, 'success')
+    } catch (err) {
+      console.error('Failed to link the find to its bill', d.name, err)
+      const words = err instanceof ApiError && err.status !== 0 ? err.message : ''
+      setLinkErrors((prev) => ({ ...prev, [d.key]: words || LINK_FAILED }))
+    } finally {
+      setLinking((prev) => {
+        const next = new Set(prev)
+        next.delete(d.key)
+        return next
+      })
     }
   }
 
@@ -381,9 +491,16 @@ export function SubscriptionScanPanel(props: SubscriptionScanPanelProps) {
       const refused: Array<RefusedSubscription & { key: string; fields: FieldErrors }> = []
       for (const d of chosen()) {
         try {
-          await apiPost('/api/bills', billOf(d, values[d.key]))
+          const anchor = anchorOf(d, values[d.key])
+          const created = await apiPost<{ id?: unknown } | undefined>(
+            '/api/bills',
+            billOf(d, values[d.key])
+          )
           lastAdded += 1
           setAdded((prev) => new Set(prev).add(d.key))
+          if (anchor?.id !== undefined && Number.isInteger(created?.id)) {
+            await linkAnchor(Number(created!.id), anchor.id)
+          }
         } catch (err) {
           console.error('Failed to add subscription', d.name, err)
           refused.push({
@@ -455,7 +572,19 @@ export function SubscriptionScanPanel(props: SubscriptionScanPanelProps) {
     // A payee no name matched takes no brand's look, whatever words its name shares with one.
     const brand = matchBrand(recurring ? '' : d.name)
     const known = brand.displayName !== ''
-    const isTracked = () => d.alreadyTracked || added().has(d.key)
+    const isTracked = () => isTrackedRow(d)
+    /** "Tracked as Rent" for a bill of another name than the row's, else "Already tracked". */
+    const trackedText = () => {
+      const by = linkedTo()[d.key] ?? d.trackedBy
+      return by && normalizeMerchantText(by.name) !== normalizeMerchantText(d.name)
+        ? `Tracked as ${by.name}`
+        : 'Already tracked'
+    }
+    /** The bill the row offers to link to, while it is not tracked and no row linked that bill. */
+    const suggestion = () =>
+      !isTracked() && d.looksLike && d.payeePattern && !linkedBills().has(d.looksLike.id)
+        ? d.looksLike
+        : undefined
     const priceId = `sub-scan-price-${createUniqueId()}`
     const errorId = `${priceId}-error`
     const periodId = `${priceId}-period`
@@ -525,7 +654,7 @@ export function SubscriptionScanPanel(props: SubscriptionScanPanelProps) {
               <span class={styles.metaPart}>last {dayText(d.lastDate)}</span>
               {' · '}
               <span class={styles.metaPart}>
-                {isTracked() ? 'Already tracked' : confidenceLabel[d.confidence]}
+                {isTracked() ? trackedText() : confidenceLabel[d.confidence]}
               </span>
             </span>
           </span>
@@ -592,6 +721,29 @@ export function SubscriptionScanPanel(props: SubscriptionScanPanelProps) {
         <Show when={problem()}>
           <p id={errorId} class={styles.priceError} data-test-id="sub-scan-price-error">
             {problem()}
+          </p>
+        </Show>
+        <Show when={suggestion()}>
+          {(bill) => (
+            <div class={styles.lookalike} data-test-id="sub-scan-lookalike">
+              <span class={styles.lookalikeText}>Looks like your {bill().name} bill</span>
+              <button
+                type="button"
+                class={styles.link}
+                data-test-id="sub-scan-link"
+                aria-disabled={linking().has(d.key) || form.submitting() ? 'true' : undefined}
+                onClick={() => {
+                  void linkToBill(d)
+                }}
+              >
+                {`Link to ${bill().name}`}
+              </button>
+            </div>
+          )}
+        </Show>
+        <Show when={!isTracked() && linkErrors()[d.key]}>
+          <p class={styles.priceError} role="alert" data-test-id="sub-scan-link-error">
+            {linkErrors()[d.key]}
           </p>
         </Show>
         <ScanEvidence
