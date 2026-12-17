@@ -285,6 +285,25 @@ billsRoutes.get('/api/bills/payments-to-check', requireAuth, async (c) => {
   return c.json({ checks });
 });
 
+// Registered before /api/bills/:id so it isn't shadowed.
+//
+// Which charges pay a bill: every payment of the request's profile that has a transaction, after
+// the matcher has let the charges that came in pay their bills, as GET /api/bills does. The
+// subscription scan reads it so a charge already paying a bill is not offered as a new find,
+// whatever the bill is called. A date paid outside the app has no charge and is left out.
+billsRoutes.get('/api/bills/linked-transactions', requireAuth, async (c) => {
+  const pid = await getProfileId(c);
+  await checkWritableBillPayments(c.env.DB, c.get('userId'), [pid], localToday(c));
+  const links = await db.all<{ bill_id: number; transaction_id: number }>(
+    c.env.DB,
+    `SELECT bill_id, transaction_id FROM bill_payments
+      WHERE profile_id = ? AND transaction_id IS NOT NULL
+      ORDER BY bill_id, transaction_id`,
+    pid
+  );
+  return c.json({ links });
+});
+
 // The rules and their words are shared/billSchema.ts, which local-first and the Bills dialog run
 // too: a refused body answers 400 { error, fields }. A category or an account of another profile
 // is a 400 at its field; both were a 403 with no field.

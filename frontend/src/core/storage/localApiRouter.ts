@@ -622,6 +622,11 @@ const routes: RouteDef[] = [
     handler: dispatch({ GET: (ctx) => h.billsPayments(ctx.params, ctx.headers) }),
   },
   {
+    pattern: /^\/bills\/linked-transactions$/,
+    methods: ['GET'],
+    handler: dispatch({ GET: (ctx) => h.billsLinkedTransactions(ctx.headers) }),
+  },
+  {
     pattern: /^\/bills\/payments-to-check$/,
     methods: ['GET'],
     handler: dispatch({ GET: () => h.billsPaymentsToCheck() }),

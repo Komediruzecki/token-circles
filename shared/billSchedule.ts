@@ -352,16 +352,31 @@ function datesAround(bill: BillTiming, day: string): string[] {
   return [-2, -1, 0, 1].map((n) => addCalendarMonths(month, n, billDay(bill)));
 }
 
+/** How occurrenceNear reads a bill's dates. */
+export interface NearOptions {
+  /**
+   * Count the dates before the bill's first due date as its dates too. The subscription scan asks
+   * whether charges from before a bill was added keep to its schedule: a bill set up today with
+   * next month's date has none of its dates where its past charges are.
+   */
+  beforeFirstDue?: boolean;
+}
+
 /**
  * The bill's date whose charge window (chargeWindow) holds `day`, or null when none does: a charge
  * on `day` can only have paid this one. Every window is shorter than half the bill's period, so at
- * most one holds a day. A date before the bill's first due date is none of its dates.
+ * most one holds a day. A date before the bill's first due date is none of its dates, unless
+ * `beforeFirstDue` says otherwise.
  */
-export function occurrenceNear(bill: BillTiming, day: string): string | null {
+export function occurrenceNear(
+  bill: BillTiming,
+  day: string,
+  options: NearOptions = {}
+): string | null {
   const date = dateOf(day);
   if (date === null) return null;
   const reach = chargeWindowDays(bill);
-  const first = dateOf(bill.due_date);
+  const first = options.beforeFirstDue ? null : dateOf(bill.due_date);
   let nearest: string | null = null;
   for (const candidate of datesAround(bill, date)) {
     const apart = Math.abs(daysFrom(candidate, date));
