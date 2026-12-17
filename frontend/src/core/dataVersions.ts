@@ -218,31 +218,37 @@ function savesOnlySettingsNobodyFollows(path: string, body: unknown): boolean {
 }
 
 /**
- * Told the entity names of every write this tab delivers, once per delivery, after its own counters
- * are bumped. core/tabSync.ts sets it to pass them to the app's other tabs. Null when nothing
- * listens. Bumps that are not this tab's writes (a resume, a message from another tab, a direct
- * `invalidateEntity`) are not passed on, so two tabs never echo each other.
+ * Told what every write this tab delivers changed, once per delivery, after its own counters are
+ * bumped: the entity names, and the profiles the requests named (X-Profile-Id), which is where they
+ * landed. A change to a row a household view shows from another profile lands on that profile, not
+ * the active one (core/apiProfileScope.ts, rowProfileId), so the active profile cannot stand in for
+ * it. Empty when no request named one. core/tabSync.ts sets it to pass them to the app's other
+ * tabs. Null when nothing listens. Bumps that are not this tab's writes (a resume, a message from
+ * another tab, a direct `invalidateEntity`) are not passed on, so two tabs never echo each other.
  */
-let writeListener: ((tags: readonly string[]) => void) | null = null
+export type WriteListener = (tags: readonly string[], profileIds: readonly number[]) => void
+let writeListener: WriteListener | null = null
 
 /** Set or clear the listener above. */
-export function setWriteListener(listener: ((tags: readonly string[]) => void) | null): void {
+export function setWriteListener(listener: WriteListener | null): void {
   writeListener = listener
 }
 
-function deliver(tags: readonly string[]): void {
+function deliver(tags: readonly string[], profileIds: readonly number[]): void {
   // One write is one reactive update, however many counters it bumps. A category write bumps
   // `categories` and `budgets` together; a page that tracks both would otherwise see two separate
   // changes and refetch everything twice for one save.
   batch(() => {
     for (const tag of tags) invalidateEntity(tag)
   })
-  if (tags.length > 0) writeListener?.(tags)
+  if (tags.length > 0) writeListener?.(tags, profileIds)
 }
 
 /** How many `asOneWrite` actions are running, and what their requests bumped meanwhile. */
 let actionsRunning = 0
 const heldTags = new Set<string>()
+/** The profiles the held requests named, delivered with their tags. */
+const heldProfiles = new Set<number>()
 
 /**
  * The single hook `apiFetch` calls after every request it completes.
@@ -253,24 +259,30 @@ const heldTags = new Set<string>()
  *
  * `body` is the request's body as sent. It is read for one route only: a settings write that saves
  * nothing but keys their own store reads back bumps nothing (`SETTINGS_ONLY_THEIR_STORE_READS`).
+ *
+ * `profileId` is the profile the request named (X-Profile-Id), when it named one: where the write
+ * landed, which the write listener passes on.
  */
 export function invalidateForRequest(
   path: string,
   method: string | undefined,
   ok: boolean,
-  body?: unknown
+  body?: unknown,
+  profileId?: number
 ): void {
   if (!ok) return
   const verb = (method ?? 'GET').toUpperCase()
   if (verb === 'GET' || verb === 'HEAD' || verb === 'OPTIONS') return
   if (savesOnlySettingsNobodyFollows(path, body)) return
   const tags = tagsForPath(path)
+  const profiles = profileId === undefined ? [] : [profileId]
   // Part of a larger action: delivered with the rest of it, when it ends. See asOneWrite.
   if (actionsRunning > 0) {
     for (const tag of tags) heldTags.add(tag)
+    for (const profile of profiles) heldProfiles.add(profile)
     return
   }
-  deliver(tags)
+  deliver(tags, profiles)
 }
 
 /**
@@ -295,8 +307,10 @@ export async function asOneWrite<T>(work: () => Promise<T>): Promise<T> {
     actionsRunning -= 1
     if (actionsRunning === 0 && heldTags.size > 0) {
       const tags = [...heldTags]
+      const profiles = [...heldProfiles]
       heldTags.clear()
-      deliver(tags)
+      heldProfiles.clear()
+      deliver(tags, profiles)
     }
   }
 }
@@ -370,6 +384,7 @@ export function __forgetSharedReadForTest(endpoint: string): void {
 export function __resetDataVersionsForTest(): void {
   slots.clear()
   heldTags.clear()
+  heldProfiles.clear()
   sharedReads.clear()
   writeListener = null
 }

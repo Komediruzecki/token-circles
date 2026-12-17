@@ -826,6 +826,20 @@
   text-overflow: ellipsis;
 }
 
+/* The bill editor's title, with whose bill it is beside it when several profiles are in view. */
+.modalTitleGroup {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* Whose bill it is, first on the meta line when the list holds several profiles' bills. */
+.rowOwner {
+  margin-right: 2px;
+  max-width: 11ch;
+}
+
 .rowAmountCol {
   text-align: right;
   display: flex;

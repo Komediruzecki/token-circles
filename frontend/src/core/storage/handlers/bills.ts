@@ -22,7 +22,9 @@ import {
   json,
   notFound,
   ok,
+  profileGone,
   refuse,
+  rowWriteProfileId,
 } from './helpers'
 import { normalizeBill } from './normalize'
 
@@ -195,19 +197,34 @@ export async function billsCreate(body: unknown): Promise<Response> {
   return json({ id }, 201)
 }
 
-export async function billsGet(params: Record<string, string>): Promise<Response> {
-  const b = await currentProfileRecord('bills', idParam(params))
+/**
+ * One bill, read in the profile the request names: the bill's own, which a household view need not
+ * have active (rowWriteProfileId). A profile this browser no longer has holds no bill.
+ */
+export async function billsGet(
+  params: Record<string, string>,
+  headers?: HeadersInit
+): Promise<Response> {
+  const pid = await rowWriteProfileId(headers)
+  const b = pid === null ? null : await currentProfileRecord('bills', idParam(params), pid)
   return b
     ? json({ ...normalizeBill(b), autopay: b.autopay === 1 || b.autopay === true })
     : notFound('Bill')
 }
 
+// A change to a bill goes to the profile that owns it, which the request names (rowWriteProfileId):
+// with several profiles selected, the Bills list and the Dashboard's Upcoming show every selected
+// profile's bills, and an edit, a payment, its undo or a delete of one of them saved to the active
+// profile answered 404. A profile this browser no longer has is refused, never swapped for another.
 export async function billsUpdate(
   params: Record<string, string>,
-  body: unknown
+  body: unknown,
+  headers?: HeadersInit
 ): Promise<Response> {
   const db = await getDB()
-  const bill = await currentProfileRecord('bills', idParam(params))
+  const pid = await rowWriteProfileId(headers)
+  if (pid === null) return profileGone()
+  const bill = await currentProfileRecord('bills', idParam(params), pid)
   if (!bill) return notFound('Bill')
   // Only the fields whose value the edit changes are checked and written (decision 2).
   const checked = checkBillEdit(body, bill)
@@ -216,13 +233,16 @@ export async function billsUpdate(
     return refuse(checked.fields)
   }
   const edit = checked.value
-  // The account first, then the category, as the Worker checks them.
-  if (edit.account_id !== undefined && !(await currentProfileOwns('accounts', edit.account_id))) {
+  // The account first, then the category, as the Worker checks them: each the bill's own profile's.
+  if (
+    edit.account_id !== undefined &&
+    !(await currentProfileOwns('accounts', edit.account_id, pid))
+  ) {
     return refuse({ account_id: BILL_MESSAGES.account })
   }
   if (
     edit.category_id !== undefined &&
-    !(await currentProfileOwns('categories', edit.category_id))
+    !(await currentProfileOwns('categories', edit.category_id, pid))
   ) {
     return refuse({ category_id: BILL_MESSAGES.category })
   }
@@ -233,10 +253,15 @@ export async function billsUpdate(
   return ok()
 }
 
-export async function billsDelete(params: Record<string, string>): Promise<Response> {
+export async function billsDelete(
+  params: Record<string, string>,
+  headers?: HeadersInit
+): Promise<Response> {
   const db = await getDB()
   const id = idParam(params)
-  if (!(await currentProfileRecord('bills', id))) return notFound('Bill')
+  const pid = await rowWriteProfileId(headers)
+  if (pid === null) return profileGone()
+  if (!(await currentProfileRecord('bills', id, pid))) return notFound('Bill')
   await db.delete('bills', id)
   return ok()
 }
@@ -306,8 +331,14 @@ export async function dashboardUpcomingBills(): Promise<Record<string, unknown>[
  * bill and nothing else here, so in local-first mode a paid bill never reached the transactions,
  * the account balance, or anything counted from them.
  */
-export async function billsPayOrMarkPaid(params: Record<string, string>): Promise<Response> {
-  const pid = await adapter.getCurrentProfileId()
+export async function billsPayOrMarkPaid(
+  params: Record<string, string>,
+  headers?: HeadersInit
+): Promise<Response> {
+  // The bill's own profile, which the request names: the expense and the account it moves are that
+  // profile's too.
+  const pid = await rowWriteProfileId(headers)
+  if (pid === null) return profileGone()
   // A paid date is a wall-clock date, so it must be the user's date. toISOString() gave the UTC
   // one, which east of UTC is still yesterday for the first hours of every local day — so a bill
   // paid at 01:00 on the 1st was stamped with last month and read back as unpaid.
@@ -343,9 +374,11 @@ const PAYMENT_ALREADY_UNDONE = 'That payment was already undone.'
  */
 export async function billsMarkUnpaid(
   params: Record<string, string>,
-  body: unknown
+  body: unknown,
+  headers?: HeadersInit
 ): Promise<Response> {
-  const pid = await adapter.getCurrentProfileId()
+  const pid = await rowWriteProfileId(headers)
+  if (pid === null) return profileGone()
   const sent = (body as { transactionId?: unknown } | null)?.transactionId
   const result = await adapter.unpayBill(
     idParam(params),

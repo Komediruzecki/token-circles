@@ -21,6 +21,7 @@ import {
   firstOwnProfile,
   readOnlyReason,
   requestProfileSwitch,
+  rowIsReadOnly,
   VIEW_ONLY_REASON,
 } from '../core/profileAccess'
 import { addToast } from '../core/toastStore'
@@ -29,10 +30,20 @@ import pageStyles from './TotalsOnlyPage.module.css'
 import styles from './WriteGate.module.css'
 import type { JSX } from 'solid-js'
 
-/** Its children only where the person may change the active profile. */
-export function Writable(props: { children: JSX.Element; fallback?: JSX.Element }): JSX.Element {
+/**
+ * Its children only where the person may change the active profile, or, given `profileId`, the
+ * profile that owns the row they act on: a household view shows rows of several profiles, and a
+ * change to one goes to its own profile (core/profileAccess.ts, rowIsReadOnly).
+ */
+export function Writable(props: {
+  children: JSX.Element
+  fallback?: JSX.Element
+  profileId?: number | null
+}): JSX.Element {
+  const readOnly = () =>
+    'profileId' in props ? rowIsReadOnly(props.profileId) : activeIsReadOnly()
   return (
-    <Show when={!activeIsReadOnly()} fallback={props.fallback}>
+    <Show when={!readOnly()} fallback={props.fallback}>
       {props.children}
     </Show>
   )

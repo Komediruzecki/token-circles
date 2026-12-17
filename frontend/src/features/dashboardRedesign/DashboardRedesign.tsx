@@ -22,6 +22,7 @@ import { getCategorySvg } from '../../components/CategoryIcon'
 import { HeatGrid, RankedBars } from '../../components/charts'
 import DataScopeInfo from '../../components/DataScopeInfo'
 import DashboardNextStep from '../../components/guidance/DashboardNextStep'
+import ProfileOwnerBadge, { spansProfiles } from '../../components/ProfileOwnerBadge'
 import TraceDrawer from '../../components/TraceDrawer'
 import { TotalsOnlyNote, WidgetBoundary } from '../../components/WidgetBoundary'
 import { api, apiHouseholdGet, formatCurrency, formatDate, getLocalCurrency } from '../../core/api'
@@ -725,8 +726,11 @@ export default function DashboardRedesign() {
 
   // An Upcoming row opens its bill in the Bills page's editor, as a Bills row's Edit does: not on
   // a profile the person may not change, and not for a row the editor cannot take (no numeric id,
-  // or a type other than bill or subscription). billEditorLauncher.tsx holds those rules.
+  // or a type other than bill or subscription). billEditorLauncher.tsx holds those rules. With
+  // several profiles selected the card lists each one's bills: a row says whose it is, opens by
+  // that profile's share, and its save goes to that profile.
   const billEditor = createBillEditorLauncher()
+  const upcomingSpansProfiles = createMemo(() => spansProfiles(upcomingBills()))
   const opensBill = billEditor.opensBill
   const openBill = billEditor.openBill
 
@@ -890,6 +894,13 @@ export default function DashboardRedesign() {
                               </button>
                             </Show>
                             <div class={styles.rowMeta}>
+                              <Show when={upcomingSpansProfiles()}>
+                                <ProfileOwnerBadge
+                                  profileId={bill.profile_id}
+                                  name={bill.profile_name}
+                                  class={styles.upcomingOwner}
+                                />{' '}
+                              </Show>
                               {dueDateLabel(nextDue(bill))} ·{' '}
                               <Show when={isSoonestUrgent()} fallback={dueInWords(days())}>
                                 <span class={styles.warmUrgent} data-warm-touch="true">

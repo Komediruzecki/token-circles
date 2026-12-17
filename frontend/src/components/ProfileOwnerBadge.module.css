@@ -1,0 +1,40 @@
+/* A row's profile, on a list of several profiles' rows (ProfileOwnerBadge.tsx). Small enough to
+   sit in a row's meta line at 360 px; the name gives way before the row's own text does. */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 14ch;
+  min-width: 0;
+  padding: 0 7px 0 2px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg-secondary);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 18px;
+  vertical-align: middle;
+  flex-shrink: 1;
+}
+
+.disc {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--primary-bg);
+  color: var(--primary-text);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+.name {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

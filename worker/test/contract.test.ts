@@ -52,7 +52,8 @@ function apiFor(
   cookie: string,
   profile: number,
   partner: () => ContractApi,
-  scope: Scope = 'active'
+  scope: Scope = 'active',
+  row?: number
 ): ContractApi {
   const send = async (method: Method, path: string, body?: unknown): Promise<Reply> => {
     const form = body instanceof FormData;
@@ -62,7 +63,8 @@ function apiFor(
         Cookie: cookie,
         // A form sets its own multipart type, boundary included.
         ...(form ? {} : { 'Content-Type': 'application/json' }),
-        ...(scope === 'none' ? {} : { 'X-Profile-Id': String(profile) }),
+        // A request about a row of another profile names that profile (ContractApi.rowOf).
+        ...(scope === 'none' ? {} : { 'X-Profile-Id': String(row ?? profile) }),
         ...(scope === 'household'
           ? { 'X-Profile-Ids': JSON.stringify([profile, partner().profile]) }
           : {}),
@@ -104,6 +106,7 @@ function apiFor(
     get household() {
       return apiFor(cookie, profile, partner, 'household');
     },
+    rowOf: (id) => apiFor(cookie, profile, partner, 'active', id),
     stored,
   };
   return api;

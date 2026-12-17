@@ -4,10 +4,12 @@
  *
  * Displays large theme-safe icon tile, scheduled charge, due status, 2x2 cadence/status stats,
  * Mark paid, Edit (opens full billForm modal), Pause/Resume, and ConfirmButton Delete footer.
- * All write controls are gated by <Writable> and activeIsReadOnly().
+ * All write controls are gated by <Writable> on the profile that owns the item: with several
+ * profiles selected, the item can be another profile's, and its changes go there.
  */
 import { createMemo, Show } from 'solid-js'
 import ConfirmButton from '../../components/ConfirmButton'
+import ProfileOwnerBadge from '../../components/ProfileOwnerBadge'
 import { Writable } from '../../components/WriteGate'
 import { formatCurrency, getLocalCurrency } from '../../core/api'
 import { frequencySuffix } from '../../core/subscriptionMath'
@@ -27,6 +29,8 @@ import type { RecurringRecord } from './clusterRecurringItems'
 
 export interface RecurringDetailDrawerProps {
   item: RecurringRecord
+  /** Say whose item it is: the list on the page holds more than one profile's. */
+  showOwner?: boolean
   markingPaid: () => Set<number>
   onClose: () => void
   onMarkPaid: (id: number) => Promise<void>
@@ -88,6 +92,13 @@ export default function RecurringDetailDrawer(props: RecurringDetailDrawerProps)
                 {props.item.name}
               </h2>
               <div class={styles.drawerSub} data-test-id="recurring-drawer-meta">
+                <Show when={props.showOwner}>
+                  <ProfileOwnerBadge
+                    profileId={props.item.profile_id}
+                    class={styles.rowOwner}
+                    testId="recurring-drawer-owner"
+                  />{' '}
+                </Show>
                 {recurringCategoryLabel(props.item)} ·{' '}
                 {kind() === 'bill' ? 'Regular bill' : 'Subscription'}
               </div>
@@ -155,7 +166,7 @@ export default function RecurringDetailDrawer(props: RecurringDetailDrawerProps)
           </div>
         </div>
 
-        <Writable>
+        <Writable profileId={props.item.profile_id}>
           <div class={styles.drawerActions}>
             <Show when={active() && !props.item.paid}>
               <button
@@ -189,7 +200,7 @@ export default function RecurringDetailDrawer(props: RecurringDetailDrawerProps)
           </div>
         </Writable>
 
-        <Writable>
+        <Writable profileId={props.item.profile_id}>
           <div class={styles.drawerDangerFooter}>
             <div class={styles.drawerDangerCopy}>
               <span class={styles.drawerDangerTitle}>

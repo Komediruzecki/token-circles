@@ -63,8 +63,23 @@ afterEach(() => {
   host?.remove()
 })
 
+/** A bill of `profile`, as the Bills page stores it. */
+async function seedBill(id: number, profile: number, name: string): Promise<void> {
+  const db = await getDB()
+  await db.add('bills', {
+    id,
+    profile_id: profile,
+    name,
+    amount: 10.99,
+    frequency: 'monthly',
+    due_date: '2026-12-20',
+    type: 'subscription',
+    is_active: 1,
+  })
+}
+
 /** The scan, once it has read the charges: what it found, or that there was nothing to read. */
-async function scan(): Promise<{ found: string[]; nothing: boolean }> {
+async function scan(): Promise<{ found: string[]; nothing: boolean; tracked: string[] }> {
   const mount = document.createElement('div')
   host = mount
   document.body.appendChild(mount)
@@ -76,12 +91,20 @@ async function scan(): Promise<{ found: string[]; nothing: boolean }> {
       )
     ).not.toBeNull()
   })
+  const rows = [...mount.querySelectorAll<HTMLElement>('[data-test-id="sub-scan-row"]')]
   return {
-    found: [...mount.querySelectorAll<HTMLElement>('[data-test-id="sub-scan-row"]')].map(
-      (row) => row.dataset.name ?? ''
-    ),
+    found: rows.map((row) => row.dataset.name ?? ''),
     nothing: mount.querySelector('[data-test-id="sub-scan-nothing"]') !== null,
+    tracked: rows
+      .filter((row) => row.textContent?.includes('Already tracked'))
+      .map((row) => row.dataset.name ?? ''),
   }
+}
+
+function unmount(): void {
+  dispose?.()
+  dispose = undefined
+  host?.remove()
 }
 
 describe('the scan in a household, with the data kept in this browser', () => {
@@ -91,12 +114,34 @@ describe('the scan in a household, with the data kept in this browser', () => {
       ...[95, 65, 35, 5].map((days) => charge(THEIRS, 'NETFLIX.COM AMSTERDAM', 13.99, days)),
     ])
 
-    expect(await scan()).toEqual({ found: ['Spotify'], nothing: false })
+    expect(await scan()).toEqual({ found: ['Spotify'], nothing: false, tracked: [] })
   })
 
   it('says there is nothing to scan when only another profile has charges', async () => {
     await seed([95, 65, 35, 5].map((days) => charge(THEIRS, 'NETFLIX.COM AMSTERDAM', 13.99, days)))
 
-    expect(await scan()).toEqual({ found: [], nothing: true })
+    expect(await scan()).toEqual({ found: [], nothing: true, tracked: [] })
+  })
+
+  // The household view lists both profiles' bills, and an edit to the partner's bill goes to the
+  // partner's profile. A bill there tracks the partner's charges: it must not mark this profile's
+  // Spotify as tracked, before or after the edit that names it Spotify.
+  it("counts only this profile's bills as tracked, also after an edit to another profile's bill", async () => {
+    const { apiPut } = await import('../../core/api')
+    await seed([95, 65, 35, 5].map((days) => charge(OURS, 'Spotify P0FF8B1C34', 10.99, days)))
+    await seedBill(501, THEIRS, 'Music')
+
+    expect(await scan()).toMatchObject({ found: ['Spotify'], tracked: [] })
+    unmount()
+
+    await apiPut('/api/bills/501', { name: 'Spotify' }, { profileId: THEIRS })
+    const db = await getDB()
+    expect((await db.get('bills', 501))?.name).toBe('Spotify')
+    expect(await scan()).toMatchObject({ found: ['Spotify'], tracked: [] })
+    unmount()
+
+    // This profile's own bill of that name does track it.
+    await seedBill(502, OURS, 'Spotify')
+    expect(await scan()).toMatchObject({ found: ['Spotify'], tracked: ['Spotify'] })
   })
 })

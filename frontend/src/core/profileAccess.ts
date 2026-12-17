@@ -54,6 +54,28 @@ export function activeIsReadOnly(): boolean {
   return isReadOnly(getCurrentProfile())
 }
 
+/**
+ * Whether the person may not change a row of `profileId`, the profile that owns it.
+ *
+ * A household view lists the rows of every selected profile, and a change to one goes to its own
+ * profile (core/apiProfileScope.ts, rowProfileId), so what counts is that profile's share, not the
+ * active one's: a row from a profile shared as View only or Totals only takes no change, whichever
+ * profile is active, and a row of the person's own profile takes one even while a read-only
+ * profile is active. A profile missing from a loaded profile list was deleted or is no longer
+ * shared, and takes none. A row without a profile id, or a list not loaded yet, is the active
+ * profile's case.
+ */
+export function rowIsReadOnly(profileId: number | null | undefined): boolean {
+  if (typeof profileId !== 'number' || !Number.isInteger(profileId) || profileId <= 0) {
+    return activeIsReadOnly()
+  }
+  const profiles = getProfiles()
+  const profile = profiles.find((p) => p.id === profileId)
+  if (profile) return isReadOnly(profile)
+  if (getCurrentProfile()?.id === profileId) return activeIsReadOnly()
+  return profiles.length > 0
+}
+
 /** Why a change to the active profile is not offered, in the Worker's own words; null when it is. */
 export function readOnlyReason(): string | null {
   if (activeIsViewOnly()) return VIEW_ONLY_REFUSAL

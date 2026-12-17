@@ -100,11 +100,18 @@ const total = Object.values(SCENARIOS).reduce((n, list) => n + list.length, 0)
 /** Which profile headers a request carries: the active profile's, both of the household's, none. */
 type Scope = 'active' | 'household' | 'none'
 
-function apiFor(profile: number, partner: () => ContractApi, scope: Scope = 'active'): ContractApi {
+function apiFor(
+  profile: number,
+  partner: () => ContractApi,
+  scope: Scope = 'active',
+  row?: number
+): ContractApi {
   const send = async (method: Method, path: string, body?: unknown): Promise<Reply> => {
     // What the app has in place while this profile is the active one, and the household's
-    // selection when both are selected.
-    const selected = scope === 'household' ? [profile, partner().profile] : [profile]
+    // selection when both are selected: also while it changes a row of another profile, which the
+    // household view showed it (ContractApi.rowOf).
+    const selected =
+      scope === 'household' || row !== undefined ? [profile, partner().profile] : [profile]
     localStorage.setItem('currentProfileId', String(profile))
     localStorage.setItem('selectedProfileIds', JSON.stringify(selected))
     const form = body instanceof FormData
@@ -112,7 +119,7 @@ function apiFor(profile: number, partner: () => ContractApi, scope: Scope = 'act
       method,
       headers: {
         ...(form ? {} : { 'Content-Type': 'application/json' }),
-        ...(scope === 'none' ? {} : { 'X-Profile-Id': String(profile) }),
+        ...(scope === 'none' ? {} : { 'X-Profile-Id': String(row ?? profile) }),
         ...(scope === 'household' ? { 'X-Profile-Ids': JSON.stringify(selected) } : {}),
       },
       body: body === undefined ? undefined : form ? body : JSON.stringify(body),
@@ -145,6 +152,7 @@ function apiFor(profile: number, partner: () => ContractApi, scope: Scope = 'act
     get household() {
       return apiFor(profile, partner, 'household')
     },
+    rowOf: (id) => apiFor(profile, partner, 'active', id),
     stored,
   }
   return api

@@ -58,6 +58,35 @@ export function profileRequestHeaders(
 }
 
 /**
+ * The profile a request about one row names: the row's own (`profile_id`), whatever profile is
+ * active.
+ *
+ * A household view lists the rows of every selected profile, so a row on screen need not be the
+ * active profile's. A change to it belongs to the profile that owns it: sent as the active profile
+ * it answered 404 "Bill not found", and it must never land on the active profile instead. Both
+ * runtimes check the person may change the profile named (worker/src/profile.ts getProfileId,
+ * local-first's rowWriteProfileId) and refuse View only, Totals only and a profile that is gone.
+ *
+ * A row without a profile id (an older fixture, a list that never carried one) names the active
+ * profile, as every request did before. Both runtimes look a row up by its id and that profile
+ * together, so such a request finds no other profile's row.
+ */
+export function rowProfileId(
+  profileId: number | null | undefined,
+  storage: Pick<Storage, 'getItem'> = localStorage
+): number {
+  return positiveInteger(profileId) ?? activeProfileId(storage)
+}
+
+/** The headers of a request about a row of `profileId`: X-Profile-Id names that row's profile. */
+export function rowProfileHeaders(
+  profileId: number | null | undefined,
+  storage: Pick<Storage, 'getItem'> = localStorage
+): Record<string, string> {
+  return { 'X-Profile-Id': String(rowProfileId(profileId, storage)) }
+}
+
+/**
  * The profiles a household read is asked for (X-Profile-Id and X-Profile-Ids), as one comparable
  * key. A page that reloads a list on every write, switch and resume keeps it beside the list on
  * screen, to tell an answer for the profiles asked for now from one for those asked for before.

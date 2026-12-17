@@ -22,6 +22,15 @@ export const TOTALS_ONLY_WRITE_REFUSAL =
   'This profile is shared with you as Totals only. Ask its owner for View and edit.';
 
 /**
+ * The answer to a write that names a profile the person no longer reaches at all: it was deleted,
+ * or its owner stopped sharing it, while a page still showed its rows. A household view lists the
+ * rows of every selected profile, and a change to one goes to the profile that owns it, never to
+ * the active one instead (worker/src/profile.ts, and local-first's handlers/helpers.ts).
+ */
+export const PROFILE_GONE_REFUSAL =
+  'This profile was deleted or is no longer shared with you, so nothing was changed.';
+
+/**
  * How a row of the profile list says the profile is shared with the person reading it. The Worker
  * sends `visibility`, and `is_owner` as 1 or 0. Local-first sends neither: each of its profiles is
  * its person's own.

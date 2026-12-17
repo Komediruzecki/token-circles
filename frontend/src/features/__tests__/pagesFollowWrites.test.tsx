@@ -149,6 +149,7 @@ function respond(url: string): unknown {
           paid: false,
           type: 'bill',
           is_active: 1,
+          profile_id: 1,
         },
         {
           id: 2,
@@ -161,6 +162,7 @@ function respond(url: string): unknown {
           paid: false,
           type: 'subscription',
           is_active: 1,
+          profile_id: 1,
         },
       ]
     case '/api/bills/calendar':
@@ -481,6 +483,8 @@ interface OwnWrite {
   method: string
   /** The URL written to, or a matcher for one whose query the page computes. */
   url: unknown
+  /** The row's own profile, which a change to an existing bill names (api.ts, RowRequest). */
+  row?: { profileId: number }
 }
 
 /** Open an account's detail drawer from its name in the list. */
@@ -806,6 +810,7 @@ const OWN_WRITES: OwnWrite[] = [
     helper: 'apiPut',
     method: 'PUT',
     url: '/api/bills/1',
+    row: { profileId: 1 },
   },
   {
     does: 'marks a bill paid',
@@ -817,6 +822,7 @@ const OWN_WRITES: OwnWrite[] = [
     helper: 'apiPost',
     method: 'POST',
     url: '/api/bills/1/mark-paid',
+    row: { profileId: 1 },
   },
   {
     does: 'pauses a subscription',
@@ -829,6 +835,7 @@ const OWN_WRITES: OwnWrite[] = [
     helper: 'apiPut',
     method: 'PUT',
     url: '/api/bills/2',
+    row: { profileId: 1 },
   },
   {
     does: 'deletes a subscription',
@@ -841,6 +848,7 @@ const OWN_WRITES: OwnWrite[] = [
     helper: 'apiDelete',
     method: 'DELETE',
     url: '/api/bills/2',
+    row: { profileId: 1 },
   },
   {
     does: 'adds a subscription from the catalog',
@@ -869,9 +877,9 @@ const OWN_WRITES: OwnWrite[] = [
 
 describe.each(OWN_WRITES)(
   '$page, when the user $does',
-  ({ page, reads: path, act, helper, method, url }) => {
+  ({ page, reads: path, act, helper, method, url, row }) => {
     const write = WRITE_HELPERS[helper]
-    const body = helper === 'apiDelete' ? [] : [expect.anything()]
+    const body = [...(helper === 'apiDelete' ? [] : [expect.anything()]), ...(row ? [row] : [])]
 
     it('reloads once, through the counter the write bumps', async () => {
       const root = await mountPage(page)
@@ -969,7 +977,7 @@ describe('Bills marks a bill paid through the counter, not by hand', () => {
     click(root, '[data-test-id="row-mark-paid-1"]')
     await settle()
 
-    expect(apiPost).toHaveBeenCalledWith('/api/bills/1/mark-paid', {})
+    expect(apiPost).toHaveBeenCalledWith('/api/bills/1/mark-paid', {}, { profileId: 1 })
     expect(readsOf('/api/bills')).toBe(2)
   })
 
@@ -980,7 +988,7 @@ describe('Bills marks a bill paid through the counter, not by hand', () => {
     nextWriteInvalidates(apiPost, 'POST')
     await payFromCalendar(root)
 
-    expect(apiPost).toHaveBeenCalledWith('/api/bills/1/mark-paid', {})
+    expect(apiPost).toHaveBeenCalledWith('/api/bills/1/mark-paid', {}, { profileId: 1 })
     // One each, from the write's bump.
     expect(readsOf('/api/bills/calendar')).toBe(calendarReads + 1)
     expect(readsOf('/api/bills')).toBe(2)
@@ -992,7 +1000,7 @@ describe('Bills marks a bill paid through the counter, not by hand', () => {
     // The mocked write succeeds without bumping anything, so any reload here is one by hand.
     await payFromCalendar(root)
 
-    expect(apiPost).toHaveBeenCalledWith('/api/bills/1/mark-paid', {})
+    expect(apiPost).toHaveBeenCalledWith('/api/bills/1/mark-paid', {}, { profileId: 1 })
     expect(readsOf('/api/bills/calendar')).toBe(calendarReads)
     expect(readsOf('/api/bills')).toBe(1)
   })

@@ -77,6 +77,7 @@ const api: ContractApi = {
     return unused()
   },
   as: unused,
+  rowOf: unused,
   stored: unused,
 }
 

@@ -5,7 +5,7 @@
 import { readClearedKinds } from '../../../shared/accessCleared'
 import { apiErrorFrom } from './apiError'
 import { apiFetch } from './apiFetch'
-import { profileRequestHeaders } from './apiProfileScope'
+import { profileRequestHeaders, rowProfileHeaders, rowProfileId } from './apiProfileScope'
 import { normalizeCurrencyCode } from './currencies'
 import { logger } from './logger.js'
 import type { ClearedKind } from '../../../shared/accessCleared'
@@ -1521,14 +1521,38 @@ export const showToast = toast
 
 // ── HTTP verb helpers ─────────────────────────────────────────────────────────
 
-function jsonHeaders(scope: ApiProfileScope, additional?: HeadersInit): Headers {
+/**
+ * A request about one row of a household view. `profileId` is the row's own profile (its
+ * `profile_id`), which the request names as X-Profile-Id instead of the active profile: a change to
+ * a row goes to the profile that owns it (core/apiProfileScope.ts, rowProfileId). Left out, the
+ * request names the active profile, as before.
+ */
+export interface RowRequest {
+  profileId?: number | null
+}
+
+function jsonHeaders(scope: ApiProfileScope, additional?: HeadersInit, row?: RowRequest): Headers {
   const headers = new Headers(additional)
   headers.set('Content-Type', 'application/json')
   for (const [name, value] of Object.entries(profileRequestHeaders(scope))) {
     headers.set(name, value)
   }
   if (scope !== 'household') headers.delete('X-Profile-Ids')
+  if (row !== undefined && row.profileId !== undefined) {
+    headers.set('X-Profile-Id', String(rowProfileId(row.profileId)))
+    headers.delete('X-Profile-Ids')
+  }
   return headers
+}
+
+/** `options` without the row's profile, which goes in a header rather than to fetch. */
+function withoutRow(options: (RequestInit & RowRequest) | undefined): {
+  init: RequestInit
+  row: RowRequest | undefined
+} {
+  if (!options) return { init: {}, row: undefined }
+  const { profileId, ...init } = options
+  return { init, row: 'profileId' in options ? { profileId } : undefined }
 }
 
 /** Whether a request is for /auth/: `request()` names it '/auth/...', a raw helper '/api/auth/...'. */
@@ -1573,12 +1597,13 @@ export function errorStatus(error: unknown): number | undefined {
 
 export async function apiGet<T = unknown>(
   url: string,
-  profileScope: ApiProfileScope = 'active'
+  profileScope: ApiProfileScope = 'active',
+  row?: RowRequest
 ): Promise<T> {
   const response = await apiFetch(url, {
     credentials: 'include',
     method: 'GET',
-    headers: jsonHeaders(profileScope),
+    headers: jsonHeaders(profileScope, undefined, row),
   })
   return parseJsonResponse<T>(response, 'GET', url)
 }
@@ -1607,13 +1632,14 @@ export function listRows<T>(res: unknown): T[] {
 export async function apiPost<T = unknown>(
   url: string,
   body: unknown,
-  options?: RequestInit
+  options?: RequestInit & RowRequest
 ): Promise<T> {
+  const { init, row } = withoutRow(options)
   const response = await apiFetch(url, {
-    ...options,
+    ...init,
     credentials: 'include',
     method: 'POST',
-    headers: jsonHeaders('active', options?.headers),
+    headers: jsonHeaders('active', init.headers, row),
     body: JSON.stringify(body),
   })
   return parseJsonResponse<T>(response, 'POST', url)
@@ -1622,23 +1648,27 @@ export async function apiPost<T = unknown>(
 export async function apiPut<T = unknown>(
   url: string,
   body: unknown,
-  options?: RequestInit
+  options?: RequestInit & RowRequest
 ): Promise<T> {
+  const { init, row } = withoutRow(options)
   const response = await apiFetch(url, {
-    ...options,
+    ...init,
     credentials: 'include',
     method: 'PUT',
-    headers: jsonHeaders('active', options?.headers),
+    headers: jsonHeaders('active', init.headers, row),
     body: JSON.stringify(body),
   })
   return parseJsonResponse<T>(response, 'PUT', url)
 }
 
-export async function apiDelete<T = unknown>(url: string): Promise<T> {
+export async function apiDelete<T = unknown>(url: string, row?: RowRequest): Promise<T> {
   const response = await apiFetch(url, {
     credentials: 'include',
     method: 'DELETE',
-    headers: profileRequestHeaders('active'),
+    headers:
+      row !== undefined && row.profileId !== undefined
+        ? rowProfileHeaders(row.profileId)
+        : profileRequestHeaders('active'),
   })
   return parseJsonResponse<T>(response, 'DELETE', url)
 }

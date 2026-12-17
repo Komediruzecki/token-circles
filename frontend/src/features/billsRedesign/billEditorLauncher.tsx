@@ -4,15 +4,18 @@
  * launcher and draws its `Dialog`; the launcher keeps the form, the category form, and the
  * editor's Category options, as the Bills page keeps them.
  *
- * The rules are Upcoming's: a bill opens unless the active profile is shared View only or Totals
- * only, it has a numeric id, and it is a bill or a subscription. A save goes to the active profile
- * (billForm.ts), and the bills write it makes refreshes every reader of the bills version.
+ * The rules are Upcoming's: a bill opens unless the profile that owns it is shared View only or
+ * Totals only (or is gone), it has a numeric id, and it is a bill or a subscription. With several
+ * profiles selected, Upcoming lists each one's bills, so the owner need not be the active profile:
+ * a save goes to the bill's own profile (billForm.ts), its Category select offers that profile's
+ * categories, and the bills write it makes refreshes every reader of the bills version.
  */
 import { createMemo, createResource, createSignal } from 'solid-js'
 import { apiHouseholdGet } from '../../core/api'
+import { activeProfileId, householdProfileIds } from '../../core/apiProfileScope'
 import { useAppState } from '../../core/appStore'
 import { entityVersion } from '../../core/dataVersions'
-import { activeIsReadOnly } from '../../core/profileAccess'
+import { rowIsReadOnly } from '../../core/profileAccess'
 import { createBillForm } from '../billForm'
 import { createCategoryForm } from '../categoryForm'
 import BillEditorDialog from './BillEditorDialog'
@@ -24,7 +27,10 @@ import type { BillEditorCategory } from './BillEditorDialog'
 export type OpenableBill = Pick<
   Models.Bill,
   'id' | 'name' | 'amount' | 'due_date' | 'category_id' | 'frequency' | 'type' | 'autopay'
->
+> & {
+  /** The profile that owns the bill: where it opens, and where its changes go. */
+  profile_id?: number | null
+}
 
 export interface BillEditorLauncher {
   /** Whether `bill` opens in the editor here. */
@@ -49,15 +55,17 @@ export function createBillEditorLauncher(): BillEditorLauncher {
   const categoryForm = createCategoryForm({
     color: '#7182a8',
     onSaved: () => setCategoryDialogOpen(false),
+    profileId: () => editingBill()?.profile_id,
   })
 
   const opensBill = (bill: OpenableBill) =>
-    !activeIsReadOnly() && Number.isInteger(bill.id) && billKindOf(bill) !== null
+    !rowIsReadOnly(bill.profile_id) && Number.isInteger(bill.id) && billKindOf(bill) !== null
 
   const openBill = (bill: OpenableBill) => {
     if (!opensBill(bill)) return
     billForm.open({
       id: bill.id,
+      profile_id: bill.profile_id,
       name: bill.name,
       amount: bill.amount,
       due_date: bill.due_date,
@@ -69,23 +77,29 @@ export function createBillEditorLauncher(): BillEditorLauncher {
     setEditingBill(bill)
   }
 
-  // The editor's Category select, read when it opens, as the Bills page reads it.
+  // The editor's Category select, read when it opens, as the Bills page reads it: the bill's own
+  // profile's categories, the only ones it can take.
   const [editorCategories] = createResource(
     () => editingBill() !== null && [state.profileVersion, entityVersion('categories')].join('|'),
     async () => {
       const list =
-        await apiHouseholdGet<{ id: number; name: string; type: string }[]>('/api/categories')
+        await apiHouseholdGet<
+          { id: number; name: string; type: string; profile_id?: number | null }[]
+        >('/api/categories')
       return Array.isArray(list) ? list.filter((c) => c.type === 'expense') : []
     }
   )
   const billCategoryOptions = createMemo<BillEditorCategory[]>(() => {
-    const list = editorCategories.latest ?? []
+    const profile = editingBill()?.profile_id ?? activeProfileId()
+    const list = (editorCategories.latest ?? []).filter(
+      (c) => c.profile_id === undefined || c.profile_id === null || c.profile_id === profile
+    )
     const id = editingBill()?.category_id
     if (!id || list.some((c) => c.id === id)) return list
     return [...list, { id, name: "This bill's category" }]
   })
   const openCategoryDialog = () => {
-    if (activeIsReadOnly()) return
+    if (rowIsReadOnly(editingBill()?.profile_id)) return
     categoryForm.open()
     setCategoryDialogOpen(true)
   }
@@ -96,6 +110,8 @@ export function createBillEditorLauncher(): BillEditorLauncher {
       form={billForm}
       editing
       billId={editingBill()?.id ?? null}
+      profileId={editingBill()?.profile_id ?? null}
+      showOwner={householdProfileIds().length > 1}
       categories={billCategoryOptions()}
       onClose={closeBillEditor}
       categoryForm={categoryForm}

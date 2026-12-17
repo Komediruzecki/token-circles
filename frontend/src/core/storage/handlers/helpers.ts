@@ -2,6 +2,7 @@
  * Shared helpers for local API handlers.
  */
 import { formatDate } from '../../../../../shared/dateFormat'
+import { PROFILE_GONE_REFUSAL } from '../../../../../shared/householdAccess'
 import { refusalOf } from '../../../../../shared/refusal'
 import { normalizedTransactionAmount } from '../../transactionAmount'
 import { getDB, IndexedDBAdapter } from '../idb'
@@ -70,6 +71,31 @@ export async function writeProfileIdFromHeaders(headers?: HeadersInit): Promise<
   }
   return adapter.getCurrentProfileId()
 }
+
+/**
+ * The profile a change to an existing row goes to: the one the request names (X-Profile-Id).
+ *
+ * A household view lists the rows of every selected profile, and the app names the profile that
+ * owns the row it changes (core/apiProfileScope.ts, rowProfileHeaders), which need not be the
+ * active one. Null when the request names a profile this browser does not have, deleted in another
+ * tab while a page still showed its rows: the change is refused with PROFILE_GONE_REFUSAL
+ * (`profileGone`), as the Worker refuses it, and never goes to the active profile instead. A
+ * request that names no profile at all changes the active profile's row, as it always did.
+ *
+ * Every profile in this browser is the person's own, so there is no View only or Totals only to
+ * refuse here: those are shares between accounts, which only the Worker has.
+ */
+export async function rowWriteProfileId(headers?: HeadersInit): Promise<number | null> {
+  const raw = headers ? new Headers(headers).get('x-profile-id') : null
+  if (raw === null || raw.trim() === '') return adapter.getCurrentProfileId()
+  const id = Number(raw.split(',')[0]?.trim())
+  if (!Number.isInteger(id) || id <= 0) return null
+  const db = await getDB()
+  return (await db.get('profiles', id)) ? id : null
+}
+
+/** The 403 for a change that names a profile this browser no longer has (`rowWriteProfileId`). */
+export const profileGone = (): Response => json({ error: PROFILE_GONE_REFUSAL }, 403)
 
 /**
  * Resolve the requested target profile ids from a request's headers, per-request.

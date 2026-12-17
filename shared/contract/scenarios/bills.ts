@@ -1,4 +1,5 @@
 import { addCalendarMonths, addDays } from '../../calendarMonths';
+import { PROFILE_GONE_REFUSAL } from '../../householdAccess';
 import { addCategory, balanceOf, expectMoney, isoDay, listTransactions } from '../helpers';
 import { added, expectOk, scenario } from '../types';
 import type { ContractApi, Expect, Json } from '../types';
@@ -474,4 +475,122 @@ export const bills = [
       paid: false,
     });
   }),
+
+  // With both profiles selected, the Bills list and the Dashboard's Upcoming show each one's bills.
+  // A change to one goes to the profile that owns it, which the app names (ContractApi.rowOf): it
+  // was sent as the active profile and answered 404 "Bill not found". Two bills of one name and
+  // amount, one in each profile, stay two: a change to one never touches the other.
+  scenario(
+    'with both profiles selected, a change to a bill goes to the profile that owns it',
+    async (api, expect) => {
+      const other = api.other;
+      const mine = await bill(api, expect);
+      const theirAccount = await account(other, expect, 'Their everyday', 500);
+      const theirs = await bill(other, expect, { account_id: theirAccount });
+      const toTheirs = api.rowOf(other.profile);
+
+      // The editor reads it in its own profile.
+      const read = await toTheirs.get(`/api/bills/${theirs}`);
+      expectOk(expect, read, "GET the other profile's bill");
+      expect(read.body).toMatchObject({ id: theirs, name: 'Water', account_id: theirAccount });
+
+      // An edit sends only what changed.
+      expectOk(expect, await toTheirs.put(`/api/bills/${theirs}`, { amount: 44.5 }), 'edit');
+      expectMoney(expect, (await other.get(`/api/bills/${theirs}`)).body.amount, 44.5, 'theirs');
+      expectMoney(expect, (await api.get(`/api/bills/${mine}`)).body.amount, 40.25, 'mine');
+
+      // Mark paid: the expense and the account it moves are the owner's.
+      const paid = await toTheirs.post(`/api/bills/${theirs}/mark-paid`, {});
+      expectOk(expect, paid, 'mark paid');
+      expect(await listTransactions(api, expect)).toEqual([]);
+      const theirRows = await listTransactions(other, expect);
+      expect(theirRows).toHaveLength(1);
+      expect(theirRows[0]).toMatchObject({
+        id: paid.body.transactionId,
+        description: 'Water',
+        type: 'expense',
+        account_id: theirAccount,
+      });
+      expectMoney(expect, theirRows[0].amount, 44.5);
+      expectMoney(expect, await balanceOf(other, expect, theirAccount), 455.5, 'their account');
+      expect((await other.get(`/api/bills/${theirs}`)).body.last_paid_date).toBe(theirRows[0].date);
+      expect((await api.get(`/api/bills/${mine}`)).body.last_paid_date).toBeNull();
+
+      // Its undo, from the toast that names the payment.
+      const undone = await toTheirs.post(`/api/bills/${theirs}/mark-unpaid`, {
+        transactionId: paid.body.transactionId,
+      });
+      expectOk(expect, undone, 'undo');
+      expect(await listTransactions(other, expect)).toEqual([]);
+      expectMoney(expect, await balanceOf(other, expect, theirAccount), 500, 'their account');
+      expect((await other.get(`/api/bills/${theirs}`)).body.last_paid_date).toBeNull();
+
+      // Pause, as the card menu sends it.
+      expectOk(expect, await toTheirs.put(`/api/bills/${theirs}`, { is_active: 0 }), 'pause');
+      expect((await other.get(`/api/bills/${theirs}`)).body.is_active).toBe(0);
+      expect((await api.get(`/api/bills/${mine}`)).body.is_active).toBe(1);
+
+      // Named as the active profile, the same changes still find no bill, and change none.
+      for (const reply of [
+        await api.household.put(`/api/bills/${theirs}`, { amount: 1 }),
+        await api.household.post(`/api/bills/${theirs}/mark-paid`, {}),
+        await api.household.delete(`/api/bills/${theirs}`),
+      ]) {
+        expect(reply.status).toBe(404);
+        expect(reply.body).toEqual({ error: 'Bill not found' });
+      }
+
+      // A category or an account of the active profile is not the bill's to take.
+      const myCategory = await addCategory(api, expect, 'My utilities');
+      const refused = await toTheirs.put(`/api/bills/${theirs}`, { category_id: myCategory });
+      expect(refused.status).toBe(400);
+      expect(refused.body.fields).toEqual({
+        category_id: 'Choose a category from the list, or leave it blank.',
+      });
+
+      expectOk(expect, await toTheirs.delete(`/api/bills/${theirs}`), 'delete');
+      expect((await other.get(`/api/bills/${theirs}`)).status).toBe(404);
+      expect((await api.get(`/api/bills/${mine}`)).body).toMatchObject({
+        id: mine,
+        name: 'Water',
+        is_active: 1,
+        last_paid_date: null,
+      });
+      expect((await api.stored(api.profile)).bills).toBe(1);
+      expect((await api.stored(other.profile)).bills).toBe(0);
+    }
+  ),
+
+  // A page can still show a bill whose profile was deleted (in another tab, on another device).
+  // A change to it is refused in the same words in both runtimes, and nothing goes to the active
+  // profile instead.
+  scenario(
+    'a change to a bill of a deleted profile is refused, and lands on no other profile',
+    async (api, expect) => {
+      const made = await api.post('/api/profiles', { name: 'Sample Cabin' });
+      expectOk(expect, made, 'POST /api/profiles');
+      const cabin = api.as(made.body.id as number);
+      const theirs = await bill(cabin, expect);
+      const mine = await bill(api, expect);
+      expectOk(expect, await api.delete(`/api/profiles/${cabin.profile}`), 'DELETE the profile');
+
+      const toGone = api.rowOf(cabin.profile);
+      for (const reply of [
+        await toGone.put(`/api/bills/${theirs}`, { amount: 44.5 }),
+        await toGone.post(`/api/bills/${theirs}/mark-paid`, {}),
+        await toGone.post(`/api/bills/${theirs}/mark-unpaid`, {}),
+        await toGone.delete(`/api/bills/${theirs}`),
+      ]) {
+        expect(reply.status).toBe(403);
+        expect(reply.body).toEqual({ error: PROFILE_GONE_REFUSAL });
+      }
+      expect((await toGone.get(`/api/bills/${theirs}`)).status).toBe(404);
+
+      const kept = (await api.get(`/api/bills/${mine}`)).body;
+      expect(kept).toMatchObject({ id: mine, name: 'Water', last_paid_date: null });
+      expectMoney(expect, kept.amount, 40.25);
+      expect(await listTransactions(api, expect)).toEqual([]);
+      expect((await api.stored(api.profile)).bills).toBe(1);
+    }
+  ),
 ];

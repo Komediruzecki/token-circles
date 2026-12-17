@@ -20,6 +20,10 @@
  * An edit also sends only what it changes, compared with the values the dialog opened with. The
  * dialog fills from the page's list as that tab loaded it, so sending every field let a second,
  * older tab write its old due date back over a newer one when only the amount was changed there.
+ *
+ * An edit goes to the profile that owns the bill (`profile_id`), not the active one: with several
+ * profiles selected, the Bills list and the Dashboard's Upcoming show every selected profile's
+ * bills, and saving one of another profile answered 404. A new bill goes to the active profile.
  */
 import { checkBillCreate, checkBillEdit } from '../../../shared/billSchema'
 import { fieldErrorsOf } from '../../../shared/refusal'
@@ -46,6 +50,8 @@ export interface BillFormValues {
 /** A bill as the page holds one, to open it for editing. */
 export interface EditableBill {
   id: number
+  /** The profile that owns the bill, where an edit goes. */
+  profile_id?: number | null
   name: string
   amount: number
   due_date: string
@@ -126,7 +132,9 @@ export function createBillForm(options: BillFormOptions): BillForm {
       const name = values.name.trim()
       if (editing) {
         const changed = billEditBody(opened, values)
-        if (Object.keys(changed).length > 0) await apiPut(`/api/bills/${editing.id}`, changed)
+        if (Object.keys(changed).length > 0) {
+          await apiPut(`/api/bills/${editing.id}`, changed, { profileId: editing.profile_id })
+        }
         showToast(`Saved your changes to "${name}".`, 'success')
         return
       }

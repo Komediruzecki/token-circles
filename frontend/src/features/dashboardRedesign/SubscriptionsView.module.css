@@ -405,6 +405,18 @@
   color: var(--text-secondary);
 }
 
+/* Whose bill a row is, when the view holds several profiles' bills. */
+.rowOwner {
+  margin-right: 2px;
+  max-width: 11ch;
+}
+
+/* The same, after the name in the Recurring items table. */
+.tableOwner {
+  flex-shrink: 0;
+  max-width: 14ch;
+}
+
 .rowRight {
   display: inline-flex;
   align-items: center;
