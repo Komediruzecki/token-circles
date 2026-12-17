@@ -144,7 +144,15 @@ export const CHOSEN: Readonly<Record<string, readonly string[]>> = {
   accounts: ['starting_date'],
   // The day a balance anchor holds the balance at the end of, as a transaction's date is.
   account_anchors: ['as_of_date'],
-  bills: ['day_of_month', 'due_date', 'next_due_date', 'last_paid', 'last_paid_date'],
+  bills: [
+    'day_of_month',
+    'due_date',
+    'next_due_date',
+    'last_paid',
+    'last_paid_date',
+    // The paid date a payment replaced, which undoing it restores (migration 0053).
+    'payment_previous_paid_date',
+  ],
   budgets: ['start_date', 'end_date'],
   budgets_zero_based: ['month'],
   housings: ['due_date'],

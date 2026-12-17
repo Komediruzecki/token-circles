@@ -291,6 +291,76 @@
   border-bottom: 0;
 }
 
+/* A bill's row that opens it in the editor, as an Upcoming row does: the whole row takes the tap,
+   the name is its button for the keyboard and screen readers. */
+.rowOpens {
+  min-height: 44px;
+  box-sizing: border-box;
+  margin: 0 -8px;
+  padding: 8px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background-color var(--motion-fast, 120ms)
+    var(--ease-standard, cubic-bezier(0.2, 0, 0, 1));
+}
+
+.rowOpens:hover,
+.rowOpens:focus-within {
+  background: var(--surface-hover, var(--bg-secondary));
+}
+
+.rowOpens:active {
+  background: var(--primary-bg, var(--surface-hover, var(--bg-secondary)));
+}
+
+.openBtn {
+  display: block;
+  max-width: 100%;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  background: transparent;
+  font-family: inherit;
+  font-size: inherit;
+  line-height: inherit;
+  text-align: left;
+  cursor: pointer;
+  border-radius: 4px;
+}
+
+.openBtn:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.openChev {
+  display: inline-flex;
+  flex-shrink: 0;
+  margin-left: -4px;
+  color: var(--text-tertiary, var(--text-secondary));
+  transition:
+    color var(--motion-fast, 120ms) var(--ease-standard, cubic-bezier(0.2, 0, 0, 1)),
+    transform var(--motion-fast, 120ms) var(--ease-standard, cubic-bezier(0.2, 0, 0, 1));
+}
+
+.rowOpens:hover .openChev,
+.rowOpens:focus-within .openChev {
+  color: var(--text-secondary);
+  transform: translateX(2px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rowOpens,
+  .openChev {
+    transition: none;
+  }
+
+  .rowOpens:hover .openChev,
+  .rowOpens:focus-within .openChev {
+    transform: none;
+  }
+}
+
 .rowLead {
   display: flex;
   align-items: center;
@@ -312,7 +382,6 @@
   justify-content: center;
   width: 16px;
   height: 16px;
-  color: currentColor;
 }
 
 .brandGlyph svg {

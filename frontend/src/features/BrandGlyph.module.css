@@ -1,0 +1,12 @@
+/* A brand mark in its brand's colour: the light theme's ink by default, the dark theme's under
+   [data-theme='dark']. The values come from brandInk.ts, which keeps each one readable. */
+.glyph {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--brand-light, currentColor);
+}
+
+:global([data-theme='dark']) .glyph {
+  color: var(--brand-dark, currentColor);
+}

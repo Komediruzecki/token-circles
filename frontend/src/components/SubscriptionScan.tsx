@@ -39,6 +39,7 @@ import { activeProfileId } from '../core/apiProfileScope'
 import { parseDecimalInput } from '../core/decimalInput'
 import { monthlyEquivalent } from '../core/subscriptionMath'
 import { useSheetViewport } from '../core/visualViewport'
+import BrandGlyph from '../features/BrandGlyph'
 import { matchBrand } from '../features/subscriptionBrands'
 import {
   detectSubscriptions,
@@ -460,7 +461,7 @@ export function SubscriptionScanPanel(props: SubscriptionScanPanelProps) {
             }}
           >
             <Show when={known} fallback={<b>{d.name.charAt(0)}</b>}>
-              {brand.icon()}
+              <BrandGlyph brand={brand} />
             </Show>
           </span>
           <span class={styles.info}>

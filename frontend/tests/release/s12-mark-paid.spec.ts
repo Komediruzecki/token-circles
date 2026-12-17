@@ -54,7 +54,7 @@ async function markPaid(page: Page, name: string): Promise<void> {
   const card = unpaidBill(page, name)
   await expect(card).toHaveCount(1, { timeout: 20_000 })
   await card.locator('[data-test-id^="row-mark-paid-"]').click()
-  await expect(toast(page, 'Bill marked as paid')).toBeVisible()
+  await expect(toast(page, `Marked "${name}" paid.`)).toBeVisible()
 }
 
 /** Today in the browser's own zone, as the local handler dates the payment. */

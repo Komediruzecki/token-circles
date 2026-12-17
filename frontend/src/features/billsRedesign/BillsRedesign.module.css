@@ -1200,6 +1200,26 @@
   gap: 5px;
 }
 
+/* The editor's latest payment: when it was paid, and Mark unpaid to undo it. */
+.editorPayment {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-secondary);
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+@media (max-width: 768px) {
+  .editorPaymentBtn {
+    min-height: 44px;
+  }
+}
+
 .formLabel {
   display: block;
   font-size: 13px;

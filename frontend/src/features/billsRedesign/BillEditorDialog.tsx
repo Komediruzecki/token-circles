@@ -3,15 +3,24 @@
  * "+ Add category" link opens. The Bills page opens it to add or edit, and the Dashboard's Upcoming
  * card opens it on a row to edit that bill. Each owner keeps the form (createBillForm), the
  * category form and whether each dialog is open; this component draws them.
+ *
+ * Editing a bill whose latest payment this app recorded, the dialog says when it was paid and
+ * offers Mark unpaid, which undoes that payment (billPayment.ts): the later way back from Mark
+ * paid, after its toast has gone. Not on a profile the person may not change.
  */
-import { For, Show } from 'solid-js'
+import { createResource, createSignal, For, Show } from 'solid-js'
 import { Field, FormNotice, SubmitButton } from '../../components/form'
 import ToggleField from '../../components/ToggleField'
+import { apiGet, formatDate } from '../../core/api'
+import { entityVersion } from '../../core/dataVersions'
+import { activeIsReadOnly } from '../../core/profileAccess'
 import { useSheetViewport } from '../../core/visualViewport'
 import { dialogFocus } from '../../utils/dialogFocus'
+import { hasUndoablePayment, undoBillPayment } from '../billPayment'
 import shell from '../redesignShell/RedesignShell.module.css'
 import styles from './BillsRedesign.module.css'
 import type { BillForm, BillKind } from '../billForm'
+import type { BillPaymentFields } from '../billPayment'
 import type { CategoryForm, CategoryFormValues } from '../categoryForm'
 
 /** A category the dialog's select offers. */
@@ -35,10 +44,40 @@ export interface BillEditorDialogProps {
   /** The "+ Add category" link: open the Add Category dialog. */
   onAddCategory: () => void
   onCloseCategory: () => void
+  /** The saved bill an edit opened, read for its latest payment. Omit when adding. */
+  billId?: number | null
 }
+
+type BillPayment = BillPaymentFields & { id: number; name: string }
 
 export default function BillEditorDialog(props: BillEditorDialogProps) {
   useSheetViewport(() => props.open || props.categoryOpen)
+
+  // The bill as saved, for its latest payment: read when an edit opens, and again after any bills
+  // write (an undo here, a payment elsewhere), in the active profile a save goes to.
+  const [saved] = createResource(
+    () =>
+      props.open && props.editing && typeof props.billId === 'number' && !activeIsReadOnly()
+        ? `${props.billId}|${entityVersion('bills')}`
+        : false,
+    async () => apiGet<BillPayment>(`/api/bills/${props.billId}`).catch(() => null)
+  )
+  const payment = () => {
+    const bill = saved.latest
+    return bill && bill.id === props.billId && hasUndoablePayment(bill) && bill.last_paid_date
+      ? bill
+      : null
+  }
+  const [undoing, setUndoing] = createSignal(false)
+  const markUnpaid = async (bill: BillPayment) => {
+    if (undoing() || activeIsReadOnly()) return
+    setUndoing(true)
+    try {
+      await undoBillPayment({ id: bill.id, name: bill.name })
+    } finally {
+      setUndoing(false)
+    }
+  }
 
   return (
     <>
@@ -235,6 +274,22 @@ export default function BillEditorDialog(props: BillEditorDialogProps) {
                   onChange={(v) => props.form.set('autopay', v)}
                 />
               </div>
+              <Show when={payment()}>
+                {(bill) => (
+                  <div class={styles.editorPayment} data-test-id="bill-editor-payment">
+                    <span>Paid {formatDate(bill().last_paid_date!)}</span>
+                    <button
+                      type="button"
+                      class={`${shell.btnSecondary} ${styles.editorPaymentBtn}`}
+                      data-test-id="bill-editor-mark-unpaid"
+                      disabled={undoing()}
+                      onClick={() => void markUnpaid(bill())}
+                    >
+                      {undoing() ? 'Undoing...' : 'Mark unpaid'}
+                    </button>
+                  </div>
+                )}
+              </Show>
               <div class={shell.modalFooter}>
                 <button type="button" class={shell.btnSecondary} onClick={props.onClose}>
                   Cancel

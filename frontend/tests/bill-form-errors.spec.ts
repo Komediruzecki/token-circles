@@ -313,7 +313,7 @@ for (const mode of MODES) {
       // Paid: mark paid from the row button; the row shows Paid and its mark-paid button disappears.
       await card(page, `${name}-renamed`).locator('[data-test-id^="row-mark-paid-"]').click()
 
-      await expect(toasts(page).getByText('Bill marked as paid')).toBeVisible()
+      await expect(toasts(page).getByText(`Marked "${name}-renamed" paid.`)).toBeVisible()
       await expect(
         card(page, `${name}-renamed`).locator('[data-test-id^="row-mark-paid-"]')
       ).toHaveCount(0)

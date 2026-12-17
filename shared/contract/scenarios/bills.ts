@@ -27,6 +27,11 @@ async function billsList(api: ContractApi, expect: Expect, query = ''): Promise<
   return reply.body as Json[];
 }
 
+/** What an undo says when the bill has no payment it recorded. */
+const NO_PAYMENT_TO_UNDO = 'This bill has no payment to undo.';
+/** What an undo says when the payment its toast named is not the bill's latest any more. */
+const PAYMENT_ALREADY_UNDONE = 'That payment was already undone.';
+
 /** Today as the runtime dates a payment: UTC on the Worker, the device's day in local-first. */
 function paymentDays(): string[] {
   const now = new Date();
@@ -210,6 +215,113 @@ export const bills = [
       expect((await api.post(`/api/bills/${water}/mark-paid`, {})).status).toBe(409);
       expect(await listTransactions(api, expect)).toHaveLength(1);
       expectMoney(expect, await balanceOf(api, expect, everyday), 959.75, 'Everyday');
+    }
+  ),
+
+  // Mark paid can be undone, from its toast or later from the bill's editor: the expense it wrote
+  // goes, with what it moved on the account, and the bill is as unpaid as it was. It undoes the
+  // latest payment only, once, and a toast left over from a payment since undone undoes nothing.
+  scenario(
+    'undoing a payment puts the bill, its account and the transactions back',
+    async (api, expect) => {
+      const utilities = await addCategory(api, expect, 'Utilities');
+      const everyday = await account(api, expect, 'Everyday', 1000);
+      const water = await bill(api, expect, { category_id: utilities, account_id: everyday });
+      expect((await api.get(`/api/bills/${water}`)).body).toMatchObject({
+        last_paid_date: null,
+        payment_transaction_id: null,
+        payment_wrote_transaction: null,
+        payment_previous_paid_date: null,
+      });
+
+      const early = await api.post(`/api/bills/${water}/mark-unpaid`, {});
+      expect(early.status).toBe(409);
+      expect(early.body).toEqual({ error: NO_PAYMENT_TO_UNDO });
+
+      const paid = await api.post(`/api/bills/${water}/mark-paid`, {});
+      expectOk(expect, paid, 'POST mark-paid');
+      const transactionId = paid.body.transactionId as number;
+      const marked = (await api.get(`/api/bills/${water}`)).body;
+      expect(paymentDays()).toContain(marked.last_paid_date);
+      expect(marked).toMatchObject({
+        payment_transaction_id: transactionId,
+        payment_wrote_transaction: 1,
+        payment_previous_paid_date: null,
+      });
+      expectMoney(expect, await balanceOf(api, expect, everyday), 959.75, 'Everyday');
+
+      // Not another profile's to undo, and a bill that is not there is said as every route says it.
+      for (const reply of [
+        await api.other.post(`/api/bills/${water}/mark-unpaid`, {}),
+        await api.post(`/api/bills/${water + 1000}/mark-unpaid`, {}),
+      ]) {
+        expect(reply.status).toBe(404);
+        expect(reply.body).toEqual({ error: 'Bill not found' });
+      }
+
+      // A toast for some other payment undoes nothing.
+      const stale = await api.post(`/api/bills/${water}/mark-unpaid`, {
+        transactionId: transactionId + 1000,
+      });
+      expect(stale.status).toBe(409);
+      expect(stale.body).toEqual({ error: PAYMENT_ALREADY_UNDONE });
+      expect(await listTransactions(api, expect)).toHaveLength(1);
+
+      const undone = await api.post(`/api/bills/${water}/mark-unpaid`, { transactionId });
+      expectOk(expect, undone, 'POST mark-unpaid');
+      expect(undone.body).toEqual({ ok: true, last_paid_date: null });
+      expect((await api.get(`/api/bills/${water}`)).body).toMatchObject({
+        last_paid_date: null,
+        payment_transaction_id: null,
+        payment_wrote_transaction: null,
+        payment_previous_paid_date: null,
+      });
+      expect((await billsList(api, expect, '?paid=false')).map((b) => b.id)).toEqual([water]);
+      expect(await listTransactions(api, expect)).toEqual([]);
+      expectMoney(expect, await balanceOf(api, expect, everyday), 1000, 'Everyday');
+
+      // Once: the same toast tapped again finds nothing to undo.
+      const again = await api.post(`/api/bills/${water}/mark-unpaid`, { transactionId });
+      expect(again.status).toBe(409);
+      expect(again.body).toEqual({ error: PAYMENT_ALREADY_UNDONE });
+
+      // Unpaid again, so it can be paid again this period.
+      expectOk(expect, await api.post(`/api/bills/${water}/mark-paid`, {}), 'pay again');
+      expectMoney(expect, await balanceOf(api, expect, everyday), 959.75, 'Everyday');
+    }
+  ),
+
+  scenario(
+    'an undo takes the expense as it is now, and still unpays a bill whose expense is gone',
+    async (api, expect) => {
+      const everyday = await account(api, expect, 'Everyday', 1000);
+      const water = await bill(api, expect, { account_id: everyday });
+      const netflix = await bill(api, expect, { name: 'Netflix', amount: 12.99 });
+
+      // The expense was changed after the payment: the undo takes back what it moves now.
+      const paid = await api.post(`/api/bills/${water}/mark-paid`, {});
+      expectOk(expect, paid, 'pay Water');
+      const row = (await listTransactions(api, expect))[0]!;
+      expectOk(
+        expect,
+        await api.put(`/api/transactions/${paid.body.transactionId}`, { ...row, amount: 45 }),
+        'change the expense'
+      );
+      expectMoney(expect, await balanceOf(api, expect, everyday), 955, 'Everyday');
+      expectOk(expect, await api.post(`/api/bills/${water}/mark-unpaid`, {}), 'undo Water');
+      expectMoney(expect, await balanceOf(api, expect, everyday), 1000, 'Everyday');
+
+      // The expense was deleted after the payment: the bill is still unpaid by the undo.
+      const second = await api.post(`/api/bills/${netflix}/mark-paid`, {});
+      expectOk(expect, second, 'pay Netflix');
+      expectOk(
+        expect,
+        await api.delete(`/api/transactions/${second.body.transactionId}`),
+        'delete the expense'
+      );
+      expectOk(expect, await api.post(`/api/bills/${netflix}/mark-unpaid`, {}), 'undo Netflix');
+      expect((await api.get(`/api/bills/${netflix}`)).body.last_paid_date).toBeNull();
+      expect(await listTransactions(api, expect)).toEqual([]);
     }
   ),
 

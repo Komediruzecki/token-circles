@@ -22,6 +22,12 @@ export interface BudgetOrbitProps {
   monthLabel: string
   bills: readonly OrbitBillDot[]
   animateDraw?: boolean
+  /**
+   * Open a bill's dot in the editor. A dot looked like a button and did nothing when pressed;
+   * given this, a click, Enter or Space opens it. Answer false for a dot that does not open.
+   */
+  opensBill?: (id: OrbitBillDot['id']) => boolean
+  onOpenBill?: (id: OrbitBillDot['id']) => void
 }
 
 const CX = 120
@@ -191,6 +197,16 @@ export default function BudgetOrbit(props: BudgetOrbitProps) {
                   aria-label={label}
                   data-test-id={`budget-orbit-bill-${bill.id}`}
                   data-warm-touch={bill.warm ? 'true' : undefined}
+                  aria-haspopup={props.opensBill?.(bill.id) ? 'dialog' : undefined}
+                  onClick={() => {
+                    if (props.opensBill?.(bill.id)) props.onOpenBill?.(bill.id)
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key !== 'Enter' && e.key !== ' ') return
+                    if (!props.opensBill?.(bill.id)) return
+                    e.preventDefault()
+                    props.onOpenBill?.(bill.id)
+                  }}
                   onMouseEnter={() => {
                     setFocusedMarker(label)
                   }}

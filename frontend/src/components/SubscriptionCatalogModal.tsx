@@ -25,6 +25,7 @@ import { paletteColor } from '../core/brandPalette'
 import { currencySymbol } from '../core/currencies'
 import { parseDecimalInput } from '../core/decimalInput'
 import { useSheetViewport } from '../core/visualViewport'
+import BrandGlyph from '../features/BrandGlyph'
 import { matchBrand } from '../features/subscriptionBrands'
 import { CATALOG_ITEMS, SUBSCRIPTION_CATALOG } from '../features/subscriptionCatalog'
 import { dialogFocusWhile } from '../utils/dialogFocus'
@@ -285,7 +286,7 @@ export function SubscriptionCatalogModal(props: SubscriptionCatalogModalProps) {
             style={{ color: tint, background: `color-mix(in oklab, ${tint} 16%, transparent)` }}
           >
             <Show when={known} fallback={<b>{item.name.charAt(0)}</b>}>
-              {brand.icon()}
+              <BrandGlyph brand={brand} />
             </Show>
           </span>
           <span class={styles.info}>

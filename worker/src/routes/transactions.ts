@@ -139,7 +139,7 @@ export function balanceDeltasFor(
 }
 
 /** A stored row as the balance reads it (shared/balanceAnchors.ts). */
-function ledgerRowOf(row: TxRow): LedgerRow {
+export function ledgerRowOf(row: TxRow): LedgerRow {
   return {
     type: row.type,
     amount: row.amount,

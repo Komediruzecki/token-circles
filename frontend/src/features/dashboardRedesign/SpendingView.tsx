@@ -10,6 +10,7 @@ import { gatedSource } from '../../core/pageVisibility'
 import { activeIsTotalsOnly } from '../../core/profileAccess'
 import { localToday } from '../../utils/period'
 import { daysToDue, nextDue } from '../billDue'
+import { createBillEditorLauncher } from '../billsRedesign/billEditorLauncher'
 import BudgetOrbit from './BudgetOrbit'
 import DashboardCard from './DashboardCard'
 import styles from './SpendingView.module.css'
@@ -157,6 +158,19 @@ export default function SpendingView(props: SpendingViewProps) {
     const fromMetrics = props.metrics?.totalExpenses ?? 0
     return fromMetrics > 0 ? fromMetrics : fromBudgets
   })
+
+  // A bill's dot on the orbit opens that bill in the editor, as an Upcoming row does (#825).
+  const billEditor = createBillEditorLauncher()
+  const orbitBill = (id: OrbitBillDot['id']) =>
+    (props.metrics?.upcomingBills ?? []).find((bill) => bill.id === id)
+  const orbitOpens = (id: OrbitBillDot['id']) => {
+    const bill = orbitBill(id)
+    return bill !== undefined && billEditor.opensBill(bill)
+  }
+  const openOrbitBill = (id: OrbitBillDot['id']) => {
+    const bill = orbitBill(id)
+    if (bill) billEditor.openBill(bill)
+  }
 
   const monthBills = createMemo<OrbitBillDot[]>(() => {
     const targetYm = isoYm(props.year, props.month)
@@ -353,6 +367,8 @@ export default function SpendingView(props: SpendingViewProps) {
             monthLabel={monthNameLabel()}
             bills={monthBills()}
             animateDraw={animateOrbit}
+            opensBill={orbitOpens}
+            onOpenBill={openOrbitBill}
           />
           <Show when={totalBudget() <= 0}>
             <a href="#budgets" class={styles.ctaLink} data-test-id="spending-set-budget-link">
@@ -500,6 +516,8 @@ export default function SpendingView(props: SpendingViewProps) {
           </div>
         </Show>
       </DashboardCard>
+
+      <billEditor.Dialog />
     </div>
   )
 }

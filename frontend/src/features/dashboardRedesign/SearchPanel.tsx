@@ -22,6 +22,7 @@ import { setPage } from '../../core/appStore'
 import { usePeriod } from '../../core/periodStore'
 import { activeIsReadOnly, activeIsTotalsOnly } from '../../core/profileAccess'
 import { toRange, toYYYYMM } from '../../utils/period'
+import BrandGlyph from '../BrandGlyph'
 import { matchBrand } from '../subscriptionBrands'
 import styles from './SearchPanel.module.css'
 import type { SearchField } from '../../../../shared/fuzzySearch'
@@ -139,7 +140,7 @@ function renderResultIcon(rec: SearchRecord) {
     if (brand.displayName) {
       return (
         <span class={styles.iconCircle} aria-hidden="true">
-          <span class={styles.brandGlyph}>{brand.icon()}</span>
+          <BrandGlyph brand={brand} class={styles.brandGlyph} />
         </span>
       )
     }
