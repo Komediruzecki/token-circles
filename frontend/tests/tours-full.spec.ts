@@ -42,6 +42,10 @@ async function waitForStepSettled(page: Page, expectedStepNum: number) {
       async () => {
         const snapshot = await page.evaluate((want) => {
           const card = document.querySelector<HTMLElement>('[data-tour-card]')
+          // The card is drawn by Spotlight, a chunk loaded on demand (App.tsx): between the click
+          // that starts a tour and that chunk's arrival there is no card yet, and that is not the
+          // end of the tour. Only a card that has been seen can end.
+          if (!card && want === 1) return { state: 'waiting' as const, stepText: '' }
           if (!card) return { state: 'ended' as const }
           const counter = card.querySelector('[class*="stepCounter"]')
           const stepText = (counter?.textContent ?? '').trim()
@@ -199,6 +203,35 @@ test.describe('Smart Guided Tours', () => {
     expect(seenTitles).toContain('settings:Theme')
     expect(seenTitles).toContain('settings:Storage mode')
     await expect(page.locator('[data-tour-card]')).toHaveCount(0)
+  })
+
+  test('a tour started before the Spotlight chunk arrives still shows its first step', async ({
+    page,
+  }) => {
+    // The dev server serves the module itself and a build serves a hashed chunk; hold back either.
+    await page.route(
+      /\/(src\/components\/Spotlight\.tsx|assets\/Spotlight-[\w-]+\.js)(\?.*)?$/,
+      async (route) => {
+        await new Promise((resolve) => setTimeout(resolve, 2000))
+        await route.continue()
+      }
+    )
+    await page.addInitScript(() => {
+      localStorage.removeItem('finance_spotlight_tours')
+    })
+    await page.goto(`${E2E_BASE}/#dashboard`, { waitUntil: 'domcontentloaded' })
+    await expect(page.getByTestId('dashboard-header')).toBeVisible({ timeout: 30000 })
+
+    await openTourModal(page)
+    await page
+      .locator('[class*="tourCard"]')
+      .filter({ has: page.locator('[class*="tourLabel"]:text-is("Transactions")') })
+      .first()
+      .click()
+
+    const first = await waitForStepSettled(page, 1)
+    expect(first.status).toBe('found')
+    expect(first.title).toBe('Transactions')
   })
 
   test('Transactions tour spotlights Smart filters and Transaction table cleanly on mobile (390x844)', async ({
