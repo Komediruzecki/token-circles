@@ -690,25 +690,62 @@ const FALLBACK: SubscriptionBrandMatch = {
 }
 
 /**
+ * Brand keywords that are also ordinary words, or a word many plans share: "Claude Max" is not HBO
+ * Max, and a "Medium" plan is not the Medium app. Such a word names its brand only when no other
+ * brand's keyword is in the name, and only as a whole word. matchMerchant (the subscription scan)
+ * follows the same rule.
+ */
+export const SHARED_WORDS: ReadonlySet<string> = new Set([
+  'max',
+  'medium',
+  'calm',
+  'steam',
+  'kindle',
+  'resend',
+  'render',
+  'linear',
+  'runway',
+])
+
+/** Whether `word` stands in `text` as a word of its own, not inside a longer one. */
+function hasWholeWord(text: string, word: string): boolean {
+  let at = text.indexOf(word)
+  while (at !== -1) {
+    const before = at === 0 ? '' : text.charAt(at - 1)
+    const after = text.charAt(at + word.length)
+    if (!/[a-z0-9]/.test(before) && !/[a-z0-9]/.test(after)) return true
+    at = text.indexOf(word, at + 1)
+  }
+  return false
+}
+
+/** The brand `lower` names: by a keyword of its own first, by a shared word only after that. */
+function brandFor(lower: string): SubscriptionBrand | undefined {
+  for (const brand of BRANDS) {
+    if (brand.keywords.some((kw) => !SHARED_WORDS.has(kw) && lower.includes(kw))) return brand
+  }
+  for (const brand of BRANDS) {
+    if (brand.keywords.some((kw) => SHARED_WORDS.has(kw) && hasWholeWord(lower, kw))) return brand
+  }
+  return undefined
+}
+
+/**
  * Match a subscription name to a known brand.
  * Returns brand identity info or a sensible fallback.
  */
 export function matchBrand(name: string, categoryColor?: string): SubscriptionBrandMatch {
-  const lower = name.toLowerCase().trim()
-  for (const brand of BRANDS) {
-    for (const kw of brand.keywords) {
-      if (lower.includes(kw)) {
-        return {
-          displayName: brand.displayName,
-          tone: brand.tone,
-          color: brand.color,
-          bgColor: brand.bgColor,
-          darkColor: brand.darkColor,
-          lightColor: brand.lightColor,
-          icon: brand.icon,
-          defaultCategory: brand.defaultCategory,
-        }
-      }
+  const brand = brandFor(name.toLowerCase().trim())
+  if (brand) {
+    return {
+      displayName: brand.displayName,
+      tone: brand.tone,
+      color: brand.color,
+      bgColor: brand.bgColor,
+      darkColor: brand.darkColor,
+      lightColor: brand.lightColor,
+      icon: brand.icon,
+      defaultCategory: brand.defaultCategory,
     }
   }
   return {

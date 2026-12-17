@@ -236,6 +236,10 @@
   background: var(--surface-hover, var(--bg-secondary));
 }
 
+.resultRow:active {
+  background: var(--primary-bg, var(--surface-hover, var(--bg-secondary)));
+}
+
 .resultRowActive {
   border-color: color-mix(in oklab, var(--primary) 35%, var(--border));
 }

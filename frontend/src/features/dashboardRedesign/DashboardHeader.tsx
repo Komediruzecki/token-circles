@@ -16,6 +16,7 @@ import { DASHBOARD_FOCUSES, FOCUS_ITEMS } from './dashboardFocus'
 import styles from './DashboardHeader.module.css'
 import HeaderPanel from './HeaderPanel'
 import type * as Models from '../../types/models'
+import type { BillEditorLauncher } from '../billsRedesign/billEditorLauncher'
 import type { DashboardFocus } from './dashboardFocus'
 import type { HeaderPanelKind } from './HeaderPanel'
 
@@ -29,6 +30,8 @@ export interface DashboardHeaderProps {
   visibleWidgets: string[]
   onToggleWidget: (id: string) => void
   onResetWidgets: () => void
+  /** Opens a bill found by Search in the bill editor: the Dashboard's own, drawn by the page. */
+  billEditor?: BillEditorLauncher
 }
 
 export default function DashboardHeader(props: DashboardHeaderProps) {
@@ -440,6 +443,7 @@ export default function DashboardHeader(props: DashboardHeaderProps) {
             visibleWidgets={props.visibleWidgets}
             onToggleWidget={props.onToggleWidget}
             onResetWidgets={props.onResetWidgets}
+            billEditor={props.billEditor}
           />
         )}
       </Show>

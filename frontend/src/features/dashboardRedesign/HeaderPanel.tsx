@@ -5,6 +5,7 @@ import ActivityPanel from './ActivityPanel'
 import styles from './HeaderPanel.module.css'
 import SearchPanel from './SearchPanel'
 import type * as Models from '../../types/models'
+import type { BillEditorLauncher } from '../billsRedesign/billEditorLauncher'
 import type { DashboardFocus } from './dashboardFocus'
 
 export type HeaderPanelKind = 'search' | 'activity' | 'views'
@@ -21,6 +22,8 @@ export interface HeaderPanelProps {
   visibleWidgets: string[]
   onToggleWidget: (id: string) => void
   onResetWidgets: () => void
+  /** Opens a bill found by Search in the bill editor (SearchPanel's billEditor). */
+  billEditor?: BillEditorLauncher
 }
 
 const PANEL_TITLE: Record<HeaderPanelKind, string> = {
@@ -120,6 +123,7 @@ export default function HeaderPanel(props: HeaderPanelProps) {
           focus={props.focus}
           onSelectFocus={props.onSelectFocus}
           onClose={props.onClose}
+          billEditor={props.billEditor}
         />
       </Show>
 

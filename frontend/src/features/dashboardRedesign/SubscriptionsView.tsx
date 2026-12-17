@@ -169,6 +169,11 @@ function spreadNodePositions(raw: number[], isMulti: boolean[]): number[] {
 export interface SubscriptionsViewProps {
   /** Optional override for deterministic testing of 30-day window & clustering. */
   today?: string
+  /**
+   * Bumped by the Dashboard to read the bills and recurring rules again: its Refresh, and a link
+   * that lands on this view while it is open.
+   */
+  reload?: number
 }
 
 export default function SubscriptionsView(props: SubscriptionsViewProps) {
@@ -213,6 +218,7 @@ export default function SubscriptionsView(props: SubscriptionsViewProps) {
       // The profile list can land after a read was refused: once it says the profile is shared as
       // totals only, read again (which asks for nothing), so the refusal gives way to the note.
       to: activeIsTotalsOnly(),
+      reload: props.reload ?? 0,
     })),
     async () => {
       if (activeIsTotalsOnly()) return [] as UnifiedRecurringItem[]
@@ -674,13 +680,32 @@ export default function SubscriptionsView(props: SubscriptionsViewProps) {
               <tbody>
                 <For each={items()}>
                   {(item) => (
-                    <tr data-test-id="subs-table-row">
+                    <tr
+                      data-test-id="subs-table-row"
+                      classList={{ [styles.tableRowOpens]: opens(item) }}
+                      onClick={() => {
+                        open(item)
+                      }}
+                    >
                       <td>
                         <span class={styles.nameCell}>
                           <span class={styles.rowIcon} aria-hidden="true">
                             {renderServiceGlyph(item.name)}
                           </span>
-                          <span>{item.name}</span>
+                          <Show when={opens(item)} fallback={<span>{item.name}</span>}>
+                            <button
+                              type="button"
+                              class={styles.openBtn}
+                              data-test-id="subs-table-open"
+                              aria-haspopup="dialog"
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                open(item)
+                              }}
+                            >
+                              {item.name}
+                            </button>
+                          </Show>
                         </span>
                       </td>
                       <td class={styles.mutedCell}>{item.category}</td>

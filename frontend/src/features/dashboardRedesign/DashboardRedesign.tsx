@@ -113,6 +113,10 @@ export default function DashboardRedesign() {
   })
 
   const [focus, setFocusSignal] = createSignal<DashboardFocus>(loadInitialFocus())
+  // The Subscriptions view reads its own bills and recurring rules. Refresh, and a link that lands
+  // on the view while it is already open, ask it to read them again through this count.
+  const [subscriptionsReload, setSubscriptionsReload] = createSignal(0)
+  const reloadSubscriptions = () => setSubscriptionsReload((n) => n + 1)
   const [summaryMetric, setSummaryMetricSignal] =
     createSignal<SummaryMetric>(loadSavedSummaryMetric())
   const [selectedTagId, setSelectedTagIdSignal] = createSignal<number | null>(readHashTagId())
@@ -240,6 +244,8 @@ export default function DashboardRedesign() {
       return
     }
     const nextFocus = parseFocusFromHash(window.location.hash)
+    // Already open, the view would not read again on its own: a newly opened one reads as it mounts.
+    if (nextFocus === 'subscriptions' && focus() === 'subscriptions') reloadSubscriptions()
     if (nextFocus) setFocusSignal(nextFocus)
     const nextTag = readHashTagId()
     if (nextTag !== null) setSelectedTagIdSignal(nextTag)
@@ -970,7 +976,7 @@ export default function DashboardRedesign() {
     />
   )
 
-  const renderSubscriptions = () => <SubscriptionsView />
+  const renderSubscriptions = () => <SubscriptionsView reload={subscriptionsReload()} />
 
   const renderWealth = () => (
     <WealthView
@@ -1004,18 +1010,38 @@ export default function DashboardRedesign() {
         tags={tags()}
         selectedTagId={selectedTagId()}
         onSelectTag={selectTag}
-        onRefresh={() => void refreshDashboard()}
+        onRefresh={() => {
+          reloadSubscriptions()
+          void refreshDashboard()
+        }}
         visibleWidgets={visibleWidgets()}
         onToggleWidget={toggleWidget}
         onResetWidgets={resetWidgets}
+        billEditor={billEditor}
       />
 
       <Show when={activeTag()}>
         {(tag) => (
-          <div class={styles.banner} data-test-id="dashboard-tag-banner">
-            <span>
-              Filtered by tag: <span class={styles.bannerStrong}>{tag().name}</span>
-            </span>
+          <div
+            class={styles.banner}
+            data-test-id="dashboard-tag-banner"
+            data-filters-view={focus() === 'subscriptions' ? 'false' : 'true'}
+          >
+            {/* Bills and recurring rules carry no tags, so the Subscriptions view lists them all. */}
+            <Show
+              when={focus() === 'subscriptions'}
+              fallback={
+                <span>
+                  Filtered by tag: <span class={styles.bannerStrong}>{tag().name}</span>
+                </span>
+              }
+            >
+              <span>
+                Bills and subscriptions have no tags, so this view lists all of them. The{' '}
+                <span class={styles.bannerStrong}>{tag().name}</span> filter applies to Overview and
+                Spending.
+              </span>
+            </Show>
             <button
               type="button"
               class={styles.bannerBtn}
