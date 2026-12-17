@@ -28,15 +28,17 @@ export function ImportPreviewStep(props: { flow: ImportFlow; embedded?: boolean 
   const selected = () => flow.selectedRows().size
   const duplicates = () => flow.duplicateIndices().length
   const invalidRows = () => flow.invalidRowSet().size
-  const validationIssues = () => flow.previewValidationIssues()
-  const existing = () => flow.existingDuplicates() ?? 0
   const selectableTotal = () => total() - invalidRows()
   const linked = () => new Set(flow.linkedRows())
+  // Every stat is its filter's count, so a number above the table is the rows its filter lists.
   const counts = () => flow.filterCounts()
-  // The table's filter: one button for each group of "What the import found" with rows behind it.
+  // The table's filter: the rows the import adds, then one button for each group of "What the
+  // import found" with rows behind it. The active one stays when its count drops to 0 (unticking
+  // the last new row), so the way back to All stays on screen.
   const filters = (): Array<{ id: PreviewFilter; label: string }> =>
     (
       [
+        { id: 'new', label: 'New' },
         { id: 'waiting', label: 'Waiting for you' },
         { id: 'read-differently', label: 'Read differently' },
         {
@@ -46,7 +48,7 @@ export function ImportPreviewStep(props: { flow: ImportFlow; embedded?: boolean 
         { id: 'existing', label: 'Already in the app' },
         { id: 'duplicates', label: 'Repeats' },
       ] as Array<{ id: PreviewFilter; label: string }>
-    ).filter((filter) => counts()[filter.id] > 0)
+    ).filter((filter) => counts()[filter.id] > 0 || flow.previewFilter() === filter.id)
 
   return (
     <>
@@ -58,24 +60,31 @@ export function ImportPreviewStep(props: { flow: ImportFlow; embedded?: boolean 
             <div class={styles.statItem}>
               <span class={styles.statLabel}>Total rows</span>
               <span class={styles.statValue} data-test-id="import-preview-total">
-                {total()}
+                {counts().all}
               </span>
             </div>
             <div class={styles.statItem}>
-              <span class={styles.statLabel}>Selected</span>
-              <span class={styles.statValue}>{selected()}</span>
+              <span class={styles.statLabel}>New</span>
+              <span class={styles.statValue} data-test-id="import-preview-new">
+                {flow.newRowCount() === null ? '…' : counts().new}
+              </span>
             </div>
-            {existing() > 0 && (
+            {counts().existing > 0 && (
               <div class={styles.statItem}>
                 <span class={styles.statLabel}>Already in the app</span>
-                <span class={styles.statValue}>{existing()}</span>
+                <span class={styles.statValue} data-test-id="import-preview-existing">
+                  {counts().existing}
+                </span>
               </div>
             )}
-            {validationIssues().length > 0 && (
+            {counts().waiting > 0 && (
               <div class={styles.statItem}>
                 <span class={styles.statLabel}>Waiting for you</span>
-                <span class={`${styles.statValue} ${styles.invalid}`}>
-                  {validationIssues().length}
+                <span
+                  class={`${styles.statValue} ${styles.invalid}`}
+                  data-test-id="import-preview-waiting"
+                >
+                  {counts().waiting}
                 </span>
               </div>
             )}
@@ -237,6 +246,7 @@ export function ImportPreviewStep(props: { flow: ImportFlow; embedded?: boolean 
                   flow.previewFilter() === filter.id ? styles.btnPrimary : styles.btnGhost
                 }`}
                 aria-pressed={flow.previewFilter() === filter.id ? 'true' : 'false'}
+                data-test-id={`import-filter-${filter.id}`}
                 onClick={() => {
                   flow.applyPreviewFilter(filter.id)
                 }}

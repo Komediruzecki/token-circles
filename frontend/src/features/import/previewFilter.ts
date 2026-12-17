@@ -1,14 +1,18 @@
 /**
- * The import preview's row filter. The table can be narrowed to the rows behind one group of
- * "What the import found": rows waiting for a fix, rows read differently from their Type column,
- * moves recorded from both accounts, rows already in the app, and repeats within the import.
+ * The import preview's row filter. The table can be narrowed to the rows the import adds, or to
+ * the rows behind one group of "What the import found": rows waiting for a fix, rows read
+ * differently from their Type column, moves recorded from both accounts, rows already in the app,
+ * and repeats within the import.
  * Framework-free, so it is testable without a reactive root.
  */
 
 export type PreviewFilter =
-  'all' | 'waiting' | 'read-differently' | 'mirrored' | 'existing' | 'duplicates'
+  'all' | 'new' | 'waiting' | 'read-differently' | 'mirrored' | 'existing' | 'duplicates'
 
-/** The rows behind each filter but `all`, as indices into the preview's rows. */
+/**
+ * The rows behind each filter but `all`, as indices into the preview's rows. `new` is the rows the
+ * import inserts: a dry run of the rows it sends, mapped back to the preview's rows.
+ */
 export type PreviewRowSets = Record<Exclude<PreviewFilter, 'all'>, readonly number[]>
 
 /**
@@ -35,6 +39,7 @@ export function filterCounts(
     new Set(indices.filter((i) => i >= 0 && i < rowCount)).size
   return {
     all: rowCount,
+    new: count(sets.new),
     waiting: count(sets.waiting),
     'read-differently': count(sets['read-differently']),
     mirrored: count(sets.mirrored),
