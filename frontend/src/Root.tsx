@@ -10,6 +10,7 @@
 import { App } from './App'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import ToastContainer from './components/ToastContainer'
+import UpdatingOverlay from './components/UpdatingOverlay'
 
 export function Root() {
   return (
@@ -18,6 +19,7 @@ export function Root() {
         <App />
       </ErrorBoundary>
       <ToastContainer />
+      <UpdatingOverlay />
     </>
   )
 }
