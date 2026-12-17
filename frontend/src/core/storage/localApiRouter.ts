@@ -622,6 +622,16 @@ const routes: RouteDef[] = [
     handler: dispatch({ GET: (ctx) => h.billsPayments(ctx.params, ctx.headers) }),
   },
   {
+    pattern: /^\/bills\/payments-to-check$/,
+    methods: ['GET'],
+    handler: dispatch({ GET: () => h.billsPaymentsToCheck() }),
+  },
+  {
+    pattern: /^\/bills\/(\d+)\/not-this-one$/,
+    methods: ['POST'],
+    handler: dispatch({ POST: (ctx) => h.billsNotThisOne(ctx.params, ctx.body, ctx.headers) }),
+  },
+  {
     pattern: /^\/bills\/(\d+)\/mark-unpaid$/,
     methods: ['POST'],
     handler: dispatch({ POST: (ctx) => h.billsMarkUnpaid(ctx.params, ctx.body, ctx.headers) }),

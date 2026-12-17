@@ -68,6 +68,7 @@ import {
   recurringKind,
 } from './clusterRecurringItems'
 import MarkPaidSheet from './MarkPaidSheet'
+import PaymentsToCheck from './PaymentsToCheck'
 import RecurringCalendar from './RecurringCalendar'
 import RecurringDetailDrawer from './RecurringDetailDrawer'
 import RecurringIconTile from './RecurringIconTile'
@@ -874,6 +875,8 @@ export default function BillsRedesign() {
               </span>
             </div>
           </section>
+
+          <PaymentsToCheck />
 
           <Show
             when={!initialLoad()}

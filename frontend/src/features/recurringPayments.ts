@@ -34,6 +34,7 @@
  */
 import { isLoanCategory } from '../../../shared/dataScope'
 import { categoryLookup, effectiveKind, holdsTransfers } from '../../../shared/guidance/kinds'
+import { payeeKey, payeeText } from '../../../shared/payeeText'
 import {
   cadenceFromGapDays,
   chargeEvidence,
@@ -100,27 +101,9 @@ interface PayeeCharge extends GroupTxn {
   categoryId: number | null
 }
 
-/**
- * The "To " Revolut writes before a transfer's payee, "To Example Landlord" (review M13): only
- * that word and its space, so "Tomasz" and "TOTAL" keep their names.
- */
-const REVOLUT_TO = /^To\s+(?=\p{L})/u
-
-/**
- * The text that names who an expense paid: the beneficiary, else the description, else the payor,
- * without the "To " a Revolut transfer starts with.
- */
-export function payeeText(txn: DetectableTransaction): string {
-  for (const text of [txn.beneficiary, txn.description, txn.payor]) {
-    if (typeof text === 'string' && text.trim() !== '') return text.trim().replace(REVOLUT_TO, '')
-  }
-  return ''
-}
-
-/** The key a payee's charges are grouped by: its text normalised, without digits. */
-export function payeeKey(text: string): string {
-  return normalizeMerchantText(text).replace(/\d+/g, ' ').replace(/\s+/g, ' ').trim()
-}
+// Who an expense paid and the key its charges group by, as the bill payments matcher reads them in
+// both runtimes (shared/payeeText.ts).
+export { payeeKey, payeeText }
 
 /**
  * Whether a word of a payee's text is a number rather than a name: it has no letters, or it has

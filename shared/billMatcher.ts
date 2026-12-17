@@ -1,0 +1,384 @@
+/**
+ * Which charges pay a bill on their own, and which ones the person is asked about first (Payments
+ * to check). Pure, for both runtimes: each reads a profile's active bills, their payments and
+ * decisions, and the unlinked expenses in reach, runs matchBillPayments, and writes the links it
+ * answers. Running it twice writes nothing the second time, so both run it whenever bills are read.
+ *
+ * A charge pays a bill's date when all of these hold (proposal 5.2, decision D2):
+ * - it is an expense in the bill's profile that pays no bill yet, and the person has not said it is
+ *   not this bill's ("Not this one", "Keep both");
+ * - its payee is the bill's: the bill's payee pattern as whole words, else a word of its name
+ *   (shared/payeeText.ts payeeFits);
+ * - it falls in the window around one of the bill's dates (billSchedule.ts occurrenceNear), from
+ *   the date before the current one on (billSchedule.ts matchFrom);
+ * - its amount, in the base currency, is within 5% or 0.50 of the bill's, whichever is larger, or
+ *   inside the bill's own range ("Amount varies"); and it is on the bill's account, when the bill
+ *   names one.
+ * A charge that fits every rule but the last links only when the person says so. Of several
+ * charges for one date, the nearest the date wins, then the nearer amount. A charge two bills fit
+ * equally well links to neither on its own: each asks. A date paid outside the app takes the
+ * bank's charge when it comes; a date the app recorded an expense for asks whether to remove it.
+ */
+import { baseAmountOf } from './billPayments';
+import { daysFrom, matchFrom, occurrenceNear, paidDateFor } from './billSchedule';
+import { namesBillByWords, payeeFits, payeePatternOf, payeeText } from './payeeText';
+import type { BillCharge, BillPaymentKind } from './billPayments';
+import type { PayeeTexts } from './payeeText';
+import type { BillTiming } from './billSchedule';
+
+/** What the matcher reads of a bill. */
+export interface MatchBill extends BillTiming {
+  id: number;
+  name: string;
+  amount: number;
+  account_id?: number | null;
+  payee_pattern?: string | null;
+  amount_min?: number | null;
+  amount_max?: number | null;
+  is_active?: unknown;
+}
+
+/** What the matcher reads of a transaction. */
+export interface MatchCharge {
+  id: number;
+  date: string;
+  type: string;
+  description?: string | null;
+  beneficiary?: string | null;
+  payor?: string | null;
+  amount: number;
+  amount_local?: number | null;
+  account_id?: number | null;
+}
+
+/** What the matcher reads of a payment. */
+export interface MatchPayment {
+  id: number;
+  bill_id: number;
+  occurrence: string;
+  transaction_id: number | null;
+  kind: BillPaymentKind;
+  paid_date: string;
+}
+
+/** A charge the person said is not the bill's (bill_match_decisions). */
+export interface MatchDecision {
+  bill_id: number;
+  transaction_id: number;
+}
+
+/** A payment the matcher makes: a `matched` row. */
+export interface MatchedPayment {
+  bill_id: number;
+  occurrence: string;
+  transaction_id: number;
+  amount: number;
+  paid_date: string;
+}
+
+/** A date paid outside the app that the bank's charge now pays: the row takes the charge. */
+export interface Takeover extends MatchedPayment {
+  payment_id: number;
+}
+
+/**
+ * Why a charge is asked about rather than linked: its amount is outside the bill's, it is on
+ * another account than the bill's, another bill fits it as well, or the app already recorded an
+ * expense for that date.
+ */
+export type CheckReason = 'amount' | 'account' | 'tie' | 'replaces';
+
+/** One of the Payments to check. */
+export interface PaymentCheck {
+  bill_id: number;
+  occurrence: string;
+  transaction_id: number;
+  reason: CheckReason;
+  /** The charge's amount, in the base currency. */
+  amount: number;
+  /** The bill's amount. */
+  expected: number;
+  /** For `replaces`: the payment the app recorded, which the charge would take the place of. */
+  payment_id?: number;
+  /** For `replaces`: the day that payment counts as paid on. */
+  paid_date?: string;
+}
+
+export interface MatchInput {
+  bills: readonly MatchBill[];
+  /** The expenses of the bills' profile that pay no bill, from the earliest day in reach. */
+  charges: readonly MatchCharge[];
+  payments: readonly MatchPayment[];
+  decisions: readonly MatchDecision[];
+  /** The person's date. */
+  today: string;
+}
+
+/** One of the Payments to check as GET /api/bills/payments-to-check answers it. */
+export interface PaymentToCheck extends PaymentCheck {
+  bill_name: string;
+  /** The bill's profile: the answer and the charge go there. */
+  profile_id: number;
+  charge: BillCharge;
+}
+
+/** What describeChecks reads of a charge: a MatchCharge with its currency. */
+export type CheckedCharge = MatchCharge & { currency?: string | null };
+
+/**
+ * `checks` (one profile's) as the Payments to check list them: each with its bill's name, its
+ * profile and its charge. A check whose bill or charge is not given is left out.
+ */
+export function describeChecks(
+  checks: readonly PaymentCheck[],
+  bills: readonly Pick<MatchBill, 'id' | 'name'>[],
+  charges: readonly CheckedCharge[],
+  profileId: number
+): PaymentToCheck[] {
+  const billById = new Map(bills.map((bill) => [bill.id, bill]));
+  const chargeById = new Map(charges.map((charge) => [charge.id, charge]));
+  const described: PaymentToCheck[] = [];
+  for (const check of checks) {
+    const bill = billById.get(check.bill_id);
+    const charge = chargeById.get(check.transaction_id);
+    if (!bill || !charge) continue;
+    described.push({
+      ...check,
+      bill_name: bill.name,
+      profile_id: profileId,
+      charge: {
+        id: charge.id,
+        date: charge.date,
+        description: charge.description ?? '',
+        beneficiary: charge.beneficiary ?? null,
+        payor: charge.payor ?? null,
+        amount: Number(charge.amount) || 0,
+        currency: charge.currency ?? null,
+        amount_local:
+          charge.amount_local === null || charge.amount_local === undefined
+            ? null
+            : Number(charge.amount_local),
+        account_id: charge.account_id ?? null,
+      },
+    });
+  }
+  return described;
+}
+
+/** The Payments to check in the order they are listed: the newest charge first. */
+export function newestChargeFirst(a: PaymentToCheck, b: PaymentToCheck): number {
+  return (
+    b.charge.date.slice(0, 10).localeCompare(a.charge.date.slice(0, 10)) ||
+    b.transaction_id - a.transaction_id ||
+    a.bill_id - b.bill_id
+  );
+}
+
+/**
+ * The payee pattern a bill learns from the first charge a person links to it, when it has none and
+ * no word of its name is in the charge's text: "Rent" paid by "BRAMBLE LETTINGS 0042" learns
+ * 'bramble lettings', so the next month's charge pays it on its own. Null when it learns nothing.
+ */
+export function patternToLearn(
+  bill: { name: string; payee_pattern?: string | null },
+  charge: PayeeTexts
+): string | null {
+  const kept = typeof bill.payee_pattern === 'string' ? bill.payee_pattern.trim() : '';
+  if (kept !== '' || namesBillByWords(bill.name, charge)) return null;
+  return payeePatternOf([payeeText(charge)]);
+}
+
+export interface MatchResult {
+  links: MatchedPayment[];
+  takeovers: Takeover[];
+  checks: PaymentCheck[];
+}
+
+/** The amount a charge may differ from the bill's by and still link: 5% or 0.50, the larger. */
+export function amountFits(
+  bill: Pick<MatchBill, 'amount' | 'amount_min' | 'amount_max'>,
+  amount: number
+): boolean {
+  const min = Number(bill.amount_min);
+  const max = Number(bill.amount_max);
+  const ranged =
+    bill.amount_min !== null &&
+    bill.amount_min !== undefined &&
+    bill.amount_max !== null &&
+    bill.amount_max !== undefined &&
+    Number.isFinite(min) &&
+    Number.isFinite(max);
+  if (ranged && amount >= min - 0.005 && amount <= max + 0.005) return true;
+  const expected = Math.abs(Number(bill.amount) || 0);
+  return Math.abs(amount - expected) <= Math.max(0.5, expected * 0.05) + 1e-9;
+}
+
+const isActive = (bill: MatchBill) =>
+  bill.is_active === undefined ||
+  bill.is_active === null ||
+  bill.is_active === 1 ||
+  bill.is_active === true;
+
+interface Candidate {
+  bill: MatchBill;
+  occurrence: string;
+  charge: MatchCharge;
+  day: string;
+  amount: number;
+  /** Days from the bill's date. */
+  apart: number;
+  /** How far the amount is from the bill's. */
+  off: number;
+  /** Whether it links without asking: amount and account fit. */
+  fits: boolean;
+  accountFits: boolean;
+  payment: MatchPayment | undefined;
+}
+
+/** Nearest the date first, then the nearer amount, then the older transaction. */
+const better = (a: Candidate, b: Candidate) =>
+  a.apart - b.apart || a.off - b.off || a.charge.id - b.charge.id;
+
+const sameFit = (a: Candidate, b: Candidate) =>
+  a.apart === b.apart && Math.abs(a.off - b.off) < 0.005;
+
+const slot = (billId: number, occurrence: string) => `${billId}|${occurrence}`;
+
+export function matchBillPayments(input: MatchInput): MatchResult {
+  const linked = new Set<number>();
+  const paymentAt = new Map<string, MatchPayment>();
+  for (const payment of input.payments) {
+    if (payment.transaction_id !== null) linked.add(payment.transaction_id);
+    paymentAt.set(slot(payment.bill_id, payment.occurrence), payment);
+  }
+  const declined = new Set(input.decisions.map((d) => slot(d.bill_id, String(d.transaction_id))));
+
+  const candidates: Candidate[] = [];
+  for (const bill of input.bills) {
+    if (!isActive(bill)) continue;
+    const from = matchFrom(bill, input.today);
+    for (const charge of input.charges) {
+      const day = typeof charge.date === 'string' ? charge.date.slice(0, 10) : '';
+      if (charge.type !== 'expense' || linked.has(charge.id)) continue;
+      if (day === '' || day < from || day > input.today) continue;
+      if (declined.has(slot(bill.id, String(charge.id)))) continue;
+      if (!payeeFits(bill, charge)) continue;
+      const occurrence = occurrenceNear(bill, day);
+      if (occurrence === null) continue;
+      const apart = Math.abs(daysFrom(occurrence, day));
+      const amount = baseAmountOf(charge);
+      const accountFits =
+        bill.account_id === null ||
+        bill.account_id === undefined ||
+        charge.account_id === null ||
+        charge.account_id === undefined ||
+        bill.account_id === charge.account_id;
+      candidates.push({
+        bill,
+        occurrence,
+        charge,
+        day,
+        amount,
+        apart,
+        off: Math.abs(amount - Math.abs(Number(bill.amount) || 0)),
+        fits: accountFits && amountFits(bill, amount),
+        accountFits,
+        payment: paymentAt.get(slot(bill.id, occurrence)),
+      });
+    }
+  }
+
+  // A charge that links on its own to the dates of two bills goes to the better fit; to neither,
+  // and each asks, when they fit it equally well.
+  const takesCharge = (c: Candidate) =>
+    c.fits &&
+    (c.payment === undefined ||
+      (c.payment.kind === 'outside' && c.payment.transaction_id === null));
+  const byCharge = new Map<number, Candidate[]>();
+  for (const c of candidates) {
+    if (!takesCharge(c)) continue;
+    const list = byCharge.get(c.charge.id) ?? [];
+    list.push(c);
+    byCharge.set(c.charge.id, list);
+  }
+  const tied = new Set<number>();
+  const owner = new Map<number, number>();
+  for (const [chargeId, list] of byCharge) {
+    const sorted = [...list].sort(better);
+    // Two candidates for one charge are two bills': a bill's windows never overlap.
+    if (sorted.length > 1 && sameFit(sorted[0], sorted[1])) {
+      tied.add(chargeId);
+    } else {
+      owner.set(chargeId, sorted[0].bill.id);
+    }
+  }
+
+  // Each date takes the best charge it can, oldest date first; each charge pays once.
+  const result: MatchResult = { links: [], takeovers: [], checks: [] };
+  const used = new Set<number>();
+  const settled = new Set<string>();
+  const slots = new Map<string, Candidate[]>();
+  for (const c of candidates) {
+    const key = slot(c.bill.id, c.occurrence);
+    const list = slots.get(key) ?? [];
+    list.push(c);
+    slots.set(key, list);
+  }
+  const ordered = [...slots.entries()].sort(
+    ([, a], [, b]) => a[0].occurrence.localeCompare(b[0].occurrence) || a[0].bill.id - b[0].bill.id
+  );
+  for (const [key, list] of ordered) {
+    const pick = list
+      .filter(
+        (c) => takesCharge(c) && owner.get(c.charge.id) === c.bill.id && !used.has(c.charge.id)
+      )
+      .sort(better)[0];
+    if (!pick) continue;
+    used.add(pick.charge.id);
+    settled.add(key);
+    const row: MatchedPayment = {
+      bill_id: pick.bill.id,
+      occurrence: pick.occurrence,
+      transaction_id: pick.charge.id,
+      amount: pick.amount,
+      paid_date: paidDateFor(pick.bill, pick.occurrence, pick.day, input.today),
+    };
+    if (pick.payment === undefined) result.links.push(row);
+    else result.takeovers.push({ ...row, payment_id: pick.payment.id });
+  }
+
+  // What is left asks, once for each date: a date with no payment about the best charge for it, a
+  // date the app recorded an expense for about the bank's charge.
+  for (const [key, list] of ordered) {
+    if (settled.has(key)) continue;
+    const open = list.filter((c) => !used.has(c.charge.id));
+    const payment = list[0].payment;
+    let pick: Candidate | undefined;
+    let reason: CheckReason;
+    if (payment === undefined) {
+      pick = open.sort(better)[0];
+      if (!pick) continue;
+      reason = tied.has(pick.charge.id) ? 'tie' : !pick.accountFits ? 'account' : 'amount';
+    } else if (payment.kind === 'recorded') {
+      pick = open.sort(better)[0];
+      if (!pick) continue;
+      reason = 'replaces';
+    } else {
+      continue;
+    }
+    const check: PaymentCheck = {
+      bill_id: pick.bill.id,
+      occurrence: pick.occurrence,
+      transaction_id: pick.charge.id,
+      reason,
+      amount: pick.amount,
+      expected: Math.abs(Number(pick.bill.amount) || 0),
+    };
+    if (reason === 'replaces' && payment !== undefined) {
+      check.payment_id = payment.id;
+      check.paid_date = payment.paid_date;
+    }
+    result.checks.push(check);
+  }
+  return result;
+}

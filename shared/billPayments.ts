@@ -61,9 +61,15 @@ export interface BillPaymentsAnswer {
   payments: BillPayment[];
 }
 
-/** What Mark paid was asked to do. */
+/**
+ * What Mark paid was asked to do. A charge pays the bill's date nearest it (billSchedule.ts
+ * occurrenceNear); `replaces` names the payment already on that date that it takes the place of,
+ * one the app recorded or one made outside the app ("Remove mine" in Payments to check).
+ */
 export type MarkPaidChoice =
-  { kind: 'recorded' } | { kind: 'outside' } | { kind: 'confirmed'; transactionId: number };
+  | { kind: 'recorded' }
+  | { kind: 'outside' }
+  | { kind: 'confirmed'; transactionId: number; replaces?: number };
 
 /** The words both runtimes answer Mark paid and its undo with. */
 export const BILL_PAYMENT_MESSAGES = {
@@ -91,16 +97,32 @@ const positiveId = (value: unknown): number | null => {
 export function markPaidChoice(body: unknown): MarkPaidChoice | null {
   if (body === null || body === undefined) return { kind: 'recorded' };
   if (typeof body !== 'object' || Array.isArray(body)) return null;
-  const { kind, transactionId } = body as { kind?: unknown; transactionId?: unknown };
+  const { kind, transactionId, replaces } = body as {
+    kind?: unknown;
+    transactionId?: unknown;
+    replaces?: unknown;
+  };
+  const replacing = replaces !== undefined && replaces !== null;
   if (transactionId !== undefined && transactionId !== null) {
     const id = positiveId(transactionId);
-    return id !== null && (kind === undefined || kind === 'confirmed')
+    const replaced = replacing ? positiveId(replaces) : null;
+    if (id === null || (kind !== undefined && kind !== 'confirmed')) return null;
+    if (replacing && replaced === null) return null;
+    return replaced === null
       ? { kind: 'confirmed', transactionId: id }
-      : null;
+      : { kind: 'confirmed', transactionId: id, replaces: replaced };
   }
+  // Only a charge takes another payment's place.
+  if (replacing) return null;
   if (kind === undefined || kind === null || kind === 'recorded') return { kind: 'recorded' };
   if (kind === 'outside') return { kind: 'outside' };
   return null;
+}
+
+/** Read "Not this one"'s body: `{ transactionId }`, a positive id, or null for anything else. */
+export function declinedCharge(body: unknown): number | null {
+  if (body === null || typeof body !== 'object' || Array.isArray(body)) return null;
+  return positiveId((body as { transactionId?: unknown }).transactionId);
 }
 
 /** What an undo names: the payment a toast made, or nothing for the bill's latest. */

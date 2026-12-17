@@ -7,6 +7,7 @@ import {
   daysFrom,
   isPaidUp,
   nextDueDate,
+  occurrenceNear,
   openOccurrence,
   paidDateFor,
   paidFrom,
@@ -14,17 +15,20 @@ import {
 import {
   BILL_PAYMENT_MESSAGES,
   baseAmountOf,
+  declinedCharge,
   latestPayment,
   legacyPaymentFields,
   markPaidChoice,
   paymentToUndo,
   undoTarget,
 } from '../../../shared/billPayments';
+import { patternToLearn } from '../../../shared/billMatcher';
 import type { BillCharge, BillPayment, MarkPaidChoice } from '../../../shared/billPayments';
 import type { AppEnv } from '../index';
 import { requireAuth } from '../auth';
 import { configuredBaseCurrency } from '../base-currency';
 import { getProfileId, getProfileIds } from '../profile';
+import { checkWritableBillPayments } from '../billMatching';
 import { accept, HttpError, refuse } from '../http';
 import * as db from '../db';
 import { localNow, localToday } from '../local-date';
@@ -60,6 +64,11 @@ export interface BillRow {
   payment_transaction_id: number | null;
   payment_wrote_transaction: number | null;
   payment_previous_paid_date: string | null;
+  /** The payee's words its charges carry (migration 0055), or null until one is learned. */
+  payee_pattern?: string | null;
+  /** The range an amount that varies stays in (migration 0055): both or neither. */
+  amount_min?: number | null;
+  amount_max?: number | null;
   category_name?: string | null;
   category_color?: string | null;
 }
@@ -72,8 +81,11 @@ function billResponse(bill: BillRow) {
 // the list, the calendar, GET /api/bills/upcoming, the Dashboard and mark-paid, in both runtimes.
 // Each reads the person's today (localToday), so the period is theirs.
 
+// Each read that says whether a bill is paid first lets the charges that came in pay their bills
+// (billMatching.ts), in the profiles the caller may change.
 billsRoutes.get('/api/bills', requireAuth, async (c) => {
   const pid = await getProfileId(c);
+  await checkWritableBillPayments(c.env.DB, c.get('userId'), [pid], localToday(c));
   const rows = await db.all<BillRow>(
     c.env.DB,
     `
@@ -123,6 +135,7 @@ billsRoutes.get('/api/bills', requireAuth, async (c) => {
 billsRoutes.get('/api/bills/upcoming', requireAuth, async (c) => {
   const pid = await getProfileId(c);
   const today = localToday(c);
+  await checkWritableBillPayments(c.env.DB, c.get('userId'), [pid], today);
 
   const bills = await db.all<BillRow>(
     c.env.DB,
@@ -160,6 +173,7 @@ billsRoutes.get('/api/bills/calendar', requireAuth, async (c) => {
   const pid = await getProfileId(c);
   const now = localNow(c);
   const today = localToday(c);
+  await checkWritableBillPayments(c.env.DB, c.get('userId'), [pid], today);
 
   const yearQ = c.req.query('year');
   const monthQ = c.req.query('month');
@@ -235,6 +249,18 @@ billsRoutes.get('/api/bills/calendar', requireAuth, async (c) => {
   });
 });
 
+// Registered before /api/bills/:id so it isn't shadowed.
+//
+// The charges the matcher asks about rather than linking on their own (shared/billMatcher.ts): its
+// amount is off, it is on another account, it fits two bills, or the app already recorded an
+// expense for that date. Every profile in the request's scope the caller may change, each check
+// with its bill's name, its profile and the charge, the newest charge first.
+billsRoutes.get('/api/bills/payments-to-check', requireAuth, async (c) => {
+  const pids = await getProfileIds(c);
+  const checks = await checkWritableBillPayments(c.env.DB, c.get('userId'), pids, localToday(c));
+  return c.json({ checks });
+});
+
 // The rules and their words are shared/billSchema.ts, which local-first and the Bills dialog run
 // too: a refused body answers 400 { error, fields }. A category or an account of another profile
 // is a 400 at its field; both were a 403 with no field.
@@ -307,15 +333,19 @@ billsRoutes.delete('/api/bills/:id', requireAuth, async (c) => {
 /** A charge Mark paid links, as read before the write. */
 export interface LinkedCharge {
   id: number;
+  type: string;
   date: string;
   amount: number;
   amount_local: number | null;
+  description: string | null;
+  beneficiary: string | null;
+  payor: string | null;
 }
 
 /**
  * The writes that mark `bill` paid today on the calendar of `now` (the caller's wall clock), as
  * one batch: for `recorded`, the expense, the account debit and the payment row; for `outside`,
- * the row alone; for `confirmed`, the row linking `charge`. Exported for the test that runs two of
+ * the row alone. A charge is linked by linkChargeStatements. Exported for the test that runs two of
  * them built from the same stale read.
  *
  * The row covers the date Mark paid pays (shared/billSchedule.ts openOccurrence) and goes LAST: a
@@ -329,8 +359,7 @@ export function markPaidStatements(
   pid: number,
   now: Date,
   baseCurrency: string,
-  choice: MarkPaidChoice = { kind: 'recorded' },
-  charge: LinkedCharge | null = null
+  choice: Exclude<MarkPaidChoice, { kind: 'confirmed' }> = { kind: 'recorded' }
 ): D1PreparedStatement[] {
   // Paid today on the person's calendar: the date the payment and last_paid_date carry.
   const todayStr = now.toISOString().split('T')[0]!;
@@ -404,39 +433,146 @@ export function markPaidStatements(
     return stmts;
   }
 
-  if (choice.kind === 'outside') {
-    stmts.push(
-      DB.prepare(
-        `INSERT INTO bill_payments (profile_id, bill_id, occurrence, transaction_id, kind, amount, paid_date)
-         SELECT ?4, ?1, ?5, NULL, 'outside', ?6, ?3 WHERE ${guard(7)}`
-      ).bind(id, pid, todayStr, owner, occurrence, bill.amount, periodStart)
-    );
-    return stmts;
-  }
-
-  // A charge already in the app: linked as read, in the bill's own profile, no expense written.
-  // One edited meanwhile (another date, deleted) is not linked.
-  if (!charge) throw new Error('markPaidStatements: a confirmed payment needs its charge');
+  // Paid outside the app: the row alone.
   stmts.push(
     DB.prepare(
       `INSERT INTO bill_payments (profile_id, bill_id, occurrence, transaction_id, kind, amount, paid_date)
-       SELECT ?4, ?1, ?5, ?6, 'confirmed', ?7, ?8 WHERE ${guard(9)}
-          AND EXISTS (SELECT 1 FROM transactions
-                       WHERE id = ?6 AND profile_id = ?4 AND type = 'expense' AND date = ?10)`
-    ).bind(
-      id,
-      pid,
-      todayStr,
-      owner,
-      occurrence,
-      charge.id,
-      baseAmountOf(charge),
-      paidDateFor(bill, occurrence, charge.date.slice(0, 10), todayStr),
-      periodStart,
-      charge.date
-    )
+       SELECT ?4, ?1, ?5, NULL, 'outside', ?6, ?3 WHERE ${guard(7)}`
+    ).bind(id, pid, todayStr, owner, occurrence, bill.amount, periodStart)
   );
   return stmts;
+}
+
+/** A guard every statement of a batch carries: SQL that holds, and its values. */
+interface Claim {
+  sql: string;
+  binds: readonly unknown[];
+}
+
+/** The expense a `recorded` payment wrote, as DELETE /api/transactions/:id reads a row. */
+type RecordedExpense = Parameters<typeof ledgerRowOf>[0] & { id: number };
+
+/** The expense `payment` wrote, in the bill's profile `owner`: null for any other payment. */
+async function recordedExpenseOf(
+  DB: D1Database,
+  payment: Pick<BillPayment, 'kind' | 'transaction_id'>,
+  owner: number
+): Promise<RecordedExpense | null> {
+  if (payment.kind !== 'recorded' || payment.transaction_id == null) return null;
+  return db.first<RecordedExpense>(
+    DB,
+    `SELECT id, account_id, transfer_account_id, category_id, type, amount, amount_local,
+            profile_id, date, transfer_date
+       FROM transactions WHERE id = ? AND profile_id = ?`,
+    payment.transaction_id,
+    owner
+  );
+}
+
+/**
+ * The statements that take the expense back, as DELETE /api/transactions/:id does: each move on
+ * its account guarded by the row still being as read and by `claim`, and the DELETE after them so
+ * they still see it. The delete takes its payment row with it (migration 0054's trigger).
+ */
+function expenseRemovalStatements(
+  DB: D1Database,
+  tx: RecordedExpense,
+  owner: number,
+  claim: Claim
+): D1PreparedStatement[] {
+  const unchanged = unchangedSince(tx, tx.id, owner);
+  const guard = {
+    sql: `${unchanged.sql} AND ${claim.sql}`,
+    binds: [...unchanged.binds, ...claim.binds],
+  };
+  return [
+    ...moveStatements(DB, undoneMoves(ledgerRowOf(tx)), owner, guard),
+    DB.prepare(`DELETE FROM transactions WHERE id = ? AND profile_id = ? AND ${guard.sql}`).bind(
+      tx.id,
+      owner,
+      ...guard.binds
+    ),
+  ];
+}
+
+/** What linkChargeStatements is given about the date the charge pays. */
+interface LinkPlan {
+  occurrence: string;
+  /** The payment on that date it takes the place of, with its expense when the app wrote one. */
+  replaced: { id: number; kind: string; expense: RecordedExpense | null } | null;
+  /** The payee pattern the bill learns from the charge, or null. */
+  pattern: string | null;
+}
+
+/**
+ * The writes that link `charge` to the date `plan.occurrence` of `bill`, as one batch: the payment
+ * it replaces goes first (with the expense the app wrote for it, and what that moved), then the
+ * `confirmed` row, then the payee pattern the bill learns. Answers the statements and where the
+ * row is among them.
+ *
+ * Each statement holds only while the charge is as read and pays no bill, and the one replaced is
+ * still on its date, so a charge edited meanwhile changes nothing at all. The unique keys refuse a
+ * second payment of the date and a charge that already pays a bill, whichever device sends them.
+ */
+export function linkChargeStatements(
+  DB: D1Database,
+  bill: BillRow,
+  charge: LinkedCharge,
+  plan: LinkPlan,
+  today: string
+): { statements: D1PreparedStatement[]; row: number } {
+  const owner = bill.profile_id;
+  const chargeStands = {
+    sql: `EXISTS (SELECT 1 FROM transactions WHERE id = ? AND profile_id = ? AND type = 'expense' AND date = ?)
+          AND NOT EXISTS (SELECT 1 FROM bill_payments WHERE transaction_id = ?)`,
+    binds: [charge.id, owner, charge.date, charge.id],
+  };
+  const statements: D1PreparedStatement[] = [];
+  const { replaced } = plan;
+  if (replaced) {
+    const claim: Claim = {
+      sql: `(SELECT COUNT(*) FROM bill_payments WHERE id = ? AND bill_id = ? AND kind = ?) = 1
+            AND ${chargeStands.sql}`,
+      binds: [replaced.id, bill.id, replaced.kind, ...chargeStands.binds],
+    };
+    if (replaced.expense) {
+      statements.push(...expenseRemovalStatements(DB, replaced.expense, owner, claim));
+    } else {
+      statements.push(
+        DB.prepare(`DELETE FROM bill_payments WHERE id = ? AND bill_id = ? AND ${claim.sql}`).bind(
+          replaced.id,
+          bill.id,
+          ...claim.binds
+        )
+      );
+    }
+  }
+  const row = statements.length;
+  statements.push(
+    DB.prepare(
+      `INSERT INTO bill_payments (profile_id, bill_id, occurrence, transaction_id, kind, amount, paid_date)
+       SELECT ?, ?, ?, ?, 'confirmed', ?, ? WHERE ${chargeStands.sql}`
+    ).bind(
+      owner,
+      bill.id,
+      plan.occurrence,
+      charge.id,
+      baseAmountOf(charge),
+      paidDateFor(bill, plan.occurrence, charge.date.slice(0, 10), today),
+      ...chargeStands.binds
+    )
+  );
+  if (plan.pattern !== null) {
+    // Only once the row is in, and only a bill that has learned none meanwhile.
+    statements.push(
+      DB.prepare(
+        `UPDATE bills SET payee_pattern = ?
+          WHERE id = ? AND profile_id = ? AND (payee_pattern IS NULL OR payee_pattern = '')
+            AND EXISTS (SELECT 1 FROM bill_payments WHERE bill_id = ? AND transaction_id = ?)`
+      ).bind(plan.pattern, bill.id, owner, bill.id, charge.id)
+    );
+  }
+  return { statements, row };
 }
 
 /** Whether a D1 error is a unique key refusing a row, and on which column. */
@@ -475,46 +611,127 @@ function paymentsOf(DB: D1Database, bill: BillRow): Promise<BillPayment[]> {
 }
 
 /**
- * Mark the bill paid for the date it is due (shared/billPayments.ts markPaidChoice): link the
- * charge `transactionId` names, record it as paid outside the app, or write the expense, which an
- * empty body (an older client's Mark paid) still does. Answers the payment's id, and the expense
- * when there is one.
+ * Link the charge `choice` names to the bill's date nearest it (shared/billSchedule.ts
+ * occurrenceNear), in the bill's own profile. A date already paid is refused unless `replaces`
+ * names its payment and that one was recorded by the app or made outside the app: it goes in the
+ * same batch, a recorded one with its expense, as its undo takes it. The first charge linked to a
+ * bill whose name words it does not carry teaches the bill its payee pattern.
+ */
+async function linkCharge(
+  DB: D1Database,
+  bill: BillRow,
+  choice: Extract<MarkPaidChoice, { kind: 'confirmed' }>,
+  today: string
+): Promise<{ ok: true; paymentId: number | undefined; transactionId: number }> {
+  const owner = bill.profile_id;
+  const charge = await db.first<LinkedCharge>(
+    DB,
+    `SELECT id, type, date, amount, amount_local, description, beneficiary, payor
+       FROM transactions WHERE id = ? AND profile_id = ?`,
+    choice.transactionId,
+    owner
+  );
+  if (!charge) throw new HttpError(404, BILL_PAYMENT_MESSAGES.chargeMissing);
+  if (charge.type !== 'expense') throw new HttpError(409, BILL_PAYMENT_MESSAGES.chargeNotExpense);
+  const occurrence = occurrenceNear(bill, charge.date.slice(0, 10));
+  if (occurrence === null) throw new HttpError(409, BILL_PAYMENT_MESSAGES.chargeTooFar);
+
+  const existing = await db.first<Pick<BillPayment, 'id' | 'kind' | 'transaction_id'>>(
+    DB,
+    'SELECT id, kind, transaction_id FROM bill_payments WHERE bill_id = ? AND occurrence = ?',
+    bill.id,
+    occurrence
+  );
+  const replacing =
+    existing !== null &&
+    choice.replaces === existing.id &&
+    (existing.kind === 'recorded' || existing.kind === 'outside');
+  if (existing && !replacing) throw new HttpError(409, BILL_PAYMENT_MESSAGES.alreadyPaid);
+  if (await db.first(DB, 'SELECT id FROM bill_payments WHERE transaction_id = ?', charge.id)) {
+    throw new HttpError(409, BILL_PAYMENT_MESSAGES.chargeTaken);
+  }
+
+  const { statements, row } = linkChargeStatements(
+    DB,
+    bill,
+    charge,
+    {
+      occurrence,
+      replaced:
+        replacing && existing
+          ? {
+              id: existing.id,
+              kind: existing.kind,
+              expense: await recordedExpenseOf(DB, existing, owner),
+            }
+          : null,
+      pattern: patternToLearn(bill, charge),
+    },
+    today
+  );
+  const stillAsRead = () =>
+    db.first(
+      DB,
+      "SELECT id FROM transactions WHERE id = ? AND profile_id = ? AND type = 'expense' AND date = ?",
+      charge.id,
+      owner,
+      charge.date
+    );
+  let results: D1Result[];
+  try {
+    results = await DB.batch(statements);
+  } catch (err) {
+    // A unique key refused the row, so the whole batch wrote nothing: the charge was linked, or
+    // the date paid, by another request since this one read them. Replacing, the date is still
+    // taken when the payment it replaces changed under it, or the charge did.
+    const refusal = uniqueRefusal(err);
+    if (refusal === 'transaction') throw new HttpError(409, BILL_PAYMENT_MESSAGES.chargeTaken);
+    if (refusal === 'occurrence') {
+      if (replacing && !(await stillAsRead())) {
+        throw new HttpError(409, BILL_PAYMENT_MESSAGES.chargeMissing);
+      }
+      if (replacing && existing) {
+        const there = await db.first(DB, 'SELECT id FROM bill_payments WHERE id = ?', existing.id);
+        if (there) throw new HttpError(409, BILL_PAYMENT_MESSAGES.expenseChanged);
+      }
+      throw new HttpError(409, BILL_PAYMENT_MESSAGES.alreadyPaid);
+    }
+    throw err;
+  }
+  // No row: the charge was edited or deleted between the read and the write, and the batch
+  // changed nothing.
+  if ((results[row]?.meta?.changes ?? 0) === 0) {
+    throw new HttpError(
+      409,
+      (await stillAsRead())
+        ? BILL_PAYMENT_MESSAGES.alreadyPaid
+        : BILL_PAYMENT_MESSAGES.chargeMissing
+    );
+  }
+  return { ok: true, paymentId: results[row]?.meta?.last_row_id, transactionId: charge.id };
+}
+
+/**
+ * Mark the bill paid (shared/billPayments.ts markPaidChoice): link the charge `transactionId`
+ * names to the date it pays (linkCharge), or, for the date it is due now, record it as paid outside
+ * the app or write the expense, which an empty body (an older client's Mark paid) still does.
+ * Answers the payment's id, and the transaction when there is one.
  */
 billsRoutes.post('/api/bills/:id/mark-paid', requireAuth, async (c) => {
   const pid = await getProfileId(c);
   const choice = markPaidChoice(await c.req.json().catch(() => null));
   if (!choice) throw new HttpError(400, BILL_PAYMENT_MESSAGES.badChoice);
   const bill = await billOr404(c, c.req.param('id'), pid);
+  if (choice.kind === 'confirmed') {
+    return c.json(await linkCharge(c.env.DB, bill, choice, localToday(c)));
+  }
 
   // Pre-flight, for the message: it asks the guard's question before anything is written. It is
   // NOT what makes this safe — see the guard in markPaidStatements.
   const now = localNow(c);
   const today = localToday(c);
-  const occurrence = openOccurrence(bill, today);
-  if (occurrence === null) throw new HttpError(409, BILL_PAYMENT_MESSAGES.alreadyPaid);
-
-  let charge: LinkedCharge | null = null;
-  if (choice.kind === 'confirmed') {
-    const row = await db.first<LinkedCharge & { type: string }>(
-      c.env.DB,
-      'SELECT id, type, date, amount, amount_local FROM transactions WHERE id = ? AND profile_id = ?',
-      choice.transactionId,
-      bill.profile_id
-    );
-    if (!row) throw new HttpError(404, BILL_PAYMENT_MESSAGES.chargeMissing);
-    if (row.type !== 'expense') throw new HttpError(409, BILL_PAYMENT_MESSAGES.chargeNotExpense);
-    const window = chargeWindow(bill, occurrence);
-    const day = row.date.slice(0, 10);
-    if (day < window.from || day > window.to) {
-      throw new HttpError(409, BILL_PAYMENT_MESSAGES.chargeTooFar);
-    }
-    const taken = await db.first(
-      c.env.DB,
-      'SELECT id FROM bill_payments WHERE transaction_id = ?',
-      row.id
-    );
-    if (taken) throw new HttpError(409, BILL_PAYMENT_MESSAGES.chargeTaken);
-    charge = row;
+  if (openOccurrence(bill, today) === null) {
+    throw new HttpError(409, BILL_PAYMENT_MESSAGES.alreadyPaid);
   }
 
   // A bill has no currency field — its amount is in the profile's base currency by construction.
@@ -523,41 +740,52 @@ billsRoutes.post('/api/bills/:id/mark-paid', requireAuth, async (c) => {
   // bill the user entered in their own currency. Same source + default as the recurring cron.
   const baseCurrency = (await configuredBaseCurrency(c.env.DB, pid)) ?? 'EUR';
 
-  const stmts = markPaidStatements(c.env.DB, bill, pid, now, baseCurrency, choice, charge);
+  const stmts = markPaidStatements(c.env.DB, bill, pid, now, baseCurrency, choice);
   let results: D1Result[];
   try {
     results = await c.env.DB.batch(stmts);
   } catch (err) {
-    // A unique key refused the row, so the whole batch wrote nothing: the date was paid, or the
-    // charge was linked, by another request since this one read them.
-    const refusal = uniqueRefusal(err);
-    if (refusal === 'transaction') throw new HttpError(409, BILL_PAYMENT_MESSAGES.chargeTaken);
-    if (refusal === 'occurrence') throw new HttpError(409, BILL_PAYMENT_MESSAGES.alreadyPaid);
+    // A unique key refused the row, so the whole batch wrote nothing: the date was paid by another
+    // request since this one read it.
+    if (uniqueRefusal(err) !== null) throw new HttpError(409, BILL_PAYMENT_MESSAGES.alreadyPaid);
     throw err;
   }
   // The row is the last statement. Zero rows changed means another request got there first
   // between our read and our write, and this one wrote nothing at all.
   const claim = results[results.length - 1];
   if ((claim?.meta?.changes ?? 0) === 0) {
-    if (choice.kind === 'confirmed') {
-      const still = await db.first(
-        c.env.DB,
-        "SELECT id FROM transactions WHERE id = ? AND profile_id = ? AND type = 'expense' AND date = ?",
-        charge!.id,
-        bill.profile_id,
-        charge!.date
-      );
-      if (!still) throw new HttpError(409, BILL_PAYMENT_MESSAGES.chargeMissing);
-    }
     throw new HttpError(409, BILL_PAYMENT_MESSAGES.alreadyPaid);
   }
-  const transactionId =
-    choice.kind === 'recorded'
-      ? results[0]?.meta?.last_row_id
-      : choice.kind === 'confirmed'
-        ? choice.transactionId
-        : undefined;
+  const transactionId = choice.kind === 'recorded' ? results[0]?.meta?.last_row_id : undefined;
   return c.json({ ok: true, paymentId: claim?.meta?.last_row_id, transactionId });
+});
+
+/**
+ * "Not this one" and "Keep both" in Payments to check: the charge `transactionId` names is not
+ * this bill's payment, so the matcher neither links it to the bill nor asks about it again. The
+ * charge must be in the bill's own profile. Saying it twice stores it once.
+ */
+billsRoutes.post('/api/bills/:id/not-this-one', requireAuth, async (c) => {
+  const pid = await getProfileId(c);
+  const transactionId = declinedCharge(await c.req.json().catch(() => null));
+  if (transactionId === null) throw new HttpError(400, BILL_PAYMENT_MESSAGES.badChoice);
+  const bill = await billOr404(c, c.req.param('id'), pid);
+  const charge = await db.first(
+    c.env.DB,
+    'SELECT id FROM transactions WHERE id = ? AND profile_id = ?',
+    transactionId,
+    bill.profile_id
+  );
+  if (!charge) throw new HttpError(404, BILL_PAYMENT_MESSAGES.chargeMissing);
+  await db.run(
+    c.env.DB,
+    `INSERT OR IGNORE INTO bill_match_decisions (profile_id, bill_id, transaction_id)
+     VALUES (?, ?, ?)`,
+    bill.profile_id,
+    bill.id,
+    transactionId
+  );
+  return c.json({ ok: true });
 });
 
 /** What an undo says when the bill has no payment. */
@@ -587,40 +815,29 @@ billsRoutes.post('/api/bills/:id/mark-unpaid', requireAuth, async (c) => {
   }
 
   const owner = bill.profile_id;
-  const tx =
-    row.kind === 'recorded' && row.transaction_id != null
-      ? await db.first<Parameters<typeof ledgerRowOf>[0]>(
-          c.env.DB,
-          `SELECT id, account_id, transfer_account_id, category_id, type, amount, amount_local,
-                  profile_id, date, transfer_date
-             FROM transactions WHERE id = ? AND profile_id = ?`,
-          row.transaction_id,
-          owner
-        )
-      : null;
+  const tx = await recordedExpenseOf(c.env.DB, row, owner);
 
   // The payment this undo claims: still there. Every statement carries it, so a second undo racing
   // this one (two taps, two devices) finds it gone and changes nothing.
-  const claim = {
+  const claim: Claim = {
     sql: '(SELECT COUNT(*) FROM bill_payments WHERE id = ? AND bill_id = ?) = 1',
-    binds: [row.id, bill.id] as const,
+    binds: [row.id, bill.id],
   };
   const stmts: D1PreparedStatement[] = [];
-  if (tx) {
-    // As DELETE /api/transactions/:id takes a row back: each move guarded by the row still being as
-    // read, and the DELETE after them so they still see it. The delete takes the payment row with
-    // it (migration 0054's trigger).
-    const unchanged = unchangedSince(tx, tx.id, owner);
-    const guard = {
-      sql: `${unchanged.sql} AND ${claim.sql}`,
-      binds: [...unchanged.binds, ...claim.binds],
-    };
-    stmts.push(...moveStatements(c.env.DB, undoneMoves(ledgerRowOf(tx)), owner, guard));
+  // A charge linked to the bill, by the matcher or by the person, stays: it is the bank's. Undoing
+  // the link says it is not this bill's payment, so the matcher does not link it straight back on
+  // the next read. Mark paid can still link it.
+  if ((row.kind === 'matched' || row.kind === 'confirmed') && row.transaction_id != null) {
     stmts.push(
       c.env.DB.prepare(
-        `DELETE FROM transactions WHERE id = ? AND profile_id = ? AND ${guard.sql}`
-      ).bind(tx.id, owner, ...guard.binds)
+        `INSERT OR IGNORE INTO bill_match_decisions (profile_id, bill_id, transaction_id)
+         SELECT ?, ?, ? WHERE ${claim.sql}`
+      ).bind(owner, bill.id, row.transaction_id, ...claim.binds)
     );
+  }
+  if (tx) {
+    // As DELETE /api/transactions/:id takes a row back (expenseRemovalStatements).
+    stmts.push(...expenseRemovalStatements(c.env.DB, tx, owner, claim));
   } else {
     stmts.push(
       c.env.DB.prepare('DELETE FROM bill_payments WHERE id = ? AND bill_id = ?').bind(

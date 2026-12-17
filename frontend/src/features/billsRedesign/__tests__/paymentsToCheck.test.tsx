@@ -1,0 +1,237 @@
+/**
+ * Payments to check (PaymentsToCheck.tsx), above the Bills list: the charges the matcher would not
+ * count on its own, each with its question and two answers that go to the bill's own profile.
+ * Invented names and amounts.
+ */
+import { render } from 'solid-js/web'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type * as ApiModule from '../../../core/api'
+import type * as PageVisModule from '../../../core/pageVisibility'
+import type * as ProfileAccessModule from '../../../core/profileAccess'
+
+const mockApiHouseholdGet = vi.fn()
+const mockApiPost = vi.fn()
+const mockShowToast = vi.fn()
+let mockReadOnly = false
+
+vi.mock('../../../core/api', async (importOriginal) => {
+  const actual = await importOriginal<typeof ApiModule>()
+  return {
+    ...actual,
+    apiHouseholdGet: (...args: unknown[]) => mockApiHouseholdGet(...args),
+    apiPost: (...args: unknown[]) => mockApiPost(...args),
+    showToast: (...args: unknown[]) => mockShowToast(...args),
+  }
+})
+
+vi.mock('../../../core/pageVisibility', async (importOriginal) => {
+  const actual = await importOriginal<typeof PageVisModule>()
+  return {
+    ...actual,
+    gatedSource: (_page: string, source: () => unknown) => source,
+    usePageActive: () => () => true,
+  }
+})
+
+vi.mock('../../../core/profileAccess', async (importOriginal) => {
+  const actual = await importOriginal<typeof ProfileAccessModule>()
+  return { ...actual, rowIsReadOnly: () => mockReadOnly }
+})
+
+import { formatCurrency } from '../../../core/api'
+import { ApiError } from '../../../core/apiError'
+import PaymentsToCheck from '../PaymentsToCheck'
+import type { CheckReason, PaymentToCheck } from '../../../../../shared/billMatcher'
+
+let host: HTMLDivElement
+let dispose: (() => void) | undefined
+
+beforeEach(() => {
+  host = document.createElement('div')
+  document.body.appendChild(host)
+  localStorage.setItem('localCurrency', 'EUR')
+  mockReadOnly = false
+  mockApiPost.mockResolvedValue({ ok: true, paymentId: 91, transactionId: 41 })
+})
+
+afterEach(() => {
+  dispose?.()
+  dispose = undefined
+  host.remove()
+  mockApiHouseholdGet.mockReset()
+  mockApiPost.mockReset()
+  mockShowToast.mockReset()
+})
+
+function check(reason: CheckReason, fields: Partial<PaymentToCheck> = {}): PaymentToCheck {
+  return {
+    bill_id: 7,
+    bill_name: 'Example Streaming',
+    profile_id: 3,
+    occurrence: '2026-11-15',
+    transaction_id: 41,
+    reason,
+    amount: 14.99,
+    expected: 9.99,
+    charge: {
+      id: 41,
+      date: '2026-11-14',
+      description: 'EXAMPLE STREAMING 4411',
+      beneficiary: null,
+      payor: null,
+      amount: 14.99,
+      currency: 'EUR',
+      amount_local: 14.99,
+      account_id: null,
+    },
+    ...fields,
+  }
+}
+
+function mount(checks: PaymentToCheck[]) {
+  mockApiHouseholdGet.mockImplementation(async (url: string) =>
+    url === '/api/bills/payments-to-check' ? { checks } : []
+  )
+  dispose = render(() => <PaymentsToCheck />, host)
+}
+
+const items = () => Array.from(host.querySelectorAll<HTMLElement>('[data-test-id="payment-check"]'))
+const text = (el: Element) => el.textContent!.replace(/\s+/g, ' ').trim()
+const button = (item: HTMLElement, id: string) =>
+  item.querySelector<HTMLButtonElement>(`[data-test-id="${id}"]`)!
+
+async function shown(count: number): Promise<HTMLElement[]> {
+  await vi.waitFor(() => {
+    expect(items()).toHaveLength(count)
+  })
+  return items()
+}
+
+const euro = (value: number) => formatCurrency(value, 'EUR')
+
+describe('Payments to check', () => {
+  it('asks each kind of question, with the charge in a line', async () => {
+    mount([
+      check('amount'),
+      check('account', { bill_id: 8, bill_name: 'Example Music' }),
+      check('tie', { bill_id: 9, bill_name: 'Rent' }),
+      check('replaces', {
+        bill_id: 10,
+        bill_name: 'Water',
+        payment_id: 55,
+        paid_date: '2026-11-12',
+      }),
+    ])
+    const [amount, account, tie, replaces] = await shown(4)
+
+    expect(host.querySelector('[data-test-id="payments-to-check"] h2')!.textContent).toBe(
+      'Payments to check'
+    )
+    expect(text(amount!)).toContain(`14 Nov · EXAMPLE STREAMING · ${euro(14.99)}`)
+    expect(text(amount!)).toContain(
+      `Is this your Example Streaming payment? ${euro(14.99)} instead of ${euro(9.99)}.`
+    )
+    expect(text(account!)).toContain("Is this your Example Music payment? It's on another account.")
+    expect(text(tie!)).toContain('Is this your Rent payment? It fits another bill too.')
+    expect(text(replaces!)).toContain(
+      "Your bank's charge for Water is here. Remove the payment you marked by hand on 12 Nov?"
+    )
+    for (const item of [amount!, account!, tie!]) {
+      expect(button(item, 'payment-check-pay').textContent).toBe('Mark paid')
+      expect(button(item, 'payment-check-decline').textContent).toBe('Not this one')
+    }
+    expect(button(replaces!, 'payment-check-pay').textContent).toBe('Remove mine')
+    expect(button(replaces!, 'payment-check-decline').textContent).toBe('Keep both')
+  })
+
+  it("Mark paid links the charge in the bill's profile, and the item goes", async () => {
+    mount([check('amount')])
+    const [item] = await shown(1)
+    button(item!, 'payment-check-pay').click()
+
+    await vi.waitFor(() => {
+      expect(items()).toHaveLength(0)
+    })
+    expect(mockApiPost).toHaveBeenCalledWith(
+      '/api/bills/7/mark-paid',
+      { transactionId: 41 },
+      { profileId: 3 }
+    )
+    expect(host.querySelector('[data-test-id="payments-to-check"]')).toBeNull()
+  })
+
+  it('Remove mine names the payment the charge replaces', async () => {
+    mount([check('replaces', { payment_id: 55, paid_date: '2026-11-12' })])
+    const [item] = await shown(1)
+    button(item!, 'payment-check-pay').click()
+
+    await vi.waitFor(() => {
+      expect(items()).toHaveLength(0)
+    })
+    expect(mockApiPost).toHaveBeenCalledWith(
+      '/api/bills/7/mark-paid',
+      { transactionId: 41, replaces: 55 },
+      { profileId: 3 }
+    )
+  })
+
+  it.each([
+    ['amount', 'Not this one'],
+    ['replaces', 'Keep both'],
+  ] as const)(
+    "%s: %s says the charge is not the bill's, and the item goes",
+    async (reason, label) => {
+      mount([check(reason, { payment_id: 55, paid_date: '2026-11-12' })])
+      const [item] = await shown(1)
+      const decline = button(item!, 'payment-check-decline')
+      expect(decline.textContent).toBe(label)
+      decline.click()
+
+      await vi.waitFor(() => {
+        expect(items()).toHaveLength(0)
+      })
+      expect(mockApiPost).toHaveBeenCalledWith(
+        '/api/bills/7/not-this-one',
+        { transactionId: 41 },
+        { profileId: 3 }
+      )
+    }
+  )
+
+  it('a refused answer says why in a toast, and keeps the item', async () => {
+    mockApiPost.mockRejectedValue(
+      new ApiError(
+        409,
+        "That charge isn't in this bill's profile.",
+        {},
+        '/api/bills/7/not-this-one'
+      )
+    )
+    mount([check('amount')])
+    const [item] = await shown(1)
+    button(item!, 'payment-check-decline').click()
+
+    await vi.waitFor(() => {
+      expect(mockShowToast).toHaveBeenCalledWith(
+        "That charge isn't in this bill's profile.",
+        'error'
+      )
+    })
+    expect(items()).toHaveLength(1)
+  })
+
+  it('a profile the person may only view offers no answers', async () => {
+    mockReadOnly = true
+    mount([check('amount')])
+    const [item] = await shown(1)
+    expect(item!.querySelector('button')).toBeNull()
+  })
+
+  it('shows nothing when there is nothing to check', async () => {
+    mount([])
+    await vi.waitFor(() => {
+      expect(mockApiHouseholdGet).toHaveBeenCalledWith('/api/bills/payments-to-check')
+    })
+    expect(host.querySelector('[data-test-id="payments-to-check"]')).toBeNull()
+  })
+})

@@ -137,6 +137,12 @@ export async function fillProfile(api: ContractApi, expect: Expect): Promise<Own
     await api.post(`/api/bills/${bill}/mark-paid`, { kind: 'outside' }),
     'POST mark-paid outside the app'
   );
+  // "Not this one": the matcher neither links the charge to the bill nor asks about it again.
+  expectOk(
+    expect,
+    await api.post(`/api/bills/${bill}/not-this-one`, { transactionId: groceries }),
+    'POST not-this-one'
+  );
   await added(api, expect, '/api/recurring', ruleForm());
   const car = await added(
     api,

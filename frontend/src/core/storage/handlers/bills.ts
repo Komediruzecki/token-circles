@@ -1,8 +1,10 @@
 /**
  * Bills handlers — IndexedDB-backed implementations
  */
+import { newestChargeFirst } from '../../../../../shared/billMatcher'
 import {
   BILL_PAYMENT_MESSAGES,
+  declinedCharge,
   latestPayment,
   legacyPaymentFields,
   markPaidChoice,
@@ -44,7 +46,55 @@ import {
   rowWriteProfileId,
 } from './helpers'
 import { normalizeBill } from './normalize'
+import type { PaymentToCheck } from '../../../../../shared/billMatcher'
 import type { BillCharge, BillPayment } from '../../../../../shared/billPayments'
+
+/**
+ * Let the charges in each of `profileIds` pay their bills (idb.ts checkBillPayments) before a read
+ * says whether a bill is paid, as the Worker does before GET /api/bills, /upcoming, /calendar and
+ * /payments-to-check. Every profile this browser keeps is the person's own, so each takes the
+ * writes. Answers the charges it asks about, newest first.
+ */
+async function checkPayments(profileIds: readonly number[]): Promise<PaymentToCheck[]> {
+  const today = localToday()
+  const checks: PaymentToCheck[] = []
+  for (const pid of new Set(profileIds))
+    checks.push(...(await adapter.checkBillPayments(pid, today)))
+  return checks.sort(newestChargeFirst)
+}
+
+/**
+ * GET /api/bills/payments-to-check, as the Worker answers it: the charges the matcher asks about
+ * rather than linking on their own, in the selected profiles, the newest charge first.
+ */
+export async function billsPaymentsToCheck(): Promise<Response> {
+  return json({ checks: await checkPayments(adapter.getCurrentProfileIds()) })
+}
+
+/**
+ * POST /api/bills/:id/not-this-one, as the Worker answers it: "Not this one" and "Keep both" in
+ * Payments to check. The charge is not the bill's payment, so it is neither linked to the bill nor
+ * asked about again. In the bill's own profile, which the request names.
+ */
+export async function billsNotThisOne(
+  params: Record<string, string>,
+  body: unknown,
+  headers?: HeadersInit
+): Promise<Response> {
+  const pid = await rowWriteProfileId(headers)
+  if (pid === null) return profileGone()
+  const transactionId = declinedCharge(body)
+  if (transactionId === null) return json({ error: BILL_PAYMENT_MESSAGES.badChoice }, 400)
+  const result = await adapter.declineCharge(
+    idParam(params),
+    pid,
+    transactionId,
+    new Date().toISOString()
+  )
+  if (result === 'missing') return notFound('Bill')
+  if (result === 'charge-missing') return json({ error: BILL_PAYMENT_MESSAGES.chargeMissing }, 404)
+  return ok()
+}
 
 /**
  * A stored bill as the schedule reads it (shared/billSchedule.ts, the Worker's rule too). A payment
@@ -75,6 +125,7 @@ export async function billsList(query?: URLSearchParams): Promise<Response> {
   const db = await getDB()
   const pids = adapter.getCurrentProfileIds()
   try {
+    await checkPayments(pids)
     const all: Record<string, unknown>[] = []
     for (const pid of pids) {
       const rows = await db.getAllFromIndex('bills', 'by_profile', pid)
@@ -117,6 +168,7 @@ export async function billsList(query?: URLSearchParams): Promise<Response> {
 export async function billsCalendar(query?: URLSearchParams): Promise<Response> {
   const db = await getDB()
   const pids = adapter.getCurrentProfileIds()
+  await checkPayments(pids)
   const now = new Date()
   const today = localToday(now)
 
@@ -389,6 +441,7 @@ export async function billsDelete(
  */
 export async function billsUpcoming(): Promise<Response> {
   const db = await getDB()
+  await checkPayments(adapter.getCurrentProfileIds())
   const all: Record<string, unknown>[] = []
   const categories = new Map<unknown, Record<string, unknown>>()
   for (const pid of adapter.getCurrentProfileIds()) {

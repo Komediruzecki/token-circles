@@ -98,6 +98,10 @@ export function normalizeBill<T>(bill: T): T {
     payment_transaction_id: null,
     payment_wrote_transaction: null,
     payment_previous_paid_date: null,
+    // What the payments matcher reads (migration 0055): none until the bill learns or is given one.
+    payee_pattern: null,
+    amount_min: null,
+    amount_max: null,
     ...(bill as Row),
   } as T
 }

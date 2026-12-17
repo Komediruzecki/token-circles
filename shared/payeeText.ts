@@ -1,0 +1,196 @@
+/**
+ * How a charge's text names who it paid, for the subscription scan (frontend) and the bill payments
+ * matcher (both runtimes): the text normalised, the payee key the finder groups charges by, and
+ * the payee pattern a bill keeps so the charges it pays find it whatever the bill is called. Pure.
+ */
+
+/** Lower case, accents off, and every run of other characters one space. */
+export function normalizeMerchantText(text: string): string {
+  return text
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+/**
+ * The "To " Revolut writes before a transfer's payee, "To Example Landlord" (review M13): only
+ * that word and its space, so "Tomasz" and "TOTAL" keep their names.
+ */
+const REVOLUT_TO = /^To\s+(?=\p{L})/u;
+
+/** What a charge says about who it paid, as the bank wrote it. */
+export interface PayeeTexts {
+  beneficiary?: string | null;
+  description?: string | null;
+  payor?: string | null;
+}
+
+/**
+ * The text that names who an expense paid: the beneficiary, else the description, else the payor,
+ * without the "To " a Revolut transfer starts with.
+ */
+export function payeeText(txn: PayeeTexts): string {
+  for (const text of [txn.beneficiary, txn.description, txn.payor]) {
+    if (typeof text === 'string' && text.trim() !== '') return text.trim().replace(REVOLUT_TO, '');
+  }
+  return '';
+}
+
+/** The key a payee's charges are grouped by: its text normalised, without digits. */
+export function payeeKey(text: string): string {
+  return normalizeMerchantText(text).replace(/\d+/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+/**
+ * Words a bank writes around the payee rather than naming it: how the money moved. A payee
+ * pattern leaves them out, so "Standing order Example Lettings" keeps "example lettings".
+ */
+const HOW_IT_MOVED = new Set([
+  'bacs',
+  'card',
+  'contactless',
+  'dauerauftrag',
+  'dd',
+  'debit',
+  'direct',
+  'ec',
+  'faster',
+  'from',
+  'kartenzahlung',
+  'lastschrift',
+  'nalog',
+  'online',
+  'order',
+  'payment',
+  'placanje',
+  'pos',
+  'purchase',
+  'ref',
+  'reference',
+  'sepa',
+  'so',
+  'standing',
+  'to',
+  'trajni',
+  'transfer',
+  'ueberweisung',
+  'uberweisung',
+  'visa',
+  'mastercard',
+  'zahlung',
+]);
+
+/** How many words a payee pattern keeps: enough to tell payees apart, few enough to survive a bank's trailing references. */
+const PATTERN_WORDS = 2;
+
+/** The words of `text` a pattern can be made of, in order. */
+function patternWords(text: string): string[] {
+  return payeeKey(text)
+    .split(' ')
+    .filter((word) => word.length >= 2 && !HOW_IT_MOVED.has(word));
+}
+
+/**
+ * The payee pattern for charges whose texts are `texts`: the leading words they all share, at most
+ * PATTERN_WORDS, else the first text's leading words. Null when no text has a word to keep.
+ */
+export function payeePatternOf(texts: readonly string[]): string | null {
+  const lists = texts.map(patternWords).filter((words) => words.length > 0);
+  if (lists.length === 0) return null;
+  const shared: string[] = [];
+  for (let i = 0; i < PATTERN_WORDS; i++) {
+    const word = lists[0][i];
+    if (word === undefined || lists.some((words) => words[i] !== word)) break;
+    shared.push(word);
+  }
+  return (shared.length > 0 ? shared : lists[0].slice(0, PATTERN_WORDS)).join(' ');
+}
+
+/** Every text a charge carries about who it paid, without Revolut's "To ". */
+function textsOf(charge: PayeeTexts): string[] {
+  return [charge.beneficiary, charge.description, charge.payor]
+    .filter((text): text is string => typeof text === 'string' && text.trim() !== '')
+    .map((text) => text.trim().replace(REVOLUT_TO, ''));
+}
+
+/** Whether one of the charge's texts holds the pattern's words side by side, as whole words. */
+export function matchesPayeePattern(pattern: string, charge: PayeeTexts): boolean {
+  const wanted = payeeKey(pattern);
+  if (wanted === '') return false;
+  return textsOf(charge).some((text) => ` ${payeeKey(text)} `.includes(` ${wanted} `));
+}
+
+/** Words in bill names that say nothing about who is paid. */
+const NAMES_NOBODY = new Set([
+  'and',
+  'annual',
+  'basic',
+  'bill',
+  'family',
+  'for',
+  'membership',
+  'monthly',
+  'payment',
+  'plan',
+  'plus',
+  'premium',
+  'pro',
+  'standard',
+  'subscription',
+  'the',
+  'yearly',
+]);
+
+/**
+ * Payees that also sell one-off purchases or ads: a bill's name word that is one of them names
+ * no charge on its own ("Amazon Prime" is found by "prime", not by every Amazon order).
+ */
+const SELLS_ONE_OFFS = new Set([
+  'aliexpress',
+  'amazon',
+  'amzn',
+  'apple',
+  'ebay',
+  'google',
+  'meta',
+  'microsoft',
+  'paypal',
+  'steam',
+  'temu',
+  'uber',
+]);
+
+/** The words of a bill's name that name a payee. */
+export function billNameWords(name: string): string[] {
+  return normalizeMerchantText(name)
+    .split(' ')
+    .filter(
+      (word) =>
+        word.length >= 3 &&
+        !NAMES_NOBODY.has(word) &&
+        !SELLS_ONE_OFFS.has(word) &&
+        !/^\d+$/.test(word)
+    );
+}
+
+/** Whether the charge's texts hold a word of the bill's name as a whole word. */
+export function namesBillByWords(name: string, charge: PayeeTexts): boolean {
+  const words = new Set(textsOf(charge).flatMap((text) => normalizeMerchantText(text).split(' ')));
+  return billNameWords(name).some((word) => words.has(word));
+}
+
+/**
+ * Whether the charge is from the bill's payee: its pattern as whole words once it has one, else a
+ * word of its name.
+ */
+export function payeeFits(
+  bill: { name: string; payee_pattern?: string | null },
+  charge: PayeeTexts
+): boolean {
+  const pattern = typeof bill.payee_pattern === 'string' ? bill.payee_pattern.trim() : '';
+  return pattern !== ''
+    ? matchesPayeePattern(pattern, charge)
+    : namesBillByWords(bill.name, charge);
+}

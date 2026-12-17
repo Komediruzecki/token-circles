@@ -220,6 +220,12 @@ export default function MarkPaidSheet(props: MarkPaidSheetProps) {
           </label>
         </Show>
 
+        <Show when={open() && !addsExpense()}>
+          <p class={`${styles.payNote} ${styles.payLater}`} data-test-id="mark-paid-outside-note">
+            If your bank's charge arrives later, it takes this one's place.
+          </p>
+        </Show>
+
         <div class={`${shell.modalFooter} ${styles.payFooter}`}>
           <Show
             when={open()}

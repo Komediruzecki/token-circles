@@ -13,6 +13,7 @@ import {
 import type { MailOrigins, RenderedEmail, UpcomingBillRow } from './emailTemplates';
 import { DEFAULT_ABOUT_ORIGIN } from '../../shared/articles';
 import { comingUp, type ScheduledBill } from '../../shared/billSchedule';
+import { checkBillPayments } from './billMatching';
 
 // Reminder emails (budget alerts + spending reports + upcoming bills), ported from
 // backend/services/reminderService.js to async D1. The data queries stay faithful to the
@@ -420,6 +421,22 @@ export async function sendBillsRemindersForUser(env: Env, u: UserRow): Promise<b
   if (!(await notifEnabled(env, pids[0], 'email_notifications'))) return false;
   if (!(await notifEnabled(env, pids[0], 'email_bills_reminders'))) return false;
 
+  // The charges imported since the person last opened the app pay their bills first, so the mail
+  // never reminds them of a bill their bank has already paid. Their own profiles: they may change
+  // each one. Only for a person the mail goes to, as each run spends D1 queries from the cron's
+  // budget.
+  const today = new Date().toISOString().slice(0, 10);
+  for (const pid of pids) {
+    try {
+      await checkBillPayments(env.DB, pid, today);
+    } catch (e) {
+      // A failed match leaves the bills as they were: the reminder still goes.
+      console.error(
+        `[reminder] bill payments match failed for profile ${pid}:`,
+        (e as Error).message
+      );
+    }
+  }
   const all: UpcomingBillRow[] = [];
   for (const pid of pids) all.push(...(await getUpcomingBills(env, pid)));
   const mail = renderBillsReminder({

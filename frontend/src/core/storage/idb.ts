@@ -15,8 +15,19 @@ import {
   plannerRulesOf,
   storedPlannerRules,
 } from '../../../../shared/bankImport/rulesSpec'
+import {
+  describeChecks,
+  matchBillPayments,
+  newestChargeFirst,
+  patternToLearn,
+} from '../../../../shared/billMatcher'
 import { baseAmountOf, legacyPaymentRows, paymentToUndo } from '../../../../shared/billPayments'
-import { chargeWindow, openOccurrence, paidDateFor } from '../../../../shared/billSchedule'
+import {
+  matchFrom,
+  occurrenceNear,
+  openOccurrence,
+  paidDateFor,
+} from '../../../../shared/billSchedule'
 import {
   CHECKED_PERIOD_KIND,
   checkedPeriodPairKey,
@@ -89,6 +100,13 @@ import { addKeepingIds, asRetirementGoalRow, isLegacyRetirementGoal } from './re
 import { DEFAULT_PROFILE_NAME, fileUnfiledRows } from './unfiledProfileRows'
 import type { IDBPDatabase } from 'idb'
 import type {
+  CheckedCharge,
+  MatchBill,
+  MatchDecision,
+  MatchPayment,
+  PaymentToCheck,
+} from '../../../../shared/billMatcher'
+import type {
   BillPayment,
   LegacyPaidBill,
   LegacyTransaction,
@@ -145,9 +163,10 @@ export const REVIEWS_STORE = 'transfer_reviews'
 export const PAYMENTS_STORE = 'bill_payments'
 
 /**
- * The store of charges a person said are not a bill's ("Not this one"), the Worker's
- * bill_match_decisions (migration 0054). Nothing writes it yet; it goes with its profile, its bill
- * and its transaction all the same.
+ * The store of charges a person said are not a bill's ("Not this one", "Keep both", or an undo of
+ * a linked charge), the Worker's bill_match_decisions (migration 0054): the matcher neither links
+ * such a charge to the bill nor asks about it again. It goes with its profile, its bill and its
+ * transaction.
  */
 export const DECISIONS_STORE = 'bill_match_decisions'
 
@@ -1686,14 +1705,14 @@ export class IndexedDBAdapter implements StorageAdapter {
   }
 
   /**
-   * Mark a bill paid as the Worker's mark-paid does (shared/billPayments.ts markPaidChoice), for
-   * the date it is due on `payment.today` (shared/billSchedule.ts openOccurrence):
+   * Mark a bill paid as the Worker's mark-paid does (shared/billPayments.ts markPaidChoice):
    *
-   * - `recorded`: an expense for the bill's amount, on its account and category, that moves the
-   *   account's balance, and a payment row naming it;
-   * - `outside`: the row alone, naming no transaction;
-   * - `confirmed`: a row linking the charge named, which must be an expense of the bill's profile,
-   *   within chargeWindow of the date, and pay no bill yet. No expense is written.
+   * - `recorded`: for the date it is due on `payment.today` (shared/billSchedule.ts
+   *   openOccurrence), an expense for the bill's amount, on its account and category, that moves
+   *   the account's balance, and a payment row naming it;
+   * - `outside`: for that date, the row alone, naming no transaction;
+   * - `confirmed`: a row linking the charge named to the date nearest it (_linkChargeInTx), which
+   *   must be an expense of the bill's profile that pays no bill yet. No expense is written.
    *
    * Every payment and charge is the bill's own profile's. The checks and every write are one
    * IndexedDB transaction, as they are one batch on the Worker: a second tap, or a second tab, runs
@@ -1717,13 +1736,14 @@ export class IndexedDBAdapter implements StorageAdapter {
     const db = await getDB()
     const t = db.transaction(
       [
-        'bills',
         'transactions',
         'accounts',
         'categories',
         PEOPLE_STORE,
         ANCHORS_STORE,
-        PAYMENTS_STORE,
+        SOURCES_STORE,
+        REVIEWS_STORE,
+        ...PAYMENT_STORES,
       ],
       'readwrite'
     )
@@ -1733,6 +1753,9 @@ export class IndexedDBAdapter implements StorageAdapter {
     }
     const bill = (await t.objectStore('bills').get(billId)) as Record<string, unknown> | undefined
     if (!bill || bill.profile_id !== profileId) return done('missing' as const)
+    if (choice.kind === 'confirmed') {
+      return done(await this._linkChargeInTx(t, bill, choice, payment))
+    }
     const owner = bill.profile_id as number
     const timing = billTiming(bill)
     const occurrence = openOccurrence(timing, payment.today)
@@ -1745,22 +1768,8 @@ export class IndexedDBAdapter implements StorageAdapter {
     }
 
     let transactionId: number | undefined
-    let day = payment.today
-    let amount = Math.abs(Number(bill.amount) || 0)
-    if (choice.kind === 'confirmed') {
-      const charge = (await t.objectStore('transactions').get(choice.transactionId)) as
-        Record<string, unknown> | undefined
-      if (!charge || charge.profile_id !== owner) return done('charge-missing' as const)
-      if (charge.type !== 'expense') return done('charge-not-expense' as const)
-      const window = chargeWindow(timing, occurrence)
-      day = typeof charge.date === 'string' ? charge.date.slice(0, 10) : ''
-      if (day < window.from || day > window.to) return done('charge-too-far' as const)
-      if ((await payments.index('by_transaction').count(choice.transactionId)) > 0) {
-        return done('charge-taken' as const)
-      }
-      transactionId = choice.transactionId
-      amount = baseAmountOf(charge)
-    } else if (choice.kind === 'recorded') {
+    const amount = Math.abs(Number(bill.amount) || 0)
+    if (choice.kind === 'recorded') {
       // A bill has no currency of its own: its amount is in the base currency, so the row says so
       // and carries amount_local = amount, as the Worker's does.
       const row = {
@@ -1792,12 +1801,218 @@ export class IndexedDBAdapter implements StorageAdapter {
       transaction_id: transactionId ?? null,
       kind: choice.kind,
       amount,
-      paid_date: paidDateFor(timing, occurrence, day, payment.today),
+      paid_date: paidDateFor(timing, occurrence, payment.today, payment.today),
       created_at: payment.createdAt,
     })) as number
     await syncBillPaidDates({ bills: t.objectStore('bills'), payments }, [billId])
     await t.done
     return transactionId === undefined ? { paymentId } : { paymentId, transactionId }
+  }
+
+  /**
+   * Within payBill's transaction: link the charge `choice` names to the bill's date nearest it
+   * (shared/billSchedule.ts occurrenceNear), as the Worker's linkCharge does. A date already paid
+   * is refused unless `replaces` names its payment and that one was recorded by the app or made
+   * outside the app: it goes first, a recorded one with its expense and what that moved, as its
+   * undo takes it. The first charge linked to a bill whose name words it does not carry teaches the
+   * bill its payee pattern (shared/billMatcher.ts patternToLearn).
+   */
+  private async _linkChargeInTx(
+    t: any,
+    bill: Record<string, unknown>,
+    choice: Extract<MarkPaidChoice, { kind: 'confirmed' }>,
+    payment: { today: string; createdAt: string }
+  ): Promise<
+    | { paymentId: number; transactionId: number }
+    | 'already-paid'
+    | 'charge-missing'
+    | 'charge-not-expense'
+    | 'charge-too-far'
+    | 'charge-taken'
+  > {
+    const billId = bill.id as number
+    const owner = bill.profile_id as number
+    const timing = billTiming(bill)
+    const txStore = t.objectStore('transactions')
+    const charge = (await txStore.get(choice.transactionId)) as Record<string, unknown> | undefined
+    if (!charge || charge.profile_id !== owner) return 'charge-missing'
+    if (charge.type !== 'expense') return 'charge-not-expense'
+    const day = typeof charge.date === 'string' ? charge.date.slice(0, 10) : ''
+    const occurrence = occurrenceNear(timing, day)
+    if (occurrence === null) return 'charge-too-far'
+    const stores = paymentStoresOf(t)
+    const payments = t.objectStore(PAYMENTS_STORE)
+    const existing = (await payments.index('by_bill_occurrence').get([billId, occurrence])) as
+      BillPayment | undefined
+    const replacing =
+      existing !== undefined &&
+      choice.replaces === existing.id &&
+      (existing.kind === 'recorded' || existing.kind === 'outside')
+    if (existing && !replacing) return 'already-paid'
+    if ((await payments.index('by_transaction').count(choice.transactionId)) > 0) {
+      return 'charge-taken'
+    }
+    if (existing && replacing) {
+      const expense =
+        existing.kind === 'recorded' && existing.transaction_id !== null
+          ? await txStore.get(existing.transaction_id)
+          : undefined
+      if (expense && expense.profile_id === owner) {
+        // As unpayBill takes a recorded payment back: the expense, what it moved, and its row.
+        const deltas = datedBalanceDeltas(expense).map((adj) => ({ ...adj, delta: -adj.delta }))
+        await txStore.delete(expense.id)
+        await keepSourcesOfDeleted(t.objectStore(SOURCES_STORE), [expense.id])
+        await settleReviewsOfDeleted(t.objectStore(REVIEWS_STORE), [expense.id])
+        await dropPaymentsOfDeleted(stores, [expense.id])
+        await this._applyDeltasInTx(t, deltas, owner, { toCents: true })
+      }
+      await payments.delete(existing.id)
+    }
+    const paymentId = (await payments.add({
+      profile_id: owner,
+      bill_id: billId,
+      occurrence,
+      transaction_id: choice.transactionId,
+      kind: 'confirmed',
+      amount: baseAmountOf(charge),
+      paid_date: paidDateFor(timing, occurrence, day, payment.today),
+      created_at: payment.createdAt,
+    })) as number
+    const pattern = patternToLearn(
+      {
+        name: typeof bill.name === 'string' ? bill.name : '',
+        payee_pattern: bill.payee_pattern as string | null,
+      },
+      charge
+    )
+    if (pattern !== null) {
+      const fresh = (await stores.bills.get(billId)) as Record<string, unknown>
+      await stores.bills.put({ ...fresh, payee_pattern: pattern })
+    }
+    await syncBillPaidDates(stores, [billId])
+    return { paymentId, transactionId: choice.transactionId }
+  }
+
+  /**
+   * Let the charges of `profileId` pay its active bills on `today`, as the Worker's
+   * checkBillPayments does (shared/billMatcher.ts the rule): the payments it answers are written as
+   * `matched` rows, a date paid outside the app takes the bank's charge in place, and the charges it
+   * asks about are answered, newest first. One IndexedDB transaction, so a second tab running it at
+   * the same moment runs after this one and finds nothing left to write.
+   */
+  async checkBillPayments(profileId: number, today: string): Promise<PaymentToCheck[]> {
+    const db = await getDB()
+    const t = db.transaction(
+      ['bills', 'transactions', PAYMENTS_STORE, DECISIONS_STORE],
+      'readwrite'
+    )
+    const rows = (
+      (await t.objectStore('bills').index('by_profile').getAll(profileId)) as Record<
+        string,
+        unknown
+      >[]
+    ).filter((bill) => bill.is_active !== 0 && bill.is_active !== false)
+    if (rows.length === 0) {
+      await t.done
+      return []
+    }
+    const bills = rows.map(
+      (bill) =>
+        ({
+          ...billTiming(bill),
+          id: bill.id as number,
+          name: typeof bill.name === 'string' ? bill.name : '',
+          amount: Number(bill.amount) || 0,
+        }) as MatchBill
+    )
+    const from = bills.map((bill) => matchFrom(bill, today)).sort()[0]!
+    const paymentStore = t.objectStore(PAYMENTS_STORE)
+    const payments = (await paymentStore.index('by_profile').getAll(profileId)) as MatchPayment[]
+    const decisions = (await t
+      .objectStore(DECISIONS_STORE)
+      .index('by_profile')
+      .getAll(profileId)) as MatchDecision[]
+    const linked = new Set(payments.map((row) => row.transaction_id).filter((id) => id !== null))
+    const charges = (
+      (await t
+        .objectStore('transactions')
+        .index('by_date')
+        .getAll(IDBKeyRange.bound(from, `${today}\uffff`))) as CheckedCharge[]
+    ).filter(
+      (row) =>
+        (row as { profile_id?: unknown }).profile_id === profileId &&
+        row.type === 'expense' &&
+        !linked.has(row.id)
+    )
+    const { links, takeovers, checks } = matchBillPayments({
+      bills,
+      charges,
+      payments,
+      decisions,
+      today,
+    })
+    const paid = new Set<number>()
+    const createdAt = new Date().toISOString()
+    for (const link of links) {
+      if (
+        (await paymentStore.index('by_bill_occurrence').count([link.bill_id, link.occurrence])) > 0
+      )
+        continue
+      if ((await paymentStore.index('by_transaction').count(link.transaction_id)) > 0) continue
+      await paymentStore.add({
+        profile_id: profileId,
+        ...link,
+        kind: 'matched',
+        created_at: createdAt,
+      })
+      paid.add(link.bill_id)
+    }
+    for (const { payment_id: id, ...takeover } of takeovers) {
+      const row = (await paymentStore.get(id)) as Record<string, unknown> | undefined
+      if (!row || row.kind !== 'outside' || (row.transaction_id ?? null) !== null) continue
+      if ((await paymentStore.index('by_transaction').count(takeover.transaction_id)) > 0) continue
+      await paymentStore.put({ ...row, ...takeover, kind: 'matched' })
+      paid.add(takeover.bill_id)
+    }
+    if (paid.size > 0) {
+      await syncBillPaidDates({ bills: t.objectStore('bills'), payments: paymentStore }, paid)
+    }
+    await t.done
+    return describeChecks(checks, bills, charges, profileId).sort(newestChargeFirst)
+  }
+
+  /**
+   * "Not this one" and "Keep both", as the Worker answers them: the charge is not the bill's
+   * payment, stored once. 'missing' for a bill not in `profileId`, 'charge-missing' for a
+   * transaction not in the bill's profile.
+   */
+  async declineCharge(
+    billId: number,
+    profileId: number,
+    transactionId: number,
+    createdAt: string
+  ): Promise<'ok' | 'missing' | 'charge-missing'> {
+    const db = await getDB()
+    const t = db.transaction(['bills', 'transactions', DECISIONS_STORE], 'readwrite')
+    const bill = (await t.objectStore('bills').get(billId)) as Record<string, unknown> | undefined
+    const charge = (await t.objectStore('transactions').get(transactionId)) as
+      Record<string, unknown> | undefined
+    let answer: 'ok' | 'missing' | 'charge-missing' = 'ok'
+    if (!bill || bill.profile_id !== profileId) answer = 'missing'
+    else if (!charge || charge.profile_id !== bill.profile_id) answer = 'charge-missing'
+    else {
+      const decisions = t.objectStore(DECISIONS_STORE)
+      if ((await decisions.index('by_pair').count([billId, transactionId])) === 0) {
+        await decisions.add({
+          profile_id: bill.profile_id,
+          bill_id: billId,
+          transaction_id: transactionId,
+          created_at: createdAt,
+        })
+      }
+    }
+    await t.done
+    return answer
   }
 
   /**
@@ -1836,6 +2051,19 @@ export class IndexedDBAdapter implements StorageAdapter {
         : 'nothing'
     }
     const txStore = t.objectStore('transactions')
+    // A linked charge stays, and the undo says it is not this bill's payment, so the matcher does
+    // not link it straight back on the next read, as on the Worker.
+    if ((row.kind === 'matched' || row.kind === 'confirmed') && row.transaction_id !== null) {
+      const decisions = t.objectStore(DECISIONS_STORE)
+      if ((await decisions.index('by_pair').count([billId, row.transaction_id])) === 0) {
+        await decisions.add({
+          profile_id: owner,
+          bill_id: billId,
+          transaction_id: row.transaction_id,
+          created_at: new Date().toISOString(),
+        })
+      }
+    }
     const expense =
       row.kind === 'recorded' && row.transaction_id !== null
         ? await txStore.get(row.transaction_id)
@@ -2496,6 +2724,7 @@ export class IndexedDBAdapter implements StorageAdapter {
       transferReviews,
       accountAnchors,
       billPayments,
+      billMatchDecisions,
       profiles,
       rawSettings,
       settings,
@@ -2524,6 +2753,7 @@ export class IndexedDBAdapter implements StorageAdapter {
       db.objectStoreNames.contains(REVIEWS_STORE) ? db.getAll(REVIEWS_STORE) : [],
       db.objectStoreNames.contains(ANCHORS_STORE) ? db.getAll(ANCHORS_STORE) : [],
       db.objectStoreNames.contains(PAYMENTS_STORE) ? db.getAll(PAYMENTS_STORE) : [],
+      db.objectStoreNames.contains(DECISIONS_STORE) ? db.getAll(DECISIONS_STORE) : [],
       db.getAll('profiles'),
       db.getAll('settings'),
       this.getSettings(),
@@ -2675,6 +2905,7 @@ export class IndexedDBAdapter implements StorageAdapter {
       transferReviews: filterByProfile(transferReviews),
       accountAnchors: filterByProfile(accountAnchors),
       billPayments: filterByProfile(billPayments),
+      billMatchDecisions: filterByProfile(billMatchDecisions),
       bankImportRules,
       budgetsZeroBased: filterExtensionByProfile(extensions.budgetsZeroBased),
       retirementGoals: filterByProfile(retirementGoals),
@@ -2742,8 +2973,7 @@ export class IndexedDBAdapter implements StorageAdapter {
       SOURCES_STORE,
       REVIEWS_STORE,
       ANCHORS_STORE,
-      // A bill's payments; the "Not this one" decisions are not in a backup, on either runtime, and
-      // those of the profiles being replaced go with them.
+      // A bill's payments and its "Not this one" decisions.
       PAYMENTS_STORE,
       DECISIONS_STORE,
       'settings',
@@ -3012,6 +3242,25 @@ export class IndexedDBAdapter implements StorageAdapter {
           { bills: tx.objectStore('bills'), payments: paymentStore },
           paidBills
         )
+      }
+      // Each "Not this one" under its bill and its transaction's restored id, with a fresh id.
+      if (stores.includes(DECISIONS_STORE) && Array.isArray(data.billMatchDecisions)) {
+        const restoredBills = new Set((data.bills ?? []).map((bill) => Number(bill.id)))
+        const decisionStore = tx.objectStore(DECISIONS_STORE)
+        for (const row of data.billMatchDecisions) {
+          const billId = Number(row.bill_id)
+          const transactionId = transactionIdMap.get(Number(row.transaction_id))
+          if (!restoredBills.has(billId) || transactionId === undefined) continue
+          const restored: Record<string, unknown> = { ...row }
+          delete restored.id
+          await decisionStore.add({
+            ...remap(restored),
+            bill_id: billId,
+            transaction_id: transactionId,
+            created_at:
+              typeof row.created_at === 'string' ? row.created_at : new Date().toISOString(),
+          })
+        }
       }
       await addAll('recurring', data.recurring)
       await addAll('tags', data.tags)

@@ -193,6 +193,11 @@ export const BillSchema = z.object({
   frequency: z.string().nullable().optional(),
   is_active: z.number().or(z.boolean()).nullable().optional(),
   type: z.string().nullable().optional(),
+  // What the payments matcher reads (shared/billMatcher.ts): the payee's words, and the range an
+  // amount that varies stays in.
+  payee_pattern: z.string().nullable().optional(),
+  amount_min: z.number().nullable().optional(),
+  amount_max: z.number().nullable().optional(),
 })
 
 export const SettingsSchema = z.record(z.string(), z.unknown())

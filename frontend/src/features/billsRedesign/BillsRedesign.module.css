@@ -1599,3 +1599,63 @@
 .payFooter {
   flex-wrap: wrap;
 }
+
+/* What happens to a payment made outside the app once the bank's charge comes in. */
+.payLater {
+  margin-top: 10px;
+}
+
+/* Payments to check (PaymentsToCheck.tsx): the charges that almost fit a bill, each with its
+   question and its two answers. One column at every width, so 360px never scrolls sideways. */
+.checks {
+  min-width: 0;
+}
+
+.checkList {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.checkItem {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 12px 0;
+  border-top: 1px solid var(--border);
+}
+
+.checkItem:first-child {
+  border-top: 0;
+  padding-top: 4px;
+}
+
+.checkCharge {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.checkQuestion {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+.checkActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.checkActions button {
+  min-height: 44px;
+}

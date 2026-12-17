@@ -174,6 +174,24 @@ describe('Mark paid, with no charge near the date', () => {
   })
 })
 
+describe("Mark paid, before the bank's charge arrives", () => {
+  const LATER = "If your bank's charge arrives later, it takes this one's place."
+
+  it('says a payment made outside the app gives way to the charge when it comes', async () => {
+    mount(answer())
+    await read()
+    expect(find('mark-paid-outside-note')!.textContent!.trim()).toBe(LATER)
+  })
+
+  it('says nothing of the sort while the app is to add the expense itself', async () => {
+    mount(answer({ imports: false }))
+    await read()
+    expect(find('mark-paid-outside-note')).toBeNull()
+    ;(find('mark-paid-add-expense') as HTMLInputElement).click()
+    expect(find('mark-paid-outside-note')!.textContent!.trim()).toBe(LATER)
+  })
+})
+
 describe('Mark paid, when the bill moved on elsewhere', () => {
   it('says a bill paid in another tab is paid already, and offers no payment', async () => {
     mount(answer({ occurrence: null, window: null }))

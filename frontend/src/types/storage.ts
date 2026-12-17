@@ -263,6 +263,11 @@ export interface ExportData {
    * a restore gives each paid bill the rows the upgrade to them gave it (legacyPaymentRows).
    */
   billPayments?: Record<string, unknown>[]
+  /**
+   * The charges a person said are not a bill's ("Not this one", "Keep both"), each naming its bill
+   * and its transaction by the file's ids. A file made before them has none.
+   */
+  billMatchDecisions?: Record<string, unknown>[]
   customReports?: Record<string, unknown>[]
   settingsRows?: Record<string, unknown>[]
   /**

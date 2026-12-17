@@ -138,6 +138,7 @@ const OPTIONAL_ARRAYS = [
   'transactionSources',
   'transferReviews',
   'billPayments',
+  'billMatchDecisions',
   'customReports',
   'settingsRows',
 ] as const
@@ -165,6 +166,7 @@ const PROFILE_SCOPED_ARRAYS = [
   'transactionSources',
   'transferReviews',
   'billPayments',
+  'billMatchDecisions',
   'budgetsZeroBased',
   'emergencyFundConfig',
   'settingsRows',
@@ -367,6 +369,34 @@ export function validateBackupForLocalRestore(value: unknown): asserts value is 
       throw new Error(`billPayments[${index}] names transaction ${transactionId} twice`)
     }
     paidBy.add(transactionId)
+  })
+
+  // A "Not this one" names a bill and a transaction the file carries, once for each pair, as the
+  // store's unique index and the Worker's keep it.
+  const decided = new Set<string>()
+  const decisions = (data.billMatchDecisions ?? []) as unknown[]
+  decisions.forEach((value, index) => {
+    const row = objectRow(value, `billMatchDecisions[${index}]`)
+    const billId = positiveId(row.bill_id, `billMatchDecisions[${index}].bill_id`)
+    if (!billIds.has(billId)) {
+      throw new Error(`billMatchDecisions[${index}].bill_id references missing bill ${billId}`)
+    }
+    const transactionId = positiveId(
+      row.transaction_id,
+      `billMatchDecisions[${index}].transaction_id`
+    )
+    if (!transactionIds.has(transactionId)) {
+      throw new Error(
+        `billMatchDecisions[${index}].transaction_id references missing transaction ${transactionId}`
+      )
+    }
+    const pair = JSON.stringify([billId, transactionId])
+    if (decided.has(pair)) {
+      throw new Error(
+        `billMatchDecisions[${index}] names bill ${billId} and transaction ${transactionId} twice`
+      )
+    }
+    decided.add(pair)
   })
 
   const receipts = (data.receipts ?? []) as unknown[]
