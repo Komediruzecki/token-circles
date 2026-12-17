@@ -19,17 +19,24 @@ import {
   json,
   notFound,
   ok,
+  profileGone,
   refuse,
+  rowWriteProfileId,
 } from './helpers'
 import { normalizeSavingsGoal } from './normalize'
 
 // Category-linked goal progress = base-currency sum of that category's transactions
 // dated on/after the goal's tracking_start_date (falling back to its creation day).
-// Mirrors the worker's recalc-goals so demo mode stays consistent.
-export async function recalcGoalsByCategory(categoryId: number | null | undefined): Promise<void> {
+// Mirrors the worker's recalc-goals so demo mode stays consistent. `profileIds` narrows it to the
+// profiles a change landed on (a goal's own, which a household view need not have active); left
+// out, the selected profiles.
+export async function recalcGoalsByCategory(
+  categoryId: number | null | undefined,
+  profileIds?: readonly number[]
+): Promise<void> {
   if (!categoryId) return
   const db = await getDB()
-  const pids = adapter.getCurrentProfileIds()
+  const pids = profileIds ?? adapter.getCurrentProfileIds()
   for (const pid of pids) {
     const goals = (await db.getAllFromIndex('goals', 'by_profile', pid)).filter(
       (g) => g.category_id === categoryId
@@ -92,12 +99,19 @@ export async function goalsCreate(body: unknown): Promise<Response> {
   return json(refreshed ?? { id, ...goal }, 201)
 }
 
+// A change to a goal goes to the profile that owns it, which the request names (rowWriteProfileId):
+// with several profiles selected, the Goals page lists every selected profile's goals, and an edit,
+// a contribution or a delete of another profile's goal sent as the active profile answered 404. A
+// profile this browser no longer has is refused, never swapped for another.
 export async function goalsUpdate(
   params: Record<string, string>,
-  body: unknown
+  body: unknown,
+  headers?: HeadersInit
 ): Promise<Response> {
   const id = idParam(params)
-  const before = await currentProfileRecord('goals', id)
+  const pid = await rowWriteProfileId(headers)
+  if (pid === null) return profileGone()
+  const before = await currentProfileRecord('goals', id, pid)
   if (!before) return notFound('Goal')
   // Only the fields whose value the edit changes are checked and written (decision 2).
   const checked = checkGoalEdit(body, before)
@@ -106,10 +120,11 @@ export async function goalsUpdate(
     return refuse(checked.fields)
   }
   const edit = checked.value
+  // The category is the goal's own profile's, as the Worker checks it.
   if (
     edit.category_id !== undefined &&
     edit.category_id !== null &&
-    !(await currentProfileOwns('categories', edit.category_id))
+    !(await currentProfileOwns('categories', edit.category_id, pid))
   ) {
     return refuse({ category_id: GOAL_MESSAGES.category })
   }
@@ -119,17 +134,23 @@ export async function goalsUpdate(
   // `deadline` is empty: a changed date goes in `deadline` alone, or a cleared one comes back.
   if (edit.deadline !== undefined) delete row.target_date
   await (await getDB()).put('goals', row)
-  // Recompute for both the old and new category (the link or tracking date may change).
+  // Recompute for both the old and new category (the link or tracking date may change), in the
+  // goal's profile.
   const oldCat = before.category_id as number | null | undefined
   const newCat = edit.category_id !== undefined ? edit.category_id : oldCat
-  if (oldCat) await recalcGoalsByCategory(oldCat)
-  if (newCat && newCat !== oldCat) await recalcGoalsByCategory(newCat)
+  if (oldCat) await recalcGoalsByCategory(oldCat, [pid])
+  if (newCat && newCat !== oldCat) await recalcGoalsByCategory(newCat, [pid])
   return ok()
 }
 
-export async function goalsDelete(params: Record<string, string>): Promise<Response> {
+export async function goalsDelete(
+  params: Record<string, string>,
+  headers?: HeadersInit
+): Promise<Response> {
   const id = idParam(params)
-  if (!(await currentProfileRecord('goals', id))) return notFound('Goal')
+  const pid = await rowWriteProfileId(headers)
+  if (pid === null) return profileGone()
+  if (!(await currentProfileRecord('goals', id, pid))) return notFound('Goal')
   await adapter.deleteGoal(id)
   return ok()
 }
@@ -141,10 +162,13 @@ export async function goalsDelete(params: Record<string, string>): Promise<Respo
  */
 export async function goalsContribute(
   params: Record<string, string>,
-  body: unknown
+  body: unknown,
+  headers?: HeadersInit
 ): Promise<Response> {
   const id = idParam(params)
-  if (!(await currentProfileRecord('goals', id))) return notFound('Goal')
+  const pid = await rowWriteProfileId(headers)
+  if (pid === null) return profileGone()
+  if (!(await currentProfileRecord('goals', id, pid))) return notFound('Goal')
   const checked = checkContribution(body)
   if (!checked.ok) return refuse(checked.fields)
   const tx = (await getDB()).transaction('goals', 'readwrite')

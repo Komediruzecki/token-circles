@@ -31,7 +31,9 @@ import {
   notFound,
   ok,
   prevMonth,
+  profileGone,
   refuse,
+  rowWriteProfileId,
 } from './helpers'
 import { normalizeBudget } from './normalize'
 import type { RolloverBudget } from '../../../../../shared/budgetRollover'
@@ -66,12 +68,19 @@ export async function budgetsCreate(body: unknown): Promise<Response> {
   return json({ id, ...budget }, 201)
 }
 
+// A change to a budget goes to the profile that owns it, which the request names
+// (rowWriteProfileId): with several profiles selected, the Budgets page lists every selected
+// profile's categories and budgets. A profile this browser no longer has is refused, never swapped
+// for another.
 export async function budgetsUpdate(
   params: Record<string, string>,
-  body: unknown
+  body: unknown,
+  headers?: HeadersInit
 ): Promise<Response> {
   const id = idParam(params)
-  const before = await currentProfileRecord('budgets', id)
+  const pid = await rowWriteProfileId(headers)
+  if (pid === null) return profileGone()
+  const before = await currentProfileRecord('budgets', id, pid)
   if (!before) return notFound('Budget')
   // Only the fields whose value the edit changes are checked and written (decision 2).
   const checked = checkBudgetEdit(body, before)
@@ -82,7 +91,7 @@ export async function budgetsUpdate(
   const edit = checked.value
   if (
     edit.category_id !== undefined &&
-    !(await currentProfileOwns('categories', edit.category_id))
+    !(await currentProfileOwns('categories', edit.category_id, pid))
   ) {
     return refuse({ category_id: BUDGET_MESSAGES.category })
   }
@@ -92,9 +101,14 @@ export async function budgetsUpdate(
   return ok()
 }
 
-export async function budgetsDelete(params: Record<string, string>): Promise<Response> {
+export async function budgetsDelete(
+  params: Record<string, string>,
+  headers?: HeadersInit
+): Promise<Response> {
   const id = idParam(params)
-  if (!(await currentProfileRecord('budgets', id))) return notFound('Budget')
+  const pid = await rowWriteProfileId(headers)
+  if (pid === null) return profileGone()
+  if (!(await currentProfileRecord('budgets', id, pid))) return notFound('Budget')
   await adapter.deleteBudget(id)
   return ok()
 }
@@ -561,6 +575,9 @@ export async function budgetsZeroBased(query: URLSearchParams): Promise<Response
       return {
         budget_id: budget?.id ?? null,
         category_id: cat.id,
+        // The profile that owns the category, and its budget: a household view lists every
+        // selected profile's, and a change to one goes to that profile.
+        profile_id: cat.profile_id,
         category_name: cat.name,
         category_color: cat.color,
         category_icon: cat.icon,
@@ -580,6 +597,7 @@ export async function budgetsZeroBased(query: URLSearchParams): Promise<Response
         name: c.name,
         color: c.color,
         icon: c.icon,
+        profile_id: c.profile_id,
       })),
       allocations,
       remaining_income: income,
@@ -728,16 +746,24 @@ export async function budgetsZeroBasedSummary(query: URLSearchParams): Promise<R
 
 // ── Budget allocate ──────────────────────────────────────────────────────────
 
-export async function budgetsAllocate(query: URLSearchParams, body: unknown): Promise<Response> {
+export async function budgetsAllocate(
+  query: URLSearchParams,
+  body: unknown,
+  headers?: HeadersInit
+): Promise<Response> {
   try {
-    const pid = await adapter.getCurrentProfileId()
+    // The profile the request names: the category's own, which a household view need not have
+    // active. A profile this browser no longer has is refused, never swapped for another.
+    const pid = await rowWriteProfileId(headers)
+    if (pid === null) return profileGone()
     const checkedMonth = checkBudgetMonth(query.get('month'), localMonth())
     if (!checkedMonth.ok) return refuse(checkedMonth.fields)
     const checked = checkAllocation(body)
     if (!checked.ok) return refuse(checked.fields)
     const { category_id, amount, period: budgetPeriod } = checked.value
-    // A household view lists every selected profile's categories; the budget is the current
-    // profile's, so it may only be for one of its own (as the Worker's allocate checks).
+    // A household view lists every selected profile's categories; the budget is the profile's the
+    // request names, so it may only be for one of that profile's own (as the Worker's allocate
+    // checks).
     if (!(await currentProfileOwns('categories', category_id, pid))) {
       return refuse({ category_id: BUDGET_MESSAGES.category })
     }
@@ -807,11 +833,14 @@ export async function budgetsAllocate(query: URLSearchParams, body: unknown): Pr
 
 export async function budgetsRollover(
   params: Record<string, string>,
-  body: unknown
+  body: unknown,
+  headers?: HeadersInit
 ): Promise<Response> {
   try {
     const db = await getDB()
-    const pid = await adapter.getCurrentProfileId()
+    // The budget's own profile, which the request names (rowWriteProfileId).
+    const pid = await rowWriteProfileId(headers)
+    if (pid === null) return profileGone()
     const id = idParam(params)
 
     const checked = checkRollover(body)

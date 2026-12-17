@@ -12,6 +12,9 @@
  *   and Edit/Delete actions.
  * - Straight-segment Goal projections SVG from zero baseline with neutral --text direct endpoint labels.
  * - Full WriteGate protection (Writable; App.tsx renders ViewOnlyBanner) and shared createGoalForm / createContributionForm.
+ * - With several profiles selected the page holds each one's goals: a card says whose it is
+ *   (ProfileOwnerBadge), its actions follow that profile's share (rowIsReadOnly), and a change to
+ *   it goes to that profile, never the active one (goalForm.ts).
  */
 import { createEffect, createMemo, createSignal, For, onCleanup, Show } from 'solid-js'
 import { formatDate } from '../../../../shared/dateFormat'
@@ -22,6 +25,7 @@ import ConfirmButton from '../../components/ConfirmButton'
 import { Field, FormNotice, SubmitButton } from '../../components/form'
 import { GlobalHeaderActions } from '../../components/GlobalUtility/GlobalHeaderActions'
 import PageTitle from '../../components/PageTitle'
+import ProfileOwnerBadge, { spansProfiles } from '../../components/ProfileOwnerBadge'
 import { Writable } from '../../components/WriteGate'
 import {
   apiDelete,
@@ -32,13 +36,14 @@ import {
   showToast,
 } from '../../core/api'
 import { plainMessage } from '../../core/apiError'
+import { activeProfileId } from '../../core/apiProfileScope'
 import { useAppState } from '../../core/appStore'
 import { entityVersion } from '../../core/dataVersions'
 import { headerAddsShown } from '../../core/orbitAdd'
 import { usePageAdds } from '../../core/pageAddsRegistry'
 import { signalPageReady } from '../../core/pageTransition'
 import { refetchOnActive } from '../../core/pageVisibility'
-import { activeIsReadOnly } from '../../core/profileAccess'
+import { rowIsReadOnly } from '../../core/profileAccess'
 import { spotlightActive, spotlightStep, tourSteps } from '../../core/spotlightStore'
 import { stickyPeriodBar } from '../../core/uiPrefs'
 import { useSheetViewport } from '../../core/visualViewport'
@@ -98,6 +103,8 @@ interface CategoryOption {
   name: string
   color: string
   type: string
+  /** The profile that owns the category: a goal links to its own profile's only. */
+  profile_id?: number | null
 }
 
 const wholeMoney = (amount: number) =>
@@ -187,13 +194,15 @@ export default function GoalsRedesign() {
   }
 
   const openEditGoal = (g: Goal) => {
+    if (rowIsReadOnly(g.profile_id)) return
     setEditingGoal(g)
     goalForm.open({ ...g, monthly_contribution: g.monthly_contribution ?? 0 })
     setShowAddModal(true)
   }
 
   const openContribute = (g: Goal) => {
-    contribForm.open({ id: g.id, name: g.name })
+    if (rowIsReadOnly(g.profile_id)) return
+    contribForm.open({ id: g.id, name: g.name, profile_id: g.profile_id })
     setContributingGoalId(g.id)
   }
 
@@ -260,9 +269,9 @@ export default function GoalsRedesign() {
   )
 
   const handleDeleteGoal = async (g: Goal) => {
-    if (activeIsReadOnly()) return
+    if (rowIsReadOnly(g.profile_id)) return
     try {
-      await apiDelete(`/api/savings-goals/${g.id}`)
+      await apiDelete(`/api/savings-goals/${g.id}`, { profileId: g.profile_id })
       showToast(`Deleted "${g.name}".`, 'success')
     } catch (err) {
       if (errorStatus(err) === 404) {
@@ -278,6 +287,18 @@ export default function GoalsRedesign() {
     const map = new Map<number, string>()
     for (const c of categories()) map.set(c.id, c.name)
     return map
+  })
+
+  // With goals from more than one profile, each says whose it is.
+  const multiProfile = createMemo(() => spansProfiles(goals()))
+
+  // A goal links to a category of its own profile only (both runtimes refuse another's at the
+  // field), so an edit offers that profile's categories, and a new goal the active profile's.
+  const categoryOptions = createMemo(() => {
+    const profile = editingGoal()?.profile_id ?? activeProfileId()
+    return categories().filter(
+      (c) => c.profile_id === undefined || c.profile_id === null || c.profile_id === profile
+    )
   })
 
   const activeGoals = createMemo(() => goals().filter(isGoalActive))
@@ -607,7 +628,7 @@ export default function GoalsRedesign() {
                                 >
                                   {goal.name}
                                 </h2>
-                                <Writable>
+                                <Writable profileId={goal.profile_id}>
                                   <div class={styles.goalIconBtns} data-test-id="goal-actions">
                                     <button
                                       type="button"
@@ -662,6 +683,12 @@ export default function GoalsRedesign() {
                                   </div>
                                 </Writable>
                               </div>
+
+                              <Show when={multiProfile()}>
+                                <div class={styles.goalOwnerRow}>
+                                  <ProfileOwnerBadge profileId={goal.profile_id} />
+                                </div>
+                              </Show>
 
                               <div class={styles.goalAmounts}>
                                 <strong data-test-id="goal-progress-current">
@@ -721,7 +748,7 @@ export default function GoalsRedesign() {
                                     </span>
                                   }
                                 >
-                                  <Writable>
+                                  <Writable profileId={goal.profile_id}>
                                     <button
                                       type="button"
                                       class={shell.btnSecondary}
@@ -998,9 +1025,20 @@ export default function GoalsRedesign() {
         >
           <div class={shell.modal}>
             <div class={shell.modalHeader}>
-              <h2 id="goals-modal-title" class={shell.modalTitle} data-test-id="goals-modal-title">
-                {editingGoal() ? 'Edit savings goal' : 'New savings goal'}
-              </h2>
+              <div class={shell.modalTitleGroup}>
+                <h2
+                  id="goals-modal-title"
+                  class={shell.modalTitle}
+                  data-test-id="goals-modal-title"
+                >
+                  {editingGoal() ? 'Edit savings goal' : 'New savings goal'}
+                </h2>
+                <Show when={multiProfile() && editingGoal()}>
+                  {(goal) => (
+                    <ProfileOwnerBadge profileId={goal().profile_id} testId="goals-modal-owner" />
+                  )}
+                </Show>
+              </div>
               <button
                 type="button"
                 class={shell.modalClose}
@@ -1101,7 +1139,7 @@ export default function GoalsRedesign() {
                       <option value="" selected={goalForm.values.category_id === ''}>
                         Track manually
                       </option>
-                      <For each={categories()}>
+                      <For each={categoryOptions()}>
                         {(cat) => (
                           <option
                             value={String(cat.id)}

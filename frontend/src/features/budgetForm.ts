@@ -8,6 +8,10 @@
  * Allocate sent no month, so a budget allocated while another month was on screen landed on this
  * one.
  *
+ * The budget goes to the profile that owns the category (`profileOf`): with several profiles
+ * selected, the Budgets page lists every selected profile's categories, and a budget for another
+ * profile's category sent as the active one was refused at the category.
+ *
  * The check is the one both runtimes run (shared/budgetSchema.ts): an amount of zero or more, to
  * the cent, read with a comma or a dot for the cents. A refused save is said under the field;
  * "Failed to allocate budget" and "Failed to set budget" in a toast said nothing about which.
@@ -39,6 +43,11 @@ export interface BudgetFormOptions {
   nameOf: (categoryId: number) => string | undefined
   /** After a save: close the dialog. */
   onSaved: () => void
+  /**
+   * The profile that owns the category, where its budget goes. Left out, or answering nothing,
+   * the active profile.
+   */
+  profileOf?: (categoryId: number) => number | null | undefined
 }
 
 /**
@@ -72,7 +81,12 @@ export function createBudgetForm(options: BudgetFormOptions): BudgetForm {
     send: async (values) => {
       const body = budgetBody(values)
       const month = options.month()
-      await apiPost(`/api/budgets/allocate?month=${encodeURIComponent(month)}`, body)
+      const profileId = options.profileOf?.(Number(values.category_id))
+      await apiPost(
+        `/api/budgets/allocate?month=${encodeURIComponent(month)}`,
+        body,
+        profileId === undefined || profileId === null ? undefined : { profileId }
+      )
       const name = options.nameOf(Number(values.category_id)) ?? 'the category'
       showToast(
         `Set the ${name} budget for ${monthName(month)} to ${formatCurrency(Number(body.amount))}.`,

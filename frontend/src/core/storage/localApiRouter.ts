@@ -250,15 +250,15 @@ const routes: RouteDef[] = [
     pattern: /^\/categories\/(\d+)$/,
     methods: ['GET', 'PUT', 'DELETE'],
     handler: dispatch({
-      GET: (ctx) => h.categoriesGet(ctx.params),
-      PUT: (ctx) => h.categoriesUpdate(ctx.params, ctx.body),
-      DELETE: (ctx) => h.categoriesDelete(ctx.params),
+      GET: (ctx) => h.categoriesGet(ctx.params, ctx.headers),
+      PUT: (ctx) => h.categoriesUpdate(ctx.params, ctx.body, ctx.headers),
+      DELETE: (ctx) => h.categoriesDelete(ctx.params, ctx.headers),
     }),
   },
   {
     pattern: /^\/categories\/(\d+)\/person-rows$/,
     methods: ['GET'],
-    handler: dispatch({ GET: (ctx) => h.categoriesPersonRows(ctx.params) }),
+    handler: dispatch({ GET: (ctx) => h.categoriesPersonRows(ctx.params, ctx.headers) }),
   },
 
   // ── Accounts ──
@@ -346,8 +346,8 @@ const routes: RouteDef[] = [
     pattern: /^\/budgets\/(\d+)$/,
     methods: ['PUT', 'DELETE'],
     handler: dispatch({
-      PUT: (ctx) => h.budgetsUpdate(ctx.params, ctx.body),
-      DELETE: (ctx) => h.budgetsDelete(ctx.params),
+      PUT: (ctx) => h.budgetsUpdate(ctx.params, ctx.body, ctx.headers),
+      DELETE: (ctx) => h.budgetsDelete(ctx.params, ctx.headers),
     }),
   },
   // Budget computations
@@ -389,7 +389,7 @@ const routes: RouteDef[] = [
   {
     pattern: /^\/budgets\/allocate$/,
     methods: ['POST'],
-    handler: dispatch({ POST: (ctx) => h.budgetsAllocate(ctx.query, ctx.body) }),
+    handler: dispatch({ POST: (ctx) => h.budgetsAllocate(ctx.query, ctx.body, ctx.headers) }),
   },
   {
     pattern: /^\/budgets\/duplicate-last$/,
@@ -409,7 +409,7 @@ const routes: RouteDef[] = [
   {
     pattern: /^\/budgets\/(\d+)\/rollover$/,
     methods: ['PUT'],
-    handler: dispatch({ PUT: (ctx) => h.budgetsRollover(ctx.params, ctx.body) }),
+    handler: dispatch({ PUT: (ctx) => h.budgetsRollover(ctx.params, ctx.body, ctx.headers) }),
   },
 
   // ── Savings goals ──
@@ -425,14 +425,14 @@ const routes: RouteDef[] = [
     pattern: /^\/savings-goals\/(\d+)$/,
     methods: ['PUT', 'DELETE'],
     handler: dispatch({
-      PUT: (ctx) => h.goalsUpdate(ctx.params, ctx.body),
-      DELETE: (ctx) => h.goalsDelete(ctx.params),
+      PUT: (ctx) => h.goalsUpdate(ctx.params, ctx.body, ctx.headers),
+      DELETE: (ctx) => h.goalsDelete(ctx.params, ctx.headers),
     }),
   },
   {
     pattern: /^\/savings-goals\/(\d+)\/contribute$/,
     methods: ['POST'],
-    handler: dispatch({ POST: (ctx) => h.goalsContribute(ctx.params, ctx.body) }),
+    handler: dispatch({ POST: (ctx) => h.goalsContribute(ctx.params, ctx.body, ctx.headers) }),
   },
 
   // ── Loans ──

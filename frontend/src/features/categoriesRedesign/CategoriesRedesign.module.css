@@ -185,6 +185,11 @@
   min-width: 0;
 }
 
+/* Whose category it is, first on the meta line when the page holds several profiles' categories. */
+.catOwner {
+  max-width: 11ch;
+}
+
 .kindLabel {
   display: inline-flex;
   align-items: center;

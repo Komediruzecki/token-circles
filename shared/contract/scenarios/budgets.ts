@@ -1,3 +1,4 @@
+import { PROFILE_GONE_REFUSAL } from '../../householdAccess';
 import { addCategory, addTransaction, expectMoney, monthStart } from '../helpers';
 import { added, expectOk, scenario } from '../types';
 import type { ContractApi, Expect, Json } from '../types';
@@ -641,4 +642,128 @@ export const budgets = [
     expectOk(expect, empty, 'GET /api/budgets/forecast with no budgets');
     expect(empty.body).toMatchObject({ history: [], forecast: [], total_budget: 0 });
   }),
+  // With both profiles selected, the Budgets page lists each one's categories and budgets. A change
+  // to one goes to the profile that owns it, which the app names (ContractApi.rowOf): an allocation
+  // for another profile's category was refused at the category, and its rollover answered 404. Two
+  // categories of one name, one in each profile, keep a budget each: a change to one never touches
+  // the other.
+  scenario(
+    'with both profiles selected, a change to a budget goes to the profile that owns it',
+    async (api, expect) => {
+      const other = api.other;
+      const myFood = await addCategory(api, expect, 'Food');
+      const theirFood = await addCategory(other, expect, 'Food');
+      const mine = await budget(api, expect, myFood, 300);
+      const toTheirs = api.rowOf(other.profile);
+
+      // Allocate sets the month's budget for their category, in their profile, and changes it the
+      // second time.
+      const set = await toTheirs.post('/api/budgets/allocate?month=2026-03', {
+        category_id: theirFood,
+        amount: 120,
+        period: 'monthly',
+      });
+      expectOk(expect, set, 'allocate');
+      const theirs = Number(set.body.id);
+      expect(Number(set.body.profile_id)).toBe(other.profile);
+      const again = await toTheirs.post('/api/budgets/allocate?month=2026-03', {
+        category_id: theirFood,
+        amount: 135.5,
+        period: 'monthly',
+      });
+      expectOk(expect, again, 'allocate again');
+      expect(Number(again.body.id)).toBe(theirs);
+      expect(await monthOf(other, expect, '2026-03-01')).toEqual([[theirFood, 135.5]]);
+      expect(await monthOf(api, expect, '2026-03-01')).toEqual([[myFood, 300]]);
+
+      // The household's allocation rows say whose each one is.
+      const zero = await api.household.get('/api/budgets/zero-based?month=2026-03');
+      expectOk(expect, zero, 'GET /api/budgets/zero-based for the household');
+      const food = (zero.body.allocations as Json[])
+        .filter((row) => row.category_name === 'Food')
+        .map((row) => [Number(row.category_id), Number(row.budget_id), Number(row.profile_id)])
+        .sort((a, b) => a[0] - b[0]);
+      expect(food).toEqual(
+        [
+          [myFood, mine, api.profile],
+          [theirFood, theirs, other.profile],
+        ].sort((a, b) => a[0] - b[0])
+      );
+
+      // The rollover switch, and an edit.
+      const on = await toTheirs.put(`/api/budgets/${theirs}/rollover`, { rollover_enabled: true });
+      expectOk(expect, on, 'rollover');
+      expect(Boolean((await budgetRow(other, expect, theirs))?.rollover_enabled)).toBe(true);
+      expect(Boolean((await budgetRow(api, expect, mine))?.rollover_enabled)).toBe(false);
+      expectOk(expect, await toTheirs.put(`/api/budgets/${theirs}`, { amount: 140 }), 'edit');
+      expectMoney(expect, (await budgetRow(other, expect, theirs))?.amount, 140, 'theirs');
+
+      // A category of the active profile is not the budget's to take.
+      const refused = await toTheirs.put(`/api/budgets/${theirs}`, { category_id: myFood });
+      expect(refused.status).toBe(400);
+      expect(refused.body.fields).toEqual({
+        category_id: 'Choose the category this budget is for.',
+      });
+
+      // Named as the active profile, the same changes still find no budget, and change none.
+      for (const reply of [
+        await api.household.put(`/api/budgets/${theirs}`, { amount: 1 }),
+        await api.household.put(`/api/budgets/${theirs}/rollover`, { rollover_enabled: false }),
+        await api.household.delete(`/api/budgets/${theirs}`),
+      ]) {
+        expect(reply.status).toBe(404);
+      }
+      const asActive = await api.household.post('/api/budgets/allocate?month=2026-03', {
+        category_id: theirFood,
+        amount: 1,
+        period: 'monthly',
+      });
+      expect(asActive.status).toBe(400);
+
+      expectOk(expect, await toTheirs.delete(`/api/budgets/${theirs}`), 'delete');
+      expect(await budgetRow(other, expect, theirs)).toBeUndefined();
+      const kept = await budgetRow(api, expect, mine);
+      expect(kept).toMatchObject({ id: mine, category_id: myFood });
+      expectMoney(expect, kept?.amount, 300, 'mine');
+      expect((await api.stored(api.profile)).budgets).toBe(1);
+      expect((await api.stored(other.profile)).budgets).toBe(0);
+    }
+  ),
+
+  // A page can still show a budget whose profile was deleted (in another tab, on another device).
+  // A change to it is refused in the same words in both runtimes, and nothing goes to the active
+  // profile instead, where a category of the same name waits.
+  scenario(
+    'a change to a budget of a deleted profile is refused, and lands on no other profile',
+    async (api, expect) => {
+      const made = await api.post('/api/profiles', { name: 'Sample Cabin' });
+      expectOk(expect, made, 'POST /api/profiles');
+      const cabin = api.as(made.body.id as number);
+      const theirFood = await addCategory(cabin, expect, 'Food');
+      const theirs = await budget(cabin, expect, theirFood, 80);
+      const myFood = await addCategory(api, expect, 'Food');
+      const mine = await budget(api, expect, myFood, 300);
+      expectOk(expect, await api.delete(`/api/profiles/${cabin.profile}`), 'DELETE the profile');
+
+      const toGone = api.rowOf(cabin.profile);
+      for (const reply of [
+        await toGone.post('/api/budgets/allocate?month=2026-03', {
+          category_id: theirFood,
+          amount: 90,
+          period: 'monthly',
+        }),
+        await toGone.put(`/api/budgets/${theirs}/rollover`, { rollover_enabled: true }),
+        await toGone.put(`/api/budgets/${theirs}`, { amount: 90 }),
+        await toGone.delete(`/api/budgets/${theirs}`),
+      ]) {
+        expect(reply.status).toBe(403);
+        expect(reply.body).toEqual({ error: PROFILE_GONE_REFUSAL });
+      }
+      const kept = await budgetRow(api, expect, mine);
+      expect(kept).toMatchObject({ id: mine, category_id: myFood });
+      expectMoney(expect, kept?.amount, 300, 'mine');
+      expect(Boolean(kept?.rollover_enabled)).toBe(false);
+      expect((await api.stored(api.profile)).budgets).toBe(1);
+    }
+  ),
 ];

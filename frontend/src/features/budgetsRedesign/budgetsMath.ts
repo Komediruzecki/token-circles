@@ -19,6 +19,11 @@ export type AllocFilter = 'all' | 'near' | 'unbudgeted'
 export interface CategoryAllocation {
   budget_id: number | null
   category_id: number
+  /**
+   * The profile that owns the category and its budget: a household view lists every selected
+   * profile's, and a change to one goes to that profile. Null when the answer does not say.
+   */
+  profile_id: number | null
   category_name: string
   category_color: string
   category_icon: string | null
@@ -36,6 +41,7 @@ export interface CategoryAllocation {
 export type RawAllocation = Partial<ZeroBasedAllocation> &
   Pick<ZeroBasedAllocation, 'category_id' | 'category_name'> & {
     budget_id?: number | null
+    profile_id?: number | null
     category_icon?: string | null
     can_allocate?: boolean
     is_budgeted?: boolean
@@ -61,6 +67,7 @@ export function toCategoryAllocation(item: RawAllocation): CategoryAllocation {
   return {
     budget_id: item.budget_id ?? null,
     category_id: item.category_id,
+    profile_id: typeof item.profile_id === 'number' ? item.profile_id : null,
     category_name: item.category_name,
     category_color: item.category_color || '',
     category_icon: item.category_icon ?? null,

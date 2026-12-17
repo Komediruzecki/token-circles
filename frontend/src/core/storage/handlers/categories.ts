@@ -30,7 +30,9 @@ import {
   json,
   notFound,
   ok,
+  profileGone,
   refuse,
+  rowWriteProfileId,
 } from './helpers'
 import { normalizeCategory } from './normalize'
 import type { MatchCategory } from '../../../../../shared/autoCategorize'
@@ -68,18 +70,33 @@ export async function categoriesCreate(body: unknown): Promise<Response> {
   return json({ id, ...row }, 201)
 }
 
-export async function categoriesGet(params: Record<string, string>): Promise<Response> {
-  const cat = await currentProfileRecord('categories', idParam(params))
+/**
+ * One category, read in the profile the request names: the category's own, which a household view
+ * need not have active (rowWriteProfileId). A profile this browser no longer has holds none.
+ */
+export async function categoriesGet(
+  params: Record<string, string>,
+  headers?: HeadersInit
+): Promise<Response> {
+  const pid = await rowWriteProfileId(headers)
+  const cat = pid === null ? null : await currentProfileRecord('categories', idParam(params), pid)
   if (!cat) return notFound('Category')
   return json(normalizeCategory(cat))
 }
 
+// A change to a category goes to the profile that owns it, which the request names
+// (rowWriteProfileId): with several profiles selected, the Categories page lists every selected
+// profile's categories, and an edit or a delete of another profile's one sent as the active profile
+// answered 404. A profile this browser no longer has is refused, never swapped for another.
 export async function categoriesUpdate(
   params: Record<string, string>,
-  body: unknown
+  body: unknown,
+  headers?: HeadersInit
 ): Promise<Response> {
   const id = idParam(params)
-  const current = await currentProfileRecord('categories', id)
+  const pid = await rowWriteProfileId(headers)
+  if (pid === null) return profileGone()
+  const current = await currentProfileRecord('categories', id, pid)
   if (!current) return notFound('Category')
   // Only the category fields the body changes, checked as the Worker checks them. A field it
   // leaves out keeps its value, and so does one it sends back unchanged: that one is not checked
@@ -94,7 +111,11 @@ export async function categoriesUpdate(
     return refuse(checked.fields)
   }
   const patch = checked.value
-  if (patch.parent_id !== undefined && !(await currentProfileOwns('categories', patch.parent_id))) {
+  // The parent is the category's own profile's, as the Worker checks it.
+  if (
+    patch.parent_id !== undefined &&
+    !(await currentProfileOwns('categories', patch.parent_id, pid))
+  ) {
     return refuse({ parent_id: CATEGORY_MESSAGES.parent })
   }
   // A rename may not land on another category's name. A name the edit leaves alone, or changes
@@ -143,9 +164,13 @@ export async function categoriesUpdate(
  * clears the person on. The Categories page asks before that save when this is more than 0. The
  * Worker counts the same rows (worker/src/routes/categories.ts).
  */
-export async function categoriesPersonRows(params: Record<string, string>): Promise<Response> {
+export async function categoriesPersonRows(
+  params: Record<string, string>,
+  headers?: HeadersInit
+): Promise<Response> {
   const id = idParam(params)
-  const current = await currentProfileRecord('categories', id)
+  const pid = await rowWriteProfileId(headers)
+  const current = pid === null ? null : await currentProfileRecord('categories', id, pid)
   if (!current) return notFound('Category')
   const db = await getDB()
   const rows = (await db.getAllFromIndex(
@@ -159,9 +184,14 @@ export async function categoriesPersonRows(params: Record<string, string>): Prom
   return json({ count })
 }
 
-export async function categoriesDelete(params: Record<string, string>): Promise<Response> {
+export async function categoriesDelete(
+  params: Record<string, string>,
+  headers?: HeadersInit
+): Promise<Response> {
   const id = idParam(params)
-  if (!(await currentProfileRecord('categories', id))) return notFound('Category')
+  const pid = await rowWriteProfileId(headers)
+  if (pid === null) return profileGone()
+  if (!(await currentProfileRecord('categories', id, pid))) return notFound('Category')
   await adapter.deleteCategory(id)
   return ok()
 }

@@ -1,3 +1,4 @@
+import { PROFILE_GONE_REFUSAL } from '../../householdAccess';
 import { addTransaction, listTransactions, rowsOf, transactionForm } from '../helpers';
 import { CATEGORY_MAPPING_MESSAGES } from '../../categoryMappingSchema';
 import { CATEGORY_MESSAGES } from '../../categorySchema';
@@ -611,6 +612,119 @@ export const categories = [
       expect(refused.status).toBe(400);
       expect(refused.body.fields).toEqual({
         transaction_ids: CATEGORY_MAPPING_MESSAGES.transactionIds,
+      });
+    }
+  ),
+  // With both profiles selected, the Categories page lists each one's categories. A change to one
+  // goes to the profile that owns it, which the app names (ContractApi.rowOf): it was sent as the
+  // active profile and answered 404. Two categories of one name, one in each profile, stay two: a
+  // change to one never touches the other, and a name is taken or free within its own profile.
+  scenario(
+    'with both profiles selected, a change to a category goes to the profile that owns it',
+    async (api, expect) => {
+      const other = api.other;
+      const form = { type: 'expense', color: '#aa5500', icon: 'tag' };
+      const mine = await added(api, expect, '/api/categories', { ...form, name: 'Groceries' });
+      const theirs = await added(other, expect, '/api/categories', { ...form, name: 'Groceries' });
+      await added(api, expect, '/api/categories', { ...form, name: 'Dining' });
+      await added(other, expect, '/api/categories', { ...form, name: 'Market' });
+      const myRow = await addTransaction(api, expect, { amount: 12.5, category_id: mine });
+      const theirRow = await addTransaction(other, expect, { amount: 7.25, category_id: theirs });
+      const toTheirs = api.rowOf(other.profile);
+
+      const listed = await rowsOf(api.household, expect, '/api/categories');
+      expect(
+        listed
+          .filter((c) => c.name === 'Groceries')
+          .map((c) => [c.id, c.profile_id])
+          .sort((a, b) => a[0] - b[0])
+      ).toEqual(
+        [
+          [mine, api.profile],
+          [theirs, other.profile],
+        ].sort((a, b) => a[0] - b[0])
+      );
+
+      // The editor reads it, and asks how many rows name a person, in its own profile.
+      const read = await toTheirs.get(`/api/categories/${theirs}`);
+      expectOk(expect, read, "GET the other profile's category");
+      expect(read.body).toMatchObject({ id: theirs, name: 'Groceries' });
+      const counted = await toTheirs.get(`/api/categories/${theirs}/person-rows`);
+      expectOk(expect, counted, 'GET person-rows');
+      expect(counted.body).toEqual({ count: 0 });
+
+      // A name is checked against the owner's categories: the active profile's "Dining" does not
+      // stand in the way, the owner's own "Market" does.
+      expectOk(
+        expect,
+        await toTheirs.put(`/api/categories/${theirs}`, { name: 'Dining', color: '#225588' }),
+        'rename to a name only the active profile has'
+      );
+      const clash = await toTheirs.put(`/api/categories/${theirs}`, { name: 'Market' });
+      expect(clash.status).toBe(400);
+      expect(Object.keys(clash.body.fields)).toEqual(['name']);
+      expect((await other.get(`/api/categories/${theirs}`)).body).toMatchObject({
+        name: 'Dining',
+        color: '#225588',
+      });
+      expect((await api.get(`/api/categories/${mine}`)).body).toMatchObject({
+        name: 'Groceries',
+        color: '#aa5500',
+      });
+
+      // A parent of the active profile is not the category's to take.
+      const parent = await toTheirs.put(`/api/categories/${theirs}`, { parent_id: mine });
+      expect(parent.status).toBe(400);
+      expect(parent.body.fields).toEqual({ parent_id: CATEGORY_MESSAGES.parent });
+
+      // Named as the active profile, the same changes still find no category, and change none.
+      for (const reply of [
+        await api.household.put(`/api/categories/${theirs}`, { name: 'Wrong' }),
+        await api.household.delete(`/api/categories/${theirs}`),
+      ]) {
+        expect(reply.status).toBe(404);
+      }
+
+      expectOk(expect, await toTheirs.delete(`/api/categories/${theirs}`), 'delete');
+      expect((await other.get(`/api/categories/${theirs}`)).status).toBe(404);
+      // The owner's row is uncategorised; the active profile's twin and its row are untouched.
+      const theirRows = await listTransactions(other, expect);
+      expect(theirRows.find((t) => t.id === theirRow)?.category_id ?? null).toBeNull();
+      const myRows = await listTransactions(api, expect);
+      expect(myRows.find((t) => t.id === myRow)?.category_id).toBe(mine);
+      expect((await api.get(`/api/categories/${mine}`)).body).toMatchObject({
+        id: mine,
+        name: 'Groceries',
+      });
+    }
+  ),
+
+  // A page can still show a category whose profile was deleted (in another tab, on another
+  // device). A change to it is refused in the same words in both runtimes, and nothing goes to the
+  // active profile instead, where a category of the same name waits.
+  scenario(
+    'a change to a category of a deleted profile is refused, and lands on no other profile',
+    async (api, expect) => {
+      const made = await api.post('/api/profiles', { name: 'Sample Cabin' });
+      expectOk(expect, made, 'POST /api/profiles');
+      const cabin = api.as(made.body.id as number);
+      const form = { name: 'Firewood', type: 'expense', color: '#aa5500', icon: 'tag' };
+      const theirs = await added(cabin, expect, '/api/categories', form);
+      const mine = await added(api, expect, '/api/categories', form);
+      expectOk(expect, await api.delete(`/api/profiles/${cabin.profile}`), 'DELETE the profile');
+
+      const toGone = api.rowOf(cabin.profile);
+      for (const reply of [
+        await toGone.put(`/api/categories/${theirs}`, { name: 'Renamed' }),
+        await toGone.delete(`/api/categories/${theirs}`),
+      ]) {
+        expect(reply.status).toBe(403);
+        expect(reply.body).toEqual({ error: PROFILE_GONE_REFUSAL });
+      }
+      expect((await toGone.get(`/api/categories/${theirs}`)).status).toBe(404);
+      expect((await api.get(`/api/categories/${mine}`)).body).toMatchObject({
+        id: mine,
+        name: 'Firewood',
       });
     }
   ),
