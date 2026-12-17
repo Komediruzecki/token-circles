@@ -84,7 +84,13 @@ const apiFetch = vi.fn(async (url: string, init?: RequestInit) => {
   if (path === '/api/import/execute' && method === 'POST') {
     const body = typeof init?.body === 'string' ? JSON.parse(init.body) : {}
     if (!url.includes('dry_run=1')) executeBodies.push(body as Record<string, unknown>)
-    return json({ imported: SHEET_DATA.rows.length, duplicates: 0, skipped: 0 })
+    const sent: unknown[] = Array.isArray(body.rows) ? body.rows : []
+    return json({
+      imported: sent.length,
+      imported_indices: sent.map((_, i) => i),
+      duplicates: 0,
+      skipped: 0,
+    })
   }
   if (path === '/api/import-logs' && method === 'POST') return json({ ok: true })
   return json({ ok: true })
@@ -217,17 +223,16 @@ describe('ConnectedSources check_reason and Map columns flow', () => {
       expect(modalCheck()?.textContent).toBe(CHECK_REASON_LINES[reason])
       expect(modalRemembered()).not.toBeNull()
 
-      // Continue to preview, then import all -> clears the check banner on the row.
+      // Continue to preview, then import -> clears the check banner on the row.
       continueButton()!.click()
-      const importAllButton = () =>
-        [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find(
-          (b) => b.textContent?.trim() === 'Import all'
-        ) ?? null
+      const importButton = () =>
+        document.querySelector<HTMLButtonElement>('[role="dialog"] [data-test-id="import-execute"]')
       await waitFor(
-        () => importAllButton() !== null && !importAllButton()!.disabled,
-        'Import all button'
+        () => importButton() !== null && !importButton()!.disabled,
+        'the import button',
+        3000
       )
-      importAllButton()!.click()
+      importButton()!.click()
       await waitFor(() => executeBodies.length === 1 && dialog() === null, 'import completion')
       expect(rowCheck()).toBeNull()
     }

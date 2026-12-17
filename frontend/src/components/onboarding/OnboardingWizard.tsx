@@ -1170,10 +1170,11 @@ export function OnboardingWizard(props: OnboardingWizardProps) {
           skip: skip(true),
         }
       case 'ready':
+        // The Import page's action and label: the rows a dry run of the ticked rows adds.
         return {
-          label: `Import ${firstImport.newCount().toLocaleString('en-GB')}`,
+          label: firstImport.flow.importAction().label,
           run: () => void firstImport.importNow(),
-          disabled: firstImport.importing(),
+          disabled: firstImport.flow.importAction().disabled,
           busy: firstImport.importing() && 'Importing…',
           testId: 'onboarding-import-selected',
           skip: skip(firstImport.importing()),

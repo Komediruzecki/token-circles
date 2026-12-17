@@ -121,7 +121,7 @@ test.describe('Transfers to check and Unlink UI at 360 px', () => {
     await page.getByTestId('import-paste-parse').click()
     await page.getByTestId('import-continue-mapping').click()
     await page.getByTestId('import-continue-preview').click()
-    await page.getByTestId('import-execute-all').click()
+    await page.getByTestId('import-execute').click()
 
     // ImportAfter offers a direct link to #transfers-to-check.
     const reviewLink = page.getByTestId('import-after-review-transfers')

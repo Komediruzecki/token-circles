@@ -90,7 +90,9 @@ function serve(path: string, method: string, init?: RequestInit): Response {
       selectedSheet: 'Sheet1',
     })
   }
-  if (path === '/api/import/execute') return json({ imported: 1, duplicates: 0, skipped: 0 })
+  if (path === '/api/import/execute') {
+    return json({ imported: 1, imported_indices: [0], duplicates: 0, skipped: 0 })
+  }
   if (path === '/api/import-logs') {
     logs = [logRow(8, 'Google Sheet (Sheet1)'), ...logs]
     return json({ ok: true })
@@ -299,10 +301,11 @@ describe('writes made on the page', () => {
     continueButton()!.click()
     await waitFor(
       () =>
-        [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].some((b) =>
-          b.textContent?.startsWith('Import selected')
-        ),
-      'the preview to finish'
+        document.querySelector<HTMLButtonElement>('[role="dialog"] [data-test-id="import-execute"]')
+          ?.disabled === false,
+      'the preview to finish',
+      // Its button waits for the count of the rows it sends, asked 250 ms after the preview.
+      3000
     )
     await settle()
 

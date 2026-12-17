@@ -50,6 +50,7 @@ import { sameJson } from '../../core/bankImport/earlierBuiltInRules'
 import { loadBankImportMemory, rememberBankImportChoice } from '../../core/bankImport/memory'
 import { savedFormerNames } from '../../core/bankImport/rulesCheck'
 import { autoDetectMapping, resolveHeaderMapping } from '../../core/importMapping'
+import { importAction as importActionOf } from './importAction'
 import {
   filterCounts as filterCountsPure,
   visibleRowIndices as visibleRowIndicesPure,
@@ -2506,9 +2507,9 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
   // Row counts per filter, for the filter selector's buttons.
   const filterCounts = () => filterCountsPure(currentRows().length, previewRowSets())
 
-  // A bank statement's repeat of an earlier row is a copy from an overlapping statement, so
-  // "Import only new" leaves it out. Any other source lists real repeats that way (two card fees
-  // on one day), so they all import, and stored copies are skipped one for one.
+  // A bank statement's repeat of an earlier row is a copy from an overlapping statement, so it
+  // starts unticked (goToPreview). Any other source lists real repeats that way (two card fees on
+  // one day), so they all import, and stored copies are skipped one for one.
   const repeatsAreCopies = () => bankFiles().length > 0
 
   // Switch the preview filter and jump back to page 1 (the old page may not exist
@@ -2552,24 +2553,16 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
   }
 
   /**
-   * The rows an import sends, by index into the source's rows: the ticked ones for 'selected',
-   * every row for 'all' (Sync), and for 'new' every row but a bank statement's copies of its own
-   * rows (repeatsAreCopies). Rows outside the date range are left out. Rows already in the app are
-   * skipped by the import itself, whatever the mode.
+   * The rows an import sends, by index into the source's rows: the ticked ones for 'selected', the
+   * preview's one action, and every row for 'all' (Sync). Rows outside the date range are left
+   * out. Rows already in the app are skipped by the import itself, whatever the mode.
    */
-  const rowsToSend = (mode: 'all' | 'new' | 'selected') => {
+  const rowsToSend = (mode: 'all' | 'selected') => {
     const allRows = currentRows()
     let sent = allRows.map((_, i) => i)
     if (mode === 'selected') {
       const picked = selectedRows()
       sent = sent.filter((i) => picked.has(i))
-    }
-    let repeatsLeftOut = 0
-    if (mode === 'new' && repeatsAreCopies() && duplicateIndices().length > 0) {
-      const dupSet = duplicateSet()
-      const before = sent.length
-      sent = sent.filter((i) => !dupSet.has(i))
-      repeatsLeftOut = before - sent.length
     }
     let dateSkipped = 0
     const dateIdx = columnMapping().date
@@ -2580,7 +2573,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
         return !out
       })
     }
-    return { sent, repeatsLeftOut, dateSkipped }
+    return { sent, dateSkipped }
   }
 
   /**
@@ -2676,6 +2669,16 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
     setCountingNewRows(false)
   }
 
+  /** The import's button: "Import N new rows", from the count of the rows it sends. */
+  const importAction = () =>
+    importActionOf({
+      newRows: newRowCount(),
+      otherChanges: sendOtherChanges(),
+      // The preview being asked again (Recalculate, a finding's action) is a recount too.
+      counting: countingNewRows() || !previewSettled(),
+      importing: loading(),
+    })
+
   // Count again a moment after the ticks, the date range or the preview change.
   createEffect(
     on(sendKey, (key) => {
@@ -2697,7 +2700,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
   )
 
   // Import execution
-  const handleImport = async (mode: 'all' | 'new' | 'selected') => {
+  const handleImport = async (mode: 'all' | 'selected') => {
     setLoading(true)
     setError(null)
     setResultMessage(null)
@@ -2710,7 +2713,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
       const types = categoryTypes()
       const allRows = currentRows()
       // The rows to import, by index into the source's rows.
-      const { sent, repeatsLeftOut, dateSkipped } = rowsToSend(mode)
+      const { sent, dateSkipped } = rowsToSend(mode)
 
       // Reuse a stable id across retries so the worker can de-dupe a re-run of the same import.
       let iid = importId()
@@ -2792,11 +2795,9 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
             : activeImportTab() === 'bank-imports'
               ? uploadResult()?.filename || 'Bank statements'
               : 'Pasted CSV'
-      // Total duplicates avoided = batch dups the user left deselected (mode
-      // 'new' filters them out client-side) + rows the execute-side dedup
-      // skipped as already imported. Without the latter, a repeat import logged
-      // "0 imported, 0 duplicates" and looked like data loss.
-      const totalDuplicatesSkipped = alreadyExisted + repeatsLeftOut
+      // Duplicates avoided: the rows the execute-side dedup skipped as already imported. Without
+      // them, a repeat import logged "0 imported, 0 duplicates" and looked like data loss.
+      const totalDuplicatesSkipped = alreadyExisted
       // Nothing reloads the history after this: the write bumps its counter, which the page showing
       // the history follows. A reload here as well fetched it twice, and only ever refreshed this
       // flow's own copy — not the page's, when the import ran in Connected sources' flow.
@@ -3003,6 +3004,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
     newRowCount,
     sendOtherChanges,
     countingNewRows,
+    importAction,
     previewFilter,
     visibleRowIndices,
     filterCounts,

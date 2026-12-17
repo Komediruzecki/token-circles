@@ -340,7 +340,7 @@ test.describe('the setup wizard on the account @smoke', () => {
       )
       await expect(page.getByTestId('onboarding-import-target')).toHaveValue('Main Checking')
       const importAll = page.getByTestId('onboarding-import-selected')
-      await expect(importAll).toHaveText('Import 7')
+      await expect(importAll).toHaveText('Import 7 new rows')
       const subscriptions = recordWrite(page, (sent) => sent.step === 'subscriptions')
       await importAll.click()
       await expect(page.getByTestId('onboarding-step-subscriptions')).toBeVisible({
@@ -429,7 +429,7 @@ test.describe('the setup wizard on the account @smoke', () => {
         'Each row goes to its own account: Test Checking and Test Savings.'
       )
       const importAll = page.getByTestId('onboarding-import-selected')
-      await expect(importAll).toHaveText('Import 3')
+      await expect(importAll).toHaveText('Import 3 new rows')
       await importAll.click()
       await expect(page.getByTestId('onboarding-step-subscriptions')).toBeVisible({
         timeout: 30_000,

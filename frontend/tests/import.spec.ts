@@ -93,7 +93,7 @@ test.describe('import page', () => {
 
     // Preview shows all rows selected; execute
     await expect(page.getByTestId('import-preview-total')).toHaveText('3')
-    await page.getByTestId('import-execute-all').click()
+    await page.getByTestId('import-execute').click()
     await expect(page.getByTestId('import-result')).toBeVisible({ timeout: 15000 })
     await expect(page.getByTestId('import-result')).toContainText('Imported')
 
@@ -119,14 +119,14 @@ test.describe('import page', () => {
 
     // Recent Imports shows once there is an import to list.
     await page.getByTestId('import-continue-preview').click()
-    await page.getByTestId('import-execute-all').click()
+    await page.getByTestId('import-execute').click()
     await expect(page.getByTestId('import-result')).toContainText('Imported 3', { timeout: 15000 })
     const recentImports = page.getByRole('heading', { name: 'Recent Imports' })
     await expect(recentImports).toBeVisible({ timeout: 15000 })
     await expectWordsApart(recentImports)
   })
 
-  test('re-importing the same rows says nothing is new and logs the skips', async ({ page }) => {
+  test('the same rows again say nothing is new, and offer no import', async ({ page }) => {
     test.setTimeout(90000)
     await gotoServerless(page, 'import', 'import-header')
 
@@ -136,32 +136,27 @@ test.describe('import page', () => {
       await page.getByTestId('import-paste-parse').click()
       await page.getByTestId('import-continue-mapping').click()
       await page.getByTestId('import-continue-preview').click()
-      await page.getByTestId('import-execute-all').waitFor()
+      await page.getByTestId('import-execute').waitFor()
     }
 
     // Round 1: everything is new — no "already imported" banner.
     await runPasteImport()
     await expect(page.getByTestId('import-existing-dups')).toHaveCount(0)
-    await page.getByTestId('import-execute-all').click()
+    await page.getByTestId('import-execute').click()
     await expect(page.getByTestId('import-result')).toContainText('Imported 3', {
       timeout: 15000,
     })
     // The flow auto-resets to the upload step after a successful import.
     await expect(page.getByTestId('import-paste-textarea')).toBeVisible({ timeout: 15000 })
 
-    // Round 2: the dry-run warns up front, the result says "nothing new",
-    // and the import log records the skipped duplicates.
+    // Round 2: the dry run warns up front, and the import's one button has nothing to run.
     await runPasteImport()
     await expect(page.getByTestId('import-existing-dups')).toBeVisible()
     await expect(page.getByTestId('import-existing-dups')).toContainText(
       'Everything here was already imported'
     )
-    await page.getByTestId('import-execute-all').click()
-    await expect(page.getByTestId('import-result')).toContainText('No new transactions', {
-      timeout: 15000,
-    })
-    await expect(page.getByTestId('import-paste-textarea')).toBeVisible({ timeout: 15000 })
-    await expect(page.getByText('3 duplicates skipped').first()).toBeVisible()
+    await expect(page.getByTestId('import-execute')).toHaveText('Nothing new to import')
+    await expect(page.getByTestId('import-execute')).toBeDisabled()
   })
 
   test('bank imports tab shows the inline account picker', async ({ page }) => {
@@ -232,7 +227,7 @@ test.describe('import page', () => {
       /^Revolut file recognised: 7 entries, 14\u00a0Apr(\u00a02026)? to 1\u00a0Jul(\u00a02026)?\.$/
     )
     await expect(summary).toContainText('Goes into Summary E2E Bank.')
-    await expect(page.getByTestId('import-summary-import')).toHaveText('Import 7 entries')
+    await expect(page.getByTestId('import-summary-import')).toHaveText('Import 7 new rows')
     await expect(page.getByTestId('import-map-intro')).toHaveCount(0)
     await expect(page.getByTestId('import-preview-total')).toHaveCount(0)
 
@@ -260,7 +255,7 @@ test.describe('import page', () => {
     // would import the statement again.
     await expect(page.getByTestId('import-summary-import')).toHaveCount(0, { timeout: 1000 })
 
-    // Read again, it is all here already: nothing to import, and it says so.
+    // Read again, it is all here already: nothing to import, and the line and the button say so.
     await expect(page.getByTestId('bank-file-input')).toBeAttached({ timeout: 15000 })
     await page.getByTestId('bank-file-input').setInputFiles('tests/fixtures/revolut-sample.csv')
     await expect(page.getByTestId('bank-file-row')).toBeVisible()
@@ -270,7 +265,8 @@ test.describe('import page', () => {
       'Revolut file recognised: all 7 entries in it are here already.',
       { timeout: 15000 }
     )
-    await expect(page.getByTestId('import-summary-import')).toHaveCount(0)
+    await expect(page.getByTestId('import-summary-import')).toHaveText('Nothing new to import')
+    await expect(page.getByTestId('import-summary-import')).toBeDisabled()
   })
 
   // The import log keeps the formats of the statements a session read, in a column of its own

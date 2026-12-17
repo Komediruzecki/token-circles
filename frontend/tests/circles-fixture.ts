@@ -62,7 +62,7 @@ export async function aYear(page: Page): Promise<void> {
   await page.getByTestId('import-continue-mapping').click()
   await page.getByTestId('import-continue-preview').click()
   await expect(page.getByTestId('import-preview-total')).toHaveText('48')
-  await page.getByTestId('import-execute-all').click()
+  await page.getByTestId('import-execute').click()
   await expect(page.getByTestId('import-result')).toContainText('Imported 48', {
     timeout: 30_000,
   })

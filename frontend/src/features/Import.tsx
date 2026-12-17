@@ -26,7 +26,7 @@
  * THEN: Category type labels (expense/income) are shown next to each category
  *
  * GIVEN: A user wants to import data
- * WHEN: They click "Import all", "Import only new", or "Import selected"
+ * WHEN: They click "Import N new rows", which imports the ticked rows (every new row by default)
  * THEN: Data is submitted to the backend and success message displays
  */
 

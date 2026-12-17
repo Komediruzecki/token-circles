@@ -113,16 +113,23 @@ async function importTheSheet(expected: string, leaveOut = 0): Promise<void> {
   byTestId('import-continue-preview')!.click()
   await vi.waitFor(
     () => {
-      expect(byTestId('import-execute-all')).not.toBeNull()
+      expect((byTestId('import-execute') as HTMLButtonElement | null)?.disabled).toBe(false)
     },
     { timeout: 8_000 }
   )
   if (leaveOut > 0) {
     const rows = [...host.querySelectorAll<HTMLInputElement>('tbody input[type="checkbox"]')]
     for (const row of rows.slice(0, leaveOut)) row.click()
-    byTestId('import-execute-selected')!.click()
+    // The button waits for the count of the rows it now sends.
+    await vi.waitFor(
+      () => {
+        expect((byTestId('import-execute') as HTMLButtonElement | null)?.disabled).toBe(false)
+      },
+      { timeout: 8_000 }
+    )
+    byTestId('import-execute')!.click()
   } else {
-    byTestId('import-execute-all')!.click()
+    byTestId('import-execute')!.click()
   }
   await vi.waitFor(
     () => {
@@ -371,8 +378,7 @@ describe("the card's Save sheet offer", () => {
 
   it('counts a repeat left unticked, as the first Sync brings it in', async () => {
     // Two coffees on one day, written the same: a sheet lists real repeats this way, so both are
-    // ticked and Import only new is not offered. One left unticked is a row Sync books later: the
-    // import dedupes one for one.
+    // ticked. One left unticked is a row Sync books later: the import dedupes one for one.
     sheet =
       'Date,Description,Amount,Category\n' +
       '2026-08-01,Example coffee,-5.00,Coffee\n' +
@@ -400,10 +406,16 @@ describe("the card's Save sheet offer", () => {
       },
       { timeout: 8_000 }
     )
-    expect(byTestId('import-execute-new')).toBeNull()
     expect(secondCoffee.checked).toBe(true)
     secondCoffee.click()
-    byTestId('import-execute-selected')!.click()
+    await vi.waitFor(
+      () => {
+        expect(byTestId('import-execute')?.textContent).toBe('Import 2 new rows')
+        expect((byTestId('import-execute') as HTMLButtonElement | null)?.disabled).toBe(false)
+      },
+      { timeout: 8_000 }
+    )
+    byTestId('import-execute')!.click()
     await vi.waitFor(
       () => {
         expect(byTestId('import-result')?.textContent).toContain('Imported 2 transactions')

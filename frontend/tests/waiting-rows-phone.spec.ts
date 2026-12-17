@@ -138,7 +138,7 @@ test.describe('rows waiting at a balance check, at 360 px', () => {
     await page.getByTestId('import-paste-parse').click()
     await page.getByTestId('import-continue-mapping').click()
     await page.getByTestId('import-continue-preview').click()
-    await page.getByTestId('import-execute-all').click()
+    await page.getByTestId('import-execute').click()
 
     // The result: one row in, three waiting at the check, each with its own buttons.
     await expect(page.getByTestId('import-result')).toHaveText(

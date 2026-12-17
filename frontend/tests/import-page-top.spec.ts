@@ -84,7 +84,7 @@ async function importTheSheet(page: Page): Promise<void> {
   await page.getByTestId('import-sheet-url').fill(LINK)
   await page.getByTestId('import-sheet-fetch').click()
   await page.getByTestId('import-continue-preview').click({ timeout: 20_000 })
-  await page.getByTestId('import-execute-all').click({ timeout: 20_000 })
+  await page.getByTestId('import-execute').click({ timeout: 20_000 })
 }
 
 for (const size of [

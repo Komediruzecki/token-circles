@@ -118,6 +118,22 @@ async function readUntil(state: string): Promise<void> {
   await vi.waitFor(() => {
     expect(fileState()).toBe(state)
   }, waitLong)
+  // Ready: the import's button has counted the rows it adds.
+  if (state === 'ready') await counted()
+}
+
+/** The footer's import button once its count is in. */
+async function counted(): Promise<void> {
+  await vi.waitFor(() => {
+    const button = byTestId('onboarding-import-selected') as HTMLButtonElement | null
+    expect(button?.disabled).toBe(false)
+  }, waitLong)
+}
+
+/** Tap the footer's import button once it has counted the new rows. */
+async function tapImport(): Promise<void> {
+  await counted()
+  byTestId('onboarding-import-selected')!.click()
 }
 
 const options = () =>
@@ -163,12 +179,13 @@ describe('a statement from a bank the app reads', () => {
     const [target] = options()
     expect(options()).toHaveLength(1)
     expect(target).toEqual({ text: expect.stringMatching(/^New account: Revolut/), selected: true })
+    await counted()
     expect(footer()).toEqual([
       { id: 'onboarding-import-skip', text: 'Skip' },
-      { id: 'onboarding-import-selected', text: 'Import 7' },
+      { id: 'onboarding-import-selected', text: 'Import 7 new rows' },
     ])
 
-    byTestId('onboarding-import-selected')!.click()
+    await tapImport()
 
     await vi.waitFor(() => {
       expect(onboardingStep()).toBe('subscriptions')
@@ -195,7 +212,7 @@ describe('a statement from a bank the app reads', () => {
     await readUntil('ready')
 
     expect(options().find((o) => o.selected)?.text).toBe('Main checking')
-    byTestId('onboarding-import-selected')!.click()
+    await tapImport()
     await vi.waitFor(() => {
       expect(onboardingStep()).toBe('subscriptions')
     }, waitLong)
@@ -219,7 +236,7 @@ describe('a statement from a bank the app reads', () => {
     await readUntil('ready')
 
     expect(options().find((o) => o.selected)?.text).toBe('Main Checking')
-    byTestId('onboarding-import-selected')!.click()
+    await tapImport()
     await vi.waitFor(() => {
       expect(onboardingStep()).toBe('subscriptions')
     }, waitLong)
@@ -275,10 +292,11 @@ describe('a statement from a bank the app reads', () => {
     choose('revolut.csv', revolut([...REVOLUT_ROWS, REVOLUT_ROWS[6]]))
     await readUntil('ready')
 
-    expect(byTestId('onboarding-import-selected')?.textContent).toBe('Import 7')
+    await counted()
+    expect(byTestId('onboarding-import-selected')?.textContent).toBe('Import 7 new rows')
     // Its own repeat: no earlier file holds it, so the card does not say one does.
     expect(byTestId('onboarding-import-repeats')).toBeNull()
-    byTestId('onboarding-import-selected')!.click()
+    await tapImport()
     await vi.waitFor(() => {
       expect(onboardingStep()).toBe('subscriptions')
     }, waitLong)
@@ -289,7 +307,7 @@ describe('a statement from a bank the app reads', () => {
     await openAt('import')
     choose('revolut.csv', revolut(REVOLUT_ROWS.slice(0, 3)))
     await readUntil('ready')
-    byTestId('onboarding-import-selected')!.click()
+    await tapImport()
     await vi.waitFor(() => {
       expect(onboardingStep()).toBe('subscriptions')
     }, waitLong)
@@ -302,14 +320,15 @@ describe('a statement from a bank the app reads', () => {
     expect(host.textContent).toContain(
       '3 transactions in it are here already and stay as they are.'
     )
-    expect(byTestId('onboarding-import-selected')?.textContent).toBe('Import 4')
+    await counted()
+    expect(byTestId('onboarding-import-selected')?.textContent).toBe('Import 4 new rows')
   })
 
   it('says when nothing in it is new, and Continue goes on to Done', async () => {
     await openAt('import')
     choose('revolut.csv', revolut())
     await readUntil('ready')
-    byTestId('onboarding-import-selected')!.click()
+    await tapImport()
     await vi.waitFor(() => {
       expect(onboardingStep()).toBe('subscriptions')
     }, waitLong)
@@ -415,7 +434,7 @@ describe('a file the step cannot import', () => {
     await openAt('import')
     choose('revolut.csv', revolut())
     await readUntil('ready')
-    byTestId('onboarding-import-selected')!.click()
+    await tapImport()
     await vi.waitFor(() => {
       expect(onboardingStep()).toBe('subscriptions')
     }, waitLong)
@@ -467,7 +486,7 @@ describe('back on the step after an import', () => {
     await openAt('import')
     choose('revolut.csv', revolut())
     await readUntil('ready')
-    byTestId('onboarding-import-selected')!.click()
+    await tapImport()
     await vi.waitFor(() => {
       expect(onboardingStep()).toBe('subscriptions')
     }, waitLong)
@@ -629,9 +648,10 @@ describe('a YNAB Register file', () => {
     )
     // Neither starts below zero: no question about what they are.
     expect(byTestId('onboarding-import-types')).toBeNull()
+    await counted()
     expect(footer()).toEqual([
       { id: 'onboarding-import-skip', text: 'Skip' },
-      { id: 'onboarding-import-selected', text: 'Import 3' },
+      { id: 'onboarding-import-selected', text: 'Import 3 new rows' },
     ])
   })
 
@@ -639,7 +659,7 @@ describe('a YNAB Register file', () => {
     await openAt('import')
     choose(REGISTER_NAME, REGISTER)
     await readUntil('ready')
-    byTestId('onboarding-import-selected')!.click()
+    await tapImport()
     await vi.waitFor(() => {
       expect(onboardingStep()).toBe('subscriptions')
     }, waitLong)
@@ -669,7 +689,7 @@ describe('a YNAB Register file', () => {
 
     choose(REGISTER_NAME, REGISTER)
     await readUntil('ready')
-    byTestId('onboarding-import-selected')!.click()
+    await tapImport()
     await vi.waitFor(() => {
       expect(onboardingStep()).toBe('subscriptions')
     }, waitLong)
@@ -699,7 +719,7 @@ describe('a YNAB Register file', () => {
     await settle()
     choose('Test Plan as of 2026-02-28 Register.csv', LATER_REGISTER)
     await readUntil('ready')
-    byTestId('onboarding-import-selected')!.click()
+    await tapImport()
     await vi.waitFor(() => {
       expect(onboardingStep()).toBe('subscriptions')
     }, waitLong)
@@ -764,7 +784,7 @@ describe('a YNAB Register file with an account that starts below zero', () => {
         options: ['Giro', 'Savings', 'Investment', 'Cash', 'Credit Card'],
       },
     ])
-    byTestId('onboarding-import-selected')!.click()
+    await tapImport()
     await vi.waitFor(() => {
       expect(onboardingStep()).toBe('subscriptions')
     }, waitLong)
@@ -785,7 +805,7 @@ describe('a YNAB Register file with an account that starts below zero', () => {
     await settle()
     expect(typeRows()[0].chosen).toBe('giro')
 
-    byTestId('onboarding-import-selected')!.click()
+    await tapImport()
     await vi.waitFor(() => {
       expect(onboardingStep()).toBe('subscriptions')
     }, waitLong)
@@ -846,7 +866,7 @@ describe('a YNAB Register file with an account that starts below zero', () => {
     choose(REGISTER_NAME, REGISTER_WITH_CARD)
     await readUntil('ready')
     expect(typeRows()[0].chosen).toBe('credit')
-    byTestId('onboarding-import-selected')!.click()
+    await tapImport()
     await vi.waitFor(() => {
       expect(onboardingStep()).toBe('subscriptions')
     }, waitLong)
@@ -871,7 +891,7 @@ describe('leaving setup at its subscriptions', () => {
     await openAt('import')
     choose('revolut.csv', revolut())
     await readUntil('ready')
-    byTestId('onboarding-import-selected')!.click()
+    await tapImport()
     await vi.waitFor(() => {
       expect(onboardingStep()).toBe('subscriptions')
     }, waitLong)
@@ -914,7 +934,7 @@ describe('the balance setup was given (review M2)', () => {
   async function importStatement(): Promise<void> {
     choose('revolut.csv', revolut())
     await readUntil('ready')
-    byTestId('onboarding-import-selected')!.click()
+    await tapImport()
     await vi.waitFor(() => {
       expect(onboardingStep()).toBe('subscriptions')
     }, waitLong)
@@ -1046,12 +1066,13 @@ describe('several statements at once', () => {
     ])
     expect(targetOf('revolut.csv')).toBe('New account: Revolut EUR')
     expect(targetOf('n26.csv')).toBe('New account: N26 EUR')
+    await counted()
     expect(footer()).toEqual([
       { id: 'onboarding-import-skip', text: 'Skip' },
-      { id: 'onboarding-import-selected', text: 'Import 10' },
+      { id: 'onboarding-import-selected', text: 'Import 10 new rows' },
     ])
 
-    byTestId('onboarding-import-selected')!.click()
+    await tapImport()
     await vi.waitFor(() => {
       expect(onboardingStep()).toBe('subscriptions')
     }, waitLong)
@@ -1087,9 +1108,10 @@ describe('several statements at once', () => {
       cardOf('revolut-june-july.csv').querySelector('[data-test-id="onboarding-import-repeats"]')
         ?.textContent
     ).toBe('2 transactions in it are in an earlier file too, and go in once.')
-    expect(byTestId('onboarding-import-selected')?.textContent?.trim()).toBe('Import 7')
+    await counted()
+    expect(byTestId('onboarding-import-selected')?.textContent?.trim()).toBe('Import 7 new rows')
 
-    byTestId('onboarding-import-selected')!.click()
+    await tapImport()
     await vi.waitFor(() => {
       expect(onboardingStep()).toBe('subscriptions')
     }, waitLong)
@@ -1109,7 +1131,8 @@ describe('several statements at once', () => {
     await allRead()
 
     expect(cards().map((card) => card.file)).toEqual(['revolut.csv', 'n26.csv'])
-    expect(byTestId('onboarding-import-selected')?.textContent?.trim()).toBe('Import 10')
+    await counted()
+    expect(byTestId('onboarding-import-selected')?.textContent?.trim()).toBe('Import 10 new rows')
   })
 
   it('takes several files dropped on the step', async () => {
@@ -1141,7 +1164,8 @@ describe('several statements at once', () => {
     await allRead()
 
     expect(cards()).toEqual([{ file: 'n26.csv', state: 'ready', meta: 'N26 · 3 new transactions' }])
-    expect(byTestId('onboarding-import-selected')?.textContent?.trim()).toBe('Import 3')
+    await counted()
+    expect(byTestId('onboarding-import-selected')?.textContent?.trim()).toBe('Import 3 new rows')
   })
 
   it('sets aside a file it cannot read, imports the rest, and then offers Import for it', async () => {
@@ -1156,9 +1180,10 @@ describe('several statements at once', () => {
     expect(cardOf('export.csv').textContent).toContain("We don't recognise the bank in this file.")
     // Nothing goes to Import while the statement beside it waits to be imported.
     expect(byTestId('onboarding-import-open-file')).toBeNull()
-    expect(byTestId('onboarding-import-selected')?.textContent?.trim()).toBe('Import 7')
+    await counted()
+    expect(byTestId('onboarding-import-selected')?.textContent?.trim()).toBe('Import 7 new rows')
 
-    byTestId('onboarding-import-selected')!.click()
+    await tapImport()
     await vi.waitFor(() => {
       expect(byTestId('onboarding-import-done')).not.toBeNull()
     }, waitLong)
@@ -1189,7 +1214,7 @@ describe('several statements at once', () => {
     expect(targetOf(REGISTER_NAME)).toBeNull()
     expect(targetOf('revolut.csv')).toBe('New account: Revolut EUR')
 
-    byTestId('onboarding-import-selected')!.click()
+    await tapImport()
     await vi.waitFor(() => {
       expect(onboardingStep()).toBe('subscriptions')
     }, waitLong)

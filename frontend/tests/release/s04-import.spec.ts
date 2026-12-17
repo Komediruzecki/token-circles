@@ -238,7 +238,7 @@ for (const [pass, test] of both) {
 
       await addBankStatement(page, file, statementFor(m))
       await previewStatement(page, account, 2)
-      await page.getByTestId('import-execute-all').click()
+      await page.getByTestId('import-execute').click()
       await expect(page.getByTestId('import-result')).toContainText('Imported 2', {
         timeout: 20_000,
       })

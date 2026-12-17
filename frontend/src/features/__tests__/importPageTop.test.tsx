@@ -134,11 +134,11 @@ async function importTheSheet(): Promise<void> {
   byTestId('import-continue-preview')!.click()
   await vi.waitFor(
     () => {
-      expect(byTestId('import-execute-all')).not.toBeNull()
+      expect((byTestId('import-execute') as HTMLButtonElement | null)?.disabled).toBe(false)
     },
     { timeout: 8_000 }
   )
-  byTestId('import-execute-all')!.click()
+  byTestId('import-execute')!.click()
   await vi.waitFor(
     () => {
       expect(byTestId('import-result')?.textContent).toContain('Imported 3 transactions')
@@ -400,7 +400,9 @@ describe('the card an import leaves', () => {
     expect(byTestId('import-after-balances')).toBeNull()
   }, 30_000)
 
-  it('says plainly when nothing was new, with nothing to do next', async () => {
+  // The preview counts the rows the import adds before it runs, so the same sheet again offers no
+  // import at all. A Sync that brings nothing new still says so on the card (above).
+  it('says before importing that nothing is new, and offers nothing to run', async () => {
     await mountImport()
     await importTheSheet()
     await afterTheReset()
@@ -416,22 +418,13 @@ describe('the card an import leaves', () => {
     byTestId('import-continue-preview')!.click()
     await vi.waitFor(
       () => {
-        expect(byTestId('import-execute-all')).not.toBeNull()
+        expect(byTestId('import-execute')?.textContent).toBe('Nothing new to import')
       },
       { timeout: 8_000 }
     )
-    byTestId('import-execute-all')!.click()
-
-    await vi.waitFor(
-      () => {
-        expect(byTestId('import-result')?.textContent).toBe(
-          'No new transactions. All 3 rows were imported before, so they were skipped.'
-        )
-      },
-      { timeout: 8_000 }
-    )
-    expect(byTestId('import-scan-offer')).toBeNull()
-    expect(byTestId('import-after-balances')).toBeNull()
+    expect((byTestId('import-execute') as HTMLButtonElement).disabled).toBe(true)
+    // No second import ran: the card is still the first import's.
+    expect(byTestId('import-result')?.textContent).toBe('Imported 3 transactions')
   }, 30_000)
 })
 
@@ -640,11 +633,11 @@ describe('the sheet an import read', () => {
     byTestId('import-continue-preview')!.click()
     await vi.waitFor(
       () => {
-        expect(byTestId('import-execute-all')).not.toBeNull()
+        expect((byTestId('import-execute') as HTMLButtonElement | null)?.disabled).toBe(false)
       },
       { timeout: 8_000 }
     )
-    byTestId('import-execute-all')!.click()
+    byTestId('import-execute')!.click()
     await vi.waitFor(
       () => {
         expect(byTestId('import-result')?.textContent).toBe('Imported 3 transactions')
