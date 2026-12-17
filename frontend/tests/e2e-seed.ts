@@ -35,16 +35,35 @@ async function post(api: APIRequestContext, path: string, profileId: number, dat
   return res.json() as Promise<Record<string, unknown>>
 }
 
+/**
+ * Whether the seed below ran to its end: its last step marks the Electricity bill paid, so a paid
+ * Electricity bill means every step before it was made.
+ */
+async function seedFinished(api: APIRequestContext, profileId: number): Promise<boolean> {
+  const res = await api.get('/api/bills', { headers: { 'X-Profile-Id': String(profileId) } })
+  if (!res.ok()) return false
+  const bills = (await res.json()) as Array<{ name: string; last_paid_date: string | null }>
+  return bills.some((b) => b.name === 'Electricity' && Boolean(b.last_paid_date))
+}
+
 export async function seedProfile(
   api: APIRequestContext,
   profileId: number,
   now = Date.now()
 ): Promise<void> {
   // Already seeded — the local D1 survives between runs, and re-seeding would stack duplicates.
-  const existing = await api.get('/api/accounts', {
-    headers: { 'X-Profile-Id': String(profileId) },
-  })
-  if (existing.ok() && ((await existing.json()) as unknown[]).length > 0) return
+  // But accounts are the FIRST thing made, so they only prove a seed started. A Worker that
+  // answered one POST with 502 failed the setup part-way (main, run 49937241234: at a transaction,
+  // before any goal), and its retry saw the accounts and seeded nothing more. Every goal-card spec
+  // in that shard then met "No savings goals yet". A seed that did not finish is cleared and run
+  // again from the start.
+  const headers = { 'X-Profile-Id': String(profileId) }
+  const existing = await api.get('/api/accounts', { headers })
+  if (existing.ok() && ((await existing.json()) as unknown[]).length > 0) {
+    if (await seedFinished(api, profileId)) return
+    const cleared = await api.delete('/api/profile/data', { headers })
+    expect(cleared.ok(), `could not clear a half-made seed: ${cleared.status()}`).toBeTruthy()
+  }
 
   // A new profile starts with the default categories (worker/src/profileData.ts), these six among
   // them, so a name it has is used as it is and only a missing one is made.
