@@ -7,7 +7,10 @@
  * transfer or account category, or under Transfers (where the bank import files a transfer whose
  * other account it could not tell), or inside one of those, is skipped (`holdsTransfers`, the rule
  * the guidance's facts use too). So is a cash withdrawal (`isCashWithdrawal`): cash taken out on a
- * regular day is not a payment to anyone.
+ * regular day is not a payment to anyone. So is an entry filed under a category that holds loans
+ * (`filedUnderLoans`): money lent to or paid back to a person is on the People page's ledger
+ * already, so a monthly repayment to a friend is never proposed as a bill. A bank loan on Loans
+ * has no such category, and its monthly payment is still found.
  *
  * The rest are grouped by payee: the beneficiary, else the description, normalised and without
  * digits, so reference and card numbers do not split one payee in many. A group is a regular
@@ -29,6 +32,7 @@
  * otherwise: a monthly payment to a person, a pharmacy co-pay, the rent. Pure, no signals and no
  * fetching.
  */
+import { isLoanCategory } from '../../../shared/dataScope'
 import { categoryLookup, effectiveKind, holdsTransfers } from '../../../shared/guidance/kinds'
 import {
   cadenceFromGapDays,
@@ -168,6 +172,16 @@ export function isCashWithdrawal(txn: DetectableTransaction): boolean {
   )
 }
 
+/**
+ * Whether an entry is filed under a category that holds loans (shared/dataScope.ts
+ * `isLoanCategory`). The scan leaves such an entry out, before the named match and here: the
+ * People page tracks it.
+ */
+export function filedUnderLoans(txn: DetectableTransaction, lookup: CategoryLookup): boolean {
+  const categoryId = Number.isInteger(txn.category_id) ? Number(txn.category_id) : null
+  return categoryId !== null && isLoanCategory(lookup(categoryId))
+}
+
 /** The category most of the charges are filed under; of two as common, the later charge's. */
 function commonCategory(charges: readonly PayeeCharge[]): number | null {
   const counts = new Map<number, number>()
@@ -204,6 +218,7 @@ export function findRecurringPayments(
   for (const txn of expenses) {
     const categoryId = Number.isInteger(txn.category_id) ? Number(txn.category_id) : null
     if (categoryId !== null && holdsTransfers(lookup(categoryId), lookup)) continue
+    if (filedUnderLoans(txn, lookup)) continue
     if (isCashWithdrawal(txn)) continue
     const payee = payeeText(txn)
     const key = payeeKey(payee)
