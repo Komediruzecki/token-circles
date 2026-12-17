@@ -26,7 +26,6 @@ import {
   savingsRatePct,
   stripZeroCents,
   topExpenseCategories,
-  TOTALS_ONLY_DAY_NOTE,
   yearTotals,
 } from '../analyticsMath'
 import type { CategoryTrendsRow, MonthlyStatsRow } from '../analyticsMath'
@@ -418,11 +417,8 @@ describe('requests', () => {
 })
 
 describe('day drill-down by profile access', () => {
-  it('shows a note and fetches nothing on a Totals only profile', () => {
-    expect(planDayDrillDown('2025-03-04', 7, true)).toEqual({
-      kind: 'note',
-      note: TOTALS_ONLY_DAY_NOTE,
-    })
+  it('fetches nothing on a Totals only profile, whose day says why with TotalsOnlyNote', () => {
+    expect(planDayDrillDown('2025-03-04', 7, true)).toEqual({ kind: 'totals-only' })
   })
 
   it('fetches the day on a full or read-only profile, with the tag when set', () => {

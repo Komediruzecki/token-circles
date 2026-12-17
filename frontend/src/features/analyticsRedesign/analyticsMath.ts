@@ -358,21 +358,19 @@ export function buildFlowLayout(input: {
   }
 }
 
-/** The note a Totals only profile sees in the day drill-down instead of entries. */
-export const TOTALS_ONLY_DAY_NOTE = 'Individual entries are hidden on a Totals only profile.'
-
-export type DayDrillDownPlan = { kind: 'note'; note: string } | { kind: 'fetch'; path: string }
+export type DayDrillDownPlan = { kind: 'totals-only' } | { kind: 'fetch'; path: string }
 
 /**
- * What clicking a heatmap day does: on a Totals only profile it shows a note and fetches nothing;
- * otherwise it asks for that day's expense entries (25 at most), filtered by the tag when set.
+ * What clicking a heatmap day does: on a Totals only profile it fetches nothing, and the day's
+ * dialog says why with TotalsOnlyNote; otherwise it asks for that day's expense entries (25 at
+ * most), filtered by the tag when set.
  */
 export function planDayDrillDown(
   date: string,
   tagId: number | null,
   totalsOnly: boolean
 ): DayDrillDownPlan {
-  if (totalsOnly) return { kind: 'note', note: TOTALS_ONLY_DAY_NOTE }
+  if (totalsOnly) return { kind: 'totals-only' }
   const tagQ = tagId !== null ? `&tag=${tagId}` : ''
   return {
     kind: 'fetch',
