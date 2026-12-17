@@ -719,6 +719,16 @@ export function openMoneyBasicsGuide(guideId: MoneyGuideId, opts?: { openDetail?
 
 // ── Persistence ──
 
+/** Bumped whenever this browser's list changes: localStorage itself is not reactive. */
+const [browserToursChanged, bumpBrowserTours] = createSignal(0)
+
+/**
+ * The tours ended in this tab, by owner, so a page's tour button goes the moment its tour ends.
+ * Signed in, the account only hears of it after a round trip, and the button would linger.
+ */
+const [endedHere, setEndedHere] = createSignal<ReadonlySet<string>>(new Set())
+const endedKey = (id: string) => `${accountStateOwner() ?? ''}:${id}`
+
 /** Signed in: the account keeps the list. Local-first, or nobody: this browser does. */
 const onTheAccount = (): boolean => isServerAccount(accountStateOwner())
 
@@ -727,6 +737,7 @@ const onTheAccount = (): boolean => isServerAccount(accountStateOwner())
  * an account uses while its own cannot be read.
  */
 function loadBrowserTours(): Record<string, boolean> {
+  browserToursChanged() // localStorage tells nobody, so a reader re-runs on this instead
   try {
     const raw: unknown = JSON.parse(localStorage.getItem(TOURS_KEY) || '{}')
     return raw !== null && typeof raw === 'object' && !Array.isArray(raw)
@@ -742,6 +753,7 @@ function markBrowserToursFinished(ids: string[]): void {
   const tours = loadBrowserTours()
   for (const id of ids) tours[id] = true
   localStorage.setItem(TOURS_KEY, JSON.stringify(tours))
+  bumpBrowserTours((n) => n + 1)
 }
 
 /**
@@ -825,6 +837,24 @@ function markToursFinished(ids: string[]): void {
 export function isTourCompleted(tourId: string): boolean {
   const tours = loadCompletedTours()
   return tours[tourId] || false
+}
+
+/** The tour made for `page` (a route like 'accounts'), if it has one. */
+export function pageTourFor(page: string): SpotlightTour | undefined {
+  return SPOTLIGHT_TOURS.find((tour) => tour.page === page)
+}
+
+/**
+ * Whether `page`'s header offers its tour: it has one, and it has not been taken, finished or
+ * ended early, here or (signed in) on any device. Reactive. Signed in, nothing is offered until
+ * the account's list has been read, so a tour taken elsewhere never flashes up first.
+ */
+export function pageTourOffered(page: string): boolean {
+  const tour = pageTourFor(page)
+  if (!tour) return false
+  if (endedHere().has(endedKey(tour.id))) return false
+  if (onTheAccount() && accountState() === null) return false
+  return !isTourCompleted(tour.id)
 }
 
 export function getCompletedCount(): number {
@@ -1003,8 +1033,11 @@ export function skipCurrentSpotlightStep(extraSkipped?: ReadonlySet<number>) {
 export function endSpotlight() {
   const tourId = activeTourId()
   // The full tour finishes every individual tour.
-  if (tourId === 'full') markToursFinished(SPOTLIGHT_TOURS.map((tour) => tour.id))
-  else if (tourId) markToursFinished([tourId])
+  const ended = tourId === 'full' ? SPOTLIGHT_TOURS.map((tour) => tour.id) : tourId ? [tourId] : []
+  if (ended.length > 0) {
+    markToursFinished(ended)
+    setEndedHere((set) => new Set([...set, ...ended.map(endedKey)]))
+  }
 
   setSpotlightActive(false)
   setSpotlightStep(0)
@@ -1015,8 +1048,10 @@ export function endSpotlight() {
 }
 
 export function resetAllTours() {
+  setEndedHere(new Set<string>())
   if (!onTheAccount()) {
     localStorage.removeItem(TOURS_KEY)
+    bumpBrowserTours((n) => n + 1)
     return
   }
   toursWrite = toursWrite.then(async () => {
@@ -1025,6 +1060,7 @@ export function resetAllTours() {
     const state = await readAccountState()
     if (state?.tours === UNREADABLE) {
       localStorage.removeItem(TOURS_KEY)
+      bumpBrowserTours((n) => n + 1)
       return
     }
     // A plain write only adds, so the reset says so. The empty list is stored, not deleted: an

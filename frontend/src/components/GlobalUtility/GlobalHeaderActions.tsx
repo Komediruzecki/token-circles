@@ -8,6 +8,10 @@
  *   pages), and yields automatically to RailStrip on phones when the global host is mounted.
  * - `variant="fallback"`: renders a slim top-right desktop utility bar on pages whose own header
  *   does not embed `variant="header"`.
+ *
+ * Every variant leads with the page's tour button while that page's tour has not been taken:
+ * one tap starts it, and once it is finished or ended early the button is gone for that page until
+ * Settings, About, Show page tours again.
  */
 import { onCleanup, onMount, Show } from 'solid-js'
 import { useAppState } from '../../core/appStore'
@@ -19,6 +23,12 @@ import {
   registerInlineUtilityPage,
   toggleGlobalUtilityPanel,
 } from '../../core/globalUtilityStore'
+import {
+  loadAccountTours,
+  pageTourFor,
+  pageTourOffered,
+  startTour,
+} from '../../core/spotlightStore'
 import { railMode } from '../OrbitRail/railState'
 import styles from './GlobalHeaderActions.module.css'
 import type { GlobalUtilityPanelKind } from '../../core/globalUtilityStore'
@@ -41,7 +51,12 @@ export function GlobalHeaderActions(props: GlobalHeaderActionsProps) {
   const state = useAppState()
   const variant = () => props.variant ?? 'header'
 
+  /** The page whose tour this offers: the page it sits in, or the one on screen. */
+  const tourPage = () => props.page ?? state.page
+
   onMount(() => {
+    // Signed in, the tours taken live on the account; read them so the button knows.
+    void loadAccountTours()
     if (variant() === 'header' && props.page) {
       const unregister = registerInlineUtilityPage(props.page)
       onCleanup(unregister)
@@ -103,6 +118,42 @@ export function GlobalHeaderActions(props: GlobalHeaderActionsProps) {
     const activeClass = isStrip ? styles.stripBtnActive : styles.iconBtnActive
     return (
       <div class={isStrip ? styles.stripActions : styles.actions}>
+        <Show when={pageTourOffered(tourPage())}>
+          <button
+            type="button"
+            class={isStrip ? `${btnClass} ${styles.stripTourBtn}` : btnClass}
+            aria-label="Tour this page"
+            title={`Tour this page: ${pageTourFor(tourPage())?.label ?? ''}`}
+            data-read-only-ok=""
+            data-test-id="page-tour-btn"
+            onClick={() => {
+              const tour = pageTourFor(tourPage())
+              if (tour) startTour(tour.id)
+            }}
+          >
+            {/*
+              A compass, and no dot: Activity's unread dot sits right beside it, and two dots
+              read as two alerts. The button only shows until the tour is taken, which says new.
+            */}
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+              <circle
+                cx="12"
+                cy="12"
+                r="8.5"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+              />
+              <path
+                d="M15.2 8.8l-1.9 4.5-4.5 1.9 1.9-4.5z"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.6"
+                stroke-linejoin="round"
+              />
+            </svg>
+          </button>
+        </Show>
         <button
           ref={(el) => {
             props.searchRef?.(el)
