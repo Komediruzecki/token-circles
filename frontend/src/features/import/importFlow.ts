@@ -782,6 +782,9 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
   // other rows do, one for one. Null until the first answer for this preview.
   const [newRowIndices, setNewRowIndices] = createSignal<number[]>([])
   const [newRowCount, setNewRowCount] = createSignal<number | null>(null)
+  // The last count could not be had (its dry run failed or did not say which rows it inserts):
+  // the button still imports the ticked rows, and says so without a number it does not have.
+  const [newRowsUnknown, setNewRowsUnknown] = createSignal(false)
   // The rows sent would still be linked into transfers, book pending ones or wait at a balance
   // check, so an import with no new rows still changes something.
   const [sendOtherChanges, setSendOtherChanges] = createSignal(false)
@@ -2616,6 +2619,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
     countedKey = null
     setNewRowIndices([])
     setNewRowCount(null)
+    setNewRowsUnknown(false)
     setSendOtherChanges(false)
     setCountingNewRows(false)
   }
@@ -2637,6 +2641,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
     const { sent } = rowsToSend('selected')
     let indices: number[] = []
     let others = false
+    let unknown = false
     if (sent.length > 0) {
       try {
         // The URL flag as well as the body's: see fetchDryRunPreview.
@@ -2647,9 +2652,8 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
         })
         const data = res.ok ? await res.json() : null
         if (asked !== newRowsAsked) return
-        const inserted: unknown[] = Array.isArray(data?.imported_indices)
-          ? data.imported_indices
-          : []
+        unknown = !Array.isArray(data?.imported_indices)
+        const inserted: unknown[] = unknown ? [] : data.imported_indices
         indices = inserted
           .filter((i): i is number => typeof i === 'number' && i >= 0 && i < sent.length)
           .map((i) => sent[i])
@@ -2659,12 +2663,15 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
         others = linked + booked + waiting > 0
       } catch {
         if (asked !== newRowsAsked) return
+        unknown = true
       }
     }
     if (asked !== newRowsAsked) return
-    countedKey = key
+    // A failed count is asked again when the rows sent change, even back to these.
+    countedKey = unknown ? null : key
     setNewRowIndices(indices)
-    setNewRowCount(indices.length)
+    setNewRowCount(unknown ? null : indices.length)
+    setNewRowsUnknown(unknown)
     setSendOtherChanges(others)
     setCountingNewRows(false)
   }
@@ -2673,6 +2680,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
   const importAction = () =>
     importActionOf({
       newRows: newRowCount(),
+      countFailed: newRowsUnknown(),
       otherChanges: sendOtherChanges(),
       // The preview being asked again (Recalculate, a finding's action) is a recount too.
       counting: countingNewRows() || !previewSettled(),
