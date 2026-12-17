@@ -90,74 +90,181 @@
   outline-offset: 2px;
 }
 
-/* Header-integrated mobile strip (lives inside RailStrip beside the hamburger button) */
+/* Header-integrated mobile strip (lives inside RailStrip beside the hamburger button). One
+   "Example data" button, a 44 px target around a slim pill, opens a panel under the strip. */
 .stripBanner {
+  position: relative;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 6px;
   flex: 1 1 auto;
   min-width: 0;
   height: 100%;
   box-sizing: border-box;
 }
 
-.stripCopy {
-  display: flex;
+.stripToggle {
+  display: inline-flex;
   align-items: center;
-  gap: 6px;
+  min-width: 44px;
+  max-width: 100%;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.stripToggle:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+  border-radius: 10px;
+}
+
+.stripPill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   min-width: 0;
-  flex: 1 1 auto;
-  transition: opacity var(--motion-fast, 120ms) var(--ease-standard, ease);
+  height: 28px;
+  box-sizing: border-box;
+  padding: 0 10px 0 9px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--card-bg);
+}
+
+.stripToggle:hover .stripPill,
+.stripToggle[aria-expanded='true'] .stripPill {
+  border-color: var(--primary);
+}
+
+/* Newer example data is ready: the dot turns to the warning colour. */
+.stripToggle[data-stale] .dot {
+  background: var(--warning, #d97706);
 }
 
 .stripText {
-  margin: 0;
   font-size: 12px;
   font-weight: 500;
-  line-height: 1.2;
-  color: var(--text-secondary);
+  line-height: 1;
+  color: var(--text);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
+
+/* While the scrolled page title holds the left side, the button keeps only its dot. */
 .stripCompact {
-  justify-content: flex-end;
+  flex: none;
 }
 
-.stripCompact .stripCopy {
+.stripCompact .stripText {
   display: none;
 }
 
-.stripCta {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
+.stripCompact .stripToggle {
   justify-content: center;
-  height: 26px;
-  padding: 0 10px;
-  border: 1px solid var(--primary);
+  width: 44px;
+}
+
+.stripCompact .stripPill {
+  padding: 0 8px;
+}
+
+.panel {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 96;
+  display: grid;
+  gap: 10px;
+  width: min(300px, calc(100vw - 76px));
+  box-sizing: border-box;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius, 12px);
+  background: var(--card-bg);
+  color: var(--text);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 18%);
+}
+
+.panelText {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--text-secondary);
+}
+
+.panelCta,
+.panelSecondary {
+  min-height: 44px;
+  padding: 0 14px;
   border-radius: 999px;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.panelCta {
+  border: 1px solid var(--primary);
   background: var(--primary);
   color: var(--on-primary);
+}
+
+.panelSecondary {
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text);
+}
+
+.panelCta:focus-visible,
+.panelSecondary:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.panelSecondary:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+/* The bar's two buttons: Refresh example data (when newer data is ready) and Create account. */
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+
+.secondary {
+  flex: none;
+  height: 28px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text);
   font-family: inherit;
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 600;
-  line-height: 1;
   white-space: nowrap;
   cursor: pointer;
-  transition:
-    background 0.15s ease,
-    border-color 0.15s ease;
 }
 
-.stripCta:hover {
-  background: var(--primary-hover);
-  border-color: var(--primary-hover);
+.secondary:hover {
+  border-color: var(--primary);
 }
 
-.stripCta:focus-visible {
+.secondary:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+.secondary:focus-visible {
   outline: 2px solid var(--primary);
   outline-offset: 2px;
 }
@@ -180,21 +287,9 @@
   }
 }
 
-@media (max-width: 390px) {
-  .stripBanner {
-    gap: 4px;
-  }
-
-  .stripCta {
-    padding: 0 8px;
-    font-size: 11px;
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .cta,
-  .stripCta,
-  .stripCopy {
+  .secondary {
     transition: none;
   }
 }

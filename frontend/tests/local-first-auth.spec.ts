@@ -175,20 +175,25 @@ for (const vp of [
 
       await page.goto(`${E2E_BASE}/#dashboard`, { waitUntil: 'domcontentloaded' })
       const banner = page.getByTestId('example-data-banner')
-      const cta = page.getByTestId('example-data-cta')
+      const toggleData = page.getByTestId('example-data-toggle')
       const toggle = page.getByRole('button', { name: 'Toggle sidebar' })
 
       await expect(banner).toBeVisible({ timeout: 60_000 })
       await expect(banner).toHaveAttribute('data-placement', 'header-strip')
-      await expect(banner).toContainText('Showing example data')
+      // The whole label shows: "Example data", not cut short.
+      await expect(toggleData).toHaveText('Example data')
+      const clipped = await toggleData.evaluate((el) =>
+        [el, ...el.querySelectorAll('span')].some((node) => node.scrollWidth > node.clientWidth + 1)
+      )
+      expect(clipped, 'the Example data label is not clipped').toBe(false)
 
-      const [bannerBox, ctaBox, toggleBox] = await Promise.all([
+      const [bannerBox, buttonBox, toggleBox] = await Promise.all([
         banner.boundingBox(),
-        cta.boundingBox(),
+        toggleData.boundingBox(),
         toggle.boundingBox(),
       ])
       expect(bannerBox).not.toBeNull()
-      expect(ctaBox).not.toBeNull()
+      expect(buttonBox).not.toBeNull()
       expect(toggleBox).not.toBeNull()
 
       // Sits in the exact same top row right of the hamburger button without overlapping it.
@@ -202,14 +207,26 @@ for (const vp of [
         bannerBox!.y + bannerBox!.height,
         'banner stays inside the 44 px top strip'
       ).toBeLessThanOrEqual(toggleBox!.y + toggleBox!.height + 1)
-      expect(ctaBox!.height, 'Create account pill stays compact').toBeLessThanOrEqual(32)
+      expect(buttonBox!.height, 'Example data is a 44 px target').toBeGreaterThanOrEqual(44)
       expect(bannerBox!.x + bannerBox!.width, 'banner fits viewport width').toBeLessThanOrEqual(
         vp.width + 1
       )
+
+      // Its panel holds Create account, a 44 px button, inside the screen.
+      await toggleData.click()
+      const panel = page.getByTestId('example-data-panel')
+      await expect(panel).toBeVisible()
+      const cta = panel.getByTestId('example-data-cta')
+      await expect(cta).toHaveText('Create account')
+      const [panelBox, ctaBox] = await Promise.all([panel.boundingBox(), cta.boundingBox()])
+      expect(ctaBox!.height).toBeGreaterThanOrEqual(44)
+      expect(panelBox!.x + panelBox!.width).toBeLessThanOrEqual(vp.width)
       const overflow = await page.evaluate(
         () => document.documentElement.scrollWidth - window.innerWidth
       )
       expect(overflow, 'zero sideways overflow').toBeLessThanOrEqual(0)
+      await page.keyboard.press('Escape')
+      await expect(panel).toHaveCount(0)
     })
   })
 }
