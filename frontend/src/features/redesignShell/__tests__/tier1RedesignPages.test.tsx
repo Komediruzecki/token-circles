@@ -239,7 +239,9 @@ describe('Tier-1 non-Dashboard redesigned pages', () => {
     await vi.waitFor(() => {
       expect(mockApiPost).toHaveBeenCalledWith(
         '/api/budgets/allocate?month=2026-12',
-        expect.objectContaining({ category_id: 10, amount: 1550 })
+        expect.objectContaining({ category_id: 10, amount: 1550 }),
+        // The row's own profile: this answer names none, so the active profile's.
+        { profileId: null }
       )
     })
 

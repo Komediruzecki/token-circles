@@ -390,7 +390,9 @@ describe.each(SURFACES.filter((s) => s.edit))('editing on $page', (surface) => {
         color: swatch.title,
       })
     })
-    expect(put).toHaveBeenCalledWith('/api/categories/2', expect.objectContaining({ name }))
+    expect(put).toHaveBeenCalledWith('/api/categories/2', expect.objectContaining({ name }), {
+      profileId: 1,
+    })
     await vi.waitFor(() => {
       expect(dialogOpen()).toBe(false)
     })

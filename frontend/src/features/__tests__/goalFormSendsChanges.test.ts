@@ -15,6 +15,7 @@ import { createGoalForm } from '../goalForm'
 
 const goal = {
   id: 4,
+  profile_id: 3,
   name: 'New bike',
   target_amount: 900,
   monthly_contribution: 75,
@@ -33,7 +34,12 @@ describe('createGoalForm edit', () => {
     form.open(goal)
     form.set('target_amount', '1100')
     await form.submit()
-    expect(mockApiPut).toHaveBeenCalledWith('/api/savings-goals/4', { target_amount: 1100 })
+    // To the goal's own profile, which a household view need not have active.
+    expect(mockApiPut).toHaveBeenCalledWith(
+      '/api/savings-goals/4',
+      { target_amount: 1100 },
+      { profileId: 3 }
+    )
   })
 
   it('sends no request when nothing changed', async () => {
