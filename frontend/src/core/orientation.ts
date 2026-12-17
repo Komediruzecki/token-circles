@@ -45,8 +45,11 @@ export interface OrientationSource {
   /** Which month each is for, so one that lapsed does not count (achievements/budgets.ts). */
   budgets: BudgetRow[]
   bills: Array<ExistingBillLike & { category_id?: number | null }>
-  /** Whole rows: the scan reads the type and the kind of what charges are filed under. */
-  categories: Array<{ id: number; name: string } & KindedCategory>
+  /**
+   * Whole rows: the scan reads the type and the kind of what charges are filed under, and the
+   * sums of money which are excluded from totals.
+   */
+  categories: Array<{ id: number; name: string; exclude_from_totals?: unknown } & KindedCategory>
   loans: unknown[]
   /** Null, or left out, when they could not be read. */
   accounts?: readonly FactsAccount[] | null
@@ -98,7 +101,7 @@ export function orientationFacts(source: OrientationSource, nowMs: number): Orie
             ...(notCounting === undefined ? {} : { notCounting }),
           }
         : null,
-    heavyMonth: monthInTheRed(lastMonth) === null ? null : last,
+    heavyMonth: monthInTheRed(lastMonth, source.categories) === null ? null : last,
     loans: source.loans.length,
     cushionMonths: cushion.months,
     cushionAgainst: cushion.against,

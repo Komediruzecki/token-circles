@@ -3,10 +3,12 @@
  * Progress page's advice (advice.ts) and for any other place that tells a person what to look at
  * next, so the two can never disagree about a number.
  */
+import { countedInTotals } from '../../../../shared/dataScope'
 import { flowsOf } from '../../../../shared/guidance/flows'
 import { categoryLookup, isCatchAllCategory } from '../../../../shared/guidance/kinds'
 import { budgetsForMonth } from './budgets'
 import { baseAmount } from './evaluate'
+import type { TotalsCategory } from '../../../../shared/dataScope'
 import type { KindedCategory } from '../../../../shared/guidance/kinds'
 import type { BudgetRow } from './budgets'
 import type { Tx } from './evaluate'
@@ -26,12 +28,17 @@ const IN_THE_RED_MIN_ENTRIES = 3
 
 /**
  * A month that spent more than it earned: what came in and what went out, or null. What came in
- * is income less deductions, and what went out is expenses (shared/guidance/flows.ts). A month of
- * fewer than three entries says too little to judge.
+ * is income less deductions, and what went out is expenses (shared/guidance/flows.ts), neither
+ * counting an entry under a category the Dashboard leaves out of its totals, such as money lent to
+ * or borrowed from people (shared/dataScope.ts `countedInTotals`). A month of fewer than three
+ * entries says too little to judge.
  */
-export function monthInTheRed(list: Tx[] | undefined): { income: number; out: number } | null {
+export function monthInTheRed(
+  list: Tx[] | undefined,
+  categories: readonly TotalsCategory[] = []
+): { income: number; out: number } | null {
   if (!list || list.length < IN_THE_RED_MIN_ENTRIES) return null
-  const { income, spending } = flowsOf(list, baseAmount)
+  const { income, spending } = flowsOf(countedInTotals(list, categories), baseAmount)
   return spending > income ? { income, out: spending } : null
 }
 
@@ -45,14 +52,15 @@ export function monthInTheRed(list: Tx[] | undefined): { income: number; out: nu
  * A catch-all such as Other is never the one (`isCatchAllCategory`, the circles' rule: by its name,
  * and only while nothing gives it a kind): a budget for what no other category holds says nothing
  * about where the money goes. When one spent more than the category named, `notCounting` is its
- * id, so the words can say it was left out.
+ * id, so the words can say it was left out. Nor is a category excluded from totals, such as one
+ * that holds loans: money lent to a friend is not spending (shared/dataScope.ts).
  */
 export function biggestUnbudgeted(
   list: Tx[],
   month: string,
   budgets: BudgetRow[],
   bills: Array<{ category_id?: number | null }>,
-  categories: ReadonlyArray<KindedCategory & { id: number; name: string }>
+  categories: ReadonlyArray<KindedCategory & TotalsCategory & { id: number; name: string }>
 ): { categoryId: number; spent: number; notCounting?: number } | null {
   const budgeted = new Set(budgetsForMonth(budgets, month).map((b) => b.category_id))
   const billed = new Set(
@@ -61,7 +69,7 @@ export function biggestUnbudgeted(
   const lookup = categoryLookup(categories)
   const catchAll = new Set(categories.filter((c) => isCatchAllCategory(c, lookup)).map((c) => c.id))
   const spent = new Map<number, number>()
-  for (const t of list) {
+  for (const t of countedInTotals(list, categories)) {
     if (t.type !== 'expense' || t.category_id === null) continue
     if (budgeted.has(t.category_id) || billed.has(t.category_id)) continue
     spent.set(t.category_id, (spent.get(t.category_id) ?? 0) + baseAmount(t))

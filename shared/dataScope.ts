@@ -39,9 +39,65 @@ export function parseIncludeExcluded(raw: string | null | undefined): boolean {
 
 /** Whether a category row is flagged as excluded from totals. */
 export function isExcludedCategory(
-  cat: { exclude_from_totals?: boolean | number | null } | null | undefined
+  cat: { exclude_from_totals?: unknown } | null | undefined
 ): boolean {
   return Boolean(cat?.exclude_from_totals);
+}
+
+/**
+ * Whether a category holds loans: its rows are money lent to or borrowed from people, which the
+ * People page's ledger tracks. Such a category is always excluded from totals as well
+ * (categorySchema.ts keeps `exclude_from_totals` on while `holds_loans` is, and every write path
+ * stores both), so `countedInTotals` already leaves its rows out of income and spending.
+ */
+export function isLoanCategory(cat: { holds_loans?: unknown } | null | undefined): boolean {
+  return Boolean(cat?.holds_loans);
+}
+
+/** A category as the totals read it: its id and its flag, as either runtime stores them. */
+export interface TotalsCategory {
+  id?: unknown;
+  exclude_from_totals?: unknown;
+}
+
+/** The ids of the categories excluded from totals. */
+export function excludedCategoryIds(cats: readonly TotalsCategory[]): Set<number> {
+  const ids = new Set<number>();
+  for (const cat of cats) {
+    const id = Number(cat.id);
+    if (Number.isInteger(id) && isExcludedCategory(cat)) ids.add(id);
+  }
+  return ids;
+}
+
+/**
+ * The rows that count in totals: those filed under no category, or under one not in
+ * `excludedIds`. All of them when `includeExcluded` is true.
+ */
+export function filterExcludedTransactions<T extends { category_id?: number | null }>(
+  txns: readonly T[],
+  excludedIds: ReadonlySet<number>,
+  includeExcluded: boolean
+): T[] {
+  if (includeExcluded || excludedIds.size === 0) return [...txns];
+  return txns.filter(
+    (t) => t.category_id === null || t.category_id === undefined || !excludedIds.has(t.category_id)
+  );
+}
+
+/**
+ * The entries that count in income and spending, as the Dashboard and Spending totals count them:
+ * none filed under a category excluded from totals. Every loan category is one, so money lent to
+ * or borrowed from people is never income or spending. The Worker applies the same rule in SQL
+ * (`excludeCategorySql`); this is the local-first Dashboard's filter, and what the badges, the
+ * advice, the year in review, the prints and the circles sum their money over. Counts of entries
+ * (tracked months, the volume badges) read every entry, these included.
+ */
+export function countedInTotals<T extends { category_id?: number | null }>(
+  entries: readonly T[],
+  categories: readonly TotalsCategory[]
+): T[] {
+  return filterExcludedTransactions(entries, excludedCategoryIds(categories), false);
 }
 
 const round2 = (n: number): number => Math.round(n * 100) / 100;

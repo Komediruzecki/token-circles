@@ -13,12 +13,14 @@
  * `shelfView` is what the Prints section on Progress draws from: each print's months as seal
  * shares (shared/prints/shares.ts) and never an amount, so nothing past this module holds one.
  */
+import { countedInTotals } from '../../../../shared/dataScope'
 import { flowsOf, savedOf } from '../../../../shared/guidance/flows'
 import { SEAL_SLOTS } from '../../../../shared/prints/seal'
 import { sealShares } from '../../../../shared/prints/shares'
 import { baseAmount } from '../achievements/evaluate'
 import { addMonths } from '../achievements/months'
 import { shelfOf, slotMonth } from './windows'
+import type { TotalsCategory } from '../../../../shared/dataScope'
 import type { SealSlot } from '../../../../shared/prints/seal'
 import type { MonthMoney } from '../../../../shared/prints/shares'
 import type { Tx } from '../achievements/evaluate'
@@ -52,33 +54,47 @@ export interface ShelfView {
 
 export interface ShelfInput {
   /** The active profile's entries (the badges' snapshot). Only these fields are read. */
-  transactions: Array<Pick<Tx, 'date' | 'type' | 'amount' | 'amount_local'>>
+  transactions: Array<
+    Pick<Tx, 'date' | 'type' | 'amount' | 'amount_local'> & Partial<Pick<Tx, 'category_id'>>
+  >
   /** The tracked months the badges read (`evaluation.trackedMonths`). */
   trackedMonths: Iterable<string>
   /** YYYY-MM-DD, the snapshot's "today". */
   today: string
+  /**
+   * The profile's categories. An entry under one the Dashboard leaves out of its totals, such as
+   * money lent to or borrowed from people, draws no petal and moves no band
+   * (shared/dataScope.ts `countedInTotals`).
+   */
+  categories?: readonly TotalsCategory[]
 }
 
 const MONTH_RE = /^\d{4}-\d{2}/
 
 /**
  * The shelf as Progress shows it. Each month is summed once, in the base currency, as the badges
- * sum it (`baseAmount`, `flowsOf`): what it spent, and income less spending. `sealShares` turns a
- * print's twelve into shares of its own heaviest month, and only the shares go on.
+ * sum it (`baseAmount`, `flowsOf`, over the entries the totals count): what it spent, and income
+ * less spending. `sealShares` turns a print's twelve into shares of its own heaviest month, and
+ * only the shares go on.
  */
 export function shelfView(input: ShelfInput): ShelfView {
   const tracked = new Set(input.trackedMonths)
   const shelf = shelfOf(tracked)
-  const byMonth = new Map<string, ShelfInput['transactions']>()
-  for (const t of input.transactions) {
-    if (!MONTH_RE.test(t.date)) continue
-    const month = t.date.slice(0, 7)
-    const list = byMonth.get(month)
-    if (list) list.push(t)
-    else byMonth.set(month, [t])
+  const byMonthOf = (entries: readonly ShelfInput['transactions'][number][]) => {
+    const byMonth = new Map<string, ShelfInput['transactions']>()
+    for (const t of entries) {
+      if (!MONTH_RE.test(t.date)) continue
+      const month = t.date.slice(0, 7)
+      const list = byMonth.get(month)
+      if (list) list.push(t)
+      else byMonth.set(month, [t])
+    }
+    return byMonth
   }
+  const byMonth = byMonthOf(input.transactions)
+  const countedByMonth = byMonthOf(countedInTotals(input.transactions, input.categories ?? []))
   const money = (month: string): MonthMoney => {
-    const flows = flowsOf(byMonth.get(month) ?? [], baseAmount)
+    const flows = flowsOf(countedByMonth.get(month) ?? [], baseAmount)
     return { spent: flows.spending, kept: savedOf(flows) }
   }
   const view = (w: PrintWindow): PrintView => {

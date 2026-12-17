@@ -3,6 +3,7 @@
  * the page renders it and the tests pin it. Every card names the figure it was built from and
  * points at the page that shows it; none of it is computed anywhere but on this device.
  */
+import { countedInTotals } from '../../../../shared/dataScope'
 import { formatDate } from '../../../../shared/dateFormat'
 import { isTrackedMonth, TRACKED_MONTH_MIN_TRANSACTIONS } from '../../../../shared/trackedMonths'
 import { budgetsForMonth } from './budgets'
@@ -59,7 +60,7 @@ export const ADVICE_CIRCLES: Readonly<Record<AdviceKind, CircleNumber>> = {
 type Advice = Omit<AdviceCard, 'circle'>
 
 export interface AdviceInput extends EvaluateInput {
-  categories: Array<{ id: number; name: string }>
+  categories: Array<{ id: number; name: string; exclude_from_totals?: unknown }>
   /** Recurring charges already known, so a detected one is not advised twice. */
   bills: Array<{ category_id?: number | null; amount?: number; name?: string }>
   dismissed: string[]
@@ -98,8 +99,9 @@ function budgetDrift(input: AdviceInput, byMonth: Map<string, Tx[]>): Advice[] {
     // also works out a budget with rollover (effective_budget, shared/budgetRollover.ts), but no
     // page shows it, so advice judged by it would call a category fine that Budgets shows as over.
     if (b.amount <= 0) continue
+    // As Budgets reads it: a category excluded from totals spends nothing against its budget.
     const spent = sumTypes(
-      list.filter((t) => t.category_id === b.category_id),
+      countedInTotals(list, input.categories).filter((t) => t.category_id === b.category_id),
       ['expense']
     )
     if (spent === 0) continue
@@ -164,7 +166,7 @@ function monthsBetween(from: string, to: string): number {
 
 function inTheRed(input: AdviceInput, byMonth: Map<string, Tx[]>): Advice[] {
   const last = addMonths(monthOf(input.today), -1)
-  const red = monthInTheRed(byMonth.get(last))
+  const red = monthInTheRed(byMonth.get(last), input.categories)
   if (!red) return []
   const { income, out } = red
   const money = input.money ?? round

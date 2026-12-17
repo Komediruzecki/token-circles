@@ -169,6 +169,23 @@ describe('achievementsStore.refreshAchievements', () => {
     expect(snapshot()!.today).toMatch(/^\d{4}-\d{2}-\d{2}$/)
   })
 
+  it('hands the categories to the badges, so money lent to a friend is not spending', async () => {
+    // Each month keeps 800 of its pay, and lends a friend 1,500 under a loan category.
+    const lending = (m: string) => [
+      { date: `${m}-01`, type: 'income', amount: 2000, category_id: 9 },
+      { date: `${m}-05`, type: 'expense', amount: 1200, category_id: 1 },
+      { date: `${m}-20`, type: 'expense', amount: 1500, category_id: 20 },
+    ]
+    calls.categories = [
+      { id: 1, name: 'Food', exclude_from_totals: 0, holds_loans: 0 },
+      { id: 9, name: 'Salary', exclude_from_totals: 0, holds_loans: 0 },
+      { id: 20, name: 'Lent out', exclude_from_totals: 1, holds_loans: 1 },
+    ]
+    calls.transactions = [monthsAgo(3), monthsAgo(2), monthsAgo(1)].flatMap(lending)
+    await refreshAchievements()
+    expect(unlocks().map((u) => u.id)).toContain('saver-x3')
+  })
+
   it('dates the snapshot with the person’s today, not the UTC one', async () => {
     // 00:30 on 8 October in Zagreb; UTC is still on the 7th.
     const hostZone = process.env.TZ

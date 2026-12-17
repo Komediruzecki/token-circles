@@ -10,8 +10,10 @@
  * - **Spending** is expenses and **income** is income less deductions (flows.ts), a month on
  *   average over the window, in the base currency. An expense filed under a category that holds
  *   transfers (kinds.ts `holdsTransfers`) is money moved, not spent, and counts nowhere here: not
- *   as spending, not as needed (guidance.md 3.1, "transfers excluded"). **Own income** leaves out
- *   the categories the person marks as support they expect to stop.
+ *   as spending, not as needed (guidance.md 3.1, "transfers excluded"). Nor does income or an
+ *   expense under a category excluded from totals, as on the Dashboard: every loan category is
+ *   one, so money lent to or borrowed from people is neither (shared/dataScope.ts). **Own
+ *   income** leaves out the categories the person marks as support they expect to stop.
  * - **Essential spending** is spending in the categories needed every month (kinds.ts
  *   `essentialOf`: the person's choice, else the kind, else needed). Spending with no category,
  *   or under a category the profile no longer has, counts as needed too: like a category with no
@@ -39,6 +41,7 @@
  */
 import { storedAccountType } from '../accountSchema';
 import { addCalendarMonths, addDays } from '../calendarMonths';
+import { excludedCategoryIds } from '../dataScope';
 import { amortize, loanStatus, rateStretches } from '../loanSchedule';
 import { nextPaymentMonth } from '../loanScenarios';
 import { DEFAULT_SETTINGS, MIN_MONTHS_FOR_AVERAGES } from '../retirementSettings';
@@ -457,7 +460,12 @@ interface WindowSums {
   transfers: Map<string, number[]>;
 }
 
-/** The window's money, added up, without the expenses that only moved money (`holdsTransfers`). */
+/**
+ * The window's money, added up, without the expenses that only moved money (`holdsTransfers`), and
+ * without the income and expenses the Dashboard leaves out of its totals: those under a category
+ * excluded from totals, as every loan category is (shared/dataScope.ts `countedInTotals`).
+ * Transfers are kept: they are in no total, and the card and loan payments below read them.
+ */
 function sumWindow(
   input: Pick<GuidanceInput, 'transactions' | 'categories' | 'answers'>,
   months: readonly string[]
@@ -475,8 +483,11 @@ function sumWindow(
     }
     return holds;
   };
+  const excluded = excludedCategoryIds(input.categories);
+  const outOfTotals = (entry: FactsEntry): boolean =>
+    entry.type !== 'transfer' && isId(entry.category_id) && excluded.has(entry.category_id);
   const entries = input.transactions.filter(
-    (entry) => inWindow.has(monthOf(entry.date)) && !moved(entry)
+    (entry) => inWindow.has(monthOf(entry.date)) && !moved(entry) && !outOfTotals(entry)
   );
   const amount = (entry: FactsEntry) => baseAmount(entry);
   const flows = flowsOf(entries, amount);
