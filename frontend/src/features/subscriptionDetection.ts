@@ -13,6 +13,7 @@
  * only accepted with a stable, recurring amount.
  */
 
+import { categoryLookup } from '../../../shared/guidance/kinds'
 import { localToday } from '../utils/period'
 import {
   cadenceFromGapDays,
@@ -29,7 +30,13 @@ import {
   pickAmountCluster,
   sameAmount,
 } from './chargePatterns'
-import { findRecurringPayments, payeeKey, payeeName, payeeText } from './recurringPayments'
+import {
+  filedUnderLoans,
+  findRecurringPayments,
+  payeeKey,
+  payeeName,
+  payeeText,
+} from './recurringPayments'
 import { BRANDS, SHARED_WORDS } from './subscriptionBrands'
 import { CATALOG_ITEMS } from './subscriptionCatalog'
 import type { BillType } from '../../../shared/billSchema'
@@ -491,10 +498,13 @@ export function detectSubscriptions(
   const groups = new Map<string, MatchGroup>()
   // The expenses no name matched: the finder's to read.
   const leftovers: DetectableTransaction[] = []
+  const lookup = categoryLookup(opts.categories ?? [])
 
   for (const txn of transactions) {
     if (!txn.date || !Number.isFinite(txn.amount) || txn.amount === 0) continue
     if (!isExpense(txn)) continue
+    // Money lent to or paid back to a person is on the People page already, whatever it says.
+    if (filedUnderLoans(txn, lookup)) continue
     const text = merchantText(txn)
     if (!text.trim()) continue
     const match = matchMerchant(text)

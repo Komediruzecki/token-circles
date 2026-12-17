@@ -229,6 +229,8 @@ export interface KindedCategory {
   kind?: unknown;
   essential?: unknown;
   parent_id?: unknown;
+  /** Its rows are money lent or borrowed, on the People ledger (dataScope.ts `isLoanCategory`). */
+  holds_loans?: unknown;
 }
 
 /** The category with that id, for a category's parent. */
