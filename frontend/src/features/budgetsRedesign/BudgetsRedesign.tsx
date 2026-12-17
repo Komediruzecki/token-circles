@@ -548,6 +548,23 @@ export default function BudgetsRedesign() {
   // Budget Orbit SVG geometry (matches verified R2 prototype: rOut=104, rIn=82)
   const ORBIT_W = 352
   const ORBIT_H = 280
+  // The orbit scales down with its card (352 units shown at 280 to 352 px), so its small text is
+  // set in units that draw at 12 px or more on screen whatever the drawn width.
+  const [orbitTextPx, setOrbitTextPx] = createSignal(12)
+  let orbitObserver: ResizeObserver | undefined
+  const observeOrbit = (el: SVGSVGElement) => {
+    orbitObserver?.disconnect()
+    const read = () => {
+      const w = el.getBoundingClientRect().width
+      if (w > 0) setOrbitTextPx(Math.max(12, Math.ceil((12 * ORBIT_W * 10) / w) / 10))
+    }
+    read()
+    if (typeof ResizeObserver !== 'undefined') {
+      orbitObserver = new ResizeObserver(read)
+      orbitObserver.observe(el)
+    }
+  }
+  onCleanup(() => orbitObserver?.disconnect())
   const CX = ORBIT_W / 2
   const CY = ORBIT_H / 2
   const R_OUT = 104
@@ -1020,7 +1037,9 @@ export default function BudgetsRedesign() {
                         testId="budgets-orbit-chart"
                       >
                         <svg
+                          ref={observeOrbit}
                           class={styles.orbitSvg}
+                          style={{ '--orbit-text': `${orbitTextPx()}px` }}
                           viewBox={`0 0 ${ORBIT_W} ${ORBIT_H}`}
                           role="img"
                           aria-label={`${orbitStats().topText} ${orbitStats().subText}, ${orbitStats().spentPhrase} on day ${monthParts().day} of ${monthParts().daysInMonth}`}
