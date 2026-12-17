@@ -3533,5 +3533,12 @@ async function writeExamplePlan(
       value: JSON.stringify({ monthly_expenses: plan.monthlyExpenses, profile_id: profileId }),
     })
   )
+  // The Retirement page's plan, stored as the page saves it (handlers/calculators.ts).
+  writes.push(
+    t.objectStore('settings').put({
+      key: `retirement_settings:${profileId}`,
+      value: { ...plan.retirement },
+    })
+  )
   await Promise.all([...writes, t.done])
 }
