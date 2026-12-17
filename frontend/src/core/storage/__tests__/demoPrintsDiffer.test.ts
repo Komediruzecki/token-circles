@@ -21,7 +21,16 @@ beforeAll(async () => {
   for (const store of Array.from(db.objectStoreNames)) await db.clear(store)
   await seedDemoProfiles()
   const profiles = (await db.getAll('profiles')) as Array<{ id: number; name: string }>
-  const rows = (await db.getAll('transactions')) as Row[]
+  // Money lent to people and household transfers sit in loan categories, out of the totals:
+  // they are not what a month spent or kept, and their dates move with the day the seed runs.
+  const loanCategories = new Set(
+    ((await db.getAll('categories')) as Array<{ id: number; holds_loans?: boolean }>)
+      .filter((c) => c.holds_loans)
+      .map((c) => c.id)
+  )
+  const rows = (
+    (await db.getAll('transactions')) as Array<Row & { category_id: number | null }>
+  ).filter((r) => r.category_id === null || !loanCategories.has(r.category_id))
   byProfile = new Map(profiles.map((p) => [p.name, rows.filter((r) => r.profile_id === p.id)]))
 }, 120_000)
 

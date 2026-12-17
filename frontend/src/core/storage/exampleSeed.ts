@@ -12,6 +12,8 @@
  * Rows name their account by key and their category by name; the writer turns both into ids.
  */
 
+import { forgiveDescription } from '../../../../shared/peopleForgive'
+
 export type ExampleTier = 'low' | 'mid' | 'high'
 
 export type AccountKey = 'checking' | 'savings' | 'investment' | 'pension'
@@ -50,12 +52,35 @@ export interface PlannedTransaction {
   /** The category's name, or null for a transfer between the profile's own accounts. */
   category: string | null
   date: string
-  account: AccountKey
+  /** Null for a forgive row, which moves no account. */
+  account: AccountKey | null
   transferAccount?: AccountKey
   beneficiary: string
   payor: string
   notes: string
+  /** A loan row with a person: the person's key (PlannedPerson.key). */
+  person?: string
+  loanRole?: 'lent' | 'borrowed' | 'repaid'
+  /** A forgive row: the key of the person whose loan it closes. */
+  forgivesPerson?: string
+  /** One half of a transfer between two example profiles, as the local router writes one. */
+  household?: { group: string; role: 'borrowed' | 'reimbursement' }
 }
+
+/** A person on the People page. */
+export interface PlannedPerson {
+  key: string
+  name: string
+  note: string
+  /** The example profile the person is, for a household member. */
+  linkedTier: ExampleTier | null
+}
+
+/** The loan categories People rows and household transfers are filed in, one per direction. */
+export const LOAN_CATEGORIES = {
+  expense: 'Loans',
+  income: 'Borrowed',
+} as const
 
 export interface PlannedBill {
   name: string
@@ -111,6 +136,7 @@ export interface ExamplePlan {
   goals: PlannedGoal[]
   loans: PlannedLoan[]
   holdings: PlannedHolding[]
+  people: PlannedPerson[]
   /** The emergency fund plan: the monthly spending it covers. */
   monthlyExpenses: number
 }
@@ -815,6 +841,7 @@ export function openingDay(today: Date): string {
 
 /** How a planned row moves each account it touches. */
 function effectsOf(row: PlannedTransaction): Array<{ account: AccountKey; delta: number }> {
+  if (row.account === null) return []
   if (row.type === 'transfer' && row.transferAccount) {
     return [
       { account: row.account, delta: -row.amount },
@@ -878,8 +905,26 @@ function planAccounts(
   return { accounts, anchors }
 }
 
+/**
+ * What one profile's own plan does not draw month by month: the People page's rows and the
+ * household's transfers. `spending` counts as spending and is taken out of its month's rows, so
+ * the month spends what it did (a forgive row); `ledger` is money lent, borrowed and paid back,
+ * which moves Checking and stays out of income and spending.
+ */
+interface ProfileExtras {
+  people: PlannedPerson[]
+  spending: PlannedTransaction[]
+  ledger: PlannedTransaction[]
+}
+
+const NO_EXTRAS: ProfileExtras = { people: [], spending: [], ledger: [] }
+
 /** One example profile's plan, on `today` (the person's local date). */
-export function planExampleProfile(spec: TierSpec, today: Date): ExamplePlan {
+export function planExampleProfile(
+  spec: TierSpec,
+  today: Date,
+  extras: ProfileExtras = NO_EXTRAS
+): ExamplePlan {
   const endYear = today.getFullYear()
   const endMonth = today.getMonth()
   const todayDay = today.getDate()
@@ -950,7 +995,12 @@ export function planExampleProfile(spec: TierSpec, today: Date): ExamplePlan {
         }
       }
 
-      let spent = 0
+      // Spending planned elsewhere this month (a forgive row) is taken out of the month's rows.
+      const planned = extras.spending.filter((r) => r.date.startsWith(monthStr))
+      for (const row of planned) takeFrom(spending, row.category ?? '', row.amount)
+
+      let spent = planned.reduce((sum, r) => sum + r.amount, 0)
+      transactions.push(...planned)
       for (const row of spending) {
         if (row.amount <= 0) continue
         spent += row.amount
@@ -987,6 +1037,7 @@ export function planExampleProfile(spec: TierSpec, today: Date): ExamplePlan {
     }
   }
 
+  transactions.push(...extras.ledger)
   const { accounts, anchors } = planAccounts(spec, transactions, opening)
   return {
     tier: spec.tier,
@@ -999,11 +1050,188 @@ export function planExampleProfile(spec: TierSpec, today: Date): ExamplePlan {
     goals: spec.goals,
     loans: spec.loans,
     holdings: spec.holdings,
+    people: extras.people,
     monthlyExpenses: Math.round(spec.income * spec.spendFraction),
   }
 }
 
+/** A loan row on Checking: money out is an expense, money in income, each in its loan category. */
+function loanRow(
+  date: string,
+  type: 'expense' | 'income',
+  amount: number,
+  description: string,
+  person: PlannedPerson,
+  loanRole: 'lent' | 'borrowed' | 'repaid'
+): PlannedTransaction {
+  return {
+    description,
+    amount,
+    type,
+    category: LOAN_CATEGORIES[type],
+    date,
+    account: 'checking',
+    beneficiary: type === 'expense' ? person.name : '',
+    payor: type === 'income' ? person.name : '',
+    notes: '',
+    person: person.key,
+    loanRole,
+  }
+}
+
+/**
+ * Who owes whom on each profile, all invented: each person's rows months back from `today`.
+ * Low owes Marta 50 and is square with Dino; Ivo owes Mid 400, and Mid forgave Petra the last
+ * 30; Nika owes High 1,000 and Tomas 800.
+ */
+function planPeople(today: Date): Record<ExampleTier, ProfileExtras> {
+  const y = today.getFullYear()
+  const m0 = today.getMonth()
+  const ago = (months: number, day: number) => dayInMonth(y, m0, -months, day)
+  const person = (key: string, name: string, note: string): PlannedPerson => ({
+    key,
+    name,
+    note,
+    linkedTier: null,
+  })
+  const range = (from: number, to: number) =>
+    Array.from({ length: from - to + 1 }, (_, i) => from - i)
+
+  const marta = person('marta', 'Marta', 'My cousin. Covered the deposit on the flat.')
+  const dino = person('dino', 'Dino', 'Concert tickets for both of us.')
+  const ivo = person('ivo', 'Ivo', 'Car repair before his new job.')
+  const petra = person('petra', 'Petra', 'Split the cabin booking for the lake weekend.')
+  const sibling: PlannedPerson = {
+    key: 'sibling',
+    name: 'Example Low Income',
+    note: 'My younger sibling, on a profile of their own.',
+    linkedTier: 'low',
+  }
+  const nika = person('nika', 'Nika', 'Stock for her pottery studio. Paying back monthly.')
+  const tomas = person('tomas', 'Tomas', 'His half of the villa in Hvar.')
+
+  return {
+    low: {
+      people: [marta, dino],
+      spending: [],
+      ledger: [
+        loanRow(ago(7, 3), 'income', 300, 'Deposit help from Marta', marta, 'borrowed'),
+        ...range(6, 2).map((n) =>
+          loanRow(ago(n, 3), 'expense', 50, 'Paid Marta back', marta, 'repaid')
+        ),
+        loanRow(ago(2, 6), 'expense', 45, "Concert tickets, Dino's half", dino, 'lent'),
+        loanRow(ago(2, 27), 'income', 45, 'Dino paid back', dino, 'repaid'),
+      ],
+    },
+    mid: {
+      people: [ivo, petra, sibling],
+      spending: [
+        {
+          description: forgiveDescription(petra.name),
+          amount: 30,
+          type: 'expense',
+          category: 'Entertainment',
+          date: ago(2, 10),
+          account: null,
+          beneficiary: '',
+          payor: '',
+          notes: '',
+          forgivesPerson: petra.key,
+        },
+      ],
+      ledger: [
+        loanRow(ago(8, 9), 'expense', 1200, 'Car repair loan to Ivo', ivo, 'lent'),
+        ...range(7, 4).map((n) =>
+          loanRow(ago(n, 9), 'income', 200, 'Ivo paid back', ivo, 'repaid')
+        ),
+        loanRow(ago(4, 20), 'expense', 90, "Cabin booking, Petra's share", petra, 'lent'),
+        loanRow(ago(3, 3), 'income', 60, 'Petra paid back', petra, 'repaid'),
+      ],
+    },
+    high: {
+      people: [nika, tomas],
+      spending: [],
+      ledger: [
+        loanRow(ago(10, 15), 'expense', 5000, 'Pottery studio loan to Nika', nika, 'lent'),
+        ...range(9, 2).map((n) =>
+          loanRow(ago(n, 15), 'income', 500, 'Nika paid back', nika, 'repaid')
+        ),
+        loanRow(ago(3, 22), 'expense', 1200, "Villa in Hvar, Tomas's half", tomas, 'lent'),
+        loanRow(ago(1, 22), 'income', 400, 'Tomas paid back', tomas, 'repaid'),
+      ],
+    },
+  }
+}
+
+/**
+ * One transfer between two example profiles, as the local router writes one
+ * (POST /transfers/cross-profile): an expense half on the sender's Checking and an income half on
+ * the receiver's, each in its loan category, sharing a group.
+ */
+function householdTransfer(
+  group: string,
+  role: 'borrowed' | 'reimbursement',
+  date: string,
+  amount: number,
+  description: string,
+  from: { tier: ExampleTier; name: string },
+  to: { tier: ExampleTier; name: string }
+): Array<{ tier: ExampleTier; row: PlannedTransaction }> {
+  const half = (type: 'expense' | 'income'): PlannedTransaction => ({
+    description,
+    amount,
+    type,
+    category: LOAN_CATEGORIES[type],
+    date,
+    account: 'checking',
+    beneficiary: to.name,
+    payor: from.name,
+    notes: '',
+    household: { group, role },
+  })
+  return [
+    { tier: from.tier, row: half('expense') },
+    { tier: to.tier, row: half('income') },
+  ]
+}
+
+/**
+ * Low and Mid are one household: Mid lent Low 600 toward a new laptop four months ago, and Low
+ * has paid back 150 a month for three months, so 150 is still open. In the joined view the two
+ * halves of each transfer cancel.
+ */
+function planHousehold(today: Date): Array<{ tier: ExampleTier; row: PlannedTransaction }> {
+  const y = today.getFullYear()
+  const m0 = today.getMonth()
+  const low = { tier: 'low' as const, name: 'Example Low Income' }
+  const mid = { tier: 'mid' as const, name: 'Example Mid Income' }
+  return [
+    ...householdTransfer(
+      'laptop',
+      'borrowed',
+      dayInMonth(y, m0, -4, 12),
+      600,
+      'Toward a new laptop',
+      mid,
+      low
+    ),
+    ...[3, 2, 1].flatMap((n) =>
+      householdTransfer(
+        `laptop-back-${n}`,
+        'reimbursement',
+        dayInMonth(y, m0, -n, 12),
+        150,
+        'Laptop, paying back',
+        low,
+        mid
+      )
+    ),
+  ]
+}
+
 /** The three example profiles' plans, Low, Mid and High, on `today`. */
 export function planExampleProfiles(today: Date = new Date()): ExamplePlan[] {
-  return TIERS.map((spec) => planExampleProfile(spec, today))
+  const extras = planPeople(today)
+  for (const { tier, row } of planHousehold(today)) extras[tier].ledger.push(row)
+  return TIERS.map((spec) => planExampleProfile(spec, today, extras[spec.tier]))
 }
