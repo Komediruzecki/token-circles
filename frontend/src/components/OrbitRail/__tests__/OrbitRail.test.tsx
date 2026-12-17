@@ -10,10 +10,10 @@
 import { createSignal } from 'solid-js'
 import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { initialsOf } from '../../../utils/profileInitials'
 import { satelliteAngle } from '../orbitGeometry'
 import { OrbitRail } from '../OrbitRail'
 import styles from '../OrbitRail.module.css'
-import { initialsOf } from '../RailHousehold'
 import { GROUPS_OPEN_KEY, RAIL_GROUPS, RAIL_PAGES } from '../railModel'
 import { PIN_KEY, resetRailStateForTests } from '../railState'
 

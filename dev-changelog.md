@@ -37,7 +37,11 @@ All notable changes to Token Circles are documented here. The format is based on
 - **Whose bill it is** (`components/ProfileOwnerBadge.tsx`): a badge with the profile's initials
   and name on Bills rows, the detail drawer, Upcoming rows, the bills line and the editor's title,
   only while the rows span more than one profile. The editor's Category select and its
-  "+ Add category" use the bill's profile.
+  "+ Add category" use the bill's profile. Its initials come from `utils/profileInitials.ts`,
+  moved out of the rail's `RailHousehold.tsx`: importing the rail's module had moved it, and the
+  rail's stylesheet, into a shared `RailHousehold-*` chunk, so no `OrbitRail-*.css` was built.
+  `OrbitRail/__tests__/railChunkImports.test.ts` fails when a module outside the rail imports one
+  of the rail's own.
 - **Other tabs hear the owner's profile** (`core/dataVersions.ts`, `core/apiFetch.ts`,
   `core/tabSync.ts`): a write listener gets the profiles a write named, and the tab message carries
   `profileIds` (with `profileId`, the first, kept for older tabs), so a tab reading only the
